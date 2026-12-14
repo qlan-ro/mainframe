@@ -159,6 +159,7 @@ async fn a_live_background_task_keeps_the_display() {
         summary: None,
         usage: None,
         recovered: None,
+        foreground: false,
         workflow_name: None,
         run_id: None,
     }];

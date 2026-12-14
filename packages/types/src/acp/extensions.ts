@@ -80,13 +80,16 @@ const ControlResponseSchema: z.ZodType<ControlResponse> = z
 
 /**
  * Mainframe's agent-capabilities extension, advertised in `initialize`'s
- * response under `_meta["_mainframe.dev"]`.
+ * response under `capabilities._meta["_mainframe.dev"]`.
  */
 export const MainframeCapabilitiesSchema = z
   .object({
     richPermissionAnswers: z.boolean().optional(),
     queuedPrompts: z.boolean().optional(),
     retryMarkers: z.boolean().optional(),
+    resync: z.boolean().optional(),
+    transcriptCleared: z.boolean().optional(),
+    /** The `_mainframe.dev/heartbeat` cadence, sent only to a client that opted in with `HEARTBEAT_OPT_IN_KEY`. */
     heartbeatIntervalMs: z.number().int().nonnegative().optional(),
     /**
      * Whether `create_update` stamps `ITEM_CREATED_META_KEY` on an item's
@@ -94,13 +97,6 @@ export const MainframeCapabilitiesSchema = z
      * accumulator mode on this rather than assuming it.
      */
     itemCreationMarkers: z.boolean().optional(),
-    /**
-     * Whether every successful `session/resume` reply is followed by
-     * exactly one `_mainframe.dev/replay_complete` for that session (spec
-     * Decision 38) — a client stages a full replay off-screen only when
-     * this is advertised.
-     */
-    replayComplete: z.boolean().optional(),
     /** When true, item streaming markers describe top-level text/thinking overlays; an absent/false marker means no overlay. */
     authoritativeItemStreaming: z.boolean().optional(),
     /**
@@ -150,7 +146,7 @@ export const MainframeCapabilitiesSchema = z
 export type MainframeCapabilities = z.infer<typeof MainframeCapabilitiesSchema>;
 
 /**
- * The `initialize` request `_meta["_mainframe.dev"]` key a client sets to
+ * The `initialize` request `capabilities._meta["_mainframe.dev"]` key a client sets to
  * `true` to opt into revision-versioned resume cursors (todo #377). Absent
  * or `false` keeps the connection on item cursors only, byte-identical to
  * today, even when `MainframeCapabilities.revisionCursors` advertises
@@ -159,7 +155,7 @@ export type MainframeCapabilities = z.infer<typeof MainframeCapabilitiesSchema>;
 export const REVISION_CURSORS_OPT_IN_KEY = 'revisionCursors';
 
 /**
- * The `initialize` request `_meta["_mainframe.dev"]` key a client sets to
+ * The `initialize` request `capabilities._meta["_mainframe.dev"]` key a client sets to
  * `true` to receive replay result previews (spec Decision 41). Absent or
  * `false` keeps every replayed tool result full, even when
  * `MainframeCapabilities.replayResultPreviews` advertises server support.
@@ -167,7 +163,7 @@ export const REVISION_CURSORS_OPT_IN_KEY = 'revisionCursors';
 export const REPLAY_RESULT_PREVIEWS_OPT_IN_KEY = 'replayResultPreviews';
 
 /**
- * The `initialize` request `_meta["_mainframe.dev"]` key a client sets to
+ * The `initialize` request `capabilities._meta["_mainframe.dev"]` key a client sets to
  * `true` to receive resume replays as compressed batches (spec Decision 42).
  * Absent or `false` keeps the per-update replay, even when
  * `MainframeCapabilities.compressedReplay` advertises server support.
@@ -175,12 +171,23 @@ export const REPLAY_RESULT_PREVIEWS_OPT_IN_KEY = 'replayResultPreviews';
 export const COMPRESSED_REPLAY_OPT_IN_KEY = 'compressedReplay';
 
 /**
- * The `initialize` request `_meta["_mainframe.dev"]` key a client sets to
+ * The `initialize` request `capabilities._meta["_mainframe.dev"]` key a client sets to
  * `true` to receive history responses with their compressed batches as binary
  * frames instead of base64 inside the JSON. Absent or `false` keeps the
  * `batches` (or `updates`) form exactly as it was.
  */
 export const BINARY_HISTORY_FRAMES_OPT_IN_KEY = 'binaryHistoryFrames';
+
+/**
+ * The `initialize` request `capabilities._meta["_mainframe.dev"]` key a client
+ * sets to `true` to receive `_mainframe.dev/heartbeat` every
+ * `heartbeatIntervalMs`. Without it the daemon sends none, so a client must
+ * not arm a heartbeat watchdog.
+ */
+export const HEARTBEAT_OPT_IN_KEY = 'heartbeat';
+
+/** The `initialize` request `capabilities._meta["_mainframe.dev"]` key a client sets to `true` to receive tool images by reference. */
+export const LAZY_TOOL_IMAGES_OPT_IN_KEY = 'lazyToolImages';
 
 /**
  * The replay boundary a revision-cursor `session/resume` reply returns and
@@ -199,19 +206,25 @@ export const RevisionCursorSchema = z
   .loose();
 export type RevisionCursor = z.infer<typeof RevisionCursorSchema>;
 
+/** `replayFrom.type` resuming after one stable item: a Mainframe cursor, so `_`-prefixed as ACP requires. */
+export const ITEM_REPLAY_CURSOR = '_mainframe.dev/item';
+/** `replayFrom.type` resuming from a server-issued `{epoch, revision}`; only for a connection that opted into revision cursors. */
+export const REVISION_REPLAY_CURSOR = '_mainframe.dev/revision';
+
 /**
- * `ResumeSessionRequest.replayFrom`'s wire shape (todo #377) — opaque on
- * the vendored `ResumeSessionRequest` type by design (`session.ts`).
- * `start` always full-replays; `item` resumes after the named stable item
- * (legacy daemons and clients that have not negotiated revision cursors);
- * `revision` resumes from a server-issued `{epoch, revision}` boundary.
- * Moved here from `acp-client.ts` so the daemon-contract type and its
- * validator live together (single-canonical-type rule).
+ * `ResumeSessionRequest.replayFrom`'s wire shape. `start` is ACP's full
+ * replay; the two Mainframe cursors resume after an item or a revision and
+ * fall back to a full replay (`fullReplay` in the reply meta) when the daemon
+ * cannot honour them. An absent `replayFrom` resumes state only.
  */
 export const ReplayCursorSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('start') }),
-  z.object({ type: z.literal('item'), itemId: z.string() }),
-  z.object({ type: z.literal('revision'), epoch: z.string(), revision: z.number().int().nonnegative() }),
+  z.object({ type: z.literal(ITEM_REPLAY_CURSOR), itemId: z.string() }),
+  z.object({
+    type: z.literal(REVISION_REPLAY_CURSOR),
+    epoch: z.string(),
+    revision: z.number().int().nonnegative(),
+  }),
 ]);
 export type ReplayCursor = z.infer<typeof ReplayCursorSchema>;
 

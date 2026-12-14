@@ -12,11 +12,10 @@ import {
   TraceTitle,
   type TraceStatus,
 } from '@/components/ui/trace';
-import { useActiveIdentity } from '@/features/sessions/use-active-identity';
-import { useSessionTodos } from '@/store/session-todos';
+import { useChatExtrasSelector } from '@/features/chat/runtime/chat-extras';
 import { PanelEmpty, PanelSection, SECTION_HEADER } from './PanelSection';
 import { SECTION_LABEL } from './panel-sections';
-import { todosToPlan, type PlanStep, type PlanStepState } from './plan-view';
+import { planSteps, stepList, type PlanStep, type PlanStepState } from './plan-view';
 
 const STEP_STYLE: Record<PlanStepState, { glyph: ReactNode; label: string; status?: TraceStatus }> = {
   done: { glyph: <Check className="text-success" />, label: 'Done' },
@@ -48,11 +47,10 @@ function StepRow({ step, index, folded = false }: { step: PlanStep; index: numbe
 }
 
 export function PlanSection({ open, onToggle }: { open: boolean; onToggle: () => void }) {
-  const { chatId } = useActiveIdentity();
-  const todos = useSessionTodos(chatId);
-  if (todos.length === 0) return null;
+  const entries = stepList(useChatExtrasSelector((extras) => extras?.state.plans));
+  if (entries.length === 0) return null;
 
-  const { steps, done } = todosToPlan(todos);
+  const { steps, done } = planSteps(entries);
   const current = steps.findIndex((step) => step.state === 'running' || step.state === 'next');
   return (
     <PanelSection section="plan" data-testid="session-panel-plan" header={false}>

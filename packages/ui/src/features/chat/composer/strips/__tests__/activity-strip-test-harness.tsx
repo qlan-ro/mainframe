@@ -29,6 +29,7 @@ vi.mock('@/lib/api/background-tasks', () => ({
   stopBackgroundTask: spies.stopBackgroundTask,
 }));
 vi.mock('@/lib/toast', () => ({ mfToast: spies.mfToast }));
+vi.mock('@/lib/daemon/acp-clients', () => import('@/features/session-panel/__tests__/task-stop-kit'));
 
 export let mockActivity: {
   entries: ActivityEntry[];
@@ -47,6 +48,7 @@ vi.mock('../../../gates/use-gate-queue', () => ({ useGateQueue: () => mockGates 
 
 import { ActivityStrip } from '../ActivityStrip';
 import { resetStops } from '@/features/session-panel/use-stop';
+import { connectTaskStops, type TaskStopConnection } from '@/features/session-panel/__tests__/task-stop-kit';
 
 export const NOW = 100_000;
 
@@ -69,8 +71,12 @@ export const renderStrip = () =>
     </TooltipProvider>,
   );
 export const rowIds = () => screen.getAllByRole('listitem').map((el) => el.dataset.testid);
+/** The chat's facade connection, which announced task `bg-1` as a call it can cancel. */
+export let facade: TaskStopConnection;
 
-beforeEach(() => {
+beforeEach(async () => {
+  facade = await connectTaskStops();
+  facade.task('chat-1', 'bg-1', 'agent');
   resetStops();
   vi.clearAllMocks();
   turnStalled.mockReturnValue(false);

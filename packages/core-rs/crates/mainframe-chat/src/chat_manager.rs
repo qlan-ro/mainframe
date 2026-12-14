@@ -29,7 +29,7 @@ use mainframe_types::settings::ExecutionMode;
 use mainframe_types::time::now_iso8601;
 use tracing::info;
 
-use delivery::Delivery;
+use delivery::{Delivery, NewMessage, Typed};
 
 use crate::config_manager::{ChatConfigManager, ConfigError};
 use crate::degraded_recovery::DegradedRecoveryError;
@@ -55,6 +55,7 @@ mod capabilities;
 mod codex_idle_mapping_tests;
 mod config_api;
 pub(crate) mod construct;
+mod delete;
 mod delivery;
 mod deps;
 mod discard;
@@ -63,6 +64,8 @@ mod errors;
 mod external_facade;
 mod fork_api;
 mod fork_sweep;
+mod gate_owner;
+mod gate_schedule;
 mod handoff_resolve;
 mod handoff_send;
 mod history;
@@ -78,14 +81,19 @@ mod maintenance_queue;
 mod maintenance_queue_close;
 mod maintenance_queue_edit;
 mod maintenance_queue_hold;
+mod maintenance_queue_park;
 mod maintenance_queue_pause;
 mod maintenance_queue_pause_end;
 mod maintenance_queue_payload;
 mod maintenance_queue_quiescence;
 mod maintenance_queue_recovery;
+mod maintenance_queue_stop;
+pub use maintenance_queue_stop::PendingStop;
 mod maintenance_queue_write;
 pub(crate) mod notifications;
 mod plan_host;
+mod prompt_submit;
+pub use prompt_submit::{PromptAdmission, PromptRoute, PromptSubmission};
 mod queued_message_actions;
 mod reads;
 mod resume_history;
@@ -109,8 +117,8 @@ mod worktree_users;
 pub use capabilities::{AdapterPort, ChatStore, EventEmitter, ProjectPaths, Pusher, WorkspacePort};
 pub use deps::ChatManagerDeps;
 pub use errors::{
-    ArchiveError, CommandMeta, DiscardError, ForkError, RemoveProjectError, SendError,
-    TrustWorkspaceError,
+    ArchiveError, CommandMeta, DeleteError, DiscardError, ForkError, Invocation,
+    RemoveProjectError, RenameError, SendError, TrustWorkspaceError,
 };
 pub use external_facade::ExternalSessionFacade;
 pub use history::ResumeSnapshot;
@@ -132,7 +140,7 @@ pub(crate) use state::{ChatShared, PendingChatUpdate};
 // caller (enrich.rs, construct.rs) reaches them through this re-import via its
 // own `use super::*`, so removing this line would break the glob for them.
 use shared::{apply_tuning_impl, enrich_chat, holds_turn_queue, now_ms, remap_history};
-use side_chat::is_side_chat;
+pub use side_chat::is_side_chat;
 
 pub type Registry = Arc<DashMap<String, Arc<Mutex<ActiveChat>>>>;
 /// Insertion-ordered (FIFO): `queue_state` snapshots render in the order we
@@ -179,3 +187,5 @@ mod idle_compaction_events;
 mod idle_compaction_rejections;
 #[cfg(test)]
 mod idle_compaction_turn_race_tests;
+#[cfg(test)]
+mod idle_stop_tests;

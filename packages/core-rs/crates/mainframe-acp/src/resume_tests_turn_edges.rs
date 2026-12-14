@@ -53,7 +53,7 @@ async fn an_item_budget_cut_inside_a_container_counts_to_the_first_item_sent() {
 /// connection.
 #[tokio::test]
 async fn only_a_turn_rows_connection_pays_for_a_later_windows_edges() {
-    let stale = json!({"type":"revision", "epoch":"gone", "revision":3});
+    let stale = json!({"type":"_mainframe.dev/revision", "epoch":"gone", "revision":3});
     assert_eq!(
         resume(stale.clone(), false).await.oldest_cut,
         Default::default()

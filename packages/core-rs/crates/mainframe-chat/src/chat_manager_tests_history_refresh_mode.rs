@@ -23,15 +23,33 @@ async fn only_the_background_refresh_asks_for_the_capped_read() {
     }));
     manager.load_chat("c1").await;
     let loads = deps.adapters.history_loads.load(Ordering::SeqCst);
-    assert_eq!(background.load(Ordering::SeqCst), 0, "a cold open is foreground");
+    assert_eq!(
+        background.load(Ordering::SeqCst),
+        0,
+        "a cold open is foreground"
+    );
 
     run_a_turn(&deps, &transcript).await;
     manager.refresh_history_cache_as("c1", true).await.unwrap();
-    assert_eq!(background.load(Ordering::SeqCst), 1, "turn-end refresh is capped");
-    assert_eq!(deps.adapters.history_loads.load(Ordering::SeqCst), loads + 1);
+    assert_eq!(
+        background.load(Ordering::SeqCst),
+        1,
+        "turn-end refresh is capped"
+    );
+    assert_eq!(
+        deps.adapters.history_loads.load(Ordering::SeqCst),
+        loads + 1
+    );
 
     run_a_turn(&deps, &transcript).await;
     manager.refresh_history_cache_as("c1", false).await.unwrap();
-    assert_eq!(background.load(Ordering::SeqCst), 1, "the shutdown flush is not");
-    assert_eq!(deps.adapters.history_loads.load(Ordering::SeqCst), loads + 2);
+    assert_eq!(
+        background.load(Ordering::SeqCst),
+        1,
+        "the shutdown flush is not"
+    );
+    assert_eq!(
+        deps.adapters.history_loads.load(Ordering::SeqCst),
+        loads + 2
+    );
 }

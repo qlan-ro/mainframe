@@ -95,7 +95,7 @@ async fn connect(facade: &FacadeServer, meta: Value) -> WsClient {
     let mut ws = WsClient::connect(facade.server.addr, &format!("/acp/{}", facade.profile)).await;
     ws.send_json(&json!({"jsonrpc":"2.0","id":0,"method":"initialize",
         "params":{"protocolVersion":2,"info":{"name":"binary-test","version":"1"},
-        "_meta":{"_mainframe.dev":meta}}}))
+        "capabilities":{"_meta":{"_mainframe.dev":meta}}}}))
         .await;
     loop {
         if let Some(WsMessage::Text(text)) =
@@ -165,6 +165,10 @@ async fn server_with_tool_call() -> (FacadeServer, Value) {
         json!({"compressedReplay":true,"binaryHistoryFrames":true}),
     )
     .await;
+    ws.send_json(&json!({"jsonrpc":"2.0","id":5,"method":"session/resume",
+        "params":{"sessionId":facade.chat_id,"cwd":facade.cwd()}}))
+        .await;
+    collect(&mut ws, 5, Some(0)).await;
     ws.send_json(&json!({"jsonrpc":"2.0","id":1,"method":"session/prompt",
         "params":{"sessionId":facade.chat_id,"prompt":[{"type":"text","text":"run tools"}]}}))
         .await;
@@ -230,7 +234,7 @@ async fn a_socket_that_did_not_opt_in_gets_text_only() {
     let (facade, around) = server_with_tool_call().await;
     let mut old = connect(&facade, json!({"compressedReplay":true})).await;
     old.send_json(&json!({"jsonrpc":"2.0","id":3,"method":"session/resume",
-        "params":{"sessionId":facade.chat_id,"cwd":"/tmp"}}))
+        "params":{"sessionId":facade.chat_id,"cwd":facade.cwd()}}))
         .await;
     collect(&mut old, 3, Some(0)).await;
     old.send_json(&around).await;

@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 use crate::types::RequestId;
 
-use super::approval_options::{approval_triad, ask_user_question_options, exit_plan_mode_options};
+use super::approval_options::{approval_triad, exit_plan_mode_options};
 use super::{ApprovalHandler, PendingApproval, RespondFn};
 use crate::question_log::AskedQuestion;
 
@@ -118,17 +118,13 @@ impl ApprovalHandler {
                 input.insert("question".to_string(), json!(question_text));
                 input.insert(
                     "questions".to_string(),
-                    params.get("questions").cloned().unwrap_or(Value::Null),
+                    with_legacy_choices(params.get("questions"), &flat_labels),
                 );
                 input.insert(
                     "options".to_string(),
                     raw_options.map(Value::Array).unwrap_or(Value::Null),
                 );
-                options = Some(ask_user_question_options(
-                    &mainframe_request_id,
-                    &question_text,
-                    &flat_labels,
-                ));
+                options = None;
             }
         } else if method == "mcpServer/elicitation/request" {
             let result = respond(
@@ -209,4 +205,22 @@ impl ApprovalHandler {
             self.sink.on_error(error.into());
         }
     }
+}
+
+/// The questions as Codex sent them, a lone legacy question given the
+/// top-level choices as its own, so every client offers them.
+fn with_legacy_choices(questions: Option<&Value>, labels: &[String]) -> Value {
+    let mut questions = questions.cloned().unwrap_or(Value::Null);
+    let choices: Vec<Value> = labels
+        .iter()
+        .filter(|label| !label.trim().is_empty())
+        .map(|label| json!({ "label": label }))
+        .collect();
+    if let Some([Value::Object(question)]) = questions.as_array_mut().map(Vec::as_mut_slice)
+        && !question.contains_key("options")
+        && !choices.is_empty()
+    {
+        question.insert("options".into(), Value::Array(choices));
+    }
+    questions
 }

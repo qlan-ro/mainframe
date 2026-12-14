@@ -28,6 +28,7 @@ impl SessionSinkImpl {
         {
             return;
         }
+        self.clear_provider_commands(cell.as_deref());
         let expected = cell
             .as_deref()
             .and_then(|cell| self.take_expected_exit(cell));
@@ -110,13 +111,13 @@ impl SessionSinkImpl {
             .into_iter()
             .map(|input| input.message.id)
             .collect::<HashSet<_>>();
-        let had_queued = self
+        let dropped = self
             .messages
             .lock_recover()
-            .strip_queued_except(&self.chat_id, &persisted);
+            .drop_unconfirmed(&self.chat_id, &persisted);
         self.shared
             .clear_exited_queue_refs(&self.chat_id, &persisted);
-        if had_queued {
+        if dropped {
             self.emit_display();
             self.notify_surface(ChatSurfaceEvent::QueueChanged {
                 chat_id: self.chat_id.clone(),

@@ -89,6 +89,15 @@ pub fn invalid_params(reason: &str) -> JsonRpcErrorObject {
     }
 }
 
+/// `sessionId` names no session this connection may use (ACP `-32002`).
+pub fn session_not_found(session_id: &str) -> JsonRpcErrorObject {
+    JsonRpcErrorObject {
+        code: error_codes::RESOURCE_NOT_FOUND,
+        message: "session not found".into(),
+        data: Some(serde_json::json!({ "sessionId": session_id })),
+    }
+}
+
 /// The reply a call that failed on the daemon's own side gets. `reason` is a
 /// generic phrase, never a panic payload — the detail belongs in the log.
 pub fn internal_error(reason: &str) -> JsonRpcErrorObject {
@@ -113,6 +122,14 @@ pub fn error_response(id: Option<RequestId>, error: JsonRpcErrorObject) -> JsonR
         id,
         outcome: JsonRpcOutcome::Error { error },
     }
+}
+
+/// `$/cancel_request` withdrawing one of the daemon's own requests.
+pub fn cancel_request_notification(request_id: &RequestId) -> JsonRpcNotification {
+    notification(
+        "$/cancel_request",
+        serde_json::json!({ "requestId": request_id }),
+    )
 }
 
 /// A daemon-initiated notification carrying `params`, one of the vendored

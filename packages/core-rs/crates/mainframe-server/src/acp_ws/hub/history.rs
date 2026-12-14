@@ -86,7 +86,7 @@ impl FacadeHub {
             return;
         };
         let (mut result, mut catch_up) = land_page(&mut stream, &buffered, rebase, page);
-        catch_up.extend(drain_into(&mut stream, buffered, connection, None));
+        catch_up.extend(drain_into(&mut stream, buffered, connection, &[]));
         sessions.insert(chat_id.to_string(), SessionSlot::Live(stream));
         let frames = std::mem::take(&mut result.frames);
         connection.send_result(id, serde_json::json!(result), frames);

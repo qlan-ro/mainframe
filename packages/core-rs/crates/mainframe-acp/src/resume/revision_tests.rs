@@ -79,7 +79,7 @@ fn an_unseeded_log_is_seeded_from_the_snapshot() {
     );
 
     // A later revision cursor at revision 0 (the seed) sees no changes.
-    let cursor = json!({ "type": "revision", "epoch": "ep_1", "revision": 0 });
+    let cursor = json!({ "type": "_mainframe.dev/revision", "epoch": "ep_1", "revision": 0 });
     let resolved = resolve(
         &items,
         &containers_of(&items),
@@ -98,7 +98,7 @@ fn an_unknown_epoch_falls_back_to_a_full_replay_with_the_new_cursor() {
         let mut locked = log.lock().unwrap();
         locked.record(&[msg("m1", "hello")]);
     }
-    let cursor = json!({ "type": "revision", "epoch": "ep_stale", "revision": 1 });
+    let cursor = json!({ "type": "_mainframe.dev/revision", "epoch": "ep_stale", "revision": 1 });
     let items = [msg("m1", "hello")];
     let resolved = resolve(
         &items,

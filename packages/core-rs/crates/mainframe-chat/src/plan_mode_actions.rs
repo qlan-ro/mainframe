@@ -196,7 +196,7 @@ impl PlanActionContext for ChatPlanActionCtx {
         self.shared
             .permissions
             .lock_recover()
-            .shift(&self.chat_id, &self.request_id);
+            .answered(&self.chat_id, &self.request_id);
     }
 
     fn recover_latest_plan_file(&self) -> Option<String> {

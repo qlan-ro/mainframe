@@ -1,19 +1,13 @@
-//! Permission gates on the facade: build the daemon-initiated
-//! `session/request_permission` request from a `ControlRequest`, and parse the
-//! client's answer back into a `ControlResponse` — today's semantics, reused
-//! verbatim per the single-canonical-type rule.
-//!
-//! `session/request_permission` is a request the *daemon* sends to the client
-//! (mid-turn, blocking) — the reverse direction from `session/prompt`. An
-//! answer arrives as `rpc::InboundFrame::Response`, already classified by the
-//! `rpc` codec; this module only converts between it and `ControlRequest`/
-//! `ControlResponse`, not the correlation of a reply to its request (that is
-//! `mainframe-server`'s socket-loop concern, out of this crate's scope per the
-//! module doc in `lib.rs`).
+//! Gates on the facade: what a connection is sent for a pending
+//! `ControlRequest`, and the parse of its answer back into a
+//! `ControlResponse`. A question goes out as an `elicitation/create` form to
+//! a client that advertised form support and as `session/request_permission`
+//! to any other; every other gate is a permission request.
 
 use std::collections::HashMap;
 
-use mainframe_types::acp::extensions::{MAINFRAME_META_NAMESPACE, RichPermissionAnswer};
+use mainframe_types::acp::elicitation::CreateElicitationResponse;
+use mainframe_types::acp::extensions::MAINFRAME_META_NAMESPACE;
 use mainframe_types::acp::jsonrpc::{JsonRpcRequest, RequestId};
 use mainframe_types::acp::permission::{
     PermissionOption, PermissionOptionKind, RequestPermissionOutcome, RequestPermissionRequest,
@@ -23,44 +17,100 @@ use mainframe_types::acp::tool_call::ToolCallUpdate;
 use mainframe_types::adapter::{
     ControlBehavior, ControlRequest, ControlResponse, ControlUpdate, PermissionScope,
 };
+use serde_json::Value;
+
+use crate::{gate_choices, gate_forms, gate_questions, gate_rich};
 
 pub const OPTION_ALLOW_ONCE: &str = "allow-once";
 pub const OPTION_ALLOW_ALWAYS: &str = "allow-always";
 pub const OPTION_REJECT_ONCE: &str = "reject-once";
 
-/// The offered option list for `request`: the adapter's own (Codex) when it
-/// supplies one, Claude's derivation otherwise. The client must not infer a
-/// permission's effect from an option's `kind`/`name` (spec: "the
-/// daemon/adapter owns the effect"). This list bounds the plain `{optionId}`
-/// path alone — an id outside it is [`GateAnswerError::UnknownOption`], while a
-/// rich `_mainframe.dev` answer stands on its request-id/tool-use-id match
-/// instead.
-///
-/// An EMPTY adapter list is offered the reject option and nothing else. The
-/// adapter had labels to give and had none (Codex's `requestUserInput` before
-/// it knows them), so no selectable answer exists; Claude's triad here would
-/// make the gate approvable by an id the adapter never named, which Codex
-/// resolves as an empty answer string it accepts as a real choice.
+/// How a gate went out to one connection, which decides how its answer parses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GateKind {
+    Permission,
+    Form,
+}
+
+/// The request one connection is sent for `request`: a form when it is a
+/// question and the client renders forms, a permission request otherwise.
+pub fn present(
+    session_id: &str,
+    request: &ControlRequest,
+    forms: bool,
+) -> (GateKind, JsonRpcRequest) {
+    let id = gate_request_id(&request.request_id);
+    match gate_questions::read(request) {
+        Some(questions) if forms => (
+            GateKind::Form,
+            gate_forms::build_request(session_id, id, request, &questions),
+        ),
+        _ => (GateKind::Permission, build_request(session_id, id, request)),
+    }
+}
+
+/// Parse a client's result for a gate delivered as `kind`.
+pub fn parse_reply(
+    kind: GateKind,
+    request: &ControlRequest,
+    result: Value,
+) -> Result<ControlResponse, GateAnswerError> {
+    let malformed = |error: serde_json::Error| GateAnswerError::Malformed(error.to_string());
+    match kind {
+        GateKind::Permission => {
+            parse_answer(request, serde_json::from_value(result).map_err(malformed)?)
+        }
+        GateKind::Form => {
+            let answer: CreateElicitationResponse =
+                serde_json::from_value(result).map_err(malformed)?;
+            gate_forms::parse_answer(request, answer.action)
+        }
+    }
+}
+
+/// An empty provider list permits only rejection. Claude supplies no list.
 pub fn offered_options(request: &ControlRequest) -> Vec<PermissionOption> {
+    if let Some(questions) = gate_questions::read(request) {
+        return gate_choices::fallback_options(&questions);
+    }
     match &request.options {
         Some(options) if !options.is_empty() => options.clone(),
-        Some(_) => vec![reject_option()],
+        Some(_) => vec![reject_option("Reject")],
         None => claude_default_options(request),
     }
 }
 
-fn reject_option() -> PermissionOption {
+pub(crate) fn reject_option(name: &str) -> PermissionOption {
     PermissionOption {
         option_id: OPTION_REJECT_ONCE.into(),
-        name: "Reject".into(),
+        name: name.into(),
         kind: PermissionOptionKind::RejectOnce,
         meta: None,
     }
 }
 
-/// Claude offers allow-once and reject-once always, plus allow-always only when
-/// the CLI sent a suggestion that may be saved (`ControlUpdate::grantable`) —
-/// there is nothing to make "always" durable otherwise.
+fn grantable(request: &ControlRequest) -> impl Iterator<Item = &ControlUpdate> {
+    request
+        .suggestions
+        .iter()
+        .filter(|update| update.grantable())
+}
+
+fn claude_description(request: &ControlRequest) -> Option<String> {
+    if request.options.is_some() {
+        return None;
+    }
+    let input = serde_json::to_string(&request.input).ok()?;
+    let changes: Vec<_> = grantable(request).collect();
+    if changes.is_empty() {
+        return Some(input);
+    }
+    let rules = serde_json::to_string(&changes).ok()?;
+    Some(format!(
+        "{input}\nChoosing “Always allow” also applies these changes\n{rules}"
+    ))
+}
+
 fn claude_default_options(request: &ControlRequest) -> Vec<PermissionOption> {
     let mut options = vec![PermissionOption {
         option_id: OPTION_ALLOW_ONCE.into(),
@@ -68,7 +118,7 @@ fn claude_default_options(request: &ControlRequest) -> Vec<PermissionOption> {
         kind: PermissionOptionKind::AllowOnce,
         meta: None,
     }];
-    if request.suggestions.iter().any(ControlUpdate::grantable) {
+    if grantable(request).next().is_some() {
         options.push(PermissionOption {
             option_id: OPTION_ALLOW_ALWAYS.into(),
             name: "Always allow".into(),
@@ -76,13 +126,10 @@ fn claude_default_options(request: &ControlRequest) -> Vec<PermissionOption> {
             meta: None,
         });
     }
-    options.push(reject_option());
+    options.push(reject_option("Reject"));
     options
 }
 
-/// An `allow`-family kind grants; a `reject`-family kind denies — the only
-/// two effects a plain `{optionId}` answer can carry (spec: gate resolution
-/// is binary at the wire, richer intents ride `_mainframe.dev`).
 fn behavior_for(kind: PermissionOptionKind) -> ControlBehavior {
     match kind {
         PermissionOptionKind::AllowOnce | PermissionOptionKind::AllowAlways => {
@@ -94,57 +141,65 @@ fn behavior_for(kind: PermissionOptionKind) -> ControlBehavior {
     }
 }
 
-/// `PermissionOption.meta["_mainframe.dev"].updatedInput`:
-/// how an adapter-supplied option (a Codex question choice) carries its own
-/// answer payload without the client inferring anything from the option id.
-fn updated_input_from_option(
-    option: &PermissionOption,
-) -> Option<HashMap<String, serde_json::Value>> {
+/// `PermissionOption.meta["_mainframe.dev"].updatedInput`: the answer payload
+/// an adapter-supplied option carries (a provider's own option id).
+fn updated_input_from_option(option: &PermissionOption) -> Option<HashMap<String, Value>> {
     let namespace = option.meta.as_ref()?.get(MAINFRAME_META_NAMESPACE)?;
-    let updated = namespace.get("updatedInput")?;
-    serde_json::from_value(updated.clone()).ok()
+    serde_json::from_value(namespace.get("updatedInput")?.clone()).ok()
 }
 
-fn subject_for(request: &ControlRequest) -> RequestPermissionSubject {
-    RequestPermissionSubject::ToolCall(ToolCallPermissionSubject {
-        tool_call: ToolCallUpdate {
-            tool_call_id: format!("tool:{}", request.tool_use_id),
-            title: Some(Some(request.tool_name.clone())),
-            kind: None,
-            status: None,
-            content: None,
-            locations: None,
-            raw_input: None,
-            raw_output: None,
-            meta: Some(Some(serde_json::json!({ MAINFRAME_META_NAMESPACE: {
-                "sourceToolCallId": request.tool_use_id,
-            } }))),
+/// The transcript tool call a gate belongs to. A synthetic id (a provider
+/// form, a Codex question outside any item) names none.
+pub(crate) fn tool_call_id(request: &ControlRequest) -> Option<String> {
+    let id = request.tool_use_id.as_str();
+    (!id.is_empty() && id != request.request_id).then(|| format!("tool:{id}"))
+}
+
+fn subject_for(request: &ControlRequest) -> Option<RequestPermissionSubject> {
+    let tool_call_id = tool_call_id(request)?;
+    Some(RequestPermissionSubject::ToolCall(
+        ToolCallPermissionSubject {
+            tool_call: ToolCallUpdate {
+                tool_call_id,
+                title: None,
+                kind: None,
+                status: None,
+                content: None,
+                locations: None,
+                raw_input: None,
+                raw_output: None,
+                capabilities: None,
+                meta: None,
+            },
         },
-    })
+    ))
 }
 
-/// The JSON-RPC request id a `session/request_permission` for `request_id`
-/// travels under — one scheme shared by the live raise path (the facade hub)
-/// and resume redelivery, so a client answering a redelivered gate correlates
-/// against the same id it would have seen live.
+/// The JSON-RPC request id a gate for `request_id` travels under, live and on
+/// resume redelivery alike, as a permission request or a form.
 pub fn gate_request_id(request_id: &str) -> RequestId {
     RequestId::String(format!("gate-{request_id}"))
 }
 
-/// Build the `session/request_permission` request a facade connection sends
-/// the client. `id` is the JSON-RPC request id the caller correlates the
-/// answer against — this function stays agnostic to how that id is chosen.
+/// The `session/request_permission` a connection is sent for `request`. Its
+/// `_meta` carries the whole `ControlRequest` for Mainframe's own cards.
 pub fn build_request(session_id: &str, id: RequestId, request: &ControlRequest) -> JsonRpcRequest {
+    let (title, description) = match gate_questions::read(request) {
+        Some(questions) => (
+            gate_questions::title(request, &questions),
+            Some(gate_choices::describe(&questions)),
+        ),
+        None => (
+            format!("Allow {} to run?", request.tool_name),
+            claude_description(request),
+        ),
+    };
     let payload = RequestPermissionRequest {
         session_id: session_id.to_string(),
-        title: format!("Allow {} to run?", request.tool_name),
-        description: None,
-        subject: Some(subject_for(request)),
+        title,
+        description,
+        subject: subject_for(request),
         options: offered_options(request),
-        // The full `ControlRequest` (input, suggestions, decision reason) —
-        // what the rich gate cards render and what `rich_answer` below
-        // validates a rich reply against. Generic ACP clients ignore it and
-        // render the option list.
         meta: Some(serde_json::json!({
             MAINFRAME_META_NAMESPACE: { "controlRequest": request }
         })),
@@ -153,32 +208,31 @@ pub fn build_request(session_id: &str, id: RequestId, request: &ControlRequest) 
         jsonrpc: "2.0".into(),
         id: Some(id),
         method: "session/request_permission".into(),
-        params: Some(serde_json::to_value(payload).unwrap_or(serde_json::Value::Null)),
+        params: Some(serde_json::to_value(payload).unwrap_or(Value::Null)),
     }
 }
 
-/// A permission answer this module could not turn into a `ControlResponse`.
+/// An answer that approves nothing. The facade turns each into one deny.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GateAnswerError {
-    /// `session/cancel` mandates a `cancelled` outcome for every open
-    /// request; the caller's job (not this function's) is to route it as a
-    /// cancellation rather than a session-level answer.
+    /// The client dismissed the request: a permission's `cancelled` outcome
+    /// or a form's `cancel`.
     Cancelled,
-    /// A plain answer whose `optionId` is outside [`offered_options`]. Only
-    /// the plain path can fail this way: a rich `_mainframe.dev` answer is
-    /// trusted on its request-id/tool-use-id match and never has to name an
-    /// offered id.
+    /// An `optionId` the gate never offered.
     UnknownOption(String),
+    /// A rich answer whose behavior contradicts the option it names.
+    Conflicting(String),
+    /// Form content the requested schema does not allow.
+    InvalidContent(String),
+    /// A result that is not an answer of the gate's kind.
+    Malformed(String),
 }
 
-/// Parse a `session/request_permission` answer for `request` into today's
-/// `ControlResponse`. A rich `_mainframe.dev` answer resolves on its own
-/// behavior, and the `optionId` it names — when it names an offered one at all
-/// — only overlays that option's `scope`/`updatedInput`, never vetoes it: the
-/// client never sets `scope` itself, so without the overlay a session-scoped
-/// allow (e.g. Codex's `acceptForSession`) would re-prompt next turn. A plain
-/// answer has nothing but its `optionId`, so that id must resolve against
-/// [`offered_options`].
+/// Parse a `session/request_permission` answer. The named option must be one
+/// the gate offered, and its kind decides the effect. A rich
+/// `_mainframe.dev` answer for this request may refine that effect (edited
+/// input, saved rules for an "always" option, plan execution mode, feedback)
+/// but never change it.
 pub fn parse_answer(
     request: &ControlRequest,
     response: RequestPermissionResponse,
@@ -186,75 +240,54 @@ pub fn parse_answer(
     let RequestPermissionOutcome::Selected { option_id } = &response.outcome else {
         return Err(GateAnswerError::Cancelled);
     };
-
     let options = offered_options(request);
-    let selected = options.iter().find(|option| &option.option_id == option_id);
-
-    // A rich answer carries its own `ControlResponse`, already validated
-    // against this request's id and tool-use id — that match is what makes it
-    // trustworthy, not the option id. The rich gates (plan approval, user
-    // questions) have no clicked option to report, so the client sends a
-    // stand-in id the adapter's own list never contains; requiring it here
-    // turned every Codex plan answer into `UnknownOption` and hung the turn.
-    // The option's kind is still honoured when it does name one.
-    if let Some(mut rich) = rich_answer(request, &response) {
-        if let Some(selected) = selected {
-            if matches!(selected.kind, PermissionOptionKind::AllowAlways) {
-                rich.scope = rich.scope.or(Some(PermissionScope::Session));
-            }
-            let offered = updated_input_from_option(selected);
-            // An ACP agent needs the exact choice even when the UI echoes the original tool input.
-            if offered
-                .as_ref()
-                .is_some_and(|input| input.contains_key("acpOptionId"))
-            {
-                rich.updated_input = offered;
-            } else {
-                rich.updated_input = rich.updated_input.or(offered);
-            }
-        }
-        return Ok(rich);
+    let selected = options
+        .iter()
+        .find(|option| &option.option_id == option_id)
+        .ok_or_else(|| GateAnswerError::UnknownOption(option_id.clone()))?;
+    if let Some(questions) = gate_questions::read(request) {
+        return gate_choices::option_answer(request, &questions, selected);
     }
+    let answer = option_answer(request, selected);
+    match gate_rich::rich_answer(request, &response) {
+        Some(rich) => gate_rich::refine(answer, rich, selected),
+        None => Ok(answer),
+    }
+}
 
-    // A plain answer is nothing BUT its option id, so that id must be one the
-    // daemon offered.
-    let selected = selected.ok_or_else(|| GateAnswerError::UnknownOption(option_id.clone()))?;
+fn option_answer(request: &ControlRequest, selected: &PermissionOption) -> ControlResponse {
+    let behavior = behavior_for(selected.kind);
+    let passthrough = request.options.is_none() && behavior == ControlBehavior::Allow;
+    ControlResponse {
+        behavior,
+        updated_input: if passthrough {
+            Some(request.input.clone())
+        } else {
+            updated_input_from_option(selected)
+        },
+        updated_permissions: (passthrough && selected.kind == PermissionOptionKind::AllowAlways)
+            .then(|| grantable(request).cloned().collect()),
+        scope: matches!(selected.kind, PermissionOptionKind::AllowAlways)
+            .then_some(PermissionScope::Session),
+        ..deny(request)
+    }
+}
 
-    let scope = matches!(selected.kind, PermissionOptionKind::AllowAlways)
-        .then_some(PermissionScope::Session);
-
-    Ok(ControlResponse {
+/// The deny `request` resolves to when its answer approves nothing.
+pub fn deny(request: &ControlRequest) -> ControlResponse {
+    ControlResponse {
         request_id: request.request_id.clone(),
         tool_use_id: request.tool_use_id.clone(),
         tool_name: Some(request.tool_name.clone()),
-        behavior: behavior_for(selected.kind),
-        updated_input: updated_input_from_option(selected),
+        behavior: ControlBehavior::Deny,
+        updated_input: None,
         question_answers: None,
         updated_permissions: None,
         message: None,
         execution_mode: None,
         clear_context: None,
-        scope,
-    })
-}
-
-/// A rich answer is validated against the request it claims to resolve — a
-/// mismatched `requestId`/`toolUseId` is dropped in favor of the plain
-/// `optionId` mapping rather than trusted as-is, so a stale or forged rich
-/// answer can't resolve a different pending gate. What it asks to save is not
-/// judged here: the chat layer takes out what no answer may save, for every way
-/// an answer can arrive, and says so (`ControlResponse::withhold_ungrantable`).
-fn rich_answer(
-    request: &ControlRequest,
-    response: &RequestPermissionResponse,
-) -> Option<ControlResponse> {
-    let meta = response.meta.as_ref()?.get(MAINFRAME_META_NAMESPACE)?;
-    let rich: RichPermissionAnswer = serde_json::from_value(meta.clone()).ok()?;
-    let control = rich.control_response;
-    if control.request_id != request.request_id || control.tool_use_id != request.tool_use_id {
-        return None;
+        scope: None,
     }
-    Some(control)
 }
 
 #[cfg(test)]

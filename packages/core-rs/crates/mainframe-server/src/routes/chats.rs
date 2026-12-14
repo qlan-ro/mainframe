@@ -16,7 +16,7 @@ use mainframe_types::chat::Chat;
 use mainframe_types::chat_patch::ChatPatch;
 
 use crate::ctx::AppCtx;
-use crate::respond::{ApiError, fail, ok};
+use crate::respond::{ApiError, fail, fail_or_internal, ok};
 use crate::routes::body::parse_body;
 use crate::routes::chat_discard::refuse_if_temporary;
 
@@ -173,15 +173,13 @@ async fn set_title(
     Path(id): Path<String>,
     body: Bytes,
 ) -> Result<Response, ApiError> {
-    let title = match parse_body::<TitleBody>(&body).and_then(|b| b.title) {
-        Some(t) if !t.trim().is_empty() => t.trim().to_string(),
-        _ => return Err(ApiError::BadRequest("Title is required".into())),
-    };
-    {
-        let cm = &ctx.chat.chat_manager;
-        cm.rename_chat(&id, &title);
+    let title = parse_body::<TitleBody>(&body)
+        .and_then(|b| b.title)
+        .unwrap_or_default();
+    match ctx.chat.chat_manager.rename_chat(&id, &title) {
+        Ok(_) => Ok(ok(ctx.require_chat(&id).await?)),
+        Err(error) => Ok(fail_or_internal("rename chat", &error)),
     }
-    Ok(ok(ctx.require_chat(&id).await?))
 }
 
 #[derive(Deserialize)]
@@ -270,31 +268,20 @@ fn tuning_update(obj: &serde_json::Map<String, serde_json::Value>) -> Result<Cha
     Ok(update)
 }
 
-/// Persist the RAW tuning partial (tri-state), fetch the chat, then run the facade
-/// follow-ups — `sync_chat_fields` (mirror the cache), then fire-and-forget
-/// `apply_tuning` (live re-apply, no-op without a session, and the broadcast).
+/// Persist the RAW tuning partial (tri-state), fetch the chat, then
+/// fire-and-forget `apply_tuning` (live re-apply, no-op without a session, and
+/// the broadcast).
 async fn apply_and_return(
     ctx: &Arc<AppCtx>,
     id: String,
     update: ChatPatch,
 ) -> Result<Response, ApiError> {
-    let partial = update.clone();
-    let cid = id.clone();
-    if let Err(err) = ctx
-        .core
-        .db
-        .call(move |db| db.chats.update(&cid, &update))
+    crate::chat_tuning::persist(ctx, &id, update)
         .await
-    {
-        return Err(ApiError::internal("update tuning", err));
-    }
-    let lookup = id.clone();
-    let chat = ctx.require_chat(&lookup).await?;
-    {
-        let cm = ctx.chat.chat_manager.clone();
-        cm.sync_chat_fields(&id, partial);
-        tokio::spawn(async move { cm.apply_tuning(&id).await });
-    }
+        .map_err(|err| ApiError::internal("update tuning", err))?;
+    let chat = ctx.require_chat(&id).await?;
+    let cm = ctx.chat.chat_manager.clone();
+    tokio::spawn(async move { cm.apply_tuning(&id).await });
     Ok(ok(chat))
 }
 

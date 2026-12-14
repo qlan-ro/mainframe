@@ -1,0 +1,12 @@
+{
+  "_provenance": "synthetic",
+  "sessionId": "chat_9f2a3b1c",
+  "update": {
+    "sessionUpdate": "compaction_summary_chunk",
+    "compactionId": "cmp_V1StGXR8",
+    "content": {
+      "type": "text",
+      "text": "## Retained context\n\n"
+    }
+  }
+}

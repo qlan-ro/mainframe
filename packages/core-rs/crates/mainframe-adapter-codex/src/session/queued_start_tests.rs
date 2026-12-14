@@ -7,7 +7,12 @@ use std::sync::atomic::{AtomicBool, AtomicUsize};
 
 async fn send_queued(session: &CodexSession) -> Result<(), AdapterError> {
     session
-        .send_message_inner("queued input".into(), Vec::new(), Some("queued".into()))
+        .send_message_inner(
+            "queued input".into(),
+            Vec::new(),
+            None,
+            Some("queued".into()),
+        )
         .await
 }
 

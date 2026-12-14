@@ -6,6 +6,7 @@ fn todo(content: &str, status: TodoStatus, active_form: &str) -> TodoItem {
         content: content.to_string(),
         status,
         active_form: active_form.to_string(),
+        priority: None,
     }
 }
 

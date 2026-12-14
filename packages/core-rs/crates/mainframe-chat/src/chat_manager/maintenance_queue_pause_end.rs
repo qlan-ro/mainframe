@@ -35,9 +35,9 @@ impl ChatManager {
         self.end_promptless_pause(chat_id);
     }
 
-    /// A pause holds the user's queued prompts. One that holds none ends when
-    /// the user sends or queues another, so it cannot catch that prompt.
-    /// Callers hold `queue-control`.
+    /// A pause holds the user's queued prompts. One that holds none, parked
+    /// ones aside, ends when the user sends or queues another, so it cannot
+    /// catch that prompt. Callers hold `queue-control`.
     fn end_promptless_pause(&self, chat_id: &str) -> bool {
         if !self.shared.queue_pauses.contains_key(chat_id) {
             return false;
@@ -51,7 +51,7 @@ impl ChatManager {
         };
         if queue
             .iter()
-            .any(|input| input.task_result_title().is_none())
+            .any(|input| input.task_result_title().is_none() && !input.parked)
         {
             return false;
         }

@@ -1,10 +1,11 @@
 //! What a live stub's sessions share with the test driving them.
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
 use mainframe_adapter_api::SessionSink;
 use mainframe_types::adapter::ControlResponse;
+use tokio::sync::Notify;
 
 /// What a live stub's sessions share with the test driving them.
 #[derive(Default)]
@@ -23,6 +24,14 @@ pub(crate) struct LiveStub {
     pub(crate) not_ready: AtomicBool,
     /// Sessions never confirm they stopped.
     pub(crate) refuse_kill: AtomicBool,
+    /// Sessions refuse the user's Stop, as a CLI that ignores the interrupt.
+    pub(crate) refuse_interrupt: AtomicBool,
+    /// Sessions take the user's Stop as Codex does (`stop.rs`).
+    pub(crate) codex_stop: AtomicBool,
+    /// Chats whose provider turn is running: from a send until `end_turn`.
+    pub(super) running: Mutex<HashSet<String>>,
+    /// Woken each time a Codex-like Stop starts waiting for its turn to end.
+    pub(crate) stop_waits: Notify,
 }
 
 impl LiveStub {

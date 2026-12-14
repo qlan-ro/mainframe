@@ -6,6 +6,8 @@
     reason = "Test assertions and fixtures"
 )]
 
+#[path = "support/background.rs"]
+mod background_support;
 #[path = "turn_parity/claude_runs.rs"]
 mod claude_runs;
 #[path = "turn_parity/claude_scenarios.rs"]
@@ -13,8 +15,16 @@ mod claude_scenarios;
 #[cfg(unix)]
 #[path = "turn_parity/codex_history.rs"]
 mod codex_history;
+#[path = "support/gates.rs"]
+mod gate_support;
 #[path = "../src/test_support/git_fixture.rs"]
 mod git_fixture;
+#[expect(
+    dead_code,
+    reason = "This target uses a subset of the fixture's helpers"
+)]
+#[path = "support/model_session.rs"]
+mod model_session;
 #[path = "turn_parity/support.rs"]
 mod parity_support;
 #[path = "support/presentation.rs"]
@@ -24,18 +34,54 @@ mod temporary_chat_lifecycle_support;
 #[path = "image_wire/transcript.rs"]
 mod transcript;
 
+#[path = "acp_ws_background.rs"]
+mod acp_ws_background;
+#[path = "acp_ws_background_cancel.rs"]
+mod acp_ws_background_cancel;
+#[path = "acp_ws_background_gates.rs"]
+mod acp_ws_background_gates;
+#[path = "acp_ws_background_stop.rs"]
+mod acp_ws_background_stop;
 #[path = "acp_ws_binary_history.rs"]
 mod acp_ws_binary_history;
+#[path = "acp_ws_compaction.rs"]
+mod acp_ws_compaction;
+#[path = "acp_ws_gate_forms.rs"]
+mod acp_ws_gate_forms;
+#[path = "acp_ws_gate_lanes.rs"]
+mod acp_ws_gate_lanes;
+#[path = "acp_ws_gates.rs"]
+mod acp_ws_gates;
 #[path = "acp_ws_integration.rs"]
 mod acp_ws_integration;
 #[path = "acp_ws_negotiation_gate.rs"]
 mod acp_ws_negotiation_gate;
-#[path = "acp_ws_prompt_subscribes.rs"]
-mod acp_ws_prompt_subscribes;
+#[path = "acp_ws_provider_switch.rs"]
+mod acp_ws_provider_switch;
+#[path = "acp_ws_resource_links.rs"]
+mod acp_ws_resource_links;
+#[path = "acp_ws_session_commands.rs"]
+mod acp_ws_session_commands;
+#[path = "acp_ws_session_config.rs"]
+mod acp_ws_session_config;
+#[path = "acp_ws_session_config_effort.rs"]
+mod acp_ws_session_config_effort;
+#[path = "acp_ws_session_config_refusal.rs"]
+mod acp_ws_session_config_refusal;
+#[path = "acp_ws_session_delete.rs"]
+mod acp_ws_session_delete;
 #[path = "acp_ws_session_detach.rs"]
 mod acp_ws_session_detach;
+#[path = "acp_ws_session_lifecycle.rs"]
+mod acp_ws_session_lifecycle;
+#[path = "acp_ws_session_setup.rs"]
+mod acp_ws_session_setup;
+#[path = "acp_ws_session_title.rs"]
+mod acp_ws_session_title;
 #[path = "acp_ws_slow_prompt.rs"]
 mod acp_ws_slow_prompt;
+#[path = "acp_ws_subagents.rs"]
+mod acp_ws_subagents;
 #[path = "acp_ws_tool_timing.rs"]
 mod acp_ws_tool_timing;
 #[path = "adapter_effective_model.rs"]

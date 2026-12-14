@@ -1,13 +1,12 @@
 [
   {
-    "sessionUpdate": "agent_message",
-    "messageId": "message:0:top:compaction",
-    "content": [],
+    "sessionUpdate": "compaction_update",
+    "compactionId": "message:0:top:compaction",
+    "status": "completed",
     "_meta": {
       "_mainframe.dev": {
         "containerId": "compaction",
         "created": true,
-        "isCompacted": true,
         "kind": "system",
         "timestamp": "2026-11-12T00:00:00Z"
       }

@@ -1,6 +1,6 @@
 //! Single-item `SessionUpdate` construction — creation and clearing. The
-//! comparison logic (`revise_update`, `content_revision`, `chunk_extension`)
-//! that decides WHETHER two snapshots differ lives in the parent module; this
+//! comparison logic that decides WHETHER two snapshots differ lives in the
+//! parent module (`revise_update`, `content_revision`) and `chunks.rs`; this
 //! module only builds the update for a single, already-decided item.
 
 use mainframe_types::acp::content::ContentChunk;
@@ -56,9 +56,8 @@ pub(super) fn upsert_variant(
 }
 
 /// `Option<T> -> Option<Option<T>>`: `Some` creates/replaces, `None` omits
-/// (the patch field stays unchanged). Creation-path helper only — revision
-/// meta uses `Some(new_meta.clone())` directly, because a cleared meta must
-/// wire as the explicit `Some(None)` (`null`) this mapping cannot produce.
+/// (the patch field stays unchanged). Revision `_meta` goes through
+/// `meta_patch` instead, which patches key by key.
 pub(super) fn create_patch<T>(value: Option<T>) -> Option<Option<T>> {
     value.map(Some)
 }
@@ -75,6 +74,9 @@ fn created_meta(meta: &Option<Value>) -> Option<Option<Value>> {
 }
 
 pub(crate) fn create_update(item: &EncodedItem) -> SessionUpdate {
+    if let Some(id) = crate::compaction::marker_id(item) {
+        return crate::compaction::marker_created(id, item);
+    }
     match item {
         EncodedItem::Message {
             id,
@@ -110,6 +112,7 @@ pub(crate) fn create_update(item: &EncodedItem) -> SessionUpdate {
             locations: None,
             raw_input: create_patch(Some(raw_input.clone())),
             raw_output: None,
+            capabilities: None,
             meta: created_meta(meta),
         }),
     }

@@ -14,7 +14,7 @@ use mainframe_types::http_status::{HttpStatus, NotFound, StatusKind};
 use mainframe_types::settings::{ExecutionMode, GeneralConfig};
 use tracing::warn;
 
-use crate::config_respawn_guard::{model_changed, respawn_refusal};
+use crate::config_respawn_guard::{canonical_model, model_changed, respawn_refusal};
 use crate::config_transcripts::{ActiveSession, relocate_transcripts};
 use crate::types::ActiveChat;
 

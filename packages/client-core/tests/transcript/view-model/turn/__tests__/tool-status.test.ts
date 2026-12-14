@@ -21,6 +21,8 @@ it.each([
   ['failed', 'failed'],
   ['cancelled', 'stopped'],
   ['pending', 'running'],
+  ['paused', 'running'],
+  ['a status from a later protocol', 'running'],
 ] as const)('respects explicit %s with empty output', (acpStatus, expected) => {
   expect(resolveToolStatus(tool({ providerMetadata: { mainframe: { acpStatus } } }), new Set())).toBe(expected);
 });
@@ -70,7 +72,7 @@ it('gives explicit failure priority over completed lifecycle', () => {
   ).toBe('failed');
 });
 
-it.each([null, [], 'completed', {}, { acpStatus: 'not-real' }])('ignores malformed lifecycle metadata: %j', (value) => {
+it.each([null, [], 'completed', {}, { acpStatus: 7 }])('ignores malformed lifecycle metadata: %j', (value) => {
   const part = tool({ providerMetadata: { mainframe: value } as never });
   expect(resolveToolStatus(part, new Set())).toBe('unknown');
 });

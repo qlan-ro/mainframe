@@ -196,6 +196,8 @@ impl FacadeHub {
     /// log: its resume already holds a cursor into it, and the projection it
     /// reads is rebuilt from the same raw history.
     pub(super) fn handle_display_released(&self, chat_id: &str) {
+        self.live_turns.forget(chat_id);
+        self.row_states.unwatch_display(chat_id);
         let dropped = self
             .revisions
             .drop_unless(chat_id, || self.is_viewing(chat_id));

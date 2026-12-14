@@ -2,6 +2,7 @@ use super::send_outgoing::Outgoing;
 use super::*;
 use mainframe_db::idle_compaction_queue::{QueuedCommand, QueuedImage, QueuedInput};
 use mainframe_types::orchestration::QueuedTaskResult;
+use mainframe_types::skill::SkillInvocation;
 use mainframe_types::sync::LockExt as _;
 
 impl ChatManager {
@@ -20,8 +21,8 @@ impl ChatManager {
             .await;
         self.refuse_if_closing(chat_id)?;
         self.shared.restore_queue_pause(chat_id)?;
-        let outgoing = self.prepare_outgoing(chat_id, content, None).await;
-        let mut input = self.build_maintenance_input(chat_id, content, None, None, outgoing);
+        let outgoing = self.prepare_outgoing(chat_id, content, None, None).await;
+        let mut input = self.build_maintenance_input(chat_id, content, None, None, outgoing, None);
         input
             .message
             .metadata
@@ -48,10 +49,11 @@ impl ChatManager {
         chat_id: &str,
         content: &str,
         attachment_ids: Option<&[String]>,
-        command: Option<CommandMeta>,
+        invocation: Option<Invocation>,
         outgoing: Outgoing,
+        message_id: Option<&str>,
     ) -> QueuedInput {
-        let uuid = nanoid::nanoid!();
+        let uuid = message_id.map_or_else(|| nanoid::nanoid!(), str::to_owned);
         let metadata = metadata(&uuid, &outgoing.attachment_previews);
         let message = self
             .shared
@@ -64,20 +66,12 @@ impl ChatManager {
                 Some(metadata),
                 Some(uuid.clone()),
             );
+        let (command, skill) = queued_invocation(invocation);
         QueuedInput {
             delivery: Default::default(),
             uuid,
             content: content.to_owned(),
-            text_prefix: if content.is_empty() {
-                outgoing.text.clone()
-            } else {
-                outgoing
-                    .text
-                    .strip_suffix(content)
-                    .and_then(|p| p.strip_suffix("\n\n"))
-                    .unwrap_or_default()
-                    .to_owned()
-            },
+            text_prefix: text_prefix(content, &outgoing.text),
             prepared_text: outgoing.text,
             images: outgoing
                 .images
@@ -90,15 +84,40 @@ impl ChatManager {
                 .collect(),
             attachment_ids: attachment_ids.map(<[String]>::to_vec),
             message,
-            command: command.map(|c| QueuedCommand {
-                name: c.name,
-                source: c.source,
-                args: c.args,
-            }),
+            command,
+            skill,
             attempt: None,
             task_results: Vec::new(),
+            parked: false,
         }
     }
+}
+
+/// How a queued row stores what its text runs besides being read.
+pub(super) fn queued_invocation(
+    invocation: Option<Invocation>,
+) -> (Option<QueuedCommand>, Option<SkillInvocation>) {
+    match invocation {
+        Some(Invocation::Builtin(command)) => {
+            let source = MAINFRAME_SOURCE.into();
+            let (name, args) = (command.name, command.args);
+            (Some(QueuedCommand { name, source, args }), None)
+        }
+        Some(Invocation::Skill(skill)) => (None, Some(skill)),
+        None => (None, None),
+    }
+}
+
+/// What attachments put before the typed text in the prepared text.
+fn text_prefix(content: &str, prepared: &str) -> String {
+    if content.is_empty() {
+        return prepared.to_owned();
+    }
+    prepared
+        .strip_suffix(content)
+        .and_then(|p| p.strip_suffix("\n\n"))
+        .unwrap_or_default()
+        .to_owned()
 }
 
 fn metadata(uuid: &str, previews: &[serde_json::Value]) -> HashMap<String, serde_json::Value> {
@@ -139,36 +158,38 @@ async fn write(session: &Arc<dyn AdapterSession>, input: &QueuedInput) -> Result
             path: image.path,
         })
         .collect();
-    match &input.command {
-        Some(cmd) if cmd.source != "mainframe" => {
+    let uuid = Some(input.uuid.clone());
+    match (&input.command, &input.skill) {
+        (Some(cmd), _) if cmd.source != MAINFRAME_SOURCE => {
+            Err(AdapterError::DeliveryRejected(format!(
+                "/{} is not a Mainframe command, so it was not sent.",
+                cmd.name
+            )))
+        }
+        (Some(cmd), _) => {
+            let cmd = CommandMeta {
+                name: cmd.name.clone(),
+                args: cmd.args.clone(),
+            };
+            let text = super::send::command::builtin_prompt(&cmd, &input.text_prefix);
+            session.send_message(text, images, uuid).await
+        }
+        (None, Some(skill)) => {
+            let text = input.prepared_text.clone();
             session
-                .send_queued_command(cmd.name.clone(), cmd.args.clone(), input.uuid.clone())
+                .send_skill_message(text, images, skill.clone(), uuid)
                 .await
         }
-        Some(cmd) => {
-            let args = cmd
-                .args
-                .clone()
-                .or_else(|| find_mainframe_command(&cmd.name).and_then(|c| c.prompt_template));
-            session
-                .send_message(
-                    wrap_mainframe_command(&cmd.name, args.as_deref()),
-                    images,
-                    Some(input.uuid.clone()),
-                )
-                .await
-        }
-        None => {
-            session
-                .send_message(
-                    input.prepared_text.clone(),
-                    images,
-                    Some(input.uuid.clone()),
-                )
-                .await
+        (None, None) => {
+            let text = input.prepared_text.clone();
+            session.send_message(text, images, uuid).await
         }
     }
 }
+
+/// The source a queued built-in is stored under; a row an older daemon
+/// stored for an agent command is refused rather than run as a built-in.
+const MAINFRAME_SOURCE: &str = "mainframe";
 
 #[cfg(test)]
 #[path = "task_result_queue_tests.rs"]

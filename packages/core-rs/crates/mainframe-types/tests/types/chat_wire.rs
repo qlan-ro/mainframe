@@ -77,13 +77,7 @@ fn unpersisted_chat_has_unique_ids_shared_timestamps_and_no_internal_wire_fields
     assert_eq!(value["temporary"], true);
     assert_eq!(value["planMode"], false);
     assert_eq!(value["permissionMode"], "yolo");
-    for field in [
-        "vendorSessionEphemeral",
-        "scratchPath",
-        "tuning",
-        "effort",
-        "fast",
-    ] {
+    for field in ["vendorSessionEphemeral", "tuning", "effort", "fast"] {
         assert!(value.get(field).is_none(), "{field}");
     }
 }

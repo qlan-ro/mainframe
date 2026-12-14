@@ -1,6 +1,7 @@
 //! `plan_switch`: new segment, delete-pending-and-reactivate, returning to
 //! the newest owned session, missing transcripts, borrowed rows, settings.
 
+use mainframe_types::adapter::EffortLevel;
 use mainframe_types::chat::{Chat, SessionTuning};
 use mainframe_types::segment::{OpenNative, SegmentKind, SegmentLayout};
 use mainframe_types::settings::ExecutionMode;
@@ -164,4 +165,67 @@ fn the_default_model_alias_normalizes_to_none() {
     i.requested_model = Some("default");
     i.default_model = None;
     assert_eq!(plan_switch(&i).unwrap().settings.model, None);
+}
+
+#[test]
+fn requested_tuning_patches_the_returning_snapshot_field_by_field() {
+    let chat = chat("codex");
+    let mut layout = claude_only();
+    layout.segments[0].closed_at = Some("t".into());
+    layout.natives[0].tuning = Some(SessionTuning {
+        effort: Some(Some(EffortLevel::Low)),
+        fast: Some(Some(true)),
+        ultracode: Some(Some(true)),
+        adaptive_thinking: Some(Some(true)),
+    });
+    let mut codex = segment("s1", 1, "ns_x", SegmentKind::ProviderSwitch);
+    codex.closed_at = None;
+    codex.turn_count = 1;
+    layout.segments.push(codex);
+    layout.natives.push(native("ns_x", "codex", Some("x-1")));
+    let high = Some(EffortLevel::High);
+    let low = Some(EffortLevel::Low);
+    let cases = [
+        ("no tuning", None, (low, Some(true), Some(true), Some(true))),
+        (
+            "effort only",
+            Some(r#"{"effort":"high"}"#),
+            (high, Some(true), Some(true), Some(true)),
+        ),
+        (
+            "explicit false",
+            Some(r#"{"fast":false}"#),
+            (low, Some(false), Some(true), Some(true)),
+        ),
+        (
+            "explicit null",
+            Some(r#"{"ultracode":null}"#),
+            (low, Some(true), None, Some(true)),
+        ),
+    ];
+    for (name, json, expected) in cases {
+        let tuning = json.map(|j| serde_json::from_str::<SessionTuning>(j).unwrap());
+        let mut i = input(&chat, &layout, "claude");
+        i.requested_tuning = tuning.as_ref();
+        let s = plan_switch(&i).unwrap().settings;
+        assert_eq!(
+            (s.effort, s.fast, s.ultracode, s.adaptive_thinking),
+            expected,
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn a_fresh_target_takes_only_the_requested_tuning() {
+    let chat = chat("claude");
+    let layout = claude_only();
+    let tuning: SessionTuning = serde_json::from_str(r#"{"effort":"high"}"#).unwrap();
+    let mut i = input(&chat, &layout, "codex");
+    i.requested_tuning = Some(&tuning);
+    let s = plan_switch(&i).unwrap().settings;
+    assert_eq!(
+        (s.effort, s.fast, s.ultracode, s.adaptive_thinking),
+        (Some(EffortLevel::High), None, None, None)
+    );
 }

@@ -1,5 +1,5 @@
 use super::*;
-use serde_json::json;
+use serde_json::{Value, json};
 
 macro_rules! fixture {
     ($name:literal) => {{
@@ -31,36 +31,11 @@ fn the_wire_shapes_match_their_pinned_fixtures() {
             fixture!("cursor.notification"),
         ),
         (
-            replay_complete_notification("chat_1", false),
-            fixture!("replay-complete.notification"),
-        ),
-        (
             heartbeat_notification(42),
             fixture!("heartbeat.notification"),
         ),
-        (
-            gate_resolved_notification("chat_1", "gate-req_1"),
-            fixture!("gate-resolved.notification"),
-        ),
     ] {
         assert_eq!(serde_json::to_value(&note).unwrap(), expected);
-    }
-    assert_eq!(
-        replay_complete_notification("chat_1", true).params,
-        Some(fixture!("replay-complete.params-aborted"))
-    );
-}
-
-#[test]
-fn a_client_opts_in_under_the_mainframe_meta_namespace() {
-    let asking = json!({"_meta": {"_mainframe.dev": {"revisionCursors": true}}});
-    let silent = json!({"_meta": {"_mainframe.dev": {}}});
-    for (params, opted_in) in [(Some(&asking), true), (Some(&silent), false), (None, false)] {
-        assert_eq!(
-            client_opts_into_revision_cursors(params),
-            opted_in,
-            "{params:?}"
-        );
     }
 }
 

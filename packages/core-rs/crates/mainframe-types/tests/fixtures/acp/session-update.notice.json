@@ -1,0 +1,9 @@
+{
+  "_provenance": "synthetic",
+  "sessionId": "chat_9f2a3b1c",
+  "update": {
+    "sessionUpdate": "notice",
+    "severity": "warning",
+    "title": "Claude found two config files and is using only one of them."
+  }
+}

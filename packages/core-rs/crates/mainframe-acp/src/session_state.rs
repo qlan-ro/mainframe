@@ -15,10 +15,14 @@ use serde_json::Value;
 use crate::encoder::{EncodedItem, ItemRole};
 use crate::replay_previews::preview_item;
 
+mod chunks;
 mod containers;
+mod meta_patch;
 mod subagent_shape;
 mod tool_patch;
 pub(crate) mod updates;
+use chunks::chunk_extension;
+use meta_patch::meta_patch;
 use tool_patch::tool_call_patch;
 use updates::{clear_update, create_patch, create_update, message_variant, upsert_variant};
 
@@ -119,11 +123,16 @@ impl SessionState {
 
     /// Forget the message and thought items among `gone` and return their
     /// clearing upserts, in id order so multi-item clears are stable. Tool
-    /// calls stay held (see [`Self::diff`]).
+    /// calls and compactions, which ACP cannot remove, stay held (see [`Self::diff`]).
     fn clear_vanished(&mut self, gone: impl IntoIterator<Item = String>) -> Vec<SessionUpdate> {
         let mut vanished: Vec<String> = gone
             .into_iter()
-            .filter(|id| !matches!(self.items.get(id), Some(EncodedItem::ToolCall { .. })))
+            .filter(|id| {
+                self.items.get(id).is_none_or(|item| {
+                    !matches!(item, EncodedItem::ToolCall { .. })
+                        && crate::compaction::marker_id(item).is_none()
+                })
+            })
             .collect();
         vanished.sort();
         vanished
@@ -140,6 +149,16 @@ impl SessionState {
 /// only), and anything else is an explicit revision, never a repeat of what the
 /// client already has.
 fn revise_update(prev: &EncodedItem, new: &EncodedItem) -> Vec<SessionUpdate> {
+    use crate::compaction::{marker_id, marker_revised};
+    if let (Some(id), Some(_)) = (marker_id(prev), marker_id(new)) {
+        return marker_revised(id, prev, new, meta_patch)
+            .into_iter()
+            .collect();
+    }
+    revise_item(prev, new)
+}
+
+fn revise_item(prev: &EncodedItem, new: &EncodedItem) -> Vec<SessionUpdate> {
     match (prev, new) {
         (
             EncodedItem::Message {
@@ -203,100 +222,49 @@ fn content_revision(
     prev_meta: &Option<Value>,
     new_meta: &Option<Value>,
 ) -> Vec<SessionUpdate> {
+    let upsert = upsert_variant(role, is_thought);
+    let meta = meta_patch(prev_meta, new_meta);
+    // `content` omitted: a metadata-only upsert, how turn cost and duration
+    // land after the text, and how a changed item meta precedes its chunks.
+    let meta_only = || {
+        meta.clone().map(|meta| {
+            upsert(MessageUpsert {
+                message_id: id.to_string(),
+                content: None,
+                meta: Some(meta),
+            })
+        })
+    };
     if prev == new {
-        // Meta-only change (turn end attaching duration, a retry marker
-        // landing, …): patch the meta, leave `content` omitted = unchanged.
-        // `Some(new_meta.clone())` and not `create_patch` — a cleared meta
-        // must wire as an explicit `null`, not vanish from the patch.
-        return vec![upsert_variant(role, is_thought)(MessageUpsert {
-            message_id: id.to_string(),
-            content: None,
-            meta: Some(new_meta.clone()),
-        })];
+        return meta_only().into_iter().collect();
     }
     if let Some(deltas) = chunk_extension(prev, new) {
         let variant = message_variant(role, is_thought);
-        let meta_changed = new_meta != prev_meta;
-        return deltas
-            .into_iter()
-            .enumerate()
-            .map(|(i, block)| {
-                variant(ContentChunk {
-                    message_id: id.to_string(),
-                    // A changed item meta rides the first chunk only — the
-                    // client patches item meta per chunk, so repeating it
-                    // would be redundant wire bytes.
-                    meta: new_meta.clone().filter(|_| meta_changed && i == 0),
-                    content: block,
-                })
+        let chunks = deltas.into_iter().map(|block| {
+            variant(ContentChunk {
+                message_id: id.to_string(),
+                meta: None,
+                content: block,
             })
-            .collect();
+        });
+        return meta_only().into_iter().chain(chunks).collect();
     }
     // Not a pure extension (shrank, or diverged mid-list — e.g. a retry
     // replacing content wholesale): a full revision, valid exactly once per
     // divergence, never a repeat of a value already sent.
-    vec![upsert_variant(role, is_thought)(MessageUpsert {
+    vec![upsert(MessageUpsert {
         message_id: id.to_string(),
         content: create_patch(Some(new.to_vec())),
-        meta: if new_meta == prev_meta {
-            None
-        } else {
-            Some(new_meta.clone())
-        },
+        meta,
     })]
-}
-
-/// Is `new` a pure extension of `prev`? Every prev block except the last must
-/// be unchanged; the last may have grown as a text suffix (same `_meta`); any
-/// blocks past `prev.len()` are appends. Returns the chunk deltas to emit —
-/// the grown tail's text delta followed by each appended block whole — or
-/// `None` when the revision is not expressible as appends. Lossless because
-/// the encoder never emits adjacent text blocks, so the client's
-/// trailing-text coalescing reassembles exactly this list.
-fn chunk_extension(prev: &[ContentBlock], new: &[ContentBlock]) -> Option<Vec<ContentBlock>> {
-    if new.len() < prev.len() {
-        return None;
-    }
-    let mut deltas = Vec::new();
-    if let Some((prev_last, prev_head)) = prev.split_last() {
-        if &new[..prev_head.len()] != prev_head {
-            return None;
-        }
-        let new_at_last = &new[prev_head.len()];
-        if new_at_last != prev_last {
-            match (prev_last, new_at_last) {
-                (
-                    ContentBlock::Text {
-                        text: prev_text,
-                        meta: pm,
-                    },
-                    ContentBlock::Text {
-                        text: new_text,
-                        meta: nm,
-                    },
-                ) if pm == nm
-                    && new_text.len() > prev_text.len()
-                    && new_text.starts_with(prev_text.as_str()) =>
-                {
-                    deltas.push(ContentBlock::Text {
-                        text: new_text[prev_text.len()..].to_string(),
-                        meta: None,
-                    });
-                }
-                _ => return None,
-            }
-        }
-    }
-    deltas.extend(new[prev.len()..].iter().cloned());
-    if deltas.is_empty() {
-        None
-    } else {
-        Some(deltas)
-    }
 }
 
 #[cfg(test)]
 mod preview_tests;
+#[cfg(test)]
+mod reader_model;
+#[cfg(test)]
+mod reader_tests;
 #[cfg(test)]
 #[path = "session_state_tests.rs"]
 mod tests;

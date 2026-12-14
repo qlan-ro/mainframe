@@ -1,6 +1,6 @@
 /** The mid-session tuning warning (#288): what asks first, what the dialog says, and what reaches the daemon. */
-import { describe, expect, it } from 'vitest';
-import { api, modelRow, modelTrigger, openModelMenu, PORT, renderToolbar, thread, extras } from './toolbar-rig';
+import { describe, expect, it, vi } from 'vitest';
+import { api, effortStop, modelRow, modelTrigger, openModelMenu, renderToolbar, thread, extras } from './toolbar-rig';
 import { act, fireEvent, screen } from '@testing-library/react';
 import { useUiPrefs } from '@/store/ui-prefs';
 
@@ -12,28 +12,21 @@ const click = (part: 'confirm' | 'cancel' | 'suppress') =>
 const MODEL = {
   noun: 'model',
   pick: () => fireEvent.click(modelRow('opus')),
-  call: () => api.setChatConfig,
-  patch: { model: 'opus' },
-  keepsMenu: false,
+  set: ['model', 'opus'] as const,
 };
 const EFFORT = {
   noun: 'effort',
-  pick: () => fireEvent.click(screen.getByTestId('composer-model-sonnet-effort-max')),
-  call: () => api.setChatTuning,
-  patch: { effort: 'max' },
-  keepsMenu: true,
+  pick: () => fireEvent.click(effortStop('sonnet', 'max')),
+  set: ['effort', 'max'] as const,
 };
 const FEATURE = {
   noun: 'Ultracode',
   pick: () => fireEvent.click(screen.getByTestId('composer-model-sonnet-feature-ultracode')),
-  call: () => api.setChatTuning,
-  patch: { ultracode: true },
-  keepsMenu: true,
+  set: ['ultracode', true] as const,
 };
 
 function expectNothingPatched() {
-  expect(api.setChatConfig).not.toHaveBeenCalled();
-  expect(api.setChatTuning).not.toHaveBeenCalled();
+  expect(api.setOption).not.toHaveBeenCalled();
 }
 
 describe('once the chat has messages', () => {
@@ -48,7 +41,7 @@ describe('once the chat has messages', () => {
 
     await openModelMenu();
     row.pick();
-    expect(menuOpen()).toBe(row.keepsMenu);
+    expect(menuOpen()).toBe(true);
     expect(dialog()).toContainElement(document.activeElement as HTMLElement);
     expect(dialog()).toHaveTextContent(`Change ${row.noun} for this session?`);
     expect(dialog()).toHaveTextContent(
@@ -59,23 +52,42 @@ describe('once the chat has messages', () => {
     expectNothingPatched();
     expect(modelTrigger()).toHaveTextContent('Sonnet 4.5');
 
-    if (!row.keepsMenu) await openModelMenu();
     row.pick();
     expect(screen.getByTestId('composer-tuning-warning-confirm')).toHaveTextContent(`Change ${row.noun}`);
     click('confirm');
     expect(dialog()).toBeNull();
-    expect(row.call()).toHaveBeenCalledExactlyOnceWith(PORT, 'chat-a', row.patch);
+    expect(api.setOption).toHaveBeenCalledExactlyOnceWith('claude', 'chat-a', ...row.set);
   });
 
-  it('a re-pick of the effort in effect asks nothing and goes through', async () => {
+  it('a re-pick of the effort in effect asks nothing and sends nothing', async () => {
     thread.messages = [{ id: 'm1' }];
     renderToolbar();
     await openModelMenu();
 
-    fireEvent.click(screen.getByTestId('composer-model-sonnet-effort-high'));
+    fireEvent.click(effortStop('sonnet', 'high'));
 
     expect(dialog()).toBeNull();
-    expect(api.setChatTuning).toHaveBeenCalledExactlyOnceWith(PORT, 'chat-a', { effort: 'high' });
+    expectNothingPatched();
+  });
+
+  it('asks once for a model at another level, then sends the model and only then its effort', async () => {
+    thread.messages = [{ id: 'm1' }];
+    renderToolbar();
+    await openModelMenu();
+    fireEvent.pointerMove(modelRow('opus'));
+    fireEvent.click(screen.getByTestId('composer-model-opus-bar-max'));
+
+    expect(dialog()).toHaveTextContent('Change model and effort for this session?');
+    expectNothingPatched();
+    click('confirm');
+
+    expect(dialog()).toBeNull();
+    await vi.waitFor(() => expect(api.setOption).toHaveBeenCalledTimes(2));
+    expect(api.setOption.mock.calls).toEqual([
+      ['claude', 'chat-a', 'model', 'opus'],
+      ['claude', 'chat-a', 'effort', 'max'],
+    ]);
+    expect(screen.queryByTestId('composer-tuning-warning')).toBeNull();
   });
 
   it('"Don\'t warn again" is kept only with a confirmation, and then nothing asks', async () => {
@@ -88,18 +100,18 @@ describe('once the chat has messages', () => {
     expect(useUiPrefs.getState().dontWarnOnTuningChange).toBe(false);
     expectNothingPatched();
 
-    await openModelMenu();
     MODEL.pick();
     click('suppress');
     click('confirm');
     expect(useUiPrefs.getState().dontWarnOnTuningChange).toBe(true);
     expect(JSON.parse(localStorage.getItem('mf:ui-prefs')!).state.dontWarnOnTuningChange).toBe(true);
-    expect(api.setChatConfig).toHaveBeenCalledExactlyOnceWith(PORT, 'chat-a', MODEL.patch);
+    expect(api.setOption).toHaveBeenCalledExactlyOnceWith('claude', 'chat-a', ...MODEL.set);
+    await act(async () => {});
 
-    await openModelMenu();
     EFFORT.pick();
     expect(dialog()).toBeNull();
-    expect(api.setChatTuning).toHaveBeenCalledExactlyOnceWith(PORT, 'chat-a', EFFORT.patch);
+    expect(api.setOption).toHaveBeenLastCalledWith('claude', 'chat-a', ...EFFORT.set);
+    expect(api.setOption).toHaveBeenCalledTimes(2);
   });
 
   // The composer is not remounted on a switch, so a parked change could PATCH the chat the user left (R3).
@@ -114,10 +126,10 @@ describe('once the chat has messages', () => {
     expect(dialog()).toBeNull();
     expectNothingPatched();
 
-    await openModelMenu();
+    expect(menuOpen()).toBe(true);
     MODEL.pick();
     click('confirm');
-    expect(api.setChatConfig).toHaveBeenCalledExactlyOnceWith(PORT, 'chat-b', MODEL.patch);
+    expect(api.setOption).toHaveBeenCalledExactlyOnceWith('claude', 'chat-b', ...MODEL.set);
   });
 });
 
@@ -128,5 +140,5 @@ it.each([MODEL, EFFORT, FEATURE])('before the first message a $noun change appli
   row.pick();
 
   expect(dialog()).toBeNull();
-  expect(row.call()).toHaveBeenCalledExactlyOnceWith(PORT, 'chat-a', row.patch);
+  expect(api.setOption).toHaveBeenCalledExactlyOnceWith('claude', 'chat-a', ...row.set);
 });

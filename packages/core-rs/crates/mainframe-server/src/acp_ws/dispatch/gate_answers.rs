@@ -1,12 +1,12 @@
-//! A client's answer to a daemon-initiated `session/request_permission` —
-//! split out of `dispatch.rs` to keep it under the 300-line cap.
-//! `handle_gate_answer` is `dispatch.rs`'s
-//! only call in; everything else here is this module's own plumbing.
+//! A client's answer to a daemon-initiated gate: a `session/request_permission`
+//! or an `elicitation/create` form. `handle_gate_answer` is `dispatch.rs`'s
+//! only call in. An answer that approves nothing (a dismissal, an option never
+//! offered, content the form does not allow, an error) is one deny, so the
+//! provider is answered once and every other view is withdrawn.
 
-use mainframe_acp::{AnswerOutcome, GateAnswerError, parse_permission_answer};
+use mainframe_acp::{AnswerOutcome, GateAnswerError, deny_gate, parse_gate_reply};
 use mainframe_types::acp::jsonrpc::{JsonRpcOutcome, JsonRpcResponse, RequestId};
-use mainframe_types::acp::permission::RequestPermissionResponse;
-use mainframe_types::adapter::{ControlBehavior, ControlRequest, ControlResponse};
+use mainframe_types::adapter::ControlResponse;
 use tracing::{debug, warn};
 
 use super::super::facade_conn::{FacadeConnection, PendingGate};
@@ -24,83 +24,39 @@ pub(super) async fn handle_gate_answer(
         return;
     };
     let Some(pending) = connection.peek_gate(&rpc_id) else {
-        debug!(rpc_id, "response matches no pending gate");
+        debug!(rpc_id, "answer to a gate no longer open here dropped");
         return;
     };
-    let answer = match response.outcome {
-        JsonRpcOutcome::Result { result } => {
-            match serde_json::from_value::<RequestPermissionResponse>(result) {
-                Ok(answer) => answer,
-                Err(err) => {
-                    // Keep the gate pending: a malformed answer must not
-                    // destroy the client's only chance to answer it.
-                    warn!(rpc_id, error = %err, "malformed permission answer");
-                    return;
-                }
-            }
-        }
+    let control = match response.outcome {
+        JsonRpcOutcome::Result { result } => decide(&rpc_id, &pending, result),
         JsonRpcOutcome::Error { error } => {
-            // A client that cannot parse the gate says so; treat it as a
-            // deny instead of leaving the turn hanging until the CLI dies.
             warn!(
                 rpc_id,
                 code = error.code,
                 "client answered a gate with an error, denying it"
             );
-            let control = deny_response(&pending.request);
-            apply_control_response(&rpc_id, pending, control, hub, ports, connection).await;
-            return;
+            deny_gate(&pending.request)
         }
     };
-    apply_gate_answer(&rpc_id, pending, answer, hub, ports, connection).await;
+    apply_control_response(&rpc_id, pending, control, hub, ports, connection).await;
 }
 
-fn deny_response(request: &ControlRequest) -> ControlResponse {
-    ControlResponse {
-        request_id: request.request_id.clone(),
-        tool_use_id: request.tool_use_id.clone(),
-        tool_name: Some(request.tool_name.clone()),
-        behavior: ControlBehavior::Deny,
-        updated_input: None,
-        question_answers: None,
-        updated_permissions: None,
-        message: None,
-        execution_mode: None,
-        clear_context: None,
-        scope: None,
+fn decide(rpc_id: &str, pending: &PendingGate, result: serde_json::Value) -> ControlResponse {
+    match parse_gate_reply(pending.kind, &pending.request, result) {
+        Ok(control) => control,
+        Err(GateAnswerError::Cancelled) => {
+            debug!(rpc_id, "gate dismissed, denying it");
+            deny_gate(&pending.request)
+        }
+        Err(error) => {
+            warn!(rpc_id, ?error, "gate answer approves nothing, denying it");
+            deny_gate(&pending.request)
+        }
     }
 }
 
-async fn apply_gate_answer(
-    rpc_id: &str,
-    pending: PendingGate,
-    answer: RequestPermissionResponse,
-    hub: &FacadeHub,
-    ports: &dyn GatePort,
-    connection: &std::sync::Arc<FacadeConnection>,
-) {
-    let control = match parse_permission_answer(&pending.request, answer) {
-        Ok(control) => control,
-        Err(GateAnswerError::Cancelled) => {
-            // The client's cancelled outcome accompanies its own
-            // `session/cancel`, which owns gate cancellation via
-            // `interrupt_chat` — nothing to apply here.
-            connection.remove_gate(rpc_id);
-            return;
-        }
-        Err(GateAnswerError::UnknownOption(option)) => {
-            // Never treated as approval (spec); the gate stays pending so a
-            // corrected answer can still land.
-            warn!(rpc_id, option, "unknown permission option");
-            return;
-        }
-    };
-    apply_control_response(rpc_id, pending, control, hub, ports, connection).await;
-}
-
-/// The claim-apply tail shared by a parsed client answer and a synthesized
-/// deny: remove the connection's own pending entry, claim the gate on the
-/// hub, and forward to the port — restoring both on a transport failure.
+/// Remove the connection's own pending entry, claim the gate on the hub, and
+/// forward to the port — restoring both on a transport failure.
 async fn apply_control_response(
     rpc_id: &str,
     pending: PendingGate,
@@ -117,10 +73,8 @@ async fn apply_control_response(
         }
         AnswerOutcome::Apply => {
             if let Err(err) = ports.respond_to_permission(&pending.chat_id, control).await {
-                // Release the claim so a retried answer is not wedged behind
-                // AlreadyResolved, and restore the connection's own pending
-                // entry so the SAME rpc_id is answerable again — a transport
-                // failure must not strand the CLI waiting on a gate the
+                // Release the claim and restore the entry under the SAME id: a
+                // transport failure must not strand the CLI on a gate the
                 // client believes it already answered.
                 hub.release_gate(&pending.chat_id, &request_id);
                 connection.restore_gate(rpc_id, pending);

@@ -14,7 +14,7 @@ async fn steer_waits_for_an_interrupt_and_joins_nothing_after_it() {
         working_chat("c1", Some("t"), true),
         session.clone(),
     );
-    mgr.interrupt_chat("c1").await;
+    mgr.interrupt_chat("c1").await.unwrap();
 
     let steer = mgr.steer_message("c1", "x");
     tokio::pin!(steer);

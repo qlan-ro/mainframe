@@ -24,6 +24,8 @@ Give the reader one record per finished turn, with the answer visible and the wo
 - Group consecutive calls across message boundaries where no content intervenes. Keep the reader's disclosure choice across prepends. Show the live target, then a short past-tense summary by category. Count failures and denials separately. Denied calls show why they never ran, without a proposed change or output. Keep actions awaiting approval in the running state.
 - Only auto-open a final failed step after the turn ends, with no later success or recovery. Honour manual choices. Keep answered questions outside the fold, showing selected options, typed answers and skipped questions.
 - User-sent steers stay in the current turn after reload. Queued rows stay in the composer. Hide Retry and Unarchive during resend and remove the failed bubble on restore or discard.
+- A refused send says Failed to send. A send whose reply was lost says Not confirmed and warns that it may already be in the conversation. Neither is ever resent automatically, and Retry reuses the send's key and uploads. A prompt that Stop or a closed session took back returns to the composer with the daemon's latest copy and leaves no bubble.
+- Show provider and Stop notices, including a sub-agent's, as toasts once per window. A Stop that fails returns the turn to running so Stop can be pressed again.
 - The degraded card's Delete chat archives the chat and keeps its worktree. Removing a worktree goes through the archive dialog or the branch menu, which say what would be lost.
 - Agent prompts use the user bubble with sender and robot icon. Distinguish launch from send or task. Show dropped messages as delivery notices.
 - Keep events as markers. Reserve 22 px plus spacing for compaction and provider switches. Put timestamps in hover footers.
@@ -38,9 +40,9 @@ Open HTML and HTM links in a Workspace browser tab. A link with a line number op
 
 - Default to the plain list. Settings also offers shadcn Message Scroller. Keep assistant-ui auto-scroll off. Open at the tail before first paint. Delay loading feedback 200 ms and retain it for at least 300 ms unless an error arrives.
 - In both scrollers, keep the end of an overflowing transcript within 2 px of the bottom while following. Keep following as a visible reply grows, tools fold and the composer resizes. Scrolling inside command output leaves transcript follow unchanged.
-- Respect upward scroll, selection and jumps. Only user input back to the bottom, End, the jump button or an explicit send resumes following. Background starts, history loads and daemon queue releases preserve position. Show the jump button when detached beyond 2 px. Use two 16 px fade strips on the plain list instead of a mask over streaming content.
+- Respect upward scroll, selection and jumps. Only user input back to the bottom, End, the jump button or an explicit send resumes following. Background starts, history loads and daemon queue releases preserve position. Show the jump button when detached beyond 2 px. Ease the plain list’s top and bottom fades over 1 rem on desktop and 2 rem on touch screens. Pad the ends so the first and last lines remain readable at rest.
 - Load older pages on upward input, anchor the reader and release old pages on return to the tail if the daemon supports it. Keep the top 48 px band stable through loading, Earlier messages and Beginning of conversation.
-- Find and Activity jumps load a window around the target. Keep the live tail updating separately. Support paging both ways, Later messages and Back to latest. Sending returns to live output. Refresh the snapshot on turn end, compaction, clear or resync. Explain when the daemon lacks search.
+- Find and Activity jumps load a window around the target. Keep the live tail updating separately. Support paging both ways, Later messages and Back to latest. Sending returns to live output. Refresh the snapshot on turn end, compaction, clear or resync. Explain unavailable search on desktop. On mobile, show Find only when the daemon can search the full history.
 - Mark tool rows with `data-activity-id` (space-separated for groups). Make the row disclosure the first `aria-expanded` control. Put unmounted call IDs in `data-activity-group` so jumps can reveal them.
 
 ## Child work
@@ -48,10 +50,15 @@ Open HTML and HTM links in a Workspace browser tab. A link with a line number op
 - Muting Delegated chat results silences new Done, Failed and Stopped toasts. Never replay missed results. Keep stalled delivery warnings and their Retry delivery and Dismiss actions available.
 - Keep the latest three steps on the inline card through settlement. Earlier steps opens saved pages. Use the workspace Agent tab for full history. Keep page controls and loading rows the same height. Offer Retry after failure or eviction.
 - Use recorded Claude outcomes and usage. Distinguish unknown outcomes before and after loading. Resume opens the original agent. Only show a round's report inline when matched to that round.
+- An agent card's Stop appears only while the daemon offers a stop for that task on this window's connection, and says Stopped only once the agent is seen to end. An unconfirmed stop after 10 seconds offers Stop again.
 - Keep Stop available during Codex inactivity. Show the ten-minute inactivity notice. Answer requests in the shared footer.
 - Preserve selection as Markdown streams. Reparse only the unfinished block, hold typing reveal during selection and reserve 240 px for images. Show alt text on failure or a 15-second timeout.
 
 ## Touch mode
+
+On iPhone, the embedded transcript shows questions and approvals above
+the native composer. The desktop model picker stays out of the phone bundle.
+When no request is open, the transcript footer leaves no gap above the input.
 
 The embed opts into touch density at the document root. Live gates can use the
 available viewport height with a strip of transcript above. Actions pin to the
@@ -66,20 +73,61 @@ The touch gate uses a solid action footer and native scrolling. A scroll fade
 needs to track the active scroll edge separately from permission read progress,
 with coverage for short viewports, keyboard resize and reaching the end.
 
-In touch mode, work, thought and tool disclosures have 44 px targets. Tool
-titles wrap to keep long paths readable. Inset nested groups by 10 px per
+In touch mode, work, thought and tool disclosures have 44 px targets. Limit
+collapsed titles to two lines and align the icon, status and chevron with
+the first line. Expand to read the full command. Inset nested groups by 10 px per
 level and let code and output use the row width. Hide editor and task
 navigation controls that require desktop routes.
+
+## Find on iOS
+
+Open Find from the chat header. Replace the composer and its trays with a
+native search field, count, Previous, Next and Done. Keep the draft, quote
+and attachments intact. Typing updates the count. Stepping through matches
+moves the transcript. Done leaves it at the last reading position.
 
 ## Composer on iOS
 
 The Shared transcript screen places the native composer below the embedded
 transcript. It uses a 17 pt input and scrollable model and permission controls.
-Attachment, send and stop targets are 44 pt. The queue sits above the composer
-in a capped scroll area with 44 pt Edit and Remove targets. During a run, an
-empty composer offers Stop. A draft can be queued or steered into the run.
+Attachment, send and stop targets are 44 pt. During a run, an empty composer
+offers Stop. A draft can be queued or steered into the run. While a send is
+pending, keep the draft visible and offer Stop as soon as the turn starts,
+including during image uploads. A failed send keeps the text and images.
+Saving a queued edit keeps the checkmark disabled until it finishes. The model,
+effort and permission controls and the `/` picker follow the open chat's
+session, sent from the embedded page, and fall back to the catalog and REST
+lists in a draft or before the first update. A phone change shows at once and
+is reverted if the session refuses it. A send whose reply was lost shows a Not
+confirmed alert and keeps the text in the composer.
 
-Quotes from the embedded transcript appear in the native draft. If a queued
-message leaves the queue before an edit is saved, the composer exits edit mode
-and keeps the edited text in the draft. The Transcript Embed artboard covers
+Fold active tasks, pending messages from other chats and queued drafts into
+separate trays above the composer. Hide completed task counts. Show a toast
+above the keyboard when a task finishes in the visible chat. Fold multiple
+stalled results into a scrollable list with Retry and Hide. Keep Send now
+or Resume visible on a folded paused queue. Expand it for the full text and
+44 pt Edit, Copy and Remove controls.
+
+Messages held after a Stop or a lost reply fold ahead of the queue as one
+batch, because Send sends every one of them. The folded line counts the whole
+batch and how many may have been sent, and Send carries the count. If any held
+message may have been sent, Send opens a native alert with the count and a
+Cancel. Send covers exactly the messages shown when it was pressed. If they
+changed before they could go out, for example because a Stop took back another
+message, nothing is sent and an alert asks the user to review them and send
+again. A paused daemon queue under a held batch gets its own line with its
+count and its own Send now or Resume. It never counts toward the batch.
+
+While an ordinary send is pending, Edit is disabled with a note, so the
+outgoing draft is not set aside and restored later. Stop stays available. A
+Every Copy made meanwhile lands once the send is answered, in the order the
+user picked them, with their images. Switching between queued
+edits while an edit save is pending still works.
+
+Quotes from the embedded transcript appear in the native draft. Restore the
+draft, images and quote after saving or cancelling a queued edit. If the
+message goes out while the user is editing, append the unsaved edit to the
+restored draft.
+
+The Transcript Embed artboard covers
 the WebView boundary. The composer and queue sit outside that boundary.

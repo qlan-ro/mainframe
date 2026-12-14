@@ -1,7 +1,8 @@
 #[tokio::test]
 async fn a_resume_that_succeeds_clears_the_failure_count() {
-    let ctx = AppCtx::test_ctx();
+    let ctx = mock_chat_ctx().await;
     let (_client_id, connection, mut rx) = ctx.chat.facade_hub.register("mock-cli".to_string());
+    connection.mark_notifications_opted_in();
 
     start_resume(
         resume_request(1, "chat-1"),
@@ -62,7 +63,7 @@ impl ResumePort for OneMessagePort {
                     metadata: None,
                 }],
                 streaming: None,
-                pending: None,
+                pending: Vec::new(),
             }
         })
     }
@@ -86,8 +87,9 @@ fn methods(frames: &[Value]) -> Vec<String> {
 
 #[tokio::test]
 async fn an_opted_in_connection_takes_its_replay_as_one_compressed_batch() {
-    let ctx = AppCtx::test_ctx();
+    let ctx = mock_chat_ctx().await;
     let (_client_id, connection, mut rx) = ctx.chat.facade_hub.register("mock-cli".to_string());
+    connection.mark_notifications_opted_in();
     connection.mark_compressed_replay_opted_in();
 
     start_resume(
@@ -101,23 +103,32 @@ async fn an_opted_in_connection_takes_its_replay_as_one_compressed_batch() {
     assert_eq!(
         methods(&frames),
         vec![
-            "reply:7",
             "_mainframe.dev/replay_batch",
-            "_mainframe.dev/compaction",
+            "session/update",
+            "session/update",
+            "reply:7",
             "_mainframe.dev/queue_state",
-            "_mainframe.dev/replay_complete",
         ]
     );
-    // The message create plus the trailing state_update, in one batch.
-    assert_eq!(frames[1]["params"]["count"], json!(2));
-    assert_eq!(frames[1]["params"]["encoding"], json!("deflate+base64"));
-    assert_eq!(frames[1]["params"]["sessionId"], json!("chat-1"));
+    // The history alone is batched; `replay_complete` and the state follow it.
+    assert_eq!(frames[0]["params"]["count"], json!(1));
+    assert_eq!(frames[0]["params"]["encoding"], json!("deflate+base64"));
+    assert_eq!(frames[0]["params"]["sessionId"], json!("chat-1"));
+    assert_eq!(
+        frames[1]["params"]["update"]["sessionUpdate"],
+        json!("replay_complete")
+    );
+    assert_eq!(
+        frames[2]["params"]["update"]["sessionUpdate"],
+        json!("state_update")
+    );
 }
 
 #[tokio::test]
 async fn a_connection_that_did_not_opt_in_keeps_the_per_update_replay() {
-    let ctx = AppCtx::test_ctx();
+    let ctx = mock_chat_ctx().await;
     let (_client_id, connection, mut rx) = ctx.chat.facade_hub.register("mock-cli".to_string());
+    connection.mark_notifications_opted_in();
 
     start_resume(
         resume_request(7, "chat-1"),
@@ -130,12 +141,11 @@ async fn a_connection_that_did_not_opt_in_keeps_the_per_update_replay() {
     assert_eq!(
         methods(&frames),
         vec![
+            "session/update",
+            "session/update",
+            "session/update",
             "reply:7",
-            "session/update",
-            "session/update",
-            "_mainframe.dev/compaction",
             "_mainframe.dev/queue_state",
-            "_mainframe.dev/replay_complete",
         ]
     );
 }

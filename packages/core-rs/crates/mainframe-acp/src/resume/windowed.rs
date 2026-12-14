@@ -64,7 +64,8 @@ pub(super) async fn dispatch(
             );
         }
     };
-    replay.updates.push(super::running_state(port, &session_id));
+    let state = super::running_state(port, &session_id, &replay.pending_gates);
+    replay.updates.push(state);
     (response, replay)
 }
 
@@ -73,7 +74,7 @@ fn prepare(
     resume: ResumeSessionRequest,
     window: mainframe_types::acp::extensions::HistoryWindow,
     snapshot: SnapshotView<'_>,
-    pending: Option<mainframe_types::adapter::ControlRequest>,
+    pending: Vec<mainframe_types::adapter::ControlRequest>,
     log: Option<(&Mutex<RevisionLog>, RevisionCursor)>,
     options: ResumeOptions,
 ) -> (JsonRpcResponse, ResumeReplay) {
@@ -116,10 +117,6 @@ fn prepare(
     );
     meta[MAINFRAME_META_NAMESPACE]["history"] = json!(history);
     let response = crate::rpc::success_response(id, json!({ "_meta": meta }));
-    replay.pending_permission_request = replay
-        .pending_gate
-        .as_ref()
-        .map(|request| super::build_pending_permission_request(&resume.session_id, request));
     tracing::info!(
         chat_id = resume.session_id,
         window_size = replay.containers.len() - floor_position,
@@ -216,7 +213,7 @@ fn seed_log(log: Option<&Mutex<RevisionLog>>, snapshot: &SnapshotView<'_>, chat_
 
 fn prepare_replay(
     selection: Selection,
-    pending: Option<mainframe_types::adapter::ControlRequest>,
+    pending: Vec<mainframe_types::adapter::ControlRequest>,
     options: ResumeOptions,
 ) -> ResumeReplay {
     let Selection {
@@ -245,8 +242,7 @@ fn prepare_replay(
         items,
         containers: aligned,
         preview_ids,
-        pending_permission_request: None,
-        pending_gate: pending,
+        pending_gates: pending,
         seed_copy: None,
         incremental,
         oldest_cut: Default::default(),

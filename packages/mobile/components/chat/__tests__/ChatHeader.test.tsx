@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import type { Chat } from '@qlan-ro/mainframe-types';
 
@@ -9,7 +9,7 @@ vi.mock('react-native-safe-area-context', () => ({
 }));
 vi.mock('lucide-react-native', () => {
   const Icon = () => null;
-  return { ChevronLeft: Icon, Play: Icon, Search: Icon };
+  return { ChevronLeft: Icon, Search: Icon };
 });
 vi.mock('expo-router', () => ({ router: { push: vi.fn(), dismissTo: vi.fn() } }));
 vi.mock('../ChatWorktreeLine', () => ({ ChatWorktreeLine: () => null }));
@@ -19,16 +19,21 @@ import { ChatHeader } from '../ChatHeader';
 
 const chat = { id: 'c1', title: 'can you audit my disk usage, i want to clean up', projectId: 'p1' } as unknown as Chat;
 
-describe('ChatHeader title', () => {
-  it.each([
-    [true, 88],
-    [false, 44],
-  ])('balances the title with search visibility %s', (search, width) => {
+describe('ChatHeader', () => {
+  it.each([true, false])('keeps the title centred whether find is offered (%s)', (search) => {
     const { getByTestId } = render(
       <ChatHeader chat={chat} isWorking={false} onSearch={search ? () => {} : undefined} />,
     );
     const title = getByTestId('chat-header-title');
-    expect(title.previousElementSibling).toHaveStyle({ width: `${width}px` });
-    expect(title.nextElementSibling).toHaveStyle({ width: `${width}px` });
+    expect(title.previousElementSibling).toHaveStyle({ width: '44px' });
+    expect(title.nextElementSibling).toHaveStyle({ width: '44px' });
+  });
+
+  it('offers find in chat in place of the sandbox shortcut', () => {
+    const onSearch = vi.fn();
+    render(<ChatHeader chat={chat} isWorking={false} onSearch={onSearch} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Find in chat' }));
+    expect(onSearch).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('button', { name: 'Sandbox' })).toBeNull();
   });
 });

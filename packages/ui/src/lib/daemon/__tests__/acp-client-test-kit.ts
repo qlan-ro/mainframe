@@ -25,11 +25,14 @@ export class FakeSocket implements ClientSocket {
   }
 }
 
-export const initializeResult = (flags?: object, protocolVersion = 2) => ({
+/** `flags` are the Mainframe capabilities, `session` the session capabilities' own `_mainframe.dev` data. */
+export const initializeResult = (flags?: object, protocolVersion = 2, session?: object) => ({
   protocolVersion,
   info: { name: 'mainframe-daemon', version: '1.0.0' },
-  capabilities: { session: {} },
-  _meta: flags && { '_mainframe.dev': flags },
+  capabilities: {
+    session: session ? { _meta: { '_mainframe.dev': session } } : {},
+    ...(flags && { _meta: { '_mainframe.dev': flags } }),
+  },
 });
 
 /** A client over fake sockets. `dial` opens its next connection, up to the unanswered `initialize`. */

@@ -10,6 +10,10 @@ pub enum PermissionError {
     /// The chat has no live session to answer the gate on.
     #[error("No session for chat {0}")]
     NoSession(String),
+    /// A Stop in flight holds the request: it is settled if the Stop works
+    /// and open again if it fails.
+    #[error("Chat {0} is stopping; answer again if the request stays open")]
+    Stopping(String),
     /// The ACP facade was built without a chat manager to route answers to.
     #[error("chat manager unavailable")]
     ManagerUnavailable,

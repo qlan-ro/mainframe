@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use mainframe_types::acp::jsonrpc::{JsonRpcRequest, JsonRpcResponse};
+use mainframe_types::acp::jsonrpc::JsonRpcResponse;
 use mainframe_types::acp::update::SessionUpdate;
 use mainframe_types::adapter::ControlRequest;
 
@@ -8,15 +8,12 @@ use super::SeedCopy;
 use crate::encoder::EncodedItem;
 
 /// Everything besides the JSON-RPC response a `session/resume` call
-/// produces: the replay `session/update` notifications, and — when a gate
-/// was open — the `session/request_permission` request redelivering it.
+/// produces: the replay `session/update` notifications, and every gate that
+/// was open, oldest first, which the caller redelivers as each connection
+/// takes it (`gates::present`).
 pub struct ResumeReplay {
     pub updates: Vec<SessionUpdate>,
-    pub pending_permission_request: Option<JsonRpcRequest>,
-    /// The raw `ControlRequest` behind `pending_permission_request` — the
-    /// caller registers it against the redelivered request's id so the
-    /// client's answer can be parsed (`gates::parse_answer`) later.
-    pub pending_gate: Option<ControlRequest>,
+    pub pending_gates: Vec<ControlRequest>,
     /// The full encoded item sequence the snapshot produced (not just the
     /// post-cursor `updates`) — the caller seeds its live diff state with
     /// this so streaming after a resume deltas against what the client now
@@ -81,8 +78,7 @@ impl ResumeReplay {
     pub(crate) fn empty() -> Self {
         Self {
             updates: Vec::new(),
-            pending_permission_request: None,
-            pending_gate: None,
+            pending_gates: Vec::new(),
             items: Vec::new(),
             containers: Vec::new(),
             preview_ids: HashSet::new(),

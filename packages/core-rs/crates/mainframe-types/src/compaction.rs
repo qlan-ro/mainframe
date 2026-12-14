@@ -1,5 +1,9 @@
 use serde::{Deserialize, Serialize};
 
+/// The compaction marker message's metadata key naming the live compaction it
+/// completes, so its ACP entity keeps the ID the in-progress frames used.
+pub const LIVE_COMPACTION_ID_KEY: &str = "compactionId";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum CompactionOrigin {

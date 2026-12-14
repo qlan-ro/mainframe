@@ -21,4 +21,5 @@ Match the native window's initial colour to the light `--sidebar` value. Keep bo
 - Keep the rail, covered card and sidebar title row stable. Mount session tabs and pane actions without painting them. The cover must be opaque and marked as a preview overlay. Keep content focusable underneath to preserve WebKit autofocus.
 - Show the cover spinner after 400 ms. Lift the cover after history loads, the transcript mounts and the first tail pin lands, or after the 1.5 s fallback. Focus the composer unless another control has focus.
 - Wait for confirmed data before showing an empty list, a new session or unknown quota.
+- When restoring a tab or switching chats, show the Plan steps from that chat’s session. Keep the section hidden until the session supplies steps. Project todos have their own view.
 - Switch mode with `.dark` on the root. Recolour code through CSS variables without retokenising.

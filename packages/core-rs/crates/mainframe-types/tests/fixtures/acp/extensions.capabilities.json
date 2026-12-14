@@ -5,7 +5,6 @@
   "retryMarkers": true,
   "heartbeatIntervalMs": 15000,
   "itemCreationMarkers": true,
-  "replayComplete": true,
   "authoritativeItemStreaming": true,
   "revisionCursors": true,
   "replayResultPreviews": true,
@@ -16,5 +15,7 @@
   "historyAroundDescendants": true,
   "historyTrim": true,
   "lazyToolImages": true,
-  "binaryHistoryFrames": true
+  "binaryHistoryFrames": true,
+  "resync": true,
+  "transcriptCleared": true
 }

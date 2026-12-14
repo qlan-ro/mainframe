@@ -26,6 +26,14 @@ export const UsageMetaSchema = z
   .loose();
 export type UsageMeta = z.infer<typeof UsageMetaSchema>;
 
+/** A plan entry's `_meta["_mainframe.dev"]`: the wording a step takes while it runs, when that differs. */
+export const PlanEntryMetaSchema = z
+  .object({
+    activeForm: z.string(),
+  })
+  .loose();
+export type PlanEntryMeta = z.infer<typeof PlanEntryMetaSchema>;
+
 /**
  * `api_retry` modeled as a content-replacing patch plus this marker (spec
  * decision 10), riding a message/tool-call upsert's `_meta["_mainframe.dev"]`
@@ -38,40 +46,6 @@ export const RetryMarkerSchema = z
   })
   .loose();
 export type RetryMarker = z.infer<typeof RetryMarkerSchema>;
-
-/**
- * Queued-prompt state (spec decision 11): an ordinary accepted prompt's
- * `PromptResponse._meta["_mainframe.dev"]` carries this while the prompt
- * waits for its turn. No `queue.*` frame family exists on the facade.
- */
-export const QueuedPromptStateSchema = z
-  .object({
-    position: z.number().int(),
-    messageId: z.string().optional(),
-  })
-  .loose();
-export type QueuedPromptState = z.infer<typeof QueuedPromptStateSchema>;
-
-/**
- * A refused `session/prompt`'s error `data["_mainframe.dev"]`: the refusal in
- * the user's words (the JSON-RPC `message` adds a "session unavailable:"
- * prefix for generic clients) and, when there is one, an action the client can
- * offer before retrying. `unarchive_native_session`: the provider archived the
- * chat's session outside Mainframe (a Codex thread archived in the Codex app);
- * `POST /api/chats/:id/native-session/unarchive`, then retry.
- */
-export const PromptRemedySchema = z.enum(['unarchive_native_session']);
-export type PromptRemedy = z.infer<typeof PromptRemedySchema>;
-
-export const PromptFailureSchema = z
-  .object({
-    reason: z.string(),
-    remedy: PromptRemedySchema.optional().catch(undefined),
-    /** The agent certainly did not get the prompt. Absent, it may have. */
-    neverDelivered: z.boolean().optional().catch(undefined),
-  })
-  .loose();
-export type PromptFailure = z.infer<typeof PromptFailureSchema>;
 
 // `chat.ts` has no Zod schema for `DiffHunk` to import — same mirror
 // rationale as `ControlResponseSchema` in `extensions.ts`.
@@ -109,6 +83,14 @@ export type StructuredDiff = z.infer<typeof StructuredDiffSchema>;
  * complete first state".
  */
 export const ITEM_CREATED_META_KEY = 'created';
+
+/**
+ * The `_meta["_mainframe.dev"]` key naming the task behind an item,
+ * `{ taskId, kind }`: on the tool call Mainframe starts for a task no
+ * terminal or child session shows, and on a child's `subagent_update` while
+ * the child offers `cancel`.
+ */
+export const BACKGROUND_TASK_META_KEY = 'backgroundTask';
 
 /** `ItemMetaSchema.skillLoaded` — mirrors `LeafContent.SkillLoaded`. */
 export const SkillLoadedMetaSchema = z
@@ -174,22 +156,6 @@ export const ItemMetaSchema = z
   })
   .loose();
 export type ItemMeta = z.infer<typeof ItemMetaSchema>;
-
-/**
- * The send context a `session/prompt`'s `_meta["_mainframe.dev"]` carries
- * (desktop-cutover pass): uploaded attachment ids and the slash-command
- * invocation — the two fields the legacy `message.send` frame carried that
- * the core ACP prompt has no construct for.
- */
-export const PromptSendMetaSchema = z
-  .object({
-    attachmentIds: z.array(z.string()).optional(),
-    command: z.object({ name: z.string(), source: z.string(), args: z.string().optional() }).loose().optional(),
-    /** Fold the prompt and any attachments into the running turn when the adapter accepts them. */
-    steer: z.boolean().optional(),
-  })
-  .loose();
-export type PromptSendMeta = z.infer<typeof PromptSendMetaSchema>;
 
 /**
  * The marker a truncated tool-result text block carries in its own

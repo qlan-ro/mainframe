@@ -56,6 +56,10 @@ pub struct BackgroundTask {
     /// live CLI session. Optional; the TS type only ever holds `true`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recovered: Option<bool>,
+    /// True while the call that launched the task waits on it: the task is
+    /// part of the turn, not work running apart from it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub foreground: bool,
     /// Set when this task is a Claude CLI workflow launch. `run_id` starts
     /// `None` and is learned later from the `Workflow` tool result.
     #[serde(skip_serializing_if = "Option::is_none")]

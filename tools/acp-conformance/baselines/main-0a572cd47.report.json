@@ -1,0 +1,192 @@
+{
+  "target": "ws://127.0.0.1:53827/acp/mock-cli",
+  "reports": [
+    {
+      "profile": "baseline",
+      "results": [
+        {
+          "id": "transport.pairing-boundary",
+          "passed": false,
+          "ms": 12,
+          "message": "Blocked: session/list is not implemented (-32601), so the scenario never reached its own checks\n(step: A paired remote client can list sessions)",
+          "blockedBy": "session/list",
+          "status": "blocked"
+        },
+        {
+          "id": "init.pre-init-rejected",
+          "passed": false,
+          "ms": 5,
+          "message": "A request before initialize is rejected with -32600\nexpected error code -32600, got {\"code\":-32002,\"message\":\"initialize required\"}",
+          "status": "fail"
+        },
+        {
+          "id": "init.handshake",
+          "passed": true,
+          "ms": 305,
+          "status": "pass"
+        },
+        {
+          "id": "init.version-negotiation",
+          "passed": false,
+          "ms": 6,
+          "message": "A newer requested version negotiates down\nexpected a result, got {\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32001,\"message\":\"unsupported protocol version\",\"data\":{\"supported\":[2]}}}",
+          "status": "fail"
+        },
+        {
+          "id": "init.repeat-rules",
+          "passed": false,
+          "ms": 12,
+          "message": "Blocked: session/list is not implemented (-32601), so the scenario never reached its own checks\n(step: session/list works after initialization)",
+          "blockedBy": "session/list",
+          "status": "blocked"
+        },
+        {
+          "id": "rpc.unknown-methods",
+          "passed": false,
+          "ms": 311,
+          "message": "Blocked: session/list is not implemented (-32601), so the scenario never reached its own checks\n(step: The connection keeps working afterwards)",
+          "blockedBy": "session/list",
+          "status": "blocked"
+        },
+        {
+          "id": "rpc.framing",
+          "passed": true,
+          "ms": 310,
+          "status": "pass"
+        },
+        {
+          "id": "session.new",
+          "passed": false,
+          "ms": 4,
+          "message": "session/new in a registered project root succeeds\nexpected a result, got {\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-32601,\"message\":\"method not found: session/new\"}}",
+          "status": "fail"
+        },
+        {
+          "id": "session.unregistered-cwd",
+          "passed": false,
+          "ms": 4,
+          "message": "session/new in an absolute cwd that is no registered project is refused with -32602\nexpected error code -32602, got {\"code\":-32601,\"message\":\"method not found: session/new\"}",
+          "status": "fail"
+        },
+        {
+          "id": "session.list",
+          "passed": false,
+          "ms": 5,
+          "message": "Blocked: session/new is not implemented (-32601), so the scenario never reached its own checks\n(step: session/new in a registered project root with no MCP servers succeeds)",
+          "blockedBy": "session/new",
+          "status": "blocked"
+        },
+        {
+          "id": "session.inactive-rejected",
+          "passed": false,
+          "ms": 4,
+          "message": "Blocked: session/new is not implemented (-32601), so the scenario never reached its own checks\n(step: session/new in a registered project root with no MCP servers succeeds)",
+          "blockedBy": "session/new",
+          "status": "blocked"
+        },
+        {
+          "id": "prompt.insert-idle",
+          "passed": false,
+          "ms": 4,
+          "message": "Blocked: session/new is not implemented (-32601), so the scenario never reached its own checks\n(step: session/new in a registered project root with no MCP servers succeeds)",
+          "blockedBy": "session/new",
+          "status": "blocked"
+        },
+        {
+          "id": "prompt.idempotent-retry",
+          "passed": false,
+          "ms": 4,
+          "message": "Blocked: session/new is not implemented (-32601), so the scenario never reached its own checks\n(step: session/new in a registered project root with no MCP servers succeeds)",
+          "blockedBy": "session/new",
+          "status": "blocked"
+        },
+        {
+          "id": "prompt.while-busy",
+          "passed": false,
+          "ms": 3,
+          "message": "Blocked: session/new is not implemented (-32601), so the scenario never reached its own checks\n(step: session/new in a registered project root with no MCP servers succeeds)",
+          "blockedBy": "session/new",
+          "status": "blocked"
+        },
+        {
+          "id": "prompt.content-rules",
+          "passed": false,
+          "ms": 3,
+          "message": "Blocked: session/new is not implemented (-32601), so the scenario never reached its own checks\n(step: session/new in a registered project root with no MCP servers succeeds)",
+          "blockedBy": "session/new",
+          "status": "blocked"
+        },
+        {
+          "id": "prompt.cancel",
+          "passed": false,
+          "ms": 4,
+          "message": "Blocked: session/new is not implemented (-32601), so the scenario never reached its own checks\n(step: session/new in a registered project root with no MCP servers succeeds)",
+          "blockedBy": "session/new",
+          "status": "blocked"
+        },
+        {
+          "id": "resume.replay-from-start",
+          "passed": false,
+          "ms": 5,
+          "message": "Blocked: session/new is not implemented (-32601), so the scenario never reached its own checks\n(step: session/new in a registered project root with no MCP servers succeeds)",
+          "blockedBy": "session/new",
+          "status": "blocked"
+        },
+        {
+          "id": "resume.without-replay",
+          "passed": false,
+          "ms": 4,
+          "message": "Blocked: session/new is not implemented (-32601), so the scenario never reached its own checks\n(step: session/new in a registered project root with no MCP servers succeeds)",
+          "blockedBy": "session/new",
+          "status": "blocked"
+        },
+        {
+          "id": "resume.rejections",
+          "passed": false,
+          "ms": 5,
+          "message": "Blocked: session/new is not implemented (-32601), so the scenario never reached its own checks\n(step: session/new in a registered project root with no MCP servers succeeds)",
+          "blockedBy": "session/new",
+          "status": "blocked"
+        },
+        {
+          "id": "session.close",
+          "passed": false,
+          "ms": 4,
+          "message": "Blocked: session/new is not implemented (-32601), so the scenario never reached its own checks\n(step: session/new in a registered project root with no MCP servers succeeds)",
+          "blockedBy": "session/new",
+          "status": "blocked"
+        },
+        {
+          "id": "session.title",
+          "passed": false,
+          "ms": 4,
+          "message": "Mainframe advertises session.title",
+          "status": "fail"
+        },
+        {
+          "id": "session.delete",
+          "passed": false,
+          "ms": 3,
+          "message": "Mainframe advertises session.delete",
+          "status": "fail"
+        },
+        {
+          "id": "session.commands-config",
+          "passed": false,
+          "ms": 4,
+          "message": "Blocked: session/new is not implemented (-32601), so the scenario never reached its own checks\n(step: session/new in a registered project root with no MCP servers succeeds)",
+          "blockedBy": "session/new",
+          "status": "blocked"
+        }
+      ],
+      "summary": {
+        "pass": 2,
+        "fail": 6,
+        "blocked": 15,
+        "xfail": 0,
+        "xpass": 0
+      },
+      "ok": false
+    }
+  ]
+}

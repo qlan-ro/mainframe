@@ -2,7 +2,9 @@ use super::chat::{KillTasksForChatResult, kill_tasks_for_chat_under};
 use super::*;
 use crate::process::fake::{EVERY_FILE, FakeProcess, FakeProcesses, OnTerm};
 use crate::tracker::TaskSeed;
-use mainframe_types::background_task::{BackgroundTaskToolName, BackgroundWorkKind};
+use mainframe_types::background_task::{
+    BackgroundTaskStatus, BackgroundTaskToolName, BackgroundWorkKind,
+};
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};

@@ -3,11 +3,12 @@ import type { ReplayCursor } from '../../../lib/daemon/acp-client';
 import { AcpSessionCapabilities } from '@qlan-ro/mainframe-client-core/controller/acp-session-capabilities';
 import { FullReplayRetry, type FullReplayTrigger } from './acp-full-replay';
 import { ReplayCancelledError } from '@qlan-ro/mainframe-client-core/controller/acp-replay-window';
-import { ReplayWindowCoordinator } from './acp-replay-coordinator';
+import { ReplayWindowCoordinator, type ReplayFlush } from './acp-replay-coordinator';
 import { SnapshotRejectionRecovery } from '@qlan-ro/mainframe-client-core/controller/acp-snapshot-rejection';
-import { wireAcpSessionListeners } from './acp-session-listeners';
+import { applyAttachedUpdate, wireAcpSessionListeners } from './acp-session-listeners';
+import { resumeStateOnly, sendResume } from './acp-session-resume';
 import type { ApplyOutcome } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
-import type { ReplayStage } from '@qlan-ro/mainframe-client-core/controller/acp-replay-stage';
+import type { ResumeOptions } from '@qlan-ro/mainframe-client-core/controller/acp-resume-request';
 import type {
   AcpSessionAttachmentHost,
   AcpSessionClientPort,
@@ -18,7 +19,8 @@ export type {
   AcpSessionClientPort,
 } from '@qlan-ro/mainframe-client-core/controller/acp-session-attachment-types';
 
-import { requestResume, type ResumeOptions } from '@qlan-ro/mainframe-client-core/controller/acp-resume-request';
+/** How many times `ensureActive` re-checks after a superseded or failed catch-up before giving up. */
+const ACTIVATION_ATTEMPTS = 3;
 
 export class AcpSessionAttachment {
   private client: AcpSessionClientPort | null = null;
@@ -32,14 +34,17 @@ export class AcpSessionAttachment {
   private generation = 0;
   private observedConnectionGeneration = 0;
   private readonly pendingResumes = new Set<symbol>();
+  private latestResume: Promise<void> | null = null;
   private readonly replay = new ReplayWindowCoordinator({
     getChatId: () => this.host.getChatId(),
+    sendRevision: () => this.host.sendRevision?.(),
     dispatch: (event) => this.host.dispatch(event),
     hasAccumulatedItems: () => this.host.hasAccumulatedItems(),
-    resetAccumulator: () => this.host.resetAccumulator(),
     beginReplay: (opts) => this.host.beginReplay(opts),
     completeReplay: (opts) => this.host.completeReplay(opts),
     discardReplay: (opts) => this.host.discardReplay(opts),
+    applyUpdate: (update) => applyAttachedUpdate(this.host, update),
+    applyTurnRow: (info) => this.host.onTurnRow(info),
     isResumePending: () => this.pendingResumes.size > 0,
   });
   private readonly fullReplay = new FullReplayRetry(
@@ -60,6 +65,7 @@ export class AcpSessionAttachment {
     return this.client;
   }
 
+  /** The session is active on the current connection and nothing is still replaying into it. */
   get hasLiveSubscription(): boolean {
     return (
       this.subscribed &&
@@ -75,10 +81,7 @@ export class AcpSessionAttachment {
   }
 
   bindClient(client: AcpSessionClientPort): void {
-    if (this.client === client) {
-      this.capabilities.bind(client);
-      return;
-    }
+    if (this.client === client) return this.capabilities.bind(client);
     if (this.subscribed) {
       this.detachListeners();
       this.cancelAllReplays();
@@ -116,6 +119,7 @@ export class AcpSessionAttachment {
     }
   }
 
+  /** A tab switch: this connection stops streaming the session, whose work keeps running. Never `session/close`. */
   detach(): void {
     if (!this.subscribed) return;
     this.cancelAllReplays();
@@ -128,15 +132,10 @@ export class AcpSessionAttachment {
 
   async reattach(opts: { wipe?: boolean; trigger?: FullReplayTrigger; segmentId?: string } = {}): Promise<void> {
     if (!this.subscribed) return;
-    const wipe = opts.wipe ?? true;
-    if (!this.stagedReplaySupported()) {
-      this.host.resetSettledCursor();
-      this.host.resetAccumulator();
-    }
     await this.resume(
       { type: 'start' },
       {
-        bypassGuard: wipe,
+        bypassGuard: opts.wipe ?? true,
         suppressBackoffReset: opts.trigger === 'needs-replay',
         historyRetry: opts.segmentId,
       },
@@ -144,22 +143,39 @@ export class AcpSessionAttachment {
   }
 
   async resumeFromGap(): Promise<void> {
-    if (!this.subscribed || this.host.isDisposed() || !this.replay.hasAttached) return;
+    if (!this.subscribed || this.host.isDisposed()) return;
     const observedBefore = this.observedConnectionGeneration;
     this.syncConnectionGeneration();
-    // `syncConnectionGeneration()` only drains when the generation actually
-    // moved; an unchanged generation means THIS is a live-socket gap on the
-    // connection already reconciled against, which still gets today's
-    // absorb-until-marker treatment rather than a drain.
-    if (this.requireClient().connectionGeneration === observedBefore) {
-      this.replay.abortOpenWindowsOnGap();
-    }
+    // An unchanged generation is a gap on the live socket: its open windows are superseded.
+    if (this.requireClient().connectionGeneration === observedBefore) this.replay.abortOpenWindows('gap');
     const cursor = this.host.nextReplayFrom(this.requireClient().mainframeCapabilities ?? null);
     try {
       await this.resume(cursor);
     } catch {
       console.warn('[acp-session] resume-on-gap failed', this.host.getChatId());
     }
+  }
+
+  /**
+   * Resolves once the daemon counts this session active on the current
+   * connection, which a prompt needs (`-32002` otherwise). A subscribed
+   * session waits for its catch-up, or starts one after a reconnect its gap
+   * has not reached yet; an unsubscribed one resumes state only.
+   */
+  async ensureActive(): Promise<void> {
+    const client = this.requireClient();
+    for (let attempt = 0; attempt < ACTIVATION_ATTEMPTS; attempt++) {
+      this.syncConnectionGeneration();
+      if (this.hasLiveSubscription) return;
+      if (!this.subscribed) return resumeStateOnly(client, this.host);
+      const pending = this.latestResume;
+      try {
+        await (this.pendingResumes.size > 0 && pending ? pending : this.resumeFromGap());
+      } catch (error) {
+        if (!(error instanceof ReplayCancelledError)) throw error;
+      }
+    }
+    if (!this.hasLiveSubscription) throw new NotSentError('[acp-session] the session is not active on this connection');
   }
 
   syncConnectionGeneration(): void {
@@ -182,8 +198,8 @@ export class AcpSessionAttachment {
     this.replay.routeNeedsReplay(() => this.fullReplay.requestResync('needs-replay'));
   }
 
-  currentReplayStage(): ReplayStage | null {
-    return this.replay.currentStage();
+  currentReplay(): ReplayFlush {
+    return this.replay.currentFlush();
   }
 
   recordApplyOutcome(outcome: ApplyOutcome): void {
@@ -198,10 +214,6 @@ export class AcpSessionAttachment {
     this.confirmedConnectionGeneration = null;
     this.client = null;
     this.generation += 1;
-  }
-
-  private stagedReplaySupported(): boolean {
-    return this.client?.mainframeCapabilities?.replayComplete === true;
   }
 
   private subscribeIfNeeded(): void {
@@ -240,14 +252,19 @@ export class AcpSessionAttachment {
     this.unsubscribe.length = 0;
   }
 
-  private async resume(cursor: ReplayCursor, opts: ResumeOptions = {}): Promise<void> {
+  private resume(cursor: ReplayCursor, opts: ResumeOptions = {}): Promise<void> {
+    const run = this.runResume(cursor, opts);
+    this.latestResume = run;
+    return run;
+  }
+
+  private async runResume(cursor: ReplayCursor, opts: ResumeOptions): Promise<void> {
     const client = this.requireClient();
     this.syncConnectionGeneration();
     this.host.invalidateHistory?.();
     const generation = this.generation;
-    const connectionGeneration = client.connectionGeneration;
     const token = Symbol();
-    const assertCurrent = () => {
+    const assertCurrent = (connectionGeneration: number) => {
       if (!this.pendingResumes.has(token) || client.connectionGeneration !== connectionGeneration) {
         throw new ReplayCancelledError('[acp-session] attachment changed during resume');
       }
@@ -256,19 +273,17 @@ export class AcpSessionAttachment {
     this.confirmedConnectionGeneration = null;
     this.pendingResumes.add(token);
     try {
-      const window = client.mainframeCapabilities?.windowedHistory ? this.host.historyWindow?.(cursor) : undefined;
-      const reply = await requestResume(client, this.host.getChatId(), cursor, opts, window);
-      assertCurrent();
-      await this.replay.continueResume(
-        this.stagedReplaySupported(),
-        reply.full,
-        reply.itemCount,
-        reply.cursor,
-        { generation, connectionGeneration },
-        opts,
-      );
-      assertCurrent();
-      this.host.setHistory?.(reply.history);
+      const cwd = await this.host.resolveSessionCwd();
+      const connectionGeneration = client.connectionGeneration;
+      assertCurrent(connectionGeneration);
+      const historyWindow = client.mainframeCapabilities?.windowedHistory
+        ? this.host.historyWindow?.(cursor)
+        : undefined;
+      const window = this.replay.open(cursor, { generation, connectionGeneration });
+      const reply = sendResume(client, this.replay, window, { cwd, cursor, historyWindow, opts }, this.host);
+      await window.promise;
+      assertCurrent(connectionGeneration);
+      this.host.setHistory?.((await reply)?.history);
       this.confirmedConnectionGeneration = connectionGeneration;
       this.rejection.replayPublished();
       if (!opts.suppressBackoffReset) this.fullReplay.reset();

@@ -8,6 +8,7 @@
    ════════════════════════════════════════════════════════════════════════ */
 @import './globals.css';
 @import './domain-tokens.css';
+@import './picker-tokens.css';
 @import './toasts.css';
 @import './graphite.css';
 

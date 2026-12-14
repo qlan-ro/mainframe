@@ -21,7 +21,7 @@ impl HistoryRetry {
 }
 
 impl ChatManager {
-    /// Resume-replay snapshot: display history plus any still-open gate for
+    /// Resume-replay snapshot: display history plus every still-open gate for
     /// `chat_id`, gathered in one call so the ACP facade's `session/resume`
     /// doesn't have to sequence `get_messages`/`get_pending_permission` itself.
     ///
@@ -61,12 +61,12 @@ impl ChatManager {
         read: impl FnOnce(
             &[mainframe_types::display::DisplayMessage],
             Option<mainframe_types::display::StreamingLeafKind>,
-            Option<mainframe_types::adapter::ControlRequest>,
+            Vec<mainframe_types::adapter::ControlRequest>,
         ) -> R,
     ) -> R {
         match self.try_read_resume_snapshot(chat_id, read).await {
             Ok(snapshot) => snapshot,
-            Err((_, read)) => read(&[], None, None),
+            Err((_, read)) => read(&[], None, Vec::new()),
         }
     }
 
@@ -79,7 +79,7 @@ impl ChatManager {
         F: FnOnce(
             &[mainframe_types::display::DisplayMessage],
             Option<mainframe_types::display::StreamingLeafKind>,
-            Option<mainframe_types::adapter::ControlRequest>,
+            Vec<mainframe_types::adapter::ControlRequest>,
         ) -> R,
     {
         let read = match self.try_read_cached_resume(chat_id, read).await {
@@ -101,7 +101,9 @@ impl ChatManager {
             Ok(raw) => raw,
             Err(error) => return Err((error, read)),
         };
-        let pending = self.permission_handler.pending_permission_as_known(chat_id);
+        let pending = self
+            .permission_handler
+            .pending_permissions_as_known(chat_id);
         Ok(self
             .event_handler
             .read_display_snapshot(chat_id, &raw, |messages, streaming| {
@@ -114,7 +116,7 @@ impl ChatManager {
         F: FnOnce(
             &[mainframe_types::display::DisplayMessage],
             Option<mainframe_types::display::StreamingLeafKind>,
-            Option<mainframe_types::adapter::ControlRequest>,
+            Vec<mainframe_types::adapter::ControlRequest>,
         ) -> R,
     {
         self.lifecycle.await_restoring(chat_id).await;

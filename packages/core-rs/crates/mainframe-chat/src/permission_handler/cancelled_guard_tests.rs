@@ -8,6 +8,7 @@ use mainframe_types::adapter::ControlBehavior;
 
 use super::*;
 use crate::chat_manager::construct::Collaborators;
+use crate::permission_manager::{PermissionManager, Withdrawal};
 use crate::test_support::{FakeDeps, FakeSession, test_chat};
 
 /// A permission handler over the shared fake with "chat-1" stored but not
@@ -33,11 +34,14 @@ impl Harness {
         }
     }
 
+    /// Queue a request as the session sink does, raising it when it heads
+    /// its lane.
     fn enqueue(&self, request_id: &str) {
         self.shared
             .permissions
             .lock_recover()
             .enqueue("chat-1", request(request_id));
+        self.shared.raise_due("chat-1");
     }
 
     fn cancel(&self, request_id: &str) {
@@ -45,6 +49,7 @@ impl Harness {
             .permissions
             .lock_recover()
             .cancel("chat-1", request_id);
+        self.shared.raise_due("chat-1");
     }
 
     /// Whether the answer started the chat: `start_chat` loads it into the
@@ -108,6 +113,50 @@ async fn only_an_answer_to_a_live_request_starts_the_chat() {
     }
 }
 
+/// A Stop takes the requests before it interrupts the CLI. An answer in that
+/// window is refused, so the client keeps its gate, and the Stop's outcome
+/// decides whether the next answer counts.
+#[tokio::test]
+async fn a_stop_in_flight_refuses_an_answer_and_its_outcome_decides_the_next() {
+    type Outcome = fn(&mut PermissionManager, Withdrawal);
+    let worked: Outcome = |perms, taken| {
+        perms.settle("chat-1", taken);
+    };
+    let failed: Outcome = |perms, taken| {
+        perms.restore("chat-1", taken);
+    };
+    let failed_after_a_cli_cancel: Outcome = |perms, taken| {
+        perms.cancel("chat-1", "r1");
+        perms.restore("chat-1", taken);
+    };
+    for (case, outcome, counts) in [
+        ("the stop works", worked, false),
+        ("the stop fails", failed, true),
+        (
+            "the CLI cancels during a failed stop",
+            failed_after_a_cli_cancel,
+            false,
+        ),
+    ] {
+        let h = Harness::new();
+        h.enqueue("r1");
+        let taken = h
+            .shared
+            .permissions
+            .lock_recover()
+            .withdraw("chat-1", |_| true);
+
+        let early = h.handler.respond_to_permission("chat-1", allow("r1")).await;
+        assert!(matches!(early, Err(PermissionError::Stopping(_))), "{case}");
+        assert!(!h.chat_started(), "{case}");
+
+        outcome(&mut h.shared.permissions.lock_recover(), taken);
+        let late = h.handler.respond_to_permission("chat-1", allow("r1")).await;
+        assert!(late.is_ok(), "{case}");
+        assert_eq!(h.chat_started(), counts, "{case}");
+    }
+}
+
 #[tokio::test]
 async fn failed_restart_rejects_recovered_permission_answer() {
     let h = Harness::new();
@@ -122,12 +171,10 @@ async fn failed_restart_rejects_recovered_permission_answer() {
 
 /// Pins the interleaving from #284's review: queue [r1, r2, r3]; the client
 /// answers r1; while `session.respond_to_permission` is in flight, a
-/// `control_cancel_request(r1)` lands and removes the front, promoting r2.
-/// A blind `shift` on resume would pop r2 too and promote r3, stranding r2 as
-/// "shown but unanswerable". The id-scoped `shift` must instead see its front
-/// no longer matches r1 and do nothing, leaving r2 pending.
+/// `control_cancel_request(r1)` lands and removes r1. The answer must take
+/// nothing else: r2, now first, is shown once and r3 still waits behind it.
 #[tokio::test]
-async fn a_cancel_landing_mid_response_does_not_promote_past_the_new_front() {
+async fn a_cancel_landing_mid_response_shows_the_next_request_once() {
     let h = Harness::new();
     h.enqueue("r1");
     h.enqueue("r2");
@@ -153,12 +200,13 @@ async fn a_cancel_landing_mid_response_does_not_promote_past_the_new_front() {
     let result = h.handler.respond_to_permission("chat-1", allow("r1")).await;
 
     assert!(result.is_ok());
+    let permissions = permissions.lock().unwrap();
     assert_eq!(
-        permissions.lock().unwrap().get_pending("chat-1"),
-        Some(&request("r2"))
+        permissions.pending("chat-1"),
+        [request("r2"), request("r3")]
     );
-    let promoted = surface.0.lock().unwrap().clone();
-    assert!(promoted.is_empty(), "unexpected promotion: {promoted:?}");
+    assert_eq!(permissions.raised("chat-1"), [request("r2")]);
+    assert_eq!(*surface.0.lock().unwrap(), ["r2"]);
 }
 
 /// Captures `GateRaised` request ids off the chat-surface seam — the only

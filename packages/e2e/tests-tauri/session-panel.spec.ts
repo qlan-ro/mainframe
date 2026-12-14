@@ -5,7 +5,7 @@
  * beside the transcript or floated over it. Spec: `design/redesign/DECISIONS.md`, rows R1–R13.
  *
  * Source read: packages/ui/src/features/session-panel/*,
- * packages/ui/src/store/{ui-prefs,session-todos}.ts,
+ * packages/ui/src/store/ui-prefs.ts,
  * packages/ui/src/features/sessions/new-thread/ChatSurface.tsx,
  * packages/core-rs/crates/mainframe-adapter-mock/src/session_trait.rs.
  *
@@ -571,8 +571,8 @@ test.describe('§session-panel — context percentage (composer)', () => {
     await sendMessage(page, 'Explain what TypeScript generics are in two sentences.');
     await waitForIdle(page, 60_000);
 
-    await expect(percentage).toHaveText(/^\d+% context$/, { timeout: 15_000 });
-    const value = Number.parseInt((await percentage.textContent()) ?? '', 10);
+    await expect(percentage).toHaveAccessibleName(/^Context \d+% used$/, { timeout: 15_000 });
+    const value = Number.parseInt((await percentage.getAttribute('aria-label'))?.replace(/\D+/g, '') ?? '', 10);
     expect(value).toBeGreaterThan(0);
     expect(value).toBeLessThanOrEqual(100);
   });
@@ -597,7 +597,7 @@ test.describe('§session-panel — Plan section', () => {
   });
 
   // The recording's TodoWrite call also renders as a ToolFallback card in the
-  // transcript, but the Plan section reads only the `todos.updated` store.
+  // transcript, but the Plan section reads only the session's `plan_update` step list.
   test('the section is hidden until todos exist, then reports progress with the steps collapsed', async () => {
     const { page } = app;
     await ensurePanelOpen(page);

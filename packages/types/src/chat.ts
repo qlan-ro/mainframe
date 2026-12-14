@@ -14,6 +14,8 @@ export interface TodoItem {
   content: string;
   status: 'pending' | 'in_progress' | 'completed';
   activeForm: string;
+  /** Only a provider that ranks its steps sets one. */
+  priority?: 'high' | 'medium' | 'low';
 }
 
 export type ChatEffort = EffortLevel; // back-compat alias for existing imports
@@ -73,6 +75,11 @@ export interface Chat {
   worktreePath?: string;
   branchName?: string;
   baseBranch?: string;
+  /**
+   * A non-project chat's directory on the daemon's machine, which `session/resume`
+   * names as `cwd`. A side chat shares its parent's. Absent for a project chat.
+   */
+  scratchPath?: string;
   processState?: 'working' | 'idle' | null;
   displayStatus?: 'idle' | 'working' | 'waiting';
   isRunning?: boolean;

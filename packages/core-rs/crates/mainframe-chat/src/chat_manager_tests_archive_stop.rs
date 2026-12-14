@@ -5,6 +5,8 @@ use crate::test_support::FakeSession;
 use mainframe_services::workspace::WorktreeRemoval;
 use std::time::Duration;
 
+#[path = "chat_manager_tests_delete.rs"]
+mod delete;
 #[path = "chat_manager_tests_archive_race.rs"]
 mod race;
 

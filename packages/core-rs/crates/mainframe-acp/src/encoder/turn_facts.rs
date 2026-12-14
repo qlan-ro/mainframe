@@ -284,6 +284,6 @@ mod tests;
 #[cfg(test)]
 #[path = "turn_facts_tests_totals.rs"]
 mod tests_totals;
-pub(crate) use calls::delegate_task_id;
+pub(crate) use calls::{agent_launched, delegate_task_id};
 use calls::{launched_only, retry_key, tool_name};
 pub(super) use mainframe_types::task_result::task_results;

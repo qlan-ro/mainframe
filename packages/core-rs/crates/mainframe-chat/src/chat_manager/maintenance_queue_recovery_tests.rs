@@ -154,7 +154,7 @@ async fn acknowledgement_after_result_can_continue_before_the_timeout() {
 #[tokio::test]
 async fn stop_prevents_a_queued_line_waiting_in_the_writer() {
     let (manager, session, _, _) = dispatch_with_write_guard(true).await;
-    manager.interrupt_chat("c").await;
+    manager.interrupt_chat("c").await.unwrap();
     let mut guard = session.write_guard.lock_recover().take().unwrap();
     assert!(!crate::chat_manager::idle_test_session::write_through(
         &mut guard,
@@ -187,7 +187,7 @@ async fn confirming_uncertain_head_preserves_stop_until_resume() {
     let (manager, session, first, _) = dispatch_without_echo().await;
     time_out(&manager).await;
     finish_turn(&session, false);
-    manager.interrupt_chat("c").await;
+    manager.interrupt_chat("c").await.unwrap();
     manager.confirm_uncertain_input("c", &first).await.unwrap();
     tokio::task::yield_now().await;
     let refs = manager.get_queued_for_chat("c");

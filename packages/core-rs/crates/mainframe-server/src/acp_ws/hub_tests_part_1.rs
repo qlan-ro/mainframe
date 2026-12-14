@@ -6,8 +6,12 @@ mod awaiting_seed_tests;
 mod delegated_stream_tests;
 #[path = "hub_tests_gate_tests.rs"]
 mod gate_tests;
+#[path = "hub_tests_interactions.rs"]
+mod interaction_tests;
 #[path = "hub_tests_notification_tests.rs"]
 mod notification_tests;
+#[path = "hub_tests_plan_tests.rs"]
+mod plan_tests;
 #[path = "hub_tests_release_tests.rs"]
 mod release_tests;
 #[path = "hub_tests_resume_race_tests.rs"]
@@ -108,8 +112,8 @@ fn seed_with_flag<'a>(
         containers,
         reply,
         replied,
-        completed: Arc::new(AtomicBool::new(false)),
-        redelivered_gate: None,
+        after_reply: None,
+        redelivered_gates: &[],
         preview_ids: &NO_PREVIEWS,
         subagent_preview: false,
         partial_list: false,

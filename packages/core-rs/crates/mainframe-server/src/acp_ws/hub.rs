@@ -12,35 +12,39 @@ use mainframe_types::sync::LockExt as _;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
-use dashmap::{DashMap, DashSet};
+use dashmap::DashMap;
 use mainframe_acp::revision_log::RevisionLog;
 use mainframe_acp::stream::SessionStream;
 use mainframe_acp::{AnswerOutcome, GateRegistry};
 use mainframe_chat::chat_surface::ChatSurface;
 use mainframe_types::acp::extensions::RevisionCursor;
-use mainframe_types::acp::jsonrpc::JsonRpcRequest;
 use mainframe_types::adapter::ControlRequest;
-use tokio::sync::mpsc;
 use tracing::debug;
 
 use super::facade_conn::{FacadeConnection, SessionSlot, rpc_id_string};
 
 mod compaction;
 mod fanout;
+mod foreground;
+mod gate_raise;
 mod handlers;
 mod live_turns;
-mod raw_frame_kind;
+mod peers;
+mod plans;
 mod revisions;
 mod row_states;
 pub(crate) use history::PageRebase;
 pub(crate) use row_states::SnapshotRows;
 mod rows;
-pub use fanout::ResumeSeed;
+mod session_info;
+pub use fanout::{AfterReply, ResumeSeed};
 mod adapter_window;
+mod background;
+mod background_bridge;
+pub use background_bridge::spawn_background_bridge;
 mod history;
 mod history_refresh;
 mod history_tail;
-use fanout::drain_into;
 use revisions::RevisionRegistry;
 
 /// Coalescing window and flush interval for streamed chunks.
@@ -49,7 +53,8 @@ pub const FACADE_THROTTLE_INTERVAL_MS: i64 = 100;
 pub struct FacadeHub {
     connections: DashMap<String, Arc<FacadeConnection>>,
     gates: Mutex<GateRegistry>,
-    compacting: DashSet<String>,
+    /// The compaction each chat runs, by its live ID.
+    compacting: DashMap<String, String>,
     throttle_interval_ms: i64,
     /// Per-chat revision logs — see `revisions.rs`.
     revisions: RevisionRegistry,
@@ -57,6 +62,12 @@ pub struct FacadeHub {
     history_refresh: Arc<history_refresh::HistoryRefresher>,
     live_turns: live_turns::LiveTurnsRegistry,
     row_states: row_states::RowStates,
+    foreground: foreground::Foreground,
+    background: background::BackgroundRegistry,
+    proposals: plans::Proposals,
+    /// The chat id of every finished turn, for a `session/close` waiting on one.
+    turn_finished: tokio::sync::broadcast::Sender<String>,
+    commands_changed: tokio::sync::broadcast::Sender<String>,
 }
 
 impl Default for FacadeHub {
@@ -70,38 +81,19 @@ impl FacadeHub {
         Self {
             connections: DashMap::new(),
             gates: Mutex::new(GateRegistry::new()),
-            compacting: DashSet::new(),
+            compacting: DashMap::new(),
             throttle_interval_ms,
             revisions: RevisionRegistry::default(),
             history_tails: None,
             history_refresh: Arc::default(),
             live_turns: live_turns::LiveTurnsRegistry::default(),
             row_states: row_states::RowStates::default(),
+            foreground: foreground::Foreground::default(),
+            background: background::BackgroundRegistry::default(),
+            proposals: plans::Proposals::default(),
+            turn_finished: tokio::sync::broadcast::channel(64).0,
+            commands_changed: tokio::sync::broadcast::channel(64).0,
         }
-    }
-
-    pub fn register(
-        &self,
-        profile: String,
-    ) -> (
-        String,
-        Arc<FacadeConnection>,
-        mpsc::UnboundedReceiver<String>,
-    ) {
-        let (tx, rx) = mpsc::unbounded_channel();
-        let connection = Arc::new(FacadeConnection::new(profile, tx));
-        let client_id = nanoid::nanoid!();
-        self.connections
-            .insert(client_id.clone(), Arc::clone(&connection));
-        (client_id, connection, rx)
-    }
-
-    pub(crate) fn unregister(&self, client_id: &str) {
-        self.connections.remove(client_id);
-    }
-
-    pub fn connection_count(&self) -> usize {
-        self.connections.len()
     }
 
     /// The `ChatSurface` upcast `build_chat_manager` wants — here so the
@@ -177,22 +169,15 @@ impl FacadeHub {
     }
 
     /// Atomically replace the session's stream state with one seeded to
-    /// `items`, running `replay` in the same critical section — so a
-    /// concurrent live revision can neither interleave with the replay nor
-    /// diff against pre-replay state. Any revision buffered by
-    /// [`Self::begin_resume`] while the snapshot was in flight is diffed
-    /// against the freshly seeded state and sent as a catch-up frame AFTER
-    /// the replay, so it lands as a follow-up `session/update`, never folded
-    /// into the replay itself.
+    /// `seed`, sending `replay`, the reply and `seed.after_reply` in the same
+    /// critical section, so a concurrent live revision can neither interleave
+    /// with them nor diff against pre-replay state. Revisions buffered by
+    /// [`Self::begin_resume`] while the snapshot was in flight follow as
+    /// catch-up, after all of it. The reply makes the session active here.
     ///
-    /// The slot [`Self::begin_resume`] placed is the resume's claim on this
-    /// session: if a `session_detach` or `ChatEnded` dropped it while the
-    /// snapshot was in flight, the client is no longer listening, so nothing
-    /// is re-created and no replay is delivered. `reply` goes out either way
-    /// — the client's `session/resume` promise must settle even when its own
-    /// detach won the race.
-    ///
-    /// Both arms send one replay_complete before any buffered catch-up.
+    /// The slot [`Self::begin_resume`] placed is the resume's claim: if a
+    /// detach or `ChatEnded` dropped it while the snapshot was in flight,
+    /// nothing is re-created or replayed and the request gets `-32002`.
     pub fn reset_session(
         &self,
         connection: &FacadeConnection,
@@ -203,29 +188,24 @@ impl FacadeHub {
         let mut sessions = connection.locked_sessions();
         let Some(previous) = sessions.remove(chat_id) else {
             drop(sessions);
-            connection.send_json(seed.reply);
+            let gone = mainframe_acp::rpc::session_not_found(chat_id);
+            let reply = mainframe_acp::rpc::error_response(seed.reply.id.clone(), gone);
+            connection.send_json(&reply);
             seed.replied.store(true, Ordering::Relaxed);
-            connection.send_json(&mainframe_acp::replay_complete_notification(chat_id, false));
-            seed.completed.store(true, Ordering::Relaxed);
             return;
         };
-        let mut stream = SessionStream::new(self.throttle_interval_ms);
-        stream.set_previews(seed.preview_ids.clone());
-        stream.set_subagent_preview(seed.subagent_preview);
-        stream.seed_containers(seed.containers);
-        if connection.is_windowed_history_opted_in() {
-            stream.seed_window(chat_id, seed.containers, seed.partial_list);
-            if let Some(floor) = history::resume_floor(seed.reply) {
-                stream.set_history_floor(floor);
-            }
-        }
-        let catch_up = drain_into(&mut stream, previous, connection, seed.redelivered_gate);
+        let mut stream = seed.stream(connection, chat_id, self.throttle_interval_ms);
+        let catch_up = seed.catch_up(&mut stream, previous, connection);
         sessions.insert(chat_id.to_string(), SessionSlot::Live(stream));
+        let work = self.work_seed(connection, chat_id);
+        connection.reset_children(chat_id, seed.containers, work);
+        replay(connection);
+        connection.activate(chat_id);
         connection.send_json(seed.reply);
         seed.replied.store(true, Ordering::Relaxed);
-        replay(connection);
-        connection.send_json(&mainframe_acp::replay_complete_notification(chat_id, false));
-        seed.completed.store(true, Ordering::Relaxed);
+        if let Some(after_reply) = seed.after_reply {
+            after_reply(connection);
+        }
         for frame in catch_up {
             connection.send_throttled(chat_id, frame);
         }
@@ -234,16 +214,15 @@ impl FacadeHub {
     /// Redeliver a gate the resume snapshot still reports as open. The
     /// snapshot is computed before [`Self::reset_session`] runs, so the gate
     /// may have been answered on another surface in between — the registry
-    /// has recorded that and `_mainframe.dev/gate_resolved` has already gone
-    /// out, so raising it now would hand the client a live gate the daemon
-    /// has closed. The connection's own pending map cannot answer this:
-    /// redelivery IS the registration.
+    /// has recorded that and its withdrawal has already gone out, so raising
+    /// it now would hand the client a live gate the daemon has closed. The
+    /// connection's own pending map cannot answer this: redelivery IS the
+    /// registration.
     pub fn redeliver_gate(
         &self,
         connection: &FacadeConnection,
         chat_id: &str,
         request: &ControlRequest,
-        frame: &JsonRpcRequest,
     ) {
         // Scoped to a statement: the registry lock is never held across a
         // connection lock.
@@ -258,7 +237,7 @@ impl FacadeHub {
             );
             return;
         }
-        connection.deliver_gate(chat_id, request, frame);
+        connection.deliver_gate(chat_id, request);
     }
 
     pub(crate) fn is_gate_resolved(&self, chat_id: &str, request_id: &str) -> bool {

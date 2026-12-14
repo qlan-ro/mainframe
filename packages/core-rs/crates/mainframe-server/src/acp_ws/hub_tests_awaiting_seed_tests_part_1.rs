@@ -24,15 +24,15 @@ async fn a_revision_during_the_snapshot_await_is_buffered_not_lost() {
     let frames = drain(&mut rx);
     assert_eq!(
         frames.len(),
-        3,
-        "the resume reply, the closing marker, then exactly one catch-up chunk — never a full resend"
+        2,
+        "the resume reply, then exactly one catch-up chunk — never a full resend"
     );
-    assert_eq!(frames[1]["method"], json!("_mainframe.dev/replay_complete"));
+    assert_eq!(frames[0]["id"], json!(1));
     assert_eq!(
-        frames[2]["params"]["update"]["sessionUpdate"],
+        frames[1]["params"]["update"]["sessionUpdate"],
         json!("agent_message_chunk")
     );
-    assert_eq!(frames[2]["params"]["update"]["content"]["text"], json!("!"));
+    assert_eq!(frames[1]["params"]["update"]["content"]["text"], json!("!"));
 }
 
 /// A raw out-of-band frame raised during the snapshot await must not reach
@@ -42,6 +42,7 @@ async fn a_revision_during_the_snapshot_await_is_buffered_not_lost() {
 async fn a_raw_frame_during_the_snapshot_await_is_drained_after_the_replay() {
     let hub = hub();
     let (_id, conn, mut rx) = hub.register("mock-cli".to_string());
+    conn.mark_notifications_opted_in();
 
     hub.begin_resume(&conn, "chat-1");
     hub.on_chat_surface_event(ChatSurfaceEvent::Resync {
@@ -56,15 +57,10 @@ async fn a_raw_frame_during_the_snapshot_await_is_drained_after_the_replay() {
     hub.reset_session(&conn, "chat-1", seed(&items, &reply(1)), replay_marker);
 
     let frames = drain(&mut rx);
-    assert_eq!(
-        frames.len(),
-        4,
-        "reply, replay, replay_complete, then the buffered raw"
-    );
-    assert_eq!(frames[0]["id"], json!(1));
-    assert_eq!(frames[1]["method"], json!("session/update"));
-    assert_eq!(frames[2]["method"], json!("_mainframe.dev/replay_complete"));
-    assert_eq!(frames[3]["method"], json!("_mainframe.dev/resync"));
+    assert_eq!(frames.len(), 3, "replay, reply, then the buffered raw");
+    assert_eq!(frames[0]["method"], json!("session/update"));
+    assert_eq!(frames[1]["id"], json!(1));
+    assert_eq!(frames[2]["method"], json!("_mainframe.dev/resync"));
 }
 
 /// A transcript clear buffered across the await is forwarded behind the
@@ -76,6 +72,7 @@ async fn a_raw_frame_during_the_snapshot_await_is_drained_after_the_replay() {
 async fn a_transcript_clear_during_the_snapshot_await_is_delivered_after_the_replay() {
     let hub = hub();
     let (_id, conn, mut rx) = hub.register("mock-cli".to_string());
+    conn.mark_notifications_opted_in();
 
     hub.begin_resume(&conn, "chat-1");
     hub.on_chat_surface_event(ChatSurfaceEvent::TranscriptCleared {
@@ -90,14 +87,10 @@ async fn a_transcript_clear_during_the_snapshot_await_is_delivered_after_the_rep
     hub.reset_session(&conn, "chat-1", seed(&items, &reply(1)), replay_marker);
 
     let frames = drain(&mut rx);
+    assert_eq!(frames.len(), 3, "replay, reply, then the clear: {frames:?}");
+    assert_eq!(frames[1]["id"], json!(1));
     assert_eq!(
-        frames.len(),
-        4,
-        "reply, replay, replay_complete, then the clear: {frames:?}"
-    );
-    assert_eq!(frames[2]["method"], json!("_mainframe.dev/replay_complete"));
-    assert_eq!(
-        frames[3]["method"],
+        frames[2]["method"],
         json!("_mainframe.dev/transcript_cleared")
     );
 }
@@ -114,6 +107,7 @@ async fn a_buffered_raw_drains_behind_the_buffered_revision() {
     hub.on_chat_surface_event(ChatSurfaceEvent::GateRaised {
         chat_id: "chat-1".to_string(),
         request: control_request("req-1"),
+        background: false,
     });
     assert!(drain(&mut rx).is_empty());
 
@@ -121,22 +115,18 @@ async fn a_buffered_raw_drains_behind_the_buffered_revision() {
     hub.reset_session(&conn, "chat-1", seed(&items, &reply(1)), replay_marker);
 
     let frames = drain(&mut rx);
+    assert_eq!(frames.len(), 4, "replay, reply, catch-up, gate: {frames:?}");
+    assert_eq!(frames[1]["id"], json!(1));
     assert_eq!(
-        frames.len(),
-        5,
-        "reply, replay, replay_complete, catch-up, gate: {frames:?}"
-    );
-    assert_eq!(frames[2]["method"], json!("_mainframe.dev/replay_complete"));
-    assert_eq!(
-        frames[3]["params"]["update"]["sessionUpdate"],
+        frames[2]["params"]["update"]["sessionUpdate"],
         json!("agent_message_chunk")
     );
-    assert_eq!(frames[4]["method"], json!("session/request_permission"));
+    assert_eq!(frames[3]["method"], json!("session/request_permission"));
 }
 
 /// A gate raised during the await and still open when the snapshot returns
 /// arrives twice on a naive drain: once from the buffer, once from the
-/// replay's own `pending_gate` redelivery. The client would then hold two
+/// replay's own `pending_gates` redelivery. The client would then hold two
 /// live gates for one decision, only one of which its answer can resolve.
 #[tokio::test]
 async fn a_gate_the_replay_redelivers_is_not_also_drained_from_the_buffer() {
@@ -148,30 +138,26 @@ async fn a_gate_the_replay_redelivers_is_not_also_drained_from_the_buffer() {
     hub.on_chat_surface_event(ChatSurfaceEvent::GateRaised {
         chat_id: "chat-1".to_string(),
         request: control.clone(),
+        background: false,
     });
 
     // The snapshot reports the same gate as still pending, so the replay
     // redelivers it inside `reset_session`'s critical section.
     let rpc_id = rpc_id_string(&control.request_id);
-    let frame = mainframe_acp::build_permission_request(
-        "chat-1",
-        mainframe_acp::gate_request_id(&control.request_id),
-        &control,
-    );
     let items = mainframe_acp::encoder::encode_containers(&[display_message("m1", "Hello")], None);
     let reply = reply(1);
     let seed = ResumeSeed {
         containers: &items,
         reply: &reply,
         replied: Arc::new(AtomicBool::new(false)),
-        completed: Arc::new(AtomicBool::new(false)),
-        redelivered_gate: Some(rpc_id.as_str()),
+        after_reply: None,
+        redelivered_gates: std::slice::from_ref(&rpc_id),
         preview_ids: &NO_PREVIEWS,
         subagent_preview: false,
         partial_list: false,
     };
     hub.reset_session(&conn, "chat-1", seed, |c| {
-        c.deliver_gate("chat-1", &control, &frame)
+        c.deliver_gate("chat-1", &control)
     });
 
     let frames = drain(&mut rx);
@@ -184,10 +170,10 @@ async fn a_gate_the_replay_redelivers_is_not_also_drained_from_the_buffer() {
 }
 
 /// A gate raised AND resolved inside the await window. `handle_gate_resolved`
-/// pushes `_mainframe.dev/gate_resolved` directly (criterion 8: a gate
-/// answered on another surface clears immediately), so a drain that still
-/// forwards the buffered raise inverts the pair — the client ends the resume
-/// holding a live gate the daemon closed before the replay even ran.
+/// withdraws it directly (a gate answered on another surface clears
+/// immediately), so a drain that still forwards the buffered raise inverts
+/// the pair — the client ends the resume holding a live gate the daemon
+/// closed before the replay even ran.
 #[tokio::test]
 async fn a_gate_resolved_during_the_await_is_not_raised_by_the_drain() {
     let hub = hub();
@@ -197,6 +183,7 @@ async fn a_gate_resolved_during_the_await_is_not_raised_by_the_drain() {
     hub.on_chat_surface_event(ChatSurfaceEvent::GateRaised {
         chat_id: "chat-1".to_string(),
         request: control_request("req-3"),
+        background: false,
     });
     hub.on_chat_surface_event(ChatSurfaceEvent::GateResolved {
         chat_id: "chat-1".to_string(),
@@ -210,10 +197,11 @@ async fn a_gate_resolved_during_the_await_is_not_raised_by_the_drain() {
     assert_eq!(
         frames
             .iter()
-            .filter(|f| f["method"] == json!("_mainframe.dev/gate_resolved"))
+            .filter(|f| f["method"] == json!("$/cancel_request")
+                && f["params"]["requestId"] == json!("gate-req-3"))
             .count(),
         1,
-        "the resolution still reaches the client: {frames:?}"
+        "the withdrawal still reaches the client: {frames:?}"
     );
     assert!(
         frames

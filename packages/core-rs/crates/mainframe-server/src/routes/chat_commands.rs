@@ -18,7 +18,7 @@ use crate::routes::body::parse_body;
 
 #[path = "chat_commands_queue.rs"]
 mod queue;
-use queue::{queue_recovery, queue_resume, queue_send_now};
+use queue::{queue_edit, queue_recovery, queue_resume, queue_send_now};
 
 /// serde only invokes this when the key is present, so a plain `Option<T>`
 /// would collapse an explicit JSON `null` into the same `None` as an absent
@@ -127,7 +127,7 @@ async fn interrupt(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Re
         Err(err) => crate::respond::fail_internal(
             format!("interrupt failed chat_id={id}"),
             &err,
-            if codex {
+            if codex || matches!(err, mainframe_chat::chat_manager::SendError::Adapter(_)) {
                 "Could not stop the chat."
             } else {
                 "Could not save the queue before stopping."
@@ -161,6 +161,10 @@ enum ResumeWaitFor {
 #[cfg(test)]
 #[path = "chat_commands_resume_tests.rs"]
 mod resume_tests;
+
+#[cfg(test)]
+#[path = "chat_commands_stop_tests.rs"]
+mod stop_tests;
 
 async fn resume(
     State(ctx): State<Arc<AppCtx>>,
@@ -203,43 +207,6 @@ async fn trust_workspace(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>)
     match cm.trust_workspace(&id).await {
         Ok(()) => ok_empty(),
         Err(err) => crate::respond::fail_domain(format!("trust-workspace failed id={id}"), &err),
-    }
-}
-
-#[derive(Deserialize)]
-struct QueueEditBody {
-    content: Option<String>,
-}
-
-async fn queue_edit(
-    State(ctx): State<Arc<AppCtx>>,
-    Path((id, message_id)): Path<(String, String)>,
-    body: Bytes,
-) -> Response {
-    let Some(content) = parse_body::<QueueEditBody>(&body)
-        .and_then(|b| b.content)
-        .filter(|c| !c.is_empty())
-    else {
-        return fail(StatusCode::BAD_REQUEST, "content is required");
-    };
-    match chat_exists(&ctx, &id).await {
-        Ok(false) => return crate::respond::ApiError::chat_not_found().into_response(),
-        Ok(true) => {}
-        Err(resp) => return resp.into_response(),
-    }
-    let cm = &ctx.chat.chat_manager;
-    match cm.edit_queued_message(&id, &message_id, &content).await {
-        Ok(()) => ok_empty(),
-        Err(mainframe_chat::chat_manager::SendError::QueuedMessageGone) => (
-            StatusCode::CONFLICT,
-            axum::Json(serde_json::json!({ "code": "queued_message_gone" })),
-        )
-            .into_response(),
-        Err(err) => crate::respond::fail_internal(
-            format!("queue.edit failed chat_id={}", id),
-            &err,
-            err.to_string(),
-        ),
     }
 }
 

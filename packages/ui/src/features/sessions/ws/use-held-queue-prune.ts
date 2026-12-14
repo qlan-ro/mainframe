@@ -1,7 +1,8 @@
 /**
- * useHeldQueuePrune: a client that was offline (or not running) when a project
- * was removed got no `chat.ended` for its chats. On every connect it asks about
- * each chat it holds messages for, and forgets the ones the daemon no longer has.
+ * useHeldQueuePrune: a client that was offline (or not running) when a chat was
+ * deleted or its project removed got no `chat.ended` for it. On every connect it
+ * asks about each chat it holds messages for, and forgets the ones the daemon no
+ * longer has.
  *
  * A paired daemon only: its token belongs to one data directory, so its "no such
  * session" is about the sessions the rows came from. Any daemon on this machine

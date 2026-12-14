@@ -1,0 +1,17 @@
+{
+  "about": "Opt-ins the enhanced profile sends in initialize, under capabilities._meta[\"_mainframe.dev\"] as docs/guides/acp-facade.md lists them. Each notification key turns on one _mainframe.dev/* notification. compressedReplay, turnRows, windowedHistory and binaryHistoryFrames are left out: they replace the standard replay frames with encodings this reader does not decode.",
+  "clientCapabilities": {
+    "_meta": {
+      "_mainframe.dev": {
+        "heartbeat": true,
+        "queuedPrompts": true,
+        "retryMarkers": true,
+        "resync": true,
+        "transcriptCleared": true,
+        "revisionCursors": true,
+        "replayResultPreviews": true,
+        "lazyToolImages": true
+      }
+    }
+  }
+}

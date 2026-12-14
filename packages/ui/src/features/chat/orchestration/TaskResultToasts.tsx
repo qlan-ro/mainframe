@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import { isTerminalTaskStatus, type TaskStatus } from '@qlan-ro/mainframe-types';
-import { ApiRequestError, apiBase, requestEmpty } from '@/lib/api/http';
+import { ApiRequestError } from '@/lib/api/http';
+import { retryAgentOutboxEntry } from '@/lib/api/chats';
 import { useRequestToastPreferences } from '@/features/request-toasts/request-toast-preferences';
 import { sessionListEpoch, useSessionListLoadState } from '@/features/sessions/runtime/list-load-state';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -94,11 +95,7 @@ function stalledToasts(port: number, visible: Map<string | undefined, SessionIte
       const id = previousId ?? `task-result-${port}-${task.taskId}#${++generation}`;
       stalled.set(entry.entryId, id);
       if (previousId) continue;
-      const retry = () =>
-        requestEmpty(
-          'POST',
-          `${apiBase(port)}/api/chats/${encodeURIComponent(chatId)}/agent-outbox/${encodeURIComponent(entry.entryId)}`,
-        );
+      const retry = () => retryAgentOutboxEntry(port, chatId, entry.entryId);
       const dismiss = () => {
         seen.dismissed.add(entry.entryId);
         seen.stalled.delete(entry.entryId);

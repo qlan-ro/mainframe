@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use mainframe_adapter_api::AdapterError;
-use mainframe_types::skill::{Skill, SkillScope};
+use mainframe_types::skill::{Skill, SkillInvocation, SkillScope};
 use serde::Deserialize;
 use serde_json::json;
 
@@ -54,13 +54,7 @@ pub async fn list_skills(
         )
         .await;
     client.close();
-    let response = response.map_err(AdapterError::from)?;
-    let response: SkillsResponse = serde_json::from_value(response).map_err(AdapterError::from)?;
-    Ok(response
-        .data
-        .into_iter()
-        .flat_map(|entry| entry.skills)
-        .filter(|skill| skill.enabled)
+    Ok(enabled_skills(response.map_err(AdapterError::from)?)?
         .map(|skill| {
             let scope = if skill.plugin_id.is_some() {
                 SkillScope::Plugin
@@ -86,4 +80,36 @@ pub async fn list_skills(
             }
         })
         .collect())
+}
+
+/// The enabled skills a `skills/list` reply lists.
+fn enabled_skills(
+    response: serde_json::Value,
+) -> Result<impl Iterator<Item = SkillMetadata>, AdapterError> {
+    let response: SkillsResponse = serde_json::from_value(response).map_err(AdapterError::from)?;
+    Ok(response
+        .data
+        .into_iter()
+        .flat_map(|entry| entry.skills)
+        .filter(|skill| skill.enabled))
+}
+
+/// Refuses a skill the session's app-server no longer has enabled at `cwd`:
+/// it would ignore the selection and the agent would get only the text.
+pub(crate) async fn require_enabled(
+    client: &crate::jsonrpc::JsonRpcClient,
+    cwd: &str,
+    skill: &SkillInvocation,
+) -> Result<(), AdapterError> {
+    let params = json!({ "cwds": [cwd], "forceReload": false });
+    let response = client.request("skills/list", Some(params)).await;
+    let enabled = enabled_skills(response.map_err(AdapterError::from)?)?
+        .any(|listed| listed.path == skill.path && listed.name == skill.name);
+    if enabled {
+        return Ok(());
+    }
+    Err(AdapterError::DeliveryRejected(format!(
+        "The Codex skill \"{}\" is not enabled in this project any more, so nothing was sent.",
+        skill.name
+    )))
 }

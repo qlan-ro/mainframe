@@ -5,11 +5,19 @@ import { fileURLToPath } from 'node:url';
 import { expect, test as base, type Page } from '@playwright/test';
 
 import { WebSocketServer, type WebSocket } from 'ws';
+import { isGateReply, permissionFrame, questionFrame, type Question } from './embed-gates.js';
 
 const host = '127.0.0.1';
 const dist = fileURLToPath(new URL('../../ui/dist/transcript-embed/', import.meta.url));
 const sessionId = 'garden';
 const chat = { id: sessionId, title: 'Garden notes', adapterId: 'claude', projectId: 'garden-project' };
+const project = {
+  id: chat.projectId,
+  name: 'Garden',
+  path: '/garden',
+  createdAt: '2026-01-01T00:00:00.000Z',
+  lastOpenedAt: '2026-01-01T00:00:00.000Z',
+};
 const longLine = 'seedling_inventory_'.repeat(32);
 const headings = ['Seeds', 'Soil', 'Water', 'Light', 'Notes', 'Harvest'];
 const table = [headings, headings.map(() => '---'), headings.map(() => 'Ready')]
@@ -93,7 +101,8 @@ export async function openEmbed(page: Page, fontScale = 1) {
         params: { sessionId, attempt: 2, maxAttempts: 5, reason: 'Reconnect fixture' },
       }),
     permission: (toolName = 'Edit', input: object = { file_path: '/garden/inventory.txt' }) =>
-      send(socket, permissionFrame(toolName, input)),
+      send(socket, permissionFrame(sessionId, toolName, input)),
+    question: (questions: Question[]) => send(socket, questionFrame(sessionId, questions)),
   };
 }
 
@@ -171,6 +180,7 @@ async function serve(method: string, url: URL, response: ServerResponse) {
   const reads = new Map<string, unknown>([
     [chatPath, chat],
     ['/api/chats', [chat]],
+    ['/api/projects', [project]],
     ['/api/adapters', []],
     ['/api/commands', []],
     [`${chatPath}/workflow-runs`, []],
@@ -190,15 +200,13 @@ function writeJson(response: ServerResponse, status: number, body: object) {
 function mockAcp(socket: WebSocket, replies: Record<string, unknown>[], bootLog: string[], attached: () => void) {
   socket.on('message', (message) => {
     const frame = JSON.parse(message.toString());
-    if (frame.id === 'garden-gate') replies.push(frame);
+    if (isGateReply(frame)) replies.push(frame);
     if (!frame.method || frame.id === undefined) return;
     if (frame.method === 'initialize') {
       bootLog.push('ACP initialize');
       send(socket, { id: frame.id, result: { protocolVersion: 2, info: { name: 'phone-fixture', version: '1.0.0' } } });
     } else if (frame.method === 'session/resume' && frame.params?.sessionId === sessionId) {
-      bootLog.push('ACP session/resume accepted');
-      send(socket, { id: frame.id, result: {} });
-      attached();
+      resume(socket, frame, bootLog, attached);
     } else {
       bootLog.push(`ACP rejected ${frame.method}`);
       send(socket, { id: frame.id, error: { code: -32601, message: 'Unexpected fixture request' } });
@@ -206,30 +214,24 @@ function mockAcp(socket: WebSocket, replies: Record<string, unknown>[], bootLog:
   });
 }
 
-function permissionFrame(toolName: string, input: object) {
-  return {
-    id: 'garden-gate',
-    method: 'session/request_permission',
-    params: {
-      sessionId,
-      title: 'Update the planting notes?',
-      options: [
-        { optionId: 'allow', name: 'Allow once', kind: 'allow_once' },
-        { optionId: 'deny', name: 'Deny', kind: 'reject_once' },
-      ],
-      _meta: {
-        '_mainframe.dev': {
-          controlRequest: {
-            requestId: 'garden-gate',
-            toolUseId: 'garden-edit',
-            toolName,
-            input,
-            suggestions: [],
-          },
-        },
-      },
-    },
-  };
+/** As the daemon answers: a cwd other than the chat's is refused, and a replay closes before the reply. */
+function resume(
+  socket: WebSocket,
+  frame: { id: unknown; params: { cwd?: string; replayFrom?: unknown } },
+  bootLog: string[],
+  attached: () => void,
+) {
+  if (frame.params.cwd !== project.path) {
+    bootLog.push(`ACP session/resume refused cwd ${frame.params.cwd}`);
+    send(socket, { id: frame.id, error: { code: -32602, message: 'cwd is not the session working directory' } });
+    return;
+  }
+  bootLog.push('ACP session/resume accepted');
+  const update = (update: object) => send(socket, { method: 'session/update', params: { sessionId, update } });
+  if (frame.params.replayFrom != null) update({ sessionUpdate: 'replay_complete' });
+  update({ sessionUpdate: 'state_update', state: 'idle' });
+  send(socket, { id: frame.id, result: {} });
+  attached();
 }
 
 function send(socket: WebSocket, frame: object) {

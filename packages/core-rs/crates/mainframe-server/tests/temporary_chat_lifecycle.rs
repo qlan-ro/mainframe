@@ -262,16 +262,13 @@ async fn next_send_after_a_cli_exit_starts_fresh_when_capable_and_resumes_withou
         let h = support::harness();
         let chat = support::create_chat(&h, true);
         let adapter = support::TestAdapter::new(capable);
-        let manager = support::rebuild_manager(&h, adapter);
+        let manager = support::rebuild_manager(&h, adapter.clone());
         manager.start_chat(&chat.id).await;
         let first_id = support::get_chat(&h, &chat.id)
             .vendor_session_id
             .expect("on_init must have stored a provider id");
 
-        // Model an unexpected CLI exit: the fake session's `interrupt` marks
-        // itself unspawned (a real CLI exits on SIGINT), leaving the same
-        // "no live session" shape a crash would.
-        manager.interrupt_chat(&chat.id).await;
+        adapter.exit_sessions();
         // `send_message` respawns whenever the live session is not spawned —
         // the same guard an unexpected CLI exit leaves behind.
         manager

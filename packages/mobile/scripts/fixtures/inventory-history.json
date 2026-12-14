@@ -5572,6 +5572,14 @@
     "method": "session/update",
     "params": {
       "sessionId": "synthetic-transcript-benchmark",
+      "update": { "sessionUpdate": "replay_complete" }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
       "update": { "sessionUpdate": "state_update", "state": "idle" }
     }
   },
@@ -5579,10 +5587,5 @@
     "jsonrpc": "2.0",
     "method": "_mainframe.dev/queue_state",
     "params": { "refs": [], "sessionId": "synthetic-transcript-benchmark" }
-  },
-  {
-    "jsonrpc": "2.0",
-    "method": "_mainframe.dev/replay_complete",
-    "params": { "sessionId": "synthetic-transcript-benchmark" }
   }
 ]

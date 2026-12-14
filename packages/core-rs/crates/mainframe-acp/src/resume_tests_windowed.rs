@@ -100,7 +100,7 @@ async fn revision_resume_filters_changes_before_floor_and_falls_back_on_unknown_
         &crate::EncodedDelta::full(encoder::encode_containers(&port.messages, None)),
         Vec::new,
     );
-    let cursor = json!({"type":"revision", "epoch":cursor["epoch"], "revision":cursor["revision"]});
+    let cursor = json!({"type":"_mainframe.dev/revision", "epoch":cursor["epoch"], "revision":cursor["revision"]});
     let (reply, replay) = window(
         &port,
         cursor.clone(),
@@ -217,7 +217,7 @@ async fn reconnect_after_container_positions_shift_returns_to_the_newest_window(
     );
     let (reply, _) = window(
         &port,
-        json!({"type":"revision","epoch":cursor["epoch"],"revision":cursor["revision"]}),
+        json!({"type":"_mainframe.dev/revision","epoch":cursor["epoch"],"revision":cursor["revision"]}),
         json!({"floorItemId":"message:0:top:m80"}),
         &log,
     )
@@ -236,7 +236,7 @@ async fn tool_floor_lookup_encodes_only_the_held_window() {
     encoder::ENCODED_CONTAINERS.with(|count| count.set(0));
     let (reply, _) = window(
         &port,
-        json!({"type":"revision","epoch":cursor["epoch"],"revision":cursor["revision"]}),
+        json!({"type":"_mainframe.dev/revision","epoch":cursor["epoch"],"revision":cursor["revision"]}),
         json!({"floorItemId":"thought:0:top:m80"}),
         &log,
     )
@@ -273,7 +273,7 @@ async fn reconnect_keeps_changed_older_results_previewed() {
     );
     let (_, replay) = window(
         &port,
-        json!({"type":"revision","epoch":cursor["epoch"],"revision":cursor["revision"]}),
+        json!({"type":"_mainframe.dev/revision","epoch":cursor["epoch"],"revision":cursor["revision"]}),
         json!({"floorItemId":"message:0:top:m80"}),
         &log,
     )

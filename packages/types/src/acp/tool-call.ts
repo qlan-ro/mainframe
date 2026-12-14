@@ -1,24 +1,16 @@
 /**
- * Tool calls: the `ToolCallUpdate` upsert/patch and its streamed-append
- * sibling `ToolCallContentChunk` (todo #350). Mirrors
- * `mainframe-types/src/acp/tool_call.rs`. `ToolCallContent` carries the
- * `content` and `diff` variants; `terminal` is an explicit deviation — the
- * facade declines the `terminal/*` client services a `terminalId` would
- * point into (spec Decision 16).
- *
- * Patch fields use Zod's `.nullish()` (optional + nullable): JSON's
- * property-presence already distinguishes omitted from `null`, so — unlike
- * the Rust side, which needs a hand-rolled `Option<Option<T>>` serde helper
- * (`patch.rs`) — no extra machinery is needed here to keep the three states
- * (omitted / cleared / replaced) apart.
+ * Tool calls: the `ToolCallUpdate` upsert and its streamed-append sibling `ToolCallContentChunk`.
+ * Every field but `toolCallId` patches: omitted keeps, `null` clears, a value replaces; arrays
+ * replace whole, and `_meta` patches by top-level key. Unknown kinds display as `other`, and an
+ * unrecognised status means the call is still in progress.
  */
 import { z } from 'zod';
-import { ContentBlockSchema } from './content.js';
+import { ContentBlockSchema, recognisedOrNull } from './content.js';
+import { lenient, lenientArray, MetaSchema, openString, type OpenString } from './open-values.js';
 
 export type ToolCallId = string;
 
-/** ACP-EVALUATION.md "What to borrow" #2: a tool taxonomy shared across ACP's whole agent ecosystem. */
-export const ToolKindSchema = z.enum([
+export const TOOL_KINDS = [
   'read',
   'edit',
   'delete',
@@ -29,43 +21,42 @@ export const ToolKindSchema = z.enum([
   'fetch',
   'switch_mode',
   'other',
-]);
-export type ToolKind = z.infer<typeof ToolKindSchema>;
+] as const;
+export const ToolKindSchema = openString(TOOL_KINDS);
+export type ToolKind = OpenString<(typeof TOOL_KINDS)[number]>;
 
-export const ToolCallStatusSchema = z.enum(['pending', 'in_progress', 'completed', 'failed', 'cancelled']);
-export type ToolCallStatus = z.infer<typeof ToolCallStatusSchema>;
+export const TOOL_CALL_STATUSES = ['pending', 'in_progress', 'paused', 'completed', 'failed', 'cancelled'] as const;
+export const ToolCallStatusSchema = openString(TOOL_CALL_STATUSES);
+export type ToolCallStatus = OpenString<(typeof TOOL_CALL_STATUSES)[number]>;
 
 export const ToolCallLocationSchema = z
   .object({
     path: z.string(),
-    line: z.number().int().nonnegative().optional(),
+    line: lenient(z.number().int().min(1)),
+    _meta: MetaSchema,
   })
   .loose();
 export type ToolCallLocation = z.infer<typeof ToolCallLocationSchema>;
 
-/** Schema `DiffFileType` — kind of file content represented by a diff change. */
-export const DiffFileTypeSchema = z.enum(['text', 'binary', 'directory', 'symlink']);
+export const DiffFileTypeSchema = openString(['text', 'binary', 'directory', 'symlink'] as const);
 export type DiffFileType = z.infer<typeof DiffFileTypeSchema>;
 
-/** Schema `DiffPatch` — renderable patch text; `git_patch` is the only ACP-defined format. */
 export const DiffPatchSchema = z
   .object({
-    format: z.literal('git_patch'),
+    format: openString(['git_patch'] as const),
     text: z.string(),
+    _meta: MetaSchema,
   })
   .loose();
 export type DiffPatch = z.infer<typeof DiffPatchSchema>;
 
 const diffChangeShared = {
-  fileType: DiffFileTypeSchema.nullish(),
-  mimeType: z.string().nullish(),
-  _meta: z.record(z.string(), z.unknown()).nullish(),
+  fileType: lenient(DiffFileTypeSchema),
+  mimeType: lenient(z.string()),
+  _meta: MetaSchema,
 };
 
-/**
- * Schema `DiffChange` — one file-level change: `add`/`delete`/`modify` carry
- * `path`, `move`/`copy` carry `oldPath` + `path`.
- */
+/** `add`/`delete`/`modify` carry `path`, `move`/`copy` carry `oldPath` + `path`. A future operation is skipped. */
 export const DiffChangeSchema = z.discriminatedUnion('operation', [
   z.object({ operation: z.literal('add'), path: z.string(), ...diffChangeShared }).loose(),
   z.object({ operation: z.literal('delete'), path: z.string(), ...diffChangeShared }).loose(),
@@ -75,62 +66,57 @@ export const DiffChangeSchema = z.discriminatedUnion('operation', [
 ]);
 export type DiffChange = z.infer<typeof DiffChangeSchema>;
 
-/**
- * Schema `Diff` — `changes` is authoritative for affected paths/operations;
- * `patch` optionally carries renderable text consistent with `changes`
- * (omitted and `null` both mean no patch text was provided).
- */
 export const DiffSchema = z
   .object({
-    changes: z.array(DiffChangeSchema),
-    patch: DiffPatchSchema.nullish(),
-    _meta: z.record(z.string(), z.unknown()).nullish(),
+    changes: lenientArray(DiffChangeSchema),
+    patch: lenient(DiffPatchSchema),
+    _meta: MetaSchema,
   })
   .loose();
 export type Diff = z.infer<typeof DiffSchema>;
 
 export const ToolCallContentSchema = z.discriminatedUnion('type', [
-  z
-    .object({
-      type: z.literal('content'),
-      content: ContentBlockSchema,
-    })
-    .loose(),
+  z.object({ type: z.literal('content'), content: ContentBlockSchema, _meta: MetaSchema }).loose(),
   z.object({ type: z.literal('diff'), ...DiffSchema.shape }).loose(),
+  z.object({ type: z.literal('terminal'), terminalId: z.string(), _meta: MetaSchema }).loose(),
+  z.object({ type: z.literal('session'), sessionId: z.string(), _meta: MetaSchema }).loose(),
 ]);
 export type ToolCallContent = z.infer<typeof ToolCallContentSchema>;
 
-/**
- * Tool-call upsert/patch. Only `toolCallId` is required; every other field is
- * a patch field (schema: "omitted fields leave the existing tool call value
- * unchanged, `null` clears or unsets the value, and concrete values replace
- * the previous value").
- */
+export const TOOL_CALL_CONTENT_TYPES = ['content', 'diff', 'terminal', 'session'] as const;
+
+/** Controls the Client may use on this call; an object (even `{}`) under `cancel` permits `tool_call/cancel`. */
+export const ToolCallCapabilitiesSchema = z
+  .object({
+    cancel: lenient(z.object({ _meta: MetaSchema }).loose()),
+    _meta: MetaSchema,
+  })
+  .loose();
+export type ToolCallCapabilities = z.infer<typeof ToolCallCapabilitiesSchema>;
+
 export const ToolCallUpdateSchema = z
   .object({
     toolCallId: z.string(),
-    title: z.string().nullish(),
-    kind: ToolKindSchema.nullish(),
-    status: ToolCallStatusSchema.nullish(),
-    content: z.array(ToolCallContentSchema).nullish(),
-    locations: z.array(ToolCallLocationSchema).nullish(),
-    rawInput: z.unknown().nullish(),
-    rawOutput: z.unknown().nullish(),
-    _meta: z.record(z.string(), z.unknown()).nullish(),
+    name: lenient(z.string()),
+    title: lenient(z.string()),
+    kind: lenient(ToolKindSchema),
+    status: lenient(ToolCallStatusSchema),
+    content: lenient(lenientArray(ToolCallContentSchema)),
+    locations: lenient(lenientArray(ToolCallLocationSchema)),
+    rawInput: z.unknown().optional(),
+    rawOutput: z.unknown().optional(),
+    capabilities: lenient(ToolCallCapabilitiesSchema),
+    _meta: MetaSchema,
   })
   .loose();
 export type ToolCallUpdate = z.infer<typeof ToolCallUpdateSchema>;
 
-/**
- * One appended item of tool-call content — the `tool_call_content_chunk`
- * `session/update` payload. Unlike `ToolCallUpdate.content` (a full-array
- * replace), this always appends one item to the tool call's existing content.
- */
+/** One appended content item. An unrecognised content type reads as `null`: nothing to append. */
 export const ToolCallContentChunkSchema = z
   .object({
     toolCallId: z.string(),
-    content: ToolCallContentSchema,
-    _meta: z.record(z.string(), z.unknown()).optional(),
+    content: recognisedOrNull(ToolCallContentSchema, TOOL_CALL_CONTENT_TYPES),
+    _meta: MetaSchema,
   })
   .loose();
 export type ToolCallContentChunk = z.infer<typeof ToolCallContentChunkSchema>;

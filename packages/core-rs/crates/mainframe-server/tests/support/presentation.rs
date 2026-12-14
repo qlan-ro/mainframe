@@ -50,7 +50,7 @@ impl mainframe_acp::resume::ResumePort for Snapshot {
             mainframe_acp::resume::ResumeSnapshot {
                 messages: self.0.clone(),
                 streaming: self.1,
-                pending: None,
+                pending: Vec::new(),
             }
         })
     }

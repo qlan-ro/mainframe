@@ -132,7 +132,7 @@ fn result_row(batch: bool) -> QueuedInput {
         "<mainframe-task-result task=\"{}\" chat=\"{}\" status=\"completed\">\nok\n</mainframe-task-result>",
         r.task_id, r.child_chat_id
     )).collect::<Vec<_>>().join("\n\n");
-    row.edit_content(&body);
+    row.edit_content(&body, None, None);
     row
 }
 

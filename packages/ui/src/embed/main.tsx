@@ -1,7 +1,7 @@
 import { DelegatedGateSessions } from '@/features/chat/gates/delegated-gate-sessions';
 import { useDelegatedGateSessions } from './use-delegated-gate-sessions';
 import { NativeSessionNavigation } from '@/features/chat/thread/native-session-navigation';
-import { EmbedFind } from './EmbedFind';
+import { EmbedFind, applyFindCommand } from './EmbedFind';
 import { useEffect, useRef } from 'react';
 import { NativeMessageActions } from '@/features/chat/messages/native-message-actions';
 import { TranscriptQuoteContext } from '@/features/chat/messages/use-quote-message';
@@ -11,13 +11,14 @@ import { AssistantRuntimeProvider } from '@assistant-ui/react';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
-import { ChatThread } from '@/features/chat/thread/ChatThread';
+import { TranscriptThread } from '@/features/chat/thread/TranscriptThread';
 import { useChatThreadRuntime } from '@/features/chat/runtime/use-chat-thread-runtime';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { seedAdaptersFor } from '@/store/adapters-seed';
 import { daemonWs } from '@/lib/daemon/ws-client';
 import { embedConfig } from '@qlan-ro/mainframe-client-core/embed/bridge';
+import { embedChats } from './embed-chats';
 import { installBridge, post } from './native-bridge';
 import { restrictNavigation } from './navigation';
 import '../styles/app.css';
@@ -75,7 +76,7 @@ function Transcript({ controller, port }: { controller: AcpChatController; port:
                 }
               >
                 <DelegatedGateSessions.Provider value={{ chatId: controller.getState().chatId, items }}>
-                  <ChatThread nativeComposer header={<EmbedFind />} />
+                  <TranscriptThread header={<EmbedFind chatId={controller.getState().chatId} />} />
                 </DelegatedGateSessions.Provider>
                 <Toaster position="bottom-center" />
               </NativeSessionNavigation.Provider>
@@ -94,21 +95,20 @@ function boot() {
   const container = document.getElementById('root')!;
   container.dataset.chatColumn = '';
   const root = createRoot(container);
-  let current: AcpChatController | undefined;
   let port: number;
-  const openChat = (chatId: string) => {
-    const previous = current;
-    const controller = new AcpChatController(chatId, port, daemonWs);
-    flushSync(() => root.render(<Transcript key={chatId} controller={controller} port={port} />));
-    previous?.dispose();
-    current = controller;
-    return controller;
-  };
+  const chats = embedChats(
+    (chatId) => new AcpChatController(chatId, port, daemonWs),
+    (controller) =>
+      flushSync(() =>
+        root.render(<Transcript key={controller.getState().chatId} controller={controller} port={port} />),
+      ),
+  );
   const parsed = embedConfig.safeParse(injected);
   if (injected !== undefined && !parsed.success) post({ type: 'error', code: 'invalid-config' });
   installBridge({
+    find: applyFindCommand,
     initialConfig: parsed.success ? parsed.data : undefined,
-    openChat: (chatId) => (current?.getState().chatId === chatId ? current : openChat(chatId)),
+    openChat: chats.open,
     init: (config) => {
       const url = new URL(config.endpoint);
       port = Number(url.port || (url.protocol === 'https:' ? 443 : 80));
@@ -125,7 +125,7 @@ function boot() {
       daemonWs.setPort(port);
       daemonWs.connect();
       seedAdaptersFor(port);
-      return openChat(config.chatId);
+      return chats.open(config.chatId);
     },
   });
   post({ type: 'ready' });

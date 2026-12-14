@@ -11,19 +11,60 @@ pub(super) fn queued_for(
     ctx.chat.chat_manager.get_queued_for_chat(session_id)
 }
 
-/// The rpc id of the gate this replay redelivers itself, which the hub's
+/// The plans the session shows now: its stored step list, and the proposal
+/// of each gate still waiting that no surface answered since the snapshot.
+pub(super) fn plans_for(
+    ctx: &Arc<AppCtx>,
+    session_id: &str,
+    pending: &[mainframe_types::adapter::ControlRequest],
+    keeps_earlier: bool,
+) -> Vec<mainframe_types::acp::update::SessionUpdate> {
+    let todos = ctx
+        .chat
+        .chat_manager
+        .get_chat(session_id)
+        .and_then(|chat| chat.todos);
+    let hub = &ctx.chat.facade_hub;
+    let pending: Vec<_> = pending
+        .iter()
+        .filter(|gate| !hub.is_gate_resolved(session_id, &gate.request_id))
+        .cloned()
+        .collect();
+    mainframe_acp::plans::current(todos.as_deref(), &pending, keeps_earlier)
+}
+
+/// The rpc ids of the gates this replay redelivers itself, which the hub's
 /// buffered-frame drain must not raise a second time.
-pub(super) fn redelivered_gate_id(replay: &mainframe_acp::ResumeReplay) -> Option<String> {
-    replay
-        .pending_gate
-        .as_ref()
-        .map(|gate| rpc_id_string(&gate.request_id))
+pub(super) fn redelivered_gate_ids(replay: &mainframe_acp::ResumeReplay) -> Vec<String> {
+    let gates = replay.pending_gates.iter();
+    gates.map(|gate| rpc_id_string(&gate.request_id)).collect()
 }
 
 use super::super::super::facade_conn::FacadeConnection;
 use mainframe_acp::rpc;
-use mainframe_types::acp::jsonrpc::RequestId;
+use mainframe_types::acp::jsonrpc::{JsonRpcRequest, RequestId};
 use tracing::error;
+
+/// `check_resume` read the chat before this resume claimed it, so a provider
+/// switch or delete in between dropped no claim here. Read once the claim
+/// exists, a chat this profile can no longer serve gives the claim up.
+pub(super) async fn refuse_moved(
+    ctx: &AppCtx,
+    connection: &FacadeConnection,
+    request: &JsonRpcRequest,
+    session_id: Option<&str>,
+) -> bool {
+    let Some(session_id) = session_id else {
+        return false;
+    };
+    let Err(refusal) = super::super::session_scope::profile_chat(ctx, connection, session_id).await
+    else {
+        return false;
+    };
+    connection.send_json(&rpc::error_response(request.id.clone(), refusal));
+    connection.forget_chat(session_id);
+    true
+}
 
 /// One `session/resume` delivery that never returned, as its failure path
 /// needs it.
@@ -31,12 +72,9 @@ pub(super) struct ResumeFailure<'a> {
     pub(super) connection: &'a FacadeConnection,
     pub(super) request_id: Option<RequestId>,
     pub(super) session_id: Option<&'a str>,
-    /// Whether the success reply already went out — `reset_session` sets it
-    /// as it sends, in whichever arm sends it.
+    /// Whether the reply already went out — `reset_session` sets it as it
+    /// sends, in whichever arm sends it.
     pub(super) replied: bool,
-    /// Whether `replay_complete` already went out — `reset_session` sets it
-    /// as it sends, in whichever arm sends it.
-    pub(super) completed: bool,
     pub(super) cause: String,
 }
 
@@ -55,7 +93,6 @@ pub(super) fn fail_resume(failure: ResumeFailure<'_>) {
         request_id,
         session_id,
         replied,
-        completed,
         cause,
     } = failure;
     if !replied {
@@ -68,16 +105,6 @@ pub(super) fn fail_resume(failure: ResumeFailure<'_>) {
         error!(%cause, "resume delivery failed with no session to recover");
         return;
     };
-    // The reply reached the client, but the panic struck before
-    // `reset_session`'s own `replay_complete` send — this delivery still
-    // owes the client the closing marker for the reply it already has, with
-    // `aborted: true` so a staged client discards whatever partial replay it
-    // received.
-    if replied && !completed {
-        connection.send_json(&mainframe_acp::replay_complete_notification(
-            session_id, true,
-        ));
-    }
     let failures = connection.record_resume_failure(session_id);
     error!(
         %cause,
@@ -94,7 +121,7 @@ pub(super) fn fail_resume(failure: ResumeFailure<'_>) {
     // unseeded slot has no stream to queue against, and the buffer it does
     // hold is about to be dropped.
     if failures == 1 {
-        connection.send_json(&mainframe_acp::resync_notification(session_id));
+        connection.send_resync(session_id);
     }
     if !replied {
         connection.forget_chat(session_id);

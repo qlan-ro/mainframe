@@ -22,7 +22,13 @@ import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriPro
 import { sendMessage, waitForIdle } from '../helpers/tauri/wait.js';
 import { chatThread } from '../helpers/tauri/page-objects.js';
 import { sendJson, collectFrames, collectUntilQuiet, closeSocket } from '../helpers/tauri/raw-ws-client.js';
-import { resumeRequest, updates, connectAndInitialize } from '../helpers/tauri/facade-protocol-support.js';
+import {
+  START,
+  resumeRequest,
+  updates,
+  connectAndInitialize,
+  activateSession,
+} from '../helpers/tauri/facade-protocol-support.js';
 
 const PLAN_MODE_CLAUDE_MD =
   '# E2E Test Project\n\nThis is an automated test environment.\n' +
@@ -69,11 +75,11 @@ test.describe('§plan gate clear-context', () => {
 
     // A second, raw facade connection attached to the same chat, so the wipe
     // notification and the post-wipe replay can be read straight off the wire.
-    // It only resumes, so it consumes no recording marker.
-    const raw = await connectAndInitialize();
+    // It only resumes, so it consumes no recording marker, and it opts into the
+    // wipe notification, which a plain client never receives.
+    const raw = await connectAndInitialize({ transcriptCleared: true });
     const rawFrames = collectFrames(raw);
-    sendJson(raw, resumeRequest(2, chatId));
-    await rawFrames.next((f) => f['id'] === 2);
+    await activateSession(raw, 2, chatId, project.projectPath);
 
     await page.locator('[data-testid="chat-plan-clear-context"]').click();
     await expect(page.locator('[data-testid="chat-plan-clear-context"]')).toHaveAttribute('data-state', 'checked');
@@ -87,7 +93,7 @@ test.describe('§plan gate clear-context', () => {
     await expect(page.getByText(POST_CLEAR_ANSWER, { exact: false })).toBeVisible({ timeout: 45_000 });
     await waitForIdle(page);
 
-    sendJson(raw, resumeRequest(3, chatId, { type: 'start' }));
+    sendJson(raw, resumeRequest(3, chatId, project.projectPath, START));
     const replay = await collectUntilQuiet(raw, 1_500, 20_000);
     await closeSocket(raw);
     const replayed = replayText(replay);

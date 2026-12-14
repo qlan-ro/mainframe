@@ -38,7 +38,7 @@ fn snapshot(generation: u64, last_turn: &str, running: bool) -> SnapshotRows<'st
     SnapshotRows {
         generation,
         last_turn: Some(last_turn.to_string()),
-        open_gate: None,
+        open_gates: Vec::new(),
         running,
     }
 }
@@ -155,26 +155,27 @@ fn a_delayed_snapshot_never_rewinds_the_last_turn() {
 }
 
 #[test]
-fn a_snapshot_stamp_takes_the_chats_run_state_and_open_gate() {
+fn a_snapshot_stamp_takes_the_chats_run_state_and_open_gates() {
     let rows = RowStates::default();
     apply(&rows, ChatRows::turn_started);
     let generation = rows.generation("c");
     let open = SnapshotRows {
-        open_gate: Some("req-1"),
+        open_gates: vec!["req-1", "req-2"],
         ..snapshot(generation, "turn:u1", true)
     };
     assert_eq!(
         rows.snapshot_stamp("c", open, |_| false).state,
         running(true)
     );
-    // The gate it recorded clears like any other.
+    // Each gate it recorded clears like any other.
+    assert!(apply(&rows, |r| r.gate_resolved("req-1")).is_empty());
     assert_eq!(
-        apply(&rows, |r| r.gate_resolved("req-1")),
+        apply(&rows, |r| r.gate_resolved("req-2")),
         [update("turn:u1", running(false))]
     );
     // A gate already resolved elsewhere is not recorded.
     let answered = SnapshotRows {
-        open_gate: Some("req-2"),
+        open_gates: vec!["req-3"],
         ..snapshot(generation, "turn:u1", false)
     };
     assert_eq!(

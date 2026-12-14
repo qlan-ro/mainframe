@@ -44,6 +44,100 @@ pub enum LeafContent {
         #[serde(skip_serializing_if = "Option::is_none")]
         parent_tool_use_id: Option<String>,
     },
+    /// A resource the user pointed at (ACP `resource_link`). Never fetched:
+    /// the agent reads it as a Markdown link ([`prompt_text`]).
+    ResourceLink {
+        uri: String,
+        name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        title: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        description: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mime_type: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        size: Option<u64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        parent_tool_use_id: Option<String>,
+    },
+}
+
+impl LeafContent {
+    pub fn parent_tool_use_id_mut(&mut self) -> &mut Option<String> {
+        match self {
+            Self::Text {
+                parent_tool_use_id, ..
+            }
+            | Self::Thinking {
+                parent_tool_use_id, ..
+            }
+            | Self::Image {
+                parent_tool_use_id, ..
+            }
+            | Self::SkillLoaded {
+                parent_tool_use_id, ..
+            }
+            | Self::ResourceLink {
+                parent_tool_use_id, ..
+            } => parent_tool_use_id,
+        }
+    }
+}
+
+/// The one text an agent reads for a typed prompt's text and resource link
+/// blocks, in order. Adjacent text joins without a separator; a link becomes
+/// a Markdown link, spaced from a word directly before or after it.
+pub fn prompt_text(blocks: &[LeafContent]) -> String {
+    let mut out = String::new();
+    let mut after_link = false;
+    for block in blocks {
+        match block {
+            LeafContent::Text { text, .. } if !text.is_empty() => {
+                if after_link && text.starts_with(char::is_alphanumeric) {
+                    out.push(' ');
+                }
+                out.push_str(text);
+                after_link = false;
+            }
+            LeafContent::ResourceLink {
+                uri, name, title, ..
+            } => {
+                if after_link || out.ends_with(char::is_alphanumeric) {
+                    out.push(' ');
+                }
+                out.push_str(&markdown_link(title.as_deref().unwrap_or(name), uri));
+                after_link = true;
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// `[label](uri)`, escaped so any label and URI stay one link.
+pub fn markdown_link(label: &str, uri: &str) -> String {
+    let mut out = String::from("[");
+    for c in label.chars() {
+        if matches!(c, '\\' | '[' | ']') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out.push_str("](");
+    if uri.contains(|c: char| c.is_whitespace() || matches!(c, '(' | ')' | '<' | '>')) {
+        out.push('<');
+        for c in uri.chars() {
+            if matches!(c, '\\' | '<' | '>') {
+                out.push('\\');
+            }
+            out.push(c);
+        }
+        out.push('>');
+    } else {
+        out.push_str(uri);
+    }
+    out.push(')');
+    out
 }
 
 /// One base64-encoded image carried on a `tool_result`, in the

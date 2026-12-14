@@ -142,7 +142,7 @@ async fn dispatches_one_prompt_per_result(test_session: IdleTestSession) {
         .unwrap()
         .unwrap();
     manager
-        .edit_queued_message("c", &first, "edited")
+        .edit_queued_message("c", &first, "edited", None)
         .await
         .unwrap();
     assert!(manager.cancel_queued_message("c", &removed).await.unwrap());
@@ -206,7 +206,7 @@ async fn keeps_pending_input_after_failure(test_session: fn() -> IdleTestSession
             .unwrap();
         manager.send_message("c", "hold", None, None).await.unwrap();
         if interrupted {
-            manager.interrupt_chat("c").await;
+            manager.interrupt_chat("c").await.unwrap();
         }
         finish_turn(&session, !interrupted);
         tokio::task::yield_now().await;

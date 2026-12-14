@@ -127,7 +127,19 @@ impl AdapterSession for CodexSession {
         uuid: Option<String>,
     ) -> BoxFuture<'_, Result<(), AdapterError>> {
         Box::pin(
-            self.send_message_inner(message, images, uuid)
+            self.send_message_inner(message, images, None, uuid)
+                .instrument(self.span.clone()),
+        )
+    }
+    fn send_skill_message(
+        &self,
+        message: String,
+        images: Vec<ImageInput>,
+        skill: mainframe_types::skill::SkillInvocation,
+        uuid: Option<String>,
+    ) -> BoxFuture<'_, Result<(), AdapterError>> {
+        Box::pin(
+            self.send_message_inner(message, images, Some(skill), uuid)
                 .instrument(self.span.clone()),
         )
     }
@@ -217,26 +229,6 @@ impl AdapterSession for CodexSession {
     }
     fn effort(&self) -> mainframe_types::model_choice::SessionEffort {
         self.read_effort()
-    }
-    fn send_command(
-        &self,
-        _command: String,
-        _args: Option<String>,
-    ) -> BoxFuture<'_, Result<(), AdapterError>> {
-        tracing::warn!(session_id = %self.id, "sendCommand not supported");
-        Box::pin(async { Ok(()) })
-    }
-    fn send_queued_command(
-        &self,
-        _command: String,
-        _args: Option<String>,
-        _uuid: String,
-    ) -> BoxFuture<'_, Result<(), AdapterError>> {
-        Box::pin(async {
-            Err(AdapterError::DeliveryRejected(
-                "Codex does not support this command".into(),
-            ))
-        })
     }
 
     fn get_context_files(&self) -> ContextFiles {

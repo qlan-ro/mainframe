@@ -1,8 +1,10 @@
-import type { AdapterInfo, Chat } from '@qlan-ro/mainframe-types';
+import type { AdapterInfo, AdapterModel, Chat } from '@qlan-ro/mainframe-types';
 import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { resolveModel, selectedModel, withCliModel } from '@/lib/cli-model';
 import { useCliModel } from '@/lib/use-cli-model';
 import type { InheritedTuning } from './use-provider-defaults';
+
+const UNKNOWN_MODEL: AdapterModel = { id: '', label: 'Model unknown' };
 
 export function useSessionModel(
   port: number | null,
@@ -12,9 +14,14 @@ export function useSessionModel(
   provider?: InheritedTuning,
   draft?: { cliModel?: string },
 ) {
-  const selectedId = chat?.model || provider?.defaultModel || undefined;
+  const live = !draft && chat?.sessionEffort !== undefined;
+  const configured = provider?.configuredModel;
+  // A live session keeps the model it started with, whatever the provider default says since.
+  const selectedId = chat?.model || (live ? (configured ?? undefined) : provider?.defaultModel) || undefined;
+  // Until Codex says which model its session holds, no row has the evidence to be checked.
+  const unknown = live && !chat?.model && configured === null;
   const inherited = !selectedId || selectedId === 'default';
-  const cliModel = useCliModel(
+  const reported = useCliModel(
     port,
     draft && (!inherited || draft.cliModel) ? undefined : catalog?.id,
     chat?.projectId,
@@ -28,11 +35,12 @@ export function useSessionModel(
       state?.loadState?.type,
     ]),
   );
-  const configured = provider?.configuredModel;
-  // A live session's next-turn model outranks the model its thread last reported.
-  const running = chat?.sessionEffort === undefined ? cliModel : (configured ?? cliModel);
-  const adapter = catalog ? withCliModel(catalog, inherited ? (draft?.cliModel ?? running ?? configured) : null) : null;
-  const model = chat ? selectedModel(adapter, selectedId) : null;
-  const runningModel = !draft && running ? resolveModel(catalog, running) : null;
-  return { adapter, model, runningModel };
+  // Codex reads what its live session holds for the next turn; a CLI without that read reports it.
+  const held = live ? (configured !== undefined ? configured : reported) : null;
+  const cliSetting = draft ? (draft.cliModel ?? reported) : live ? held : (reported ?? configured);
+  const adapter = catalog ? withCliModel(catalog, inherited ? cliSetting : null) : null;
+  const model = chat && !unknown ? selectedModel(adapter, selectedId) : null;
+  const nextModel = unknown ? UNKNOWN_MODEL : inherited && held ? resolveModel(catalog, held) : model;
+  const runningModel = !draft && reported ? resolveModel(catalog, reported) : null;
+  return { adapter, model, nextModel, runningModel };
 }

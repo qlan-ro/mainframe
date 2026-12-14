@@ -48,3 +48,9 @@ export function providerAvatarId(adapterId: string): ProviderAvatarId {
 export function providerDotColor(adapterId: string): string | null {
   return PROVIDER_DOT[providerAvatarId(adapterId)] ?? null;
 }
+
+/** A bare mark's ink: brands whose mark is coloured keep it; a monochrome mark (OpenAI's) takes the muted ink. */
+export function providerMarkColor(adapterId: string): string | null {
+  const id = providerAvatarId(adapterId);
+  return id === 'openai' ? null : (PROVIDER_DOT[id] ?? null);
+}

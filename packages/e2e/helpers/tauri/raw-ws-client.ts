@@ -39,6 +39,24 @@ export function nextJsonMessage(ws: WebSocket, timeoutMs = 10_000): Promise<unkn
   });
 }
 
+/** Resolve with the response to request `id`, skipping every frame before it. */
+export function replyTo(ws: WebSocket, id: number, timeoutMs = 30_000): Promise<Record<string, unknown>> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      ws.removeEventListener('message', onMessage);
+      reject(new Error(`no reply to request ${id} within ${timeoutMs}ms`));
+    }, timeoutMs);
+    function onMessage(ev: MessageEvent): void {
+      const frame = JSON.parse(ev.data as string) as Record<string, unknown>;
+      if (frame['id'] !== id || 'method' in frame) return;
+      clearTimeout(timer);
+      ws.removeEventListener('message', onMessage);
+      resolve(frame);
+    }
+    ws.addEventListener('message', onMessage);
+  });
+}
+
 /**
  * Collect parsed JSON frames until `quietMs` passes with no new frame, or `hardTimeoutMs`
  * total elapses (whichever comes first). Used to capture one recorded mock-adapter replay's

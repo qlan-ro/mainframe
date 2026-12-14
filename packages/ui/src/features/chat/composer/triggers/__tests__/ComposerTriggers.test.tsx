@@ -42,7 +42,7 @@ vi.mock('../../../runtime/chat-extras', () => ({
 }));
 vi.mock('@/features/sessions/runtime/draft-config', () => ({ useDraftConfig: () => undefined }));
 vi.mock('@/features/skills/use-chat-skills', () => ({
-  useChatSkills: () => source.slash,
+  useChatSkills: () => ({ slash: source.slash }),
   useChatAgents: () => source.agents,
 }));
 vi.mock('@/lib/api/files', () => ({

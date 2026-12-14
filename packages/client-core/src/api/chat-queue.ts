@@ -1,7 +1,6 @@
 import type { QueueCancelReason, QueueCancelResponse } from '@qlan-ro/mainframe-types';
 import type { createHttpClient } from './http';
 
-export type InterruptOutcome = 'stopped' | 'forceStopped' | 'nothingToStop';
 export type QueueCancelOutcome = 'cancelled' | QueueCancelReason;
 
 type Http = Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'request' | 'requestEmpty'>;
@@ -27,13 +26,7 @@ function queueControls(http: Http) {
       `${http.apiBase(port)}/api/chats/${chatId}/queue/${encodeURIComponent(messageId)}/confirm`,
     );
 
-  const interruptChat = (port: number, chatId: string): Promise<void> =>
-    http.requestEmpty('POST', `${http.apiBase(port)}/api/chats/${chatId}/interrupt`);
-
-  const interruptCodex = (port: number, chatId: string): Promise<{ outcome: InterruptOutcome }> =>
-    http.request('POST', `${http.apiBase(port)}/api/chats/${chatId}/interrupt`);
-
-  return { resumeQueuedMessages, sendHeldQueueNow, confirmQueuedMessage, interruptChat, interruptCodex };
+  return { resumeQueuedMessages, sendHeldQueueNow, confirmQueuedMessage };
 }
 
 function queueEditing(http: Http) {

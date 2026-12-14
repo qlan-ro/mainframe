@@ -239,7 +239,7 @@ use answers::mark_answers;
 
 #[path = "turn_facts.rs"]
 mod turn_facts;
-pub(crate) use turn_facts::{Contribution, contribution};
+pub(crate) use turn_facts::{Contribution, agent_launched, contribution};
 #[path = "turn_facts_cards.rs"]
 mod cards;
 #[path = "turn_facts_fold.rs"]

@@ -3,20 +3,23 @@
 //! yet answered.
 
 use mainframe_types::sync::LockExt as _;
-use std::collections::HashMap;
-use std::future::Future;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
-use mainframe_acp::{ThrottledFrame, gate_request_id};
+use mainframe_acp::{ClientOptions, GateKind, ThrottledFrame, gate_request_id};
 use mainframe_types::acp::jsonrpc::{JsonRpcRequest, RequestId};
-use mainframe_types::acp::update::{SessionUpdate, UpdateSessionNotification};
+use mainframe_types::acp::update::SessionUpdate;
 use mainframe_types::adapter::ControlRequest;
 use tokio::sync::mpsc;
 use tracing::warn;
 
+use super::session_config::ConfigFeed;
+
 mod capabilities;
+mod children;
 mod delivery;
+mod membership;
 pub(super) use delivery::RowReplay;
 mod slots;
 pub(super) use slots::{LazyFullEncoding, SessionSlot, StreamOp};
@@ -31,29 +34,16 @@ pub struct FacadeConnection {
     binary_rx: Mutex<Option<mpsc::UnboundedReceiver<Vec<u8>>>>,
     sessions: Mutex<HashMap<String, SessionSlot>>,
     pending_gates: Mutex<HashMap<String, PendingGate>>,
-    /// Set once a successful `initialize` negotiates the pinned protocol
-    /// version — read from the socket-loop task on every inbound frame, so an
-    /// `Atomic` rather than a `Mutex` (no critical section to hold, just a
-    /// flag).
+    /// Set by the first successful `initialize`.
     negotiated: AtomicBool,
-    /// Set once a successful `initialize` also opted into revision-versioned
-    /// resume cursors (`REVISION_CURSORS_OPT_IN_KEY`). Gates every `cursor`
-    /// reply meta, `_mainframe.dev/cursor` notification, and the hub's decision
-    /// to create this chat's `RevisionLog` on this connection's resume — a
-    /// connection that never sets this gets byte-identical legacy behavior.
-    revision_cursors_opted_in: AtomicBool,
-    /// Set once a successful `initialize` opted into replay result previews
-    /// (`REPLAY_RESULT_PREVIEWS_OPT_IN_KEY`): this
-    /// connection's full resume replays send old tool results as previews
-    /// and its seeded streams keep trimming those ids. Never set means every
-    /// replayed result stays full, byte-identical to before.
-    replay_result_previews_opted_in: AtomicBool,
-    compressed_replay_opted_in: AtomicBool,
-    windowed_history_opted_in: AtomicBool,
-    lazy_tool_images_opted_in: AtomicBool,
-    binary_history_frames_opted_in: AtomicBool,
-    /// Set once `initialize` opted into turn rows (`TURN_ROWS_OPT_IN_KEY`).
-    turn_rows_opted_in: AtomicBool,
+    /// Set by the first request after `initialize`; a later `initialize` is
+    /// then an invalid request.
+    sealed: AtomicBool,
+    /// The extensions the latest successful `initialize` opted into.
+    options: Mutex<ClientOptions>,
+    /// Sessions a `session/new` or `session/resume` reply made active here,
+    /// until `session/close`, a detach or the chat's end.
+    active: Mutex<HashSet<String>>,
     /// One `tokio::sync::Mutex` per session, held for the duration of a spawned
     /// `session/prompt`. Serializes concurrent prompts for the SAME session —
     /// queue position and the queue's tail ordering both depend on which of two
@@ -65,6 +55,12 @@ pub struct FacadeConnection {
     /// itself, and reclaiming there would reset the very count that stops a
     /// resync/retry loop.
     resume_failures: Mutex<HashMap<String, u32>>,
+    /// The config options each active session last received here.
+    config: ConfigFeed,
+    /// Each root session's children as this connection was told of them.
+    children: Mutex<HashMap<String, mainframe_acp::children::ChildProjection>>,
+    /// The profile's provider reports its background work.
+    reports_background: AtomicBool,
 }
 
 impl FacadeConnection {
@@ -78,36 +74,21 @@ impl FacadeConnection {
             sessions: Mutex::new(HashMap::new()),
             pending_gates: Mutex::new(HashMap::new()),
             negotiated: AtomicBool::new(false),
-            revision_cursors_opted_in: AtomicBool::new(false),
-            replay_result_previews_opted_in: AtomicBool::new(false),
-            compressed_replay_opted_in: AtomicBool::new(false),
-            windowed_history_opted_in: AtomicBool::new(false),
-            lazy_tool_images_opted_in: AtomicBool::new(false),
-            binary_history_frames_opted_in: AtomicBool::new(false),
-            turn_rows_opted_in: AtomicBool::new(false),
+            sealed: AtomicBool::new(false),
+            options: Mutex::new(ClientOptions::default()),
+            active: Mutex::new(HashSet::new()),
             prompt_locks: mainframe_runtime::sync::KeyedMutex::default(),
             resume_failures: Mutex::new(HashMap::new()),
+            config: ConfigFeed::default(),
+            children: Mutex::new(HashMap::new()),
+            reports_background: AtomicBool::new(false),
         }
     }
 
-    /// Take a place in this session's lock queue NOW, for a caller that will
-    /// await the guard from a spawned task. Tokio's mutex is fair in first-poll
-    /// order, and a spawned task is first polled whenever the runtime gets to
-    /// it — so two frames spawned back to back could acquire in either order.
-    /// Polling once here, on the socket loop, makes arrival order the
-    /// acquisition order.
+    /// Take a place in this session's lock queue NOW, on the socket loop, so
+    /// arrival order is acquisition order ([`SessionLockWait::enqueue`]).
     pub(crate) fn enqueue_prompt_lock(&self, session_id: &str) -> SessionLockWait {
-        // `unconstrained`: tokio's `Acquire::poll` checks the coop budget
-        // before the semaphore, so a spent budget would report Pending with
-        // no waiter registered — queued in name, last in line in fact.
-        let mut acquire = Box::pin(tokio::task::coop::unconstrained(
-            self.session_prompt_lock(session_id).lock_owned(),
-        ));
-        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
-        match acquire.as_mut().poll(&mut cx) {
-            std::task::Poll::Ready(guard) => SessionLockWait::Held(guard),
-            std::task::Poll::Pending => SessionLockWait::Queued(acquire),
-        }
+        SessionLockWait::enqueue(self.session_prompt_lock(session_id))
     }
 
     /// Acquire this session's prompt-serialization lock, creating it on
@@ -115,6 +96,10 @@ impl FacadeConnection {
     /// dispatch.
     pub(crate) fn session_prompt_lock(&self, session_id: &str) -> Arc<tokio::sync::Mutex<()>> {
         self.prompt_locks.get(session_id)
+    }
+
+    pub(crate) fn config_feed(&self) -> &ConfigFeed {
+        &self.config
     }
 
     /// Count one failed resume for `chat_id` and report how many in a row
@@ -176,24 +161,6 @@ impl FacadeConnection {
         self.locked_gates().insert(rpc_id.to_string(), pending);
     }
 
-    /// Chat teardown (`ChatSurfaceEvent::ChatEnded`): drop the session's
-    /// stream state, any gates delivered for it, and its prompt lock —
-    /// otherwise all three outlive the chat for the connection's whole
-    /// lifetime.
-    ///
-    /// Pruning weak entries never replaces a lock held by an active prompt.
-    /// The chats this connection holds a session on.
-    pub(crate) fn attached_chats(&self) -> Vec<String> {
-        self.locked_sessions().keys().cloned().collect()
-    }
-
-    pub fn forget_chat(&self, chat_id: &str) {
-        self.locked_sessions().remove(chat_id);
-        self.locked_gates()
-            .retain(|_, gate| gate.chat_id != chat_id);
-        self.prompt_locks.prune();
-    }
-
     fn send_frame(&self, payload: String) {
         // A send error means the socket loop is gone; the unregister race is
         // benign — the frame has nowhere to go. /* expected */
@@ -204,15 +171,7 @@ impl FacadeConnection {
         if self.is_lazy_tool_images_opted_in() {
             mainframe_acp::tool_images::reference_images(chat_id, &mut update);
         }
-        let note = mainframe_acp::rpc::notification(
-            "session/update",
-            UpdateSessionNotification {
-                session_id: chat_id.to_string(),
-                update,
-                meta: None,
-            },
-        );
-        self.send_json(&note);
+        self.send_projected(chat_id, update);
     }
 
     pub fn send_json<T: serde::Serialize>(&self, frame: &T) {
@@ -220,12 +179,6 @@ impl FacadeConnection {
             Ok(payload) => self.send_frame(payload),
             Err(err) => warn!(error = %err, "failed to serialize outbound frame"),
         }
-    }
-
-    /// A pre-serialized frame, sent unthrottled — a spawned `session/prompt`
-    /// reply, which belongs to no session's update FIFO.
-    pub(crate) fn send_raw(&self, payload: String) {
-        self.send_frame(payload);
     }
 
     /// Dispatch one throttle-drained frame: an update through the normal
@@ -238,7 +191,16 @@ impl FacadeConnection {
     pub(crate) fn send_throttled(&self, chat_id: &str, frame: ThrottledFrame) {
         match frame {
             ThrottledFrame::Update(update) => self.send_update(chat_id, update),
-            ThrottledFrame::Raw(payload) => self.send_frame(payload),
+            ThrottledFrame::Raw(payload) => self.send_request(chat_id, payload),
+            // Takes the gates lock under the sessions lock, the order every
+            // path that nests the two keeps.
+            ThrottledFrame::Gate { rpc_id, payload } => {
+                if self.peek_gate(&rpc_id).is_some() {
+                    self.send_request(chat_id, payload);
+                }
+            }
+            ThrottledFrame::Work(fact) => self.send_work(chat_id, fact),
+            ThrottledFrame::Settled(rpc_id) => self.send_settled(chat_id, &rpc_id),
             ThrottledFrame::Cursor(cursor) => {
                 if self.is_revision_cursors_opted_in() {
                     self.send_json(&mainframe_acp::cursor_notification(chat_id, &cursor));
@@ -247,26 +209,52 @@ impl FacadeConnection {
         }
     }
 
-    /// Remember a delivered `session/request_permission` for answer
-    /// correlation, without sending anything — the send is a separate step
-    /// (`send_raw`/`send_throttled`) so the live raise path can throttle it
-    /// while registration itself stays unconditional and immediate.
-    pub(crate) fn register_gate(&self, chat_id: &str, request: &ControlRequest) {
+    /// How this connection is sent `request`: a form when it is a question
+    /// and the client advertised form elicitation, else a permission request.
+    pub(crate) fn present_gate(
+        &self,
+        chat_id: &str,
+        request: &ControlRequest,
+    ) -> (GateKind, JsonRpcRequest) {
+        mainframe_acp::present_gate(chat_id, request, self.options().elicitation_form)
+    }
+
+    /// Remember a delivered gate for answer correlation, without sending
+    /// anything — the send is a separate step (`send_throttled`) so the live
+    /// raise path can throttle it while registration itself stays
+    /// unconditional and immediate.
+    pub(crate) fn register_gate(&self, chat_id: &str, request: &ControlRequest, kind: GateKind) {
         self.locked_gates().insert(
             rpc_id_string(&request.request_id),
             PendingGate {
                 chat_id: chat_id.to_string(),
                 request: request.clone(),
+                kind,
             },
         );
     }
 
-    /// Register and send a `session/request_permission` immediately —
-    /// resume redelivery, which runs inside `reset_session`'s own atomic
-    /// seed-and-deliver block and has no throttle to ride.
-    pub fn deliver_gate(&self, chat_id: &str, request: &ControlRequest, frame: &JsonRpcRequest) {
-        self.register_gate(chat_id, request);
-        self.send_json(frame);
+    /// Present, register and send a gate immediately — resume redelivery,
+    /// which runs inside `reset_session`'s own atomic seed-and-deliver block
+    /// and has no throttle to ride.
+    pub fn deliver_gate(&self, chat_id: &str, request: &ControlRequest) {
+        let (kind, frame) = self.present_gate(chat_id, request);
+        self.register_gate(chat_id, request, kind);
+        match serde_json::to_string(&frame) {
+            Ok(payload) => self.send_request(chat_id, payload),
+            Err(err) => warn!(error = %err, "failed to serialize a redelivered gate"),
+        }
+    }
+
+    /// Tell the client each gate it held is withdrawn: `$/cancel_request`
+    /// under the id the gate went out with.
+    pub(crate) fn withdraw_gates(&self, gates: Vec<(String, PendingGate)>) {
+        for (rpc_id, _) in gates {
+            let request_id = RequestId::String(rpc_id);
+            self.send_json(&mainframe_acp::rpc::cancel_request_notification(
+                &request_id,
+            ));
+        }
     }
 }
 

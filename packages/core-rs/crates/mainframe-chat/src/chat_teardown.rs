@@ -28,8 +28,9 @@ use crate::worktree_offer::WorktreeOfferRegistry;
 /// | release tokens   | forget  | forget  | forget | forget  |
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TeardownMode {
-    /// The chat row is deleted (temporary-chat discard, project removal), so
-    /// nothing about it is worth keeping, cancelled-prompt tombstones included.
+    /// The chat row is deleted (temporary-chat discard, project removal) or
+    /// hidden for good (`session/delete`), so nothing about it is worth
+    /// keeping, cancelled-prompt tombstones included.
     Discard,
     /// The chat can be unarchived, so permission state is cleared but its
     /// cancelled-prompt tombstones survive to drop a late answer.

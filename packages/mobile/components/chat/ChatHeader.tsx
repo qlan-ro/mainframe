@@ -3,7 +3,7 @@ import { View, Pressable, StyleSheet } from 'react-native';
 import { Text } from '../ui/text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUniwind } from 'uniwind';
-import { ChevronLeft, Play, Search } from 'lucide-react-native';
+import { ChevronLeft, Search } from 'lucide-react-native';
 import { router } from 'expo-router';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { MV_LIGHT, MV_DARK } from '../../theme/tokens';
@@ -22,32 +22,6 @@ interface ChatHeaderProps {
   onSearch?: () => void;
 }
 
-function ChromeBtn({
-  icon: Icon,
-  color,
-  onPress,
-  testID,
-  label,
-}: {
-  icon: typeof Play;
-  color: string;
-  onPress?: () => void;
-  testID: string;
-  label: string;
-}) {
-  return (
-    <Pressable
-      testID={testID}
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      className="h-11 w-11 items-center justify-center"
-    >
-      <Icon color={color} size={19} />
-    </Pressable>
-  );
-}
-
 const BUTTON_SIZE = 44;
 const SIDE_PADDING = 8;
 
@@ -56,7 +30,6 @@ export const ChatHeader = memo(function ChatHeader({ chat, isWorking, title, onS
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const back = useChatsStore((s) => backHref(chat, s.chats));
-  const actionWidth = BUTTON_SIZE * (onSearch ? 2 : 1);
   const waiting = chat?.displayStatus === 'waiting';
 
   return (
@@ -69,7 +42,7 @@ export const ChatHeader = memo(function ChatHeader({ chat, isWorking, title, onS
       }}
     >
       <View className="min-h-11 flex-row items-center" style={{ paddingHorizontal: SIDE_PADDING }}>
-        <View style={{ width: actionWidth }}>
+        <View style={{ width: BUTTON_SIZE }}>
           <Pressable
             testID="chat-header-back"
             onPress={() => {
@@ -102,27 +75,18 @@ export const ChatHeader = memo(function ChatHeader({ chat, isWorking, title, onS
           <ChatWorktreeLine chat={chat} />
         </View>
 
-        <View className="flex-row items-center" style={{ width: actionWidth }}>
+        <View style={{ width: BUTTON_SIZE }}>
           {onSearch ? (
-            <ChromeBtn
+            <Pressable
               testID="chat-header-search"
-              label="Find in chat"
-              icon={Search}
-              color={t.accentInk}
               onPress={onSearch}
-            />
+              accessibilityRole="button"
+              accessibilityLabel="Find in chat"
+              className="h-11 w-11 items-center justify-center"
+            >
+              <Search color={t.accentInk} size={20} />
+            </Pressable>
           ) : null}
-          <ChromeBtn
-            testID="chat-header-sandbox"
-            label="Sandbox"
-            icon={Play}
-            color={t.accentInk}
-            onPress={() => {
-              if (chat?.projectId) {
-                router.push({ pathname: '/sandbox', params: { projectId: chat.projectId } });
-              }
-            }}
-          />
         </View>
       </View>
     </View>

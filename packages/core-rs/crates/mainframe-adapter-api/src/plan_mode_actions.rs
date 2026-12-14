@@ -48,7 +48,7 @@ pub trait PlanActionContext: Send + Sync {
     /// Detach the chat's session.
     fn clear_active_session(&self);
 
-    /// Drop the plan gate being answered from the front of the pending queue.
+    /// Drop the plan gate being answered from the chat's pending requests.
     fn permissions_shift(&self);
     /// The most recent plan file named in the chat's cached messages.
     fn recover_latest_plan_file(&self) -> Option<String>;

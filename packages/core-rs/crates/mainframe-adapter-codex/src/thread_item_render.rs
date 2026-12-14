@@ -209,6 +209,7 @@ fn normalize_todo_list_items(item: &TodoListItem) -> Vec<TodoItem> {
                 TodoStatus::Pending
             },
             active_form: t.text.clone(),
+            priority: None,
         })
         .collect()
 }

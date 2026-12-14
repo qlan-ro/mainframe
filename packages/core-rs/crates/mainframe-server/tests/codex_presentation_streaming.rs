@@ -169,7 +169,11 @@ async fn work_and_final_provenance_survive_full_cursor_and_continued_streaming()
     let (messages, streaming) = h.surface.revisions().pop().unwrap();
     let snapshot = Snapshot(messages, streaming);
     let full = replay(&snapshot, json!({"type":"start"})).await;
-    let cursor = replay(&snapshot, json!({"type":"item","itemId":items[0].id()})).await;
+    let cursor = replay(
+        &snapshot,
+        json!({"type":"_mainframe.dev/item","itemId":items[0].id()}),
+    )
+    .await;
     assert_eq!(full.items, items);
     assert_eq!(cursor.items, items);
     assert!(cursor.updates.len() < full.updates.len());

@@ -38,6 +38,9 @@ impl Gates {
             && let Some((mut request, choice)) = build(method, p)
         {
             request.request_id = request_id.clone();
+            if request.tool_use_id.is_empty() {
+                request.tool_use_id = request_id.clone();
+            }
             let pending = Pending {
                 id,
                 tool: request.tool_use_id.clone(),

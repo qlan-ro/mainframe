@@ -28,6 +28,7 @@ fn to_activity_task_picks_fields_and_falls_back_to_command() {
         summary: None,
         usage: None,
         recovered: None,
+        foreground: false,
         workflow_name: None,
         run_id: None,
     };

@@ -39,9 +39,9 @@ async fn cold_history_resume_survives_immediate_eviction_and_restores_permission
             .collect::<Vec<_>>(),
         ["history-call"]
     );
-    let pending = snapshot
-        .pending
-        .expect("history restores the unanswered tool call");
+    let [pending] = snapshot.pending.as_slice() else {
+        panic!("history restores the unanswered tool call");
+    };
     assert_eq!(pending.tool_use_id, "pending-call");
     assert_eq!(pending.tool_name, "Bash");
     assert_eq!(pending.input["command"], "pwd");

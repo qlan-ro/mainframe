@@ -284,7 +284,7 @@ async fn page(
                 request.id,
                 rpc::internal_error("history page failed"),
             ));
-            connection.send_json(&mainframe_acp::resync_notification(&chat_id));
+            connection.send_resync(&chat_id);
         }
     }
 }

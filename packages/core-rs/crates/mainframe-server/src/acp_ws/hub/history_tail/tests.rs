@@ -160,8 +160,8 @@ async fn restart_replays_the_tail_without_canonical_restoration_then_pages_full_
         containers: &cached.containers,
         reply: &reply,
         replied: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-        completed: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-        redelivered_gate: None,
+        after_reply: None,
+        redelivered_gates: &[],
         preview_ids: &cached.preview_ids,
         subagent_preview: false,
         partial_list: false,
@@ -207,7 +207,7 @@ async fn corrupt_body_and_changed_sources_fall_back_and_revision_resumes_skip_th
     let manager = &ctx.chat.chat_manager;
     let mut reconnect = request(&fixture.chat_id);
     reconnect.params.as_mut().unwrap()["replayFrom"] =
-        json!({"type":"revision","epoch":"old","revision":0});
+        json!({"type":"_mainframe.dev/revision","epoch":"old","revision":0});
     assert!(
         hub.persisted_resume(manager, &reconnect, options(), None)
             .await
@@ -242,8 +242,11 @@ async fn a_cold_tail_miss_without_rest_delivers_one_replay_without_a_resync() {
     let daemon = mainframe_acp::DaemonInfo {
         version: "test".into(),
         heartbeat_interval_ms: 15000,
+        scratch_root: None,
     };
-    let text = serde_json::to_string(&request(&fixture.chat_id)).unwrap();
+    let mut resume = request(&fixture.chat_id);
+    resume.params.as_mut().unwrap()["cwd"] = json!(fixture.directory.path());
+    let text = serde_json::to_string(&resume).unwrap();
     assert!(
         crate::acp_ws::dispatch::handle_inbound(&text, &daemon, ctx, &conn)
             .await
@@ -253,9 +256,9 @@ async fn a_cold_tail_miss_without_rest_delivers_one_replay_without_a_resync() {
     tokio::time::timeout(std::time::Duration::from_secs(3), async {
         while let Some(text) = rx.recv().await {
             let frame: Value = serde_json::from_str(&text).unwrap();
-            let complete = frame["method"] == "_mainframe.dev/replay_complete";
+            let replied = frame["id"] == 1;
             frames.push(frame);
-            if complete {
+            if replied {
                 break;
             }
         }
@@ -270,7 +273,7 @@ async fn a_cold_tail_miss_without_rest_delivers_one_replay_without_a_resync() {
     assert_eq!(
         frames
             .iter()
-            .filter(|frame| frame["method"] == "_mainframe.dev/replay_complete")
+            .filter(|frame| frame["params"]["update"]["sessionUpdate"] == "replay_complete")
             .count(),
         1
     );

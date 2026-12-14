@@ -69,7 +69,6 @@ export default {
     S('empty-quiet', 'Empty, nothing running', { scenario: { act: 'none' }, proto: P.preset('idle-quiet'), pairs: [card] }),
     S('running', 'Running, empty', { views: ['wide', 'small'], scenario: { running: true }, proto: P.preset('running-activity'), app: app(blur), pairs: [card, strip] }),
     S('running-text', 'Running, with text', { views: ['wide', 'small'], scenario: { running: true }, proto: P.all(P.preset('running-typed-split'), blur), app: app(typed.app), pairs: [card] }),
-    S('split-menu', 'Queue menu', { scenario: { running: true }, proto: P.all(P.preset('running-typed-split'), P.openByKey("q('[data-id=splitmenu]')")), app: app(typed.app, P.openByKey("tid('chat-composer-send-options')")), pairs: [menu], shot: withMenu() }),
     S('stopping', 'Stopping', { scenario: { running: true, act: 'none' }, proto: P.preset('stopping'), app: app(P.click("tid('chat-composer-cancel')"), P.park, blur), pairs: [card] }),
     S('queue', 'Two queued messages', { scenario: { running: true, queue: true }, proto: P.preset('queue-two'), app: app(blur), pairs: [card] }),
     S('needs-you', 'A sub-agent needs you', { scenario: { act: 'need' }, proto: P.preset('needs-you'), app: app(blur), pairs: [strip, card] }),

@@ -9,7 +9,7 @@ import type {
 import type { ChatStateEvent } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import type { HistoryLoadState } from '../acp-history';
 import { planeRig } from './acp-plane-kit';
-import { CHAT_ID, type FakeAcpClient } from './acp-test-kit';
+import { CHAT_ID, flushMicrotasks, type FakeAcpClient } from './acp-test-kit';
 
 type AroundParams = Parameters<NonNullable<FakeAcpClient['historyAround']>>[0];
 type PageParams = Parameters<NonNullable<FakeAcpClient['historyPage']>>[0];
@@ -73,8 +73,11 @@ export async function historyRig(live: number[] = [5, 6], missing: Array<keyof M
   const historyAround = vi.fn<(params: AroundParams) => Promise<HistoryAroundResult>>();
   Object.assign(client, { historyPage, historyTrim, historyAround });
 
-  await plane.attach(client);
+  const attached = plane.attach(client);
+  await flushMicrotasks();
   for (const update of turns(...live)) client.emitUpdate(CHAT_ID, update);
+  rig.complete();
+  await attached;
   plane.history.reset({ hasMore: live[0]! > 1, floorItemId: daemon.floor });
   events.length = 0;
 

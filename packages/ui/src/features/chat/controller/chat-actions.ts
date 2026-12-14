@@ -1,7 +1,9 @@
 import type { AppendMessage } from '@assistant-ui/react';
 import type { PromptRemedy, PromptSendMeta } from '@qlan-ro/mainframe-types';
-import { cancelQueuedMessage, unarchiveNativeSession } from '../../../lib/api/chats';
-import { uploadAttachments } from '../../../lib/api/attachments';
+import type { PromptExtensions } from '@qlan-ro/mainframe-client-core';
+import type { PromptSubmission } from '@qlan-ro/mainframe-client-core/controller/acp-prompt-submissions';
+import { unarchiveNativeSession } from '../../../lib/api/chats';
+import { uploadAttachments, type UploadAttachmentItem } from '../../../lib/api/attachments';
 import {
   acceptWorktreeOffer as postAcceptWorktreeOffer,
   dismissWorktreeOffer as postDismissWorktreeOffer,
@@ -9,28 +11,26 @@ import {
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
 import { matchCommandInvocation } from '../commands/command-registry';
-import { parseSendInput } from './parse-send-input';
+import { parseSendInput, type SendInput } from './parse-send-input';
 import { buildPendingMessage } from '@qlan-ro/mainframe-client-core/controller/chat-reconcile';
 import { sendErrorMessage, sendRefusal } from './describe-send-error';
-import { previewsById } from '@qlan-ro/mainframe-client-core/controller/local-attachments';
+import { keyedMessageId } from './keyed-message-id';
 import { wantsSteer } from './steer';
-import { forgetSentCaptures, restoreSentCapture } from '../composer/draft-content/draft-content-store';
+import { restoreSentCapture } from '../composer/draft-content/draft-content-store';
 import { toUploadItems } from '../composer/attachment-adapter';
-import {
-  dropUnsent,
-  failUnsent,
-  getUnsent,
-  markPrompted,
-  markRetrying,
-  unsentIdOf,
-} from '../composer/unsent/unsent-store';
+import { failUnsent, getUnsent, markPrompted, markRetrying, unsentIdOf } from '../composer/unsent/unsent-store';
 import { useHeldQueue } from '../composer/queue/held-queue-store';
-import { heldTimestamp, matchQueued, noteQueued } from '../composer/queue/sent-order';
-import type {
-  ChatStateEvent,
-  ChatThreadState,
-  PendingUserMessage,
-} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
+import { inTranscript, type ShownHeld } from '../composer/queue/held-batch';
+import {
+  followHeld,
+  recoverStopped,
+  submitSend,
+  withAttachments,
+  type KeyedPending,
+  type SentMessage,
+} from './send-outcome';
+import { assertLive, StoppedBeforeWrite, type SendAttempt } from './send-attempt';
+import type { ChatStateEvent, ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 
 export interface ChatActionHost {
   getPort(): number;
@@ -40,7 +40,17 @@ export interface ChatActionHost {
   dispatch(event: ChatStateEvent): void;
   /** The controller's deduped load — resolves instantly once seeded. */
   load(): Promise<void>;
-  sendPrompt(text: string, meta: PromptSendMeta): Promise<{ queued: boolean; queuedMessageId?: string }>;
+  /** Writes one logical send under `key` once the session is active; rejects when it cannot be written, or `live` says a Stop came first. */
+  sendPrompt(text: string, meta: PromptSendMeta, key: string, live?: () => boolean): Promise<PromptSubmission>;
+  /** Call once a send has started its run: what a Stop since then makes of it. */
+  beginSend(): SendAttempt;
+  /** The daemon answered `attempt`, in or not: its run settles against the daemon's own state. */
+  settleAnswered(attempt: SendAttempt, uncertain?: boolean): void;
+  promptExtensions(): PromptExtensions;
+  /** Whether a send held behind a running turn shows as a queue row. */
+  showsQueue(): boolean;
+  /** The send `clientId` was inserted as `messageId`. */
+  sendInserted(messageId: string, clientId: string, steered: boolean): void;
   /** Tells the chat's transcript the user sent something (`user-sent.ts`). Call only once a send is really under way. */
   announceUserSend(): void;
 }
@@ -54,10 +64,31 @@ function refuseIfDirectoryMissing(host: ChatActionHost): boolean {
   return true;
 }
 
+/** A new send's optimistic message, under the key every attempt of it carries. A command mid-turn is held like any other send. */
+function newPending(host: ChatActionHost, message: AppendMessage, { text, uploadItems }: SendInput): KeyedPending {
+  const running = host.getState().runState.type === 'running';
+  const steer = running && wantsSteer(message) && !matchCommandInvocation(text);
+  const sendMeta: PromptSendMeta = steer ? { delivery: 'steer' } : {};
+  const unsentId = unsentIdOf(message);
+  return {
+    ...buildPendingMessage(host.getDaemonId(), text, sendMeta, uploadItems),
+    idempotencyKey: crypto.randomUUID(),
+    ...(running && !steer && host.showsQueue() ? { queueing: true } : {}),
+    ...(unsentId ? { unsentId } : {}),
+  };
+}
+
+/** A steer's queue row can list it before its prompt is answered: the bubble learns the row's id from its key. */
+function keyPending(host: ChatActionHost, { clientId, idempotencyKey, sendMeta }: KeyedPending): void {
+  if (sendMeta?.delivery !== 'steer') return;
+  void keyedMessageId(host.getDaemonId(), idempotencyKey).then((messageId) =>
+    host.dispatch({ type: 'local.message.keyed', clientId, messageId }),
+  );
+}
+
 export async function sendChatMessage(
   host: ChatActionHost,
   message: AppendMessage,
-  commandOverride?: PromptSendMeta['command'],
   retainAttachmentsForRetry = false,
 ): Promise<void> {
   const unsentId = unsentIdOf(message);
@@ -71,47 +102,35 @@ export async function sendChatMessage(
     failUnsent(unsentId, new Error('There is nothing in it to send.'));
     return;
   }
-  const { text, uploadItems } = input;
+  const { uploadItems } = input;
   const sentIds = (message.attachments ?? []).map((attachment) => attachment.id);
-
-  const command = commandOverride ?? matchCommandInvocation(text);
-  const sendMeta: PromptSendMeta = command ? { command: { ...command } } : {};
-  const running = host.getState().runState.type === 'running';
-  if (running && wantsSteer(message) && !command) sendMeta.steer = true;
-  const pending: PendingUserMessage = {
-    ...buildPendingMessage(host.getDaemonId(), text, sendMeta, uploadItems),
-    ...(running && !command && !sendMeta.steer ? { queueing: true } : {}),
-    ...(unsentId ? { unsentId } : {}),
-    ...(retainAttachmentsForRetry ? { retainAttachmentsForRetry: true } : {}),
+  const pending: KeyedPending = {
+    ...newPending(host, message, input),
+    ...(retainAttachmentsForRetry && { retainAttachmentsForRetry: true as const }),
   };
   host.dispatch({ type: 'local.message.queued', pending });
+  keyPending(host, pending);
   host.dispatch({ type: 'run.started', optimistic: true });
+  const sent: SentMessage = { pending, uploadItems, sentIds, attempt: host.beginSend() };
   host.announceUserSend();
+  await deliver(host, sent, unsentId);
+}
 
-  let attachmentIds: string[] | undefined;
+/** Uploads and writes a new send. A Stop before the write gives it back; any other failure fails it. */
+async function deliver(host: ChatActionHost, sent: SentMessage, unsentId: string | undefined): Promise<void> {
+  const { pending, uploadItems, sentIds, attempt } = sent;
+  let attachmentIds: readonly string[] | undefined;
   try {
     // The prompt needs the facade client, which needs the config seed —
     // load() is deduped, so repeat sends resolve instantly.
     await host.load();
-    attachmentIds =
-      uploadItems.length > 0 ? await uploadAttachments(host.getPort(), host.getDaemonId(), uploadItems) : undefined;
-    if (sendMeta.steer && attachmentIds?.length) {
-      host.dispatch({ type: 'local.steer.uploaded', clientId: pending.clientId, attachmentIds });
-    }
+    assertLive(attempt?.live);
+    attachmentIds = await uploadOnce(host, pending.clientId, uploadItems);
+    assertLive(attempt?.live);
     markPrompted(unsentId);
-    const { queued, queuedMessageId } = await host.sendPrompt(text, {
-      ...(attachmentIds && attachmentIds.length > 0 ? { attachmentIds } : {}),
-      ...sendMeta,
-    });
-    if (sendMeta.steer && attachmentIds?.length && queuedMessageId) {
-      mfToast.info('Message queued', {
-        description: 'The agent couldn’t steer this message with attachments. It will send when the agent is ready.',
-      });
-    }
-    if (queued) reconcileQueuedSend(host, pending.clientId, attachmentIds, uploadItems);
-    forgetSentCaptures(sentIds);
-    dropUnsent(unsentId);
+    await submitSend(host, withUploads(sent, attachmentIds));
   } catch (error) {
+    if (error instanceof StoppedBeforeWrite) return recoverStopped(host, withUploads(sent, attachmentIds), error);
     const stage = uploadItems.length > 0 && attachmentIds === undefined ? 'upload' : 'send';
     host.dispatch({ type: 'local.message.failed', clientId: pending.clientId, error, stage, pending });
     // Preview captures go back to the draft with their notes; with nothing else attached that is all of it.
@@ -123,16 +142,8 @@ export async function sendChatMessage(
   }
 }
 
-function reconcileQueuedSend(
-  host: ChatActionHost,
-  clientId: string,
-  attachmentIds: string[] | undefined,
-  uploadItems: Parameters<typeof previewsById>[1],
-) {
-  if (attachmentIds) {
-    host.dispatch({ type: 'local.attachments.queued', previews: previewsById(attachmentIds, uploadItems) });
-  }
-  host.dispatch({ type: 'local.message.reconciled', clientId });
+function withUploads(sent: SentMessage, attachmentIds: readonly string[] | undefined): SentMessage {
+  return attachmentIds?.length ? { ...sent, pending: { ...sent.pending, attachmentIds } } : sent;
 }
 
 export async function retryChatMessage(host: ChatActionHost, clientId: string, remedy?: PromptRemedy): Promise<void> {
@@ -146,29 +157,45 @@ export async function retryChatMessage(host: ChatActionHost, clientId: string, r
   const uploadItems = entry ? toUploadItems(entry.sent) : (pending.attachments ?? []);
   markRetrying(unsentId);
   host.dispatch({ type: 'local.message.retrying', clientId });
+  // The reducer took its failure off.
+  const retried = host.getState().pendingUserMessages[clientId] ?? pending;
   host.dispatch({ type: 'run.started', optimistic: true });
+  const attempt = host.beginSend();
   host.announceUserSend();
 
   try {
     if (remedy === 'unarchive_native_session') await unarchiveNativeSession(host.getPort(), host.getDaemonId());
     await host.load();
-    const attachmentIds =
-      uploadItems.length > 0 ? await uploadAttachments(host.getPort(), host.getDaemonId(), uploadItems) : undefined;
-    if (pending.sendMeta?.steer && attachmentIds?.length) {
-      host.dispatch({ type: 'local.steer.uploaded', clientId, attachmentIds });
-    }
+    assertLive(attempt.live);
+    // The same key and prompt, uploads included: a daemon that has the key answers with its message.
+    const attachmentIds = retried.attachmentIds ?? (await uploadOnce(host, clientId, uploadItems));
+    assertLive(attempt.live);
     markPrompted(unsentId);
-    const { queued } = await host.sendPrompt(pending.text, {
-      ...(attachmentIds ? { attachmentIds } : {}),
-      ...pending.sendMeta,
+    const idempotencyKey = pending.idempotencyKey ?? crypto.randomUUID();
+    await submitSend(host, {
+      pending: { ...retried, status: 'pending', idempotencyKey, ...(attachmentIds?.length && { attachmentIds }) },
+      uploadItems,
+      sentIds: [],
+      attempt,
     });
-    if (queued) reconcileQueuedSend(host, clientId, attachmentIds, uploadItems);
-    dropUnsent(unsentId);
   } catch (error) {
-    host.dispatch({ type: 'local.message.failed', clientId, error, stage: 'send', pending });
+    // The failed message and its Retry come back as they were, files not uploaded yet included.
+    host.dispatch({ type: 'local.message.failed', clientId, error, stage: 'send', pending, retainAttachments: true });
     failUnsent(unsentId, error);
-    throw error;
+    if (!(error instanceof StoppedBeforeWrite)) throw error;
   }
+}
+
+/** Uploads a send's files once: every later attempt of it carries the ids recorded here. */
+async function uploadOnce(
+  host: ChatActionHost,
+  clientId: string,
+  uploadItems: readonly UploadAttachmentItem[],
+): Promise<readonly string[] | undefined> {
+  if (uploadItems.length === 0) return undefined;
+  const attachmentIds = await uploadAttachments(host.getPort(), host.getDaemonId(), [...uploadItems]);
+  if (attachmentIds.length) host.dispatch({ type: 'local.message.uploaded', clientId, attachmentIds });
+  return attachmentIds;
 }
 
 /** The user restored or discarded a draft's first message: its failed bubble, and the Retry on it, go too. */
@@ -178,54 +205,30 @@ export function dropFailedMessage(host: ChatActionHost, unsentId: string): void 
   }
 }
 
-/** How long Stop waits for the queue to be taken back before interrupting anyway. */
-const HOLD_QUEUE_BUDGET_MS = 1000;
-
 /**
- * Take the queue back from the agent before a Stop, so nothing queued starts a
- * new turn behind it (C10), and cancel what "Send now" has not sent yet. Each row is kept the moment its cancel wins; one the
- * agent had already picked up is part of the conversation and is not held.
+ * Send a held row, then line the rows behind it up again in their order: prompts
+ * are admitted in the order they are written. They are claimed first, so a second
+ * press (or another window) finds nothing to send, and each leaves the store once
+ * its prompt is written: the daemon keeps it from then on, across a quit. What
+ * does not go in comes back where it stood (`followHeld`). A Stop meanwhile takes
+ * back the rows that have not gone out. Given the rows the user saw, it sends those or, if they changed, none.
  */
-export async function holdQueuedMessages(host: ChatActionHost): Promise<void> {
-  useHeldQueue.getState().releaseUnsent(host.getDaemonId());
-  const refs = Object.values(host.getState().interactions.queued).filter((ref) => ref.delivery == null);
-  if (refs.length === 0) return;
-  const chatId = host.getDaemonId();
-  const chat = host.getState().chatConfig;
-  const temporary = chat?.temporary === true;
-  matchQueued(chatId, refs);
-  const cancels = refs.map((ref) =>
-    cancelQueuedMessage(host.getPort(), chatId, ref.messageId).then(
-      (outcome) => {
-        // Not taken back: the agent had it, or it is out of reach. Not held.
-        if (outcome !== 'cancelled') return;
-        const timestamp = heldTimestamp(chatId, ref.messageId);
-        useHeldQueue
-          .getState()
-          .hold(chatId, ref, { temporary, projectId: chat?.projectId, ...(timestamp && { timestamp }) });
-      },
-      (error: unknown) => console.warn('[chat] queued message could not be held', { error }),
-    ),
-  );
-  await Promise.race([Promise.all(cancels), new Promise((resolve) => setTimeout(resolve, HOLD_QUEUE_BUDGET_MS))]);
-}
-
-/**
- * Send a held row, then line the rows behind it up again in their order. They
- * are claimed first, so a second press (or another window) finds nothing to
- * send, and each leaves the queue only once the daemon has it: a quit in between
- * loses none. What does not go out is given back: with the reason when it was
- * refused, or marked when it may have reached the agent. A Stop meanwhile takes
- * back the rows that have not gone out.
- */
-export async function sendHeldMessages(host: ChatActionHost, firstId: string): Promise<void> {
+export async function sendHeldMessages(
+  host: ChatActionHost,
+  firstId: string,
+  shown?: readonly ShownHeld[],
+): Promise<'changed' | void> {
   const chatId = host.getDaemonId();
   const held = useHeldQueue.getState();
   const daemonId = getActiveDaemon().id;
   const press = crypto.randomUUID();
-  const rows = held.claimFrom(chatId, firstId, press);
+  const rows = shown
+    ? held.claimShown(chatId, shown, press, inTranscript(host.getState()))
+    : held.claimFrom(chatId, firstId, press);
+  if (rows === null) return 'changed';
   // Another press holds the claims, and gives them back itself.
   if (rows.length === 0) return;
+  const attempt = host.beginSend();
   let announced = false;
   try {
     // The prompt needs the facade client; failing here, nothing has gone out.
@@ -233,16 +236,18 @@ export async function sendHeldMessages(host: ChatActionHost, firstId: string): P
     for (const row of rows) {
       if (getActiveDaemon().id !== daemonId) break;
       const { messageId, content, attachmentIds } = row;
+      const key = row.idempotencyKey ?? crypto.randomUUID();
       // Removed meanwhile, with its chat say, stopped, or no longer this press's: not sent.
-      if (!held.startSending(chatId, messageId, press)) continue;
+      if (!held.startSending(chatId, messageId, press, key)) continue;
       // Once, as the first row starts going out and before the prompt resolves, like `sendChatMessage`:
       // a CLI cold start must not land the jump on a reader who has since scrolled on.
       if (!announced) host.announceUserSend();
       announced = true;
-      let queuedMessageId: string | undefined;
+      let submission: PromptSubmission;
       try {
-        ({ queuedMessageId } = await host.sendPrompt(content, attachmentIds ? { attachmentIds } : {}));
+        submission = await host.sendPrompt(content, withAttachments({}, attachmentIds), key, attempt.live);
       } catch (error) {
+        if (error instanceof StoppedBeforeWrite) return held.unstart(chatId, row, press);
         const reason = sendRefusal(error);
         if (reason !== undefined) {
           console.warn('[chat] held message refused', { chatId, messageId, raw: sendErrorMessage(error) });
@@ -250,11 +255,8 @@ export async function sendHeldMessages(host: ChatActionHost, firstId: string): P
         }
         throw error;
       }
-      if (queuedMessageId) {
-        noteQueued(chatId, { queuedMessageId, timestamp: row.timestamp }, daemonId);
-        matchQueued(chatId, Object.values(host.getState().interactions.queued), daemonId);
-      }
       held.remove(chatId, messageId);
+      followHeld(chatId, row, submission);
     }
   } finally {
     held.releasePress(chatId, press);

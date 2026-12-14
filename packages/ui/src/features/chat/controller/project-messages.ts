@@ -55,13 +55,14 @@ function projectPendingMessage(pending: PendingUserMessage): ProjectedUserMessag
         mainframe: {
           ...(local.attachmentPreviews && { attachmentPreviews: local.attachmentPreviews }),
           pending: true,
-          ...(pending.sendMeta?.steer === true && { steered: true }),
+          ...(pending.sendMeta?.delivery === 'steer' && { steered: true }),
           clientId: pending.clientId,
           ...(pending.status === 'failed'
             ? {
                 error: describeSendError(pending.error, { attachmentsRestored: pending.attachmentsRestored === true }),
                 remedy: sendRemedyOf(pending.error),
                 attachmentsRestored: pending.attachmentsRestored === true,
+                ...(pending.deliveryUnknown && { deliveryUnknown: true }),
               }
             : {}),
         },
@@ -138,6 +139,13 @@ export function projectionInputs(state: ChatThreadState): readonly unknown[] {
   ];
 }
 
+/** A send still in flight that a queue row or the transcript already shows, by the message id its key derives. */
+function shownElsewhere(pending: PendingUserMessage, ...shown: ReadonlySet<string>[]): boolean {
+  if (pending.status !== 'pending') return false;
+  const { messageId } = pending;
+  return pending.queueing === true || (messageId !== undefined && shown.some((ids) => ids.has(messageId)));
+}
+
 /**
  * Everything that follows the confirmed transcript: steered turns (D1), then
  * the pending (optimistic) sends sorted by createdAt — always "newest", sent
@@ -148,14 +156,9 @@ export function projectTrailingMessages(
   serverMessageIds: ReadonlySet<string>,
 ): ProjectedUserMessage[] {
   const steered = projectSteeredMessages(state, serverMessageIds);
-  const steeredAttachments = new Set(
-    Object.values(state.interactions.queued)
-      .filter((ref) => ref.steered)
-      .flatMap((ref) => ref.attachmentIds ?? []),
-  );
+  const steeredIds = new Set(steered.map(({ id }) => id));
   const pending = Object.values(state.pendingUserMessages)
-    .filter((p): p is PendingUserMessage => p != null && !(p.queueing === true && p.status === 'pending'))
-    .filter((p) => !(p.status === 'pending' && p.steerAttachmentIds?.some((id) => steeredAttachments.has(id))))
+    .filter((p): p is PendingUserMessage => p != null && !shownElsewhere(p, serverMessageIds, steeredIds))
     .sort((a, b) => a.createdAt - b.createdAt)
     .map(projectPendingMessage);
   return [...steered, ...pending];

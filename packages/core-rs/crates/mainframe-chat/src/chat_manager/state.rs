@@ -19,6 +19,8 @@ pub(crate) struct ChatShared {
     pub(crate) input_receipts: DashMap<String, bool>,
     pub(crate) active_queue_echoes: DashMap<String, super::maintenance_queue_write::QueueEcho>,
     pub(crate) queue_pauses: DashMap<String, String>,
+    /// Stops on their way, per chat: none of its queued input goes out meanwhile.
+    pub(crate) pending_stops: DashMap<String, usize>,
     pub(crate) pause_overrides: super::maintenance_queue_pause::PauseOverrides,
     pub(crate) queue_holds: DashMap<String, super::maintenance_queue_hold::QueueHold>,
     pub(crate) queue_write_gates:
@@ -59,6 +61,7 @@ impl ChatShared {
             input_receipts: DashMap::new(),
             active_queue_echoes: DashMap::new(),
             queue_pauses: DashMap::new(),
+            pending_stops: DashMap::new(),
             pause_overrides: Default::default(),
             queue_holds: DashMap::new(),
             queue_write_gates: DashMap::new(),
@@ -71,28 +74,6 @@ impl ChatShared {
             history_failures: Default::default(),
             storage_errors: Mutex::new(HashMap::new()),
         })
-    }
-
-    /// The chat's queued refs, oldest-first (enqueue order): `queue_state`
-    /// snapshots render in this order, so it is part of the wire contract.
-    pub(crate) fn queued_for_chat(&self, chat_id: &str) -> Vec<QueuedMessageRef> {
-        let pause = self
-            .queue_pauses
-            .get(chat_id)
-            .map(|reason| (reason.value().clone(), None))
-            .or_else(|| Some((self.surfaced_hold(chat_id)?, Some(true))));
-        let (pause, held_by_work) = pause.unzip();
-        self.queued_refs
-            .lock_recover()
-            .iter()
-            .filter(|r| r.chat_id == chat_id)
-            .cloned()
-            .map(|mut row| {
-                row.pause_reason = pause.clone();
-                row.held_by_work = held_by_work.flatten();
-                row
-            })
-            .collect()
     }
 
     pub(crate) fn handle_queued_processed(&self, chat_id: &str, uuid: &str) {
