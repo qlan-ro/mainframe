@@ -8,7 +8,7 @@ const HISTORY_FLUSH_BUDGET: std::time::Duration = std::time::Duration::from_secs
 pub struct ReadyDaemon {
     daemon: Daemon,
     liveness: mainframe_background_tasks::liveness::LivenessSchedulerHandle,
-    _quota_scheduler: ClaudeQuotaScheduler,
+    _quota_scheduler: QuotaPullScheduler,
 }
 
 impl Daemon {
@@ -63,7 +63,7 @@ impl Daemon {
         });
     }
 
-    fn start_quota_scheduler(&self) -> ClaudeQuotaScheduler {
+    fn start_quota_scheduler(&self) -> QuotaPullScheduler {
         let sources: Vec<_> = crate::wiring::quota::quota_sources(&self.ctx.core.adapter_registry)
             .into_iter()
             .map(|source| (source.id, source.poll))
@@ -75,7 +75,7 @@ impl Daemon {
             .collect();
         let quota = self.handles.quota_manager.clone();
         let clients = self.ctx.infra.ws_clients.clone();
-        let mut scheduler = ClaudeQuotaScheduler::new(ClaudeQuotaSchedulerDeps {
+        let mut scheduler = QuotaPullScheduler::new(QuotaPullSchedulerDeps {
             refresh: Arc::new(move || {
                 let quota = quota.clone();
                 let periodic = periodic.clone();
@@ -83,7 +83,6 @@ impl Daemon {
                     for id in periodic {
                         quota.refresh(&id).await;
                     }
-                    Ok::<(), SeamError>(())
                 })
             }),
             has_clients: Arc::new(move || !clients.is_empty()),

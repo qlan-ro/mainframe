@@ -27,10 +27,9 @@ use mainframe_services::attachment::AttachmentStore;
 use mainframe_services::files::FileWatcherService;
 use mainframe_services::push::PushService;
 use mainframe_services::quota::{
-    ClaudeQuotaScheduler, ClaudeQuotaSchedulerDeps, QuotaManager, QuotaManagerDeps,
+    QuotaManager, QuotaManagerDeps, QuotaPullScheduler, QuotaPullSchedulerDeps,
 };
 use mainframe_types::events::DaemonEvent;
-use mainframe_types::seam_error::SeamError;
 use tokio::sync::broadcast;
 use tracing::info;
 

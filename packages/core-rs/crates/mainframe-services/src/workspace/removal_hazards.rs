@@ -25,6 +25,31 @@ pub(super) const STATUS_ARGS: [&str; 6] = [
     "--ignore-submodules=none",
 ];
 
+/// `git ls-files` with each entry's tag, mode, object ID and stage.
+pub(super) const INDEX_ARGS: [&str; 4] = ["ls-files", "-v", "--stage", "-z"];
+
+/// HEAD and the per-worktree refs, which are deleted with the worktree.
+pub(super) const OWN_REFS: [&str; 3] = ["HEAD", "--glob=refs/worktree/*", "--glob=refs/bisect/*"];
+
+/// Whether an `INDEX_ARGS` tag marks an entry whose edits `git status` hides:
+/// lowercase for `assume-unchanged`, `S` for `skip-worktree`.
+pub(super) fn hidden_from_status(stage: &str) -> bool {
+    stage.starts_with(|tag: char| tag.is_ascii_lowercase() || tag == 'S')
+}
+
+/// `STATUS_ARGS` entries as `(code, path)`, without the source path a rename or
+/// copy adds. `None` for an entry too short to hold its code.
+pub(super) fn status_entries(listing: &str) -> impl Iterator<Item = Option<(&str, &str)>> {
+    let mut entries = listing.split('\0').filter(|entry| !entry.is_empty());
+    std::iter::from_fn(move || {
+        let parsed = entries.next()?.split_at_checked(3);
+        if parsed.is_some_and(|(code, _)| code.contains(['R', 'C'])) {
+            entries.next();
+        }
+        Some(parsed)
+    })
+}
+
 /// What `git status` reports, with the repositories inside untracked or ignored
 /// folders, whose own history and edits `git status` cannot see. `None` when git could not tell.
 pub(super) async fn status_losses(worktree_path: &str) -> Option<Vec<RemovalLoss>> {
@@ -37,9 +62,8 @@ pub(super) async fn status_losses(worktree_path: &str) -> Option<Vec<RemovalLoss
     };
     let mut changes = 0;
     let mut found = Vec::new();
-    let mut entries = listing.split('\0').filter(|entry| !entry.is_empty());
-    while let Some(entry) = entries.next() {
-        let (code, path) = entry.split_at_checked(3)?;
+    for entry in status_entries(&listing) {
+        let (code, path) = entry?;
         // With every untracked and ignored file listed, only a repository git stops at ends in `/`.
         if matches!(code, "!! " | "?? ")
             && let Some(repository) = path.strip_suffix('/')
@@ -49,12 +73,8 @@ pub(super) async fn status_losses(worktree_path: &str) -> Option<Vec<RemovalLoss
                 inside.to_string_lossy().into_owned(),
             ));
         }
-        if code == "!! " {
-            continue;
-        }
-        changes += 1;
-        if code.contains(['R', 'C']) {
-            entries.next(); // the rename's source path
+        if code != "!! " {
+            changes += 1;
         }
     }
     if changes > 0 {
@@ -83,7 +103,8 @@ pub(super) async fn name_nested_worktrees_once(found: &mut Vec<RemovalLoss>) {
     *found = kept;
 }
 
-async fn resolved(path: &str) -> PathBuf {
+/// `path` with links resolved, or as given when it cannot be.
+pub(super) async fn resolved(path: &str) -> PathBuf {
     tokio::fs::canonicalize(path)
         .await
         .unwrap_or_else(|_| PathBuf::from(path))
@@ -116,8 +137,7 @@ async fn git_dir_hazards(worktree_path: &str) -> Vec<RemovalLoss> {
 
 /// Index entries whose state on disk `git status` skips: hidden edits and populated submodules.
 async fn index_hazards(worktree_path: &str) -> Vec<RemovalLoss> {
-    let list = ["ls-files", "-v", "--stage", "-z"];
-    let Ok(files) = run_worktree_git(&list, worktree_path, GitTimeout::Default).await else {
+    let Ok(files) = run_worktree_git(&INDEX_ARGS, worktree_path, GitTimeout::Default).await else {
         return vec![RemovalLoss::Unreadable];
     };
     let mut found = Vec::new();
@@ -126,8 +146,7 @@ async fn index_hazards(worktree_path: &str) -> Vec<RemovalLoss> {
             continue;
         };
         let on_disk = Path::new(worktree_path).join(file);
-        let skipped = stage.starts_with(|tag: char| tag.is_ascii_lowercase() || tag == 'S');
-        if skipped && tokio::fs::symlink_metadata(&on_disk).await.is_ok() {
+        if hidden_from_status(stage) && tokio::fs::symlink_metadata(&on_disk).await.is_ok() {
             found.push(RemovalLoss::HiddenEdits);
         }
         let gitlink = stage
