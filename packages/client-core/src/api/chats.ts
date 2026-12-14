@@ -250,15 +250,19 @@ function chatArchiving(http: ChatHttp) {
 }
 
 function chatActions(http: ChatHttp) {
+  const agentOutboxEntryUrl = (port: number, chatId: string, entryId: string) =>
+    `${http.apiBase(port)}/api/chats/${encodeURIComponent(chatId)}/agent-outbox/${encodeURIComponent(entryId)}`;
+
   /**
    * Cancel a message the daemon holds for `chatId` until its turn ends (an
    * agent's `chat_send`, or a task result). 404s once it was delivered.
    */
   const cancelAgentOutboxEntry = (port: number, chatId: string, entryId: string): Promise<void> =>
-    http.requestEmpty(
-      'DELETE',
-      `${http.apiBase(port)}/api/chats/${encodeURIComponent(chatId)}/agent-outbox/${encodeURIComponent(entryId)}`,
-    );
+    http.requestEmpty('DELETE', agentOutboxEntryUrl(port, chatId, entryId));
+
+  /** Ask the daemon to deliver a stalled task result again. 409s while it is still queued. */
+  const retryAgentOutboxEntry = (port: number, chatId: string, entryId: string): Promise<void> =>
+    http.requestEmpty('POST', agentOutboxEntryUrl(port, chatId, entryId));
 
   /**
    * Branch a chat's conversation into a new chat (todo #343). No body forks
@@ -294,5 +298,5 @@ function chatActions(http: ChatHttp) {
       SwitchProviderBodySchema.parse(body),
     );
 
-  return { cancelAgentOutboxEntry, forkChat, openSideChat, switchChatProvider };
+  return { cancelAgentOutboxEntry, retryAgentOutboxEntry, forkChat, openSideChat, switchChatProvider };
 }

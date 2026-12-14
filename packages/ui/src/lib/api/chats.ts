@@ -27,6 +27,7 @@ export const {
   unarchiveNativeSession,
   discardChat,
   cancelAgentOutboxEntry,
+  retryAgentOutboxEntry,
   forkChat,
   openSideChat,
   switchChatProvider,
