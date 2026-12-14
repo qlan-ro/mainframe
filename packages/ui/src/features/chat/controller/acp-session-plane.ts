@@ -3,28 +3,28 @@ import { AcpHistory } from './acp-history';
 import { isHeldHistoryItem } from '@qlan-ro/mainframe-client-core/controller/acp-history-items';
 import { planeWindowHost } from './acp-plane-window-host';
 import type { HistoryPageResult } from '@qlan-ro/mainframe-types';
-import type { WithTurnRows } from '@qlan-ro/mainframe-client-core';
+import { promptRequest, type WithTurnRows } from '@qlan-ro/mainframe-client-core';
 import type { TurnRowInfo } from '@qlan-ro/mainframe-client-core';
 import type { ControlResponse, PromptSendMeta, SessionUpdate } from '@qlan-ro/mainframe-types';
 import { MAINFRAME_META_NAMESPACE, UsageMetaSchema } from '@qlan-ro/mainframe-types';
+import {
+  PromptSubmissions,
+  type PromptSubmission,
+} from '@qlan-ro/mainframe-client-core/controller/acp-prompt-submissions';
+import { InsertedSends } from '@qlan-ro/mainframe-client-core/controller/inserted-sends';
 import { TranscriptConverter } from '../view-model/convert-acp-item';
 import type { AccumulatedItem } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
-import { isTranscriptUpdate } from '@qlan-ro/mainframe-client-core/transcript/view-model/entity-key';
+import { entityKey, isTranscriptUpdate } from '@qlan-ro/mainframe-client-core/transcript/view-model/entity-key';
 import type { ChatStateEvent } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { AcpSessionAttachment, type AcpSessionClientPort } from './acp-session-attachment';
 import { AcpTranscriptStore } from '@qlan-ro/mainframe-client-core/controller/acp-transcript-store';
+import { isPlanUpdate, plansUpdated } from '@qlan-ro/mainframe-client-core/controller/acp-plans';
 import type { ReplayStage } from '@qlan-ro/mainframe-client-core/controller/acp-replay-stage';
 import { AcpGateTracker } from './acp-session-gates';
 import { AcpRunState, type RunSnapshot } from '@qlan-ro/mainframe-client-core/controller/acp-run-state';
 import { ResumeCursorTracker } from '@qlan-ro/mainframe-client-core/controller/acp-resume-cursor';
 
 export type { AcpSessionClientPort } from './acp-session-attachment';
-
-type ReconcilableUserMessage = { content: Array<{ type: 'text'; text: string }> };
-
-function asReconcilable(text: string): ReconcilableUserMessage {
-  return { content: [{ type: 'text', text }] };
-}
 
 export interface AcpSessionPlaneHost {
   getChatId: () => string;
@@ -42,7 +42,11 @@ export class AcpSessionPlane {
   private readonly cursorTracker = new ResumeCursorTracker();
   private readonly converter = new TranscriptConverter();
   private readonly windowConverter = new TranscriptConverter();
-  private readonly reconciledUserItemIds = new Set<string>();
+  private readonly submissions = new PromptSubmissions(() => this.attachment.requireClient().prompts);
+  private readonly insertedSends = new InsertedSends({
+    shows: (messageId) => this.store.accumulator.hasKey(entityKey('user_message', messageId)),
+    reconciled: (clientId) => this.host.dispatch({ type: 'local.message.reconciled', clientId }),
+  });
   readonly history: AcpHistory;
   private readonly attachment: AcpSessionAttachment;
   private readonly gates: AcpGateTracker;
@@ -125,53 +129,46 @@ export class AcpSessionPlane {
     await this.attachment.reattach({ segmentId });
   }
 
-  async sendPrompt(text: string, sendMeta: PromptSendMeta): Promise<{ queued: boolean; queuedMessageId?: string }> {
-    const client = this.attachment.requireClient();
+  /** Writes one attempt of a submission once the session is active here; rejects when it cannot be written. */
+  async sendPrompt(text: string, sendMeta: PromptSendMeta, key: string): Promise<PromptSubmission> {
+    await this.submissions.afterStop();
     // A prompt reaches only a session active on this connection; after a reconnect that is the catch-up resume.
     await this.attachment.ensureActive();
-    const meta = Object.keys(sendMeta).length > 0 ? { _meta: { [MAINFRAME_META_NAMESPACE]: sendMeta } } : {};
-    const chatId = this.host.getChatId();
-    const response = await client.prompt(chatId, text, meta);
-    const queuedState = response._meta?.[MAINFRAME_META_NAMESPACE] as
-      { position?: number; messageId?: string } | undefined;
-    if (typeof queuedState?.position === 'number' || sendMeta.steer === true) {
-      noteScrollTrace(chatId, 'send.ack', queuedState?.position ?? -1, Number(sendMeta.steer === true));
-    }
-    return {
-      queued: queuedState?.position != null,
-      ...(typeof queuedState?.messageId === 'string' && { queuedMessageId: queuedState.messageId }),
-    };
+    const { extensions } = this.attachment.requireClient().prompts;
+    return this.submissions.submit(promptRequest(this.host.getChatId(), text, sendMeta, extensions, key));
   }
 
-  cancel(): void {
-    this.attachment.requireClient().cancel(this.host.getChatId());
+  /** What the connected daemon honors in a prompt. */
+  get promptExtensions() {
+    return this.attachment.requireClient().prompts.extensions;
+  }
+
+  /** Whether the daemon sends queue snapshots, so a held send shows as a queue row. */
+  get showsQueue(): boolean {
+    return this.attachment.currentClient?.mainframeCapabilities?.queuedPrompts === true;
+  }
+
+  /** The send `clientId` was inserted as `messageId`: its bubble goes once the transcript shows the message. */
+  sendInserted(messageId: string, clientId: string, steered: boolean): void {
+    noteScrollTrace(this.host.getChatId(), 'send.ack', -1, Number(steered));
+    this.insertedSends.inserted(messageId, clientId);
+  }
+
+  /** Stops the session on every device once it is active here: the daemon ignores a cancel for an inactive one. */
+  cancel(): Promise<void> {
+    return this.submissions.stop(async () => {
+      await this.attachment.ensureActive();
+      this.attachment.requireClient().cancel(this.host.getChatId());
+    });
   }
 
   replyToPermission(response: ControlResponse, selectedOptionId?: string): void {
     this.gates.replyToPermission(response, selectedOptionId);
   }
 
-  userMessageContents(): ReconcilableUserMessage[] {
-    return this.userItems().map(({ text }) => asReconcilable(text));
-  }
-
-  // Stable IDs prevent historical duplicates from reconciling a new optimistic send.
-  takeUnreconciledUserMessages(): ReconcilableUserMessage[] {
-    const fresh: ReconcilableUserMessage[] = [];
-    for (const { id, text } of this.userItems()) {
-      if (this.reconciledUserItemIds.has(id)) continue;
-      this.reconciledUserItemIds.add(id);
-      fresh.push(asReconcilable(text));
-    }
-    return fresh;
-  }
-
   private prependPage(page: WithTurnRows<HistoryPageResult>): void {
     const rowsBefore = this.store.turnRows;
     const items = this.store.prepend(page.updates ?? [], page.turnRows);
-    for (const item of items) {
-      if (item.kind === 'message' && item.role === 'user') this.reconciledUserItemIds.add(item.id);
-    }
     if (items.length) {
       // A window around a target is not above these rows: nothing there needs holding.
       if (!this.store.isAway)
@@ -184,14 +181,6 @@ export class AcpSessionPlane {
 
   get canSearchHistory(): boolean {
     return this.attachment.currentClient?.mainframeCapabilities?.historySearch === true;
-  }
-
-  private userItems(): Array<{ id: string; text: string }> {
-    return this.store.accumulator.itemsInOrder.flatMap((item) => {
-      if (item.kind !== 'message' || item.role !== 'user') return [];
-      const text = item.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('');
-      return [{ id: item.id, text }];
-    });
   }
 
   dispose(): void {
@@ -221,10 +210,8 @@ export class AcpSessionPlane {
       this.applyStateUpdate(snapshot, this.store.accumulator.itemsInOrder);
       return;
     }
-    if (update.sessionUpdate === 'usage_update') {
-      this.applyUsage();
-      return;
-    }
+    if (update.sessionUpdate === 'usage_update') return this.applyUsage();
+    if (isPlanUpdate(update)) return this.host.dispatch(plansUpdated(this.store));
     if (isTranscriptUpdate(update)) this.refreshMessages();
   }
 
@@ -245,6 +232,7 @@ export class AcpSessionPlane {
     // here, and its reply cursor must still land.
     this.cursorTracker.commitReplyCursor(stage.replyCursor);
     const items = this.store.publish(stage);
+    this.host.dispatch(plansUpdated(this.store));
     if (!items) return;
     // Away from the tail the transcript shows the window; coming back shows what the replay published.
     this.refreshFrom(items);
@@ -296,5 +284,6 @@ export class AcpSessionPlane {
     const now = () => new Date();
     const messages = this.converter.convert(items, (id) => this.store.firstSeenAtOf(id, now));
     this.host.dispatch({ type: 'transcript.updated', messages, turnRows: this.store.turnRows });
+    this.insertedSends.settle();
   }
 }

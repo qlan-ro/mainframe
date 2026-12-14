@@ -52,7 +52,6 @@ const send = z.object({
   text: z.string(),
   images: z.array(image).max(5).optional(),
   steer: z.boolean().optional(),
-  command: z.object({ name: z.string().min(1), source: z.string().min(1), args: z.string().optional() }).optional(),
 });
 
 export const embedQueueRows = z.array(
@@ -65,12 +64,23 @@ export const embedQueueRows = z.array(
   }),
 );
 
+/** What this window holds for the chat: not with the agent until it is sent again, unless `unconfirmed` says it may be. */
+export const embedHeldRows = z.array(
+  z.object({
+    messageId: z.string(),
+    content: z.string(),
+    attachmentIds: z.array(z.string()).optional(),
+    unconfirmed: z.boolean().optional(),
+  }),
+);
+
 export const embedCommand = z
   .discriminatedUnion('type', [
     send,
     z.object({ version, requestId, type: z.literal('stop'), chatId: chatId.optional() }),
     z.object({ version, requestId, type: z.literal('edit-queued'), chatId, messageId: z.string(), text: z.string() }),
     z.object({ version, requestId, type: z.literal('remove-queued'), chatId, messageId: z.string() }),
+    z.object({ version, requestId, type: z.literal('send-held'), chatId, messageId: z.string() }),
     z.object({ version, requestId, type: z.literal('init'), config: embedConfig }),
     z.object({ version, requestId, type: z.literal('open-chat'), chatId }),
   ])
@@ -91,7 +101,32 @@ export const embedMessageActions = z.object({
   bookmark: z.object({ id: requestId, label: z.enum(['Bookmark turn', 'Remove turn bookmark']) }).optional(),
 });
 
+/** The attached session's slash commands, each time its list is set up or replaced. */
+export const embedSessionCommands = z.object({
+  version,
+  type: z.literal('commands'),
+  chatId,
+  commands: z
+    .array(
+      z.object({
+        name: z.string().min(1),
+        description: z.string(),
+        hint: z.string().optional(),
+        origin: z
+          .object({
+            source: z.string(),
+            adapterId: z.string().nullish(),
+            displayName: z.string().nullish(),
+            scope: z.string().nullish(),
+          })
+          .optional(),
+      }),
+    )
+    .max(2000),
+});
+
 export type EmbedEvent = { version: typeof EMBED_VERSION } & (
+  | z.output<typeof embedSessionCommands>
   | z.output<typeof embedMessageActions>
   | z.output<typeof embedOpenSession>
   | { type: 'ready' }
@@ -108,6 +143,7 @@ export type EmbedEvent = { version: typeof EMBED_VERSION } & (
       hasMessages: boolean;
       contextPercent?: number;
       queueRows?: z.output<typeof embedQueueRows>;
+      heldRows?: z.output<typeof embedHeldRows>;
       gatePending: boolean;
       canSend: boolean;
     }

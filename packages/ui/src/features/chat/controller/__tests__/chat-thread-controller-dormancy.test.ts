@@ -79,15 +79,15 @@ it.each(['started', 'reset'] as const)(
 it('prompts from a chat that was never on screen once a state-only resume made it active', async () => {
   const { ctrl, acpClient } = makeController(CHAT_ID, { active: false });
   const order: string[] = [];
-  const { prompt, resume } = acpClient;
+  const { resume } = acpClient;
   acpClient.resume = (args) => (order.push('resume'), resume(args));
-  acpClient.prompt = (...args) => (order.push('prompt'), prompt(...args));
+  acpClient.prompts.start.mockImplementationOnce(async () => (order.push('prompt'), { messageId: 'm-1' }));
   await ctrl.load();
   await ctrl.sendMessage(makeMsg('hi'));
 
   expect(order).toEqual(['resume', 'prompt']);
   expect(acpClient.resumeCalls).toEqual([{ sessionId: CHAT_ID, cursor: undefined, cwd: SESSION_CWD }]);
-  expect(acpClient.promptCalls).toHaveLength(1);
+  expect(acpClient.prompts.start).toHaveBeenCalledTimes(1);
 });
 
 it('streams while either the main thread or a workspace tab shows the chat', async () => {

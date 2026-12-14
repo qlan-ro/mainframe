@@ -24,12 +24,14 @@ import {
   CursorParamsSchema,
   HeartbeatParamsSchema,
   ItemMetaSchema,
+  CancelRequestNotificationSchema,
   JsonRpcNotificationSchema,
   JsonRpcRequestSchema,
   JsonRpcResponseSchema,
   MainframeCapabilitiesSchema,
+  PromptCancelledSchema,
+  PromptCapabilitiesMetaSchema,
   PromptSendMetaSchema,
-  QueuedPromptStateSchema,
   CompactionParamsSchema,
   QueueStateParamsSchema,
   ReplayBatchParamsSchema,
@@ -116,7 +118,8 @@ function schemaFor(name: string): z.ZodType {
   if (name.startsWith('extensions.retry-marker')) return RetryMarkerSchema;
   if (name.startsWith('extensions.item-meta')) return ItemMetaSchema;
   if (name.startsWith('extensions.prompt-send-meta')) return PromptSendMetaSchema;
-  if (name.startsWith('extensions.queued-state')) return QueuedPromptStateSchema;
+  if (name.startsWith('extensions.prompt-cancelled')) return PromptCancelledSchema;
+  if (name.startsWith('extensions.prompt-capabilities')) return PromptCapabilitiesMetaSchema;
   if (name.startsWith('extensions.rich-permission-answer')) return RichPermissionAnswerSchema;
   if (name.startsWith('extensions.structured-diff')) return StructuredDiffSchema;
   if (name.startsWith('extensions.truncation-marker')) return TruncationMarkerSchema;
@@ -138,6 +141,7 @@ function schemaFor(name: string): z.ZodType {
   if (name.startsWith('session-prompt.request')) return PromptRequestSchema;
   if (name.startsWith('session-prompt.response')) return PromptResponseSchema;
   if (name.startsWith('session-cancel.notification')) return CancelSessionNotificationSchema;
+  if (name.startsWith('cancel-request.notification')) return CancelRequestNotificationSchema;
   if (name.startsWith('session-resume.request')) return ResumeSessionRequestSchema;
   if (name.startsWith('session-resume.response')) return ResumeSessionResponseSchema;
   if (name.startsWith('session-update.')) return UpdateSessionNotificationSchema;

@@ -73,13 +73,34 @@ impl ChatManager {
     }
 
     /// The user's Stop: delegated work is cancelled before the turn stops.
-    pub async fn interrupt_chat(&self, chat_id: &str) {
-        if let Err(error) = self.stop_chat(chat_id).await {
+    /// A failure is also reported on the chat as an error event.
+    pub async fn interrupt_chat(
+        &self,
+        chat_id: &str,
+    ) -> Result<mainframe_types::adapter::InterruptOutcome, SendError> {
+        self.interrupt(chat_id, StopScope::Everything).await
+    }
+
+    /// [`interrupt_chat`](Self::interrupt_chat) for the turn alone, as ACP's
+    /// `session/cancel` asks: tasks running apart from it keep going.
+    pub async fn interrupt_turn(
+        &self,
+        chat_id: &str,
+    ) -> Result<mainframe_types::adapter::InterruptOutcome, SendError> {
+        self.interrupt(chat_id, StopScope::Turn).await
+    }
+
+    async fn interrupt(
+        &self,
+        chat_id: &str,
+        scope: StopScope,
+    ) -> Result<mainframe_types::adapter::InterruptOutcome, SendError> {
+        self.stop(chat_id, scope).await.inspect_err(|error| {
             self.emit(DaemonEvent::Error {
                 chat_id: Some(chat_id.to_owned()),
                 error: error.to_string(),
             });
-        }
+        })
     }
 
     /// Stops the chat's background tasks without stopping its session.
@@ -107,15 +128,6 @@ impl ChatManager {
         self.stop(chat_id, StopScope::Everything).await
     }
 
-    /// [`stop_chat`](Self::stop_chat) for the turn alone: tasks running apart
-    /// from it keep going.
-    pub async fn stop_turn(
-        &self,
-        chat_id: &str,
-    ) -> Result<mainframe_types::adapter::InterruptOutcome, SendError> {
-        self.stop(chat_id, StopScope::Turn).await
-    }
-
     async fn stop(
         &self,
         chat_id: &str,
@@ -125,20 +137,21 @@ impl ChatManager {
             .handoff_locks
             .acquire(&format!("queue-control:{chat_id}"))
             .await;
-        if self
+        let paused = if self
             .get_chat(chat_id)
             .is_some_and(|chat| holds_turn_queue(&chat.adapter_id))
         {
-            let outcome = self.shared.persist_queue_pause(chat_id, "Stopped");
-            if outcome.changed {
-                self.notify_queue_changed(chat_id);
-            }
-            outcome.save_result?;
+            self.pause_for_stop(chat_id)?
         } else {
             self.cancel_maintenance_queue(chat_id).await?;
-        }
+            false
+        };
         self.lifecycle.orchestration().stopping(chat_id).await;
-        Ok(self.lifecycle.interrupt_scoped(chat_id, scope).await?)
+        let stopped = self.lifecycle.interrupt_scoped(chat_id, scope).await;
+        if stopped.is_err() && paused {
+            self.end_failed_stop_pause(chat_id);
+        }
+        Ok(stopped?)
     }
 
     /// Attaches the orchestration MCP hooks (daemon boot, once). Until then

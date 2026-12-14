@@ -73,6 +73,11 @@ impl FacadeConnection {
         self.options().turn_rows
     }
 
+    /// Queue snapshots, and the draft of a withdrawn queued prompt.
+    pub(crate) fn is_queued_prompts_opted_in(&self) -> bool {
+        self.options().queued_prompts
+    }
+
     /// Set once, as the socket opens, from the profile's adapter.
     pub(crate) fn report_background(&self) {
         self.reports_background.store(true, Ordering::Relaxed);

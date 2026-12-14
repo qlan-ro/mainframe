@@ -127,7 +127,7 @@ async fn interrupt(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Re
         Err(err) => crate::respond::fail_internal(
             format!("interrupt failed chat_id={id}"),
             &err,
-            if codex {
+            if codex || matches!(err, mainframe_chat::chat_manager::SendError::Adapter(_)) {
                 "Could not stop the chat."
             } else {
                 "Could not save the queue before stopping."
@@ -161,6 +161,10 @@ enum ResumeWaitFor {
 #[cfg(test)]
 #[path = "chat_commands_resume_tests.rs"]
 mod resume_tests;
+
+#[cfg(test)]
+#[path = "chat_commands_stop_tests.rs"]
+mod stop_tests;
 
 async fn resume(
     State(ctx): State<Arc<AppCtx>>,

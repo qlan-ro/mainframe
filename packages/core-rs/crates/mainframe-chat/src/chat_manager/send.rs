@@ -106,7 +106,7 @@ impl ChatManager {
         delivery: Delivery<'_>,
     ) -> Result<Option<String>, SendError> {
         let outgoing = self
-            .prepare_outgoing(chat_id, content, attachment_ids)
+            .prepare_outgoing(chat_id, content, attachment_ids, delivery.blocks())
             .await;
         let (transient_metadata, message_uuid, is_queued) =
             self.queued_message_metadata(post, session, &outgoing.attachment_previews, &delivery);
@@ -124,18 +124,18 @@ impl ChatManager {
             message,
             message_uuid,
             is_queued,
-            task_result: delivery.input_id().is_some(),
+            task_result: delivery.is_task_result(),
             text: outgoing.text,
             images: outgoing.images,
         };
         match delivery {
-            Delivery::Steer | Delivery::InputSteer(_) => {
+            Delivery::Steer { .. } | Delivery::InputSteer(_) => {
                 self.deliver_steer(post, session, pending).await?;
                 Ok(None)
             }
-            Delivery::Turn { handoff } => {
+            Delivery::Turn { handoff, skill, .. } => {
                 pending.text = with_handoff(handoff, pending.text);
-                self.deliver_turn(post, session, pending).await
+                self.deliver_turn(post, session, pending, skill).await
             }
         }
     }
@@ -151,4 +151,4 @@ fn with_handoff(handoff: Option<&str>, text: String) -> String {
 mod delivery;
 use delivery::PendingMessage;
 
-mod command;
+pub(super) mod command;

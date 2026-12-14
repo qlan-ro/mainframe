@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, vi } from 'vitest';
 import { VirtuosoMockContext } from 'react-virtuoso';
 import { AssistantRuntimeProvider, useAui, type AssistantClient } from '@assistant-ui/react';
-import type { Chat } from '@qlan-ro/mainframe-types';
+import { PROMPT_REFUSED, type Chat, type PromptRequest } from '@qlan-ro/mainframe-types';
 
 vi.mock('@/lib/api/chats');
 vi.mock('@/lib/api/attachments', () => ({ uploadAttachments: vi.fn() }));
@@ -31,7 +31,10 @@ vi.mock('@/lib/daemon/acp-clients', () => ({
     onElicitationRequest: () => () => {},
     onRequestCancelled: () => () => {},
     onGap: () => () => {},
-    prompt,
+    prompts: {
+      extensions: { delivery: ['hold', 'steer', 'steer_only'], attachmentIds: true },
+      start: prompt,
+    },
     cancel: vi.fn(),
     resume: async () => ({}),
     respondPermission: vi.fn(),
@@ -87,12 +90,13 @@ export const SETUP: DraftCfg = {
   ultracode: false,
   adaptiveThinking: false,
 };
-export const TIMEOUT = { code: -32000, message: 'request timed out' };
 export const refusal = (reason: string, extra: object = { neverDelivered: true }) => ({
-  code: -32000,
+  code: PROMPT_REFUSED,
   message: 'prompt failed',
   data: { '_mainframe.dev': { reason, ...extra } },
 });
+/** Refused without ruling out that the agent got it. */
+export const UNCONFIRMED = refusal('Could not confirm that the agent received this message', {});
 
 interface Live {
   client: AssistantClient;
@@ -190,7 +194,11 @@ export const press = async (name: 'restore' | 'discard' | 'copy', index = 0) => 
   await act(async () => fireEvent.click(within(notices()[index]!).getByTestId(`composer-unsent-${name}`)));
   await flush();
 };
-export const prompts = () => prompt.mock.calls.map(([, body]) => body as string);
+const textOf = ({ prompt: blocks }: PromptRequest) =>
+  blocks.map((block) => ('text' in block ? block.text : '')).join('');
+export const prompts = () => prompt.mock.calls.map(([request]) => textOf(request as PromptRequest));
+/** The request each prompt went out as. */
+export const promptRequests = () => prompt.mock.calls.map(([request]) => request as PromptRequest);
 export const switchTo = async (id: string) => {
   await act(async () => void (await aui().threads.switchToThread(id)));
   await flush();
@@ -248,6 +256,7 @@ export const EMPTY = {
 };
 
 let created = 0;
+let inserted = 0;
 beforeEach(() => {
   vi.clearAllMocks();
   setActiveDaemon(LOCAL);
@@ -268,7 +277,7 @@ beforeEach(() => {
   vi.mocked(uploadAttachments)
     .mockReset()
     .mockImplementation(async (_port, _chat, items) => items.map((_, i) => `up-${i}`));
-  prompt.mockReset().mockResolvedValue({});
+  prompt.mockReset().mockImplementation(async () => ({ messageId: `message:0:top:${(inserted += 1)}` }));
 });
 afterEach(() => {
   chatControllerRegistry.disposeAll();

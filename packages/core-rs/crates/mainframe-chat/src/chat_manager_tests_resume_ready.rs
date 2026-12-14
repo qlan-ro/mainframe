@@ -168,9 +168,9 @@ async fn closed_chats_still_publish_persisted_todos_on_transcript_resume() {
             tokio::task::yield_now().await;
         }
         assert!(deps.events().iter().any(|event| matches!(event,
-            DaemonEvent::TodosUpdated { chat_id, todos } if chat_id == "c1" && todos.len() == 1)));
-        assert!(deps.events().iter().any(|event| matches!(event,
-            DaemonEvent::ChatUpdated { chat, .. } if chat.id == "c1" && chat.status == status)));
+            DaemonEvent::ChatUpdated { chat, .. } if chat.id == "c1"
+                && chat.status == status
+                && chat.todos.as_ref().is_some_and(|todos| todos.len() == 1))));
     }
 }
 

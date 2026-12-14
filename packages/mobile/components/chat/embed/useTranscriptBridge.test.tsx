@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { act, renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { getToken, setToken, useTokenRevisions } from '../../../lib/token-store';
+import { UnconfirmedSend } from '../../../lib/unconfirmed-send';
 import { useTranscriptBridge } from './useTranscriptBridge';
 
 vi.mock('expo-haptics', () => ({ selectionAsync: vi.fn().mockResolvedValue(undefined) }));
@@ -145,6 +146,33 @@ it.each([
   expect(injectJavaScript.mock.lastCall?.[0]).toContain('"type":"send"');
   await act(async () => emit({ type: 'result', requestId: '2', ok: false, code }));
   expect(await delivery).toBe(handled);
+});
+
+it('gives up on a send the page reloaded under as unconfirmed, and never writes it again', async () => {
+  vi.useFakeTimers();
+  try {
+    const { result, rerender } = renderHook(
+      ({ generation }) =>
+        useTranscriptBridge('http://127.0.0.1:39827/transcript.html', 'first', 'light', 1, generation),
+      { initialProps: { generation: 'page' } },
+    );
+    const injectJavaScript = vi.fn();
+    result.current.web.current = { injectJavaScript } as unknown as NonNullable<typeof result.current.web.current>;
+    const emit = (event: object) => result.current.receive(JSON.stringify({ version: 1, ...event }));
+    await act(async () => emit({ type: 'ready' }));
+    await act(async () => emit({ type: 'result', requestId: '1', ok: true }));
+    const sends = () => injectJavaScript.mock.calls.filter(([script]) => String(script).includes('"type":"send"'));
+
+    const delivery = result.current.chatRequest('first', { type: 'send', text: 'Check the rain plan' });
+    const unconfirmed = expect(delivery).rejects.toBeInstanceOf(UnconfirmedSend);
+    await act(async () => rerender({ generation: 'reloaded' }));
+    await unconfirmed;
+    await act(async () => vi.advanceTimersByTimeAsync(70_000));
+
+    expect(sends()).toHaveLength(1);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('reports when the transcript page does not start and clears the reason on retry', async () => {

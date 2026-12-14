@@ -8,6 +8,12 @@ pub trait SkillsProvider: Send + Sync {
     fn writable(&self) -> bool {
         false
     }
+    /// A prompt runs one of these skills by selecting its file
+    /// ([`crate::AdapterSession::send_skill_message`]), not by `/name` in
+    /// its text.
+    fn structured_invocation(&self) -> bool {
+        false
+    }
     fn list_error(&self) -> &str {
         "Operation failed"
     }

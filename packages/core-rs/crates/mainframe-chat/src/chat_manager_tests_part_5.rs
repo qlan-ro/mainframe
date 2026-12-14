@@ -4,11 +4,10 @@ async fn command_first_fallback_survives_a_generation_that_returns_nothing() {
 
     mgr.send_message(
         "chat-1",
-        "/compact",
+        "/launch-config",
         None,
         Some(CommandMeta {
-            name: "compact".to_string(),
-            source: "claude".to_string(),
+            name: "launch-config".to_string(),
             args: None,
         }),
     )
@@ -18,10 +17,10 @@ async fn command_first_fallback_survives_a_generation_that_returns_nothing() {
 
     assert_eq!(
         deps.chats_get("chat-1").unwrap().unwrap().title,
-        Some("/compact".to_string())
+        Some("/launch-config".to_string())
     );
     assert_eq!(deps.adapters.generate_title_calls.lock().unwrap().len(), 1);
-    assert_eq!(titles_written(&deps), vec!["/compact".to_string()]);
+    assert_eq!(titles_written(&deps), vec!["/launch-config".to_string()]);
 }
 
 #[tokio::test]
@@ -249,8 +248,8 @@ async fn discard_chat_stops_the_process_deletes_the_row_and_removes_the_scratch_
         "the row must be deleted (a subsequent GET 404s)"
     );
     assert_eq!(
-        deps.emitter.workflow_runs_removed.lock().unwrap().as_slice(),
-        &["c1".to_string()],
+        *deps.emitter.workflow_runs_removed.lock().unwrap(),
+        ["c1".to_string()],
         "the deleted chat's workflow runs must not outlive it"
     );
 }

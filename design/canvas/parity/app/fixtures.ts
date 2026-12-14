@@ -829,7 +829,19 @@ function permissions(): Json[] {
   return [];
 }
 
-export const TODOS_EVENT = { type: 'todos.updated', chatId: 's1', todos: PLAN };
+const stepList = (): Json => ({
+  sessionUpdate: 'plan_update',
+  plan: {
+    type: 'items',
+    planId: 'todos',
+    entries: PLAN.map(({ content, activeForm, status }) => ({
+      content,
+      priority: 'medium',
+      status,
+      ...(activeForm === content ? {} : { _meta: { [MF]: { activeForm } } }),
+    })),
+  },
+});
 
 export function sessionState(id: string): { updates: Json[]; queue: Json[]; permissions: Json[] } {
   if (id !== 's1') return { updates: [user('Hello', 60), agent('Hi', 59)], queue: [], permissions: [] };
@@ -837,6 +849,7 @@ export function sessionState(id: string): { updates: Json[]; queue: Json[]; perm
   return {
     updates: [
       ...transcript(),
+      stepList(),
       {
         sessionUpdate: 'state_update',
         state: running ? 'running' : 'idle',

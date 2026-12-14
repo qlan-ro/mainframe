@@ -8,7 +8,7 @@ import { EmbeddedComposer } from './EmbeddedComposer';
 const { request, adapter, run } = vi.hoisted(() => ({
   request: vi.fn(),
   adapter: { id: 'codex', capabilities: { steer: true } },
-  run: { stopping: false },
+  run: { stopping: false, heldRows: [] as Array<{ messageId: string; content: string; unconfirmed?: boolean }> },
 }));
 
 vi.mock('../../../store/adapters', () => ({
@@ -30,6 +30,7 @@ vi.mock('./TranscriptHost', () => ({
         { messageId: 'message-1', content: 'First draft' },
         { messageId: 'message-2', content: 'Second draft' },
       ],
+      heldRows: run.heldRows,
       queuedCount: 2,
       running: true,
       stopping: run.stopping,
@@ -45,7 +46,7 @@ vi.mock('../Composer', () => ({
     <div>
       {isEditing && <span>Editing</span>}
       <input aria-label="Draft" value={prefillText ?? ''} readOnly />
-      {canSteer && <button onClick={() => void onSend('Check the rain plan', [], undefined, true)}>Steer</button>}
+      {canSteer && <button onClick={() => void onSend('Check the rain plan', [], true)}>Steer</button>}
       <button onClick={() => void onSend('Revised draft', [])}>Submit draft</button>
     </div>
   ),
@@ -54,6 +55,7 @@ vi.mock('../Composer', () => ({
 beforeEach(() => {
   request.mockReset().mockResolvedValue(true);
   run.stopping = false;
+  run.heldRows = [];
 });
 
 it('prefills the selected queued message and submits its edit', async () => {
@@ -87,6 +89,26 @@ it('removes the selected queued message', () => {
   });
 });
 
+it('lists what a Stop or a lost reply gave back before the queue, and sends it again or removes it', () => {
+  run.heldRows = [
+    { messageId: 'q-1', content: 'Withdrawn draft' },
+    { messageId: 'q-2', content: 'Withdrawn too' },
+    { messageId: 'q-3', content: 'Its reply was lost', unconfirmed: true },
+  ];
+  const { getAllByRole, getAllByText, getByRole } = render(<EmbeddedComposer chatId="chat-1" />);
+
+  expect(getAllByText('Not sent')).toHaveLength(2);
+  expect(getAllByText('May have been sent')).toHaveLength(1);
+  expect(getAllByRole('button', { name: /Remove queued message/ })).toHaveLength(5);
+  fireEvent.click(getByRole('button', { name: 'Send the messages that were not sent' }));
+  fireEvent.click(getByRole('button', { name: 'Remove queued message 2' }));
+
+  expect(request.mock.calls).toEqual([
+    ['chat-1', { type: 'send-held', chatId: 'chat-1', messageId: 'q-1' }],
+    ['chat-1', { type: 'remove-queued', chatId: 'chat-1', messageId: 'q-2' }],
+  ]);
+});
+
 it('sends an explicit steer through the active chat bridge', () => {
   const { getByRole } = render(<EmbeddedComposer chatId="chat-1" chat={{ adapterId: 'codex' } as Chat} />);
   fireEvent.click(getByRole('button', { name: 'Steer' }));
@@ -95,7 +117,6 @@ it('sends an explicit steer through the active chat bridge', () => {
     text: 'Check the rain plan',
     steer: true,
     images: [],
-    command: undefined,
   });
 });
 

@@ -5,6 +5,7 @@ use mainframe_types::sync::LockExt as _;
 use mainframe_adapter_api::AdapterSession;
 use mainframe_types::adapter::ContextBreakdown;
 use mainframe_types::chat::Chat;
+use mainframe_types::command::ProviderCommand;
 
 /// In-memory record for a chat the manager is tracking: the per-chat value of
 /// the shared `Registry` map, each behind its own lock.
@@ -40,6 +41,15 @@ pub struct ActiveChat {
     /// a reload or an offloaded cell shows totals without it.
     pub context_breakdown: Option<ContextBreakdown>,
     pub(crate) last_viewed_at: Option<i64>,
+    /// The slash commands a session's runtime last reported.
+    pub provider_commands: Option<ProviderCatalog>,
+}
+
+/// A runtime's slash commands and the session that reported them.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProviderCatalog {
+    pub session_id: String,
+    pub commands: Vec<ProviderCommand>,
 }
 
 impl ActiveChat {
@@ -58,6 +68,7 @@ impl ActiveChat {
             last_used_at: now_ms(),
             context_breakdown: None,
             last_viewed_at: None,
+            provider_commands: None,
         }
     }
 }

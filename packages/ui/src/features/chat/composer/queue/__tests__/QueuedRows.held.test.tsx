@@ -73,7 +73,7 @@ describe('QueuedRows — held rows after a Stop', () => {
     vi.useFakeTimers();
     hold('h1', 'h2');
     store().claimFrom('chat-1', 'h1', 'p1');
-    store().startSending('chat-1', 'h1', 'p1');
+    store().startSending('chat-1', 'h1', 'p1', 'key-h1');
     mockChat.queued = queue(ref('b', 9));
     renderRows();
 
@@ -104,7 +104,7 @@ describe('QueuedRows — held rows after a Stop', () => {
   it('a row the daemon refused says why, offers Send now, and not that it may have arrived', () => {
     hold('h1');
     store().claimFrom('chat-1', 'h1', 'p1');
-    store().startSending('chat-1', 'h1', 'p1');
+    store().startSending('chat-1', 'h1', 'p1', 'key-h1');
     store().refuse('chat-1', 'h1', 'p1', 'the session is not running.');
     renderRows();
 

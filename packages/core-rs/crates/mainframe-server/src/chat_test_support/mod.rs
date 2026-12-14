@@ -14,7 +14,7 @@ use mainframe_adapter_api::{
 };
 use mainframe_types::adapter::{
     AdapterCapabilities, AdapterModel, AdapterProcess, AdapterProcessStatus, ControlResponse,
-    SessionOptions, SessionSpawnOptions,
+    InterruptOutcome, SessionOptions, SessionSpawnOptions,
 };
 use mainframe_types::chat::{ChatMessage, ResolvedTuning};
 use mainframe_types::context::SkillFileEntry;
@@ -25,8 +25,10 @@ mod adapter;
 mod app_ctx;
 mod live;
 mod paged;
+mod stop;
 pub(crate) use live::LiveStub;
 pub(crate) use paged::StubHistory;
+pub(crate) use stop::CODEX_STOP_WAIT;
 
 pub(crate) use app_ctx::build_test_context;
 
@@ -168,10 +170,7 @@ impl AdapterSession for StubSession {
         _uuid: Option<String>,
     ) -> BoxFuture<'_, Result<(), AdapterError>> {
         if let Some(live) = &self.live {
-            live.sent
-                .lock()
-                .unwrap()
-                .push((self.chat_id.clone(), message));
+            live.record_send(&self.chat_id, message);
         }
         ok()
     }
@@ -224,7 +223,10 @@ impl AdapterSession for StubSession {
         ok()
     }
     fn interrupt(&self) -> BoxFuture<'_, Result<(), AdapterError>> {
-        ok()
+        Box::pin(stop::interrupt(self.live.as_deref()))
+    }
+    fn interrupt_with_outcome(&self) -> BoxFuture<'_, Result<InterruptOutcome, AdapterError>> {
+        Box::pin(stop::interrupt_with_outcome(self))
     }
     fn set_model(&self, _model: String) -> BoxFuture<'_, Result<(), AdapterError>> {
         ok()
@@ -233,13 +235,6 @@ impl AdapterSession for StubSession {
         ok()
     }
     fn set_plan_mode(&self, _on: bool) -> BoxFuture<'_, Result<(), AdapterError>> {
-        ok()
-    }
-    fn send_command(
-        &self,
-        _command: String,
-        _args: Option<String>,
-    ) -> BoxFuture<'_, Result<(), AdapterError>> {
         ok()
     }
     fn cancel_queued_message(&self, _uuid: String) -> BoxFuture<'_, Result<bool, AdapterError>> {

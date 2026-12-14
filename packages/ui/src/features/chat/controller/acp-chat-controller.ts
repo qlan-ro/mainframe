@@ -13,7 +13,6 @@ import {
   type ChatStateEvent,
 } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { AcpSessionPlane } from './acp-session-plane';
-import { reconcilePendings } from '@qlan-ro/mainframe-client-core/controller/chat-reconcile';
 import {
   acceptWorktreeOffer,
   dismissWorktreeOffer,
@@ -63,7 +62,7 @@ export class AcpChatController {
     this.plane = new AcpSessionPlane({
       getChatId: () => this.daemonId,
       resolveSessionCwd: (client) => this.resolveCwd(this.port, this.state.chatConfig, client),
-      dispatch: (event) => this.dispatchFromPlane(event),
+      dispatch: (event) => this.dispatch(event),
       isDisposed: () => this.disposed,
       sendRevision: () => this.sendRevision,
     });
@@ -73,7 +72,10 @@ export class AcpChatController {
       getState: () => this.state,
       dispatch: (event) => this.dispatch(event),
       load: () => this.load(),
-      sendPrompt: (text, meta) => this.plane.sendPrompt(text, meta),
+      sendPrompt: (text, meta, key) => this.plane.sendPrompt(text, meta, key),
+      promptExtensions: () => this.plane.promptExtensions,
+      showsQueue: () => this.plane.showsQueue,
+      sendInserted: (messageId, clientId, steered) => this.plane.sendInserted(messageId, clientId, steered),
       announceUserSend: () => this.announceUserSend(),
     };
     this.stop = new ChatStop(
@@ -220,12 +222,8 @@ export class AcpChatController {
   public retrySegmentHistory(segmentId: string): Promise<void> {
     return this.plane.reattach(segmentId).catch((error: unknown) => this.dispatch({ type: 'history.failed', error }));
   }
-  public sendMessage(
-    message: AppendMessage,
-    command?: Parameters<typeof sendChatMessage>[2],
-    retainAttachmentsForRetry?: boolean,
-  ): Promise<void> {
-    return sendChatMessage(this.actionHost, message, command, retainAttachmentsForRetry);
+  public sendMessage(message: AppendMessage, retainAttachmentsForRetry?: boolean): Promise<void> {
+    return sendChatMessage(this.actionHost, message, retainAttachmentsForRetry);
   }
   private announceUserSend(): void {
     this.plane.history.returnToTail();
@@ -270,15 +268,6 @@ export class AcpChatController {
   }
   public clearWorktreeSwitch(): void {
     this.dispatch({ type: 'worktree.switch.cleared' });
-  }
-  private dispatchFromPlane(event: ChatStateEvent): void {
-    if (event.type === 'transcript.updated') {
-      const raw = this.plane.takeUnreconciledUserMessages();
-      for (const clientId of reconcilePendings(this.state.pendingUserMessages, raw)) {
-        this.dispatch({ type: 'local.message.reconciled', clientId });
-      }
-    }
-    this.dispatch(event);
   }
   public reconcileModelResponse(chatId: string, request: () => Promise<Chat | undefined>): Promise<void> {
     return this.config.reconcile(chatId, request);

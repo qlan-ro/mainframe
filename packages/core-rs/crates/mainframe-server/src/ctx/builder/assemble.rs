@@ -49,12 +49,12 @@ impl AppCtxBuilder {
                 cli_updates,
                 automations: required!(automations),
             },
-            chat: ChatCtx {
-                chat_manager: required!(chat_manager),
-                facade_hub: required!(facade_hub),
-                orchestration: required!(orchestration),
-                facade_heartbeat_interval_ms: required!(facade_heartbeat_interval_ms),
-            },
+            chat: ChatCtx::new(
+                required!(chat_manager),
+                required!(facade_hub),
+                required!(orchestration),
+                required!(facade_heartbeat_interval_ms),
+            ),
         })
     }
 }

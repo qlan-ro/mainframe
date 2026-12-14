@@ -1,7 +1,8 @@
 /** `AcpChatController.sendMessage`: what reaches the agent, what the thread shows meanwhile, and what is refused. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { NotSentError } from '@qlan-ro/mainframe-client-core';
 import type { AppendMessage } from '@assistant-ui/react';
-import type { CustomCommand, PromptResponse, PromptSendMeta } from '@qlan-ro/mainframe-types';
+import type { CustomCommand, PromptSendMeta } from '@qlan-ro/mainframe-types';
 
 vi.mock('../../../../lib/api/attachments', () => ({ uploadAttachments: vi.fn() }));
 vi.mock('../../../../lib/api/chats', () => ({
@@ -17,15 +18,33 @@ import { publishCommands } from '../../commands/command-registry';
 import type { AcpChatController } from '../acp-chat-controller';
 import { wantsSteer, withSteer } from '../steer';
 import { onUserSent } from '../user-sent';
-import { CHAT_ID, PORT, makeChat, makeCompleteAttachment, makeController, makeMsg } from './acp-test-kit';
+import { TranscriptProjector } from '../transcript-projector';
+import {
+  CHAT_ID,
+  PORT,
+  flushMicrotasks,
+  makeChat,
+  makeCompleteAttachment,
+  makeController,
+  makeMsg,
+  userMessageUpdate,
+  type FakeAcpClient,
+} from './acp-test-kit';
 
 const COMMANDS: CustomCommand[] = [
   { name: 'launch-config', description: 'Generate .mainframe/launch.json for this project', source: 'mainframe' },
-  { name: 'compact', description: 'Compact the conversation', source: 'claude' },
 ];
 
 const meta = (sendMeta: PromptSendMeta) => ({ _meta: { '_mainframe.dev': sendMeta } });
 const pendings = (ctrl: AcpChatController) => Object.values(ctrl.getState().pendingUserMessages);
+const requests = ({ promptCalls }: FakeAcpClient) => promptCalls.map(({ request }) => request);
+/** A logical send: its text, under a key of its own. */
+const prompted = (text: string, extra: object = {}) => ({
+  sessionId: CHAT_ID,
+  prompt: [{ type: 'text', text }],
+  idempotencyKey: expect.any(String),
+  ...extra,
+});
 
 const heard = vi.fn();
 let stopHearing: () => void;
@@ -47,7 +66,7 @@ it('shows and announces a send at once, then prompts with the trimmed text', asy
   expect(heard).toHaveBeenCalledOnce();
   await sending;
 
-  expect(acpClient.promptCalls).toEqual([{ sessionId: CHAT_ID, text: 'hello world', extra: {} }]);
+  expect(requests(acpClient)).toEqual([prompted('hello world')]);
   expect(uploadAttachments).not.toHaveBeenCalled();
 
   stopHearing();
@@ -66,22 +85,18 @@ it.each(['attach this', ''])('uploads the files, then prompts with their ids (te
   expect(uploadAttachments).toHaveBeenCalledExactlyOnceWith(PORT, CHAT_ID, [
     { name: 'photo.png', mediaType: 'image/png', data: 'aGVsbG8=' },
   ]);
-  expect(acpClient.promptCalls).toEqual([
-    { sessionId: CHAT_ID, text, extra: meta({ attachmentIds: ['id-001', 'id-002'] }) },
-  ]);
+  expect(requests(acpClient)).toEqual([prompted(text, meta({ attachmentIds: ['id-001', 'id-002'] }))]);
 });
 
 it.each([
-  ['a command', '/launch-config', COMMANDS, meta({ command: { name: 'launch-config', source: 'mainframe' } })],
-  ['an adapter’s command', '/compact', COMMANDS, meta({ command: { name: 'compact', source: 'claude' } })],
-  ['a command and prose, as prose', '/launch-config for the api package', COMMANDS, {}],
-  ['an unknown command, as prose', '/not-a-command', COMMANDS, {}],
-  ['a command before the list loads, as prose', '/launch-config', [], {}],
-])('sends %s', async (_case, text, published, extra) => {
-  publishCommands(published);
+  ['a command', '/launch-config'],
+  ['a command with input', '/launch-config for the api package'],
+  ['an unknown command', '/not-a-command'],
+])('sends %s as typed, for the server to recognise', async (_case, text) => {
+  publishCommands(COMMANDS);
   const { ctrl, acpClient } = makeController();
   await ctrl.sendMessage(makeMsg(text));
-  expect(acpClient.promptCalls).toEqual([{ sessionId: CHAT_ID, text, extra }]);
+  expect(requests(acpClient)).toEqual([prompted(text)]);
 });
 
 it.each([
@@ -118,18 +133,21 @@ it('refuses to send while the working directory is missing, and says which one',
   expect(acpClient.promptCalls).toHaveLength(1);
 });
 
-const failure = new Error('network timeout');
 it.each([
-  ['upload', () => Promise.reject(failure), 0],
-  ['send', () => Promise.resolve(['id-1']), 1],
-])('keeps a message that fails at the %s stage, with the error', async (stage, upload, prompts) => {
-  vi.mocked(uploadAttachments).mockImplementationOnce(upload);
+  ['upload', new Error('network timeout'), 0],
+  ['send', new NotSentError('connection closed'), 1],
+])('keeps a message that fails at the %s stage, with the error', async (stage, failure, prompts) => {
+  vi.mocked(uploadAttachments).mockImplementationOnce(() =>
+    stage === 'upload' ? Promise.reject(failure) : Promise.resolve(['id-1']),
+  );
   const { ctrl, acpClient } = makeController();
-  const prompt = vi.spyOn(acpClient, 'prompt').mockRejectedValue(failure);
+  acpClient.prompts.start.mockImplementation(() => {
+    throw failure;
+  });
 
   await expect(ctrl.sendMessage(makeMsg('look', [makeCompleteAttachment('a.png')]))).rejects.toBe(failure);
 
-  expect(prompt).toHaveBeenCalledTimes(prompts);
+  expect(acpClient.prompts.start).toHaveBeenCalledTimes(prompts);
   expect(ctrl.getState().runState).toEqual({ type: 'error', error: failure });
   expect(pendings(ctrl)).toEqual([expect.objectContaining({ status: 'failed', error: failure, stage })]);
 
@@ -137,17 +155,23 @@ it.each([
   expect(pendings(ctrl)).toEqual([expect.objectContaining({ stage, attachmentsRestored: true })]);
 });
 
-it('a queued send leaves the thread and keeps its previews under the daemon’s attachment ids', async () => {
+it('a queued send leaves the thread, keeps its previews under the daemon’s attachment ids, and goes once inserted', async () => {
   vi.mocked(uploadAttachments).mockResolvedValueOnce(['id-001']);
-  const { ctrl, acpClient } = makeController();
-  vi.spyOn(acpClient, 'prompt').mockResolvedValue(meta({ position: 1 } as PromptSendMeta) as PromptResponse);
+  const { ctrl, acpClient } = makeController(CHAT_ID, { capabilities: { queuedPrompts: true } });
+  const shown = () => new TranscriptProjector().projectMessages(ctrl.getState()).map(({ id }) => id);
+  await ctrl.sendMessage(makeMsg('first'));
+  const [first] = shown();
 
   await ctrl.sendMessage(makeMsg('later', [makeCompleteAttachment('photo.png')]));
 
   expect(ctrl.getState().queuedAttachmentPreviews).toEqual({
     'id-001': { name: 'photo.png', mediaType: 'image/png', data: 'aGVsbG8=' },
   });
-  expect(pendings(ctrl)).toEqual([]);
+  expect(shown()).toEqual([first]);
+  acpClient.promptCalls[1]!.insert('message:0:top:later');
+  await flushMicrotasks();
+  acpClient.emitUpdate(CHAT_ID, userMessageUpdate('message:0:top:later', 'later'));
+  expect(pendings(ctrl).map(({ text }) => text)).toEqual(['first']);
 });
 
 it('asks for Steer without losing or changing the run config’s other data; only a literal true counts', () => {

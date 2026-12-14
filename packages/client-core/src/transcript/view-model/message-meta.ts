@@ -56,6 +56,8 @@ export interface MainframeMessageMeta {
   readonly error?: string;
   /** The action the failed send offers before retrying (Unarchive). */
   readonly remedy?: PromptRemedy;
+  /** The failed send's prompt went out and no answer came back: it may be in the conversation already. */
+  readonly deliveryUnknown?: boolean;
   /** The failed send's attachments went back into the composer — Retry is
    *  text-only, so it is hidden rather than silently dropping them. */
   readonly attachmentsRestored?: boolean;

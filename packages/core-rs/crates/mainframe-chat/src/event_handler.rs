@@ -105,9 +105,12 @@ impl EventHandler {
     /// can drive the same observer the sink drives.
     pub(crate) fn notify_chat_surface(&self, event: ChatSurfaceEvent) {
         match &event {
+            ChatSurfaceEvent::ChatEnded { chat_id } => {
+                self.shared.history_cache.forget_served(chat_id);
+                self.messages.lock_recover().close_prompts(chat_id);
+            }
             ChatSurfaceEvent::Resync { chat_id }
-            | ChatSurfaceEvent::TranscriptCleared { chat_id }
-            | ChatSurfaceEvent::ChatEnded { chat_id } => {
+            | ChatSurfaceEvent::TranscriptCleared { chat_id } => {
                 self.shared.history_cache.forget_served(chat_id)
             }
             _ => {}

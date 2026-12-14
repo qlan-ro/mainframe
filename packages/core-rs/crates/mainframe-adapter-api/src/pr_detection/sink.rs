@@ -223,6 +223,10 @@ impl SessionSink for PrDetectionSink {
         self.inner.on_provider_quota(adapter_id, quota);
     }
 
+    fn on_available_commands(&self, commands: Vec<mainframe_types::command::ProviderCommand>) {
+        self.inner.on_available_commands(commands);
+    }
+
     fn on_attention_request(&self, message: &str) {
         self.inner.on_attention_request(message);
     }

@@ -160,8 +160,9 @@ impl PermissionManager {
         queue.front().cloned()
     }
 
-    pub fn mark_interrupted(&mut self, chat_id: &str) {
-        self.interrupted_chats.insert(chat_id.to_string());
+    /// True when the chat was not marked already.
+    pub fn mark_interrupted(&mut self, chat_id: &str) -> bool {
+        self.interrupted_chats.insert(chat_id.to_string())
     }
 
     pub(crate) fn clear_interrupted(&mut self, chat_id: &str) -> bool {

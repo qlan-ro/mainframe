@@ -35,8 +35,7 @@ impl ChatLifecycleManager {
         if adapter == "codex" {
             return self.interrupt_codex(chat_id, &cell, session).await;
         }
-        self.interrupt_legacy(chat_id, scope).await;
-        Ok(InterruptOutcome::Stopped)
+        self.interrupt_legacy(chat_id, &cell, session, scope).await
     }
 
     async fn interrupt_codex(
@@ -96,46 +95,61 @@ impl ChatLifecycleManager {
         self.event_handler
             .notify_chat_surface(ChatSurfaceEvent::TurnFinished {
                 chat_id: chat_id.to_owned(),
-                stop_reason: crate::chat_surface::TurnStopReason::Completed,
+                stop_reason: crate::chat_surface::TurnStopReason::Unknown,
             });
     }
 
-    async fn interrupt_legacy(&self, chat_id: &str, scope: StopScope) {
-        let Some(cell) = self.get_active(chat_id) else {
-            return;
-        };
-        let session = {
-            let guard = cell.lock_recover();
-            let Some(session) = guard.session.as_ref().filter(|s| s.is_spawned()) else {
-                return;
-            };
-            session.clone()
-        };
-
+    /// Interrupts a running turn or maintenance. An idle session is left
+    /// alone, so its next turn is not reported as stopped.
+    async fn interrupt_legacy(
+        &self,
+        chat_id: &str,
+        cell: &Arc<Mutex<ActiveChat>>,
+        session: Arc<dyn mainframe_adapter_api::AdapterSession>,
+        scope: StopScope,
+    ) -> Result<InterruptOutcome, AdapterError> {
+        let working = cell.lock_recover().chat.process_state == Some(Some(ProcessState::Working));
+        let maintenance =
+            self.shared.maintenance.active(chat_id) || !working && !session.ready_for_input();
+        if !working && !maintenance {
+            return Ok(self.stop_idle(chat_id, scope).await);
+        }
         self.pause_interrupted_queue(chat_id, session.adapter_id());
-
-        let maintenance = self.shared.maintenance.active(chat_id)
-            || !session.ready_for_input()
-                && cell.lock_recover().chat.process_state != Some(Some(ProcessState::Working));
         // Taken before the interrupt so the CLI's own cancellations find nothing to promote.
-        let withdrawn = {
+        let (withdrawn, marked) = {
             let mut perms = self.shared.permissions.lock_recover();
             let withdrawn = perms.withdraw(chat_id);
+            let marked = !maintenance && perms.mark_interrupted(chat_id);
             if maintenance {
                 perms.clear_interrupted(chat_id);
-            } else {
-                perms.mark_interrupted(chat_id);
             }
-            withdrawn
+            (withdrawn, marked)
         };
 
         // SIGINT causes the CLI to exit. Track the exit so sendMessage can wait.
-        self.track_interrupt_exit(chat_id, &cell);
+        self.track_interrupt_exit(chat_id, cell);
         let outcome = match scope {
             StopScope::Everything => session.interrupt().await,
             StopScope::Turn => session.interrupt_foreground().await,
         };
-        self.conclude_stop(chat_id, outcome, withdrawn);
+        if outcome.is_err() && marked {
+            self.shared
+                .permissions
+                .lock_recover()
+                .clear_interrupted(chat_id);
+        }
+        self.conclude_stop(chat_id, outcome, withdrawn)?;
+        Ok(InterruptOutcome::Stopped)
+    }
+
+    /// With no turn running, a Stop of everything still ends the chat's live
+    /// background tasks; a Stop of the turn alone has nothing to do.
+    async fn stop_idle(&self, chat_id: &str, scope: StopScope) -> InterruptOutcome {
+        if scope == StopScope::Turn || self.shared.deps.tracker_list_live(chat_id).is_empty() {
+            return InterruptOutcome::NothingToStop;
+        }
+        self.kill_tasks(chat_id).await;
+        InterruptOutcome::Stopped
     }
 
     fn track_interrupt_exit(&self, chat_id: &str, cell: &Arc<Mutex<ActiveChat>>) {
@@ -159,21 +173,23 @@ impl ChatLifecycleManager {
         });
     }
 
-    /// A Stop that worked settles the gates it took; one that failed puts them back.
+    /// A Stop that worked settles the gates it took; one that failed puts them
+    /// back and fails, so its caller knows the turn goes on.
     fn conclude_stop(
         &self,
         chat_id: &str,
         outcome: Result<(), AdapterError>,
         withdrawn: Vec<mainframe_types::adapter::ControlRequest>,
-    ) {
+    ) -> Result<(), AdapterError> {
         let permissions = &self.shared.permissions;
         if let Err(err) = outcome {
             warn!(error = ?err, chat_id, "interrupt failed, its gates stay open");
             permissions.lock_recover().restore(chat_id, withdrawn);
-            return;
+            return Err(err);
         }
         let settled = permissions.lock_recover().settle(chat_id, withdrawn);
         self.settle_gates(chat_id, settled);
+        Ok(())
     }
 
     /// Gates the daemon stopped waiting on: every client still holding one is

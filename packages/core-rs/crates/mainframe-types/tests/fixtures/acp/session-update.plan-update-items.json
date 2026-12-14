@@ -1,0 +1,29 @@
+{
+  "_provenance": "synthetic",
+  "sessionId": "chat_9f2a3b1c",
+  "update": {
+    "sessionUpdate": "plan_update",
+    "plan": {
+      "type": "items",
+      "planId": "todos",
+      "entries": [
+        {
+          "content": "Reproduce the flake",
+          "priority": "high",
+          "status": "completed"
+        },
+        {
+          "content": "Write regression test",
+          "priority": "medium",
+          "status": "in_progress",
+          "_meta": { "_mainframe.dev": { "activeForm": "Writing regression test" } }
+        },
+        {
+          "content": "Ship the fix",
+          "priority": "low",
+          "status": "pending"
+        }
+      ]
+    }
+  }
+}

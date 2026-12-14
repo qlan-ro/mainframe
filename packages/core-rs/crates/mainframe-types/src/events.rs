@@ -15,7 +15,7 @@ use crate::automation::{
     AutomationRunSummary,
 };
 use crate::background_task::BackgroundTask;
-use crate::chat::{Chat, TodoItem};
+use crate::chat::Chat;
 use crate::claude_workflow::ClaudeWorkflowRun;
 use crate::cli_update::ProviderCliStatus;
 use crate::launch::LaunchProcessStatus;
@@ -211,11 +211,6 @@ pub enum DaemonEvent {
     ArtifactPublished { url: String },
     #[serde(rename = "provider.cli.updated")]
     ProviderCliUpdated { status: ProviderCliStatus },
-    #[serde(rename = "todos.updated")]
-    TodosUpdated {
-        chat_id: String,
-        todos: Vec<TodoItem>,
-    },
     #[serde(rename = "chat.prDetected")]
     ChatPrDetected { chat_id: String, pr: DetectedPr },
     #[serde(rename = "worktree.offer.raised")]

@@ -2,7 +2,7 @@
  * On a draft's first send two seams create its chat: our `onNew`, and the thread list's `initialize` that
  * assistant-ui drives. Each `createAcpSession` answers with a new id, so a second create shows as an orphan too.
  */
-import { aui, flush, mount, openDraft, PORT, prompt } from './sessions-runtime-fixture';
+import { aui, flush, mount, openDraft, PORT, promptRequests } from './sessions-runtime-fixture';
 import { act } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { getChat } from '@/lib/api/chats';
@@ -12,7 +12,7 @@ import { makeChatsRemoteAdapter } from '../chats-remote-adapter';
 
 const append = (text: string) => aui().threads.thread('main').append(text);
 const initialize = () => aui().threads.item('main').initialize();
-const promptedChats = () => prompt.mock.calls.map(([chatId]) => chatId as string);
+const promptedChats = () => promptRequests().map(({ sessionId }) => sessionId);
 
 async function firstSend(run: () => unknown = () => Promise.all([append('hello'), initialize()])) {
   mount();

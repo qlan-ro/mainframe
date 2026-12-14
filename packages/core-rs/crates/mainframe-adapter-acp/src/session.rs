@@ -190,14 +190,6 @@ impl AdapterSession for Session {
             l.connection.wire.prompt(&l.id, prompt)
         })
     }
-    fn send_command(&self, command: String, args: Option<String>) -> Reply<'_, ()> {
-        let text = format!(
-            "/{} {}",
-            command.trim_start_matches('/'),
-            args.unwrap_or_default()
-        );
-        self.send_message(text.trim_end().into(), vec![], None)
-    }
     fn respond_to_permission(&self, response: ControlResponse) -> Reply<'_, ()> {
         Box::pin(async move { self.active()?.connection.wire.answer(response) })
     }

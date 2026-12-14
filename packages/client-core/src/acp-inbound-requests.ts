@@ -5,7 +5,7 @@
  * (`$/cancel_request`), or with an error for a request this client cannot take.
  */
 import {
-  CancelRequestParamsSchema,
+  CancelRequestNotificationSchema,
   ErrorCodes,
   FormElicitationRequestSchema,
   RequestPermissionRequestSchema,
@@ -88,7 +88,7 @@ export class AcpInboundRequests {
 
   /** `$/cancel_request`: an open request is answered as cancelled, an answered or unknown one ignored. */
   handleCancel(params: unknown): void {
-    const parsed = parseOrWarn(CancelRequestParamsSchema, params, '$/cancel_request', this.runtime);
+    const parsed = parseOrWarn(CancelRequestNotificationSchema, params, '$/cancel_request', this.runtime);
     const open = parsed && this.open.get(keyOf(parsed.requestId));
     if (!parsed || !open) return;
     this.open.delete(keyOf(parsed.requestId));

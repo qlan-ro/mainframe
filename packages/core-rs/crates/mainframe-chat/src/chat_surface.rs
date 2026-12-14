@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use mainframe_display::DisplayDelta;
 use mainframe_types::adapter::{ContextUsage, ControlRequest};
-use mainframe_types::chat::QueuedMessageRef;
+use mainframe_types::chat::{QueuedMessageRef, TodoItem};
 use mainframe_types::display::StreamingLeafKind;
 
 /// Only `Done` confirms a change to the transcript.
@@ -33,6 +33,8 @@ pub enum TurnStopReason {
     Completed,
     Cancelled,
     Error,
+    /// The turn is over, but not how it ended: a run found stale.
+    Unknown,
 }
 
 /// One chat-surface event. `chat_id` is on every variant so a single
@@ -128,6 +130,11 @@ pub enum ChatSurfaceEvent {
     ChatEnded {
         chat_id: String,
     },
+    /// The provider replaced the chat's step list; an empty list clears it.
+    TodosChanged {
+        chat_id: String,
+        todos: Vec<TodoItem>,
+    },
     /// The chat's stored title changed: a rename, or a title Mainframe
     /// derived or generated.
     TitleChanged {
@@ -138,6 +145,10 @@ pub enum ChatSurfaceEvent {
     /// release, or the idle offload). Observers drop what they derived for it
     /// (the facade hub's revision log); a later resume rebuilds it.
     DisplayReleased {
+        chat_id: String,
+    },
+    /// The session's runtime advertised a different set of slash commands.
+    CommandsChanged {
         chat_id: String,
     },
 }

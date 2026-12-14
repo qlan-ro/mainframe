@@ -144,22 +144,29 @@ export type DeleteSessionRequest = z.infer<typeof DeleteSessionRequestSchema>;
 export const DeleteSessionResponseSchema = z.object({ _meta: MetaSchema }).loose();
 export type DeleteSessionResponse = z.infer<typeof DeleteSessionResponseSchema>;
 
+/** The longest `idempotencyKey` the schema allows, in characters. */
+export const IDEMPOTENCY_KEY_MAX_CHARS = 255;
+
+/** One submission's key: the same on every attempt, never derived from its content. Omitted and `null` mean none. */
+export const IdempotencyKeySchema = z.string().refine((key) => {
+  const chars = [...key].length;
+  return chars >= 1 && chars <= IDEMPOTENCY_KEY_MAX_CHARS;
+}, 'idempotencyKey must be 1 to 255 characters');
+
 export const PromptRequestSchema = z
   .object({
     sessionId: z.string(),
     prompt: z.array(ContentBlockSchema),
+    idempotencyKey: IdempotencyKeySchema.nullish(),
     _meta: MetaSchema,
   })
   .loose();
 export type PromptRequest = z.infer<typeof PromptRequestSchema>;
 
-/**
- * Acceptance of a prompt, distinct from turn completion (spec: "`session/
- * prompt` acceptance is separate from turn completion"). `_meta` carries the
- * Mainframe queued-state extension when the prompt was accepted mid-turn.
- */
+/** Sent only once the user message is inserted: `messageId` is the id its `user_message` update carries. */
 export const PromptResponseSchema = z
   .object({
+    messageId: z.string(),
     _meta: MetaSchema,
   })
   .loose();

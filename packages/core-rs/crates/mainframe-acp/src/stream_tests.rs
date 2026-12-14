@@ -125,7 +125,11 @@ fn lifecycle_frames_share_the_throttle_fifo_so_idle_never_overtakes_content() {
 
     // The turn ends inside the window: the Idle frame queues BEHIND the
     // held chunk rather than jumping the socket.
-    assert!(stream.on_turn_finished(StopReason::EndTurn, 20).is_empty());
+    assert!(
+        stream
+            .on_turn_finished(Some(StopReason::EndTurn), 20)
+            .is_empty()
+    );
     let drained = stream.flush(30);
     assert_eq!(drained.len(), 2);
     assert!(matches!(
@@ -169,13 +173,13 @@ fn turn_started_and_usage_emit_their_wire_frames() {
 #[test]
 fn cancelled_and_error_stops_map_to_their_wire_reasons() {
     let mut stream = stream();
-    let cancelled = stream.on_turn_finished(StopReason::Cancelled, 0);
+    let cancelled = stream.on_turn_finished(Some(StopReason::Cancelled), 0);
     let SessionUpdate::StateUpdate(WireSessionState::Idle(idle)) = as_update(&cancelled[0]) else {
         panic!("expected Idle, got {:?}", cancelled[0]);
     };
     assert_eq!(idle.stop_reason, Some(StopReason::Cancelled));
 
-    let errored = stream.on_turn_finished(StopReason::Error, 10);
+    let errored = stream.on_turn_finished(Some(StopReason::Error), 10);
     let SessionUpdate::StateUpdate(WireSessionState::Idle(idle)) = as_update(&errored[0]) else {
         panic!("expected Idle, got {:?}", errored[0]);
     };

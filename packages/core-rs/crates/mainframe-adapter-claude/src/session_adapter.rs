@@ -144,16 +144,6 @@ impl AdapterSession for ClaudeSession {
     fn set_plan_mode(&self, on: bool) -> BoxFuture<'_, Result<(), AdapterError>> {
         Box::pin((ClaudeSession::set_plan_mode(self, on)).instrument(self.span.clone()))
     }
-    fn send_command(
-        &self,
-        command: String,
-        args: Option<String>,
-    ) -> BoxFuture<'_, Result<(), AdapterError>> {
-        Box::pin(
-            (ClaudeSession::send_command(self, command, args.unwrap_or_default()))
-                .instrument(self.span.clone()),
-        )
-    }
     fn acknowledges_queued_input_by_echo(&self) -> bool {
         true
     }
@@ -169,16 +159,6 @@ impl AdapterSession for ClaudeSession {
     }
     fn clear_queued_write_guard(&self, uuid: &str) {
         self.queued_write_guards.lock_recover().remove(uuid);
-    }
-    fn send_queued_command(
-        &self,
-        command: String,
-        args: Option<String>,
-        uuid: String,
-    ) -> BoxFuture<'_, Result<(), AdapterError>> {
-        Box::pin(async move {
-            self.write_command(&command, &args.unwrap_or_default(), Some(&uuid), false)
-        })
     }
     fn cancel_queued_message(&self, uuid: String) -> BoxFuture<'_, Result<bool, AdapterError>> {
         Box::pin((ClaudeSession::cancel_queued_message(self, uuid)).instrument(self.span.clone()))

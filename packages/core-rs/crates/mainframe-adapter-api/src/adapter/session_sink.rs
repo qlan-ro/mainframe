@@ -99,6 +99,8 @@ pub trait SessionSink: Send + Sync {
     }
     /// Non-fatal advisory — optional, default no-op.
     fn on_trust_required(&self, _project_path: &str) {}
+    /// The full set of slash commands the runtime now offers; replaces the last.
+    fn on_available_commands(&self, _commands: Vec<mainframe_types::command::ProviderCommand>) {}
     /// Account-wide provider plan quota — optional, default no-op; carries no
     /// chatId, like `on_context_usage`.
     fn on_provider_quota(&self, _adapter_id: &str, _quota: ProviderQuota) {}

@@ -20,6 +20,7 @@ pub mod binary_frame;
 mod capabilities;
 pub mod children;
 mod client_options;
+pub mod commands;
 mod connection;
 mod container_index;
 pub mod encoder;
@@ -35,6 +36,7 @@ pub mod history_search;
 pub mod history_window;
 mod initialize;
 mod item_window;
+pub mod plans;
 pub mod prompt;
 mod replay_batch;
 mod replay_previews;
@@ -57,7 +59,7 @@ pub use capabilities::{
 };
 pub use client_options::{ClientOptions, OptInNotification};
 pub use connection::{
-    DaemonInfo, DispatchOutcome, dispatch_with_prompt, initialize_required, initialize_too_late,
+    DaemonInfo, DispatchOutcome, dispatch_frame, initialize_required, initialize_too_late,
 };
 pub use encoder::delta::EncodedDelta;
 pub use encoder::{EncodedItem, ItemRole, encode};
@@ -66,7 +68,6 @@ pub use gates::{
     GateAnswerError, GateKind, deny as deny_gate, gate_request_id, parse_reply as parse_gate_reply,
     present as present_gate,
 };
-pub use prompt::{PromptAcceptance, PromptError, PromptPort};
 pub use replay_batch::{REPLAY_BATCH_MAX_UPDATES, replay_batch_notifications};
 pub use replay_previews::{FULL_RESULT_CONTAINERS, PREVIEW_BYTES, preview_ids, preview_item};
 pub use resume::{

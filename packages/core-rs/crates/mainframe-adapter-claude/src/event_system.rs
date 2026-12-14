@@ -94,6 +94,9 @@ fn handle_init(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink) {
     session.state.lock_recover().chat_id = session_id.clone();
     session.set_status(mainframe_types::adapter::AdapterProcessStatus::Ready);
     sink.on_init(&session_id);
+    if let Some(commands) = crate::slash_catalog::slash_commands(event) {
+        sink.on_available_commands(commands);
+    }
 }
 
 fn handle_retry(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink) {

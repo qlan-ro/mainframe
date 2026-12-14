@@ -207,3 +207,37 @@ async fn closing_a_running_session_withdraws_its_gate_and_waits_for_the_turn() {
         "the turn's end goes out before the close reply"
     );
 }
+
+/// A resume sent right behind a close, while the close waits for the turn,
+/// opens the session again: the close leaves the resume's claim alone.
+#[tokio::test]
+async fn a_resume_right_behind_a_close_reopens_the_session() {
+    let adapter = Arc::new(ToolTimingAdapter::default());
+    let facade = spawn_facade_server_with(adapter.clone(), 50).await;
+    let chat = facade.chat_id.clone();
+    let (mut ws, _) = connect(&facade, json!({})).await;
+    activate(&mut ws, &facade, &chat, 1).await;
+    let accepted = request(&mut ws, 2, "session/prompt", prompt(&chat)).await;
+    assert!(accepted.get("result").is_some(), "{accepted}");
+
+    let close = json!({ "jsonrpc": "2.0", "id": 3, "method": "session/close", "params": { "sessionId": chat } });
+    let resume = json!({ "jsonrpc": "2.0", "id": 4, "method": "session/resume",
+        "params": { "sessionId": chat, "cwd": facade.cwd() } });
+    ws.send_json(&close).await;
+    ws.send_json(&resume).await;
+    // Answered inline once the socket loop is past the resume's claim.
+    let probe = request(&mut ws, 5, "_mainframe.dev/no_such_method", json!({})).await;
+    assert_eq!(probe["error"]["code"], json!(-32601));
+
+    adapter.sink().on_result(interrupted());
+    let closed = read_until(&mut ws, |f| f["id"] == 3).await;
+    assert_eq!(closed["result"], json!({}));
+    let resumed = read_until(&mut ws, |f| f["id"] == 4).await;
+    assert!(resumed.get("result").is_some(), "{resumed}");
+    let hub = &facade.server.ctx.chat.facade_hub;
+    hub.on_chat_surface_event(revision_event(&chat, "reopened"));
+    read_until(&mut ws, |f| {
+        f["method"] == "session/update" && f.to_string().contains("reopened")
+    })
+    .await;
+}

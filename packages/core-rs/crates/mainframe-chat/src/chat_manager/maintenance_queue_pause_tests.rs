@@ -11,7 +11,7 @@ async fn stop_during_maintenance_holds_queue_until_explicit_resume() {
         .enqueue_maintenance_input("c", "held", None, None)
         .await
         .unwrap();
-    manager.interrupt_chat("c").await;
+    manager.interrupt_chat("c").await.unwrap();
     drop(maintenance);
     manager.drain_maintenance_queue("c").await.unwrap();
     assert!(session.sent.lock_recover().is_empty());
@@ -46,7 +46,7 @@ async fn waiting_drain_observes_stop_before_dispatch() {
         tokio::spawn(async move { manager.drain_maintenance_queue("c").await })
     };
     tokio::task::yield_now().await;
-    manager.interrupt_chat("c").await;
+    manager.interrupt_chat("c").await.unwrap();
     drop(lock);
     drain.await.unwrap().unwrap();
     assert!(session.sent.lock_recover().is_empty());
@@ -146,7 +146,8 @@ async fn stop_returns_while_codex_turn_start_reply_is_pending() {
     session.send_started.notified().await;
     tokio::time::timeout(Duration::from_millis(100), manager.interrupt_chat("c"))
         .await
-        .expect("Stop must return before the turn/start timeout");
+        .expect("Stop must return before the turn/start timeout")
+        .unwrap();
     assert!(!drain.is_finished());
     assert_eq!(
         manager.get_queued_for_chat("c")[1].pause_reason.as_deref(),

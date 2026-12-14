@@ -207,8 +207,14 @@ async fn a_change_after_the_refresh_falls_back_to_the_full_read() {
 
     let second = ChatManager::new(deps.clone());
     second.resume_transcript("c1").await;
-    assert_eq!(second.get_messages("c1").await, vec![history(), reply(), later]);
-    assert_eq!(deps.adapters.history_loads.load(Ordering::SeqCst), loads + 1);
+    assert_eq!(
+        second.get_messages("c1").await,
+        vec![history(), reply(), later]
+    );
+    assert_eq!(
+        deps.adapters.history_loads.load(Ordering::SeqCst),
+        loads + 1
+    );
     second.dispose();
 }
 
@@ -218,7 +224,11 @@ async fn an_uncacheable_chat_is_not_refreshed() {
     let (deps, manager, _) = cold_manager(&dir).await;
     deps.set_history_sources(Vec::new());
     assert!(manager.refresh_history_cache("c1").await.is_none());
-    assert!(tokio::fs::metadata(dir.path().join("cache/c1.json")).await.is_err());
+    assert!(
+        tokio::fs::metadata(dir.path().join("cache/c1.json"))
+            .await
+            .is_err()
+    );
 }
 
 /// The CLI process stays up between turns, so a just-finished chat still has a
@@ -227,7 +237,12 @@ fn seed_live_session(manager: &ChatManager, state: mainframe_types::chat::Proces
     let mut chat = test_chat("c1");
     chat.vendor_session_id = Some("session".into());
     chat.process_state = Some(Some(state));
-    seed_active(manager, "c1", chat, Arc::new(mainframe_adapter_api::test_support::FakeSession::spawned()));
+    seed_active(
+        manager,
+        "c1",
+        chat,
+        Arc::new(mainframe_adapter_api::test_support::FakeSession::spawned()),
+    );
 }
 
 #[tokio::test]
@@ -247,54 +262,11 @@ async fn a_chat_whose_cli_stays_up_after_the_turn_is_refreshed() {
     );
 }
 
-#[tokio::test]
-async fn a_refresh_leaves_the_held_prompt_queue_alone() {
-    let dir = tempfile::tempdir().unwrap();
-    let (deps, manager, transcript) = cold_manager(&dir).await;
-    let db = mainframe_db::actor::SqliteActor::spawn(|| {
-        let d = mainframe_db::DatabaseManager::open(std::path::Path::new(":memory:"))?;
-        d.connection().execute("INSERT INTO projects(id,name,path,created_at,last_opened_at) VALUES ('p1','p','/p','','')", [])?;
-        d.connection().execute("INSERT INTO chats(id,project_id,adapter_id,status,created_at,updated_at) VALUES ('c1','p1','claude','active','','')", [])?;
-        Ok(d)
-    })
-    .unwrap();
-    assert!(deps.store.idle_db.set(db).is_ok());
-    let held = |id: &str| mainframe_db::idle_compaction_queue::QueuedInput {
-        delivery: Default::default(),
-        uuid: id.into(),
-        content: "held".into(),
-        prepared_text: "held".into(),
-        text_prefix: String::new(),
-        images: Vec::new(),
-        attachment_ids: None,
-        command: None,
-        message: {
-            let mut message = history();
-            message.id = id.into();
-            message
-        },
-        attempt: None,
-        task_results: Vec::new(),
-    };
-    // "m2" was delivered (the turn wrote it); "q9" is still waiting.
-    deps.idle_queue_put("c1", &held("m2")).unwrap();
-    deps.idle_queue_put("c1", &held("q9")).unwrap();
-    run_a_turn(&deps, &transcript).await;
-
-    let refreshed = manager.refresh_history_cache("c1").await.unwrap();
-    assert_eq!(refreshed.messages.len(), 3, "the waiting prompt shows, as after a restart");
-    let queued: Vec<_> = deps
-        .idle_queue_list("c1")
-        .unwrap()
-        .into_iter()
-        .map(|input| input.uuid)
-        .collect();
-    assert_eq!(queued, ["m2", "q9"], "only the real echo may acknowledge a held prompt");
-    assert!(manager.shared.queued_for_chat("c1").is_empty());
-}
-
 #[path = "chat_manager_tests_history_validation.rs"]
 mod validation;
 
 #[path = "chat_manager_tests_history_refresh_mode.rs"]
 mod refresh_mode;
+
+#[path = "chat_manager_tests_history_held_queue.rs"]
+mod held_queue;

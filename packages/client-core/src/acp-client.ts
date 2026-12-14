@@ -21,9 +21,6 @@ import {
   type ListSessionsRequest,
   type MainframeCapabilities,
   type NewSessionRequest,
-  type PromptRequest,
-  type PromptResponse,
-  PromptResponseSchema,
   type ReplayCursor,
   type RequestPermissionResponse,
   type SessionCapabilitiesMeta,
@@ -42,7 +39,9 @@ import { AcpNotificationRouter } from './acp-notification-router';
 import { AcpChildSessions } from './acp-child-sessions';
 import { AcpInboundRequests, type InboundMethod } from './acp-inbound-requests';
 import { RpcConnection } from './acp-rpc-connection';
+import { SessionCommandStore } from './sessions/session-commands';
 import { ReconnectBackoff } from './acp-reconnect-backoff';
+import { AcpPrompts } from './acp-prompt-client';
 export type { ReplayCursor };
 export type { ResumeArgs } from './acp-session-requests';
 export type GapListener = () => void;
@@ -67,6 +66,9 @@ export class AcpFacadeClient {
   private readonly children = new AcpChildSessions();
   private readonly gapListeners = new Set<GapListener>();
   private readonly backoff: ReconnectBackoff;
+  readonly prompts = new AcpPrompts(() => this.requireConnection());
+  /** The slash commands of each session set up on this client. */
+  readonly commands: SessionCommandStore;
   constructor(
     private readonly deps: AcpFacadeClientDeps,
     private readonly runtime: AcpRuntime,
@@ -86,6 +88,7 @@ export class AcpFacadeClient {
       this.inbound,
       this.children,
     );
+    this.commands = new SessionCommandStore((listener) => this.router.onSessionUpdate(listener));
   }
   get mainframeCapabilities(): MainframeCapabilities | null {
     return this.capabilities.current;
@@ -152,11 +155,6 @@ export class AcpFacadeClient {
     this.connection = null;
     this.inbound.reset();
   }
-  async prompt(sessionId: string, text: string, extra?: Pick<PromptRequest, '_meta'>): Promise<PromptResponse> {
-    const request: PromptRequest = { sessionId, prompt: [{ type: 'text', text }], ...extra };
-    const result = await this.requireConnection().sendRequest('session/prompt', request);
-    return PromptResponseSchema.parse(result);
-  }
   cancel(sessionId: string): void {
     const notification: CancelSessionNotification = { sessionId };
     this.requireConnection().sendNotification('session/cancel', notification);
@@ -167,7 +165,7 @@ export class AcpFacadeClient {
     this.requireConnection().sendNotification('_mainframe.dev/session_detach', { sessionId });
   }
   newSession(request: NewSessionRequest) {
-    return sessions.newSession(this.requireConnection(), request);
+    return sessions.newSession(this.requireConnection(), request, this.commands);
   }
   listSessions(request?: ListSessionsRequest) {
     return sessions.listSessions(this.requireConnection(), request);
@@ -189,7 +187,7 @@ export class AcpFacadeClient {
   }
   /** Makes the session active on this connection; history frames, if asked for, arrive before the reply. */
   resume(args: sessions.ResumeArgs) {
-    return sessions.resumeSession(this.requireConnection(), args, this.mainframeCapabilities);
+    return sessions.resumeSession(this.requireConnection(), args, this.mainframeCapabilities, this.commands);
   }
   setConfigOption(sessionId: string, configId: string, value: ConfigValue) {
     return setConfigOption(this.requireConnection(), sessionId, configId, value);
@@ -253,6 +251,7 @@ export class AcpFacadeClient {
     this.connection = connection;
     this.inbound.reset();
     this.children.reset();
+    this.prompts.negotiate(response, negotiated.capabilities?.queuedPrompts === true);
     this.generation += 1;
     this.backoff.reset();
     this.stopWatchdog();

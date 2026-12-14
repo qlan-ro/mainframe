@@ -110,6 +110,9 @@ fn display_content_parent_id(c: &DisplayContent) -> &Option<String> {
             }
             | LeafContent::SkillLoaded {
                 parent_tool_use_id, ..
+            }
+            | LeafContent::ResourceLink {
+                parent_tool_use_id, ..
             },
         )
         | DisplayContent::Node(

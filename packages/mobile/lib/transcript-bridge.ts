@@ -2,7 +2,9 @@ import {
   EMBED_VERSION,
   embedMessageActions,
   embedOpenSession,
+  embedHeldRows,
   embedQueueRows,
+  embedSessionCommands,
   httpUrl,
 } from '@qlan-ro/mainframe-client-core/embed/bridge';
 
@@ -24,6 +26,7 @@ export function embedExternalLink(value: string, document: string, endpoint: str
 type BridgeEvent =
   | ReturnType<typeof embedMessageActions.parse>
   | ReturnType<typeof embedOpenSession.parse>
+  | ReturnType<typeof embedSessionCommands.parse>
   | { type: 'ready' | 'error' | 'archive-outdated' }
   | { type: 'result'; requestId: string; ok: boolean; code?: 'queued_message_gone' | 'send_failed' }
   | { type: 'open-link'; url: string }
@@ -38,6 +41,7 @@ type BridgeEvent =
       hasMessages: boolean;
       contextPercent?: number;
       queueRows?: ReturnType<typeof embedQueueRows.parse>;
+      heldRows?: ReturnType<typeof embedHeldRows.parse>;
     };
 
 export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
@@ -52,6 +56,8 @@ export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
         return embedMessageActions.safeParse(event).data;
       case 'open-session':
         return embedOpenSession.safeParse(event).data;
+      case 'commands':
+        return embedSessionCommands.safeParse(event).data;
       case 'quote':
         return typeof event.chatId === 'string' && typeof event.text === 'string' ? event : undefined;
       case 'open-link':
@@ -75,7 +81,8 @@ export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
           Number.isSafeInteger(event.queuedCount) &&
           event.queuedCount >= 0 &&
           (event.contextPercent === undefined || Number.isFinite(event.contextPercent)) &&
-          (event.queueRows === undefined || embedQueueRows.safeParse(event.queueRows).success)
+          (event.queueRows === undefined || embedQueueRows.safeParse(event.queueRows).success) &&
+          (event.heldRows === undefined || embedHeldRows.safeParse(event.heldRows).success)
           ? event
           : undefined;
     }
@@ -113,4 +120,5 @@ export const emptyTranscriptState = {
   stopping: false,
   contextPercent: undefined as number | undefined,
   queueRows: [] as ReturnType<typeof embedQueueRows.parse>,
+  heldRows: [] as ReturnType<typeof embedHeldRows.parse>,
 };

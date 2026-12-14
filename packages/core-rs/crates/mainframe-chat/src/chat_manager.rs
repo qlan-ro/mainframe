@@ -29,7 +29,7 @@ use mainframe_types::settings::ExecutionMode;
 use mainframe_types::time::now_iso8601;
 use tracing::info;
 
-use delivery::Delivery;
+use delivery::{Delivery, NewMessage, Typed};
 
 use crate::config_manager::{ChatConfigManager, ConfigError};
 use crate::degraded_recovery::DegradedRecoveryError;
@@ -87,6 +87,8 @@ mod maintenance_queue_recovery;
 mod maintenance_queue_write;
 pub(crate) mod notifications;
 mod plan_host;
+mod prompt_submit;
+pub use prompt_submit::{PromptAdmission, PromptRoute, PromptSubmission};
 mod queued_message_actions;
 mod reads;
 mod resume_history;
@@ -110,8 +112,8 @@ mod worktree_users;
 pub use capabilities::{AdapterPort, ChatStore, EventEmitter, ProjectPaths, Pusher, WorkspacePort};
 pub use deps::ChatManagerDeps;
 pub use errors::{
-    ArchiveError, CommandMeta, DeleteError, DiscardError, ForkError, RemoveProjectError,
-    RenameError, SendError, TrustWorkspaceError,
+    ArchiveError, CommandMeta, DeleteError, DiscardError, ForkError, Invocation,
+    RemoveProjectError, RenameError, SendError, TrustWorkspaceError,
 };
 pub use external_facade::ExternalSessionFacade;
 pub use history::ResumeSnapshot;
@@ -180,3 +182,5 @@ mod idle_compaction_events;
 mod idle_compaction_rejections;
 #[cfg(test)]
 mod idle_compaction_turn_race_tests;
+#[cfg(test)]
+mod idle_stop_tests;

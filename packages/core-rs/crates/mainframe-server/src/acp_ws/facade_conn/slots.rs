@@ -69,7 +69,7 @@ pub(crate) enum StreamOp {
     TurnStarted {
         started_at_ms: Option<i64>,
     },
-    TurnFinished(mainframe_types::acp::update::StopReason),
+    TurnFinished(Option<mainframe_types::acp::update::StopReason>),
     /// The running turn waits on the user: `requires_action` with its start.
     Blocked {
         started_at_ms: Option<i64>,
@@ -99,10 +99,8 @@ pub enum SessionLockWait {
 impl SessionLockWait {
     /// Take a place in `lock`'s queue NOW, for a caller that will await the
     /// guard from a spawned task. Tokio's mutex is fair in first-poll order,
-    /// and a spawned task is first polled whenever the runtime gets to it —
-    /// so two frames spawned back to back could acquire in either order.
-    /// Polling once here, on the socket loop, makes arrival order the
-    /// acquisition order.
+    /// and a spawned task is first polled whenever the runtime gets to it, so
+    /// polling once here makes call order the acquisition order.
     pub(crate) fn enqueue(lock: Arc<tokio::sync::Mutex<()>>) -> Self {
         // `unconstrained`: tokio's `Acquire::poll` checks the coop budget
         // before the semaphore, so a spent budget would report Pending with

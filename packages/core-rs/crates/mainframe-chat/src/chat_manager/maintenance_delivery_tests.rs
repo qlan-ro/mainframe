@@ -164,19 +164,15 @@ async fn production_codex_mapper_records_success_anchor_and_enables_idle_claim()
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn rejected_provider_command_keeps_original_payload_for_retry() {
+async fn rejected_built_in_keeps_original_payload_for_retry() {
     let (manager, deps, session) = fixture(IdleTestSession::new()).await;
+    let text = "/launch-config argument";
+    let command = CommandMeta {
+        name: "launch-config".into(),
+        args: Some("argument".into()),
+    };
     manager
-        .enqueue_maintenance_input(
-            "c",
-            "command text",
-            None,
-            Some(CommandMeta {
-                name: "explain".into(),
-                source: "commands".into(),
-                args: Some("argument".into()),
-            }),
-        )
+        .enqueue_maintenance_input("c", text, None, Some(Invocation::Builtin(command)))
         .await
         .unwrap();
     let input = deps.idle_queue_list("c").unwrap()[0].clone();
@@ -187,12 +183,37 @@ async fn rejected_provider_command_keeps_original_payload_for_retry() {
     assert_eq!(retained.delivery, DeliveryState::Rejected);
     assert_eq!(retained.command.unwrap().args.as_deref(), Some("argument"));
     manager
-        .edit_queued_message("c", &input.message.id, "command text")
+        .edit_queued_message("c", &input.message.id, text)
         .await
         .unwrap();
     manager.drain_maintenance_queue("c").await.unwrap();
-    assert_eq!(session.sent.lock_recover()[1].0, "/explain argument");
+    let sent = session.sent.lock_recover()[1].0.clone();
+    assert!(
+        sent.contains("<mainframe-command name=\"launch-config\""),
+        "{sent}"
+    );
+    assert!(sent.contains("The user added:\nargument"), "{sent}");
     assert!(deps.idle_queue_list("c").unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_queued_agent_command_an_older_daemon_stored_is_refused_not_run() {
+    let (manager, deps, session) = fixture(IdleTestSession::new()).await;
+    let command = CommandMeta {
+        name: "compact".into(),
+        args: None,
+    };
+    manager
+        .enqueue_maintenance_input("c", "/compact", None, Some(Invocation::Builtin(command)))
+        .await
+        .unwrap();
+    let mut row = deps.idle_queue_list("c").unwrap().remove(0);
+    row.command.as_mut().unwrap().source = "claude".into();
+    deps.idle_queue_put("c", &row).unwrap();
+    assert!(manager.drain_maintenance_queue("c").await.is_err());
+    assert!(session.sent.lock_recover().is_empty());
+    let retained = deps.idle_queue_list("c").unwrap().remove(0);
+    assert_eq!(retained.delivery, DeliveryState::Rejected);
 }
 
 fn reload(manager: &ChatManager, deps: Arc<crate::test_support::FakeDeps>) -> Arc<ChatManager> {

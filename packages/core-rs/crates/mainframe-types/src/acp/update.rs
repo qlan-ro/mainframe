@@ -1,16 +1,4 @@
-//! `session/update` — the streaming notification and its `SessionUpdate`
-//! payload variants. Internally tagged on `sessionUpdate`, mirroring the
-//! `LeafContent`/`DaemonEvent` pattern already used in this crate
-//! (`content.rs`, `events.rs`): each variant is a newtype wrapping a
-//! dedicated struct, and `#[serde(rename_all = "snake_case")]` maps the Rust
-//! variant name straight onto the schema's tag string (`ToolCallUpdate` →
-//! `tool_call_update`).
-//!
-//! Scoped to the variants the chat facade's grammar (deltas, lifecycle,
-//! usage, replay) needs: message/thought chunks and upserts, tool-call
-//! updates/chunks, foreground-state transitions, usage, the
-//! `replay_complete` marker that closes a `session/resume` replay, session
-//! metadata changes, and child sessions (`update_children.rs`).
+//! The sessionUpdate tag selects the payload of each session/update notification.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -18,6 +6,7 @@ use serde_json::Value;
 use super::content::{ContentBlock, ContentChunk, MessageId};
 use super::extensions::MAINFRAME_META_NAMESPACE;
 use super::patch;
+use super::plan::{PlanRemoved, PlanUpdate};
 use super::session::SessionId;
 use super::tool_call::{ToolCallContentChunk, ToolCallUpdate};
 pub use super::update_background::{
@@ -153,6 +142,8 @@ pub enum SessionUpdate {
     ToolCallContentChunk(ToolCallContentChunk),
     ToolCallUpdate(ToolCallUpdate),
     UsageUpdate(UsageUpdate),
+    PlanUpdate(PlanUpdate),
+    PlanRemoved(PlanRemoved),
     ReplayComplete(ReplayComplete),
     SessionInfoUpdate(SessionInfoUpdate),
     SubagentUpdate(SubagentUpdate),

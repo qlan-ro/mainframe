@@ -11,13 +11,11 @@ import { useActiveBasesStore } from '@/store/active-bases-store';
 import { applyProviderQuota, useQuotaStore } from '@/store/quota';
 import { useSandboxStore } from '@/store/sandbox';
 import { useSessionFilters } from '@/store/session-filters';
-import { useSessionTodosStore } from '@/store/session-todos';
 import { useSettingsStore } from '@/store/settings';
 import { resetDaemonScopedStores } from '../reset-daemon-scoped-stores';
 
 /** [what, how to read it, what a fresh daemon starts from] */
 const STATE: [string, () => unknown, unknown][] = [
-  ['session todos', () => useSessionTodosStore.getState().byChat, {}],
   ['file bases', () => useActiveBasesStore.getState().bases, {}],
   ['launch scope', () => useActiveBasesStore.getState().scopeKey, null],
   ['preview captures', () => useSandboxStore.getState().captures, []],
@@ -43,7 +41,6 @@ const FRESH = Object.fromEntries(STATE.map(([name, , fresh]) => [name, fresh]));
 const read = () => Object.fromEntries(STATE.map(([name, get]) => [name, get()]));
 
 function fillFromOtherDaemon() {
-  useSessionTodosStore.setState({ byChat: { c1: [{ content: 'todo', status: 'pending', activeForm: 'Doing' }] } });
   useActiveBasesStore.getState().setActiveBases({ worktreePath: '/projects/app' }, 'p1:/projects/app');
   const sandbox = useSandboxStore.getState();
   sandbox.addCapture({ type: 'screenshot', imageDataUrl: 'data:image/png;base64,A' });

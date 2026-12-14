@@ -26,7 +26,7 @@ use super::{
     Contribution, EncodedItem, Fact, Rounds, contribution, fact, is_delegated, stamp, stamp_of,
     stamps,
 };
-use crate::encoder::{encode_container, is_queued};
+use crate::encoder::{encode_container, is_hidden};
 use crate::turn_window::{is_lead_marker, is_prompt, is_turn_start};
 
 /// One chat's live stamp state: what the clients were last sent.
@@ -135,7 +135,7 @@ impl LiveTurns {
         streaming: Option<StreamingLeafKind>,
     ) -> Vec<(usize, Vec<EncodedItem>)> {
         let len = messages.len();
-        let tail = messages.iter().rposition(|m| !is_queued(m));
+        let tail = messages.iter().rposition(|m| !is_hidden(m));
         let encode = |ordinal: usize| {
             encode_container(
                 &messages[ordinal],

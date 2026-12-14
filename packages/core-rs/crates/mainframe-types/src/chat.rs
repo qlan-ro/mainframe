@@ -20,6 +20,17 @@ pub struct TodoItem {
     pub content: String,
     pub status: TodoStatus,
     pub active_form: String,
+    /// Only a provider that ranks its steps sets one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority: Option<TodoPriority>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TodoPriority {
+    High,
+    Medium,
+    Low,
 }
 
 /// Id of the hidden scratch project row that owns every non-project chat's

@@ -132,6 +132,17 @@ impl PartialEq for ChatSurfaceEvent {
                 },
             ) => a == b && ta == tb,
             (Self::DisplayReleased { chat_id: a }, Self::DisplayReleased { chat_id: b }) => a == b,
+            (
+                Self::TodosChanged {
+                    chat_id: a,
+                    todos: ta,
+                },
+                Self::TodosChanged {
+                    chat_id: b,
+                    todos: tb,
+                },
+            ) => a == b && ta == tb,
+            (Self::CommandsChanged { chat_id: a }, Self::CommandsChanged { chat_id: b }) => a == b,
             _ => false,
         }
     }
@@ -240,6 +251,15 @@ impl std::fmt::Debug for ChatSurfaceEvent {
                 .debug_struct("TitleChanged")
                 .field("chat_id", chat_id)
                 .field("title", title)
+                .finish(),
+            Self::TodosChanged { chat_id, todos } => f
+                .debug_struct("TodosChanged")
+                .field("chat_id", chat_id)
+                .field("todos", todos)
+                .finish(),
+            Self::CommandsChanged { chat_id } => f
+                .debug_struct("CommandsChanged")
+                .field("chat_id", chat_id)
                 .finish(),
         }
     }

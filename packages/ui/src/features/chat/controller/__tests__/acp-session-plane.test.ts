@@ -1,6 +1,5 @@
-/** What a facade frame becomes for this chat, and what goes back: gate answers, prompts, capabilities. */
+/** What a facade frame becomes for this chat, and what goes back: gate answers and capabilities. */
 import { expect, it, vi } from 'vitest';
-import { NotSentError } from '@qlan-ro/mainframe-client-core';
 import type { ControlResponse, MainframeCapabilities } from '@qlan-ro/mainframe-types';
 import { attachedRig, chunk, planeRig } from './acp-plane-kit';
 import { CHAT_ID, makeFakeAcpClient, type FakeAcpClient } from './acp-test-kit';
@@ -22,6 +21,7 @@ const gate = (sessionId: string, requestId?: string) => ({
 const DISMISSED = { outcome: { outcome: 'cancelled' } };
 const usage = { sessionUpdate: 'usage_update' as const, used: 50_000, size: 200_000 };
 const queued = { messageId: 'm1', chatId: CHAT_ID, uuid: 'u1', content: 'queued', timestamp: 't' };
+const proposal = { type: 'markdown' as const, planId: 'plan-proposal-r1', content: '- a' };
 
 it.each<[string, (client: FakeAcpClient, id: string) => void, object[]]>([
   [
@@ -84,10 +84,15 @@ it.each<[string, (client: FakeAcpClient, id: string) => void, object[]]>([
     [{ type: 'context.usage', percentage: 25, totalTokens: 50_000, maxTokens: 200_000 }],
   ],
   [
-    'nothing for a plan, which is not transcript content',
-    (client, id) =>
-      client.emitUpdate(id, { sessionUpdate: 'plan_update', plan: { type: 'markdown', planId: 'p', content: '- a' } }),
-    [],
+    'each plan change, as the whole set the session now holds',
+    (client, id) => {
+      client.emitUpdate(id, { sessionUpdate: 'plan_update', plan: proposal });
+      client.emitUpdate(id, { sessionUpdate: 'plan_removed', planId: proposal.planId });
+    },
+    [
+      { type: 'plans.updated', plans: [proposal] },
+      { type: 'plans.updated', plans: [] },
+    ],
   ],
   [
     'a gate, with the carried request and the wire’s options',
@@ -190,19 +195,6 @@ it('sends no answer for a gate that was withdrawn, or never shown', async () => 
   plane.replyToPermission(response, 'allow-once');
 
   expect(client.respondCalls).toEqual([]);
-});
-
-it('says whether a prompt was queued and as what; one sent with no client certainly did not go out', async () => {
-  const { client, plane } = planeRig();
-  await expect(plane.sendPrompt('text', {})).rejects.toThrow(NotSentError);
-
-  await plane.bindClient(client);
-  expect(await plane.sendPrompt('text', {})).toEqual({ queued: false });
-  vi.spyOn(client, 'prompt').mockResolvedValue({
-    stopReason: 'end_turn',
-    _meta: { '_mainframe.dev': { position: 1, messageId: 'queued-1' } },
-  });
-  expect(await plane.sendPrompt('text', {})).toEqual({ queued: true, queuedMessageId: 'queued-1' });
 });
 
 /** A client whose capabilities can change under it. */

@@ -4,12 +4,20 @@ use super::*;
 use mainframe_types::http_status::{HttpStatus, NotFound, StatusKind};
 use mainframe_types::seam_error::SeamError;
 
-/// `metadata.command` for `sendMessage` (`{ name, source, args? }`).
+/// A Mainframe built-in a prompt runs: its name and the input typed after it.
 #[derive(Debug, Clone)]
 pub struct CommandMeta {
     pub name: String,
-    pub source: String,
     pub args: Option<String>,
+}
+
+/// What a prompt's `/name` runs besides the text the agent reads.
+#[derive(Debug, Clone)]
+pub enum Invocation {
+    /// The daemon expands the built-in in place of the text.
+    Builtin(CommandMeta),
+    /// The runtime runs the skill alongside the text as typed.
+    Skill(mainframe_types::skill::SkillInvocation),
 }
 
 /// Error surfaced by `sendMessage`/queue ops. The texts cross the wire.

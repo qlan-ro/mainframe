@@ -27,6 +27,8 @@ import { useChatExtrasSelector } from '../chat/runtime/chat-extras';
 import { useDraftConfig } from '../sessions/runtime/draft-config';
 import { resolveDraftChatContext } from '../chat/composer/triggers/resolve-draft-chat-context';
 import { useSkillsNonce } from './use-skills-revalidation';
+import { slashListFromSession, type SlashList } from '@qlan-ro/mainframe-client-core/sessions/slash-list';
+import { useSessionCommands } from './use-session-commands';
 
 // ---------------------------------------------------------------------------
 // Context
@@ -37,10 +39,18 @@ interface ChatSkills {
   agents: AgentConfig[];
   /** Daemon slash commands. Global, so they survive an adapter/project change. */
   commands: CustomCommand[];
+  /** What `/` offers: the session's own list once it is set up, else the commands and skills above. */
+  slash: SlashList;
   loading: boolean;
 }
 
-const DEFAULT: ChatSkills = { skills: [], agents: [], commands: [], loading: false };
+const DEFAULT: ChatSkills = {
+  skills: [],
+  agents: [],
+  commands: [],
+  slash: { commands: [], skills: [] },
+  loading: false,
+};
 const Ctx = createContext<ChatSkills>(DEFAULT);
 
 // ---------------------------------------------------------------------------
@@ -153,7 +163,15 @@ export function SkillsProvider({ children }: { children: ReactNode }) {
     };
   }, [port, adapterId, projectId, nonce]);
 
-  const value = useMemo(() => ({ skills, agents, commands, loading }), [skills, agents, commands, loading]);
+  const sessionCommands = useSessionCommands(adapterId, chatConfig ? chatId : null);
+  const slash = useMemo(
+    () => (sessionCommands ? slashListFromSession(sessionCommands, skills) : { commands, skills }),
+    [sessionCommands, commands, skills],
+  );
+  const value = useMemo(
+    () => ({ skills, agents, commands, slash, loading }),
+    [skills, agents, commands, slash, loading],
+  );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

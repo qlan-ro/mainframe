@@ -30,6 +30,7 @@ pub(super) struct IdleTestSession {
     pub stop_outcome: InterruptOutcome,
     pub legacy: bool,
     pub send_failure: Mutex<Option<AdapterError>>,
+    pub steer_failure: Mutex<Option<AdapterError>>,
     pub acknowledge_by_echo: bool,
     pub replay_ack: bool,
     pub capture_guard: bool,
@@ -68,6 +69,7 @@ impl IdleTestSession {
             stop_outcome: InterruptOutcome::Stopped,
             legacy: false,
             send_failure: Mutex::new(None),
+            steer_failure: Mutex::new(None),
             acknowledge_by_echo: false,
             replay_ack: false,
             capture_guard: false,
@@ -206,7 +208,8 @@ impl AdapterSession for IdleTestSession {
         _: Option<String>,
     ) -> BoxFuture<'_, Result<(), AdapterError>> {
         self.steered.lock_recover().push(message);
-        Box::pin(async { Ok(()) })
+        let failure = self.steer_failure.lock_recover().take();
+        Box::pin(async move { failure.map_or(Ok(()), Err) })
     }
     fn steer_task_result(
         &self,
@@ -249,17 +252,6 @@ impl AdapterSession for IdleTestSession {
     }
     fn set_plan_mode(&self, on: bool) -> BoxFuture<'_, Result<(), AdapterError>> {
         self.inner.set_plan_mode(on)
-    }
-    fn send_command(
-        &self,
-        command: String,
-        args: Option<String>,
-    ) -> BoxFuture<'_, Result<(), AdapterError>> {
-        self.send_message(
-            format!("/{command} {}", args.unwrap_or_default()),
-            Vec::new(),
-            None,
-        )
     }
     fn cancel_queued_message(&self, uuid: String) -> BoxFuture<'_, Result<bool, AdapterError>> {
         self.inner.cancel_queued_message(uuid)

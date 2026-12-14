@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use crate::background_support::{
     end, exited, has_state, kind, lists, reporting, shell, start, update,
 };
-use crate::gate_support::{frames_until, initialize, position, quiet};
+use crate::gate_support::{Turn, frames_until, initialize, position, quiet};
 use crate::support::facade::{interrupted, read_until, request};
 
 #[tokio::test]
@@ -137,20 +137,61 @@ async fn a_child_that_offers_cancel_stops_alone_through_its_session() {
     );
 }
 
+fn said(text: &str) -> MessageContent {
+    serde_json::from_value(json!({ "type": "text", "text": text })).unwrap()
+}
+
+fn cancel(turn: &Turn) -> Value {
+    json!({ "jsonrpc": "2.0", "method": "session/cancel",
+        "params": { "sessionId": turn.facade.chat_id } })
+}
+
+/// The turn's last words, then its `idle(cancelled)` still listing the
+/// shell, whose own end comes later. A second cancel finds no turn to stop.
 #[tokio::test]
 async fn cancelling_the_turn_leaves_listed_work_running() {
     let mut turn = reporting().await;
     shell(&turn, "b1");
     read_until(&mut turn.owner, lists(&["b1"])).await;
-    let cancel = json!({ "jsonrpc": "2.0", "method": "session/cancel",
-        "params": { "sessionId": turn.facade.chat_id } });
-    turn.owner.send_json(&cancel).await;
+    turn.owner.send_json(&cancel(&turn)).await;
     quiet(&mut turn.owner).await;
     assert_eq!(*turn.adapter.interrupts.lock().unwrap(), ["turn"]);
+    turn.adapter
+        .sink()
+        .on_message(vec![said("last words")], None);
     turn.adapter.sink().on_result(interrupted());
-    let idle = read_until(&mut turn.owner, has_state("idle")).await;
-    assert_eq!(update(&idle)["stopReason"], "cancelled", "{idle}");
+    let frames = frames_until(&mut turn.owner, has_state("idle")).await;
+    assert!(frames.iter().any(|f| f.to_string().contains("last words")));
+    let idle = update(frames.last().unwrap());
+    assert_eq!(idle["stopReason"], "cancelled", "{idle}");
     let listed = json!([{ "type": "terminal", "terminalId": "b1" }]);
-    assert_eq!(update(&idle)["background"], listed);
+    assert_eq!(idle["background"], listed);
+    turn.owner.send_json(&cancel(&turn)).await;
+    let again = quiet(&mut turn.owner).await;
+    assert!(!again.iter().any(has_state("idle")), "{again:?}");
+    assert_eq!(*turn.adapter.interrupts.lock().unwrap(), ["turn"]);
+    end(&turn, "b1", BackgroundTaskStatus::Completed);
+    let frames = frames_until(&mut turn.owner, lists(&[])).await;
+    assert!(frames.iter().any(exited("b1")), "{frames:?}");
     assert!(turn.adapter.stopped.lock().unwrap().is_empty());
+}
+
+/// Where a cancel leaves listed work running, a close stops it with the turn,
+/// and the turn's `idle(cancelled)` goes out before the close's reply.
+#[tokio::test]
+async fn closing_stops_the_listed_work_a_cancel_leaves_running() {
+    let mut turn = reporting().await;
+    shell(&turn, "b1");
+    read_until(&mut turn.owner, lists(&["b1"])).await;
+    let close = json!({ "jsonrpc": "2.0", "id": 9, "method": "session/close",
+        "params": { "sessionId": turn.facade.chat_id } });
+    turn.owner.send_json(&close).await;
+    quiet(&mut turn.owner).await;
+    assert_eq!(*turn.adapter.stopped.lock().unwrap(), ["b1"]);
+    assert_eq!(*turn.adapter.interrupts.lock().unwrap(), ["everything"]);
+    turn.adapter.sink().on_result(interrupted());
+    let frames = frames_until(&mut turn.owner, |f| f["id"] == 9).await;
+    assert_eq!(frames.last().unwrap()["result"], json!({}));
+    let idle = update(&frames[position(&frames, has_state("idle"))]);
+    assert_eq!(idle["stopReason"], "cancelled", "{idle}");
 }
