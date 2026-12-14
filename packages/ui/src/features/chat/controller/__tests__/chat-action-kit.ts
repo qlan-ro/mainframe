@@ -52,6 +52,8 @@ export function makeHost(
     showsQueue: () => opts.showsQueue ?? true,
     sendInserted: vi.fn(),
     announceUserSend: vi.fn(),
+    beginSend: () => ({ live: () => true, revision: 0 }),
+    confirmInserted: vi.fn(),
   };
   return {
     host,

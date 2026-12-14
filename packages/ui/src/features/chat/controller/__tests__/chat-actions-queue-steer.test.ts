@@ -3,6 +3,8 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { AppendMessage } from '@assistant-ui/react';
 import { NotSentError } from '@qlan-ro/mainframe-client-core';
+import type { ChatStateEvent, ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
+import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 
 vi.mock('../../../../lib/api/attachments', () => ({ uploadAttachments: vi.fn() }));
 vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn(), info: vi.fn() } }));
@@ -20,8 +22,10 @@ import {
 } from '../../composer/draft-content/draft-content-store';
 import { getUnsent, holdUnsent, unsentMetadata } from '../../composer/unsent/unsent-store';
 import { sendChatMessage } from '../chat-actions';
+import { keyedMessageId } from '../keyed-message-id';
+import { projectChatThreadMessages } from '../project-messages';
 import { withSteer } from '../steer';
-import { CHAT, makeHost, PORT, type HostRig } from './chat-action-kit';
+import { CHAT, makeHost, PORT, ref, type HostRig } from './chat-action-kit';
 import { makeCompleteAttachment, makeMsg } from './acp-test-kit';
 
 const upload = vi.mocked(uploadAttachments);
@@ -34,6 +38,8 @@ beforeEach(() => {
 });
 
 const steered = (message: AppendMessage): AppendMessage => ({ ...message, runConfig: withSteer(undefined) });
+const userTurns = (state: ChatThreadState) => projectChatThreadMessages(state).filter(({ role }) => role === 'user');
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 it.each([
   { name: 'a steered message mid-turn', message: steered(makeMsg('now')), running: true, meta: { delivery: 'steer' } },
@@ -47,10 +53,11 @@ it.each([
   },
   { name: 'a steered one with no turn to steer', message: steered(makeMsg('hello')), running: false, meta: {} },
   {
-    name: 'a built-in command with input, never steered',
+    name: 'a built-in command mid-turn, held as a queue row and never steered',
     message: steered(makeMsg('/launch-config for the api')),
     running: true,
     meta: {},
+    queueing: true,
   },
 ])('sends $name, and pins the transcript to it', async ({ message, running, meta, queueing, showsQueue }) => {
   const { host, events, prompts, keys } = makeHost({ running, showsQueue });
@@ -63,7 +70,67 @@ it.each([
   expect(shown).toEqual([expect.objectContaining({ text, idempotencyKey: keys()[0] })]);
   expect(shown[0]!.sendMeta?.delivery).toBe(meta.delivery);
   expect(shown[0]!.queueing).toBe(queueing);
+  expect(userTurns(host.getState())).toHaveLength(queueing ? 0 : 1);
   expect(host.announceUserSend).toHaveBeenCalledOnce();
+});
+
+it('shows a built-in command the daemon holds mid-turn as its queue row alone', async () => {
+  const { host, keys } = makeHost({ running: true });
+  await sendChatMessage(host, makeMsg('/launch-config'));
+  const held = ref(await keyedMessageId(CHAT, keys()[0]!), 1, { content: '/launch-config' });
+
+  host.dispatch({ type: 'queued.snapshot', refs: [held] });
+
+  expect(Object.values(host.getState().interactions.queued)).toEqual([held]);
+  expect(userTurns(host.getState())).toEqual([]);
+});
+
+const confirmedUser = (id: string): ChatStateEvent => ({
+  type: 'transcript.updated',
+  messages: [{ id, role: 'user', content: [{ type: 'text', text: 'again' }] } as TranscriptMessageLike],
+});
+
+const failFirst = (clientIds: string[]): ChatStateEvent => ({
+  type: 'local.message.failed',
+  clientId: clientIds[0]!,
+  error: new Error('boom'),
+});
+
+// `ids`: the daemon's message ids for the two sends' keys; `clientIds`: their bubbles.
+it.each([
+  { name: 'its queue row lists the first', events: (ids: string[]) => [rows(ids[0]!)], shown: ['row 1', 'bubble 2'] },
+  { name: 'its queue rows list both', events: (ids: string[]) => [rows(...ids)], shown: ['row 1', 'row 2'] },
+  {
+    name: 'the transcript shows the first and the queue the second',
+    events: (ids: string[]) => [confirmedUser(ids[0]!), rows(ids[1]!)],
+    shown: ['sent 1', 'row 2'],
+  },
+  {
+    name: 'another client steered the same words',
+    events: () => [rows('other')],
+    shown: ['row other', 'bubble 1', 'bubble 2'],
+  },
+  {
+    name: 'the first failed: its failure stays in sight',
+    events: (ids: string[], clientIds: string[]) => [rows(ids[0]!), failFirst(clientIds)],
+    shown: ['row 1', 'bubble 1', 'bubble 2'],
+  },
+])('shows two steers of the same words once each when $name', async ({ events, shown }) => {
+  const rig = makeHost({ running: true });
+  await sendChatMessage(rig.host, steered(makeMsg('again')));
+  await sendChatMessage(rig.host, steered(makeMsg('again')));
+  await flush();
+  const ids = await Promise.all(rig.keys().map((key) => keyedMessageId(CHAT, key)));
+  const clientIds = Object.keys(rig.host.getState().pendingUserMessages);
+
+  for (const event of events(ids, clientIds)) rig.host.dispatch(event);
+
+  const label = ({ id, metadata }: TranscriptMessageLike) => {
+    const mainframe = metadata?.custom?.mainframe as { queued?: boolean; clientId?: string } | undefined;
+    if (mainframe?.clientId) return `bubble ${clientIds.indexOf(mainframe.clientId) + 1}`;
+    return `${mainframe?.queued ? 'row' : 'sent'} ${ids.indexOf(id!) + 1 || 'other'}`;
+  };
+  expect(userTurns(rig.host.getState()).map(label)).toEqual(shown);
 });
 
 it('sends the same text twice as two messages, each under its own key', async () => {
@@ -72,6 +139,10 @@ it('sends the same text twice as two messages, each under its own key', async ()
   await sendChatMessage(host, makeMsg('again'));
   expect(new Set(keys()).size).toBe(2);
 });
+
+function rows(...ids: string[]): ChatStateEvent {
+  return { type: 'queued.snapshot', refs: ids.map((id, index) => ref(id, index, { content: 'again', steered: true })) };
+}
 
 const notice = {
   description: 'The agent couldn’t steer this message with attachments. It will send when the agent is ready.',

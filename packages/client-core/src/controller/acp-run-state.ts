@@ -58,6 +58,7 @@ export class AcpRunState {
       this.host.dispatch({
         type: 'run.started',
         ...(startedAtMs !== undefined && { startedAtMs }),
+        ...(update.state === 'requires_action' && { waiting: true }),
         ...(replayed && { replayed }),
       });
     }

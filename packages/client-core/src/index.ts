@@ -5,7 +5,7 @@ export { AcpChildSessions } from './acp-child-sessions';
 export { AcpWork, StaleWorkTarget, WORK_STOP_CONFIRM_MS } from './acp-work-stop';
 export type { WorkEnd, WorkTarget, WorkTask } from './acp-work-stop';
 export { NotSentError } from './not-sent-error';
-export { PromptConnectionLost, promptWithdrawal, type PromptExtensions } from './acp-prompt-client';
+export { PROMPT_WITHDRAWN, PromptConnectionLost, promptWithdrawal, type PromptExtensions } from './acp-prompt-client';
 export { AttachmentsNotHonored, promptRequest, wireDelivery } from './acp-prompt-request';
 export { RpcError } from './acp-rpc-error';
 export type { AcpRuntime } from './acp-runtime';

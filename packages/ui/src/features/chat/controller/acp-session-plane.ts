@@ -25,8 +25,7 @@ import { AcpRunState, type RunSnapshot } from '@qlan-ro/mainframe-client-core/co
 import { ResumeCursorTracker } from '@qlan-ro/mainframe-client-core/controller/acp-resume-cursor';
 import { liveCompactionEvent } from '@qlan-ro/mainframe-client-core/controller/acp-compaction-events';
 import { showNotice } from './acp-notice-toast';
-
-export type { AcpSessionClientPort } from './acp-session-attachment';
+import { assertLive } from './send-attempt';
 
 export interface AcpSessionPlaneHost {
   getChatId: () => string;
@@ -138,13 +137,13 @@ export class AcpSessionPlane {
     await this.attachment.reattach({ segmentId });
   }
 
-  /** Writes one attempt of a submission once the session is active here; rejects when it cannot be written. */
-  async sendPrompt(text: string, sendMeta: PromptSendMeta, key: string): Promise<PromptSubmission> {
+  /** Writes one attempt once the session is active here (after a reconnect, its catch-up resume); rejects when it cannot be written or a Stop came first (`live`). */
+  async sendPrompt(text: string, meta: PromptSendMeta, key: string, live?: () => boolean): Promise<PromptSubmission> {
     await this.submissions.afterStop();
-    // A prompt reaches only a session active on this connection; after a reconnect that is the catch-up resume.
     await this.attachment.ensureActive();
+    assertLive(live);
     const { extensions } = this.attachment.requireClient().prompts;
-    return this.submissions.submit(promptRequest(this.host.getChatId(), text, sendMeta, extensions, key));
+    return this.submissions.submit(promptRequest(this.host.getChatId(), text, meta, extensions, key));
   }
 
   /** What the connected daemon honors in a prompt. */
