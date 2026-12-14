@@ -57,7 +57,8 @@ interface ComposerProps {
   prefillText?: string | null;
   onPrefillConsumed?: () => void;
   isEditing?: boolean;
-  onCancelEdit?: () => void;
+  /** Ends the edit: on cancel, and once a save is confirmed while that edit is untouched. */
+  onEndEdit?: () => void;
   /** A turn is running: an empty composer's send slot becomes Stop. */
   isWorking?: boolean;
   /** Stop was tapped and the run has not settled yet. */
@@ -82,7 +83,7 @@ export const Composer = memo(function Composer({
   prefillText,
   onPrefillConsumed,
   isEditing,
-  onCancelEdit,
+  onEndEdit,
   isWorking,
   isStopping,
   onStop,
@@ -142,12 +143,15 @@ export const Composer = memo(function Composer({
     sendingRef.current = true;
     const trimmed = text.trim();
     const metadata = parseCommandMetadata(trimmed, picker.resolveCommand);
+    const mark = edit.mark();
 
     try {
       const content = picker.expandSessionReferences(formatQuotedMessage(quote, trimmed));
       if (steer) await onSend(content, images, metadata, true);
       else await onSend(content, images, metadata);
-      if (!isEditing) {
+      if (isEditing && !edit.isUntouched(mark)) return;
+      if (isEditing) onEndEdit?.();
+      else {
         setText((current) => (current === text ? '' : current));
         setImages((current) => current.filter((image) => !images.includes(image)));
       }
@@ -159,8 +163,9 @@ export const Composer = memo(function Composer({
         error.status === 409 &&
         error.code === 'queued_message_gone'
       ) {
+        if (!edit.isOpen(mark)) return void Alert.alert('This message was already sent.');
         edit.keepEdit();
-        onCancelEdit?.();
+        onEndEdit?.();
         Alert.alert('This message was already sent. Your edit is still in the composer.');
         return;
       }
@@ -202,7 +207,7 @@ export const Composer = memo(function Composer({
               shadowRadius: shared ? 5 : 22,
             }}
           >
-            {isEditing ? <EditingBanner onCancel={() => onCancelEdit?.()} /> : null}
+            {isEditing ? <EditingBanner onCancel={() => onEndEdit?.()} /> : null}
 
             {quote ? <QuotePill quote={quote} onDismiss={clearQuote} /> : null}
 

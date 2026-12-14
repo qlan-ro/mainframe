@@ -1,4 +1,4 @@
-import { fireEvent, render, waitFor } from '@testing-library/react';
+import { fireEvent, render } from '@testing-library/react';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import type { ComponentProps } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -56,8 +56,8 @@ beforeEach(() => {
   run.stopping = false;
 });
 
-it('prefills the selected queued message and submits its edit', async () => {
-  const { getByRole, getByText, queryByText } = render(<EmbeddedComposer chatId="chat-1" />);
+it('prefills the selected queued message and submits its edit', () => {
+  const { getByRole, getByText } = render(<EmbeddedComposer chatId="chat-1" />);
   fireEvent.click(getByRole('button', { name: 'Show queued messages' }));
   fireEvent.click(getByRole('button', { name: 'Edit queued message 2' }));
 
@@ -73,7 +73,6 @@ it('prefills the selected queued message and submits its edit', async () => {
     messageId: 'message-2',
     text: 'Revised draft',
   });
-  await waitFor(() => expect(queryByText('Editing')).toBeNull());
 });
 
 it('removes the selected queued message', () => {

@@ -69,12 +69,11 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
         onCopiedDraftConsumed={() => setCopiedDraft(null)}
         prefillText={prefill}
         onPrefillConsumed={() => setPrefill(null)}
-        onCancelEdit={() => setEditing(null)}
+        onEndEdit={() => setEditing(null)}
         onStop={() => void issue({ type: 'stop' }).catch(() => Alert.alert('Could not stop the turn'))}
         onSend={async (text, images, metadata, steer) => {
           if (editing) {
             await issue({ type: 'edit-queued', chatId, messageId: editing.messageId, text });
-            setEditing(null);
             if (images.length) Alert.alert('Images kept in the composer', 'Queued edits can update the text only.');
             return;
           }

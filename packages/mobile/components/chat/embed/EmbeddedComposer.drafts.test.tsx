@@ -161,3 +161,81 @@ it('keeps both the draft and the edit when the queued message was already sent',
   click('Save edit');
   await waitFor(() => expectDraft('Half-written note\n\nRepot the basil'));
 });
+
+function deferBridge() {
+  let settle!: (outcome: () => boolean) => void;
+  request.mockImplementationOnce(
+    () =>
+      new Promise<boolean>(
+        (resolve, reject) =>
+          (settle = (outcome) => {
+            try {
+              resolve(outcome());
+            } catch (error) {
+              reject(error);
+            }
+          }),
+      ),
+  );
+  return (outcome: () => boolean) => act(async () => settle(outcome));
+}
+
+const gone = () => {
+  throw new ApiRequestError('Gone', [], 409, 'queued_message_gone');
+};
+
+it.each([
+  {
+    name: 'typing after saving keeps the newer words',
+    during: () => fireEvent.change(draftField(), { target: { value: 'Repot the basil, then mulch' } }),
+    outcome: () => true,
+    still: 'Repot the basil, then mulch',
+  },
+  {
+    name: 'switching rows keeps the new edit',
+    during: () => editRow(1),
+    outcome: () => true,
+    still: 'Water the ferns',
+  },
+  {
+    name: 're-entering the same row keeps it open',
+    during: () => {
+      fireEvent.click(screen.getByTestId('composer-cancel-edit'));
+      editRow(2);
+    },
+    outcome: () => true,
+    still: 'Repot the basil',
+  },
+  { name: 'a failure after switching rows', during: () => editRow(1), outcome: () => false, still: 'Water the ferns' },
+  {
+    name: 'an already-sent reply after switching rows',
+    during: () => editRow(1),
+    outcome: gone,
+    still: 'Water the ferns',
+  },
+])('a late save reply leaves the open edit alone: $name', async ({ during, outcome, still }) => {
+  const settle = deferBridge();
+  await writeDraft();
+  editRow(2);
+  click('Save edit');
+  during();
+  await settle(outcome);
+  expect(screen.getByTestId('composer-cancel-edit')).toBeTruthy();
+  expect(draftField()).toHaveValue(still);
+  fireEvent.click(screen.getByTestId('composer-cancel-edit'));
+  await waitFor(() => expectDraft('Half-written note'));
+});
+
+it('closes the edit when the reply arrives for an untouched save', async () => {
+  const settle = deferBridge();
+  await writeDraft();
+  editRow(2);
+  click('Save edit');
+  expect(screen.getByTestId('composer-cancel-edit')).toBeTruthy();
+  await settle(() => true);
+  await waitFor(() => expectDraft('Half-written note'));
+  expect(request).toHaveBeenCalledWith(
+    'garden',
+    expect.objectContaining({ type: 'edit-queued', messageId: 'queued-2' }),
+  );
+});
