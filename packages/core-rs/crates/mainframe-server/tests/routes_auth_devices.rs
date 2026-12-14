@@ -145,3 +145,28 @@ async fn register_push_localhost_without_bearer_401() {
         .unwrap();
     assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
 }
+
+#[tokio::test]
+async fn unregister_push_forgets_the_callers_token() {
+    let server = spawn_test_server(Some(SECRET.to_string())).await;
+    let token = server.register_device_token(SECRET, "mobile-a").await;
+    let bearer = format!("Bearer {token}");
+    let push = server.http_url("/api/auth/register-push");
+    let body = json!({ "deviceId": "mobile-a", "pushToken": "tok" });
+    let reg = client()
+        .post(&push)
+        .header("Authorization", &bearer)
+        .json(&body)
+        .send();
+    assert_eq!(reg.await.unwrap().status(), StatusCode::OK);
+
+    let unreg = client()
+        .delete(&push)
+        .header("Authorization", &bearer)
+        .send();
+    assert_eq!(unreg.await.unwrap().status(), StatusCode::OK);
+
+    assert!(!server.ctx.services.push.has_registered_devices());
+    let saved = server.ctx.core.db.call(|db| db.devices.push_tokens()).await;
+    assert!(saved.unwrap().is_empty(), "a restart must not restore it");
+}

@@ -240,7 +240,10 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .route("/api/auth/pair", post(pair))
         .route("/api/auth/confirm", post(confirm))
         .route("/api/auth/status", get(status))
-        .route("/api/auth/register-push", post(register_push))
+        .route(
+            "/api/auth/register-push",
+            post(register_push).delete(unregister_push),
+        )
         .route("/api/auth/devices", get(list_devices))
         .route("/api/auth/devices/{deviceId}", delete(delete_device))
         .route("/api/auth/pair-status", get(pair_status))
@@ -249,4 +252,4 @@ pub fn router() -> Router<Arc<AppCtx>> {
 mod confirm;
 mod devices;
 use confirm::confirm;
-use devices::{delete_device, list_devices, register_push};
+use devices::{delete_device, list_devices, register_push, unregister_push};

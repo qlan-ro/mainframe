@@ -1,4 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
+import { createDeviceAuthApi } from '@qlan-ro/mainframe-client-core/api/device-auth';
+import { createHttpClient } from '@qlan-ro/mainframe-client-core/api/http';
 import { useServersStore } from '../store/servers';
 import { getToken, setToken, clearToken } from './token-store';
 
@@ -122,11 +124,28 @@ export async function setAuthToken(token: string): Promise<void> {
   if (store.activeId) await setToken(store.activeId, token);
 }
 
+/** Removes a paired server and wipes its token. The daemon is first asked, best-effort, to stop
+ * pushing to this phone; one that cannot be reached keeps pushing until the desktop removes it. */
+export async function removePairedServer(serverId: string): Promise<void> {
+  const server = useServersStore.getState().servers.find(({ id }) => id === serverId);
+  const token = server ? await getToken(serverId) : null;
+  useServersStore.getState().removeServer(serverId);
+  if (!server || !token) return;
+  const http = createHttpClient({ getBaseUrl: () => normalizeUrl(server.host), getToken: () => token }, (url, init) =>
+    fetch(url, { ...init, signal: init.signal as AbortSignal | undefined }),
+  );
+  createDeviceAuthApi(http)
+    .unregisterPushToken()
+    .catch(() => {
+      /* expected: an offline daemon keeps the token until the desktop removes this device */
+    });
+}
+
 /** "Change URL" / disconnect: drop the active server and wipe its token. Device id stays global. */
 export async function clearAuth(): Promise<void> {
   await ensureAuthReady();
-  const { activeId, removeServer } = useServersStore.getState();
-  if (activeId) removeServer(activeId);
+  const { activeId } = useServersStore.getState();
+  if (activeId) await removePairedServer(activeId);
   await SecureStore.deleteItemAsync(LEGACY_URL_KEY);
   await SecureStore.deleteItemAsync(LEGACY_TOKEN_KEY);
 }

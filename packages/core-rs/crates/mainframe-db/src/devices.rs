@@ -67,6 +67,21 @@ impl DevicesRepository {
         Ok(updated > 0)
     }
 
+    /// Clears the device's push token, or only `push_token` when given, so a
+    /// token registered since is kept.
+    pub fn clear_push_token(
+        &self,
+        device_id: &str,
+        push_token: Option<&str>,
+    ) -> Result<(), DbError> {
+        self.db.execute(
+            "UPDATE devices SET push_token = NULL
+             WHERE device_id = ?1 AND (?2 IS NULL OR push_token = ?2)",
+            rusqlite::params![device_id, push_token],
+        )?;
+        Ok(())
+    }
+
     /// `(device_id, push_token)` for every paired device that registered one.
     pub fn push_tokens(&self) -> Result<Vec<(String, String)>, DbError> {
         let mut stmt = self

@@ -147,7 +147,12 @@ async fn expo_stub(dead: &'static [&'static str]) -> String {
 #[tokio::test]
 async fn drops_a_token_expo_reports_as_no_longer_registered() {
     let url = expo_stub(&["ExponentPushToken[dead]"]).await;
-    let service = PushService::with_url(url);
+    let dropped = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&dropped);
+    let service =
+        PushService::with_url(url).with_dropped_handler(Box::new(move |device, token| {
+            seen.lock().unwrap().push((device, token));
+        }));
     service.register_device("phone", "ExponentPushToken[live]");
     service.register_device("tablet", "ExponentPushToken[live2]");
     service.register_device("old-phone", "ExponentPushToken[dead]");
@@ -157,6 +162,15 @@ async fn drops_a_token_expo_reports_as_no_longer_registered() {
     assert_eq!(
         recipients(&service),
         ["ExponentPushToken[live2]", "ExponentPushToken[live]"]
+    );
+    let forgotten = (
+        "old-phone".to_string(),
+        "ExponentPushToken[dead]".to_string(),
+    );
+    assert_eq!(
+        *dropped.lock().unwrap(),
+        [forgotten],
+        "the saved copy is cleared too"
     );
 }
 

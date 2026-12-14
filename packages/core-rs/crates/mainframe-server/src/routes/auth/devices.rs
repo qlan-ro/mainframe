@@ -27,19 +27,42 @@ pub(super) async fn register_push(
     if parsed.device_id != auth.device_id {
         return fail(StatusCode::FORBIDDEN, "Device mismatch");
     }
-    ctx.services
-        .push
-        .register_device(&parsed.device_id, &parsed.push_token);
-    let (device_id, push_token) = (parsed.device_id, parsed.push_token);
+    let (device_id, push_token) = (parsed.device_id.clone(), parsed.push_token.clone());
     let saved = ctx
         .core
         .db
         .call(move |db| db.devices.set_push_token(&device_id, &push_token))
         .await;
     match saved {
-        Ok(_) => ok_empty(),
+        Ok(true) => {
+            let push = &ctx.services.push;
+            push.register_device(&parsed.device_id, &parsed.push_token);
+            ok_empty()
+        }
+        Ok(false) => fail(StatusCode::NOT_FOUND, "Device not paired"),
         Err(err) => crate::async_err::internal_error("save push token", &err),
     }
+}
+
+/// A device forgetting its own push token, as a phone does before it removes this daemon.
+pub(super) async fn unregister_push(
+    State(ctx): State<Arc<AppCtx>>,
+    auth: Option<Extension<TokenPayload>>,
+) -> Response {
+    let Some(Extension(auth)) = auth else {
+        return fail(StatusCode::UNAUTHORIZED, "Unauthorized");
+    };
+    let device_id = auth.device_id.clone();
+    let cleared = ctx
+        .core
+        .db
+        .call(move |db| db.devices.clear_push_token(&device_id, None))
+        .await;
+    if let Err(err) = cleared {
+        return crate::async_err::internal_error("clear push token", &err);
+    }
+    ctx.services.push.unregister_device(&auth.device_id);
+    ok_empty()
 }
 
 pub(super) async fn list_devices(State(ctx): State<Arc<AppCtx>>) -> Response {
