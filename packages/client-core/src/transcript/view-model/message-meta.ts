@@ -15,7 +15,7 @@ import type { ReviewComment } from './parse-review-comment';
 
 export interface MainframeMessageMeta {
   readonly partSources?: PartSources;
-  /** A sub-agent's steps: a name for each part by position, unique and stable across copies of the message. */
+  /** A name for each assistant part by position (its item and block), unique and stable across copies of the message. */
   readonly partKeys?: readonly string[];
   /** The daemon's turn stamp of the message's first item (todo #467): its turn, part and role, and the turn's facts on its first item. */
   readonly turn?: TurnItemMeta;

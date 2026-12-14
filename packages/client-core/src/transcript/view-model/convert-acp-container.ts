@@ -155,7 +155,7 @@ function subagentMessages(
       likes.push(convertContainer(id, record, children, normalizeMessages, () => new Date(0)));
       continue;
     }
-    const { parts, mainframe } = assistantParts(record, children, normalizeMessages, true);
+    const { parts, mainframe } = assistantParts(record, children, normalizeMessages);
     likes.push({
       role: 'assistant',
       id: `${task.id}:transcript${suffix}`,
@@ -167,13 +167,11 @@ function subagentMessages(
   return normalizeMessages(likes);
 }
 
-/** Items → parts in item order, plus where each part came from. */
+/** Items → parts in item order, each named by its item (`partKeys`), plus where each part came from. */
 function assistantParts(
   items: readonly ParsedItem[],
   children: ChildrenMap,
   normalizeMessages: NormalizeMessages,
-  /** Name every part (`partKeys`), so two copies of a sub-agent's steps can be told apart and joined. */
-  keyed = false,
 ): {
   parts: ContentPart[];
   mainframe: Pick<MainframeMessageMeta, 'partSources' | 'partKeys' | 'partTurns'> | undefined;
@@ -214,7 +212,7 @@ function assistantParts(
 
   const mainframe = {
     ...(partSources && { partSources }),
-    ...(keyed && parts.length > 0 && { partKeys: keys }),
+    ...(parts.length > 0 && { partKeys: keys }),
     ...(turns.some(Boolean) && { partTurns: turns }),
   };
   return { parts, mainframe: Object.keys(mainframe).length ? mainframe : undefined, streaming };

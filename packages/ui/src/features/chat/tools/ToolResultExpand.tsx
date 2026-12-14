@@ -7,14 +7,15 @@
  * GET /api/chats/:chatId/tool-result/:toolUseId. This component renders the
  * truncated preview and fetches the full text when the user requests it.
  *
- * Port contract (read port via host.daemon.port() from the host port — the
- * same async call every other app-tauri API call uses; no new global).
+ * Port contract: the DaemonPortProvider port when one is mounted (the phone
+ * embed has no host port), else host.daemon.port().
  *
  * Props accept chatId/toolUseId explicitly so the component can be used
  * anywhere in the tool-card tree without requiring a full ChatRuntime.
  */
 import { useState, useEffect, type ReactNode } from 'react';
 import { useHost } from '@/lib/host';
+import { useKnownDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { getToolResultContent } from '@/lib/api/chats';
 import { cn } from '@/lib/utils';
 import { useRetainedValue } from '@/components/ui/disclosure-state';
@@ -40,6 +41,8 @@ export interface ToolResultExpandProps {
   truncatedContent: string;
   fullBytes: number;
   renderPreview?: (content: string) => ReactNode;
+  /** Printed ahead of the full output once it loads. */
+  lead?: ReactNode;
 }
 
 type FetchState = 'idle' | 'loading' | 'error';
@@ -51,20 +54,24 @@ export function ToolResultExpand({
   truncatedContent,
   fullBytes,
   renderPreview,
+  lead,
 }: ToolResultExpandProps) {
   const host = useHost();
   const [full, setFull] = useRetainedValue<string | null>(`full-output:${chatId}:${toolUseId}`, null);
   const [fetchState, setFetchState] = useState<FetchState>('idle');
-  const [port, setPort] = useState<number | null>(null);
+  const known = useKnownDaemonPort();
+  const [hostPort, setPort] = useState<number | null>(null);
+  const port = known ?? hostPort;
 
   useEffect(() => {
+    if (known !== null) return;
     host.daemon
       .port()
       .then(setPort)
       .catch((err: unknown) => {
         console.warn('[tool-result-expand] getDaemonPort failed', err);
       });
-  }, [host]);
+  }, [host, known]);
 
   const expand = async () => {
     if (port == null) return;
@@ -89,7 +96,7 @@ export function ToolResultExpand({
       onExpand={expand}
     />
   ) : (
-    <ExpandedToolResult content={full} onCollapse={() => setFull(null)} />
+    <ExpandedToolResult content={full} lead={lead} onCollapse={() => setFull(null)} />
   );
 }
 
@@ -97,10 +104,24 @@ const buttonClass = cn(
   'text-xs text-muted-foreground hover:text-foreground transition-colors disabled:cursor-not-allowed disabled:opacity-50',
 );
 
-function ExpandedToolResult({ content, onCollapse }: { content: string; onCollapse: () => void }) {
+function ExpandedToolResult({
+  content,
+  lead,
+  onCollapse,
+}: {
+  content: string;
+  lead?: ReactNode;
+  onCollapse: () => void;
+}) {
   return (
     <div className="flex flex-col gap-1">
-      <pre className="text-xs wrap-break-word whitespace-pre-wrap text-foreground">{content}</pre>
+      <pre
+        data-testid="tool-result-expand-full"
+        className="text-xs wrap-break-word whitespace-pre-wrap text-foreground"
+      >
+        {lead}
+        {content}
+      </pre>
       <button data-testid="tool-result-expand-collapse" type="button" className={buttonClass} onClick={onCollapse}>
         Collapse
       </button>

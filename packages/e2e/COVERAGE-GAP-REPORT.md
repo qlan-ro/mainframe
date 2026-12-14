@@ -13,9 +13,9 @@ read in both directions._
 
 | Metric | Count |
 |---|---|
-| Defined | 1262 |
+| Defined | 1263 |
 | Referenced | 619 |
-| Unused | 643 |
+| Unused | 644 |
 | Dead selectors | 23 |
 
 ## Dead selectors
@@ -141,7 +141,7 @@ read in both directions._
 |---|---|---|
 | chat | 252 | 139 |
 | automations | 92 | 80 |
-| composer | 112 | 61 |
+| composer | 113 | 62 |
 | tasks | 91 | 43 |
 | sessions | 103 | 31 |
 | settings | 48 | 31 |
@@ -170,6 +170,7 @@ read in both directions._
 | gate | 3 | 3 |
 | pairing | 3 | 3 |
 | shortcuts | 3 | 3 |
+| tool | 7 | 3 |
 | tunnel | 3 | 3 |
 | app | 2 | 2 |
 | csv | 2 | 2 |
@@ -185,10 +186,8 @@ read in both directions._
 | smart | 2 | 2 |
 | task | 2 | 2 |
 | title | 3 | 2 |
-| tool | 6 | 2 |
 | confirm | 1 | 1 |
 | dialog | 2 | 1 |
-| embed | 1 | 1 |
 | find | 9 | 1 |
 | new | 1 | 1 |
 | permission | 1 | 1 |
