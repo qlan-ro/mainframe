@@ -163,7 +163,7 @@ function ConfigChips({
         testID="composer-chip-model"
         dot={touch ? undefined : config.providerColor}
         label={config.modelLabel}
-        suffix={config.effortLabel ? `· ${config.effortLabel}` : null}
+        suffix={config.effortLabel}
         onPress={() => onOpenSheet('model')}
       />
       <ComposerChip
@@ -173,7 +173,7 @@ function ConfigChips({
         hideLabel={touch}
         label={config.effectivePermissionLabel ?? (touch ? config.perm?.label : undefined)}
         permissionMismatch={Boolean(config.requestedPermissionLabel)}
-        suffix={config.requestedPermissionLabel ? `· Requested: ${config.requestedPermissionLabel}` : null}
+        suffix={config.requestedPermissionLabel ? `Requested: ${config.requestedPermissionLabel}` : null}
         onPress={() => onOpenSheet('perm')}
       />
       {config.planSupported ? (

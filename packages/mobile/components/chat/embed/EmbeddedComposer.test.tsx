@@ -58,6 +58,7 @@ beforeEach(() => {
 
 it('prefills the selected queued message and submits its edit', async () => {
   const { getByRole, getByText, queryByText } = render(<EmbeddedComposer chatId="chat-1" />);
+  fireEvent.click(getByRole('button', { name: 'Show queued messages' }));
   fireEvent.click(getByRole('button', { name: 'Edit queued message 2' }));
 
   expect(getByText('Editing')).toBeTruthy();
@@ -78,6 +79,7 @@ it('prefills the selected queued message and submits its edit', async () => {
 it('removes the selected queued message', () => {
   const { getByRole } = render(<EmbeddedComposer chatId="chat-1" />);
 
+  fireEvent.click(getByRole('button', { name: 'Show queued messages' }));
   fireEvent.click(getByRole('button', { name: 'Remove queued message 1' }));
 
   expect(request).toHaveBeenCalledExactlyOnceWith('chat-1', {

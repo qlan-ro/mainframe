@@ -1,12 +1,11 @@
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, View } from 'react-native';
+import { Alert } from 'react-native';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import type { EmbedComposerCommand } from '@qlan-ro/mainframe-client-core/embed/bridge';
 import { adapterCanSteer } from '@qlan-ro/mainframe-client-core/controller/can-steer';
 import { useAdaptersStore } from '../../../store/adapters';
 import { useProjectsStore } from '../../../store/projects';
-import { Text } from '../../ui/text';
-import { QueueResume } from '../composer/QueueResume';
+import { QueueTray } from '../composer/QueueTray';
 import { copyQueuedDraft, type QueuedDraft } from '../composer/queued-draft';
 import { Composer } from '../Composer';
 import { useTranscriptHost } from './TranscriptHost';
@@ -26,57 +25,31 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
 
   return (
     <>
-      {current && state.queueRows.length > 0 && (
-        <ScrollView style={{ maxHeight: 132, flexGrow: 0 }} keyboardShouldPersistTaps="handled">
-          {state.queueRows.map((row, index) => (
-            <View key={row.messageId} className="mx-2 flex-row items-center rounded-lg bg-mv-content-2 px-2">
-              <Text numberOfLines={1} className="flex-1 text-mv-text">
-                {row.content || 'Image attachment'}
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Edit queued message ${index + 1}`}
-                className="min-h-11 min-w-11 items-center justify-center px-2"
-                onPress={() => {
-                  setCopiedDraft(null);
-                  setEditing(row);
-                  setPrefill(row.content);
-                }}
-              >
-                <Text className="text-mv-text">Edit</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Copy queued message ${index + 1} to composer`}
-                className="min-h-11 min-w-11 items-center justify-center px-2"
-                onPress={() => {
-                  void copyQueuedDraft(chatId, row.content, row.attachmentIds ?? []).then((draft) => {
-                    setEditing(null);
-                    setPrefill(null);
-                    setCopiedDraft(draft);
-                    if (draft.failed.length) Alert.alert('Some attachments could not be copied');
-                  });
-                }}
-              >
-                <Text className="text-mv-text">Copy</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Remove queued message ${index + 1}`}
-                className="min-h-11 min-w-11 items-center justify-center px-2"
-                onPress={() => {
-                  void issue({ type: 'remove-queued', chatId, messageId: row.messageId }).catch(() =>
-                    Alert.alert('Could not remove queued message'),
-                  );
-                }}
-              >
-                <Text className="text-mv-text">Remove</Text>
-              </Pressable>
-            </View>
-          ))}
-        </ScrollView>
+      {current && (
+        <QueueTray
+          chatId={chatId}
+          rows={state.queueRows}
+          editingId={editing?.messageId ?? null}
+          onEdit={(row) => {
+            setCopiedDraft(null);
+            setEditing(row);
+            setPrefill(row.content);
+          }}
+          onCopy={(row) => {
+            void copyQueuedDraft(chatId, row.content, row.attachmentIds ?? []).then((draft) => {
+              setEditing(null);
+              setPrefill(null);
+              setCopiedDraft(draft);
+              if (draft.failed.length) Alert.alert('Some attachments could not be copied');
+            });
+          }}
+          onRemove={(row) => {
+            void issue({ type: 'remove-queued', chatId, messageId: row.messageId }).catch(() =>
+              Alert.alert('Could not remove queued message'),
+            );
+          }}
+        />
       )}
-      {current && <QueueResume chatId={chatId} rows={state.queueRows} />}
       <Composer
         shared
         contextPercent={current ? state.contextPercent : undefined}
