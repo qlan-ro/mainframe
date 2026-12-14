@@ -1,5 +1,4 @@
 import { useNativeMessageActions } from './useNativeMessageActions';
-import { useBridgeRequests } from './useBridgeRequests';
 import { setComposerQuote } from '../../../store/composer-quote';
 import { receiveSessionLists } from './session-lists';
 import { useEffect, useRef, useState } from 'react';
@@ -15,6 +14,7 @@ import {
   type CommandOutcome,
 } from '../../../lib/transcript-bridge';
 import type { EmbedComposerCommand as ChatCommand } from '@qlan-ro/mainframe-client-core/embed/bridge';
+import { useBridgeRequests } from './bridge-requests';
 
 export function useTranscriptBridge(
   document: string,
