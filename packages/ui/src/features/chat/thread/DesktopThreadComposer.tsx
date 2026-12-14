@@ -1,0 +1,44 @@
+import { useAuiState } from '@assistant-ui/react';
+import { useSideAwareThreadId } from '@/features/side-chat/side-chat-scope';
+import { useDraftConfigStore } from '@/features/sessions/runtime/draft-config';
+import { Composer } from '../composer/Composer';
+import { BottomStrip } from '../composer/strips/BottomStrip';
+import { DraftStrip } from '../composer/strips/DraftStrip';
+import { AgentOutboxChip } from '../orchestration/AgentOutboxChip';
+import { useChatExtras } from '../runtime/chat-extras';
+import { DegradedChatCard } from './DegradedChatCard';
+import type { ChatThreadVariant } from './TranscriptThread';
+
+const useDirectoryMissing = (): boolean => useChatExtras()?.state.chatConfig?.directoryMissing ?? false;
+function ThreadFooterInput({ variant }: { variant: ChatThreadVariant }) {
+  const directoryMissing = useDirectoryMissing();
+  const itemId = useSideAwareThreadId();
+  const itemStatus = useAuiState((s) => s.threadListItem?.status);
+  const hasDraftCfg = useDraftConfigStore((s) => (itemId ? s.drafts.has(itemId) : false));
+  const projectlessDraft = itemId?.startsWith('__LOCALID_') === true && itemStatus === 'new' && !hasDraftCfg;
+  return (
+    <>
+      <DegradedChatCard />
+      {projectlessDraft ? <DraftStrip standalone /> : !directoryMissing && <Composer variant={variant} />}
+    </>
+  );
+}
+
+export function DesktopThreadComposer({ variant, readOnly }: { variant: ChatThreadVariant; readOnly: boolean }) {
+  const directoryMissing = useDirectoryMissing();
+  return (
+    <div className="flex min-h-0 flex-col">
+      {readOnly ? (
+        <p data-testid="chat-read-only-note" className="py-2 text-center text-xs text-muted-foreground">
+          Delegated task transcript · read-only
+        </p>
+      ) : (
+        <>
+          {variant !== 'side' && <AgentOutboxChip />}
+          <ThreadFooterInput variant={variant} />
+        </>
+      )}
+      {variant === 'main' && <BottomStrip fixed={readOnly || directoryMissing} />}
+    </div>
+  );
+}

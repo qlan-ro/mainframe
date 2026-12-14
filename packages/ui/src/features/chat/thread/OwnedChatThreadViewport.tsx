@@ -19,7 +19,7 @@ import { TranscriptScrollToBottom } from './TranscriptScrollToBottom';
 import { TranscriptScrollProvider } from './transcript-scroll-context';
 import { TRANSCRIPT_WIDTH_VAR, TranscriptWidthHandle } from './TranscriptWidthHandle';
 import { ChatThreadLoadingSpinner, LoadErrorBanner } from './ChatThreadIndicators';
-import type { ChatThreadVariant } from './ChatThread';
+import type { ChatThreadVariant } from './TranscriptThread';
 import type { SessionCustom } from '@/features/sessions/view-model/chat-to-thread-custom';
 
 /** In a window around a jump target the bottom is not the live tail: the button always takes the reader there. */
