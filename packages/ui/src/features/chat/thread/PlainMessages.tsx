@@ -132,7 +132,7 @@ export function PlainMessages({ components }: { components: MessageComponents })
     <DisclosureStateProvider>
       <Content
         data-testid="chat-message-list"
-        className={shadcn ? 'pb-4' : undefined}
+        className={shadcn ? 'pb-(--mf-edge-fade-size)' : undefined}
         data-loaded-count={loaded.length}
         data-loaded-user-count={userCount}
         data-virtualized={false}
