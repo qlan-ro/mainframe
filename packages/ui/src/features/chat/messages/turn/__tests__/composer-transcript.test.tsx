@@ -13,6 +13,7 @@ import {
   type ChatThreadState,
 } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { ChatGateMount } from '../../../gates/ChatGateMount';
+import { childOf, connectTaskStops } from '@/features/session-panel/__tests__/task-stop-kit';
 import { assistant, bash, prompt, running, tool, user } from './fixtures';
 import { RunThread, START, transcript, states } from './run-fixture';
 
@@ -21,6 +22,7 @@ vi.mock('@/lib/api/background-tasks', () => ({
   listBackgroundTasks: vi.fn(),
   stopBackgroundTask: vi.fn().mockResolvedValue(undefined),
 }));
+vi.mock('@/lib/daemon/acp-clients', () => import('@/features/session-panel/__tests__/task-stop-kit'));
 
 function agent(id: string): BackgroundTask {
   return {
@@ -42,6 +44,8 @@ function agent(id: string): BackgroundTask {
 
 it('keeps finished work, a pending gate, held input and two live agents distinct', async () => {
   vi.mocked(listBackgroundTasks).mockResolvedValue([agent('Review'), agent('Audit')]);
+  const facade = await connectTaskStops();
+  for (const id of ['Review', 'Audit']) facade.agent('chat', id);
   useUiPrefs.setState({ finishedWork: 'fold', activityStripCollapsed: false });
   useHeldQueue.setState({
     byChat: { chat: [{ messageId: 'held', content: 'Run checks later', timestamp: '2026-11-24' }] },
@@ -100,7 +104,9 @@ it('keeps finished work, a pending gate, held input and two live agents distinct
     fireEvent.click(await screen.findByRole('button', { name: 'Show 2 ongoing items' }));
     expect(screen.getAllByTestId('composer-activity-stop')).toHaveLength(2);
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Stop Review' })));
-    expect(stopBackgroundTask).toHaveBeenCalledExactlyOnceWith('chat', 'task-Review');
+    // Review's own child, and not Audit's.
+    expect(facade.cancels()).toEqual([{ method: 'session/cancel', params: { sessionId: childOf('chat', 'Review') } }]);
+    expect(stopBackgroundTask).not.toHaveBeenCalled();
   } finally {
     act(() => useHeldQueue.setState({ byChat: {} }));
   }

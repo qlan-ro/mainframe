@@ -26,6 +26,7 @@ import { STATUS_WORDS } from '@/features/chat/messages/turn/tool-icons';
 import { buildChatExtras, isRunningFromState } from '@/features/chat/runtime/chat-extras';
 import { TranscriptScrollProvider } from '@/features/chat/thread/transcript-scroll-context';
 import { useUiPrefs } from '@/store/ui-prefs';
+import { connectTaskStops } from '@/features/session-panel/__tests__/task-stop-kit';
 import { NOTHING_LISTED, type ChatTasksState } from '../chat-tasks';
 
 const { world, controller } = vi.hoisted(() => ({
@@ -49,6 +50,7 @@ vi.mock('@/lib/api/background-tasks', () => ({
   readBackgroundTaskOutput: vi.fn(),
   stopBackgroundTask: vi.fn(),
 }));
+vi.mock('@/lib/daemon/acp-clients', () => import('@/features/session-panel/__tests__/task-stop-kit'));
 vi.mock('@/features/sessions/runtime/chat-controller-registry', () => ({
   chatControllerRegistry: { getOrCreate: () => controller },
 }));
@@ -134,8 +136,11 @@ function Both({ scene, toolCallId }: { scene: Scene; toolCallId: string }) {
 async function draw(scene: Scene, toolCallId = 'call-1'): Promise<Drawn> {
   world.messages = [...scene.messages];
   world.list = scene.list ?? NOTHING_LISTED;
+  const chatId = `chat-${++roots}`;
+  // The daemon announces the background agent the list names on the chat's connection.
+  (await connectTaskStops()).agent(chatId, 'call-1');
   world.state = {
-    ...createChatThreadState(`chat-${++roots}`),
+    ...createChatThreadState(chatId),
     loadState: { type: 'ready' },
     runState: { type: scene.session ?? 'idle' },
     run: scene.run ?? null,

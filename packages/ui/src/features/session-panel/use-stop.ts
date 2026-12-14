@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import type { WorkEnd } from '@qlan-ro/mainframe-client-core';
 import type { BackgroundTask } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { errorMessage } from '@/lib/error-message';
@@ -40,12 +41,15 @@ export function delegatedStopKey(parentChatId: string | null | undefined, taskId
   return JSON.stringify([getActiveDaemon().id, parentChatId, taskId]);
 }
 
+/** Resolves once the work is stopped, or with how an ACP stop ended: only `stopped` is a success. */
+export type StopRequest = () => Promise<WorkEnd | void>;
+
 /**
  * One Stop at a time for what `work` names, whichever control asked: until the request
  * fails, or it had time to take effect. A control may leave the document meanwhile, as
  * a row of the virtualized transcript does, or stop offering it without the work ending.
  */
-export function useStop(title: string, request: (() => Promise<void>) | undefined, work: string) {
+export function useStop(title: string, request: StopRequest | undefined, work: string) {
   const stopping = useSyncExternalStore(subscribe, () => pending.has(work));
   const stop = async () => {
     if (!request || pending.has(work)) return;
@@ -53,8 +57,10 @@ export function useStop(title: string, request: (() => Promise<void>) | undefine
     pending.set(work, mine);
     changed();
     try {
-      await request();
-      mfToast.success(`Stopped “${title}”`);
+      const end = await request();
+      // Accepted but never seen to end: it can be asked for again, and nothing claims it stopped.
+      if (end === 'unconfirmed' && pending.get(work) === mine) release(work);
+      if (end === undefined || end === 'stopped') mfToast.success(`Stopped “${title}”`);
     } catch (error) {
       if (pending.get(work) === mine) release(work);
       mfToast.error(`Could not stop “${title}”`, { description: errorMessage(error) });

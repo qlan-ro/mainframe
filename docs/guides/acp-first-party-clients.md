@@ -110,11 +110,11 @@ The question card renders a form from the `ControlRequest` in its `_meta`, as be
 - The child's own `state_update`, `replay_complete`, usage and settings never reach the root, so a child cannot end the chat's turn or close its replay window.
 - A child's permission requests, questions and `$/cancel_request`s show on its root chat's cards and are answered under their own request ids.
 
-Neither client sends a request for a child session.
+Neither client sends a request for a child session. The only message either sends to one is the `session/cancel` that stops a background agent (see [Background work](#background-work)).
 
 ## Background work
 
-The activity bar still lists background work from the side-band `background.*` events and REST, and stopping a task still calls the REST kill route. Neither client sends `tool_call/cancel` or `terminal/cancel` yet. `client-core` keeps the ACP data without showing the work twice:
+The activity bar still lists background work from the side-band `background.*` events and REST. `client-core` keeps the ACP data without showing the work twice:
 
 - `AcpRunState` acts on a state only when its foreground changes, so a state repeated for a new `background` list neither restarts the run nor ends it again.
 - The tool call the daemon starts for a task (`_meta["_mainframe.dev"].backgroundTask`) stays in the accumulator but is not a rendered item. It never shows in the thread or becomes a resume cursor.
@@ -123,7 +123,19 @@ The activity bar still lists background work from the side-band `background.*` e
 - A child's `terminal_update` and `state_update`, its own `background` list included, never reach the root.
 - A background agent's permission request keeps its card on the root chat when a Stop cancels the turn and when the turn ends, and the root never reads `requires_action` for it.
 
-Stop follows the same split. While a turn runs, the desktop's Stop sends `session/cancel`, which stops the turn and leaves background shells, agents and workflows running. While the chat is idle, the desktop's Stop on a Claude chat calls the REST `interrupt` route, which still stops everything.
+Stop follows the same split. The chat's Stop sends one `session/cancel` (`ChatStop`), whether a turn runs or not. It ends the turn and leaves background shells, agents and workflows running.
+
+A Stop on one task, in the desktop or in mobile's embedded transcript, ends that task over ACP. `AcpFacadeClient.work` (`client-core/acp-work-targets.ts`) records each terminal, tool call and child that advertises `capabilities.cancel` on the connection. It matches a task from the side-band list to one of them, and to nothing else:
+
+- A shell to the terminal whose `terminalId` is the task id.
+- A workflow, or an agent whose child the daemon could not name, to the tool call whose `_meta["_mainframe.dev"].backgroundTask.taskId` is the task id.
+- An agent to the child its launching call names. The launching call's `sourceToolCallId` is the task's `toolUseId`, and its `session` content entry names the child.
+
+`work.stop` (`client-core/acp-work-stop.ts`) sends `terminal/cancel` or `tool_call/cancel` to the session that reported the item, or `session/cancel` to the child. A `{}` reply only means the daemon accepted the stop. The control says the task stopped once the item's end arrives: an exit whose `_meta["_mainframe.dev"].status` is `stopped`, a `cancelled` final status, or the child's `idle` with `stopReason: cancelled`. Any other end means the task finished first, and the control says nothing. With no end after 10 seconds the stop is unconfirmed, and the control offers Stop again.
+
+A target goes when its item ends or withdraws `cancel`, when the client detaches, closes, deletes or resumes its chat, and when the connection closes or the daemon changes. A task with no current target shows no Stop, and the client never stops it over REST instead. REST stays for two kinds of work. The daemon puts no foreground task on ACP, so a foreground task's Stop still calls the kill route. A delegated task is a chat of its own, and its Stop still calls the delegated task's `cancel` route.
+
+The composer's Stop ends everything at once. The turn gets its `session/cancel`, each background agent and workflow gets its own stop, and each delegated task gets its REST `cancel`. A foreground agent ends with the turn. The toast counts only the agents seen to stop.
 
 ## Leaving a session
 
