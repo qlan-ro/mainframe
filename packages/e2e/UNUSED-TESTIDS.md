@@ -1,7 +1,7 @@
 # e2e — test-ids not referenced by any test
 
-_Generated 2026-12-14. Source: packages/ui/src data-testids (1262) minus e2e references
-(619). Unused: 643._
+_Generated 2026-12-14. Source: packages/ui/src data-testids (1263) minus e2e references
+(619). Unused: 644._
 
 > "Unused" means the test-id string isn't referenced in a Playwright locator or passed as a bare
 > string to a helper. Some of these elements ARE exercised via role/text locators (e.g. permission
@@ -233,7 +233,7 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1262) minus e2e ref
 - `automations-when-add-${…}`
 - `automations-when-add-menu`
 
-## composer (61)
+## composer (62)
 
 - `composer-activity-gate-toggle`
 - `composer-activity-open`
@@ -264,6 +264,7 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1262) minus e2e ref
 - `composer-model-caption`
 - `composer-model-current`
 - `composer-model-favourite-${…}`
+- `composer-model-favourites`
 - `composer-model-footer`
 - `composer-model-group-${…}`
 - `composer-model-list`
@@ -696,6 +697,12 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1262) minus e2e ref
 - `shortcuts-cheat-sheet-group-${…}`
 - `shortcuts-cheat-sheet-row-${…}`
 
+## tool (3)
+
+- `tool-card-path-open`
+- `tool-result-expand-full`
+- `tool-result-image-${…}`
+
 ## tunnel (3)
 
 - `tunnel-recheck-verify`
@@ -772,11 +779,6 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1262) minus e2e ref
 - `title-bar-actions`
 - `title-bar-workspace`
 
-## tool (2)
-
-- `tool-card-path-open`
-- `tool-result-image-${…}`
-
 ## confirm (1)
 
 - `confirm-dialog`
@@ -784,10 +786,6 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1262) minus e2e ref
 ## dialog (1)
 
 - `dialog-resize-grabber-${…}`
-
-## embed (1)
-
-- `embed-find`
 
 ## find (1)
 
