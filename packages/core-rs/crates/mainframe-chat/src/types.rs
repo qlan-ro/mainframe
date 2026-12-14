@@ -40,6 +40,8 @@ pub struct ActiveChat {
     /// a reload or an offloaded cell shows totals without it.
     pub context_breakdown: Option<ContextBreakdown>,
     pub(crate) last_viewed_at: Option<i64>,
+    /// The provider's named default the live session started on in place of a stored model.
+    pub(crate) inherited_model: Option<String>,
 }
 
 impl ActiveChat {
@@ -58,6 +60,7 @@ impl ActiveChat {
             last_used_at: now_ms(),
             context_breakdown: None,
             last_viewed_at: None,
+            inherited_model: None,
         }
     }
 }
