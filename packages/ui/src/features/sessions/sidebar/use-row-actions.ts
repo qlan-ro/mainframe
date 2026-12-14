@@ -21,16 +21,14 @@ export interface RowActions {
 export function useRowActions(item: SessionItem): RowActions {
   const port = useDaemonPort();
   const aui = useAui();
-  const onArchive = useArchiveSession(
-    item.remoteId ?? item.id,
-    item.custom.worktreePath != null,
-    item.custom.temporary,
-  );
+  // A chat created this app run keeps its `__LOCALID_*` row id; the daemon knows it by `remoteId`.
+  const chatId = item.remoteId ?? item.id;
+  const onArchive = useArchiveSession(chatId, item.custom.worktreePath != null, item.custom.temporary);
   const fork = useForkChat();
   const adapter = useAdaptersStore((s) => s.byId[item.custom.adapterId]);
 
   const setPinned = (pinned: boolean) => {
-    void pinChat(port, item.id, pinned)
+    void pinChat(port, chatId, pinned)
       .then(() => aui.threads.reload())
       .catch((e: unknown) => {
         console.warn('[SessionRow] pinChat failed', e);
@@ -41,10 +39,10 @@ export function useRowActions(item: SessionItem): RowActions {
     onPin: () => setPinned(true),
     onUnpin: () => setPinned(false),
     onTags: (anchorRect = null) => {
-      useTagPopoverTarget.getState().open(item.remoteId ?? item.id, item.custom.tags ?? [], anchorRect);
+      useTagPopoverTarget.getState().open(chatId, item.custom.tags ?? [], anchorRect);
     },
     onArchive,
-    onFork: () => void fork(item.remoteId ?? item.id),
+    onFork: () => void fork(chatId),
     forkAvailability: forkAvailability({
       capabilityFork: adapter?.capabilities.fork ?? false,
       capabilityReason: adapter?.forkUnavailableReason,
