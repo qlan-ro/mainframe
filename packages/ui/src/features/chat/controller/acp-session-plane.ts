@@ -23,6 +23,8 @@ import type { ReplayStage } from '@qlan-ro/mainframe-client-core/controller/acp-
 import { AcpGateTracker } from './acp-session-gates';
 import { AcpRunState, type RunSnapshot } from '@qlan-ro/mainframe-client-core/controller/acp-run-state';
 import { ResumeCursorTracker } from '@qlan-ro/mainframe-client-core/controller/acp-resume-cursor';
+import { liveCompactionEvent } from '@qlan-ro/mainframe-client-core/controller/acp-compaction-events';
+import { showNotice } from './acp-notice-toast';
 
 export type { AcpSessionClientPort } from './acp-session-attachment';
 
@@ -89,7 +91,12 @@ export class AcpSessionPlane {
         this.store.resetAll();
       },
       hasAccumulatedItems: () => this.store.accumulator.itemsInOrder.length > 0,
-      onResumeStarted: () => this.runState.reset(),
+      onResumeStarted: () => {
+        this.runState.reset();
+        // The daemon restates a compaction still running after the reply.
+        this.host.dispatch({ type: 'compact.reset' });
+      },
+      onNotice: showNotice,
       onSubscriptionConfirmed: () => this.runState.confirm(),
       sendRevision: () => this.host.sendRevision?.(),
       onSessionUpdate: (update) => this.handleUpdate(update),
@@ -194,6 +201,7 @@ export class AcpSessionPlane {
 
   private handleUpdate(update: SessionUpdate): void {
     const { stage, sendRevision } = this.attachment.currentReplay();
+    const compaction = stage ? null : liveCompactionEvent(this.store.accumulator, update);
     const outcome = this.store.apply(update, stage);
     this.attachment.recordApplyOutcome(outcome);
     if (outcome.kind === 'needs-replay') {
@@ -212,6 +220,7 @@ export class AcpSessionPlane {
     }
     if (update.sessionUpdate === 'usage_update') return this.applyUsage();
     if (isPlanUpdate(update)) return this.host.dispatch(plansUpdated(this.store));
+    if (compaction) this.host.dispatch(compaction);
     if (isTranscriptUpdate(update)) this.refreshMessages();
   }
 

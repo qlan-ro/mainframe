@@ -27,7 +27,8 @@ pub struct ResumeSeed<'a> {
     /// has already settled the client's promise and owes it no second answer.
     pub replied: Arc<AtomicBool>,
     /// Sent right after the reply, before the buffered catch-up: frames ACP
-    /// wants behind the reply, such as a redelivered permission request.
+    /// wants behind the reply, such as a redelivered permission request or
+    /// the compaction still running.
     pub after_reply: Option<AfterReply<'a>>,
     /// The rpc id of the gate the replay redelivers on its own, if any.
     pub redelivered_gate: Option<&'a str>,

@@ -12,7 +12,7 @@ use mainframe_types::sync::LockExt as _;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
-use dashmap::{DashMap, DashSet};
+use dashmap::DashMap;
 use mainframe_acp::revision_log::RevisionLog;
 use mainframe_acp::stream::SessionStream;
 use mainframe_acp::{AnswerOutcome, GateRegistry};
@@ -43,7 +43,6 @@ mod adapter_window;
 mod history;
 mod history_refresh;
 mod history_tail;
-use fanout::drain_into;
 use revisions::RevisionRegistry;
 
 /// Coalescing window and flush interval for streamed chunks.
@@ -52,7 +51,8 @@ pub const FACADE_THROTTLE_INTERVAL_MS: i64 = 100;
 pub struct FacadeHub {
     connections: DashMap<String, Arc<FacadeConnection>>,
     gates: Mutex<GateRegistry>,
-    compacting: DashSet<String>,
+    /// The compaction each chat runs, by its live ID.
+    compacting: DashMap<String, String>,
     throttle_interval_ms: i64,
     /// Per-chat revision logs — see `revisions.rs`.
     revisions: RevisionRegistry,
@@ -78,7 +78,7 @@ impl FacadeHub {
         Self {
             connections: DashMap::new(),
             gates: Mutex::new(GateRegistry::new()),
-            compacting: DashSet::new(),
+            compacting: DashMap::new(),
             throttle_interval_ms,
             revisions: RevisionRegistry::default(),
             history_tails: None,
@@ -215,7 +215,7 @@ impl FacadeHub {
             return;
         };
         let mut stream = seed.stream(connection, chat_id, self.throttle_interval_ms);
-        let catch_up = drain_into(&mut stream, previous, connection, seed.redelivered_gate);
+        let catch_up = seed.catch_up(&mut stream, previous, connection);
         sessions.insert(chat_id.to_string(), SessionSlot::Live(stream));
         connection.reset_children(chat_id, seed.containers);
         replay(connection);

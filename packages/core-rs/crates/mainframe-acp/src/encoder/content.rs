@@ -3,7 +3,7 @@
 use mainframe_types::display::{StreamingLeafKind, has_attachment_evidence};
 
 use super::accum::{Accum, AccumKind};
-use super::idle_marker::idle_marker;
+use super::idle_marker::{idle_marker, live_marker, live_marker_id};
 use super::tool_call::{ToolCallInput, visible_tool_call};
 use super::*;
 
@@ -208,9 +208,10 @@ fn handle_node(
         }
         DisplayNode::Compaction {
             compaction: None, ..
-        } => {
-            message.claim_marker(out, container).is_compacted = true;
-        }
+        } => match live_marker_id(container) {
+            Some(id) => live_marker(id, container, out),
+            None => message.claim_marker(out, container).is_compacted = true,
+        },
         DisplayNode::ProviderSwitch { marker } => {
             // The meta drives the divider; the label text is what clients
             // without provider-switch rendering (mobile) show instead.

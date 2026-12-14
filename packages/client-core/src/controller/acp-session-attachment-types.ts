@@ -17,7 +17,6 @@ import type {
   SessionUpdate,
 } from '@qlan-ro/mainframe-types';
 import type {
-  CompactionListener,
   CursorListener,
   QueueStateListener,
   ResyncListener,
@@ -53,7 +52,6 @@ export interface AcpSessionClientPort {
   onPermissionRequest(listener: PermissionRequestListener): () => void;
   onElicitationRequest(listener: ElicitationRequestListener): () => void;
   onRequestCancelled(listener: RequestCancelledListener): () => void;
-  onCompaction(listener: CompactionListener): () => void;
   /** The provider call is being retried (todo #406) — absent on a client or daemon that predates the notification. */
   onRetryStatus?(listener: RetryStatusListener): () => void;
   onTranscriptCleared(listener: TranscriptClearedListener): () => void;
@@ -94,6 +92,8 @@ export interface AcpSessionAttachmentHost {
   resolveSessionCwd(client: AcpSessionClientPort): Promise<string>;
   onResumeStarted?(): void;
   onSubscriptionConfirmed?(): void;
+  /** A live `notice`: transient information about the session, never replayed. */
+  onNotice?(notice: Extract<SessionUpdate, { sessionUpdate: 'notice' }>): void;
   /** How many sends this client has started; buffered replay frames keep the count from when they arrived. */
   sendRevision?(): number | undefined;
   getChatId(): string;

@@ -48,20 +48,6 @@ export const TranscriptClearedParamsSchema = z
 export type TranscriptClearedParams = z.infer<typeof TranscriptClearedParamsSchema>;
 
 /**
- * `_mainframe.dev/compaction`'s params: live compaction progress
- * (`chat.compacting`/`chat.compactDone`'s facade successor). The durable
- * transcript marker rides `ItemMeta.isCompacted`; this drives the in-flight
- * indicator only.
- */
-export const CompactionParamsSchema = z
-  .object({
-    sessionId: z.string(),
-    phase: z.enum(['started', 'reset', 'done']),
-  })
-  .loose();
-export type CompactionParams = z.infer<typeof CompactionParamsSchema>;
-
-/**
  * `_mainframe.dev/retry_status`'s params: a provider call is being retried.
  * Transient (never persisted or replayed). `maxAttempts` is present only when
  * the provider's own text carried the maximum for this attempt.

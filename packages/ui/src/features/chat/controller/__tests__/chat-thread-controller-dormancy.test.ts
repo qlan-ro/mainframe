@@ -11,6 +11,7 @@ import { STAGED } from './acp-plane-kit';
 import { getChat, resumeChat } from '../../../../lib/api/chats';
 import {
   CHAT_ID,
+  compactionUpdate,
   flushMicrotasks,
   makeChat,
   makeController,
@@ -53,28 +54,27 @@ it('stops streaming a chat that leaves the screen, and picks up where it was set
   ]);
 });
 
-it.each(['started', 'reset'] as const)(
-  'uses the resumed compaction phase %s while the turn keeps running',
-  async (phase) => {
-    const { ctrl, acpClient } = makeController(CHAT_ID, { capabilities: STAGED, holdReplay: true });
-    const replay = async (progress: 'started' | 'reset') => {
-      await flushMicrotasks();
-      acpClient.emitUpdate(CHAT_ID, { sessionUpdate: 'state_update', state: 'running' });
-      acpClient.emitCompaction(CHAT_ID, progress);
-      acpClient.emitReplayComplete(CHAT_ID);
-      await flushMicrotasks();
-    };
-    const loading = ctrl.load();
-    await replay('started');
-    await loading;
-    expect(ctrl.getState().compacting).toBe(true);
-    ctrl.setActive(false);
-    acpClient.emitCompaction(CHAT_ID, 'done');
-    ctrl.setActive(true);
-    await replay(phase);
-    expect(ctrl.getState()).toMatchObject({ compacting: phase === 'started', runState: { type: 'running' } });
-  },
-);
+it.each([
+  ['still running', true],
+  ['over', false],
+] as const)('shows a compaction after a resume only while the daemon restates it: %s', async (_, running) => {
+  const { ctrl, acpClient } = makeController(CHAT_ID, { capabilities: STAGED, holdReplay: true });
+  const resume = async (compacting: boolean) => {
+    await flushMicrotasks();
+    acpClient.emitUpdate(CHAT_ID, { sessionUpdate: 'state_update', state: 'running' });
+    acpClient.emitReplayComplete(CHAT_ID);
+    await flushMicrotasks();
+    if (compacting) acpClient.emitUpdate(CHAT_ID, compactionUpdate('cmp_1', 'in_progress'));
+  };
+  const loading = ctrl.load();
+  await resume(true);
+  await loading;
+  expect(ctrl.getState().compacting).toBe(true);
+  ctrl.setActive(false);
+  ctrl.setActive(true);
+  await resume(running);
+  expect(ctrl.getState()).toMatchObject({ compacting: running, runState: { type: 'running' } });
+});
 
 it('prompts from a chat that was never on screen once a state-only resume made it active', async () => {
   const { ctrl, acpClient } = makeController(CHAT_ID, { active: false });

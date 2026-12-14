@@ -10,6 +10,9 @@ use super::plan::{PlanRemoved, PlanUpdate};
 use super::session::SessionId;
 use super::tool_call::{ToolCallContentChunk, ToolCallUpdate};
 pub use super::update_children::{SessionMessage, SubagentUpdate, UnknownStateUpdate};
+pub use super::update_events::{
+    CompactionStatus, CompactionSummaryChunk, CompactionUpdate, Notice, NoticeSeverity,
+};
 
 /// A user/agent message or agent-thought upsert (schema `AgentMessage` /
 /// `AgentThought` / `UserMessage` — structurally identical). `content` is a
@@ -137,6 +140,9 @@ pub enum SessionUpdate {
     SubagentUpdate(SubagentUpdate),
     SessionMessage(SessionMessage),
     SessionMessageChunk(ContentChunk),
+    Notice(Notice),
+    CompactionUpdate(CompactionUpdate),
+    CompactionSummaryChunk(CompactionSummaryChunk),
 }
 
 /// Session metadata that changed (schema `SessionInfoUpdate`): an omitted

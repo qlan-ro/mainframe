@@ -22,14 +22,16 @@ impl Reader {
         let kind = frame.remove("sessionUpdate").unwrap();
         let kind = kind.as_str().unwrap();
         if let Some(entity) = kind.strip_suffix("_chunk") {
-            let key = format!("{entity}:{}", frame["messageId"].as_str().unwrap());
+            let id = frame.get("messageId").or_else(|| frame.get("compactionId"));
+            let key = format!("{entity}:{}", id.unwrap().as_str().unwrap());
             let item = self.items.entry(key).or_default();
             append(item, frame.remove("content").unwrap());
             return;
         }
         let id = frame
             .remove("messageId")
-            .or_else(|| frame.remove("toolCallId"));
+            .or_else(|| frame.remove("toolCallId"))
+            .or_else(|| frame.remove("compactionId"));
         let key = format!("{kind}:{}", id.unwrap().as_str().unwrap());
         let meta = frame.remove("_meta");
         if kind != "tool_call_update"

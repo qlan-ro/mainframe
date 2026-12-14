@@ -11,7 +11,15 @@ vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn() } }));
 
 import { mfToast } from '@/lib/toast';
 import { deferred, STAGED } from './acp-plane-kit';
-import { CHAT_ID, flushMicrotasks, makeChat, makeController, makeMsg, userMessageUpdate } from './acp-test-kit';
+import {
+  CHAT_ID,
+  compactionUpdate,
+  flushMicrotasks,
+  makeChat,
+  makeController,
+  makeMsg,
+  userMessageUpdate,
+} from './acp-test-kit';
 
 const SETTLE_MS = 50;
 const CREATED = { _meta: { '_mainframe.dev': { created: true } } };
@@ -104,8 +112,8 @@ it.each<[string, (rig: Rig) => unknown, { state: string; run: unknown; toasts?: 
   const rig = await loaded();
   rig.running();
   rig.says('a1');
-  rig.acpClient.emitCompaction(CHAT_ID, 'started');
-  rig.acpClient.emitCompaction(CHAT_ID, 'reset');
+  rig.acpClient.emitUpdate(CHAT_ID, compactionUpdate('cmp_1', 'in_progress'));
+  rig.acpClient.emitUpdate(CHAT_ID, compactionUpdate('cmp_1', 'failed'));
   rig.idle('end_turn');
 
   await meanwhile(rig);

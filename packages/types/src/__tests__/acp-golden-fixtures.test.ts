@@ -32,7 +32,6 @@ import {
   PromptCancelledSchema,
   PromptCapabilitiesMetaSchema,
   PromptSendMetaSchema,
-  CompactionParamsSchema,
   QueueStateParamsSchema,
   ReplayBatchParamsSchema,
   ResyncParamsSchema,
@@ -103,8 +102,6 @@ function schemaFor(name: string): z.ZodType {
   if (name === 'resync.params.json') return ResyncParamsSchema;
   if (name === 'replay-batch.notification.json') return JsonRpcNotificationSchema;
   if (name === 'replay-batch.params.json') return ReplayBatchParamsSchema;
-  if (name === 'compaction.notification.json') return JsonRpcNotificationSchema;
-  if (name === 'compaction.params.json') return CompactionParamsSchema;
   if (name === 'retry-status.notification.json') return JsonRpcNotificationSchema;
   if (name === 'retry-status.params.json') return RetryStatusParamsSchema;
   if (name === 'heartbeat.notification.json') return JsonRpcNotificationSchema;

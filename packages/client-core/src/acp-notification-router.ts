@@ -1,6 +1,5 @@
 import type { AcpReplayRuntime } from './acp-runtime';
 import type {
-  CompactionParams,
   JsonRpcNotification,
   JsonRpcRequest,
   QueuedMessageRef,
@@ -9,7 +8,6 @@ import type {
   UnknownSessionUpdate,
 } from '@qlan-ro/mainframe-types';
 import {
-  CompactionParamsSchema,
   CursorParamsSchema,
   HeartbeatParamsSchema,
   MAINFRAME_META_NAMESPACE,
@@ -34,7 +32,6 @@ import {
 export type SessionUpdateListener = (sessionId: string, update: SessionUpdate) => void;
 /** A future or `_`-prefixed update type, with its raw payload. */
 export type UnknownSessionUpdateListener = (sessionId: string, update: UnknownSessionUpdate) => void;
-export type CompactionListener = (sessionId: string, phase: CompactionParams['phase']) => void;
 /** The provider may omit the maximum attempt count. */
 export type RetryStatusListener = (sessionId: string, status: { attempt: number; maxAttempts?: number }) => void;
 export type TranscriptClearedListener = (sessionId: string) => void;
@@ -55,7 +52,6 @@ interface ListenerSignatures {
   '_mainframe.dev/heartbeat': HeartbeatListener;
   '_mainframe.dev/queue_state': QueueStateListener;
   '_mainframe.dev/transcript_cleared': TranscriptClearedListener;
-  '_mainframe.dev/compaction': CompactionListener;
   '_mainframe.dev/retry_status': RetryStatusListener;
   '_mainframe.dev/resync': ResyncListener;
   '_mainframe.dev/cursor': CursorListener;
@@ -87,7 +83,6 @@ const NOTIFICATIONS: readonly NotificationEntry[] = [
     p.refs as QueuedMessageRef[],
   ]),
   defineNotification('_mainframe.dev/transcript_cleared', TranscriptClearedParamsSchema, (p) => [p.sessionId]),
-  defineNotification('_mainframe.dev/compaction', CompactionParamsSchema, (p) => [p.sessionId, p.phase]),
   defineNotification('_mainframe.dev/retry_status', RetryStatusParamsSchema, (p) => [
     p.sessionId,
     p.maxAttempts === undefined ? { attempt: p.attempt } : { attempt: p.attempt, maxAttempts: p.maxAttempts },
@@ -147,10 +142,6 @@ export class AcpNotificationRouter {
 
   onUnknownSessionUpdate(listener: UnknownSessionUpdateListener): () => void {
     return this.register('session/update#unknown', listener);
-  }
-
-  onCompaction(listener: CompactionListener): () => void {
-    return this.register('_mainframe.dev/compaction', listener);
   }
 
   onRetryStatus(listener: RetryStatusListener): () => void {

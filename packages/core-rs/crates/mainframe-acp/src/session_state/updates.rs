@@ -74,6 +74,9 @@ fn created_meta(meta: &Option<Value>) -> Option<Option<Value>> {
 }
 
 pub(crate) fn create_update(item: &EncodedItem) -> SessionUpdate {
+    if let Some(id) = crate::compaction::marker_id(item) {
+        return crate::compaction::marker_created(id, item);
+    }
     match item {
         EncodedItem::Message {
             id,

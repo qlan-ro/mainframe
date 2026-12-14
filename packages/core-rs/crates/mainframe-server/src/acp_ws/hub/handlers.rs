@@ -47,7 +47,7 @@ impl FacadeHub {
     }
 
     pub(super) fn handle_turn_finished(&self, chat_id: &str, reason: TurnStopReason) {
-        self.finish_compaction(chat_id);
+        self.finish_compaction(chat_id, reason);
         self.end_foreground(chat_id);
         self.apply_stream_op(chat_id, StreamOp::TurnFinished(stop_reason(reason)));
         self.rows_turn_finished(chat_id, stop_reason(reason));
@@ -205,8 +205,6 @@ impl FacadeHub {
 impl ChatSurface for FacadeHub {
     fn on_chat_surface_event(&self, event: ChatSurfaceEvent) {
         match event {
-            // Acceptance already rides the `session/prompt` response
-            // (`PromptResponse` + queued `_meta`), not a stream frame.
             ChatSurfaceEvent::TurnAccepted { .. } => {}
             ChatSurfaceEvent::TurnStarted {
                 chat_id,
@@ -244,6 +242,7 @@ impl ChatSurface for FacadeHub {
             ChatSurfaceEvent::Compaction { chat_id, phase } => {
                 self.handle_compaction(&chat_id, phase);
             }
+            ChatSurfaceEvent::Notice { chat_id, notice } => self.handle_notice(&chat_id, notice),
             ChatSurfaceEvent::Usage { chat_id, usage } => self.handle_usage(&chat_id, &usage),
             ChatSurfaceEvent::ChatEnded { chat_id } => self.handle_chat_ended(&chat_id),
             ChatSurfaceEvent::TitleChanged { chat_id, title } => {

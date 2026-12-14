@@ -96,6 +96,16 @@ impl PartialEq for ChatSurfaceEvent {
                     phase: pb,
                 },
             ) => a == b && pa == pb,
+            (
+                Self::Notice {
+                    chat_id: a,
+                    notice: na,
+                },
+                Self::Notice {
+                    chat_id: b,
+                    notice: nb,
+                },
+            ) => a == b && na == nb,
             (Self::TranscriptCleared { chat_id: a }, Self::TranscriptCleared { chat_id: b }) => {
                 a == b
             }
@@ -223,6 +233,11 @@ impl std::fmt::Debug for ChatSurfaceEvent {
                 .debug_struct("Compaction")
                 .field("chat_id", chat_id)
                 .field("phase", phase)
+                .finish(),
+            Self::Notice { chat_id, notice } => f
+                .debug_struct("Notice")
+                .field("chat_id", chat_id)
+                .field("notice", notice)
                 .finish(),
             Self::TranscriptCleared { chat_id } => f
                 .debug_struct("TranscriptCleared")

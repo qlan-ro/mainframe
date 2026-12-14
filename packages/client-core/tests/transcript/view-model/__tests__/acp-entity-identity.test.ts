@@ -26,7 +26,7 @@ function filled(updates = SAME_ID): AcpItemAccumulator {
 }
 
 describe('one wire ID across entity types', () => {
-  it('keeps one entity per type, and renders the transcript kinds only', () => {
+  it('keeps one entity per type, and renders the transcript kinds and a completed compaction’s marker', () => {
     const acc = filled();
     expect(kinds(acc)).toEqual([
       'message:x',
@@ -36,9 +36,20 @@ describe('one wire ID across entity types', () => {
       'session-message:x',
       'compaction:x',
     ]);
-    expect(acc.itemsInOrder.map((item) => item.kind)).toEqual(['message', 'message', 'thought', 'tool-call']);
+    expect(acc.itemsInOrder.map((item) => item.kind)).toEqual([
+      'message',
+      'message',
+      'thought',
+      'tool-call',
+      'message',
+    ]);
     expect(acc.itemsInOrder[0]).toMatchObject({ role: 'user', content: text('question') });
     expect(acc.itemsInOrder[1]).toMatchObject({ role: 'agent', content: text('answer') });
+    expect(acc.itemsInOrder[4]).toMatchObject({
+      role: 'agent',
+      content: [],
+      meta: { '_mainframe.dev': { isCompacted: true } },
+    });
   });
 
   it('streams a chunk and clears a message into its own type only', () => {

@@ -34,6 +34,8 @@ mod transcript;
 
 #[path = "acp_ws_binary_history.rs"]
 mod acp_ws_binary_history;
+#[path = "acp_ws_compaction.rs"]
+mod acp_ws_compaction;
 #[path = "acp_ws_gate_forms.rs"]
 mod acp_ws_gate_forms;
 #[path = "acp_ws_gates.rs"]

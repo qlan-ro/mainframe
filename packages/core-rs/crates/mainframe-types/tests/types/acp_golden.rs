@@ -6,11 +6,11 @@ use serde_json::Value;
 use super::golden::{assert_no_failures, fixture_files, roundtrip_as};
 use mainframe_types::acp::elicitation::{CreateElicitationResponse, FormElicitationRequest};
 use mainframe_types::acp::extensions::{
-    CompactionParams, CursorParams, HeartbeatParams, HistoryAroundParams, HistoryAroundResult,
-    HistoryPageParams, HistoryPageResult, HistorySearchParams, HistorySearchResult, HistoryState,
-    HistoryTrimParams, HistoryWindow, ItemMeta, MainframeCapabilities, PromptCancelled,
-    PromptCapabilitiesMeta, PromptSendMeta, QueueStateParams, ReplayBatchParams, ResyncParams,
-    RetryMarker, RetryStatusParams, RichPermissionAnswer, SessionDetachParams, StructuredDiff,
+    CursorParams, HeartbeatParams, HistoryAroundParams, HistoryAroundResult, HistoryPageParams,
+    HistoryPageResult, HistorySearchParams, HistorySearchResult, HistoryState, HistoryTrimParams,
+    HistoryWindow, ItemMeta, MainframeCapabilities, PromptCancelled, PromptCapabilitiesMeta,
+    PromptSendMeta, QueueStateParams, ReplayBatchParams, ResyncParams, RetryMarker,
+    RetryStatusParams, RichPermissionAnswer, SessionDetachParams, StructuredDiff,
     TranscriptClearedParams, TruncationMarker, TurnRowsParams, TurnUpdateParams, UsageMeta,
 };
 use mainframe_types::acp::jsonrpc::{JsonRpcNotification, JsonRpcRequest, JsonRpcResponse};
@@ -32,7 +32,6 @@ const NOTIFICATIONS: &[&str] = &[
     "session-detach",
     "resync",
     "replay-batch",
-    "compaction",
     "retry-status",
     "heartbeat",
     "cursor",
@@ -54,7 +53,6 @@ const EXACT: &[(&str, Check)] = &[
         "replay-batch.params.json",
         roundtrip_as::<ReplayBatchParams>,
     ),
-    ("compaction.params.json", roundtrip_as::<CompactionParams>),
     (
         "retry-status.params.json",
         roundtrip_as::<RetryStatusParams>,

@@ -67,6 +67,7 @@ impl SessionSink for RecordingSink {
         on_pr_detected(pr: DetectedPr) => pr;
         on_stop_hook_status(status: Option<&str>) => status;
         on_cli_message(text: &str) => text;
+        on_notice(notice: mainframe_types::acp::update::Notice) => notice;
         on_skill_loaded(entry: mainframe_adapter_api::LoadedSkill) => entry;
         on_subagent_child(parent: &str, blocks: Vec<MessageContent>) => json!({"parent": parent, "blocks": blocks});
         on_subagent_record(parent: &str, uuid: &str, is_user: bool, blocks: Vec<MessageContent>) =>

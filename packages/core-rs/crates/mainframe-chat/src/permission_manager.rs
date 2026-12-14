@@ -165,6 +165,11 @@ impl PermissionManager {
         self.interrupted_chats.insert(chat_id.to_string())
     }
 
+    /// Whether a Stop is pending for the chat, without consuming it.
+    pub(crate) fn is_interrupted(&self, chat_id: &str) -> bool {
+        self.interrupted_chats.contains(chat_id)
+    }
+
     pub(crate) fn clear_interrupted(&mut self, chat_id: &str) -> bool {
         self.interrupted_chats.remove(chat_id)
     }

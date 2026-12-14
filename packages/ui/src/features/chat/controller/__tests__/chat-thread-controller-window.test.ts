@@ -14,7 +14,15 @@ import type { HistoryAroundResult, SessionUpdate } from '@qlan-ro/mainframe-type
 import { useUiPrefs } from '@/store/ui-prefs';
 import { getChat } from '../../../../lib/api/chats';
 import { exportConversation } from '../../messages/transcript-markdown';
-import { CHAT_ID, flushMicrotasks, makeChat, makeController, makeMsg, type ControllerRig } from './acp-test-kit';
+import {
+  CHAT_ID,
+  compactionUpdate,
+  flushMicrotasks,
+  makeChat,
+  makeController,
+  makeMsg,
+  type ControllerRig,
+} from './acp-test-kit';
 
 function item(id: string, role: 'user_message' | 'agent_message'): SessionUpdate {
   return {
@@ -143,7 +151,11 @@ describe('a window around a jump target, in the controller', () => {
       (rig: ControllerRig) =>
         rig.acpClient.emitUpdate(CHAT_ID, { sessionUpdate: 'state_update', state: 'idle' } as SessionUpdate),
     ],
-    ['a compaction', (rig: ControllerRig) => rig.acpClient.emitCompaction(CHAT_ID, 'done')],
+    [
+      'a compaction',
+      (rig: ControllerRig) =>
+        rig.acpClient.emitUpdate(CHAT_ID, compactionUpdate('cmp_1', 'completed', { kind: 'system' })),
+    ],
     ['a cleared transcript', (rig: ControllerRig) => rig.acpClient.emitTranscriptCleared(CHAT_ID)],
   ])('cuts the snapshot again after %s', async (_name, trigger) => {
     const { rig, around } = await away();

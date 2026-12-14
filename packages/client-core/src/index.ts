@@ -13,7 +13,6 @@ export type { GapListener } from './acp-client';
 export type { WithTurnRows } from './acp-history-client';
 export type { CapabilitiesListener } from './acp-capability-state';
 export type {
-  CompactionListener,
   CursorListener,
   QueueStateListener,
   ResyncListener,

@@ -186,6 +186,20 @@ fn on_compact_notifies_compaction() {
 }
 
 #[test]
+fn a_notice_reaches_the_surface_unless_its_title_is_blank() {
+    use mainframe_types::acp::update::{Notice, NoticeSeverity};
+    let (sink, surface) = sink_with_surface(ProcessState::Idle);
+    let notice = Notice::new(NoticeSeverity::Warning, "Two config files");
+    sink.on_notice(Notice::new(NoticeSeverity::Info, "  "));
+    sink.on_notice(notice.clone());
+    let notices = surface.events().into_iter().filter_map(|e| match e {
+        ChatSurfaceEvent::Notice { notice, .. } => Some(notice),
+        _ => None,
+    });
+    assert_eq!(notices.collect::<Vec<_>>(), [notice]);
+}
+
+#[test]
 fn on_context_usage_notifies_usage() {
     let (sink, surface) = sink_with_surface(ProcessState::Idle);
     sink.on_context_usage(ContextUsage {

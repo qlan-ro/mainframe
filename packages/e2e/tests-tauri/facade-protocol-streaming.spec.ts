@@ -88,7 +88,6 @@ test.describe('§facade-protocol streaming', () => {
       '_mainframe.dev/heartbeat',
       '$/cancel_request',
       '_mainframe.dev/queue_state',
-      '_mainframe.dev/compaction',
       '_mainframe.dev/transcript_cleared',
     ];
     for (const frame of frames) {

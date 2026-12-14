@@ -228,7 +228,6 @@ export class AcpFacadeClient {
   onElicitationRequest: AcpInboundRequests['onElicitationRequest'] = (l) => this.inbound.onElicitationRequest(l);
   /** The daemon withdrew a request this client had not answered: another client answered it, or the turn ended. */
   onRequestCancelled: AcpInboundRequests['onRequestCancelled'] = (l) => this.inbound.onRequestCancelled(l);
-  onCompaction: AcpNotificationRouter['onCompaction'] = (l) => this.router.onCompaction(l);
   /** Retry status is transient and never replayed. */
   onRetryStatus: AcpNotificationRouter['onRetryStatus'] = (l) => this.router.onRetryStatus(l);
   onTranscriptCleared: AcpNotificationRouter['onTranscriptCleared'] = (l) => this.router.onTranscriptCleared(l);

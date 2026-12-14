@@ -1,8 +1,8 @@
 //! Out-of-band notification passthrough cases for `FacadeHub` — retry markers,
-//! queue changes, transcript-cleared, compaction, and usage — split out of
+//! queue changes, transcript-cleared, compaction ends, and usage — split out of
 //! `tests.rs`.
 
-use mainframe_chat::chat_surface::CompactionPhase;
+use mainframe_chat::chat_surface::{CompactionEnd, CompactionPhase, TurnStopReason};
 use mainframe_types::adapter::ContextUsage;
 use serde_json::json;
 
@@ -136,39 +136,81 @@ async fn transcript_cleared_notifies_attached_connections() {
     assert_eq!(frames[0]["params"]["sessionId"], json!("chat-1"));
 }
 
+/// The compaction each frame reports, as its ID and status.
+fn compactions(frames: &[Value]) -> Vec<(String, String)> {
+    let updates = frames.iter().map(|frame| &frame["params"]["update"]);
+    updates
+        .filter(|update| update["sessionUpdate"] == "compaction_update")
+        .map(|update| {
+            let field = |key: &str| update[key].as_str().unwrap().to_string();
+            (field("compactionId"), field("status"))
+        })
+        .collect()
+}
+
+/// Every compaction a chat reported running ends exactly once, a new one
+/// ending the one it replaced, and a boundary ends its own with no frame.
 #[tokio::test]
-async fn compaction_events_notify_attached_connections_with_the_phase() {
+async fn each_running_compaction_gets_exactly_one_end() {
+    use CompactionPhase::{Completed, Ended, Started};
+    let started = |id: &str| Started { id: id.into() };
+    let ended = |id: &str, end| Ended { id: id.into(), end };
+    let finished = |reason| ChatSurfaceEvent::TurnFinished {
+        chat_id: "chat-1".into(),
+        stop_reason: reason,
+    };
+    let phase = |phase| ChatSurfaceEvent::Compaction {
+        chat_id: "chat-1".into(),
+        phase,
+    };
+    #[rustfmt::skip]
+    let cases = [
+        ("cancelled", vec![phase(started("a")), phase(ended("a", CompactionEnd::Cancelled)), phase(ended("a", CompactionEnd::Failed)), finished(TurnStopReason::Error)], vec![("a", "in_progress"), ("a", "cancelled")]),
+        ("turn stopped", vec![phase(started("a")), finished(TurnStopReason::Cancelled), finished(TurnStopReason::Error)], vec![("a", "in_progress"), ("a", "cancelled")]),
+        ("turn completed", vec![phase(started("a")), finished(TurnStopReason::Completed)], vec![("a", "in_progress"), ("a", "failed")]),
+        ("replaced", vec![phase(started("a")), phase(started("b")), phase(Completed { id: Some("b".into()) })], vec![("a", "in_progress"), ("a", "failed"), ("b", "in_progress")]),
+        ("another boundary", vec![phase(started("a")), phase(Completed { id: None }), phase(ended("a", CompactionEnd::Failed))], vec![("a", "in_progress"), ("a", "failed")]),
+    ];
+    for (case, events, expected) in cases {
+        let hub = hub();
+        let (_id, conn, mut rx) = hub.register("mock-cli".to_string());
+        hub.attach(&conn, "chat-1");
+        for event in events {
+            hub.on_chat_surface_event(event);
+        }
+        let expected: Vec<_> = expected
+            .iter()
+            .map(|(id, status)| (id.to_string(), status.to_string()))
+            .collect();
+        assert_eq!(compactions(&drain(&mut rx)), expected, "{case}");
+    }
+}
+
+/// Nothing restates progress after a page load, so the load delivers what it buffered.
+#[tokio::test]
+async fn a_page_load_delivers_the_progress_raised_while_it_was_in_flight() {
     let hub = hub();
     let (_id, conn, mut rx) = hub.register("mock-cli".to_string());
-    conn.mark_notifications_opted_in();
-    hub.attach(&conn, "chat-1");
-
-    for phase in [
-        CompactionPhase::Started,
-        CompactionPhase::Reset,
-        CompactionPhase::Done,
-    ] {
-        hub.on_chat_surface_event(ChatSurfaceEvent::Compaction {
-            chat_id: "chat-1".to_string(),
-            phase,
-        });
-    }
+    conn.mark_windowed_history_opted_in();
+    let messages: Vec<_> = (0..120)
+        .map(|i| display_message(&format!("m{i}"), "text"))
+        .collect();
+    let mut containers = mainframe_acp::encoder::encode_containers(&messages, None);
+    containers[..80].iter_mut().for_each(Vec::clear);
+    hub.begin_resume(&conn, "chat-1");
+    hub.reset_session(&conn, "chat-1", seed(&containers, &reply(1)), |_| {});
+    let before = "message:0:top:m80";
+    let stream = hub.begin_history_page(&conn, "chat-1", before).unwrap();
+    let params = serde_json::from_value(json!({"sessionId": "chat-1", "before": before})).unwrap();
+    let page = mainframe_acp::history_page::prepare(&messages, &params, Default::default());
+    drain(&mut rx);
     hub.on_chat_surface_event(ChatSurfaceEvent::Compaction {
-        chat_id: "chat-2".to_string(),
-        phase: CompactionPhase::Done,
+        chat_id: "chat-1".into(),
+        phase: CompactionPhase::Started { id: "a".into() },
     });
-
-    let frames = drain(&mut rx);
-    assert_eq!(
-        frames.len(),
-        3,
-        "only the attached chat notifies: {frames:?}"
-    );
-    for (frame, phase) in frames.iter().zip(["started", "reset", "done"]) {
-        assert_eq!(frame["method"], json!("_mainframe.dev/compaction"));
-        assert_eq!(frame["params"]["sessionId"], json!("chat-1"));
-        assert_eq!(frame["params"]["phase"], json!(phase));
-    }
+    hub.finish_history_page(&conn, "chat-1", None, stream, None, page);
+    let expected = vec![("a".to_string(), "in_progress".to_string())];
+    assert_eq!(compactions(&drain(&mut rx)), expected);
 }
 
 #[tokio::test]
@@ -225,10 +267,6 @@ async fn only_an_opted_in_connection_receives_mainframe_notifications() {
             chat_id: chat_id(),
             refs: Vec::new(),
         },
-        ChatSurfaceEvent::Compaction {
-            chat_id: chat_id(),
-            phase: CompactionPhase::Started,
-        },
         ChatSurfaceEvent::Resync { chat_id: chat_id() },
         ChatSurfaceEvent::TranscriptCleared { chat_id: chat_id() },
     ] {
@@ -247,7 +285,6 @@ async fn only_an_opted_in_connection_receives_mainframe_notifications() {
         [
             "_mainframe.dev/retry_status",
             "_mainframe.dev/queue_state",
-            "_mainframe.dev/compaction",
             "_mainframe.dev/resync",
             "_mainframe.dev/transcript_cleared",
         ]

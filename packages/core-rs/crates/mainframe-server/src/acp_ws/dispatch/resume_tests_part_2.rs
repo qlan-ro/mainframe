@@ -107,7 +107,6 @@ async fn an_opted_in_connection_takes_its_replay_as_one_compressed_batch() {
             "session/update",
             "session/update",
             "reply:7",
-            "_mainframe.dev/compaction",
             "_mainframe.dev/queue_state",
         ]
     );
@@ -115,8 +114,14 @@ async fn an_opted_in_connection_takes_its_replay_as_one_compressed_batch() {
     assert_eq!(frames[0]["params"]["count"], json!(1));
     assert_eq!(frames[0]["params"]["encoding"], json!("deflate+base64"));
     assert_eq!(frames[0]["params"]["sessionId"], json!("chat-1"));
-    assert_eq!(frames[1]["params"]["update"]["sessionUpdate"], json!("replay_complete"));
-    assert_eq!(frames[2]["params"]["update"]["sessionUpdate"], json!("state_update"));
+    assert_eq!(
+        frames[1]["params"]["update"]["sessionUpdate"],
+        json!("replay_complete")
+    );
+    assert_eq!(
+        frames[2]["params"]["update"]["sessionUpdate"],
+        json!("state_update")
+    );
 }
 
 #[tokio::test]
@@ -140,7 +145,6 @@ async fn a_connection_that_did_not_opt_in_keeps_the_per_update_replay() {
             "session/update",
             "session/update",
             "reply:7",
-            "_mainframe.dev/compaction",
             "_mainframe.dev/queue_state",
         ]
     );

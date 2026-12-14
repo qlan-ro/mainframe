@@ -58,6 +58,10 @@ function wireLiveListeners(client: AcpSessionClientPort, deps: AcpSessionListene
     ...(unsubscribeTurnRows ? [unsubscribeTurnRows] : []),
     ...(unsubscribeSnapshotStart ? [unsubscribeSnapshotStart] : []),
     client.onSessionUpdate((sessionId, frame) => {
+      if (frame.sessionUpdate === 'notice') {
+        if (sessionId === chatId()) host.onNotice?.(frame);
+        return;
+      }
       const update = frameForChat(client, chatId(), sessionId, frame);
       if (!update) return;
       // Reconcile a reconnect this attachment's own gap has not caught up to
@@ -84,10 +88,6 @@ function wireLiveListeners(client: AcpSessionClientPort, deps: AcpSessionListene
 function wireTranscriptListeners(client: AcpSessionClientPort, deps: AcpSessionListenerDeps): Array<() => void> {
   const { getChatId: chatId, host, fullReplay, replay } = deps;
   const unsubscribe: Array<() => void> = [
-    client.onCompaction((sessionId, phase) => {
-      if (sessionId !== chatId()) return;
-      host.dispatch({ type: `compact.${phase}` });
-    }),
     client.onTranscriptCleared((sessionId) => {
       if (sessionId !== chatId()) return;
       // The server wiped the transcript (plan-mode clear-context): drop the

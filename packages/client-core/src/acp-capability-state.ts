@@ -140,7 +140,6 @@ export function initializeRequest(
           [HEARTBEAT_OPT_IN_KEY]: true,
           queuedPrompts: true,
           retryMarkers: true,
-          compactionProgress: true,
           resync: true,
           transcriptCleared: true,
           // Replays and history as turn rows, each turn's state stamped by the daemon (todo #467).
