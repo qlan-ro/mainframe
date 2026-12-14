@@ -46,3 +46,10 @@
 [data-transcript-edge-fade='bottom'] {
   --mf-edge-fade-to: to top;
 }
+/* Text-size scaling leaves a fractional edge on touch; a 2px outset covers the physical pixel it shows. */
+:root[data-transcript-density='touch'] [data-transcript-edge-fade='top'] {
+  box-shadow: 0 -2px 0 var(--mf-edge-fade);
+}
+:root[data-transcript-density='touch'] [data-transcript-edge-fade='bottom'] {
+  box-shadow: 0 2px 0 var(--mf-edge-fade);
+}
