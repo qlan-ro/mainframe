@@ -39,15 +39,36 @@ Schemas are checked by a small JSON Schema 2020-12 validator in `lib/validator.m
 
 Run `node bin/acp-conformance.mjs list` to print the ids with their spec anchors. Anchors name pages under `docs/protocol/v2/` at the pinned revision; the one exception points at Mainframe's facade guide.
 
-| Area      | Scenarios                                                                                                                   |
-| --------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Transport | `transport.pairing-boundary`: no token and a bad token are refused, a paired token works, an unknown profile is 404         |
-| Init      | `init.pre-init-rejected`, `init.handshake`, `init.version-negotiation`, `init.repeat-rules`                                 |
-| JSON-RPC  | `rpc.unknown-methods`, `rpc.framing` (batches, invalid JSON, unknown notifications)                                         |
-| Sessions  | `session.new`, `session.unregistered-cwd`, `session.list` (pagination, cursors, empty matches), `session.inactive-rejected` |
-| Prompts   | `prompt.insert-idle`, `prompt.idempotent-retry`, `prompt.while-busy`, `prompt.content-rules`, `prompt.cancel`               |
-| Resume    | `resume.replay-from-start`, `resume.without-replay`, `resume.rejections`                                                    |
-| Lifecycle | `session.close`, `session.title`, `session.delete`, `session.commands-config`                                               |
+| Area        | Scenarios                                                                                                                                                                                       |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Transport   | `transport.pairing-boundary`: no token and a bad token are refused, a paired token works, an unknown profile is 404                                                                             |
+| Init        | `init.pre-init-rejected`, `init.handshake`, `init.version-negotiation`, `init.repeat-rules`                                                                                                     |
+| JSON-RPC    | `rpc.unknown-methods`, `rpc.framing` (batches, invalid JSON, unknown notifications)                                                                                                             |
+| Sessions    | `session.new`, `session.unregistered-cwd`, `session.list` (pagination, cursors, empty matches), `session.inactive-rejected`                                                                     |
+| Prompts     | `prompt.insert-idle`, `prompt.idempotent-retry`, `prompt.while-busy`, `prompt.content-rules`, `prompt.cancel`                                                                                   |
+| Resume      | `resume.replay-from-start`, `resume.without-replay`, `resume.rejections`                                                                                                                        |
+| Lifecycle   | `session.close`, `session.title`, `session.delete`, `session.commands-config`                                                                                                                   |
+| Permission  | `permission.offered-option`: one connection selects a real offered option; `permission.peer-cancel`: another connection's `session/cancel` withdraws the gate and a late answer resumes nothing |
+| Elicitation | `elicitation.form`: a client that advertised `elicitation.form` gets a valid form and accepts it; a plain client on the same session never gets `elicitation/create`                            |
+| Plan        | `plan.proposal-gate`: the proposal is published before its gate, showing it resumes and settles nothing, and it is removed once the gate is answered                                            |
+| Subagent    | `subagent.announce`, `subagent.replay` (announcement first, one `replay_complete` per child, no child `state_update`), `subagent.restricted` (child requests refused with `-32602`)             |
+
+### Fixture groups
+
+The mock CLI gives each new session the next recording of its key, so a scenario that needed a particular recording would depend on how many sessions earlier scenarios created. Instead, each scenario belongs to a fixture group, and every recording of a group's daemon plays the same flow. `run` starts one disposable daemon per group the selection needs.
+
+| Group               | Every session's recording                                                                                     | Scenarios                   |
+| ------------------- | ------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| `standard`          | six turns, each answered by the fixed reply                                                                   | the 23 in the first rows    |
+| `permission`        | a `Bash` tool use that waits on `onPermission`, then the tool result and the reply                            | `permission.offered-option` |
+| `permission-cancel` | the same, with an `interrupt` marker after the gate                                                           | `permission.peer-cancel`    |
+| `elicitation`       | an `AskUserQuestion` with one question and two choices                                                        | `elicitation.form`          |
+| `plan`              | an `ExitPlanMode` proposal                                                                                    | `plan.proposal-gate`        |
+| `subagent`          | a `Task` launch whose child runs a tool and replies (`onSubagentChild`), then the launch result and the reply | the three `subagent.*`      |
+
+Mainframe ends a stopped turn only when the provider reports its result, and the mock CLI reports one only at an `interrupt` marker. A marker in the `permission` recording would replay into the answered turn, so cancellation has its own group. Its recording still continues after the marker, so a daemon that forwarded the late answer would resume the tool, and the scenario would see it.
+
+Scenarios that drive these flows open two connections on one session. Both hold agent requests and answer them explicitly, and each answer is validated against the pinned result schema before it is sent. A connection that does not hold requests answers `session/request_permission` with `cancelled` and any other agent request with `-32601`.
 
 Every frame the agent sends is validated against the pinned schema: requests and notifications by method, responses against the result of the request they answer, errors against `Error`. A schema failure, a binary frame, invalid JSON or a response to an unknown id fails the scenario even when its own steps pass. Where the spec fixes an order, the scenario asserts the exact order. One example is the `replay_complete` sequence: history, `replay_complete`, then the current `state_update`, then the response.
 
@@ -59,6 +80,10 @@ Some checks go beyond the bare protocol and test what Mainframe promises:
 - The user message must echo the prompt text, and the reply must contain the recording's fixed text.
 - A closed session stays in `session/list`.
 - A client that negotiated nothing receives no `_` methods.
+- A gate reaches every connection that observes the session under one request id. The first answer settles it, and the other connections get `$/cancel_request`. A connection that answered never receives that gate again.
+- While foreground work waits on a gate, the session reports `requires_action`.
+- A question from the agent reaches a plain client as a permission request with one option per choice. That client never receives `elicitation/create`, and a form client gets the question only as a form.
+- A plan proposal is a `plan_update` sent before its gate and withdrawn with `plan_removed` once the gate settles. Until then, showing it neither resumes work nor completes the tool call.
 
 ### Results
 
@@ -100,7 +125,7 @@ ACP_CONFORMANCE_DISPOSABLE=1 node bin/acp-conformance.mjs run \
   --daemon "$PWD/../../packages/core-rs/target/debug/mainframe-daemon" [--report report.json]
 ```
 
-It creates a marked root under the system temp dir with its own `home/`, `data/`, `recordings/` and `workspace/{primary,other,unregistered}`, picks a free port, and starts the daemon with a minimal environment:
+For each fixture group it creates a marked root under the system temp dir with its own `home/`, `data/`, `recordings/` and `workspace/{primary,other,unregistered}`, picks a free port, and starts the daemon with a minimal environment:
 
 - `HOME` points into the root, plus `MAINFRAME_DATA_DIR`, `DAEMON_PORT`, `E2E_MODE=mock`, `E2E_RECORDINGS_DIR`, `E2E_RECORDING_KEY=acp-conformance` and `E2E_MOCK_MAX_DELAY_MS`.
 - `PATH` is `/usr/bin:/bin:/usr/sbin:/sbin`. Only `SHELL`, `TERM`, `TMPDIR`, `TZ`, `LANG`, `LC_*` and `RUST_*` pass through.
@@ -118,13 +143,15 @@ ACP_CONFORMANCE_DISPOSABLE=1 node bin/acp-conformance.mjs smoke --url ws://127.0
 
 Without `--http` the pairing scenario fails, because it needs the auth endpoints. Without `--unregistered-cwd`, `session.unregistered-cwd` fails. Without `--expected-reply` the reply-text check is skipped.
 
-Reports written with `--report` replace the run root with `<root>` and the pairing token with `<redacted>`.
+`smoke` drives one fixture group, `standard` unless `--group` names another. The daemon must replay that group's recordings, which `layout()` in `smoke/fixture.mjs` writes. `run` refuses `--group`, because it picks the groups from the selection.
+
+Reports written with `--report` list each group's URL under `targets` and the results of every group under `reports`, one entry per profile. They replace the run root with `<root>` and the pairing token with `<redacted>`.
 
 ### Pass criteria and baselines
 
 An integrated build passes when `run` without `--known-failures` exits 0: every scenario `pass`, in the baseline profile and, once the extension contract exists, the enhanced one. Nothing in `baselines/` is part of that.
 
-`baselines/main-0a572cd47.json` records what a debug build of `main` at `0a572cd47` did on 2026-12-13, observed rather than predicted. Pass it with `--known-failures` to compare a build against that record. The run says it is a comparison, and it exits 0 only when every failure matches its entry, including whether the scenario was blocked and by which method. A scenario that now passes is `xpass`; one that moved from blocked to an independent failure, or back, is `fail`. An id that names no scenario, or an entry without a reason, is refused.
+`baselines/main-0a572cd47.json` records what a debug build of `main` at `0a572cd47` did on 2026-12-13, observed rather than predicted. Pass it with `--known-failures` to compare a build against that record. The run says it is a comparison, and it exits 0 only when every failure matches its entry, including whether the scenario was blocked and by which method. A scenario that now passes is `xpass`; one that moved from blocked to an independent failure, or back, is `fail`. An id that names no scenario, or an entry without a reason, is refused. The optional `groups` field names the fixture groups the record covers, all of them when absent. A comparison runs only those groups, and an id outside them is refused. This baseline sets `"groups": ["standard"]`, because the flow scenarios did not exist when it was recorded.
 
 `baselines/main-0a572cd47.report.json` is the raw report of a plain `run` of that build, which exits 1. Observed at `0a572cd47`, the same in both profiles:
 
@@ -141,13 +168,15 @@ An integrated build passes when `run` without `--known-failures` exits 0: every 
 node --test --test-concurrency=1 --test-timeout=240000 test/*.test.mjs
 ```
 
-The tests need no daemon and no network. `test/support/` holds a minimal RFC 6455 server and a conformant mock agent that, like Mainframe, creates sessions only in registered projects. All 23 scenarios pass against it in both profiles. Seven deliberate defects each fail their scenario and turn into `xfail` when listed, and a listed scenario that passes fails the run. Table rows cover the blocked status: unlisted it fails the run, listed as blocked it is `xfail`, and a change of kind in either direction fails. The guard tests cover each refusal. `env.test.mjs` runs `run` end to end against a stand-in daemon executable. It then checks the isolated environment, the system-only `PATH`, that both fixture roots were registered before the client ran, that every provider stub refuses and logs, and that a fictional secret in the parent environment never reaches the daemon. The smoke suite takes about a minute because the mock turns take real time.
+The tests need no daemon and no network. `test/support/` holds a minimal RFC 6455 server and a conformant mock agent that, like Mainframe, creates sessions only in registered projects. For each fixture group it runs the same flow as the daemon recordings: shared gates, form or permission questions, plan proposals and an announced child session. All 30 scenarios pass against it in both profiles. Sixteen deliberate defects each fail their scenario with the rule they break and turn into `xfail` when listed. Examples are a gate left open on the other connection, a cancel that keeps its gates, a late answer that resumes work, a form sent to a plain client, a plan that settles on display or is never removed, a child named before its announcement, a child replay without its marker, and a child that accepts requests. A listed scenario that passes fails the run. Table rows cover the blocked status: unlisted it fails the run, listed as blocked it is `xfail`, and a change of kind in either direction fails. The guard tests cover each refusal. `env.test.mjs` runs `run` end to end against a stand-in daemon executable, with scenarios from two fixture groups, so it starts one daemon per group. It then checks the isolated environment, the system-only `PATH`, that both fixture roots were registered before the client ran, that every provider stub refuses and logs, and that a fictional secret in the parent environment never reaches the daemon. The smoke suite takes a few minutes, because the mock turns take real time and each defect runs its scenario twice.
 
 ## Limits
 
+- At `9aae653df`, a debug build passed all 30 scenarios in both profiles on 2026-12-14. Each fixture group took one daemon, and the stubs refused only `claude --version` and `codex --version`.
+- The mock CLI replays its recording whatever the client answers, so no scenario can tell allow from deny by the tool's effect. The flow checks cover what the facade decides: request ids, which connections get a gate or its withdrawal, session states, and that cancelled work never completes or resumes.
 - At `0a572cd47`, 15 scenarios are blocked, so their own checks have run only against the self-test mock. Their first real run will be against a build with `session/new` and `session/list`.
 - The mock-cli fixture itself was checked against `0a572cd47` with a one-off probe, not with the plain client. The probe created a chat over REST and prompted it through the facade, which at that revision attaches by id. The fixture reply arrived 2518 ms and 2572 ms after two prompts with the default 2.5 s turn, without replay errors. While the daemon ran it held nothing open under the real home, and nothing outside the run root except system files.
 - The same probe saw the baseline facade send `_mainframe.dev/queue_state` to a client that negotiated nothing. Every scenario that reaches a session flags that as unnegotiated extension traffic. Later builds send each notification only to a client that opted into it.
 - The stubs work only while the daemon puts `$HOME/.local/bin` first on its spawn `PATH`. If that order changes, the stub log stays empty and the real CLIs on the machine become reachable again. Check the `provider CLI stubs refused` line of each run.
 - Timing assumes a 2.5 s mock turn (`--turn-ms`), so "while busy" and "cancel" are reliable without being instant.
-- Permission requests, elicitation and child sessions have no scenarios. The driver answers permission requests with `cancelled` and any other agent request with `-32601`.
+- Elicitation answers other than `accept`, URL-mode elicitation, cancelling a form, child cancellation with `capabilities.cancel` and background work have no scenarios yet.

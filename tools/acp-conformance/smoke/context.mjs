@@ -24,25 +24,36 @@ export class ScenarioContext {
     this.inits = new Map();
   }
 
-  /** A connected, uninitialized client. */
-  async open(label = `conn${this.peers.length + 1}`) {
+  /** A connected, uninitialized client; `options` go to the peer (`holdRequests`, `forms`). */
+  async open(label = `conn${this.peers.length + 1}`, options = {}) {
     const transport = await this.connectTransport(this.target.url, { headers: this.target.headers ?? {} });
-    const peer = new AcpPeer(transport, this.protocol, { label, defaultTimeoutMs: this.timeoutMs });
+    const peer = new AcpPeer(transport, this.protocol, { label, defaultTimeoutMs: this.timeoutMs, ...options });
     this.peers.push(peer);
     return peer;
   }
 
-  /** `initialize` params a plain client sends, plus the opt-in `_meta` in the enhanced profile. */
-  initParams(protocolVersion = 2) {
-    const params = { protocolVersion, capabilities: {}, info: CLIENT_INFO };
-    if (this.profile === 'enhanced') params.capabilities = structuredClone(this.enhancements.clientCapabilities);
+  /**
+   * `initialize` params a plain client sends: the standard `capabilities` a
+   * scenario names, plus the opt-in `_meta` in the enhanced profile.
+   */
+  initParams(protocolVersion = 2, capabilities = {}) {
+    const params = { protocolVersion, capabilities: structuredClone(capabilities), info: CLIENT_INFO };
+    if (this.profile === 'enhanced')
+      Object.assign(params.capabilities, structuredClone(this.enhancements.clientCapabilities));
     return params;
   }
 
-  /** A client that completed `initialize`; returns the peer and the agent's result. */
-  async connect(label) {
-    const peer = await this.open(label);
-    const init = expectResult(await peer.call('initialize', this.initParams()), 'initialize v2 succeeds');
+  /**
+   * A client that completed `initialize`; returns the peer and the agent's result.
+   * `capabilities` are standard client capabilities; `holdRequests` leaves agent requests to the scenario.
+   */
+  async connect(label, { capabilities = {}, holdRequests = false } = {}) {
+    const forms = Boolean(capabilities.elicitation?.form);
+    const peer = await this.open(label, { holdRequests, forms });
+    const init = expectResult(
+      await peer.call('initialize', this.initParams(2, capabilities)),
+      'initialize v2 succeeds',
+    );
     this.inits.set(peer, init);
     return { peer, init };
   }

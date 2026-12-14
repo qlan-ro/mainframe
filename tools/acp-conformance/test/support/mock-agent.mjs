@@ -13,6 +13,15 @@ export const DEFECTS = [
   'pre-init-wrong-code',
   'idle-without-cancelled',
   'any-cwd',
+  'gate-kept-elsewhere',
+  'cancel-keeps-gates',
+  'late-answer-resumes',
+  'form-to-plain-client',
+  'plan-settles-on-presentation',
+  'plan-kept',
+  'child-before-announce',
+  'child-replay-without-marker',
+  'child-accepts-requests',
 ];
 
 export class MockConnection {
@@ -22,18 +31,18 @@ export class MockConnection {
     this.defects = defects;
     this.initialized = false;
     this.otherRequestSeen = false;
+    this.forms = false;
     this.active = new Set();
     this.handlers = sessionHandlers(this);
     conn.onMessage((text) => this.receive(text));
-    conn.onClose(() => this.active.forEach((id) => this.store.live(id)?.viewers.delete(this)));
+    conn.onClose(() => {
+      this.active.forEach((id) => this.store.live(id)?.viewers.delete(this));
+      this.store.gates.forget(this);
+    });
   }
 
   send(message) {
     this.conn.send(JSON.stringify({ jsonrpc: '2.0', ...message }));
-  }
-
-  notify(sessionId, update) {
-    if (this.active.has(sessionId)) this.send({ method: 'session/update', params: { sessionId, update } });
   }
 
   activate(session) {
@@ -59,6 +68,7 @@ export class MockConnection {
     }
     if (Array.isArray(message)) return this.send({ id: null, error: { code: -32600, message: 'Invalid request' } });
     if (!('id' in message)) return this.handleNotification(message);
+    if (!('method' in message)) return this.store.gates.answer(this, message.id, message.result);
     return this.handleRequest(message);
   }
 
@@ -86,6 +96,9 @@ export class MockConnection {
           : reject(-32600, 'Not initialized');
       }
       this.otherRequestSeen = true;
+      if (this.store.children.has(params.sessionId) && !this.defects.has('child-accepts-requests')) {
+        return reject(-32602, 'A child session accepts no client requests');
+      }
       const handler = this.handlers[method];
       if (!handler || (method === 'session/new' && this.defects.has('no-session-new'))) {
         return reject(-32601, 'Method not found');
@@ -103,6 +116,7 @@ export class MockConnection {
     if (!Number.isInteger(version) || version < 0 || version > 65535) fail(-32602, 'Invalid protocolVersion');
     if (version < 2) fail(-32022, 'Unsupported protocol version', { requested: version, supported: [2] });
     this.initialized = true;
+    this.forms = Boolean(params.capabilities?.elicitation?.form);
     respond({
       protocolVersion: 2,
       capabilities: { session: { title: {}, delete: {} } },

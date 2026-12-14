@@ -30,13 +30,20 @@ function validatePrompt({ prompt, idempotencyKey: key }) {
   }
 }
 
+/** History in order, each child announced before its first entry; then each child's marker, then the root's. */
 function replay(conn, session) {
-  for (const update of session.history)
-    conn.send({ method: 'session/update', params: { sessionId: session.id, update } });
-  conn.send({
-    method: 'session/update',
-    params: { sessionId: session.id, update: { sessionUpdate: 'replay_complete' } },
-  });
+  const send = (sessionId, update) => conn.send({ method: 'session/update', params: { sessionId, update } });
+  const children = [];
+  for (const { sessionId, update } of session.history) {
+    if (sessionId !== session.id && !children.includes(sessionId)) {
+      children.push(sessionId);
+      send(session.id, { sessionUpdate: 'subagent_update', sessionId });
+    }
+    send(sessionId, update);
+  }
+  if (!conn.defects.has('child-replay-without-marker'))
+    children.forEach((child) => send(child, { sessionUpdate: 'replay_complete' }));
+  send(session.id, { sessionUpdate: 'replay_complete' });
 }
 
 function resume(conn, params, respond) {

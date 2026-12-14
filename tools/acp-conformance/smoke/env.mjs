@@ -82,12 +82,20 @@ export function removeRoot(root) {
   rmSync(root, { recursive: true, force: true });
 }
 
-/** Starts the daemon at `daemonPath` in a fresh root; `stop()` ends it and deletes the root unless `keep`. */
-export async function startDisposableDaemon({ daemonPath, turnMs = 2500, readyTimeoutMs = 60_000 }) {
+/**
+ * Starts the daemon at `daemonPath` in a fresh root that replays `group`'s
+ * recordings; `stop()` ends it and deletes the root unless `keep`.
+ */
+export async function startDisposableDaemon({
+  daemonPath,
+  group = 'standard',
+  turnMs = 2500,
+  readyTimeoutMs = 60_000,
+}) {
   assertDisposableBinary(daemonPath);
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'acp-conformance-'));
   const port = await freePort();
-  const dirs = layout(root, port, turnMs);
+  const dirs = layout(root, port, turnMs, group);
   const log = openSync(join(root, 'daemon.log'), 'w');
   const child = spawn(daemonPath, [], { cwd: root, env: daemonEnv(dirs, port, turnMs), stdio: ['ignore', log, log] });
   closeSync(log);
@@ -107,6 +115,7 @@ export async function startDisposableDaemon({ daemonPath, turnMs = 2500, readyTi
   }
   const { cwd, otherCwd, unregisteredCwd } = dirs;
   return {
+    group,
     target: { url, root, cwd, otherCwd, unregisteredCwd, expectedReply: REPLY_TEXT, pairing: { httpBase } },
     log: join(root, 'daemon.log'),
     stubCalls: () => readStubCalls(root),

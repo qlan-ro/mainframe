@@ -3,7 +3,7 @@ import { after, before, describe, test } from 'node:test';
 import { join } from 'node:path';
 import { HARNESS_ROOT, readJson } from '../lib/pin.mjs';
 import { ProtocolSchema } from '../lib/protocol.mjs';
-import { runScenarios, SCENARIOS } from '../smoke/runner.mjs';
+import { GROUPS, runScenarios, SCENARIOS } from '../smoke/runner.mjs';
 import { openSocket } from '../smoke/transport.mjs';
 import { startMockTarget } from './support/fixture-env.mjs';
 
@@ -24,16 +24,25 @@ describe('against a conformant mock agent', () => {
   });
   after(() => mock.stop());
 
-  test('every baseline scenario passes', async () => {
-    const report = await drive(mock.target);
-    assert.deepEqual(failures(report), []);
-    assert.equal(report.summary.pass, SCENARIOS.length);
-  });
-
-  test('every scenario also passes with optional enhancements negotiated', async () => {
-    const report = await drive(mock.target, { profile: 'enhanced', enhancements });
-    assert.deepEqual(failures(report), []);
-  });
+  for (const [profile, options] of [
+    ['baseline', {}],
+    ['enhanced', { profile: 'enhanced', enhancements }],
+  ]) {
+    test(`every scenario of every fixture group passes in the ${profile} profile`, async () => {
+      let passed = 0;
+      for (const group of GROUPS) {
+        const target = await startMockTarget({ group });
+        try {
+          const report = await drive(target.target, { group, ...options });
+          assert.deepEqual(failures(report), [], `fixture group ${group}`);
+          passed += report.summary.pass;
+        } finally {
+          await target.stop();
+        }
+      }
+      assert.equal(passed, SCENARIOS.length);
+    });
+  }
 
   test('a listed known failure that passes is reported as xpass and fails the run', async () => {
     const report = await drive(mock.target, {
@@ -57,7 +66,25 @@ const DEFECT_CASES = [
   { defect: 'pre-init-wrong-code', scenario: 'init.pre-init-rejected', rule: '-32600' },
   { defect: 'idle-without-cancelled', scenario: 'prompt.cancel', rule: 'stopReason cancelled' },
   { defect: 'any-cwd', scenario: 'session.unregistered-cwd', rule: 'no registered project is refused with -32602' },
+  { defect: 'gate-kept-elsewhere', scenario: 'permission.offered-option', rule: 'withdrawn on the others' },
+  {
+    defect: 'cancel-keeps-gates',
+    scenario: 'permission.peer-cancel',
+    rule: 'session/cancel withdraws each pending permission request',
+  },
+  { defect: 'late-answer-resumes', scenario: 'permission.peer-cancel', rule: 'does not resume the cancelled work' },
+  { defect: 'form-to-plain-client', scenario: 'elicitation.form', rule: 'never sends elicitation/create' },
+  {
+    defect: 'plan-settles-on-presentation',
+    scenario: 'plan.proposal-gate',
+    rule: 'does not resume work while its gate is open',
+  },
+  { defect: 'plan-kept', scenario: 'plan.proposal-gate', rule: 'withdrawn with plan_removed' },
+  { defect: 'child-before-announce', scenario: 'subagent.announce', rule: 'Nothing names a child' },
+  { defect: 'child-replay-without-marker', scenario: 'subagent.replay', rule: 'exactly one replay_complete' },
+  { defect: 'child-accepts-requests', scenario: 'subagent.restricted', rule: 'refused with -32602' },
 ];
+const groupOf = (id) => SCENARIOS.find((s) => s.id === id).group;
 
 const BLOCKED_ROW = { reason: 'fixture', blockedBy: 'session/new' };
 const KIND_CASES = [
@@ -105,13 +132,14 @@ describe('a scenario whose prerequisite method is missing', () => {
 describe('against a mock agent that breaks one rule', () => {
   for (const { defect, scenario, rule } of DEFECT_CASES) {
     test(`${defect} fails ${scenario}`, async () => {
-      const mock = await startMockTarget({ defects: [defect] });
+      const group = groupOf(scenario);
+      const mock = await startMockTarget({ defects: [defect], group });
       try {
-        const report = await drive(mock.target, { only: [scenario] });
+        const report = await drive(mock.target, { only: [scenario], group });
         const [result] = report.results;
         assert.equal(result.status, 'fail', `${scenario} should fail with defect ${defect}`);
         assert.match(result.message, new RegExp(rule.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')));
-        const expected = await drive(mock.target, { only: [scenario], knownFailures: { [scenario]: defect } });
+        const expected = await drive(mock.target, { only: [scenario], group, knownFailures: { [scenario]: defect } });
         assert.equal(expected.results[0].status, 'xfail');
         assert.equal(expected.ok, true);
       } finally {

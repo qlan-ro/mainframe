@@ -1,13 +1,25 @@
 // A plain ACP client endpoint over one transport. It records every frame in
 // order, validates what the agent sends against the pinned schema, answers
 // agent requests the way a minimal client would, and never adds `_meta`.
+// With `holdRequests` it leaves permission requests, and forms when it
+// advertised them, for the scenario to answer.
+
+const HELD = ['session/request_permission', 'elicitation/create'];
+const key = (id) => JSON.stringify(id);
 
 export class AcpPeer {
-  constructor(transport, protocol, { label = 'client', defaultTimeoutMs = 10_000 } = {}) {
+  constructor(
+    transport,
+    protocol,
+    { label = 'client', defaultTimeoutMs = 10_000, holdRequests = false, forms = false } = {},
+  ) {
     this.transport = transport;
     this.protocol = protocol;
     this.label = label;
     this.defaultTimeoutMs = defaultTimeoutMs;
+    this.holdRequests = holdRequests;
+    this.forms = forms;
+    this.held = new Map();
     this.frames = [];
     this.violations = [];
     this.nextId = 1;
@@ -86,6 +98,18 @@ export class AcpPeer {
     });
   }
 
+  /** Answers a held agent request once; the result must match the pinned schema for that method. */
+  respond(id, result) {
+    const request = this.held.get(key(id));
+    if (!request) throw new Error(`${this.label}: no held agent request ${key(id)} to answer`);
+    const shape = this.protocol.shape('client', request.method, 'result');
+    const problems = shape ? this.protocol.check(shape, result) : [];
+    if (problems.length)
+      throw new Error(`${this.label}: harness answer is not a valid ${shape}: ${problems.join('; ')}`);
+    this.held.delete(key(id));
+    this.#send({ jsonrpc: '2.0', id, result });
+  }
+
   /** Waits `ms` and returns the agent messages that arrived meanwhile. */
   async settle(ms) {
     const start = this.mark;
@@ -147,6 +171,13 @@ export class AcpPeer {
 
   /** A minimal client: dismisses permission prompts and refuses everything else it never advertised. */
   #answerAgentRequest(message) {
+    const supported = message.method !== 'elicitation/create' || this.forms;
+    if (this.holdRequests && HELD.includes(message.method) && supported) {
+      if (this.held.has(key(message.id)))
+        this.violations.push(`agent reused request id ${key(message.id)} while that request was still outstanding`);
+      this.held.set(key(message.id), message);
+      return;
+    }
     if (message.method === 'session/request_permission') {
       this.#send({ jsonrpc: '2.0', id: message.id, result: { outcome: { outcome: 'cancelled' } } });
       return;

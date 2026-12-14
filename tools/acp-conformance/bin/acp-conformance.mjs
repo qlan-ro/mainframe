@@ -15,12 +15,14 @@ const USAGE = `usage: acp-conformance <command> [options]
   upgrade --rev <sha> --release <label> [--accept-drift]
                                   re-pin to another upstream revision
   inventory --write               regenerate pin/inventory.json from the vendored schema
-  list                            print scenario ids
+  list                            print scenario ids with their fixture group and spec anchor
   smoke --url <ws> --root <dir> --cwd <dir> --other-cwd <dir> [--unregistered-cwd <dir>]
-        [--http <base>] [--expected-reply <text>]
-                                  drive a disposable daemon someone else started
+        [--http <base>] [--expected-reply <text>] [--group <name>]
+                                  drive a disposable daemon someone else started for one fixture
+                                  group (default standard)
   run --daemon <binary> [--keep] [--turn-ms <n>]
-                                  start a disposable daemon from a build output, drive it, stop it
+                                  start a disposable daemon per fixture group from a build output,
+                                  drive each and stop it
   smoke/run options: [--enhanced <file>] [--only <id,id>] [--known-failures <file>] [--report <file>]
                      [--timeout-ms <n>]
   smoke and run refuse to start unless ACP_CONFORMANCE_DISPOSABLE=1.`;
@@ -47,6 +49,7 @@ const OPTIONS = {
   'known-failures': { type: 'string' },
   report: { type: 'string' },
   'timeout-ms': { type: 'string' },
+  group: { type: 'string' },
   help: { type: 'boolean' },
 };
 
@@ -67,6 +70,7 @@ function smokeOptions(values) {
     knownFailures: values['known-failures'],
     report: values.report,
     timeoutMs: values['timeout-ms'] ? Number(values['timeout-ms']) : undefined,
+    group: values.group,
   };
 }
 
@@ -86,12 +90,14 @@ async function main(argv) {
       if (!values.write) throw new Error('inventory needs --write');
       return writeInventory();
     case 'list':
-      for (const scenario of SCENARIOS) print(`${scenario.id.padEnd(30)} ${scenario.spec}`);
+      for (const scenario of SCENARIOS)
+        print(`${scenario.id.padEnd(30)} ${scenario.group.padEnd(18)} ${scenario.spec}`);
       return 0;
     case 'smoke':
       return smoke(smokeOptions(values));
     case 'run':
       if (!values.daemon) throw new Error('run needs --daemon <path to a built mainframe-daemon>');
+      if (values.group) throw new Error('run starts a daemon for every group it needs; select scenarios with --only');
       return run(smokeOptions(values));
     default:
       throw new Error(`unknown command "${command}"\n${USAGE}`);
