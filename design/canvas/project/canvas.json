@@ -140,10 +140,10 @@
       "y": 0
     },
     "Chat-ComposerMobile.dc.html": {
-      "h": 710,
+      "h": 1080,
       "page": "composer",
-      "title": "Chat — iOS composer",
-      "w": 865,
+      "title": "iPhone composer",
+      "w": 1848,
       "x": 3800,
       "y": 2600
     },
@@ -212,10 +212,10 @@
       "y": 4415
     },
     "Chat-TranscriptEmbed.dc.html": {
-      "h": 1940,
+      "h": 1080,
       "page": "transcript",
-      "title": "Chat transcript embed",
-      "w": 1202,
+      "title": "iPhone transcript",
+      "w": 1848,
       "x": 8000,
       "y": 0
     },
