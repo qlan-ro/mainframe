@@ -161,7 +161,7 @@ async fn restart_replays_the_tail_without_canonical_restoration_then_pages_full_
         reply: &reply,
         replied: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         after_reply: None,
-        redelivered_gate: None,
+        redelivered_gates: &[],
         preview_ids: &cached.preview_ids,
         subagent_preview: false,
         partial_list: false,

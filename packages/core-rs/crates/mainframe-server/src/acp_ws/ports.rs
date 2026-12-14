@@ -63,7 +63,7 @@ impl ResumePort for ManagerPorts {
                     .try_read_resume_snapshot(session_id, read)
                     .await
                     .map_err(|(error, _)| history_load_error(session_id, error)),
-                None => Ok(read(&[], None, None)),
+                None => Ok(read(&[], None, Vec::new())),
             }
         })
     }
@@ -108,7 +108,7 @@ impl ResumePort for ManagerPorts {
                 None => ResumeSnapshot {
                     messages: Vec::new(),
                     streaming: None,
-                    pending: None,
+                    pending: Vec::new(),
                 },
             }
         })

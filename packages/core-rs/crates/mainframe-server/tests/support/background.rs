@@ -9,7 +9,7 @@ use mainframe_types::background_task::{
 use mainframe_types::chat::MessageContent;
 use serde_json::{Value, json};
 
-use crate::gate_support::{Turn, running_on};
+use crate::gate_support::{Turn, is_withdrawal, running_on};
 use crate::support::tool_timing_adapter::ToolTimingAdapter;
 
 /// A running turn whose provider reports background work, as Claude does.
@@ -137,4 +137,18 @@ pub fn exited(id: &'static str) -> impl Fn(&Value) -> bool {
 
 pub fn has_state(state: &'static str) -> impl Fn(&Value) -> bool {
     move |frame| kind(frame) == "state_update" && update(frame)["state"] == state
+}
+
+pub fn session(frame: &Value) -> &str {
+    frame["params"]["sessionId"].as_str().unwrap_or_default()
+}
+
+/// A `state_update` reporting `state` on session `id`.
+pub fn state_of<'a>(id: &'a str, state: &'static str) -> impl Fn(&Value) -> bool + 'a {
+    move |frame| session(frame) == id && has_state(state)(frame)
+}
+
+/// The withdrawal of `gate`.
+pub fn withdraws(gate: &Value) -> impl Fn(&Value) -> bool + '_ {
+    move |frame| is_withdrawal(frame) && frame["params"]["requestId"] == gate["id"]
 }

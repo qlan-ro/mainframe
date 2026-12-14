@@ -11,13 +11,19 @@ use mainframe_types::chat::{ChatMessage, MessageContent, MessageContentNode};
 use mainframe_types::sync::LockExt as _;
 
 use super::ChatShared;
-use crate::chat_surface::ChatSurfaceEvent;
 
 impl ChatShared {
-    /// The ids of `requests` that come from work running apart from the turn.
-    fn apart_requests(&self, chat_id: &str, requests: &[ControlRequest]) -> HashSet<String> {
+    /// The task each of `requests` comes from, by request id, when it runs
+    /// apart from the turn: the launching call of the nearest live task the
+    /// chat runs apart from its turn among the calls it is nested under. The
+    /// turn's own requests are absent.
+    pub(super) fn task_lanes(
+        &self,
+        chat_id: &str,
+        requests: &[ControlRequest],
+    ) -> HashMap<String, String> {
         if requests.is_empty() {
-            return HashSet::new();
+            return HashMap::new();
         }
         let launches: HashSet<String> = self
             .deps
@@ -27,15 +33,17 @@ impl ChatShared {
             .map(|task| task.tool_use_id)
             .collect();
         if launches.is_empty() {
-            return HashSet::new();
+            return HashMap::new();
         }
         let messages = self.messages.lock_recover();
         let parents = messages.get(chat_id).map(|history| parent_calls(history));
         let parents = parents.unwrap_or_default();
         requests
             .iter()
-            .filter(|request| launched_by(&parents, &request.tool_use_id, &launches))
-            .map(|request| request.request_id.clone())
+            .filter_map(|request| {
+                let launch = launched_by(&parents, &request.tool_use_id, &launches)?;
+                Some((request.request_id.clone(), launch.to_string()))
+            })
             .collect()
     }
 
@@ -43,25 +51,15 @@ impl ChatShared {
     /// One raised after this read is not among them.
     pub(crate) fn turn_requests(&self, chat_id: &str) -> HashSet<String> {
         let pending = self.permissions.lock_recover().pending(chat_id);
-        let apart = self.apart_requests(chat_id, &pending);
+        let apart = self.task_lanes(chat_id, &pending);
         let ids = pending.into_iter().map(|request| request.request_id);
-        ids.filter(|id| !apart.contains(id)).collect()
+        ids.filter(|id| !apart.contains_key(id)).collect()
     }
 
     pub(crate) fn runs_apart(&self, chat_id: &str, request: &ControlRequest) -> bool {
         !self
-            .apart_requests(chat_id, std::slice::from_ref(request))
+            .task_lanes(chat_id, std::slice::from_ref(request))
             .is_empty()
-    }
-
-    /// `request` raised as the chat's gate, marked when the turn does not
-    /// wait on it.
-    pub(crate) fn gate_raised(&self, chat_id: &str, request: ControlRequest) -> ChatSurfaceEvent {
-        ChatSurfaceEvent::GateRaised {
-            chat_id: chat_id.to_owned(),
-            background: self.runs_apart(chat_id, &request),
-            request,
-        }
     }
 }
 
@@ -81,20 +79,22 @@ fn parent_calls(history: &[ChatMessage]) -> HashMap<&str, &str> {
         .collect()
 }
 
-/// Whether `call` is nested, at any depth, under one of `launches`.
-fn launched_by(parents: &HashMap<&str, &str>, call: &str, launches: &HashSet<String>) -> bool {
+/// The nearest of `launches` that `call` is nested under, at any depth.
+fn launched_by<'a>(
+    parents: &HashMap<&'a str, &'a str>,
+    call: &str,
+    launches: &HashSet<String>,
+) -> Option<&'a str> {
     let mut current = call;
     // Bounded by the number of links, so a malformed cycle cannot spin.
     for _ in 0..parents.len() {
-        let Some(&parent) = parents.get(current) else {
-            return false;
-        };
+        let &parent = parents.get(current)?;
         if launches.contains(parent) {
-            return true;
+            return Some(parent);
         }
         current = parent;
     }
-    false
+    None
 }
 
 impl super::ChatManager {

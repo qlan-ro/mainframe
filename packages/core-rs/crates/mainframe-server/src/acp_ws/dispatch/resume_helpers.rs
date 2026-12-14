@@ -12,11 +12,11 @@ pub(super) fn queued_for(
 }
 
 /// The plans the session shows now: its stored step list, and the proposal
-/// of a gate still waiting that no surface answered since the snapshot.
+/// of each gate still waiting that no surface answered since the snapshot.
 pub(super) fn plans_for(
     ctx: &Arc<AppCtx>,
     session_id: &str,
-    pending: Option<&mainframe_types::adapter::ControlRequest>,
+    pending: &[mainframe_types::adapter::ControlRequest],
     keeps_earlier: bool,
 ) -> Vec<mainframe_types::acp::update::SessionUpdate> {
     let todos = ctx
@@ -25,17 +25,19 @@ pub(super) fn plans_for(
         .get_chat(session_id)
         .and_then(|chat| chat.todos);
     let hub = &ctx.chat.facade_hub;
-    let pending = pending.filter(|gate| !hub.is_gate_resolved(session_id, &gate.request_id));
-    mainframe_acp::plans::current(todos.as_deref(), pending, keeps_earlier)
+    let pending: Vec<_> = pending
+        .iter()
+        .filter(|gate| !hub.is_gate_resolved(session_id, &gate.request_id))
+        .cloned()
+        .collect();
+    mainframe_acp::plans::current(todos.as_deref(), &pending, keeps_earlier)
 }
 
-/// The rpc id of the gate this replay redelivers itself, which the hub's
+/// The rpc ids of the gates this replay redelivers itself, which the hub's
 /// buffered-frame drain must not raise a second time.
-pub(super) fn redelivered_gate_id(replay: &mainframe_acp::ResumeReplay) -> Option<String> {
-    replay
-        .pending_gate
-        .as_ref()
-        .map(|gate| rpc_id_string(&gate.request_id))
+pub(super) fn redelivered_gate_ids(replay: &mainframe_acp::ResumeReplay) -> Vec<String> {
+    let gates = replay.pending_gates.iter();
+    gates.map(|gate| rpc_id_string(&gate.request_id)).collect()
 }
 
 use super::super::super::facade_conn::FacadeConnection;

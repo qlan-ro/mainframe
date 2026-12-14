@@ -1,6 +1,6 @@
 //! `SessionSinkImpl::on_permission_cancelled` — resolves the cancelled request,
-//! promotes the next queued one (front cancel only), and never disturbs a
-//! cancel of a request that was not the active one. Gate traffic is observed
+//! raises the next one of its lane when clients were shown it, and changes
+//! nothing else for a request still waiting unseen. Gate traffic is observed
 //! on the chat-surface seam (the facade's feed); the legacy WS carries only
 //! the `ChatUpdated` re-broadcast.
 
@@ -87,7 +87,7 @@ fn request(request_id: &str) -> ControlRequest {
 }
 
 #[test]
-fn cancelling_the_active_request_resolves_it_and_promotes_the_next() {
+fn cancelling_a_shown_request_resolves_it_and_raises_the_next() {
     let (sink, surface, h) = sink();
     let permissions = h.permissions();
     sink.on_permission(request("r1"));
@@ -119,13 +119,13 @@ fn cancelling_the_active_request_resolves_it_and_promotes_the_next() {
         }]
     );
     assert_eq!(
-        permissions.lock().unwrap().get_pending("chat-1"),
-        Some(&request("r2"))
+        permissions.lock().unwrap().raised("chat-1"),
+        [request("r2")]
     );
 }
 
 #[test]
-fn cancelling_the_last_request_resolves_it_and_promotes_nothing() {
+fn cancelling_the_last_request_resolves_it_and_raises_nothing() {
     let (sink, surface, h) = sink();
     let permissions = h.permissions();
     sink.on_permission(request("r1"));
@@ -152,7 +152,7 @@ fn cancelling_the_last_request_resolves_it_and_promotes_nothing() {
 }
 
 #[test]
-fn cancelling_a_queued_request_resolves_it_without_disturbing_the_front() {
+fn cancelling_an_unseen_request_resolves_it_and_changes_nothing_else() {
     let (sink, surface, h) = sink();
     let permissions = h.permissions();
     sink.on_permission(request("r1"));
@@ -170,11 +170,9 @@ fn cancelling_a_queued_request_resolves_it_without_disturbing_the_front() {
         }]
     );
     assert!(events_since(&h, before).is_empty());
-    assert_eq!(
-        permissions.lock().unwrap().get_pending("chat-1"),
-        Some(&request("r1"))
-    );
-    assert_eq!(permissions.lock().unwrap().shift("chat-1", "r1"), None);
+    let permissions = permissions.lock().unwrap();
+    assert_eq!(permissions.raised("chat-1"), [request("r1")]);
+    assert_eq!(permissions.pending("chat-1"), [request("r1")]);
 }
 
 #[test]
@@ -190,8 +188,8 @@ fn cancelling_an_unknown_request_emits_nothing_and_leaves_the_queue() {
     assert!(events_since(&h, before).is_empty());
     assert!(surface.gate_events_since(surface_before).is_empty());
     assert_eq!(
-        permissions.lock().unwrap().get_pending("chat-1"),
-        Some(&request("r1"))
+        permissions.lock().unwrap().raised("chat-1"),
+        [request("r1")]
     );
 }
 

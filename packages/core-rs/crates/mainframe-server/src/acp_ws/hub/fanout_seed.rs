@@ -30,8 +30,8 @@ pub struct ResumeSeed<'a> {
     /// wants behind the reply, such as a redelivered permission request or
     /// the compaction still running.
     pub after_reply: Option<AfterReply<'a>>,
-    /// The rpc id of the gate the replay redelivers on its own, if any.
-    pub redelivered_gate: Option<&'a str>,
+    /// The rpc ids of the gates the replay redelivers on its own.
+    pub redelivered_gates: &'a [String],
     /// The tool-call ids the replay sent as result previews
     /// (`ResumeReplay.preview_ids`) — the seeded stream trims the same ids on
     /// every later revision. Empty for a connection that did not opt in.

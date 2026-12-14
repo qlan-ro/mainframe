@@ -6,7 +6,7 @@ use mainframe_types::chat::{TodoItem, TodoStatus};
 
 use super::*;
 
-struct PlanGatePort(Option<ControlRequest>);
+struct PlanGatePort(Vec<ControlRequest>);
 
 impl ResumePort for PlanGatePort {
     fn resume_snapshot<'a>(&'a self, _session_id: &'a str) -> BoxFuture<'a, ResumeSnapshot> {
@@ -108,7 +108,7 @@ async fn a_resume_sends_the_current_plans_before_its_reply() {
         let (_id, connection, mut rx) = ctx.chat.facade_hub.register("mock-cli".into());
         let mut request = resume_request(1, &chat_id);
         request.params.as_mut().unwrap()["replayFrom"] = cursor.clone();
-        let port = PlanGatePort(plans.then(plan_gate));
+        let port = PlanGatePort(plans.then(plan_gate).into_iter().collect());
         start_resume(request, &ctx, &connection, Arc::new(port));
 
         let frames = drain(&mut rx).await;

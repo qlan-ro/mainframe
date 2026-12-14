@@ -101,10 +101,7 @@ impl FacadeHub {
         };
         // The same per-session FIFO content updates ride, so it cannot arrive
         // ahead of a still-buffered update it depends on.
-        let op = StreamOp::Raw {
-            payload,
-            gate_rpc_id: None,
-        };
+        let op = StreamOp::Raw(payload);
         self.apply_stream_op_where(chat_id, op, |connection| connection.options().wants(kind));
     }
 }
@@ -156,9 +153,10 @@ pub(super) fn run_op(
             full,
             cursor,
         } => stream.on_revision_delta(&delta, || full(), now, cursor.filter(|_| opted_in)),
-        StreamOp::Raw { payload, .. }
-        | StreamOp::Progress(payload)
-        | StreamOp::TurnRow(payload) => stream.push_raw(payload, now),
+        StreamOp::Gate { rpc_id, payload } => stream.push_gate(rpc_id, payload, now),
+        StreamOp::Raw(payload) | StreamOp::Progress(payload) | StreamOp::TurnRow(payload) => {
+            stream.push_raw(payload, now)
+        }
         StreamOp::TurnStarted { started_at_ms } => stream.on_turn_started(now, started_at_ms),
         StreamOp::TurnFinished(reason) => stream.on_turn_finished(reason, now),
         StreamOp::Blocked { started_at_ms } => stream.on_blocked(now, started_at_ms),

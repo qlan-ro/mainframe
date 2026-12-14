@@ -42,11 +42,7 @@ fn prepare_replay(
         &preview_ids,
     );
     let mut updates = resolved.updates;
-    updates.push(running_state(
-        port,
-        &resume.session_id,
-        snapshot.pending.as_ref(),
-    ));
+    updates.push(running_state(port, &resume.session_id, &snapshot.pending));
 
     let response = success_response(
         id,
@@ -58,7 +54,7 @@ fn prepare_replay(
         response,
         ResumeReplay {
             updates,
-            pending_gate: snapshot.pending,
+            pending_gates: snapshot.pending,
             items,
             containers,
             preview_ids,

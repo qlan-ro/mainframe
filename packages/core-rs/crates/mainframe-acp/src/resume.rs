@@ -148,13 +148,15 @@ fn parse_resume_params(request: JsonRpcRequest) -> Result<ResumeSessionRequest, 
 
 /// The replay's closing `state_update`: `running` carries the daemon's
 /// recorded turn start (never a per-connection `now`), `requires_action` the
-/// same while the `pending` gate holds the turn, `idle` clears it.
+/// same while a `pending` gate holds the turn, `idle` clears it.
 fn running_state(
     port: &dyn ResumePort,
     session_id: &str,
-    pending: Option<&ControlRequest>,
+    pending: &[ControlRequest],
 ) -> SessionUpdate {
-    let gated = pending.is_some_and(|gate| !port.gate_runs_apart(session_id, gate));
+    let gated = pending
+        .iter()
+        .any(|gate| !port.gate_runs_apart(session_id, gate));
     let running = port
         .is_running(session_id)
         .then(|| RunningStateUpdate::started_at(port.turn_started_at_ms(session_id)));

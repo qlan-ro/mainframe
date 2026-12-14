@@ -65,6 +65,7 @@ mod external_facade;
 mod fork_api;
 mod fork_sweep;
 mod gate_owner;
+mod gate_schedule;
 mod handoff_resolve;
 mod handoff_send;
 mod history;

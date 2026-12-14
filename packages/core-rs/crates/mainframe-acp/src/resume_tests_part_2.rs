@@ -2,7 +2,7 @@
 async fn no_pending_gate_means_no_redelivered_request() {
     let port = FakePort::default();
     let (_response, replay) = dispatch_resume(resume_request(None), &port, None).await;
-    assert!(replay.pending_gate.is_none());
+    assert!(replay.pending_gates.is_empty());
 }
 
 #[tokio::test]

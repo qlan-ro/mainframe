@@ -71,7 +71,7 @@ async fn a_reconnect_restamps_a_turn_that_ended_while_the_client_was_gone() {
     let port = Arc::new(Port {
         messages: later,
         running: true,
-        pending: None,
+        pending: Vec::new(),
     });
     start_resume(request, &ctx, &second, port);
     let frames = drain(&mut second_rx).await;
@@ -182,7 +182,7 @@ async fn a_turn_that_ends_with_no_listener_keeps_its_end() {
     let port = Arc::new(Port {
         messages: later,
         running: false,
-        pending: None,
+        pending: Vec::new(),
     });
     start_resume(resume_request(2, "chat-1"), &ctx, &second, port);
     let frames = drain(&mut second_rx).await;

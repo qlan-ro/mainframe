@@ -77,11 +77,7 @@ impl FacadeHub {
 
     fn push_update(&self, chat_id: &str, update: SessionUpdate) {
         if let Some(payload) = update_payload(chat_id, update) {
-            let op = StreamOp::Raw {
-                payload,
-                gate_rpc_id: None,
-            };
-            self.apply_stream_op(chat_id, op);
+            self.apply_stream_op(chat_id, StreamOp::Raw(payload));
         }
     }
 }

@@ -42,7 +42,7 @@ impl ResumePort for TwoStatePort {
                     self.later.clone()
                 },
                 streaming: None,
-                pending: None,
+                pending: Vec::new(),
             }
         })
     }

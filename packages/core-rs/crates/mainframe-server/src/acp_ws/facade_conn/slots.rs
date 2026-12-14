@@ -35,9 +35,6 @@ pub struct PendingGate {
 /// One thing that happens to a session's stream. Applied immediately on a
 /// seeded stream; buffered in arrival order while a resume's snapshot is in
 /// flight, then replayed through the freshly seeded stream.
-/// A gate raise carries the rpc id it was delivered under, so the drain can
-/// recognize the gate the replay redelivers on its own and not hand the
-/// client two live requests for one decision.
 #[derive(Clone)]
 pub(crate) enum StreamOp {
     /// `delta` is the per-container encoding of only the containers this
@@ -56,9 +53,13 @@ pub(crate) enum StreamOp {
         full: LazyFullEncoding,
         cursor: Option<mainframe_types::acp::extensions::RevisionCursor>,
     },
-    Raw {
+    Raw(String),
+    /// A gate raise, under the rpc id it was delivered with: the drain skips
+    /// one the replay redelivered itself, so the client never holds two live
+    /// requests for one decision.
+    Gate {
+        rpc_id: String,
         payload: String,
-        gate_rpc_id: Option<String>,
     },
     /// A frame stating live progress. A resume's follow-up restates the current
     /// value, so its catch-up drops one buffered before it; a page load keeps it.

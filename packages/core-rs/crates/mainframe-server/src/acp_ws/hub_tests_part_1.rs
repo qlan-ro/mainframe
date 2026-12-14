@@ -113,7 +113,7 @@ fn seed_with_flag<'a>(
         reply,
         replied,
         after_reply: None,
-        redelivered_gate: None,
+        redelivered_gates: &[],
         preview_ids: &NO_PREVIEWS,
         subagent_preview: false,
         partial_list: false,

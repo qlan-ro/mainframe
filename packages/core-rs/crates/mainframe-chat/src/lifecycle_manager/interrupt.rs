@@ -121,7 +121,7 @@ impl ChatLifecycleManager {
             let id = &request.request_id;
             turn.as_ref().is_none_or(|turn| turn.contains(id))
         };
-        // Taken before the interrupt so the CLI's own cancellations find nothing to promote.
+        // Taken before the interrupt so the CLI's own cancellations raise nothing in their place.
         let (withdrawn, marked) = {
             let mut perms = self.shared.permissions.lock_recover();
             let withdrawn = perms.withdraw(chat_id, covers);
@@ -190,22 +190,21 @@ impl ChatLifecycleManager {
         let permissions = &self.shared.permissions;
         if let Err(err) = outcome {
             warn!(error = ?err, chat_id, "interrupt failed, its gates stay open");
-            let exposed = permissions.lock_recover().restore(chat_id, withdrawn);
-            self.raise_exposed(chat_id, exposed);
+            permissions.lock_recover().restore(chat_id, withdrawn);
+            self.publish_gates(chat_id, true);
             return Err(err);
         }
-        let (settled, exposed) = permissions.lock_recover().settle(chat_id, withdrawn);
+        let settled = permissions.lock_recover().settle(chat_id, withdrawn);
         self.settle_gates(chat_id, settled);
-        self.raise_exposed(chat_id, exposed);
+        self.publish_gates(chat_id, false);
         Ok(())
     }
 
-    /// A kept request that the Stop moved to the front goes out as the gate.
-    fn raise_exposed(&self, chat_id: &str, exposed: Option<ControlRequest>) {
-        if let Some(request) = exposed {
-            self.shared.permission_push(chat_id, &request.tool_name);
-            let raised = self.shared.gate_raised(chat_id, request);
-            self.event_handler.notify_chat_surface(raised);
+    /// The requests the Stop left heading their lane go out, and a turn that
+    /// goes on waiting on none of its own runs again.
+    fn publish_gates(&self, chat_id: &str, turn_goes_on: bool) {
+        for event in self.shared.gates_changed(chat_id, turn_goes_on) {
+            self.event_handler.notify_chat_surface(event);
         }
     }
 

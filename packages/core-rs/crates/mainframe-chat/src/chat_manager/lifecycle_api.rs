@@ -277,4 +277,13 @@ impl ChatManager {
     pub fn has_pending_permission(&self, chat_id: &str) -> bool {
         self.permission_handler.has_pending_permission(chat_id)
     }
+
+    /// Every request the chat's clients are shown, oldest first.
+    pub fn pending_permissions(
+        &self,
+        chat_id: &str,
+    ) -> Vec<mainframe_types::adapter::ControlRequest> {
+        self.permission_handler
+            .pending_permissions_as_known(chat_id)
+    }
 }

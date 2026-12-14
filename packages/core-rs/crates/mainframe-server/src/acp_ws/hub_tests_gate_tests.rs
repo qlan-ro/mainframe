@@ -193,3 +193,37 @@ async fn every_connection_that_receives_a_gate_also_holds_it_pending() {
     assert!(drain(&mut rx_c).is_empty());
     assert!(conn_c.peek_gate("gate-req-4").is_none());
 }
+
+/// The agent withdraws a gate while its raise still waits in the throttle
+/// window. The withdrawal goes out at once, so a raise sent after it would
+/// leave the client a request nothing can answer: it never goes out.
+#[tokio::test]
+async fn a_raise_withdrawn_before_its_window_flushes_never_reaches_the_client() {
+    let hub = FacadeHub::new(60_000);
+    let (_id, conn, mut rx) = hub.register("mock-cli".to_string());
+    hub.attach(&conn, "chat-1");
+    hub.on_chat_surface_event(revision("chat-1", "Hello"));
+    assert!(
+        !drain(&mut rx).is_empty(),
+        "the first frame opens the window"
+    );
+
+    hub.on_chat_surface_event(ChatSurfaceEvent::GateRaised {
+        chat_id: "chat-1".to_string(),
+        request: control_request("req-5"),
+        background: false,
+    });
+    hub.on_chat_surface_event(ChatSurfaceEvent::GateResolved {
+        chat_id: "chat-1".to_string(),
+        request_id: "req-5".to_string(),
+    });
+    hub.flush_connection(&conn);
+
+    let frames = drain(&mut rx);
+    assert!(
+        !frames
+            .iter()
+            .any(|f| f["method"] == json!("session/request_permission")),
+        "{frames:?}"
+    );
+}

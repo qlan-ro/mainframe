@@ -130,15 +130,17 @@ async fn no_streaming_snapshot_replays_identically_to_the_pre_382_encode_based_p
 async fn an_open_gate_still_redelivers_alongside_a_streaming_snapshot() {
     let port = FakePort {
         messages: vec![dmsg("dmsg_1", vec![text("hello")])],
-        pending: Some(control_request("req_1")),
+        pending: vec![control_request("req_1")],
         running: true,
         started_at_ms: None,
         streaming: Some(StreamingLeafKind::Text),
     };
     let (_response, replay) = dispatch_resume(resume_request(None), &port, None).await;
 
-    let gate = replay
-        .pending_gate
-        .expect("open gate must be redelivered even with a streaming overlay present");
-    assert_eq!(gate.request_id, "req_1");
+    let gates: Vec<_> = replay.pending_gates.iter().map(|g| &g.request_id).collect();
+    assert_eq!(
+        gates,
+        ["req_1"],
+        "open gate must be redelivered even with a streaming overlay present"
+    );
 }

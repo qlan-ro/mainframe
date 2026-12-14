@@ -10,17 +10,15 @@ use super::{ResumeSeed, now_ms, run_op};
 /// freshly seeded `stream`, in arrival order, so each op emits the frames it
 /// would have emitted live — behind the replay, never folded into it.
 ///
-/// Two buffered gate raises are dropped instead. The one `redelivered_gate`
-/// names, because the replay just sent that same request itself. And any
-/// raise the connection no longer holds as pending: whatever removed it (an
-/// answer, `handle_gate_resolved`'s `$/cancel_request`, a withdrawal) has
-/// already settled it with the client, so forwarding the raise behind that
-/// would leave the client a live gate the daemon has already closed.
+/// A buffered raise of a gate in `redelivered` is dropped, because the replay
+/// just sent that same request itself. A raise of a gate closed meanwhile
+/// goes nowhere either: it is sent only while the connection holds the gate
+/// (`FacadeConnection::send_throttled`).
 pub(in crate::acp_ws::hub) fn drain_into(
     stream: &mut SessionStream,
     buffered: SessionSlot,
     connection: &FacadeConnection,
-    redelivered_gate: Option<&str>,
+    redelivered: &[String],
 ) -> Vec<ThrottledFrame> {
     let SessionSlot::AwaitingSeed { pending } = buffered else {
         return Vec::new();
@@ -29,14 +27,8 @@ pub(in crate::acp_ws::hub) fn drain_into(
     let opted_in = connection.is_revision_cursors_opted_in();
     let mut frames = Vec::new();
     for op in pending {
-        if let StreamOp::Raw {
-            gate_rpc_id: Some(id),
-            ..
-        } = &op
-            // Takes the gates lock while the sessions lock is held. Every path
-            // that nests the two takes `sessions` first — the replay's
-            // `deliver_gate` does too — so the order cannot cycle.
-            && (Some(id.as_str()) == redelivered_gate || connection.peek_gate(id).is_none())
+        if let StreamOp::Gate { rpc_id, .. } = &op
+            && redelivered.contains(rpc_id)
         {
             continue;
         }
@@ -57,6 +49,6 @@ impl ResumeSeed<'_> {
         if let SessionSlot::AwaitingSeed { pending } = &mut buffered {
             pending.retain(|op| !matches!(op, StreamOp::Progress(_)));
         }
-        drain_into(stream, buffered, connection, self.redelivered_gate)
+        drain_into(stream, buffered, connection, self.redelivered_gates)
     }
 }

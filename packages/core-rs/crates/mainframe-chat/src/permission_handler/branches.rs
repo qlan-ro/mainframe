@@ -1,6 +1,6 @@
 //! Where `respond_to_permission` lands once its guards pass: a chat with no
 //! live session (start it, then forward), plan mode's clear-context
-//! escalation, and the normal forward-and-shift path. Split out of
+//! escalation, and the normal forward-and-raise-next path. Split out of
 //! `permission_handler.rs` — a pure move.
 
 use mainframe_types::chat_patch::ChatPatch;
@@ -113,23 +113,12 @@ impl ChatPermissionHandler {
             request_id: response.request_id.clone(),
         });
 
-        let next_request = self
-            .shared
+        self.shared
             .permissions
             .lock_recover()
-            .shift(chat_id, &response.request_id);
-        let resumed = next_request
-            .as_ref()
-            .is_none_or(|next| self.shared.runs_apart(chat_id, next));
-        if let Some(next_request) = next_request {
-            self.shared
-                .permission_push(chat_id, &next_request.tool_name);
-            self.notify_surface(self.shared.gate_raised(chat_id, next_request));
-        }
-        if resumed {
-            self.notify_surface(ChatSurfaceEvent::ForegroundResumed {
-                chat_id: chat_id.to_string(),
-            });
+            .answered(chat_id, &response.request_id);
+        for event in self.shared.gates_changed(chat_id, true) {
+            self.notify_surface(event);
         }
 
         let chat = active.lock_recover().chat.clone();

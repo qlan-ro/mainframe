@@ -32,7 +32,7 @@ async fn partial_attach(
             reply: &response,
             replied: Arc::default(),
             after_reply: None,
-            redelivered_gate: None,
+            redelivered_gates: &[],
             preview_ids: &replay.preview_ids,
             subagent_preview: false,
             partial_list: replay.partial_list,

@@ -30,7 +30,7 @@ impl ResumePort for EmptyPort {
             ResumeSnapshot {
                 messages: Vec::new(),
                 streaming: None,
-                pending: None,
+                pending: Vec::new(),
             }
         })
     }

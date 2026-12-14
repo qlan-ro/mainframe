@@ -22,7 +22,7 @@ impl ResumePort for FixedPort {
             ResumeSnapshot {
                 messages,
                 streaming: None,
-                pending: None,
+                pending: Vec::new(),
             }
         })
     }

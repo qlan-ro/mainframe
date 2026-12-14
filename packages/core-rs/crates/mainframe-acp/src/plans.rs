@@ -60,12 +60,12 @@ pub fn proposal_removed(request_id: &str) -> SessionUpdate {
     removed(proposal_id(request_id))
 }
 
-/// The plans a resume synchronizes: the step list, and the proposal of the
+/// The plans a resume synchronizes: the step list, and the proposal of each
 /// gate still waiting. A client that `keeps_earlier` content is also told
 /// that an emptied step list is gone; ACP has it ignore an id it never held.
 pub fn current(
     todos: Option<&[TodoItem]>,
-    pending: Option<&ControlRequest>,
+    pending: &[ControlRequest],
     keeps_earlier: bool,
 ) -> Vec<SessionUpdate> {
     let steps = todos
@@ -73,7 +73,7 @@ pub fn current(
         .map(todo_plan);
     steps
         .into_iter()
-        .chain(pending.and_then(proposal))
+        .chain(pending.iter().filter_map(proposal))
         .collect()
 }
 

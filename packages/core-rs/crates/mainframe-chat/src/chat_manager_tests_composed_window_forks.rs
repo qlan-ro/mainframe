@@ -13,8 +13,18 @@ async fn first_window_starts_at_the_copied_fork_marker() {
         .await
         .unwrap();
     assert!(window.messages.iter().any(|message| message.id == "x0"));
-    assert!(window.messages.iter().any(|message| message.id == "fork100"));
-    assert!(!window.messages.iter().any(|message| message.id.starts_with("prefix")));
+    assert!(
+        window
+            .messages
+            .iter()
+            .any(|message| message.id == "fork100")
+    );
+    assert!(
+        !window
+            .messages
+            .iter()
+            .any(|message| message.id.starts_with("prefix"))
+    );
 }
 
 #[tokio::test]

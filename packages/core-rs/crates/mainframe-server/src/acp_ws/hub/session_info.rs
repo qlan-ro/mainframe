@@ -24,13 +24,7 @@ impl FacadeHub {
             },
         );
         match serde_json::to_string(&note) {
-            Ok(payload) => self.apply_stream_op(
-                chat_id,
-                StreamOp::Raw {
-                    payload,
-                    gate_rpc_id: None,
-                },
-            ),
+            Ok(payload) => self.apply_stream_op(chat_id, StreamOp::Raw(payload)),
             Err(error) => tracing::warn!(%error, chat_id, "could not serialize session title"),
         }
     }

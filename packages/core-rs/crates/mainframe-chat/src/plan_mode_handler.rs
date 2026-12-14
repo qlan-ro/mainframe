@@ -28,8 +28,8 @@ pub trait PlanModeContext: Send + Sync {
     fn resolve_plan_mode_handler(&self, adapter_id: &str)
     -> Option<Arc<dyn PlanModeActionHandler>>;
     /// Build the action context for `chat_id`. `request_id` is threaded through
-    /// so `PlanActionContext::permissions_shift` can pop on a front match
-    /// (`PermissionManager::shift(chat_id, request_id)`).
+    /// so `PlanActionContext::permissions_shift` drops that request
+    /// (`PermissionManager::answered(chat_id, request_id)`).
     fn action_context(
         &self,
         chat_id: &str,

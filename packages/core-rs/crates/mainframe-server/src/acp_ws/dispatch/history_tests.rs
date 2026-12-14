@@ -188,7 +188,7 @@ mod routing {
                 ResumeSnapshot {
                     messages: self.messages.clone(),
                     streaming: None,
-                    pending: None,
+                    pending: Vec::new(),
                 }
             })
         }

@@ -48,6 +48,8 @@ mod acp_ws_binary_history;
 mod acp_ws_compaction;
 #[path = "acp_ws_gate_forms.rs"]
 mod acp_ws_gate_forms;
+#[path = "acp_ws_gate_lanes.rs"]
+mod acp_ws_gate_lanes;
 #[path = "acp_ws_gates.rs"]
 mod acp_ws_gates;
 #[path = "acp_ws_integration.rs"]

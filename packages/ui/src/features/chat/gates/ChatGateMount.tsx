@@ -9,9 +9,10 @@ import { useGateQueue, type PendingGate } from './use-gate-queue';
 
 /**
  * Renders the single pending gate (permission / question / plan) in the thread's
- * sticky footer above the composer, dispatched by `ControlRequest.toolName`. The
- * oldest request shows, whoever asks: the session, a sub-agent, or a delegated
- * task (G5, `useGateQueue`).
+ * sticky footer above the composer, dispatched by `ControlRequest.toolName`.
+ * Whoever asks, the session, a sub-agent or a delegated task, the oldest request
+ * the turn waits on shows first, so a background agent's request never hides
+ * it (G5, `useGateQueue`).
  *
  * The slot is pinned so a gate never scrolls out of reach: a user reading back
  * through the transcript still sees what is blocking the run. A permission or
@@ -32,7 +33,7 @@ import { useGateQueue, type PendingGate } from './use-gate-queue';
  * Scrollbars are overlay thumbs (S3), so that parity holds while the slot
  * scrolls.
  *
- * An answered gate just unmounts: the daemon shifts the pending permission, so
+ * An answered gate just unmounts: the daemon drops the answered request, so
  * the delivery re-read finds nothing to restore. An approved plan's durable
  * record is the transcript's PlanBubble, not this card.
  *
