@@ -53,7 +53,7 @@ it('loads only on first display and exposes just the saved file in the sandbox a
   expect(openPath).toHaveBeenCalledWith('/repo/wt/' + file);
   const [url, init] = fetchFile.mock.calls[0]!;
   expect(url).toBe(local.baseUrl + '/api/workspace-html');
-  expect(JSON.parse(String(init.body))).toEqual({ purpose: 'preview', path: file, projectId: 'p', chatId: 'c' });
+  expect(JSON.parse(String(init.body))).toEqual({ purpose: 'report', path: file, projectId: 'p', chatId: 'c' });
   open();
   expect(screen.getByTestId('html-preview-frame')).toBe(frame);
 });
@@ -251,4 +251,28 @@ it('uses HTML source permissions for a transcript excerpt without an external fa
   expect(fetchFile.mock.calls.map(([url, init]) => [url, init.body && JSON.parse(String(init.body))])).toEqual([
     [local.baseUrl + '/api/workspace-html', { purpose: 'source', path, projectId: 'p', chatId: 'c' }],
   ]);
+});
+
+it('keeps saved styles and inline formatting inside the desktop sandbox', async () => {
+  const boot = document.createElement('style');
+  boot.nonce = 'desktop-style';
+  document.head.append(boot);
+  try {
+    setSaved(
+      '<!doctype html><html><head></head><style>p{color:red}</style><body><p style="color:green">Report</p></body></html>',
+    );
+    open();
+    render(show());
+    const frame = await screen.findByTestId('html-preview-frame');
+    expect(frame.getAttribute('sandbox')).toBe('');
+    const preview = new DOMParser().parseFromString(frame.getAttribute('srcdoc')!, 'text/html');
+    const sheets = Array.from(preview.querySelectorAll('style'));
+    expect(sheets.map((sheet) => sheet.nonce)).toEqual([boot.nonce, boot.nonce]);
+    expect(sheets[0]?.textContent).toContain('p{color:red}');
+    const [selector, declarations] = sheets[1]!.textContent!.split('{');
+    expect(preview.querySelector(selector!)).toBe(preview.querySelector('p'));
+    expect(declarations).toContain('color:green');
+  } finally {
+    boot.remove();
+  }
 });
