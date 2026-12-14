@@ -129,16 +129,16 @@ impl ChatPermissionHandler {
     ) -> bool {
         // Guard: reject stale/duplicate responses (only when a permission is queued).
         if let Some(cell) = active {
-            let matches_pending = self
+            let open = self
                 .shared
                 .permissions
                 .lock_recover()
-                .matches_pending(chat_id, &response.request_id);
-            if Self::session_spawned(cell) && self.has_pending(chat_id) && !matches_pending {
+                .is_raised(chat_id, &response.request_id);
+            if Self::session_spawned(cell) && self.has_pending(chat_id) && !open {
                 warn!(
                     chat_id,
                     request_id = response.request_id,
-                    "requestId does not match pending, ignoring stale response"
+                    "requestId matches no open request, ignoring stale response"
                 );
                 return true;
             }

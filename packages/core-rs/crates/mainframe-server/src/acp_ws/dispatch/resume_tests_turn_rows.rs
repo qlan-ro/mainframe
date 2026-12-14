@@ -12,7 +12,7 @@ use super::*;
 struct Port {
     messages: Vec<DisplayMessage>,
     running: bool,
-    pending: Option<ControlRequest>,
+    pending: Vec<ControlRequest>,
 }
 
 impl ResumePort for Port {
@@ -77,7 +77,7 @@ fn port(running: bool, pending: Option<ControlRequest>) -> Arc<Port> {
     Arc::new(Port {
         messages: transcript(),
         running,
-        pending,
+        pending: pending.into_iter().collect(),
     })
 }
 
@@ -236,7 +236,7 @@ async fn a_reconnect_with_a_revision_cursor_sends_only_the_changed_items() {
     let changed = Arc::new(Port {
         messages: later.clone(),
         running: false,
-        pending: None,
+        pending: Vec::new(),
     });
     start_resume(request, &ctx, &connection, changed);
     let second = drain(&mut rx).await;

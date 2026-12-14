@@ -11,7 +11,7 @@ use crate::ctx::AppCtx;
 
 use super::super::super::facade_conn::FacadeConnection;
 use super::super::super::hub::{AfterReply, ResumeSeed};
-use super::helpers::{plans_for, queued_for, redelivered_gate_id};
+use super::helpers::{plans_for, queued_for, redelivered_gate_ids};
 use super::{DeliveryProgress, rows};
 
 pub(super) fn deliver_seed(
@@ -26,8 +26,8 @@ pub(super) fn deliver_seed(
     let queued = queued_for(ctx, session_id);
     let history = progress.replays_history;
     let keeps_earlier = !history || replay.incremental;
-    let plans = plans_for(ctx, session_id, replay.pending_gate.as_ref(), keeps_earlier);
-    let redelivered_gate = redelivered_gate_id(replay);
+    let plans = plans_for(ctx, session_id, &replay.pending_gates, keeps_earlier);
+    let redelivered_gates = redelivered_gate_ids(replay);
     let hub = &ctx.chat.facade_hub;
     let row_source = row_source.filter(|_| history);
     let (plan, reply, trimmed) =
@@ -43,7 +43,7 @@ pub(super) fn deliver_seed(
         subagent_preview: plan.is_some(),
         replied: progress.replied,
         after_reply: Some(after_reply(ctx, session_id, replay, queued)),
-        redelivered_gate: redelivered_gate.as_deref(),
+        redelivered_gates: &redelivered_gates,
         preview_ids: &replay.preview_ids,
         partial_list: replay.partial_list,
     };
@@ -99,7 +99,7 @@ fn after_reply<'a>(
 ) -> AfterReply<'a> {
     Box::new(move |conn| {
         let hub = &ctx.chat.facade_hub;
-        if let Some(control) = &replay.pending_gate {
+        for control in &replay.pending_gates {
             hub.redeliver_gate(conn, session_id, control);
         }
         if let Some(running) = hub.running_compaction(session_id) {

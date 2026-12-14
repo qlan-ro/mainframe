@@ -121,8 +121,8 @@ pub(crate) struct SnapshotRows<'a> {
     pub generation: u64,
     /// The snapshot's own last turn.
     pub last_turn: Option<String>,
-    /// The gate the snapshot redelivers, if any.
-    pub open_gate: Option<&'a str>,
+    /// The gates the snapshot redelivers.
+    pub open_gates: Vec<&'a str>,
     /// Whether the chat runs, read from the chat itself just before the
     /// stamp is made (outside the hub's lock: the chat raises its events
     /// while holding its own).
@@ -207,14 +207,14 @@ impl RowStates {
     ///
     /// `snapshot.last_turn` names the chat's last turn only if no revision or
     /// wipe came after the chat was at `snapshot.generation`, so a delayed
-    /// resume never moves the chat's state backwards. A gate the snapshot
+    /// resume never moves the chat's state backwards. Each gate the snapshot
     /// still holds open (`is_resolved` says no, checked under the chat's
     /// lock) is recorded, so its resolution clears it like any other.
     pub(super) fn snapshot_stamp(
         &self,
         chat_id: &str,
         snapshot: SnapshotRows<'_>,
-        is_resolved: impl FnOnce(&str) -> bool,
+        is_resolved: impl Fn(&str) -> bool,
     ) -> RowStamp {
         let chat = self.chat(chat_id);
         let mut rows = chat.lock_recover();
@@ -223,9 +223,8 @@ impl RowStates {
         {
             rows.last_turn = Some(turn);
         }
-        if let Some(gate) = snapshot.open_gate
-            && !is_resolved(gate)
-        {
+        let open = snapshot.open_gates.into_iter();
+        for gate in open.filter(|gate| !is_resolved(gate)) {
             rows.gate_raised(gate);
         }
         let mut stamp = rows.stamp();

@@ -11,7 +11,7 @@ use serde_json::Value;
 use crate::children::WorkFact;
 
 /// One frame in the throttle's FIFO: a diff-engine update, coalescible, an
-/// opaque out-of-band notification (a gate raise, a queue snapshot, …) that
+/// opaque out-of-band notification (a queue snapshot, …) or gate raise that
 /// rides the same queue so it cannot overtake still-buffered content it depends
 /// on — never coalesced, since its meaning is not a delta — a fact about
 /// background work, kept in place the same way, or a revision-cursor
@@ -22,6 +22,12 @@ use crate::children::WorkFact;
 pub enum ThrottledFrame {
     Update(SessionUpdate),
     Raw(String),
+    /// The raise of the gate with this JSON-RPC id, sent only while the
+    /// connection still holds the gate: one closed meanwhile never shows.
+    Gate {
+        rpc_id: String,
+        payload: String,
+    },
     Work(WorkFact),
     /// The gate with this JSON-RPC id closed, behind the raise it settles.
     Settled(String),
@@ -58,6 +64,15 @@ impl Throttle {
     /// already queued in front of it either.
     pub fn push_raw(&mut self, now_ms: i64, frame: String) -> Vec<ThrottledFrame> {
         self.push_frame(now_ms, ThrottledFrame::Raw(frame))
+    }
+
+    pub fn push_gate(
+        &mut self,
+        now_ms: i64,
+        rpc_id: String,
+        payload: String,
+    ) -> Vec<ThrottledFrame> {
+        self.push_frame(now_ms, ThrottledFrame::Gate { rpc_id, payload })
     }
 
     pub fn push_work(&mut self, now_ms: i64, fact: WorkFact) -> Vec<ThrottledFrame> {
@@ -149,6 +164,7 @@ fn last_update_mut(merged: &mut [ThrottledFrame]) -> Option<&mut SessionUpdate> 
     match merged.last_mut()? {
         ThrottledFrame::Update(update) => Some(update),
         ThrottledFrame::Raw(_)
+        | ThrottledFrame::Gate { .. }
         | ThrottledFrame::Work(_)
         | ThrottledFrame::Settled(_)
         | ThrottledFrame::Cursor(_) => None,

@@ -86,7 +86,7 @@ impl FacadeHub {
         let Some(permit) = store.writer() else {
             return;
         };
-        if replay.pending_gate.is_some() {
+        if !replay.pending_gates.is_empty() {
             return;
         }
         replay.items.clear();

@@ -1,6 +1,6 @@
 //! A Stop that keeps some requests: what it took goes back where it waited
-//! when it fails, and a kept request it moved to the front is handed back,
-//! once, to be raised.
+//! when it fails, and stays shown until it is settled, so nothing it held is
+//! shown twice.
 
 use super::cancel_tests::request;
 use super::*;
@@ -9,13 +9,16 @@ fn queued(ids: &[&str]) -> PermissionManager {
     let mut manager = PermissionManager::new();
     for id in ids {
         manager.enqueue("chat-1", request(id));
+        manager.mark_raised("chat-1", id);
     }
     manager
 }
 
-fn ids(manager: &PermissionManager) -> Vec<String> {
-    let pending = manager.pending("chat-1").into_iter();
-    pending.map(|request| request.request_id).collect()
+fn ids(requests: Vec<ControlRequest>) -> Vec<String> {
+    requests
+        .into_iter()
+        .map(|request| request.request_id)
+        .collect()
 }
 
 fn taking(ids: &'static [&'static str]) -> impl Fn(&ControlRequest) -> bool {
@@ -26,91 +29,85 @@ fn taking(ids: &'static [&'static str]) -> impl Fn(&ControlRequest) -> bool {
 fn a_failed_stop_puts_what_it_took_back_where_it_waited() {
     let mut manager = queued(&["bg1", "fg1", "bg2", "fg2"]);
     let taken = manager.withdraw("chat-1", taking(&["fg1", "fg2"]));
-    assert_eq!(ids(&manager), ["bg1", "bg2"]);
+    assert_eq!(ids(manager.pending("chat-1")), ["bg1", "bg2"]);
     manager.enqueue("chat-1", request("later"));
-    assert_eq!(manager.restore("chat-1", taken), None);
-    assert_eq!(ids(&manager), ["bg1", "fg1", "bg2", "fg2", "later"]);
+    manager.restore("chat-1", taken);
+    let order = ["bg1", "fg1", "bg2", "fg2", "later"];
+    assert_eq!(ids(manager.pending("chat-1")), order);
 }
 
-type End = fn(&mut PermissionManager, Withdrawal) -> Option<ControlRequest>;
+type End = fn(&mut PermissionManager, Withdrawal) -> Vec<String>;
 
 struct Case {
     name: &'static str,
-    queue: &'static [&'static str],
     end: End,
-    raised: Option<&'static str>,
-    left: &'static [&'static str],
+    settled: &'static [&'static str],
+    shown: &'static [&'static str],
 }
 
-fn worked(manager: &mut PermissionManager, taken: Withdrawal) -> Option<ControlRequest> {
-    manager.settle("chat-1", taken).1
+fn worked(manager: &mut PermissionManager, taken: Withdrawal) -> Vec<String> {
+    manager.settle("chat-1", taken)
 }
 
-fn failed(manager: &mut PermissionManager, taken: Withdrawal) -> Option<ControlRequest> {
-    manager.restore("chat-1", taken)
+fn failed(manager: &mut PermissionManager, taken: Withdrawal) -> Vec<String> {
+    manager.restore("chat-1", taken);
+    Vec::new()
 }
 
-fn failed_after_a_cli_cancel(
-    manager: &mut PermissionManager,
-    taken: Withdrawal,
-) -> Option<ControlRequest> {
-    manager.cancel("chat-1", "fg1");
-    manager.restore("chat-1", taken)
+fn failed_after_a_cli_cancel(manager: &mut PermissionManager, taken: Withdrawal) -> Vec<String> {
+    assert_eq!(manager.cancel("chat-1", "fg1"), CancelOutcome::Held);
+    failed(manager, taken)
 }
 
 fn worked_after_the_kept_one_went(
     manager: &mut PermissionManager,
     taken: Withdrawal,
-) -> Option<ControlRequest> {
-    manager.cancel("chat-1", "bg1");
-    manager.settle("chat-1", taken).1
+) -> Vec<String> {
+    assert_eq!(manager.cancel("chat-1", "bg1"), CancelOutcome::Waiting);
+    worked(manager, taken)
 }
 
-const CASES: [Case; 5] = [
+const CASES: [Case; 4] = [
     Case {
         name: "the stop works",
-        queue: &["fg1", "bg1"],
         end: worked,
-        raised: Some("bg1"),
-        left: &["bg1"],
-    },
-    Case {
-        name: "the front was kept",
-        queue: &["bg1", "fg1"],
-        end: worked,
-        raised: None,
-        left: &["bg1"],
+        settled: &["fg1"],
+        shown: &["bg1"],
     },
     Case {
         name: "the stop fails",
-        queue: &["fg1", "bg1"],
         end: failed,
-        raised: None,
-        left: &["fg1", "bg1"],
+        settled: &[],
+        shown: &["fg1", "bg1"],
     },
     Case {
-        name: "the CLI cancels the taken front, then the stop fails",
-        queue: &["fg1", "bg1"],
+        name: "the CLI cancels the taken request, then the stop fails",
         end: failed_after_a_cli_cancel,
-        raised: Some("bg1"),
-        left: &["bg1"],
+        settled: &[],
+        shown: &["bg1"],
     },
     Case {
         name: "the CLI cancels the kept request, then the stop works",
-        queue: &["fg1", "bg1"],
         end: worked_after_the_kept_one_went,
-        raised: None,
-        left: &[],
+        settled: &["fg1"],
+        shown: &[],
     },
 ];
 
 #[test]
-fn a_kept_request_the_stop_moved_to_the_front_is_raised_once() {
+fn what_a_stop_holds_stays_shown_until_the_stop_settles_it() {
     for case in CASES {
-        let mut manager = queued(case.queue);
+        let mut manager = queued(&["fg1", "bg1"]);
         let taken = manager.withdraw("chat-1", taking(&["fg1"]));
-        let raised = (case.end)(&mut manager, taken).map(|request| request.request_id);
-        assert_eq!(raised.as_deref(), case.raised, "{}", case.name);
-        assert_eq!(ids(&manager), case.left, "{}", case.name);
+        assert!(manager.is_raised("chat-1", "fg1"), "{}", case.name);
+        assert!(manager.holds_stop("chat-1"), "{}", case.name);
+
+        let settled = (case.end)(&mut manager, taken);
+
+        assert_eq!(settled, case.settled, "{}", case.name);
+        assert_eq!(ids(manager.raised("chat-1")), case.shown, "{}", case.name);
+        assert_eq!(ids(manager.pending("chat-1")), case.shown, "{}", case.name);
+        assert!(!manager.holds_stop("chat-1"), "{}", case.name);
+        assert!(!manager.mark_raised("chat-1", "fg1"), "{}", case.name);
     }
 }

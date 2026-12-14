@@ -98,6 +98,8 @@ The desktop advertises `capabilities.elicitation.form`, so the agent's questions
 - A `$/cancel_request` for a request still open gets its cancelled result (`cancelled`, or `cancel` for a form) and removes its card. An answer the user gives after that, or to a request of an earlier connection, is dropped.
 - Any request the client cannot take gets `-32601`; a malformed permission request or form gets `-32602`, which the daemon reads as a deny.
 
+The thread shows one card at a time (`useGateQueue` in `ui/src/features/chat/gates`): the oldest request the turn waits on, and only then the rest, oldest first. The rest are delegated tasks' requests and background agents' requests, which the client recognises by the agent's launching call: `run_in_background`, or a result saying the agent started. Several requests can be open at once, so a background agent's request never hides one of the turn's.
+
 The question card renders a form from the `ControlRequest` in its `_meta`, as before, and answers with each picked choice's value in its field and typed text in the question's free-text field. A form without that `_meta` is cancelled. A card that answers without picking an option, such as the plan card, sends the offered one-time option of the same effect, and `cancelled` when none is offered.
 
 ## Subagents

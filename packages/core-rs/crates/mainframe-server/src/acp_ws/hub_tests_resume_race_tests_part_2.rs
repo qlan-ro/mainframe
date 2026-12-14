@@ -52,7 +52,7 @@ async fn a_live_re_encode_after_a_previewed_seed_emits_nothing_for_the_previewed
         reply: &reply,
         replied: Arc::new(AtomicBool::new(false)),
         after_reply: None,
-        redelivered_gate: None,
+        redelivered_gates: &[],
         preview_ids: &previews,
         subagent_preview: false,
         partial_list: false,

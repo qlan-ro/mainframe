@@ -192,6 +192,13 @@ impl FacadeConnection {
         match frame {
             ThrottledFrame::Update(update) => self.send_update(chat_id, update),
             ThrottledFrame::Raw(payload) => self.send_request(chat_id, payload),
+            // Takes the gates lock under the sessions lock, the order every
+            // path that nests the two keeps.
+            ThrottledFrame::Gate { rpc_id, payload } => {
+                if self.peek_gate(&rpc_id).is_some() {
+                    self.send_request(chat_id, payload);
+                }
+            }
             ThrottledFrame::Work(fact) => self.send_work(chat_id, fact),
             ThrottledFrame::Settled(rpc_id) => self.send_settled(chat_id, &rpc_id),
             ThrottledFrame::Cursor(cursor) => {

@@ -63,7 +63,7 @@ impl ResumePort for OneMessagePort {
                     metadata: None,
                 }],
                 streaming: None,
-                pending: None,
+                pending: Vec::new(),
             }
         })
     }

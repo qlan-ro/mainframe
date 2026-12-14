@@ -32,9 +32,9 @@ impl FacadeHub {
                 &connection,
                 chat_id,
                 &mut sessions,
-                StreamOp::Raw {
+                StreamOp::Gate {
+                    rpc_id: rpc_id.clone(),
                     payload,
-                    gate_rpc_id: Some(rpc_id.clone()),
                 },
                 now,
                 opted_in,

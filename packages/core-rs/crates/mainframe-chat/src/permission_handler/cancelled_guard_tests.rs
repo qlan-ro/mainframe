@@ -34,11 +34,14 @@ impl Harness {
         }
     }
 
+    /// Queue a request as the session sink does, raising it when it heads
+    /// its lane.
     fn enqueue(&self, request_id: &str) {
         self.shared
             .permissions
             .lock_recover()
             .enqueue("chat-1", request(request_id));
+        self.shared.raise_due("chat-1");
     }
 
     fn cancel(&self, request_id: &str) {
@@ -46,6 +49,7 @@ impl Harness {
             .permissions
             .lock_recover()
             .cancel("chat-1", request_id);
+        self.shared.raise_due("chat-1");
     }
 
     /// Whether the answer started the chat: `start_chat` loads it into the
@@ -167,12 +171,10 @@ async fn failed_restart_rejects_recovered_permission_answer() {
 
 /// Pins the interleaving from #284's review: queue [r1, r2, r3]; the client
 /// answers r1; while `session.respond_to_permission` is in flight, a
-/// `control_cancel_request(r1)` lands and removes the front, promoting r2.
-/// A blind `shift` on resume would pop r2 too and promote r3, stranding r2 as
-/// "shown but unanswerable". The id-scoped `shift` must instead see its front
-/// no longer matches r1 and do nothing, leaving r2 pending.
+/// `control_cancel_request(r1)` lands and removes r1. The answer must take
+/// nothing else: r2, now first, is shown once and r3 still waits behind it.
 #[tokio::test]
-async fn a_cancel_landing_mid_response_does_not_promote_past_the_new_front() {
+async fn a_cancel_landing_mid_response_shows_the_next_request_once() {
     let h = Harness::new();
     h.enqueue("r1");
     h.enqueue("r2");
@@ -198,12 +200,13 @@ async fn a_cancel_landing_mid_response_does_not_promote_past_the_new_front() {
     let result = h.handler.respond_to_permission("chat-1", allow("r1")).await;
 
     assert!(result.is_ok());
+    let permissions = permissions.lock().unwrap();
     assert_eq!(
-        permissions.lock().unwrap().get_pending("chat-1"),
-        Some(&request("r2"))
+        permissions.pending("chat-1"),
+        [request("r2"), request("r3")]
     );
-    let promoted = surface.0.lock().unwrap().clone();
-    assert!(promoted.is_empty(), "unexpected promotion: {promoted:?}");
+    assert_eq!(permissions.raised("chat-1"), [request("r2")]);
+    assert_eq!(*surface.0.lock().unwrap(), ["r2"]);
 }
 
 /// Captures `GateRaised` request ids off the chat-surface seam — the only

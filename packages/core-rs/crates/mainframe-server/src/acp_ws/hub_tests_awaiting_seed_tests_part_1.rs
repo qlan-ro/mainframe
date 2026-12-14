@@ -126,7 +126,7 @@ async fn a_buffered_raw_drains_behind_the_buffered_revision() {
 
 /// A gate raised during the await and still open when the snapshot returns
 /// arrives twice on a naive drain: once from the buffer, once from the
-/// replay's own `pending_gate` redelivery. The client would then hold two
+/// replay's own `pending_gates` redelivery. The client would then hold two
 /// live gates for one decision, only one of which its answer can resolve.
 #[tokio::test]
 async fn a_gate_the_replay_redelivers_is_not_also_drained_from_the_buffer() {
@@ -151,7 +151,7 @@ async fn a_gate_the_replay_redelivers_is_not_also_drained_from_the_buffer() {
         reply: &reply,
         replied: Arc::new(AtomicBool::new(false)),
         after_reply: None,
-        redelivered_gate: Some(rpc_id.as_str()),
+        redelivered_gates: std::slice::from_ref(&rpc_id),
         preview_ids: &NO_PREVIEWS,
         subagent_preview: false,
         partial_list: false,

@@ -168,7 +168,7 @@ impl ResumePort for RacingPort<'_> {
             ResumeSnapshot {
                 messages,
                 streaming: None,
-                pending: None,
+                pending: Vec::new(),
             }
         })
     }

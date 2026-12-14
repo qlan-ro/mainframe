@@ -84,15 +84,13 @@ impl SessionSinkImpl {
             )
     }
 
-    /// Emits `PermissionRequested` (plus its push, when notify-worthy) for the
-    /// request now at the front of the queue, then a `ChatUpdated` — mirroring
-    /// what `on_permission` emits for a freshly enqueued front request.
-    pub(super) fn promote_next(&self, next: Option<ControlRequest>) {
-        if let Some(next) = next {
-            self.shared.permission_push(&self.chat_id, &next.tool_name);
-            self.notify_surface(self.shared.gate_raised(&self.chat_id, next));
+    /// Sends the chat's gate `events`, then, with `summary`, a `ChatUpdated`
+    /// so the chat's summary shows whether it waits on the user.
+    pub(super) fn publish_gates(&self, events: Vec<ChatSurfaceEvent>, summary: bool) {
+        for event in events {
+            self.notify_surface(event);
         }
-        if let Some(cell) = self.shared.active(&self.chat_id) {
+        if summary && let Some(cell) = self.shared.active(&self.chat_id) {
             let chat = cell.lock_recover().chat.clone();
             self.shared
                 .emit(DaemonEvent::ChatUpdated { chat, reason: None });

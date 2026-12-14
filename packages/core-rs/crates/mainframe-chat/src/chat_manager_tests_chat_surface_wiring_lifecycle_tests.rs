@@ -65,11 +65,11 @@ async fn answering_a_permission_normally_emits_gate_resolved_on_the_chat_surface
     );
 }
 
-/// The other half of promotion path: answering the front of a
-/// multi-request queue must raise the newly-promoted request on the chat
-/// surface too, not just via the legacy `DaemonEvent`.
+/// The other half of the raise path: answering the first of two requests
+/// the turn waits on must raise the second on the chat surface too, not just
+/// via the legacy `DaemonEvent`.
 #[tokio::test]
-async fn answering_the_front_request_raises_the_promoted_one_on_the_chat_surface() {
+async fn answering_a_request_raises_the_next_one_on_the_chat_surface() {
     let deps = FakeDeps::arc();
     let surface = RecordingSurface::arc();
     let mgr = ChatManager::new(deps).with_chat_surface(surface.clone());
@@ -92,7 +92,7 @@ async fn answering_the_front_request_raises_the_promoted_one_on_the_chat_surface
             e,
             ChatSurfaceEvent::GateRaised { request, .. } if request.request_id == "req_2"
         )),
-        "the promoted request must be raised on the chat surface for a facade to redeliver it"
+        "the next request must be raised on the chat surface for a facade to deliver it"
     );
     assert_eq!(resumed(&surface), 0, "the turn still waits on req_2");
 

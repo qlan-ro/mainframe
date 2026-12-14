@@ -1,6 +1,7 @@
 /**
- * useGateQueue (G5): every request waiting on the user, oldest first, across
- * the session's own, its sub-agents' and its delegated tasks'.
+ * useGateQueue (G5): every request waiting on the user, across the session's
+ * own, its sub-agents' and its delegated tasks', the ones its turn waits on
+ * first, each group oldest first.
  */
 import { beforeEach, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
@@ -39,6 +40,7 @@ const message = (...content: object[]) => ({ id: 'm', role: 'assistant', content
 const call = (toolCallId: string, args: object = {}, ...inner: object[]) => ({
   type: 'tool-call',
   toolCallId,
+  toolName: 'Task',
   args,
   messages: inner.length ? [message(...inner)] : undefined,
 });
@@ -103,6 +105,29 @@ it.each([
   expect(rows.map(front!.from!.matches)).toEqual([true, false]);
 });
 
+it.each([
+  ['a background agent', call('agent-1', { run_in_background: true }, call('tu-other')), 'own'],
+  [
+    'an agent whose call returned once it started',
+    { ...call('agent-1', {}, call('tu-other')), result: 'Async agent launched successfully.' },
+    'own',
+  ],
+  [
+    'an agent a background agent started',
+    call('agent-1', {}, call('agent-2', { run_in_background: true }, call('tu-other'))),
+    'own',
+  ],
+  ['an agent the turn waits on', call('agent-1', {}, call('tu-other')), 'other'],
+])('fronts the turn’s request over an older one of %s only when that one runs apart', (_of, agent, first) => {
+  mockMessages = [message(agent, call('tu-own'))];
+  setOwn(entry('other', 10, 'tu-other'), entry('own', 20, 'tu-own'));
+
+  const { front, more } = queue().current;
+
+  expect(front!.entry.requestId).toBe(first);
+  expect(more).toBe(1);
+});
+
 it('a request without a tool call comes from no sub-agent', () => {
   mockMessages = [message(call('agent-1', {}, call('')))];
   setOwn(entry('r1', 10, ''));
@@ -110,7 +135,7 @@ it('a request without a tool call comes from no sub-agent', () => {
   expect(queue().current.front!.from).toBeNull();
 });
 
-it('merges this chat’s delegated requests in by age, and names their task', () => {
+it('queues this chat’s delegated requests behind the turn’s own, and names their task', () => {
   const taskReply = vi.fn();
   const task: DelegatedGate = {
     parentChatId: 'chat-1',
@@ -127,13 +152,15 @@ it('merges this chat’s delegated requests in by age, and names their task', ()
   const elsewhere = { ...task, parentChatId: 'chat-2', entries: [entry('other', 1)] };
   useDelegatedGates.setState({ byTask: { a: task, b: elsewhere } });
   setOwn(entry('own', 20));
+  expect(queue().current).toMatchObject({ front: { key: 'chat-1:own' }, more: 1 });
 
+  setOwn();
   const result = queue();
 
   const { front, more } = result.current;
   expect(front).toMatchObject({ key: 'task-chat:task-r', chatId: 'task-chat', adapterId: 'codex', mode: 'yolo' });
   expect(front!.reply).toBe(taskReply);
-  expect(more).toBe(1);
+  expect(more).toBe(0);
   expect(front!.from).toMatchObject({ name: 'Delegated task', title: 'Fix the build' });
   // Its row is the one of the task this chat started.
   const rows = ['t1', 't2'].map((taskId) => ({ delegated: { taskId } }) as never);

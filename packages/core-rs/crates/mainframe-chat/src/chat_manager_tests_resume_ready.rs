@@ -45,7 +45,12 @@ async fn transcript_ready_returns_before_metadata_but_after_permission_and_resyn
     deps.adapters.scan_started.notified().await;
     let snapshot = manager.get_resume_snapshot("c1").await;
     assert_eq!(snapshot.messages.len(), 1);
-    assert_eq!(snapshot.pending.unwrap().tool_use_id, "pending-call");
+    let gates: Vec<_> = snapshot
+        .pending
+        .iter()
+        .map(|g| g.tool_use_id.as_str())
+        .collect();
+    assert_eq!(gates, ["pending-call"]);
     assert!(
         matches!(surface.events().as_slice(), [ChatSurfaceEvent::Resync { chat_id }] if chat_id == "c1")
     );

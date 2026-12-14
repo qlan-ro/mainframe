@@ -9,7 +9,7 @@ pub type SnapshotReader<'a> = Box<
     dyn FnOnce(
             &[DisplayMessage],
             Option<StreamingLeafKind>,
-            Option<ControlRequest>,
+            Vec<ControlRequest>,
         ) -> (JsonRpcResponse, ResumeReplay)
         + Send
         + 'a,

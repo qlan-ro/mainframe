@@ -142,18 +142,22 @@ fn a_resume_synchronizes_the_step_list_then_the_waiting_proposal() {
     };
     for keeps_earlier in [false, true] {
         assert_eq!(
-            ids(current(Some(&todos), Some(&request), keeps_earlier)),
+            ids(current(
+                Some(&todos),
+                std::slice::from_ref(&request),
+                keeps_earlier
+            )),
             ["todos", "plan-proposal-req-1"]
         );
-        let no_list = current(None, Some(&gate("Bash", json!({}))), keeps_earlier);
+        let no_list = current(None, &[gate("Bash", json!({}))], keeps_earlier);
         assert!(no_list.is_empty(), "a session that never had a list");
     }
     assert!(
-        current(Some(&[]), None, false).is_empty(),
+        current(Some(&[]), &[], false).is_empty(),
         "a fresh client holds nothing"
     );
     assert_eq!(
-        ids(current(Some(&[]), None, true)),
+        ids(current(Some(&[]), &[], true)),
         ["-todos"],
         "a client keeping its earlier content drops a list emptied meanwhile"
     );

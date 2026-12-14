@@ -50,7 +50,7 @@ fn control_request(request_id: &str) -> ControlRequest {
 #[derive(Default)]
 struct FakePort {
     messages: Vec<DisplayMessage>,
-    pending: Option<ControlRequest>,
+    pending: Vec<ControlRequest>,
     running: bool,
     started_at_ms: Option<i64>,
     streaming: Option<StreamingLeafKind>,
@@ -242,20 +242,21 @@ async fn an_unknown_cursor_gets_a_full_replay_with_the_compaction_marker() {
     assert_eq!(result["_meta"]["_mainframe.dev"]["fullReplay"], json!(true));
 }
 
-/// The open gate rides the replay for redelivery, and the running turn it
-/// holds closes the replay as `requires_action` with the turn's own start.
+/// Every open gate rides the replay for redelivery, oldest first, and the
+/// running turn they hold closes the replay as `requires_action` with the
+/// turn's own start.
 #[tokio::test]
-async fn an_open_gate_is_carried_and_reports_the_turn_as_requiring_action() {
+async fn open_gates_are_carried_and_report_the_turn_as_requiring_action() {
     let port = FakePort {
-        pending: Some(control_request("req_1")),
+        pending: vec![control_request("req_1"), control_request("req_2")],
         running: true,
         started_at_ms: Some(1_700_000_000_000),
         ..FakePort::default()
     };
     let (_response, replay) = dispatch_resume(resume_request(None), &port, None).await;
 
-    let gate = replay.pending_gate.expect("open gate must be redelivered");
-    assert_eq!(gate.request_id, "req_1");
+    let gates: Vec<_> = replay.pending_gates.iter().map(|g| &g.request_id).collect();
+    assert_eq!(gates, ["req_1", "req_2"], "every open gate is redelivered");
     let Some(SessionUpdate::StateUpdate(WireSessionState::RequiresAction(state))) =
         replay.updates.last()
     else {
