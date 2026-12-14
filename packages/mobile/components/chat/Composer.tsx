@@ -60,6 +60,8 @@ interface ComposerProps {
   /** Stop was tapped and the run has not settled yet. */
   isStopping?: boolean;
   onStop?: () => void;
+  /** An ordinary send, not a queued edit save, is out and unanswered. */
+  onSendPendingChange?: (pending: boolean) => void;
 }
 
 export const Composer = memo(function Composer({
@@ -83,6 +85,7 @@ export const Composer = memo(function Composer({
   isWorking,
   isStopping,
   onStop,
+  onSendPendingChange,
 }: ComposerProps) {
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
@@ -139,6 +142,8 @@ export const Composer = memo(function Composer({
     if (!hasContent || sendDisabled || sendingRef.current) return;
     sendingRef.current = true;
     setSending(true);
+    const ordinary = !isEditing;
+    if (ordinary) onSendPendingChange?.(true);
     const trimmed = text.trim();
     const mark = edit.mark();
 
@@ -173,6 +178,7 @@ export const Composer = memo(function Composer({
     } finally {
       sendingRef.current = false;
       setSending(false);
+      if (ordinary) onSendPendingChange?.(false);
     }
   };
 

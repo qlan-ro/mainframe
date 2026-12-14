@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import { Alert } from 'react-native';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { QueueTray, SEND_NOW_DETAIL } from '../QueueTray';
 
@@ -71,28 +72,81 @@ it.each([
   expect(screen.queryByText(SEND_NOW_DETAIL) !== null).toBe(action === 'Send now');
 });
 
-it('puts what a Stop gave back ahead of a paused queue and keeps both head actions on the folded line', () => {
+const HELD = [
+  { messageId: 'h1', content: 'Water the ferns' },
+  { messageId: 'h2', content: 'Prune the roses', unconfirmed: true },
+];
+
+function heldTray(heldRows: typeof HELD, rows: Parameters<typeof QueueTray>[0]['rows'] = []) {
   const onSendHeld = vi.fn();
   render(
     <QueueTray
       chatId="chat-1"
-      rows={[{ messageId: 'm1', content: 'Repot the basil', pauseReason: 'Stopped' }]}
-      heldRows={[{ messageId: 'h1', content: 'Water the ferns', unconfirmed: true }]}
+      rows={rows}
+      heldRows={heldRows}
       editingId={null}
       {...handlers}
       onSendHeld={onSendHeld}
     />,
   );
-  expect(screen.getByText('May have been sent +1 · Water the ferns')).toBeTruthy();
+  return onSendHeld;
+}
 
-  fireEvent.click(screen.getByRole('button', { name: 'Send the held messages again' }));
+it.each([
+  { name: 'cancel sends nothing', choice: 'Cancel', sent: 0 },
+  { name: 'resend sends the whole batch from its head', choice: 'Send all 2', sent: 1 },
+])('asks before resending a held batch with an uncertain row behind a sure one: $name', ({ choice, sent }) => {
+  const alert = vi.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  const onSendHeld = heldTray(HELD, [{ messageId: 'm1', content: 'Repot the basil', pauseReason: 'Stopped' }]);
+  expect(screen.getByText('1 not sent, 1 may have been sent · Water the ferns')).toBeTruthy();
+  expect(screen.getByText('Queued · Paused')).toBeTruthy();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Send all 2 held messages, 1 may have been sent' }));
+  expect(onSendHeld).not.toHaveBeenCalled();
+  const [title, body, buttons = []] = alert.mock.calls[0] ?? [];
+  expect(title).toBe('Send all 2 held messages again?');
+  expect(body).toContain('1 of them may already have reached the agent');
+  expect(buttons.map((button) => button.text)).toEqual(['Cancel', 'Send all 2']);
+  buttons.find((button) => button.text === choice)?.onPress?.();
+  expect(onSendHeld).toHaveBeenCalledTimes(sent);
+  if (sent) expect(onSendHeld).toHaveBeenCalledWith(expect.objectContaining({ messageId: 'h1' }));
+
   fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
-  expect(onSendHeld).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ messageId: 'h1' }));
   expect(resumeQueuedMessages).toHaveBeenCalledExactlyOnceWith('chat-1');
+  expect(onSendHeld).toHaveBeenCalledTimes(sent);
+  alert.mockRestore();
+});
+
+it('sends a held batch that certainly did not go out at once, naming its count', () => {
+  const alert = vi.spyOn(Alert, 'alert');
+  const onSendHeld = heldTray(
+    [HELD[0]!, { messageId: 'h2', content: 'Prune the roses' }],
+    [
+      { messageId: 'm1', content: 'Repot the basil', pauseReason: 'Waiting', heldByWork: true },
+      { messageId: 'm2', content: 'Feed the tomatoes' },
+    ],
+  );
+  expect(screen.getByText('2 not sent · Water the ferns')).toBeTruthy();
+  expect(screen.getByText('2 queued · Paused')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Send all 2 held messages' }));
+  expect(alert).not.toHaveBeenCalled();
+  expect(onSendHeld).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ messageId: 'h1' }));
+
+  fireEvent.click(screen.getByRole('button', { name: 'Send now' }));
+  expect(sendHeldQueueNow).toHaveBeenCalledExactlyOnceWith('chat-1', 'm1');
+});
+
+it('asks before resending a single message that may have been sent, and keeps rows in order when open', () => {
+  const alert = vi.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  const onSendHeld = heldTray([HELD[1]!], [{ messageId: 'm1', content: 'Repot the basil' }]);
+  expect(screen.getByText('May have been sent · Prune the roses')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Send the held message again' }));
+  expect(alert.mock.calls[0]?.[0]).toBe('Send this message again?');
+  expect(onSendHeld).not.toHaveBeenCalled();
 
   fireEvent.click(screen.getByRole('button', { name: 'Show queued messages' }));
   expect(screen.getByText('May have been sent')).toBeTruthy();
-  expect(screen.getByText('Paused · Stopped')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Edit queued message 1' }));
-  expect(handlers.onEdit).toHaveBeenCalledWith(expect.objectContaining({ messageId: 'h1', held: true }));
+  expect(handlers.onEdit).toHaveBeenCalledWith(expect.objectContaining({ messageId: 'h2', held: true }));
+  alert.mockRestore();
 });
