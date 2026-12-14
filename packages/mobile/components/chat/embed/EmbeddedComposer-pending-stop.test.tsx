@@ -181,3 +181,52 @@ it('lands every Copy made during an ordinary send, in the order picked, though t
     'second.png',
   ]);
 });
+
+const draftText = (view: Awaited<ReturnType<typeof pendingImageSend>>) =>
+  (view.getByTestId('composer-input') as HTMLTextAreaElement).value;
+
+it.each([
+  { name: 'is sent', confirmed: true, kept: [], images: ['first.png', 'second.png'] },
+  { name: 'fails', confirmed: false, kept: ['Look at this'], images: ['a.png', 'first.png', 'second.png'] },
+])('holds late Copies out of a newer edit after the send $name, then lands them once', async (row) => {
+  const view = await pendingImageSend();
+  const first = Promise.withResolvers<typeof image>();
+  getQueuedAttachment.mockReturnValueOnce(first.promise).mockResolvedValueOnce({ ...image, name: 'second.png' });
+  for (let n = 0; n < 2; n++) {
+    fireEvent.click(view.getByRole('button', { name: 'Show queued messages' }));
+    fireEvent.click(view.getByRole('button', { name: 'Copy queued message 1 to composer' }));
+  }
+  await view.answerSend(row.confirmed);
+  fireEvent.click(view.getByRole('button', { name: 'Show queued messages' }));
+  fireEvent.click(view.getByRole('button', { name: 'Edit queued message 1' }));
+  fireEvent.change(view.getByTestId('composer-input'), { target: { value: 'Look at this closely' } });
+  await act(async () => first.resolve({ ...image, name: 'first.png' }));
+
+  expect(view.getByTestId('composer-cancel-edit')).toBeTruthy();
+  expect(draftText(view)).toBe('Look at this closely');
+  expect(view.queryByTestId('composer-thumbs')).toBeNull();
+
+  fireEvent.click(view.getByTestId('composer-cancel-edit'));
+  await waitFor(() => expect(draftText(view)).toBe([...row.kept, 'Look at this', 'Look at this'].join('\n\n')));
+  request.mockClear().mockResolvedValue(true);
+  fireEvent.click(view.getByRole('button', { name: 'Queue message' }));
+  expect(request.mock.calls[0]?.[1].images.map(({ name }: { name: string }) => name)).toEqual(row.images);
+});
+
+it('ends an open edit when Copy is picked and lands the copy on the restored draft once it loads', async () => {
+  const view = await pendingImageSend();
+  await view.answerSend(true);
+  const loaded = Promise.withResolvers<typeof image>();
+  getQueuedAttachment.mockReturnValueOnce(loaded.promise);
+  fireEvent.click(view.getByRole('button', { name: 'Show queued messages' }));
+  fireEvent.click(view.getByRole('button', { name: 'Edit queued message 1' }));
+  fireEvent.change(view.getByTestId('composer-input'), { target: { value: 'Look at this closely' } });
+  fireEvent.click(view.getByRole('button', { name: 'Show queued messages' }));
+  fireEvent.click(view.getByRole('button', { name: 'Copy queued message 1 to composer' }));
+
+  expect(view.queryByTestId('composer-cancel-edit')).toBeNull();
+  expect(draftText(view)).toBe('');
+  await act(async () => loaded.resolve(image));
+  expect(draftText(view)).toBe('Look at this');
+  expect(view.getAllByTestId(/^composer-thumbs-item-/)).toHaveLength(1);
+});

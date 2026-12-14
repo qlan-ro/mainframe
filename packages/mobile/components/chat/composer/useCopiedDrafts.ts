@@ -8,20 +8,19 @@ const join = (...parts: string[]) => parts.filter(Boolean).join('\n\n');
 
 /**
  * Copies picked from the queue, in the order the user picked them. A copy lands once its images load
- * and every copy picked before it has landed, and only while `held` is false: an ordinary send is out
- * and the composer keeps its draft until the send settles.
+ * and every copy picked before it has landed, and only while `held` is false: an ordinary send or a
+ * queued edit owns the composer, so copies wait and land once on the draft it gives back.
  */
 export function useCopiedDrafts(chatId: string, held: boolean) {
   const [slots, setSlots] = useState<Slot[]>([]);
   const next = useRef(0);
 
   const copy = useCallback(
-    (text: string, attachmentIds: string[], onLoaded: () => void) => {
+    (text: string, attachmentIds: string[]) => {
       const id = ++next.current;
       setSlots((current) => [...current, { id }]);
       void copyQueuedDraft(chatId, text, attachmentIds).then((draft) => {
         setSlots((current) => current.map((slot) => (slot.id === id ? { id, draft } : slot)));
-        onLoaded();
         if (draft.failed.length) Alert.alert('Some attachments could not be copied');
       });
     },

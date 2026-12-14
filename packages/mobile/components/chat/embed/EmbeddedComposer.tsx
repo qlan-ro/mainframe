@@ -19,7 +19,7 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
   const [prefill, setPrefill] = useState<string | null>(null);
   // An ordinary send is out: an edit would set its draft aside and bring it back once the send is done.
   const [sendPending, setSendPending] = useState(false);
-  const copies = useCopiedDrafts(chatId, sendPending);
+  const copies = useCopiedDrafts(chatId, sendPending || editing !== null);
   const sendPendingRef = useRef(false);
   const current = state.chatId === chatId && !failure;
 
@@ -41,12 +41,11 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
             setEditing(row);
             setPrefill(row.content);
           }}
-          onCopy={(row) =>
-            copies.copy(row.content, row.attachmentIds ?? [], () => {
-              setEditing(null);
-              setPrefill(null);
-            })
-          }
+          onCopy={(row) => {
+            setEditing(null);
+            setPrefill(null);
+            copies.copy(row.content, row.attachmentIds ?? []);
+          }}
           onRemove={(row) => {
             void issue({ type: 'remove-queued', chatId, messageId: row.messageId }).then(
               () => setEditing((current) => (current?.messageId === row.messageId ? null : current)),
