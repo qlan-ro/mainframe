@@ -6,7 +6,7 @@ vi.mock('../auth', () => ({
 vi.mock('../../store/servers', () => ({ useServersStore: { getState: () => ({ activeId: null }) } }));
 vi.mock('../daemon-client', () => ({ daemonClient: { markAuthRejected: vi.fn() } }));
 
-import { cancelAgentOutboxEntry, cancelDelegatedTask } from '../api';
+import { cancelAgentOutboxEntry, cancelDelegatedTask, retryAgentOutboxEntry } from '../api';
 
 const okEmpty = () => ({ ok: true, status: 200, json: async () => ({ success: true }) }) as Response;
 const notFound = () => ({ ok: false, status: 404, json: async () => ({}) }) as Response;
@@ -31,15 +31,18 @@ describe('cancelDelegatedTask', () => {
   });
 });
 
-describe('cancelAgentOutboxEntry', () => {
-  it('DELETEs the outbox entry', async () => {
+describe('agent outbox entry actions', () => {
+  it.each([
+    { name: 'cancel DELETEs the entry', call: cancelAgentOutboxEntry, method: 'DELETE' },
+    { name: 'retry POSTs the entry', call: retryAgentOutboxEntry, method: 'POST' },
+  ])('$name', async ({ call, method }) => {
     const fetchMock = vi.fn().mockResolvedValue(okEmpty());
     vi.stubGlobal('fetch', fetchMock);
 
-    await cancelAgentOutboxEntry('chat1', 'ob7');
+    await call('chat 1', 'ob/7');
 
     const [url, init] = fetchMock.mock.calls[0]!;
-    expect(url).toBe('https://s.example.com/api/chats/chat1/agent-outbox/ob7');
-    expect(init.method).toBe('DELETE');
+    expect(url).toBe('https://s.example.com/api/chats/chat%201/agent-outbox/ob%2F7');
+    expect(init.method).toBe(method);
   });
 });

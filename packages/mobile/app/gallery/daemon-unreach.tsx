@@ -6,7 +6,7 @@ import { useForceColorScheme } from '../../gallery/use-force-color-scheme';
 
 const PROJECT_FILTERS = ['All', 'mainframe', 'mainframe-mobile', 'dotfiles'];
 
-/** Full-screen frost overlay when the active server ("Hetzner · hel1") is unreachable. */
+/** Full-screen opaque overlay when the active server ("Hetzner · hel1") is unreachable. */
 export default function GalleryDaemonUnreach() {
   useForceColorScheme('light');
   useSeedServers(MV_DAEMONS_SEED, 'hel1');

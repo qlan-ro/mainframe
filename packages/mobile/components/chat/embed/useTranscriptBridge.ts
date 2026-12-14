@@ -157,6 +157,7 @@ function receiveTranscriptEvent(data: string, context: Receiver) {
     const url = embedExternalLink(event.url, document, endpoint.current);
     if (url) void Linking.openURL(url).catch(() => undefined);
   }
+  return event;
 }
 
 type Selection = {

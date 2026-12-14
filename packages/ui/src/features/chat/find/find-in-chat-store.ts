@@ -33,6 +33,17 @@ export interface FindInChatState {
   prev: () => void;
 }
 
+/** The 1-based position of the active match and the match count, counting matches beyond the stepped window. */
+export function findPosition({
+  serverTotal,
+  matches,
+  activeIndex,
+}: Pick<FindInChatState, 'serverTotal' | 'matches' | 'activeIndex'>) {
+  const total = serverTotal ?? matches.length;
+  const current = matches.length > 0 ? activeIndex + 1 + Math.max(0, total - matches.length) : 0;
+  return { current, total };
+}
+
 function retainActiveMatch(state: FindInChatState, matches: FindMatch[]) {
   const active = state.matches[state.activeIndex];
   const index = active

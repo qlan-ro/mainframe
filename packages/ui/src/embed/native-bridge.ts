@@ -1,6 +1,7 @@
 import {
   EMBED_VERSION,
   embedCommand,
+  embedFindCommand,
   embedRequestId,
   type EmbedEvent,
   type EmbedComposerCommand,
@@ -172,14 +173,25 @@ async function submit(controller: Controller, command: Extract<EmbedComposerComm
   }
 }
 
+/** Find follows typing, so it is fire-and-forget: no result, and it never waits behind a send. */
+function routeFind(input: unknown, controller: Controller | undefined, find?: FindHandler) {
+  const command = embedFindCommand.safeParse(input);
+  if (command.success && controller?.getState().chatId === command.data.chatId) find?.(command.data);
+  return command.success;
+}
+
+type FindHandler = (command: z.output<typeof embedFindCommand>) => void;
+
 export function installBridge({
   init,
   initialConfig,
   openChat,
+  find,
 }: {
   initialConfig?: z.output<typeof embedConfig>;
   init: (config: z.output<typeof embedConfig>) => Controller;
   openChat: (chatId: string) => Controller;
+  find?: FindHandler;
 }) {
   let controller: Controller | undefined;
   let unsubscribe: (() => void) | undefined;
@@ -190,6 +202,7 @@ export function installBridge({
   };
   let lastSend: { id: string; result: Promise<Result> } | undefined;
   window.mainframeTranscriptReceive = async (input) => {
+    if (routeFind(input, controller, find)) return;
     const id = embedRequestId.safeParse(
       input && typeof input === 'object' && 'requestId' in input ? input.requestId : undefined,
     );

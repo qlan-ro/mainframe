@@ -40,9 +40,9 @@ Open HTML and HTM links in a Workspace browser tab. A link with a line number op
 
 - Default to the plain list. Settings also offers shadcn Message Scroller. Keep assistant-ui auto-scroll off. Open at the tail before first paint. Delay loading feedback 200 ms and retain it for at least 300 ms unless an error arrives.
 - In both scrollers, keep the end of an overflowing transcript within 2 px of the bottom while following. Keep following as a visible reply grows, tools fold and the composer resizes. Scrolling inside command output leaves transcript follow unchanged.
-- Respect upward scroll, selection and jumps. Only user input back to the bottom, End, the jump button or an explicit send resumes following. Background starts, history loads and daemon queue releases preserve position. Show the jump button when detached beyond 2 px. Use two 16 px fade strips on the plain list instead of a mask over streaming content.
+- Respect upward scroll, selection and jumps. Only user input back to the bottom, End, the jump button or an explicit send resumes following. Background starts, history loads and daemon queue releases preserve position. Show the jump button when detached beyond 2 px. Ease the plain list’s top and bottom fades over 1 rem on desktop and 2 rem on touch screens. Pad the ends so the first and last lines remain readable at rest.
 - Load older pages on upward input, anchor the reader and release old pages on return to the tail if the daemon supports it. Keep the top 48 px band stable through loading, Earlier messages and Beginning of conversation.
-- Find and Activity jumps load a window around the target. Keep the live tail updating separately. Support paging both ways, Later messages and Back to latest. Sending returns to live output. Refresh the snapshot on turn end, compaction, clear or resync. Explain when the daemon lacks search.
+- Find and Activity jumps load a window around the target. Keep the live tail updating separately. Support paging both ways, Later messages and Back to latest. Sending returns to live output. Refresh the snapshot on turn end, compaction, clear or resync. Explain unavailable search on desktop. On mobile, show Find only when the daemon can search the full history.
 - Mark tool rows with `data-activity-id` (space-separated for groups). Make the row disclosure the first `aria-expanded` control. Put unmounted call IDs in `data-activity-group` so jumps can reveal them.
 
 ## Child work
@@ -69,20 +69,42 @@ The touch gate uses a solid action footer and native scrolling. A scroll fade
 needs to track the active scroll edge separately from permission read progress,
 with coverage for short viewports, keyboard resize and reaching the end.
 
-In touch mode, work, thought and tool disclosures have 44 px targets. Tool
-titles wrap to keep long paths readable. Inset nested groups by 10 px per
+In touch mode, work, thought and tool disclosures have 44 px targets. Limit
+collapsed titles to two lines and align the icon, status and chevron with
+the first line. Expand to read the full command. Inset nested groups by 10 px per
 level and let code and output use the row width. Hide editor and task
 navigation controls that require desktop routes.
+
+## Find on iOS
+
+Open Find from the chat header. Replace the composer and its trays with a
+native search field, count, Previous, Next and Done. Keep the draft, quote
+and attachments intact. Typing updates the count. Stepping through matches
+moves the transcript. Done leaves it at the last reading position.
 
 ## Composer on iOS
 
 The Shared transcript screen places the native composer below the embedded
 transcript. It uses a 17 pt input and scrollable model and permission controls.
-Attachment, send and stop targets are 44 pt. The queue sits above the composer
-in a capped scroll area with 44 pt Edit and Remove targets. During a run, an
-empty composer offers Stop. A draft can be queued or steered into the run. The model, effort and permission controls and the `/` picker follow the open chat's session, sent from the embedded page, and fall back to the catalog and REST lists in a draft or before the first update. A phone change shows at once and is reverted if the session refuses it. A send whose reply was lost shows a Not confirmed alert and keeps the text in the composer.
+Attachment, send and stop targets are 44 pt. During a run, an empty composer
+offers Stop. A draft can be queued or steered into the run. The model, effort
+and permission controls and the `/` picker follow the open chat's session, sent
+from the embedded page, and fall back to the catalog and REST lists in a draft
+or before the first update. A phone change shows at once and is reverted if the
+session refuses it. A send whose reply was lost shows a Not confirmed alert and
+keeps the text in the composer.
 
-Quotes from the embedded transcript appear in the native draft. If a queued
-message leaves the queue before an edit is saved, the composer exits edit mode
-and keeps the edited text in the draft. The Transcript Embed artboard covers
+Fold active tasks, pending messages from other chats and queued drafts into
+separate trays above the composer. Hide completed task counts. Show a toast
+above the keyboard when a task finishes in the visible chat. Fold multiple
+stalled results into a scrollable list with Retry and Hide. Keep Send now
+or Resume visible on a folded paused queue. Expand it for the full text and
+44 pt Edit, Copy and Remove controls.
+
+Quotes from the embedded transcript appear in the native draft. Restore the
+draft, images and quote after saving or cancelling a queued edit. If the
+message goes out while the user is editing, append the unsaved edit to the
+restored draft.
+
+The Transcript Embed artboard covers
 the WebView boundary. The composer and queue sit outside that boundary.

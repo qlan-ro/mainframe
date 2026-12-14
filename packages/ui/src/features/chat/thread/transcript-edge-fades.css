@@ -1,0 +1,31 @@
+/* An eased ramp: a linear one ends in a visible line where text starts to fade. */
+/* The scroller's content pads by the same size, so at rest the fades cover no row. */
+:root {
+  --mf-edge-fade-size: 1rem;
+}
+:root[data-transcript-density='touch'] {
+  --mf-edge-fade-size: 2rem;
+}
+
+[data-transcript-edge-fade] {
+  --mf-edge-fade: var(--background);
+  height: var(--mf-edge-fade-size);
+  background-image: linear-gradient(
+    var(--mf-edge-fade-to),
+    var(--mf-edge-fade) 0%,
+    color-mix(in srgb, var(--mf-edge-fade) 74%, transparent) 19%,
+    color-mix(in srgb, var(--mf-edge-fade) 54%, transparent) 34%,
+    color-mix(in srgb, var(--mf-edge-fade) 38%, transparent) 47%,
+    color-mix(in srgb, var(--mf-edge-fade) 25%, transparent) 58%,
+    color-mix(in srgb, var(--mf-edge-fade) 14%, transparent) 69%,
+    color-mix(in srgb, var(--mf-edge-fade) 6%, transparent) 80%,
+    color-mix(in srgb, var(--mf-edge-fade) 2%, transparent) 90%,
+    transparent 100%
+  );
+}
+[data-transcript-edge-fade='top'] {
+  --mf-edge-fade-to: to bottom;
+}
+[data-transcript-edge-fade='bottom'] {
+  --mf-edge-fade-to: to top;
+}

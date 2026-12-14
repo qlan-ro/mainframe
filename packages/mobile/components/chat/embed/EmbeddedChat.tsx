@@ -1,3 +1,4 @@
+import type { Chat } from '@qlan-ro/mainframe-types';
 import { EmbeddedComposer } from './EmbeddedComposer';
 import { useCallback, useEffect, useId, useRef } from 'react';
 import { useFocusEffect, useIsFocused } from 'expo-router';
@@ -6,14 +7,18 @@ import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { PortalHost } from 'react-native-teleport';
 import { useUniwind } from 'uniwind';
 import { Text } from '../../ui/text';
-import { DelegatedTasksBar } from '../DelegatedTasksBar';
+import { ActiveTasksStrip } from '../ActiveTasksStrip';
 import { AgentOutboxChip } from '../AgentOutboxChip';
 import { ChatQuotaPill } from '../ChatQuotaPill';
 import { ChatHeader } from '../ChatHeader';
+import { ChatFindBar } from '../ChatFindBar';
+import { KeyboardDock } from '../KeyboardDock';
 import { ReadOnlyFooter } from '../ReadOnlyFooter';
 import { useChatsStore } from '../../../store/chats';
 import { MV_DARK, MV_LIGHT } from '../../../theme/tokens';
 import { useTranscriptHost } from './TranscriptHost';
+import { useTaskResultToasts } from '../../../hooks/useTaskResultToasts';
+import { useChatFind } from './useChatFind';
 
 const failureMessages = {
   assets: 'The bundled transcript could not be prepared.',
@@ -42,7 +47,9 @@ export function EmbeddedChat({
   const hostName = useId();
   const focused = useIsFocused();
   const deactivate = useRef<() => void>(undefined);
-  const { activate, state, failure, retry } = useTranscriptHost();
+  const { activate, state, failure, retry, find } = useTranscriptHost();
+  const search = useChatFind(chatId, focused, find);
+  useTaskResultToasts(chatId, focused);
   useFocusEffect(
     useCallback(() => {
       deactivate.current = activate(chatId, hostName);
@@ -53,13 +60,50 @@ export function EmbeddedChat({
 
   return (
     <SafeAreaView edges={['left', 'right']} style={{ flex: 1, backgroundColor: content }}>
-      <ChatHeader openedTask={openedTask} chat={chat} isWorking={state.chatId === chatId && state.running} />
+      <ChatHeader
+        openedTask={openedTask}
+        chat={chat}
+        isWorking={state.chatId === chatId && state.running}
+        onSearch={search.available && !search.searching ? search.open : undefined}
+      />
       <ChatQuotaPill adapterId={chat?.adapterId} />
-      <DelegatedTasksBar chatId={chatId} />
       <TranscriptRouteSlot {...{ hostName, focused, failure, retry }} />
-      {!readOnly && <AgentOutboxChip chatId={chatId} />}
-      {readOnly ? <ReadOnlyFooter /> : <EmbeddedComposer chatId={chatId} chat={chat} />}
+      <ChatDock {...{ chatId, chat, readOnly, search }} command={find.command} />
     </SafeAreaView>
+  );
+}
+
+function ChatDock({
+  chatId,
+  chat,
+  readOnly,
+  search,
+  command,
+}: {
+  chatId: string;
+  chat: Chat | undefined;
+  readOnly: boolean;
+  search: ReturnType<typeof useChatFind>;
+  command: ReturnType<typeof useTranscriptHost>['find']['command'];
+}) {
+  return (
+    <KeyboardDock>
+      {search.searching && (
+        <ChatFindBar
+          state={search.state}
+          query={search.query}
+          onQuery={search.search}
+          onStep={(direction) => command(chatId, direction)}
+          onClose={search.close}
+        />
+      )}
+      {/* Hidden, not unmounted: the draft, its attachments and any quote wait for the find bar to close. */}
+      <View style={search.searching ? styles.hidden : undefined}>
+        <ActiveTasksStrip chatId={chatId} />
+        {!readOnly && <AgentOutboxChip chatId={chatId} />}
+        {readOnly ? <ReadOnlyFooter /> : <EmbeddedComposer chatId={chatId} chat={chat} />}
+      </View>
+    </KeyboardDock>
   );
 }
 
@@ -93,6 +137,7 @@ function TranscriptRouteSlot({
 }
 
 const styles = StyleSheet.create({
+  hidden: { display: 'none' },
   // Leave the iOS edge recognizer room beside the WebView's scroll view.
   transcript: { position: 'absolute', top: 0, bottom: 0, start: Platform.OS === 'ios' ? 12 : 0, end: 0 },
 });
