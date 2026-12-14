@@ -67,7 +67,7 @@ describe('what the controls say', () => {
     expect(trigger()).toHaveAccessibleName(`Permission mode: ${full}`);
     expect(trigger()).toHaveAttribute('title', full);
     expect(trigger()).toHaveTextContent(status);
-    expect(chip()).toHaveAccessibleName(`Model and permissions: Sonnet 4.5 High · ${full}`);
+    expect(chip()).toHaveAccessibleName(`Model and permissions: Claude · Sonnet 4.5 High · ${full}`);
     expect(screen.queryAllByTestId('permission-mode-mismatch')).toHaveLength(requested ? 2 : 0);
   });
 

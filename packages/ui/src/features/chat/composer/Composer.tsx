@@ -84,6 +84,7 @@ function ComposerCard({
   const submit = useSubmitComposition();
   const longTextPaste = useLongTextPaste(threadId);
   const enterWhileRunning = useEnterMode();
+  const canSteer = useCanSteer();
   const placeholder = usePlaceholder(hasLiveQuote);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const toolbarRef = useRef<ComposerToolbarHandle>(null);
@@ -95,17 +96,17 @@ function ComposerCard({
   // us because we use the daemon-backed queue, not assistant-ui's own. So the
   // key is handled here: submit() ignores isRunning and routes through
   // append() → onNew → controller.sendMessage, which queues the message or
-  // folds it into the turn. ⌥↵ does the other of the two (C9).
+  // folds it into the turn. ⌥↵ does the other of the two (C9), unless the agent only queues.
   const sendFromKeyboard = useCallback(
     (altKey: boolean) => {
-      const steer = (enterWhileRunning === 'steer') !== altKey;
+      const steer = canSteer && (enterWhileRunning === 'steer') !== altKey;
       try {
         submit(isRunning ? (steer ? 'steer' : 'queue') : undefined);
       } catch (err) {
         console.warn('[composer] keyboard send failed', err);
       }
     },
-    [isRunning, submit, enterWhileRunning],
+    [isRunning, submit, enterWhileRunning, canSteer],
   );
   const handleInputKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -178,7 +179,7 @@ function ComposerCard({
               align="block-end"
               data-testid="chat-composer-toolbar"
               focusControl={chipField?.focus}
-              className="min-w-0 gap-0.5 p-0 text-sm text-inherit font-normal [&_button]:cursor-default @max-[360px]/composer:flex-wrap @max-[360px]/composer:gap-x-0 @max-[360px]/composer:gap-y-2"
+              className="min-w-0 gap-0.5 p-0 text-sm text-inherit font-normal [&_button]:cursor-default @max-[321px]/composer:flex-wrap @max-[321px]/composer:gap-x-0 @max-[321px]/composer:gap-y-2"
             >
               <ComposerAddMenu textareaRef={textareaRef} onOpenMention={chipField?.openMention} />
               <ComposerToolbar

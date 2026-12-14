@@ -47,6 +47,8 @@ export interface ModelMenuProps {
 interface ActiveModel {
   activeId: string;
   active: AdapterInfo | null;
+  /** The provider's name: the trigger shows no dot, so its label carries it. */
+  providerLabel: string;
   currentModelId: string;
   modelLabel: string;
   /** Null for a model with no effort axis, or while the effort is unknown. */
@@ -74,7 +76,9 @@ export function activeModel({
       ? displayEffort(chat, displayed, providerDefaults).value
       : null;
   const effortLabel = effort ? EFFORT_META[effort].label : null;
-  return { activeId: chat.adapterId ?? active?.id ?? '', active, currentModelId, modelLabel, effortLabel };
+  const activeId = chat.adapterId ?? active?.id ?? '';
+  const providerLabel = adapters.find((a) => a.id === activeId)?.name ?? active?.name ?? activeId;
+  return { activeId, active, providerLabel, currentModelId, modelLabel, effortLabel };
 }
 
 interface ModelSectionProps {

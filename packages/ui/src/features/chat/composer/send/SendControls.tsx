@@ -23,11 +23,13 @@ import { useComposerStop, type ComposerStop } from './use-stop';
 import { useStopShortcut } from './use-stop-shortcut';
 
 const ROUND =
-  'grid size-7 shrink-0 place-items-center rounded-full p-0 transition-colors active:not-aria-[haspopup]:translate-y-0 disabled:opacity-100';
-const READY =
-  'border-primary bg-accent-fill text-primary-foreground hover:bg-accent-fill hover:text-primary-foreground hover:brightness-95';
+  'grid size-7 shrink-0 place-items-center rounded-full p-0 transition-[background-color,border-color,color,opacity] active:not-aria-[haspopup]:translate-y-0 disabled:opacity-100';
+/** The action the composer offers: a foreground disc, so it inverts with the theme (#626). */
+const FILLED = 'border-foreground bg-foreground text-card hover:bg-foreground hover:text-card hover:opacity-85';
+/** Stop beside ↑: an outline, so the two never read as twin primaries. */
+const QUIET = 'border-border bg-transparent text-foreground hover:bg-sidebar-accent hover:text-foreground';
 
-function StopButton({ stop }: { stop: ComposerStop }) {
+function StopButton({ stop, quiet }: { stop: ComposerStop; quiet: boolean }) {
   const label = stop.stopping ? 'Stopping' : `Stop ${stop.target}`;
   return (
     <ComposerHint label={stop.stopping ? 'Stopping…' : `${label} ⌘.`}>
@@ -39,12 +41,7 @@ function StopButton({ stop }: { stop: ComposerStop }) {
         aria-label={label}
         disabled={stop.stopping}
         onClick={(event) => stop.stop(event.currentTarget)}
-        className={cn(
-          ROUND,
-          stop.stopping
-            ? 'border-input text-muted-foreground'
-            : 'border-foreground bg-foreground text-card hover:bg-foreground hover:text-card hover:opacity-86',
-        )}
+        className={cn(ROUND, stop.stopping ? 'border-input text-muted-foreground' : quiet ? QUIET : FILLED)}
       >
         {stop.stopping ? (
           <Loader2Icon className="size-4 animate-spin motion-reduce:animate-none" />
@@ -67,7 +64,7 @@ function SendButton({ ready }: { ready: boolean }) {
         data-testid="chat-composer-send"
         aria-label="Send"
         disabled={!ready}
-        className={cn(ROUND, ready ? READY : 'border-input text-faint')}
+        className={cn(ROUND, ready ? FILLED : 'border-input text-faint')}
       >
         <ArrowUpIcon className="size-4" />
       </InputGroupButton>
@@ -98,7 +95,7 @@ function DeliverButton({ submit }: { submit: SubmitComposition }) {
         aria-keyshortcuts="Enter"
         aria-description={alternate}
         onClick={() => submit(preferred)}
-        className={cn(ROUND, READY)}
+        className={cn(ROUND, FILLED)}
       >
         <ArrowUpIcon className="size-4" />
       </InputGroupButton>
@@ -106,15 +103,15 @@ function DeliverButton({ submit }: { submit: SubmitComposition }) {
   );
 }
 
-/** Stop and its shortcut, wherever the composer shows them. */
-export function StopControl() {
+/** Stop and its shortcut, wherever the composer shows them; `quiet` while ↑ sits beside it. */
+export function StopControl({ quiet = false }: { quiet?: boolean }) {
   const stop = useComposerStop();
   const anchor = useRef<HTMLSpanElement>(null);
   useStopShortcut(anchor, () => stop.stop(anchor.current), stop.running);
   return (
     <>
       <span ref={anchor} hidden />
-      {stop.available && <StopButton stop={stop} />}
+      {stop.available && <StopButton stop={stop} quiet={quiet} />}
     </>
   );
 }
@@ -127,12 +124,13 @@ export function SendControls({ submit }: { submit: SubmitComposition }) {
   // The mid-run arrow appears only while the turn runs: with sub-agents alone,
   // a new message starts a turn, so plain Send sits beside Stop.
   const deliver = isRunning && !stopping && canSubmit;
+  const send = !isRunning && (canSubmit || !available);
   // The gap keeps a reach for ↑ from landing on Stop.
   return (
     <div className="flex shrink-0 items-center gap-1.5">
-      <StopControl />
+      <StopControl quiet={deliver || (send && canSubmit)} />
       {deliver && <DeliverButton submit={submit} />}
-      {!isRunning && (canSubmit || !available) && <SendButton ready={canSubmit} />}
+      {send && <SendButton ready={canSubmit} />}
     </div>
   );
 }

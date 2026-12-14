@@ -55,7 +55,7 @@ function TrailingGroup({ children }: { children: ReactNode }) {
   return (
     <>
       <span className="min-w-0 flex-1" aria-hidden />
-      <div className="flex min-w-0 shrink-0 items-center gap-0.5 @max-[360px]/composer:ml-auto @max-[360px]/composer:gap-0">
+      <div className="flex min-w-0 shrink-0 items-center gap-0.5 @max-[321px]/composer:ml-auto @max-[321px]/composer:gap-0">
         {children}
       </div>
     </>

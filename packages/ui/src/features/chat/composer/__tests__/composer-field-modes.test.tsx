@@ -4,7 +4,7 @@
  * the field through `composer-field-driver`, so nothing depends on which element it is.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cyclePermission, Harness, settle, type HarnessProps } from './composer-field-harness';
+import { cyclePermission, Harness, settle, steering, type HarnessProps } from './composer-field-harness';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { AppendMessage } from '@assistant-ui/react';
 import { useUiPrefs } from '@/store/ui-prefs';
@@ -36,6 +36,7 @@ describe.each(FIELD_MODES)('composer field (%s)', (mode) => {
     vi.clearAllMocks();
     localStorage.clear();
     useUiPrefs.setState({ enterWhileRunning: 'queue' });
+    steering.can = true;
     useComposerSegments.setState({ byThread: {} });
     setFieldMode(mode);
   });
@@ -104,24 +105,30 @@ describe.each(FIELD_MODES)('composer field (%s)', (mode) => {
   });
 
   it.each([
-    { prefers: 'queue', altKey: false, steers: undefined },
-    { prefers: 'queue', altKey: true, steers: true },
-    { prefers: 'steer', altKey: false, steers: true },
-    { prefers: 'steer', altKey: true, steers: undefined },
-  ] as const)('mid-run Enter: $prefers preferred, ⌥ $altKey', async ({ prefers, altKey, steers }) => {
-    useUiPrefs.setState({ enterWhileRunning: prefers });
-    const onNew = vi.fn();
-    const field = await mountFocused({ running: true, onNew });
-    typeInto(field, 'now');
+    { prefers: 'queue', altKey: false, steers: undefined, canSteer: true },
+    { prefers: 'queue', altKey: true, steers: true, canSteer: true },
+    { prefers: 'steer', altKey: false, steers: true, canSteer: true },
+    { prefers: 'steer', altKey: true, steers: undefined, canSteer: true },
+    { prefers: 'steer', altKey: false, steers: undefined, canSteer: false },
+    { prefers: 'steer', altKey: true, steers: undefined, canSteer: false },
+  ] as const)(
+    'mid-run Enter: $prefers preferred, ⌥ $altKey, can steer $canSteer',
+    async ({ prefers, altKey, steers, canSteer }) => {
+      useUiPrefs.setState({ enterWhileRunning: prefers });
+      steering.can = canSteer;
+      const onNew = vi.fn();
+      const field = await mountFocused({ running: true, onNew });
+      typeInto(field, 'now');
 
-    const event = pressKey(field, 'Enter', { altKey });
+      const event = pressKey(field, 'Enter', { altKey });
 
-    await waitFor(() => expect(onNew).toHaveBeenCalled());
-    await settle();
-    expect(onNew).toHaveBeenCalledTimes(1);
-    expect(steerFlag(onNew.mock.calls[0]![0])).toBe(steers);
-    expect(event.defaultPrevented).toBe(true);
-  });
+      await waitFor(() => expect(onNew).toHaveBeenCalled());
+      await settle();
+      expect(onNew).toHaveBeenCalledTimes(1);
+      expect(steerFlag(onNew.mock.calls[0]![0])).toBe(steers);
+      expect(event.defaultPrevented).toBe(true);
+    },
+  );
 
   it('neither ⇧↵ nor the Enter that ends an input-method word sends', async () => {
     const onNew = vi.fn();

@@ -20,7 +20,7 @@ describe('a Codex chat that leaves its model and effort open', () => {
     seedCatalog(codex);
     api.getCliDefaults.mockResolvedValue({ model: 'big', effort: 'xhigh' });
     renderToolbar(open);
-    await waitFor(() => expect(label()).toBe('Provider and model: Use CLI setting · Big Extra-high'));
+    await waitFor(() => expect(label()).toBe('Provider and model: Codex · Use CLI setting · Big Extra-high'));
   });
 
   it('keeps what its session runs at when the settings change, until it stops', async () => {
@@ -28,18 +28,18 @@ describe('a Codex chat that leaves its model and effort open', () => {
     api.getEffectiveModel.mockResolvedValue('big');
     api.getCliDefaults.mockResolvedValue({ model: 'big', effort: 'xhigh' });
     const { broadcast } = renderToolbar({ ...open, processState: 'idle', sessionEffort: 'xhigh' });
-    await waitFor(() => expect(label()).toBe('Provider and model: Big Extra-high'));
+    await waitFor(() => expect(label()).toBe('Provider and model: Codex · Big Extra-high'));
 
     const defaults = { defaultModel: 'small', defaultEffort: 'low' } as const;
     await act(async () => useSettingsStore.getState().loadProviders({ codex: defaults }));
-    expect(label()).toBe('Provider and model: Big Extra-high');
+    expect(label()).toBe('Provider and model: Codex · Big Extra-high');
     const menu = within(await openModelMenu());
     const efforts = () => menu.getAllByRole('menuitemradio').map((item) => item.textContent);
     expect(efforts()).toEqual(['Low', 'Extra-high']);
 
     api.getEffectiveModel.mockResolvedValue(null);
     broadcast({ ...open, processState: null });
-    await waitFor(() => expect(label()).toBe('Provider and model: Small Low'));
+    await waitFor(() => expect(label()).toBe('Provider and model: Codex · Small Low'));
     expect(efforts()).toEqual(['Low', 'Medium']);
   });
 
@@ -51,7 +51,7 @@ describe('a Codex chat that leaves its model and effort open', () => {
     if (held instanceof Error) api.getCliDefaults.mockRejectedValue(held);
     else api.getCliDefaults.mockResolvedValue(held);
     renderToolbar({ ...open, sessionEffort: 'xhigh' });
-    await waitFor(() => expect(label()).toBe(`Provider and model: ${shown}`));
+    await waitFor(() => expect(label()).toBe(`Provider and model: Codex · ${shown}`));
   });
 
   it.each([
@@ -62,7 +62,7 @@ describe('a Codex chat that leaves its model and effort open', () => {
     api.getEffectiveModel.mockResolvedValue(observed);
     api.getCliDefaults.mockResolvedValue({ model: 'big', effort: 'low' });
     renderToolbar({ ...open, adapterId, model: 'default', processState: 'idle', sessionEffort: 'low' });
-    await waitFor(() => expect(label()).toBe('Provider and model: Big Low'));
+    await waitFor(() => expect(label()).toBe('Provider and model: Codex · Big Low'));
     const menu = within(await openModelMenu());
     expect(menu.getAllByRole('menuitemradio').map((item) => item.textContent)).toEqual(['Low', 'Extra-high']);
   });

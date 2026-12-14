@@ -262,7 +262,6 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1188) minus e2e ref
 - `composer-model-group-header-${…}`
 - `composer-model-older-header`
 - `composer-model-permission-select`
-- `composer-model-provider-dot`
 - `composer-note-edit`
 - `composer-permission-announcement`
 - `composer-permission-planning-note`

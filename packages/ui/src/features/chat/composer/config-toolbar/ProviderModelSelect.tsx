@@ -1,15 +1,15 @@
 'use client';
 
 /**
- * The composer's model control: provider dot, model name, effort as a dimmed
- * suffix ("Opus 4.5 High", C5), as plain text with no chevron (#626). While a turn runs the model is locked but the
+ * The composer's model control: model name, effort as a dimmed suffix
+ * ("Opus 4.5 High", C5), as plain text with no dot or chevron (#626); the
+ * provider is in its label and the menu's tabs. While a turn runs the model is locked but the
  * label stays readable: `aria-disabled`, not `disabled`, so the tooltip that
  * says why still opens.
  */
 
 import { useState } from 'react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { ProviderDot } from '@/features/shared/ProviderDot';
 import { modelSelectionHint } from '@/lib/cli-model';
 import { cn } from '@/lib/utils';
 import { ComposerHint } from '../composer-card-context';
@@ -27,7 +27,7 @@ export interface ProviderModelSelectProps extends ModelMenuProps {
 export function ProviderModelSelect({ disabled, className, ...menu }: ProviderModelSelectProps) {
   const [open, setOpen] = useState(false);
   if (menu.adapters.length === 0) return null;
-  const { activeId, modelLabel, effortLabel } = activeModel(menu);
+  const { providerLabel, modelLabel, effortLabel } = activeModel(menu);
   const label = effortLabel != null ? `${modelLabel} ${effortLabel}` : modelLabel;
   const hint = disabled
     ? MODEL_LOCKED_HINT
@@ -45,12 +45,11 @@ export function ProviderModelSelect({ disabled, className, ...menu }: ProviderMo
             type="button"
             data-testid="composer-model-select"
             aria-disabled={disabled || undefined}
-            aria-label={`Provider and model: ${label}${disabled ? `. ${MODEL_LOCKED_HINT}` : ''}`}
+            aria-label={`Provider and model: ${providerLabel} · ${label}${disabled ? `. ${MODEL_LOCKED_HINT}` : ''}`}
             style={open && !disabled ? { pointerEvents: 'auto' } : undefined}
-            className={toolbarButton(open && !disabled, cn('overflow-hidden', className))}
+            className={toolbarButton(open && !disabled, cn('overflow-hidden text-foreground', className))}
           >
-            <ProviderDot adapterId={activeId} testId="composer-model-provider-dot" />
-            <span className="min-w-0 truncate" title={label}>
+            <span className="min-w-0 truncate" title={`${providerLabel} · ${label}`}>
               {modelLabel}
               {effortLabel != null && <span className="ml-1 text-muted-foreground">{effortLabel}</span>}
             </span>

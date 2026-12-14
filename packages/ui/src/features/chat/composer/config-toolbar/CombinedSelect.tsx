@@ -9,7 +9,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { ProviderDot } from '@/features/shared/ProviderDot';
 import { cn } from '@/lib/utils';
 import { ComposerHint } from '../composer-card-context';
 import { ModelMenu, activeModel, type ModelMenuProps } from './ModelMenu';
@@ -32,13 +31,13 @@ interface CombinedSelectProps extends ModelMenuProps {
 
 export function CombinedSelect({ disabled, setPermissionMode, className, ...menu }: CombinedSelectProps) {
   const [open, setOpen] = useState(false);
-  const { activeId, modelLabel, effortLabel } = activeModel(menu);
+  const { providerLabel, modelLabel, effortLabel } = activeModel(menu);
   const { mode, planning, requested, requestedPlanning, requestHint } = permissionDisplay(
     menu.chat,
     menu.providerDefaults,
   );
   const status = permissionStatus(mode, planning);
-  const summary = `${[modelLabel, effortLabel].filter(Boolean).join(' ')} · ${status}${requestHint ? ` · ${requestHint}` : ''}`;
+  const summary = `${providerLabel} · ${[modelLabel, effortLabel].filter(Boolean).join(' ')} · ${status}${requestHint ? ` · ${requestHint}` : ''}`;
 
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
@@ -60,7 +59,6 @@ export function CombinedSelect({ disabled, setPermissionMode, className, ...menu
               ),
             )}
           >
-            <ProviderDot adapterId={activeId} />
             <span className="flex min-w-0 items-baseline">
               <span className="min-w-0 truncate @max-[321px]/composer:hidden">{modelLabel}&nbsp;·&nbsp;</span>
               <span
