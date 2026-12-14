@@ -79,7 +79,13 @@ describe('parseTaskResults', () => {
   it('rejects a message that is not made only of results', () => {
     expect(parseTaskResults(`${RESULT_A}\nalso this`)).toBeNull();
     expect(parseTaskResults(`${RESULT_A}\n\nWhy does this show </mainframe-task-result> raw?`)).toBeNull();
+    expect(parseTaskResults(`Why is this raw?\n${RESULT_A}`)).toBeNull();
     expect(parseTaskResults('plain')).toBeNull();
+  });
+
+  it('rejects a malformed opening tag', () => {
+    expect(parseTaskResults(RESULT_A.replace('task_a', 'bad id'))).toBeNull();
+    expect(parseTaskResults(RESULT_B.replace('high', 'High'))).toBeNull();
   });
 });
 
