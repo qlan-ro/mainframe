@@ -3,6 +3,8 @@ use super::*;
 const A: &str = "<mainframe-task-result task=\"task_a\" chat=\"child_a\" status=\"completed\">\nAll good\n</mainframe-task-result>";
 const B: &str = "<mainframe-task-result task=\"task_b\" chat=\"child_b\" status=\"failed\" effort=\"high\">\nBoom\n</mainframe-task-result>";
 
+const SINGLE: &str = "<mainframe-task-result task=\"t\" chat=\"c\" status=\"completed\">done</mainframe-task-result>";
+
 fn quoting(body: &str) -> String {
     format!(
         "<mainframe-task-result task=\"task_c\" chat=\"child_c\" status=\"completed\" effort=\"medium\">\n{body}\n</mainframe-task-result>"
@@ -42,9 +44,9 @@ fn reads_results_and_batches() {
             pairs(&[("task_c", "completed"), ("task_b", "failed")]),
         ),
         (
-            "quoted malformed opening after a closing tag",
-            quoting("</mainframe-task-result>\n<mainframe-task-result task=\"bad id\">"),
-            pairs(&[("task_c", "completed")]),
+            "single-line results",
+            format!("{SINGLE}\n\n{SINGLE}"),
+            pairs(&[("t", "completed"), ("t", "completed")]),
         ),
     ];
     for (name, text, expected) in cases {
@@ -65,6 +67,23 @@ fn rejects_text_that_is_not_only_results() {
         (
             "unterminated",
             "<mainframe-task-result task=\"t\" chat=\"c\" status=\"completed\">\nbody".to_string(),
+        ),
+        (
+            "prose between results",
+            format!("{A}\nWhy are these different?\n{B}"),
+        ),
+        ("prose between results on one line", format!("{A} Why? {B}")),
+        (
+            "prose among several results",
+            format!("{A}\n\n{B}\nAnd this one?\n\n{A}"),
+        ),
+        (
+            "prose before a stray closing tag",
+            format!("{A}\nWhy?\n</mainframe-task-result>"),
+        ),
+        (
+            "a closing line followed by a malformed opening",
+            quoting("</mainframe-task-result>\n<mainframe-task-result task=\"bad id\">"),
         ),
         ("malformed first opening", A.replace("task_a", "bad id")),
         ("uppercase effort", B.replace("high", "High")),

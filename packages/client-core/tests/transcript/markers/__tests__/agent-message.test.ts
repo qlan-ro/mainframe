@@ -76,11 +76,30 @@ describe('parseTaskResults', () => {
     expect(parseTaskResults('<mainframe-task-result task="t" chat="c" status="completed">\nbody')).toBeNull();
   });
 
-  it('rejects a message that is not made only of results', () => {
-    expect(parseTaskResults(`${RESULT_A}\nalso this`)).toBeNull();
-    expect(parseTaskResults(`${RESULT_A}\n\nWhy does this show </mainframe-task-result> raw?`)).toBeNull();
-    expect(parseTaskResults(`Why is this raw?\n${RESULT_A}`)).toBeNull();
-    expect(parseTaskResults('plain')).toBeNull();
+  it('reads single-line results', () => {
+    const single = '<mainframe-task-result task="t" chat="c" status="completed">done</mainframe-task-result>';
+    expect(parseTaskResults(`${single}\n\n${single}`)).toEqual([
+      { taskId: 't', chatId: 'c', status: 'completed', body: 'done' },
+      { taskId: 't', chatId: 'c', status: 'completed', body: 'done' },
+    ]);
+  });
+
+  it.each([
+    ['plain', 'plain'],
+    ['leading prose', `Why is this raw?\n${RESULT_A}`],
+    ['trailing prose', `${RESULT_A}\nalso this`],
+    ['prose quoting a closing tag', `${RESULT_A}\n\nWhy does this show </mainframe-task-result> raw?`],
+    ['prose between results', `${RESULT_A}\nWhy are these different?\n${RESULT_B}`],
+    ['prose between results on one line', `${RESULT_A} Why? ${RESULT_B}`],
+    ['prose among several results', `${RESULT_A}\n\n${RESULT_B}\nAnd this one?\n\n${RESULT_A}`],
+    ['prose before a stray closing tag', `${RESULT_A}\nWhy?\n</mainframe-task-result>`],
+    [
+      'a closing line followed by a malformed opening',
+      `<mainframe-task-result task="c" chat="k" status="completed">\n</mainframe-task-result>\n<mainframe-task-result task="bad id">\n</mainframe-task-result>`,
+    ],
+  ])("keeps %s as the user's words", (_, text) => {
+    expect(parseTaskResults(text)).toBeNull();
+    expect(parseAgentText(text)).toBeNull();
   });
 
   it('rejects a malformed opening tag', () => {
