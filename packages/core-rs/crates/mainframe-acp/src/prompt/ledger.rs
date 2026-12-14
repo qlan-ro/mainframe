@@ -1,8 +1,10 @@
 //! Pending `session/prompt` submissions per session, coalesced by
 //! idempotency key. Every attempt that carries a pending key joins that
 //! submission and gets its outcome; a key recorded with an inserted message
-//! answers with that message. An error leaves the key unused. `W` is
-//! whatever answers one request: the ledger only stores and returns it.
+//! answers with that message. An error leaves the key unused. A withdrawal
+//! that finds nobody waiting parks the prompt instead, until an attempt with
+//! its key comes back for it. `W` is whatever answers one request: the
+//! ledger only stores and returns it.
 
 use std::collections::{HashMap, VecDeque};
 
@@ -29,6 +31,8 @@ struct Pending<W> {
     key: Option<String>,
     held: Option<String>,
     withdrawal: Option<PromptWithdrawal>,
+    /// Parked by a withdrawal nobody waited on; the next attempt takes it back.
+    parked: bool,
     waiters: Vec<W>,
 }
 
@@ -39,8 +43,20 @@ pub enum Claim<W> {
     Inserted { message_id: String, waiter: W },
     /// It joined the pending submission with its key.
     Joined,
+    /// It joined a submission parked while nobody waited on it: take
+    /// `message_id` back now, so it gets the withdrawal it missed.
+    Rejoined { message_id: String },
     /// A new submission for the caller to admit, then settle.
     Admit(SubmissionId),
+}
+
+/// How a withdrawal is carried out on a held message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TakeBack {
+    /// Back to the attempts waiting on it.
+    Withdraw,
+    /// Nobody waits on it: it stays queued, parked for the user.
+    Park,
 }
 
 /// A settled submission's waiting attempts, and the withdrawal asked for it,
@@ -74,6 +90,11 @@ impl<W> PromptLedger<W> {
                 .find(|p| p.key.as_deref() == Some(key))
             {
                 pending.waiters.push(waiter);
+                if std::mem::take(&mut pending.parked)
+                    && let Some(message_id) = pending.held.clone()
+                {
+                    return Claim::Rejoined { message_id };
+                }
                 return Claim::Joined;
             }
         }
@@ -84,6 +105,7 @@ impl<W> PromptLedger<W> {
             key: key.map(str::to_owned),
             held: None,
             withdrawal: None,
+            parked: false,
             waiters: vec![waiter],
         });
         Claim::Admit(id)
@@ -91,15 +113,32 @@ impl<W> PromptLedger<W> {
 
     /// Admission held the prompt as `message_id`. A withdrawal asked for
     /// while it was being admitted comes back for the caller to carry out.
-    pub fn held(
-        &mut self,
-        session: &str,
-        id: SubmissionId,
-        message_id: &str,
-    ) -> Option<PromptWithdrawal> {
+    pub fn held(&mut self, session: &str, id: SubmissionId, message_id: &str) -> Option<TakeBack> {
         let pending = self.pending_mut(session, id)?;
         pending.held = Some(message_id.to_owned());
-        pending.withdrawal
+        pending.withdrawal?;
+        Some(pending.take_back())
+    }
+
+    /// How to carry out, now, the withdrawal asked for the held message
+    /// `message_id`; `None` when no withdrawn submission holds it any more.
+    pub fn take_back(&mut self, session: &str, message_id: &str) -> Option<TakeBack> {
+        let pending = self
+            .sessions
+            .get_mut(session)?
+            .pending
+            .iter_mut()
+            .find(|pending| {
+                pending.held.as_deref() == Some(message_id) && pending.withdrawal.is_some()
+            })?;
+        Some(pending.take_back())
+    }
+
+    /// Mark submission `id` withdrawn for `reason`, unless one was asked first.
+    pub fn withdraw(&mut self, session: &str, id: SubmissionId, reason: PromptWithdrawal) {
+        if let Some(pending) = self.pending_mut(session, id) {
+            pending.withdrawal.get_or_insert(reason);
+        }
     }
 
     /// The withdrawal asked for submission `id` so far, if any.
@@ -128,6 +167,9 @@ impl<W> PromptLedger<W> {
                 prompts.inserted.pop_front();
             }
         }
+        if prompts.pending.is_empty() && prompts.inserted.is_empty() {
+            self.sessions.remove(session);
+        }
         Settlement {
             waiters: pending.waiters,
             withdrawal: pending.withdrawal,
@@ -136,9 +178,9 @@ impl<W> PromptLedger<W> {
 
     /// Mark withdrawn every pending submission of `session`, whoever sent it
     /// and whether or not anyone still waits on it, for the reason `reason`
-    /// gives its waiting attempts. Returns the held messages to take back
-    /// now; one still being admitted is taken back when [`Self::held`]
-    /// reports it.
+    /// gives its waiting attempts. Returns the held messages to carry the
+    /// withdrawal out on, as [`Self::take_back`] then says; one still being
+    /// admitted is carried out when [`Self::held`] reports it.
     pub fn withdraw_session(
         &mut self,
         session: &str,
@@ -186,8 +228,16 @@ impl<W> PromptLedger<W> {
         }
     }
 
-    pub fn forget_session(&mut self, session: &str) {
-        self.sessions.remove(session);
+    /// The session is gone: its inserted keys go now, and the rest once no
+    /// submission is pending, so every pending attempt is still answered.
+    pub fn release_session(&mut self, session: &str) {
+        let Some(prompts) = self.sessions.get_mut(session) else {
+            return;
+        };
+        prompts.inserted.clear();
+        if prompts.pending.is_empty() {
+            self.sessions.remove(session);
+        }
     }
 
     fn session(&mut self, session: &str) -> &mut SessionPrompts<W> {
@@ -205,6 +255,16 @@ impl<W> PromptLedger<W> {
             .pending
             .iter_mut()
             .find(|pending| pending.id == id)
+    }
+}
+
+impl<W> Pending<W> {
+    fn take_back(&mut self) -> TakeBack {
+        if self.waiters.is_empty() {
+            self.parked = true;
+            return TakeBack::Park;
+        }
+        TakeBack::Withdraw
     }
 }
 

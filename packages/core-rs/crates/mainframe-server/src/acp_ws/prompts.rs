@@ -3,8 +3,10 @@
 //! with the error that kept it out. `$/cancel_request` withdraws one prompt
 //! that is not inserted yet; `session/cancel` and `session/close` withdraw
 //! every such prompt the session holds, from every connection, and stop its
-//! work. Attempts that share an idempotency key share one submission, from
-//! any connection.
+//! work. A withdrawn prompt nobody waits on any more (its sender's socket
+//! closed) is parked in the queue instead, for the user, and a retry of its
+//! key takes it back. Attempts that share an idempotency key share one
+//! submission, from any connection.
 
 use std::sync::{Arc, Mutex};
 
@@ -124,6 +126,10 @@ impl PromptDesk {
                 waiter.answer(&Reply::Inserted(prompt_response(&message_id)))
             }
             Claim::Joined => {}
+            Claim::Rejoined { message_id } => {
+                let (desk, session) = (Arc::clone(self), parsed.session_id);
+                tokio::spawn(async move { desk.port.reclaim(&session, &message_id).await });
+            }
             Claim::Admit(id) => self.admit(id, parsed, connection, resolver),
         }
     }
@@ -157,7 +163,7 @@ impl PromptDesk {
         let found = self.ledger.lock_recover().withdraw_request(named);
         if let Some((session, Some(message_id))) = found {
             let desk = Arc::clone(self);
-            tokio::spawn(async move { desk.port.withdraw(&session, &message_id).await });
+            tokio::spawn(async move { desk.carry_out(&session, &message_id).await });
         }
     }
 
@@ -197,6 +203,12 @@ impl PromptDesk {
         self.ledger
             .lock_recover()
             .drop_waiters(|waiter| waiter.on(connection));
+    }
+
+    /// `session` was deleted: its keys are forgotten once every attempt
+    /// still waiting on it is answered.
+    pub(crate) fn release_session(&self, session: &str) {
+        self.ledger.lock_recover().release_session(session);
     }
 
     /// Settles submission `id` and answers every attempt waiting on it. A
@@ -269,3 +281,7 @@ mod stop_tests;
 #[cfg(test)]
 #[path = "prompts_tests_codex_stop.rs"]
 mod codex_stop_tests;
+
+#[cfg(test)]
+#[path = "prompts_tests_orphans.rs"]
+mod orphan_tests;

@@ -19,6 +19,8 @@ pub(super) enum MaintenanceEdit {
 pub(super) enum QueueEdit<'a> {
     Rewrite(&'a str),
     Remove(Removal),
+    /// A withdrawal, only while a Stop keeps the input parked.
+    Reclaim,
 }
 
 impl ChatManager {
@@ -94,19 +96,22 @@ impl ChatManager {
             return Ok(MaintenanceEdit::NotQueued);
         };
         let retry = input.delivery == DeliveryState::Rejected;
-        let removed = match edit {
+        let removal = match edit {
             QueueEdit::Rewrite(content) => {
                 self.rewrite_queued_input(chat_id, &mut input, content)?;
-                false
+                None
             }
-            QueueEdit::Remove(removal) => {
-                let outcome = self.dismiss_maintenance_input(chat_id, &input, removal)?;
-                if outcome != MaintenanceEdit::Done {
-                    return Ok(outcome);
-                }
-                true
-            }
+            QueueEdit::Reclaim if !input.parked => return Ok(MaintenanceEdit::NotQueued),
+            QueueEdit::Reclaim => Some(Removal::Withdrawn),
+            QueueEdit::Remove(removal) => Some(removal),
         };
+        if let Some(removal) = removal {
+            let outcome = self.dismiss_maintenance_input(chat_id, &input, removal)?;
+            if outcome != MaintenanceEdit::Done {
+                return Ok(outcome);
+            }
+        }
+        let removed = removal.is_some();
         self.notify_queue_changed(chat_id);
         self.event_handler.emit_display(chat_id);
         if removed

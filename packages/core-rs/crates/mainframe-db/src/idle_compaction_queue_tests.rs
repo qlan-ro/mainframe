@@ -35,6 +35,7 @@ fn input(uuid: &str) -> QueuedInput {
         },
         attempt: None,
         task_results: Vec::new(),
+        parked: false,
     }
 }
 pub(super) fn task_result(uuid: &str, task_id: &str) -> QueuedInput {
@@ -199,6 +200,11 @@ fn an_attempt_update_applies_only_while_the_row_carries_that_attempt() {
         list(db.connection(), "c").unwrap()[0].delivery,
         DeliveryState::Pending
     );
+    let mut parked = sent;
+    parked.parked = true;
+    assert!(replace(db.connection(), "c", "one", &parked).unwrap());
+    assert!(!put_back(db.connection(), "c", &back).unwrap(), "revived");
+    assert_eq!(list(db.connection(), "c").unwrap(), vec![parked]);
 }
 
 #[test]

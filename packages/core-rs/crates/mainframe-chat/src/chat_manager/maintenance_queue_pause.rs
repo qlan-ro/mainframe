@@ -27,12 +27,14 @@ pub(super) struct SetAsideOverrides {
 }
 
 impl ChatShared {
-    /// Whether a pause holds the input; `task_result` is a task result's uuid.
+    /// Whether a pause, or a Stop on its way, holds the input; `task_result`
+    /// is a task result's uuid.
     pub(super) fn queue_input_paused(&self, chat_id: &str, task_result: Option<&str>) -> bool {
-        self.queue_pauses.get(chat_id).is_some_and(|reason| {
-            let admits = self.pause_overrides.admits_results.contains(chat_id);
-            self.pause_holds(chat_id, &reason, admits, task_result)
-        })
+        self.pending_stops.contains_key(chat_id)
+            || self.queue_pauses.get(chat_id).is_some_and(|reason| {
+                let admits = self.pause_overrides.admits_results.contains(chat_id);
+                self.pause_holds(chat_id, &reason, admits, task_result)
+            })
     }
 
     /// Whether `pause`, known only to the store, holds the task result `uuid`.
@@ -174,8 +176,9 @@ impl ChatShared {
 }
 
 impl ChatManager {
-    /// Resume ends a pause. The head still waits for the provider to be
-    /// quiet; only Send now (`send_held_queue_now`) skips that wait.
+    /// Resume ends a pause and unparks what Stops parked. The head still
+    /// waits for the provider to be quiet; only Send now
+    /// (`send_held_queue_now`) skips that wait.
     pub async fn resume_maintenance_queue(&self, chat_id: &str) -> Result<(), SendError> {
         self.lifecycle.wait_for_interrupt(chat_id).await;
         self.lifecycle.finish_closing_session(chat_id).await?;
@@ -189,33 +192,26 @@ impl ChatManager {
             .await;
         self.refuse_if_closing(chat_id)?;
         self.shared.restore_queue_pause(chat_id)?;
-        if !self.shared.queue_pauses.contains_key(chat_id) {
+        let queue = self.shared.deps.idle_queue_list(chat_id)?;
+        let paused = self.shared.queue_pauses.contains_key(chat_id);
+        if !paused && !queue.iter().any(|input| input.parked) {
             return Ok(());
         }
-        let head = self
-            .shared
-            .deps
-            .idle_queue_list(chat_id)?
-            .into_iter()
-            .find(|input| self.shared.participates_in_dispatch(chat_id, input));
-        if let Some(head) = &head {
-            if !head.delivery.ready_to_dispatch() {
-                return Ok(());
-            }
-            self.start_for_send(chat_id).await?;
-            let (_, session) = self.require_live_session(chat_id)?;
-            if !session.ready_for_input() {
-                return Err(AdapterError::Unavailable(
-                    "The provider is not ready to resume the queue.",
-                )
-                .into());
-            }
+        let head = queue
+            .iter()
+            .find(|input| input.parked || self.shared.participates_in_dispatch(chat_id, input))
+            .map(|head| head.delivery);
+        if !self.resumable(chat_id, head).await? {
+            return Ok(());
         }
-        self.shared.deps.idle_queue_set_pause(chat_id, None)?;
-        self.shared.with_queue_write_gate(chat_id, |_| {
-            self.shared.queue_pauses.remove(chat_id);
-            self.shared.drop_pause_overrides(chat_id);
-        });
+        self.unpark_queue(chat_id, queue)?;
+        if paused {
+            self.shared.deps.idle_queue_set_pause(chat_id, None)?;
+            self.shared.with_queue_write_gate(chat_id, |_| {
+                self.shared.queue_pauses.remove(chat_id);
+                self.shared.drop_pause_overrides(chat_id);
+            });
+        }
         self.notify_queue_changed(chat_id);
         if head.is_some() {
             self.shared.schedule_maintenance_drain(chat_id);

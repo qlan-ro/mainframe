@@ -9,8 +9,8 @@ use std::collections::HashSet;
 pub(super) enum StopHold {
     /// A turn queue, paused.
     Paused(StopPause),
-    /// The uuids of the input queued in the app before the Stop, which is
-    /// cancelled only once the turn stopped.
+    /// The uuids of the input queued in the app before the Stop, parked
+    /// rows aside, which is cancelled only once the turn stopped.
     Listed(HashSet<String>),
 }
 
@@ -82,6 +82,47 @@ impl Drop for StopPause {
     }
 }
 
+/// A Stop on its way to the chat ([`ChatManager::pending_stop`]). While one
+/// lives, none of the chat's queued input goes out, so a turn that ends on
+/// its own meanwhile releases nothing the Stop takes back.
+pub struct PendingStop {
+    shared: Arc<ChatShared>,
+    chat_id: String,
+}
+
+impl ChatManager {
+    pub fn pending_stop(&self, chat_id: &str) -> PendingStop {
+        // Under the write gate, so a final check either wrote before it or sees it.
+        self.shared.with_queue_write_gate(chat_id, |_| {
+            *self
+                .shared
+                .pending_stops
+                .entry(chat_id.to_owned())
+                .or_default() += 1;
+        });
+        PendingStop {
+            shared: Arc::clone(&self.shared),
+            chat_id: chat_id.to_owned(),
+        }
+    }
+}
+
+impl Drop for PendingStop {
+    fn drop(&mut self) {
+        let (shared, chat_id) = (&self.shared, self.chat_id.as_str());
+        shared.with_queue_write_gate(chat_id, |_| {
+            shared.pending_stops.remove_if_mut(chat_id, |_, count| {
+                *count -= 1;
+                *count == 0
+            });
+        });
+        if !shared.queue_input_paused(chat_id, None) && !shared.queued_for_chat(chat_id).is_empty()
+        {
+            shared.schedule_maintenance_drain(chat_id);
+        }
+    }
+}
+
 impl QueueWriteGate {
     pub(super) fn keep_out(&mut self, reason: &str) {
         if let Some(window) = &mut self.stop {
@@ -130,9 +171,8 @@ impl ChatManager {
             return self.pause_for_stop(chat_id).map(StopHold::Paused);
         }
         let queued = self.shared.deps.idle_queue_list(chat_id)?;
-        Ok(StopHold::Listed(
-            queued.into_iter().map(|input| input.uuid).collect(),
-        ))
+        let unparked = queued.into_iter().filter(|input| !input.parked);
+        Ok(StopHold::Listed(unparked.map(|input| input.uuid).collect()))
     }
 
     /// Keeps what a Stop held once its turn stopped, and gives it back if the

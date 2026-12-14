@@ -95,6 +95,7 @@ impl ChatManager {
             skill,
             attempt: None,
             task_results: Vec::new(),
+            parked: false,
         }
     }
 }

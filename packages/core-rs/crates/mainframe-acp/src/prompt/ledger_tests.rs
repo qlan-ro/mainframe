@@ -84,7 +84,7 @@ fn a_session_stop_covers_every_earlier_submission_of_that_session_only() {
 
     assert_eq!(
         ledger.held("s1", admitting, "m2"),
-        Some(PromptWithdrawal::Closed),
+        Some(TakeBack::Withdraw),
         "a prompt still being admitted is taken back once it is held"
     );
     assert_eq!(ledger.held("s1", later, "m3"), None);
@@ -97,6 +97,53 @@ fn a_session_stop_covers_every_earlier_submission_of_that_session_only() {
         Some(PromptWithdrawal::Closed),
         "the first withdrawal decides the answer"
     );
+}
+
+/// A withdrawal decides as it is carried out: back to whoever still waits,
+/// else parked. An attempt with a parked key takes the message back once,
+/// and every attempt joined to it gets the withdrawal.
+#[test]
+fn a_withdrawal_nobody_waits_on_parks_the_prompt_until_its_key_returns() {
+    let mut ledger = PromptLedger::default();
+    let orphaned = admit(&mut ledger, Some("k"), (1, 1));
+    let watched = admit(&mut ledger, None, (2, 1));
+    let admitting = admit(&mut ledger, None, (3, 1));
+    ledger.held("s1", orphaned, "m1");
+    ledger.held("s1", watched, "m2");
+    let cancel = |_: &[Attempt]| PromptWithdrawal::SessionCancel;
+    assert_eq!(ledger.withdraw_session("s1", cancel), ["m1", "m2"]);
+    ledger.drop_waiters(|attempt| attempt.0 != 2);
+
+    assert_eq!(ledger.take_back("s1", "m1"), Some(TakeBack::Park));
+    assert_eq!(ledger.take_back("s1", "m2"), Some(TakeBack::Withdraw));
+    assert_eq!(ledger.held("s1", admitting, "m3"), Some(TakeBack::Park));
+    assert_eq!(ledger.take_back("s1", "m9"), None);
+    let rejoined = Claim::Rejoined {
+        message_id: "m1".into(),
+    };
+    assert_eq!(ledger.claim("s1", Some("k"), (1, 2)), rejoined);
+    assert_eq!(ledger.claim("s1", Some("k"), (4, 1)), Claim::Joined);
+    assert_eq!(ledger.take_back("s1", "m1"), Some(TakeBack::Withdraw));
+    let settled = ledger.settle("s1", orphaned, None);
+    assert_eq!(settled.waiters, vec![(1, 2), (4, 1)]);
+    assert_eq!(settled.withdrawal, Some(PromptWithdrawal::SessionCancel));
+}
+
+/// A deleted session's ledger goes, keys included, once its pending
+/// attempts are answered.
+#[test]
+fn a_released_session_still_answers_what_is_pending() {
+    let mut ledger = PromptLedger::default();
+    let inserted = admit(&mut ledger, Some("old"), (1, 1));
+    ledger.settle("s1", inserted, Some("m1"));
+    let pending = admit(&mut ledger, Some("k"), (1, 2));
+    ledger.release_session("s1");
+    assert_eq!(ledger.settle("s1", pending, None).waiters, vec![(1, 2)]);
+    assert!(ledger.sessions.is_empty(), "the dead session stayed");
+    assert!(matches!(
+        ledger.claim("s1", Some("old"), (1, 3)),
+        Claim::Admit(_)
+    ));
 }
 
 #[test]

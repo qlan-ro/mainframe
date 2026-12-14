@@ -6,7 +6,7 @@ use std::sync::Arc;
 use mainframe_acp::prompt::SlashInvocation;
 use mainframe_adapter_api::AdapterError;
 use mainframe_chat::chat_manager::{
-    ChatManager, Invocation, PromptAdmission, PromptSubmission, SendError,
+    ChatManager, Invocation, PendingStop, PromptAdmission, PromptSubmission, SendError,
 };
 use mainframe_types::BoxFuture;
 use mainframe_types::acp::extensions::{PromptFailure, PromptRemedy};
@@ -35,6 +35,17 @@ pub trait PromptPort: Send + Sync {
 
     /// Takes a held message back; one that went out, or may have, stays.
     fn withdraw<'a>(&'a self, session: &'a str, message_id: &'a str) -> BoxFuture<'a, ()>;
+
+    /// Parks a held message nobody waits on: it stays queued as stopped and
+    /// goes out only once the user resumes it.
+    fn park<'a>(&'a self, session: &'a str, message_id: &'a str) -> BoxFuture<'a, ()>;
+
+    /// Takes a parked message back for its sender's retry; `false` when it
+    /// is no longer parked.
+    fn reclaim<'a>(&'a self, session: &'a str, message_id: &'a str) -> BoxFuture<'a, bool>;
+
+    /// Holds the session's queue for a Stop that just arrived, until dropped.
+    fn pending_stop(&self, session: &str) -> Option<PendingStop>;
 
     /// Stops the foreground turn and reports forced or failed Stops through ACP notices.
     fn stop<'a>(&'a self, session: &'a str) -> BoxFuture<'a, ()>;
@@ -98,6 +109,28 @@ impl PromptPort for ChatPort {
                 tracing::warn!(session_id = session, %error, "a held prompt was not taken back");
             }
         })
+    }
+
+    fn park<'a>(&'a self, session: &'a str, message_id: &'a str) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            if let Err(error) = self.manager.park_prompt(session, message_id).await {
+                tracing::warn!(session_id = session, %error, "a held prompt was not parked");
+            }
+        })
+    }
+
+    fn reclaim<'a>(&'a self, session: &'a str, message_id: &'a str) -> BoxFuture<'a, bool> {
+        Box::pin(async move {
+            let reclaimed = self.manager.reclaim_prompt(session, message_id).await;
+            reclaimed.unwrap_or_else(|error| {
+                tracing::warn!(session_id = session, %error, "a parked prompt was not taken back");
+                false
+            })
+        })
+    }
+
+    fn pending_stop(&self, session: &str) -> Option<PendingStop> {
+        Some(self.manager.pending_stop(session))
     }
 
     fn stop<'a>(&'a self, session: &'a str) -> BoxFuture<'a, ()> {

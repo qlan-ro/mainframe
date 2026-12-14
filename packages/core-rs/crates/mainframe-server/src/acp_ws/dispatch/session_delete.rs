@@ -81,7 +81,11 @@ async fn delete(ctx: &AppCtx, deleting: Deleting<'_>) -> Result<(), JsonRpcError
             peers.extend(ctx.chat.facade_hub.deactivate_session(session_id));
             // Once no connection admits a prompt for it, so this covers every one claimed.
             let stop = ctx.chat.prompts.delete_session(session_id, place);
-            stop.run(stop_then_delete(ctx, session_id, &peers)).await
+            let deleted = stop.run(stop_then_delete(ctx, session_id, &peers)).await;
+            if deleted.is_ok() {
+                ctx.chat.prompts.release_session(session_id);
+            }
+            deleted
         }
         Err(error) if error.code == error_codes::RESOURCE_NOT_FOUND => Ok(()),
         Err(error) => Err(error),
