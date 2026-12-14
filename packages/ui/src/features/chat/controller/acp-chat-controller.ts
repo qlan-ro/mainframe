@@ -4,7 +4,7 @@ import type { AppendMessage } from '@assistant-ui/react';
 import type { Chat, ControlResponse, PromptRemedy } from '@qlan-ro/mainframe-types';
 import type { DaemonWsClient } from '../../../lib/daemon/ws-client';
 import { getAcpFacadeClient } from '../../../lib/daemon/acp-clients';
-import type { AcpSessionClientPort } from './acp-session-plane';
+import type { AcpSessionClientPort } from './acp-session-attachment';
 import { emitUserSent } from './user-sent';
 import {
   createChatThreadState,
@@ -73,7 +73,9 @@ export class AcpChatController {
       getState: () => this.state,
       dispatch: (event) => this.dispatch(event),
       load: () => this.load(),
-      sendPrompt: (text, meta, key) => this.plane.sendPrompt(text, meta, key),
+      sendPrompt: (text, meta, key, live) => this.plane.sendPrompt(text, meta, key, live),
+      beginSend: () => this.stop.beginSend(),
+      confirmInserted: (attempt) => void this.stop.confirmInserted(attempt),
       promptExtensions: () => this.plane.promptExtensions,
       showsQueue: () => this.plane.showsQueue,
       sendInserted: (messageId, clientId, steered) => this.plane.sendInserted(messageId, clientId, steered),

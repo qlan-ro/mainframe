@@ -1,27 +1,46 @@
 import { getChat } from '../../../lib/api/chats';
 import { useHeldQueue } from '../composer/queue/held-queue-store';
 import type { ChatActionHost } from './chat-actions';
+import type { SendAttempt } from './send-attempt';
 
 /**
  * Stop, for every provider: one `session/cancel`. It ends the turn and withdraws every prompt not yet
  * inserted, from any device; each comes back to its sender. A press while a Stop is on its way, or while
- * the turn winds down, sends nothing more.
+ * the turn winds down, sends nothing more. A send of this window not written yet goes back too.
  */
 export class ChatStop {
   private request: Promise<void> | null = null;
+  private stops = 0;
   constructor(
     private readonly host: ChatActionHost,
     private readonly cancelSession: () => Promise<void>,
     private readonly sendRevision: () => number,
   ) {}
 
+  /** Call once the send has started its run. */
+  beginSend(): SendAttempt {
+    const at = this.stops;
+    return { live: () => at === this.stops, revision: this.sendRevision() };
+  }
+
   cancel(): Promise<void> {
     if (this.request) return this.request;
     if (this.host.getState().runState.type === 'cancelling') return Promise.resolve();
+    this.stops += 1;
     this.request = this.stop().finally(() => {
       this.request = null;
     });
     return this.request;
+  }
+
+  /**
+   * The daemon answered the send as inserted. A retry of a message already in starts no turn, so no
+   * state follows: a run nothing but this send told of settles when it is the newest and the daemon runs nothing.
+   */
+  async confirmInserted({ revision }: SendAttempt): Promise<void> {
+    const { run, runState } = this.host.getState();
+    if (run?.confirmed !== false || runState.type !== 'running' || revision !== this.sendRevision()) return;
+    await this.confirmIdle(this.host.getDaemonId(), revision);
   }
 
   private async stop(): Promise<void> {

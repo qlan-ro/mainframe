@@ -7,22 +7,49 @@ import {
 } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { isRunningFromState, useChatExtrasState } from '../chat-extras';
 
-it('runs from the start of a turn until it stops, but not while a request waits on you', () => {
-  const gate: ChatStateEvent = {
-    type: 'permission.requested',
-    requestId: 'r1',
-    request: { requestId: 'r1', toolName: 'Bash', toolUseId: 'tu-1', input: {}, suggestions: [] },
-    options: [],
-  };
+const gate: ChatStateEvent = {
+  type: 'permission.requested',
+  requestId: 'r1',
+  request: { requestId: 'r1', toolName: 'Bash', toolUseId: 'tu-1', input: {}, suggestions: [] },
+  options: [],
+};
+const START: ChatStateEvent = { type: 'run.started' };
+const WAIT: ChatStateEvent = { type: 'run.started', waiting: true };
+const SEND: ChatStateEvent = { type: 'run.started', optimistic: true };
+
+it.each<[string, [ChatStateEvent, boolean][]]>([
+  [
+    'runs from the start of a turn until it stops, but not while the turn waits on you',
+    [
+      [START, true],
+      [gate, true],
+      [WAIT, false],
+      [{ type: 'permission.resolved', requestId: 'r1' }, false],
+      [START, true],
+      [{ type: 'run.cancelling' }, true],
+      [{ type: 'run.stopped' }, false],
+    ],
+  ],
+  [
+    'keeps running while only background work asks you',
+    [
+      [START, true],
+      [gate, true],
+      [SEND, true],
+    ],
+  ],
+  [
+    'keeps waiting on you through a send of yours',
+    [
+      [WAIT, false],
+      [gate, false],
+      [SEND, false],
+      [START, true],
+    ],
+  ],
+])('%s', (_name, steps) => {
   let state = createChatThreadState('chat');
   expect(isRunningFromState(state)).toBe(false);
-  const steps: [ChatStateEvent, boolean][] = [
-    [{ type: 'run.started' }, true],
-    [gate, false],
-    [{ type: 'permission.resolved', requestId: 'r1' }, true],
-    [{ type: 'run.cancelling' }, true],
-    [{ type: 'run.stopped' }, false],
-  ];
   for (const [event, expected] of steps) {
     state = reduceChatThreadState(state, event);
     expect(isRunningFromState(state), event.type).toBe(expected);
