@@ -26,7 +26,7 @@ export class AcpRunState {
   reset(): void {
     this.pending = null;
     this.applied = null;
-    this.cancelStop();
+    this.endStop();
   }
 
   confirm(): void {
@@ -35,8 +35,10 @@ export class AcpRunState {
     if (snapshot) this.apply(snapshot);
   }
 
-  cancelStop(): void {
-    this.stop.cancel();
+  /** Drops an armed stop; `land` (a local send) dispatches it first, so the send starts its own run. */
+  endStop(land = false): void {
+    if (land) this.stop.flush();
+    else this.stop.cancel();
   }
 
   receive(snapshot: RunSnapshot, confirmed: boolean): void {
@@ -53,7 +55,7 @@ export class AcpRunState {
         return;
     }
     if (isActiveTurnState(update) || !isKnownSessionState(update)) {
-      this.cancelStop();
+      this.endStop();
       const startedAtMs = isActiveTurnState(update) ? update._meta?.['_mainframe.dev']?.startedAtMs : undefined;
       this.host.dispatch({
         type: 'run.started',

@@ -129,3 +129,29 @@ it.each([
 
   expect(ctrl.getState().runState.type).toBe(c.run);
 });
+
+it('settles a Retry sent while the reconnect’s idle is still settling, when the socket dropped the turn’s own idle', async () => {
+  const rig = makeController();
+  await rig.ctrl.sendMessage(makeMsg('ship it'));
+  // The turn ran and ended, but its idle went down with the socket.
+  rig.acpClient.emitUpdate(CHAT_ID, { sessionUpdate: 'state_update', state: 'running' });
+  rig.acpClient.emitUpdate(CHAT_ID, userMessageUpdate('m-1', 'ship it'));
+  rig.acpClient.promptCalls[0]!.refuse(new PromptConnectionLost());
+  await flushMicrotasks();
+  // The catch-up shows the message in and the session idle.
+  rig.acpClient.emitReconnect();
+  await flushMicrotasks();
+  rig.acpClient.emitUpdate(CHAT_ID, userMessageUpdate('m-1', 'ship it'));
+  rig.acpClient.emitUpdate(CHAT_ID, { sessionUpdate: 'state_update', state: 'idle' });
+  rig.acpClient.emitReplayComplete(CHAT_ID);
+  await flushMicrotasks();
+  vi.mocked(getChat).mockResolvedValue(makeChat({ isRunning: false, processState: 'idle' }));
+
+  const [failed] = Object.values(rig.ctrl.getState().pendingUserMessages);
+  await rig.ctrl.retryMessage(failed!.clientId);
+  // The daemon has the key: it answers with the message it inserted, and starts no turn.
+  rig.acpClient.promptCalls[1]!.insert('m-1');
+
+  await vi.waitFor(() => expect(rig.ctrl.getState().runState.type).toBe('idle'));
+  expect(rig.ctrl.getState().pendingUserMessages).toEqual({});
+});
