@@ -181,14 +181,14 @@ impl SessionStream {
 
     pub fn on_turn_finished(
         &mut self,
-        stop_reason: StopReason,
+        stop_reason: Option<StopReason>,
         now_ms: i64,
     ) -> Vec<ThrottledFrame> {
         self.pending_retry = None;
         self.throttle.push(
             now_ms,
             SessionUpdate::StateUpdate(WireSessionState::Idle(IdleStateUpdate {
-                stop_reason: Some(stop_reason),
+                stop_reason,
                 meta: None,
             })),
         )

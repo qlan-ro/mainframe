@@ -18,8 +18,7 @@ impl ChatLifecycleManager {
         if adapter == "codex" {
             return self.interrupt_codex(chat_id, &cell, session).await;
         }
-        self.interrupt_legacy(chat_id).await?;
-        Ok(InterruptOutcome::Stopped)
+        self.interrupt_legacy(chat_id, &cell, session).await
     }
 
     async fn interrupt_codex(
@@ -79,43 +78,47 @@ impl ChatLifecycleManager {
         self.event_handler
             .notify_chat_surface(ChatSurfaceEvent::TurnFinished {
                 chat_id: chat_id.to_owned(),
-                stop_reason: crate::chat_surface::TurnStopReason::Completed,
+                stop_reason: crate::chat_surface::TurnStopReason::Unknown,
             });
     }
 
-    async fn interrupt_legacy(&self, chat_id: &str) -> Result<(), AdapterError> {
-        let Some(cell) = self.get_active(chat_id) else {
-            return Ok(());
-        };
-        let session = {
-            let guard = cell.lock_recover();
-            let Some(session) = guard.session.as_ref().filter(|s| s.is_spawned()) else {
-                return Ok(());
-            };
-            session.clone()
-        };
-
+    /// Interrupts a running turn or maintenance. An idle session is left
+    /// alone, so its next turn is not reported as stopped.
+    async fn interrupt_legacy(
+        &self,
+        chat_id: &str,
+        cell: &Arc<Mutex<ActiveChat>>,
+        session: Arc<dyn mainframe_adapter_api::AdapterSession>,
+    ) -> Result<InterruptOutcome, AdapterError> {
+        let working = cell.lock_recover().chat.process_state == Some(Some(ProcessState::Working));
+        let maintenance =
+            self.shared.maintenance.active(chat_id) || !working && !session.ready_for_input();
+        if !working && !maintenance {
+            return Ok(InterruptOutcome::NothingToStop);
+        }
         self.pause_interrupted_queue(chat_id, session.adapter_id());
-
-        let maintenance = self.shared.maintenance.active(chat_id)
-            || !session.ready_for_input()
-                && cell.lock_recover().chat.process_state != Some(Some(ProcessState::Working));
         // Taken before the interrupt so the CLI's own cancellations find nothing to promote.
-        let withdrawn = {
+        let (withdrawn, marked) = {
             let mut perms = self.shared.permissions.lock_recover();
             let withdrawn = perms.withdraw(chat_id);
+            let marked = !maintenance && perms.mark_interrupted(chat_id);
             if maintenance {
                 perms.clear_interrupted(chat_id);
-            } else {
-                perms.mark_interrupted(chat_id);
             }
-            withdrawn
+            (withdrawn, marked)
         };
 
         // SIGINT causes the CLI to exit. Track the exit so sendMessage can wait.
-        self.track_interrupt_exit(chat_id, &cell);
+        self.track_interrupt_exit(chat_id, cell);
         let outcome = session.interrupt().await;
-        self.conclude_stop(chat_id, outcome, withdrawn)
+        if outcome.is_err() && marked {
+            self.shared
+                .permissions
+                .lock_recover()
+                .clear_interrupted(chat_id);
+        }
+        self.conclude_stop(chat_id, outcome, withdrawn)?;
+        Ok(InterruptOutcome::Stopped)
     }
 
     fn track_interrupt_exit(&self, chat_id: &str, cell: &Arc<Mutex<ActiveChat>>) {

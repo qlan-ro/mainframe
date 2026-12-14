@@ -18,6 +18,8 @@ pub(super) struct Client {
     hub: Arc<FacadeHub>,
     rx: UnboundedReceiver<String>,
     frames: Vec<Value>,
+    /// Every frame received, in arrival order, taken or not.
+    log: Vec<Value>,
 }
 
 impl Client {
@@ -31,7 +33,17 @@ impl Client {
             hub: Arc::clone(hub),
             rx,
             frames: Vec::new(),
+            log: Vec::new(),
         }
+    }
+
+    /// Where each frame `wanted` accepts arrived, counting every frame
+    /// received so far, taken or not.
+    pub(super) fn arrivals(&mut self, wanted: impl Fn(&Value) -> bool) -> Vec<usize> {
+        self.pull();
+        (0..self.log.len())
+            .filter(|&at| wanted(&self.log[at]))
+            .collect()
     }
 
     /// The answer to request `id`, however many updates come first. Allows
@@ -49,7 +61,7 @@ impl Client {
                     return self.frames.remove(at);
                 }
                 if let Ok(Some(frame)) = tokio::time::timeout(TICK, self.rx.recv()).await {
-                    self.frames.push(serde_json::from_str(&frame).unwrap());
+                    self.keep(&frame);
                 }
             }
         };
@@ -71,8 +83,14 @@ impl Client {
     fn pull(&mut self) {
         self.hub.flush_connection(&self.connection);
         while let Ok(frame) = self.rx.try_recv() {
-            self.frames.push(serde_json::from_str(&frame).unwrap());
+            self.keep(&frame);
         }
+    }
+
+    fn keep(&mut self, frame: &str) {
+        let frame: Value = serde_json::from_str(frame).unwrap();
+        self.log.push(frame.clone());
+        self.frames.push(frame);
     }
 }
 

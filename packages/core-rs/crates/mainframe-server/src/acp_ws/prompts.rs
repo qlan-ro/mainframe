@@ -261,3 +261,11 @@ mod draft_tests;
 #[cfg(test)]
 #[path = "prompts_tests_interactions.rs"]
 mod interaction_tests;
+
+#[cfg(test)]
+#[path = "prompts_tests_stop.rs"]
+mod stop_tests;
+
+#[cfg(test)]
+#[path = "prompts_tests_codex_stop.rs"]
+mod codex_stop_tests;

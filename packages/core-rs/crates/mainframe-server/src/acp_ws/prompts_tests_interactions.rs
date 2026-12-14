@@ -19,11 +19,11 @@ use super::delete_tests::delete;
 use super::tests::{Client, Session, answered_with, prompt};
 use crate::acp_ws::turn_end::TURN_END_TIMEOUT;
 
-const PERMISSION: &str = "session/request_permission";
+pub(super) const PERMISSION: &str = "session/request_permission";
 const FORM: &str = "elicitation/create";
 const WITHDRAWAL: &str = "$/cancel_request";
 
-fn method(name: &str) -> impl Fn(&Value) -> bool + '_ {
+pub(super) fn method(name: &str) -> impl Fn(&Value) -> bool + '_ {
     move |frame: &Value| frame["method"] == name
 }
 
@@ -40,7 +40,7 @@ fn question(request_id: &str) -> ControlRequest {
     }))
 }
 
-fn bash(request_id: &str) -> ControlRequest {
+pub(super) fn bash(request_id: &str) -> ControlRequest {
     request(json!({
         "requestId": request_id, "toolName": "Bash", "toolUseId": "toolu_b",
         "input": { "command": "ls" }, "suggestions": [],
@@ -48,7 +48,7 @@ fn bash(request_id: &str) -> ControlRequest {
 }
 
 /// The answer selecting the first option of `gate` that `wanted` accepts.
-fn select(gate: &Value, wanted: impl Fn(&Value) -> bool) -> Value {
+pub(super) fn select(gate: &Value, wanted: impl Fn(&Value) -> bool) -> Value {
     let options = gate["params"]["options"].as_array().unwrap();
     let option = options.iter().find(|option| wanted(option)).unwrap();
     let outcome = json!({ "outcome": "selected", "optionId": option["optionId"] });
@@ -67,13 +67,13 @@ fn forms_client(session: &Session) -> Client {
 }
 
 /// Waits for the `$/cancel_request` that withdraws `gate`.
-async fn withdraws(client: &mut Client, gate: &Value) {
+pub(super) async fn withdraws(client: &mut Client, gate: &Value) {
     let id = &gate["id"];
     let note = client.take(|f| method(WITHDRAWAL)(f) && &f["params"]["requestId"] == id);
     assert_eq!(note.await["params"], json!({ "requestId": id }));
 }
 
-async fn stop_reported_failed(events: &mut Receiver<DaemonEvent>, chat: &str) {
+pub(super) async fn stop_reported_failed(events: &mut Receiver<DaemonEvent>, chat: &str) {
     let failed = async {
         loop {
             if let Ok(DaemonEvent::Error { chat_id, .. }) = events.recv().await

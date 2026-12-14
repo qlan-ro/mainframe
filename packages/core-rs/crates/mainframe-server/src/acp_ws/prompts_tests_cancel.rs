@@ -240,7 +240,7 @@ async fn a_stop_keeps_held_prompts_waiting_until_the_queue_resumes() {
         .await;
     session.wait_until_queued(1).await;
 
-    manager.interrupt_chat(&session.chat).await;
+    manager.interrupt_chat(&session.chat).await.unwrap();
     session.finish_turn();
     tokio::task::yield_now().await;
     assert!(client.unanswered(2));

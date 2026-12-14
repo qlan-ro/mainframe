@@ -233,7 +233,7 @@ async fn a_task_tree_asks_for_permission_at_its_top_chat_and_stops_with_it() {
     }
     assert_eq!(delegated_permission_push(&ctx.core.db, &caller).await, None);
 
-    ctx.chat.chat_manager.interrupt_chat(&caller).await;
+    ctx.chat.chat_manager.interrupt_chat(&caller).await.unwrap();
     let store = super::DbTaskStore::new(ctx.core.db.clone());
     for (task_id, chat) in [("task_1", &child), ("task_2", &grandchild)] {
         let task = store.get(task_id).await.unwrap().unwrap();

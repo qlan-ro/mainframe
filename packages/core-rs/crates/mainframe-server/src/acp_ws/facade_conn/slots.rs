@@ -69,7 +69,7 @@ pub(crate) enum StreamOp {
     TurnStarted {
         started_at_ms: Option<i64>,
     },
-    TurnFinished(mainframe_types::acp::update::StopReason),
+    TurnFinished(Option<mainframe_types::acp::update::StopReason>),
     /// The running turn waits on the user: `requires_action` with its start.
     Blocked {
         started_at_ms: Option<i64>,

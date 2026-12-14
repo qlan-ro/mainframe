@@ -105,7 +105,7 @@ impl PromptPort for ChatPort {
         Box::pin(async move {
             let end = TurnEnd::watch(&self.hub, &self.manager, session);
             // A failed Stop leaves the turn running: nothing to wait for.
-            if self.manager.interrupt_chat(session).await
+            if self.manager.interrupt_chat(session).await.is_ok()
                 && !end.ended(&self.manager, session).await
             {
                 tracing::warn!(session_id = session, "a cancelled turn did not end in time");

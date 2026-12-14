@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use mainframe_acp::DaemonInfo;
-use mainframe_types::adapter::SessionResult;
+use mainframe_db::VendorStore;
 use mainframe_types::chat::{ChatMessageType, MessageContent, NewChat};
 use mainframe_types::content::LeafContent;
 use serde_json::{Value, json};
@@ -25,7 +25,28 @@ pub(super) struct Session {
 
 impl Session {
     pub(super) async fn new() -> Self {
-        let adapter = StubAdapter::live("claude");
+        Self::on("claude").await
+    }
+
+    /// A Codex chat on the owner's Codex home whose session takes the Stop
+    /// as Codex does.
+    pub(super) async fn codex() -> Self {
+        let session = Self::on("codex").await;
+        let id = session.chat.clone();
+        let owner = VendorStore::Owner;
+        let stored = session
+            .ctx
+            .core
+            .db
+            .call(move |db| db.chats.select_vendor_store(&id, owner));
+        stored.await.unwrap();
+        let codex_stop = &session.live.codex_stop;
+        codex_stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        session
+    }
+
+    async fn on(adapter_id: &str) -> Self {
+        let adapter = StubAdapter::live(adapter_id);
         let live = adapter.live.clone().unwrap();
         let ctx = AppCtx::test_ctx();
         ctx.core.adapter_registry.register(adapter);
@@ -35,7 +56,7 @@ impl Session {
         let project_id = project.await.unwrap().id;
         let chat = NewChat {
             project_id,
-            adapter_id: "claude".into(),
+            adapter_id: adapter_id.into(),
             ..Default::default()
         };
         let chat = ctx.chat.chat_manager.create_chat(chat).await.unwrap().id;
@@ -76,14 +97,7 @@ impl Session {
     }
 
     pub(super) fn finish_turn(&self) {
-        self.live.sink(&self.chat).on_result(SessionResult {
-            total_cost_usd: None,
-            usage: None,
-            context_tokens: None,
-            subtype: Some("success".into()),
-            result: None,
-            is_error: Some(false),
-        });
+        self.live.end_turn(&self.chat, "success");
     }
 
     pub(super) async fn wait_until_queued(&self, count: usize) {

@@ -33,6 +33,8 @@ pub enum TurnStopReason {
     Completed,
     Cancelled,
     Error,
+    /// The turn is over, but not how it ended: a run found stale.
+    Unknown,
 }
 
 /// One chat-surface event. `chat_id` is on every variant so a single
