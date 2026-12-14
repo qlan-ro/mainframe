@@ -55,7 +55,7 @@ async function applyOnce(port: number, adapterId: string, chatId: string, values
 
 /** No replay and no prompt: the session only becomes active here again, under its current cwd. */
 async function rejoin(port: number, client: AcpFacadeClient, chatId: string): Promise<readonly SessionConfigOption[]> {
-  const cwd = await resolveChatCwd(port, await getChat(port, chatId), client);
+  const cwd = await resolveChatCwd(port, await getChat(port, chatId));
   await client.resume({ sessionId: chatId, cwd });
   return client.config.get(chatId) ?? [];
 }

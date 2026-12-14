@@ -1,7 +1,7 @@
 /**
- * The absolute daemon-side directory a chat runs in, which `session/new` and
- * `session/resume` must name as `cwd`: its worktree, else its own directory
- * below the advertised scratch root, else its project's root.
+ * The absolute daemon-side directory a chat runs in, which `session/resume`
+ * must name as `cwd`: its worktree, else the scratch directory its record
+ * names, else its project's root.
  */
 import {
   MAINFRAME_META_NAMESPACE,
@@ -11,11 +11,11 @@ import {
   type PermissionMode,
 } from '@qlan-ro/mainframe-types';
 
-export type ChatHome = Pick<Chat, 'id' | 'noProject' | 'worktreePath'>;
+export type ChatHome = Pick<Chat, 'noProject' | 'worktreePath' | 'scratchPath'>;
 
-export function sessionCwd(chat: ChatHome, projectPath: string | undefined, scratchRoot: string | undefined) {
+export function sessionCwd(chat: ChatHome, projectPath: string | undefined): string | null {
   if (chat.worktreePath) return chat.worktreePath;
-  if (chat.noProject) return scratchRoot ? `${scratchRoot}/${chat.id}` : null;
+  if (chat.noProject) return chat.scratchPath ?? null;
   return projectPath ?? null;
 }
 

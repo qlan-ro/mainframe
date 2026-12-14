@@ -89,7 +89,7 @@ export interface AcpSessionClientPort {
 
 export interface AcpSessionAttachmentHost {
   /** The session's absolute working directory on the daemon's machine, which every `session/resume` must name. */
-  resolveSessionCwd(client: AcpSessionClientPort): Promise<string>;
+  resolveSessionCwd(): Promise<string>;
   onResumeStarted?(): void;
   onSubscriptionConfirmed?(): void;
   /** A live `notice`: transient information about the session, never replayed. */

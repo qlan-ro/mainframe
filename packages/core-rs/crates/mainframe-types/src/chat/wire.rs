@@ -126,10 +126,10 @@ pub struct Chat {
     /// target. Daemon-internal — deliberately absent from the wire `Chat`.
     #[serde(skip)]
     pub vendor_session_ephemeral: bool,
-    /// Non-project cwd `<data_dir>/scratch/<chatId>`, stored at create so every
-    /// cwd consumer can read it off the `Chat`. Daemon-internal — deliberately
-    /// absent from the wire `Chat`.
-    #[serde(skip)]
+    /// A non-project chat's directory, stored at create as
+    /// `<data_dir>/scratch/<chatId>`; a side chat stores its parent's. Clients
+    /// name it as the `cwd` of `session/resume`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scratch_path: Option<String>,
     /// The chat this one was forked from, or `null` for a chat with no parent.
     /// Deliberately generic — never fork-specific in name or

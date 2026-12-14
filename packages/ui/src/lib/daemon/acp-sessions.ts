@@ -1,5 +1,4 @@
 import type { Chat } from '@qlan-ro/mainframe-types';
-import type { AcpSessionClientPort } from '@qlan-ro/mainframe-client-core/controller/acp-session-attachment-types';
 import { newSessionRequest, sessionCwd, type SessionDraft } from '@qlan-ro/mainframe-client-core/sessions/session-cwd';
 import { reloadProjects, useProjectsStore } from '../../store/projects';
 import { getChat } from '../api/chats';
@@ -39,10 +38,10 @@ export async function renameAcpSession(
 }
 
 /** The cwd `session/resume` must name for `chat`, from its latest record and the project list. */
-export async function resolveChatCwd(port: number, chat: Chat | null, client: AcpSessionClientPort): Promise<string> {
+export async function resolveChatCwd(port: number, chat: Chat | null): Promise<string> {
   if (!chat) throw new Error('[acp-chat] the chat record has not loaded');
   const root = chat.noProject || chat.worktreePath ? undefined : await projectPath(port, chat.projectId);
-  const cwd = sessionCwd(chat, root, client.sessionCapabilities?.scratchRoot);
+  const cwd = sessionCwd(chat, root);
   if (cwd === null) throw new Error(`[acp-chat] no working directory is known for chat ${chat.id}`);
   return cwd;
 }

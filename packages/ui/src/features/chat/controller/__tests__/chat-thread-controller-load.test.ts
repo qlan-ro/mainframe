@@ -8,7 +8,17 @@ vi.mock('../../../../lib/api/chats', () => ({
 }));
 
 import { getChat, resumeChat } from '../../../../lib/api/chats';
-import { CHAT_ID, makeChat, makeController, PORT, SESSION_CWD } from './acp-test-kit';
+import { AcpChatController } from '../acp-chat-controller';
+import {
+  CHAT_ID,
+  makeChat,
+  makeController,
+  makeFakeAcpClient,
+  makeFakeWs,
+  makeMsg,
+  PORT,
+  SESSION_CWD,
+} from './acp-test-kit';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -85,4 +95,20 @@ it('opens one live subscription for all its viewers, warming the chat, until the
   leaveSecond();
   leaveSecond();
   expect(unsubscribe).toHaveBeenCalledOnce();
+});
+
+it('resumes a side chat of a scratch chat in the directory its record names, on load and on a later send', async () => {
+  const home = '/data/scratch/parent-1';
+  const side = { id: 'side-1', projectId: 'none', noProject: true, temporary: true, parentChatId: 'parent-1' };
+  vi.mocked(getChat).mockResolvedValue(makeChat({ ...side, scratchPath: home }));
+  const acpClient = Object.assign(makeFakeAcpClient(), { sessionCapabilities: { scratchRoot: '/data/scratch' } });
+  const ctrl = new AcpChatController(side.id, PORT, makeFakeWs().fakeClient, () => acpClient);
+  ctrl.setActive(true);
+
+  await ctrl.load();
+  acpClient.bumpConnectionGenerationSilently();
+  await ctrl.sendMessage(makeMsg('hi'));
+
+  expect(acpClient.resumeCalls.map(({ cwd }) => cwd)).toEqual([home, home]);
+  expect(acpClient.promptCalls).toHaveLength(1);
 });

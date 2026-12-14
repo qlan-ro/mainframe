@@ -31,7 +31,7 @@ export type { AcpSessionClientPort } from './acp-session-attachment';
 export interface AcpSessionPlaneHost {
   getChatId: () => string;
   /** The session's absolute working directory on the daemon's machine. */
-  resolveSessionCwd: (client: AcpSessionClientPort) => Promise<string>;
+  resolveSessionCwd: () => Promise<string>;
   dispatch: (event: ChatStateEvent) => void;
   isDisposed: () => boolean;
   sendRevision?: () => number;
@@ -73,7 +73,7 @@ export class AcpSessionPlane {
     });
     this.attachment = new AcpSessionAttachment({
       getChatId: () => this.host.getChatId(),
-      resolveSessionCwd: (client) => this.host.resolveSessionCwd(client),
+      resolveSessionCwd: () => this.host.resolveSessionCwd(),
       dispatch: (event) => this.host.dispatch(event),
       isDisposed: () => this.host.isDisposed(),
       nextReplayFrom: (capabilities) => this.cursorTracker.nextReplayFrom(capabilities),

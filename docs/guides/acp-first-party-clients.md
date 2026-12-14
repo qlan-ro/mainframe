@@ -8,15 +8,15 @@ The [facade guide](acp-facade.md) is the wire contract. This page covers how Mai
 
 ## Working directory
 
-Each `session/new` and `session/resume` sends the session's absolute cwd on the daemon's machine. `sessionCwd` in `client-core/sessions/session-cwd.ts` picks it:
+Each `session/new` and `session/resume` sends the session's absolute cwd on the daemon's machine. A `session/new` without a project names the advertised `scratchRoot`. For `session/resume`, `sessionCwd` in `client-core/sessions/session-cwd.ts` reads the cwd from the chat record:
 
-| Chat              | cwd                      |
-| ----------------- | ------------------------ |
-| In a worktree     | `worktreePath`           |
-| Without a project | `<scratchRoot>/<chatId>` |
-| In a project      | the project's `path`     |
+| Chat              | cwd                  |
+| ----------------- | -------------------- |
+| In a worktree     | `worktreePath`       |
+| Without a project | `scratchPath`        |
+| In a project      | the project's `path` |
 
-The desktop loads the project list when a project is missing. Mobile reads its projects store and falls back to `GET /api/projects`. When no cwd is known, the action fails before `session/new` or `session/resume` is sent.
+`scratchPath` is the directory the daemon stored for the chat. A side chat stores its parent's directory, so a client must not build one from the root and its own id. The desktop loads the project list when a project is missing. Mobile reads its projects store and falls back to `GET /api/projects`. When no cwd is known, the action fails before `session/new` or `session/resume` is sent.
 
 ## Creating a chat
 

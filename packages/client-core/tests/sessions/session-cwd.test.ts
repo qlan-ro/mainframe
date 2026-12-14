@@ -2,32 +2,24 @@ import { expect, it } from 'vitest';
 import { newSessionRequest, sessionCwd, type SessionDraft } from '../../src/sessions/session-cwd';
 
 const ROOTS = { projectPath: '/garden', scratchRoot: '/data/scratch' };
-const chat = (overrides: { noProject?: boolean; worktreePath?: string } = {}) => ({
-  id: 'seedlings',
+const chat = (overrides: { noProject?: boolean; worktreePath?: string; scratchPath?: string } = {}) => ({
   noProject: false,
   ...overrides,
 });
 
-it.each<[string, ReturnType<typeof chat>, string | undefined, string | undefined, string | null]>([
-  ['a project chat runs in its project root', chat(), '/garden', '/data/scratch', '/garden'],
+it.each<[string, ReturnType<typeof chat>, string | undefined, string | null]>([
+  ['a project chat runs in its project root', chat(), '/garden', '/garden'],
+  ['a worktree chat runs in its worktree', chat({ worktreePath: '/garden-wt/feat' }), '/garden', '/garden-wt/feat'],
   [
-    'a worktree chat runs in its worktree',
-    chat({ worktreePath: '/garden-wt/feat' }),
-    '/garden',
+    'a scratch chat, or its side chat, runs in the directory its record names',
+    chat({ noProject: true, scratchPath: '/data/scratch/seedlings' }),
     undefined,
-    '/garden-wt/feat',
-  ],
-  [
-    'a scratch chat runs in its own directory below the root',
-    chat({ noProject: true }),
-    undefined,
-    '/data/scratch',
     '/data/scratch/seedlings',
   ],
-  ['a scratch chat has none before the root is known', chat({ noProject: true }), '/garden', undefined, null],
-  ['a project chat has none before its project is known', chat(), undefined, '/data/scratch', null],
-])('%s', (_name, home, projectPath, scratchRoot, expected) => {
-  expect(sessionCwd(home, projectPath, scratchRoot)).toBe(expected);
+  ['a scratch chat has none before its record names one', chat({ noProject: true }), '/garden', null],
+  ['a project chat has none before its project is known', chat(), undefined, null],
+])('%s', (_name, home, projectPath, expected) => {
+  expect(sessionCwd(home, projectPath)).toBe(expected);
 });
 
 const meta = (request: ReturnType<typeof newSessionRequest>) => request._meta?.['_mainframe.dev'];

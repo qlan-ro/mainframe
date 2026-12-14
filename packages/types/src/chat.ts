@@ -75,6 +75,11 @@ export interface Chat {
   worktreePath?: string;
   branchName?: string;
   baseBranch?: string;
+  /**
+   * A non-project chat's directory on the daemon's machine, which `session/resume`
+   * names as `cwd`. A side chat shares its parent's. Absent for a project chat.
+   */
+  scratchPath?: string;
   processState?: 'working' | 'idle' | null;
   displayStatus?: 'idle' | 'working' | 'waiting';
   isRunning?: boolean;

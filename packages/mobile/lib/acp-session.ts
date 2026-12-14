@@ -88,7 +88,7 @@ export async function activateSession(
   assertActiveServer: () => void,
 ): Promise<SessionConfigOption[]> {
   const path = chat.noProject || chat.worktreePath ? undefined : await projectPath(chat.projectId, assertActiveServer);
-  const cwd = sessionCwd(chat, path, client.sessionCapabilities?.scratchRoot);
+  const cwd = sessionCwd(chat, path);
   if (cwd === null) throw new Error('The session has no known working directory');
   const reply = await client.resume({ sessionId: chat.id, cwd });
   assertActiveServer();

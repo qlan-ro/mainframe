@@ -273,7 +273,7 @@ export class AcpSessionAttachment {
     this.confirmedConnectionGeneration = null;
     this.pendingResumes.add(token);
     try {
-      const cwd = await this.host.resolveSessionCwd(client);
+      const cwd = await this.host.resolveSessionCwd();
       const connectionGeneration = client.connectionGeneration;
       assertCurrent(connectionGeneration);
       const historyWindow = client.mainframeCapabilities?.windowedHistory

@@ -70,6 +70,6 @@ export function sendResume(
 
 /** Membership without a subscription: no listener reads the session's frames, so no window is needed. */
 export async function resumeStateOnly(client: AcpSessionClientPort, host: AcpSessionAttachmentHost): Promise<void> {
-  const cwd = await host.resolveSessionCwd(client);
+  const cwd = await host.resolveSessionCwd();
   await client.resume({ sessionId: host.getChatId(), cwd });
 }

@@ -11,7 +11,7 @@ const facade = vi.hoisted(() => {
   };
   class FakeAcpFacadeClient {
     readonly url: string;
-    sessionCapabilities = null;
+    sessionCapabilities = { scratchRoot: '/data/scratch' };
     constructor(deps: { url: () => string }) {
       this.url = deps.url();
     }
@@ -110,6 +110,11 @@ it('lists the projects when the draft’s project is not loaded yet', async () =
 it.each<[string, Partial<Chat>, string]>([
   ['its project root', {}, '/garden'],
   ['its worktree', { worktreePath: '/wt/feat' }, '/wt/feat'],
+  [
+    'the scratch directory its record names, shared with its parent as a side chat',
+    { noProject: true, temporary: true, parentChatId: 'nursery', scratchPath: '/data/scratch/nursery' },
+    '/data/scratch/nursery',
+  ],
 ])('makes the chat active with a state-only resume in %s before the first prompt', async (_name, home, cwd) => {
   const chat = { id: 'seedlings', projectId: 'garden', adapterId: 'codex', noProject: false, ...home } as Chat;
   await sendDraftPrompt('server-a', active, chat, 'Label the seedlings', [], { key: 'key-1' });

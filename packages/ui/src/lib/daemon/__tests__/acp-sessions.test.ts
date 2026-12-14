@@ -1,13 +1,12 @@
 /** Desktop chat creation over `session/new`, renames over `session/set_title`, and the cwd every `session/resume` names. */
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { Chat, NewSessionRequest } from '@qlan-ro/mainframe-types';
-import type { AcpSessionClientPort } from '@qlan-ro/mainframe-client-core/controller/acp-session-attachment-types';
 
 const client = vi.hoisted(() => ({
   ensureConnected: vi.fn(async () => undefined),
   newSession: vi.fn(async (_request: unknown) => ({ sessionId: 'seedlings' })),
   setSessionTitle: vi.fn(async (_sessionId: string, _title: string) => 'Stored title'),
-  sessionCapabilities: { scratchRoot: '/data/scratch' } as { scratchRoot?: string } | null,
+  sessionCapabilities: { scratchRoot: '/data/scratch' },
 }));
 vi.mock('../acp-clients', () => ({ getAcpFacadeClient: vi.fn(() => client) }));
 vi.mock('@/lib/api/projects', () => ({ getProjects: vi.fn() }));
@@ -24,12 +23,10 @@ import { createAcpSession, renameAcpSession, resolveChatCwd } from '../acp-sessi
 const PORT = 31415;
 const GARDEN = { id: 'garden', name: 'garden', path: '/garden', createdAt: '', lastOpenedAt: '' };
 const sent = () => client.newSession.mock.calls.map(([request]) => request as NewSessionRequest);
-const port = () => client as unknown as AcpSessionClientPort;
 
 beforeEach(() => {
   vi.clearAllMocks();
   resetProjectsStore();
-  client.sessionCapabilities = { scratchRoot: '/data/scratch' };
   vi.mocked(getProjects).mockResolvedValue([GARDEN]);
 });
 
@@ -84,22 +81,17 @@ it.each<[string, Partial<Chat>, string]>([
   ['a project chat: its project root, listed on demand', { projectId: 'garden' }, '/garden'],
   ['a worktree chat: its worktree', { projectId: 'garden', worktreePath: '/wt/feat' }, '/wt/feat'],
   [
-    'a scratch chat: its own directory below the scratch root',
-    { projectId: 'none', noProject: true },
-    '/data/scratch/c1',
+    'a scratch chat: the directory its record names',
+    { projectId: 'none', noProject: true, scratchPath: '/data/scratch/parent' },
+    '/data/scratch/parent',
   ],
 ])('resumes %s', async (_name, chat, cwd) => {
-  await expect(resolveChatCwd(PORT, { id: 'c1', noProject: false, ...chat } as Chat, port())).resolves.toBe(cwd);
+  await expect(resolveChatCwd(PORT, { id: 'c1', noProject: false, ...chat } as Chat)).resolves.toBe(cwd);
 });
 
 it.each<[string, Chat | null, RegExp]>([
   ['before the chat record loaded', null, /has not loaded/],
-  [
-    'a scratch chat on a daemon that advertised no scratch root',
-    { id: 'c1', noProject: true } as Chat,
-    /no working directory/,
-  ],
+  ['a scratch chat whose record names no directory', { id: 'c1', noProject: true } as Chat, /no working directory/],
 ])('refuses to guess a cwd %s', async (_name, chat, message) => {
-  client.sessionCapabilities = null;
-  await expect(resolveChatCwd(PORT, chat, port())).rejects.toThrow(message);
+  await expect(resolveChatCwd(PORT, chat)).rejects.toThrow(message);
 });

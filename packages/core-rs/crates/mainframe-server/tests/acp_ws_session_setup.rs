@@ -126,16 +126,21 @@ async fn session_new_refuses_a_setup_it_cannot_honour() {
     );
 }
 
-#[tokio::test]
-async fn a_scratch_chat_runs_below_the_advertised_root_and_resumes_only_there() {
-    let facade = mock_server().await;
-    let (mut ws, init) = connect(&facade, json!({})).await;
+/// The advertised scratch root, and a new chat without a project created below it.
+async fn new_scratch_chat(ws: &mut WsClient, init: &Value) -> (String, Value) {
     let root = init["capabilities"]["session"]["_meta"]["_mainframe.dev"]["scratchRoot"]
         .as_str()
         .expect("the scratch root is advertised")
         .to_owned();
     let params = json!({ "cwd": root, "_meta": { "_mainframe.dev": { "noProject": true } } });
-    let reply = request(&mut ws, 1, "session/new", params).await;
+    (root, request(ws, 1, "session/new", params).await)
+}
+
+#[tokio::test]
+async fn a_scratch_chat_runs_below_the_advertised_root_and_resumes_only_there() {
+    let facade = mock_server().await;
+    let (mut ws, init) = connect(&facade, json!({})).await;
+    let (root, reply) = new_scratch_chat(&mut ws, &init).await;
     let session = reply["result"]["sessionId"]
         .as_str()
         .expect("created")
@@ -155,6 +160,38 @@ async fn a_scratch_chat_runs_below_the_advertised_root_and_resumes_only_there() 
     let listed = list_all(&mut other, json!({ "cwd": cwd })).await;
     assert_eq!(session_ids(&listed), BTreeSet::from([session]));
     assert_eq!(listed[0]["cwd"], json!(cwd));
+}
+
+#[tokio::test]
+async fn a_side_chat_of_a_scratch_chat_resumes_in_the_directory_its_record_names() {
+    let facade = mock_server().await;
+    let (mut ws, init) = connect(&facade, json!({})).await;
+    let (root, reply) = new_scratch_chat(&mut ws, &init).await;
+    let parent = reply["result"]["sessionId"].as_str().expect("created");
+    let http = reqwest::Client::new();
+    let url = facade
+        .server
+        .http_url(&format!("/api/chats/{parent}/side-chat"));
+    let opened: Value = http.post(url).send().await.unwrap().json().await.unwrap();
+    let side = opened["data"]["id"]
+        .as_str()
+        .expect("a side chat")
+        .to_owned();
+    let url = facade.server.http_url(&format!("/api/chats/{side}"));
+    let record: Value = http.get(url).send().await.unwrap().json().await.unwrap();
+    let home = record["data"]["scratchPath"]
+        .as_str()
+        .expect("its directory");
+    assert_eq!(home, format!("{root}/{parent}"));
+    assert_eq!(opened["data"]["scratchPath"], json!(home));
+
+    let (mut other, _) = connect(&facade, json!({})).await;
+    let guessed = json!({ "sessionId": side, "cwd": format!("{root}/{side}") });
+    let refused = request(&mut other, 1, "session/resume", guessed).await;
+    assert_eq!(refused["error"]["code"], json!(-32602));
+    let at_home = json!({ "sessionId": side, "cwd": home });
+    let resumed = request(&mut other, 2, "session/resume", at_home).await;
+    assert!(resumed.get("result").is_some(), "{resumed}");
 }
 
 #[tokio::test]
