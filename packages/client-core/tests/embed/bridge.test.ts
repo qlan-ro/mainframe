@@ -23,3 +23,20 @@ it.each([
   expect(parsed.success).toBe(valid);
   expect(parsed.data).toEqual(valid ? command : undefined);
 });
+
+const CONFIG = { version: 1, endpoint: 'http://192.168.1.5:8080', chatId: 'fixture', token: 'fixture' };
+it.each([
+  ['an older host that sends no choice groups the steps', {}, false],
+  ['a host that shows steps', { showRunningSteps: true }, true],
+  ['a host that groups them', { showRunningSteps: false }, false],
+])('init carries whether a running turn shows its steps: %s', (_name, choice, shown) => {
+  expect(embedConfig.parse({ ...CONFIG, ...choice }).showRunningSteps).toBe(shown);
+});
+
+it.each([
+  ['a choice', { showRunningSteps: true }, true],
+  ['no choice', {}, false],
+  ['a malformed choice', { showRunningSteps: 'yes' }, false],
+])('a preferences command is checked: %s', (_name, fields, valid) => {
+  expect(embedCommand.safeParse({ version: 1, requestId: '1', type: 'preferences', ...fields }).success).toBe(valid);
+});

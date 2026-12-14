@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ApiRequestError } from '@/lib/api/http';
 import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
+import { useUiPrefs } from '@/store/ui-prefs';
 import { installBridge } from './native-bridge';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
 
@@ -208,4 +209,54 @@ it('hands find commands for the open chat to the native find bar handler without
   expect(find).toHaveBeenCalledOnce();
   expect(find).toHaveBeenCalledWith(expect.objectContaining({ action: 'query', query: 'lantern' }));
   expect(publish).toHaveBeenCalledTimes(published);
+});
+
+it.each([
+  ['an older host, which sends no choice, groups them', {}, false],
+  ['a host that shows them', { showRunningSteps: true }, true],
+])(
+  "takes running steps from the host over the page's stored choice before the chat opens: %s",
+  async (_what, choice, shown) => {
+    localStorage.setItem('mf:ui-prefs', JSON.stringify({ state: { showRunningSteps: !shown }, version: 10 }));
+    await useUiPrefs.persist.rehydrate();
+    const controller = fixture('first', true);
+    const init = vi.fn(() => ({ ...controller, opened: useUiPrefs.getState().showRunningSteps }));
+    installBridge({ init, openChat: () => controller });
+    expect(await command({ type: 'init', config: { ...config, ...choice } })).toEqual({ ok: true });
+    expect(init.mock.results[0]!.value.opened).toBe(shown);
+    await useUiPrefs.persist.rehydrate();
+    expect(useUiPrefs.getState().showRunningSteps).toBe(shown);
+  },
+);
+
+it("follows the host's running-steps choice as it changes, without opening the chat again", async () => {
+  const controller = fixture('first', true);
+  const init = vi.fn(() => controller);
+  const openChat = vi.fn(() => controller);
+  installBridge({ init, openChat });
+  expect(await command({ type: 'init', config })).toEqual({ ok: true });
+  for (const showRunningSteps of [true, false]) {
+    expect(await command({ type: 'preferences', showRunningSteps })).toEqual({ ok: true });
+    expect(useUiPrefs.getState().showRunningSteps).toBe(showRunningSteps);
+  }
+  expect(await command({ type: 'preferences', showRunningSteps: 'yes' })).toEqual({ ok: false });
+  expect(init).toHaveBeenCalledOnce();
+  expect(openChat).not.toHaveBeenCalled();
+});
+
+it("opens the chat with the host's running-steps choice when the page cannot store it", async () => {
+  const full = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+    throw new DOMException('Storage is full', 'QuotaExceededError');
+  });
+  try {
+    const controller = fixture('first', true);
+    const init = vi.fn(() => ({ ...controller, opened: useUiPrefs.getState().showRunningSteps }));
+    installBridge({ init, openChat: () => controller });
+    expect(await command({ type: 'init', config: { ...config, showRunningSteps: true } })).toEqual({ ok: true });
+    expect(init.mock.results[0]!.value.opened).toBe(true);
+    expect(await command({ type: 'preferences', showRunningSteps: false })).toEqual({ ok: true });
+    expect(useUiPrefs.getState().showRunningSteps).toBe(false);
+  } finally {
+    full.mockRestore();
+  }
 });

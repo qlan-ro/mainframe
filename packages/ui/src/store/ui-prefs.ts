@@ -21,6 +21,7 @@ import {
   HISTORY_TURNS_DEFAULT,
   migrateUiPrefs,
   sanitizeShowRunningSteps,
+  SHOW_RUNNING_STEPS_DEFAULT,
   SIDEBAR_DEFAULT_WIDTH,
   TRANSCRIPT_DEFAULT_WIDTH,
   UI_PREFS_VERSION,
@@ -240,7 +241,7 @@ function sanitizeTranscriptPreference(persisted: unknown): Partial<PersistedUiPr
 export const useUiPrefs = create<UiPrefsState>()(
   persist(
     (set) => ({
-      showRunningSteps: true,
+      showRunningSteps: SHOW_RUNNING_STEPS_DEFAULT,
       setShowRunningSteps: (showRunningSteps) => set({ showRunningSteps }),
       finishedWork: 'fold',
       setFinishedWork: (finishedWork) => set({ finishedWork }),

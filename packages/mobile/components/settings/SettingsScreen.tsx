@@ -128,15 +128,86 @@ function appearanceLabel(appearance: Appearance): string {
   return APPEARANCE_OPTIONS.find(([, value]) => value === appearance)?.[0] ?? 'System';
 }
 
-export function SettingsScreen() {
-  const router = useRouter();
-  const { notifications, liveActivity, appearance, setNotification, setLiveActivity, setAppearance } =
-    useSettingsStore();
+function TranscriptGroup() {
+  const showRunningSteps = useSettingsStore((s) => s.showRunningSteps);
+  const setShowRunningSteps = useSettingsStore((s) => s.setShowRunningSteps);
+  return (
+    <Group
+      testID="settings-transcript-group"
+      header="Transcript"
+      footer="When off, the commands and tool calls of a running turn fold into one row. Tap the row to see each step."
+    >
+      <GroupRow
+        testID="settings-show-running-steps"
+        label="Show steps while a turn runs"
+        toggle
+        toggleValue={showRunningSteps}
+        onToggleChange={setShowRunningSteps}
+        last
+      />
+    </Group>
+  );
+}
+
+function NotificationsGroup() {
+  const notifications = useSettingsStore((s) => s.notifications);
+  const setNotification = useSettingsStore((s) => s.setNotification);
+  return (
+    <Group
+      testID="settings-notifications-group"
+      header="Notifications"
+      footer="Delivered as push notifications while the agent runs in the background."
+    >
+      {NOTIFICATION_KEYS.map(({ key, label }, i) => (
+        <GroupRow
+          key={key}
+          testID={`settings-notification-${key}`}
+          label={label}
+          toggle
+          toggleValue={notifications[key]}
+          onToggleChange={(value) => setNotification(key, value)}
+          last={i === NOTIFICATION_KEYS.length - 1}
+        />
+      ))}
+    </Group>
+  );
+}
+
+function DisplayGroups() {
+  const { liveActivity, appearance, setLiveActivity, setAppearance } = useSettingsStore();
   const handleAppearanceChange = (label: string) => {
     const option = APPEARANCE_OPTIONS.find(([optionLabel]) => optionLabel === label);
     if (option) setAppearance(option[1]);
   };
+  return (
+    <>
+      <Group testID="settings-live-activity-group" header="Live Activity">
+        <GroupRow
+          testID="settings-live-activity-toggle"
+          label="Show Live Activity"
+          toggle
+          toggleValue={liveActivity}
+          onToggleChange={setLiveActivity}
+          last
+        />
+      </Group>
 
+      <Group testID="settings-appearance-group" header="Appearance">
+        <View className="p-2">
+          <SegmentedControl
+            testID="settings-appearance-segmented"
+            options={APPEARANCE_OPTIONS.map(([label]) => label)}
+            value={appearanceLabel(appearance)}
+            onChange={handleAppearanceChange}
+          />
+        </View>
+      </Group>
+    </>
+  );
+}
+
+function AccountGroups() {
+  const router = useRouter();
   const handleDisconnect = () => {
     Alert.alert('Disconnect', 'Are you sure you want to disconnect from the daemon?', [
       { text: 'Cancel', style: 'cancel' },
@@ -152,69 +223,31 @@ export function SettingsScreen() {
       },
     ]);
   };
+  return (
+    <>
+      <Group testID="settings-about-group" header="About">
+        <GroupRow testID="settings-app-version" label="App Version" value={Constants.expoConfig?.version ?? '—'} last />
+      </Group>
 
+      <Group testID="settings-disconnect-group">
+        <GroupRow testID="settings-disconnect-row" label="Disconnect" danger last onPress={handleDisconnect} />
+      </Group>
+    </>
+  );
+}
+
+export function SettingsScreen() {
   return (
     <View className="flex-1 bg-mv-window-bg">
       <NavBar large title="Settings" testID="settings-nav-bar" />
       <ScrollView className="flex-1" contentContainerStyle={{ paddingTop: 16, paddingBottom: MV_TAB_BAR_CLEARANCE }}>
-        <Group
-          testID="settings-notifications-group"
-          header="Notifications"
-          footer="Delivered as push notifications while the agent runs in the background."
-        >
-          {NOTIFICATION_KEYS.map(({ key, label }, i) => (
-            <GroupRow
-              key={key}
-              testID={`settings-notification-${key}`}
-              label={label}
-              toggle
-              toggleValue={notifications[key]}
-              onToggleChange={(value) => setNotification(key, value)}
-              last={i === NOTIFICATION_KEYS.length - 1}
-            />
-          ))}
-        </Group>
-
-        <Group testID="settings-live-activity-group" header="Live Activity">
-          <GroupRow
-            testID="settings-live-activity-toggle"
-            label="Show Live Activity"
-            toggle
-            toggleValue={liveActivity}
-            onToggleChange={setLiveActivity}
-            last
-          />
-        </Group>
-
-        <Group testID="settings-appearance-group" header="Appearance">
-          <View className="p-2">
-            <SegmentedControl
-              testID="settings-appearance-segmented"
-              options={APPEARANCE_OPTIONS.map(([label]) => label)}
-              value={appearanceLabel(appearance)}
-              onChange={handleAppearanceChange}
-            />
-          </View>
-        </Group>
-
+        <NotificationsGroup />
+        <DisplayGroups />
+        <TranscriptGroup />
         <ServersGroup />
-
         <ProviderCliGroup />
-
         <UsageGroup />
-
-        <Group testID="settings-about-group" header="About">
-          <GroupRow
-            testID="settings-app-version"
-            label="App Version"
-            value={Constants.expoConfig?.version ?? '—'}
-            last
-          />
-        </Group>
-
-        <Group testID="settings-disconnect-group">
-          <GroupRow testID="settings-disconnect-row" label="Disconnect" danger last onPress={handleDisconnect} />
-        </Group>
+        <AccountGroups />
       </ScrollView>
     </View>
   );

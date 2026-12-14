@@ -1,3 +1,10 @@
+import { sanitizeShowRunningSteps } from '@qlan-ro/mainframe-client-core/transcript/running-steps';
+
+export {
+  sanitizeShowRunningSteps,
+  SHOW_RUNNING_STEPS_DEFAULT,
+} from '@qlan-ro/mainframe-client-core/transcript/running-steps';
+
 /** Matches the sidebar primitive's `SIDEBAR_WIDTH` (260px) — the un-dragged default. */
 export const SIDEBAR_DEFAULT_WIDTH = 260;
 /** The default before v8; a persisted copy of it migrates to the new default. */
@@ -63,10 +70,6 @@ function migrateToV9(next: Record<string, unknown>): void {
 }
 
 export const UI_PREFS_VERSION = 10;
-
-export function sanitizeShowRunningSteps(value: unknown): boolean {
-  return value !== false;
-}
 
 export function migrateUiPrefs(persisted: unknown, version: number): unknown {
   if (persisted === null || typeof persisted !== 'object' || version >= UI_PREFS_VERSION) return persisted;

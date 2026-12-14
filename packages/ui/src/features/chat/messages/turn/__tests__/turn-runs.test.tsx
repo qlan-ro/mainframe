@@ -90,6 +90,22 @@ it('carries a run across the messages of a turn on the plain list, and keeps it 
   expect(row('b')).toBeVisible();
 });
 
+it('folds a running turn on the plain list into one row by default, opens it on demand, and lists each step when chosen', () => {
+  useUiPrefs.setState({ showRunningSteps: useUiPrefs.getInitialState().showRunningSteps });
+  const calls = [read('r1'), read('r2'), bash('b', 'pnpm test', running)];
+  show([user('Hi'), assistant(calls, 'a', { running: true })], { isRunning: true, scroll: plainList() });
+  const toggle = screen.getByTestId('chat-step-group-r1-toggle');
+  expect(toggle).toHaveAccessibleName('Running pnpm test');
+  expect([row('r1'), row('b')]).toEqual([null, null]);
+  fireEvent.click(toggle);
+  expect(row('r1')).toBeVisible();
+  expect(row('b')).toBeVisible();
+
+  act(() => useUiPrefs.setState({ showRunningSteps: true }));
+  expect(screen.queryByTestId('chat-step-group-r1')).toBeNull();
+  for (const id of ['r1', 'r2', 'b']) expect(row(id)).toBeVisible();
+});
+
 const last = [bash('b', 'pnpm test'), text('ok')];
 it.each<[string, ThreadMessage[]]>([
   ['prose', [user('Hi'), assistant([read('r1'), text('Now the tests.')], 'a1'), assistant(last, 'a2')]],
