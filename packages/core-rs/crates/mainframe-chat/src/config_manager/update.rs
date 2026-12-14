@@ -1,5 +1,5 @@
 use super::*;
-use crate::segments::switch_rules::{SwitchError, is_default_model};
+use crate::segments::switch_rules::SwitchError;
 use mainframe_runtime::sync::FlightClaim;
 use mainframe_types::chat::Chat;
 
@@ -160,9 +160,8 @@ impl ChatConfigManager {
         if changes.model.is_some() {
             self.lifecycle.await_starting(chat_id).await;
         }
-        let inherited = self.inherited_model(cell, changes.model.as_deref()).await;
         let (changes, session, cur_adapter, model_requires_restart) =
-            self.config_changes(chat_id, cell, changes, inherited.as_deref())?;
+            self.config_changes(chat_id, cell, changes)?;
         let Some(changes) = changes else {
             return Ok(());
         };
@@ -194,27 +193,11 @@ impl ChatConfigManager {
         self.respawn_with_config(chat_id, cell, changes, restart)
             .await
     }
-    /// The provider's named default a chat with no stored model runs on, read
-    /// only when the request names the default alias.
-    async fn inherited_model(
-        &self,
-        cell: &Mutex<ActiveChat>,
-        requested: Option<&str>,
-    ) -> Option<String> {
-        let adapter_id = {
-            let active = cell.lock_recover();
-            let asks_default = requested.is_some_and(|m| is_default_model(Some(m)));
-            (asks_default && active.chat.model.is_none()).then(|| active.chat.adapter_id.clone())
-        }?;
-        self.lifecycle.default_model_for(&adapter_id).await
-    }
-
     fn config_changes(
         &self,
         chat_id: &str,
         cell: &Arc<Mutex<ActiveChat>>,
         changes: ConfigUpdate,
-        inherited: Option<&str>,
     ) -> Result<ConfigChanges, ConfigError> {
         let ConfigUpdate {
             adapter_id,
@@ -232,7 +215,8 @@ impl ChatConfigManager {
         let adapter_changed = adapter_id
             .as_ref()
             .is_some_and(|a| *a != current.adapter_id);
-        let model_changed = model_changed(current.model.as_deref(), model.as_deref(), inherited);
+        let model = model.map(canonical_model);
+        let model_changed = model_changed(current.model.as_deref(), model.as_deref());
         let mode_changed = permission_mode.is_some_and(|pm| {
             current.permission_mode != Some(pm)
                 || (pm == ExecutionMode::Auto

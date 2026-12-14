@@ -98,7 +98,7 @@ impl ChatLifecycleManager {
         .await
     }
 
-    pub(crate) async fn default_model_for(&self, adapter_id: &str) -> Option<String> {
+    pub(super) async fn default_model_for(&self, adapter_id: &str) -> Option<String> {
         let saved = self.provider_setting(adapter_id, "defaultModel").await;
         normalize_saved_default_model(saved.as_deref()).filter(|model| model != "default")
     }
