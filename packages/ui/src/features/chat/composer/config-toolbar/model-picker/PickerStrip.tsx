@@ -48,65 +48,7 @@ function tileTestId(source: PickerSource) {
     : `composer-adapter-select-option-${source.id}`;
 }
 
-export function PickerStrip({
-  sources,
-  shownId,
-  activeId,
-  pending,
-  blockedReason,
-  onShow,
-  onAdd,
-  onDown,
-}: PickerStripProps) {
-  const tile = (id: string, label: string, body: ReactNode, onClick: () => void, off: boolean, testId: string) => {
-    const on = id === shownId;
-    return (
-      <button
-        key={id}
-        type="button"
-        role="tab"
-        aria-selected={on}
-        aria-label={label}
-        title={label}
-        tabIndex={on ? 0 : -1}
-        disabled={off}
-        data-testid={testId}
-        onClick={onClick}
-        className={cn(
-          TILE,
-          on
-            ? 'bg-picker-tile text-picker-tile-ink'
-            : 'hover:bg-picker-lit disabled:opacity-35 disabled:hover:bg-transparent',
-          !on && id === FAVOURITES && 'text-picker-ink disabled:opacity-100',
-        )}
-      >
-        {body}
-      </button>
-    );
-  };
-  const sourceTile = (source: PickerSource) => {
-    const blocked = blockedReason != null && source.adapterId !== activeId;
-    const colour = source.id !== shownId && !source.group ? providerMarkColor(source.adapterId) : null;
-    const button = tile(
-      source.id,
-      source.installed ? `Provider: ${source.name}` : `${source.name} is not installed`,
-      <PickerMark
-        mark={{ adapterId: source.adapterId, group: source.group }}
-        size={17}
-        style={colour ? { color: colour } : undefined}
-      />,
-      () => onShow(source),
-      pending || !source.installed || blocked,
-      tileTestId(source),
-    );
-    if (!blocked) return button;
-    // A disabled button swallows pointer events, so the explanation rides on a wrapper span.
-    return (
-      <Hint key={source.id} label={blockedReason} side="top">
-        <span data-testid={`composer-adapter-switch-blocked-${source.adapterId}`}>{button}</span>
-      </Hint>
-    );
-  };
+export function PickerStrip({ sources, shownId, pending, onShow, onAdd, onDown, ...rest }: PickerStripProps) {
   return (
     <div className="mx-2 mt-1.5 mb-3 flex h-[31px] items-center justify-between">
       <div
@@ -115,15 +57,19 @@ export function PickerStrip({
         className="flex gap-[1.5px]"
         onKeyDown={(event) => stripKeys(event, onDown)}
       >
-        {tile(
-          FAVOURITES,
-          'Favourites',
-          <PickerMark mark="star" size={16} />,
-          () => onShow(FAVOURITES),
-          pending,
-          'composer-model-favourites',
-        )}
-        {sources.map(sourceTile)}
+        <StripTile
+          id={FAVOURITES}
+          label="Favourites"
+          on={shownId === FAVOURITES}
+          off={pending}
+          testId="composer-model-favourites"
+          onClick={() => onShow(FAVOURITES)}
+        >
+          <PickerMark mark="star" size={16} />
+        </StripTile>
+        {sources.map((source) => (
+          <SourceTile key={source.id} source={source} shownId={shownId} pending={pending} onShow={onShow} {...rest} />
+        ))}
       </div>
       <button
         type="button"
@@ -136,5 +82,72 @@ export function PickerStrip({
         <Plus aria-hidden className="size-[15px]" strokeWidth={1.5} />
       </button>
     </div>
+  );
+}
+
+type SourceTileProps = Pick<PickerStripProps, 'shownId' | 'activeId' | 'pending' | 'blockedReason' | 'onShow'> & {
+  source: PickerSource;
+};
+
+function SourceTile({ source, shownId, activeId, pending, blockedReason, onShow }: SourceTileProps) {
+  const blocked = blockedReason != null && source.adapterId !== activeId;
+  const colour = source.id !== shownId && !source.group ? providerMarkColor(source.adapterId) : null;
+  const button = (
+    <StripTile
+      id={source.id}
+      label={source.installed ? `Provider: ${source.name}` : `${source.name} is not installed`}
+      on={source.id === shownId}
+      off={pending || !source.installed || blocked}
+      testId={tileTestId(source)}
+      onClick={() => onShow(source)}
+    >
+      <PickerMark
+        mark={{ adapterId: source.adapterId, group: source.group }}
+        size={17}
+        style={colour ? { color: colour } : undefined}
+      />
+    </StripTile>
+  );
+  if (!blocked) return button;
+  // A disabled button swallows pointer events, so the explanation rides on a wrapper span.
+  return (
+    <Hint label={blockedReason} side="top">
+      <span data-testid={`composer-adapter-switch-blocked-${source.adapterId}`}>{button}</span>
+    </Hint>
+  );
+}
+
+interface StripTileProps {
+  id: string;
+  label: string;
+  on: boolean;
+  off: boolean;
+  testId: string;
+  onClick: () => void;
+  children: ReactNode;
+}
+
+function StripTile({ id, label, on, off, testId, onClick, children }: StripTileProps) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={on}
+      aria-label={label}
+      title={label}
+      tabIndex={on ? 0 : -1}
+      disabled={off}
+      data-testid={testId}
+      onClick={onClick}
+      className={cn(
+        TILE,
+        on
+          ? 'bg-picker-tile text-picker-tile-ink'
+          : 'hover:bg-picker-lit disabled:opacity-35 disabled:hover:bg-transparent',
+        !on && id === FAVOURITES && 'text-picker-ink disabled:opacity-100',
+      )}
+    >
+      {children}
+    </button>
   );
 }

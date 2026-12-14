@@ -68,39 +68,43 @@ export function PickerRow(props: PickerRowProps) {
         ) : null}
       </span>
       {lit && <Levels {...props} />}
-      {lit && (
-        <span
-          aria-hidden
-          data-testid={`composer-model-favourite-${model.id}`}
-          title={`${props.favourite ? 'Remove from' : 'Add to'} Favourites (${FAVOURITE_CHORD})`}
-          onClick={(event) => {
-            event.stopPropagation();
-            props.onFavourite();
-          }}
-          className={cn(
-            'ml-2 flex shrink-0 cursor-pointer',
-            props.favourite ? 'text-picker-ink' : 'text-picker-mark hover:text-picker-ink',
-            !levelsShown(props) && 'ml-auto',
-          )}
-        >
-          <PickerMark
-            mark="star"
-            size={14}
-            className={props.favourite ? undefined : 'fill-none stroke-current stroke-2'}
-          />
-        </span>
-      )}
+      {lit && <FavouriteStar {...props} />}
     </div>
   );
 }
 
 const levelsShown = ({ row }: PickerRowProps) => effortLevels(row.model).length > 0;
 
+function FavouriteStar(props: PickerRowProps) {
+  return (
+    <span
+      aria-hidden
+      data-testid={`composer-model-favourite-${props.row.model.id}`}
+      title={`${props.favourite ? 'Remove from' : 'Add to'} Favourites (${FAVOURITE_CHORD})`}
+      onClick={(event) => {
+        event.stopPropagation();
+        props.onFavourite();
+      }}
+      className={cn(
+        'ml-2 flex shrink-0 cursor-pointer',
+        props.favourite ? 'text-picker-ink' : 'text-picker-mark hover:text-picker-ink',
+        !levelsShown(props) && 'ml-auto',
+      )}
+    >
+      <PickerMark mark="star" size={14} className={props.favourite ? undefined : 'fill-none stroke-current stroke-2'} />
+    </span>
+  );
+}
+
+type BarMode = 'sweep' | 'inherited' | 'set';
+
+const BAR_TONE: Record<BarMode, string> = { sweep: 'bg-picker-ink', inherited: 'bg-picker-mark', set: 'bg-picker-lav' };
+
 function Levels({ row, effort, sweep, inactive, onPick, onSweep }: PickerRowProps) {
   const levels = effortLevels(row.model);
   if (levels.length === 0) return null;
   const shown = sweep ?? effort.level;
-  const mode = sweep ? 'sweep' : effort.inherited ? 'inherited' : 'set';
+  const mode: BarMode = sweep ? 'sweep' : effort.inherited ? 'inherited' : 'set';
   const index = shown ? levels.indexOf(shown) : -1;
   return (
     <span
@@ -129,16 +133,7 @@ function Levels({ row, effort, sweep, inactive, onPick, onSweep }: PickerRowProp
             >
               <b
                 style={{ height: 5 + Math.round((9 * i) / (levels.length - 1)) }}
-                className={cn(
-                  'w-[3px] rounded-[1.5px]',
-                  i > index
-                    ? 'bg-picker-rest'
-                    : mode === 'sweep'
-                      ? 'bg-picker-ink'
-                      : mode === 'inherited'
-                        ? 'bg-picker-mark'
-                        : 'bg-picker-lav',
-                )}
+                className={cn('w-[3px] rounded-[1.5px]', i > index ? 'bg-picker-rest' : BAR_TONE[mode])}
               />
             </span>
           ))}

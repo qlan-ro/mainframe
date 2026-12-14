@@ -15,7 +15,7 @@ import { OLDER_FOLD, type PickerView } from './use-picker-view';
 
 const ROW = 32;
 
-interface PickerListProps {
+export interface PickerListProps {
   props: ModelPickerProps;
   view: PickerView;
   pending: string | null;
@@ -26,41 +26,51 @@ interface PickerListProps {
   listLabel: string;
 }
 
-export function PickerList({ props, view, pending, pick, light, toggleFavourite, listLabel }: PickerListProps) {
+export function PickerList({ listLabel, ...rest }: PickerListProps) {
+  const { view, pending } = rest;
+  return (
+    <div
+      role="listbox"
+      aria-label={listLabel}
+      aria-busy={pending != null || undefined}
+      data-testid="composer-model-list"
+      data-scrollbar="none"
+      style={{ height: view.rows * ROW }}
+      onPointerLeave={() => view.setSweep(null)}
+      className="mx-1 mb-[11px] min-h-16 shrink overflow-auto overscroll-contain"
+    >
+      {view.stops.length > 0 || view.sections.some((section) => section.rows.length > 0) ? (
+        <ListSections {...rest} />
+      ) : (
+        <p
+          role="status"
+          data-testid="composer-model-none"
+          className="px-2.5 py-[18px] text-center text-control text-picker-sub"
+        >
+          {emptyNote(view)}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function emptyNote(view: PickerView) {
+  if (view.query.trim()) return `No model matches “${view.query.trim()}”.`;
+  if (view.shownId === 'favourites')
+    return `No favourites yet. Hover a model and click its star, or press ${FAVOURITE_CHORD}.`;
+  return 'No models.';
+}
+
+function ListSections({ props, view, pending, pick, light, toggleFavourite }: Omit<PickerListProps, 'listLabel'>) {
   const blocked = props.locked ? (props.switchBlockedReason ?? null) : null;
-  const tabStop = view.anchor;
   const hover = (key: string) => {
     if (pending || key === view.hi) return;
     light(key, document.activeElement?.closest('[role=listbox]') != null);
   };
-  const body = view.sections.map((section) => (
+  return view.sections.map((section) => (
     <div key={section.id} role="group" aria-label={section.label}>
       {section.label && (
-        <div
-          role="button"
-          tabIndex={tabStop === OLDER_FOLD ? 0 : -1}
-          aria-expanded={view.olderOpen}
-          data-row-key={OLDER_FOLD}
-          data-testid="composer-model-older-header"
-          onPointerMove={() => hover(OLDER_FOLD)}
-          onClick={() => view.setOlderOpen(!view.olderOpen)}
-          className={cn(
-            'flex h-8 cursor-default items-center rounded-[7px] pr-2.5 pl-[15px] text-control font-medium text-picker-sub select-none focus-visible:focus-line-inset',
-            view.hi === OLDER_FOLD && 'bg-picker-lit',
-          )}
-        >
-          <span className="mr-[7.5px] flex w-4 justify-center">
-            <ChevronRight
-              aria-hidden
-              className={cn(
-                'size-[13px] transition-transform duration-100 motion-reduce:transition-none',
-                view.olderOpen && 'rotate-90',
-              )}
-            />
-          </span>
-          {section.label}
-          <span className="ml-auto font-normal tabular-nums">{section.rows.length}</span>
-        </div>
+        <OlderFold label={section.label} count={section.rows.length} view={view} onHover={() => hover(OLDER_FOLD)} />
       )}
       {(section.id !== 'older' || view.olderOpen) &&
         section.rows.map((row) => {
@@ -72,7 +82,7 @@ export function PickerList({ props, view, pending, pick, light, toggleFavourite,
                 group={sourceOf(view.sources, row)?.group}
                 selected={row.key === view.selectedKey}
                 lit={view.hi === row.key}
-                tabbable={tabStop === row.key}
+                tabbable={view.anchor === row.key}
                 pending={pending === row.key}
                 inactive={pending != null || (other && blocked != null)}
                 effort={view.effortOf(row)}
@@ -87,33 +97,41 @@ export function PickerList({ props, view, pending, pick, light, toggleFavourite,
         })}
     </div>
   ));
-  const empty = view.query.trim()
-    ? `No model matches “${view.query.trim()}”.`
-    : view.shownId === 'favourites'
-      ? `No favourites yet. Hover a model and click its star, or press ${FAVOURITE_CHORD}.`
-      : 'No models.';
+}
+
+interface OlderFoldProps {
+  label: string;
+  count: number;
+  view: PickerView;
+  onHover: () => void;
+}
+
+function OlderFold({ label, count, view, onHover }: OlderFoldProps) {
   return (
     <div
-      role="listbox"
-      aria-label={listLabel}
-      aria-busy={pending != null || undefined}
-      data-testid="composer-model-list"
-      data-scrollbar="none"
-      style={{ height: view.rows * ROW }}
-      onPointerLeave={() => view.setSweep(null)}
-      className="mx-1 mb-[11px] min-h-16 shrink overflow-auto overscroll-contain"
-    >
-      {view.stops.length > 0 || view.sections.some((section) => section.rows.length > 0) ? (
-        body
-      ) : (
-        <p
-          role="status"
-          data-testid="composer-model-none"
-          className="px-2.5 py-[18px] text-center text-control text-picker-sub"
-        >
-          {empty}
-        </p>
+      role="button"
+      tabIndex={view.anchor === OLDER_FOLD ? 0 : -1}
+      aria-expanded={view.olderOpen}
+      data-row-key={OLDER_FOLD}
+      data-testid="composer-model-older-header"
+      onPointerMove={onHover}
+      onClick={() => view.setOlderOpen(!view.olderOpen)}
+      className={cn(
+        'flex h-8 cursor-default items-center rounded-[7px] pr-2.5 pl-[15px] text-control font-medium text-picker-sub select-none focus-visible:focus-line-inset',
+        view.hi === OLDER_FOLD && 'bg-picker-lit',
       )}
+    >
+      <span className="mr-[7.5px] flex w-4 justify-center">
+        <ChevronRight
+          aria-hidden
+          className={cn(
+            'size-[13px] transition-transform duration-100 motion-reduce:transition-none',
+            view.olderOpen && 'rotate-90',
+          )}
+        />
+      </span>
+      {label}
+      <span className="ml-auto font-normal tabular-nums">{count}</span>
     </div>
   );
 }

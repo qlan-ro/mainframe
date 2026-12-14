@@ -13,13 +13,7 @@ import { currentEffort, rowEffort } from './picker-effort';
 import type { PickerRow } from './picker-catalog';
 import type { ModelPickerProps } from './picker-props';
 
-export function usePickerPick(
-  props: ModelPickerProps,
-  activeId: string,
-  currentModelId: string,
-  /** After a switch settles, either way: the picker shows the chat's provider again. */
-  onSwitched: () => void,
-) {
+function useOutstandingPick(draftMode: boolean | undefined) {
   const [pending, setPending] = useState<string | null>(null);
   const out = useRef<object | null>(null);
   useEffect(
@@ -33,13 +27,25 @@ export function usePickerPick(
   const begin = (key: string) => {
     const token = {};
     out.current = token;
-    if (!props.draftMode) setPending(key);
+    if (!draftMode) setPending(key);
     return () => {
       if (out.current !== token) return;
       out.current = null;
       setPending(null);
     };
   };
+  const busy = () => out.current != null && !draftMode;
+  return { pending, begin, busy };
+}
+
+export function usePickerPick(
+  props: ModelPickerProps,
+  activeId: string,
+  currentModelId: string,
+  /** After a switch settles, either way: the picker shows the chat's provider again. */
+  onSwitched: () => void,
+) {
+  const { pending, begin, busy } = useOutstandingPick(props.draftMode);
 
   const elsewhere = (row: PickerRow, effort?: EffortLevel) => {
     if (props.locked && props.switchBlockedReason) return;
@@ -55,8 +61,6 @@ export function usePickerPick(
       settled,
     );
   };
-
-  const busy = () => out.current != null && !props.draftMode;
 
   const pick = (row: PickerRow, level?: EffortLevel | null) => {
     if (busy()) return;

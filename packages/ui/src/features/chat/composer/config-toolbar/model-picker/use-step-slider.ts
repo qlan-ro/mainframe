@@ -21,15 +21,16 @@ export interface StepSliderInput {
   commit: (index: number) => void;
 }
 
+function trackPlace(box: DOMRect | undefined, clientX: number) {
+  if (!box || box.width <= INSET * 2) return 0;
+  return Math.min(Math.max((clientX - box.left - INSET) / (box.width - INSET * 2), 0), 1);
+}
+
 export function useStepSlider({ count, index, disabled, resendsSame, commit }: StepSliderInput) {
   const [drag, setDrag] = useState<number | null>(null);
   const [asked, setAsked] = useState<number | null>(null);
   const track = useRef<HTMLDivElement>(null);
-  const place = (clientX: number) => {
-    const box = track.current?.getBoundingClientRect();
-    if (!box || box.width <= INSET * 2) return 0;
-    return Math.min(Math.max((clientX - box.left - INSET) / (box.width - INSET * 2), 0), 1);
-  };
+  const place = (clientX: number) => trackPlace(track.current?.getBoundingClientRect(), clientX);
   const stopAt = (p: number) => Math.round(p * (count - 1));
   const send = (at: number) => {
     setAsked(null);
@@ -71,10 +72,6 @@ export function useStepSlider({ count, index, disabled, resendsSame, commit }: S
     if (drag == null && asked != null && event.relatedTarget != null) send(asked);
   };
 
-  return {
-    track,
-    drag,
-    asked,
-    handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onKeyDown, onBlur },
-  };
+  const handlers = { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onKeyDown, onBlur };
+  return { track, drag, asked, handlers };
 }
