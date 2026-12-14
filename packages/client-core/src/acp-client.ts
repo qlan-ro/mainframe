@@ -29,6 +29,7 @@ import { AcpChildSessions } from './acp-child-sessions';
 import { AcpInboundRequests, type InboundMethod } from './acp-inbound-requests';
 import { RpcConnection } from './acp-rpc-connection';
 import { SessionCommandStore } from './sessions/session-commands';
+import { clearSessionLists, forgetSessionLists } from './sessions/session-list-store';
 import { ReconnectBackoff } from './acp-reconnect-backoff';
 import { AcpPrompts } from './acp-prompt-client';
 import { AcpWork } from './acp-work-stop';
@@ -57,7 +58,7 @@ export class AcpFacadeClient extends AcpHistoryRequests {
   private readonly gapListeners = new Set<GapListener>();
   private readonly backoff: ReconnectBackoff;
   readonly prompts = new AcpPrompts(() => this.requireConnection());
-  /** The slash commands of each session set up on this client. */
+  /** The slash commands and settings of each session active on the current connection. */
   readonly commands: SessionCommandStore;
   readonly config: SessionConfigStore;
   /** What this connection may stop item by item, and the stop itself. */
@@ -159,7 +160,7 @@ export class AcpFacadeClient extends AcpHistoryRequests {
   detach(sessionId: string): void {
     this.inbound.dismiss((id) => this.rootSessionOf(id) === sessionId);
     this.work.forget(sessionId);
-    this.config.forget(sessionId);
+    forgetSessionLists(this, sessionId);
     if (this.connected) this.requireConnection().sendNotification('_mainframe.dev/session_detach', { sessionId });
   }
   newSession(request: NewSessionRequest) {
@@ -171,7 +172,7 @@ export class AcpFacadeClient extends AcpHistoryRequests {
   listAllSessions(request?: Omit<ListSessionsRequest, 'cursor'>) {
     return sessions.listAllSessions(this.requireConnection(), request);
   }
-  /** Stops the session's work and ends its membership here, unlike `detach`. */
+  /** Stops the session's work and ends its membership here, unlike `detach`. An unknown one counts as closed. */
   closeSession(sessionId: string): Promise<void> {
     this.work.forget(sessionId);
     return sessions.closeSession(this.requireConnection(), sessionId, this);
@@ -191,7 +192,7 @@ export class AcpFacadeClient extends AcpHistoryRequests {
     return sessions.resumeSession(this.requireConnection(), args, this.mainframeCapabilities, this);
   }
   setConfigOption(sessionId: string, configId: string, value: ConfigValue) {
-    return setConfigOption(this.requireConnection(), sessionId, configId, value, this.config);
+    return setConfigOption(this.requireConnection(), sessionId, configId, value, this);
   }
   /** A late answer, to a request already answered or withdrawn, is dropped. */
   respondPermission(id: JsonRpcRequestId, response: RequestPermissionResponse): void {
@@ -233,7 +234,7 @@ export class AcpFacadeClient extends AcpHistoryRequests {
     this.connection = connection;
     this.forgetConnection();
     this.children.reset();
-    this.config.clear();
+    clearSessionLists(this);
     this.prompts.negotiate(response, negotiated.capabilities?.queuedPrompts === true);
     this.generation += 1;
     this.backoff.reset();

@@ -11,8 +11,7 @@ import { withSteer } from '@/features/chat/controller/steer';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
 import type { z } from 'zod';
 import type { embedConfig } from '@qlan-ro/mainframe-client-core/embed/bridge';
-import { sessionCommandsFeed } from './session-commands-feed';
-import { sessionConfigFeed } from './session-config-feed';
+import { sessionCommandsFeed, sessionConfigFeed } from './session-list-feeds';
 
 declare global {
   interface Window {

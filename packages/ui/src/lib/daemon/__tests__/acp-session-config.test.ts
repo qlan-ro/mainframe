@@ -49,7 +49,7 @@ const client = {
   sessionCapabilities: null,
   ensureConnected: vi.fn(async () => undefined),
   setConfigOption: (sessionId: string, configId: string, value: SessionConfigValue) =>
-    setConfigOption(connection, sessionId, configId, value, config),
+    setConfigOption(connection, sessionId, configId, value, { config }),
   resume: vi.fn(async ({ sessionId }: { sessionId: string; cwd: string }) =>
     config.replace(sessionId, answers.shift()),
   ),

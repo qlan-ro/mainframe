@@ -78,7 +78,7 @@ export function useContextPicker({
   /** label → transcript path for the chat mentions in the current draft. */
   const refsRef = useRef(new Map<string, string>());
   const fetchedRef = useRef(false);
-  const listed = useSessionCommandsStore((s) => (s.chatId === chatId ? s.commands : undefined));
+  const listed = useSessionCommandsStore((s) => (s.chatId === chatId ? s.commands : null));
   const slash = useMemo(
     () => (listed ? slashListFromSession(listed, skills) : { commands, skills }),
     [listed, commands, skills],

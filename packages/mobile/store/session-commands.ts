@@ -4,12 +4,19 @@ import type { SlashCommand } from '@qlan-ro/mainframe-client-core/sessions/sessi
 interface SessionCommandsState {
   /** The chat whose session list is held: only the chat the embedded page has open. */
   chatId: string | null;
-  commands: readonly SlashCommand[];
+  /** Null until the page's session lists its commands, and again once it leaves the page's connection. */
+  commands: readonly SlashCommand[] | null;
 }
 
-/** The open chat's slash commands, as its ACP session lists them in the embedded page. */
-export const useSessionCommandsStore = create<SessionCommandsState>(() => ({ chatId: null, commands: [] }));
+const NONE: SessionCommandsState = { chatId: null, commands: null };
 
-export function setSessionCommands(chatId: string, commands: readonly SlashCommand[]): void {
+/** The open chat's slash commands, as its ACP session lists them in the embedded page. */
+export const useSessionCommandsStore = create<SessionCommandsState>(() => NONE);
+
+export function setSessionCommands(chatId: string, commands: readonly SlashCommand[] | null): void {
   useSessionCommandsStore.setState({ chatId, commands });
+}
+
+export function clearSessionCommands(): void {
+  useSessionCommandsStore.setState(NONE);
 }

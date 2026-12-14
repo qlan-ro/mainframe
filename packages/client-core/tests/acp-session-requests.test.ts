@@ -73,21 +73,6 @@ describe('session/list', () => {
   });
 });
 
-describe('session/close', () => {
-  it('names the session and resolves on the empty reply', async () => {
-    const { connection, requests } = daemon(() => ({}));
-    await closeSession(connection, 'seedlings');
-    expect(requests).toEqual([['session/close', { sessionId: 'seedlings' }]]);
-  });
-
-  it('passes an unknown session’s -32002 through', async () => {
-    const { connection } = daemon(() => {
-      throw new RpcError(-32002, 'session not found', { sessionId: 'gone' });
-    });
-    await expect(closeSession(connection, 'gone')).rejects.toMatchObject({ code: -32002, data: { sessionId: 'gone' } });
-  });
-});
-
 const ADVERTISED = { title: true, delete: true };
 const unknownSession = () => {
   throw new RpcError(-32002, 'session not found', { sessionId: 'gone' });
@@ -109,21 +94,26 @@ describe('session/set_title', () => {
   });
 });
 
-describe('session/delete', () => {
+type Connection = ReturnType<typeof daemon>['connection'];
+
+describe.each<[string, (connection: Connection, sessionId: string) => Promise<void>]>([
+  ['session/close', (connection, sessionId) => closeSession(connection, sessionId)],
+  ['session/delete', (connection, sessionId) => deleteSession(connection, ADVERTISED, { sessionId })],
+])('%s', (method, end) => {
   it.each<[string, () => unknown]>([
     ['the empty reply', () => ({})],
     ['an unknown session’s -32002', unknownSession],
-  ])('resolves on %s', async (_name, answer) => {
+  ])('names the session and resolves on %s', async (_name, answer) => {
     const { connection, requests } = daemon(answer);
-    await deleteSession(connection, ADVERTISED, { sessionId: 'gone' });
-    expect(requests).toEqual([['session/delete', { sessionId: 'gone' }]]);
+    await end(connection, 'gone');
+    expect(requests).toEqual([[method, { sessionId: 'gone' }]]);
   });
 
   it('passes any other refusal through', async () => {
     const { connection } = daemon(() => {
-      throw new RpcError(-32603, 'session could not be deleted');
+      throw new RpcError(-32603, 'session could not be ended');
     });
-    await expect(deleteSession(connection, ADVERTISED, { sessionId: 'busy' })).rejects.toMatchObject({ code: -32603 });
+    await expect(end(connection, 'busy')).rejects.toMatchObject({ code: -32603 });
   });
 });
 

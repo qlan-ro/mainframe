@@ -102,7 +102,10 @@ export const embedMessageActions = z.object({
   bookmark: z.object({ id: requestId, label: z.enum(['Bookmark turn', 'Remove turn bookmark']) }).optional(),
 });
 
-/** The attached session's slash commands, each time its list is set up or replaced. */
+/**
+ * The open chat's slash commands on its adapter's connection in the page, each list as it arrives;
+ * null once the session leaves that connection. `[]` means the session lists none.
+ */
 export const embedSessionCommands = z.object({
   version,
   type: z.literal('commands'),
@@ -123,7 +126,8 @@ export const embedSessionCommands = z.object({
           .optional(),
       }),
     )
-    .max(2000),
+    .max(2000)
+    .nullable(),
 });
 
 /**
