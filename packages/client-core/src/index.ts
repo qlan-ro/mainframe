@@ -2,6 +2,8 @@ export { acpSocketUrl } from './endpoint';
 export type { ClientEndpoint, ClientSocket, ClientSocketFactory } from './endpoint';
 export { AcpFacadeClient, type AcpFacadeClientDeps } from './acp-client';
 export { AcpChildSessions } from './acp-child-sessions';
+export { AcpWork, StaleWorkTarget, WORK_STOP_CONFIRM_MS } from './acp-work-stop';
+export type { WorkEnd, WorkTarget, WorkTask } from './acp-work-stop';
 export { NotSentError } from './not-sent-error';
 export { PromptConnectionLost, promptWithdrawal, type PromptExtensions } from './acp-prompt-client';
 export { AttachmentsNotHonored, promptRequest, wireDelivery } from './acp-prompt-request';

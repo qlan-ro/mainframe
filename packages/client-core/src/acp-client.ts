@@ -1,21 +1,10 @@
 import type { AcpRuntime } from './acp-runtime';
 import type { ClientSocketFactory } from './endpoint';
 import { NotSentError } from './not-sent-error';
-import {
-  requestHistoryAround,
-  requestHistoryPage,
-  requestHistoryTrim,
-  requestHistorySearch,
-  requestSubagentExport,
-  type SubagentPageParams,
-} from './acp-history-client';
+import { AcpHistoryRequests } from './acp-client-history';
 import {
   type CancelSessionNotification,
   type CreateElicitationResponse,
-  type HistoryAroundParams,
-  type HistoryTrimParams,
-  type HistoryPageParams,
-  type HistoryPageResult,
   type InitializeResponse,
   type JsonRpcRequestId,
   type ListSessionsRequest,
@@ -42,6 +31,7 @@ import { RpcConnection } from './acp-rpc-connection';
 import { SessionCommandStore } from './sessions/session-commands';
 import { ReconnectBackoff } from './acp-reconnect-backoff';
 import { AcpPrompts } from './acp-prompt-client';
+import { AcpWork } from './acp-work-stop';
 export type { ReplayCursor };
 export type { ResumeArgs } from './acp-session-requests';
 export type GapListener = () => void;
@@ -53,7 +43,7 @@ export interface AcpFacadeClientDeps {
   /** Advertise `capabilities.elicitation.form`: only a client that renders `elicitation/create` forms. */
   forms?: boolean;
 }
-export class AcpFacadeClient {
+export class AcpFacadeClient extends AcpHistoryRequests {
   private connection: RpcConnection | null = null;
   private watchdog: HeartbeatWatchdog | null = null;
   private readonly capabilities = new AcpCapabilityState();
@@ -69,10 +59,13 @@ export class AcpFacadeClient {
   readonly prompts = new AcpPrompts(() => this.requireConnection());
   /** The slash commands of each session set up on this client. */
   readonly commands: SessionCommandStore;
+  /** What this connection may stop item by item, and the stop itself. */
+  readonly work: AcpWork;
   constructor(
     private readonly deps: AcpFacadeClientDeps,
     private readonly runtime: AcpRuntime,
   ) {
+    super();
     this.backoff = new ReconnectBackoff(runtime);
     this.inbound = new AcpInboundRequests(
       runtime,
@@ -89,6 +82,7 @@ export class AcpFacadeClient {
       this.children,
     );
     this.commands = new SessionCommandStore((listener) => this.router.onSessionUpdate(listener));
+    this.work = new AcpWork(this.router, this.children, () => this.requireConnection(), runtime);
   }
   get mainframeCapabilities(): MainframeCapabilities | null {
     return this.capabilities.current;
@@ -153,7 +147,7 @@ export class AcpFacadeClient {
     this.stopWatchdog();
     this.connection?.close();
     this.connection = null;
-    this.inbound.reset();
+    this.forgetConnection();
   }
   cancel(sessionId: string): void {
     const notification: CancelSessionNotification = { sessionId };
@@ -161,6 +155,7 @@ export class AcpFacadeClient {
   }
   /** Best effort after disconnect, since dropping the socket already detached its streams. */
   detach(sessionId: string): void {
+    this.work.forget(sessionId);
     if (!this.connected) return;
     this.requireConnection().sendNotification('_mainframe.dev/session_detach', { sessionId });
   }
@@ -175,6 +170,7 @@ export class AcpFacadeClient {
   }
   /** Stops the session's work and ends its membership here, unlike `detach`. */
   closeSession(sessionId: string): Promise<void> {
+    this.work.forget(sessionId);
     return sessions.closeSession(this.requireConnection(), sessionId);
   }
   /** Any session of this profile, active here or not. Resolves to the stored title, which the caller should show. */
@@ -183,32 +179,16 @@ export class AcpFacadeClient {
   }
   /** Unlike `closeSession`, the session is gone for good, on every connection; an unknown one counts as deleted. */
   deleteSession(sessionId: string): Promise<void> {
+    this.work.forget(sessionId);
     return sessions.deleteSession(this.requireConnection(), this.capabilities.methods, { sessionId });
   }
   /** Makes the session active on this connection; history frames, if asked for, arrive before the reply. */
   resume(args: sessions.ResumeArgs) {
+    this.work.forget(args.sessionId);
     return sessions.resumeSession(this.requireConnection(), args, this.mainframeCapabilities, this.commands);
   }
   setConfigOption(sessionId: string, configId: string, value: ConfigValue) {
     return setConfigOption(this.requireConnection(), sessionId, configId, value);
-  }
-  historyPage(params: HistoryPageParams, apply: (page: HistoryPageResult) => void): Promise<unknown> {
-    return requestHistoryPage(this.requireConnection(), params, apply);
-  }
-  historyTrim(params: HistoryTrimParams) {
-    return requestHistoryTrim(this.requireConnection(), params);
-  }
-  historyAround(params: HistoryAroundParams) {
-    return requestHistoryAround(this.requireConnection(), params);
-  }
-  subagentHistoryPage(params: SubagentPageParams, apply: (page: HistoryPageResult) => void) {
-    return requestHistoryPage(this.requireConnection(), params, apply);
-  }
-  historySearch(sessionId: string, query: string) {
-    return requestHistorySearch(this.requireConnection(), sessionId, query);
-  }
-  subagentHistoryExport(sessionId: string, agentId: string, workflowRunId?: string) {
-    return requestSubagentExport(this.requireConnection(), { sessionId, agentId, workflowRunId });
   }
   /** A late answer, to a request already answered or withdrawn, is dropped. */
   respondPermission(id: JsonRpcRequestId, response: RequestPermissionResponse): void {
@@ -248,7 +228,7 @@ export class AcpFacadeClient {
   private acceptInitialize(connection: RpcConnection, result: unknown): InitializeResponse {
     const { response, ...negotiated } = readInitialize(result);
     this.connection = connection;
-    this.inbound.reset();
+    this.forgetConnection();
     this.children.reset();
     this.prompts.negotiate(response, negotiated.capabilities?.queuedPrompts === true);
     this.generation += 1;
@@ -263,7 +243,12 @@ export class AcpFacadeClient {
     const connection = this.requireConnection();
     if (this.inbound.take(id, method)) connection.respond(id, result);
   }
-  private requireConnection(): RpcConnection {
+  /** What a connection's requests and announcements left behind ends with it. */
+  private forgetConnection(): void {
+    this.inbound.reset();
+    this.work.reset();
+  }
+  protected requireConnection(): RpcConnection {
     if (!this.connection) throw new NotSentError('[acp-client] not connected — call connect() first');
     return this.connection;
   }
@@ -282,7 +267,7 @@ export class AcpFacadeClient {
     if (this.connection !== connection) return;
     this.stopWatchdog();
     this.connection = null;
-    this.inbound.reset();
+    this.forgetConnection();
     this.connectPromise = null;
     if (this.manuallyClosed) return;
     this.scheduleReconnect();

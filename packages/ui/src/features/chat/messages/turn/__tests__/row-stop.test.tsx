@@ -1,13 +1,15 @@
 /** Stop in an agent's and a delegated task's row (T1c): for what its tab and the panel can stop, and that only. */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { BackgroundTask } from '@qlan-ro/mainframe-types';
 import { buildChatExtras } from '../../../runtime/chat-extras';
 import { createChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import type { AcpChatController } from '../../../controller/acp-chat-controller';
 import { cancelDelegatedTask, listBackgroundTasks, stopBackgroundTask } from '@/lib/api/background-tasks';
 import { useUiPrefs } from '@/store/ui-prefs';
+import { WORK_STOP_CONFIRM_MS } from '@qlan-ro/mainframe-client-core';
+import { childOf, connectTaskStops, type TaskStopConnection } from '@/features/session-panel/__tests__/task-stop-kit';
 import { TurnFixture, assistant, running, text, tool, user } from './fixtures';
 
 const { sessions, toast } = vi.hoisted(() => ({
@@ -22,6 +24,7 @@ vi.mock('@/lib/api/background-tasks', () => ({
   stopBackgroundTask: vi.fn(),
   cancelDelegatedTask: vi.fn(),
 }));
+vi.mock('@/lib/daemon/acp-clients', () => import('@/features/session-panel/__tests__/task-stop-kit'));
 vi.mock('../../../orchestration/TaskChatSteps', () => ({ TaskChatSteps: () => null }));
 vi.mock('../../../orchestration/use-session-items', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -29,6 +32,8 @@ vi.mock('../../../orchestration/use-session-items', async (importOriginal) => ({
 }));
 
 let roots = 0;
+let facade: TaskStopConnection;
+const CHAT = 'chat-fixture';
 /** A request outlives its row, so each test stops tasks of its own. */
 const bg = () => `bg-${roots}`;
 const taskId = () => `t-${roots}`;
@@ -50,6 +55,8 @@ interface Scene {
   tasks?: Partial<BackgroundTask>[];
   pending?: string[];
   events?: object;
+  /** How the chat's connection shows the agents: by their children (the default), as marked calls, or not at all. */
+  announced?: 'children' | 'calls' | 'withdrawn' | 'nothing';
 }
 function scene({ parts = [agent()], adapterId = 'claude', pending, events }: Scene) {
   const state = createChatThreadState('chat-fixture');
@@ -61,8 +68,16 @@ function scene({ parts = [agent()], adapterId = 'claude', pending, events }: Sce
   const messages = [user('Hi'), assistant([...parts, text('Started')], 'm')];
   return <TurnFixture rootId={`stop-${roots}`} messages={messages} extras={extras} pending={pending} />;
 }
+function announce({ announced = 'children', tasks = [{}] }: Scene) {
+  if (announced === 'calls') return tasks.map(listed).forEach((task) => facade.task(CHAT, task.id, 'agent'));
+  if (announced === 'nothing') return;
+  for (const call of ['agent', 'other']) facade.agent(CHAT, call);
+  if (announced === 'withdrawn')
+    facade.update(CHAT, { sessionUpdate: 'subagent_update', sessionId: childOf(CHAT, 'agent'), capabilities: null });
+}
 async function show(given: Scene = {}) {
   vi.mocked(listBackgroundTasks).mockResolvedValue((given.tasks ?? [{}]).map(listed));
+  announce(given);
   const view = render(scene(given));
   await act(async () => new Promise((resolve) => setTimeout(resolve)));
   return view;
@@ -90,8 +105,10 @@ const foldTwice = () => {
   fireEvent.click(fold);
 };
 
-beforeEach(() => {
+afterEach(() => vi.useRealTimers());
+beforeEach(async () => {
   roots++;
+  facade = await connectTaskStops();
   useUiPrefs.setState({ finishedWork: 'open' });
   toast.success.mockClear();
   toast.error.mockClear();
@@ -107,7 +124,6 @@ it('stops the first task of an agent that runs, in one request, apart from anoth
   const other = screen.getByTestId('chat-task-stop-other');
   expect(stops()).toEqual([stop(), other]);
   expect(stop()).toHaveAccessibleName('Stop Review the diff');
-  vi.mocked(stopBackgroundTask).mockReturnValue(new Promise(() => undefined));
   fireEvent.click(stop());
   fireEvent.click(stop());
   expect(stop()).toHaveAttribute('aria-disabled', 'true');
@@ -116,17 +132,36 @@ it('stops the first task of an agent that runs, in one request, apart from anoth
   foldTwice();
   expect(stop()).toHaveAccessibleName('Stopping Review the diff');
   fireEvent.click(stop());
-  expect(vi.mocked(stopBackgroundTask).mock.calls).toEqual([['chat-fixture', bg()]]);
+  expect(facade.cancels()).toEqual([{ method: 'session/cancel', params: { sessionId: childOf(CHAT, 'agent') } }]);
+  expect(stopBackgroundTask).not.toHaveBeenCalled();
 });
 
 it('says so once, and offers it again when it fails', async () => {
-  await show();
-  vi.mocked(stopBackgroundTask).mockRejectedValueOnce(new Error('gone'));
+  await show({ announced: 'calls' });
   fireEvent.click(stop());
+  facade.answer('gone');
   await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not stop “Review the diff”', expect.anything()));
   expect(stop()).toHaveAccessibleName('Stop Review the diff');
   fireEvent.click(stop());
+  facade.answer();
+  facade.taskEnd(CHAT, bg());
   await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Stopped “Review the diff”'));
+});
+
+it.each<[string, () => void, boolean]>([
+  ['its child goes idle, cancelled', () => facade.agentIdle(CHAT, 'agent'), true],
+  ['its child ends on its own first', () => facade.agentIdle(CHAT, 'agent', 'end_turn'), false],
+  ['nothing ends it in time', () => vi.advanceTimersByTime(WORK_STOP_CONFIRM_MS), false],
+])('says an agent stopped only once seen to: %s', async (_what, then, said) => {
+  await show();
+  vi.useFakeTimers();
+  fireEvent.click(stop());
+  await act(async () => undefined);
+  expect(toast.success).not.toHaveBeenCalled();
+  then();
+  await act(async () => undefined);
+  expect(toast.success).toHaveBeenCalledTimes(said ? 1 : 0);
+  expect(facade.cancels()).toHaveLength(1);
 });
 
 it('is reached with Tab after its row, before Open, pressed with the keyboard, and leaves the focus on its row', async () => {
@@ -135,7 +170,7 @@ it('is reached with Tab after its row, before Open, pressed with the keyboard, a
   await userEvent.tab();
   expect(stop()).toHaveFocus();
   await userEvent.keyboard('{Enter}');
-  expect(stopBackgroundTask).toHaveBeenCalledTimes(1);
+  expect(facade.cancels()).toHaveLength(1);
   expect(agentToggle()).toHaveAttribute('aria-expanded', 'false');
   await userEvent.tab();
   expect(screen.getByTestId('chat-task-open-agent')).toHaveFocus();
@@ -156,6 +191,10 @@ it.each<[string, Scene, number]>([
   ['another call’s', { tasks: [{ toolUseId: 'other' }] }, 0],
   ['one that stopped', { tasks: [{ status: 'stopped' }] }, 0],
   ['one that completed', { tasks: [{ status: 'completed' }] }, 0],
+  ['one the connection never announced', { announced: 'nothing' }, 0],
+  ['one whose child no longer offers a stop', { announced: 'withdrawn' }, 0],
+  ['one the daemon recovered', { tasks: [{ recovered: true }] }, 0],
+  ['a foreground one, which no ACP item stands for', { announced: 'nothing', tasks: [{ foreground: true }] }, 1],
 ])('is offered for an agent the CLI can stop, and no other: %s', async (_what, given, offered) => {
   await show(given);
   expect(screen.getByTestId('chat-row-agent')).toBeInTheDocument();

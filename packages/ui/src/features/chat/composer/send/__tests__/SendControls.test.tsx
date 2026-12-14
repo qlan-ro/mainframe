@@ -24,7 +24,7 @@ const { useWorld, cancel, tasks, toast, focusComposerOf, shortcut } = await vi.h
   return {
     useWorld: create<World>(() => ({})),
     cancel: vi.fn(),
-    tasks: { stopBackgroundTask: vi.fn(), cancelDelegatedTask: vi.fn() },
+    tasks: { stopBackgroundTask: vi.fn(), cancelDelegatedTask: vi.fn(), listBackgroundTasks: vi.fn() },
     toast: { success: vi.fn(), error: vi.fn() },
     focusComposerOf: vi.fn(),
     shortcut: vi.fn<(id: string, run: () => void) => void>(),
@@ -36,6 +36,7 @@ vi.mock('@assistant-ui/react', () => ({
 vi.mock('../../segments/use-submit-composition', () => ({ useCanSubmit: () => useWorld().draft ?? false }));
 vi.mock('@/lib/api/background-tasks', () => tasks);
 vi.mock('@/lib/toast', () => ({ mfToast: toast }));
+vi.mock('@/lib/daemon/acp-clients', () => import('@/features/session-panel/__tests__/task-stop-kit'));
 vi.mock('../../focus-composer', () => ({ focusComposerOf }));
 vi.mock('../../../orchestration/use-session-items', () => ({ useSessionItems: () => useWorld().delegated ?? [] }));
 vi.mock('@/features/sessions/view-model/agent-provenance', () => ({ delegatedTasksOf: (items: unknown) => items }));
@@ -50,6 +51,7 @@ vi.mock('../../../runtime/chat-extras', () => {
   return { useChatExtras, useChatExtrasSelector: (select: (extras: unknown) => unknown) => select(useChatExtras()) };
 });
 
+import { childOf, connectTaskStops } from '@/features/session-panel/__tests__/task-stop-kit';
 import { useHeldQueue } from '../../queue/held-queue-store';
 import { SendControls } from '../SendControls';
 import { useComposerStop } from '../use-stop';
@@ -71,7 +73,12 @@ function show(world: World) {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  for (const request of [cancel, ...Object.values(tasks)]) request.mockResolvedValue(undefined);
+  for (const request of [cancel, tasks.stopBackgroundTask, tasks.cancelDelegatedTask])
+    request.mockResolvedValue(undefined);
+  // The daemon's list names the launch of each background task the chat's events count.
+  tasks.listBackgroundTasks.mockImplementation(async () =>
+    (useWorld.getState().tasks ?? []).map((kind) => ({ id: kind, kind, toolUseId: `call-${kind}`, status: 'running' })),
+  );
   useUiPrefs.setState({ enterWhileRunning: 'queue' });
   resetAdapters();
   const adapter = { description: '', installed: true, models: [] };
@@ -134,15 +141,22 @@ describe('what it shows', () => {
 describe('Stop', () => {
   const click = () => fireEvent.click(screen.getByTestId('chat-composer-cancel'));
 
-  it('cancels the turn and every sub-agent, says so, and leaves the keyboard in its composer', async () => {
+  it('cancels the turn and every sub-agent, says so once they stopped, and leaves the keyboard in its composer', async () => {
+    const facade = await connectTaskStops();
+    facade.agent('chat-1', 'call-agent');
     show({ running: true, tasks: ['agent'], delegated: TWO_AGENTS.slice(0, 1) });
     click();
 
     expect(cancel).toHaveBeenCalledOnce();
-    expect(tasks.stopBackgroundTask).toHaveBeenCalledExactlyOnceWith('chat-1', 'agent');
     expect(tasks.cancelDelegatedTask).toHaveBeenCalledExactlyOnceWith('chat-1', 't1');
     expect(focusComposerOf).toHaveBeenCalledExactlyOnceWith(screen.getByTestId('chat-composer-cancel'));
+    // The turn's cancel leaves a background agent running: it gets its own.
+    const own = { method: 'session/cancel', params: { sessionId: childOf('chat-1', 'call-agent') } };
+    await waitFor(() => expect(facade.cancels()).toEqual([own]));
+    expect(toast.success).not.toHaveBeenCalled();
+    facade.agentIdle('chat-1', 'call-agent');
     await waitFor(() => expect(toast.success).toHaveBeenCalledExactlyOnceWith('Stopped · 2 sub-agents stopped'));
+    expect(tasks.stopBackgroundTask).not.toHaveBeenCalled();
   });
 
   it('with only sub-agents running, cancels no turn, and takes back the held rows not yet sent', async () => {
@@ -166,6 +180,19 @@ describe('Stop', () => {
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledExactlyOnceWith('Could not stop everything', { description: 'daemon gone' }),
     );
+  });
+
+  it('reports a sub-agent its chat’s connection does not offer to stop, and never kills it another way', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await connectTaskStops();
+    show({ tasks: ['agent'] });
+    click();
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith('Could not stop everything', {
+        description: '“A sub-agent” can no longer be stopped here.',
+      }),
+    );
+    expect(tasks.stopBackgroundTask).not.toHaveBeenCalled();
   });
 
   it.each<[string, World]>([

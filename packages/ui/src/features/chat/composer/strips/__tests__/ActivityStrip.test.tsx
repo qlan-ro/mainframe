@@ -7,6 +7,7 @@ import {
   cancelActivityJump,
   cancelDelegatedTask,
   entry,
+  facade,
   jumpToActivitySource,
   mfToast,
   mockActivity,
@@ -136,7 +137,10 @@ describe('ActivityStrip', () => {
       fireEvent.click(stop);
       await act(async () => {});
       fireEvent.click(stop);
-      expect(stopBackgroundTask).toHaveBeenCalledExactlyOnceWith('chat-1', 'bg-1');
+      expect(facade.cancels()).toEqual([
+        { method: 'tool_call/cancel', params: { sessionId: 'chat-1', toolCallId: 'task:bg-1' } },
+      ]);
+      expect(stopBackgroundTask).not.toHaveBeenCalled();
       expect(stop).toHaveAttribute('aria-disabled', 'true');
       expect(stop).toHaveAccessibleName('Stopping Title a');
       expect(stop).toHaveFocus();
