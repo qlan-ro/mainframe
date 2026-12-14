@@ -15,25 +15,29 @@ import {
 } from '../../../lib/transcript-bridge';
 import type { EmbedComposerCommand as ChatCommand } from '@qlan-ro/mainframe-client-core/embed/bridge';
 import { useBridgeRequests } from './bridge-requests';
+import { usePreferenceDelivery } from './usePreferenceDelivery';
+
+/** How the viewer wants the transcript shown; init carries it, and the host keeps the open page on it. */
+export type TranscriptDisplay = { theme: string; fontScale: number; showRunningSteps: boolean };
 
 export function useTranscriptBridge(
   document: string,
   chatId: string | undefined,
-  theme: string,
-  fontScale: number,
-  showRunningSteps: boolean,
+  display: TranscriptDisplay,
   generation: string,
 ) {
   const { ready, state, failure, setReadyGeneration, setState, setFailure } = usePageState(generation);
   const { web, request, acknowledge } = useBridgeRequests(document, generation);
+  const page = { ready, generation, changed: state };
+  const initialized = usePreferenceDelivery(display.showRunningSteps, page, request);
   const { endpoint, opened } = useChatSelection({
     chatId: ready && !failure ? chatId : undefined,
-    display: { theme, fontScale, showRunningSteps },
+    display,
     generation,
     request,
     setFailure,
+    initialized,
   });
-  usePreferences(showRunningSteps, ready, request);
 
   useStartupTimeout(Boolean(document && !ready && !failure), generation, setFailure);
 
@@ -147,23 +151,14 @@ function receiveTranscriptEvent(data: string, context: Receiver) {
 
 type Selection = {
   chatId?: string;
-  display: { theme: string; fontScale: number; showRunningSteps: boolean };
+  display: TranscriptDisplay;
   generation: string;
   request: ReturnType<typeof useBridgeRequests>['request'];
   setFailure: (failure: BridgeFailure) => void;
+  initialized: (generation: string, showRunningSteps: boolean) => void;
 };
 
-/** A changed choice goes to the page that is up; a page still loading takes it with its init. */
-function usePreferences(showRunningSteps: boolean, ready: boolean, request: Selection['request']) {
-  const delivered = useRef(showRunningSteps);
-  useEffect(() => {
-    if (delivered.current === showRunningSteps) return;
-    delivered.current = showRunningSteps;
-    if (ready) void request({ type: 'preferences', showRunningSteps }).catch(() => undefined);
-  }, [ready, showRunningSteps, request]);
-}
-
-function useChatSelection({ chatId, display, generation, request, setFailure }: Selection) {
+function useChatSelection({ chatId, display, generation, request, setFailure, initialized }: Selection) {
   const latest = useRef(display);
   useEffect(() => {
     latest.current = display;
@@ -183,33 +178,47 @@ function useChatSelection({ chatId, display, generation, request, setFailure }: 
   useEffect(() => {
     if (!chatId) return;
     let active = true;
-    switching.current = switching.current.then(async () => {
-      if (!active || opened.current === chatId) return;
-      const config = opened.current ? undefined : await daemonConnection().catch(() => null);
-      if (config === null) {
-        if (active) setFailure('connection-settings');
-        return;
-      }
-      if (!active) return;
-      if (config) endpoint.current = config.endpoint;
-      const outcome = await request(
-        config
-          ? { type: 'init', config: { version: 1, ...config, chatId, ...latest.current } }
-          : { type: 'open-chat', chatId },
-        () => active,
-      ).catch(() => 'unavailable' as const);
-      if (outcome === 'accepted') {
-        if (page.current === generation) opened.current = chatId;
-      } else if (active) {
-        setFailure(config ? initFailure(outcome) : 'open-chat');
-      }
-    });
+    const selected = { chatId, generation, request, setFailure, initialized, display: latest, page, opened, endpoint };
+    switching.current = switching.current.then(() => selectChat(selected, () => active));
     return () => {
       active = false;
     };
-  }, [chatId, request, generation, setFailure]);
+  }, [chatId, request, generation, setFailure, initialized]);
 
   return { endpoint, opened };
+}
+
+type Selected = Omit<Selection, 'chatId' | 'display'> & {
+  chatId: string;
+  display: { current: TranscriptDisplay };
+  page: { current: string };
+  opened: { current: string };
+  endpoint: { current: string };
+};
+
+/** Inits the page with the chat on its first open, and switches the open page to it after that. */
+async function selectChat(selected: Selected, active: () => boolean) {
+  const { chatId, generation, request, setFailure, page, opened, endpoint } = selected;
+  if (!active() || opened.current === chatId) return;
+  const config = opened.current ? undefined : await daemonConnection().catch(() => null);
+  if (config === null) {
+    if (active()) setFailure('connection-settings');
+    return;
+  }
+  if (!active()) return;
+  if (config) endpoint.current = config.endpoint;
+  const display = selected.display.current;
+  const outcome = await request(
+    config ? { type: 'init', config: { version: 1, ...config, chatId, ...display } } : { type: 'open-chat', chatId },
+    active,
+  ).catch(() => 'unavailable' as const);
+  if (outcome === 'accepted') {
+    if (page.current !== generation) return;
+    opened.current = chatId;
+    if (config) selected.initialized(generation, display.showRunningSteps);
+  } else if (active()) {
+    setFailure(config ? initFailure(outcome) : 'open-chat');
+  }
 }
 
 function initFailure(outcome: CommandOutcome): BridgeFailure {

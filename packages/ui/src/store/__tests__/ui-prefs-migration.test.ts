@@ -103,13 +103,20 @@ it('keeps a v1 tuning-warning opt-out and a v8 dragged transcript width', async 
 });
 
 it.each([
-  ['saved preferences that predate the setting', {}, 9, false],
-  ['current preferences without it', {}, 10, false],
-  ['a saved choice to show them, from before the setting moved', { showRunningSteps: true }, 9, true],
-  ['a saved choice to show them', { showRunningSteps: true }, 10, true],
-  ['a saved choice to group them', { showRunningSteps: false }, 10, false],
-])('groups running steps unless the viewer chose to show them: %s', async (_what, stored, version, shown) => {
-  seed(stored, version);
+  ['saved preferences that predate the setting', {}, false],
+  ['a saved choice to show them, from before the setting moved', { showRunningSteps: true }, true],
+])('stores the migrated running-steps choice as it loads: %s', async (_what, stored, shown) => {
+  seed(stored, 9);
+  expect((await reloadStore()).getState().showRunningSteps).toBe(shown);
+  expect(written()).toMatchObject({ version: 10, state: { showRunningSteps: shown } });
+});
+
+it.each([
+  ['current preferences without it', {}, false],
+  ['a saved choice to show them', { showRunningSteps: true }, true],
+  ['a saved choice to group them', { showRunningSteps: false }, false],
+])('groups running steps unless the viewer chose to show them: %s', async (_what, stored, shown) => {
+  seed(stored, 10);
   const store = await reloadStore();
   expect(store.getState().showRunningSteps).toBe(shown);
   store.getState().setSidebarWidth(330);

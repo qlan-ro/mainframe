@@ -243,3 +243,20 @@ it("follows the host's running-steps choice as it changes, without opening the c
   expect(init).toHaveBeenCalledOnce();
   expect(openChat).not.toHaveBeenCalled();
 });
+
+it("opens the chat with the host's running-steps choice when the page cannot store it", async () => {
+  const full = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+    throw new DOMException('Storage is full', 'QuotaExceededError');
+  });
+  try {
+    const controller = fixture('first', true);
+    const init = vi.fn(() => ({ ...controller, opened: useUiPrefs.getState().showRunningSteps }));
+    installBridge({ init, openChat: () => controller });
+    expect(await command({ type: 'init', config: { ...config, showRunningSteps: true } })).toEqual({ ok: true });
+    expect(init.mock.results[0]!.value.opened).toBe(true);
+    expect(await command({ type: 'preferences', showRunningSteps: false })).toEqual({ ok: true });
+    expect(useUiPrefs.getState().showRunningSteps).toBe(false);
+  } finally {
+    full.mockRestore();
+  }
+});

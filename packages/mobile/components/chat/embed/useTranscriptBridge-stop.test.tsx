@@ -1,8 +1,8 @@
-import { act, renderHook } from '@testing-library/react';
+import { act } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { UnconfirmedSend } from '../../../lib/unconfirmed-send';
 import { HeldBatchChanged } from '../../../lib/transcript-bridge';
-import { useTranscriptBridge } from './useTranscriptBridge';
+import { chatState, image, renderTranscriptPage } from './transcript-page.test-utils';
 
 vi.mock('expo-haptics', () => ({ selectionAsync: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('expo-router', () => ({ router: { push: vi.fn() } }));
@@ -12,53 +12,16 @@ vi.mock('../../../lib/auth', () => ({
   getActiveToken: async () => 'fixture-token',
 }));
 
-const DOCUMENT = 'http://127.0.0.1:39827/transcript.html';
-const image = { name: 'a.png', mediaType: 'image/png', base64: 'aGVsbG8=' };
-
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 /** A page that has opened chat `first` and shows its turn running, so the phone shows Stop. */
 async function openPage() {
-  const hook = renderHook(
-    ({ chatId, generation }: { chatId: string; generation: string }) =>
-      useTranscriptBridge(DOCUMENT, chatId, 'light', 1, false, generation),
-    { initialProps: { chatId: 'first', generation: 'page' } },
-  );
-  const injectJavaScript = vi.fn();
-  hook.result.current.web.current = { injectJavaScript } as unknown as NonNullable<
-    typeof hook.result.current.web.current
-  >;
-  const emit = (event: object) => hook.result.current.receive(JSON.stringify({ version: 1, ...event }));
-  const written = () =>
-    injectJavaScript.mock.calls.map(([script]) =>
-      JSON.parse(/mainframeTranscriptReceive\?\.\((.*)\); true;$/.exec(script)![1]),
-    );
-  const ack = (type: string, ok = true) =>
-    act(async () => emit({ type: 'result', requestId: written().findLast((c) => c.type === type).requestId, ok }));
-  await act(async () => emit({ type: 'ready' }));
-  await act(async () => {
-    emit({
-      type: 'chat-state',
-      chatId: 'first',
-      load: 'ready',
-      runState: 'running',
-      canSend: true,
-      hasMessages: true,
-      queuedCount: 0,
-    });
-  });
-  await ack('init');
-  const request = (command: Parameters<typeof hook.result.current.chatRequest>[1], chatId = 'first') => {
-    const settled = { value: undefined as unknown };
-    const promise = hook.result.current.chatRequest(chatId, command);
-    promise.then(
-      (value) => (settled.value = value),
-      (error) => (settled.value = error),
-    );
-    return Object.assign(promise, { settled });
-  };
-  return { ...hook, written, types: () => written().map((c) => c.type), ack, request };
+  const page = renderTranscriptPage();
+  await page.emit({ type: 'ready' });
+  await page.emit(chatState({ runState: 'running', hasMessages: true }));
+  await page.ack('init');
+  return page;
 }
 
 it('writes a Stop past a send held by its upload, and settles each on its own acknowledgement', async () => {
@@ -111,11 +74,11 @@ it('settles every wait when the page resets and writes nothing queued into the r
   await act(async () => undefined);
   const before = page.written().length;
 
-  await act(async () => page.rerender({ chatId: 'first', generation: 'reloaded' }));
+  await page.change({ generation: 'reloaded' });
   await unconfirmed;
   expect(await queued).toBe(false);
   expect(await stop).toBe(false);
-  await act(async () => page.result.current.receive(JSON.stringify({ version: 1, type: 'ready' })));
+  await page.emit({ type: 'ready' });
   await act(async () => vi.advanceTimersByTimeAsync(70_000));
 
   expect(
@@ -130,7 +93,7 @@ it('sends a Stop only to the chat the page still has open while a send holds a s
   const page = await openPage();
   const send = page.request({ type: 'send', text: 'Look at this', images: [image] });
   await act(async () => undefined);
-  await act(async () => page.rerender({ chatId: 'second', generation: 'page' }));
+  await page.change({ chatId: 'second' });
 
   const stop = page.request({ type: 'stop' });
   await act(async () => undefined);
@@ -174,11 +137,6 @@ it('reports a held batch the page found changed', async () => {
   const page = await openPage();
   const held = page.request({ type: 'send-held', chatId: 'first', rows: [{ messageId: 'a', content: 'Held A' }] });
   await act(async () => undefined);
-  const id = page.written().at(-1).requestId;
-  await act(async () =>
-    page.result.current.receive(
-      JSON.stringify({ version: 1, type: 'result', requestId: id, ok: false, code: 'held_changed' }),
-    ),
-  );
+  await page.ack('send-held', { ok: false, code: 'held_changed' });
   await expect(held).rejects.toBeInstanceOf(HeldBatchChanged);
 });

@@ -1,0 +1,78 @@
+import { act, renderHook } from '@testing-library/react';
+import { vi } from 'vitest';
+import { useTranscriptBridge, type TranscriptDisplay } from './useTranscriptBridge';
+
+export const DOCUMENT = 'http://127.0.0.1:39827/transcript.html';
+export const image = { name: 'a.png', mediaType: 'image/png', base64: 'aGVsbG8=' };
+
+const DISPLAY: TranscriptDisplay = { theme: 'light', fontScale: 1, showRunningSteps: false };
+
+type Bridge = ReturnType<typeof useTranscriptBridge>;
+type ChatCommand = Parameters<Bridge['chatRequest']>[1];
+export type PageProps = { chatId?: string; generation: string; display?: Partial<TranscriptDisplay> };
+
+function decode(script: string) {
+  return JSON.parse(/mainframeTranscriptReceive\?\.\((.*)\); true;$/.exec(script)![1]);
+}
+
+/** The transcript page behind a bridge: what the phone wrote to it, its events, and its replies. */
+export function attachPage(hook: { result: { current: Bridge } }, { web = true } = {}) {
+  const injectJavaScript = vi.fn();
+  if (web) hook.result.current.web.current = { injectJavaScript } as unknown as NonNullable<Bridge['web']['current']>;
+  const scripts = () => injectJavaScript.mock.calls.map(([script]) => String(script));
+  const written = () => scripts().map(decode);
+  const receive = (event: object) => hook.result.current.receive(JSON.stringify({ version: 1, ...event }));
+  const emit = (event: object) => act(async () => void receive(event));
+  const ack = (type: string, reply: object = { ok: true }) =>
+    emit({
+      type: 'result',
+      requestId: written()
+        .filter((command) => command.type === type)
+        .at(-1).requestId,
+      ...reply,
+    });
+  const request = (command: ChatCommand, chatId = 'first') => {
+    const settled = { value: undefined as unknown };
+    const promise = hook.result.current.chatRequest(chatId, command);
+    promise.then(
+      (value) => (settled.value = value),
+      (error) => (settled.value = error),
+    );
+    return Object.assign(promise, { settled });
+  };
+  return {
+    injectJavaScript,
+    scripts,
+    written,
+    types: () => written().map(({ type }) => type),
+    receive,
+    emit,
+    ack,
+    request,
+  };
+}
+
+/** A bridge for chat `first` on page `page` unless told otherwise, with the page attached. */
+export function renderTranscriptPage(initial: Partial<PageProps> = {}, options?: { web?: boolean }) {
+  let props: PageProps = { chatId: 'first', generation: 'page', ...initial };
+  const hook = renderHook(
+    ({ chatId, generation, display }: PageProps) =>
+      useTranscriptBridge(DOCUMENT, chatId, { ...DISPLAY, ...display }, generation),
+    { initialProps: props },
+  );
+  const change = (next: Partial<PageProps>) => act(async () => hook.rerender((props = { ...props, ...next })));
+  return { ...hook, ...attachPage(hook, options), change };
+}
+
+export function chatState(fields: object = {}) {
+  return {
+    type: 'chat-state',
+    chatId: 'first',
+    load: 'ready',
+    runState: 'idle',
+    canSend: true,
+    hasMessages: false,
+    queuedCount: 0,
+    ...fields,
+  };
+}

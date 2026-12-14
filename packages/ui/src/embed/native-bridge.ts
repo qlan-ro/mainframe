@@ -180,6 +180,12 @@ function routeFind(input: unknown, controller: Controller | undefined, find?: Fi
 
 type FindHandler = (command: z.output<typeof embedFindCommand>) => void;
 
+type Session = {
+  controller: () => Controller | undefined;
+  start: (config: z.output<typeof embedConfig>) => void;
+  open: (chatId: string) => void;
+};
+
 export function installBridge({
   init,
   initialConfig,
@@ -198,9 +204,13 @@ export function installBridge({
     controller = next;
     unsubscribe = observe(next);
   };
-  const start = (config: z.output<typeof embedConfig>) => {
-    useUiPrefs.setState({ showRunningSteps: config.showRunningSteps });
-    attach(init(config));
+  const session: Session = {
+    controller: () => controller,
+    start: (config) => {
+      showRunningSteps(config.showRunningSteps);
+      attach(init(config));
+    },
+    open: (chatId) => attach(openChat(chatId)),
   };
   let lastSend: { id: string; result: Promise<Result> } | undefined;
   window.mainframeTranscriptReceive = async (input) => {
@@ -212,38 +222,48 @@ export function installBridge({
     const parsed = embedCommand.safeParse(input);
     const command = parsed.success ? parsed.data : undefined;
     if (command?.type === 'send') {
-      if (lastSend?.id !== id.data) lastSend = { id: id.data, result: execute(command) };
+      if (lastSend?.id !== id.data) lastSend = { id: id.data, result: execute(session, command) };
       post({ type: 'result', requestId: id.data, ...(await lastSend.result) });
       return;
     }
-    post({ type: 'result', requestId: id.data, ...(await execute(command)) });
+    post({ type: 'result', requestId: id.data, ...(await execute(session, command)) });
   };
-  if (initialConfig) start(initialConfig);
+  if (initialConfig) session.start(initialConfig);
+}
 
-  async function execute(command: z.output<typeof embedCommand> | undefined): Promise<Result> {
-    let ok = false;
-    try {
-      if (command) {
-        if (command.type === 'preferences') {
-          useUiPrefs.setState({ showRunningSteps: command.showRunningSteps });
-          ok = true;
-        } else if (command.type === 'init' && !controller) {
-          start(command.config);
-          ok = true;
-        } else if (command.type === 'open-chat' && controller) {
-          attach(openChat(command.chatId));
-          ok = true;
-        } else if (controller && command.type !== 'init' && command.type !== 'open-chat') {
-          const outcome = await act(controller, command);
-          if (outcome === 'send_failed' || outcome === 'held_changed') return { ok: false, code: outcome };
-          ok = outcome;
-        }
-      }
-    } catch (error) {
-      if (error instanceof ApiRequestError && error.status === 409 && error.code === 'queued_message_gone') {
-        return { ok: false, code: 'queued_message_gone' };
+/** The host's choice replaces the page's stored one, and still applies when the page cannot store it. */
+function showRunningSteps(shown: boolean) {
+  try {
+    useUiPrefs.setState({ showRunningSteps: shown });
+  } catch {
+    // zustand persist updates memory before it writes, so only the saved copy failed.
+  }
+}
+
+async function execute(session: Session, command: z.output<typeof embedCommand> | undefined): Promise<Result> {
+  const controller = session.controller();
+  let ok = false;
+  try {
+    if (command) {
+      if (command.type === 'preferences') {
+        showRunningSteps(command.showRunningSteps);
+        ok = true;
+      } else if (command.type === 'init' && !controller) {
+        session.start(command.config);
+        ok = true;
+      } else if (command.type === 'open-chat' && controller) {
+        session.open(command.chatId);
+        ok = true;
+      } else if (controller && command.type !== 'init' && command.type !== 'open-chat') {
+        const outcome = await act(controller, command);
+        if (outcome === 'send_failed' || outcome === 'held_changed') return { ok: false, code: outcome };
+        ok = outcome;
       }
     }
-    return { ok };
+  } catch (error) {
+    if (error instanceof ApiRequestError && error.status === 409 && error.code === 'queued_message_gone') {
+      return { ok: false, code: 'queued_message_gone' };
+    }
   }
+  return { ok };
 }
