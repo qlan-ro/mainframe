@@ -5,7 +5,7 @@
  * model at that level, as one change. Another provider's row switches the chat in place mid-chat
  * (one request, effort included), or picks that provider before the first message. While a pick
  * is out the picker waits; only that pick's answer ends the wait. A draft never waits: its latest
- * pick outranks one still loading.
+ * pick outranks one still loading, even a pick that changes nothing.
  */
 import { useEffect, useRef, useState } from 'react';
 import type { EffortLevel } from '@qlan-ro/mainframe-types';
@@ -68,7 +68,9 @@ export function usePickerPick(
     if (row.adapterId !== activeId) return elsewhere(row, level ?? undefined);
     if (row.model.id === currentModelId) {
       const now = currentEffort(chat, row.model, providerDefaults);
-      if (level && (level !== now.level || now.inherited)) props.setEffort(level);
+      if (level && (level !== now.level || now.inherited)) return props.setEffort(level);
+      // Nothing to write, but the pick still outranks another provider a draft is loading.
+      if (props.draftMode) void props.setAdapter(activeId);
       return;
     }
     const given = rowEffort(chat, row.model, providerDefaults);
