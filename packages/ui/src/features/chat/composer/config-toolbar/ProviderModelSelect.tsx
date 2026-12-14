@@ -10,13 +10,11 @@
 
 import { useState } from 'react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { modelSelectionHint } from '@/lib/cli-model';
 import { cn } from '@/lib/utils';
 import { ComposerHint } from '../composer-card-context';
 import { ModelMenu, activeModel, type ModelMenuProps } from './ModelMenu';
+import { nextTurnNotes } from './model-report';
 import { toolbarButton } from './toolbar-button';
-
-export const MODEL_LOCKED_HINT = 'Model changes apply after this turn';
 
 export interface ProviderModelSelectProps extends ModelMenuProps {
   /** True while a turn is running. */
@@ -27,15 +25,13 @@ export interface ProviderModelSelectProps extends ModelMenuProps {
 export function ProviderModelSelect({ disabled, className, ...menu }: ProviderModelSelectProps) {
   const [open, setOpen] = useState(false);
   if (menu.adapters.length === 0) return null;
-  const { providerLabel, modelLabel, effortLabel } = activeModel(menu);
-  const label = effortLabel != null ? `${modelLabel} ${effortLabel}` : modelLabel;
-  const hint = disabled
-    ? MODEL_LOCKED_HINT
-    : modelSelectionHint(menu.model, menu.runningModel ?? null, menu.showCurrentModel ?? false);
+  const active = activeModel(menu);
+  const { modelLabel, effortLabel } = active;
+  const { label, notes } = nextTurnNotes(active, disabled);
 
   return (
     <DropdownMenu open={open && !disabled} onOpenChange={setOpen}>
-      <ComposerHint label={hint}>
+      <ComposerHint label={`${notes.join('. ')}.`}>
         <DropdownMenuTrigger
           asChild
           onPointerDown={(e) => disabled && e.preventDefault()}
@@ -45,11 +41,11 @@ export function ProviderModelSelect({ disabled, className, ...menu }: ProviderMo
             type="button"
             data-testid="composer-model-select"
             aria-disabled={disabled || undefined}
-            aria-label={`Provider and model: ${providerLabel} · ${label}${disabled ? `. ${MODEL_LOCKED_HINT}` : ''}`}
+            aria-label={[`Provider and model: ${label}`, ...notes.slice(1)].join('. ')}
             style={open && !disabled ? { pointerEvents: 'auto' } : undefined}
             className={toolbarButton(open && !disabled, cn('overflow-hidden text-foreground', className))}
           >
-            <span className="min-w-0 truncate" title={`${providerLabel} · ${label}`}>
+            <span className="min-w-0 truncate">
               {modelLabel}
               {effortLabel != null && <span className="ml-1 text-muted-foreground">{effortLabel}</span>}
             </span>

@@ -113,6 +113,7 @@ function menuProps(tuning: Tuning, chat: Chat, adapters: AdapterInfo[], variant:
     adapters,
     adapter: tuning.adapter,
     model: tuning.model,
+    nextModel: tuning.nextModel,
     runningModel: tuning.runningModel,
     showCurrentModel: chat.processState != null || tuning.disabled,
     locked: tuning.hasMessages,

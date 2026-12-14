@@ -45,7 +45,7 @@ describe('a Codex chat that leaves its model and effort open', () => {
 
   it.each([
     ['the model its session holds', { model: 'big', effort: 'xhigh' }, 'Big Extra-high'],
-    ['the effort alone when that fails too', new Error('502'), 'Use CLI setting Extra-high'],
+    ['an unknown model beside its effort when that fails too', new Error('502'), 'Model unknown Extra-high'],
   ] as const)('shows, while its running model cannot be read, %s', async (_case, held, shown) => {
     seedCatalog(codex);
     if (held instanceof Error) api.getCliDefaults.mockRejectedValue(held);
@@ -55,15 +55,18 @@ describe('a Codex chat that leaves its model and effort open', () => {
   });
 
   it.each([
-    ['codex', 'its thread still reports the last turn’s model', 'small'],
-    ['claude', 'its CLI reports the model it switched to', 'big'],
-  ])('after "Use CLI setting" a live %s chat tunes its next-turn model when %s', async (adapterId, _case, observed) => {
-    seedCatalog({ ...codex, id: adapterId });
-    api.getEffectiveModel.mockResolvedValue(observed);
-    api.getCliDefaults.mockResolvedValue({ model: 'big', effort: 'low' });
-    renderToolbar({ ...open, adapterId, model: 'default', processState: 'idle', sessionEffort: 'low' });
-    await waitFor(() => expect(label()).toBe('Provider and model: Codex · Big Low'));
-    const menu = within(await openModelMenu());
-    expect(menu.getAllByRole('menuitemradio').map((item) => item.textContent)).toEqual(['Low', 'Extra-high']);
-  });
+    ['codex', 'its thread still reports the last turn’s model', 'small', '. Codex last reported: Small'],
+    ['claude', 'its CLI reports the model it switched to', 'big', ''],
+  ])(
+    'after "Use CLI setting" a live %s chat tunes its next-turn model when %s',
+    async (adapterId, _case, observed, note) => {
+      seedCatalog({ ...codex, id: adapterId });
+      api.getEffectiveModel.mockResolvedValue(observed);
+      api.getCliDefaults.mockResolvedValue({ model: 'big', effort: 'low' });
+      renderToolbar({ ...open, adapterId, model: 'default', processState: 'idle', sessionEffort: 'low' });
+      await waitFor(() => expect(label()).toBe(`Provider and model: Codex · Big Low${note}`));
+      const menu = within(await openModelMenu());
+      expect(menu.getAllByRole('menuitemradio').map((item) => item.textContent)).toEqual(['Low', 'Extra-high']);
+    },
+  );
 });

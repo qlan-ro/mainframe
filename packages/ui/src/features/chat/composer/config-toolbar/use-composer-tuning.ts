@@ -44,6 +44,7 @@ export interface ComposerTuningHook {
   chat: Chat | null;
   adapter: AdapterInfo | null;
   model: AdapterModel | null;
+  nextModel: AdapterModel | null;
   runningModel: AdapterModel | null;
   providerDefaults: InheritedTuning | undefined;
   setEffort: (effort: EffortLevel) => void;
@@ -99,7 +100,7 @@ export function useComposerTuning(adapters: AdapterInfo[]): ComposerTuningHook {
   const catalog: AdapterInfo | null = chat != null ? (adapters.find((a) => a.id === chat.adapterId) ?? null) : null;
 
   const providerDefaults = useTuningDefaults(port, chat);
-  const { adapter, model, runningModel } = useSessionModel(
+  const { adapter, model, nextModel, runningModel } = useSessionModel(
     port,
     catalog,
     chat,
@@ -222,6 +223,7 @@ export function useComposerTuning(adapters: AdapterInfo[]): ComposerTuningHook {
     chat,
     adapter,
     model,
+    nextModel,
     runningModel,
     providerDefaults,
     setEffort,
