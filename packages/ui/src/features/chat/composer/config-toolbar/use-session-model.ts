@@ -1,8 +1,10 @@
-import type { AdapterInfo, Chat } from '@qlan-ro/mainframe-types';
+import type { AdapterInfo, AdapterModel, Chat } from '@qlan-ro/mainframe-types';
 import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { resolveModel, selectedModel, withCliModel } from '@/lib/cli-model';
 import { useCliModel } from '@/lib/use-cli-model';
 import type { InheritedTuning } from './use-provider-defaults';
+
+const UNKNOWN_MODEL: AdapterModel = { id: '', label: 'Model unknown' };
 
 export function useSessionModel(
   port: number | null,
@@ -14,8 +16,10 @@ export function useSessionModel(
 ) {
   const live = !draft && chat?.sessionEffort !== undefined;
   const configured = provider?.configuredModel;
-  // A live session keeps the named model it started with, whatever the provider default says since.
+  // A live session keeps the model it started with, whatever the provider default says since.
   const selectedId = chat?.model || (live ? (configured ?? undefined) : provider?.defaultModel) || undefined;
+  // Until Codex says which model its session holds, no row has the evidence to be checked.
+  const unknown = live && !chat?.model && configured === null;
   const inherited = !selectedId || selectedId === 'default';
   const reported = useCliModel(
     port,
@@ -35,8 +39,8 @@ export function useSessionModel(
   const held = live ? (configured !== undefined ? configured : reported) : null;
   const cliSetting = draft ? (draft.cliModel ?? reported) : live ? held : (reported ?? configured);
   const adapter = catalog ? withCliModel(catalog, inherited ? cliSetting : null) : null;
-  const model = chat ? selectedModel(adapter, selectedId) : null;
-  const nextModel = inherited && held ? resolveModel(catalog, held) : model;
+  const model = chat && !unknown ? selectedModel(adapter, selectedId) : null;
+  const nextModel = unknown ? UNKNOWN_MODEL : inherited && held ? resolveModel(catalog, held) : model;
   const runningModel = !draft && reported ? resolveModel(catalog, reported) : null;
   return { adapter, model, nextModel, runningModel };
 }

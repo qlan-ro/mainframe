@@ -45,7 +45,7 @@ describe('a Codex chat that leaves its model and effort open', () => {
 
   it.each([
     ['the model its session holds', { model: 'big', effort: 'xhigh' }, 'Big Extra-high'],
-    ['the effort alone when that fails too', new Error('502'), 'Use CLI setting Extra-high'],
+    ['an unknown model beside its effort when that fails too', new Error('502'), 'Model unknown Extra-high'],
   ] as const)('shows, while its running model cannot be read, %s', async (_case, held, shown) => {
     seedCatalog(codex);
     if (held instanceof Error) api.getCliDefaults.mockRejectedValue(held);

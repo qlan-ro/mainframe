@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   api,
   CODEX,
+  deferred,
   extras,
   modelRow,
   modelTrigger,
@@ -14,7 +15,7 @@ import {
 } from './toolbar-rig';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { AdapterInfo, Chat } from '@qlan-ro/mainframe-types';
+import type { AdapterInfo, Chat, CliDefaults } from '@qlan-ro/mainframe-types';
 import { useSettingsStore } from '@/store/settings';
 
 const codex = {
@@ -126,13 +127,62 @@ describe('a live Codex chat on Sol that the CLI configures for Astra', () => {
     expect(api.setChatConfig).toHaveBeenCalledExactlyOnceWith(PORT, 'chat-a', { model: 'default' });
   });
 
-  it('leaves the next turn to an unresolved CLI choice when its held model cannot be read', async () => {
+  it.each([
+    ['is still pending', () => new Promise<never>(() => {})],
+    ['failed', () => Promise.reject(new Error('502'))],
+  ])(
+    'checks no row while the read of a held provider default %s, and still lets "Use CLI setting" switch',
+    async (_case, read) => {
+      seedCatalog(codex);
+      api.getEffectiveModel.mockResolvedValue('sol');
+      api.getCliDefaults.mockImplementation(read);
+      renderToolbar({ ...live, model: undefined, sessionEffort: 'high' });
+      await waitFor(() => expect(label()).toBe('Provider and model: Model unknown High. Codex last reported: Sol'));
+      await openModelMenu();
+      expect(report()).toHaveTextContent('Next turn: Model unknownCodex last reported: Sol');
+      expect(screen.queryAllByRole('menuitem', { name: /, selected$/ })).toEqual([]);
+      fireEvent.click(modelRow('default'));
+      expect(api.setChatConfig).toHaveBeenCalledExactlyOnceWith(PORT, 'chat-a', { model: 'default' });
+    },
+  );
+});
+
+describe('a live Codex chat on Sol that inherits its effort and switches to the CLI’s Astra', () => {
+  const sol: Partial<Chat> = { ...live, model: 'sol', sessionEffort: 'high' };
+  const toCli: Partial<Chat> = { ...sol, model: 'default' };
+
+  it('advertises no held model until the read for the new choice answers, whatever order replies come in', async () => {
     seedCatalog(codex);
     api.getEffectiveModel.mockResolvedValue('sol');
-    api.getCliDefaults.mockRejectedValue(new Error('502'));
-    renderToolbar({ ...live, model: undefined, sessionEffort: 'high' });
-    await waitFor(() => expect(label()).toBe('Provider and model: Use CLI setting High. Codex last reported: Sol'));
-    await openModelMenu();
-    expect(modelRow('default')).toHaveAccessibleName('Use CLI setting, selected');
+    api.getCliDefaults.mockResolvedValue({ model: 'sol', effort: 'high' });
+    const { broadcast } = renderToolbar(sol);
+    await waitFor(() => expect(api.getCliDefaults).toHaveBeenCalled());
+    await waitFor(() => expect(label()).toBe('Provider and model: Sol High'));
+
+    const astra = deferred<CliDefaults>();
+    api.getCliDefaults.mockReturnValueOnce(astra.promise);
+    broadcast(toCli);
+    const waiting = 'Provider and model: Use CLI setting High. Codex last reported: Sol';
+    await waitFor(() => expect(label()).toBe(waiting));
+    const stale = deferred<CliDefaults>();
+    api.getCliDefaults.mockReturnValueOnce(stale.promise);
+    broadcast(sol);
+    const fresh = deferred<CliDefaults>();
+    api.getCliDefaults.mockReturnValueOnce(fresh.promise);
+    broadcast(toCli);
+    await act(async () => astra.resolve({ model: 'sol', effort: 'high' }));
+    await act(async () => stale.resolve({ model: 'sol', effort: 'high' }));
+    expect(label()).toBe(waiting);
+    await act(async () => fresh.resolve({ model: 'astra', effort: 'high' }));
+    await waitFor(() => expect(label()).toBe('Provider and model: Astra High. Codex last reported: Sol'));
+
+    broadcast({ ...sol, effort: 'low' });
+    await waitFor(() => expect(label()).toBe('Provider and model: Sol High'));
+    const again = deferred<CliDefaults>();
+    api.getCliDefaults.mockReturnValueOnce(again.promise);
+    broadcast(toCli);
+    await waitFor(() => expect(label()).toBe(waiting));
+    await act(async () => again.resolve({ model: 'sol', effort: 'high' }));
+    await waitFor(() => expect(label()).toBe('Provider and model: Sol High'));
   });
 });
