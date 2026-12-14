@@ -75,7 +75,12 @@ with coverage for short viewports, keyboard resize and reaching the end.
 
 In touch mode, work, thought and tool disclosures have 44 px targets. Limit
 collapsed titles to two lines and align the icon, status and chevron with
-the first line. Expand to read the full command. Inset nested groups by 10 px per
+the first line. Expand to read the full command. A command without a
+description or a Codex read, search or list summary is named by its steps
+("Check git status and read the end of build.log"): known programs by what they
+do, others by their program, at most three phrases, and loops, heredocs and
+groups as "Run a shell script". Approval and denied rows and desktop keep the
+command line. Inset nested groups by 10 px per
 level and let code and output use the row width. Hide editor and task
 navigation controls that require desktop routes.
 

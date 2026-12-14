@@ -145,3 +145,42 @@ describe('a command that says what it is for', () => {
     expect(row(described, 'denied')).toMatchObject({ verb: 'Denied running', mono: true });
   });
 });
+
+describe('a bare command line on a touch screen', () => {
+  const touch = { describeCommands: true };
+  const compound = `/bin/zsh -lc 'cd examples && git status -sb | head -5; tail -4 build.log'`;
+  const words = { verb: 'Check', target: 'git status and read the end of build.log', mono: false };
+
+  it.each<[string, ToolStatus, Partial<ReturnType<typeof row>>]>([
+    ['running', 'running', { ...words, receipt: undefined }],
+    ['settled', 'success', { ...words, receipt: 'exit 0' }],
+    ['failed', 'failed', { ...words, receipt: 'exit 2' }],
+    ['stopped', 'stopped', { ...words, receipt: 'stopped' }],
+  ])('is named by what it does while %s, with its own receipt', (_what, status, expected) => {
+    const part = bash(compound, { result: status === 'failed' ? 'Exit code 2\nboom' : 'ok' });
+    const { verb, target, mono, receipt } = toolRowFacts(part, status, touch);
+    expect({ verb, target, mono, receipt }).toEqual(expected);
+  });
+
+  it('keeps the command line on desktop', () => {
+    expect(row(bash(compound))).toMatchObject({ verb: 'Ran', target: compound, mono: true });
+  });
+
+  it('shows the command itself where the viewer decides on it', () => {
+    expect(toolRowFacts(bash(compound), 'awaiting-approval', touch)).toMatchObject({ verb: 'Running', mono: true });
+    expect(toolRowFacts(bash(compound), 'denied', touch)).toMatchObject({ target: compound, mono: true });
+  });
+
+  it.each<[string, ToolPart, string]>([
+    ['its description', call('Bash', { command: 'pnpm test', description: 'Run the UI tests' }), 'Run the UI tests'],
+    [
+      'what Codex said it read',
+      bash('sed -n 1,9p a.rs', {
+        providerMetadata: { codex: { commandActions: [{ type: 'read', command: 'sed', name: 'a.rs', path: 'a.rs' }] } },
+      }),
+      'Read a.rs',
+    ],
+  ])('prefers %s', (_what, part, name) => {
+    expect(rowName(toolRowFacts(part, 'success', touch))).toBe(name);
+  });
+});
