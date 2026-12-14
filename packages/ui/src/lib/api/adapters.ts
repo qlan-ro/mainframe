@@ -2,4 +2,4 @@ import { browserQuery } from './browser-query';
 import { createAdaptersApi } from '@qlan-ro/mainframe-client-core/api/adapters';
 import * as http from './http';
 
-export const { getAdapters, getEffectiveModel } = createAdaptersApi(http, browserQuery);
+export const { getAdapters, getEffectiveModel, getCliDefaults } = createAdaptersApi(http, browserQuery);

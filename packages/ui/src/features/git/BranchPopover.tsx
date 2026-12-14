@@ -153,8 +153,8 @@ export function BranchPopover({
     },
     onNewBranchFrom: (b) => setDialog({ kind: 'new-branch', startFrom: b }),
     onNewSession: handleNewSession,
-    onDeleteWorktree: (dirName, branchName) => {
-      void handleDeleteWorktree(dirName, branchName);
+    onDeleteWorktree: (dirName, path, branchName) => {
+      void handleDeleteWorktree(dirName, path, branchName);
     },
     busy,
   };

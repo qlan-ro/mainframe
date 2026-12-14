@@ -71,8 +71,8 @@ function useGitChanges(
   return { files, loading };
 }
 
-function commandRows(term: string): SpotlightRow[] {
-  return filterCommands(getPaletteCommands(), term).map((c) => ({
+function commandRows(term: string, projectId?: string): SpotlightRow[] {
+  return filterCommands(getPaletteCommands(projectId), term).map((c) => ({
     type: 'command' as const,
     id: c.id,
     testid: `search-palette-command-row-${c.id}`,
@@ -147,7 +147,7 @@ function fileModeRows(
     testid: `search-palette-file-row-${r.path}`,
     title: r.name,
     sub: dirOf(r.path),
-    run: () => emitSurfaceIntent({ type: 'open-file', path: r.path }),
+    run: () => emitSurfaceIntent({ type: 'open-file', path: r.path, resolved: true }),
   }));
   return [...sessionRows, ...fileRows];
 }
@@ -180,11 +180,21 @@ export function useSpotlightResults({
   const { files: changes, loading: changesLoading } = useGitChanges(port, projectId, chatId, mode === 'chg');
 
   const rows = useMemo<SpotlightRow[]>(() => {
-    if (mode === 'cmd') return commandRows(term);
+    if (mode === 'cmd') return commandRows(term, projectId);
     if (mode === 'sym') return symbolRows(symbolSearch.symbols);
     if (mode === 'chg') return changeRows(changes, term);
     return fileModeRows(sessions, projectNames, fileSearch.results, term, switchToThread);
-  }, [mode, term, sessions, projectNames, fileSearch.results, symbolSearch.symbols, changes, switchToThread]);
+  }, [
+    mode,
+    term,
+    projectId,
+    sessions,
+    projectNames,
+    fileSearch.results,
+    symbolSearch.symbols,
+    changes,
+    switchToThread,
+  ]);
 
   const loading =
     (mode === 'file' && fileSearch.loading) ||

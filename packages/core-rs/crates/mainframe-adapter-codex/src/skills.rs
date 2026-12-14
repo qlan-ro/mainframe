@@ -39,8 +39,14 @@ pub async fn list_skills(
     project_path: &str,
     resolved_path: &str,
 ) -> Result<Vec<Skill>, AdapterError> {
-    let client =
-        spawn_temp_app_server("codex", Some(Path::new(project_path)), false, resolved_path).await?;
+    let client = spawn_temp_app_server(
+        "codex",
+        Some(Path::new(project_path)),
+        false,
+        resolved_path,
+        None,
+    )
+    .await?;
     let response = client
         .request(
             "skills/list",

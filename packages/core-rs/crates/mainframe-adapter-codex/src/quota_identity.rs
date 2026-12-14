@@ -1,11 +1,11 @@
 //! Resolves the logged-in Codex account identity: `account/read`'s email first,
-//! then `~/.codex/auth.json`'s `tokens.account_id`, then a synthetic
+//! then the owner Codex home's `auth.json` `tokens.account_id`, then a synthetic
 //! `apiKey`/`bedrock` bucket for keyless auth. A transient RPC or file-read
 //! failure yields `CODEX_IDENTITY_TRANSIENT` so a momentary hiccup never flips a
 //! healthy gauge to the wrong account.
 
 use std::future::Future;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::pin::Pin;
 
 use mainframe_adapter_api::AdapterError;
@@ -40,8 +40,8 @@ pub(crate) type ReadAuthFile = dyn Fn() -> Pin<Box<dyn Future<Output = Result<Op
 pub(crate) struct ReadCodexAccountIdentityDeps<'a> {
     /// `account/read` over the app-server connection already in use for the quota pull.
     pub read_account: &'a ReadAccount,
-    /// Plaintext fallback when the account has no usable email. `None` uses the
-    /// `~/.codex/auth.json` reader.
+    /// Plaintext fallback when the account has no usable email. `None` reads the
+    /// owner Codex home's `auth.json`.
     pub read_auth_file: Option<&'a ReadAuthFile>,
 }
 
@@ -64,7 +64,7 @@ pub(crate) async fn read_codex_account_identity(deps: ReadCodexAccountIdentityDe
 
     let auth_file = match deps.read_auth_file {
         Some(read_auth_file) => read_auth_file().await,
-        None => read_default_auth_file(&default_auth_json_path()).await,
+        None => read_owner_auth_file(crate::home::owner_home()).await,
     };
     let auth_file = match auth_file {
         Ok(auth_file) => auth_file,
@@ -85,15 +85,21 @@ pub(crate) async fn read_codex_account_identity(deps: ReadCodexAccountIdentityDe
 }
 
 /// Identity-resolver entry (#268 F2): resolve the Codex account identity from the
-/// cheap `~/.codex/auth.json` fallback, without opening an app-server connection.
+/// cheap owner `auth.json` fallback, without opening an app-server connection.
 /// `account/read` is reported absent so the email fast-path is skipped and the
 /// disk `account_id`/synthetic bucket decides. Returns the transient sentinel on an
 /// unreadable auth file so the caller reuses last-known.
 pub async fn read_codex_account_identity_from_disk() -> String {
+    identity_from_owner_home(crate::home::owner_home()).await
+}
+
+async fn identity_from_owner_home(owner: Option<PathBuf>) -> String {
     let read_account: Box<ReadAccount> = Box::new(|| Box::pin(async { Ok(None) }));
+    let read_auth_file: Box<ReadAuthFile> =
+        Box::new(move || Box::pin(read_owner_auth_file(owner.clone())));
     read_codex_account_identity(ReadCodexAccountIdentityDeps {
         read_account: &read_account,
-        read_auth_file: None,
+        read_auth_file: Some(&read_auth_file),
     })
     .await
 }
@@ -109,15 +115,13 @@ fn synthetic_bucket(account: Option<&Account>) -> String {
     }
 }
 
-fn default_auth_json_path() -> PathBuf {
-    dirs::home_dir()
-        .unwrap_or_default()
-        .join(".codex")
-        .join("auth.json")
-}
-
 /// ENOENT (no auth.json) is not a failure — it just yields no account-id fallback.
-async fn read_default_auth_file(path: &Path) -> Result<Option<CodexAuthFile>, AdapterError> {
+async fn read_owner_auth_file(
+    owner: Option<PathBuf>,
+) -> Result<Option<CodexAuthFile>, AdapterError> {
+    let Some(path) = owner.map(|home| home.join("auth.json")) else {
+        return Ok(None);
+    };
     let raw = match tokio::fs::read_to_string(path).await {
         Ok(raw) => raw,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),

@@ -56,6 +56,7 @@ it.each<[NotificationMethod, params: object, args: unknown[]]>([
   ['_mainframe.dev/queue_state', { sessionId: 'c', refs: [REF] }, ['c', [REF]]],
   ['_mainframe.dev/transcript_cleared', { sessionId: 'c' }, ['c']],
   ['_mainframe.dev/compaction', { sessionId: 'c', phase: 'started' }, ['c', 'started']],
+  ['_mainframe.dev/compaction', { sessionId: 'c', phase: 'reset' }, ['c', 'reset']],
   [
     '_mainframe.dev/retry_status',
     { sessionId: 'c', attempt: 2, maxAttempts: 5, reason: 'Reconnecting... 2/5' },

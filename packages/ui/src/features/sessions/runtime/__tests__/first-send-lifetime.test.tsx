@@ -111,7 +111,7 @@ it.each<[string, (id: string) => void, string[]]>([
   act(() => leave(id));
   await act(async () => answer({ id: 'late' } as Chat));
   await flush();
-  expect(archiveChat).toHaveBeenCalledWith(PORT, 'late', true);
+  expect(archiveChat).toHaveBeenCalledWith(PORT, 'late', false);
   expect(prompt).not.toHaveBeenCalled();
   expect(unsent().map(({ failure }) => failure?.reason)).toEqual(reasons);
 });

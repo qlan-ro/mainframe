@@ -28,6 +28,7 @@ impl CodexSession {
             self.fork_source.as_ref(),
             no_persistence,
             override_present,
+            self.codex_home.as_deref(),
         )
         .await
     }
@@ -96,8 +97,9 @@ impl CodexSession {
             let mut state = self.state.lock_recover();
             state.command_state.clear();
             state.thread_id = Some(new_thread_id.clone());
-            state.reported_model = non_empty(reported_model.as_deref()).map(str::to_string);
         }
+        self.accepted.lock_recover().model =
+            non_empty(reported_model.as_deref()).map(str::to_string);
         self.sink.lock_recover().clone().on_init(&new_thread_id);
         Ok(())
     }

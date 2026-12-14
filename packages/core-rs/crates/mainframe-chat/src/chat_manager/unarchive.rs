@@ -49,7 +49,7 @@ impl ChatManager {
         let cwd = chat.worktree_path.clone().unwrap_or(project_path);
         self.shared
             .deps
-            .unarchive_native_session(&chat.adapter_id, &session_id, &cwd)
+            .unarchive_native_session(chat_id, &chat.adapter_id, &session_id, &cwd)
             .await
             .inspect_err(
                 |err| tracing::warn!(chat_id, error = %err, "native session unarchive failed"),

@@ -20,20 +20,21 @@ use crate::store::{AutomationDb, AutomationStore, RunStore, RunTriggerKind};
 use super::fire::TriggerFirer;
 use super::sweep::ScheduleSweeper;
 
-struct SweepHarness {
+pub(super) struct SweepHarness {
     _dir: TempDir,
-    automations: AutomationStore,
-    runs: RunStore,
-    sweeper: ScheduleSweeper,
+    db: AutomationDb,
+    pub(super) automations: AutomationStore,
+    pub(super) runs: RunStore,
+    pub(super) sweeper: ScheduleSweeper,
 }
 
-async fn harness() -> SweepHarness {
+pub(super) async fn harness() -> SweepHarness {
     let dir = tempfile::tempdir().unwrap();
     let db = AutomationDb::open(dir.path().join("automations.db"))
         .await
         .unwrap();
     let automations = AutomationStore::new(db.clone());
-    let runs = RunStore::new(db);
+    let runs = RunStore::new(db.clone());
     let interpreter = Arc::new(Interpreter::new(InterpreterDeps {
         store: runs.clone(),
         ports: Arc::new(FakePorts::default()),
@@ -47,13 +48,18 @@ async fn harness() -> SweepHarness {
     let sweeper = ScheduleSweeper::new(automations.clone(), firer);
     SweepHarness {
         _dir: dir,
+        db,
         automations,
         runs,
         sweeper,
     }
 }
 
-fn daily_definition(trigger_id: &str, at: &str, on_missed: OnMissed) -> AutomationDefinition {
+pub(super) fn daily_definition(
+    trigger_id: &str,
+    at: &str,
+    on_missed: OnMissed,
+) -> AutomationDefinition {
     AutomationDefinition {
         triggers: vec![Trigger::Schedule(ScheduleTrigger {
             id: trigger_id.to_string(),
@@ -75,22 +81,49 @@ fn once_definition(trigger_id: &str, at: &str, on_missed: OnMissed) -> Automatio
     }
 }
 
-async fn create(harness: &SweepHarness, name: &str, definition: AutomationDefinition) -> String {
-    harness
-        .automations
-        .create(AutomationCreateInput {
-            name: name.to_string(),
-            description: None,
-            scope: AutomationScope::Global,
-            project_id: None,
-            definition,
-        })
-        .await
-        .unwrap()
-        .id
+pub(super) fn input(name: &str, definition: AutomationDefinition) -> AutomationCreateInput {
+    AutomationCreateInput {
+        name: name.to_string(),
+        description: None,
+        scope: AutomationScope::Global,
+        project_id: None,
+        definition,
+    }
 }
 
-fn at(rfc3339: &str) -> DateTime<FixedOffset> {
+/// Creates the automation and backdates its last save to before the fixed
+/// July clock the sweeps use (the store stamps real time).
+pub(super) async fn create(
+    harness: &SweepHarness,
+    name: &str,
+    definition: AutomationDefinition,
+) -> String {
+    let id = harness
+        .automations
+        .create(input(name, definition))
+        .await
+        .unwrap()
+        .id;
+    saved_at(harness, &id, at("2026-07-01T00:00:00+02:00")).await;
+    id
+}
+
+pub(super) async fn saved_at(harness: &SweepHarness, id: &str, when: DateTime<FixedOffset>) {
+    let (id, ms) = (id.to_string(), when.timestamp_millis());
+    harness
+        .db
+        .call(move |conn| {
+            conn.execute(
+                "UPDATE automations SET updated_at = ?2 WHERE id = ?1",
+                rusqlite::params![id, ms],
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+}
+
+pub(super) fn at(rfc3339: &str) -> DateTime<FixedOffset> {
     DateTime::parse_from_rfc3339(rfc3339).unwrap()
 }
 

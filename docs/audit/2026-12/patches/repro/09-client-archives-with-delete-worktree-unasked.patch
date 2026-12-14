@@ -1,0 +1,42 @@
+diff --git a/packages/ui/src/features/chat/thread/__tests__/DegradedChatCard.test.tsx b/packages/ui/src/features/chat/thread/__tests__/DegradedChatCard.test.tsx
+index 9f35c150b..0ac316930 100644
+--- a/packages/ui/src/features/chat/thread/__tests__/DegradedChatCard.test.tsx
++++ b/packages/ui/src/features/chat/thread/__tests__/DegradedChatCard.test.tsx
+@@ -117,6 +117,14 @@ describe('DegradedChatCard — transcript missing only', () => {
+     await waitFor(() => expect(archiveChat).toHaveBeenCalledWith(31415, 'chat-9', true));
+   });
+ 
++  it('Delete chat does not silently remove a worktree that still exists on disk', async () => {
++    __chatConfig = chat({ transcriptMissing: true, worktreePath: '/repo/.worktrees/feat', branchName: 'feat' });
++    render(<DegradedChatCard />);
++    fireEvent.click(screen.getByTestId('chat-degraded-delete'));
++    await waitFor(() => expect(screen.getByTestId('chat-degraded-delete')).not.toBeDisabled());
++    expect(archiveChat).not.toHaveBeenCalledWith(31415, 'chat-9', true);
++  });
++
+   it('Delete chat stages a discard and routes through aui delete() for a temporary chat (todo #346)', async () => {
+     __chatConfig = chat({ transcriptMissing: true, temporary: true });
+     render(<DegradedChatCard />);
+diff --git a/packages/ui/src/features/sessions/runtime/__tests__/new-thread-creation-lifecycle.test.ts b/packages/ui/src/features/sessions/runtime/__tests__/new-thread-creation-lifecycle.test.ts
+index 0f467bcce..7320dd096 100644
+--- a/packages/ui/src/features/sessions/runtime/__tests__/new-thread-creation-lifecycle.test.ts
++++ b/packages/ui/src/features/sessions/runtime/__tests__/new-thread-creation-lifecycle.test.ts
+@@ -98,3 +98,18 @@ it('an abandoned attempt cannot settle or clear a replacement using the same loc
+   expect(archiveChat).toHaveBeenCalledTimes(1);
+   expect(getDraftConfig(localId)).toBeUndefined();
+ });
++
++it('abandoning a create bound to an existing worktree archives without deleting that worktree', async () => {
++  setDraftConfig(localId, { ...getDraftConfig(localId)!, worktreePath: '/repo/.worktrees/feat', branchName: 'feat' });
++  const response = deferred<Chat>();
++  vi.mocked(createChat).mockReturnValueOnce(response.promise);
++  const attempt = createForLocal(localId, 31415).catch((error: unknown) => error);
++  expect(createChat).toHaveBeenCalledWith(
++    31415,
++    expect.objectContaining({ worktreePath: '/repo/.worktrees/feat', branchName: 'feat' }),
++  );
++  resetNewThreadDraft(localId);
++  response.resolve({ id: 'chat-on-existing-worktree' } as Chat);
++  expect(await attempt).toBeInstanceOf(Error);
++  expect(archiveChat).toHaveBeenCalledExactlyOnceWith(31415, 'chat-on-existing-worktree', false);
++});

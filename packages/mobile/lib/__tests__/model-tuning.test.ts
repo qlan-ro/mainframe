@@ -79,6 +79,22 @@ describe('displayEffort', () => {
     expect(displayEffort(chat, model, provider)).toEqual({ value: 'high', locked: false });
   });
 
+  it('puts the CLI configuration between the provider setting and the model default', () => {
+    const model = makeModel({ supportedEfforts: ['low', 'medium', 'high'], defaultEffort: 'low' });
+
+    expect(displayEffort({}, model, { configuredEffort: 'high' }).value).toBe('high');
+    expect(displayEffort({}, model, { defaultEffort: 'medium', configuredEffort: 'high' }).value).toBe('medium');
+    expect(displayEffort({}, model, { configuredEffort: 'unknown' }).value).toBeNull();
+    expect(displayEffort({ effort: 'medium' }, model, { configuredEffort: 'unknown' }).value).toBe('medium');
+  });
+
+  it('shows nothing while the live session cannot tell, whatever the chat chose', () => {
+    const model = makeModel({ supportsUltracode: true, supportedEfforts: ['low', 'xhigh'] });
+
+    expect(displayEffort({ sessionEffort: null, effort: 'low' }, model)).toEqual({ value: null, locked: false });
+    expect(displayEffort({ sessionEffort: null, ultracode: true }, model)).toEqual({ value: null, locked: true });
+  });
+
   it('falls back to model.defaultEffort when neither chat.effort nor provider.defaultEffort is set', () => {
     const chat = {};
     const model = makeModel({ supportedEfforts: ['low', 'medium', 'high'], defaultEffort: 'low' });

@@ -1,12 +1,5 @@
-use std::{process::Stdio, time::Duration};
-
 use mainframe_adapter_api::AdapterError;
-use mainframe_runtime::{ResolvedPath, process::cli_command};
-use serde_json::{Value, json};
-use tokio::{
-    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
-    process::{ChildStdin, ChildStdout},
-};
+use serde_json::Value;
 
 pub(crate) fn applied_model(response: &Value) -> Option<String> {
     if response.get("subtype")?.as_str()? != "success" {
@@ -30,64 +23,20 @@ pub(crate) async fn required_probe(
 }
 
 pub(crate) async fn probe(executable: &str, path: &str, cwd: &str) -> Option<String> {
-    let mut child = cli_command(executable, &ResolvedPath::from_value(path))
-        .args([
-            "--input-format",
-            "stream-json",
-            "--output-format",
-            "stream-json",
-            "--verbose",
-            "--permission-prompt-tool",
-            "stdio",
-            "--no-session-persistence",
-        ])
-        .current_dir(cwd)
-        .env_remove("CLAUDECODE")
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    let stdin = child.stdin.take();
-    let stdout = child.stdout.take();
-    let process = mainframe_runtime::process::ManagedProcess::spawn(child, Vec::new());
-    let result = tokio::time::timeout(Duration::from_secs(10), query(stdin, stdout))
-        .await
-        .ok()
-        .flatten();
-    process.signal(mainframe_runtime::process::Signal::Kill);
-    process.exit().wait().await;
-    result
-}
-
-async fn query(stdin: Option<ChildStdin>, stdout: Option<ChildStdout>) -> Option<String> {
-    let mut stdin = stdin?;
-    let request = json!({"type": "control_request", "request_id": "effective-model",
-        "request": {"subtype": "get_settings"}});
-    stdin
-        .write_all(format!("{request}\n").as_bytes())
-        .await
-        .ok()?;
-    stdin.flush().await.ok()?;
-    let mut lines = BufReader::new(stdout?).lines();
-    while let Ok(Some(line)) = lines.next_line().await {
-        let Ok(event) = serde_json::from_str::<Value>(&line) else {
-            continue;
-        };
-        if event.get("type").and_then(Value::as_str) != Some("control_response") {
-            continue;
-        }
-        let Some(response) = event.get("response") else {
-            continue;
-        };
-        if response.get("request_id").and_then(Value::as_str) == Some("effective-model") {
-            return applied_model(response);
-        }
-    }
-    None
+    let reply = crate::control_probe::probe(
+        executable,
+        path,
+        Some(cwd),
+        &[("effective-model", "get_settings")],
+    )
+    .await?;
+    applied_model(&reply)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn reads_applied_model_instead_of_catalog_recommendation() {

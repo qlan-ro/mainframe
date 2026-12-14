@@ -1,21 +1,24 @@
 use super::send_outgoing::Outgoing;
 use super::*;
 use mainframe_db::idle_compaction_queue::{QueuedCommand, QueuedImage, QueuedInput};
+use mainframe_types::orchestration::QueuedTaskResult;
 use mainframe_types::sync::LockExt as _;
 
 impl ChatManager {
+    /// Refused while the chat is archived or removed, so the orchestration outbox keeps the result.
     pub async fn enqueue_task_result(
         &self,
         chat_id: &str,
         content: &str,
         title: &str,
-        task_ids: &[String],
+        results: &[QueuedTaskResult],
     ) -> Result<(), SendError> {
         let _send = self.lifecycle.begin_send(chat_id).await;
         let _input = self
             .handoff_locks
             .acquire(&format!("maintenance:{chat_id}"))
             .await;
+        self.refuse_if_closing(chat_id)?;
         self.shared.restore_queue_pause(chat_id)?;
         let outgoing = self.prepare_outgoing(chat_id, content, None).await;
         let mut input = self.build_maintenance_input(chat_id, content, None, None, outgoing);
@@ -24,11 +27,8 @@ impl ChatManager {
             .metadata
             .get_or_insert_default()
             .insert("taskResultTitle".to_owned(), serde_json::json!(title));
-        if !self
-            .shared
-            .deps
-            .enqueue_task_result(chat_id, &input, task_ids)?
-        {
+        input.task_results = results.to_vec();
+        if !self.shared.deps.enqueue_task_result(chat_id, &input)? {
             return Ok(());
         }
         self.shared
@@ -96,6 +96,7 @@ impl ChatManager {
                 args: c.args,
             }),
             attempt: None,
+            task_results: Vec::new(),
         }
     }
 }
@@ -171,4 +172,4 @@ async fn write(session: &Arc<dyn AdapterSession>, input: &QueuedInput) -> Result
 
 #[cfg(test)]
 #[path = "task_result_queue_tests.rs"]
-mod tests;
+pub(in crate::chat_manager) mod tests;

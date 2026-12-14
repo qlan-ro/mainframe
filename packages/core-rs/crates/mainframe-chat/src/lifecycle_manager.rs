@@ -68,6 +68,9 @@ pub enum LifecycleError {
     /// `forkToWorktree` dirty-tree rejection (HTTP 409 upstream).
     #[error("Commit or stash your changes before forking")]
     DirtyWorkingTree,
+    /// An archive of the chat, or a removal of its project, is under way.
+    #[error("Chat {0} is being archived or removed")]
+    Closing(String),
     #[error(transparent)]
     Adapter(#[from] AdapterError),
 }
@@ -77,9 +80,10 @@ impl HttpStatus for LifecycleError {
         match self {
             Self::Store(_) => StatusKind::Internal,
             Self::NotFound(_) => StatusKind::NotFound,
-            Self::WorktreeMissing(_) | Self::ProjectDirMissing(_) | Self::DirtyWorkingTree => {
-                StatusKind::Conflict
-            }
+            Self::WorktreeMissing(_)
+            | Self::ProjectDirMissing(_)
+            | Self::DirtyWorkingTree
+            | Self::Closing(_) => StatusKind::Conflict,
             Self::NotLoaded(_) | Self::Adapter(_) => StatusKind::Internal,
         }
     }
@@ -237,12 +241,7 @@ impl ChatLifecycleManager {
         Ok(new_chat.id)
     }
 
-    /// The no-persistence context-loss transition. No-op unless
-    /// `no_persistence::context_was_lost` is true for `chat`'s current fields;
-    /// otherwise persists the loss, clears the dead resume target on both the
-    /// passed-in `chat` and the active cell (if any), and broadcasts the
-    /// update — called before either `do_load_chat` or `do_start_chat` reads
-    /// `vendor_session_id` as a resume target.
+    /// Only call after ruling out a live process, before using the stored session ID to resume.
     fn mark_context_lost_if_needed(&self, chat_id: &str, chat: &mut Chat) {
         let now = now_iso8601();
         if !no_persistence::take_context_loss(chat, &now) {
@@ -266,6 +265,9 @@ impl ChatLifecycleManager {
 /// Offload/send/history single-flight claims sharing the `Guards` above. A child
 /// module so it can see the private `Guards` without widening their visibility.
 mod flight_claims;
+
+mod closing;
+pub(crate) use closing::StartSlot;
 
 mod session_helpers;
 #[cfg(test)]

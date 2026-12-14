@@ -19,6 +19,7 @@ fn codex_context_uses_agents_for_live_and_inactive_sessions() {
     assert_eq!(files.project.len(), 1);
     assert_eq!(files.project[0].path, "AGENTS.md");
     let session = adapter.create_session(SessionOptions {
+        codex_home: None,
         project_path: path.into(),
         chat_id: None,
         mainframe_chat_id: "test".into(),

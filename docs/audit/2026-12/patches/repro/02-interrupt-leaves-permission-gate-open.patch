@@ -1,0 +1,110 @@
+diff --git a/packages/core-rs/crates/mainframe-chat/src/chat_manager_tests_chat_surface_wiring.rs b/packages/core-rs/crates/mainframe-chat/src/chat_manager_tests_chat_surface_wiring.rs
+index 5bf8b3313..d13d2f5b6 100644
+--- a/packages/core-rs/crates/mainframe-chat/src/chat_manager_tests_chat_surface_wiring.rs
++++ b/packages/core-rs/crates/mainframe-chat/src/chat_manager_tests_chat_surface_wiring.rs
+@@ -252,3 +252,105 @@ mod lifecycle_tests;
+ 
+ #[path = "chat_manager_tests_turn_start.rs"]
+ mod turn_start_tests;
++
++fn raise_bash_gate(sink: &Arc<dyn mainframe_adapter_api::SessionSink>) {
++    sink.on_permission(ControlRequest {
++        request_id: "req_1".to_string(),
++        tool_name: "Bash".to_string(),
++        tool_use_id: "toolu_1".to_string(),
++        input: HashMap::new(),
++        suggestions: Vec::new(),
++        decision_reason: None,
++        options: None,
++    });
++}
++
++fn interrupt_result() -> SessionResult {
++    SessionResult {
++        total_cost_usd: Some(0.0),
++        usage: None,
++        context_tokens: None,
++        subtype: None,
++        result: None,
++        is_error: None,
++    }
++}
++
++fn resolved_ids(surface: &RecordingSurface) -> Vec<String> {
++    surface
++        .events()
++        .iter()
++        .filter_map(|e| match e {
++            ChatSurfaceEvent::GateResolved { request_id, .. } => Some(request_id.clone()),
++            _ => None,
++        })
++        .collect()
++}
++
++#[tokio::test]
++async fn interrupt_resolves_the_raised_gate_on_the_surface() {
++    let deps = FakeDeps::arc();
++    let surface = RecordingSurface::arc();
++    let mgr = ChatManager::new(deps).with_chat_surface(surface.clone());
++    seed_active(
++        &mgr,
++        "c1",
++        working_chat("c1", Some("t"), true),
++        RecSession::new("c1", false, true),
++    );
++    let sink = mgr.event_handler.build_sink("c1", None);
++    raise_bash_gate(&sink);
++
++    mgr.interrupt_chat("c1").await;
++    sink.on_result(interrupt_result());
++    sink.on_permission_cancelled("req_1");
++
++    assert!(
++        !mgr.shared.permissions.lock().unwrap().has_pending("c1"),
++        "the daemon itself no longer holds the request"
++    );
++    assert_eq!(
++        resolved_ids(&surface),
++        vec!["req_1".to_string()],
++        "every gate the surface was told is open must be resolved once the daemon drops it"
++    );
++}
++
++#[tokio::test]
++async fn an_answer_to_a_gate_dropped_by_interrupt_never_reaches_the_cli() {
++    let deps = FakeDeps::arc();
++    let surface = RecordingSurface::arc();
++    let mgr = ChatManager::new(deps).with_chat_surface(surface.clone());
++    let session = RecSession::new("c1", false, true);
++    seed_active(&mgr, "c1", working_chat("c1", Some("t"), true), session.clone());
++    let sink = mgr.event_handler.build_sink("c1", None);
++    raise_bash_gate(&sink);
++
++    mgr.interrupt_chat("c1").await;
++    sink.on_result(interrupt_result());
++
++    let _ = mgr
++        .respond_to_permission(
++            "c1",
++            ControlResponse {
++                request_id: "req_1".into(),
++                tool_use_id: "toolu_1".into(),
++                tool_name: Some("Bash".into()),
++                behavior: ControlBehavior::Allow,
++                updated_input: None,
++                question_answers: None,
++                updated_permissions: None,
++                message: None,
++                execution_mode: None,
++                clear_context: None,
++                scope: None,
++            },
++        )
++        .await;
++
++    assert!(
++        session.responded_calls.lock().unwrap().is_empty(),
++        "the stale answer was written to the CLI: {:?}",
++        session.responded_calls.lock().unwrap()
++    );
++}

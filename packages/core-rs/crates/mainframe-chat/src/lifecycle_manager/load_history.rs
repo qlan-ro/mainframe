@@ -87,6 +87,7 @@ impl ChatLifecycleManager {
         let session = self.shared.deps.create_session(
             &chat.adapter_id,
             SessionOptions {
+                codex_home: None,
                 project_path: effective_path,
                 chat_id: chat.vendor_session_id.clone(),
                 mainframe_chat_id: chat.id.clone(),

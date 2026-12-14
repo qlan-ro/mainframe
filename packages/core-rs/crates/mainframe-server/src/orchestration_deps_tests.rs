@@ -51,6 +51,7 @@ fn request(project_id: &str, caller: &str, workspace: LaunchWorkspace) -> Launch
         project_id: project_id.into(),
         adapter_id: "claude".into(),
         model: None,
+        effort: None,
         permission_mode: ExecutionMode::AcceptEdits,
         plan_mode: true,
         title: Some("Review".into()),
@@ -77,6 +78,7 @@ fn running_task(id: &str, parent: &str, child: &str) -> DelegatedTask {
         created_at: "t".into(),
         updated_at: "t".into(),
         completed_at: None,
+        effort: None,
     }
 }
 
@@ -244,3 +246,6 @@ async fn a_task_tree_asks_for_permission_at_its_top_chat_and_stops_with_it() {
 
 #[path = "orchestration_deps_automation_tests.rs"]
 mod automation;
+
+#[path = "orchestration_deps_worktree_tests.rs"]
+mod worktree;

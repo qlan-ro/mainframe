@@ -1,6 +1,7 @@
 use std::process::Stdio;
 use std::time::Duration;
 
+use mainframe_adapter_api::provider_effort::{ProviderEffort, known_efforts};
 use mainframe_runtime::ResolvedPath;
 use mainframe_runtime::process::cli_command;
 
@@ -102,10 +103,6 @@ pub fn map_model_info(info: &Value) -> AdapterModel {
         model.is_default = Some(true);
     }
     model
-}
-
-fn parse_effort(s: &str) -> Option<EffortLevel> {
-    serde_json::from_value(Value::String(s.to_string())).ok()
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -232,17 +229,17 @@ pub async fn probe_models(executable: &str, path: &str) -> Option<ProbeResult> {
 mod tests;
 
 fn apply_model_capabilities(info: &Value, model: &mut AdapterModel) {
-    let raw_efforts: Vec<&str> = info
+    let raw_efforts: Vec<ProviderEffort> = info
         .get("supportedEffortLevels")
         .and_then(Value::as_array)
-        .map(|a| a.iter().filter_map(Value::as_str).collect())
+        .map(|a| a.iter().filter_map(Value::as_str).map(Into::into).collect())
         .unwrap_or_default();
     if !raw_efforts.is_empty() {
-        model.supported_efforts =
-            Some(raw_efforts.iter().filter_map(|s| parse_effort(s)).collect());
-        if raw_efforts.contains(&"xhigh") {
+        let (supported, _) = known_efforts("claude", &model.id, &raw_efforts, None);
+        if supported.contains(&EffortLevel::Xhigh) {
             model.supports_ultracode = Some(true);
         }
+        model.supported_efforts = Some(supported);
     }
     if info.get("supportsFastMode").and_then(Value::as_bool) == Some(true) {
         model.supports_fast = Some(true);

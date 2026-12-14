@@ -23,10 +23,7 @@ macro_rules! column {
     };
 }
 
-// The chain reproduces the historical ad-hoc schema evolution exactly, in
-// order. The column guards stay inside each migration body so a legacy DB (all
-// columns present, `user_version` 0) upgrades to `LATEST_VERSION` without
-// re-breaking.
+// Guard each column because legacy databases can have every column at version zero.
 const MIGRATIONS: &[Migration] = &[
     Migration {
         version: 1,
@@ -260,6 +257,30 @@ const MIGRATIONS: &[Migration] = &[
     Migration {
         version: 43,
         up: v43_chat_children::up,
+    },
+    // What a delegated child ran at, kept after its session is gone.
+    column!(
+        44,
+        "delegated_tasks",
+        "effort",
+        "ALTER TABLE delegated_tasks ADD COLUMN effort TEXT"
+    ),
+    // Set when the user sends a turn past the pause: task results pass it.
+    column!(
+        45,
+        "chats",
+        "queue_pause_admits_results",
+        "ALTER TABLE chats ADD COLUMN queue_pause_admits_results INTEGER NOT NULL DEFAULT 0"
+    ),
+    column!(
+        46,
+        "chats",
+        "vendor_store",
+        "ALTER TABLE chats ADD COLUMN vendor_store TEXT NOT NULL DEFAULT 'owner'"
+    ),
+    Migration {
+        version: 47,
+        up: special::v47,
     },
 ];
 

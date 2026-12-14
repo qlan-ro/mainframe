@@ -27,6 +27,7 @@ pub fn lines(raw: &str) -> Vec<Value> {
 fn session() -> Arc<ClaudeSession> {
     let session = Arc::new(ClaudeSession::new(
         SessionOptions {
+            codex_home: None,
             project_path: PROJECT_PATH.to_string(),
             chat_id: None,
             mainframe_chat_id: CHAT_ID.to_string(),

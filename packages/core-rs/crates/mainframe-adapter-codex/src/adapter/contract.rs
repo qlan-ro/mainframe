@@ -4,6 +4,7 @@ impl Adapter for CodexAdapter {
     fn get_context_files(&self, project_path: &str) -> Option<mainframe_adapter_api::ContextFiles> {
         Some(crate::context_files::collect_codex_context_files(
             project_path,
+            None,
         ))
     }
 
@@ -85,11 +86,19 @@ impl Adapter for CodexAdapter {
         &self,
         session_id: String,
         cwd: String,
+        codex_home: Option<std::path::PathBuf>,
     ) -> BoxFuture<'_, Result<(), AdapterError>> {
         let path = self.resolved_path.clone();
         let executable = self.pin_executable.lock_recover().clone();
         Box::pin(async move {
-            crate::unarchive::unarchive_thread(&session_id, &cwd, &executable, path.as_str()).await
+            crate::unarchive::unarchive_thread(
+                &session_id,
+                &cwd,
+                &executable,
+                path.as_str(),
+                codex_home.as_deref(),
+            )
+            .await
         })
     }
 
@@ -158,8 +167,9 @@ impl Adapter for CodexAdapter {
         session_id: String,
         _project_path: String,
         _session_file_path: Option<String>,
+        codex_home: Option<std::path::PathBuf>,
     ) -> BoxFuture<'_, Result<Option<TranscriptLocation>, AdapterError>> {
-        Box::pin(async move { Ok(locate_codex_transcript(&session_id, None).await) })
+        Box::pin(async move { Ok(locate_in_home(&session_id, codex_home.as_deref()).await) })
     }
 
     fn get_tool_categories(&self) -> Option<ToolCategories> {
@@ -181,6 +191,21 @@ impl Adapter for CodexAdapter {
     ) -> BoxFuture<'_, Option<String>> {
         Box::pin(async move {
             crate::effective_model::probe(
+                executable_path.as_deref().unwrap_or("codex"),
+                self.resolved_path.as_str(),
+                &project_path,
+            )
+            .await
+        })
+    }
+
+    fn cli_defaults(
+        &self,
+        project_path: String,
+        executable_path: Option<String>,
+    ) -> BoxFuture<'_, Result<mainframe_types::model_choice::CliDefaults, AdapterError>> {
+        Box::pin(async move {
+            crate::effective_model::configured_defaults(
                 executable_path.as_deref().unwrap_or("codex"),
                 self.resolved_path.as_str(),
                 &project_path,

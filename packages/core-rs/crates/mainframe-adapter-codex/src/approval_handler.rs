@@ -18,6 +18,7 @@ mod answers;
 mod approval_options;
 mod intake;
 mod question_answers;
+mod terminal_input;
 
 use crate::question_log::QuestionLog;
 use answers::{answer_approval, answer_user_input, question_ids};
@@ -36,6 +37,7 @@ struct PendingApproval {
     json_rpc_id: RequestId,
     respond: RespondFn,
     method: String,
+    terminal_decisions: Option<Vec<String>>,
     /// The Mainframe-side routed tool name (`ExitPlanMode`/`AskUserQuestion` for
     /// `requestUserInput`, or the approval tool name otherwise).
     tool_name: String,
@@ -162,11 +164,45 @@ impl ApprovalHandler {
             let result = if entry.method == "item/tool/requestUserInput" {
                 (entry.respond)(entry.json_rpc_id, json!({ "answers": {} }))
             } else {
-                (entry.respond)(entry.json_rpc_id, json!({ "decision": "decline" }))
+                let decision = if entry.terminal_decisions.is_some() {
+                    "cancel"
+                } else {
+                    "decline"
+                };
+                (entry.respond)(entry.json_rpc_id, json!({ "decision": decision }))
             };
             if let Err(error) = result {
                 tracing::warn!(%error, "pending approval not rejected");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mainframe_adapter_api::test_support::NullSink;
+
+    #[test]
+    fn rejecting_all_cancels_pending_terminal_input() {
+        let handler = ApprovalHandler::new(Arc::new(NullSink));
+        let replies = Arc::new(Mutex::new(Vec::new()));
+        let captured = replies.clone();
+        handler.handle_request(
+            "item/commandExecution/requestApproval",
+            &json!({"kind":"writeStdin", "threadId":"thread-1", "turnId":"turn-1",
+                "itemId":"command-1", "approvalId":"stdin-1", "command":"yes",
+                "availableDecisions":["accept", "cancel"]}),
+            RequestId::Number(7),
+            Box::new(move |id, reply| {
+                captured.lock_recover().push((id, reply));
+                Ok(())
+            }),
+        );
+        handler.reject_all();
+        assert_eq!(
+            *replies.lock_recover(),
+            vec![(RequestId::Number(7), json!({"decision":"cancel"}))]
+        );
     }
 }

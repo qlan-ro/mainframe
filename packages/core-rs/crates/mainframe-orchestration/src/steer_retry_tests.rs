@@ -66,7 +66,7 @@ async fn an_unreadable_transcript_is_retried_on_a_backoff_not_on_its_own_updates
     let_the_loop_run().await;
     assert_eq!(reads(&f), 2);
     assert_eq!(parent_sends(&f).len(), 1);
-    assert_eq!(delivery(&f, &task_id), TaskDelivery::Delivered);
+    assert_eq!(delivery(&f, &task_id), TaskDelivery::Queued);
     event_loop.abort();
 }
 
@@ -133,5 +133,5 @@ async fn manual_retry_reports_pending_until_an_unconfirmed_steer_can_be_checked(
         Some(true)
     );
     assert_eq!(parent_sends(&f).len(), 1);
-    assert_eq!(delivery(&f, &task_id), TaskDelivery::Delivered);
+    assert_eq!(delivery(&f, &task_id), TaskDelivery::Queued);
 }

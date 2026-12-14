@@ -63,6 +63,15 @@ pub(super) const CURRENT_MODELS: &[ModelSpec] = &[
         adaptive: true,
     },
     ModelSpec {
+        id: "claude-fable-5-2",
+        label: "Fable 5.2",
+        description: None,
+        context_window: EXTENDED_CONTEXT_WINDOW,
+        efforts: EFFORTS_TO_XHIGH,
+        fast: true,
+        adaptive: true,
+    },
+    ModelSpec {
         id: "claude-fable-5-1",
         label: "Fable 5.1",
         description: None,
@@ -131,7 +140,7 @@ pub(super) const OLDER_MODELS: &[ModelSpec] = &[
         description: None,
         context_window: EXTENDED_CONTEXT_WINDOW,
         efforts: EFFORTS_TO_XHIGH,
-        fast: true,
+        fast: false,
         adaptive: true,
     },
     ModelSpec {
@@ -140,7 +149,7 @@ pub(super) const OLDER_MODELS: &[ModelSpec] = &[
         description: None,
         context_window: EXTENDED_CONTEXT_WINDOW,
         efforts: EFFORTS_TO_XHIGH,
-        fast: true,
+        fast: false,
         adaptive: true,
     },
     ModelSpec {

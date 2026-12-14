@@ -1,0 +1,113 @@
+diff --git a/packages/core-rs/crates/mainframe-server/src/orchestration_deps/mod.rs b/packages/core-rs/crates/mainframe-server/src/orchestration_deps/mod.rs
+index a1d0bdeb2..53927109a 100644
+--- a/packages/core-rs/crates/mainframe-server/src/orchestration_deps/mod.rs
++++ b/packages/core-rs/crates/mainframe-server/src/orchestration_deps/mod.rs
+@@ -34,6 +34,10 @@ mod support;
+ #[path = "../orchestration_handoff_tests.rs"]
+ mod handoff_tests;
+ 
++#[cfg(test)]
++#[path = "../orchestration_handoff_nested_tests.rs"]
++mod handoff_nested_tests;
++
+ pub use chat_port::DaemonOrchestrationPort;
+ pub use preview_store::DbPreviewStore;
+ pub use task_store::DbTaskStore;
+diff --git a/packages/core-rs/crates/mainframe-server/src/orchestration_handoff_nested_tests.rs b/packages/core-rs/crates/mainframe-server/src/orchestration_handoff_nested_tests.rs
+new file mode 100644
+index 000000000..29490e0bb
+--- /dev/null
++++ b/packages/core-rs/crates/mainframe-server/src/orchestration_handoff_nested_tests.rs
+@@ -0,0 +1,92 @@
++//! A nested delegation (parent → child task → grandchild task) over the real
++//! `ChatManager`: the child's task must not finish while the grandchild's
++//! result sits unread in the child's durable queue.
++
++use std::time::Duration;
++
++use mainframe_orchestration::ports::TaskStore;
++use mainframe_types::events::DaemonEvent;
++use mainframe_types::orchestration::{DelegatedTask, TaskDelivery, TaskStatus};
++
++use super::support::{Handoff, until};
++
++/// The child idle and waiting on its grandchild, with the event loop stopped
++/// so the test delivers each chat event itself.
++async fn child_waiting_on_grandchild() -> (Handoff, DelegatedTask, DelegatedTask) {
++    let (mut h, task) = Handoff::start(false).await;
++    let child = task.child_chat_id.clone();
++    let sub = h.delegate(&child, "claude").await;
++    until(|| h.live().has_sink(&sub.child_chat_id)).await;
++    h.stop_event_pump().await;
++    let chats = h.ctx.chat.chat_manager.clone();
++    h.end_turn(&child);
++    until(|| chats.get_chat(&child).unwrap().is_running != Some(true)).await;
++    h.announce(&child).await;
++    assert_eq!(h.task(&task.id).await.status, TaskStatus::Running);
++    (h, task, sub)
++}
++
++/// Ends the grandchild's turn and hands its result to the child.
++async fn deliver_grandchild_result(h: &Handoff, sub: &DelegatedTask) {
++    let chats = &h.ctx.chat.chat_manager;
++    h.end_turn(&sub.child_chat_id);
++    until(|| chats.get_chat(&sub.child_chat_id).unwrap().is_running != Some(true)).await;
++    h.announce(&sub.child_chat_id).await;
++    assert_eq!(h.task(&sub.id).await.delivery, TaskDelivery::Delivered);
++}
++
++#[tokio::test(flavor = "multi_thread")]
++async fn a_task_stays_open_while_its_subtask_result_waits_behind_maintenance() {
++    let (h, task, sub) = child_waiting_on_grandchild().await;
++    let child = task.child_chat_id.clone();
++    let chats = h.ctx.chat.chat_manager.clone();
++    let mut hold = None;
++    until(|| {
++        hold = chats.hold_maintenance(&child);
++        hold.is_some()
++    })
++    .await;
++    // The grandchild's result lands in the child's durable queue, behind the claim.
++    deliver_grandchild_result(&h, &sub).await;
++    assert_eq!(
++        chats
++            .get_chat(&child)
++            .unwrap()
++            .orchestration
++            .agent_outbox
++            .map(|q| q.len()),
++        Some(1)
++    );
++    let svc = h.ctx.chat.orchestration.clone();
++    let event = DaemonEvent::ChatUpdated {
++        chat: chats.get_chat(&child).unwrap(),
++        reason: None,
++    };
++    let announced = tokio::spawn(async move { svc.on_event(&event).await });
++    // Long enough for the event to be evaluated while the claim is held.
++    tokio::time::sleep(Duration::from_millis(200)).await;
++
++    drop(hold);
++    until(|| chats.get_chat(&child).unwrap().is_running == Some(true)).await;
++    until(|| announced.is_finished()).await;
++    let status = h.task(&task.id).await.status;
++    assert!(
++        !status.is_terminal(),
++        "finished while the child was still reading its subtask's result: {status:?}"
++    );
++}
++
++#[tokio::test(flavor = "multi_thread")]
++async fn a_task_completes_after_the_turn_that_reads_its_subtask_result() {
++    let (h, task, sub) = child_waiting_on_grandchild().await;
++    let chats = h.ctx.chat.chat_manager.clone();
++    let child = task.child_chat_id.clone();
++    deliver_grandchild_result(&h, &sub).await;
++    until(|| chats.get_chat(&child).unwrap().is_running == Some(true)).await;
++    h.announce(&child).await;
++    assert_eq!(h.task(&task.id).await.status, TaskStatus::Running);
++    h.end_turn(&child);
++    until(|| chats.get_chat(&child).unwrap().is_running != Some(true)).await;
++    h.announce(&child).await;
++    assert_eq!(h.task(&task.id).await.status, TaskStatus::Completed);
++}

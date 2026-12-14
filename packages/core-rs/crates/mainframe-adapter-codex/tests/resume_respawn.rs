@@ -44,6 +44,7 @@ async fn resuming_a_finished_chat_reports_only_the_real_thread_id() {
     // has a stored native thread id and no fork source.
     let session = CodexSession::new(
         mainframe_types::adapter::SessionOptions {
+            codex_home: None,
             project_path: project_dir.path().to_str().unwrap().to_string(),
             ..options(Some("thread-1"), None)
         },

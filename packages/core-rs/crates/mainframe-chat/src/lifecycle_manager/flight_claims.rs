@@ -14,57 +14,75 @@ pub(crate) type HistoryRead = Result<Vec<ChatMessage>, String>;
 pub(crate) type HistoryResult = std::sync::OnceLock<HistoryRead>;
 
 impl ChatLifecycleManager {
-    pub(crate) async fn claim_start(&self, chat_id: &str) -> Option<FlightClaim> {
+    pub(crate) async fn claim_start(&self, chat_id: &str) -> StartSlot {
         loop {
-            let (blocked, claim) = {
+            let (blocked, after) = {
                 let g = self.guards.lock_recover();
-                match g
+                if g.closing.contains_key(chat_id) {
+                    return StartSlot::Closing;
+                } else if let Some(waiter) = g
                     .offloading
                     .get(chat_id)
                     .or_else(|| g.maintenance.get(chat_id))
                 {
-                    Some(waiter) => (Some(waiter), None),
-                    None => (None, Some(g.starting.claim(chat_id))),
+                    (waiter, None)
+                } else {
+                    match g.starting.claim(chat_id) {
+                        Ok(claim) => return StartSlot::Claimed(claim),
+                        Err(waiter) => (waiter, Some(StartSlot::Joined)),
+                    }
                 }
             };
-            if let Some(waiter) = blocked {
-                waiter.wait().await;
-                continue;
-            }
-            match claim {
-                Some(Ok(claim)) => return Some(claim),
-                Some(Err(waiter)) => {
-                    waiter.wait().await;
-                    return None;
-                }
-                None => continue,
+            blocked.wait().await;
+            if let Some(after) = after {
+                return after;
             }
         }
     }
 
     pub(crate) fn try_claim_maintenance(&self, chat_id: &str) -> Option<MaintenanceClaim> {
-        let g = self.guards.lock_recover();
-        if g.restoring.contains_key(chat_id)
-            || g.loading.contains_key(chat_id)
-            || g.starting.contains_key(chat_id)
-            || g.interrupting.contains_key(chat_id)
-            || g.history.contains_key(chat_id)
-            || g.offloading.contains_key(chat_id)
-            || g.sending.get(chat_id).copied().unwrap_or(0) > 0
-        {
-            return None;
-        }
-        let claim = g.maintenance.claim(chat_id).ok()?;
-        self.shared
-            .maintenance
-            .reserved
-            .lock_recover()
-            .insert(chat_id.to_owned());
-        Some(MaintenanceClaim {
-            claim: Some(claim),
+        let flight = {
+            let g = self.guards.lock_recover();
+            if g.restoring.contains_key(chat_id)
+                || g.loading.contains_key(chat_id)
+                || g.starting.contains_key(chat_id)
+                || g.interrupting.contains_key(chat_id)
+                || g.history.contains_key(chat_id)
+                || g.offloading.contains_key(chat_id)
+                || g.sending.get(chat_id).copied().unwrap_or(0) > 0
+            {
+                return None;
+            }
+            g.maintenance.claim(chat_id).ok()?
+        };
+        let claim = MaintenanceClaim {
+            claim: Some(flight),
             shared: self.shared.clone(),
             chat_id: chat_id.to_owned(),
-        })
+        };
+        if !self.reserve_unless_turn_running(chat_id) {
+            return None;
+        }
+        // A send registers before it reads the reservation, so one that
+        // registered after the check above either sees it or is seen here.
+        let g = self.guards.lock_recover();
+        (g.sending.get(chat_id).copied().unwrap_or(0) == 0).then_some(claim)
+    }
+
+    // Under the cell lock the sink also starts a turn under, so a reservation never lands on a running turn.
+    fn reserve_unless_turn_running(&self, chat_id: &str) -> bool {
+        let cell = self.shared.active(chat_id);
+        let active = cell.as_ref().map(|cell| cell.lock_recover());
+        let running = active.as_ref().is_some_and(|active| {
+            crate::chat_manager::shared::is_working(&active.chat)
+                || active.turn_started_at.is_some()
+                || active.running_since_ms.is_some()
+        });
+        if !running {
+            let mut reserved = self.shared.maintenance.reserved.lock_recover();
+            reserved.insert(chat_id.to_owned());
+        }
+        !running
     }
 
     /// Step 1 of the offload sequence (plan "Design"): claim the offload slot

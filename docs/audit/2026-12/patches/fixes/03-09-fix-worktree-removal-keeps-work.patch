@@ -1,0 +1,2898 @@
+diff --git a/docs/API-REFERENCE.md b/docs/API-REFERENCE.md
+index 1b87d2232..6a6d9e166 100644
+--- a/docs/API-REFERENCE.md
++++ b/docs/API-REFERENCE.md
+@@ -311,7 +311,7 @@ through the `ChatManager` facade (enriched with `displayStatus` /
+ | `GET /api/chats` | List chats, filtered | `?project=` (project id), `?tags=` (CSV, each `[a-z0-9-]+`, ANDed), `?synthetic=` (CSV; `has-worktree` is the one recognized value) | `Chat[]` |
+ | `GET /api/projects/{projectId}/chats` | List a project's chats | — | `Chat[]` |
+ | `GET /api/chats/{id}` | Get one chat | — | `Chat` |
+-| `POST /api/chats/{id}/archive` | Archive a chat | — | `ok_empty` |
++| `POST /api/chats/{id}/archive` | Archive a chat. `?deleteWorktree=true` also removes its worktree, but never one that another open chat uses or that holds unsaved work | — | `{ worktree }`: `null`, or what happened to the worktree (`removed`, `branch_kept`, `in_use`, `uncommitted_changes`, `unpushed_commits`, `refused`) |
+ | `POST /api/chats/{id}/unarchive` | Unarchive a chat | — | `ok_empty` |
+ | `GET /api/chats/{id}/messages` | Full message history | — | `ChatMessage[]` |
+ | `GET /api/chats/{id}/pending-permission` | The chat's currently outstanding permission request, if any | — | `ControlRequest \| null` |
+@@ -399,7 +399,7 @@ Source: `routes/worktree.rs`.
+ | `POST /api/chats/{id}/disable-worktree` | Move a chat off its worktree, back to the project root | — | `ok_empty` |
+ | `POST /api/chats/{id}/fork-worktree` | Fork the chat's session onto a new worktree | `{ baseBranch, branchName }` | `ok_empty`, `409` if the chat is mid-turn |
+ | `POST /api/chats/{id}/attach-worktree` | Attach an existing worktree path to a chat | `{ worktreePath, branchName }` | `ok_empty` |
+-| `POST /api/projects/{id}/git/delete-worktree` | Delete a worktree | `{ worktreePath?, branchName? }` | `ok_empty` |
++| `POST /api/projects/{id}/git/delete-worktree` | Delete a worktree | `{ worktreePath?, branchName?, acknowledged? }` | `ok_empty`, `409` whose `error` names the work the delete would lose. The delete goes ahead only when `acknowledged` repeats that `error` and it still holds |
+ 
+ ### Worktree Switch Offers
+ 
+diff --git a/packages/client-core/src/api/chats.ts b/packages/client-core/src/api/chats.ts
+index aed08f934..88e0c0528 100644
+--- a/packages/client-core/src/api/chats.ts
++++ b/packages/client-core/src/api/chats.ts
+@@ -5,6 +5,7 @@ import type { CreateQuery } from './http-port';
+  * isLocalhost() bypass confirmed in packages/core/src/server/middleware/auth.ts).
+  */
+ import type {
++  ArchiveChatResult,
+   Chat,
+   ChatSegment,
+   ClaudeWorkflowAgentFiles,
+@@ -220,13 +221,13 @@ function chatDetails(http: ChatHttp) {
+ 
+ function chatArchiving(http: ChatHttp) {
+   /**
+-   * Archive a chat.
+-   * deleteWorktree defaults to TRUE server-side — only send the query param when false.
++   * Archive a chat. The flag is always sent: daemons before the removal guard
++   * deleted the worktree when it was absent.
+    */
+-  function archiveChat(port: number, chatId: string, deleteWorktree: boolean): Promise<void> {
+-    const base = `${http.apiBase(port)}/api/chats/${chatId}/archive`;
+-    const url = deleteWorktree ? base : `${base}?deleteWorktree=false`;
+-    return http.requestEmpty('POST', url);
++  async function archiveChat(port: number, chatId: string, deleteWorktree: boolean): Promise<ArchiveChatResult> {
++    const url = `${http.apiBase(port)}/api/chats/${chatId}/archive?deleteWorktree=${deleteWorktree}`;
++    const result = await http.request<ArchiveChatResult | undefined>('POST', url);
++    return { worktree: result?.worktree ?? null };
+   }
+ 
+   /** Unarchive a chat (POST /api/chats/:id/unarchive). */
+diff --git a/packages/client-core/src/api/git.ts b/packages/client-core/src/api/git.ts
+index 2973e8ede..07db3b875 100644
+--- a/packages/client-core/src/api/git.ts
++++ b/packages/client-core/src/api/git.ts
+@@ -234,10 +234,18 @@ function worktreeManagement(http: Http, projGit: (port: number, projectId: strin
+   const getProjectWorktrees = async (port: number, projectId: string): Promise<WorktreeEntry[]> =>
+     (await http.request<{ worktrees: WorktreeEntry[] }>('GET', `${projGit(port, projectId)}/worktrees`)).worktrees;
+ 
+-  const deleteWorktree = (port: number, projectId: string, worktreePath: string, branchName?: string): Promise<void> =>
++  /** The daemon answers 409 naming the work a delete would lose; it loses it only when sent that text back. */
++  const deleteWorktree = (
++    port: number,
++    projectId: string,
++    worktreePath: string,
++    branchName?: string,
++    acknowledged?: string,
++  ): Promise<void> =>
+     http.requestEmpty('POST', `${projGit(port, projectId)}/delete-worktree`, {
+       worktreePath,
+       ...(branchName ? { branchName } : {}),
++      ...(acknowledged ? { acknowledged } : {}),
+     });
+ 
+   /** Isolate the active session into a new worktree on `branchName` forked from `baseBranch`. */
+diff --git a/packages/client-core/src/sessions/worktree-removal.ts b/packages/client-core/src/sessions/worktree-removal.ts
+new file mode 100644
+index 000000000..42a9c34f0
+--- /dev/null
++++ b/packages/client-core/src/sessions/worktree-removal.ts
+@@ -0,0 +1,25 @@
++import type { WorktreeRemoval } from '@qlan-ro/mainframe-types';
++
++export interface WorktreeRemovalNotice {
++  title: string;
++  body: string;
++}
++
++const KEPT: Record<Exclude<WorktreeRemoval, 'removed' | 'branch_kept'>, string> = {
++  in_use: 'Another open session still uses it.',
++  uncommitted_changes: 'It has uncommitted changes.',
++  unpushed_commits: 'Its HEAD has commits that no branch, tag or remote holds.',
++  refused: 'Git refused to remove it, or could not confirm that it is clean.',
++};
++
++/** What to tell the person when an archive that asked for the worktree's removal kept some of it. */
++export function worktreeRemovalNotice(worktree: WorktreeRemoval | null): WorktreeRemovalNotice | null {
++  if (worktree === null || worktree === 'removed') return null;
++  if (worktree === 'branch_kept') {
++    return {
++      title: 'Worktree deleted, branch kept',
++      body: 'The branch has commits that no other branch, tag or remote holds.',
++    };
++  }
++  return { title: 'Worktree kept', body: `${KEPT[worktree]} Delete it from the branch menu when nothing in it is needed.` };
++}
+diff --git a/packages/client-core/tests/sessions/worktree-removal.test.ts b/packages/client-core/tests/sessions/worktree-removal.test.ts
+new file mode 100644
+index 000000000..e6414255b
+--- /dev/null
++++ b/packages/client-core/tests/sessions/worktree-removal.test.ts
+@@ -0,0 +1,21 @@
++import { expect, it } from 'vitest';
++import { worktreeRemovalNotice } from '../../src/sessions/worktree-removal';
++
++it('says nothing when no removal was asked for or everything was removed', () => {
++  expect(worktreeRemovalNotice(null)).toBeNull();
++  expect(worktreeRemovalNotice('removed')).toBeNull();
++});
++
++it('names why a worktree was kept', () => {
++  expect(worktreeRemovalNotice('uncommitted_changes')).toEqual({
++    title: 'Worktree kept',
++    body: 'It has uncommitted changes. Delete it from the branch menu when nothing in it is needed.',
++  });
++  expect(worktreeRemovalNotice('in_use')?.body).toContain('Another open session still uses it.');
++  expect(worktreeRemovalNotice('unpushed_commits')?.body).toContain('no branch, tag or remote holds');
++  expect(worktreeRemovalNotice('refused')?.body).toContain('could not confirm');
++});
++
++it('tells a kept branch apart from a kept worktree', () => {
++  expect(worktreeRemovalNotice('branch_kept')?.title).toBe('Worktree deleted, branch kept');
++});
+diff --git a/packages/core-rs/crates/mainframe-chat/src/chat_manager/capabilities/workspace_port.rs b/packages/core-rs/crates/mainframe-chat/src/chat_manager/capabilities/workspace_port.rs
+index 3374516a0..a6d555e8d 100644
+--- a/packages/core-rs/crates/mainframe-chat/src/chat_manager/capabilities/workspace_port.rs
++++ b/packages/core-rs/crates/mainframe-chat/src/chat_manager/capabilities/workspace_port.rs
+@@ -53,12 +53,13 @@ pub trait WorkspacePort: Send + Sync {
+         session: Option<Arc<dyn AdapterSession>>,
+     ) -> BoxFuture<'a, ()>;
+ 
++    /// Never forced: a worktree or branch holding unsaved work is kept.
+     fn remove_worktree<'a>(
+         &'a self,
+         project_path: &'a str,
+         worktree_path: &'a str,
+-        branch_name: &'a str,
+-    ) -> BoxFuture<'a, ()>;
++        branch_name: Option<&'a str>,
++    ) -> BoxFuture<'a, mainframe_services::workspace::WorktreeRemoval>;
+ 
+     fn stop_launch_processes<'a>(
+         &'a self,
+diff --git a/packages/core-rs/crates/mainframe-chat/src/chat_manager/lifecycle_api.rs b/packages/core-rs/crates/mainframe-chat/src/chat_manager/lifecycle_api.rs
+index e258e9626..ead6574e8 100644
+--- a/packages/core-rs/crates/mainframe-chat/src/chat_manager/lifecycle_api.rs
++++ b/packages/core-rs/crates/mainframe-chat/src/chat_manager/lifecycle_api.rs
+@@ -131,23 +131,28 @@ impl ChatManager {
+     /// runs — the worktree removal `delete_worktree` may trigger happens there,
+     /// and discarding first keeps the side chat from referencing a worktree the
+     /// archive is about to remove.
+-    pub async fn archive_chat(&self, chat_id: &str, delete_worktree: bool) {
+-        storage_event!(self.shared, Some(chat_id); self.cancel_maintenance_queue(chat_id));
++    pub async fn archive_chat(
++        &self,
++        chat_id: &str,
++        delete_worktree: bool,
++    ) -> Option<mainframe_services::workspace::WorktreeRemoval> {
++        storage_event!(self.shared, Some(chat_id); self.cancel_maintenance_queue(chat_id), None);
+         self.lifecycle.orchestration().stopping(chat_id).await;
+         if let Some(chat) =
+-            storage_event!(self.shared, Some(chat_id); self.shared.deps.chats_get(chat_id))
++            storage_event!(self.shared, Some(chat_id); self.shared.deps.chats_get(chat_id), None)
+             && let Some(side_chat_id) = chat.side_chat_id.clone()
+             && let Err(err) = self.discard_chat(&side_chat_id).await
+         {
+             tracing::warn!(chat_id, side_chat_id, error = %err, "failed to discard side chat before archiving its parent");
+         }
+-        self.lifecycle.archive_chat(chat_id, delete_worktree).await;
++        let removal = self.lifecycle.archive_chat(chat_id, delete_worktree).await;
+         self.teardown.clear(chat_id, TeardownMode::Archive);
+         self.shared.deps.tracker_remove_chat(chat_id);
+         self.event_handler
+             .notify_chat_surface(crate::chat_surface::ChatSurfaceEvent::ChatEnded {
+                 chat_id: chat_id.to_string(),
+             });
++        removal
+     }
+ 
+     pub async fn end_chat(&self, chat_id: &str) {
+diff --git a/packages/core-rs/crates/mainframe-chat/src/chat_manager/reads.rs b/packages/core-rs/crates/mainframe-chat/src/chat_manager/reads.rs
+index 22c1a31ba..6199f346e 100644
+--- a/packages/core-rs/crates/mainframe-chat/src/chat_manager/reads.rs
++++ b/packages/core-rs/crates/mainframe-chat/src/chat_manager/reads.rs
+@@ -202,6 +202,13 @@ impl ChatManager {
+             .await
+     }
+ 
++    /// Whether an open chat, in any project, is bound to the worktree.
++    pub async fn worktree_in_use(&self, worktree_path: &str) -> bool {
++        self.shared
++            .worktree_used_by_another_chat("", worktree_path)
++            .await
++    }
++
+     pub async fn stop_worktree_services_with_aliases(
+         &self,
+         project_id: &str,
+diff --git a/packages/core-rs/crates/mainframe-chat/src/chat_manager_tests_archive_shared_worktree.rs b/packages/core-rs/crates/mainframe-chat/src/chat_manager_tests_archive_shared_worktree.rs
+new file mode 100644
+index 000000000..ba247473b
+--- /dev/null
++++ b/packages/core-rs/crates/mainframe-chat/src/chat_manager_tests_archive_shared_worktree.rs
+@@ -0,0 +1,154 @@
++//! Archiving with `delete_worktree` while another live chat shares the worktree.
++use super::*;
++use mainframe_services::workspace::WorktreeRemoval;
++
++fn worktree_chat(id: &str, wt: &str) -> Chat {
++    std::fs::create_dir_all("/tmp/test").expect("create the fake project dir");
++    let mut c = test_chat(id);
++    c.status = ChatStatus::Active;
++    c.worktree_path = Some(wt.to_string());
++    c.branch_name = Some("feat/shared".to_string());
++    c.base_branch = Some("main".to_string());
++    c
++}
++
++fn fake_worktree() -> (tempfile::TempDir, String) {
++    let dir = tempfile::TempDir::new().unwrap();
++    std::fs::create_dir(dir.path().join(".git")).unwrap();
++    let path = dir.path().to_string_lossy().into_owned();
++    (dir, path)
++}
++
++#[tokio::test]
++async fn archiving_a_fork_with_delete_keeps_a_worktree_its_parent_still_uses() {
++    let (_dir, wt) = fake_worktree();
++    let parent = worktree_chat("parent", &wt);
++    let mut fork = worktree_chat("fork", &wt);
++    fork.parent_chat_id = Some(Some("parent".to_string()));
++    let deps = FakeDeps::with_chats(vec![parent, fork]);
++    let mgr = ChatManager::new(deps.clone());
++
++    mgr.archive_chat("fork", true).await;
++
++    let removed = deps.workspace.removed_worktrees.lock().unwrap().clone();
++    assert!(
++        removed.is_empty(),
++        "removed a worktree the active parent chat is still bound to: {removed:?}"
++    );
++}
++
++#[tokio::test]
++async fn archiving_the_only_chat_on_a_worktree_with_delete_removes_it() {
++    let (_dir, wt) = fake_worktree();
++    let deps = FakeDeps::with_chats(vec![worktree_chat("solo", &wt)]);
++    let mgr = ChatManager::new(deps.clone());
++
++    mgr.archive_chat("solo", true).await;
++
++    let removed = deps.workspace.removed_worktrees.lock().unwrap().clone();
++    assert_eq!(removed.len(), 1, "{removed:?}");
++    assert_eq!(removed[0].1, wt);
++    assert_eq!(removed[0].2, "feat/shared");
++}
++
++fn removed(deps: &FakeDeps) -> Vec<(String, String, String)> {
++    deps.workspace.removed_worktrees.lock().unwrap().clone()
++}
++
++fn kills(deps: &FakeDeps) -> Vec<String> {
++    let order = deps.workspace.order.lock().unwrap();
++    order.iter().filter(|e| e.starts_with("kill:")).cloned().collect()
++}
++
++async fn archive_beside(other: Chat, wt: &str) -> (Option<WorktreeRemoval>, Arc<FakeDeps>) {
++    let deps = FakeDeps::with_chats(vec![worktree_chat("leaving", wt), other]);
++    let mgr = ChatManager::new(deps.clone());
++    (mgr.archive_chat("leaving", true).await, deps)
++}
++
++#[tokio::test]
++async fn a_worktree_shared_with_an_open_chat_is_kept_and_its_tasks_are_not_swept() {
++    let (_dir, wt) = fake_worktree();
++
++    let (removal, deps) = archive_beside(worktree_chat("child", &wt), &wt).await;
++
++    assert_eq!(removal, Some(WorktreeRemoval::InUse));
++    assert!(removed(&deps).is_empty());
++    assert_eq!(kills(&deps), ["kill:leaving:no-wt"]);
++}
++
++#[tokio::test]
++async fn an_ended_chat_or_one_in_another_project_still_holds_the_worktree() {
++    let (_dir, wt) = fake_worktree();
++    let mut ended = worktree_chat("ended", &wt);
++    ended.status = ChatStatus::Ended;
++    let mut elsewhere = worktree_chat("elsewhere", &wt);
++    elsewhere.project_id = "p2".to_string();
++
++    for other in [ended, elsewhere] {
++        let (removal, deps) = archive_beside(other, &wt).await;
++        assert_eq!(removal, Some(WorktreeRemoval::InUse));
++        assert!(removed(&deps).is_empty());
++    }
++}
++
++#[tokio::test]
++async fn a_chat_bound_through_another_spelling_of_the_path_still_holds_the_worktree() {
++    let (dir, wt) = fake_worktree();
++    let alias = format!("{}-alias", dir.path().display());
++    std::os::unix::fs::symlink(dir.path(), &alias).unwrap();
++
++    let (removal, deps) = archive_beside(worktree_chat("aliased", &alias), &wt).await;
++    std::fs::remove_file(&alias).unwrap();
++
++    assert_eq!(removal, Some(WorktreeRemoval::InUse));
++    assert!(removed(&deps).is_empty());
++}
++
++#[tokio::test]
++async fn an_archived_chat_does_not_hold_the_worktree() {
++    let (_dir, wt) = fake_worktree();
++    let mut archived = worktree_chat("archived", &wt);
++    archived.status = ChatStatus::Archived;
++
++    let (removal, deps) = archive_beside(archived, &wt).await;
++
++    assert_eq!(removal, Some(WorktreeRemoval::Removed));
++    assert_eq!(removed(&deps).len(), 1);
++    assert_eq!(kills(&deps), [format!("kill:leaving:{wt}")]);
++}
++
++#[tokio::test]
++async fn archiving_without_delete_touches_no_worktree() {
++    let (_dir, wt) = fake_worktree();
++    let deps = FakeDeps::with_chats(vec![worktree_chat("solo", &wt)]);
++    let mgr = ChatManager::new(deps.clone());
++
++    assert_eq!(mgr.archive_chat("solo", false).await, None);
++
++    assert!(removed(&deps).is_empty());
++    assert_eq!(kills(&deps), ["kill:solo:no-wt"]);
++}
++
++#[tokio::test]
++async fn disabling_a_draft_chats_worktree_keeps_one_another_chat_uses() {
++    let (_dir, wt) = fake_worktree();
++    let deps = FakeDeps::with_chats(vec![worktree_chat("other", &wt)]);
++    let mgr = ChatManager::new(deps.clone());
++    let draft = mgr
++        .create_chat(NewChat {
++            project_id: "p1".into(),
++            adapter_id: "claude".into(),
++            ..Default::default()
++        })
++        .await
++        .unwrap();
++    mgr.attach_worktree(&draft.id, &wt, Some("feat/shared"))
++        .await
++        .unwrap();
++
++    mgr.disable_worktree(&draft.id).await.unwrap();
++
++    assert_eq!(mgr.get_chat(&draft.id).unwrap().worktree_path, None);
++    assert!(removed(&deps).is_empty());
++}
+diff --git a/packages/core-rs/crates/mainframe-chat/src/chat_manager_tests_part_1.rs b/packages/core-rs/crates/mainframe-chat/src/chat_manager_tests_part_1.rs
+index c367d720b..4c4a1885c 100644
+--- a/packages/core-rs/crates/mainframe-chat/src/chat_manager_tests_part_1.rs
++++ b/packages/core-rs/crates/mainframe-chat/src/chat_manager_tests_part_1.rs
+@@ -46,6 +46,8 @@ mod resume_overlay;
+ mod resume_snapshot;
+ #[path = "chat_manager_tests_segment_fake.rs"]
+ mod segment_fake;
++#[path = "chat_manager_tests_archive_shared_worktree.rs"]
++mod archive_shared_worktree;
+ #[path = "chat_manager_tests_side_chat.rs"]
+ mod side_chat;
+ #[path = "chat_manager_tests_steer_waits.rs"]
+diff --git a/packages/core-rs/crates/mainframe-chat/src/config_manager.rs b/packages/core-rs/crates/mainframe-chat/src/config_manager.rs
+index 590c563f1..754122b0e 100644
+--- a/packages/core-rs/crates/mainframe-chat/src/config_manager.rs
++++ b/packages/core-rs/crates/mainframe-chat/src/config_manager.rs
+@@ -6,7 +6,7 @@ use mainframe_adapter_api::{AdapterError, AdapterSession};
+ use mainframe_services::settings::read_setting;
+ use mainframe_services::workspace::worktree::WorktreeError;
+ use mainframe_services::workspace::{
+-    branch_exists, checkout_worktree, create_worktree, find_branch_worktree, remove_worktree,
++    branch_exists, checkout_worktree, create_worktree, find_branch_worktree,
+ };
+ use mainframe_types::adapter::model_endpoint;
+ use mainframe_types::chat_patch::ChatPatch;
+diff --git a/packages/core-rs/crates/mainframe-chat/src/config_manager/worktree.rs b/packages/core-rs/crates/mainframe-chat/src/config_manager/worktree.rs
+index 158512159..61ff6c819 100644
+--- a/packages/core-rs/crates/mainframe-chat/src/config_manager/worktree.rs
++++ b/packages/core-rs/crates/mainframe-chat/src/config_manager/worktree.rs
+@@ -116,17 +116,10 @@ impl ChatConfigManager {
+             let chat_id = chat_id.to_owned();
+             async move {
+                 if let Some(project) = shared.deps.projects_get_path(&project_id) {
+-                    let mut affected = shared
+-                        .worktree_base_candidates(&chat_id, &worktree_path)
++                    let branch = branch_name.as_deref();
++                    shared
++                        .remove_unshared_worktree(&chat_id, &project, &worktree_path, branch)
+                         .await;
+-                    affected.retain(|id| id != &chat_id);
+-                    remove_worktree(
+-                        &project,
+-                        &worktree_path,
+-                        branch_name.as_deref().unwrap_or_default(),
+-                    )
+-                    .await;
+-                    shared.clear_removed_worktree_bases(affected);
+                 }
+             }
+         });
+diff --git a/packages/core-rs/crates/mainframe-chat/src/degraded_recovery.rs b/packages/core-rs/crates/mainframe-chat/src/degraded_recovery.rs
+index 44dd1c7d8..021d384cc 100644
+--- a/packages/core-rs/crates/mainframe-chat/src/degraded_recovery.rs
++++ b/packages/core-rs/crates/mainframe-chat/src/degraded_recovery.rs
+@@ -10,6 +10,7 @@
+ 
+ use crate::chat_manager::ChatShared;
+ use crate::event_handler::EventHandler;
++use mainframe_services::workspace::WorktreeRemoval;
+ use mainframe_types::chat::Chat;
+ use mainframe_types::chat_patch::ChatPatch;
+ use mainframe_types::events::DaemonEvent;
+@@ -176,16 +177,21 @@ impl ChatShared {
+         Ok(true)
+     }
+ 
+-    pub(crate) async fn remove_archived_worktree(
++    /// Removes the worktree `chat_id` is leaving, unless another open chat uses it.
++    pub(crate) async fn remove_unshared_worktree(
+         &self,
+         chat_id: &str,
+         project: &str,
+         path: &str,
+-        branch: &str,
+-    ) {
++        branch: Option<&str>,
++    ) -> WorktreeRemoval {
++        if self.worktree_used_by_another_chat(chat_id, path).await {
++            return WorktreeRemoval::InUse;
++        }
+         let affected = self.worktree_base_candidates(chat_id, path).await;
+-        self.deps.remove_worktree(project, path, branch).await;
++        let removal = self.deps.remove_worktree(project, path, branch).await;
+         self.clear_removed_worktree_bases(affected);
++        removal
+     }
+ 
+     pub(crate) async fn worktree_base_candidates(&self, chat_id: &str, path: &str) -> Vec<String> {
+diff --git a/packages/core-rs/crates/mainframe-chat/src/lib.rs b/packages/core-rs/crates/mainframe-chat/src/lib.rs
+index 88375ca15..f4a363699 100644
+--- a/packages/core-rs/crates/mainframe-chat/src/lib.rs
++++ b/packages/core-rs/crates/mainframe-chat/src/lib.rs
+@@ -76,6 +76,7 @@ mod tool_call_timing;
+ mod transcript_presence;
+ mod window_marker;
+ mod worktree_offer_scan;
++mod worktree_sharing;
+ 
+ pub use history_validation::HistoryValidation;
+ 
+diff --git a/packages/core-rs/crates/mainframe-chat/src/lifecycle_manager/close.rs b/packages/core-rs/crates/mainframe-chat/src/lifecycle_manager/close.rs
+index 9bd35040b..56101bed7 100644
+--- a/packages/core-rs/crates/mainframe-chat/src/lifecycle_manager/close.rs
++++ b/packages/core-rs/crates/mainframe-chat/src/lifecycle_manager/close.rs
+@@ -1,25 +1,35 @@
+ use super::*;
++use mainframe_services::workspace::WorktreeRemoval;
+ 
+ impl ChatLifecycleManager {
+     /// Stops the chat's work and marks it archived. The in-memory per-chat
+-    /// state is dropped afterwards by the facade's `ChatTeardown`.
+-    pub async fn archive_chat(&self, chat_id: &str, delete_worktree: bool) {
++    /// state is dropped afterwards by the facade's `ChatTeardown`. Returns what
++    /// became of the worktree when `delete_worktree` asked for its removal.
++    pub async fn archive_chat(
++        &self,
++        chat_id: &str,
++        delete_worktree: bool,
++    ) -> Option<WorktreeRemoval> {
+         let cell = self.get_active(chat_id);
+         let session = cell.as_ref().and_then(|c| c.lock_recover().session.clone());
+         let chat = self.chat_or_db(chat_id);
+ 
+         let worktree_path = chat.as_ref().and_then(|c| c.worktree_path.clone());
++        let sweep_path = match &worktree_path {
++            Some(path)
++                if delete_worktree
++                    && !self
++                        .shared
++                        .worktree_used_by_another_chat(chat_id, path)
++                        .await =>
++            {
++                Some(path.clone())
++            }
++            _ => None,
++        };
+         self.shared
+             .deps
+-            .kill_tasks_for_chat(
+-                chat_id,
+-                if delete_worktree {
+-                    worktree_path.clone()
+-                } else {
+-                    None
+-                },
+-                session.clone(),
+-            )
++            .kill_tasks_for_chat(chat_id, sweep_path, session.clone())
+             .await;
+ 
+         if let Some(session) = &session
+@@ -37,16 +47,21 @@ impl ChatLifecycleManager {
+         self.release_archived_scope(chat_id, &chat, &project_path, &effective_path)
+             .await;
+ 
++        let mut removal = None;
+         if delete_worktree
+             && let (Some(chat), Some(project_path)) = (&chat, &project_path)
+-            && let (Some(wt), Some(branch)) = (&chat.worktree_path, &chat.branch_name)
++            && let Some(wt) = &chat.worktree_path
+         {
+-            self.shared
+-                .remove_archived_worktree(chat_id, project_path, wt, branch)
++            let branch = chat.branch_name.as_deref();
++            let removed = self
++                .shared
++                .remove_unshared_worktree(chat_id, project_path, wt, branch)
+                 .await;
++            removal = Some(removed);
+         }
+ 
+         self.finish_archive(chat_id).await;
++        removal
+     }
+ 
+     /// Stop a running session without ending the chat.
+diff --git a/packages/core-rs/crates/mainframe-chat/src/test_support/fake_workspace.rs b/packages/core-rs/crates/mainframe-chat/src/test_support/fake_workspace.rs
+index b388b34ba..5215e892a 100644
+--- a/packages/core-rs/crates/mainframe-chat/src/test_support/fake_workspace.rs
++++ b/packages/core-rs/crates/mainframe-chat/src/test_support/fake_workspace.rs
+@@ -180,14 +180,14 @@ impl WorkspacePort for FakeDeps {
+         &'a self,
+         project_path: &'a str,
+         worktree_path: &'a str,
+-        branch_name: &'a str,
+-    ) -> BoxFuture<'a, ()> {
++        branch_name: Option<&'a str>,
++    ) -> BoxFuture<'a, mainframe_services::workspace::WorktreeRemoval> {
+         self.workspace.removed_worktrees.lock_recover().push((
+             project_path.to_string(),
+             worktree_path.to_string(),
+-            branch_name.to_string(),
++            branch_name.unwrap_or_default().to_string(),
+         ));
+-        Box::pin(async {})
++        Box::pin(async { mainframe_services::workspace::WorktreeRemoval::Removed })
+     }
+     fn stop_launch_processes<'a>(
+         &'a self,
+diff --git a/packages/core-rs/crates/mainframe-chat/src/worktree_sharing.rs b/packages/core-rs/crates/mainframe-chat/src/worktree_sharing.rs
+new file mode 100644
+index 000000000..5abb891d6
+--- /dev/null
++++ b/packages/core-rs/crates/mainframe-chat/src/worktree_sharing.rs
+@@ -0,0 +1,44 @@
++//! Which open chats run inside a worktree.
++
++use std::collections::HashSet;
++use std::path::PathBuf;
++
++use crate::chat_manager::ChatShared;
++use mainframe_types::chat::ChatStatus;
++
++impl ChatShared {
++    /// A chat runs in its worktree, else in its project's folder. An unreadable chat list counts as in use.
++    pub(crate) async fn worktree_used_by_another_chat(&self, chat_id: &str, path: &str) -> bool {
++        let chats = match self.deps.chats_list_all() {
++            Ok(chats) => chats,
++            Err(error) => {
++                tracing::warn!(chat_id, %error, "failed to list chats sharing the worktree; keeping it");
++                return true;
++            }
++        };
++        let root = resolved(path).await;
++        let mut outside: HashSet<String> = HashSet::new();
++        for chat in chats {
++            if chat.id == chat_id || chat.status == ChatStatus::Archived {
++                continue;
++            }
++            let dir = chat
++                .worktree_path
++                .or_else(|| self.deps.projects_get_path(&chat.project_id));
++            let Some(dir) = dir.filter(|dir| !outside.contains(dir)) else {
++                continue;
++            };
++            if dir == path || resolved(&dir).await.starts_with(&root) {
++                return true;
++            }
++            outside.insert(dir);
++        }
++        false
++    }
++}
++
++async fn resolved(path: &str) -> PathBuf {
++    tokio::fs::canonicalize(path)
++        .await
++        .unwrap_or_else(|_| PathBuf::from(path))
++}
+diff --git a/packages/core-rs/crates/mainframe-server/src/chat_deps/workspace.rs b/packages/core-rs/crates/mainframe-server/src/chat_deps/workspace.rs
+index 6e1cbfeba..202488e02 100644
+--- a/packages/core-rs/crates/mainframe-server/src/chat_deps/workspace.rs
++++ b/packages/core-rs/crates/mainframe-server/src/chat_deps/workspace.rs
+@@ -102,16 +102,13 @@ impl WorkspacePort for DaemonChatDeps {
+         &'a self,
+         project_path: &'a str,
+         worktree_path: &'a str,
+-        branch_name: &'a str,
+-    ) -> BoxFuture<'a, ()> {
+-        Box::pin(async move {
+-            mainframe_services::workspace::remove_worktree(
+-                project_path,
+-                worktree_path,
+-                branch_name,
+-            )
+-            .await;
+-        })
++        branch_name: Option<&'a str>,
++    ) -> BoxFuture<'a, mainframe_services::workspace::WorktreeRemoval> {
++        Box::pin(mainframe_services::workspace::remove_worktree_keeping_work(
++            project_path,
++            worktree_path,
++            branch_name,
++        ))
+     }
+     fn stop_launch_processes<'a>(
+         &'a self,
+diff --git a/packages/core-rs/crates/mainframe-server/src/orchestration_deps/chat_port.rs b/packages/core-rs/crates/mainframe-server/src/orchestration_deps/chat_port.rs
+index 3a32471fd..70f53f855 100644
+--- a/packages/core-rs/crates/mainframe-server/src/orchestration_deps/chat_port.rs
++++ b/packages/core-rs/crates/mainframe-server/src/orchestration_deps/chat_port.rs
+@@ -198,7 +198,9 @@ impl OrchestrationPort for DaemonOrchestrationPort {
+     }
+ 
+     fn retire_chat<'a>(&'a self, chat_id: &'a str, delete_worktree: bool) -> BoxFuture<'a, ()> {
+-        Box::pin(async move { self.chats.archive_chat(chat_id, delete_worktree).await })
++        Box::pin(async move {
++            self.chats.archive_chat(chat_id, delete_worktree).await;
++        })
+     }
+ 
+     fn send<'a>(&'a self, chat_id: &'a str, text: &'a str) -> BoxFuture<'a, Result<(), PortError>> {
+diff --git a/packages/core-rs/crates/mainframe-server/src/routes/chats.rs b/packages/core-rs/crates/mainframe-server/src/routes/chats.rs
+index 1f171d996..a8061f35b 100644
+--- a/packages/core-rs/crates/mainframe-server/src/routes/chats.rs
++++ b/packages/core-rs/crates/mainframe-server/src/routes/chats.rs
+@@ -126,15 +126,15 @@ async fn archive(
+     Path(id): Path<String>,
+     Query(q): Query<ArchiveQuery>,
+ ) -> Response {
+-    let delete_worktree = q.delete_worktree.as_deref() != Some("false");
++    let delete_worktree = q.delete_worktree.as_deref() == Some("true");
+     let cm = &ctx.chat.chat_manager;
+     if let Some(chat) = cm.get_chat(&id)
+         && let Some(resp) = refuse_if_temporary(&chat, "archive")
+     {
+         return resp;
+     }
+-    cm.archive_chat(&id, delete_worktree).await;
+-    crate::respond::ok_empty()
++    let worktree = cm.archive_chat(&id, delete_worktree).await;
++    ok(serde_json::json!({ "worktree": worktree }))
+ }
+ 
+ async fn messages(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Response {
+diff --git a/packages/core-rs/crates/mainframe-server/src/routes/chats_tests.rs b/packages/core-rs/crates/mainframe-server/src/routes/chats_tests.rs
+index 32d2602c6..27adda1b1 100644
+--- a/packages/core-rs/crates/mainframe-server/src/routes/chats_tests.rs
++++ b/packages/core-rs/crates/mainframe-server/src/routes/chats_tests.rs
+@@ -1,3 +1,4 @@
+ include!("chats_tests_part_1.rs");
+ include!("chats_tests_part_2.rs");
+ include!("chats_tests_part_3.rs");
++include!("chats_tests_archive.rs");
+diff --git a/packages/core-rs/crates/mainframe-server/src/routes/chats_tests_archive.rs b/packages/core-rs/crates/mainframe-server/src/routes/chats_tests_archive.rs
+new file mode 100644
+index 000000000..d1c69cc6d
+--- /dev/null
++++ b/packages/core-rs/crates/mainframe-server/src/routes/chats_tests_archive.rs
+@@ -0,0 +1,60 @@
++async fn chat_in_new_worktree(ctx: &Arc<AppCtx>, project_id: &str, branch: &str) -> Chat {
++    let chats = &ctx.chat.chat_manager;
++    let chat = chats
++        .create_chat(mainframe_types::chat::NewChat {
++            project_id: project_id.to_owned(),
++            adapter_id: "claude".into(),
++            ..Default::default()
++        })
++        .await
++        .unwrap();
++    chats
++        .enable_worktree(&chat.id, "release", branch)
++        .await
++        .unwrap();
++    crate::worktree_base_tests::stored_chat(ctx, &chat.id).await
++}
++
++async fn archived_worktree(ctx: &Arc<AppCtx>, chat: &Chat, delete: Option<&str>) -> (serde_json::Value, bool) {
++    let query = Query(ArchiveQuery {
++        delete_worktree: delete.map(str::to_owned),
++    });
++    let response = archive(State(ctx.clone()), Path(chat.id.clone()), query).await;
++    let (status, body) = read(response).await.unwrap();
++    assert_eq!(status, StatusCode::OK);
++    let stored = crate::worktree_base_tests::stored_chat(ctx, &chat.id).await;
++    assert_eq!(stored.status, ChatStatus::Archived);
++    let on_disk = std::path::Path::new(chat.worktree_path.as_deref().unwrap()).exists();
++    (body["data"]["worktree"].clone(), on_disk)
++}
++
++#[tokio::test]
++async fn archive_removes_a_worktree_only_when_asked_and_nothing_would_be_lost() {
++    if crate::test_support::git_fixture::ran_in_git_fixture(
++        module_path!(),
++        "archive_removes_a_worktree_only_when_asked_and_nothing_would_be_lost",
++    ) {
++        return;
++    }
++    let (ctx, project_id, _repo) = crate::worktree_base_tests::project().await;
++
++    let unasked = chat_in_new_worktree(&ctx, &project_id, "unasked").await;
++    assert_eq!(
++        archived_worktree(&ctx, &unasked, None).await,
++        (serde_json::Value::Null, true)
++    );
++
++    let dirty = chat_in_new_worktree(&ctx, &project_id, "dirty").await;
++    let notes = std::path::Path::new(dirty.worktree_path.as_deref().unwrap()).join("notes.txt");
++    std::fs::write(notes, "mine").unwrap();
++    assert_eq!(
++        archived_worktree(&ctx, &dirty, Some("true")).await,
++        (serde_json::json!("uncommitted_changes"), true)
++    );
++
++    let clean = chat_in_new_worktree(&ctx, &project_id, "clean").await;
++    assert_eq!(
++        archived_worktree(&ctx, &clean, Some("true")).await,
++        (serde_json::json!("removed"), false)
++    );
++}
+diff --git a/packages/core-rs/crates/mainframe-server/src/routes/worktree.rs b/packages/core-rs/crates/mainframe-server/src/routes/worktree.rs
+index 5c97bd467..af1a4bd1d 100644
+--- a/packages/core-rs/crates/mainframe-server/src/routes/worktree.rs
++++ b/packages/core-rs/crates/mainframe-server/src/routes/worktree.rs
+@@ -1,4 +1,5 @@
+ mod attach;
++mod delete_guard;
+ 
+ use attach::attach_worktree;
+ 
+@@ -13,10 +14,9 @@ use axum::routing::{get, post};
+ use serde::Deserialize;
+ 
+ use mainframe_background_tasks::kill::{KillTasksForChatArgs, SessionLike, kill_tasks_for_chat};
+-use mainframe_services::workspace::{get_worktrees, remove_worktree, short_branch};
++use mainframe_services::workspace::get_worktrees;
+ 
+ use crate::ctx::AppCtx;
+-use crate::input_error::InputError;
+ use crate::orchestration_deps::branch_name_ok;
+ use crate::respond::{fail, ok, ok_empty};
+ use crate::routes::body::parse_body;
+@@ -125,6 +125,7 @@ struct DeleteWorktreeBody {
+     worktree_path: Option<String>,
+     #[serde(rename = "branchName")]
+     branch_name: Option<String>,
++    acknowledged: Option<String>,
+ }
+ 
+ async fn delete_worktree(
+@@ -140,69 +141,66 @@ async fn delete_worktree(
+     let parsed = parse_body::<DeleteWorktreeBody>(&body).unwrap_or(DeleteWorktreeBody {
+         worktree_path: None,
+         branch_name: None,
++        acknowledged: None,
+     });
+     let Some(worktree_path) = parsed.worktree_path.filter(|s| !s.is_empty()) else {
+         return fail(StatusCode::BAD_REQUEST, "Invalid input");
+     };
+-
+-    match validate_and_delete_worktree(&ctx, &id, &project_path, &worktree_path, parsed.branch_name)
+-        .await
+-    {
++    let target = WorktreeTarget {
++        project_id: &id,
++        project_path: &project_path,
++        worktree_path: &worktree_path,
++        acknowledged: parsed.acknowledged.as_deref(),
++    };
++    match validate_and_delete_worktree(&ctx, target, parsed.branch_name).await {
+         Ok(()) => ok_empty(),
+         Err(err) => err.into_response(),
+     }
+ }
+ 
++struct WorktreeTarget<'a> {
++    project_id: &'a str,
++    project_path: &'a str,
++    worktree_path: &'a str,
++    acknowledged: Option<&'a str>,
++}
++
+ /// Canonicalize + registry-validate the worktree, kill each affected chat's
+ /// background tasks, remove the worktree, then re-broadcast `chat.updated` for
+ /// chats that pointed at it. `Err` carries the message the route surfaces as a
+-/// 400.
++/// 400, or as a 409 naming the work a delete would lose until the caller sends it back.
+ async fn validate_and_delete_worktree(
+     ctx: &Arc<AppCtx>,
+-    project_id: &str,
+-    project_path: &str,
+-    worktree_path: &str,
++    target: WorktreeTarget<'_>,
+     branch_name: Option<String>,
+ ) -> Result<(), crate::respond::ApiError> {
+-    let real_project_path = tokio::fs::canonicalize(project_path)
+-        .await
+-        .map(|p| p.to_string_lossy().into_owned())
+-        .unwrap_or_else(|_| project_path.to_string());
+-    let real_worktree_path = tokio::fs::canonicalize(worktree_path)
+-        .await
+-        .map(|p| p.to_string_lossy().into_owned())
+-        .map_err(|_| InputError::Rejected("Worktree path does not exist"))?;
+-    if real_worktree_path == real_project_path {
+-        return Err(InputError::Rejected("Cannot delete the main worktree").into());
+-    }
+-
+-    let worktrees = get_worktrees(project_path).await;
+-    let matched = worktrees
+-        .into_iter()
+-        .find(|wt| wt.path == real_worktree_path || wt.path == worktree_path);
+-    let Some(matched) = matched else {
+-        return Err(InputError::Rejected(
+-            "Worktree path is not a registered worktree of this project",
+-        )
+-        .into());
+-    };
+-    let resolved_branch =
+-        branch_name.or_else(|| matched.branch.as_ref().map(|b| short_branch(b).to_string()));
+-    let Some(resolved_branch) = resolved_branch else {
+-        return Err(InputError::Rejected("Cannot determine branch name for worktree").into());
+-    };
+-
+-    kill_worktree_tasks(ctx, project_id, worktree_path, &real_worktree_path).await?;
++    let WorktreeTarget {
++        project_id,
++        project_path,
++        worktree_path,
++        acknowledged,
++    } = target;
++    let found = delete_guard::registered_worktree(project_path, worktree_path, branch_name).await?;
++    let lost = delete_guard::lost_work(ctx, project_path, &found.real_path, &found.branch).await;
++    let force = delete_guard::forced(lost, acknowledged)?;
++    kill_worktree_tasks(ctx, project_id, worktree_path, &found.real_path).await?;
+ 
+     let cm = &ctx.chat.chat_manager;
+     let affected = cm
+         .stop_worktree_services_with_aliases(
+             project_id,
+-            &real_worktree_path,
+-            &[worktree_path, &matched.path],
++            &found.real_path,
++            &[worktree_path, &found.listed_path],
+         )
+         .await?;
+-    remove_worktree(project_path, &real_worktree_path, &resolved_branch).await;
++    delete_guard::remove(
++        project_path,
++        &found.real_path,
++        &found.branch,
++        force,
++        acknowledged,
++    )
++    .await?;
+     for chat_id in affected {
+         cm.emit_worktree_deleted(&chat_id);
+     }
+diff --git a/packages/core-rs/crates/mainframe-server/src/routes/worktree/delete_guard.rs b/packages/core-rs/crates/mainframe-server/src/routes/worktree/delete_guard.rs
+new file mode 100644
+index 000000000..75911faf4
+--- /dev/null
++++ b/packages/core-rs/crates/mainframe-server/src/routes/worktree/delete_guard.rs
+@@ -0,0 +1,138 @@
++//! A worktree delete refuses to lose work, says what it would lose, and goes
++//! ahead only when the caller sends that text back.
++
++use std::sync::Arc;
++
++use axum::http::StatusCode;
++use mainframe_services::workspace::{
++    RemovalLoss, WorktreeRemoval, get_worktrees, remove_worktree, remove_worktree_keeping_work,
++    short_branch, work_lost_by_removal,
++};
++
++use crate::ctx::AppCtx;
++use crate::input_error::InputError;
++use crate::respond::ApiError;
++
++pub(super) struct RegisteredWorktree {
++    pub real_path: String,
++    pub listed_path: String,
++    pub branch: String,
++}
++
++pub(super) async fn registered_worktree(
++    project_path: &str,
++    worktree_path: &str,
++    branch_name: Option<String>,
++) -> Result<RegisteredWorktree, ApiError> {
++    let real_project_path = tokio::fs::canonicalize(project_path)
++        .await
++        .map(|p| p.to_string_lossy().into_owned())
++        .unwrap_or_else(|_| project_path.to_string());
++    let real_worktree_path = tokio::fs::canonicalize(worktree_path)
++        .await
++        .map(|p| p.to_string_lossy().into_owned())
++        .map_err(|_| InputError::Rejected("Worktree path does not exist"))?;
++    if real_worktree_path == real_project_path {
++        return Err(InputError::Rejected("Cannot delete the main worktree").into());
++    }
++
++    let worktrees = get_worktrees(project_path).await;
++    let matched = worktrees
++        .into_iter()
++        .find(|wt| wt.path == real_worktree_path || wt.path == worktree_path);
++    let Some(matched) = matched else {
++        return Err(InputError::Rejected(
++            "Worktree path is not a registered worktree of this project",
++        )
++        .into());
++    };
++    let resolved_branch =
++        branch_name.or_else(|| matched.branch.as_ref().map(|b| short_branch(b).to_string()));
++    let Some(resolved_branch) = resolved_branch else {
++        return Err(InputError::Rejected("Cannot determine branch name for worktree").into());
++    };
++    Ok(RegisteredWorktree {
++        real_path: real_worktree_path,
++        listed_path: matched.path,
++        branch: resolved_branch,
++    })
++}
++
++/// What deleting the worktree now would lose, as the 409 text; `None` when nothing.
++pub(super) async fn lost_work(
++    ctx: &Arc<AppCtx>,
++    project_path: &str,
++    worktree_path: &str,
++    branch: &str,
++) -> Option<String> {
++    let mut lost = Vec::new();
++    if ctx.chat.chat_manager.worktree_in_use(worktree_path).await {
++        lost.push("open sessions still use it".to_string());
++    }
++    for work in work_lost_by_removal(project_path, worktree_path, branch).await {
++        lost.push(describe(&work, branch));
++    }
++    let lost = lost.join("; ");
++    (!lost.is_empty()).then(|| format!("Deleting this worktree would lose work: {lost}."))
++}
++
++/// A delete loses work only when the caller sends back the text it was shown and it still holds.
++pub(super) fn forced(lost: Option<String>, acknowledged: Option<&str>) -> Result<bool, ApiError> {
++    match lost {
++        None => Ok(false),
++        Some(lost) if acknowledged == Some(lost.as_str()) => Ok(true),
++        Some(lost) => Err(ApiError::new(StatusCode::CONFLICT, lost)),
++    }
++}
++
++pub(super) async fn remove(
++    project_path: &str,
++    worktree_path: &str,
++    branch: &str,
++    force: bool,
++    acknowledged: Option<&str>,
++) -> Result<(), ApiError> {
++    if !force {
++        let kept = remove_worktree_keeping_work(project_path, worktree_path, Some(branch)).await;
++        if kept == WorktreeRemoval::Removed {
++            return Ok(());
++        }
++        tracing::warn!(path = %worktree_path, ?kept, "unforced worktree delete was refused after its checks passed");
++        if acknowledged != Some(GIT_REFUSED) {
++            return Err(ApiError::new(StatusCode::CONFLICT, GIT_REFUSED));
++        }
++    }
++    remove_worktree(project_path, worktree_path, branch).await;
++    Ok(())
++}
++
++const GIT_REFUSED: &str = "Git refused to remove this worktree, or its state changed during the delete. Deleting it anyway skips git's checks.";
++
++fn describe(work: &RemovalLoss, branch: &str) -> String {
++    match work {
++        RemovalLoss::UncommittedChanges => "it has uncommitted changes".to_string(),
++        RemovalLoss::HiddenEdits => {
++            "it has files marked assume-unchanged or skip-worktree, whose edits git does not show"
++                .to_string()
++        }
++        RemovalLoss::WorktreeCommits => {
++            "its HEAD or a ref of its own has commits that no branch, tag or remote holds"
++                .to_string()
++        }
++        RemovalLoss::BranchCommits => {
++            format!("branch {branch} has commits that no other branch, tag or remote holds")
++        }
++        RemovalLoss::NestedWorktree(path) => {
++            format!("worktree {path} is inside it and would be deleted with everything in it")
++        }
++        RemovalLoss::Submodules => {
++            "it contains submodule directories, and work inside them is not checked".to_string()
++        }
++        RemovalLoss::PausedRebase => {
++            "a rebase is paused in it, and its original commits may be held nowhere else"
++                .to_string()
++        }
++        RemovalLoss::Locked => "it is locked".to_string(),
++        RemovalLoss::Unreadable => "git could not confirm that it is clean".to_string(),
++    }
++}
+diff --git a/packages/core-rs/crates/mainframe-server/src/routes/worktree_delete_tests.rs b/packages/core-rs/crates/mainframe-server/src/routes/worktree_delete_tests.rs
+new file mode 100644
+index 000000000..ce97b3422
+--- /dev/null
++++ b/packages/core-rs/crates/mainframe-server/src/routes/worktree_delete_tests.rs
+@@ -0,0 +1,84 @@
++use super::*;
++
++use crate::worktree_base_tests::{project, stored_chat};
++
++pub(super) async fn delete(
++    ctx: &Arc<AppCtx>,
++    project_id: &str,
++    request: serde_json::Value,
++) -> (StatusCode, serde_json::Value) {
++    let body = axum::body::Bytes::from(request.to_string());
++    let response = delete_worktree(State(ctx.clone()), Path(project_id.to_owned()), body).await;
++    read(response).await.unwrap()
++}
++
++#[tokio::test]
++async fn a_delete_loses_work_only_when_sent_back_the_losses_it_named() {
++    if crate::test_support::git_fixture::ran_in_git_fixture(
++        module_path!(),
++        "a_delete_loses_work_only_when_sent_back_the_losses_it_named",
++    ) {
++        return;
++    }
++    let (ctx, project_id, _repo) = project().await;
++    let chats = &ctx.chat.chat_manager;
++    let chat = chats
++        .create_chat(mainframe_types::chat::NewChat {
++            project_id: project_id.clone(),
++            adapter_id: "claude".into(),
++            ..Default::default()
++        })
++        .await
++        .unwrap();
++    chats
++        .enable_worktree(&chat.id, "release", "draft/topic")
++        .await
++        .unwrap();
++    let worktree = stored_chat(&ctx, &chat.id).await.worktree_path.unwrap();
++    let notes = std::path::Path::new(&worktree).join("notes.txt");
++    std::fs::write(&notes, "mine").unwrap();
++
++    let unforced = serde_json::json!({ "worktreePath": worktree });
++    let (status, body) = delete(&ctx, &project_id, unforced).await;
++    assert_eq!(status, StatusCode::CONFLICT);
++    assert_eq!(
++        body["error"],
++        "Deleting this worktree would lose work: open sessions still use it; it has uncommitted changes."
++    );
++    assert!(notes.exists());
++
++    let stale = serde_json::json!({ "worktreePath": worktree, "acknowledged": "Deleting this worktree would lose work: open sessions still use it." });
++    let (status, _) = delete(&ctx, &project_id, stale).await;
++    assert_eq!(status, StatusCode::CONFLICT);
++    assert!(notes.exists());
++
++    let shown = serde_json::json!({ "worktreePath": worktree, "acknowledged": body["error"] });
++    let (status, _) = delete(&ctx, &project_id, shown).await;
++    assert_eq!(status, StatusCode::OK);
++    assert!(!std::path::Path::new(&worktree).exists());
++}
++
++#[tokio::test]
++async fn a_delete_removes_a_clean_worktree_that_no_open_chat_uses() {
++    if crate::test_support::git_fixture::ran_in_git_fixture(
++        module_path!(),
++        "a_delete_removes_a_clean_worktree_that_no_open_chat_uses",
++    ) {
++        return;
++    }
++    let (ctx, project_id, repo) = project().await;
++    let worktree = repo.path().join(".worktrees/idle");
++    let added = std::process::Command::new("git")
++        .args(["worktree", "add", "-q", "-b", "idle"])
++        .arg(&worktree)
++        .current_dir(repo.path())
++        .output()
++        .unwrap();
++    assert!(added.status.success(), "{added:?}");
++
++    let request = serde_json::json!({ "worktreePath": worktree });
++    let (status, _) = delete(&ctx, &project_id, request).await;
++
++    assert_eq!(status, StatusCode::OK);
++    assert!(!worktree.exists());
++}
+diff --git a/packages/core-rs/crates/mainframe-server/src/routes/worktree_hidden_loss_tests.rs b/packages/core-rs/crates/mainframe-server/src/routes/worktree_hidden_loss_tests.rs
+new file mode 100644
+index 000000000..5a7bc2f08
+--- /dev/null
++++ b/packages/core-rs/crates/mainframe-server/src/routes/worktree_hidden_loss_tests.rs
+@@ -0,0 +1,140 @@
++//! Losses `git status` does not report: a worktree inside the removed one, a
++//! lock, and commits made only inside a submodule.
++use super::delete::delete;
++use super::shared_project::{git, new_chat, register_project};
++use super::*;
++
++use crate::worktree_base_tests::{project, stored_chat};
++use mainframe_services::workspace::WorktreeRemoval;
++
++async fn chat_with_worktree(ctx: &Arc<AppCtx>, project_id: &str, branch: &str) -> (String, String) {
++    let id = new_chat(ctx, project_id).await;
++    ctx.chat
++        .chat_manager
++        .enable_worktree(&id, "release", branch)
++        .await
++        .unwrap();
++    let worktree = stored_chat(ctx, &id).await.worktree_path.unwrap();
++    (id, worktree)
++}
++
++async fn refusal(ctx: &Arc<AppCtx>, project_id: &str, worktree: &str) -> String {
++    let request = serde_json::json!({ "worktreePath": worktree });
++    let (status, body) = delete(ctx, project_id, request).await;
++    assert_eq!(status, StatusCode::CONFLICT, "{body}");
++    body["error"].as_str().unwrap().to_owned()
++}
++
++#[tokio::test]
++async fn a_worktree_holding_another_worktree_is_kept_with_its_uncommitted_work() {
++    if crate::test_support::git_fixture::ran_in_git_fixture(
++        module_path!(),
++        "a_worktree_holding_another_worktree_is_kept_with_its_uncommitted_work",
++    ) {
++        return;
++    }
++    let (ctx, p1, _repo) = project().await;
++    let (outer_chat, outer) = chat_with_worktree(&ctx, &p1, "outer").await;
++    let p2 = register_project(&ctx, &outer).await;
++    let (inner_chat, inner) = chat_with_worktree(&ctx, &p2, "inner").await;
++    assert!(inner.starts_with(&outer), "inner {inner} not under {outer}");
++    let wip = std::path::Path::new(&inner).join("wip.txt");
++    std::fs::write(&wip, "uncommitted work in the inner worktree").unwrap();
++    ctx.chat.chat_manager.archive_chat(&inner_chat, false).await;
++
++    let removal = ctx.chat.chat_manager.archive_chat(&outer_chat, true).await;
++
++    assert_eq!(removal, Some(WorktreeRemoval::Refused));
++    assert!(wip.exists());
++    let inner_real = std::fs::canonicalize(&inner).unwrap();
++    let named = format!(
++        "worktree {} is inside it and would be deleted with everything in it",
++        inner_real.display()
++    );
++    let message = refusal(&ctx, &p1, &outer).await;
++    assert!(message.contains(&named), "{message}");
++    assert!(wip.exists());
++}
++
++#[tokio::test]
++async fn the_conflict_message_says_a_locked_worktree_is_locked() {
++    if crate::test_support::git_fixture::ran_in_git_fixture(
++        module_path!(),
++        "the_conflict_message_says_a_locked_worktree_is_locked",
++    ) {
++        return;
++    }
++    let (ctx, p1, repo) = project().await;
++    let (chat, worktree) = chat_with_worktree(&ctx, &p1, "locked").await;
++    git(
++        repo.path(),
++        &["worktree", "lock", "--reason", "on a usb drive", &worktree],
++    );
++
++    let removal = ctx.chat.chat_manager.archive_chat(&chat, true).await;
++
++    assert_eq!(removal, Some(WorktreeRemoval::Refused));
++    assert_eq!(
++        refusal(&ctx, &p1, &worktree).await,
++        "Deleting this worktree would lose work: it is locked."
++    );
++    assert!(std::path::Path::new(&worktree).exists());
++}
++
++#[tokio::test]
++async fn the_conflict_message_says_submodule_commits_are_not_checked() {
++    if crate::test_support::git_fixture::ran_in_git_fixture(
++        module_path!(),
++        "the_conflict_message_says_submodule_commits_are_not_checked",
++    ) {
++        return;
++    }
++    let (ctx, p1, repo) = project().await;
++    let lib = tempfile::tempdir().unwrap();
++    git(lib.path(), &["init", "-q", "-b", "main"]);
++    git(lib.path(), &["commit", "-q", "--allow-empty", "-m", "lib"]);
++    let lib_url = lib.path().to_str().unwrap();
++    git(repo.path(), &["submodule", "add", "-q", lib_url, "lib"]);
++    git(repo.path(), &["commit", "-q", "-m", "add lib"]);
++    let (chat, worktree) = chat_with_worktree(&ctx, &p1, "with-sub").await;
++    let sub = std::path::Path::new(&worktree).join("lib");
++    git(
++        sub.parent().unwrap(),
++        &["submodule", "update", "-q", "--init"],
++    );
++    git(&sub, &["switch", "-q", "-c", "side"]);
++    git(&sub, &["commit", "-q", "--allow-empty", "-m", "only here"]);
++    git(&sub, &["switch", "-q", "--detach", "main"]);
++
++    let removal = ctx.chat.chat_manager.archive_chat(&chat, true).await;
++
++    assert_eq!(removal, Some(WorktreeRemoval::Refused));
++    assert_eq!(
++        refusal(&ctx, &p1, &worktree).await,
++        "Deleting this worktree would lose work: it contains submodule directories, and work inside them is not checked."
++    );
++    assert!(sub.exists());
++}
++
++#[tokio::test]
++async fn a_clean_worktree_is_removed_beside_chats_in_parent_missing_and_odd_project_paths() {
++    if crate::test_support::git_fixture::ran_in_git_fixture(
++        module_path!(),
++        "a_clean_worktree_is_removed_beside_chats_in_parent_missing_and_odd_project_paths",
++    ) {
++        return;
++    }
++    let (ctx, p1, repo) = project().await;
++    new_chat(&ctx, &p1).await;
++    let gone = repo.path().join("gone").to_string_lossy().into_owned();
++    for path in [gone.as_str(), "", ".", "relative/dir"] {
++        let project_id = register_project(&ctx, path).await;
++        new_chat(&ctx, &project_id).await;
++    }
++    let (chat, worktree) = chat_with_worktree(&ctx, &p1, "clean").await;
++
++    let removal = ctx.chat.chat_manager.archive_chat(&chat, true).await;
++
++    assert_eq!(removal, Some(WorktreeRemoval::Removed));
++    assert!(!std::path::Path::new(&worktree).exists());
++}
+diff --git a/packages/core-rs/crates/mainframe-server/src/routes/worktree_shared_project_tests.rs b/packages/core-rs/crates/mainframe-server/src/routes/worktree_shared_project_tests.rs
+new file mode 100644
+index 000000000..b61a6aaf8
+--- /dev/null
++++ b/packages/core-rs/crates/mainframe-server/src/routes/worktree_shared_project_tests.rs
+@@ -0,0 +1,183 @@
++//! A chat with no worktree of its own runs in its project's folder, which can
++//! be a worktree (added as a project) or a folder inside one.
++use super::*;
++
++use crate::worktree_base_tests::{project, stored_chat};
++use mainframe_types::chat::ChatStatus;
++
++pub(super) fn git(cwd: &std::path::Path, args: &[&str]) {
++    let out = std::process::Command::new("git")
++        .args([
++            "-c",
++            "user.name=T",
++            "-c",
++            "user.email=t@t.invalid",
++            "-c",
++            "commit.gpgsign=false",
++            "-c",
++            "protocol.file.allow=always",
++        ])
++        .args(args)
++        .current_dir(cwd)
++        .output()
++        .unwrap();
++    assert!(out.status.success(), "git {args:?}: {out:?}");
++}
++
++pub(super) async fn new_chat(ctx: &Arc<AppCtx>, project_id: &str) -> String {
++    ctx.chat
++        .chat_manager
++        .create_chat(mainframe_types::chat::NewChat {
++            project_id: project_id.to_owned(),
++            adapter_id: "claude".into(),
++            ..Default::default()
++        })
++        .await
++        .unwrap()
++        .id
++}
++
++pub(super) async fn register_project(ctx: &Arc<AppCtx>, path: &str) -> String {
++    let path = path.to_owned();
++    ctx.core
++        .db
++        .call(move |d| d.projects.create(&path, None))
++        .await
++        .unwrap()
++        .id
++}
++
++/// Chat A (project P1) owns worktree W; project P2 is registered at `W/<sub>`
++/// and chat B runs in it. Returns (ctx, p1, chat A, W, chat B).
++async fn shared_through_project(
++    sub: &str,
++) -> (
++    Arc<AppCtx>,
++    String,
++    String,
++    String,
++    String,
++    tempfile::TempDir,
++) {
++    let (ctx, p1, repo) = project().await;
++    std::fs::create_dir_all(repo.path().join("pkg")).unwrap();
++    std::fs::write(repo.path().join("pkg/lib.rs"), "fn main() {}").unwrap();
++    git(repo.path(), &["add", "pkg"]);
++    git(repo.path(), &["commit", "-q", "-m", "pkg"]);
++    let a = new_chat(&ctx, &p1).await;
++    ctx.chat
++        .chat_manager
++        .enable_worktree(&a, "release", "shared")
++        .await
++        .unwrap();
++    let wt = stored_chat(&ctx, &a).await.worktree_path.unwrap();
++    let p2_path = if sub.is_empty() {
++        wt.clone()
++    } else {
++        format!("{wt}/{sub}")
++    };
++    let p2 = register_project(&ctx, &p2_path).await;
++    let b = new_chat(&ctx, &p2).await;
++    assert_ne!(stored_chat(&ctx, &b).await.status, ChatStatus::Archived);
++    (ctx, p1, a, wt, b, repo)
++}
++
++async fn archive_with_delete_keeps_worktree_used_by_project_chat(sub: &str) {
++    let (ctx, _p1, a, wt, b, _repo) = shared_through_project(sub).await;
++
++    let removal = ctx.chat.chat_manager.archive_chat(&a, true).await;
++
++    let b_cwd = if sub.is_empty() {
++        wt.clone()
++    } else {
++        format!("{wt}/{sub}")
++    };
++    assert!(
++        std::path::Path::new(&b_cwd).exists(),
++        "archive removed {wt} ({removal:?}) while open chat {b} runs in {b_cwd}"
++    );
++    assert_eq!(
++        removal,
++        Some(mainframe_services::workspace::WorktreeRemoval::InUse)
++    );
++}
++
++#[tokio::test]
++async fn archive_keeps_a_worktree_registered_as_another_project() {
++    if crate::test_support::git_fixture::ran_in_git_fixture(
++        module_path!(),
++        "archive_keeps_a_worktree_registered_as_another_project",
++    ) {
++        return;
++    }
++    archive_with_delete_keeps_worktree_used_by_project_chat("").await;
++}
++
++#[tokio::test]
++async fn archive_keeps_a_worktree_holding_another_projects_directory() {
++    if crate::test_support::git_fixture::ran_in_git_fixture(
++        module_path!(),
++        "archive_keeps_a_worktree_holding_another_projects_directory",
++    ) {
++        return;
++    }
++    archive_with_delete_keeps_worktree_used_by_project_chat("pkg").await;
++}
++
++#[tokio::test]
++async fn unforced_delete_route_refuses_a_worktree_another_project_runs_in() {
++    if crate::test_support::git_fixture::ran_in_git_fixture(
++        module_path!(),
++        "unforced_delete_route_refuses_a_worktree_another_project_runs_in",
++    ) {
++        return;
++    }
++    let (ctx, p1, a, wt, _b, _repo) = shared_through_project("").await;
++    ctx.chat.chat_manager.archive_chat(&a, false).await;
++
++    let body = axum::body::Bytes::from(serde_json::json!({ "worktreePath": wt }).to_string());
++    let response = delete_worktree(State(ctx.clone()), Path(p1), body).await;
++    let (status, body) = read(response).await.unwrap();
++
++    assert!(
++        std::path::Path::new(&wt).exists(),
++        "unforced delete removed it: {status} {body}"
++    );
++    assert_eq!(status, StatusCode::CONFLICT);
++}
++
++/// "Delete anyway" also runs `branch -D`, so the message it follows names every loss.
++#[tokio::test]
++async fn the_conflict_message_names_every_loss() {
++    if crate::test_support::git_fixture::ran_in_git_fixture(
++        module_path!(),
++        "the_conflict_message_names_every_loss",
++    ) {
++        return;
++    }
++    let (ctx, p1, repo) = project().await;
++    let a = new_chat(&ctx, &p1).await;
++    ctx.chat
++        .chat_manager
++        .enable_worktree(&a, "release", "topic")
++        .await
++        .unwrap();
++    let wt = stored_chat(&ctx, &a).await.worktree_path.unwrap();
++    let wt_path = std::path::Path::new(&wt);
++    std::fs::write(wt_path.join("done.txt"), "committed work").unwrap();
++    git(wt_path, &["add", "done.txt"]);
++    git(wt_path, &["commit", "-q", "-m", "only on topic"]);
++    std::fs::write(wt_path.join("wip.txt"), "uncommitted").unwrap();
++    ctx.chat.chat_manager.archive_chat(&a, false).await;
++
++    let body = axum::body::Bytes::from(serde_json::json!({ "worktreePath": wt }).to_string());
++    let (status, body) = read(delete_worktree(State(ctx.clone()), Path(p1.clone()), body).await)
++        .await
++        .unwrap();
++    assert_eq!(status, StatusCode::CONFLICT);
++    assert_eq!(
++        body["error"],
++        "Deleting this worktree would lose work: it has uncommitted changes; branch topic has commits that no other branch, tag or remote holds."
++    );
++    drop(repo);
++}
+diff --git a/packages/core-rs/crates/mainframe-server/src/routes/worktree_tests.rs b/packages/core-rs/crates/mainframe-server/src/routes/worktree_tests.rs
+index ec5be3f4d..7cad8195d 100644
+--- a/packages/core-rs/crates/mainframe-server/src/routes/worktree_tests.rs
++++ b/packages/core-rs/crates/mainframe-server/src/routes/worktree_tests.rs
+@@ -136,19 +136,26 @@ async fn worktree_base_enable_and_fork_routes_persist_the_selected_base() {
+     let id = body["data"]["chatId"].as_str().unwrap();
+     let fork = stored_chat(&ctx, id).await;
+     assert_eq!(fork.base_branch.as_deref(), Some("release"));
+-    let request = serde_json::json!({ "worktreePath": fork.worktree_path });
+-    let (status, _) = read(
+-        delete_worktree(
+-            State(ctx.clone()),
+-            Path(project_id),
+-            axum::body::Bytes::from(request.to_string()),
+-        )
+-        .await,
+-    )
+-    .await
+-    .unwrap();
+-    assert_eq!(status, StatusCode::OK);
++    let mut request = serde_json::json!({ "worktreePath": fork.worktree_path });
++    let mut answers = Vec::new();
++    for _ in 0..2 {
++        let body = axum::body::Bytes::from(request.to_string());
++        let response = delete_worktree(State(ctx.clone()), Path(project_id.clone()), body).await;
++        let (status, body) = read(response).await.unwrap();
++        request["acknowledged"] = body["error"].clone();
++        answers.push(status);
++    }
++    assert_eq!(answers, [StatusCode::CONFLICT, StatusCode::OK]);
+     let deleted = stored_chat(&ctx, id).await;
+     assert_eq!(deleted.base_branch, None);
+     assert_eq!(deleted.worktree_path, fork.worktree_path);
+ }
++
++#[path = "worktree_delete_tests.rs"]
++mod delete;
++
++#[path = "worktree_shared_project_tests.rs"]
++mod shared_project;
++
++#[path = "worktree_hidden_loss_tests.rs"]
++mod hidden_loss;
+diff --git a/packages/core-rs/crates/mainframe-server/tests/worktree_delete_order.rs b/packages/core-rs/crates/mainframe-server/tests/worktree_delete_order.rs
+index d76feb7ff..1fac25cb9 100644
+--- a/packages/core-rs/crates/mainframe-server/tests/worktree_delete_order.rs
++++ b/packages/core-rs/crates/mainframe-server/tests/worktree_delete_order.rs
+@@ -145,6 +145,20 @@ async fn start_alias_launch(
+     (launch, stopped_while_present)
+ }
+ 
++/// The first answer names what the delete would lose and changes nothing; the second repeats it.
++async fn delete_after_seeing_the_losses(
++    url: &str,
++    mut request: serde_json::Value,
++    worktree: &Path,
++) -> reqwest::Response {
++    let client = reqwest::Client::new();
++    let refused = client.post(url).json(&request).send().await.unwrap();
++    assert_eq!(refused.status(), 409);
++    assert!(worktree.exists());
++    request["acknowledged"] = refused.json::<serde_json::Value>().await.unwrap()["error"].clone();
++    client.post(url).json(&request).send().await.unwrap()
++}
++
+ #[tokio::test]
+ async fn delete_route_stops_unbound_alias_launch_before_removing_and_emitting() {
+     if git_fixture::ran_in_git_fixture(
+@@ -164,12 +178,9 @@ async fn delete_route_stops_unbound_alias_launch_before_removing_and_emitting()
+     let (launch, stopped_while_present) =
+         start_alias_launch(&server, &project.id, &raw, &path, repo.path()).await;
+     let mut events = server.ctx.core.broadcast.subscribe();
+-    let response = reqwest::Client::new()
+-        .post(server.http_url(&format!("/api/projects/{}/git/delete-worktree", project.id)))
+-        .json(&serde_json::json!({"worktreePath": raw, "branchName": "feature"}))
+-        .send()
+-        .await
+-        .unwrap();
++    let url = server.http_url(&format!("/api/projects/{}/git/delete-worktree", project.id));
++    let request = serde_json::json!({"worktreePath": raw, "branchName": "feature"});
++    let response = delete_after_seeing_the_losses(&url, request, &path).await;
+     assert_eq!(response.status(), 200, "{}", response.text().await.unwrap());
+     assert!(!path.exists());
+     assert_eq!(
+diff --git a/packages/core-rs/crates/mainframe-services/src/workspace/mod.rs b/packages/core-rs/crates/mainframe-services/src/workspace/mod.rs
+index 16d2967dc..c39746605 100644
+--- a/packages/core-rs/crates/mainframe-services/src/workspace/mod.rs
++++ b/packages/core-rs/crates/mainframe-services/src/workspace/mod.rs
+@@ -2,8 +2,13 @@
+ 
+ pub use mainframe_git::{WorktreeEntry, parse_worktree_list};
+ mod branch_ref;
++mod removal_hazards;
++mod safe_remove;
+ pub mod worktree;
+ pub use branch_ref::is_branch_start_point;
++pub use safe_remove::{
++    RemovalLoss, WorktreeRemoval, remove_worktree_keeping_work, work_lost_by_removal,
++};
+ 
+ pub use worktree::{
+     WorktreeInfo, add_worktree_for_branch, branch_exists, checkout_worktree,
+diff --git a/packages/core-rs/crates/mainframe-services/src/workspace/removal_hazards.rs b/packages/core-rs/crates/mainframe-services/src/workspace/removal_hazards.rs
+new file mode 100644
+index 000000000..21924a74b
+--- /dev/null
++++ b/packages/core-rs/crates/mainframe-services/src/workspace/removal_hazards.rs
+@@ -0,0 +1,101 @@
++//! What a worktree removal would take along that `git status` does not report.
++
++use std::path::{Path, PathBuf};
++
++use mainframe_git::GitTimeout;
++
++use super::safe_remove::RemovalLoss;
++use super::worktree::run_worktree_git;
++
++pub(super) async fn hazards(worktree_path: &str) -> Vec<RemovalLoss> {
++    let mut found = index_hazards(worktree_path).await;
++    found.extend(registry_hazards(worktree_path).await);
++    found.extend(git_dir_hazards(worktree_path).await);
++    found
++}
++
++// A deinitialised submodule's repository stays in `modules`; the other two hold a paused rebase.
++const OWN_GIT_STATE: [&str; 3] = ["modules", "rebase-merge", "rebase-apply"];
++
++/// State in the worktree's own git directory, which is deleted with it.
++async fn git_dir_hazards(worktree_path: &str) -> Vec<RemovalLoss> {
++    let mut args = vec!["rev-parse"];
++    for name in OWN_GIT_STATE {
++        args.extend(["--git-path", name]);
++    }
++    let Ok(paths) = run_worktree_git(&args, worktree_path, GitTimeout::Default).await else {
++        return vec![RemovalLoss::Unreadable];
++    };
++    let mut found = Vec::new();
++    for (name, path) in OWN_GIT_STATE.iter().zip(paths.lines()) {
++        let state = Path::new(worktree_path).join(path.trim());
++        if state.symlink_metadata().is_ok() {
++            found.push(match *name {
++                "modules" => RemovalLoss::Submodules,
++                _ => RemovalLoss::PausedRebase,
++            });
++        }
++    }
++    found
++}
++
++/// Index entries whose state on disk `git status` skips: hidden edits and populated submodules.
++async fn index_hazards(worktree_path: &str) -> Vec<RemovalLoss> {
++    let list = ["ls-files", "-v", "--stage", "-z"];
++    let Ok(files) = run_worktree_git(&list, worktree_path, GitTimeout::Default).await else {
++        return vec![RemovalLoss::Unreadable];
++    };
++    let mut found = Vec::new();
++    for entry in files.split('\0') {
++        let Some((stage, file)) = entry.split_once('\t') else {
++            continue;
++        };
++        let on_disk = Path::new(worktree_path).join(file);
++        let skipped = stage.starts_with(|tag: char| tag.is_ascii_lowercase() || tag == 'S');
++        if skipped && on_disk.symlink_metadata().is_ok() {
++            found.push(RemovalLoss::HiddenEdits);
++        }
++        let gitlink = stage
++            .get(2..)
++            .is_some_and(|mode| mode.starts_with("160000 "));
++        // `git status` reports nothing inside a submodule's directory, populated or not.
++        if gitlink && std::fs::read_dir(&on_disk).is_ok_and(|mut dir| dir.next().is_some()) {
++            found.push(RemovalLoss::Submodules);
++        }
++    }
++    found
++}
++
++/// The worktree's lock, and other worktrees whose directories are inside it.
++async fn registry_hazards(worktree_path: &str) -> Vec<RemovalLoss> {
++    let list = ["worktree", "list", "--porcelain"];
++    let Ok(listing) = run_worktree_git(&list, worktree_path, GitTimeout::Default).await else {
++        return vec![RemovalLoss::Unreadable];
++    };
++    let root = tokio::fs::canonicalize(worktree_path)
++        .await
++        .unwrap_or_else(|_| PathBuf::from(worktree_path));
++    let mut found = Vec::new();
++    for entry in listing.split("\n\n") {
++        let mut lines = entry.lines();
++        let Some(path) = lines.next().and_then(|line| line.strip_prefix("worktree ")) else {
++            continue;
++        };
++        // Resolved: git lists the spelling a worktree was added under, which can differ in case.
++        let listed = tokio::fs::canonicalize(path)
++            .await
++            .unwrap_or_else(|_| PathBuf::from(path));
++        if listed == root {
++            if lines.any(|line| line == "locked" || line.starts_with("locked ")) {
++                found.push(RemovalLoss::Locked);
++            }
++        } else if listed.starts_with(&root) {
++            found.push(RemovalLoss::NestedWorktree(path.to_string()));
++        }
++    }
++    found
++}
++
++#[cfg(test)]
++#[path = "removal_hazards_tests.rs"]
++mod tests;
+diff --git a/packages/core-rs/crates/mainframe-services/src/workspace/removal_hazards_tests.rs b/packages/core-rs/crates/mainframe-services/src/workspace/removal_hazards_tests.rs
+new file mode 100644
+index 000000000..d96617ac8
+--- /dev/null
++++ b/packages/core-rs/crates/mainframe-services/src/workspace/removal_hazards_tests.rs
+@@ -0,0 +1,158 @@
++//! Work a removal would take along without `git status` or the loss list naming it.
++
++use std::os::unix::fs::PermissionsExt;
++use std::path::{Path, PathBuf};
++use std::process::Command;
++
++use super::super::{
++    RemovalLoss, remove_worktree, remove_worktree_keeping_work, work_lost_by_removal,
++};
++
++fn git(cwd: &Path, args: &[&str]) -> String {
++    let out = Command::new("git")
++        .args(args)
++        .current_dir(cwd)
++        .output()
++        .unwrap();
++    assert!(
++        out.status.success(),
++        "git {args:?}: {}",
++        String::from_utf8_lossy(&out.stderr)
++    );
++    String::from_utf8_lossy(&out.stdout).trim().to_string()
++}
++
++fn s(path: &Path) -> &str {
++    path.to_str().unwrap()
++}
++
++fn commit_file(cwd: &Path, file: &str) {
++    std::fs::write(cwd.join(file), file).unwrap();
++    git(cwd, &["add", "."]);
++    git(cwd, &["commit", "-q", "-m", file]);
++}
++
++fn init_repo(root: &Path) -> PathBuf {
++    let repo = root.join("repo");
++    std::fs::create_dir(&repo).unwrap();
++    git(&repo, &["init", "-q", "-b", "main"]);
++    git(&repo, &["config", "user.email", "t@t.dev"]);
++    git(&repo, &["config", "user.name", "Tester"]);
++    git(&repo, &["config", "commit.gpgsign", "false"]);
++    commit_file(&repo, "base.txt");
++    repo
++}
++
++fn real_tempdir() -> (tempfile::TempDir, PathBuf) {
++    let dir = tempfile::tempdir().unwrap();
++    let root = std::fs::canonicalize(dir.path()).unwrap();
++    (dir, root)
++}
++
++#[tokio::test]
++async fn keeps_a_worktree_holding_one_registered_under_another_case() {
++    let (_dir, root) = real_tempdir();
++    let repo = init_repo(&root);
++    std::fs::write(repo.join(".gitignore"), ".worktrees/\n").unwrap();
++    git(&repo, &["add", "."]);
++    git(&repo, &["commit", "-q", "-m", "ignore"]);
++    let outer = root.join("outer");
++    git(&repo, &["worktree", "add", "-q", "-b", "outer", s(&outer)]);
++    let alias = root.join("OUTER");
++    if !alias.exists() {
++        return; // case-sensitive filesystem: no alias to register through
++    }
++    let inner = alias.join(".worktrees").join("inner");
++    git(&outer, &["worktree", "add", "-q", "-b", "inner", s(&inner)]);
++    std::fs::write(inner.join("unsaved.txt"), "work").unwrap();
++
++    let lost = work_lost_by_removal(s(&repo), s(&outer), "outer").await;
++    let kept = remove_worktree_keeping_work(s(&repo), s(&outer), Some("outer")).await;
++
++    assert!(
++        inner.join("unsaved.txt").exists(),
++        "nested worktree's unsaved file was deleted; loss list {lost:?}, removal {kept:?}"
++    );
++}
++
++#[tokio::test]
++async fn keeps_files_inside_an_uninitialised_submodule_directory() {
++    let (_dir, root) = real_tempdir();
++    let repo = init_repo(&root);
++    let head = git(&repo, &["rev-parse", "HEAD"]);
++    let entry = format!("160000,{head},vendor/lib");
++    git(&repo, &["update-index", "--add", "--cacheinfo", &entry]);
++    git(&repo, &["commit", "-q", "-m", "gitlink"]);
++    let wt = root.join("wt");
++    git(&repo, &["worktree", "add", "-q", "-b", "feat", s(&wt)]);
++    std::fs::create_dir_all(wt.join("vendor/lib")).unwrap();
++    std::fs::write(wt.join("vendor/lib/work.txt"), "work").unwrap();
++
++    let lost = work_lost_by_removal(s(&repo), s(&wt), "feat").await;
++    let kept = remove_worktree_keeping_work(s(&repo), s(&wt), Some("feat")).await;
++
++    assert!(
++        wt.join("vendor/lib/work.txt").exists(),
++        "file in an unpopulated gitlink dir was deleted; loss list {lost:?}, removal {kept:?}"
++    );
++}
++
++#[tokio::test]
++async fn keeps_detached_commits_only_a_paused_rebase_holds() {
++    let (_dir, root) = real_tempdir();
++    let repo = init_repo(&root);
++    let wt = root.join("wt");
++    git(&repo, &["worktree", "add", "-q", "--detach", s(&wt)]);
++    commit_file(&wt, "detached.txt");
++    let work = git(&wt, &["rev-parse", "HEAD"]);
++    let editor = root.join("seq-editor.sh");
++    std::fs::write(
++        &editor,
++        "#!/bin/sh\nprintf 'break\\n' | cat - \"$1\" > \"$1.t\" && mv \"$1.t\" \"$1\"\n",
++    )
++    .unwrap();
++    std::fs::set_permissions(&editor, std::fs::Permissions::from_mode(0o755)).unwrap();
++    let rebase = Command::new("git")
++        .args(["rebase", "-i", "HEAD~1"])
++        .env("GIT_SEQUENCE_EDITOR", &editor)
++        .current_dir(&wt)
++        .output()
++        .unwrap();
++    let state = git(&wt, &["rev-parse", "--git-path", "rebase-merge"]);
++    assert!(wt.join(state).is_dir(), "rebase did not pause: {rebase:?}");
++
++    let lost = work_lost_by_removal(s(&repo), s(&wt), "none").await;
++    let kept = remove_worktree_keeping_work(s(&repo), s(&wt), None).await;
++
++    assert!(
++        wt.exists(),
++        "commit {work} only the paused rebase held is now unreachable; loss list {lost:?}, removal {kept:?}"
++    );
++}
++
++#[tokio::test]
++async fn a_forced_delete_only_deletes_a_branch_stored_under_the_given_name() {
++    let (_dir, root) = real_tempdir();
++    let repo = init_repo(&root);
++    git(&repo, &["switch", "-q", "-c", "precious"]);
++    commit_file(&repo, "unpushed.txt");
++    git(&repo, &["switch", "-q", "main"]);
++    let wt = root.join("wt");
++    git(&repo, &["worktree", "add", "-q", "-b", "feat", s(&wt)]);
++    std::fs::write(wt.join("draft.txt"), "draft").unwrap();
++
++    // The route's sentence is built from this list; once acknowledged it runs `remove_worktree`.
++    let lost = work_lost_by_removal(s(&repo), s(&wt), "@{-1}").await;
++    remove_worktree(s(&repo), s(&wt), "@{-1}").await;
++
++    let survives = Command::new("git")
++        .args(["rev-parse", "--verify", "--quiet", "refs/heads/precious"])
++        .current_dir(&repo)
++        .status()
++        .unwrap()
++        .success();
++    assert!(
++        survives || lost.contains(&RemovalLoss::BranchCommits),
++        "branch precious and its unpushed commit were deleted; the loss list named only {lost:?}"
++    );
++}
+diff --git a/packages/core-rs/crates/mainframe-services/src/workspace/safe_remove.rs b/packages/core-rs/crates/mainframe-services/src/workspace/safe_remove.rs
+new file mode 100644
+index 000000000..df742cdec
+--- /dev/null
++++ b/packages/core-rs/crates/mainframe-services/src/workspace/safe_remove.rs
+@@ -0,0 +1,178 @@
++//! Removing a chat's worktree and branch without losing work.
++
++use mainframe_git::GitTimeout;
++use serde::Serialize;
++
++use super::worktree::{branch_exists, run_worktree_git};
++
++/// What a removal that keeps unsaved work did.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
++#[serde(rename_all = "snake_case")]
++pub enum WorktreeRemoval {
++    Removed,
++    /// The worktree is gone; its branch holds commits no other ref has.
++    BranchKept,
++    /// Another open chat is bound to the worktree.
++    InUse,
++    UncommittedChanges,
++    /// HEAD holds commits no branch, tag or remote has.
++    UnpushedCommits,
++    /// Git refused, or the directory could not be checked.
++    Refused,
++}
++
++/// One thing a removal would destroy, or one reason it cannot be checked.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub enum RemovalLoss {
++    UncommittedChanges,
++    /// Files marked `assume-unchanged` or `skip-worktree`, whose edits `git status` hides.
++    HiddenEdits,
++    /// Commits only HEAD or a per-worktree ref holds.
++    WorktreeCommits,
++    /// Commits only the worktree's branch holds.
++    BranchCommits,
++    /// Another worktree's directory is inside this one.
++    NestedWorktree(String),
++    /// Submodule directories with content, which `git status` does not look into.
++    Submodules,
++    /// A rebase stopped midway; its original commits may be held nowhere else.
++    PausedRebase,
++    Locked,
++    Unreadable,
++}
++
++impl RemovalLoss {
++    fn kept_as(&self) -> WorktreeRemoval {
++        match self {
++            Self::UncommittedChanges => WorktreeRemoval::UncommittedChanges,
++            Self::WorktreeCommits => WorktreeRemoval::UnpushedCommits,
++            Self::BranchCommits => WorktreeRemoval::BranchKept,
++            _ => WorktreeRemoval::Refused,
++        }
++    }
++}
++
++/// Removes the worktree only when it is clean, and its branch only when every
++/// commit on it is reachable from another branch, a tag or a remote.
++pub async fn remove_worktree_keeping_work(
++    project_path: &str,
++    worktree_path: &str,
++    branch_name: Option<&str>,
++) -> WorktreeRemoval {
++    // expected: an unreadable path reads as present, so the checks below decide
++    if tokio::fs::try_exists(worktree_path).await.unwrap_or(true) {
++        if let Some(kept) = unsaved_work(worktree_path).await.first() {
++            return kept.kept_as();
++        }
++        let remove = ["worktree", "remove", "--", worktree_path];
++        if let Err(error) = run_worktree_git(&remove, project_path, GitTimeout::Default).await {
++            tracing::warn!(%error, path = %worktree_path, "git refused to remove the worktree; leaving it in place");
++            return WorktreeRemoval::Refused;
++        }
++    } else if let Err(error) =
++        run_worktree_git(&["worktree", "prune"], project_path, GitTimeout::Default).await
++    {
++        tracing::warn!(%error, path = %project_path, operation = "worktree_prune", "failed to prune removed worktree references");
++    }
++    match branch_name {
++        Some(branch) if branch_exists(project_path, branch).await => {
++            delete_branch_without_own_commits(project_path, branch).await
++        }
++        _ => WorktreeRemoval::Removed,
++    }
++}
++
++/// Everything removing the worktree and its branch now would lose. Removes nothing.
++pub async fn work_lost_by_removal(
++    project_path: &str,
++    worktree_path: &str,
++    branch_name: &str,
++) -> Vec<RemovalLoss> {
++    // expected: an unreadable path reads as present, so the checks below decide
++    let mut lost = if tokio::fs::try_exists(worktree_path).await.unwrap_or(true) {
++        unsaved_work(worktree_path).await
++    } else {
++        Vec::new()
++    };
++    if branch_exists(project_path, branch_name).await
++        && !branch_commits_are_elsewhere(project_path, branch_name).await
++    {
++        lost.push(RemovalLoss::BranchCommits);
++    }
++    lost
++}
++
++async fn unsaved_work(worktree_path: &str) -> Vec<RemovalLoss> {
++    // Explicit flags: `status.showUntrackedFiles=no` would hide untracked files.
++    let status = [
++        "status",
++        "--porcelain",
++        "--untracked-files=normal",
++        "--ignore-submodules=none",
++    ];
++    let mut found = Vec::new();
++    match run_worktree_git(&status, worktree_path, GitTimeout::Default).await {
++        Ok(changes) if changes.trim().is_empty() => {}
++        Ok(_) => found.push(RemovalLoss::UncommittedChanges),
++        Err(error) => {
++            tracing::warn!(%error, path = %worktree_path, "could not read the worktree's status; leaving it in place");
++            return vec![RemovalLoss::Unreadable];
++        }
++    }
++    // Per-worktree refs are deleted with the worktree, so their commits count as HEAD's do.
++    let own = ["HEAD", "--glob=refs/worktree/*", "--glob=refs/bisect/*"];
++    let elsewhere = ["--branches", "--tags", "--remotes"];
++    match commits_only_on(&own, &elsewhere, worktree_path).await {
++        Some(0) => {}
++        Some(_) => found.push(RemovalLoss::WorktreeCommits),
++        None => found.push(RemovalLoss::Unreadable),
++    }
++    found.extend(super::removal_hazards::hazards(worktree_path).await);
++    let mut unique = Vec::with_capacity(found.len());
++    for loss in found {
++        if !unique.contains(&loss) {
++            unique.push(loss);
++        }
++    }
++    unique
++}
++
++async fn branch_commits_are_elsewhere(project_path: &str, branch: &str) -> bool {
++    let head = format!("refs/heads/{branch}");
++    let exclude = format!("--exclude={branch}");
++    let elsewhere = ["--tags", "--remotes", &exclude, "--branches"];
++    commits_only_on(&[&head], &elsewhere, project_path).await == Some(0)
++}
++
++async fn delete_branch_without_own_commits(project_path: &str, branch: &str) -> WorktreeRemoval {
++    if !branch_commits_are_elsewhere(project_path, branch).await {
++        return WorktreeRemoval::BranchKept;
++    }
++    let delete = ["branch", "-D", "--", branch];
++    match run_worktree_git(&delete, project_path, GitTimeout::Default).await {
++        Ok(_) => WorktreeRemoval::Removed,
++        Err(error) => {
++            tracing::warn!(%error, path = %project_path, operation = "branch_delete", "failed to delete worktree branch");
++            WorktreeRemoval::BranchKept
++        }
++    }
++}
++
++/// How many commits `revs` reach that none of `elsewhere` does.
++async fn commits_only_on(revs: &[&str], elsewhere: &[&str], cwd: &str) -> Option<u64> {
++    let mut args = vec!["rev-list", "--count"];
++    args.extend_from_slice(revs);
++    args.push("--not");
++    args.extend_from_slice(elsewhere);
++    match run_worktree_git(&args, cwd, GitTimeout::Default).await {
++        Ok(count) => count.trim().parse().ok(),
++        Err(error) => {
++            tracing::warn!(%error, path = %cwd, "could not count commits; keeping them");
++            None
++        }
++    }
++}
++
++#[cfg(test)]
++#[path = "safe_remove_tests.rs"]
++mod tests;
+diff --git a/packages/core-rs/crates/mainframe-services/src/workspace/safe_remove_tests.rs b/packages/core-rs/crates/mainframe-services/src/workspace/safe_remove_tests.rs
+new file mode 100644
+index 000000000..4a172647d
+--- /dev/null
++++ b/packages/core-rs/crates/mainframe-services/src/workspace/safe_remove_tests.rs
+@@ -0,0 +1,285 @@
++use std::path::{Path, PathBuf};
++
++use tempfile::TempDir;
++
++use super::super::worktree::branch_exists;
++use super::*;
++
++fn git(cwd: &Path, args: &[&str]) {
++    let out = std::process::Command::new("git")
++        .args(args)
++        .current_dir(cwd)
++        .output()
++        .unwrap();
++    assert!(
++        out.status.success(),
++        "git {args:?}: {}",
++        String::from_utf8_lossy(&out.stderr)
++    );
++}
++
++fn commit(cwd: &Path, file: &str) {
++    std::fs::write(cwd.join(file), file).unwrap();
++    git(cwd, &["add", "."]);
++    git(cwd, &["commit", "-q", "-m", file]);
++}
++
++/// A repository on `main` with one commit and a linked worktree on `feat/x`.
++fn repo_with_worktree() -> (TempDir, PathBuf, PathBuf) {
++    let dir = tempfile::tempdir().unwrap();
++    let repo = dir.path().join("repo");
++    std::fs::create_dir(&repo).unwrap();
++    git(&repo, &["init", "-q", "-b", "main"]);
++    git(&repo, &["config", "user.email", "t@t.dev"]);
++    git(&repo, &["config", "user.name", "Tester"]);
++    git(&repo, &["config", "commit.gpgsign", "false"]);
++    commit(&repo, "base.txt");
++    let wt = dir.path().join("wt");
++    git(
++        &repo,
++        &[
++            "worktree",
++            "add",
++            "-q",
++            "-b",
++            "feat/x",
++            wt.to_str().unwrap(),
++        ],
++    );
++    (dir, repo, wt)
++}
++
++async fn remove(repo: &Path, wt: &Path, branch: Option<&str>) -> WorktreeRemoval {
++    remove_worktree_keeping_work(repo.to_str().unwrap(), wt.to_str().unwrap(), branch).await
++}
++
++async fn has_branch(repo: &Path, branch: &str) -> bool {
++    branch_exists(repo.to_str().unwrap(), branch).await
++}
++
++#[tokio::test]
++async fn removes_a_clean_worktree_and_a_branch_with_no_commits_of_its_own() {
++    let (_dir, repo, wt) = repo_with_worktree();
++
++    assert_eq!(
++        remove(&repo, &wt, Some("feat/x")).await,
++        WorktreeRemoval::Removed
++    );
++
++    assert!(!wt.exists());
++    assert!(!has_branch(&repo, "feat/x").await);
++}
++
++#[tokio::test]
++async fn keeps_a_worktree_with_a_modified_tracked_file() {
++    let (_dir, repo, wt) = repo_with_worktree();
++    std::fs::write(wt.join("base.txt"), "edited").unwrap();
++
++    assert_eq!(
++        remove(&repo, &wt, Some("feat/x")).await,
++        WorktreeRemoval::UncommittedChanges
++    );
++
++    assert_eq!(
++        std::fs::read_to_string(wt.join("base.txt")).unwrap(),
++        "edited"
++    );
++    assert!(has_branch(&repo, "feat/x").await);
++}
++
++#[tokio::test]
++async fn keeps_a_worktree_with_an_untracked_file_even_when_status_hides_them() {
++    let (_dir, repo, wt) = repo_with_worktree();
++    git(&repo, &["config", "status.showUntrackedFiles", "no"]);
++    std::fs::write(wt.join("notes.txt"), "mine").unwrap();
++
++    assert_eq!(
++        remove(&repo, &wt, Some("feat/x")).await,
++        WorktreeRemoval::UncommittedChanges
++    );
++
++    assert!(wt.join("notes.txt").exists());
++    assert!(has_branch(&repo, "feat/x").await);
++}
++
++#[tokio::test]
++async fn removes_the_worktree_but_keeps_a_branch_whose_commits_exist_nowhere_else() {
++    let (_dir, repo, wt) = repo_with_worktree();
++    commit(&wt, "work.txt");
++
++    assert_eq!(
++        remove(&repo, &wt, Some("feat/x")).await,
++        WorktreeRemoval::BranchKept
++    );
++
++    assert!(!wt.exists());
++    assert!(has_branch(&repo, "feat/x").await);
++}
++
++#[tokio::test]
++async fn deletes_a_branch_whose_commits_another_branch_holds() {
++    let (_dir, repo, wt) = repo_with_worktree();
++    commit(&wt, "work.txt");
++    git(&repo, &["merge", "-q", "--ff-only", "feat/x"]);
++
++    assert_eq!(
++        remove(&repo, &wt, Some("feat/x")).await,
++        WorktreeRemoval::Removed
++    );
++
++    assert!(!has_branch(&repo, "feat/x").await);
++}
++
++#[tokio::test]
++async fn deletes_a_branch_whose_commits_were_pushed() {
++    let (dir, repo, wt) = repo_with_worktree();
++    let remote = dir.path().join("remote.git");
++    git(
++        dir.path(),
++        &["init", "-q", "--bare", remote.to_str().unwrap()],
++    );
++    git(
++        &repo,
++        &["remote", "add", "origin", remote.to_str().unwrap()],
++    );
++    commit(&wt, "work.txt");
++    git(&wt, &["push", "-q", "origin", "feat/x"]);
++
++    assert_eq!(
++        remove(&repo, &wt, Some("feat/x")).await,
++        WorktreeRemoval::Removed
++    );
++
++    assert!(!has_branch(&repo, "feat/x").await);
++}
++
++#[tokio::test]
++async fn keeps_a_clean_worktree_whose_detached_head_holds_commits_no_ref_has() {
++    let (_dir, repo, wt) = repo_with_worktree();
++    git(&wt, &["checkout", "-q", "--detach"]);
++    commit(&wt, "work.txt");
++
++    assert_eq!(
++        remove(&repo, &wt, Some("feat/x")).await,
++        WorktreeRemoval::UnpushedCommits
++    );
++
++    assert!(wt.join("work.txt").exists());
++    assert!(has_branch(&repo, "feat/x").await);
++}
++
++#[tokio::test]
++async fn removes_a_detached_worktree_that_has_no_branch_to_delete() {
++    let (_dir, repo, wt) = repo_with_worktree();
++    git(&wt, &["checkout", "-q", "--detach"]);
++
++    assert_eq!(remove(&repo, &wt, None).await, WorktreeRemoval::Removed);
++
++    assert!(!wt.exists());
++    assert!(has_branch(&repo, "feat/x").await);
++}
++
++#[tokio::test]
++async fn refuses_the_main_checkout_and_keeps_the_branch() {
++    let (_dir, repo, _wt) = repo_with_worktree();
++    git(&repo, &["branch", "keep"]);
++
++    assert_eq!(
++        remove(&repo, &repo, Some("keep")).await,
++        WorktreeRemoval::Refused
++    );
++
++    assert!(repo.join(".git").is_dir());
++    assert!(has_branch(&repo, "keep").await);
++}
++
++#[tokio::test]
++async fn refuses_a_directory_that_is_not_a_worktree() {
++    let (dir, repo, _wt) = repo_with_worktree();
++    let other = dir.path().join("other");
++    std::fs::create_dir(&other).unwrap();
++    std::fs::write(other.join("notes.txt"), "mine").unwrap();
++
++    assert_eq!(
++        remove(&repo, &other, Some("feat/x")).await,
++        WorktreeRemoval::Refused
++    );
++
++    assert!(other.join("notes.txt").exists());
++    assert!(has_branch(&repo, "feat/x").await);
++}
++
++#[tokio::test]
++async fn refuses_a_worktree_whose_git_metadata_was_pruned() {
++    let (_dir, repo, wt) = repo_with_worktree();
++    std::fs::remove_dir_all(repo.join(".git/worktrees/wt")).unwrap();
++
++    assert_eq!(
++        remove(&repo, &wt, Some("feat/x")).await,
++        WorktreeRemoval::Refused
++    );
++
++    assert!(wt.join("base.txt").exists());
++    assert!(has_branch(&repo, "feat/x").await);
++}
++
++#[tokio::test]
++async fn a_missing_directory_loses_its_registration_and_only_a_branch_without_own_commits() {
++    let (_dir, repo, wt) = repo_with_worktree();
++    std::fs::remove_dir_all(&wt).unwrap();
++    assert_eq!(
++        remove(&repo, &wt, Some("feat/x")).await,
++        WorktreeRemoval::Removed
++    );
++    assert!(!has_branch(&repo, "feat/x").await);
++
++    let (_dir, repo, wt) = repo_with_worktree();
++    commit(&wt, "work.txt");
++    std::fs::remove_dir_all(&wt).unwrap();
++    assert_eq!(
++        remove(&repo, &wt, Some("feat/x")).await,
++        WorktreeRemoval::BranchKept
++    );
++    assert!(has_branch(&repo, "feat/x").await);
++}
++
++#[tokio::test]
++async fn keeps_a_worktree_whose_edit_git_status_was_told_to_skip() {
++    for flag in ["--assume-unchanged", "--skip-worktree"] {
++        let (_dir, repo, wt) = repo_with_worktree();
++        git(&wt, &["update-index", flag, "base.txt"]);
++        std::fs::write(wt.join("base.txt"), "my unsaved edit").unwrap();
++
++        assert_eq!(
++            remove(&repo, &wt, Some("feat/x")).await,
++            WorktreeRemoval::Refused
++        );
++        assert!(wt.join("base.txt").exists(), "{flag}");
++    }
++}
++
++#[tokio::test]
++async fn removes_a_sparse_worktree_whose_skipped_file_is_not_on_disk() {
++    let (_dir, repo, wt) = repo_with_worktree();
++    git(&wt, &["update-index", "--skip-worktree", "base.txt"]);
++    std::fs::remove_file(wt.join("base.txt")).unwrap();
++
++    assert_eq!(
++        remove(&repo, &wt, Some("feat/x")).await,
++        WorktreeRemoval::Removed
++    );
++}
++
++#[tokio::test]
++async fn keeps_commits_only_a_per_worktree_ref_holds() {
++    let (_dir, repo, wt) = repo_with_worktree();
++    commit(&wt, "wip.txt");
++    git(&wt, &["update-ref", "refs/worktree/keep", "HEAD"]);
++    git(&wt, &["reset", "-q", "--hard", "HEAD~1"]);
++
++    assert_eq!(
++        remove(&repo, &wt, Some("feat/x")).await,
++        WorktreeRemoval::UnpushedCommits
++    );
++    assert!(wt.exists());
++}
+diff --git a/packages/core-rs/crates/mainframe-services/src/workspace/worktree.rs b/packages/core-rs/crates/mainframe-services/src/workspace/worktree.rs
+index 13455be85..321928388 100644
+--- a/packages/core-rs/crates/mainframe-services/src/workspace/worktree.rs
++++ b/packages/core-rs/crates/mainframe-services/src/workspace/worktree.rs
+@@ -13,7 +13,7 @@ pub enum WorktreeError {
+     Io(#[from] std::io::Error),
+ }
+ 
+-async fn run_worktree_git(
++pub(super) async fn run_worktree_git(
+     args: &[&str],
+     cwd: &str,
+     timeout: GitTimeout,
+@@ -239,14 +239,12 @@ pub async fn remove_worktree(project_path: &str, worktree_path: &str, branch_nam
+     {
+         return;
+     }
+-    // best-effort: branch may not exist or may still be checked out elsewhere
+-    if let Err(error) = run_worktree_git(
+-        &["branch", "-D", "--", branch_name],
+-        project_path,
+-        GitTimeout::Default,
+-    )
+-    .await
+-    {
++    // Only a branch stored under exactly this name: `branch -D` also expands `@{-1}`.
++    if !branch_exists(project_path, branch_name).await {
++        return;
++    }
++    let delete = ["branch", "-D", "--", branch_name];
++    if let Err(error) = run_worktree_git(&delete, project_path, GitTimeout::Default).await {
+         tracing::warn!(%error, path = %project_path, operation = "branch_delete", "failed to delete worktree branch");
+     }
+ }
+diff --git a/packages/mobile/lib/__tests__/session-list-events.test.ts b/packages/mobile/lib/__tests__/session-list-events.test.ts
+index 4ff1ab136..2a110e3d3 100644
+--- a/packages/mobile/lib/__tests__/session-list-events.test.ts
++++ b/packages/mobile/lib/__tests__/session-list-events.test.ts
+@@ -6,7 +6,7 @@ import { archiveSessionWithConfirm } from '../archive-session';
+ import { createSessionListReload } from '../session-list-reload';
+ 
+ const api = vi.hoisted(() => ({
+-  archiveChat: vi.fn(async () => {}),
++  archiveChat: vi.fn(async () => ({ worktree: null })),
+   discardChat: vi.fn(async () => {}),
+   getChats: vi.fn<() => Promise<Chat[]>>(async () => []),
+ }));
+@@ -26,7 +26,7 @@ it('keeps the archived parent loaded during the request and its end event', () =
+   useChatsStore.getState().setChats([parent]);
+   archiveSessionWithConfirm(parent, vi.fn());
+   routeEvent({ type: 'chat.ended', chatId: parent.id } as never);
+-  expect(api.archiveChat).toHaveBeenCalledWith(parent.id, true);
++  expect(api.archiveChat).toHaveBeenCalledWith(parent.id, false);
+   expect(useChatsStore.getState().chats).toEqual([{ ...parent, status: 'archived' }]);
+ });
+ 
+diff --git a/packages/mobile/lib/api.ts b/packages/mobile/lib/api.ts
+index 859ed306c..8e6421075 100644
+--- a/packages/mobile/lib/api.ts
++++ b/packages/mobile/lib/api.ts
+@@ -41,7 +41,7 @@ export const getChats = () =>
+ export const discardChat = (chatId: string) =>
+   withDaemon((http) => createChatsApi(http, createQuery, (url) => url).discardChat(0, chatId));
+ 
+-export const archiveChat = (chatId: string, deleteWorktree = true) =>
++export const archiveChat = (chatId: string, deleteWorktree: boolean) =>
+   withDaemon((http) => createChatsApi(http, createQuery, (url) => url).archiveChat(0, chatId, deleteWorktree));
+ 
+ export const renameChat = (chatId: string, title: string) =>
+diff --git a/packages/mobile/lib/archive-session.ts b/packages/mobile/lib/archive-session.ts
+index c74138d13..d1b55d8a1 100644
+--- a/packages/mobile/lib/archive-session.ts
++++ b/packages/mobile/lib/archive-session.ts
+@@ -1,5 +1,6 @@
+ import { Alert } from 'react-native';
+ import type { Chat } from '@qlan-ro/mainframe-types';
++import { worktreeRemovalNotice } from '@qlan-ro/mainframe-client-core/sessions/worktree-removal';
+ import { archiveChat, discardChat } from './api';
+ import { useChatsStore } from '../store/chats';
+ 
+@@ -23,14 +24,19 @@ export function archiveSessionWithConfirm(chat: Chat, close: () => void): void {
+     ]);
+     return;
+   }
+-  performArchive(chat, true);
++  performArchive(chat, false);
+ }
+ 
+ function performArchive(chat: Chat, deleteWorktree: boolean): void {
+   const { updateChat } = useChatsStore.getState();
+   updateChat({ id: chat.id, status: 'archived' });
+-  void archiveChat(chat.id, deleteWorktree).catch(() => {
+-    updateChat({ id: chat.id, status: chat.status });
+-    Alert.alert('Could not archive session');
+-  });
++  void archiveChat(chat.id, deleteWorktree)
++    .then(({ worktree }) => {
++      const notice = worktreeRemovalNotice(worktree);
++      if (notice) Alert.alert(notice.title, notice.body);
++    })
++    .catch(() => {
++      updateChat({ id: chat.id, status: chat.status });
++      Alert.alert('Could not archive session');
++    });
+ }
+diff --git a/packages/types/src/git.ts b/packages/types/src/git.ts
+index 4b8b030f3..60df58373 100644
+--- a/packages/types/src/git.ts
++++ b/packages/types/src/git.ts
+@@ -65,3 +65,17 @@ export interface UpdateAllResult {
+   pull: PullResult;
+   branches: BranchUpdateStatus[];
+ }
++
++/** What became of a worktree whose removal was asked for. Only `removed` deleted both it and its branch. */
++export type WorktreeRemoval =
++  | 'removed'
++  | 'branch_kept'
++  | 'in_use'
++  | 'uncommitted_changes'
++  | 'unpushed_commits'
++  | 'refused';
++
++export interface ArchiveChatResult {
++  /** Null when the archive did not ask for the worktree's removal, or the chat had none. */
++  worktree: WorktreeRemoval | null;
++}
+diff --git a/packages/ui/src/features/chat/thread/DegradedChatCard.tsx b/packages/ui/src/features/chat/thread/DegradedChatCard.tsx
+index f36e80603..eec73e94f 100644
+--- a/packages/ui/src/features/chat/thread/DegradedChatCard.tsx
++++ b/packages/ui/src/features/chat/thread/DegradedChatCard.tsx
+@@ -185,7 +185,7 @@ export function DegradedChatCard() {
+                 return;
+               }
+               if (!chat.temporary) {
+-                await archiveChat(port, chatId, true);
++                await archiveChat(port, chatId, false);
+                 return;
+               }
+               stageDiscard(chatId);
+diff --git a/packages/ui/src/features/chat/thread/__tests__/DegradedChatCard.test.tsx b/packages/ui/src/features/chat/thread/__tests__/DegradedChatCard.test.tsx
+index 9f35c150b..9513e41a5 100644
+--- a/packages/ui/src/features/chat/thread/__tests__/DegradedChatCard.test.tsx
++++ b/packages/ui/src/features/chat/thread/__tests__/DegradedChatCard.test.tsx
+@@ -114,7 +114,15 @@ describe('DegradedChatCard — transcript missing only', () => {
+   it('Delete chat archives the chat', async () => {
+     render(<DegradedChatCard />);
+     fireEvent.click(screen.getByTestId('chat-degraded-delete'));
+-    await waitFor(() => expect(archiveChat).toHaveBeenCalledWith(31415, 'chat-9', true));
++    await waitFor(() => expect(archiveChat).toHaveBeenCalledWith(31415, 'chat-9', false));
++  });
++
++  it('Delete chat does not silently remove a worktree that still exists on disk', async () => {
++    __chatConfig = chat({ transcriptMissing: true, worktreePath: '/repo/.worktrees/feat', branchName: 'feat' });
++    render(<DegradedChatCard />);
++    fireEvent.click(screen.getByTestId('chat-degraded-delete'));
++    await waitFor(() => expect(screen.getByTestId('chat-degraded-delete')).not.toBeDisabled());
++    expect(archiveChat).not.toHaveBeenCalledWith(31415, 'chat-9', true);
+   });
+ 
+   it('Delete chat stages a discard and routes through aui delete() for a temporary chat (todo #346)', async () => {
+diff --git a/packages/ui/src/features/git/__tests__/use-worktree-actions.test.ts b/packages/ui/src/features/git/__tests__/use-worktree-actions.test.ts
+new file mode 100644
+index 000000000..58ef41eea
+--- /dev/null
++++ b/packages/ui/src/features/git/__tests__/use-worktree-actions.test.ts
+@@ -0,0 +1,75 @@
++// @vitest-environment jsdom
++import { beforeEach, expect, it, vi } from 'vitest';
++import { renderHook } from '@testing-library/react';
++import { ApiRequestError } from '@/lib/api/http';
++import { deleteWorktree, getProjectWorktrees } from '@/lib/api/git';
++import { mfToast } from '@/lib/toast';
++import { requestGitConfirm } from '../git-confirm';
++import { useWorktreeActions } from '../use-worktree-actions';
++
++vi.mock('@/lib/api/git', () => ({ getProjectWorktrees: vi.fn(), deleteWorktree: vi.fn() }));
++vi.mock('../git-confirm', () => ({ requestGitConfirm: vi.fn() }));
++vi.mock('@/lib/toast', () => ({ mfToast: { success: vi.fn(), error: vi.fn() } }));
++
++const LOST = 'Deleting this worktree would lose work: it has uncommitted changes.';
++const loadBranches = vi.fn(async () => {});
++
++async function deleteFeat(): Promise<void> {
++  const withBusy = async (fn: () => Promise<void>) => {
++    await fn();
++    return true;
++  };
++  const { result } = renderHook(() => useWorktreeActions({ port: 31415, projectId: 'p1', loadBranches, withBusy }));
++  await result.current.handleDeleteWorktree('feat', 'feat');
++}
++
++beforeEach(() => {
++  vi.clearAllMocks();
++  vi.mocked(getProjectWorktrees).mockResolvedValue([{ path: '/repo/.worktrees/feat', branch: 'feat' }] as never);
++  vi.mocked(requestGitConfirm).mockResolvedValue(true);
++  vi.mocked(deleteWorktree).mockResolvedValue(undefined);
++});
++
++it('deletes at once when the daemon has nothing to lose', async () => {
++  await deleteFeat();
++  expect(deleteWorktree).toHaveBeenCalledExactlyOnceWith(31415, 'p1', '/repo/.worktrees/feat', 'feat', undefined);
++  expect(requestGitConfirm).toHaveBeenCalledTimes(1);
++  expect(mfToast.success).toHaveBeenCalledTimes(1);
++});
++
++it('sends back the losses only after the person has seen them', async () => {
++  vi.mocked(deleteWorktree).mockRejectedValueOnce(new ApiRequestError(LOST, [], 409));
++  await deleteFeat();
++  expect(requestGitConfirm).toHaveBeenLastCalledWith(
++    expect.objectContaining({ body: LOST, confirmLabel: 'Delete anyway', destructive: true }),
++  );
++  expect(deleteWorktree).toHaveBeenLastCalledWith(31415, 'p1', '/repo/.worktrees/feat', 'feat', LOST);
++  expect(mfToast.success).toHaveBeenCalledTimes(1);
++});
++
++it('asks again when the losses changed while the question was open', async () => {
++  const more = `${LOST.slice(0, -1)}; branch feat has commits that no other branch, tag or remote holds.`;
++  vi.mocked(deleteWorktree)
++    .mockRejectedValueOnce(new ApiRequestError(LOST, [], 409))
++    .mockRejectedValueOnce(new ApiRequestError(more, [], 409));
++  await deleteFeat();
++  expect(requestGitConfirm).toHaveBeenCalledTimes(3);
++  expect(requestGitConfirm).toHaveBeenLastCalledWith(expect.objectContaining({ body: more }));
++  expect(deleteWorktree).toHaveBeenLastCalledWith(31415, 'p1', '/repo/.worktrees/feat', 'feat', more);
++});
++
++it('keeps the worktree when the person declines to lose the work', async () => {
++  vi.mocked(deleteWorktree).mockRejectedValueOnce(new ApiRequestError(LOST, [], 409));
++  vi.mocked(requestGitConfirm).mockResolvedValueOnce(true).mockResolvedValueOnce(false);
++  await deleteFeat();
++  expect(deleteWorktree).toHaveBeenCalledTimes(1);
++  expect(mfToast.success).not.toHaveBeenCalled();
++  expect(loadBranches).not.toHaveBeenCalled();
++});
++
++it('does not offer to force a failure that is not about lost work', async () => {
++  vi.mocked(deleteWorktree).mockRejectedValueOnce(new ApiRequestError('Worktree path does not exist', [], 400));
++  await expect(deleteFeat()).rejects.toThrow('Worktree path does not exist');
++  expect(requestGitConfirm).toHaveBeenCalledTimes(1);
++  expect(deleteWorktree).toHaveBeenCalledTimes(1);
++});
+diff --git a/packages/ui/src/features/git/use-worktree-actions.ts b/packages/ui/src/features/git/use-worktree-actions.ts
+index dbbc8aad6..1a0d9711e 100644
+--- a/packages/ui/src/features/git/use-worktree-actions.ts
++++ b/packages/ui/src/features/git/use-worktree-actions.ts
+@@ -7,6 +7,7 @@
+ import { useCallback } from 'react';
+ import { mfToast } from '@/lib/toast';
+ import { getProjectWorktrees, deleteWorktree } from '@/lib/api/git';
++import { ApiRequestError } from '@/lib/api/http';
+ import { requestGitConfirm } from './git-confirm';
+ import { resolveWorktree } from './worktree-resolve';
+ import type { BranchBusy } from './use-branch-busy';
+@@ -22,6 +23,32 @@ export interface WorktreeActions {
+   handleDeleteWorktree: (worktreeDirName: string, branchName: string | undefined) => Promise<boolean>;
+ }
+ 
++interface DeleteTarget {
++  port: number;
++  projectId: string;
++  path: string;
++  branchName: string | undefined;
++  label: string;
++}
++
++/** The daemon names the work a delete would lose (409) and loses it only when sent back the text the person agreed to. */
++async function deleteUnlessWorkIsKept(target: DeleteTarget, acknowledged?: string): Promise<boolean> {
++  const { port, projectId, path, branchName, label } = target;
++  try {
++    await deleteWorktree(port, projectId, path, branchName, acknowledged);
++    return true;
++  } catch (err) {
++    if (!(err instanceof ApiRequestError) || err.status !== 409) throw err;
++    const loseWork = await requestGitConfirm({
++      title: `Delete ${label} and lose this work?`,
++      body: err.message,
++      confirmLabel: 'Delete anyway',
++      destructive: true,
++    });
++    return loseWork ? deleteUnlessWorkIsKept(target, err.message) : false;
++  }
++}
++
+ export function useWorktreeActions({ port, projectId, loadBranches, withBusy }: WorktreeActionsProps): WorktreeActions {
+   const handleDeleteWorktree = useCallback(
+     async (worktreeDirName: string, branchName: string | undefined): Promise<boolean> => {
+@@ -42,7 +69,7 @@ export function useWorktreeActions({ port, projectId, loadBranches, withBusy }:
+           mfToast.error(`Could not resolve path for worktree '${worktreeDirName}'`);
+           return;
+         }
+-        await deleteWorktree(port, projectId, match.path, branchName);
++        if (!(await deleteUnlessWorkIsKept({ port, projectId, path: match.path, branchName, label }))) return;
+         mfToast.success(`Deleted ${label}`);
+         await loadBranches();
+       }, `deleteWorktree:${worktreeDirName}`);
+diff --git a/packages/ui/src/features/sessions/ArchiveWorktreeDialog.tsx b/packages/ui/src/features/sessions/ArchiveWorktreeDialog.tsx
+index 9e72b01a9..46ffce297 100644
+--- a/packages/ui/src/features/sessions/ArchiveWorktreeDialog.tsx
++++ b/packages/ui/src/features/sessions/ArchiveWorktreeDialog.tsx
+@@ -35,7 +35,8 @@ export function ArchiveWorktreeDialog() {
+         <AlertDialogHeader>
+           <AlertDialogTitle>Archive session</AlertDialogTitle>
+           <AlertDialogDescription>
+-            This session has an associated worktree. Delete it too, or keep it on disk?
++            This session has an associated worktree. Delete it too, or keep it on disk? A worktree that another open
++            session uses, or that has uncommitted changes or unpushed commits, is kept either way.
+           </AlertDialogDescription>
+         </AlertDialogHeader>
+         <AlertDialogFooter>
+diff --git a/packages/ui/src/features/sessions/runtime/__tests__/chats-remote-adapter-mutations.test.ts b/packages/ui/src/features/sessions/runtime/__tests__/chats-remote-adapter-mutations.test.ts
+index 074b411ab..7af533983 100644
+--- a/packages/ui/src/features/sessions/runtime/__tests__/chats-remote-adapter-mutations.test.ts
++++ b/packages/ui/src/features/sessions/runtime/__tests__/chats-remote-adapter-mutations.test.ts
+@@ -11,16 +11,19 @@ import {
+   FIXTURE,
+   makeChatsRemoteAdapter,
+ } from './chats-remote-adapter-fixtures';
++import { mfToast } from '@/lib/toast';
+ 
+ vi.mock('../../../../lib/api/chats', () => ({
+   listChats: vi.fn(),
+   getChat: vi.fn(),
+   renameChat: vi.fn(),
+-  archiveChat: vi.fn(),
++  archiveChat: vi.fn().mockResolvedValue({ worktree: null }),
+   discardChat: vi.fn(),
+   unarchiveChat: vi.fn(),
+ }));
+ 
++vi.mock('@/lib/toast', () => ({ mfToast: { warning: vi.fn() } }));
++
+ vi.mock('../archive-confirm-bridge', () => ({
+   takeArchiveChoice: vi.fn(),
+   takeDiscard: vi.fn().mockReturnValue(false),
+@@ -54,7 +57,7 @@ describe('chats-remote-adapter — unarchive calls unarchiveChat once', () => {
+ describe('chats-remote-adapter — archive consumes the staged choice via takeArchiveChoice', () => {
+   it('calls archiveChat(31415, chat-1, false) when the staged choice is deleteWorktree:false', async () => {
+     mockTakeArchiveChoice.mockReturnValueOnce({ deleteWorktree: false });
+-    mockArchiveChat.mockResolvedValueOnce(undefined);
++    mockArchiveChat.mockResolvedValueOnce({ worktree: null });
+     const adapter = makeChatsRemoteAdapter(31415);
+     await adapter.archive('chat-1');
+     expect(mockArchiveChat).toHaveBeenCalledTimes(1);
+@@ -63,7 +66,7 @@ describe('chats-remote-adapter — archive consumes the staged choice via takeAr
+ 
+   it('calls archiveChat(31415, chat-1, true) when the staged choice is deleteWorktree:true', async () => {
+     mockTakeArchiveChoice.mockReturnValueOnce({ deleteWorktree: true });
+-    mockArchiveChat.mockResolvedValueOnce(undefined);
++    mockArchiveChat.mockResolvedValueOnce({ worktree: null });
+     const adapter = makeChatsRemoteAdapter(31415);
+     await adapter.archive('chat-1');
+     expect(mockArchiveChat).toHaveBeenCalledTimes(1);
+@@ -72,7 +75,7 @@ describe('chats-remote-adapter — archive consumes the staged choice via takeAr
+ 
+   it('calls archiveChat(31415, chat-1, false) when nothing was staged (the no-worktree path)', async () => {
+     mockTakeArchiveChoice.mockReturnValueOnce(undefined);
+-    mockArchiveChat.mockResolvedValueOnce(undefined);
++    mockArchiveChat.mockResolvedValueOnce({ worktree: null });
+     const adapter = makeChatsRemoteAdapter(31415);
+     await adapter.archive('chat-1');
+     expect(mockArchiveChat).toHaveBeenCalledWith(31415, 'chat-1', false);
+@@ -112,10 +115,30 @@ describe('chats-remote-adapter — archive calls discardChat when a discard is s
+   });
+ });
+ 
++describe('chats-remote-adapter — archive says when the daemon kept the worktree', () => {
++  it('warns with the reason when a worktree it asked to delete is still in use', async () => {
++    mockTakeArchiveChoice.mockReturnValueOnce({ deleteWorktree: true });
++    mockArchiveChat.mockResolvedValueOnce({ worktree: 'in_use' });
++    await makeChatsRemoteAdapter(31415).archive('chat-1');
++    expect(mfToast.warning).toHaveBeenCalledExactlyOnceWith('Worktree kept', {
++      description: 'Another open session still uses it. Delete it from the branch menu when nothing in it is needed.',
++    });
++  });
++
++  it('says nothing when the worktree was removed or never asked for', async () => {
++    mockTakeArchiveChoice.mockReturnValueOnce({ deleteWorktree: true });
++    mockArchiveChat.mockResolvedValueOnce({ worktree: 'removed' });
++    const adapter = makeChatsRemoteAdapter(31415);
++    await adapter.archive('chat-1');
++    await adapter.archive('chat-1');
++    expect(mfToast.warning).not.toHaveBeenCalled();
++  });
++});
++
+ describe('chats-remote-adapter — delete consumes the staged choice via takeArchiveChoice', () => {
+   it('calls archiveChat(31415, chat-1, true) when the staged choice is deleteWorktree:true', async () => {
+     mockTakeArchiveChoice.mockReturnValueOnce({ deleteWorktree: true });
+-    mockArchiveChat.mockResolvedValueOnce(undefined);
++    mockArchiveChat.mockResolvedValueOnce({ worktree: null });
+     const adapter = makeChatsRemoteAdapter(31415);
+     await adapter.delete('chat-1');
+     expect(mockArchiveChat).toHaveBeenCalledTimes(1);
+@@ -160,7 +183,7 @@ describe('chats-remote-adapter — local-only removal never calls the daemon', (
+   it('falls through to the normal archive/discard routing when nothing is staged', async () => {
+     mockTakeLocalOnlyRemoval.mockReturnValueOnce(false);
+     mockTakeArchiveChoice.mockReturnValueOnce({ deleteWorktree: true });
+-    mockArchiveChat.mockResolvedValueOnce(undefined);
++    mockArchiveChat.mockResolvedValueOnce({ worktree: null });
+     const adapter = makeChatsRemoteAdapter(31415);
+     await adapter.delete('chat-1');
+     expect(mockArchiveChat).toHaveBeenCalledExactlyOnceWith(31415, 'chat-1', true);
+diff --git a/packages/ui/src/features/sessions/runtime/__tests__/first-send-recovery.test.tsx b/packages/ui/src/features/sessions/runtime/__tests__/first-send-recovery.test.tsx
+index 9e9b4a054..2d6a35520 100644
+--- a/packages/ui/src/features/sessions/runtime/__tests__/first-send-recovery.test.tsx
++++ b/packages/ui/src/features/sessions/runtime/__tests__/first-send-recovery.test.tsx
+@@ -21,7 +21,7 @@ vi.mock('../../../../lib/api/chats', () => ({
+   trustWorkspace: vi.fn(async () => undefined),
+   setChatTuning: vi.fn(async () => undefined),
+   setChatConfig: vi.fn(async () => undefined),
+-  archiveChat: vi.fn(async () => undefined),
++  archiveChat: vi.fn(async () => ({ worktree: null })),
+   unarchiveNativeSession: vi.fn(async () => undefined),
+ }));
+ vi.mock('@/lib/api/projects', () => ({ getProjects: vi.fn(async () => []) }));
+@@ -911,7 +911,7 @@ describe('how long an entry lives', () => {
+     act(() => (how === 'New' ? resetNewThreadDraft(id) : row.onDiscard()));
+     await act(async () => answer({ id: 'late' } as Chat));
+     await flush();
+-    expect(archiveChat).toHaveBeenCalledWith(PORT, 'late', true);
++    expect(archiveChat).toHaveBeenCalledWith(PORT, 'late', false);
+     expect(prompt).not.toHaveBeenCalled();
+     const entries = useUnsentMessages.getState().entries;
+     expect(entries.map((e) => e.failure?.reason)).toEqual(
+diff --git a/packages/ui/src/features/sessions/runtime/__tests__/new-thread-coordinator.test.ts b/packages/ui/src/features/sessions/runtime/__tests__/new-thread-coordinator.test.ts
+index fc69be596..617a3c12e 100644
+--- a/packages/ui/src/features/sessions/runtime/__tests__/new-thread-coordinator.test.ts
++++ b/packages/ui/src/features/sessions/runtime/__tests__/new-thread-coordinator.test.ts
+@@ -498,7 +498,7 @@ describe('new-thread-coordinator — abandoned workflows cannot leak into reused
+     setDraftConfig('__LOCALID_a', { projectId: 'fresh', adapterId: 'codex', model: 'fresh-model' });
+     await expect(createForLocal('__LOCALID_a', 31415)).resolves.toEqual({ remoteId: 'chat-fresh' });
+ 
+-    expect(mockArchiveChat).toHaveBeenCalledWith(31415, 'chat-old', true);
++    expect(mockArchiveChat).toHaveBeenCalledWith(31415, 'chat-old', false);
+     expect(mockCreateChat).toHaveBeenCalledTimes(2);
+     expect(mockCreateChat).toHaveBeenLastCalledWith(
+       31415,
+@@ -527,7 +527,7 @@ describe('new-thread-coordinator — abandoned workflows cannot leak into reused
+ 
+     expect(getDraftConfig('__LOCALID_a')).toMatchObject({ projectId: 'fresh', adapterId: 'codex' });
+     expect(useNewThreadReady.getState().isReady('__LOCALID_a')).toBe(true);
+-    expect(mockArchiveChat).toHaveBeenCalledWith(31415, 'chat-old-inflight', true);
++    expect(mockArchiveChat).toHaveBeenCalledWith(31415, 'chat-old-inflight', false);
+   });
+ });
+ 
+@@ -668,7 +668,7 @@ describe('new-thread-coordinator — temporary draft (todo #346)', () => {
+     setDraftConfig('__LOCALID_a', { projectId: 'p2', adapterId: 'codex' });
+     await expect(createForLocal('__LOCALID_a', 31415)).resolves.toEqual({ remoteId: 'chat-fresh' });
+ 
+-    expect(mockArchiveChat).toHaveBeenCalledExactlyOnceWith(31415, 'chat-old', true);
++    expect(mockArchiveChat).toHaveBeenCalledExactlyOnceWith(31415, 'chat-old', false);
+     expect(mockDiscardChat).not.toHaveBeenCalled();
+   });
+ });
+diff --git a/packages/ui/src/features/sessions/runtime/__tests__/new-thread-creation-lifecycle.test.ts b/packages/ui/src/features/sessions/runtime/__tests__/new-thread-creation-lifecycle.test.ts
+index 0f467bcce..8cd3c37c2 100644
+--- a/packages/ui/src/features/sessions/runtime/__tests__/new-thread-creation-lifecycle.test.ts
++++ b/packages/ui/src/features/sessions/runtime/__tests__/new-thread-creation-lifecycle.test.ts
+@@ -91,10 +91,36 @@ it('an abandoned attempt cannot settle or clear a replacement using the same loc
+   expect(getDraftConfig(localId)?.projectId).toBe('replacement');
+   expect(useDraftReturnTarget.getState().returnThreadId).toBe('replacement-return');
+   expect(isCreatePending(localId)).toBe(true);
+-  expect(archiveChat).toHaveBeenCalledExactlyOnceWith(31415, 'chat-abandoned', true);
++  expect(archiveChat).toHaveBeenCalledExactlyOnceWith(31415, 'chat-abandoned', false);
+   expect(discardChat).not.toHaveBeenCalled();
+   secondResponse.resolve({ id: 'chat-replacement' } as Chat);
+   await expect(second).resolves.toEqual({ remoteId: 'chat-replacement' });
+   expect(archiveChat).toHaveBeenCalledTimes(1);
+   expect(getDraftConfig(localId)).toBeUndefined();
+ });
++
++it('abandoning a create bound to an existing worktree archives without deleting that worktree', async () => {
++  setDraftConfig(localId, { ...getDraftConfig(localId)!, worktreePath: '/repo/.worktrees/feat', branchName: 'feat' });
++  const response = deferred<Chat>();
++  vi.mocked(createChat).mockReturnValueOnce(response.promise);
++  const attempt = createForLocal(localId, 31415).catch((error: unknown) => error);
++  expect(createChat).toHaveBeenCalledWith(
++    31415,
++    expect.objectContaining({ worktreePath: '/repo/.worktrees/feat', branchName: 'feat' }),
++  );
++  resetNewThreadDraft(localId);
++  response.resolve({ id: 'chat-on-existing-worktree' } as Chat);
++  expect(await attempt).toBeInstanceOf(Error);
++  expect(archiveChat).toHaveBeenCalledExactlyOnceWith(31415, 'chat-on-existing-worktree', false);
++});
++
++it('abandoning a create that makes its own worktree archives with that worktree deleted', async () => {
++  setDraftConfig(localId, { ...getDraftConfig(localId)!, pendingWorktree: { baseBranch: 'main', branchName: 'feat' } });
++  const response = deferred<Chat>();
++  vi.mocked(createChat).mockReturnValueOnce(response.promise);
++  const attempt = createForLocal(localId, 31415).catch((error: unknown) => error);
++  resetNewThreadDraft(localId);
++  response.resolve({ id: 'chat-with-own-worktree' } as Chat);
++  expect(await attempt).toBeInstanceOf(Error);
++  expect(archiveChat).toHaveBeenCalledExactlyOnceWith(31415, 'chat-with-own-worktree', true);
++});
+diff --git a/packages/ui/src/features/sessions/runtime/chats-remote-adapter.ts b/packages/ui/src/features/sessions/runtime/chats-remote-adapter.ts
+index 86a0c2703..fe2167887 100644
+--- a/packages/ui/src/features/sessions/runtime/chats-remote-adapter.ts
++++ b/packages/ui/src/features/sessions/runtime/chats-remote-adapter.ts
+@@ -26,6 +26,8 @@
+ import type { AssistantStreamChunk } from 'assistant-stream';
+ import type { RemoteThreadListAdapter } from '@assistant-ui/react';
+ import type { Chat } from '@qlan-ro/mainframe-types';
++import { worktreeRemovalNotice } from '@qlan-ro/mainframe-client-core/sessions/worktree-removal';
++import { mfToast } from '@/lib/toast';
+ import { listChats, getChat, renameChat, archiveChat, discardChat, unarchiveChat } from '../../../lib/api/chats';
+ import { chatToThreadCustom } from '../view-model/chat-to-thread-custom';
+ import { sameData } from '../view-model/same-data';
+@@ -89,7 +91,9 @@ async function archiveWithStagedChoice(port: number, remoteId: string): Promise<
+   // Absent for an archive raised outside the sidebar row (which never has a
+   // worktree question to stage): keep the worktree, the safe default.
+   const choice = takeArchiveChoice(remoteId);
+-  await archiveChat(port, remoteId, choice?.deleteWorktree ?? false);
++  const { worktree } = await archiveChat(port, remoteId, choice?.deleteWorktree ?? false);
++  const notice = worktreeRemovalNotice(worktree);
++  if (notice) mfToast.warning(notice.title, { description: notice.body });
+ }
+ 
+ /** The chats, recording whether the latest request for them failed: a superseded one says nothing. */
+diff --git a/packages/ui/src/features/sessions/runtime/new-thread-coordinator.ts b/packages/ui/src/features/sessions/runtime/new-thread-coordinator.ts
+index 5cfbb2a95..2e2ba6803 100644
+--- a/packages/ui/src/features/sessions/runtime/new-thread-coordinator.ts
++++ b/packages/ui/src/features/sessions/runtime/new-thread-coordinator.ts
+@@ -43,9 +43,10 @@ function archiveAbandonedWorkflow(workflow: CreateWorkflow): void {
+   if (!workflow.chatId || workflow.archiveRequested) return;
+   workflow.archiveRequested = true;
+   const chatId = workflow.chatId;
++  const createdWorktree = workflow.cfg.pendingWorktree != null && workflow.cfg.worktreePath === undefined;
+   const cleanup = workflow.cfg.temporary
+     ? discardChat(workflow.port, chatId)
+-    : archiveChat(workflow.port, chatId, true);
++    : archiveChat(workflow.port, chatId, createdWorktree);
+   void cleanup
+     .then(() => {
+       // Discards disappear from list responses, so the stale local entry needs explicit pruning.
+diff --git a/packages/ui/src/lib/api/__tests__/chats-sidebar.test.ts b/packages/ui/src/lib/api/__tests__/chats-sidebar.test.ts
+index 731863708..ed05f06ca 100644
+--- a/packages/ui/src/lib/api/__tests__/chats-sidebar.test.ts
++++ b/packages/ui/src/lib/api/__tests__/chats-sidebar.test.ts
+@@ -209,25 +209,27 @@ describe('pinChat', () => {
+ // ---------------------------------------------------------------------------
+ 
+ describe('archiveChat', () => {
+-  it('calls POST /api/chats/:id/archive with no query string when deleteWorktree is true', async () => {
+-    mockFetchEmpty();
++  it('always states the worktree choice, so no daemon default decides it', async () => {
++    mockFetchOk({ worktree: null });
+ 
+     await archiveChat(port, chatId, true);
++    await archiveChat(port, chatId, false);
+ 
+-    expect(fetch).toHaveBeenCalledOnce();
+-    expect(fetch).toHaveBeenCalledWith('http://127.0.0.1:31415/api/chats/chat-abc123/archive', {
+-      method: 'POST',
+-    });
++    const base = 'http://127.0.0.1:31415/api/chats/chat-abc123/archive';
++    expect(fetch).toHaveBeenNthCalledWith(1, `${base}?deleteWorktree=true`, { method: 'POST' });
++    expect(fetch).toHaveBeenNthCalledWith(2, `${base}?deleteWorktree=false`, { method: 'POST' });
+   });
+ 
+-  it('appends ?deleteWorktree=false when deleteWorktree is false', async () => {
+-    mockFetchEmpty();
++  it('returns what became of the worktree', async () => {
++    mockFetchOk({ worktree: 'in_use' });
+ 
+-    await archiveChat(port, chatId, false);
++    expect(await archiveChat(port, chatId, true)).toEqual({ worktree: 'in_use' });
++  });
+ 
+-    expect(fetch).toHaveBeenCalledWith('http://127.0.0.1:31415/api/chats/chat-abc123/archive?deleteWorktree=false', {
+-      method: 'POST',
+-    });
++  it('reads a daemon that reports nothing as no removal', async () => {
++    mockFetchEmpty();
++
++    expect(await archiveChat(port, chatId, false)).toEqual({ worktree: null });
+   });
+ });
+ 

@@ -7,8 +7,8 @@
  *       `dropped` notice (a queued `chat_send` the ceiling re-check refused
  *       at delivery time — `from` carries the TARGET chat it was headed to,
  *       not a sender; see `mainframe-orchestration::lifecycle::notify_send_dropped`)
- *   `<mainframe-task-result task="<taskId>" chat="<childChatId>" status="…">…</…>`
- *       one finished task; several sibling results batch into one message
+ *   `<mainframe-task-result task="<taskId>" chat="<childChatId>" status="…" effort="…">…</…>`
+ *       one finished task (no effort when unknown); several sibling results batch into one message
  *
  * The daemon mirrors the agent-message parse in `message_markers.rs` so a chat
  * an agent launched is titled after its prompt, not the marker.
@@ -36,7 +36,7 @@ const AGENT_MESSAGE_RE =
   /^<mainframe-agent-message from="([A-Za-z0-9_-]{1,64})" kind="(send|launch|task|dropped)">\n?([\s\S]*?)\n?<\/mainframe-agent-message>$/;
 
 const TASK_RESULT_RE =
-  /<mainframe-task-result task="([A-Za-z0-9_-]{1,128})" chat="([A-Za-z0-9_-]{1,64})" status="([a-z_]+)">\n?([\s\S]*?)\n?<\/mainframe-task-result>/g;
+  /<mainframe-task-result task="([A-Za-z0-9_-]{1,128})" chat="([A-Za-z0-9_-]{1,64})" status="([a-z_]+)"(?: effort="[a-z_]+")?>\n?([\s\S]*?)\n?<\/mainframe-task-result>/g;
 
 export function parseAgentMessage(text: string): AgentMessage | null {
   const match = AGENT_MESSAGE_RE.exec(text.trim());

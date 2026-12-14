@@ -68,7 +68,7 @@ export interface FileBases {
  * of the worktree.
  */
 export function toFileRef(rawPath: string, bases: FileBases): FileRef {
-  const normalized = normalizeSeparators(rawPath);
+  const normalized = isPosixHtmlPath(rawPath) ? rawPath : normalizeSeparators(rawPath);
 
   // file:// URI → decode to absolute then recurse.
   if (normalized.startsWith('file://')) {
@@ -97,6 +97,34 @@ export function toFileRef(rawPath: string, bases: FileBases): FileRef {
 
   // External: no base matched.
   return { relative: normalized, absolute: normalized, isExternal: true };
+}
+
+export function isHtmlFile(path: string): boolean {
+  return /\.html?$/i.test(path);
+}
+
+// On POSIX a backslash belongs to the HTML name the daemon must authorize.
+function isPosixHtmlPath(path: string) {
+  return isHtmlFile(path) && !/^[a-z]:[\\/]/i.test(path);
+}
+
+function cleanOpenPath(path: string, literal: boolean): string {
+  const normalized = literal ? path : normalizeSeparators(path);
+  const segments = normalized.split('/').filter((segment) => segment && segment !== '.');
+  return (normalized.startsWith('/') ? '/' : '') + segments.join('/');
+}
+
+export function fileOpenPaths(rawPath: string, bases: FileBases) {
+  const decoded = fileUriToPath(rawPath);
+  const literal = isPosixHtmlPath(decoded);
+  const path = cleanOpenPath(decoded, literal);
+  const base = bases.worktreePath ?? bases.projectPath;
+  const { relative, absolute } = toFileRef(path, { worktreePath: base && cleanOpenPath(base, literal) });
+  // A symlink before .. can leave the worktree, so the daemon needs the original path.
+  if (path.split('/').includes('..') && absolute && relative !== absolute) {
+    return { key: relative, absolute, path, alternatePath: path === absolute ? relative : absolute };
+  }
+  return { key: relative, absolute, path: relative };
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────

@@ -37,12 +37,17 @@ mod external_session_parse;
 pub mod external_sessions;
 mod fork;
 mod fork_pin;
+mod generated_image;
 pub mod history;
 mod history_collab;
 mod history_collab_resolve;
+mod history_complete;
 mod history_convert;
 mod history_load;
 mod history_page;
+pub mod home;
+#[cfg(test)]
+mod home_protocol;
 mod image_generation_history;
 mod image_generation_render;
 mod item_outcome;

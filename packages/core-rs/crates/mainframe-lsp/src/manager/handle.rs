@@ -1,13 +1,16 @@
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use mainframe_runtime::process::{ManagedProcess, StdinWriteError, StdinWriter};
+use mainframe_runtime::process::{ManagedProcess, StdinPermit, StdinWriteError, StdinWriter};
 use mainframe_types::sync::LockExt as _;
 use serde_json::Value;
-use tokio::sync::{Notify, mpsc};
+use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 
-use crate::client::ClientEvent;
+use super::session::Handshake;
+use super::slot::ClientSlot;
 use crate::framing;
+use crate::protocol::{self, ServerMessage};
 
 /// The id of the daemon's own `shutdown` request, matched against the
 /// server's responses to detect the acknowledgement.
@@ -19,113 +22,129 @@ pub struct LspServerHandle {
     pub(super) key: String,
     pub(super) project_id: String,
     pub(super) language: String,
-    pub(super) project_path: String,
+    pub(super) project_path: PathBuf,
     pub(super) pid: u32,
     pub(super) process: ManagedProcess,
-    pub(super) stdin: StdinWriter,
     pub(super) shared: Arc<Shared>,
 }
 
 /// What the handle shares with its stdout pump.
-#[derive(Default)]
 pub(super) struct Shared {
     inner: Mutex<Inner>,
     shutdown_ack: Notify,
+    stdin: StdinWriter,
 }
 
 #[derive(Default)]
 pub(super) struct Inner {
     pub(super) client: Option<ClientSlot>,
     pub(super) idle_timer: Option<JoinHandle<()>>,
-    initialize_result: Option<Value>,
+    pub(super) handshake: Handshake,
+    /// The server got `initialized`, which it accepts once like `initialize`.
+    pub(super) initialized_sent: bool,
     awaiting_shutdown_ack: bool,
     /// Set once by the shutdown that owns this handle; nothing attaches or
     /// arms a timer after it.
     pub(super) closing: bool,
 }
 
-/// The attached editor session, identified so a replaced session's teardown
-/// cannot detach its successor.
-pub(crate) struct ClientSlot {
-    pub(crate) id: u64,
-    /// A failed send means the socket already went away; it is ignored.
-    events: mpsc::UnboundedSender<ClientEvent>,
-    /// Server messages held back while a reconnecting session replays its
-    /// handshake from the cache; `None` once it is live.
-    held: Option<Vec<String>>,
-}
-
-impl ClientSlot {
-    pub(crate) fn new(
-        id: u64,
-        events: mpsc::UnboundedSender<ClientEvent>,
-        replaying: bool,
-    ) -> Self {
-        Self {
-            id,
-            events,
-            held: replaying.then(Vec::new),
-        }
-    }
-
-    fn deliver(&mut self, message: String) {
-        match &mut self.held {
-            Some(held) => held.push(message),
-            None => {
-                let _ = self.events.send(ClientEvent::Message(message)); /* expected */
-            }
-        }
-    }
-
-    pub(crate) fn close(self, code: u16, reason: &'static str) {
-        let _ = self.events.send(ClientEvent::Close { code, reason }); /* expected */
-    }
-}
-
 impl Shared {
-    fn lock(&self) -> MutexGuard<'_, Inner> {
+    pub(super) fn new(stdin: StdinWriter) -> Self {
+        Self {
+            inner: Mutex::default(),
+            shutdown_ack: Notify::new(),
+            stdin,
+        }
+    }
+
+    pub(super) fn lock(&self) -> MutexGuard<'_, Inner> {
         self.inner.lock_recover()
+    }
+
+    /// Queues a message for the server without waiting, for callers that
+    /// cannot await or must not be held by a server that stopped reading.
+    pub(super) fn try_write(&self, json: &str) -> Result<(), StdinWriteError> {
+        self.stdin.try_write(framing::encode(json))
+    }
+
+    pub(super) fn write_or_log(&self, json: &str, what: &str) {
+        if let Err(error) = self.try_write(json) {
+            tracing::warn!(%error, "LSP {what} not written to the server");
+        }
     }
 
     /// Routes one message from the server's stdout.
     pub(super) fn route(&self, message: String) {
-        let (want_ack, want_initialize) = {
-            let inner = self.lock();
-            (
-                inner.awaiting_shutdown_ack,
-                inner.initialize_result.is_none(),
-            )
-        };
-        let parsed = if want_ack || want_initialize {
-            serde_json::from_str::<Value>(&message).ok()
-        } else {
-            None
-        };
+        let kind = protocol::classify_server(&message);
         let mut inner = self.lock();
-        if let Some(value) = &parsed {
-            if want_ack && value.get("id").and_then(Value::as_str) == Some(SHUTDOWN_REQUEST_ID) {
-                inner.awaiting_shutdown_ack = false;
-                self.shutdown_ack.notify_one();
-                return;
+        match kind {
+            ServerMessage::Request { id } => self.route_request(&mut inner, &id, message),
+            ServerMessage::Response { id } => {
+                if self.intercept_response(&mut inner, &id, &message)
+                    && let Some(client) = &mut inner.client
+                {
+                    client.deliver(message);
+                }
             }
-            if inner.initialize_result.is_none()
-                && let Some(result) = initialize_result(value)
-            {
-                inner.initialize_result = Some(result);
-                tracing::info!("cached LSP initialize result");
+            ServerMessage::Other => {
+                if let Some(client) = &mut inner.client {
+                    client.deliver(message);
+                }
             }
-        }
-        if let Some(client) = &mut inner.client {
-            client.deliver(message);
         }
     }
-}
 
-/// The `result` of an `initialize` response: the one result that carries
-/// `capabilities`.
-fn initialize_result(message: &Value) -> Option<Value> {
-    let result = message.get("result")?;
-    result.get("capabilities").is_some().then(|| result.clone())
+    /// A server request reaches the session at once, even mid-replay, and is
+    /// answered here when no session will answer it.
+    fn route_request(&self, inner: &mut Inner, id: &Value, message: String) {
+        let fallback = serde_json::from_str::<Value>(&message)
+            .ok()
+            .and_then(|request| protocol::fallback_reply(&request));
+        match (&mut inner.client, fallback) {
+            (Some(client), fallback) => {
+                if let Some(fallback) = fallback {
+                    client.unanswered.insert(id.to_string(), fallback);
+                }
+                client.send_now(message);
+            }
+            (None, Some(fallback)) => {
+                self.write_or_log(&fallback, "reply to a request no editor can answer");
+            }
+            (None, None) => {}
+        }
+    }
+
+    /// Consumes the responses the proxy waits for itself; `false` means the
+    /// message goes no further.
+    fn intercept_response(&self, inner: &mut Inner, id: &Value, message: &str) -> bool {
+        if inner.awaiting_shutdown_ack && id.as_str() == Some(SHUTDOWN_REQUEST_ID) {
+            inner.awaiting_shutdown_ack = false;
+            self.shutdown_ack.notify_one();
+            return false;
+        }
+        if let Handshake::Pending {
+            id: pending,
+            session,
+        } = &inner.handshake
+            && id == pending
+            && let Ok(response) = serde_json::from_str::<Value>(message)
+        {
+            let sender = *session;
+            return self.settle_handshake(inner, sender, &response);
+        }
+        true
+    }
+
+    /// Answers what a departing session left unanswered and closes the
+    /// documents it left open, so the server's state matches no editor.
+    pub(super) fn release(&self, slot: &ClientSlot) {
+        for fallback in slot.unanswered.values() {
+            self.write_or_log(fallback, "reply for a departed session");
+        }
+        for uri in &slot.open_documents {
+            self.write_or_log(&protocol::did_close(uri), "didClose for a departed session");
+        }
+    }
 }
 
 impl LspServerHandle {
@@ -147,19 +166,19 @@ impl LspServerHandle {
         &self.language
     }
 
-    pub(crate) fn initialize_result(&self) -> Option<Value> {
-        self.lock().initialize_result.clone()
+    /// Waits for room for one client message in the server's stdin queue.
+    pub(crate) async fn reserve(&self) -> Result<StdinPermit<'_>, StdinWriteError> {
+        self.shared.stdin.reserve().await
     }
 
-    /// Sends a client message to the server, waiting for queue room.
+    /// Plays `json` as if the server had printed it, for a `cat` server.
+    #[cfg(test)]
     pub(crate) async fn write(&self, json: &str) -> Result<(), StdinWriteError> {
-        self.stdin.write(framing::encode(json)).await
+        self.shared.stdin.write(framing::encode(json)).await
     }
 
-    /// Queues a shutdown-handshake message without waiting: a server that
-    /// stopped reading stdin must not hold the shutdown.
     pub(super) fn try_write(&self, json: &str) -> Result<(), StdinWriteError> {
-        self.stdin.try_write(framing::encode(json))
+        self.shared.try_write(json)
     }
 
     pub(super) fn expect_shutdown_ack(&self) {
@@ -170,23 +189,10 @@ impl LspServerHandle {
         self.shared.shutdown_ack.notified().await;
     }
 
-    /// Sends `message` to session `id` if it is still the attached one.
-    pub(crate) fn send_to_client(&self, id: u64, message: String) {
-        if let Some(client) = self.lock().client.as_mut().filter(|c| c.id == id) {
-            let _ = client.events.send(ClientEvent::Message(message)); /* expected */
-        }
-    }
-
-    /// Ends session `id`'s handshake replay, delivering what the server sent
-    /// meanwhile in order.
-    pub(crate) fn go_live(&self, id: u64) {
-        let mut inner = self.lock();
-        let Some(client) = inner.client.as_mut().filter(|c| c.id == id) else {
-            return;
-        };
-        for message in client.held.take().unwrap_or_default() {
-            let _ = client.events.send(ClientEvent::Message(message)); /* expected */
-        }
+    /// Routes `message` as if the server had printed it.
+    #[cfg(test)]
+    pub(crate) fn play(&self, message: &str) {
+        self.shared.route(message.to_owned());
     }
 
     #[cfg(test)]
@@ -196,12 +202,7 @@ impl LspServerHandle {
 
     #[cfg(test)]
     pub(crate) fn held_messages(&self) -> usize {
-        let inner = self.lock();
-        inner
-            .client
-            .as_ref()
-            .and_then(|c| c.held.as_ref())
-            .map_or(0, Vec::len)
+        self.lock().client.as_ref().map_or(0, ClientSlot::held_len)
     }
 
     #[cfg(test)]

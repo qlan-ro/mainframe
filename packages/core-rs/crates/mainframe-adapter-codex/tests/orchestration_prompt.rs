@@ -58,6 +58,7 @@ async fn send_and_capture(
 
     let session = CodexSession::new(
         SessionOptions {
+            codex_home: None,
             project_path: dir.path().to_string_lossy().into_owned(),
             chat_id: None,
             mainframe_chat_id: "chat-1".to_string(),

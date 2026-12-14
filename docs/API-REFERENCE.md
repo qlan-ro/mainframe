@@ -215,7 +215,7 @@ Source: `routes/projects.rs`. Canonical type: `Project` in
 | `GET /api/projects` | List registered projects; each is stamped with a live `available` flag (path exists on disk) | — | `Project[]` |
 | `POST /api/projects` | Register a project by path | `{ path, name? }` | `Project`, or `409` with `data` (see [deviations](#envelope-and-status-code-deviations)) if already registered |
 | `GET /api/projects/{id}` | Get one project | — | `Project` |
-| `DELETE /api/projects/{id}` | Unregister a project — stops its live sessions and tears down worktrees first | — | `ok_empty` |
+| `DELETE /api/projects/{id}` | Unregister a project — stops its live sessions and tears down worktrees first | — | `ok_empty`; `409` when one of its sessions will not stop, and nothing is removed (sessions stopped before it stay stopped) |
 
 ### Files and Filesystem
 
@@ -227,6 +227,9 @@ guard with a sensitive-path blocklist and a realpath check.
 
 | Method & Path | Purpose | Request | Response |
 |---|---|---|---|
+| `POST /api/workspace-html` | Select a saved HTML file | `{path, projectId?, chatId?, purpose}` | `source` returns the contents. `preview` (static) and `report` (automatic) return the resolved location, document ID and a single-use ticket valid for 60 seconds. |
+| `POST /api/workspace-html/{document_id}` | Redeem a ticket as the original caller | `{ticket}` | Static HTML or, for interactive reports, JSON with `html` and maps of referenced `scripts`, `styles` and `images`. The response limit is 32 MiB. |
+| `GET /api/html-preview-document/workspace/host` | Load the empty sandbox host | Optional `tunnels` (lowercase SHA-256 hex of space-separated, sorted, unique HTTPS origins) | HTML. Only an exact match to the daemon’s live, DNS-verified development tunnels enables those origins in `connect-src`. Missing or stale values keep connections blocked. Browser CORS still applies. A private message port supplies the report after loading. The host renders it in a second sandbox without file or daemon APIs. |
 | `GET /api/filesystem/browse` | Browse an arbitrary directory (project picker) | `?path=` (default `$HOME`, `~` expanded), `?includeFiles=`, `?includeHidden=` | Directory entries |
 | `GET /api/files/external` | Read a file by absolute path, outside any registered project | `?path=` (required), `?encoding=base64` (optional) | File content |
 | `GET /api/projects/{id}/paths/resolve` | Resolve a relative path against the project (or its worktree) root | `?path=` (required), `?chatId=` | Resolved absolute path |
@@ -311,7 +314,8 @@ through the `ChatManager` facade (enriched with `displayStatus` /
 | `GET /api/chats` | List chats, filtered | `?project=` (project id), `?tags=` (CSV, each `[a-z0-9-]+`, ANDed), `?synthetic=` (CSV; `has-worktree` is the one recognized value) | `Chat[]` |
 | `GET /api/projects/{projectId}/chats` | List a project's chats | — | `Chat[]` |
 | `GET /api/chats/{id}` | Get one chat | — | `Chat` |
-| `POST /api/chats/{id}/archive` | Archive a chat | — | `ok_empty` |
+| `POST /api/chats/{id}/archive` | Archive a chat. `?deleteWorktree=true` also removes its worktree, but never one that another open chat uses or that holds unsaved work | — | `{ worktree }`: `null`, or what happened to the worktree (`removed`, `branch_kept`, `in_use`, `uncommitted_changes`, `unpushed_commits`, `refused`); `409` when the chat's or its side chat's session will not stop, and nothing is archived |
+| `POST /api/chats/{id}/discard` | Discard a temporary chat, and its side chat first | — | `ok_empty`; `404` for an unknown chat; `409` for a chat that is not temporary, or whose session will not stop, and the chat is kept |
 | `POST /api/chats/{id}/unarchive` | Unarchive a chat | — | `ok_empty` |
 | `GET /api/chats/{id}/messages` | Full message history | — | `ChatMessage[]` |
 | `GET /api/chats/{id}/pending-permission` | The chat's currently outstanding permission request, if any | — | `ControlRequest \| null` |
@@ -399,7 +403,7 @@ Source: `routes/worktree.rs`.
 | `POST /api/chats/{id}/disable-worktree` | Move a chat off its worktree, back to the project root | — | `ok_empty` |
 | `POST /api/chats/{id}/fork-worktree` | Fork the chat's session onto a new worktree | `{ baseBranch, branchName }` | `ok_empty`, `409` if the chat is mid-turn |
 | `POST /api/chats/{id}/attach-worktree` | Attach an existing worktree path to a chat | `{ worktreePath, branchName }` | `ok_empty` |
-| `POST /api/projects/{id}/git/delete-worktree` | Delete a worktree | `{ worktreePath?, branchName? }` | `ok_empty` |
+| `POST /api/projects/{id}/git/delete-worktree` | Delete a linked worktree of this project and the branch it has checked out. `worktreePath` must resolve to exactly one registered worktree whose own git directory names that path and whose git directory is this project's; a `branchName` that is not its checked-out branch is refused with `409` and nothing is deleted | `{ worktreePath, branchName?, acknowledged? }` | `{ branchKept }`: `true` when the worktree is gone but its branch stayed, because the branch moved after its commits were read, or another checkout has it, is rebasing it or is bisecting it. `400` for a path that is not this project's linked worktree, or that more than one registration resolves to. `409` whose `error` names the work the delete would lose and whose `confirmToken` names those exact staged objects, file contents, commits, branch commit and open sessions, and ignored files by path only (any change gives a new token). The delete goes ahead only when `acknowledged` is that `confirmToken`. It first stops the sessions, tasks, launches and tunnels of every chat in the worktree, then checks the registration and the losses again, and answers `409` without deleting when either changed or a session would not stop or still runs. `confirmToken` is `null` when git could not read the worktree, or when it holds work the token cannot name (repositories or worktrees nested in it, tracked or not, submodules, a paused rebase); then nothing can force the delete. A git failure to remove the worktree answers `409` and deletes nothing |
 
 ### Worktree Switch Offers
 
@@ -459,6 +463,7 @@ plugin/task concepts.
 |---|---|---|---|
 | `GET /api/adapters` | List registered adapters with install/version probing | — | `AdapterInfo[]` |
 | `GET /api/commands` | Built-in Mainframe slash commands | — | Command list |
+| `GET /api/adapters/{adapterId}/cli-defaults` | The model and reasoning effort that a chat, or a new chat in a project, runs at when it chose neither: what its live session holds, else the CLI's own configuration (Codex `model` and `model_reasoning_effort`) | `?projectId=` or `?chatId=` | `{ model, effort }`. `model` is `null` when not reported, `effort` when the configuration sets none or the live session does not know it; `502` when there is no live session and the configuration cannot be read |
 | `GET /api/adapters/{adapterId}/agents` | List an adapter's subagents for a project | `?projectPath=` | Agent list — only `claude` (and the `mock-cli` test adapter) support this; any other adapter id 404s |
 | `POST /api/adapters/{adapterId}/agents` | Create a subagent | `{ projectPath?, name?, description?, content?, scope? }` | Created agent |
 | `PUT /api/adapters/{adapterId}/agents/{id}` | Update a subagent | — | Updated agent |
@@ -680,7 +685,7 @@ Cancelling a held message (behind the normal auth layer):
 | Method & Path | Purpose | Response |
 |---|---|---|
 | `DELETE /api/chats/{id}/agent-outbox/{entryId}` | Cancel one before delivery | `okEmpty`; `404` when it is gone; `400` on an invalid id |
-| `POST /api/chats/{id}/agent-outbox/{entryId}` | Retry task-result delivery for this parent | `okEmpty` if the result left the outbox; `409` if still queued; `404` if no such pending result; `400` on an invalid id |
+| `POST /api/chats/{id}/agent-outbox/{entryId}` | Retry task-result delivery for this parent, whether the orchestration outbox or the chat's queue holds it | `okEmpty` if the result left the outbox or was released past the chat's queue pause; `409` if still queued (for a queued result written without a receipt, while the chat works, or for an archived chat, or after a newer Stop); `503` if the parent chat cannot start; `404` if no such pending result; `400` on an invalid id |
 
 ## WebSocket Protocol
 
@@ -790,6 +795,10 @@ On `chat.updated`, the optional `chat.effectivePermissionMode` field reports the
 runtime mode, including `plan` when the CLI reports Planning. The saved request
 remains in `chat.permissionMode` and `chat.planMode`. If a snapshot omits
 `effectivePermissionMode`, clear the previous runtime report.
+
+The optional `chat.sessionEffort` is the reasoning effort the live session's next
+turn runs at, whatever was saved since. `null` means the session cannot tell. If a
+snapshot omits it, no live session holds one: clear the previous value.
 
 `workflow.*` events describe **Automations v2** run state (`AutomationsEngine`),
 distinct from `claude_workflow.run.updated`, which describes a Claude CLI

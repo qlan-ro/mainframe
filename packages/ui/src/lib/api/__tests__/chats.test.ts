@@ -68,16 +68,18 @@ describe('chat routes', () => {
       data: CHAT,
     },
     {
-      name: 'archiveChat deleting the worktree',
+      name: 'archiveChat deleting the worktree reports what was kept',
       call: () => chats.archiveChat(PORT, 'c1', true),
-      url: `${C}/archive`,
+      url: `${C}/archive?deleteWorktree=true`,
       init: POST,
+      data: { worktree: 'in_use' },
     },
     {
-      name: 'archiveChat keeping the worktree',
+      name: 'archiveChat keeping the worktree still sends the flag',
       call: () => chats.archiveChat(PORT, 'c1', false),
       url: `${C}/archive?deleteWorktree=false`,
       init: POST,
+      result: { worktree: null },
     },
     {
       name: 'unarchiveChat',

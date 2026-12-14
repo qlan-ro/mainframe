@@ -7,7 +7,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use crate::manager::{CommandResolver, LspManager, ResolveFuture, Timeouts};
+use crate::client::ClientEvent;
+use crate::manager::{
+    CommandResolver, LspManager, LspServerHandle, ResolveFuture, TEST_ROOT, Timeouts,
+};
 use crate::registry::{LspRegistry, ResolvedCommand};
 
 pub(crate) struct FakeResolver {
@@ -81,4 +84,18 @@ pub(crate) async fn assert_pid_gone(pid: u32) {
         !mainframe_runtime::process::is_alive(pid)
     })
     .await;
+}
+
+pub(crate) const INITIALIZE_REQUEST: &str =
+    r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#;
+
+pub(crate) fn message(text: &str) -> Option<ClientEvent> {
+    Some(ClientEvent::Message(text.to_owned()))
+}
+
+pub(crate) async fn spawn(manager: &LspManager) -> Arc<LspServerHandle> {
+    manager
+        .connect("p1", "typescript", Path::new(TEST_ROOT))
+        .await
+        .unwrap()
 }

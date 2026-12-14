@@ -3,11 +3,17 @@
 //! plan mode, title, and agent provenance.
 
 use mainframe_orchestration::errors::{ErrorCode, PortError, ToolError};
-use mainframe_orchestration::ports::{ChatView, LaunchRequest, LaunchWorkspace};
-use mainframe_types::chat::{NO_PROJECT_ID, NewChat};
+use mainframe_orchestration::ports::{ChatView, LaunchDefaults, LaunchRequest, LaunchWorkspace};
+use mainframe_services::settings::get_provider_config;
+use mainframe_types::adapter::EffortLevel;
+use mainframe_types::chat::{NO_PROJECT_ID, NewChat, SessionTuning};
+use mainframe_types::chat_patch::ChatPatch;
+use mainframe_types::model_choice::CliDefaults;
+use mainframe_types::settings::BoolString;
 
 use super::chat_port::DaemonOrchestrationPort;
 use super::workspace::{check_new_worktree, invalid};
+use crate::cli_defaults::{self, Place};
 use crate::worktree_membership::check_existing_worktree;
 
 /// Where the new chat's row points before any worktree is provisioned.
@@ -20,7 +26,7 @@ struct Placement {
 
 impl DaemonOrchestrationPort {
     pub(super) async fn launch(&self, request: LaunchRequest) -> Result<ChatView, PortError> {
-        let placement = self.place(&request).await?;
+        let placement = self.place(&request.project_id, &request.workspace).await?;
         let automation_run_id = match request.parent_chat_id.as_deref() {
             Some(parent_id) => self
                 .chats
@@ -59,20 +65,24 @@ impl DaemonOrchestrationPort {
     }
 
     /// Resolves and validates where the chat runs, before anything exists.
-    async fn place(&self, request: &LaunchRequest) -> Result<Placement, PortError> {
+    async fn place(
+        &self,
+        project_id: &str,
+        workspace: &LaunchWorkspace,
+    ) -> Result<Placement, PortError> {
         let shared = |worktree_path: Option<String>, branch_name: Option<String>| Placement {
             worktree_path,
             branch_name,
             new_worktree: None,
         };
-        if request.project_id == NO_PROJECT_ID {
-            return match &request.workspace {
+        if project_id == NO_PROJECT_ID {
+            return match workspace {
                 LaunchWorkspace::ProjectRoot => Ok(shared(None, None)),
                 _ => Err(invalid("A non-project chat has no worktree to use")),
             };
         }
-        let project_path = self.project_path(&request.project_id).await?;
-        match &request.workspace {
+        let project_path = self.project_path(project_id).await?;
+        match workspace {
             LaunchWorkspace::ProjectRoot => Ok(shared(None, None)),
             LaunchWorkspace::Shared {
                 worktree_path,
@@ -110,8 +120,52 @@ impl DaemonOrchestrationPort {
         })
     }
 
-    /// Plan mode, title, and provenance, then the chat as it now stands.
+    pub(super) async fn provider_defaults(&self, adapter_id: &str) -> LaunchDefaults {
+        let settings = get_provider_config(&self.db, adapter_id).await;
+        LaunchDefaults {
+            model: settings.default_model,
+            effort: settings.default_effort,
+            ultracode: settings.default_ultracode == Some(BoolString::True),
+        }
+    }
+
+    pub(super) async fn configured_defaults(
+        &self,
+        adapter_id: &str,
+        project_id: &str,
+        workspace: &LaunchWorkspace,
+    ) -> Result<Option<CliDefaults>, PortError> {
+        let placement = self.place(project_id, workspace).await?;
+        let place = Place {
+            project_id: Some(project_id),
+            directory: placement.worktree_path.as_deref(),
+        };
+        Ok(cli_defaults::read(&self.db, &self.adapters, adapter_id, place).await)
+    }
+
+    pub(super) async fn model_in(
+        &self,
+        adapter_id: &str,
+        project_id: &str,
+        workspace: &LaunchWorkspace,
+    ) -> Result<Option<String>, PortError> {
+        let placement = self.place(project_id, workspace).await?;
+        let place = Place {
+            project_id: Some(project_id),
+            directory: placement.worktree_path.as_deref(),
+        };
+        Ok(cli_defaults::read_model(&self.db, &self.adapters, adapter_id, place).await)
+    }
+
+    /// Effort, plan mode, title, and provenance, then the chat as it now stands.
     async fn finish(&self, chat_id: &str, request: &LaunchRequest) -> Result<ChatView, PortError> {
+        if let Some(effort) = request.effort
+            && let Err(err) = self.store_effort(chat_id, effort).await
+        {
+            tracing::warn!(chat_id, error = %err, "setting the effort failed; archiving the new chat");
+            self.chats.archive_chat(chat_id, false).await;
+            return Err(err);
+        }
         if request.plan_mode
             && let Err(err) = self
                 .chats
@@ -153,5 +207,23 @@ impl DaemonOrchestrationPort {
             .get_chat(chat_id)
             .ok_or_else(|| PortError::Internal(format!("launched chat {chat_id} vanished")))?;
         Ok(self.view(chat).await)
+    }
+
+    /// The chat's own tuning, which the resolver reads first.
+    async fn store_effort(&self, chat_id: &str, effort: EffortLevel) -> Result<(), PortError> {
+        let patch = ChatPatch {
+            tuning: SessionTuning {
+                effort: Some(Some(effort)),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let (id, stored) = (chat_id.to_string(), patch.clone());
+        self.db
+            .call(move |d| d.chats.update(&id, &stored))
+            .await
+            .map_err(|err| PortError::Internal(format!("set effort: {err}")))?;
+        self.chats.sync_chat_fields(chat_id, patch);
+        Ok(())
     }
 }

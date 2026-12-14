@@ -1,9 +1,11 @@
 use crate::DbError;
-use mainframe_types::chat::ChatMessage;
+use mainframe_types::chat::{ChatMessage, MessageContent};
+use mainframe_types::content::LeafContent;
+use mainframe_types::orchestration::QueuedTaskResult;
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct QueuedInput {
     #[serde(default)]
     pub delivery: DeliveryState,
@@ -20,6 +22,9 @@ pub struct QueuedInput {
     /// ([`put_back`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attempt: Option<String>,
+    /// Task results whose tasks stay `queued` until the row leaves; empty on older rows.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub task_results: Vec<QueuedTaskResult>,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -45,12 +50,51 @@ impl DeliveryState {
     }
 }
 impl QueuedInput {
+    pub fn edit_content(&mut self, content: &str) {
+        if !self.content.is_empty()
+            && let Some(MessageContent::Leaf(LeafContent::Text { text, .. })) =
+                self.message.content.last()
+            && text == &self.content
+        {
+            self.message.content.pop();
+        }
+        if !content.is_empty() {
+            self.message
+                .content
+                .push(MessageContent::Leaf(LeafContent::Text {
+                    text: content.to_owned(),
+                    parent_tool_use_id: None,
+                }));
+        }
+        self.prepared_text = match (self.text_prefix.is_empty(), content.is_empty()) {
+            (true, _) => content.to_owned(),
+            (false, true) => self.text_prefix.clone(),
+            (false, false) => format!("{}\n\n{content}", self.text_prefix),
+        };
+        self.content = content.to_owned();
+    }
+
     pub fn task_result_title(&self) -> Option<&str> {
         self.message
             .metadata
             .as_ref()?
             .get("taskResultTitle")?
             .as_str()
+    }
+
+    /// The uuid of a task result, `None` for any other input.
+    pub fn task_result_uuid(&self) -> Option<&str> {
+        self.task_result_title().map(|_| self.uuid.as_str())
+    }
+
+    /// The tasks a task result carries; an older row, only the one its text opens with.
+    pub fn result_tasks(&self) -> Vec<QueuedTaskResult> {
+        if !self.task_results.is_empty() || self.task_result_title().is_none() {
+            return self.task_results.clone();
+        }
+        QueuedTaskResult::leading(&self.content)
+            .into_iter()
+            .collect()
     }
 
     pub fn participates_in_dispatch(&self) -> bool {
@@ -94,36 +138,60 @@ impl QueuedInput {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct QueuedImage {
     pub media_type: String,
     pub data: String,
     pub path: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct QueuedCommand {
     pub name: String,
     pub source: String,
     pub args: Option<String>,
 }
 
-pub fn pause_reason(db: &Connection, chat_id: &str) -> Result<Option<String>, DbError> {
-    use rusqlite::OptionalExtension;
-    Ok(db
-        .query_row(
-            "SELECT queue_pause_reason FROM chats WHERE id = ?1",
-            [chat_id],
-            |row| row.get(0),
-        )
-        .optional()?
-        .flatten())
+/// A chat's persisted queue pause.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QueuePause {
+    pub reason: String,
+    /// The user sent a turn past it, so task results pass it.
+    pub admits_results: bool,
 }
 
+pub fn pause(db: &Connection, chat_id: &str) -> Result<Option<QueuePause>, DbError> {
+    use rusqlite::OptionalExtension;
+    let row: Option<(Option<String>, bool)> = db
+        .query_row(
+            "SELECT queue_pause_reason, queue_pause_admits_results FROM chats WHERE id = ?1",
+            [chat_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+    Ok(row.and_then(|(reason, admits_results)| {
+        Some(QueuePause {
+            reason: reason?,
+            admits_results,
+        })
+    }))
+}
+
+/// A new pause, or none; either way it holds task results again.
 pub fn set_pause(db: &Connection, chat_id: &str, reason: Option<&str>) -> Result<(), DbError> {
     db.execute(
-        "UPDATE chats SET queue_pause_reason = ?2 WHERE id = ?1",
+        "UPDATE chats SET queue_pause_reason = ?2, queue_pause_admits_results = 0 WHERE id = ?1",
         params![chat_id, reason],
+    )?;
+    Ok(())
+}
+
+/// Lets task results past the chat's current pause.
+pub fn admit_results(db: &Connection, chat_id: &str) -> Result<(), DbError> {
+    db.execute(
+        "UPDATE chats SET queue_pause_admits_results = 1
+         WHERE id = ?1 AND queue_pause_reason IS NOT NULL",
+        [chat_id],
     )?;
     Ok(())
 }
@@ -136,29 +204,6 @@ pub fn put(db: &Connection, chat_id: &str, input: &QueuedInput) -> Result<(), Db
         params![input.uuid, chat_id, json],
     )?;
     Ok(())
-}
-
-pub fn put_task_result(
-    db: &Connection,
-    chat_id: &str,
-    input: &QueuedInput,
-    task_ids: &[String],
-) -> Result<bool, DbError> {
-    let tx = db.unchecked_transaction()?;
-    put(&tx, chat_id, input)?;
-    let mut updated = 0;
-    for task_id in task_ids {
-        updated += tx.execute(
-            "UPDATE delegated_tasks SET delivery='delivered', updated_at=?3
-             WHERE id=?1 AND parent_chat_id=?2 AND delivery='owed'",
-            params![task_id, chat_id, input.message.timestamp],
-        )?;
-    }
-    if updated == 0 {
-        return Ok(false);
-    }
-    tx.commit()?;
-    Ok(true)
 }
 
 pub fn replace(
@@ -195,12 +240,47 @@ pub fn list(db: &Connection, chat_id: &str) -> Result<Vec<QueuedInput>, DbError>
     rows.map(|r| Ok(serde_json::from_str(&r?)?)).collect()
 }
 
-pub fn remove(db: &Connection, chat_id: &str, uuid: &str) -> Result<bool, DbError> {
-    Ok(db.execute(
-        "DELETE FROM idle_compaction_queue WHERE chat_id=?1 AND uuid=?2",
-        params![chat_id, uuid],
-    )? == 1)
+pub fn chat_ids(db: &Connection) -> Result<std::collections::HashSet<String>, DbError> {
+    let mut stmt = db.prepare_cached("SELECT DISTINCT chat_id FROM idle_compaction_queue")?;
+    let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+    Ok(rows.collect::<Result<_, _>>()?)
 }
+
+/// Removes a row its provider took: its queued tasks are delivered.
+pub fn remove(db: &Connection, chat_id: &str, uuid: &str) -> Result<bool, DbError> {
+    take(db, chat_id, uuid, "delivered")
+}
+
+/// Removes a row that never went out: its queued tasks are dropped.
+pub fn discard(db: &Connection, chat_id: &str, uuid: &str) -> Result<bool, DbError> {
+    take(db, chat_id, uuid, "dropped")
+}
+
+fn take(db: &Connection, chat_id: &str, uuid: &str, delivery: &str) -> Result<bool, DbError> {
+    use rusqlite::OptionalExtension;
+    let tx = db.unchecked_transaction()?;
+    let payload: Option<String> = tx
+        .query_row(
+            "DELETE FROM idle_compaction_queue WHERE chat_id=?1 AND uuid=?2 RETURNING payload",
+            params![chat_id, uuid],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let Some(payload) = payload else {
+        return Ok(false);
+    };
+    let input: QueuedInput = serde_json::from_str(&payload)?;
+    results::settle(&tx, chat_id, &input, "queued", delivery)?;
+    tx.commit()?;
+    Ok(true)
+}
+
+#[path = "idle_compaction_queue_results.rs"]
+mod results;
+pub use results::put_task_result;
+#[path = "idle_compaction_queue_reconcile.rs"]
+mod reconcile;
+pub use reconcile::{ResultAction, ResultChange, reconcile_result};
 
 #[cfg(test)]
 #[path = "idle_compaction_queue_tests.rs"]

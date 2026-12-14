@@ -1,6 +1,6 @@
 //! Delivering task results into a turn and flushing held messages at idle.
 
-use mainframe_types::orchestration::TaskDelivery;
+use mainframe_types::orchestration::{QueuedTaskResult, TaskDelivery};
 
 use crate::errors::PortError;
 use crate::outbox::{OutboxEntry, OutboxKind, batch_body};
@@ -140,11 +140,8 @@ impl OrchestrationService {
         system: bool,
     ) -> bool {
         match self.send_batch(target, &deliverable, system).await {
-            Ok(()) => {
-                self.set_delivery(&deliverable, TaskDelivery::Delivered)
-                    .await;
-                false
-            }
+            // A task result's delivery is the queue's to record.
+            Ok(()) => false,
             Err(err) => {
                 tracing::warn!(chat_id = target.id, error = %err, "outbox delivery failed; keeping entries");
                 self.keep(target, deliverable);
@@ -169,15 +166,18 @@ impl OrchestrationService {
                 .map(|entry| entry.preview.as_str())
                 .collect::<Vec<_>>()
                 .join(", ");
-            let task_ids = entries
+            let results = entries
                 .iter()
                 .filter_map(|entry| match &entry.kind {
-                    OutboxKind::TaskResult { task_id } => Some(task_id.clone()),
+                    OutboxKind::TaskResult { task_id } => Some(QueuedTaskResult {
+                        task_id: task_id.clone(),
+                        child_chat_id: entry.from_chat_id.clone(),
+                    }),
                     _ => None,
                 })
                 .collect::<Vec<_>>();
             self.port
-                .send_task_result(&target.id, &body, &title, &task_ids)
+                .send_task_result(&target.id, &body, &title, &results)
                 .await
         } else {
             self.port.send(&target.id, &body).await

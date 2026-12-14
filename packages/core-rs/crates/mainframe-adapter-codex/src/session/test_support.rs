@@ -10,6 +10,7 @@ use tokio::sync::mpsc;
 pub(super) fn session() -> CodexSession {
     CodexSession::new(
         SessionOptions {
+            codex_home: None,
             project_path: "/tmp".into(),
             chat_id: None,
             mainframe_chat_id: "chat".into(),

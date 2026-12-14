@@ -38,6 +38,7 @@ static NEXT_SESSION_ID: AtomicUsize = AtomicUsize::new(1);
 pub(crate) struct StubAdapter {
     id: String,
     no_persistence: bool,
+    pub(crate) fork: bool,
     pub(crate) transcript_location: Option<TranscriptLocation>,
     pub(crate) conflicts: Vec<String>,
     pub(crate) tool_reader: Option<Arc<dyn Adapter>>,
@@ -52,13 +53,18 @@ pub(crate) struct StubAdapter {
     pub(crate) subagent_rows: Option<Arc<Vec<ChatMessage>>>,
     /// Pages `load_history_page` serves; see `paged.rs`.
     pub(crate) pager: Option<Arc<StubHistory>>,
+    /// The `codex_home` each chat's session was created with.
+    pub(crate) codex_homes: Arc<std::sync::Mutex<CodexHomes>>,
 }
+
+pub(crate) type CodexHomes = std::collections::HashMap<String, Option<std::path::PathBuf>>;
 
 impl StubAdapter {
     pub(crate) fn new(id: &str, no_persistence: bool) -> Arc<Self> {
         Arc::new(Self {
             id: id.to_string(),
             no_persistence,
+            fork: false,
             transcript_location: None,
             tool_reader: None,
             conflicts: Vec::new(),
@@ -66,6 +72,7 @@ impl StubAdapter {
             live: None,
             subagent_rows: None,
             pager: None,
+            codex_homes: Arc::default(),
         })
     }
 
@@ -73,6 +80,7 @@ impl StubAdapter {
         Arc::new(Self {
             id: id.to_string(),
             no_persistence: false,
+            fork: false,
             transcript_location: None,
             tool_reader: None,
             conflicts: Vec::new(),
@@ -80,6 +88,7 @@ impl StubAdapter {
             live: Some(Arc::default()),
             subagent_rows: None,
             pager: None,
+            codex_homes: Arc::default(),
         })
     }
 }
@@ -142,6 +151,11 @@ impl AdapterSession for StubSession {
     }
     fn kill(&self) -> BoxFuture<'_, Result<(), AdapterError>> {
         self.kills.fetch_add(1, Ordering::SeqCst);
+        if let Some(live) = &self.live
+            && live.refuse_kill.load(Ordering::SeqCst)
+        {
+            return Box::pin(async { Err(AdapterError::Timeout("the stub never stops")) });
+        }
         ok()
     }
     fn get_process_info(&self) -> Option<AdapterProcess> {
@@ -163,6 +177,12 @@ impl AdapterSession for StubSession {
     }
     fn supports_steer(&self) -> bool {
         self.live.is_some()
+    }
+    fn ready_for_input(&self) -> bool {
+        !self
+            .live
+            .as_ref()
+            .is_some_and(|live| live.not_ready.load(Ordering::SeqCst))
     }
     fn work_quiescence(&self) -> mainframe_adapter_api::adapter::InputQuiescence {
         let busy = self

@@ -4,6 +4,7 @@
 //! camelCase; `CollaborationModeSettings` fields are snake_case as Codex emits
 //! them). Unknown inbound fields are tolerated (serde ignores them).
 
+use mainframe_adapter_api::provider_effort::ProviderEffort;
 use mainframe_types::adapter::EffortLevel;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -48,11 +49,6 @@ pub struct InitializeResult {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ThreadRef {
     pub id: String,
-    /// Present only on a `thread/fork` response — "Source thread id when this
-    /// thread was created by forking another thread"
-    /// (`ThreadForkResponse.json`, `definitions.Thread.forkedFromId`).
-    /// `#[serde(default)]` so `thread/start`/`thread/resume` (which never send
-    /// this key) still deserialize.
     #[serde(default, rename = "forkedFromId")]
     pub forked_from_id: Option<String>,
 }
@@ -126,14 +122,14 @@ pub struct CollaborationMode {
     pub settings: CollaborationModeSettings,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReasoningEffortOption {
-    pub reasoning_effort: EffortLevel,
+    pub reasoning_effort: ProviderEffort,
     pub description: String,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelInfo {
     pub id: String,
@@ -148,14 +144,14 @@ pub struct ModelInfo {
     #[serde(default)]
     pub supported_reasoning_efforts: Option<Vec<ReasoningEffortOption>>,
     #[serde(default)]
-    pub default_reasoning_effort: Option<EffortLevel>,
+    pub default_reasoning_effort: Option<ProviderEffort>,
     #[serde(default)]
     pub additional_speed_tiers: Option<Vec<String>>,
     #[serde(default)]
     pub supports_personality: Option<bool>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct ModelListResult {
     pub data: Vec<ModelInfo>,
 }

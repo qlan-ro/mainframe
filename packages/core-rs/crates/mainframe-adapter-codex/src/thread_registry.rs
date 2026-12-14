@@ -19,7 +19,7 @@ pub struct AgentMetadata {
 
 /// `~/.codex/state_5.sqlite`.
 fn db_path() -> Option<PathBuf> {
-    dirs::home_dir().map(|h| h.join(".codex").join("state_5.sqlite"))
+    crate::home::owner_home().map(|home| home.join("state_5.sqlite"))
 }
 
 /// Test seam for `lookup_agent_metadata_with`: overrides where the registry DB
@@ -101,11 +101,7 @@ fn read_metadata(
     Ok(out)
 }
 
-pub(crate) async fn metadata_matches(state: &serde_json::Value) -> bool {
-    metadata_matches_with(state, None).await
-}
-
-async fn metadata_matches_with(
+pub(crate) async fn metadata_matches_with(
     state: &serde_json::Value,
     deps: Option<ThreadRegistryDeps>,
 ) -> bool {

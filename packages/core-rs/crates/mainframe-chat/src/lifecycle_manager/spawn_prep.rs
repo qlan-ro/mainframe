@@ -21,9 +21,11 @@ pub(super) struct SpawnPlan {
 }
 
 impl ChatLifecycleManager {
+    /// A start refused because the chat is being archived or removed reports nothing.
     pub async fn start_chat(&self, chat_id: &str) {
-        if let Err(error) = self.start_chat_result(chat_id).await {
-            self.emit_start_error(chat_id, &error);
+        match self.start_chat_result(chat_id).await {
+            Ok(()) | Err(LifecycleError::Closing(_)) => {}
+            Err(error) => self.emit_start_error(chat_id, &error),
         }
     }
 
@@ -55,6 +57,9 @@ impl ChatLifecycleManager {
         chat_id: &str,
         opening: bool,
     ) -> Result<(), LifecycleError> {
+        if self.is_closing(chat_id) {
+            return Err(LifecycleError::Closing(chat_id.to_owned()));
+        }
         // See `load_chat`'s matching wait: a start racing an offload must not
         // read the registry mid-teardown.
         self.await_offload(chat_id).await;
@@ -78,8 +83,12 @@ impl ChatLifecycleManager {
                     return Ok(());
                 }
             }
-            if let Some(claim) = self.claim_start(chat_id).await {
-                break claim;
+            match self.claim_start(chat_id).await {
+                super::StartSlot::Claimed(claim) => break claim,
+                super::StartSlot::Joined => {}
+                super::StartSlot::Closing => {
+                    return Err(LifecycleError::Closing(chat_id.to_owned()));
+                }
             }
         };
         if opening && !self.can_resume_codex_on_open(chat_id) {
@@ -211,6 +220,10 @@ impl ChatLifecycleManager {
         // along the way) and the no-persistence decision.
         let plan = self.resolve_spawn_plan(&chat, project_path).await?;
 
+        self.shared
+            .deps
+            .prepare_session_spawn(chat_id, &chat.adapter_id)
+            .await?;
         let session = self.create_start_session(chat_id, &chat, plan.cwd)?;
         cell.lock_recover().session = Some(session.clone());
 

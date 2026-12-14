@@ -166,6 +166,7 @@ async fn scan_persists_the_current_skill_path_and_reuses_stable_metadata() {
 fn claude_scan_session(dir: &std::path::Path) -> Arc<dyn AdapterSession> {
     use mainframe_adapter_api::Adapter;
     mainframe_adapter_claude::adapter::ClaudeAdapter::default().create_session(SessionOptions {
+        codex_home: None,
         project_path: dir.to_str().unwrap().into(),
         chat_id: Some("session".into()),
         session_file_path: Some(dir.join("session.jsonl").to_str().unwrap().into()),

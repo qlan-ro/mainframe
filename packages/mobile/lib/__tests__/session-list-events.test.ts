@@ -6,11 +6,13 @@ import { archiveSessionWithConfirm } from '../archive-session';
 import { createSessionListReload } from '../session-list-reload';
 
 const api = vi.hoisted(() => ({
-  archiveChat: vi.fn(async () => {}),
+  archiveChat: vi.fn(async () => ({ worktree: null })),
   discardChat: vi.fn(async () => {}),
   getChats: vi.fn<() => Promise<Chat[]>>(async () => []),
 }));
 vi.mock('../api', () => api);
+const alert = vi.hoisted(() => vi.fn());
+vi.mock('react-native', async (original) => ({ ...(await original<object>()), Alert: { alert } }));
 vi.mock('../../store/servers', () => ({ useServersStore: { getState: () => ({ activeId: 'orchard' }) } }));
 
 const parent = { id: 'orchard', status: 'active' } as Chat;
@@ -26,8 +28,18 @@ it('keeps the archived parent loaded during the request and its end event', () =
   useChatsStore.getState().setChats([parent]);
   archiveSessionWithConfirm(parent, vi.fn());
   routeEvent({ type: 'chat.ended', chatId: parent.id } as never);
-  expect(api.archiveChat).toHaveBeenCalledWith(parent.id, true);
+  expect(api.archiveChat).toHaveBeenCalledWith(parent.id, false);
   expect(useChatsStore.getState().chats).toEqual([{ ...parent, status: 'archived' }]);
+});
+
+it('restores a session whose archive was refused and shows the daemon reason', async () => {
+  const reason = 'The session of chat orchard did not stop, so nothing was archived. Try again.';
+  api.archiveChat.mockRejectedValueOnce(new Error(reason));
+  useChatsStore.getState().setChats([parent]);
+  archiveSessionWithConfirm(parent, vi.fn());
+  expect(useChatsStore.getState().chats).toEqual([{ ...parent, status: 'archived' }]);
+  await vi.waitFor(() => expect(alert).toHaveBeenCalledWith('Could not archive session', reason));
+  expect(useChatsStore.getState().chats).toEqual([parent]);
 });
 
 it('discards temporary sessions', async () => {

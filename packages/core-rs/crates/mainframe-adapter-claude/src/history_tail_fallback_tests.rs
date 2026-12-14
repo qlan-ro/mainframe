@@ -24,6 +24,7 @@ async fn a_result_split_from_its_call_by_the_cut_reads_the_whole_file() {
             1,
             small(read),
             &mut Held::default(),
+            &SkillLookup::default(),
         )
         .unwrap();
         assert!(found.is_none(), "the cut would orphan the result");
@@ -57,6 +58,7 @@ async fn a_chain_that_leaves_the_tail_reads_the_whole_file() {
         2,
         small(400),
         &mut Held::default(),
+        &SkillLookup::default(),
     )
     .unwrap();
     assert!(found.is_none());
@@ -84,6 +86,7 @@ async fn copied_history_from_another_session_reads_the_whole_file() {
         2,
         small(400),
         &mut Held::default(),
+        &SkillLookup::default(),
     )
     .unwrap();
     assert!(found.is_none(), "the tail names another session");
@@ -114,6 +117,7 @@ async fn invalid_utf8_in_tail_falls_back_to_full_read_that_keeps_later_lines() {
         6,
         small(700),
         &mut Held::default(),
+        &SkillLookup::default(),
     )
     .unwrap();
     assert!(found.is_none());
@@ -125,6 +129,7 @@ async fn invalid_utf8_in_tail_falls_back_to_full_read_that_keeps_later_lines() {
         2,
         small(700),
         &mut Held::default(),
+        &SkillLookup::default(),
     )
     .unwrap();
     assert!(found.is_some());
@@ -147,6 +152,7 @@ async fn a_record_without_a_uuid_or_time_reads_the_whole_file() {
             6,
             small(300),
             &mut Held::default(),
+            &SkillLookup::default(),
         )
         .unwrap();
         assert!(found.is_none(), "the loader would invent a {strip}");
@@ -163,6 +169,7 @@ async fn a_short_file_or_one_with_few_prompts_reads_the_whole_file() {
         16,
         small(1 << 20),
         &mut Held::default(),
+        &SkillLookup::default(),
     )
     .unwrap();
     assert!(few.is_none(), "fewer prompts than the window needs");
@@ -174,6 +181,7 @@ async fn a_short_file_or_one_with_few_prompts_reads_the_whole_file() {
         2,
         Limits::PRODUCTION,
         &mut Held::default(),
+        &SkillLookup::default(),
     )
     .unwrap();
     assert!(
@@ -221,6 +229,7 @@ async fn a_window_needing_more_than_the_file_allows_reads_the_whole_history() {
     let found = load_window_within(
         SESSION,
         &discovered(&file.path, &[]),
+        "/project",
         WindowRequest {
             turns: 4,
             enough: &never,
@@ -260,6 +269,7 @@ async fn a_compact_boundary_without_a_uuid_reads_the_whole_file() {
         6,
         small(300),
         &mut Held::default(),
+        &SkillLookup::default(),
     )
     .unwrap();
     assert!(found.is_none(), "the loader would invent the boundary's id");

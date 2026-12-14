@@ -22,7 +22,7 @@
 
 ## Visual evidence
 
-<!-- For visible changes: embed 2–3 screenshots or link a short video from live QA, with captions and the tested commit. Include relevant light/dark themes or viewports. Local paths are not uploaded evidence. For nonvisual changes, state why evidence is not needed. If capture/upload is blocked, state the gap. -->
+<!-- For visible changes: embed 2–3 screenshots or link a short video from live QA, with captions and the tested commit. Render the light theme; add dark only when the change is about dark-theme colours. Include other viewports when relevant. Local paths are not uploaded evidence. For nonvisual changes, state why evidence is not needed. If capture/upload is blocked, state the gap. -->
 
 ## Review checklist
 

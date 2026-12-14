@@ -5,36 +5,50 @@ use mainframe_types::sync::LockExt as _;
 use tokio::task::JoinSet;
 
 use super::ManagerState;
-use super::handle::{ClientSlot, Inner, LspServerHandle, SHUTDOWN_REQUEST_ID};
+use super::handle::{Inner, LspServerHandle, SHUTDOWN_REQUEST_ID};
+use super::slot::ClientSlot;
 
 impl ManagerState {
-    /// Makes `slot` the handle's session and returns the one it replaces. A
-    /// handle that is shutting down closes the new session at once.
-    pub(crate) fn attach_client(
-        &self,
-        handle: &LspServerHandle,
-        slot: ClientSlot,
-    ) -> Option<ClientSlot> {
+    /// Makes `slot` the handle's session and closes the one it replaces.
+    /// A handle that is shutting down closes the new session at once.
+    /// Returns whether the new session replays the handshake from the cache.
+    pub(crate) fn attach_client(&self, handle: &LspServerHandle, slot: ClientSlot) -> bool {
         let mut inner = handle.lock();
         if inner.closing {
             drop(inner);
             slot.close(1001, "LSP server exited");
-            return None;
+            return false;
         }
         if let Some(timer) = inner.idle_timer.take() {
             timer.abort();
         }
-        inner.client.replace(slot)
+        let previous = inner.install_client(slot);
+        if let Some(previous) = &previous {
+            handle.shared.release(previous);
+        }
+        let replaying = inner.client.as_ref().is_some_and(ClientSlot::is_replaying);
+        drop(inner);
+        if let Some(previous) = previous {
+            tracing::info!(
+                language = %handle.language,
+                "closing the LSP session this connection replaces"
+            );
+            previous.close(1001, "Replaced by new client");
+        }
+        replaying
     }
 
-    /// Detaches session `id` and re-arms the reaper, unless another session
-    /// already replaced it.
+    /// Detaches session `id`, releases what it left with the server and
+    /// re-arms the reaper, unless another session already replaced it.
     pub(crate) fn detach_client(self: &Arc<Self>, handle: &Arc<LspServerHandle>, id: u64) {
         let mut inner = handle.lock();
-        if inner.client.as_ref().is_some_and(|client| client.id == id) {
-            inner.client = None;
-            self.arm_idle_timer(handle, &mut inner);
+        if !inner.client.as_ref().is_some_and(|client| client.id == id) {
+            return;
         }
+        if let Some(departed) = inner.client.take() {
+            handle.shared.release(&departed);
+        }
+        self.arm_idle_timer(handle, &mut inner);
     }
 
     /// Arms the reaper on a handle no session holds. Takes the locked state
@@ -76,7 +90,11 @@ impl ManagerState {
             // would stop the shutdown at its first await.
             inner.idle_timer = None;
         }
-        tracing::info!(language = %handle.language, project_path = %handle.project_path, "LSP server idle, shutting down");
+        tracing::info!(
+            language = %handle.language,
+            project_path = %handle.project_path.display(),
+            "LSP server idle, shutting down"
+        );
         self.shutdown_handle(handle).await;
     }
 

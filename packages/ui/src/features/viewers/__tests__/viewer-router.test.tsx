@@ -1,6 +1,7 @@
 /** Which viewer a path opens in, and how its file gets there: through the daemon only, never from local disk. */
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
 const getFileForView = vi.fn();
@@ -65,14 +66,14 @@ it('hands a code file to the caller’s editor unread, or says there is no previ
 
 it('says why a file cannot be shown, without reading anything when no project is active', async () => {
   getFileForView.mockResolvedValueOnce({ content: null }).mockRejectedValueOnce(new Error('daemon says no'));
-  open('gone.png');
-  expect(await screen.findByText('File not found or unreadable')).toBeInTheDocument();
-  open('denied.png');
-  expect(await screen.findByText('daemon says no')).toBeInTheDocument();
-
+  render(<Toaster />);
+  expect(await within(open('gone.png').container).findByText('File not found or unreadable')).toBeVisible();
+  expect(await screen.findByText(/gone\.png/)).toBeVisible();
+  expect(screen.getByTestId('toast-description')).toHaveTextContent('File not found or unreadable');
+  expect(await within(open('denied.png').container).findByText('daemon says no')).toBeVisible();
+  expect(await screen.findByText(/denied\.png/)).toBeVisible();
   getFileForView.mockClear();
   projectId = null;
-  open('/abs/photo.png');
-  expect(await screen.findByText('No project context for this file')).toBeInTheDocument();
+  expect(await within(open('/abs/photo.png').container).findByText('No project context for this file')).toBeVisible();
   expect(getFileForView).not.toHaveBeenCalled();
 });

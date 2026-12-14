@@ -21,14 +21,11 @@ export function useChatId(): string | undefined {
   return scope.chatId ?? extras?.state.chatId;
 }
 
-/** 0-based line/character reveal target, forwarded as-is to the open-file intent. */
-export interface OpenFilePosition {
-  line: number;
-  character: number;
-}
+/** Explicit source access or a zero-based position in the file. */
+export type OpenFileOptions = { line: number; character: number; source?: true } | { source: true };
 
 export interface OpenFileIntent {
-  openFile: (path: string, position?: OpenFilePosition) => void;
+  openFile: (path: string, options?: OpenFileOptions) => void;
   /** Open a diff tab showing pre-resolved original-vs-modified content. */
   openDiff: (path: string, original: string, modified: string) => void;
   revealFile: (path: string) => void;
@@ -38,13 +35,12 @@ export function useOpenFile(): OpenFileIntent {
   const intentPath = useIntentPath();
   const ownScope = useContext(ChatFileRevealContext);
   const openFile = useCallback(
-    (path: string, position?: OpenFilePosition) => {
+    (path: string, options?: OpenFileOptions) => {
       const resolvedPath = intentPath(path);
       emitSurfaceIntent({
         type: 'open-file',
         path: resolvedPath,
-        line: position?.line,
-        character: position?.character,
+        ...options,
       });
     },
     [intentPath],

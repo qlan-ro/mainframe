@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * The composer's permissions control: the mode by name (C6), or "Planning ·
+ * The composer's permissions control: the mode by name as plain text (C6, #626), or "Planning ·
  * then Auto-Edits" while plan mode is on (C1). NOT disabled while the chat is
  * running: a change applies to the next action.
  *
@@ -13,7 +13,6 @@
  */
 
 import { useState } from 'react';
-import { ChevronDown, ListChecks, Shield } from 'lucide-react';
 import type { AdapterInfo, Chat, ExecutionMode, ProviderConfig } from '@qlan-ro/mainframe-types';
 import {
   DropdownMenu,
@@ -138,7 +137,6 @@ export function PermissionSelect({
   const { mode, planning, requested, requestedPlanning, requestHint } = permissionDisplay(chat, providerDefaults);
   const status = permissionStatus(mode, planning);
   const description = requestHint ? `${status} · ${requestHint}` : status;
-  const Icon = planning ? ListChecks : Shield;
 
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
@@ -154,17 +152,16 @@ export function PermissionSelect({
             className={toolbarButton(
               open,
               cn(
-                'shrink-0 px-[calc(--spacing(2)-1px)] font-medium @max-[421px]/composer:gap-1 @max-[421px]/composer:px-[calc(--spacing(1)-1px)]',
+                'shrink-0 px-[calc(--spacing(2)-1px)] @max-[421px]/composer:gap-1 @max-[421px]/composer:px-[calc(--spacing(1)-1px)]',
                 permissionInk(mode, planning),
                 permissionTone(mode, planning),
                 className,
               ),
             )}
           >
-            <Icon className="size-4 shrink-0" />
             <span>
               {planning ? 'Planning' : permissionLabel(mode)}
-              {planning && <span className="font-normal text-muted-foreground"> · then {permissionLabel(mode)}</span>}
+              {planning && <span className="text-muted-foreground"> · then {permissionLabel(mode)}</span>}
             </span>
             {requestHint && (
               <span
@@ -173,12 +170,6 @@ export function PermissionSelect({
                 className="size-1.5 shrink-0 rounded-full bg-warning"
               />
             )}
-            <ChevronDown
-              className={cn(
-                'size-3 shrink-0',
-                planning || toneOf(mode) == null ? 'text-muted-foreground' : 'text-warning',
-              )}
-            />
           </button>
         </DropdownMenuTrigger>
       </ComposerHint>

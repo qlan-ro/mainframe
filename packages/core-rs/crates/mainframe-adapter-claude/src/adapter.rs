@@ -16,7 +16,9 @@ use mainframe_types::adapter::{AdapterCapabilities, AdapterModel, SessionOptions
 use mainframe_types::display::ToolCategories;
 use mainframe_types::transcript::TranscriptLocation;
 
-use crate::models::{claude_models, enrich_with_context_window, merge_older_models};
+use crate::models::{
+    clamp_fast_to_catalog, claude_models, enrich_with_context_window, merge_older_models,
+};
 use crate::plan_mode_handler::ClaudePlanModeHandler;
 use crate::session::ClaudeSession;
 use crate::title_generator::generate_claude_title;
@@ -54,6 +56,7 @@ pub struct ClaudeAdapter {
     /// Boot-resolved login-shell `PATH`, applied to every spawned `claude` CLI so
     /// packaged builds find it outside the bare launchd `PATH`.
     resolved_path: ResolvedPath,
+    original_prompts: Arc<crate::prompt_snapshot::OriginalPrompts>,
     history_index: Option<Arc<crate::history_source_index::HistorySourceIndex>>,
 }
 
@@ -71,6 +74,7 @@ impl ClaudeAdapter {
             dynamic_models: Arc::new(Mutex::new(None)),
             proxy_models: Arc::new(Mutex::new(Vec::new())),
             resolved_path,
+            original_prompts: Default::default(),
             history_index: None,
         }
     }

@@ -1,14 +1,45 @@
-//! Task-result steers over the live daemon (orchestration's
-//! `steer_delivery.rs`): the provider input each goes as, its receipt, and
-//! the provider's own transcript when the receipt was lost.
+//! Task results over the live daemon: queued for the parent's next turn, or
+//! steered into its running one (orchestration's `steer_delivery.rs`) with
+//! the provider input each goes as, its receipt, and the provider's own
+//! transcript when the receipt was lost.
 
 use mainframe_chat::chat_manager::{InputReceipt, SteerHandoff};
 use mainframe_orchestration::errors::PortError;
 use mainframe_orchestration::ports::{SteerOutcome, SteerReceipt};
 
+use mainframe_types::orchestration::QueuedTaskResult;
+
 use super::DaemonOrchestrationPort;
 
 impl DaemonOrchestrationPort {
+    pub(super) async fn queue_result(
+        &self,
+        chat_id: &str,
+        text: &str,
+        title: &str,
+        results: &[QueuedTaskResult],
+    ) -> Result<(), PortError> {
+        self.chats
+            .enqueue_task_result(chat_id, text, title, results)
+            .await
+            .map_err(|err| PortError::Internal(err.to_string()))
+    }
+
+    pub(super) async fn withdraw_result(
+        &self,
+        chat_id: &str,
+        task_id: &str,
+        wanted: &(dyn Fn() -> bool + Send + Sync),
+    ) -> Option<String> {
+        self.chats
+            .withdraw_queued_task_result(chat_id, task_id, wanted)
+            .await
+            .unwrap_or_else(|error| {
+                tracing::warn!(chat_id, task_id, %error, "queued task result not withdrawn");
+                None
+            })
+    }
+
     pub(super) async fn steer_input(
         &self,
         chat_id: &str,
@@ -34,20 +65,14 @@ impl DaemonOrchestrationPort {
         }
     }
 
-    /// The transcript holds the input itself, or the result of one of
-    /// `task_ids` (a provider that records only the text).
     pub(super) async fn transcript_holds(
         &self,
         chat_id: &str,
         input_id: &str,
-        task_ids: &[String],
+        matches: &mut (dyn FnMut(&str) -> bool + Send),
     ) -> Result<bool, PortError> {
-        let markers: Vec<String> = task_ids
-            .iter()
-            .map(|task_id| format!("<mainframe-task-result task=\"{task_id}\""))
-            .collect();
         self.chats
-            .provider_received_input(chat_id, input_id, &markers)
+            .provider_received_matching(chat_id, input_id, matches)
             .await
             .map_err(|err| PortError::Internal(err.to_string()))
     }

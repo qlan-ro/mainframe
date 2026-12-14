@@ -125,16 +125,16 @@ async fn archive(
     State(ctx): State<Arc<AppCtx>>,
     Path(id): Path<String>,
     Query(q): Query<ArchiveQuery>,
-) -> Response {
-    let delete_worktree = q.delete_worktree.as_deref() != Some("false");
+) -> Result<Response, ApiError> {
+    let delete_worktree = q.delete_worktree.as_deref() == Some("true");
     let cm = &ctx.chat.chat_manager;
     if let Some(chat) = cm.get_chat(&id)
         && let Some(resp) = refuse_if_temporary(&chat, "archive")
     {
-        return resp;
+        return Ok(resp);
     }
-    cm.archive_chat(&id, delete_worktree).await;
-    crate::respond::ok_empty()
+    let worktree = cm.try_archive_chat(&id, delete_worktree).await?;
+    Ok(ok(serde_json::json!({ "worktree": worktree })))
 }
 
 async fn messages(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Response {
@@ -271,9 +271,8 @@ fn tuning_update(obj: &serde_json::Map<String, serde_json::Value>) -> Result<Cha
 }
 
 /// Persist the RAW tuning partial (tri-state), fetch the chat, then run the facade
-/// follow-ups — `sync_chat_fields` (mirror the cache), fire-and-forget
-/// `apply_tuning` (live re-apply, no-op without a session), `emit_chat_updated`
-/// (broadcast).
+/// follow-ups — `sync_chat_fields` (mirror the cache), then fire-and-forget
+/// `apply_tuning` (live re-apply, no-op without a session, and the broadcast).
 async fn apply_and_return(
     ctx: &Arc<AppCtx>,
     id: String,
@@ -294,9 +293,7 @@ async fn apply_and_return(
     {
         let cm = ctx.chat.chat_manager.clone();
         cm.sync_chat_fields(&id, partial);
-        let (apply_cm, apply_id) = (cm.clone(), id.clone());
-        tokio::spawn(async move { apply_cm.apply_tuning(&apply_id).await });
-        cm.emit_chat_updated(&id);
+        tokio::spawn(async move { cm.apply_tuning(&id).await });
     }
     Ok(ok(chat))
 }

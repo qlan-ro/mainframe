@@ -51,7 +51,8 @@ it.each<[string, (client: FakeAcpClient, id: string) => void, object[]]>([
   ['the queue', (client, id) => client.emitQueueState(id, [queued]), [{ type: 'queued.snapshot', refs: [queued] }]],
   ['an emptied queue', (client, id) => client.emitQueueState(id, []), [{ type: 'queued.snapshot', refs: [] }]],
   ['a compaction', (client, id) => client.emitCompaction(id, 'started'), [{ type: 'compact.started' }]],
-  ['its end', (client, id) => client.emitCompaction(id, 'done'), [{ type: 'compact.done' }]],
+  ['a status reset', (client, id) => client.emitCompaction(id, 'reset'), [{ type: 'compact.reset' }]],
+  ['its boundary', (client, id) => client.emitCompaction(id, 'done'), [{ type: 'compact.done' }]],
   ['a cleared transcript', (client, id) => client.emitTranscriptCleared(id), [{ type: 'transcript.cleared' }]],
   [
     'a provider retry',

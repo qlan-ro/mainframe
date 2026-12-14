@@ -1,0 +1,271 @@
+diff --git a/docs/guides/AUTOMATIONS.md b/docs/guides/AUTOMATIONS.md
+index b6073955a..8d0c2c39d 100644
+--- a/docs/guides/AUTOMATIONS.md
++++ b/docs/guides/AUTOMATIONS.md
+@@ -58,6 +58,8 @@ Reserved `stepId`s: `trigger` (trigger context), `builtin` (`today`, `now`),
+ - Runs are checkpointed after every step, so they survive daemon restarts.
+   A run's frozen `definition` snapshot lives inside its checkpoint, so
+   editing an automation never shifts step references of an in-flight run.
++  One exception: an agent session ends with the daemon, so a run that was
++  waiting on an `ask_agent` step fails that step on the next start.
+ 
+ ## REST API
+ 
+diff --git a/packages/core-rs/crates/mainframe-server/src/automations_deps/agent.rs b/packages/core-rs/crates/mainframe-server/src/automations_deps/agent.rs
+index 232fd31f5..68b88bf60 100644
+--- a/packages/core-rs/crates/mainframe-server/src/automations_deps/agent.rs
++++ b/packages/core-rs/crates/mainframe-server/src/automations_deps/agent.rs
+@@ -17,6 +17,8 @@ use crate::db::Db;
+ 
+ use super::chat_port::AgentChatPort;
+ 
++const STOPPED_UNWATCHED: &str = "agent chat stopped while the daemon was not watching it (restart or event backlog); result unknown";
++
+ pub struct DaemonAgentPort {
+     chats: Arc<dyn AgentChatPort>,
+     broadcast: broadcast::Sender<DaemonEvent>,
+@@ -84,9 +86,17 @@ impl DaemonAgentPort {
+             .map_err(|err| AgentPortError(format!("cannot resolve a base branch: {err}")))
+     }
+ 
+-    fn take_receiver(&self, chat_id: &str) -> broadcast::Receiver<DaemonEvent> {
+-        let taken = self.pending.lock_recover().remove(chat_id);
+-        taken.unwrap_or_else(|| self.broadcast.subscribe())
++    /// A watch with no receiver from `start` is a re-attach: nothing ends a chat that is not busy.
++    fn attach(&self, chat_id: &str) -> Result<broadcast::Receiver<DaemonEvent>, AgentPortError> {
++        if let Some(rx) = self.pending.lock_recover().remove(chat_id) {
++            return Ok(rx);
++        }
++        let rx = self.broadcast.subscribe();
++        if self.chats.is_busy(chat_id) {
++            Ok(rx)
++        } else {
++            Err(AgentPortError(STOPPED_UNWATCHED.to_string()))
++        }
+     }
+ 
+     async fn wait_terminal(
+@@ -96,23 +106,16 @@ impl DaemonAgentPort {
+     ) -> Result<AgentOutcome, AgentPortError> {
+         loop {
+             match rx.recv().await {
+-                Ok(DaemonEvent::ChatUpdated {
+-                    chat,
+-                    reason: Some(reason),
+-                }) if chat.id == chat_id => {
+-                    return Ok(match reason {
+-                        ChatUpdatedReason::Completed => AgentOutcome::Completed {
+-                            final_text: self.chats.last_assistant_text(chat_id).await,
+-                        },
+-                        ChatUpdatedReason::Error => AgentOutcome::Errored,
+-                        ChatUpdatedReason::Interrupted => AgentOutcome::Interrupted,
+-                    });
++                Ok(event) => {
++                    if let Some(reason) = terminal_reason(&event, chat_id) {
++                        return Ok(self.outcome(chat_id, reason).await);
++                    }
+                 }
+-                Ok(_) => {}
+                 Err(broadcast::error::RecvError::Lagged(missed)) => {
+-                    // A terminal frame may be among the dropped ones; the
+-                    // deadline sweep is the backstop for a hung wait.
+                     tracing::warn!(chat_id, missed, "agent watch lagged on the event bus");
++                    if !self.chats.is_busy(chat_id) {
++                        return self.settle_after_lag(chat_id, &mut rx).await;
++                    }
+                 }
+                 Err(broadcast::error::RecvError::Closed) => {
+                     return Err(AgentPortError("daemon event stream closed".to_string()));
+@@ -120,6 +123,45 @@ impl DaemonAgentPort {
+             }
+         }
+     }
++
++    /// The chat stopped among dropped frames; a terminal frame still in the buffer decides.
++    async fn settle_after_lag(
++        &self,
++        chat_id: &str,
++        rx: &mut broadcast::Receiver<DaemonEvent>,
++    ) -> Result<AgentOutcome, AgentPortError> {
++        use broadcast::error::TryRecvError;
++        loop {
++            match rx.try_recv() {
++                Ok(event) => {
++                    if let Some(reason) = terminal_reason(&event, chat_id) {
++                        return Ok(self.outcome(chat_id, reason).await);
++                    }
++                }
++                Err(TryRecvError::Lagged(_)) => {}
++                Err(TryRecvError::Empty | TryRecvError::Closed) => {
++                    return Err(AgentPortError(STOPPED_UNWATCHED.to_string()));
++                }
++            }
++        }
++    }
++
++    async fn outcome(&self, chat_id: &str, reason: ChatUpdatedReason) -> AgentOutcome {
++        match reason {
++            ChatUpdatedReason::Completed => AgentOutcome::Completed {
++                final_text: self.chats.last_assistant_text(chat_id).await,
++            },
++            ChatUpdatedReason::Error => AgentOutcome::Errored,
++            ChatUpdatedReason::Interrupted => AgentOutcome::Interrupted,
++        }
++    }
++}
++
++fn terminal_reason(event: &DaemonEvent, chat_id: &str) -> Option<ChatUpdatedReason> {
++    match event {
++        DaemonEvent::ChatUpdated { chat, reason } if chat.id == chat_id => *reason,
++        _ => None,
++    }
+ }
+ 
+ impl AgentPort for DaemonAgentPort {
+@@ -184,7 +226,7 @@ impl AgentPort for DaemonAgentPort {
+         chat_id: &'a str,
+     ) -> BoxFuture<'a, Result<AgentOutcome, AgentPortError>> {
+         Box::pin(async move {
+-            let rx = self.take_receiver(chat_id);
++            let rx = self.attach(chat_id)?;
+             self.wait_terminal(chat_id, rx).await
+         })
+     }
+diff --git a/packages/core-rs/crates/mainframe-server/src/automations_deps/chat_port.rs b/packages/core-rs/crates/mainframe-server/src/automations_deps/chat_port.rs
+index f2f7e2738..d3f089787 100644
+--- a/packages/core-rs/crates/mainframe-server/src/automations_deps/chat_port.rs
++++ b/packages/core-rs/crates/mainframe-server/src/automations_deps/chat_port.rs
+@@ -41,6 +41,8 @@ pub trait AgentChatPort: Send + Sync {
+     fn last_assistant_text<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, String>;
+     /// Best-effort session stop (run-cancel sweep).
+     fn interrupt<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, ()>;
++    /// A turn is running or a prompt is queued, so a terminal event is still to come.
++    fn is_busy(&self, chat_id: &str) -> bool;
+ }
+ 
+ pub struct ChatManagerPort {
+@@ -115,4 +117,8 @@ impl AgentChatPort for ChatManagerPort {
+     fn interrupt<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, ()> {
+         Box::pin(async move { self.chats.interrupt_chat(chat_id).await })
+     }
++
++    fn is_busy(&self, chat_id: &str) -> bool {
++        self.chats.is_chat_working(chat_id) || self.chats.queued_message_count(chat_id) > 0
++    }
+ }
+diff --git a/packages/core-rs/crates/mainframe-server/src/automations_deps_tests_part_1.rs b/packages/core-rs/crates/mainframe-server/src/automations_deps_tests_part_1.rs
+index 8e9e8fb48..22e8c56e1 100644
+--- a/packages/core-rs/crates/mainframe-server/src/automations_deps_tests_part_1.rs
++++ b/packages/core-rs/crates/mainframe-server/src/automations_deps_tests_part_1.rs
+@@ -26,6 +26,7 @@ use super::chat_port::AgentChatPort;
+ struct FakeChatPort {
+     calls: StdMutex<Vec<String>>,
+     fail_send: bool,
++    busy: bool,
+ }
+ 
+ impl FakeChatPort {
+@@ -91,6 +92,10 @@ impl AgentChatPort for FakeChatPort {
+         self.record(format!("interrupt:{chat_id}"));
+         Box::pin(async {})
+     }
++
++    fn is_busy(&self, _chat_id: &str) -> bool {
++        self.busy
++    }
+ }
+ 
+ fn mem_db() -> Db {
+@@ -189,7 +194,7 @@ async fn start_without_any_project_fails_with_a_clear_error() {
+ 
+ #[tokio::test]
+ async fn watch_resolves_on_the_matching_terminal_chat_updated() {
+-    let fake = Arc::new(FakeChatPort::default());
++    let fake = busy_chat();
+     let (tx, _rx) = broadcast::channel(16);
+     let port = agent_port(fake, tx.clone());
+ 
+@@ -222,7 +227,7 @@ async fn watch_maps_error_and_interrupt_reasons() {
+         (ChatUpdatedReason::Error, AgentOutcome::Errored),
+         (ChatUpdatedReason::Interrupted, AgentOutcome::Interrupted),
+     ] {
+-        let fake = Arc::new(FakeChatPort::default());
++        let fake = busy_chat();
+         let (tx, _rx) = broadcast::channel(16);
+         let port = agent_port(fake, tx.clone());
+         let watching = tokio::spawn(async move { port.watch("chat_1").await });
+diff --git a/packages/core-rs/crates/mainframe-server/src/automations_deps_tests_part_2.rs b/packages/core-rs/crates/mainframe-server/src/automations_deps_tests_part_2.rs
+index 288247448..a6e89efa2 100644
+--- a/packages/core-rs/crates/mainframe-server/src/automations_deps_tests_part_2.rs
++++ b/packages/core-rs/crates/mainframe-server/src/automations_deps_tests_part_2.rs
+@@ -112,3 +112,70 @@ async fn event_source_projects_terminal_chat_updates_only() {
+         }
+     );
+ }
++
++fn busy_chat() -> Arc<FakeChatPort> {
++    Arc::new(FakeChatPort {
++        busy: true,
++        ..Default::default()
++    })
++}
++
++const UNWATCHED: &str = "agent chat stopped while the daemon was not watching it (restart or event backlog); result unknown";
++
++#[tokio::test]
++async fn reattached_watch_on_a_chat_that_is_not_running_settles() {
++    // After a restart the chat's CLI is gone and boot reset it to idle with a
++    // silent DB write: no terminal chat.updated will ever arrive.
++    let fake = Arc::new(FakeChatPort::default());
++    let (tx, _rx) = broadcast::channel(16);
++    let port = agent_port(fake, tx);
++
++    let settled = tokio::time::timeout(Duration::from_secs(2), port.watch("chat_1")).await;
++    let outcome = settled.expect("re-attached watch on an idle chat never settled");
++    assert_eq!(outcome.unwrap_err().to_string(), UNWATCHED);
++}
++
++/// Starts a watch on a bus that holds two frames, then overflows it.
++async fn watch_after_overflow(busy: bool, frames: Vec<DaemonEvent>) -> Option<String> {
++    let fake = Arc::new(FakeChatPort {
++        busy,
++        ..Default::default()
++    });
++    let (tx, _rx) = broadcast::channel(2);
++    let port = agent_port(fake, tx.clone());
++    port.start(request(Some("p1"))).await.unwrap();
++    for frame in frames {
++        tx.send(frame).unwrap();
++    }
++    let settled = tokio::time::timeout(Duration::from_millis(300), port.watch("chat_1")).await;
++    Some(match settled.ok()? {
++        Ok(outcome) => format!("{outcome:?}"),
++        Err(err) => err.to_string(),
++    })
++}
++
++#[tokio::test]
++async fn a_lagged_watch_settles_when_the_terminal_frame_was_dropped() {
++    let done = updated("chat_1", Some(ChatUpdatedReason::Completed));
++    let frames = vec![done, updated("a", None), updated("b", None)];
++    assert_eq!(
++        watch_after_overflow(false, frames).await.as_deref(),
++        Some(UNWATCHED)
++    );
++}
++
++#[tokio::test]
++async fn a_lagged_watch_still_reads_a_terminal_frame_left_in_the_buffer() {
++    let failed = updated("chat_1", Some(ChatUpdatedReason::Error));
++    let frames = vec![updated("a", None), updated("b", None), failed];
++    assert_eq!(
++        watch_after_overflow(false, frames).await.as_deref(),
++        Some("Errored")
++    );
++}
++
++#[tokio::test]
++async fn a_lagged_watch_keeps_waiting_while_the_chat_is_busy() {
++    let frames = vec![updated("a", None), updated("b", None), updated("c", None)];
++    assert_eq!(watch_after_overflow(true, frames).await, None);
++}

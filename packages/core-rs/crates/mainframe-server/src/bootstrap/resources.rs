@@ -134,6 +134,9 @@ fn adapters(
             adapters.register(Arc::new(mock));
         }
     }
+    adapters.register(Arc::new(mainframe_adapter_acp::google(
+        resolved_path.clone(),
+    )));
     adapters.seed_static_snapshots();
 
     spawn_task_event_bridge(Arc::clone(background_tasks), broadcast.clone());

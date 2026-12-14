@@ -22,7 +22,7 @@ pub(crate) struct LspWsQuery {
 
 /// The `/lsp/:projectId/:language` WS route handler. Self-authenticates (token
 /// query param unless loopback), resolves the chat's scope, starts or reuses
-/// the language server, then pumps the accepted socket through an
+/// the language server for that root, then pumps the accepted socket through an
 /// [`LspClient`].
 pub(crate) async fn lsp_ws_handler(
     State(ctx): State<Arc<AppCtx>>,
@@ -48,7 +48,10 @@ pub(crate) async fn lsp_ws_handler(
         Err(_) => return reject_response(StatusKind::NotFound),
     };
     let manager = Arc::clone(&ctx.infra.lsp_manager);
-    match manager.connect(&project_id, &language, &scope.path).await {
+    match manager
+        .connect(&project_id, &language, std::path::Path::new(&scope.path))
+        .await
+    {
         Ok(handle) => upgrade.on_upgrade(move |socket| async move {
             let client = manager.attach(&handle);
             tracing::info!(

@@ -10,7 +10,9 @@ vi.mock('@xterm/xterm', () => ({
     constructor(public options: ITerminalOptions) {}
     write = vi.fn();
     focus = vi.fn();
-    open = vi.fn();
+    open = vi.fn((wrapper: HTMLElement) => {
+      wrapper.append(document.createElement('style'), document.createElement('style'));
+    });
     dispose = vi.fn();
     loadAddon = vi.fn();
     onData = vi.fn(() => ({ dispose: vi.fn() }));
@@ -39,6 +41,19 @@ afterEach(() => {
   for (const id of [...cache.keys()]) disposeCachedTerminal(id);
   requestTerminalFocus('nobody');
   root.classList.remove('dark');
+});
+
+it('allows xterm to style columns and the cursor under the desktop style policy', () => {
+  const boot = document.createElement('style');
+  boot.nonce = 'desktop-style';
+  document.head.append(boot);
+  try {
+    const { wrapper } = getOrCreate('desktop');
+    expect(Array.from(wrapper.querySelectorAll('style'), (style) => style.nonce)).toEqual([boot.nonce, boot.nonce]);
+  } finally {
+    disposeCachedTerminal('desktop');
+    boot.remove();
+  }
 });
 
 describe('createTerminalSession', () => {

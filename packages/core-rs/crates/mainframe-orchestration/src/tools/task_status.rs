@@ -27,13 +27,14 @@ const LIST_ENVELOPE_BYTES: usize = 512;
 pub(super) fn status_definition() -> ToolDef {
     ToolDef {
         title: "Delegated task status",
-        description: "Read one of this chat's delegated tasks, optionally waiting up to waitMs for \
-            it to finish (returns early when its chat needs a permission answer). Each call \
-            actually blocks for well under a minute: waitReturned timeout before waitMs has \
-            elapsed does not mean anything is wrong, and does not cancel the task — call \
-            task_status again with the same taskId to keep waiting. Without taskId, list this \
-            chat's newest tasks (at most 50) with their summaries cut short. Reading a finished task by taskId means its result is not \
-            sent again as a message.",
+        description: "Read one of this chat's delegated tasks, optionally waiting up to waitMs for it to \
+            finish (returns early when its chat needs a permission answer). Each call actually \
+            blocks for well under a minute: waitReturned timeout before waitMs has elapsed \
+            does not mean anything is wrong, and does not cancel the task — call task_status \
+            again with the same taskId to keep waiting. Without taskId, list this chat's \
+            newest tasks (at most 50) with their summaries cut short. effort is the reasoning \
+            effort the task ran at, null when unknown. Reading a finished task by taskId means \
+            its result is not sent again as a message.",
         input_schema: object_schema(
             json!({
                 "taskId": id_schema("The task to read."),
@@ -183,3 +184,7 @@ pub(super) async fn run_cancel(
 #[cfg(test)]
 #[path = "task_status_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "task_status_queued_tests.rs"]
+mod queued_tests;

@@ -13,7 +13,6 @@ import type {
   EffortLevel,
   ExecutionMode,
   FeatureKey,
-  ProviderConfig,
   SessionTuning,
 } from '@qlan-ro/mainframe-types';
 import { setChatTuning, setChatConfig, type ChatConfigPatch } from '@/lib/api/chats';
@@ -23,7 +22,7 @@ import { useSettingsStore } from '@/store/settings';
 import { supportsCliModel } from '@/lib/cli-model';
 import { useChatExtras } from '../../runtime/chat-extras';
 import { synthesizeDraftChat } from './synthesize-draft-chat';
-import { useProviderDefaults } from './use-provider-defaults';
+import { useProviderDefaults, useTuningDefaults, type InheritedTuning } from './use-provider-defaults';
 import { useTuningWarning, type TuningWarningHook } from './use-tuning-warning';
 
 // ---------------------------------------------------------------------------
@@ -45,8 +44,9 @@ export interface ComposerTuningHook {
   chat: Chat | null;
   adapter: AdapterInfo | null;
   model: AdapterModel | null;
+  nextModel: AdapterModel | null;
   runningModel: AdapterModel | null;
-  providerDefaults: ProviderConfig | undefined;
+  providerDefaults: InheritedTuning | undefined;
   setEffort: (effort: EffortLevel) => void;
   setFeature: (key: FeatureKey, on: boolean) => void;
   setModel: (model: string, onSettled?: () => void) => boolean | void;
@@ -99,8 +99,8 @@ export function useComposerTuning(adapters: AdapterInfo[]): ComposerTuningHook {
 
   const catalog: AdapterInfo | null = chat != null ? (adapters.find((a) => a.id === chat.adapterId) ?? null) : null;
 
-  const providerDefaults = useProviderDefaults(catalog?.id ?? null);
-  const { adapter, model, runningModel } = useSessionModel(
+  const providerDefaults = useTuningDefaults(port, chat);
+  const { adapter, model, nextModel, runningModel } = useSessionModel(
     port,
     catalog,
     chat,
@@ -223,6 +223,7 @@ export function useComposerTuning(adapters: AdapterInfo[]): ComposerTuningHook {
     chat,
     adapter,
     model,
+    nextModel,
     runningModel,
     providerDefaults,
     setEffort,

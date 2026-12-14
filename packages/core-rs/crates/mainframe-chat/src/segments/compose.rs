@@ -258,6 +258,7 @@ pub(super) fn native_session(
         return None;
     }
     let options = SessionOptions {
+        codex_home: None,
         project_path: cwd.to_string(),
         chat_id: native.native_session_id.clone(),
         mainframe_chat_id: chat.id.clone(),
@@ -268,10 +269,9 @@ pub(super) fn native_session(
 }
 
 pub(super) fn native_cwd(deps: &dyn ChatManagerDeps, chat: &Chat) -> Option<String> {
-    let project_path = deps.projects_get_path(&chat.project_id)?;
     crate::chat_cwd::chat_cwd(
         chat.worktree_path.as_deref(),
         chat.scratch_path.as_deref(),
-        Some(project_path),
+        deps.projects_get_path(&chat.project_id),
     )
 }

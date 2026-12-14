@@ -11,7 +11,6 @@ use rusqlite::Connection;
 
 use mainframe_db::migrations::{LATEST_VERSION, run_migrations};
 use mainframe_db::{ChatListFilters, ChatsRepository, ProjectsRepository};
-use mainframe_types::chat::NewChat;
 
 use crate::support::{memory_db, new_chat};
 
@@ -80,25 +79,23 @@ fn upgrade_marks_delegates_at_every_depth_and_lists_a_deleted_parents_orphan() {
     let project = ProjectsRepository::new(Rc::clone(&db))
         .create("/project/automation", None)
         .unwrap();
-    let new = new_chat(&project.id);
-    let root = chats
-        .create(&NewChat {
-            automation_run_id: Some("run-578".into()),
-            ..new_chat(&project.id)
-        })
+    let insert = |id: &str, parent: Option<&str>, run_id: Option<&str>| {
+        db.execute(
+            "INSERT INTO chats (id, project_id, adapter_id, status, created_at, updated_at,
+                                automation_run_id, parent_chat_id, created_by_chat_id)
+             VALUES (?, ?, 'codex', 'active', '', '', ?, ?, ?)",
+            rusqlite::params![id, project.id, run_id, parent, parent],
+        )
         .unwrap();
-    let manual = chats.create(&new).unwrap();
-    let delegate = |parent: &str| {
-        let child = chats.create(&new).unwrap();
-        chats
-            .set_agent_lineage(&child.id, parent, Some(parent))
-            .unwrap();
-        child.id
     };
-    let child = delegate(&root.id);
-    let grandchild = delegate(&child);
-    let manual_child = delegate(&manual.id);
-    chats.delete(&manual.id).unwrap();
+    let (root, manual, child, grandchild, manual_child) =
+        ("root", "manual", "child", "grandchild", "manual-child");
+    insert(root, None, Some("run-578"));
+    insert(manual, None, None);
+    insert(child, Some(root), None);
+    insert(grandchild, Some(child), None);
+    insert(manual_child, Some(manual), None);
+    chats.delete(manual).unwrap();
 
     run_migrations(&db, LATEST_VERSION).unwrap();
 
@@ -110,17 +107,17 @@ fn upgrade_marks_delegates_at_every_depth_and_lists_a_deleted_parents_orphan() {
             .map(|chat| chat.id)
             .collect::<Vec<_>>()
     };
-    assert_eq!(listed(), vec![manual_child.clone()]);
-    for id in [&child, &grandchild] {
+    assert_eq!(listed(), vec![manual_child]);
+    for id in [child, grandchild] {
         assert_eq!(
             chats.get(id).unwrap().unwrap().automation_run_id.as_deref(),
             Some("run-578")
         );
     }
     assert_eq!(chats.list(&project.id).unwrap().len(), 4);
-    chats.delete(&root.id).unwrap();
+    chats.delete(root).unwrap();
     let listed = listed();
     assert_eq!(listed.len(), 2);
-    assert!(listed.contains(&manual_child));
-    assert!(listed.contains(&child));
+    assert!(listed.iter().any(|id| id == manual_child));
+    assert!(listed.iter().any(|id| id == child));
 }

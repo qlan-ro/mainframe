@@ -9,6 +9,9 @@ use mainframe_types::sync::LockExt as _;
 #[path = "history_child_cache.rs"]
 mod cache;
 use cache::{ChildEntry, Messages, Stamp};
+#[path = "history_child_fork.rs"]
+mod fork;
+use fork::Fork;
 
 static PARSE_LOCKS: [Mutex<()>; 16] = [const { Mutex::new(()) }; 16];
 static CALLS: LazyLock<Mutex<VecDeque<Arc<CallMemo>>>> = LazyLock::new(Default::default);
@@ -25,7 +28,7 @@ struct CallMemo {
 
 pub(crate) fn load(discovered: DiscoveredFiles, id: &str) -> Result<Messages, AdapterError> {
     let path = resolve(&discovered, id)?;
-    read(path)
+    read_child(path, Some(&discovered))
 }
 
 /// `id` is the native agent id the parent's facts carry, which names the file
@@ -53,11 +56,27 @@ fn resolve(discovered: &DiscoveredFiles, id: &str) -> Result<String, AdapterErro
         .ok_or_else(unavailable)
 }
 
-fn parent_agents(discovered: &DiscoveredFiles) -> Arc<CallMemo> {
-    let stamps: Vec<_> = discovered
+fn parent_stamps(files: &DiscoveredFiles) -> Vec<(String, Option<Stamp>)> {
+    files
         .parent_files()
         .map(|path| (path.clone(), Stamp::read(Path::new(path)).ok()))
-        .collect();
+        .collect()
+}
+
+fn scan_agents(source: &str, agents: &mut HashMap<String, String>) {
+    // An unreadable parent file names no agents; the others still resolve.
+    /* expected */
+    let _ = visit_lines(source, |line| {
+        if line.contains("\"agentId\"")
+            && let Ok(entry) = serde_json::from_str(line)
+        {
+            capture_agent_id_mapping(&entry, agents);
+        }
+    });
+}
+
+fn parent_agents(files: &DiscoveredFiles) -> Arc<CallMemo> {
+    let stamps = parent_stamps(files);
     let mut memos = CALLS.lock_recover();
     if let Some(index) = memos.iter().position(|memo| memo.stamps == stamps)
         && let Some(memo) = memos.remove(index)
@@ -68,15 +87,7 @@ fn parent_agents(discovered: &DiscoveredFiles) -> Arc<CallMemo> {
     drop(memos);
     let mut agents = HashMap::new();
     for (source, _) in &stamps {
-        // An unreadable parent file names no agents; the others still resolve.
-        /* expected */
-        let _ = visit_lines(source, |line| {
-            if line.contains("\"agentId\"")
-                && let Ok(entry) = serde_json::from_str(line)
-            {
-                capture_agent_id_mapping(&entry, &mut agents);
-            }
-        });
+        scan_agents(source, &mut agents);
     }
     let memo = Arc::new(CallMemo { stamps, agents });
     let mut memos = CALLS.lock_recover();
@@ -90,8 +101,8 @@ fn parent_agents(discovered: &DiscoveredFiles) -> Arc<CallMemo> {
 
 /// A workflow agent's own transcript, named by its run and agent ids rather than
 /// found among the parent's sub-agent files; read and cached the same way.
-pub(crate) fn load_file(path: String) -> Result<Messages, AdapterError> {
-    read(path)
+pub(crate) fn read(path: String) -> Result<Messages, AdapterError> {
+    read_child(path, None)
 }
 
 fn unavailable() -> AdapterError {
@@ -105,16 +116,17 @@ fn agent_id(file: &str) -> Option<&str> {
         .strip_prefix("agent-")
 }
 
-fn read(path: String) -> Result<Messages, AdapterError> {
+fn read_child(path: String, parent: Option<&DiscoveredFiles>) -> Result<Messages, AdapterError> {
     let mut hash = DefaultHasher::new();
     path.hash(&mut hash);
     let _parse = PARSE_LOCKS[hash.finish() as usize % PARSE_LOCKS.len()].lock_recover();
     let stamp = Stamp::read(Path::new(&path))?;
     let base = match cache::lookup(&path, &stamp) {
-        Ok(messages) => return Ok(messages),
-        Err(stale) => stale,
+        Ok(entry) if entry.parse.fork.current(parent) => return Ok(Arc::clone(&entry.messages)),
+        Err(Some(stale)) if stale.parse.fork.current(parent) => Some(stale),
+        _ => None,
     };
-    let entry = Arc::new(parse(path, stamp, base)?);
+    let entry = Arc::new(parse(path, stamp, base, parent)?);
     let messages = Arc::clone(&entry.messages);
     if Stamp::read(Path::new(&entry.path)).is_ok_and(|after| after == entry.stamp) {
         cache::keep(entry);
@@ -133,6 +145,7 @@ fn parse(
     path: String,
     stamp: Stamp,
     base: Option<Arc<ChildEntry>>,
+    parent: Option<&DiscoveredFiles>,
 ) -> Result<ChildEntry, AdapterError> {
     let base = base.filter(|base| {
         base.stamp.grew_into(&stamp)
@@ -144,14 +157,17 @@ fn parse(
         Some(Err(shared)) => (shared.parse.clone(), shared.messages.as_ref().clone()),
         None => (ParseState::default(), Vec::new()),
     };
-    let lines = reader::visit_lines_from(&path, state.end, |line| state.observe(line, &mut rows))?;
+    let launch = || Fork::resolve(parent, &path);
+    let lines = reader::visit_lines_from(&path, state.end, |line| {
+        state.observe(line, &mut rows, launch)
+    })?;
     state.end = lines.end;
     reader::carry_fingerprint(&mut state.last, lines.last);
     // A last record with no newline yet counts once it is a whole record.
     if let Ok(tail) = std::str::from_utf8(&lines.tail)
         && serde_json::from_str::<Value>(tail).is_ok_and(|value| value.is_object())
     {
-        state.observe(tail, &mut rows);
+        state.observe(tail, &mut rows, launch);
         state.end += lines.tail.len() as u64;
         reader::keep_fingerprint(&mut state.last, &lines.tail);
     }
@@ -175,6 +191,7 @@ pub(super) struct ParseState {
     /// At least the last 64 KiB before `end` (or all of it), to tell an append
     /// from a rewrite.
     last: Vec<u8>,
+    fork: Fork,
     seen: HashSet<String>,
     seen_api: HashSet<String>,
     facts: history_agent_facts::AgentFacts,
@@ -182,10 +199,16 @@ pub(super) struct ParseState {
 }
 
 impl ParseState {
-    fn observe(&mut self, line: &str, rows: &mut Vec<ChatMessage>) {
-        let Ok(entry) = serde_json::from_str::<Value>(line) else {
+    fn observe(&mut self, line: &str, rows: &mut Vec<ChatMessage>, launch: impl FnOnce() -> Fork) {
+        let Ok(mut entry) = serde_json::from_str::<Value>(line) else {
             return;
         };
+        // Ordinary children can open by native id without scanning their parent.
+        if entry["type"] == "fork-context-ref" {
+            self.fork = launch();
+            return;
+        }
+        remove_inherited_dispatch(&mut entry, self.fork.launch());
         self.facts.observe(&entry);
         capture_agent_id_mapping(&entry, &mut self.agents);
         if !is_strict_true(entry.get("isMeta"))
@@ -203,9 +226,32 @@ impl ParseState {
                 }
             }
             if self.seen.insert(message.id.clone()) {
-                rows.push(message);
+                push_child_message(rows, message);
             }
         }
+    }
+}
+
+// Display grouping attaches a result row to its call and drops any other blocks on it.
+fn push_child_message(rows: &mut Vec<ChatMessage>, mut message: ChatMessage) {
+    if message.r#type == ChatMessageType::ToolResult
+        && let Some(index) = message
+            .content
+            .iter()
+            .position(|block| matches!(block, MessageContent::Leaf(_)))
+    {
+        let prompt = ChatMessage {
+            id: format!("prompt-{}", message.id),
+            chat_id: message.chat_id.clone(),
+            r#type: ChatMessageType::User,
+            content: message.content.split_off(index),
+            timestamp: message.timestamp.clone(),
+            metadata: message.metadata.clone(),
+        };
+        rows.push(message);
+        rows.push(prompt);
+    } else {
+        rows.push(message);
     }
 }
 

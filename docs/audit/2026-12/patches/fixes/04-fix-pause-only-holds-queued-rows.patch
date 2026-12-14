@@ -1,0 +1,240 @@
+diff --git a/packages/core-rs/crates/mainframe-chat/src/chat_manager/lifecycle_api.rs b/packages/core-rs/crates/mainframe-chat/src/chat_manager/lifecycle_api.rs
+index e258e9626..54ac97557 100644
+--- a/packages/core-rs/crates/mainframe-chat/src/chat_manager/lifecycle_api.rs
++++ b/packages/core-rs/crates/mainframe-chat/src/chat_manager/lifecycle_api.rs
+@@ -106,11 +106,13 @@ impl ChatManager {
+             .get_chat(chat_id)
+             .is_some_and(|chat| holds_turn_queue(&chat.adapter_id))
+         {
+-            let outcome = self.shared.persist_queue_pause(chat_id, "Stopped");
+-            if outcome.changed {
+-                self.notify_queue_changed(chat_id);
++            if !self.shared.queued_for_chat(chat_id).is_empty() {
++                let outcome = self.shared.persist_queue_pause(chat_id, "Stopped");
++                if outcome.changed {
++                    self.notify_queue_changed(chat_id);
++                }
++                outcome.save_result?;
+             }
+-            outcome.save_result?;
+         } else {
+             self.cancel_maintenance_queue(chat_id)?;
+         }
+diff --git a/packages/core-rs/crates/mainframe-chat/src/chat_manager/maintenance_queue_pause.rs b/packages/core-rs/crates/mainframe-chat/src/chat_manager/maintenance_queue_pause.rs
+index 7c16019af..1c5568949 100644
+--- a/packages/core-rs/crates/mainframe-chat/src/chat_manager/maintenance_queue_pause.rs
++++ b/packages/core-rs/crates/mainframe-chat/src/chat_manager/maintenance_queue_pause.rs
+@@ -14,19 +14,29 @@ impl ChatShared {
+             .is_some_and(|reason| !task_result || reason.as_str() != "Session ended")
+     }
+ 
++    /// A pause holds queued rows; one that holds none ends here, before a new row can join it.
+     pub(crate) fn restore_queue_pause(&self, chat_id: &str) -> Result<(), AdapterError> {
+-        if self.queue_pauses.contains_key(chat_id) {
+-            return Ok(());
+-        }
+-        if let Some(reason) = self
+-            .deps
+-            .idle_queue_pause_reason(chat_id)
+-            .map_err(|_| AdapterError::Message("Queue pause unavailable".into()))?
+-        {
++        let unavailable = |_| AdapterError::Message("Queue pause unavailable".into());
++        if !self.queue_pauses.contains_key(chat_id) {
++            let stored = self.deps.idle_queue_pause_reason(chat_id);
++            let Some(reason) = stored.map_err(unavailable)? else {
++                return Ok(());
++            };
+             self.queue_pauses
+                 .entry(chat_id.to_owned())
+                 .or_insert(reason);
+         }
++        if self
++            .deps
++            .idle_queue_list(chat_id)
++            .map_err(unavailable)?
++            .is_empty()
++        {
++            self.deps
++                .idle_queue_set_pause(chat_id, None)
++                .map_err(unavailable)?;
++            self.with_queue_write_gate(chat_id, |_| self.queue_pauses.remove(chat_id));
++        }
+         Ok(())
+     }
+ 
+diff --git a/packages/core-rs/crates/mainframe-chat/src/chat_manager/maintenance_queue_pause_tests.rs b/packages/core-rs/crates/mainframe-chat/src/chat_manager/maintenance_queue_pause_tests.rs
+index 46b7a940b..96be50854 100644
+--- a/packages/core-rs/crates/mainframe-chat/src/chat_manager/maintenance_queue_pause_tests.rs
++++ b/packages/core-rs/crates/mainframe-chat/src/chat_manager/maintenance_queue_pause_tests.rs
+@@ -169,6 +169,10 @@ async fn stop_returns_while_codex_turn_start_reply_is_pending() {
+ #[tokio::test]
+ async fn failed_stop_persistence_keeps_the_queue_paused() {
+     let (manager, _, _) = fixture(IdleTestSession::new()).await;
++    manager
++        .enqueue_maintenance_input("c", "held", None, None)
++        .await
++        .unwrap();
+     crate::test_support::FAIL_QUEUE_PAUSE.set(true);
+     let result = manager.stop_chat("c").await;
+     crate::test_support::FAIL_QUEUE_PAUSE.set(false);
+@@ -290,3 +294,6 @@ async fn stop_repairs_stale_working_and_pauses_queue() {
+         );
+     }
+ }
++
++#[path = "maintenance_queue_stale_pause_tests.rs"]
++mod stale;
+diff --git a/packages/core-rs/crates/mainframe-chat/src/chat_manager/maintenance_queue_stale_pause_tests.rs b/packages/core-rs/crates/mainframe-chat/src/chat_manager/maintenance_queue_stale_pause_tests.rs
+new file mode 100644
+index 000000000..8679e11fc
+--- /dev/null
++++ b/packages/core-rs/crates/mainframe-chat/src/chat_manager/maintenance_queue_stale_pause_tests.rs
+@@ -0,0 +1,87 @@
++use super::*;
++
++async fn queued_after_stop_with_empty_queue(stop: bool) -> Vec<String> {
++    let (manager, deps, session) = fixture(IdleTestSession::new()).await;
++    assert!(manager.shared.manager.set(Arc::downgrade(&manager)).is_ok());
++    manager
++        .send_message("c", "first", None, None)
++        .await
++        .unwrap();
++    if stop {
++        manager.stop_chat("c").await.unwrap();
++    }
++    finish_turn(&session, false);
++    manager.send_message("c", "a", None, None).await.unwrap();
++    assert_eq!(session.sent.lock_recover().len(), 2);
++    let b = manager
++        .send_message_with_queue_id("c", "b", None, None)
++        .await
++        .unwrap();
++    assert!(b.is_some(), "b is queued behind a's turn");
++    finish_turn(&session, false);
++    manager.drain_maintenance_queue("c").await.unwrap();
++    assert!(deps.idle_queue_list("c").unwrap().len() <= 1);
++    sent_texts(&session)
++}
++
++fn sent_texts(session: &IdleTestSession) -> Vec<String> {
++    let sent = session.sent.lock_recover();
++    sent.iter().map(|s| s.0.clone()).collect()
++}
++
++#[tokio::test]
++async fn message_queued_without_a_stop_is_delivered_after_the_turn() {
++    assert_eq!(
++        queued_after_stop_with_empty_queue(false).await,
++        ["first", "a", "b"]
++    );
++}
++
++#[tokio::test]
++async fn stop_with_empty_queue_does_not_hold_messages_queued_later() {
++    assert_eq!(
++        queued_after_stop_with_empty_queue(true).await,
++        ["first", "a", "b"]
++    );
++}
++
++#[tokio::test]
++async fn stop_with_empty_queue_stores_no_pause() {
++    let (manager, deps, _) = fixture(IdleTestSession::new()).await;
++    manager.stop_chat("c").await.unwrap();
++    assert!(!manager.shared.queue_input_paused("c", false));
++    assert_eq!(deps.idle_queue_pause_reason("c").unwrap(), None);
++}
++
++#[tokio::test]
++async fn a_stored_pause_with_no_rows_ends_at_the_next_send() {
++    let (manager, deps, session) = fixture(IdleTestSession::new()).await;
++    assert!(manager.shared.manager.set(Arc::downgrade(&manager)).is_ok());
++    deps.idle_queue_set_pause("c", Some("Stopped")).unwrap();
++    assert!(deps.idle_queue_pause_reason("c").unwrap().is_some());
++    manager.send_message("c", "a", None, None).await.unwrap();
++    assert_eq!(deps.idle_queue_pause_reason("c").unwrap(), None);
++    manager.send_message("c", "b", None, None).await.unwrap();
++    finish_turn(&session, false);
++    manager.drain_maintenance_queue("c").await.unwrap();
++    assert_eq!(sent_texts(&session), ["a", "b"]);
++}
++
++#[tokio::test]
++async fn a_stop_with_a_queued_row_still_holds_it() {
++    let (manager, deps, session) = fixture(IdleTestSession::new()).await;
++    assert!(manager.shared.manager.set(Arc::downgrade(&manager)).is_ok());
++    manager
++        .send_message("c", "first", None, None)
++        .await
++        .unwrap();
++    manager.send_message("c", "held", None, None).await.unwrap();
++    manager.stop_chat("c").await.unwrap();
++    finish_turn(&session, false);
++    manager.drain_maintenance_queue("c").await.unwrap();
++    assert_eq!(
++        deps.idle_queue_pause_reason("c").unwrap().as_deref(),
++        Some("Stopped")
++    );
++    assert_eq!(session.sent.lock_recover().len(), 1);
++}
+diff --git a/packages/core-rs/crates/mainframe-chat/src/lifecycle_manager/interrupt.rs b/packages/core-rs/crates/mainframe-chat/src/lifecycle_manager/interrupt.rs
+index 02c9b2522..8bf391eb4 100644
+--- a/packages/core-rs/crates/mainframe-chat/src/lifecycle_manager/interrupt.rs
++++ b/packages/core-rs/crates/mainframe-chat/src/lifecycle_manager/interrupt.rs
+@@ -133,6 +133,7 @@ impl ChatLifecycleManager {
+     }
+     fn pause_interrupted_queue(&self, chat_id: &str, adapter_id: &str) {
+         if crate::chat_manager::shared::holds_turn_queue(adapter_id)
++            && !self.shared.queued_for_chat(chat_id).is_empty()
+             && self.shared.pause_maintenance_queue(chat_id, "Interrupted")
+         {
+             self.event_handler
+diff --git a/packages/core-rs/crates/mainframe-chat/src/test_support/fake_idle_store.rs b/packages/core-rs/crates/mainframe-chat/src/test_support/fake_idle_store.rs
+index 552ce998e..a59e6c7f4 100644
+--- a/packages/core-rs/crates/mainframe-chat/src/test_support/fake_idle_store.rs
++++ b/packages/core-rs/crates/mainframe-chat/src/test_support/fake_idle_store.rs
+@@ -1,13 +1,20 @@
+ macro_rules! idle_store_methods {
+     () => {
+-        fn idle_queue_pause_reason(&self, _chat_id: &str) -> Result<Option<String>, SeamError> {
++        fn idle_queue_pause_reason(&self, chat_id: &str) -> Result<Option<String>, SeamError> {
+             crate::test_support::storage_call("idle_queue_pause_reason");
+-            Ok(None)
++            let Some(db) = self.store.idle_db.get() else {
++                return Ok(None);
++            };
++            let chat_id = chat_id.to_owned();
++            db.call_blocking(move |d| {
++                mainframe_db::idle_compaction_queue::pause_reason(d.connection(), &chat_id)
++            })
++            .map_err(SeamError::new)
+         }
+         fn idle_queue_set_pause(
+             &self,
+-            _chat_id: &str,
+-            _reason: Option<&str>,
++            chat_id: &str,
++            reason: Option<&str>,
+         ) -> Result<(), SeamError> {
+             crate::test_support::storage_call("idle_queue_set_pause");
+             if crate::test_support::FAIL_QUEUE_PAUSE.get() {
+@@ -15,7 +22,18 @@ macro_rules! idle_store_methods {
+                     "queue store unavailable",
+                 )));
+             }
+-            Ok(())
++            let Some(db) = self.store.idle_db.get() else {
++                return Ok(());
++            };
++            let (chat_id, reason) = (chat_id.to_owned(), reason.map(str::to_owned));
++            db.call_blocking(move |d| {
++                mainframe_db::idle_compaction_queue::set_pause(
++                    d.connection(),
++                    &chat_id,
++                    reason.as_deref(),
++                )
++            })
++            .map_err(SeamError::new)
+         }
+         fn idle_markers(
+             &self,

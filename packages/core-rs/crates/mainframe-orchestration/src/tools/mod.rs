@@ -18,6 +18,7 @@ pub mod chat_read_items;
 mod chat_send;
 mod chat_wait;
 mod delegate_task;
+mod effort;
 mod html_render;
 mod launch_common;
 mod task_status;

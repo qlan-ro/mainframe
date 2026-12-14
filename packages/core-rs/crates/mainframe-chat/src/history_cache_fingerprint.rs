@@ -14,7 +14,8 @@ use serde::{Deserialize, Serialize};
 // Version 7 records the work background notifications end (`endedTasks`) and
 // keeps a notification that came while a turn ran out of that turn's group.
 // Version 8 omits Claude rejection aborts from history.
-const FORMAT_VERSION: u32 = 8;
+// Version 9 excludes the inherited dispatch from Claude fork previews.
+const FORMAT_VERSION: u32 = 9;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct SourceFingerprint {

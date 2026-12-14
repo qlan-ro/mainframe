@@ -11,9 +11,10 @@ use mainframe_types::orchestration::{TaskDelivery, TaskStatus};
 use super::support::{Handoff, until};
 
 #[tokio::test(flavor = "multi_thread")]
-async fn compaction_refuses_the_steer_and_the_result_reaches_the_parent_once_after_it() {
+async fn a_provider_refusing_input_refuses_the_steer_and_the_result_reaches_the_parent_once_after_it()
+ {
     let (mut h, task) = Handoff::start(false).await;
-    let hold = h.hold_maintenance().await;
+    h.live().not_ready.store(true, Ordering::SeqCst);
     h.stop_event_pump().await;
 
     h.end_turn(&task.child_chat_id);
@@ -22,14 +23,14 @@ async fn compaction_refuses_the_steer_and_the_result_reaches_the_parent_once_aft
     h.announce(&task.child_chat_id).await;
     assert_eq!(h.task(&task.id).await.status, TaskStatus::Completed);
     let svc = h.ctx.chat.orchestration.clone();
-    // The maintenance guard refused the steer: owed, kept, nothing written.
+    // The readiness gate refused the steer: owed, kept, nothing written.
     assert_eq!(h.task(&task.id).await.delivery, TaskDelivery::Owed);
     assert!(h.result_steers().is_empty());
     assert!(h.store.owed_steer_attempts().await.unwrap().is_empty());
     assert_eq!(svc.agent_outbox(&h.parent).len(), 1);
 
     h.start_event_pump();
-    drop(hold);
+    h.live().not_ready.store(false, Ordering::SeqCst);
     // A refused result waits for idle; it is not steered on a later event.
     h.announce(&h.parent).await;
     assert!(h.result_steers().is_empty());
@@ -43,6 +44,20 @@ async fn compaction_refuses_the_steer_and_the_result_reaches_the_parent_once_aft
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_running_parent_is_never_claimed_for_compaction_and_gets_the_result_by_steer() {
+    let (h, task) = Handoff::start(false).await;
+    let chats = &h.ctx.chat.chat_manager;
+    assert!(chats.hold_maintenance(&h.parent).is_none());
+
+    h.end_turn(&task.child_chat_id);
+    h.task_until(&task.id, |t| t.delivery == TaskDelivery::Delivered)
+        .await;
+    assert_eq!(h.result_steers().len(), 1);
+    assert_eq!(h.result_sends(&task.id), 0);
+    assert!(chats.hold_maintenance(&h.parent).is_none());
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_result_for_a_compacting_idle_parent_waits_durably_and_is_sent_once_after() {
     let (h, task) = Handoff::start(false).await;
     let chats = h.ctx.chat.chat_manager.clone();
@@ -52,7 +67,7 @@ async fn a_result_for_a_compacting_idle_parent_waits_durably_and_is_sent_once_af
 
     h.end_turn(&task.child_chat_id);
     // Handed to the chat's durable queue, which the compaction holds.
-    h.task_until(&task.id, |t| t.delivery == TaskDelivery::Delivered)
+    h.task_until(&task.id, |t| t.delivery == TaskDelivery::Queued)
         .await;
     let held = chats
         .get_chat(&h.parent)
@@ -68,9 +83,44 @@ async fn a_result_for_a_compacting_idle_parent_waits_durably_and_is_sent_once_af
 
     drop(hold);
     until(|| h.result_sends(&task.id) == 1).await;
+    h.task_until(&task.id, |t| t.delivery == TaskDelivery::Delivered)
+        .await;
     h.announce(&h.parent).await;
     assert_eq!(h.result_sends(&task.id), 1);
     assert!(h.result_steers().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_queued_result_the_parent_reads_through_task_status_is_never_sent() {
+    let (h, task) = Handoff::start(false).await;
+    let chats = h.ctx.chat.chat_manager.clone();
+    h.end_turn(&h.parent);
+    h.until_idle(&h.parent).await;
+    let hold = h.hold_maintenance().await;
+    h.end_turn(&task.child_chat_id);
+    h.task_until(&task.id, |t| t.delivery == TaskDelivery::Queued)
+        .await;
+
+    let args = serde_json::json!({"taskId": task.id});
+    let read = h.call(&h.parent, "task_status", args).await;
+    assert_eq!(read["status"], "completed");
+    assert_eq!(h.task(&task.id).await.delivery, TaskDelivery::Acknowledged);
+    let parent = chats.get_chat(&h.parent).unwrap();
+    assert!(parent.orchestration.agent_outbox.is_none());
+
+    drop(hold);
+    chats
+        .send_message(&h.parent, "next", None, None)
+        .await
+        .unwrap();
+    let sends = || {
+        h.live()
+            .sent()
+            .into_iter()
+            .filter(|(chat, _)| *chat == h.parent)
+    };
+    until(|| sends().any(|(_, text)| text.contains("next"))).await;
+    assert_eq!(h.result_sends(&task.id), 0);
 }
 
 #[tokio::test(flavor = "multi_thread")]

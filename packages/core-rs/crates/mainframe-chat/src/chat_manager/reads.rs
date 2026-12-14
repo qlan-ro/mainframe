@@ -33,8 +33,9 @@ impl ChatManager {
     }
 
     fn enrich_all(&self, mut chats: Vec<Chat>) -> Vec<Chat> {
+        let mut cache = self.shared.enrich_cache();
         for chat in &mut chats {
-            self.shared.enrich(chat);
+            self.shared.enrich_with(chat, &mut cache);
         }
         chats
     }
@@ -250,9 +251,10 @@ impl ChatManager {
         }
     }
 
-    /// Live-apply resolved tuning to the running session, if any.
+    /// Live-apply resolved tuning to the running session, if any, then broadcast the chat.
     pub async fn apply_tuning(&self, chat_id: &str) {
         apply_tuning_impl(&self.shared.active_chats, &self.shared.deps, chat_id).await;
+        self.emit_chat_updated(chat_id);
     }
 
     /// Record a mention and refresh the session context.

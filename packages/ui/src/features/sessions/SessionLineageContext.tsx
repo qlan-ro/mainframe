@@ -9,6 +9,7 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import { useStableList } from '@/lib/use-stable-list';
 import type { SessionItem } from './view-model/chat-to-thread-custom';
+import { loadedChatIds } from './view-model/task-chats';
 
 export interface SessionLineageContextValue {
   /** Every regular, non-archived chat the sidebar has loaded, regardless of the active filters. */
@@ -64,14 +65,11 @@ export function useSessionLineageValue(
   listed: readonly { items: readonly SessionItem[] }[],
 ): SessionLineageContextValue {
   const lineageItems = useStableList(allItems, sameLineage);
-  const unfilteredIds = useMemo(() => new Set(lineageItems.map((i) => i.id)), [lineageItems]);
+  const unfilteredIds = useMemo(() => loadedChatIds(lineageItems), [lineageItems]);
   // Keyed on the sorted ids: a re-sort or an item's own update rebuilds the
   // groups without changing which ids are listed.
-  const listedKey = listed
-    .flatMap((g) => g.items.map((i) => i.id))
-    .sort()
-    .join('\n');
-  const listedIds = useMemo(() => new Set(listedKey === '' ? [] : listedKey.split('\n')), [listedKey]);
+  const listedKey = useStableList([...loadedChatIds(listed.flatMap((group) => group.items))].sort());
+  const listedIds = useMemo(() => new Set(listedKey), [listedKey]);
   return useMemo(
     () => ({ allItems: lineageItems, listedIds, unfilteredIds }),
     [lineageItems, listedIds, unfilteredIds],

@@ -4,7 +4,8 @@ import { parseAgentMessage, parseAgentText, parseTaskResults } from '../../../..
 const AGENT = '<mainframe-agent-message from="chat_1" kind="send">\nReview the diff\n</mainframe-agent-message>';
 const RESULT_A =
   '<mainframe-task-result task="task_a" chat="child_a" status="completed">\nAll good\n</mainframe-task-result>';
-const RESULT_B = '<mainframe-task-result task="task_b" chat="child_b" status="failed">\nBoom\n</mainframe-task-result>';
+const RESULT_B =
+  '<mainframe-task-result task="task_b" chat="child_b" status="failed" effort="high">\nBoom\n</mainframe-task-result>';
 
 describe('parseAgentMessage', () => {
   it('reads the sender, the kind, and the body', () => {

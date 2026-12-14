@@ -54,4 +54,6 @@ for line in sys.stdin:
             response = {"request_id": request["request_id"], "subtype": "error", "error": "Model unavailable"}
         else:
             model = aliases.get(selected, selected)
+    elif control["subtype"] == "apply_flag_settings":
+        (root / "flag-settings.json").write_text(json.dumps(control["settings"]))
     emit({"type": "control_response", "response": response})

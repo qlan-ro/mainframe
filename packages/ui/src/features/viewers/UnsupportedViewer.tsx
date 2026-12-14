@@ -43,7 +43,7 @@ export function UnsupportedViewer({ path }: UnsupportedViewerProps) {
   const openFile = useNativeFileAction(path, 'open');
 
   function handleReveal() {
-    emitSurfaceIntent({ type: 'reveal-file', path });
+    emitSurfaceIntent({ type: 'reveal-file', resolved: true, path });
   }
 
   return (

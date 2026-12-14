@@ -27,6 +27,7 @@ use tempfile::TempDir;
 
 fn options(thread_id: Option<&str>) -> SessionOptions {
     SessionOptions {
+        codex_home: None,
         project_path: "/tmp/mf339-project".to_string(),
         chat_id: thread_id.map(str::to_string),
         mainframe_chat_id: "chat-mf339".to_string(),

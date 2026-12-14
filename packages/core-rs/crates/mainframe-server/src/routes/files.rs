@@ -20,7 +20,7 @@ use serde::Serialize;
 use crate::ctx::AppCtx;
 use crate::fs_utils::{is_ignored_dir, path_resolve, relative};
 use crate::input_error::InputError;
-use crate::path_utils::resolve_readable_path;
+use crate::path_utils::{missing_project_file, resolve_readable_path};
 use crate::respond::{fail, ok};
 use crate::ripgrep::{ListFilesOptions, list_files_with_ripgrep};
 use mainframe_runtime::fs::resolve_and_validate_path;
@@ -235,10 +235,15 @@ async fn file_content(
     };
     let is_base64 = qget(&q, "encoding") == Some("base64");
 
-    let Some(full) = resolve_readable_path(&base, file_path).await else {
-        return fail(StatusCode::FORBIDDEN, "Path outside project");
-    };
-    read_file(&full, file_path, is_base64, false).await
+    match resolve_readable_path(&base, file_path).await {
+        Some((full, contained)) => {
+            read_file(&full, file_path, is_base64, Source::Project { contained }).await
+        }
+        None if missing_project_file(&base, file_path).await => {
+            fail(StatusCode::NOT_FOUND, "File not found")
+        }
+        None => fail(StatusCode::FORBIDDEN, "Path outside project"),
+    }
 }
 
 // ── PUT /api/projects/:id/files ──────────────────────────────────────────────
@@ -335,42 +340,18 @@ async fn resolve_path(
     }))
 }
 
-/// Resolve `requested` against `base`: strict containment → `contained:true`;
-/// the `~/.claude` readable fallback or a best-effort realpath → `contained:false`.
 async fn resolve_absolute(base: &str, requested: &str) -> (String, bool) {
-    if let Some(strict) = resolve_and_validate_path(base, requested).await {
-        return (strict, true);
+    if let Some(resolved) = resolve_readable_path(base, requested).await {
+        return resolved;
     }
-    if let Some(broad) = resolve_readable_path(base, requested).await {
-        return (broad, false);
-    }
-    let lexical = path_resolve(base, requested);
-    let absolute = tokio::fs::canonicalize(&lexical)
+    let absolute = tokio::fs::canonicalize(Path::new(base).join(requested))
         .await
         .map(|p| p.to_string_lossy().into_owned())
-        .unwrap_or(lexical);
+        .unwrap_or_else(|_| path_resolve(base, requested));
     (absolute, false)
 }
 
 // ── GET /api/files/external ──────────────────────────────────────────────────
-
-const BLOCKED_PREFIXES: &[&str] = &["/etc/shadow", "/etc/master.passwd", "/etc/sudoers"];
-
-/// Minimal sensitive-path blocklist (the user opens these explicitly, so most
-/// paths are allowed): shadow/sudoers prefixes plus the private-secret patterns
-/// (SSH private keys, `.aws/credentials`, `.netrc`, `.gnupg/` keyrings).
-fn is_blocked_external(resolved: &str) -> bool {
-    if BLOCKED_PREFIXES
-        .iter()
-        .any(|p| resolved == *p || resolved.starts_with(&format!("{p}/")))
-    {
-        return true;
-    }
-    resolved.contains("/.ssh/id_")
-        || resolved.ends_with("/.aws/credentials")
-        || resolved.ends_with("/.netrc")
-        || resolved.contains("/.gnupg/")
-}
 
 async fn external_file_content(Query(q): Query<HashMap<String, String>>) -> Response {
     let requested = match qget(&q, "path") {
@@ -411,84 +392,7 @@ async fn external_file_content(Query(q): Query<HashMap<String, String>>) -> Resp
     if is_blocked_external(&resolved) {
         return fail(StatusCode::FORBIDDEN, "Access to this path is not allowed");
     }
-    read_file(&resolved, &resolved, is_base64, true).await
-}
-
-// ── GET /api/filesystem/browse ───────────────────────────────────────────────
-
-async fn browse_filesystem(Query(q): Query<HashMap<String, String>>) -> Response {
-    let include_files = match parse_booleanish(qget(&q, "includeFiles")) {
-        Ok(v) => v,
-        Err(()) => return fail(StatusCode::BAD_REQUEST, "Invalid input"),
-    };
-    let include_hidden = match parse_booleanish(qget(&q, "includeHidden")) {
-        Ok(v) => v,
-        Err(()) => return fail(StatusCode::BAD_REQUEST, "Invalid input"),
-    };
-    let Some(home) = dirs::home_dir() else {
-        return fail(StatusCode::NOT_FOUND, "Directory not found");
-    };
-    let home = home.to_string_lossy().into_owned();
-    let requested = qget(&q, "path").filter(|p| !p.is_empty()).unwrap_or(&home);
-    let requested = if let Some(rest) = requested.strip_prefix('~') {
-        format!("{home}{rest}")
-    } else {
-        requested.to_string()
-    };
-    let cwd = std::env::current_dir()
-        .map(|p| p.to_string_lossy().into_owned())
-        .unwrap_or_else(|_| "/".to_string());
-    let normalized = path_resolve(&cwd, &requested);
-    let Ok(real) = tokio::fs::canonicalize(&normalized).await else {
-        return fail(StatusCode::NOT_FOUND, "Directory not found");
-    };
-    let real = real.to_string_lossy().into_owned();
-
-    match browse_entries(&real, include_files, include_hidden).await {
-        Some(entries) => ok(serde_json::json!({ "path": real, "entries": entries })),
-        None => fail(StatusCode::NOT_FOUND, "Directory not found"),
-    }
-}
-
-async fn browse_entries(
-    real: &str,
-    include_files: bool,
-    include_hidden: bool,
-) -> Option<Vec<FsEntry>> {
-    let mut read_dir = tokio::fs::read_dir(real).await.ok()?;
-    let mut entries: Vec<FsEntry> = Vec::new();
-    while let Ok(Some(entry)) = read_dir.next_entry().await {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        let Ok(ft) = entry.file_type().await else {
-            continue;
-        };
-        if !ft.is_dir() && !ft.is_file() && !ft.is_symlink() {
-            continue;
-        }
-        if !include_hidden && name.starts_with('.') {
-            continue;
-        }
-        if is_ignored_dir(&name) {
-            continue;
-        }
-        if !include_files && !ft.is_dir() && !ft.is_symlink() {
-            continue;
-        }
-        let entry_path = Path::new(real).join(&name);
-        let Some(entry_type) = entry_dir_or_file(&entry, &entry_path).await else {
-            continue;
-        };
-        if !include_files && entry_type == "file" {
-            continue;
-        }
-        entries.push(FsEntry {
-            name,
-            entry_type,
-            path: entry_path.to_string_lossy().into_owned(),
-        });
-    }
-    sort_entries(&mut entries);
-    Some(entries)
+    read_file(&resolved, &resolved, is_base64, Source::External).await
 }
 
 // ── shared small helpers ─────────────────────────────────────────────────────
@@ -507,16 +411,6 @@ fn parse_limit(raw: Option<&str>, default: usize, cap: usize) -> usize {
         .map(|n| n.clamp(0, cap as i64) as usize)
         .unwrap_or(default)
         .min(cap)
-}
-
-/// `z.union([boolean, enum(['true','false'])]).optional().transform(v => v===true||v==='true')`.
-fn parse_booleanish(raw: Option<&str>) -> Result<bool, ()> {
-    match raw {
-        None => Ok(false),
-        Some("true") => Ok(true),
-        Some("false") => Ok(false),
-        Some(_) => Err(()),
-    }
 }
 
 /// Zod v4 message for `z.string()` receiving a non-string value: the `received`
@@ -550,7 +444,7 @@ fn require_nonempty_string<'a>(v: &'a serde_json::Value, key: &str) -> Result<&'
 
 pub fn router() -> Router<Arc<AppCtx>> {
     Router::new()
-        .route("/api/filesystem/browse", get(browse_filesystem))
+        .route("/api/filesystem/browse", get(browse::browse_filesystem))
         .route("/api/files/external", get(external_file_content))
         .route("/api/projects/{id}/paths/resolve", get(resolve_path))
         .route("/api/projects/{id}/tree", get(tree))
@@ -562,8 +456,10 @@ pub fn router() -> Router<Arc<AppCtx>> {
         )
 }
 
+mod browse;
 mod external;
-use external::read_file;
+use external::{Source, read_file};
+pub(crate) use external::{document_error, is_blocked_external, is_html};
 
 mod search;
 use search::{FileHit, file_hit};

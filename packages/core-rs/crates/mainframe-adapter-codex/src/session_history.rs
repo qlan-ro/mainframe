@@ -4,6 +4,15 @@ use mainframe_types::transcript::TranscriptLocation;
 use std::path::PathBuf;
 
 impl CodexSession {
+    pub(super) async fn validate_registry_state(&self, state: &serde_json::Value) -> bool {
+        let deps = self
+            .scan_deps
+            .lock_recover()
+            .as_ref()
+            .map(|deps| deps.registry.clone());
+        crate::thread_registry::metadata_matches_with(state, deps).await
+    }
+
     pub(super) async fn history_sources_inner(&self) -> Vec<PathBuf> {
         let thread_id = match self.resolve_target(false).await {
             ThreadTarget::Resume(id) => id,
@@ -32,6 +41,7 @@ impl CodexSession {
             Some(Path::new(&self.project_path)),
             true,
             self.resolved_path.as_str(),
+            self.codex_home.as_deref(),
         )
         .await
         {
@@ -46,7 +56,8 @@ impl CodexSession {
         let result = load_history_inner(
             &temp,
             &read_thread_id,
-            &self.project_path,
+            &executable,
+            self.codex_home.as_deref(),
             turn_cap.as_deref(),
             deps.as_ref(),
         )
@@ -130,6 +141,7 @@ impl CodexSession {
             Some(Path::new(&self.project_path)),
             true,
             self.resolved_path.as_str(),
+            self.codex_home.as_deref(),
         )
         .await
         {
@@ -140,9 +152,15 @@ impl CodexSession {
             }
         };
         let deps = self.scan_deps.lock_recover().clone();
-        let window =
-            crate::history_page::load_window(&temp, &executable, &thread_id, req, deps.as_ref())
-                .await;
+        let window = crate::history_page::load_window(
+            &temp,
+            &executable,
+            &thread_id,
+            req,
+            deps.as_ref(),
+            self.codex_home.as_deref(),
+        )
+        .await;
         temp.close();
         window
     }
@@ -156,7 +174,7 @@ impl CodexSession {
             None => {
                 tracing::debug!(
                     thread_id,
-                    "no rollout for PR scan; falling back to thread/read"
+                    "no rollout for PR scan; falling back to complete history"
                 );
                 self.load_history().await
             }

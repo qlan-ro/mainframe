@@ -20,9 +20,8 @@ pub struct CodexTranscriptDeps<'a> {
     pub sessions_root: Option<PathBuf>,
 }
 
-/// `~/.codex/sessions`.
 fn default_sessions_root() -> Option<PathBuf> {
-    dirs::home_dir().map(|h| h.join(".codex").join("sessions"))
+    crate::home::owner_home().map(|home| home.join("sessions"))
 }
 
 pub(crate) async fn locate_codex_transcript(
@@ -160,3 +159,22 @@ fn scan_rollouts(
 #[cfg(test)]
 #[path = "transcript_tests.rs"]
 mod tests;
+
+pub(crate) async fn locate_in_home(
+    thread_id: &str,
+    home: Option<&Path>,
+) -> Option<TranscriptLocation> {
+    let Some(home) = home else {
+        return locate_codex_transcript(thread_id, None).await;
+    };
+    let registry = crate::thread_registry::ThreadRegistryDeps {
+        db_path: Some(home.join("state_5.sqlite")),
+    };
+    let lookup =
+        |ids: &[String]| crate::thread_registry::lookup_agent_metadata_with(ids, Some(&registry));
+    let deps = CodexTranscriptDeps {
+        lookup: Some(&lookup),
+        sessions_root: Some(home.join("sessions")),
+    };
+    locate_codex_transcript(thread_id, Some(&deps)).await
+}

@@ -11,8 +11,23 @@ const option = (mode: string) => screen.getByTestId(`composer-permission-mode-se
 const PLAN_NOTE = 'Plan mode is active. Your choice applies once the plan is approved.';
 const withAuto = (autoMode: boolean): AdapterInfo => ({ ...CLAUDE, capabilities: { planMode: true, autoMode } });
 
-it('renders nothing until the chat has loaded', () => {
-  expect(renderToolbar(null).container).toBeEmptyDOMElement();
+const SLOTS = {
+  context: <button type="button">Context ring</button>,
+  actions: <button type="button">Send arrow</button>,
+};
+
+it('shows only the context and send slots until the chat has loaded', () => {
+  renderToolbar(null, 'main', SLOTS);
+  expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Context ring', 'Send arrow']);
+});
+
+it('puts permissions on the left, then the ring right before the model, then the send slot (#625, #626)', () => {
+  renderToolbar({}, 'main', SLOTS);
+  const order = screen
+    .getAllByRole('button')
+    .map((button) => button.dataset.testid ?? button.textContent)
+    .filter((id) => id !== 'composer-model-permission-select');
+  expect(order).toEqual(['composer-permission-mode-select', 'Context ring', 'composer-model-select', 'Send arrow']);
 });
 
 describe('what the controls say', () => {
@@ -52,7 +67,7 @@ describe('what the controls say', () => {
     expect(trigger()).toHaveAccessibleName(`Permission mode: ${full}`);
     expect(trigger()).toHaveAttribute('title', full);
     expect(trigger()).toHaveTextContent(status);
-    expect(chip()).toHaveAccessibleName(`Model and permissions: Sonnet 4.5 High · ${full}`);
+    expect(chip()).toHaveAccessibleName(`Model and permissions: Claude · Sonnet 4.5 High · ${full}`);
     expect(screen.queryAllByTestId('permission-mode-mismatch')).toHaveLength(requested ? 2 : 0);
   });
 

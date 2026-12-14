@@ -112,7 +112,7 @@ impl ChatManager {
             }
             outcome.save_result?;
         } else {
-            self.cancel_maintenance_queue(chat_id)?;
+            self.cancel_maintenance_queue(chat_id).await?;
         }
         self.lifecycle.orchestration().stopping(chat_id).await;
         Ok(self.lifecycle.interrupt_chat(chat_id).await?)
@@ -127,32 +127,78 @@ impl ChatManager {
         self.lifecycle.orchestration().attach(hooks);
     }
 
-    /// A chat's side chat (if any) is discarded before the lifecycle archive
-    /// runs — the worktree removal `delete_worktree` may trigger happens there,
-    /// and discarding first keeps the side chat from referencing a worktree the
-    /// archive is about to remove.
-    pub async fn archive_chat(&self, chat_id: &str, delete_worktree: bool) {
-        storage_event!(self.shared, Some(chat_id); self.cancel_maintenance_queue(chat_id));
+    /// [`try_archive_chat`](Self::try_archive_chat) for callers with no one to
+    /// tell: a refusal is logged.
+    pub async fn archive_chat(
+        &self,
+        chat_id: &str,
+        delete_worktree: bool,
+    ) -> Option<mainframe_services::workspace::WorktreeRemoval> {
+        match self.try_archive_chat(chat_id, delete_worktree).await {
+            Ok(removal) => removal,
+            Err(error) => {
+                tracing::warn!(chat_id, %error, "chat not archived");
+                None
+            }
+        }
+    }
+
+    /// No session starts in the chat or its side chat until this returns. Both
+    /// stop their tasks and sessions first: one that will not stop refuses the
+    /// archive before anything is torn down. The side chat is then discarded
+    /// before the worktree removal `delete_worktree` may trigger.
+    pub async fn try_archive_chat(
+        &self,
+        chat_id: &str,
+        delete_worktree: bool,
+    ) -> Result<Option<mainframe_services::workspace::WorktreeRemoval>, ArchiveError> {
+        let side_chat_id =
+            storage_event!(self.shared, Some(chat_id); self.shared.deps.chats_get(chat_id), Ok(None))
+                .and_then(|chat| chat.side_chat_id);
+        let held: Vec<&str> = side_chat_id
+            .iter()
+            .map(String::as_str)
+            .chain([chat_id])
+            .collect();
+        let _closing = self.lifecycle.claim_closing(&held).await;
+        if let Some(side_chat_id) = &side_chat_id {
+            self.lifecycle
+                .stop_with_tasks(side_chat_id)
+                .await
+                .map_err(|source| ArchiveError::SessionWouldNotStop {
+                    chat_id: side_chat_id.clone(),
+                    source,
+                })?;
+        }
+        let stopped = self.lifecycle.stop_for_archive(chat_id).await?;
+        let written = storage_event!(
+            self.shared, Some(chat_id); self.close_maintenance_queue(chat_id).await, Ok(None)
+        );
         self.lifecycle.orchestration().stopping(chat_id).await;
-        if let Some(chat) =
-            storage_event!(self.shared, Some(chat_id); self.shared.deps.chats_get(chat_id))
-            && let Some(side_chat_id) = chat.side_chat_id.clone()
+        if let Some(side_chat_id) = side_chat_id
             && let Err(err) = self.discard_chat(&side_chat_id).await
         {
             tracing::warn!(chat_id, side_chat_id, error = %err, "failed to discard side chat before archiving its parent");
         }
-        self.lifecycle.archive_chat(chat_id, delete_worktree).await;
+        let removal = self
+            .lifecycle
+            .finish_archive_chat(chat_id, delete_worktree, stopped)
+            .await;
+        self.settle_closed_queue(chat_id, written).await;
         self.teardown.clear(chat_id, TeardownMode::Archive);
         self.shared.deps.tracker_remove_chat(chat_id);
         self.event_handler
             .notify_chat_surface(crate::chat_surface::ChatSurfaceEvent::ChatEnded {
                 chat_id: chat_id.to_string(),
             });
+        Ok(removal)
     }
 
     pub async fn end_chat(&self, chat_id: &str) {
-        storage_event!(self.shared, Some(chat_id); self.cancel_maintenance_queue(chat_id));
+        let written =
+            storage_event!(self.shared, Some(chat_id); self.close_maintenance_queue(chat_id).await);
         self.lifecycle.end_chat(chat_id).await;
+        self.settle_closed_queue(chat_id, written).await;
         self.teardown.clear(chat_id, TeardownMode::End);
         self.shared.deps.tracker_remove_chat(chat_id);
         self.event_handler
@@ -227,30 +273,5 @@ impl ChatManager {
 
     pub fn has_pending_permission(&self, chat_id: &str) -> bool {
         self.permission_handler.has_pending_permission(chat_id)
-    }
-}
-
-impl ChatManager {
-    pub(super) fn cancel_maintenance_queue(
-        &self,
-        chat_id: &str,
-    ) -> Result<(), mainframe_types::seam_error::SeamError> {
-        let inputs = self.shared.deps.idle_queue_list(chat_id)?;
-        // Disarmed under the write gate first, so no final check admits a
-        // row meanwhile; the store is updated after the gate is released.
-        self.shared.with_queue_write_gate(chat_id, |gate| {
-            for input in &inputs {
-                gate.disarm(&input.uuid);
-            }
-        });
-        for input in inputs {
-            self.shared.deps.idle_queue_remove(chat_id, &input.uuid)?;
-            self.remove_queued_ref(chat_id, &input.uuid);
-            self.shared
-                .messages
-                .lock_recover()
-                .remove_by_id(chat_id, &input.message.id);
-        }
-        Ok(())
     }
 }

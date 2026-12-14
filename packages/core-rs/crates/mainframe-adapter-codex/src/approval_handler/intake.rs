@@ -35,13 +35,15 @@ impl ApprovalHandler {
         let mut option_labels: Option<Vec<Vec<String>>> = None;
         let mut questions: Option<Vec<Value>> = None;
         let options;
+        let mut terminal_decisions = None;
 
         if method == "item/commandExecution/requestApproval" {
-            tool_name = "command_execution".to_string();
-            tool_use_id = str_field(params, "itemId").unwrap_or_default();
-            insert_if_present(&mut input, "command", params.get("command"));
-            insert_if_present(&mut input, "cwd", params.get("cwd"));
-            options = Some(approval_triad());
+            let command = super::terminal_input::command_request(params);
+            tool_name = command.tool_name.to_string();
+            tool_use_id = command.tool_use_id;
+            input = command.input;
+            options = Some(command.options);
+            terminal_decisions = command.terminal_decisions;
         } else if method == "item/fileChange/requestApproval" {
             tool_name = "file_change".to_string();
             tool_use_id = str_field(params, "itemId").unwrap_or_default();
@@ -157,6 +159,7 @@ impl ApprovalHandler {
                 json_rpc_id: json_rpc_id.clone(),
                 respond,
                 method: method.to_string(),
+                terminal_decisions,
                 tool_name: tool_name.clone(),
                 option_labels,
                 questions: questions.clone(),

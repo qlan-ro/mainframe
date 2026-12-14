@@ -5,10 +5,12 @@
 
 use std::rc::Rc;
 
+use mainframe_types::adapter::EffortLevel;
 use mainframe_types::orchestration::{DelegatedTask, TaskDelivery, TaskRole, TaskStatus};
 use rusqlite::{Connection, Row};
 
 use crate::DbError;
+use crate::chats::row::parse_effort;
 
 /// The SQL list of task statuses that can still change (`queued`, `running`,
 /// `waiting`): the complement of `TaskStatus::is_terminal`, which a test keeps
@@ -21,8 +23,8 @@ macro_rules! open_task_statuses {
 pub(crate) use open_task_statuses;
 
 const SELECT: &str = "SELECT id, parent_chat_id, child_chat_id, client_request_id, title, role, \
-     status, depth, summary, error, cancel_reason, delivery, created_at, updated_at, completed_at \
-     FROM delegated_tasks";
+     status, depth, summary, error, cancel_reason, delivery, created_at, updated_at, completed_at, \
+     effort FROM delegated_tasks";
 
 #[derive(Clone)]
 pub struct DelegatedTasksRepository {
@@ -57,6 +59,7 @@ fn row_to_task(row: &Row<'_>) -> rusqlite::Result<DelegatedTask> {
         created_at: row.get(12)?,
         updated_at: row.get(13)?,
         completed_at: row.get(14)?,
+        effort: parse_effort(row.get(15)?),
     })
 }
 
@@ -70,7 +73,7 @@ impl DelegatedTasksRepository {
         self.db.execute(
             "INSERT INTO delegated_tasks (id, parent_chat_id, child_chat_id, client_request_id, \
              title, role, status, depth, summary, error, cancel_reason, delivery, created_at, \
-             updated_at, completed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             updated_at, completed_at, effort) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             rusqlite::params![
                 task.id,
                 task.parent_chat_id,
@@ -87,6 +90,7 @@ impl DelegatedTasksRepository {
                 task.created_at,
                 task.updated_at,
                 task.completed_at,
+                task.effort.map(EffortLevel::as_str),
             ],
         )?;
         Ok(())
@@ -97,7 +101,7 @@ impl DelegatedTasksRepository {
     pub fn update(&self, task: &DelegatedTask) -> Result<(), DbError> {
         self.db.execute(
             "UPDATE delegated_tasks SET status = ?1, summary = ?2, error = ?3, cancel_reason = ?4, \
-             delivery = ?5, updated_at = ?6, completed_at = ?7, \
+             delivery = ?5, updated_at = ?6, completed_at = ?7, effort = ?9, \
              steer_input_id = CASE WHEN ?5 = 'owed' THEN steer_input_id END WHERE id = ?8",
             rusqlite::params![
                 task.status.as_str(),
@@ -108,6 +112,7 @@ impl DelegatedTasksRepository {
                 task.updated_at,
                 task.completed_at,
                 task.id,
+                task.effort.map(EffortLevel::as_str),
             ],
         )?;
         Ok(())

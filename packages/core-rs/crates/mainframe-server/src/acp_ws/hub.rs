@@ -12,7 +12,7 @@ use mainframe_types::sync::LockExt as _;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
-use dashmap::DashMap;
+use dashmap::{DashMap, DashSet};
 use mainframe_acp::revision_log::RevisionLog;
 use mainframe_acp::stream::SessionStream;
 use mainframe_acp::{AnswerOutcome, GateRegistry};
@@ -25,6 +25,7 @@ use tracing::debug;
 
 use super::facade_conn::{FacadeConnection, SessionSlot, rpc_id_string};
 
+mod compaction;
 mod fanout;
 mod handlers;
 mod live_turns;
@@ -42,14 +43,13 @@ mod history_tail;
 use fanout::drain_into;
 use revisions::RevisionRegistry;
 
-/// Coalescing window for chunk fan-out and the cadence of each connection's
-/// flush tick — an implementation choice; the no-full-resend guarantee itself
-/// lives in `SessionState`, not here.
+/// Coalescing window and flush interval for streamed chunks.
 pub const FACADE_THROTTLE_INTERVAL_MS: i64 = 100;
 
 pub struct FacadeHub {
     connections: DashMap<String, Arc<FacadeConnection>>,
     gates: Mutex<GateRegistry>,
+    compacting: DashSet<String>,
     throttle_interval_ms: i64,
     /// Per-chat revision logs — see `revisions.rs`.
     revisions: RevisionRegistry,
@@ -70,6 +70,7 @@ impl FacadeHub {
         Self {
             connections: DashMap::new(),
             gates: Mutex::new(GateRegistry::new()),
+            compacting: DashSet::new(),
             throttle_interval_ms,
             revisions: RevisionRegistry::default(),
             history_tails: None,
@@ -191,10 +192,7 @@ impl FacadeHub {
     /// — the client's `session/resume` promise must settle even when its own
     /// detach won the race.
     ///
-    /// Both arms close with `_mainframe.dev/replay_complete` right after their
-    /// last replay frame (`queue_state`, in the seeded arm's `replay` closure)
-    /// and before any buffered catch-up — the invariant every successful reply
-    /// gets exactly one matching marker.
+    /// Both arms send one replay_complete before any buffered catch-up.
     pub fn reset_session(
         &self,
         connection: &FacadeConnection,

@@ -78,19 +78,14 @@ async fn resolve_tool_result_path(
     let Some(cwd) = chat.worktree_path.clone().or(project_path) else {
         return Ok(None);
     };
-    let Some(adapter) = ctx.core.adapter_registry.get(&chat.adapter_id) else {
-        return Ok(None);
-    };
-    let location = match adapter
-        .locate_transcript(session_id.clone(), cwd, None)
-        .await
-    {
-        Ok(location) => location,
-        Err(err) => {
-            tracing::warn!(chat_id = %chat.id, error = %err, "tool result transcript lookup failed");
-            None
-        }
-    };
+    let location = crate::routes::session_transcripts::locate_chat_transcript(
+        ctx,
+        chat,
+        session_id.clone(),
+        cwd,
+    )
+    .await
+    .map_err(|error| ApiError::internal("get Codex home", &error))?;
     let Some(TranscriptLocation::Present(path)) = location else {
         return Ok(None);
     };

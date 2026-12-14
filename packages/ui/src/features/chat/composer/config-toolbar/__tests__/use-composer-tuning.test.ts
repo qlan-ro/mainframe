@@ -2,7 +2,7 @@
 /** useComposerTuning: what the composer toolbar shows for a chat or a draft, and where each control writes. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import type { AdapterInfo, Chat } from '@qlan-ro/mainframe-types';
+import type { AdapterInfo, Chat, CliDefaults } from '@qlan-ro/mainframe-types';
 import type { DraftCfg } from '@/features/sessions/runtime/draft-config';
 
 const { view, chats, patchDraftConfig, reinitializeDraftAdapter, toast } = vi.hoisted(() => ({
@@ -22,7 +22,7 @@ vi.mock('@assistant-ui/react', () => ({
 }));
 vi.mock('@/lib/api/settings', () => ({ getProviderSettings: vi.fn() }));
 vi.mock('@/lib/api/chats', () => chats);
-vi.mock('@/lib/api/adapters', () => ({ getEffectiveModel: async () => null }));
+vi.mock('@/lib/api/adapters', () => ({ getEffectiveModel: async () => null, getCliDefaults: vi.fn() }));
 vi.mock('@/lib/toast', () => ({ mfToast: toast }));
 vi.mock('../../../runtime/chat-extras', () => ({ useChatExtras: () => view.extras }));
 vi.mock('@/features/sessions/runtime/draft-config', () => ({
@@ -33,6 +33,7 @@ vi.mock('@/features/sessions/new-thread/initialize-draft', () => ({ reinitialize
 
 import { useComposerTuning, useProviderDefaults, type ComposerTuningHook } from '../use-composer-tuning';
 import { displayEffort, effectiveFeature } from '@/lib/model-tuning';
+import { getCliDefaults } from '@/lib/api/adapters';
 import { getProviderSettings } from '@/lib/api/settings';
 import { useSettingsStore } from '@/store/settings';
 
@@ -62,6 +63,8 @@ const DRAFT: DraftCfg = {
   adaptiveThinking: true,
 };
 
+const cli = (effort: CliDefaults['effort']): CliDefaults => ({ model: null, effort });
+
 const loadProviders = useSettingsStore.getState().loadProviders;
 
 /** The daemon chat, while the thread still has its local id: the gap right after a first send. */
@@ -81,6 +84,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   for (const request of Object.values(chats)) request.mockResolvedValue(undefined);
   vi.mocked(getProviderSettings).mockResolvedValue({});
+  vi.mocked(getCliDefaults).mockResolvedValue(cli(null));
   view.thread = { isRunning: false, messages: [] };
   view.draft = DRAFT;
   loadProviders({});
@@ -239,16 +243,52 @@ describe('provider defaults', () => {
     expect(getProviderSettings).not.toHaveBeenCalled();
   });
 
+  it('a Codex chat that chose no effort inherits the CLI’s, kept while a turn boundary re-reads it', async () => {
+    const effort = () => result.current.providerDefaults?.configuredEffort;
+    const turn = (processState: Chat['processState'], worktreePath?: string) => {
+      showChat({ adapterId: 'codex', processState, worktreePath });
+      rerender();
+    };
+    showChat({ adapterId: 'codex' });
+    vi.mocked(getCliDefaults).mockResolvedValue(cli('high'));
+    const { result, rerender } = renderTuning();
+    expect(effort()).toBe('unknown');
+    await waitFor(() => expect(effort()).toBe('high'));
+    expect(getCliDefaults).toHaveBeenLastCalledWith(PORT, 'codex', 'proj-1', CHAT_ID);
+
+    vi.mocked(getCliDefaults).mockResolvedValue(cli('low'));
+    turn('working');
+    expect(effort()).toBe('high');
+    await waitFor(() => expect(effort()).toBe('low'));
+
+    vi.mocked(getCliDefaults).mockRejectedValueOnce(new Error('502'));
+    turn('idle');
+    await waitFor(() => expect(effort()).toBe('unknown'));
+    turn('working');
+    await waitFor(() => expect(effort()).toBe('low'));
+    turn('working', '/elsewhere');
+    expect(effort()).toBe('unknown');
+    await waitFor(() => expect(effort()).toBe('low'));
+  });
+
+  it.each([
+    ['chose one', { adapterId: 'codex', model: 'gpt-6-astra', effort: 'low' as const }, {}],
+    ['has provider settings', { adapterId: 'codex' }, { codex: { defaultModel: 'm', defaultEffort: 'low' as const } }],
+    ['runs on Claude', {}, {}],
+  ])('does not read the Codex config when the chat %s', async (_name, chat, providers) => {
+    loadProviders(providers);
+    showChat(chat);
+    const { result } = renderTuning();
+    await act(async () => {});
+    expect(getCliDefaults).not.toHaveBeenCalled();
+    expect(result.current.providerDefaults?.configuredEffort).toBeUndefined();
+  });
+
   it('a chat that set nothing shows the provider’s tuning, then the model’s', () => {
-    const model = {
-      id: 'm',
-      label: 'M',
-      supportedEfforts: ['low', 'high', 'xhigh'],
-      defaultEffort: 'low',
-      supportsUltracode: true,
-    } as const;
+    const supportedEfforts = ['low' as const, 'high' as const, 'xhigh' as const];
+    const model = { id: 'm', label: 'M', supportedEfforts, defaultEffort: 'low' as const, supportsUltracode: true };
     const effort = (provider?: Parameters<typeof displayEffort>[2]) =>
-      displayEffort({ effort: null }, { ...model, supportedEfforts: [...model.supportedEfforts] }, provider).value;
+      displayEffort({ effort: null }, model, provider).value;
     expect(effort()).toBe('low');
     expect(effort({ defaultEffort: 'high' })).toBe('high');
     expect(effort({ defaultEffort: 'high', defaultUltracode: 'true' })).toBe('xhigh');

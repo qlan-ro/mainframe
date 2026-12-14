@@ -1,3 +1,4 @@
+import { openFile } from '@/features/files/workspace-file-actions';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { useCheatSheetStore } from '@/features/shortcuts/cheat-sheet-store';
 import { chordHint } from '@/features/shortcuts/chord-hint';
@@ -37,7 +38,7 @@ function scrollDiagnosticsCommand(): PaletteCommand {
   };
 }
 
-export function getPaletteCommands(): PaletteCommand[] {
+export function getPaletteCommands(projectId?: string): PaletteCommand[] {
   return [
     {
       id: 'review',
@@ -57,6 +58,7 @@ export function getPaletteCommands(): PaletteCommand[] {
       hint: chordHint('sessions.toggle-sidebar') ?? undefined,
       run: () => emitSurfaceIntent({ type: 'toggle-sidebar' }),
     },
+    ...(projectId ? [openFile] : []),
     { id: 'files', label: 'Toggle Files', run: () => emitSurfaceIntent({ type: 'toggle-workspace-files' }) },
     {
       id: 'workspace',

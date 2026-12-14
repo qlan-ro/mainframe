@@ -53,6 +53,7 @@ import { isConversationTab, type ChatTabRole, type RunPane, type RunTab } from '
 const GLYPHS: Record<Exclude<RunTab['kind'], 'chat'>, typeof Eye> = {
   preview: Eye,
   url: Globe,
+  html: Globe,
   console: SquareTerminal,
   terminal: Terminal,
   code: Code,

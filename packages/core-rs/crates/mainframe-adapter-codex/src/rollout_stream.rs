@@ -14,17 +14,24 @@ use tokio::io::{AsyncBufRead, AsyncBufReadExt, Lines};
 /// A rollout's lines, decompressed as they are read when the file is zstd.
 pub(crate) type RolloutLines = Lines<Box<dyn AsyncBufRead + Unpin + Send>>;
 
-/// Opens a rollout for async line reading. Codex compresses a finished
-/// thread's rollout to `*.jsonl.zst`, which is decompressed as it streams.
-pub(crate) async fn open_rollout_lines(path: &Path) -> io::Result<RolloutLines> {
+/// Codex compresses finished rollouts; decompress while reading to bound prefix scans.
+pub(crate) async fn open_rollout_reader(
+    path: &Path,
+) -> io::Result<Box<dyn AsyncBufRead + Unpin + Send>> {
     let file = tokio::io::BufReader::new(tokio::fs::File::open(path).await?);
-    let reader: Box<dyn AsyncBufRead + Unpin + Send> =
-        if path.extension().is_some_and(|ext| ext == "zst") {
-            Box::new(tokio::io::BufReader::new(ZstdDecoder::new(file)))
-        } else {
-            Box::new(file)
-        };
-    Ok(reader.lines())
+    let reader: Box<dyn AsyncBufRead + Unpin + Send> = if path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("zst"))
+    {
+        Box::new(tokio::io::BufReader::new(ZstdDecoder::new(file)))
+    } else {
+        Box::new(file)
+    };
+    Ok(reader)
+}
+
+pub(crate) async fn open_rollout_lines(path: &Path) -> io::Result<RolloutLines> {
+    Ok(open_rollout_reader(path).await?.lines())
 }
 
 /// Read buffer size for rollout files (matches the Claude history reader).

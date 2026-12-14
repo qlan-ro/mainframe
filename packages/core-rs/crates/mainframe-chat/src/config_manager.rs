@@ -6,7 +6,7 @@ use mainframe_adapter_api::{AdapterError, AdapterSession};
 use mainframe_services::settings::read_setting;
 use mainframe_services::workspace::worktree::WorktreeError;
 use mainframe_services::workspace::{
-    branch_exists, checkout_worktree, create_worktree, find_branch_worktree, remove_worktree,
+    branch_exists, checkout_worktree, create_worktree, find_branch_worktree,
 };
 use mainframe_types::adapter::model_endpoint;
 use mainframe_types::chat_patch::ChatPatch;

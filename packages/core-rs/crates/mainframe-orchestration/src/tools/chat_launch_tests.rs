@@ -1,3 +1,4 @@
+use mainframe_types::adapter::EffortLevel;
 use serde_json::json;
 
 use super::*;
@@ -19,7 +20,7 @@ fn working_caller(port: &FakePort, mode: ExecutionMode) {
 fn schema_matches_the_input_struct() {
     let accept = json!({
         "projectId": "p", "prompt": "go", "title": "t", "adapterId": "claude",
-        "model": "default", "permissionMode": "default", "planMode": false,
+        "model": "default", "effort": "low", "permissionMode": "default", "planMode": false,
         "workspace": { "mode": "new_worktree", "baseBranch": "main", "branchName": "feat/x" }
     });
     assert_eq!(
@@ -38,15 +39,19 @@ async fn launches_with_caller_defaults_and_wraps_the_prompt() {
     let port = FakePort::new();
     working_caller(&port, ExecutionMode::AcceptEdits);
     let (svc, ctx) = service_with(port.clone(), "caller");
-    let out = run(&svc, &ctx, json!({ "prompt": "review it" }))
-        .await
-        .unwrap();
+    port.lock().send_runs_at = Some(Some(EffortLevel::Low));
+    let cli = ("claude".into(), "default".into());
+    port.lock().cli_models.extend([cli]);
+    let args = json!({ "prompt": "review it", "effort": "low" });
+    let out = run(&svc, &ctx, args).await.unwrap();
+    assert_eq!(out["effort"], "low");
     assert_eq!(out["promptDelivery"], "started");
     assert_eq!(out["permissionMode"], "acceptEdits");
     let state = port.lock();
     let request = &state.launched[0];
     assert_eq!(request.created_by_chat_id, "caller");
     assert_eq!(request.workspace, LaunchWorkspace::ProjectRoot);
+    assert_eq!(request.effort, Some(EffortLevel::Low));
     let (target, body) = &state.sent[0];
     assert_eq!(target, out["chatId"].as_str().unwrap());
     assert!(body.starts_with("<mainframe-agent-message from=\"caller\" kind=\"launch\">"));
@@ -69,6 +74,10 @@ async fn refuses_escalation_idle_callers_and_bad_adapters() {
         .await
         .unwrap_err();
     assert_eq!(err.code, ErrorCode::ModelUnavailable);
+    let err = run(&svc, &ctx, json!({ "effort": "max" }))
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, ErrorCode::EffortUnsupported);
     port.update("caller", |c| c.working = false);
     let err = run(&svc, &ctx, json!({})).await.unwrap_err();
     assert_eq!(err.code, ErrorCode::CallerNotActive);

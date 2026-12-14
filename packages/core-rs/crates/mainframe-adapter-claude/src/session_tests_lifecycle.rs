@@ -113,6 +113,27 @@ async fn kill_falls_back_to_sigkill_after_3s() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn kill_fails_and_keeps_the_child_when_it_never_exits() {
+    let s = session();
+    let (child, ctrl) = test_child();
+    s.set_child_for_test(child);
+    let s2 = s.clone();
+    let handle = tokio::spawn(async move { s2.kill().await });
+    tokio::time::advance(Duration::from_millis(5001)).await;
+
+    let error = handle
+        .await
+        .unwrap()
+        .expect_err("an unconfirmed exit is a failure");
+    assert!(matches!(error, AdapterError::Timeout(_)), "{error:?}");
+    assert_eq!(
+        *ctrl.signals.lock().unwrap(),
+        vec![Signal::Term, Signal::Kill]
+    );
+    assert!(s.state().child.is_some(), "the live child keeps its handle");
+}
+
+#[tokio::test(start_paused = true)]
 async fn stop_background_task_times_out_after_5s() {
     let s = session();
     let mut _rx = spawned_with_stdin(&s);

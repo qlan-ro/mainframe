@@ -2,18 +2,38 @@ import { useEffect, useState } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import { isTerminalTaskStatus, type TaskStatus } from '@qlan-ro/mainframe-types';
 import { ApiRequestError, apiBase, requestEmpty } from '@/lib/api/http';
+import { useRequestToastPreferences } from '@/features/request-toasts/request-toast-preferences';
+import { sessionListEpoch, useSessionListLoadState } from '@/features/sessions/runtime/list-load-state';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
 import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { useSessionItems } from './use-session-items';
 
 interface SeenTasks {
+  epoch: number;
+  port: number;
   finished: Set<string>;
   dismissed: Set<string>;
   stalled: Map<string, string>;
 }
 
 let generation = 0;
-const seenByPort = new Map<number, SeenTasks>();
+const seenByDaemon = new Map<string, SeenTasks>();
+
+function taskHistory(daemonId: string, port: number, epoch: number, failed: boolean) {
+  const previous = seenByDaemon.get(daemonId);
+  if (previous?.epoch === epoch && previous.port === port) return { seen: previous, initial: false };
+  if (failed) return null;
+  const seen: SeenTasks = {
+    epoch,
+    port,
+    finished: new Set(),
+    dismissed: previous?.dismissed ?? new Set(),
+    stalled: new Map(),
+  };
+  seenByDaemon.set(daemonId, seen);
+  return { seen, initial: true };
+}
 
 function StalledActions({ retry, dismiss }: { retry: () => Promise<void>; dismiss: () => void }) {
   const [pending, setPending] = useState(false);
@@ -105,22 +125,27 @@ function stalledToasts(port: number, visible: Map<string | undefined, SessionIte
 
 export function TaskResultToasts({ port }: { port: number }) {
   const items = useSessionItems();
+  const showResults = useRequestToastPreferences((s) => s.delegatedChatResults);
   const loading = useAuiState((s) => s.threads.isLoading);
+  const epoch = useSessionListLoadState((s) => (s.loaded ? sessionListEpoch() : null));
+  const failed = useSessionListLoadState((s) => s.failed);
+  const daemonId = getActiveDaemon().id;
 
   useEffect(
     () => () => {
-      const seen = seenByPort.get(port);
+      const seen = seenByDaemon.get(daemonId);
       for (const id of seen?.stalled.values() ?? []) mfToast.dismiss(id);
       seen?.stalled.clear();
     },
-    [port],
+    [daemonId, epoch, port],
   );
 
   useEffect(() => {
-    if (loading) return;
-    const previous = seenByPort.get(port);
-    const seen: SeenTasks = previous ?? { finished: new Set(), dismissed: new Set(), stalled: new Map() };
-    seenByPort.set(port, seen);
+    if (loading || epoch === null) return;
+    const history = taskHistory(daemonId, port, epoch, failed);
+    if (!history) return;
+    const { seen, initial } = history;
+    const notify = showResults && !initial;
     const visible = new Map(
       items.filter((item) => !item.custom.hiddenAutomationChat).map((item) => [item.remoteId, item]),
     );
@@ -132,9 +157,9 @@ export function TaskResultToasts({ port }: { port: number }) {
     for (const [chatId, child] of visible) {
       const task = child.custom.delegation;
       if (!chatId || !task || !isTerminalTaskStatus(task.status) || seen.finished.has(task.taskId)) continue;
-      if (!child.custom.parentChatId || !visible.has(child.custom.parentChatId)) continue;
+      if (notify && (!child.custom.parentChatId || !visible.has(child.custom.parentChatId))) continue;
       seen.finished.add(task.taskId);
-      if (!previous) continue;
+      if (!notify) continue;
       mfToast({
         id: `task-result-${port}-${task.taskId}`,
         type: task.status === 'completed' ? 'success' : 'warning',
@@ -143,7 +168,7 @@ export function TaskResultToasts({ port }: { port: number }) {
         chatId,
       });
     }
-  }, [items, loading, port]);
+  }, [daemonId, epoch, failed, items, loading, port, showResults]);
 
   return null;
 }

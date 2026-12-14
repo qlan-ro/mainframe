@@ -35,18 +35,18 @@ All four are central and confirmed:
 
 ## Capabilities and Constraints
 
-- Stack to keep: Tauri 2 desktop shell, React with Tailwind CSS v4, Radix-based primitives in `packages/ui/src/components/ui`, assistant-ui for the thread and composer, a Rust daemon in `packages/core-rs`.
+- Stack to keep: Tauri 2 desktop shell, React with Tailwind CSS v4, Radix-based primitives in `packages/ui/src/components/ui`, assistant-ui for the runtime bridge and composer, Mainframe's own transcript, a Rust daemon in `packages/core-rs`.
 - Every existing feature stays reachable through a redesign; capabilities can move, merge or hide behind menus, but not disappear without an explicit product decision.
 - Decided 2026-11-23: the permanent Plan toggle in the composer is retired. Plan mode remains, started by the provider's "Start in Plan Mode" setting or by the agent itself, and must stay visible as status.
 - Decided 2026-11-23: context usage is always visible in the composer.
 - Terminology: the app uses "session", "project", "worktree", "temporary", "permissions" (Interactive, Auto-Edits, Auto, Unattended).
-- Undecided: whether mobile shares the redesigned visual system; the redesign starts with the main window (sidebar, transcript, composer, session panel), and settings, automations, tasks and mobile follow.
+- Mobile [generates its palette from desktop tokens](packages/mobile/README.md#theme-palette). Native controls retain platform sizing and interaction conventions.
 
 ## Brand Commitments
 
 - Name: Mainframe. Open source (MIT), built by one person; the README voice is plain, candid and informal.
 - Provider brand colours mark providers (Claude `#d97757`, OpenAI/Codex `#19c37d`) where a logo would be too loud.
-- The visual direction is the window redesign approved on 24 Nov 2026: `DESIGN.md`, with the decisions in `design/redesign/DECISIONS.md`. Areas it has not reached yet keep the incumbent look.
+- Use [DESIGN.md](DESIGN.md) for current visual rules. Keep existing conventions in areas outside the window redesign.
 
 ## Evidence on Hand
 

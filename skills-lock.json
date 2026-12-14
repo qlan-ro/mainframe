@@ -1,18 +1,6 @@
 {
   "version": 1,
   "skills": {
-    "assistant-ui": {
-      "source": "assistant-ui/skills",
-      "sourceType": "github",
-      "skillPath": "assistant-ui/skills/assistant-ui/SKILL.md",
-      "computedHash": "5e342f1cae9193afe989d2244b73f5e1074951adc8cf7014119cedac88747a53"
-    },
-    "radix-ui-design-system": {
-      "source": "sickn33/antigravity-awesome-skills",
-      "sourceType": "github",
-      "skillPath": "skills/radix-ui-design-system/SKILL.md",
-      "computedHash": "4f61669def1dbb117039a07fb22a86cfa397b1518285d5e3d7f06abd09d4dc92"
-    },
     "shadcn": {
       "source": "shadcn/ui",
       "sourceType": "github",

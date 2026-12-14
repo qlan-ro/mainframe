@@ -127,12 +127,12 @@ fn keeps_entries_with_distinct_or_unresolved_concrete_models() {
 }
 
 #[test]
-fn map_model_info_maps_efforts_fast_adaptive_derives_ultracode() {
+fn map_model_info_maps_known_efforts_fast_adaptive_derives_ultracode() {
     let m = map_model_info(&json!({
         "value": "default",
         "displayName": "Default",
         "description": "Opus 4.8 with 1M context · Most capable",
-        "supportedEffortLevels": ["low", "medium", "high", "xhigh", "max"],
+        "supportedEffortLevels": ["low", "medium", "high", "xhigh", "max", "persistent"],
         "supportsAdaptiveThinking": true,
         "supportsFastMode": true
     }));

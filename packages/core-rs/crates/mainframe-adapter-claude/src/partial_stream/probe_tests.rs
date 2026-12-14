@@ -1,7 +1,7 @@
 //! The version-probe half of `partial_stream.rs`'s tests. Split out of
 //! `tests.rs` — the probe tests need none of the accumulation-test fixtures
 //! (`PartialRec`, `session()`, the event-shape builders), only `LogCapture` and
-//! `supports_partial_messages`.
+//! `cli_capabilities`.
 
 use super::*;
 
@@ -15,9 +15,9 @@ async fn a_failed_probe_logs_its_downgrade() {
     let _guard = tracing::subscriber::set_default(subscriber);
     let executable = "mainframe-test-nonexistent-cli-a-failed-probe";
 
-    let supported = supports_partial_messages(executable, "").await;
+    let supported = cli_capabilities(executable, "").await;
 
-    assert!(!supported, "an unresolvable executable must gate to false");
+    assert_eq!(supported, CliCapabilities::default());
     let captured = mainframe_runtime::log_capture::LogCapture::events_with_reason(&events);
     assert_eq!(
         captured,
@@ -33,11 +33,11 @@ async fn concurrent_callers_for_the_same_executable_share_one_probe() {
     let executable = "mainframe-test-nonexistent-cli-concurrent-probe";
 
     let (a, b) = tokio::join!(
-        supports_partial_messages(executable, ""),
-        supports_partial_messages(executable, ""),
+        cli_capabilities(executable, ""),
+        cli_capabilities(executable, ""),
     );
 
-    assert_eq!((a, b), (false, false));
+    assert_eq!([a, b], [CliCapabilities::default(); 2]);
     // Two independent probes would log two warnings; the shared `OnceCell`
     // must collapse them to exactly one.
     let captured = mainframe_runtime::log_capture::LogCapture::events_with_reason(&events);

@@ -163,6 +163,7 @@ async fn a_claude_session_answers_a_window_through_the_adapter_trait() {
     generate(&path, 10);
     let session = crate::adapter::ClaudeAdapter::default().create_session(
         mainframe_types::adapter::SessionOptions {
+            codex_home: None,
             project_path: dir.path().to_string_lossy().into_owned(),
             chat_id: Some(SESSION.into()),
             session_file_path: Some(path.to_string_lossy().into_owned()),

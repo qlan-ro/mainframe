@@ -65,6 +65,26 @@ fn model_restart_requirement_uses_the_running_endpoint() {
     }
 }
 
+#[test]
+fn proxy_model_switch_restarts_only_when_the_window_changes() {
+    let session = session();
+    session.set_endpoint_for_test();
+    for (current, requested, restart) in [
+        ("gpt-5.6-sol", "gpt-6.2-sol", true),
+        ("gpt-5.6-sol", "kimi-k3", true),
+        ("kimi-k3", "gpt-5.6-sol", true),
+        ("gpt-5.6-sol", "gpt-5.4-mini", false),
+        ("kimi-k3", "kimi-k2", false),
+    ] {
+        session.record_chosen_model(Some(&cliproxy::namespaced(current)));
+        assert_eq!(
+            session.model_requires_restart(&cliproxy::namespaced(requested)),
+            restart,
+            "{current} to {requested}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn selecting_cli_settings_resolves_configuration_before_switching_live_model() {
     let session = session();
@@ -89,4 +109,8 @@ printf '%s\n' '{"type":"control_response","response":{"request_id":"effective-mo
         .control
         .resolve(id, Some(json!({"subtype":"success"})));
     result.await.unwrap().unwrap();
+    assert_eq!(
+        AdapterSession::effort(&*session).model.as_deref(),
+        Some("claude-fable-5-1")
+    );
 }

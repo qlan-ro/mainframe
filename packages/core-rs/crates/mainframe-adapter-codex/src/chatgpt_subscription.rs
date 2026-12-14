@@ -35,7 +35,7 @@ struct AuthClaims {
 /// Blocking read of a few-KB file: only the rejected-turn path calls this, from
 /// the synchronous notification callback.
 pub(crate) fn read_chatgpt_subscription() -> Option<ChatgptSubscription> {
-    let path = crate::context_files::codex_home()?.join("auth.json");
+    let path = crate::home::owner_home()?.join("auth.json");
     let raw = match std::fs::read_to_string(&path) {
         Ok(raw) => raw,
         Err(err) => {

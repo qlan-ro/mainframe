@@ -147,6 +147,39 @@ fn older_models_are_flagged_and_current_ones_are_not() {
 }
 
 #[test]
+fn catalog_offers_fast_for_opus_5_and_fable_5_2() {
+    let catalog = claude_models();
+    let fast = |id: &str| catalog.iter().find(|m| m.id == id).unwrap().supports_fast;
+
+    assert_eq!(fast("claude-opus-5"), Some(true));
+    assert_eq!(fast("claude-fable-5-2"), Some(true));
+    for id in [
+        "claude-fable-5-1",
+        "claude-fable-5",
+        "claude-sonnet-5",
+        "claude-opus-4-8",
+        "claude-opus-4-7",
+        "claude-opus-4-6",
+    ] {
+        assert_eq!(fast(id), None, "{id}");
+    }
+}
+
+/// CLI 2.1.337 still reports `fast_mode` for Opus 4.8 although upstream retired it.
+#[test]
+fn probed_fast_is_dropped_where_the_catalog_says_no_fast() {
+    let mut opus48 = probed("claude-opus-4-8[1m]");
+    opus48.supports_fast = Some(true);
+    let mut opus5 = probed("claude-opus-5");
+    opus5.supports_fast = Some(true);
+    let mut unknown = probed("claude-new-model");
+    unknown.supports_fast = Some(true);
+    let out = clamp_fast_to_catalog(vec![opus48, opus5, unknown]);
+    let fast: Vec<Option<bool>> = out.iter().map(|m| m.supports_fast).collect();
+    assert_eq!(fast, vec![None, Some(true), Some(true)]);
+}
+
+#[test]
 fn merge_appends_the_models_the_cli_picker_hides() {
     let merged = merge_older_models(vec![probed("default"), probed("haiku")]);
     let merged_ids = ids(&merged);

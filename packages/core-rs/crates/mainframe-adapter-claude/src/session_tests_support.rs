@@ -17,6 +17,7 @@ pub(super) fn spawn_env(proxy: Option<&CliProxyEnv>) -> HashMap<String, Option<S
 pub(super) fn session() -> Arc<ClaudeSession> {
     let s = Arc::new(ClaudeSession::new(
         SessionOptions {
+            codex_home: None,
             project_path: "/tmp".to_string(),
             chat_id: None,
             mainframe_chat_id: "test-chat-id".to_string(),
@@ -45,6 +46,20 @@ pub(super) fn spawn_opts(permission_mode: Option<ExecutionMode>) -> SessionSpawn
         no_persistence: None,
         orchestration_mcp: None,
     }
+}
+
+fn build_args(
+    options: &SessionSpawnOptions,
+    resume: &crate::fork::ResumeTarget,
+    partial: bool,
+) -> (Vec<String>, String) {
+    super::spawn::build_args(
+        options,
+        super::spawn::persistent_target(options, resume),
+        partial,
+        super::spawn::append_system_prompt_text(options),
+        false,
+    )
 }
 
 pub(super) fn mode_arg(args: &[String]) -> &str {
@@ -115,3 +130,7 @@ mod lifecycle;
 
 #[path = "session_tests_stderr.rs"]
 mod stderr;
+
+#[cfg(unix)]
+#[path = "session_tests_prompt_snapshot.rs"]
+mod prompt_snapshot;

@@ -3,6 +3,20 @@
 //! (`websocket.rs`). Both follow the same trust-loopback-proxies rule; the WS
 //! upgrade does not use a first-hop rule, which a forged header could spoof.
 
+use std::net::SocketAddr;
+
+use axum::http::HeaderMap;
+
+pub(crate) fn is_loopback_request(peer: SocketAddr, headers: &HeaderMap) -> bool {
+    let ip = peer.ip().to_string();
+    is_localhost(&ip)
+        && headers.get_all("x-forwarded-for").iter().all(|value| {
+            value
+                .to_str()
+                .is_ok_and(|chain| is_localhost(&trust_proxy_client_ip(&ip, Some(chain))))
+        })
+}
+
 /// The loopback peers trusted as proxies (note the IPv4-mapped IPv6 form).
 pub const LOCALHOST_IPS: [&str; 3] = ["127.0.0.1", "::1", "::ffff:127.0.0.1"];
 

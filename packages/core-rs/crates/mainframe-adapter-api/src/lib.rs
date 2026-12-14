@@ -11,6 +11,7 @@
 )]
 
 pub mod adapter;
+pub mod codex_windows;
 pub mod compaction_state;
 mod error;
 mod external_sessions;
@@ -18,6 +19,7 @@ pub mod history_dependency;
 pub mod idle_compaction;
 pub mod plan_mode_actions;
 pub mod pr_detection;
+pub mod provider_effort;
 pub mod quota;
 mod registry;
 pub mod resolve_executable;

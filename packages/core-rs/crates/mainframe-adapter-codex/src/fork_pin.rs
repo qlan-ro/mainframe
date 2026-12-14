@@ -6,11 +6,10 @@
 
 use mainframe_adapter_api::{FORK_CUT_NOT_FOUND_REASON, ForkCut, ForkPinError, ForkPinRequest};
 use mainframe_types::adapter::ForkSource;
-use serde_json::json;
 
 use crate::item_types::ThreadItem;
 use crate::session::spawn_temp_app_server;
-use crate::types::{ThreadReadResult, ThreadReadTurn};
+use crate::types::ThreadReadTurn;
 
 /// The last turn id `thread/fork`'s `lastTurnId` can legally pin to — the
 /// schema's own docstring says the referenced turn "cannot be in progress", and
@@ -75,7 +74,7 @@ fn pinned_turn_id(
     }
 }
 
-/// Maps a raw `thread/read` JSON-RPC error message to a `ForkPinError`. Live
+/// Maps a history-read JSON-RPC error message to a `ForkPinError`. Live
 /// verification (Gate 0, codex-cli 0.155.1 — CONSUMED-SURFACE CODEX-RPC-07)
 /// found `thread/read` answers an id it cannot find on disk at all with
 /// "thread not loaded: <id>", distinct from CODEX-RPC-06's "no rollout found
@@ -106,22 +105,30 @@ pub(crate) async fn pin_fork_point(
         Some(std::path::Path::new(&request.cwd)),
         true,
         resolved_path,
+        request.codex_home.as_deref(),
     )
     .await
     .map_err(|e| ForkPinError::Failed(e.to_string()))?;
 
-    let result = temp
-        .request(
-            "thread/read",
-            Some(json!({ "threadId": request.source_session_id, "includeTurns": true })),
-        )
-        .await;
+    let mut found_cut = false;
+    let result = crate::history_complete::read_until(
+        &temp,
+        &request.source_session_id,
+        executable,
+        |turn| match &request.cut {
+            None => turn.status != "inProgress",
+            Some(_) if found_cut => true,
+            Some(cut) => {
+                found_cut = turn_has_user_message(turn, &cut.vendor_message_id);
+                false
+            }
+        },
+    )
+    .await;
     temp.close();
 
-    let value = result.map_err(|e| map_pin_error(&e.0))?;
-    let read: ThreadReadResult =
-        serde_json::from_value(value).map_err(|e| ForkPinError::Failed(e.to_string()))?;
-    let last_turn_id = pinned_turn_id(read.thread.turns.as_deref(), request.cut.as_ref())?;
+    let turns = result.map_err(|e| map_pin_error(&e.0))?;
+    let last_turn_id = pinned_turn_id(Some(&turns), request.cut.as_ref())?;
 
     Ok(ForkSource {
         source_session_id: request.source_session_id,

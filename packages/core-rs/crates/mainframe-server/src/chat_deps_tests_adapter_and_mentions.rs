@@ -165,6 +165,7 @@ fn test_deps() -> DaemonChatDeps {
         quota: Arc::new(quota),
         claude_workflows: Arc::new(ClaudeWorkflowStore::new()),
         data_dir: std::env::temp_dir().join("mf-chat-deps-test-data"),
+        codex_owner_home: None,
     }
 }
 

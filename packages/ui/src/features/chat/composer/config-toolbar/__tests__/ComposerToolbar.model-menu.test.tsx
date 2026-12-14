@@ -86,7 +86,10 @@ it.each<[string, AdapterModel[], Partial<Chat>, { name: string; effort?: string;
 ])('names the model and checks its row: %s', async (_case, models, chat, { name, effort, rows }) => {
   seedCatalog(claudeWith(...models));
   renderToolbar(chat);
-  expect(modelTrigger()).toHaveAttribute('aria-label', `Provider and model: ${effort ? `${name} ${effort}` : name}`);
+  expect(modelTrigger()).toHaveAttribute(
+    'aria-label',
+    `Provider and model: Claude · ${effort ? `${name} ${effort}` : name}`,
+  );
 
   await openModelMenu();
 
@@ -167,7 +170,7 @@ it('mid-turn the model stays readable and says why it is locked, but does not op
 
   expect(modelTrigger()).toHaveAttribute(
     'aria-label',
-    'Provider and model: Sonnet 4.5 High. Model changes apply after this turn',
+    'Provider and model: Claude · Sonnet 4.5 High. Model changes apply after this turn',
   );
   expect(modelTrigger()).toHaveAttribute('aria-disabled', 'true');
   expect(modelTrigger()).not.toBeDisabled();
@@ -177,6 +180,17 @@ it('mid-turn the model stays readable and says why it is locked, but does not op
 });
 
 describe('provider tabs', () => {
+  it('keeps three provider labels short and identifies Antigravity by its full name', async () => {
+    const neon = { id: 'gemini-4-neon', label: 'Gemini 4 Neon', isDefault: true };
+    const google = { ...CLAUDE, id: 'agy', name: 'Google Antigravity', models: [neon] };
+    seedCatalog({ ...CLAUDE, name: 'Claude Code' }, CODEX, google);
+    renderToolbar();
+    await openModelMenu();
+    expect(providerTab('agy')).toHaveAccessibleName('Provider: Google Antigravity');
+    expect(providerTab('agy')).toHaveTextContent(/^Google$/);
+    expect(providerTab('claude')).toHaveTextContent(/^Claude$/);
+  });
+
   it('before the first message pick an installed provider, with its default model', async () => {
     const flash = { id: 'flash', label: 'Gemini Flash', description: 'Fast model', isDefault: true };
     const gemini = { ...CLAUDE, id: 'gemini', name: 'Gemini', models: [flash, { ...HAIKU, isDefault: false }] };

@@ -36,6 +36,7 @@ impl SessionSink for WakeSink {
 fn stdout_events_drive_the_session_quiescence_and_wake() {
     let session = std::sync::Arc::new(ClaudeSession::new(
         mainframe_types::adapter::SessionOptions {
+            codex_home: None,
             project_path: "/tmp".into(),
             chat_id: None,
             mainframe_chat_id: "quiescence-chat".into(),
@@ -77,6 +78,7 @@ fn stdout_events_drive_the_session_quiescence_and_wake() {
 fn a_background_shell_keeps_the_work_busy_through_its_follow_up_turn() {
     let session = std::sync::Arc::new(ClaudeSession::new(
         mainframe_types::adapter::SessionOptions {
+            codex_home: None,
             project_path: "/tmp".into(),
             chat_id: None,
             mainframe_chat_id: "quiescence-shell-chat".into(),
@@ -256,4 +258,22 @@ fn a_reported_turn_keeps_the_queued_line_unwritten() {
     assert_eq!(recorder.commits.load(Ordering::SeqCst), 0);
     // Lines without a guard pass.
     assert!(write_line(&guards, &recorder));
+}
+
+#[test]
+fn only_a_queued_line_that_went_out_awaits_a_turn_for_interrupts() {
+    let (guards, recorder) = guarded();
+    let tracker = &recorder.tracker;
+    tracker
+        .lock_recover()
+        .observe(&state("running"), Instant::now());
+    assert!(!write_line(&guards, &recorder));
+    tracker
+        .lock_recover()
+        .observe(&state("idle"), Instant::now());
+    assert_eq!(tracker.lock_recover().interrupt_target(), None);
+
+    let (guards, recorder) = guarded();
+    assert!(write_line(&guards, &recorder));
+    assert_eq!(recorder.tracker.lock_recover().interrupt_target(), Some(1));
 }

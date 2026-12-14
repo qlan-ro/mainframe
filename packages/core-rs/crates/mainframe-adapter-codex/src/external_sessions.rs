@@ -1,9 +1,4 @@
-//! Discover importable Codex sessions by scanning the rollout JSONL files Codex
-//! writes to `~/.codex/sessions/YYYY/MM/DD/rollout-<timestamp>-<threadId>.jsonl`.
-//! We scan the files directly (not Codex's state DB) so sessions started outside
-//! Mainframe are found too — the same reason the Claude scanner reads `*.jsonl`
-//! rather than trusting an index. A session belongs to a project when the `cwd`
-//! recorded in its session_meta is the project root or nested under it.
+//! Discover importable Codex sessions from plain or compressed rollouts.
 
 use mainframe_types::sync::LockExt as _;
 use std::collections::{HashMap, HashSet};
@@ -75,8 +70,8 @@ pub fn clear_codex_external_session_cache() {
 }
 
 pub(crate) fn codex_sessions_root() -> PathBuf {
-    dirs::home_dir()
-        .map(|h| h.join(".codex").join("sessions"))
+    crate::home::owner_home()
+        .map(|home| home.join("sessions"))
         .unwrap_or_else(|| PathBuf::from(".codex").join("sessions"))
 }
 
@@ -87,9 +82,14 @@ fn system_time_to_ms(t: Option<SystemTime>) -> f64 {
     }
 }
 
-/// `^rollout-.*-(<uuid>)\.jsonl$` (case-insensitive) — the trailing 8-4-4-4-12 UUID.
+/// `^rollout-.*-(<uuid>)\.jsonl(?:\.zst)?$` (case-insensitive) — the trailing 8-4-4-4-12 UUID.
 /// Returns the id in its original case (the JS capture group), or `None`.
 fn parse_rollout_uuid(name: &str) -> Option<String> {
+    let name = if name.to_ascii_lowercase().ends_with(".zst") {
+        &name[..name.len() - 4]
+    } else {
+        name
+    };
     let chars: Vec<char> = name.chars().collect();
     let n = chars.len();
     if n < 6 {
@@ -163,11 +163,9 @@ fn walk_rollouts<'a>(
 }
 
 async fn read_head(file_path: &Path, bytes: u64) -> std::io::Result<String> {
-    let mut file = tokio::fs::File::open(file_path).await?;
-    let size = file.metadata().await?.len();
-    let len = bytes.min(size) as usize;
-    let mut buf = vec![0u8; len];
-    file.read_exact(&mut buf).await?;
+    let reader = crate::rollout_stream::open_rollout_reader(file_path).await?;
+    let mut buf = Vec::new();
+    reader.take(bytes).read_to_end(&mut buf).await?;
     Ok(String::from_utf8_lossy(&buf).into_owned())
 }
 

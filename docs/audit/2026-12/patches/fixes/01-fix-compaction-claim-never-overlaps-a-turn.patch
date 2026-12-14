@@ -1,0 +1,526 @@
+diff --git a/packages/core-rs/crates/mainframe-chat/src/chat_manager.rs b/packages/core-rs/crates/mainframe-chat/src/chat_manager.rs
+index c1d402b07..f8a35717f 100644
+--- a/packages/core-rs/crates/mainframe-chat/src/chat_manager.rs
++++ b/packages/core-rs/crates/mainframe-chat/src/chat_manager.rs
+@@ -172,3 +172,5 @@ mod idle_test_session;
+ mod idle_compaction_events;
+ #[cfg(test)]
+ mod idle_compaction_rejections;
++#[cfg(test)]
++mod idle_compaction_turn_race_tests;
+diff --git a/packages/core-rs/crates/mainframe-chat/src/chat_manager/idle_compaction_turn_race_tests.rs b/packages/core-rs/crates/mainframe-chat/src/chat_manager/idle_compaction_turn_race_tests.rs
+new file mode 100644
+index 000000000..0bb408317
+--- /dev/null
++++ b/packages/core-rs/crates/mainframe-chat/src/chat_manager/idle_compaction_turn_race_tests.rs
+@@ -0,0 +1,136 @@
++use super::idle_compaction_tests::{compactor, fixture};
++use super::idle_test_session::IdleTestSession;
++use super::*;
++use crate::test_support::FakeDeps;
++use mainframe_types::{adapter::SessionResult, sync::LockExt as _};
++
++fn success() -> SessionResult {
++    SessionResult {
++        total_cost_usd: Some(1.0),
++        context_tokens: Some(30_000),
++        usage: None,
++        subtype: Some("success".into()),
++        is_error: Some(false),
++        result: None,
++    }
++}
++
++fn start_turn(manager: &ChatManager) {
++    let cell = manager.shared.active("c").unwrap();
++    let mut active = cell.lock_recover();
++    active.chat.process_state = Some(Some(ProcessState::Working));
++    active.turn_started_at = Some(now_ms());
++}
++
++/// Parks the idle DB actor, which `eligible`'s `idle_run_get` queues on.
++fn block_idle_db(deps: &FakeDeps) -> std::sync::mpsc::Sender<()> {
++    let db = deps.store.idle_db.get().unwrap().clone();
++    let (started_tx, started_rx) = std::sync::mpsc::channel();
++    let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
++    tokio::task::spawn_blocking(move || {
++        let _ = db.call_blocking(move |_| {
++            started_tx.send(()).unwrap();
++            let _ = release_rx.recv();
++            Ok(())
++        });
++    });
++    started_rx.recv().unwrap();
++    release_tx
++}
++
++async fn bounded_wait(done: impl Fn() -> bool) {
++    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(500);
++    while !done() && std::time::Instant::now() < deadline {
++        tokio::task::yield_now().await;
++    }
++}
++
++async fn finish_turn(race_with_evaluation: bool) -> ActiveChat {
++    let (manager, deps, session) = fixture(IdleTestSession::new()).await;
++    start_turn(&manager);
++    let sink = session.sink.lock_recover().as_ref().unwrap().clone();
++    let mut parked = None;
++    if race_with_evaluation {
++        let release = block_idle_db(&deps);
++        let c = compactor(&manager);
++        let worker = tokio::spawn(async move { c.evaluate("c").await });
++        // Bounded: a fixed evaluate may refuse the claim or park before taking it.
++        bounded_wait(|| manager.shared.maintenance.active("c") || worker.is_finished()).await;
++        parked = Some((release, worker));
++    }
++    // Off the runtime: a fixed handle_result may itself queue on the parked actor.
++    let result = tokio::task::spawn_blocking(move || sink.on_result(success()));
++    if let Some((release, worker)) = parked {
++        bounded_wait(|| result.is_finished()).await;
++        release.send(()).unwrap();
++        worker.await.unwrap();
++    }
++    result.await.unwrap();
++    manager.shared.active("c").unwrap().lock_recover().clone()
++}
++
++#[tokio::test(flavor = "multi_thread")]
++async fn turn_result_during_idle_evaluation_still_finishes_the_turn() {
++    let active = finish_turn(true).await;
++    assert_eq!(
++        active.chat.process_state,
++        Some(Some(ProcessState::Idle)),
++        "a real turn's result arriving while an idle evaluation holds the maintenance claim was dropped"
++    );
++    assert!(active.turn_started_at.is_none());
++}
++
++#[tokio::test(flavor = "multi_thread")]
++async fn turn_result_without_idle_evaluation_finishes_the_turn() {
++    let active = finish_turn(false).await;
++    assert_eq!(active.chat.process_state, Some(Some(ProcessState::Idle)));
++    assert!(active.turn_started_at.is_none());
++}
++
++fn text(body: &str) -> Vec<MessageContent> {
++    vec![MessageContent::Leaf(LeafContent::Text {
++        text: body.into(),
++        parent_tool_use_id: None,
++    })]
++}
++
++#[tokio::test(flavor = "multi_thread")]
++async fn a_running_turn_refuses_the_maintenance_claim_until_its_result() {
++    let (manager, _, session) = fixture(IdleTestSession::new()).await;
++    start_turn(&manager);
++    assert!(manager.lifecycle.try_claim_maintenance("c").is_none());
++    let sink = session.sink.lock_recover().as_ref().unwrap().clone();
++    sink.on_result(success());
++    assert!(manager.lifecycle.try_claim_maintenance("c").is_some());
++}
++
++#[tokio::test(flavor = "multi_thread")]
++async fn a_cli_initiated_turn_refuses_the_maintenance_claim() {
++    let (manager, _, session) = fixture(IdleTestSession::new()).await;
++    let sink = session.sink.lock_recover().as_ref().unwrap().clone();
++    sink.on_message(text("background task finished"), None);
++    assert!(manager.lifecycle.try_claim_maintenance("c").is_none());
++    sink.on_result(success());
++    assert!(manager.lifecycle.try_claim_maintenance("c").is_some());
++}
++
++#[tokio::test(flavor = "multi_thread")]
++async fn a_send_while_the_claim_is_held_starts_its_turn_after_and_finishes() {
++    let (manager, _, session) = fixture(IdleTestSession::new()).await;
++    let claim = manager.lifecycle.try_claim_maintenance("c").unwrap();
++    manager.send_message("c", "next", None, None).await.unwrap();
++    assert!(session.sent.lock_recover().is_empty());
++    drop(claim);
++    manager.drain_maintenance_queue("c").await.unwrap();
++    assert_eq!(session.sent.lock_recover().len(), 1);
++    assert!(manager.lifecycle.try_claim_maintenance("c").is_none());
++    let sink = session.sink.lock_recover().as_ref().unwrap().clone();
++    sink.on_message(text("reply"), None);
++    sink.on_result(success());
++    let active = manager.shared.active("c").unwrap().lock_recover().clone();
++    assert_eq!(active.chat.process_state, Some(Some(ProcessState::Idle)));
++    assert!(active.turn_started_at.is_none());
++}
++
++#[path = "idle_compaction_turn_start_tests.rs"]
++mod turn_start;
+diff --git a/packages/core-rs/crates/mainframe-chat/src/chat_manager/idle_compaction_turn_start_tests.rs b/packages/core-rs/crates/mainframe-chat/src/chat_manager/idle_compaction_turn_start_tests.rs
+new file mode 100644
+index 000000000..2d9c48d23
+--- /dev/null
++++ b/packages/core-rs/crates/mainframe-chat/src/chat_manager/idle_compaction_turn_start_tests.rs
+@@ -0,0 +1,116 @@
++use super::super::idle_compaction_tests::fixture;
++use super::super::idle_test_session::IdleTestSession;
++use super::super::*;
++use super::{success, text};
++use mainframe_types::sync::LockExt as _;
++use std::sync::mpsc;
++use tracing::{Event, Metadata, Subscriber, field, span};
++
++/// Parks the thread that emits the sink's "assistant message received" debug
++/// event: after `handle_message` passed its reservation check, before it
++/// marks the turn Working.
++struct Gate {
++    hit: Mutex<mpsc::Sender<()>>,
++    release: Mutex<mpsc::Receiver<()>>,
++}
++
++struct Message(String);
++impl field::Visit for Message {
++    fn record_debug(&mut self, f: &field::Field, value: &dyn std::fmt::Debug) {
++        if f.name() == "message" {
++            self.0 = format!("{value:?}");
++        }
++    }
++}
++
++impl Subscriber for Gate {
++    fn enabled(&self, _: &Metadata<'_>) -> bool {
++        true
++    }
++    fn new_span(&self, _: &span::Attributes<'_>) -> span::Id {
++        span::Id::from_u64(1)
++    }
++    fn record(&self, _: &span::Id, _: &span::Record<'_>) {}
++    fn record_follows_from(&self, _: &span::Id, _: &span::Id) {}
++    fn event(&self, event: &Event<'_>) {
++        let mut m = Message(String::new());
++        event.record(&mut m);
++        if m.0.contains("assistant message received") {
++            let _ = self.hit.lock_recover().send(());
++            let _ = self.release.lock_recover().recv();
++        }
++    }
++    fn enter(&self, _: &span::Id) {}
++    fn exit(&self, _: &span::Id) {}
++}
++
++fn state(manager: &ChatManager) -> ActiveChat {
++    manager.shared.active("c").unwrap().lock_recover().clone()
++}
++
++fn has_text(manager: &ChatManager, body: &str) -> bool {
++    manager
++        .shared
++        .messages
++        .lock_recover()
++        .get("c")
++        .is_some_and(|ms| {
++            ms.iter().any(|m| {
++                m.content.iter().any(|c| {
++                    matches!(c, MessageContent::Leaf(LeafContent::Text { text, .. }) if text == body)
++                })
++            })
++        })
++}
++
++/// The sink has passed its reservation check and not yet marked the turn when
++/// the sweep reserves the chat: the reservation wins and the turn is not marked.
++#[tokio::test(flavor = "multi_thread")]
++async fn a_turn_start_racing_the_claim_never_overlaps_the_reservation() {
++    let (manager, _deps, session) = fixture(IdleTestSession::new()).await;
++    let sink = session.sink.lock_recover().as_ref().unwrap().clone();
++    let (hit_tx, hit_rx) = mpsc::channel();
++    let (release_tx, release_rx) = mpsc::channel();
++    let gate = Gate {
++        hit: Mutex::new(hit_tx),
++        release: Mutex::new(release_rx),
++    };
++    let msg_sink = sink.clone();
++    let message = tokio::task::spawn_blocking(move || {
++        tracing::subscriber::with_default(gate, || {
++            msg_sink.on_message(text("background task finished"), None)
++        })
++    });
++    hit_rx.recv().unwrap();
++    let claim = manager.lifecycle.try_claim_maintenance("c");
++    assert!(claim.is_some());
++    release_tx.send(()).unwrap();
++    message.await.unwrap();
++    assert_ne!(
++        state(&manager).chat.process_state,
++        Some(Some(ProcessState::Working))
++    );
++    sink.on_result(success());
++    drop(claim);
++    assert_ne!(
++        state(&manager).chat.process_state,
++        Some(Some(ProcessState::Working))
++    );
++    assert!(manager.lifecycle.try_claim_maintenance("c").is_some());
++}
++
++#[tokio::test(flavor = "multi_thread")]
++async fn a_streaming_cli_turn_is_not_claimable_and_keeps_its_message() {
++    let (manager, _deps, session) = fixture(IdleTestSession::new()).await;
++    let sink = session.sink.lock_recover().as_ref().unwrap().clone();
++    sink.on_message_partial("api-1", text("partial"));
++    assert!(manager.lifecycle.try_claim_maintenance("c").is_none());
++    sink.on_message(text("streamed reply"), None);
++    sink.on_result(success());
++    assert!(has_text(&manager, "streamed reply"));
++    assert_eq!(
++        state(&manager).chat.process_state,
++        Some(Some(ProcessState::Idle))
++    );
++    assert!(manager.lifecycle.try_claim_maintenance("c").is_some());
++}
+diff --git a/packages/core-rs/crates/mainframe-chat/src/event_handler/sink_messages.rs b/packages/core-rs/crates/mainframe-chat/src/event_handler/sink_messages.rs
+index 5d2ffff63..a86df43ae 100644
+--- a/packages/core-rs/crates/mainframe-chat/src/event_handler/sink_messages.rs
++++ b/packages/core-rs/crates/mainframe-chat/src/event_handler/sink_messages.rs
+@@ -17,6 +17,9 @@ impl SessionSinkImpl {
+         );
+ 
+         let out_of_turn = metadata.as_ref().is_some_and(|meta| meta.out_of_turn);
++        if !out_of_turn && !self.promote_working() {
++            return;
++        }
+         if !out_of_turn
+             && !content.iter().any(crate::handoff::items::is_subagent_block)
+             && presentation
+@@ -27,9 +30,6 @@ impl SessionSinkImpl {
+             self.take_partial_overlay();
+         }
+ 
+-        if !out_of_turn {
+-            self.promote_working();
+-        }
+         self.track_tools(&content);
+         self.enter_plan_mode(&content);
+         let cleaned = self.clean_content(content);
+@@ -49,30 +49,36 @@ impl SessionSinkImpl {
+     /// An assistant message while the chat is not `Working` means the CLI began
+     /// a turn without a user send (e.g. after a background-task notification):
+     /// the daemon observes the turn running here, so this is its start.
+-    fn promote_working(&self) {
+-        if let Some(cell) = self.shared.active(&self.chat_id) {
+-            let updated = {
+-                let mut guard = cell.lock_recover();
+-                if guard.chat.process_state != Some(Some(ProcessState::Working)) {
+-                    guard.chat.process_state = Some(Some(ProcessState::Working));
+-                    Some(guard.chat.clone())
+-                } else {
+-                    None
+-                }
+-            };
+-            if let Some(chat) = updated {
+-                self.shared
+-                    .prepare_live_update(
+-                        &chat.id,
+-                        &ChatPatch {
+-                            process_state: Some(Some(ProcessState::Working)),
+-                            ..Default::default()
+-                        },
+-                    )
+-                    .emit(chat, None);
+-                self.notify_surface(self.shared.turn_started_event(&self.chat_id));
++    /// False when maintenance reserved the chat first: the event is then dropped.
++    pub(super) fn promote_working(&self) -> bool {
++        let Some(cell) = self.shared.active(&self.chat_id) else {
++            return true;
++        };
++        let updated = {
++            let mut guard = cell.lock_recover();
++            if self.shared.maintenance.active(&self.chat_id) {
++                return false;
++            }
++            if guard.chat.process_state != Some(Some(ProcessState::Working)) {
++                guard.chat.process_state = Some(Some(ProcessState::Working));
++                Some(guard.chat.clone())
++            } else {
++                None
+             }
++        };
++        if let Some(chat) = updated {
++            self.shared
++                .prepare_live_update(
++                    &chat.id,
++                    &ChatPatch {
++                        process_state: Some(Some(ProcessState::Working)),
++                        ..Default::default()
++                    },
++                )
++                .emit(chat, None);
++            self.notify_surface(self.shared.turn_started_event(&self.chat_id));
+         }
++        true
+     }
+     fn track_tools(&self, content: &[MessageContent]) {
+         let categories = self.shared.deps.get_tool_categories(&self.chat_id);
+diff --git a/packages/core-rs/crates/mainframe-chat/src/event_handler/sink_notifications.rs b/packages/core-rs/crates/mainframe-chat/src/event_handler/sink_notifications.rs
+index 8dbc8618b..1c7c60673 100644
+--- a/packages/core-rs/crates/mainframe-chat/src/event_handler/sink_notifications.rs
++++ b/packages/core-rs/crates/mainframe-chat/src/event_handler/sink_notifications.rs
+@@ -158,7 +158,8 @@ impl SessionSinkImpl {
+         api_message_id: &str,
+         content: Vec<MessageContent>,
+     ) {
+-        if self.shared.maintenance.active(&self.chat_id) {
++        // A streamed reply is a running turn, even before its first whole message.
++        if self.shared.maintenance.active(&self.chat_id) || !self.promote_working() {
+             return;
+         }
+         let stripped = self.clean_content(content);
+diff --git a/packages/core-rs/crates/mainframe-chat/src/idle_compaction.rs b/packages/core-rs/crates/mainframe-chat/src/idle_compaction.rs
+index aca661929..9da421c2b 100644
+--- a/packages/core-rs/crates/mainframe-chat/src/idle_compaction.rs
++++ b/packages/core-rs/crates/mainframe-chat/src/idle_compaction.rs
+@@ -54,12 +54,12 @@ pub(crate) struct IdleCompactor {
+ 
+ impl IdleCompactor {
+     pub async fn evaluate(&self, chat_id: &str) {
+-        let Some(_claim) = self.lifecycle.try_claim_maintenance(chat_id) else {
+-            return;
+-        };
+         if !self.enabled().await {
+             return;
+         }
++        let Some(_claim) = self.lifecycle.try_claim_maintenance(chat_id) else {
++            return;
++        };
+         let Some((session, run)) = self.eligible(chat_id, (self.now)()) else {
+             return;
+         };
+diff --git a/packages/core-rs/crates/mainframe-chat/src/lifecycle_manager/flight_claims.rs b/packages/core-rs/crates/mainframe-chat/src/lifecycle_manager/flight_claims.rs
+index 58734e720..6fe39ee64 100644
+--- a/packages/core-rs/crates/mainframe-chat/src/lifecycle_manager/flight_claims.rs
++++ b/packages/core-rs/crates/mainframe-chat/src/lifecycle_manager/flight_claims.rs
+@@ -43,28 +43,41 @@ impl ChatLifecycleManager {
+     }
+ 
+     pub(crate) fn try_claim_maintenance(&self, chat_id: &str) -> Option<MaintenanceClaim> {
+-        let g = self.guards.lock_recover();
+-        if g.restoring.contains_key(chat_id)
+-            || g.loading.contains_key(chat_id)
+-            || g.starting.contains_key(chat_id)
+-            || g.interrupting.contains_key(chat_id)
+-            || g.history.contains_key(chat_id)
+-            || g.offloading.contains_key(chat_id)
+-            || g.sending.get(chat_id).copied().unwrap_or(0) > 0
+-        {
+-            return None;
++        let claim = {
++            let g = self.guards.lock_recover();
++            if g.restoring.contains_key(chat_id)
++                || g.loading.contains_key(chat_id)
++                || g.starting.contains_key(chat_id)
++                || g.interrupting.contains_key(chat_id)
++                || g.history.contains_key(chat_id)
++                || g.offloading.contains_key(chat_id)
++                || g.sending.get(chat_id).copied().unwrap_or(0) > 0
++            {
++                return None;
++            }
++            MaintenanceClaim {
++                claim: Some(g.maintenance.claim(chat_id).ok()?),
++                shared: self.shared.clone(),
++                chat_id: chat_id.to_owned(),
++            }
++        };
++        self.reserve_unless_turn_running(chat_id).then_some(claim)
++    }
++
++    // The sink drops a reserved chat's events and starts a turn under this cell lock, so the two never overlap.
++    fn reserve_unless_turn_running(&self, chat_id: &str) -> bool {
++        let cell = self.shared.active(chat_id);
++        let active = cell.as_ref().map(|cell| cell.lock_recover());
++        let running = active.as_ref().is_some_and(|active| {
++            crate::chat_manager::shared::is_working(&active.chat)
++                || active.turn_started_at.is_some()
++                || active.running_since_ms.is_some()
++        });
++        if !running {
++            let mut reserved = self.shared.maintenance.reserved.lock_recover();
++            reserved.insert(chat_id.to_owned());
+         }
+-        let claim = g.maintenance.claim(chat_id).ok()?;
+-        self.shared
+-            .maintenance
+-            .reserved
+-            .lock_recover()
+-            .insert(chat_id.to_owned());
+-        Some(MaintenanceClaim {
+-            claim: Some(claim),
+-            shared: self.shared.clone(),
+-            chat_id: chat_id.to_owned(),
+-        })
++        !running
+     }
+ 
+     /// Step 1 of the offload sequence (plan "Design"): claim the offload slot
+diff --git a/packages/core-rs/crates/mainframe-server/src/orchestration_handoff_support.rs b/packages/core-rs/crates/mainframe-server/src/orchestration_handoff_support.rs
+index 82910f910..805a0386d 100644
+--- a/packages/core-rs/crates/mainframe-server/src/orchestration_handoff_support.rs
++++ b/packages/core-rs/crates/mainframe-server/src/orchestration_handoff_support.rs
+@@ -123,15 +123,6 @@ impl Handoff {
+         (handoff, task)
+     }
+ 
+-    pub(super) async fn stop_event_pump(&mut self) {
+-        self.pump.abort();
+-        assert!((&mut self.pump).await.unwrap_err().is_cancelled());
+-    }
+-
+-    pub(super) fn start_event_pump(&mut self) {
+-        self.pump = self.ctx.chat.orchestration.spawn_event_loop();
+-    }
+-
+     pub(super) fn live(&self) -> &LiveStub {
+         self.adapter.live.as_deref().unwrap()
+     }
+diff --git a/packages/core-rs/crates/mainframe-server/src/orchestration_handoff_tests.rs b/packages/core-rs/crates/mainframe-server/src/orchestration_handoff_tests.rs
+index 042794f0a..d14127326 100644
+--- a/packages/core-rs/crates/mainframe-server/src/orchestration_handoff_tests.rs
++++ b/packages/core-rs/crates/mainframe-server/src/orchestration_handoff_tests.rs
+@@ -11,36 +11,17 @@ use mainframe_types::orchestration::{TaskDelivery, TaskStatus};
+ use super::support::{Handoff, until};
+ 
+ #[tokio::test(flavor = "multi_thread")]
+-async fn compaction_refuses_the_steer_and_the_result_reaches_the_parent_once_after_it() {
+-    let (mut h, task) = Handoff::start(false).await;
+-    let hold = h.hold_maintenance().await;
+-    h.stop_event_pump().await;
+-
+-    h.end_turn(&task.child_chat_id);
++async fn a_running_parent_is_never_claimed_for_compaction_and_gets_the_result_by_steer() {
++    let (h, task) = Handoff::start(false).await;
+     let chats = &h.ctx.chat.chat_manager;
+-    until(|| chats.get_chat(&task.child_chat_id).unwrap().is_running != Some(true)).await;
+-    // The child's completion event awaits the parent flush that attempts the steer.
+-    h.announce(&task.child_chat_id).await;
+-    assert_eq!(h.task(&task.id).await.status, TaskStatus::Completed);
+-    let svc = h.ctx.chat.orchestration.clone();
+-    // The maintenance guard refused the steer: owed, kept, nothing written.
+-    assert_eq!(h.task(&task.id).await.delivery, TaskDelivery::Owed);
+-    assert!(h.result_steers().is_empty());
+-    assert!(h.store.owed_steer_attempts().await.unwrap().is_empty());
+-    assert_eq!(svc.agent_outbox(&h.parent).len(), 1);
++    assert!(chats.hold_maintenance(&h.parent).is_none());
+ 
+-    h.start_event_pump();
+-    drop(hold);
+-    // A refused result waits for idle; it is not steered on a later event.
+-    h.announce(&h.parent).await;
+-    assert!(h.result_steers().is_empty());
+-    h.end_turn(&h.parent);
++    h.end_turn(&task.child_chat_id);
+     h.task_until(&task.id, |t| t.delivery == TaskDelivery::Delivered)
+         .await;
+-    until(|| h.result_sends(&task.id) == 1).await;
+-    h.announce(&h.parent).await;
+-    assert_eq!(h.result_sends(&task.id), 1);
+-    assert!(h.result_steers().is_empty());
++    assert_eq!(h.result_steers().len(), 1);
++    assert_eq!(h.result_sends(&task.id), 0);
++    assert!(chats.hold_maintenance(&h.parent).is_none());
+ }
+ 
+ #[tokio::test(flavor = "multi_thread")]

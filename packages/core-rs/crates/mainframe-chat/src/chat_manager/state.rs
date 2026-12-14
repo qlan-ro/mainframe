@@ -1,5 +1,6 @@
 use super::*;
 use crate::orchestration_hooks::OrchestrationSlot;
+use mainframe_db::chats::{ResultTotals, TurnResult};
 use mainframe_types::sync::LockExt as _;
 
 #[cfg(test)]
@@ -18,6 +19,7 @@ pub(crate) struct ChatShared {
     pub(crate) input_receipts: DashMap<String, bool>,
     pub(crate) active_queue_echoes: DashMap<String, super::maintenance_queue_write::QueueEcho>,
     pub(crate) queue_pauses: DashMap<String, String>,
+    pub(crate) pause_overrides: super::maintenance_queue_pause::PauseOverrides,
     pub(crate) queue_holds: DashMap<String, super::maintenance_queue_hold::QueueHold>,
     pub(crate) queue_write_gates:
         DashMap<String, Arc<Mutex<super::maintenance_queue_write::QueueWriteGate>>>,
@@ -57,6 +59,7 @@ impl ChatShared {
             input_receipts: DashMap::new(),
             active_queue_echoes: DashMap::new(),
             queue_pauses: DashMap::new(),
+            pause_overrides: Default::default(),
             queue_holds: DashMap::new(),
             queue_write_gates: DashMap::new(),
             #[cfg(test)]
@@ -69,8 +72,6 @@ impl ChatShared {
             storage_errors: Mutex::new(HashMap::new()),
         })
     }
-
-    // ── queued-ref helpers ───────────────────────────────────────────────────
 
     /// The chat's queued refs, oldest-first (enqueue order): `queue_state`
     /// snapshots render in this order, so it is part of the wire contract.
@@ -174,9 +175,7 @@ impl ChatShared {
             .map(|c| c.lock_recover().chat.clone())
             .or_else(|| storage_event!(self, Some(chat_id); self.deps.chats_get(chat_id), None))
     }
-}
 
-impl ChatShared {
     pub(crate) fn update_and_emit(
         &self,
         chat: Chat,
@@ -233,6 +232,17 @@ impl ChatShared {
     ) -> PendingChatUpdate<'_> {
         self.best_effort(chat_id, self.deps.chats_update(chat_id, patch), ());
         PendingChatUpdate { shared: self }
+    }
+
+    pub(crate) fn prepare_claude_result(
+        &self,
+        chat_id: &str,
+        session_id: &str,
+        turn: &TurnResult,
+    ) -> (PendingChatUpdate<'_>, Option<ResultTotals>) {
+        let result = self.deps.record_claude_result(chat_id, session_id, turn);
+        let totals = self.best_effort(chat_id, result.map(Some), None);
+        (PendingChatUpdate { shared: self }, totals)
     }
 
     pub(crate) fn report_storage_error(

@@ -58,6 +58,9 @@ brotli = "9"
 # The ACP facade's compressed replay batches: zlib-deflated
 # JSON carried as base64 text frames, so no WebSocket extension is needed.
 base64 = "0.23"
+cssparser = "0.38"
+html5ever = "0.40"
+percent-encoding = "2"
 # Exact pins match the ripgrep 16.0.0 lockfile to preserve regex and gitignore parity with rg.
 ignore = "=0.4.35"
 grep-searcher = "=0.1.18"
@@ -70,6 +73,7 @@ mainframe-db = { path = "crates/mainframe-db" }
 mainframe-git = { path = "crates/mainframe-git" }
 mainframe-github = { path = "crates/mainframe-github" }
 mainframe-display = { path = "crates/mainframe-display" }
+mainframe-adapter-acp = { path = "crates/mainframe-adapter-acp" }
 mainframe-adapter-api = { path = "crates/mainframe-adapter-api" }
 mainframe-adapter-claude = { path = "crates/mainframe-adapter-claude" }
 mainframe-adapter-codex = { path = "crates/mainframe-adapter-codex" }

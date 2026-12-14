@@ -3,13 +3,14 @@
 
 use std::time::Duration;
 
-use mainframe_types::orchestration::{DelegatedTask, TaskStatus};
+use mainframe_types::orchestration::{DelegatedTask, TaskStatus, TaskWorkState};
 use serde_json::{Value, json};
 
 use crate::calls::CallCtx;
 use crate::errors::{PortError, ToolError};
 use crate::outcome::Outcome;
 use crate::ports::BoxFuture;
+use crate::ports::ChatView;
 use crate::service::OrchestrationService;
 use crate::state::ChatState;
 use crate::waiter::{WaitEnd, wait_for};
@@ -141,6 +142,34 @@ impl OrchestrationService {
         Ok(true)
     }
 
+    /// Keeps the effort on the row: the session that knows it goes away when the child offloads.
+    pub(crate) async fn record_effort(
+        &self,
+        mut task: DelegatedTask,
+        child: &ChatView,
+    ) -> Result<DelegatedTask, ToolError> {
+        if let Some(effort) = child.effort
+            && effort != task.effort
+        {
+            task.effort = effort;
+            self.tasks.update(task.clone()).await?;
+        }
+        Ok(task)
+    }
+
+    pub(crate) async fn work_state(
+        &self,
+        task: &DelegatedTask,
+    ) -> Result<TaskWorkState, ToolError> {
+        Ok(if task.status.is_terminal() {
+            TaskWorkState::ResultAvailable
+        } else if self.has_open_subtasks(&task.child_chat_id).await? {
+            TaskWorkState::WaitingForChildren
+        } else {
+            TaskWorkState::Working
+        })
+    }
+
     /// The `TaskResult` shape.
     pub(crate) async fn task_result(
         &self,
@@ -157,6 +186,7 @@ impl OrchestrationService {
             "workState": self.work_state(task).await?,
             "adapterId": child.as_ref().map(|c| c.adapter_id.clone()),
             "model": child.as_ref().and_then(|c| c.model.clone()),
+            "effort": task.effort,
             "permissionMode": child.as_ref().map(|c| c.permission_mode),
             "planMode": child.as_ref().map(|c| c.plan_mode),
             "depth": task.depth,

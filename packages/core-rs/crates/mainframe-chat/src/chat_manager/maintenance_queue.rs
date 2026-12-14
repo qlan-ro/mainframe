@@ -58,6 +58,7 @@ impl ChatManager {
         if !running && !self.input_reserved(chat_id)? {
             return Ok(None);
         }
+        self.end_pause_before_queueing_prompt(chat_id).await;
         let message_id = self
             .enqueue_maintenance_input(chat_id, content, attachment_ids, command.cloned())
             .await?;
@@ -157,7 +158,7 @@ impl ChatManager {
                 .handoff_locks
                 .acquire(&format!("maintenance:{chat_id}"))
                 .await;
-            let Some(input) = self.dispatchable_head(chat_id)? else {
+            let Some(mut input) = self.dispatchable_head(chat_id)? else {
                 return Ok(());
             };
             if self.held_queue_turn_running(chat_id)
@@ -184,12 +185,12 @@ impl ChatManager {
             if self.shared.maintenance.active(chat_id)
                 || self
                     .shared
-                    .queue_input_paused(chat_id, input.task_result_title().is_some())
+                    .queue_input_paused(chat_id, input.task_result_uuid())
             {
                 return Ok(());
             }
-            if !self.may_dispatch(chat_id, &input) {
-                continue; // Recheck at dispatch: work started since the gate.
+            if !self.begin_queue_turn(chat_id, &post, &mut input)? {
+                continue;
             }
             self.deliver_maintenance_input(chat_id, &post, &session, input, queue_control)
                 .await?;
@@ -213,10 +214,6 @@ impl ChatManager {
         mut input: QueuedInput,
         queue_control: tokio::sync::OwnedMutexGuard<()>,
     ) -> Result<(), SendError> {
-        self.mark_turn_accepted(post, chat_id)?;
-        if !self.persist_queue_attempt(chat_id, &mut input)? {
-            return Ok(());
-        }
         self.record_message_context(post, chat_id, &input.content);
         let prior = post.lock_recover().chat.process_state.flatten();
         if !self.guard_queue_write(chat_id, post, session.as_ref(), &input) {

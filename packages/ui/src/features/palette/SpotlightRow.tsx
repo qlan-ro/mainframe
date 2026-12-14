@@ -10,6 +10,7 @@ import {
   ChevronRightIcon,
   FileDiffIcon,
   FileIcon,
+  FolderOpenIcon,
   GitCompareIcon,
   MessageSquareIcon,
   PanelLeftIcon,
@@ -32,6 +33,7 @@ const ICONS: Record<RowType, ComponentType<{ className?: string; fill?: string }
 
 /** Per-command glyph, keyed by the stable palette-commands.ts id. */
 const COMMAND_ICONS: Record<string, ComponentType<{ className?: string; fill?: string }>> = {
+  'open-file': FolderOpenIcon,
   review: GitCompareIcon,
   settings: SettingsIcon,
   sidebar: PanelLeftIcon,

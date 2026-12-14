@@ -10,6 +10,7 @@
 
 use crate::chat_manager::ChatShared;
 use crate::event_handler::EventHandler;
+use mainframe_services::workspace::WorktreeRemoval;
 use mainframe_types::chat::Chat;
 use mainframe_types::chat_patch::ChatPatch;
 use mainframe_types::events::DaemonEvent;
@@ -176,16 +177,21 @@ impl ChatShared {
         Ok(true)
     }
 
-    pub(crate) async fn remove_archived_worktree(
+    /// Removes the worktree `chat_id` is leaving, unless another open chat uses it.
+    pub(crate) async fn remove_unshared_worktree(
         &self,
         chat_id: &str,
         project: &str,
         path: &str,
-        branch: &str,
-    ) {
+        branch: Option<&str>,
+    ) -> WorktreeRemoval {
+        if self.worktree_used_by_another_chat(chat_id, path).await {
+            return WorktreeRemoval::InUse;
+        }
         let affected = self.worktree_base_candidates(chat_id, path).await;
-        self.deps.remove_worktree(project, path, branch).await;
+        let removal = self.deps.remove_worktree(project, path, branch).await;
         self.clear_removed_worktree_bases(affected);
+        removal
     }
 
     pub(crate) async fn worktree_base_candidates(&self, chat_id: &str, path: &str) -> Vec<String> {

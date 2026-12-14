@@ -8,7 +8,7 @@
  * The tree lives INSIDE the workspace surface since the session-tabs rework
  * (docs/plans/2026-08-08-session-tabs-and-workspace-files.md), as a persistent
  * DOCKED sidebar on the surface's right edge (reversed from the earlier
- * floating/light-dismissed glass panel, 2026-08-15 — see packages/ui/CLAUDE.md).
+ * floating/light-dismissed glass panel, 2026-08-15 — see packages/ui/AGENTS.md).
  * It resizes/pushes the content pane rather than overlaying it, closes only
  * via its own toggle (never Escape or an outside click — a docked sidebar has
  * no "outside" to light-dismiss into), and stays MOUNTED while collapsed, so
@@ -33,8 +33,8 @@
  *   file-tree-copy-path / file-tree-copy-relative-path — context-menu copy actions
  *   viewer-shell-reveal      — a viewer tab's "Reveal in file tree" button
  *   surface-rail-workspace     — MainToolbar toggle for the workspace surface
- *   workspace-picker-open-file — the empty-state card's "Open file…" row
- *   workspace-pane-open-file-<paneId> — the same action inside a pane's `+` menu
+ *   workspace-picker-search-files — project search on the empty card
+ *   workspace-pane-search-files-<paneId> — the same action inside a pane's `+` menu
  *   file-picker-dialog       — FilePickerDialog root
  *   file-picker-input        — search input
  *   file-picker-row-<path>   — a search result row

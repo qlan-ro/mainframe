@@ -14,15 +14,9 @@ fn should_start_without_persistence(
     temporary && adapter_supports_no_persistence
 }
 
-/// True when the chat's last stored provider session was started with no
-/// persistence and still carries a (now-dead) resume id. Checked before the
-/// resume target is read in both `do_load_chat` and `do_start_chat` — by the
-/// time either reaches this check no live process holds the session (both
-/// early-return on an already-spawned session first), so a persisted
-/// `vendor_session_ephemeral` flag here always means the CLI never wrote a
-/// resumable transcript for `vendor_session_id`.
-fn context_was_lost(vendor_session_ephemeral: bool, vendor_session_id: Option<&str>) -> bool {
-    vendor_session_ephemeral && vendor_session_id.is_some()
+/// The provider has initialized a session whose context exists only in the live process.
+pub(crate) fn has_ephemeral_context(chat: &Chat) -> bool {
+    chat.vendor_session_ephemeral && chat.vendor_session_id.is_some()
 }
 
 /// The per-spawn no-persistence decision, exposed as the single call
@@ -41,10 +35,7 @@ pub fn no_persistence_for_spawn(temporary: bool, adapter_supports_no_persistence
 /// — the DB write, active-cell mirror and broadcast stay there (they need the
 /// deps seam and the active-chat cell this module does not have access to).
 pub(crate) fn take_context_loss(chat: &mut Chat, now: &str) -> bool {
-    if !context_was_lost(
-        chat.vendor_session_ephemeral,
-        chat.vendor_session_id.as_deref(),
-    ) {
+    if !has_ephemeral_context(chat) {
         return false;
     }
     chat.context_lost_at = Some(now.to_string());

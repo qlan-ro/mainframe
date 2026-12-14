@@ -41,7 +41,7 @@ export const getChats = () =>
 export const discardChat = (chatId: string) =>
   withDaemon((http) => createChatsApi(http, createQuery, (url) => url).discardChat(0, chatId));
 
-export const archiveChat = (chatId: string, deleteWorktree = true) =>
+export const archiveChat = (chatId: string, deleteWorktree: boolean) =>
   withDaemon((http) => createChatsApi(http, createQuery, (url) => url).archiveChat(0, chatId, deleteWorktree));
 
 export const renameChat = (chatId: string, title: string) =>
@@ -63,6 +63,9 @@ export const switchChatProvider = (chatId: string, body: SwitchProviderBody) =>
   withDaemon((http) => createChatsApi(http, createQuery, (url) => url).switchChatProvider(0, chatId, body));
 
 export const getAdapters = () => withDaemon((http) => createAdaptersApi(http, createQuery).getAdapters(0));
+
+export const getCliDefaults = (adapterId: string, projectId?: string, chatId?: string) =>
+  withDaemon((http) => createAdaptersApi(http, createQuery).getCliDefaults(0, adapterId, projectId, chatId));
 
 export const getProviderSettings = () => withDaemon((http) => createSettingsApi(http).getProviderSettings(0));
 

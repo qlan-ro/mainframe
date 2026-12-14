@@ -116,17 +116,10 @@ impl ChatConfigManager {
             let chat_id = chat_id.to_owned();
             async move {
                 if let Some(project) = shared.deps.projects_get_path(&project_id) {
-                    let mut affected = shared
-                        .worktree_base_candidates(&chat_id, &worktree_path)
+                    let branch = branch_name.as_deref();
+                    shared
+                        .remove_unshared_worktree(&chat_id, &project, &worktree_path, branch)
                         .await;
-                    affected.retain(|id| id != &chat_id);
-                    remove_worktree(
-                        &project,
-                        &worktree_path,
-                        branch_name.as_deref().unwrap_or_default(),
-                    )
-                    .await;
-                    shared.clear_removed_worktree_bases(affected);
                 }
             }
         });

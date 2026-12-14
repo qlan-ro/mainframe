@@ -53,14 +53,30 @@ impl AdapterPort for DaemonChatDeps {
             .get(adapter_id)?
             .initial_transcript_path(session_id, cwd)
     }
+    fn prepare_session_spawn<'a>(
+        &'a self,
+        chat_id: &'a str,
+        adapter_id: &'a str,
+    ) -> BoxFuture<'a, Result<(), SeamError>> {
+        Box::pin(async move {
+            if adapter_id == "codex" {
+                let owner = self.codex_owner_home.as_deref();
+                crate::codex_home::prepare_spawn(&self.db, &self.data_dir, owner, chat_id).await?;
+            }
+            Ok(())
+        })
+    }
+
     fn create_session(
         &self,
         adapter_id: &str,
-        options: SessionOptions,
+        mut options: SessionOptions,
     ) -> Option<Arc<dyn AdapterSession>> {
-        self.adapters
-            .get(adapter_id)
-            .map(|adapter| adapter.create_session(options))
+        let adapter = self.adapters.get(adapter_id)?;
+        if adapter_id == "codex" {
+            options.codex_home = self.session_codex_home(&options.mainframe_chat_id).ok()?;
+        }
+        Some(adapter.create_session(options))
     }
     fn create_plan_mode_handler(&self, adapter_id: &str) -> Option<Arc<dyn PlanModeActionHandler>> {
         self.adapters
@@ -75,33 +91,22 @@ impl AdapterPort for DaemonChatDeps {
     ) -> BoxFuture<'a, ()> {
         Box::pin(self.scan_history(chat_id, canonical, files))
     }
-    fn resolve_tuning<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, Option<ResolvedTuning>> {
+    fn resolve_tuning<'a>(
+        &'a self,
+        chat_id: &'a str,
+        model: Option<&'a str>,
+    ) -> BoxFuture<'a, Option<ResolvedTuning>> {
         Box::pin(async move {
-            let chat = match self.chats_get(chat_id) {
-                Ok(chat) => chat?,
-                Err(error) => {
-                    self.emit_storage_error(chat_id, error);
-                    return None;
+            let mut chat = self.stored_chat(chat_id)?;
+            loop {
+                let tuning = self.tuning_of(&chat, model).await;
+                // Reading the CLI configuration takes a while; a choice made meanwhile wins.
+                let latest = self.stored_chat(chat_id)?;
+                if tuning::tuning_inputs(&latest) == tuning::tuning_inputs(&chat) {
+                    return Some(tuning);
                 }
-            };
-            let models = match self.adapters.get(&chat.adapter_id) {
-                Some(adapter) => {
-                    let catalog = adapter.catalog();
-                    if catalog.is_empty() {
-                        match adapter.refresh_catalog(None).await {
-                            Ok(models) => models.unwrap_or_default(),
-                            Err(error) => {
-                                tracing::warn!(%error, "tuning catalog refresh failed");
-                                Vec::new()
-                            }
-                        }
-                    } else {
-                        catalog
-                    }
-                }
-                None => Vec::new(),
-            };
-            Some(resolve_tuning_for_chat(&chat, &self.db, &models).await)
+                chat = latest;
+            }
         })
     }
     fn generate_title<'a>(
@@ -136,6 +141,7 @@ impl AdapterPort for DaemonChatDeps {
     }
     fn locate_transcript<'a>(
         &'a self,
+        chat_id: &'a str,
         adapter_id: &'a str,
         session_id: &'a str,
         project_path: &'a str,
@@ -149,8 +155,9 @@ impl AdapterPort for DaemonChatDeps {
                 tracing::warn!(adapter_id, "no adapter registered");
                 return None;
             };
+            let codex_home = self.lookup_codex_home(adapter_id, chat_id).ok()?;
             match adapter
-                .locate_transcript(session_id, project_path, session_file_path)
+                .locate_transcript(session_id, project_path, session_file_path, codex_home)
                 .await
             {
                 Ok(location) => location,
@@ -187,19 +194,24 @@ impl AdapterPort for DaemonChatDeps {
     }
     fn pin_fork_point<'a>(
         &'a self,
+        chat_id: &'a str,
         adapter_id: &'a str,
-        request: ForkPinRequest,
+        mut request: ForkPinRequest,
     ) -> BoxFuture<'a, Result<mainframe_types::adapter::ForkSource, ForkPinError>> {
         let adapter = self.adapters.get(adapter_id);
         Box::pin(async move {
             let Some(adapter) = adapter else {
                 return Err(ForkPinError::Unsupported);
             };
+            request.codex_home = self
+                .lookup_codex_home(adapter_id, chat_id)
+                .map_err(|error| ForkPinError::Failed(error.to_string()))?;
             adapter.pin_fork_point(request).await
         })
     }
     fn unarchive_native_session<'a>(
         &'a self,
+        chat_id: &'a str,
         adapter_id: &'a str,
         session_id: &'a str,
         cwd: &'a str,
@@ -211,8 +223,11 @@ impl AdapterPort for DaemonChatDeps {
                     "unarchive a session",
                 ));
             };
+            let codex_home = self
+                .lookup_codex_home(adapter_id, chat_id)
+                .map_err(|error| AdapterError::Message(error.to_string()))?;
             adapter
-                .unarchive_native_session(session_id.to_string(), cwd.to_string())
+                .unarchive_native_session(session_id.to_string(), cwd.to_string(), codex_home)
                 .await
         })
     }

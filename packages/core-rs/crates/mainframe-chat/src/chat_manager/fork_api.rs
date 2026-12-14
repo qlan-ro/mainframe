@@ -137,6 +137,7 @@ impl ChatManager {
             .into_owned();
 
         let request = ForkPinRequest {
+            codex_home: None,
             source_session_id: parent.source_session_id.clone(),
             cwd,
             session_file_path: chat.session_file_path.clone(),
@@ -146,7 +147,7 @@ impl ChatManager {
         let err = match self
             .shared
             .deps
-            .pin_fork_point(&chat.adapter_id, request)
+            .pin_fork_point(&chat.id, &chat.adapter_id, request)
             .await
         {
             Ok(source) => return Ok((source, dest_dir)),

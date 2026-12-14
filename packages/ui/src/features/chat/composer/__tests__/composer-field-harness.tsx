@@ -17,10 +17,25 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { ComposerEditProvider } from '../edit/composer-edit-context';
 
 export const cyclePermission = vi.fn();
+/** Whether the chat's agent takes a message mid-turn. */
+export const steering = { can: true };
 vi.mock('../config-toolbar/ComposerToolbar', () => ({
-  ComposerToolbar: ({ ref }: { ref?: React.Ref<{ cyclePermission: () => void }> }) => {
+  ComposerToolbar: ({
+    ref,
+    context,
+    actions,
+  }: {
+    ref?: React.Ref<{ cyclePermission: () => void }>;
+    context?: React.ReactNode;
+    actions?: React.ReactNode;
+  }) => {
     useImperativeHandle(ref, () => ({ cyclePermission }));
-    return null;
+    return (
+      <>
+        {context}
+        {actions}
+      </>
+    );
   },
 }));
 vi.mock('../strips/TopStrip', () => ({ TopStrip: () => <div data-testid="top-strip-stub" /> }));
@@ -30,7 +45,11 @@ vi.mock('../send/SendControls', () => ({ SendControls: () => <div data-testid="s
 vi.mock('../attachments/ComposerAddMenu', () => ({ ComposerAddMenu: () => null }));
 vi.mock('../send/use-enter-mode', async () => {
   const { useUiPrefs: prefs } = await import('@/store/ui-prefs');
-  return { useCanSteer: () => true, useEnterMode: () => prefs((state) => state.enterWhileRunning) };
+  const useEnterMode = () => {
+    const preferred = prefs((state) => state.enterWhileRunning);
+    return steering.can ? preferred : 'queue';
+  };
+  return { useCanSteer: () => steering.can, useEnterMode };
 });
 vi.mock('../../runtime/chat-extras', () => ({
   useChatExtrasSelector: () => undefined,

@@ -14,7 +14,7 @@ use crate::test_support::{announce, call_ctx};
 #[test]
 fn schema_matches_the_input_struct() {
     let accept = json!({
-        "task": "t", "title": "x", "role": "review", "adapterId": "claude", "model": "default",
+        "task": "t", "title": "x", "role": "review", "adapterId": "claude", "model": "default", "effort": "low",
         "permissionMode": "default", "planMode": true, "workspace": { "mode": "inherit" },
         "mode": "wait", "timeoutMs": 1000, "clientRequestId": "k1"
     });
@@ -98,7 +98,7 @@ async fn sibling_results_are_held_until_the_parent_is_idle_then_batched() {
         f.tasks
             .all()
             .iter()
-            .all(|t| t.delivery == TaskDelivery::Delivered)
+            .all(|t| t.delivery == TaskDelivery::Queued)
     );
 }
 
@@ -138,8 +138,8 @@ async fn a_directly_interrupted_child_still_delivers_to_an_async_waiting_parent(
     assert!(body.contains("status=\"interrupted\""), "{body}");
     assert_eq!(
         f.tasks.all()[0].delivery,
-        TaskDelivery::Delivered,
-        "an interrupted task must still be delivered, not dropped"
+        TaskDelivery::Queued,
+        "an interrupted task must still be queued for its parent, not dropped"
     );
 }
 

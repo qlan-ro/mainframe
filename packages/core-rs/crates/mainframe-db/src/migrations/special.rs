@@ -146,3 +146,15 @@ pub(super) fn v30(db: &Connection) -> Result<(), DbError> {
          ON chats(parent_chat_id) WHERE temporary = 1",
     )?)
 }
+
+pub(super) fn v47(db: &Connection) -> Result<(), DbError> {
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS claude_session_costs (
+            chat_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+            session_id TEXT NOT NULL CHECK (length(trim(session_id)) > 0),
+            total_usd REAL NOT NULL CHECK (total_usd >= 0),
+            PRIMARY KEY (chat_id, session_id)
+        )",
+    )?;
+    Ok(())
+}

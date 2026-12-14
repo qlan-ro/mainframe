@@ -7,37 +7,53 @@ related_targets: ["src/features/preview","src/features/workspace-chat","src/feat
 
 # Workspace
 
-## Scope and mode
-Operate. The workspace surface beside the chat: preview, terminal, files, diff, URL, agent tabs, and every secondary chat. Canvas page "Workspace". Spec rows: W in `design/redesign/DECISIONS.md`.
+Keep one conversation in the chat column. Workspace hosts secondary chats, agents, previews, files, terminals and diffs. Tabs follow the active scope except chat and agent tabs, which follow the session.
 
-## Audience and job
-Look at what the agent changed or runs, without losing the conversation.
+- Preserve drafts on close. Discarding a side chat requires a separate confirmation. Hide native preview webviews during the panel slide.
+- Preview captures and selected code become draft tiles. Only the user sends them.
+- Terminals fill the workspace with secondary ink, 12 px mono on 19 px rows, 10 px vertical and 14 px horizontal padding and an overlay scrollbar lane. Preserve column spacing and the cursor when reattaching a terminal. Recolour scrollback on theme changes.
 
-## Constraints
-Tabs follow the active session's scope; chat and agent tabs follow the session itself. The chat column always holds one conversation (W9). Closing a chat tab never loses its unsent message, and never deletes the chat: discarding a side chat is a separate, confirmed action. Previews are native webviews above the DOM, so they hide while the panel slides.
+## Open files
 
-A Codex agent’s tab keeps its task as the title; the line below it names the agent by its nickname, or “Codex agent” when Codex gave it none. A Claude resume opens the original agent’s transcript in its tab. The report appears once the resume settles, and an open tab fetches the saved steps again at settlement.
-What the user picks here for the agent joins the message being written: a preview capture or selected code lines become a tile in the composer (C14), and nothing is sent until the user sends it.
+With an active project, offer "Open file…" in the + menu and empty Workspace. Start in the connected daemon's home folder. Keep "Search project files…" beside it for name matches in the active checkout.
 
-## Direction contract
-THESIS: one surface for everything that isn't the conversation. Forked chats, side chats, delegated tasks and sub-agents open as tabs here. This retires split chats.
-OWN-WORLD: tabs in the title bar's third segment, type glyphs, a fixed +, a Files toggle. The panel slides in and pushes the chat. Closing the last tab collapses it.
-STORY: the user opens a preview or an agent beside the chat, follows it, and closes it when done.
-FIRST VIEWPORT: chat on the left, the workspace on the right with its tabs above it in the title bar.
-FORM: seed: none (pinned) "this will retire split chats, everything will open as a workspace surface tab".
-FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
+- Enable Select only for files. Leave the layout alone until confirmation.
+- Cancel browsing on a daemon, project or worktree change. Ignore late folder listings, even when the new picker shows the same path.
+- Clear the listing and selection when navigation starts. If the folder lookup fails, keep Select disabled and let the user enter another location.
 
-## Terminal
-The interactive terminal fills its pane with the workspace surface in both themes. Output and the cursor use secondary ink, with 12 px monospace and 19 px rows. The terminal grid fits inside 10 px vertical and 14 px horizontal padding and keeps its overlay scrollbar lane. Theme changes recolor the existing session and its scrollback.
+## File tabs
 
-## Memorable moment
-An agent opened from the Activity panel arrives as a tab with its live steps. Its steps are the transcript's own rows, and its status is what its row in the transcript says (T1c, W8).
+When the user clicks a transcript file link or chooses "Open file", focus the existing tab or open the file in the first visible Workspace pane, even in a split chat. Leave the Files panel as it is.
 
-## Unresolved
-None.
+- Keep separate editor buffers for the same relative path in different worktrees. Reopening a file preserves unsaved edits.
+- Keep absolute paths outside the active worktree intact. Use the daemon's resolved path to decide whether a file is external. Open allowed external files read-only, including symlinks inside the project unless the HTML rules below apply.
+- If the file fails to load, show a toast with the path and the reason. Opening the link again retries in the same tab.
 
-The Agent tab loads saved Claude steps when opened, including when opened from another saved agent. It always shows every step: for an agent whose card in the transcript holds only its last three steps, live or saved, the tab reads the steps from the agent's own history. After reload, top-level Agent tabs return. To reopen a nested saved Agent tab, open its row again from the containing agent’s transcript. An agent waiting for permission keeps its live steps. The tab reuses pages loaded inline, shows a loading status while a request is pending, and offers Retry when a load fails or the saved pages are cleared. It holds at most three pages of steps: past that, a “Later messages” button below the steps brings the newest ones back (see the Transcript brief). On the plain transcript list the tab's scroll area has the transcript's scroll owner, opened at the top: it holds the reader's place when an older page lands, and follows a live agent only once the reader scrolls down to its end. A Find match outside the held pages loads the page that holds it; once the newest pages were dropped, it starts again from the newest page and reaches up to the match.
+## HTML files
 
-Find in the saved Claude Agent tab searches the entire child transcript, including steps outside the loaded window. The Agent and Chat headers offer Markdown export, which includes saved child text.
+Open HTML and HTM files in permanent browser tabs. Show the filename in the tab and the document path in a read-only address bar. Open interactive reports in an isolated frame. Give transparent pages a white background so default black text stays readable in dark mode. Load the saved document and its permitted local styles and images when the tab first appears.
 
-The Agent tab uses the plain scroll owner with either transcript scroller preference. It opens at the top and preserves the reading position when earlier steps load.
+- Run inline scripts and referenced local JavaScript automatically for reports with scripts, SVGs, canvases or controls. Keep the report separate from the app. Only allow data requests to the current daemon’s active, DNS-verified development tunnels. Reload the report when this set changes. Plain documents use the static preview.
+- Check both the selected name and its destination before showing a preview or source. Both names must end in .html or .htm. Reject symlinks inside the checkout that point outside it. Reject aliases in blocked external folders.
+- Reload clears the preview and reads the saved file again. Show progress until the document appears. If it fails, show the reason in the tab and name the file in a toast. Reload or reopen to retry.
+- Open source and links with line numbers go to a separate editor. Keep unsaved changes there when reloading the preview. Outside the active project or worktree, source stays read-only.
+- When another path opens the same file, keep the tab and show the selected path and filename. Use that path for Open source and Reload.
+- Open in browser requires a loaded local file inside your home folder. Explain why the action is unavailable. If the browser fails to open, show the error in a toast.
+
+## Agent tabs
+
+Open Activity agents with their live transcript steps and status. Use the task title and Codex nickname or "Codex agent". A Claude resume opens the original agent, shows its report on completion and refreshes saved steps.
+
+- Offer the full history, including nested saved agents. Restore top-level tabs after reload. Reopen nested tabs from their parent. Keep live steps during permission requests.
+- Share saved pages with the inline card. Retain up to three pages, show loading and offer Retry after errors or cleared pages. Use Earlier and Later messages to reach dropped pages.
+- Use the plain scroll owner regardless of the chat preference. Open at the top, anchor during prepends and follow live work once the reader reaches the end.
+- Find searches the entire saved Claude transcript. Load the matching page, starting from the newest if needed. Agent and Chat headers export Markdown including saved child text.
+
+## Branch menu worktrees
+
+A worktree branch's submenu offers New Session on Worktree and Delete Worktree. Delete names the worktree by its listed path, so two worktrees with the same directory name stay distinct.
+
+- Confirm first with the path and "This cannot be undone". When the daemon answers with the work the delete would lose, show that text in a second destructive confirmation with "Delete anyway". That option sends back the daemon's token for exactly those losses.
+- When the daemon cannot check everything the delete would remove (nested repositories or worktrees, submodules, a paused rebase or an unreadable state), it sends no token. Show its message as an error and offer no "Delete anyway".
+- "Delete anyway" stops the sessions, tasks, launches and tunnels running in the worktree before removing it.
+- After a delete, toast its success. If the branch stayed because it moved during the delete or another checkout has it, add a warning that names the branch. Reload the branch list without an error toast, because the session may have run in the deleted worktree.

@@ -52,7 +52,7 @@ interface GitHubSyncState {
   link: Link | null;
   /** The reserved-label denylist, fetched from the daemon — see `workflow-labels.ts`. */
   workflowLabels: WorkflowLabelSet;
-  /** Keyed by todoId — the pairing key is never the reusable task number. */
+  /** Keyed by todoId — the pairing key is never the task number. */
   pairs: Record<string, Pair>;
   running: boolean;
   lastRun: RunSummary | null;

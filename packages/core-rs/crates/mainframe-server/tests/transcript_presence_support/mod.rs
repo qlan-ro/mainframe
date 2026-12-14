@@ -98,6 +98,7 @@ impl Adapter for StubAdapter {
         _session_id: String,
         _project_path: String,
         _session_file_path: Option<String>,
+        _codex_home: Option<std::path::PathBuf>,
     ) -> BoxFuture<'_, Result<Option<TranscriptLocation>, AdapterError>> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         let outcome = self.outcome;

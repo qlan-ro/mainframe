@@ -12,6 +12,7 @@ use serde_json::Value;
 
 pub fn options(chat_id: Option<&str>, fork_source: Option<ForkSource>) -> SessionOptions {
     SessionOptions {
+        codex_home: None,
         // A real, existing directory — `load_history`'s temp-app-server spawn
         // sets this as the child's cwd, which fails outright on a path that
         // doesn't exist (unlike an unresolvable executable, which fails the

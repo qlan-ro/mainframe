@@ -116,10 +116,11 @@ impl Adapter for ClaudeAdapter {
         let path = self.resolved_path.clone();
         Box::pin(async move {
             let exe = executable_path.unwrap_or_else(|| "claude".to_string());
+            crate::partial_stream::invalidate_cli_capabilities(&exe);
             if let Some(result) = crate::probe_models::probe_models(&exe, path.as_str()).await {
                 let enriched =
                     enrich_with_context_window(result.models, result.resolved_model.as_deref());
-                *dynamic.lock_recover() = Some(merge_older_models(enriched));
+                *dynamic.lock_recover() = Some(merge_older_models(clamp_fast_to_catalog(enriched)));
             }
             *proxy.lock_recover() = crate::cliproxy::probe_catalog().await;
 
@@ -156,7 +157,7 @@ impl Adapter for ClaudeAdapter {
                 self.workflow_store.clone(),
                 self.resolved_path.clone(),
             )
-            .with_history_index(self.history_index.clone()),
+            .with_caches(self.history_index.clone(), self.original_prompts.clone()),
         );
         session.init_weak();
         let id = session.id.clone();
@@ -196,6 +197,7 @@ impl Adapter for ClaudeAdapter {
         session_id: String,
         project_path: String,
         session_file_path: Option<String>,
+        _codex_home: Option<std::path::PathBuf>,
     ) -> BoxFuture<'_, Result<Option<TranscriptLocation>, AdapterError>> {
         Box::pin(async move {
             Ok(

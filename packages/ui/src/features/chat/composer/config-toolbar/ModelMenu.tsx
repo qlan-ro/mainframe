@@ -8,21 +8,15 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import type {
-  AdapterInfo,
-  AdapterModel,
-  Chat,
-  EffortLevel,
-  FeatureKey,
-  ProviderConfig,
-} from '@qlan-ro/mainframe-types';
+import type { AdapterInfo, AdapterModel, Chat, EffortLevel, FeatureKey } from '@qlan-ro/mainframe-types';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { DropdownMenuLabel } from '@/components/ui/dropdown-menu';
 import { getActiveDaemon, subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
-import { displayEffort, effortOptions, EFFORT_META } from '@/lib/model-tuning';
+import { displayEffort, effortOptions, EFFORT_META, type TuningDefaults } from '@/lib/model-tuning';
 import { ModelMenuRow } from './ModelMenuRow';
 import { ModelTuning } from './ModelTuning';
 import { groupSlug, modelRows, partitionModels } from './model-menu-rows';
+import { modelReport } from './model-report';
 import { PROVIDER_PICK_FOOTER, PROVIDER_SWITCH_FOOTER } from './provider-switch';
 import { ProviderTabs } from './ProviderTabs';
 import type { ProviderSwitchRequest } from './use-provider-switch';
@@ -33,6 +27,9 @@ export interface ModelMenuProps {
   /** The resolved active adapter (chat's adapter, else default). */
   adapter: AdapterInfo | null;
   model: AdapterModel | null;
+  /** The model the next prompt goes out with; `model` when the same. */
+  nextModel?: AdapterModel | null;
+  /** What the provider last reported running. */
   runningModel?: AdapterModel | null;
   showCurrentModel?: boolean;
   /** True once the chat has messages: a provider tab then browses its catalog,
@@ -41,7 +38,7 @@ export interface ModelMenuProps {
   /** Why switching providers is unavailable right now (shown on the tabs), or null. */
   switchBlockedReason?: string | null;
   onSwitchProvider?: (request: ProviderSwitchRequest, onSettled?: () => void) => void;
-  providerDefaults?: ProviderConfig;
+  providerDefaults?: TuningDefaults;
   setAdapter: (adapterId: string) => void;
   setModel: (model: string, onSettled?: () => void) => boolean | void;
   draftMode?: boolean;
@@ -54,10 +51,16 @@ export interface ModelMenuProps {
 interface ActiveModel {
   activeId: string;
   active: AdapterInfo | null;
+  /** The provider's name: the trigger shows no dot, so its label carries it. */
+  providerLabel: string;
   currentModelId: string;
   modelLabel: string;
-  /** Null for a model with no effort axis. */
+  /** Null for a model with no effort axis, or while the effort is unknown. */
   effortLabel: string | null;
+  /** What the provider last reported, when it differs from the next turn's model. */
+  report: string | null;
+  /** The menu's account of the provider's report. */
+  reportDetail: string | null;
 }
 
 /** What the trigger reads, and the menu's starting point. */
@@ -66,21 +69,27 @@ export function activeModel({
   adapters,
   adapter,
   model,
+  nextModel = model,
   runningModel = null,
+  showCurrentModel = false,
   providerDefaults,
 }: ModelMenuProps): ActiveModel {
   const active = adapter ?? adapters.find((a) => a.installed) ?? adapters[0] ?? null;
   const currentModelId = model?.id ?? chat.model ?? '';
-  const displayed = runningModel ?? model;
+  const { report, reportDetail } = modelReport(nextModel, runningModel, active?.name ?? 'The CLI', showCurrentModel);
+  const displayed = nextModel ?? { id: '', label: '' };
   const modelLabel =
-    runningModel?.label ??
+    (nextModel && nextModel !== model ? nextModel.label : undefined) ??
     modelRows(active, currentModelId).find((m) => m.id === currentModelId)?.label ??
     (currentModelId || (active?.name ?? ''));
-  const effortLabel =
-    displayed != null && effortOptions(displayed).length > 0
-      ? EFFORT_META[displayEffort(chat, displayed, providerDefaults).value].label
+  const effort =
+    chat.sessionEffort || effortOptions(displayed).length > 0
+      ? displayEffort(chat, displayed, providerDefaults).value
       : null;
-  return { activeId: chat.adapterId ?? active?.id ?? '', active, currentModelId, modelLabel, effortLabel };
+  const effortLabel = effort ? EFFORT_META[effort].label : null;
+  const activeId = chat.adapterId ?? active?.id ?? '';
+  const providerLabel = adapters.find((a) => a.id === activeId)?.name ?? active?.name ?? activeId;
+  return { activeId, active, providerLabel, currentModelId, modelLabel, effortLabel, report, reportDetail };
 }
 
 interface ModelSectionProps {
@@ -118,10 +127,10 @@ export function ModelMenu(props: ModelMenuProps) {
 }
 
 function ModelMenuBody(props: ModelMenuProps) {
-  const { chat, adapters, model, runningModel = null, showCurrentModel = false, locked, providerDefaults } = props;
+  const { chat, adapters, model, nextModel = model, locked, providerDefaults } = props;
   // Mid-session, a tab only browses: which provider's catalog the menu shows.
   const [browseId, setBrowseId] = useState<string | null>(null);
-  const { activeId, active, currentModelId } = activeModel(props);
+  const { activeId, active, currentModelId, modelLabel, reportDetail } = activeModel(props);
   const [pending, setPending] = useState(false);
   const pendingPick = useRef<(() => void) | null>(null);
   useEffect(
@@ -134,7 +143,7 @@ function ModelMenuBody(props: ModelMenuProps) {
   const browsingOther = shownId !== activeId;
   const shown = browsingOther ? (adapters.find((a) => a.id === shownId) ?? active) : active;
   const catalog = partitionModels(modelRows(shown, browsingOther ? '' : currentModelId));
-  const tuned = browsingOther ? null : model;
+  const tuned = browsingOther ? null : nextModel;
 
   const onPickModel = (id: string): boolean => {
     if (pendingPick.current || (!browsingOther && id === currentModelId)) return true;
@@ -198,11 +207,11 @@ function ModelMenuBody(props: ModelMenuProps) {
           </div>
         </>
       )}
-      {(showCurrentModel || runningModel) && runningModel?.id !== model?.id && (
+      {reportDetail && (
         <DropdownMenuLabel data-testid="composer-model-current" className="wrap-anywhere">
-          Current: {runningModel?.label ?? 'unavailable'}
+          Next turn: {modelLabel}
           <br />
-          Selected: {model?.label ?? 'Use CLI setting'}
+          {reportDetail}
         </DropdownMenuLabel>
       )}
 

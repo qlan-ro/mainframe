@@ -1,6 +1,6 @@
 use super::{ChatStatus, DisplayStatus, ProcessState, TodoItem};
 use crate::{
-    adapter::DetectedPr,
+    adapter::{DetectedPr, EffortLevel},
     background_task::BackgroundActivity,
     context::SessionMention,
     orchestration::ChatOrchestration,
@@ -27,6 +27,13 @@ pub struct Chat {
     pub permission_mode: Option<ExecutionMode>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub effective_permission_mode: Option<PermissionMode>,
+    /// The effort the live session's next turn runs at; null when Mainframe does not know it.
+    #[serde(
+        default,
+        deserialize_with = "crate::serde_util::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub session_effort: Option<Option<EffortLevel>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plan_mode: Option<bool>,
     pub status: ChatStatus,

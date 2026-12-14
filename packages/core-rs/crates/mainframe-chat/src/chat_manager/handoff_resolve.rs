@@ -60,6 +60,7 @@ impl ChatManager {
             return false;
         };
         let options = SessionOptions {
+            codex_home: None,
             project_path: cwd,
             chat_id: native.native_session_id.clone(),
             mainframe_chat_id: chat.id.clone(),
@@ -103,6 +104,7 @@ impl ChatManager {
             .shared
             .deps
             .locate_transcript(
+                &chat.id,
                 &native.adapter_id,
                 id,
                 &project_path,

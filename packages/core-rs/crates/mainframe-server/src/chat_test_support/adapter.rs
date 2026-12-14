@@ -31,6 +31,7 @@ impl Adapter for StubAdapter {
         _session_id: String,
         _project_path: String,
         _session_file_path: Option<String>,
+        _codex_home: Option<std::path::PathBuf>,
     ) -> BoxFuture<'_, Result<Option<TranscriptLocation>, AdapterError>> {
         let location = self.transcript_location.clone();
         Box::pin(async move { Ok(location) })
@@ -39,7 +40,7 @@ impl Adapter for StubAdapter {
         AdapterCapabilities {
             plan_mode: false,
             no_persistence: self.no_persistence,
-            fork: false,
+            fork: self.fork,
             ..AdapterCapabilities::default()
         }
     }
@@ -53,6 +54,10 @@ impl Adapter for StubAdapter {
         Vec::new()
     }
     fn create_session(&self, options: SessionOptions) -> Arc<dyn AdapterSession> {
+        self.codex_homes.lock().unwrap().insert(
+            options.mainframe_chat_id.clone(),
+            options.codex_home.clone(),
+        );
         let id = options.chat_id.clone().unwrap_or_else(|| {
             let n = NEXT_SESSION_ID.fetch_add(1, Ordering::SeqCst);
             format!("stub-sess-{n}")

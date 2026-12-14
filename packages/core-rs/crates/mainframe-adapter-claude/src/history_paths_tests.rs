@@ -57,7 +57,7 @@ async fn assert_metadata_matches(discovered: &DiscoveredFiles) {
     let plans = plan_file_paths_from(discovered, "/plans").await.unwrap();
     let skills = skill_file_paths_from(discovered, "/project").await.unwrap();
     for messages in [true, false] {
-        let (_, files) = load_discovered_history("session", discovered, "/plans", messages)
+        let (_, files) = load_discovered_history("session", discovered, None, "/plans", messages)
             .await
             .unwrap();
         assert_eq!(files.plans, plans);
