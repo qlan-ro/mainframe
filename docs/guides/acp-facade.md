@@ -184,7 +184,7 @@ While a turn runs, a new prompt waits in the chat's queue and its reply waits wi
 
 Send the same key after a lost reply or a reconnect. If the message was inserted, the reply names it at once. If it is still waiting, the retry waits with it and gets the same reply. An error leaves the key unused, so a retry after one runs again. Use a new key when the prompt changes. After a daemon restart, the daemon finds an inserted message by its key once it has loaded the chat's history. Keys are never sent back.
 
-The blocks become one text, in order. Adjacent `text` blocks join without a separator. A `resource_link` becomes a Markdown link, `[title](uri)` or `[name](uri)`, and is never fetched. `image`, `audio` and `resource` blocks get `-32602`, and nothing is stored. To attach files, upload them to `POST /api/chats/{id}/attachments` first and name the returned ids in the request's `_meta`:
+The agent reads the blocks as one text, in order. Adjacent `text` blocks join without a separator. A `resource_link` becomes a Markdown link, `[title](uri)` or `[name](uri)`, set off by a space from a word or link next to it, and is never fetched. The prompt's `user_message`, live and in replay, keeps the `text` and `resource_link` blocks in order, with adjacent text joined. A link keeps `uri`, `name`, `title`, `description`, `mimeType` and `size`; its `annotations`, `icons` and `_meta` are dropped. Editing a held prompt replaces its text and its links together. Once the daemon reloads the chat from the provider's own history, after a restart for example, a sent message shows the Markdown text instead. `image`, `audio` and `resource` blocks get `-32602`, and nothing is stored. To attach files, upload them to `POST /api/chats/{id}/attachments` first and name the returned ids in the request's `_meta`:
 
 ```json
 "_meta": { "_mainframe.dev": {
@@ -504,7 +504,7 @@ If you already have an ACP client, expect these deviations:
 - There is no `session/load`. `session/resume` replays history when `replayFrom` asks for it, with stable ids.
 - The daemon never calls `fs/read_text_file`, `fs/write_text_file`, or `terminal/*` on the client. The agent CLIs do their own file and shell work.
 - `session/request_permission` subjects are always `tool_call`. The option list is adapter-supplied.
-- Only `text` and `image` content blocks are used. `audio`, `resource`, and `resource_link` never appear.
+- Only `text`, `image` and `resource_link` content blocks are used. `resource_link` appears only in the user message of a prompt that sent one. `audio` and `resource` never appear.
 - A failed turn ends with stop reason `error` but carries no `error` object.
 - `session/delete` is soft: the deleted chat's record, worktree and provider transcript stay on disk.
 - Everything under `_meta["_mainframe.dev"]` and every `_mainframe.dev/*` method is additive. Ignore what you do not understand.

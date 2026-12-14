@@ -79,9 +79,9 @@ impl ChatManager {
         content: &str,
     ) -> Result<(), SendError> {
         let attachments = queued.attachment_ids.as_deref();
-        let id = Some(queued.message_id.as_str());
+        let message = NewMessage::with_id(Some(queued.message_id.as_str()));
         let resent = self
-            .send_turn(chat_id, content, attachments, None, false, id)
+            .send_turn(chat_id, content, attachments, None, false, message)
             .await;
         if resent.is_err() {
             self.shared

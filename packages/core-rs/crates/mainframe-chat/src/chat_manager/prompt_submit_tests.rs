@@ -9,6 +9,10 @@ use std::time::Duration;
 fn prompt(text: &str, route: PromptRoute, id: Option<&str>) -> PromptSubmission {
     PromptSubmission {
         text: text.to_owned(),
+        content: vec![LeafContent::Text {
+            text: text.to_owned(),
+            parent_tool_use_id: None,
+        }],
         attachment_ids: None,
         command: None,
         route,
@@ -239,4 +243,54 @@ async fn prompt_status_reads_where_a_message_stands() {
         .clone();
     let status = manager.prompt_status("c", &first).await.unwrap();
     assert!(matches!(status, Some(PromptAdmission::Inserted(inserted)) if inserted == first));
+}
+
+fn typed(blocks: &[LeafContent]) -> PromptSubmission {
+    let text = mainframe_types::content::prompt_text(blocks);
+    let mut submission = prompt(&text, PromptRoute::Hold, None);
+    submission.content = blocks.to_vec();
+    submission
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn held_rows_keep_their_links_until_a_rewrite_replaces_them() {
+    let leaf = |value| serde_json::from_value::<LeafContent>(value).unwrap();
+    let uri = |name: &str| format!("file:///w/{name}");
+    let link = |name: &str| {
+        leaf(serde_json::json!({"type": "resource_link", "uri": uri(name), "name": name}))
+    };
+    let text = |text: &str| leaf(serde_json::json!({"type": "text", "text": text}));
+    let leaves = |blocks: &[LeafContent]| -> Vec<MessageContent> {
+        blocks.iter().cloned().map(MessageContent::Leaf).collect()
+    };
+    let shown = |manager: &ChatManager, id: &str| {
+        let messages = manager.shared.messages.lock_recover().get("c").cloned();
+        let found = messages.unwrap().into_iter().find(|m| m.id == id);
+        found.unwrap().content
+    };
+    let (manager, session) = busy(IdleTestSession::new()).await;
+    let kept = [text("Compare"), link("a.md"), text("with"), link("b.md")];
+    let (kept_id, kept_watch) = held(manager.submit_prompt("c", typed(&kept)).await.unwrap());
+    let old = [link("old.md")];
+    let (edited, edited_watch) = held(manager.submit_prompt("c", typed(&old)).await.unwrap());
+    assert_eq!(shown(&manager, &kept_id), leaves(&kept));
+    let rows = manager.shared.deps.idle_queue_list("c").unwrap();
+    assert_eq!(rows[0].message.content, leaves(&kept), "restart");
+
+    manager
+        .edit_queued_message("c", &edited, "rewritten")
+        .await
+        .unwrap();
+    let rewritten = [text("rewritten")];
+    assert_eq!(shown(&manager, &edited), leaves(&rewritten));
+    finish_turn(&session, false);
+    assert_eq!(settle(kept_watch).await, PromptPhase::Inserted);
+    finish_turn(&session, false);
+    assert_eq!(settle(edited_watch).await, PromptPhase::Inserted);
+    assert_eq!(shown(&manager, &kept_id), leaves(&kept));
+    assert_eq!(shown(&manager, &edited), leaves(&rewritten));
+    let sent = session.sent.lock_recover().clone();
+    let sent: Vec<&str> = sent[1..].iter().map(|(text, _)| text.as_str()).collect();
+    let read = "Compare [a.md](file:///w/a.md) with [b.md](file:///w/b.md)";
+    assert_eq!(sent, [read, "rewritten"]);
 }

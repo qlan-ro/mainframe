@@ -41,7 +41,7 @@ impl ChatManager {
         content: &str,
         attachment_ids: Option<&[String]>,
         command: Option<&CommandMeta>,
-        message_id: Option<&str>,
+        message: NewMessage<'_>,
     ) -> Result<Option<String>, SendError> {
         self.shared.restore_queue_pause(chat_id)?;
         if self.shared.queue_pauses.contains_key(chat_id)
@@ -61,13 +61,7 @@ impl ChatManager {
         }
         self.end_pause_before_queueing_prompt(chat_id).await;
         let queued_id = self
-            .enqueue_input_as(
-                chat_id,
-                content,
-                attachment_ids,
-                command.cloned(),
-                message_id,
-            )
+            .enqueue_input_as(chat_id, content, attachment_ids, command.cloned(), message)
             .await?;
         if !self.shared.maintenance.active(chat_id) && !self.session_is_spawned(chat_id) {
             self.lifecycle.start_chat(chat_id).await;
@@ -88,7 +82,8 @@ impl ChatManager {
         attachment_ids: Option<&[String]>,
         command: Option<CommandMeta>,
     ) -> Result<String, SendError> {
-        self.enqueue_input_as(chat_id, content, attachment_ids, command, None)
+        let message = NewMessage::default();
+        self.enqueue_input_as(chat_id, content, attachment_ids, command, message)
             .await
     }
 
@@ -98,10 +93,10 @@ impl ChatManager {
         content: &str,
         attachment_ids: Option<&[String]>,
         command: Option<CommandMeta>,
-        message_id: Option<&str>,
+        typed: NewMessage<'_>,
     ) -> Result<String, SendError> {
         let outgoing = self
-            .prepare_outgoing(chat_id, content, attachment_ids)
+            .prepare_outgoing(chat_id, content, attachment_ids, typed.blocks)
             .await;
         let input = self.build_maintenance_input(
             chat_id,
@@ -109,7 +104,7 @@ impl ChatManager {
             attachment_ids,
             command,
             outgoing,
-            message_id,
+            typed.id,
         );
         let message = input.message.clone();
         let uuid = input.uuid.clone();

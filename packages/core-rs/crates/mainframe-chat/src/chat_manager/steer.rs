@@ -18,13 +18,9 @@ impl ChatManager {
         content: &str,
         attachment_ids: Option<&[String]>,
     ) -> Result<(), SendError> {
-        self.steer_with(
-            chat_id,
-            content,
-            attachment_ids,
-            Delivery::Steer { id: None },
-        )
-        .await
+        let delivery = Delivery::Steer(NewMessage::default());
+        self.steer_with(chat_id, content, attachment_ids, delivery)
+            .await
     }
 
     /// Steers `content` as the provider input `input_id`, for a delivery that

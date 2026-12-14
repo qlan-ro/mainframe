@@ -24,11 +24,13 @@ impl ChatManager {
         attachment_ids: Option<&[String]>,
         command: Option<CommandMeta>,
     ) -> Result<Option<String>, SendError> {
-        self.send_turn(chat_id, content, attachment_ids, command, false, None)
+        let message = NewMessage::default();
+        self.send_turn(chat_id, content, attachment_ids, command, false, message)
             .await
     }
 
-    /// `message_id` is the id to store the message under, when the caller chose one.
+    /// `message` is the user message to store: its id, when the caller chose
+    /// one, and what it shows when that is more than `content`.
     pub(super) async fn send_turn(
         &self,
         chat_id: &str,
@@ -36,7 +38,7 @@ impl ChatManager {
         attachment_ids: Option<&[String]>,
         command: Option<CommandMeta>,
         plan_restart: bool,
-        message_id: Option<&str>,
+        message: NewMessage<'_>,
     ) -> Result<Option<String>, SendError> {
         // Register before reading any registry/cache state; the guard drops on
         // every return path below, `?` included.
@@ -48,13 +50,7 @@ impl ChatManager {
         self.refuse_if_closing(chat_id)?;
         if !plan_restart
             && let Some(queued_id) = self
-                .enqueue_when_reserved(
-                    chat_id,
-                    content,
-                    attachment_ids,
-                    command.as_ref(),
-                    message_id,
-                )
+                .enqueue_when_reserved(chat_id, content, attachment_ids, command.as_ref(), message)
                 .await?
         {
             return Ok(Some(queued_id));
@@ -76,14 +72,11 @@ impl ChatManager {
         let handoff = handoff.as_deref();
         if let Some(cmd) = command {
             return self
-                .dispatch_command(cmd, &live, chat_id, content, handoff, message_id)
+                .dispatch_command(cmd, &live, chat_id, content, handoff, message)
                 .await
                 .map(|_| None);
         }
-        let delivery = Delivery::Turn {
-            handoff,
-            id: message_id,
-        };
+        let delivery = Delivery::Turn { handoff, message };
         self.send_plain_text(post, session, chat_id, content, attachment_ids, delivery)
             .await
     }

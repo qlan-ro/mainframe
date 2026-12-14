@@ -7,16 +7,20 @@ use mainframe_types::acp::prompt::{
     CancelRequestNotification, IDEMPOTENCY_KEY_MAX_CHARS, PromptRequest,
 };
 use mainframe_types::acp::session::CancelSessionNotification;
+use mainframe_types::content::{LeafContent, prompt_text};
 use serde_json::Value;
 
 use crate::rpc::invalid_params;
 
-/// A valid `session/prompt`: the text the agent receives and the Mainframe
-/// send context. The idempotency key is never echoed back.
+/// A valid `session/prompt`: the text the agent receives, the blocks its
+/// user message keeps, and the Mainframe send context. The idempotency key
+/// is never echoed back.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParsedPrompt {
     pub session_id: String,
     pub text: String,
+    /// Text and resource links in prompt order, adjacent text joined.
+    pub content: Vec<LeafContent>,
     pub idempotency_key: Option<String>,
     pub send: PromptSendMeta,
 }
@@ -37,13 +41,15 @@ pub fn parse_prompt(params: Option<Value>) -> Result<ParsedPrompt, JsonRpcErrorO
     }
     let send = send_meta(request.meta.as_ref())?;
     validate_command(&send)?;
-    let text = super::content::render(&request.prompt)?;
+    let content = super::content::parse(&request.prompt)?;
+    let text = prompt_text(&content);
     if text.trim().is_empty() && send.attachment_ids.as_ref().is_none_or(Vec::is_empty) {
         return Err(invalid_params("prompt has no text"));
     }
     Ok(ParsedPrompt {
         session_id: request.session_id,
         text,
+        content,
         idempotency_key: request.idempotency_key,
         send,
     })

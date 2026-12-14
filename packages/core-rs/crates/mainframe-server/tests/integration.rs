@@ -30,6 +30,8 @@ mod acp_ws_binary_history;
 mod acp_ws_integration;
 #[path = "acp_ws_negotiation_gate.rs"]
 mod acp_ws_negotiation_gate;
+#[path = "acp_ws_resource_links.rs"]
+mod acp_ws_resource_links;
 #[path = "acp_ws_session_delete.rs"]
 mod acp_ws_session_delete;
 #[path = "acp_ws_session_detach.rs"]
