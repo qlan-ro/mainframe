@@ -35,7 +35,7 @@ async fn rejection_survives_history_reload_and_retries_original_uuid() {
     manager.drain_maintenance_queue("c").await.unwrap();
     assert_eq!(session.sent.lock_recover().len(), 1);
     manager
-        .edit_queued_message("c", &original.message.id, "keep me")
+        .edit_queued_message("c", &original.message.id, "keep me", None)
         .await
         .unwrap();
     manager.drain_maintenance_queue("c").await.unwrap();
@@ -75,7 +75,7 @@ async fn ambiguous_delivery_never_replays_and_cancel_releases_remaining_fifo() {
     );
     assert!(
         manager
-            .edit_queued_message("c", &original.message.id, "retry")
+            .edit_queued_message("c", &original.message.id, "retry", None)
             .await
             .is_err()
     );
@@ -172,7 +172,7 @@ async fn rejected_built_in_keeps_original_payload_for_retry() {
         args: Some("argument".into()),
     };
     manager
-        .enqueue_maintenance_input("c", text, None, Some(Invocation::Builtin(command)))
+        .enqueue_maintenance_input("c", text, None, Some(Invocation::Builtin(command.clone())))
         .await
         .unwrap();
     let input = deps.idle_queue_list("c").unwrap()[0].clone();
@@ -183,7 +183,12 @@ async fn rejected_built_in_keeps_original_payload_for_retry() {
     assert_eq!(retained.delivery, DeliveryState::Rejected);
     assert_eq!(retained.command.unwrap().args.as_deref(), Some("argument"));
     manager
-        .edit_queued_message("c", &input.message.id, text)
+        .edit_queued_message(
+            "c",
+            &input.message.id,
+            text,
+            Some(Invocation::Builtin(command)),
+        )
         .await
         .unwrap();
     manager.drain_maintenance_queue("c").await.unwrap();

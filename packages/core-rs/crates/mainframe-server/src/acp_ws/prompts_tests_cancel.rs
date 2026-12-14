@@ -207,7 +207,7 @@ async fn queue_edits_from_another_device_settle_the_waiting_prompts() {
     let (first, second) = (&queued[0].message_id, &queued[1].message_id);
 
     manager
-        .edit_queued_message(&session.chat, first, "edited")
+        .edit_queued_message(&session.chat, first, "edited", None)
         .await
         .unwrap();
     assert!(

@@ -1,13 +1,18 @@
 //! Slash commands named at the start of a prompt: the daemon runs its
 //! built-ins and passes every other name to the agent as typed. Only the
-//! text decides; prompt metadata never names a command.
+//! text decides, also for a queued prompt's edit; prompt metadata never
+//! names a command, and a built-in never joins a running turn.
 
 use std::time::Duration;
 
 use mainframe_services::commands::{find_mainframe_command, wrap_mainframe_command};
+use mainframe_types::acp::prompt::PROMPT_REFUSED;
 use mainframe_types::chat::ProcessState;
+use reqwest::StatusCode;
+use serde_json::json;
 
 use super::tests::{Session, answered_with, keyed, prompt};
+use crate::routes::route_test_support::RouteClient;
 
 fn launch_config(input: Option<&str>) -> String {
     let template = find_mainframe_command("launch-config")
@@ -135,4 +140,92 @@ async fn a_built_in_holds_the_foreground_until_its_turn_ends_and_runs_once_per_k
     assert_eq!(phone.reply(3).await["result"], first["result"]);
     assert_eq!(agent_got(&session), [launch_config(Some("only the api"))]);
     assert_eq!(session.inserted(text).await.len(), 1);
+}
+
+fn delivered(id: i64, session: &str, text: &str, delivery: &str) -> serde_json::Value {
+    let mut request = prompt(id, session, text);
+    request["params"]["_meta"] = json!({ "_mainframe.dev": { "delivery": delivery } });
+    request
+}
+
+/// `steer_only` refuses a built-in, with or without a running turn, as one
+/// the agent certainly never got, so a client can queue it instead. `steer`
+/// holds it for a turn of its own.
+#[tokio::test]
+async fn a_built_in_is_refused_under_steer_only_and_held_under_steer() {
+    let text = "/launch-config only the api";
+    for working in [false, true] {
+        let session = Session::new().await;
+        let mut client = session.client();
+        if working {
+            session.busy().await;
+        }
+        let refusal = delivered(1, &session.chat, text, "steer_only");
+        session.send(&client, refusal).await;
+        let error = client.reply(1).await["error"].clone();
+        assert_eq!(error["code"], json!(PROMPT_REFUSED), "running: {working}");
+        let never = &error["data"]["_mainframe.dev"]["neverDelivered"];
+        assert_eq!(never, &json!(true), "running: {working}");
+        assert!(
+            session.inserted(text).await.is_empty(),
+            "running: {working}"
+        );
+        let work: &[&str] = if working { &["work"] } else { &[] };
+        assert_eq!(agent_got(&session), work, "running: {working}");
+        assert!(session.live.steered().is_empty(), "running: {working}");
+    }
+
+    let session = Session::new().await;
+    let mut client = session.client();
+    session.busy().await;
+    session
+        .send(&client, delivered(1, &session.chat, text, "steer"))
+        .await;
+    session.wait_until_queued(1).await;
+    session.finish_turn();
+    let reply = client.reply(1).await;
+    assert_eq!(
+        reply["result"],
+        answered_with(&session.inserted(text).await[0])
+    );
+    let built_in = launch_config(Some("only the api"));
+    assert_eq!(agent_got(&session), ["work".to_owned(), built_in]);
+    assert!(session.live.steered().is_empty());
+}
+
+/// A queued prompt edited over REST runs what its new text names, as a new
+/// prompt of that text would, and never what its old text named.
+#[tokio::test]
+async fn a_queue_edit_runs_what_its_new_text_names() {
+    let api = "/launch-config api";
+    let rows = [
+        (api, "/launch-config web", Some(launch_config(Some("web")))),
+        (api, "look around", None),
+        ("look around", "/launch-config", Some(launch_config(None))),
+        (api, "/launch-configx now", None),
+    ];
+    for (text, edited, built_in) in rows {
+        let session = Session::new().await;
+        let mut client = session.client();
+        session.busy().await;
+        session.send(&client, prompt(1, &session.chat, text)).await;
+        session.wait_until_queued(1).await;
+        let manager = &session.ctx.chat.chat_manager;
+        let held = manager.get_queued_for_chat(&session.chat).remove(0);
+        let rest = RouteClient::start(session.ctx.clone()).await;
+        let (chat, id) = (&session.chat, &held.message_id);
+        let route = format!("PATCH /api/chats/{chat}/queue/{id}");
+        let (status, _) = rest.send(&route, json!({ "content": edited })).await;
+        assert_eq!(status, StatusCode::OK, "{edited}");
+
+        session.finish_turn();
+        let reply = client.reply(1).await;
+        assert_eq!(reply["result"], answered_with(id), "{edited}");
+        let expected = built_in.unwrap_or_else(|| edited.to_owned());
+        assert_eq!(
+            agent_got(&session),
+            ["work".to_owned(), expected],
+            "{edited}"
+        );
+    }
 }

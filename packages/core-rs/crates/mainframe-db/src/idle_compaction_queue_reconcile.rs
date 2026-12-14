@@ -160,7 +160,7 @@ fn subset(
         let id = &task.result.task_id;
         let body = QueuedTaskResult::remove(&rest.task_results, &rest.content, id)?;
         rest.task_results.retain(|r| &r.task_id != id);
-        rest.edit_content(&body);
+        rest.edit_content(&body, None, None);
     }
     if row.task_results.is_empty() && kept.iter().any(|m| m.unresolved()) {
         rest.task_results.clear();

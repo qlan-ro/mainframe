@@ -96,7 +96,7 @@ async fn resume_keeps_pause_for_a_rejected_head() {
         Some("Stopped")
     );
     manager
-        .edit_queued_message("c", &first, "first")
+        .edit_queued_message("c", &first, "first", None)
         .await
         .unwrap();
     manager.resume_maintenance_queue("c").await.unwrap();

@@ -210,18 +210,3 @@ fn an_attempt_update_applies_only_while_the_row_carries_that_attempt() {
     assert!(!put_back(db.connection(), "c", &back).unwrap(), "revived");
     assert_eq!(list(db.connection(), "c").unwrap(), vec![parked]);
 }
-
-#[test]
-fn an_edit_keeps_the_skill_only_while_the_text_still_names_it() {
-    for (edited, kept) in [
-        ("/review", true),
-        ("/review other files", true),
-        ("/reviewer", false),
-        ("review it", false),
-        ("", false),
-    ] {
-        let mut row = input("one");
-        row.edit_content(edited);
-        assert_eq!(row.skill.is_some(), kept, "{edited:?}");
-    }
-}

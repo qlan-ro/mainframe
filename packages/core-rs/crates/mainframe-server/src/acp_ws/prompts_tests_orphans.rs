@@ -203,7 +203,7 @@ async fn a_retry_of_a_set_aside_prompt_gets_its_withdrawal_and_the_edited_draft(
         let manager = &session.ctx.chat.chat_manager;
         let kept = manager.get_queued_for_chat(&session.chat).remove(0);
         manager
-            .edit_queued_message(&session.chat, &kept.message_id, "edited")
+            .edit_queued_message(&session.chat, &kept.message_id, "edited", None)
             .await
             .unwrap();
         assert_eq!(queue_of(&session), stopped("edited"));

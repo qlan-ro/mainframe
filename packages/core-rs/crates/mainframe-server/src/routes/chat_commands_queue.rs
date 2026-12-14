@@ -1,5 +1,47 @@
-//! Queue controls: Resume, Send now on a held queue, and per-row recovery.
+//! Queue controls: edits, Resume, Send now on a held queue, and per-row recovery.
 use super::*;
+
+#[derive(Deserialize)]
+struct QueueEditBody {
+    content: Option<String>,
+}
+
+/// The edited text runs what it names, as a new prompt's text would.
+pub(super) async fn queue_edit(
+    State(ctx): State<Arc<AppCtx>>,
+    Path((id, message_id)): Path<(String, String)>,
+    body: Bytes,
+) -> Response {
+    let Some(content) = parse_body::<QueueEditBody>(&body)
+        .and_then(|b| b.content)
+        .filter(|c| !c.is_empty())
+    else {
+        return fail(StatusCode::BAD_REQUEST, "content is required");
+    };
+    match chat_exists(&ctx, &id).await {
+        Ok(false) => return crate::respond::ApiError::chat_not_found().into_response(),
+        Ok(true) => {}
+        Err(resp) => return resp.into_response(),
+    }
+    let runs = crate::acp_ws::session_commands::edit_invocation(&ctx, &id, &content).await;
+    let cm = &ctx.chat.chat_manager;
+    match cm
+        .edit_queued_message(&id, &message_id, &content, runs)
+        .await
+    {
+        Ok(()) => ok_empty(),
+        Err(mainframe_chat::chat_manager::SendError::QueuedMessageGone) => (
+            StatusCode::CONFLICT,
+            axum::Json(serde_json::json!({ "code": "queued_message_gone" })),
+        )
+            .into_response(),
+        Err(err) => crate::respond::fail_internal(
+            format!("queue.edit failed chat_id={}", id),
+            &err,
+            err.to_string(),
+        ),
+    }
+}
 
 pub(super) async fn queue_resume(
     State(ctx): State<Arc<AppCtx>>,

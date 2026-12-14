@@ -27,14 +27,19 @@ pub(super) enum Removal {
 }
 
 impl ChatManager {
+    /// Rewrites a queued message as `content`, which runs `invocation`: what
+    /// the new text names, looked up as a new prompt's text is. Nothing the
+    /// old text named runs.
     pub async fn edit_queued_message(
         &self,
         chat_id: &str,
         message_id: &str,
         content: &str,
+        invocation: Option<Invocation>,
     ) -> Result<(), SendError> {
+        let rewrite = QueueEdit::Rewrite(content, invocation.as_ref());
         if self
-            .edit_maintenance_input(chat_id, message_id, QueueEdit::Rewrite(content))
+            .edit_maintenance_input(chat_id, message_id, rewrite)
             .await?
             == MaintenanceEdit::Done
         {
@@ -68,7 +73,7 @@ impl ChatManager {
             .lock_recover()
             .remove_by_id(chat_id, &r.message_id);
         self.event_handler.emit_display(chat_id);
-        self.resend_edited(chat_id, &r, content).await
+        self.resend_edited(chat_id, &r, content, invocation).await
     }
 
     /// Resent under the same id, so whoever waits on the message gets the edit.
@@ -77,11 +82,12 @@ impl ChatManager {
         chat_id: &str,
         queued: &QueuedMessageRef,
         content: &str,
+        invocation: Option<Invocation>,
     ) -> Result<(), SendError> {
         let attachments = queued.attachment_ids.as_deref();
         let message = NewMessage::with_id(Some(queued.message_id.as_str()));
         let resent = self
-            .send_turn(chat_id, content, attachments, None, false, message)
+            .send_turn(chat_id, content, attachments, invocation, false, message)
             .await;
         if resent.is_err() {
             self.shared

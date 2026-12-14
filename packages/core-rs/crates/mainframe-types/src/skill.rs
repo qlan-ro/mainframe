@@ -41,15 +41,6 @@ pub struct SkillInvocation {
     pub path: String,
 }
 
-impl SkillInvocation {
-    /// Whether `text` opens with `/name`, then whitespace or its end.
-    pub fn named_by(&self, text: &str) -> bool {
-        text.strip_prefix('/')
-            .and_then(|rest| rest.strip_prefix(self.name.as_str()))
-            .is_some_and(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace))
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentConfig {

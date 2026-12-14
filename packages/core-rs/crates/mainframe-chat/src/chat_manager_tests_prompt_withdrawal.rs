@@ -35,7 +35,7 @@ async fn a_withdrawn_cli_queued_prompt_carries_its_edit_and_a_removed_one_nothin
     let (withdrawn, withdrawn_watch) = held(&mgr, vec![text("original")]).await;
     let (removed, removed_watch) = held(&mgr, vec![text("remove me")]).await;
 
-    mgr.edit_queued_message("c1", &withdrawn, "edited elsewhere")
+    mgr.edit_queued_message("c1", &withdrawn, "edited elsewhere", None)
         .await
         .unwrap();
     mgr.withdraw_prompt("c1", &withdrawn).await.unwrap();
@@ -79,7 +79,7 @@ async fn a_cli_queued_prompt_shows_its_links_until_an_edit_replaces_them() {
         "Read [Notes](file:///w/notes.md)"
     );
 
-    mgr.edit_queued_message("c1", &id, "Read the summary")
+    mgr.edit_queued_message("c1", &id, "Read the summary", None)
         .await
         .unwrap();
     assert_eq!(

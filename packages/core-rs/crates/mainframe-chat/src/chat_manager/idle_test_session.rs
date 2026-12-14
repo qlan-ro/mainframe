@@ -20,6 +20,8 @@ pub(super) struct IdleTestSession {
     pub requests: Mutex<Vec<NativeCompactionRequest>>,
     pub sent: Mutex<Vec<(String, Option<String>)>>,
     pub steered: Mutex<Vec<String>>,
+    /// Every turn that also ran a skill: its text and the skill.
+    pub skills: Mutex<Vec<(String, mainframe_types::skill::SkillInvocation)>>,
     pub task_results_steered: Mutex<Vec<String>>,
     pub sink: Mutex<Option<Arc<dyn SessionSink>>>,
     pub started: tokio::sync::Notify,
@@ -46,50 +48,12 @@ pub(super) struct IdleTestSession {
     pub during_steer: Mutex<Option<BoxFuture<'static, ()>>>,
     pub interrupt_failure: Mutex<Option<AdapterError>>,
 }
+#[path = "idle_test_session_init.rs"]
+mod init;
 #[path = "idle_test_write.rs"]
 mod write;
 pub(super) use write::{attempt_write, write_through};
 
-impl IdleTestSession {
-    pub fn new() -> Self {
-        Self {
-            inner: crate::test_support::FakeSession {
-                spawned: true,
-                activity: Some(100),
-                ..Default::default()
-            },
-            supported: true,
-            class: CacheClassification::Claude1h,
-            ready: AtomicBool::new(true),
-            requests: Mutex::new(Vec::new()),
-            sent: Mutex::new(Vec::new()),
-            steered: Mutex::new(Vec::new()),
-            task_results_steered: Mutex::new(Vec::new()),
-            sink: Mutex::new(None),
-            started: tokio::sync::Notify::new(),
-            finish: tokio::sync::Notify::new(),
-            fail: false,
-            hold_compact_boundary: false,
-            can_steer: false,
-            stop_outcome: InterruptOutcome::Stopped,
-            legacy: false,
-            send_failure: Mutex::new(None),
-            steer_failure: Mutex::new(None),
-            acknowledge_by_echo: false,
-            replay_ack: false,
-            capture_guard: false,
-            write_guard: Default::default(),
-            history: Default::default(),
-            send_timeout: None,
-            hold_send: AtomicBool::new(false),
-            send_started: tokio::sync::Notify::new(),
-            quiescence: Mutex::new(mainframe_adapter_api::adapter::InputQuiescence::Quiet),
-            during_interrupt: Mutex::new(None),
-            during_steer: Mutex::new(None),
-            interrupt_failure: Mutex::new(None),
-        }
-    }
-}
 impl AdapterSession for IdleTestSession {
     fn stop_background_task(
         &self,
@@ -193,6 +157,16 @@ impl AdapterSession for IdleTestSession {
             }
             failure.map_or(Ok(()), Err)
         })
+    }
+    fn send_skill_message(
+        &self,
+        message: String,
+        images: Vec<ImageInput>,
+        skill: mainframe_types::skill::SkillInvocation,
+        uuid: Option<String>,
+    ) -> BoxFuture<'_, Result<(), AdapterError>> {
+        self.skills.lock_recover().push((message.clone(), skill));
+        self.send_message(message, images, uuid)
     }
     fn guard_queued_write(&self, _uuid: String, guard: WriteGuard) -> bool {
         if self.capture_guard {
