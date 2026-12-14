@@ -49,7 +49,7 @@ impl Resources {
         );
         let services = Services {
             attachments: Arc::new(AttachmentStore::new(data_dir.join("attachments"))),
-            push: Arc::new(PushService::new()),
+            push: Arc::new(push_service(&bound.db).await),
             watcher: Arc::new(watcher),
         };
 
@@ -66,6 +66,20 @@ impl Resources {
             services,
         }
     }
+}
+
+/// The push service with the tokens paired phones registered before the last exit.
+async fn push_service(db: &Db) -> PushService {
+    let push = PushService::new();
+    match db.call(|db| db.devices.push_tokens()).await {
+        Ok(tokens) => {
+            for (device_id, push_token) in tokens {
+                push.register_device(&device_id, &push_token);
+            }
+        }
+        Err(err) => tracing::warn!(error = %err, "could not load saved push tokens"),
+    }
+    push
 }
 
 async fn launch_handles(

@@ -185,3 +185,27 @@ async fn a_stalled_expo_request_gives_up_at_the_deadline() {
     );
     holder.abort();
 }
+
+/// A staleness timer already past its sleep when a newer report replaced it
+/// must not end that report's suppression.
+#[tokio::test(start_paused = true)]
+async fn a_replaced_staleness_timer_leaves_the_desktop_active() {
+    let service = PushService::new();
+    service.register_device("device-1", "ExponentPushToken[aaa]");
+    service.set_desktop_active(true);
+    tokio::task::yield_now().await;
+    // The newer report's timer, installed without the old one's abort landing.
+    let newer = tokio::spawn(std::future::pending::<()>());
+    let newer_abort = newer.abort_handle();
+    service.lock().staleness_handle = Some(newer);
+
+    tokio::time::advance(STALENESS + Duration::from_millis(100)).await;
+    for _ in 0..10 {
+        tokio::task::yield_now().await;
+    }
+    assert!(
+        recipients(&service).is_empty(),
+        "the newer report still suppresses"
+    );
+    newer_abort.abort();
+}

@@ -150,7 +150,13 @@ impl PushService {
                 let shared = Arc::clone(&self.inner);
                 inner.staleness_handle = Some(rt.spawn(async move {
                     tokio::time::sleep(STALENESS).await;
-                    shared.lock_recover().desktop_active = false;
+                    let mut inner = shared.lock_recover();
+                    // A timer past its sleep outlives its abort; a newer report replaced it.
+                    if !is_current(inner.staleness_handle.as_ref()) {
+                        return;
+                    }
+                    inner.staleness_handle = None;
+                    inner.desktop_active = false;
                     tracing::info!("desktop staleness timeout — resuming push");
                 }));
             }
@@ -255,6 +261,11 @@ impl PushService {
             })
             .collect()
     }
+}
+
+/// Whether `handle` is the task this runs in.
+fn is_current(handle: Option<&JoinHandle<()>>) -> bool {
+    handle.map(JoinHandle::id) == tokio::task::try_id()
 }
 
 #[cfg(test)]

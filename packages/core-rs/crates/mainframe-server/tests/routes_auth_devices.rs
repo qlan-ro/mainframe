@@ -1,0 +1,147 @@
+//! Paired devices and their push tokens (`routes/auth/devices.rs`).
+
+use super::*;
+
+// ── devices ──────────────────────────────────────────────────────────────────
+
+#[tokio::test]
+async fn devices_lists_paired_devices() {
+    let server = spawn_test_server(Some(SECRET.to_string())).await;
+    server
+        .ctx
+        .core
+        .db
+        .call(|db| {
+            db.devices.add("mobile-l1", "iPhone")?;
+            db.devices.add("mobile-l2", "iPad")
+        })
+        .await
+        .unwrap();
+    let body: serde_json::Value = client()
+        .get(server.http_url("/api/auth/devices"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(body["data"].as_array().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn delete_device_removes_it() {
+    let server = spawn_test_server(Some(SECRET.to_string())).await;
+    server
+        .ctx
+        .core
+        .db
+        .call(|db| db.devices.add("mobile-del", "iPhone"))
+        .await
+        .unwrap();
+    let resp = client()
+        .delete(server.http_url("/api/auth/devices/mobile-del"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let remaining = server
+        .ctx
+        .core
+        .db
+        .call(|db| db.devices.get_all())
+        .await
+        .unwrap();
+    assert_eq!(remaining.len(), 0);
+}
+
+#[tokio::test]
+async fn delete_device_unregisters_push() {
+    let server = spawn_test_server(Some(SECRET.to_string())).await;
+    let token = server.register_device_token(SECRET, "mobile-push").await;
+    // Register a push token (loopback + bearer → 200).
+    let reg = client()
+        .post(server.http_url("/api/auth/register-push"))
+        .header("Authorization", format!("Bearer {token}"))
+        .json(&json!({ "deviceId": "mobile-push", "pushToken": "tok" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(reg.status(), StatusCode::OK);
+    assert!(server.ctx.services.push.has_registered_devices());
+
+    client()
+        .delete(server.http_url("/api/auth/devices/mobile-push"))
+        .send()
+        .await
+        .unwrap();
+    assert!(!server.ctx.services.push.has_registered_devices());
+}
+
+// ── register-push ────────────────────────────────────────────────────────────
+
+#[tokio::test]
+async fn register_push_401_without_bearer_non_localhost() {
+    let server = spawn_test_server(Some(SECRET.to_string())).await;
+    let resp = client()
+        .post(server.http_url("/api/auth/register-push"))
+        .header("X-Forwarded-For", "192.168.1.100")
+        .json(&json!({ "deviceId": "mobile-x", "pushToken": "tok" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn register_push_403_on_device_mismatch() {
+    let server = spawn_test_server(Some(SECRET.to_string())).await;
+    let token = server.register_device_token(SECRET, "mobile-a").await;
+    let resp = client()
+        .post(server.http_url("/api/auth/register-push"))
+        .header("X-Forwarded-For", "192.168.1.100")
+        .header("Authorization", format!("Bearer {token}"))
+        .json(&json!({ "deviceId": "mobile-b", "pushToken": "tok" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn register_push_200_when_authenticated_and_matching() {
+    let server = spawn_test_server(Some(SECRET.to_string())).await;
+    let token = server.register_device_token(SECRET, "mobile-a").await;
+    let resp = client()
+        .post(server.http_url("/api/auth/register-push"))
+        .header("X-Forwarded-For", "192.168.1.100")
+        .header("Authorization", format!("Bearer {token}"))
+        .json(&json!({ "deviceId": "mobile-a", "pushToken": "tok" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let saved = server
+        .ctx
+        .core
+        .db
+        .call(|db| db.devices.push_tokens())
+        .await
+        .unwrap();
+    assert_eq!(
+        saved,
+        [("mobile-a".to_string(), "tok".to_string())],
+        "survives a restart"
+    );
+}
+
+#[tokio::test]
+async fn register_push_localhost_without_bearer_401() {
+    let server = spawn_test_server(Some(SECRET.to_string())).await;
+    let resp = client()
+        .post(server.http_url("/api/auth/register-push"))
+        .json(&json!({ "deviceId": "mobile-x", "pushToken": "tok" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+}
