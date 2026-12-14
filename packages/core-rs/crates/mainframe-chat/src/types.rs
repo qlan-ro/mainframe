@@ -43,6 +43,8 @@ pub struct ActiveChat {
     pub(crate) last_viewed_at: Option<i64>,
     /// The slash commands a session's runtime last reported.
     pub provider_commands: Option<ProviderCatalog>,
+    /// The provider's named default the live session started on in place of a stored model.
+    pub(crate) inherited_model: Option<String>,
 }
 
 /// A runtime's slash commands and the session that reported them.
@@ -69,6 +71,7 @@ impl ActiveChat {
             context_breakdown: None,
             last_viewed_at: None,
             provider_commands: None,
+            inherited_model: None,
         }
     }
 }

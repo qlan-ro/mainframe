@@ -1,7 +1,7 @@
 import { DelegatedGateSessions } from '@/features/chat/gates/delegated-gate-sessions';
 import { useDelegatedGateSessions } from './use-delegated-gate-sessions';
 import { NativeSessionNavigation } from '@/features/chat/thread/native-session-navigation';
-import { EmbedFind } from './EmbedFind';
+import { EmbedFind, applyFindCommand } from './EmbedFind';
 import { useEffect, useRef } from 'react';
 import { NativeMessageActions } from '@/features/chat/messages/native-message-actions';
 import { TranscriptQuoteContext } from '@/features/chat/messages/use-quote-message';
@@ -76,7 +76,7 @@ function Transcript({ controller, port }: { controller: AcpChatController; port:
                 }
               >
                 <DelegatedGateSessions.Provider value={{ chatId: controller.getState().chatId, items }}>
-                  <TranscriptThread header={<EmbedFind />} />
+                  <TranscriptThread header={<EmbedFind chatId={controller.getState().chatId} />} />
                 </DelegatedGateSessions.Provider>
                 <Toaster position="bottom-center" />
               </NativeSessionNavigation.Provider>
@@ -106,6 +106,7 @@ function boot() {
   const parsed = embedConfig.safeParse(injected);
   if (injected !== undefined && !parsed.success) post({ type: 'error', code: 'invalid-config' });
   installBridge({
+    find: applyFindCommand,
     initialConfig: parsed.success ? parsed.data : undefined,
     openChat: chats.open,
     init: (config) => {

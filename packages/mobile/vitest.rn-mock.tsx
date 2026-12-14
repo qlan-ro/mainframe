@@ -27,6 +27,8 @@ type TextInputProps = {
   keyboardType?: string;
   textContentType?: string;
   maxFontSizeMultiplier?: number;
+  accessibilityLabel?: string;
+  onSubmitEditing?: () => void;
 };
 
 // RN accepts array styles (`style={[a, b]}`) everywhere; the DOM `style` prop needs a
@@ -133,12 +135,30 @@ export const Image = ({ source, testID, style }: BaseProps) => (
   <img data-testid={testID} src={(source as { uri?: string } | undefined)?.uri} style={flattenStyle(style)} alt="" />
 );
 
-export const StatusBar = () => null;
+export const StatusBar = Object.assign(() => null, {
+  setBarStyle: (_style: string, _animated?: boolean) => undefined,
+});
+
+type AppStateListener = (state: string) => void;
+const appStateListeners = new Set<AppStateListener>();
+// Tests call `AppState.emit(...)` to drive app-state transitions.
+export const AppState = {
+  currentState: 'active',
+  addEventListener: (_event: string, listener: AppStateListener) => {
+    appStateListeners.add(listener);
+    return { remove: () => appStateListeners.delete(listener) };
+  },
+  emit: (state: string) => {
+    AppState.currentState = state;
+    appStateListeners.forEach((listener) => listener(state));
+  },
+};
 
 // Tests set `AccessibilityInfo.reduceMotion` to drive the reduced-motion setting.
 export const AccessibilityInfo = {
   reduceMotion: false,
   isReduceMotionEnabled: async () => AccessibilityInfo.reduceMotion,
+  announceForAccessibility: (_message: string) => {},
   addEventListener: (_event: string, _handler: (value: boolean) => void) => ({ remove: () => {} }),
 };
 
@@ -214,11 +234,17 @@ export const TextInput = React.forwardRef<HTMLTextAreaElement | HTMLInputElement
       editable,
       placeholder,
       maxFontSizeMultiplier,
+      accessibilityLabel,
+      onSubmitEditing,
     },
     ref,
   ) => {
     const shared = {
       'data-testid': testID,
+      'aria-label': accessibilityLabel,
+      onKeyDown: (e: React.KeyboardEvent) => {
+        if (e.key === 'Enter') onSubmitEditing?.();
+      },
       'data-max-font-scale': maxFontSizeMultiplier,
       value: value ?? '',
       placeholder,
@@ -245,6 +271,8 @@ export const TextInput = React.forwardRef<HTMLTextAreaElement | HTMLInputElement
 );
 TextInput.displayName = 'TextInput';
 
+export { Keyboard, KeyboardAvoidingView, type KeyboardEvent } from './vitest.rn-keyboard-mock';
+
 export const StyleSheet = {
   create: <T extends object>(styles: T): T => styles,
   flatten: flattenStyle,
@@ -255,6 +283,9 @@ export const useWindowDimensions = () => ({ width: 390, height: 844, scale: 3, f
 export const Dimensions = { get: () => ({ width: 390, height: 844, scale: 3, fontScale: 1 }) };
 
 export const Platform = { OS: 'ios', select: (obj: Record<string, unknown>) => obj.ios ?? obj.default };
+
+// Tests spy on `Alert.alert` to see what the user was told.
+export const Alert = { alert: (_title: string, _message?: string) => {} };
 
 export const Share = { share: async () => ({ action: 'sharedAction' }) };
 

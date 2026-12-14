@@ -9,6 +9,7 @@ import {
   decodeEmbedEvent,
   embedExternalLink,
   emptyTranscriptState,
+  type BridgeEvent,
   type BridgeFailure,
   type CommandOutcome,
 } from '../../../lib/transcript-bridge';
@@ -97,61 +98,50 @@ type Receiver = {
   showActions: ReturnType<typeof useNativeMessageActions>;
 };
 
+function transcriptState(event: Extract<BridgeEvent, { type: 'chat-state' }>): typeof emptyTranscriptState {
+  return {
+    chatId: event.chatId,
+    load: event.load,
+    canSend: event.canSend,
+    running: event.runState === 'running',
+    queuedCount: event.queuedCount,
+    hasMessages: event.hasMessages,
+    contextPercent: event.contextPercent,
+    stopping: event.runState === 'cancelling',
+    queueRows: event.queueRows ?? [],
+    heldRows: event.heldRows ?? [],
+  };
+}
+
 function receiveTranscriptEvent(data: string, context: Receiver) {
-  const {
-    document,
-    generation,
-    chatId,
-    ready,
-    opened,
-    endpoint,
-    setReadyGeneration,
-    setFailure,
-    acknowledge,
-    setState,
-    showActions,
-  } = context;
+  const { document, generation, chatId, ready, opened, endpoint, setFailure } = context;
   const event = decodeEmbedEvent(data);
   if (!event) return;
   // Parked behind the list, the page keeps its chat: what changes there is current when it comes back.
   const followed = chatId ?? (opened.current || undefined);
+  const current = ready && chatId === opened.current;
   if (event.type === 'archive-outdated') setFailure('archive-outdated');
   if (process.env.EXPO_PUBLIC_TRANSCRIPT_DIAGNOSTICS === '1' && event.type === 'chat-state') {
     console.info('[shared transcript]', event.load, event.runState);
   }
   if (event.type === 'ready') {
     if (process.env.EXPO_PUBLIC_TRANSCRIPT_DIAGNOSTICS === '1') console.info('[shared transcript] page ready');
-    setReadyGeneration(generation);
-    setFailure((current) => (current === 'startup-timeout' ? null : current));
+    context.setReadyGeneration(generation);
+    setFailure((failure) => (failure === 'startup-timeout' ? null : failure));
   }
-  if (event.type === 'result') acknowledge(event.requestId, event.ok ? 'accepted' : (event.code ?? 'rejected'));
-  if (event.type === 'chat-state' && event.chatId === followed) {
-    setState({
-      chatId: event.chatId,
-      load: event.load,
-      canSend: event.canSend,
-      running: event.runState === 'running',
-      queuedCount: event.queuedCount,
-      hasMessages: event.hasMessages,
-      contextPercent: event.contextPercent,
-      stopping: event.runState === 'cancelling',
-      queueRows: event.queueRows ?? [],
-      heldRows: event.heldRows ?? [],
-    });
-  }
-  if (event.type === 'message-actions' && ready) showActions(event);
+  if (event.type === 'result') context.acknowledge(event.requestId, event.ok ? 'accepted' : (event.code ?? 'rejected'));
+  if (event.type === 'chat-state' && event.chatId === followed) context.setState(transcriptState(event));
+  if (event.type === 'message-actions' && ready) context.showActions(event);
   receiveSessionLists(event, followed);
-  if (event.type === 'open-session' && ready && event.chatId === chatId && chatId === opened.current) {
-    if (event.targetChatId !== chatId)
-      router.push({ pathname: '/chat/[chatId]', params: { chatId: event.targetChatId, kind: event.kind } });
+  if (event.type === 'open-session' && current && event.chatId === chatId && event.targetChatId !== chatId) {
+    router.push({ pathname: '/chat/[chatId]', params: { chatId: event.targetChatId, kind: event.kind } });
   }
-  if (event.type === 'quote' && ready && event.chatId === chatId && chatId === opened.current) {
-    setComposerQuote(event.text);
-  }
-  if (event.type === 'open-link' && ready && chatId && chatId === opened.current && endpoint.current) {
+  if (event.type === 'quote' && current && event.chatId === chatId) setComposerQuote(event.text);
+  if (event.type === 'open-link' && current && chatId && endpoint.current) {
     const url = embedExternalLink(event.url, document, endpoint.current);
     if (url) void Linking.openURL(url).catch(() => undefined);
   }
+  return event;
 }
 
 type Selection = {

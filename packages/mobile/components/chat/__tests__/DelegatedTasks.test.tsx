@@ -1,29 +1,30 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, fireEvent, waitFor } from '@testing-library/react';
-import React from 'react';
 import type { Chat } from '@qlan-ro/mainframe-types';
 
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
-vi.mock('lucide-react-native', () => {
-  const Icon = ({ testID }: { testID?: string }) => React.createElement('span', { 'data-testid': testID });
-  return { X: Icon, Check: Icon, ChevronRight: Icon, ListChecks: Icon, Bot: Icon };
-});
 vi.mock('expo-router', () => ({ router: { push: vi.fn() } }));
 vi.mock('../../../lib/api', () => ({
+  ApiRequestError: class extends Error {
+    constructor(public status: number) {
+      super(`HTTP ${status}`);
+    }
+  },
   cancelDelegatedTask: vi.fn().mockResolvedValue(undefined),
   cancelAgentOutboxEntry: vi.fn().mockResolvedValue(undefined),
+  retryAgentOutboxEntry: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock('../../../store/toast', () => ({ showToast: vi.fn() }));
 
 import { router } from 'expo-router';
-import { cancelAgentOutboxEntry, cancelDelegatedTask } from '../../../lib/api';
+import { ApiRequestError, cancelAgentOutboxEntry, cancelDelegatedTask, retryAgentOutboxEntry } from '../../../lib/api';
 import { showToast } from '../../../store/toast';
 import { useChatsStore } from '../../../store/chats';
-import { DelegatedTasksBar } from '../DelegatedTasksBar';
-import { AgentOutboxChip, outboxHeadline } from '../AgentOutboxChip';
+import { ActiveTasksStrip } from '../ActiveTasksStrip';
+import { AgentOutboxChip } from '../AgentOutboxChip';
 import { ReadOnlyFooter } from '../ReadOnlyFooter';
 
 function task(id: string, status: string, extra: Record<string, unknown> = {}): Chat {
@@ -43,73 +44,85 @@ beforeEach(() => {
   useChatsStore.setState({ chats: [] });
 });
 
-describe('DelegatedTasksBar', () => {
-  it('renders nothing for a chat that delegated no tasks', () => {
-    useChatsStore.setState({ chats: [{ id: 'parent' } as unknown as Chat] });
-    const { queryByTestId } = render(<DelegatedTasksBar chatId="parent" />);
-    expect(queryByTestId('chat-tasks-bar')).toBeNull();
+describe('ActiveTasksStrip', () => {
+  it.each([
+    ['a chat that delegated nothing', [{ id: 'parent' } as unknown as Chat]],
+    ['a chat whose tasks all finished', [task('a', 'completed'), task('b', 'failed'), task('c', 'cancelled')]],
+  ])('renders nothing for %s', (_name, chats) => {
+    useChatsStore.setState({ chats });
+    const { queryByTestId } = render(<ActiveTasksStrip chatId="parent" />);
+    expect(queryByTestId('chat-tasks-strip')).toBeNull();
   });
 
-  it('summarizes running and waiting tasks', () => {
-    useChatsStore.setState({ chats: [task('a', 'running'), task('b', 'running', { delegatedWaiting: true })] });
-    const { getByTestId } = render(<DelegatedTasksBar chatId="parent" />);
-    expect(getByTestId('chat-tasks-bar').textContent).toBe('1 task running · 1 waiting');
+  it('starts folded to a summary of open work only', () => {
+    useChatsStore.setState({
+      chats: [task('a', 'running'), task('b', 'running', { delegatedWaiting: true }), task('done', 'completed')],
+    });
+    const { getByTestId, queryByText } = render(<ActiveTasksStrip chatId="parent" />);
+    expect(getByTestId('chat-tasks-summary').textContent).toBe('1 task running · 1 waiting');
+    expect(getByTestId('chat-tasks-toggle').getAttribute('aria-expanded')).toBe('false');
+    expect(queryByText('Task a')).toBeNull();
   });
 
-  it('shows a live gate in the bar and sheet and leaves orphans out', () => {
+  it('expands to the open tasks, marks the one waiting for you, and leaves finished and orphaned tasks out', () => {
     useChatsStore.setState({
       chats: [
         task('review', 'running', { displayStatus: 'waiting' }),
+        task('build', 'running'),
+        task('done', 'completed'),
         task('orphan', 'running', { parentChatId: undefined }),
       ],
     });
-    const { getByTestId, getByText, queryByText } = render(<DelegatedTasksBar chatId="parent" />);
-    expect(getByTestId('chat-tasks-bar').textContent).toBe('1 task waiting');
-    fireEvent.click(getByTestId('chat-tasks-bar'));
-    expect(getByText('waiting for you')).toBeTruthy();
+    const { getByTestId, getByText, queryByText } = render(<ActiveTasksStrip chatId="parent" />);
+    fireEvent.click(getByTestId('chat-tasks-toggle'));
+
+    expect(getByTestId('chat-tasks-toggle').getAttribute('aria-expanded')).toBe('true');
+    expect(getByTestId('active-task-row-task-review').textContent).toContain('waiting for you');
+    expect(getByTestId('active-task-row-task-build').textContent).toContain('running');
+    expect(getByText('Task build')).toBeTruthy();
+    expect(queryByText('Task done')).toBeNull();
     expect(queryByText('Task orphan')).toBeNull();
   });
 
   it.each([
-    [{ isRunning: true }, '1 task running', 'running'],
-    [{ displayStatus: 'waiting' }, '1 task waiting', 'waiting for you'],
-  ])('shows activity after task completion without a cancel action', (extra, summary, note) => {
+    [{ isRunning: true }, '1 task running'],
+    [{ displayStatus: 'waiting' }, '1 task waiting'],
+  ])('keeps a finished task that resumed work', (extra, summary) => {
     useChatsStore.setState({ chats: [task('review', 'completed', extra)] });
-    const { getByTestId, getByText, queryByText } = render(<DelegatedTasksBar chatId="parent" />);
-    expect(getByTestId('chat-tasks-bar').textContent).toBe(summary);
-    fireEvent.click(getByTestId('chat-tasks-bar'));
-    expect(getByText(note)).toBeTruthy();
-    expect(queryByText('Cancel')).toBeNull();
+    const { getByTestId } = render(<ActiveTasksStrip chatId="parent" />);
+    expect(getByTestId('chat-tasks-summary').textContent).toBe(summary);
   });
 
-  it('cancels a running task from the sheet, and offers no cancel for a finished one', async () => {
-    useChatsStore.setState({ chats: [task('a', 'running'), task('b', 'completed')] });
-    const { getByTestId, queryByTestId } = render(<DelegatedTasksBar chatId="parent" />);
-    fireEvent.click(getByTestId('chat-tasks-bar'));
+  it('opens the task chat when its row is tapped', () => {
+    useChatsStore.setState({ chats: [task('a', 'running')] });
+    const { getByTestId } = render(<ActiveTasksStrip chatId="parent" />);
+    fireEvent.click(getByTestId('chat-tasks-toggle'));
+    fireEvent.click(getByTestId('active-task-row-task-a'));
 
+    expect(router.push).toHaveBeenCalledWith('/chat/a');
+  });
+
+  it('opens every task, finished ones included, in the sheet and cancels from there', async () => {
+    useChatsStore.setState({ chats: [task('a', 'running'), task('b', 'completed')] });
+    const { getByTestId, queryByTestId } = render(<ActiveTasksStrip chatId="parent" />);
+    fireEvent.click(getByTestId('chat-tasks-toggle'));
+    fireEvent.click(getByTestId('chat-tasks-all'));
+
+    expect(getByTestId('delegated-task-row-task-b')).toBeTruthy();
     expect(queryByTestId('delegated-task-cancel-task-b')).toBeNull();
     fireEvent.click(getByTestId('delegated-task-cancel-task-a'));
-
     await waitFor(() => expect(cancelDelegatedTask).toHaveBeenCalledWith('parent', 'task-a'));
   });
 
   it('tells the user when the task had already finished', async () => {
     vi.mocked(cancelDelegatedTask).mockRejectedValueOnce(new Error('HTTP 404'));
     useChatsStore.setState({ chats: [task('a', 'running')] });
-    const { getByTestId } = render(<DelegatedTasksBar chatId="parent" />);
-    fireEvent.click(getByTestId('chat-tasks-bar'));
+    const { getByTestId } = render(<ActiveTasksStrip chatId="parent" />);
+    fireEvent.click(getByTestId('chat-tasks-toggle'));
+    fireEvent.click(getByTestId('chat-tasks-all'));
     fireEvent.click(getByTestId('delegated-task-cancel-task-a'));
 
     await waitFor(() => expect(showToast).toHaveBeenCalledWith('That task already finished'));
-  });
-
-  it('opens the task chat when its row is tapped', () => {
-    useChatsStore.setState({ chats: [task('a', 'running')] });
-    const { getByTestId } = render(<DelegatedTasksBar chatId="parent" />);
-    fireEvent.click(getByTestId('chat-tasks-bar'));
-    fireEvent.click(getByTestId('delegated-task-row-task-a'));
-
-    expect(router.push).toHaveBeenCalledWith('/chat/a');
   });
 });
 
@@ -121,34 +134,84 @@ describe('AgentOutboxChip', () => {
         { id: 'sender', title: 'Planner' } as unknown as Chat,
       ],
     });
+  const result = (id: string, delivery?: string) => ({
+    entryId: id,
+    fromChatId: 'sender',
+    preview: `Result ${id}`,
+    systemOriginated: true,
+    delivery,
+  });
 
-  it('renders nothing without held messages', () => {
-    withOutbox([]);
+  it('renders nothing for task results the daemon delivers on its own', () => {
+    withOutbox([result('r1'), result('r2', 'delivering')]);
     const { queryByTestId } = render(<AgentOutboxChip chatId="c1" />);
     expect(queryByTestId('chat-agent-outbox')).toBeNull();
   });
 
-  it('shows the held message and dismisses it through the outbox route', async () => {
-    withOutbox([{ entryId: 'ob1', fromChatId: 'sender', preview: 'Please review' }]);
-    const { getByTestId, getByText } = render(<AgentOutboxChip chatId="c1" />);
+  it('folds held messages to one line and lists them, cancellable, on expand', async () => {
+    withOutbox([
+      { entryId: 'ob1', fromChatId: 'sender', preview: 'Please review' },
+      { entryId: 'ob2', fromChatId: 'sender', preview: 'Also this' },
+      result('r1'),
+    ]);
+    const { getByTestId, getByText, queryByText } = render(<AgentOutboxChip chatId="c1" />);
 
-    expect(getByText('1 message from "Planner" after this turn')).toBeTruthy();
+    expect(getByText('2 messages from "Planner" after this turn')).toBeTruthy();
+    expect(queryByText('Please review')).toBeNull();
+    fireEvent.click(getByTestId('chat-agent-outbox-toggle'));
     expect(getByText('Please review')).toBeTruthy();
+    expect(queryByText('Result r1')).toBeNull();
     fireEvent.click(getByTestId('chat-agent-outbox-dismiss-ob1'));
 
     await waitFor(() => expect(cancelAgentOutboxEntry).toHaveBeenCalledWith('c1', 'ob1'));
   });
 
-  it('words several senders by count', () => {
-    expect(
-      outboxHeadline(
-        [
-          { entryId: '1', fromChatId: 'a', preview: '' },
-          { entryId: '2', fromChatId: 'b', preview: '' },
-        ],
-        () => 'x',
-      ),
-    ).toBe('2 messages from 2 chats after this turn');
+  it('keeps a stalled task result visible with a retry', async () => {
+    withOutbox([result('r1', 'stalled')]);
+    const { getByTestId, getByText } = render(<AgentOutboxChip chatId="c1" />);
+
+    expect(getByText('Result r1')).toBeTruthy();
+    fireEvent.click(getByTestId('chat-agent-outbox-retry-r1'));
+    await waitFor(() => expect(retryAgentOutboxEntry).toHaveBeenCalledWith('c1', 'r1'));
+  });
+
+  it('says a retried result is still queued on a conflict', async () => {
+    vi.mocked(retryAgentOutboxEntry).mockRejectedValueOnce(
+      new (ApiRequestError as never as new (s: number) => Error)(409),
+    );
+    withOutbox([result('r1', 'stalled')]);
+    const { getByTestId } = render(<AgentOutboxChip chatId="c1" />);
+    fireEvent.click(getByTestId('chat-agent-outbox-retry-r1'));
+
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith('Task result is still queued'));
+  });
+
+  it('folds 11 stalled results into a bounded tray with a retry and hide per result, beside held messages', async () => {
+    const stalled = Array.from({ length: 11 }, (_, i) => result(`r${i}`, 'stalled'));
+    withOutbox([...stalled, { entryId: 'ob1', fromChatId: 'sender', preview: 'Please review' }]);
+    const { getByRole, getByTestId, getByText, queryByText } = render(<AgentOutboxChip chatId="c1" />);
+
+    expect(getByText('11 task results not delivered')).toBeTruthy();
+    expect(getByText('1 message from "Planner" after this turn')).toBeTruthy();
+    expect(queryByText('Result r0')).toBeNull();
+
+    fireEvent.click(getByRole('button', { name: 'Show 11 undelivered task results' }));
+    const list = getByTestId('chat-agent-outbox-stalled-list');
+    expect(list.style.maxHeight).toBe('176px');
+    expect(list.querySelectorAll('[data-testid^="chat-agent-outbox-retry-"]')).toHaveLength(11);
+    fireEvent.click(getByRole('button', { name: 'Retry delivering Result r7' }));
+    await waitFor(() => expect(retryAgentOutboxEntry).toHaveBeenCalledWith('c1', 'r7'));
+
+    fireEvent.click(getByRole('button', { name: 'Hide the notice for Result r3' }));
+    expect(getByText('10 task results not delivered')).toBeTruthy();
+    expect(queryByText('Result r3')).toBeNull();
+  });
+
+  it('hides a stalled result the user dismisses', () => {
+    withOutbox([result('r1', 'stalled')]);
+    const { getByTestId, queryByTestId } = render(<AgentOutboxChip chatId="c1" />);
+    fireEvent.click(getByTestId('chat-agent-outbox-hide-r1'));
+    expect(queryByTestId('chat-agent-outbox')).toBeNull();
   });
 });
 

@@ -18,16 +18,19 @@ export function useSessionConfig(chat: Chat | null): SessionConfigView | undefin
   return useMemo(() => options && readSessionConfig(options), [options]);
 }
 
-/** The chat's provider and model, limited to what its session offers. */
-export function withSessionCatalog<T extends { adapter: AdapterInfo | null; model: AdapterModel | null }>(
-  resolved: T,
-  view: SessionConfigView | undefined,
-): T {
+type Resolved = { adapter: AdapterInfo | null; model: AdapterModel | null; nextModel?: AdapterModel | null };
+
+/** The chat's provider and models, limited to what its session offers. */
+export function withSessionCatalog<T extends Resolved>(resolved: T, view: SessionConfigView | undefined): T {
   if (!view) return resolved;
-  const { adapter, model } = resolved;
+  const { adapter, model, nextModel } = resolved;
+  const capped = model && withSessionCaps(model, view);
   return {
     ...resolved,
     adapter: adapter && withSessionModels(adapter, view),
-    model: model && withSessionCaps(model, view),
+    model: capped,
+    ...(nextModel !== undefined && {
+      nextModel: nextModel === model ? capped : nextModel?.id ? withSessionCaps(nextModel, view) : nextModel,
+    }),
   };
 }

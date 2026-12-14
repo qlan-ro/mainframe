@@ -1,10 +1,11 @@
 import { MV_DARK, MV_IMAGE_VIEWER_BACKDROP, MV_LIGHT } from '../../theme/tokens';
 import { useEffect, useState } from 'react';
-import { Modal, View, Image, Pressable, Dimensions, StatusBar } from 'react-native';
+import { Modal, View, Image, Pressable, Dimensions } from 'react-native';
 import { X, ChevronLeft, ChevronRight, ImageOff } from 'lucide-react-native';
 import { Text } from '../ui/text';
 import { Spin } from '../ui/spin';
 import { useToolImage } from '../../hooks/useToolImage';
+import { useStatusBarOverride } from '../../store/status-bar';
 
 interface ImageItem {
   mediaType: string;
@@ -49,6 +50,7 @@ interface ImageLightboxProps {
 export function ImageLightbox({ images, initialIndex, visible, onClose }: ImageLightboxProps) {
   const [index, setIndex] = useState(initialIndex);
   const { width, height } = Dimensions.get('window');
+  useStatusBarOverride(visible && images.length > 0 ? 'light-content' : null);
 
   // Callers that keep the lightbox mounted across opens would otherwise reuse the
   // index from the previous open, showing the wrong image.
@@ -64,7 +66,6 @@ export function ImageLightbox({ images, initialIndex, visible, onClose }: ImageL
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <StatusBar barStyle="light-content" />
       <View
         style={{ flex: 1, backgroundColor: MV_IMAGE_VIEWER_BACKDROP, justifyContent: 'center', alignItems: 'center' }}
       >

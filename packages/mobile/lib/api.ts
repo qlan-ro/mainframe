@@ -50,6 +50,9 @@ export const getChat = (chatId: string, assertActiveServer?: () => void) =>
 export const cancelAgentOutboxEntry = (chatId: string, entryId: string) =>
   withDaemon((http) => createChatsApi(http, createQuery, (url) => url).cancelAgentOutboxEntry(0, chatId, entryId));
 
+export const retryAgentOutboxEntry = (chatId: string, entryId: string) =>
+  withDaemon((http) => createChatsApi(http, createQuery, (url) => url).retryAgentOutboxEntry(0, chatId, entryId));
+
 export const getChatSegments = (chatId: string) =>
   withDaemon((http) => createChatsApi(http, createQuery, (url) => url).getChatSegments(0, chatId));
 

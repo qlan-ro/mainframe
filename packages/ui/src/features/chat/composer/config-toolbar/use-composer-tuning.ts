@@ -49,6 +49,7 @@ export interface ComposerTuningHook {
   chat: Chat | null;
   adapter: AdapterInfo | null;
   model: AdapterModel | null;
+  nextModel: AdapterModel | null;
   runningModel: AdapterModel | null;
   providerDefaults: InheritedTuning | undefined;
   setEffort: (effort: EffortLevel) => void;
@@ -59,8 +60,6 @@ export interface ComposerTuningHook {
   setPermissionMode: (mode: ExecutionMode) => void;
   /** True while bound to a `__LOCALID_*` draft with no daemon chat yet. */
   draftMode: boolean;
-  /** True while the controls show the settings the chat's session lists. */
-  live: boolean;
   disabled: boolean;
   /** True once the thread has any message — the trigger for the mid-session warning. */
   hasMessages: boolean;
@@ -114,7 +113,7 @@ export function useComposerTuning(adapters: AdapterInfo[]): ComposerTuningHook {
     providerDefaults,
     draftMode ? draft : undefined,
   );
-  const { adapter, model, runningModel } = withSessionCatalog(session, view);
+  const { adapter, model, nextModel, runningModel } = withSessionCatalog(session, view);
 
   const contextTokens = extras?.state.contextUsage?.totalTokens ?? null;
   const tuningWarning = useTuningWarning({ chat, model, providerDefaults, hasMessages, contextTokens });
@@ -226,6 +225,7 @@ export function useComposerTuning(adapters: AdapterInfo[]): ComposerTuningHook {
     chat,
     adapter,
     model,
+    nextModel,
     runningModel,
     providerDefaults,
     setEffort,
@@ -235,7 +235,6 @@ export function useComposerTuning(adapters: AdapterInfo[]): ComposerTuningHook {
     setAdapter,
     setPermissionMode,
     draftMode,
-    live: view !== undefined,
     disabled: isRunning,
     hasMessages,
     contextTokens,

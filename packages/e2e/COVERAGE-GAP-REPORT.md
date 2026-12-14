@@ -1,6 +1,6 @@
 # e2e — test-id coverage gap report
 
-_Generated 2026-08-11. Source: packages/ui/src data-testids and
+_Generated 2026-12-14. Source: packages/ui/src data-testids and
 packages/e2e/{tests-tauri,helpers,fixtures} references. Method: same diff as UNUSED-TESTIDS.md,
 read in both directions._
 
@@ -13,10 +13,10 @@ read in both directions._
 
 | Metric | Count |
 |---|---|
-| Defined | 1188 |
-| Referenced | 626 |
-| Unused | 562 |
-| Dead selectors | 20 |
+| Defined | 1244 |
+| Referenced | 618 |
+| Unused | 626 |
+| Dead selectors | 23 |
 
 ## Dead selectors
 
@@ -36,6 +36,9 @@ read in both directions._
 - `session-panel-section-toggle-context` — referenced by: session-panel.spec.ts
 - `tasks-board-project-${…}` — referenced by: sidebar-chrome.spec.ts
 - `tasks-surface-pick` — referenced by: sidebar-chrome.spec.ts
+- `toast-action` — referenced by: testids.ts
+- `toast-close` — referenced by: testids.ts
+- `toast-details` — referenced by: testids.ts
 - `tool-card` — referenced by: wait.ts
 - `workspace-surface-close` — referenced by: workspace-surface.spec.ts
 - `zone-button-tab-dropdown` — referenced by: zones.ts
@@ -69,7 +72,7 @@ read in both directions._
 | find-in-path.spec.ts | 55 | 0 |
 | focus-line.spec.ts | 6 | 0 |
 | fork-from-message.spec.ts | 21 | 0 |
-| gates.spec.ts | 120 | 0 |
+| gates.spec.ts | 119 | 0 |
 | git-branch.spec.ts | 82 | 0 |
 | global-setup.ts | 0 | 0 |
 | headless-chat.ts | 0 | 0 |
@@ -93,7 +96,10 @@ read in both directions._
 | session-panel-jumps.spec.ts | 10 | 0 |
 | session-panel.spec.ts | 126 | 1 |
 | session-tabs.spec.ts | 22 | 0 |
-| sessions-draft.spec.ts | 80 | 0 |
+| sessions-draft-empty.spec.ts | 22 | 0 |
+| sessions-draft-helpers.ts | 7 | 0 |
+| sessions-draft-navigation.spec.ts | 23 | 0 |
+| sessions-draft.spec.ts | 19 | 0 |
 | sessions-filters.spec.ts | 37 | 0 |
 | sessions-list.spec.ts | 26 | 0 |
 | sessions-rows.spec.ts | 36 | 0 |
@@ -105,11 +111,11 @@ read in both directions._
 | spotlight.spec.ts | 40 | 0 |
 | stress-matrix.spec.ts | 12 | 0 |
 | tasks.spec.ts | 171 | 0 |
-| testids.ts | 3 | 0 |
-| title-bar.spec.ts | 25 | 0 |
+| testids.ts | 0 | 3 |
+| title-bar.spec.ts | 21 | 0 |
 | tool-cards-history.spec.ts | 14 | 0 |
-| tool-cards.spec.ts | 58 | 0 |
-| transcript-work.spec.ts | 13 | 0 |
+| tool-cards.spec.ts | 57 | 0 |
+| transcript-work.spec.ts | 17 | 0 |
 | transcript.spec.ts | 29 | 0 |
 | transcript.ts | 0 | 0 |
 | viewers.spec.ts | 55 | 0 |
@@ -133,35 +139,34 @@ read in both directions._
 
 | Surface | Defined | Unused |
 |---|---|---|
-| chat | 212 | 98 |
+| chat | 252 | 139 |
 | automations | 92 | 80 |
+| composer | 95 | 45 |
 | tasks | 91 | 43 |
-| composer | 91 | 41 |
 | sessions | 103 | 31 |
-| settings | 42 | 25 |
+| settings | 48 | 31 |
+| session | 75 | 25 |
 | skills | 24 | 24 |
-| session | 72 | 22 |
+| workspace | 46 | 18 |
+| preview | 33 | 15 |
 | external | 15 | 14 |
-| preview | 31 | 13 |
-| url | 12 | 12 |
-| workspace | 41 | 12 |
+| url | 14 | 14 |
 | daemon | 26 | 9 |
 | shell | 13 | 9 |
-| usage | 10 | 9 |
 | viewer | 27 | 9 |
 | editor | 29 | 7 |
+| html | 7 | 7 |
 | run | 8 | 7 |
 | image | 8 | 6 |
-| title | 9 | 6 |
 | automation | 5 | 5 |
 | git | 35 | 5 |
 | review | 26 | 5 |
-| toast | 8 | 5 |
-| worktree | 5 | 5 |
+| toast | 5 | 5 |
 | error | 4 | 4 |
-| html | 4 | 4 |
 | search | 12 | 4 |
 | artifact | 3 | 3 |
+| content | 3 | 3 |
+| file | 15 | 3 |
 | gate | 3 | 3 |
 | pairing | 3 | 3 |
 | shortcuts | 3 | 3 |
@@ -169,24 +174,32 @@ read in both directions._
 | app | 2 | 2 |
 | csv | 2 | 2 |
 | directory | 14 | 2 |
-| file | 14 | 2 |
+| history | 2 | 2 |
 | idle | 2 | 2 |
 | md | 2 | 2 |
 | named | 5 | 2 |
+| pasted | 2 | 2 |
 | project | 2 | 2 |
 | remote | 2 | 2 |
-| sidebar | 6 | 2 |
+| request | 2 | 2 |
 | smart | 2 | 2 |
+| task | 2 | 2 |
+| title | 3 | 2 |
 | tool | 6 | 2 |
 | confirm | 1 | 1 |
-| content | 1 | 1 |
 | dialog | 2 | 1 |
+| embed | 1 | 1 |
 | find | 9 | 1 |
 | new | 1 | 1 |
+| permission | 1 | 1 |
 | setup | 1 | 1 |
+| sidebar | 6 | 1 |
 | thread | 3 | 1 |
 | transcript | 1 | 1 |
 | trigger | 1 | 1 |
+| usage | 1 | 1 |
+| web | 3 | 1 |
+| welcome | 4 | 1 |
 | advisor | 2 | 0 |
 | archived | 1 | 0 |
 | connection | 1 | 0 |
@@ -202,5 +215,3 @@ read in both directions._
 | surf | 1 | 0 |
 | surface | 2 | 0 |
 | tour | 8 | 0 |
-| web | 2 | 0 |
-| welcome | 4 | 0 |

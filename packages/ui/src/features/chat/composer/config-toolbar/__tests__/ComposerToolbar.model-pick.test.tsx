@@ -5,7 +5,6 @@ import {
   CLAUDE,
   CODEX,
   deferred,
-  extras,
   makeChat,
   modelRow,
   modelTrigger,
@@ -185,25 +184,4 @@ it('the combined menu stays open for a model pick and closes on a permission pic
 
   expect(screen.queryByTestId('composer-model-opus-tuning')).toBeNull();
   expect(api.setOption).toHaveBeenLastCalledWith('claude', 'chat-a', 'mode', 'acceptEdits');
-});
-
-it('names the running model beside the saved one, and asks again after a switch or a new run', async () => {
-  const both = () => screen.queryByTestId('composer-model-current');
-  api.getEffectiveModel.mockResolvedValue('opus');
-  const { broadcast } = renderToolbar({ processState: 'idle' });
-  await waitFor(() => expect(modelTrigger()).toHaveTextContent('Opus 5'));
-  expect(api.getEffectiveModel).toHaveBeenCalledWith(PORT, 'claude', 'proj-1', 'chat-a');
-  await openModelMenu();
-  expect(both()).toHaveTextContent('Current: Opus 5Selected: Sonnet 4.5');
-  expect(modelRow('sonnet')).toHaveAccessibleName('Sonnet 4.5, selected');
-
-  api.getEffectiveModel.mockResolvedValue(null);
-  broadcast({ processState: 'idle', model: 'private-model' });
-  await waitFor(() => expect(both()).toHaveTextContent('Current: unavailableSelected: private-model'));
-
-  api.getEffectiveModel.mockResolvedValue('private-model');
-  extras.state.runState = { type: 'running' };
-  broadcast({ processState: 'idle', model: 'private-model' });
-  await waitFor(() => expect(both()).toBeNull());
-  expect(modelTrigger()).toHaveTextContent('private-model');
 });

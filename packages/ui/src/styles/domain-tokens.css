@@ -257,9 +257,8 @@
   --color-mf-viewer-check-a: var(--mf-viewer-check-a);
   --color-mf-viewer-check-b: var(--mf-viewer-check-b);
   --color-mf-scrim: var(--mf-scrim);
-  /* The selected segment of a segmented control, and the rule between the two halves of Send. */
+  /* The selected segment of a segmented control. */
   --shadow-segment: 0 1px 2px rgb(0 0 0 / 0.1);
-  --shadow-split: inset 1px 0 0 rgb(255 255 255 / 0.35);
   /* Shadow utility for floating chrome (hover cards, tour cards): `shadow-mf-pop`. */
   --shadow-mf-pop: var(--mf-shadow-pop);
   --color-mf-accent-amber: var(--mf-accent-amber);

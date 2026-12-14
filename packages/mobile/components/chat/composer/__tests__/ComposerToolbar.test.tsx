@@ -178,7 +178,8 @@ it.each(['Opus 5.5', 'Claude Sonnet 4.6 Extended'])(
     expect(permission.textContent).toBe('');
     fireEvent.click(permission);
     expect(onOpenSheet).toHaveBeenCalledWith('perm');
-    expect(getByText('· High').parentElement?.textContent).toBe(`${modelLabel} · High`);
+    expect(getByText(modelLabel).textContent).toBe(modelLabel);
+    expect(getByText('High').parentElement).toBe(getByText(modelLabel).parentElement);
     expect(getByRole('button', { name: 'Plan mode' })).toBeTruthy();
   },
 );
@@ -194,7 +195,7 @@ it('keeps the full model label accessible while freeing toolbar space for Steer'
   });
 
   expect(getByRole('button', { name: 'Opus 5.5 · High' })).toBeTruthy();
-  expect(queryByText('· High')).toBeNull();
+  expect(queryByText('High')).toBeNull();
   expect(getByTestId('plan-check')).toBeTruthy();
 });
 

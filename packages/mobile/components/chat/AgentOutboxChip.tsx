@@ -1,95 +1,222 @@
 import { useState } from 'react';
-import { View, Pressable } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Bot, CircleAlert, X } from 'lucide-react-native';
 import { Text } from '../ui/text';
-import { useUniwind } from 'uniwind';
-import { Bot, X } from 'lucide-react-native';
-import { MV_DARK, MV_LIGHT } from '../../theme/tokens';
-import { cancelAgentOutboxEntry } from '../../lib/api';
+import { ApiRequestError, cancelAgentOutboxEntry, retryAgentOutboxEntry } from '../../lib/api';
 import { showToast } from '../../store/toast';
 import { useChatsStore } from '../../store/chats';
+import { outboxHeadline } from '@qlan-ro/mainframe-client-core/sessions/view-model/agent-provenance';
 import type { AgentOutboxEntry } from '@qlan-ro/mainframe-types';
+import { TRAY_ROW_HEIGHT, TrayCard, TrayDivider, TrayHeader, useTrayTheme } from './activity/ComposerTray';
 
-/** `1 message from "Planner" after this turn`, or a sender count when several wait. */
-export function outboxHeadline(entries: readonly AgentOutboxEntry[], titleOf: (chatId: string) => string): string {
-  const senders = new Set(entries.map((e) => e.fromChatId));
-  const messages = `${entries.length} ${entries.length === 1 ? 'message' : 'messages'}`;
-  const first = entries[0];
-  const from = senders.size === 1 && first != null ? titleOf(first.fromChatId) : `${senders.size} chats`;
-  return `${messages} from ${from} after this turn`;
-}
-
-/**
- * Above the composer: messages the daemon holds for this chat until its turn
- * ends (another agent's `chat_send`, a delegated task's result). Each can be
- * dismissed before delivery. Server-authoritative: the DELETE is fired and the
- * `chat.updated` that follows removes the row.
- */
-export function AgentOutboxChip({ chatId }: { chatId: string }) {
-  const { theme: colorScheme } = useUniwind();
-  const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
-  const chats = useChatsStore((s) => s.chats);
+function usePendingSet() {
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
-
-  const chat = chats.find((c) => c.id === chatId);
-  const entries = chat?.agentOutbox ?? [];
-  if (entries.length === 0) return null;
-
-  const titleOf = (id: string) => `"${chats.find((c) => c.id === id)?.title ?? 'another chat'}"`;
-
-  const dismiss = async (entryId: string) => {
-    setPending((prev) => new Set(prev).add(entryId));
+  const run = async (id: string, request: () => Promise<void>) => {
+    setPending((prev) => new Set(prev).add(id));
     try {
-      await cancelAgentOutboxEntry(chatId, entryId);
-    } catch (err) {
-      console.warn('[chat] cancelAgentOutboxEntry failed', err);
-      showToast('That message was already sent');
+      await request();
     } finally {
       setPending((prev) => {
         const next = new Set(prev);
-        next.delete(entryId);
+        next.delete(id);
         return next;
       });
     }
   };
+  return { pending, run };
+}
 
+function IconAction({
+  testID,
+  label,
+  disabled,
+  onPress,
+}: {
+  testID: string;
+  label: string;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  const t = useTrayTheme();
   return (
-    <View
-      testID="chat-agent-outbox"
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      disabled={disabled}
+      onPress={onPress}
       style={{
-        marginHorizontal: 12,
-        marginTop: 6,
-        paddingHorizontal: 12,
-        paddingVertical: 8,
-        gap: 4,
-        borderRadius: 13,
-        backgroundColor: t.raised,
-        borderWidth: 0.5,
-        borderColor: t.border,
+        width: TRAY_ROW_HEIGHT,
+        height: TRAY_ROW_HEIGHT,
+        alignItems: 'center',
+        justifyContent: 'center',
+        opacity: disabled ? 0.4 : 1,
       }}
     >
-      <View className="flex-row items-center" style={{ gap: 6 }}>
-        <Bot size={13} color={t.text3} />
-        <Text numberOfLines={1} style={{ flex: 1, color: t.text3, fontSize: 12.5, fontWeight: '600' }}>
-          {outboxHeadline(entries, titleOf)}
+      <X size={15} color={t.text3} />
+    </Pressable>
+  );
+}
+
+function StalledRow({ chatId, entry, onHide }: { chatId: string; entry: AgentOutboxEntry; onHide: () => void }) {
+  const t = useTrayTheme();
+  const { pending, run } = usePendingSet();
+  const retry = () =>
+    run(entry.entryId, () =>
+      retryAgentOutboxEntry(chatId, entry.entryId).catch((err: unknown) => {
+        console.warn('[chat] retryAgentOutboxEntry failed', err);
+        showToast(
+          err instanceof ApiRequestError && err.status === 409
+            ? 'Task result is still queued'
+            : 'Could not retry task result delivery',
+        );
+      }),
+    );
+  return (
+    <View className="flex-row items-center" style={{ minHeight: TRAY_ROW_HEIGHT, paddingLeft: 12, gap: 8 }}>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text numberOfLines={1} style={{ color: t.text, fontSize: 13.5 }}>
+          {entry.preview}
         </Text>
+        <Text style={{ color: t.amber, fontSize: 12, fontWeight: '600' }}>Task result not delivered</Text>
       </View>
-      {entries.map((entry) => (
-        <View key={entry.entryId} className="flex-row items-center" style={{ gap: 8 }}>
-          <Text numberOfLines={1} style={{ flex: 1, color: t.text2, fontSize: 13 }}>
-            {entry.preview}
-          </Text>
-          <Pressable
-            testID={`chat-agent-outbox-dismiss-${entry.entryId}`}
-            accessibilityLabel="Don't send this message"
-            disabled={pending.has(entry.entryId)}
-            hitSlop={8}
-            onPress={() => void dismiss(entry.entryId)}
-            style={{ opacity: pending.has(entry.entryId) ? 0.4 : 1 }}
-          >
-            <X size={15} color={t.text3} />
-          </Pressable>
-        </View>
-      ))}
+      <Pressable
+        testID={`chat-agent-outbox-retry-${entry.entryId}`}
+        accessibilityRole="button"
+        accessibilityLabel={`Retry delivering ${entry.preview}`}
+        disabled={pending.has(entry.entryId)}
+        onPress={() => void retry()}
+        style={{
+          minHeight: TRAY_ROW_HEIGHT,
+          paddingHorizontal: 8,
+          justifyContent: 'center',
+          opacity: pending.has(entry.entryId) ? 0.4 : 1,
+        }}
+      >
+        <Text style={{ color: t.accent, fontSize: 13, fontWeight: '600' }}>Retry</Text>
+      </Pressable>
+      <IconAction
+        testID={`chat-agent-outbox-hide-${entry.entryId}`}
+        label={`Hide the notice for ${entry.preview}`}
+        onPress={onHide}
+      />
     </View>
+  );
+}
+
+/** One stalled result shows as is; more fold under an amber summary and scroll, four rows at a time. */
+function StalledResults({
+  chatId,
+  entries,
+  onHide,
+}: {
+  chatId: string;
+  entries: AgentOutboxEntry[];
+  onHide: (entryId: string) => void;
+}) {
+  const t = useTrayTheme();
+  const [expanded, setExpanded] = useState(false);
+  const rows = (divided: boolean) =>
+    entries.map((entry, i) => (
+      <View key={entry.entryId}>
+        {(divided || i > 0) && <TrayDivider />}
+        <StalledRow chatId={chatId} entry={entry} onHide={() => onHide(entry.entryId)} />
+      </View>
+    ));
+  if (entries.length === 1) return rows(false);
+  const summary = `${entries.length} task results not delivered`;
+  return (
+    <>
+      <TrayHeader
+        icon={<CircleAlert size={14} color={t.amber} />}
+        label={summary}
+        labelColor={t.amber}
+        expanded={expanded}
+        onToggle={() => setExpanded((value) => !value)}
+        toggleTestID="chat-agent-outbox-stalled-toggle"
+        accessibilityLabel={`${expanded ? 'Hide' : 'Show'} ${entries.length} undelivered task results`}
+      />
+      {expanded && (
+        <ScrollView testID="chat-agent-outbox-stalled-list" style={{ maxHeight: TRAY_ROW_HEIGHT * 4 }}>
+          {rows(true)}
+        </ScrollView>
+      )}
+    </>
+  );
+}
+
+function HeldMessages({ chatId, entries }: { chatId: string; entries: AgentOutboxEntry[] }) {
+  const t = useTrayTheme();
+  const chats = useChatsStore((s) => s.chats);
+  const [expanded, setExpanded] = useState(false);
+  const { pending, run } = usePendingSet();
+  const titleOf = (id: string) => `"${chats.find((c) => c.id === id)?.title ?? 'another chat'}"`;
+  const cancel = (entryId: string) =>
+    run(entryId, () =>
+      cancelAgentOutboxEntry(chatId, entryId).catch((err: unknown) => {
+        console.warn('[chat] cancelAgentOutboxEntry failed', err);
+        showToast('That message was already sent');
+      }),
+    );
+  return (
+    <>
+      <TrayHeader
+        icon={<Bot size={14} color={t.text3} />}
+        label={outboxHeadline(entries, titleOf)}
+        expanded={expanded}
+        onToggle={() => setExpanded((value) => !value)}
+        toggleTestID="chat-agent-outbox-toggle"
+        accessibilityLabel={expanded ? 'Hide held messages' : 'Show held messages'}
+      />
+      {expanded && (
+        <ScrollView style={{ maxHeight: TRAY_ROW_HEIGHT * 4 }}>
+          {entries.map((entry) => (
+            <View key={entry.entryId}>
+              <TrayDivider />
+              <View className="flex-row items-center" style={{ minHeight: TRAY_ROW_HEIGHT, paddingLeft: 12 }}>
+                <Text numberOfLines={2} style={{ flex: 1, color: t.text2, fontSize: 13.5 }}>
+                  {entry.preview}
+                </Text>
+                <IconAction
+                  testID={`chat-agent-outbox-dismiss-${entry.entryId}`}
+                  label="Don't send this message"
+                  disabled={pending.has(entry.entryId)}
+                  onPress={() => void cancel(entry.entryId)}
+                />
+              </View>
+            </View>
+          ))}
+        </ScrollView>
+      )}
+    </>
+  );
+}
+
+/**
+ * Above the composer: messages another chat's agent sent here, held until this
+ * turn ends, each cancellable. Task results the daemon delivers on its own stay
+ * out, as on desktop; one whose delivery stalled shows with a retry.
+ */
+export function AgentOutboxChip({ chatId }: { chatId: string }) {
+  const entries = useChatsStore((s) => s.chats.find((c) => c.id === chatId)?.agentOutbox);
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
+  const messages = (entries ?? []).filter((entry) => !entry.systemOriginated);
+  const stalled = (entries ?? []).filter(
+    (entry) => entry.systemOriginated && entry.delivery === 'stalled' && !hidden.has(entry.entryId),
+  );
+  if (messages.length === 0 && stalled.length === 0) return null;
+
+  return (
+    <TrayCard testID="chat-agent-outbox">
+      {stalled.length > 0 && (
+        <StalledResults
+          chatId={chatId}
+          entries={stalled}
+          onHide={(entryId) => setHidden((prev) => new Set(prev).add(entryId))}
+        />
+      )}
+      {stalled.length > 0 && messages.length > 0 && <TrayDivider />}
+      {messages.length > 0 && <HeldMessages chatId={chatId} entries={messages} />}
+    </TrayCard>
   );
 }

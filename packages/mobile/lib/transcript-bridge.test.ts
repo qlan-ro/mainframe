@@ -108,3 +108,22 @@ it('accepts a session command list, or null once the session left, only with a c
     expect(decodeEmbedEvent(JSON.stringify(invalid))).toBeUndefined();
   }
 });
+
+it('validates the find state the transcript reports for the native find bar', () => {
+  const state = {
+    type: 'find-state',
+    chatId: 'chat-1',
+    available: true,
+    open: true,
+    query: 'lantern',
+    current: 2,
+    total: 5,
+    loading: false,
+    truncated: false,
+  };
+  expect(decode(state)).toMatchObject(state);
+  expect(decode({ ...state, error: 'Search failed' })).toMatchObject({ error: 'Search failed' });
+  expect(decode({ ...state, total: -1 })).toBeUndefined();
+  expect(decode({ ...state, chatId: 'bad id' })).toBeUndefined();
+  expect(decode({ ...state, available: undefined })).toBeUndefined();
+});

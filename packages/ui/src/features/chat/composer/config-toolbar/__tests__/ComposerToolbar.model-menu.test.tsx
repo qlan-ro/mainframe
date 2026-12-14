@@ -86,7 +86,10 @@ it.each<[string, AdapterModel[], Partial<Chat>, { name: string; effort?: string;
 ])('names the model and checks its row: %s', async (_case, models, chat, { name, effort, rows }) => {
   seedCatalog(claudeWith(...models));
   renderToolbar(chat);
-  expect(modelTrigger()).toHaveAttribute('aria-label', `Provider and model: ${effort ? `${name} ${effort}` : name}`);
+  expect(modelTrigger()).toHaveAttribute(
+    'aria-label',
+    `Provider and model: Claude · ${effort ? `${name} ${effort}` : name}`,
+  );
 
   await openModelMenu();
 
@@ -167,7 +170,7 @@ it('mid-turn the model stays readable and says why it is locked, but does not op
 
   expect(modelTrigger()).toHaveAttribute(
     'aria-label',
-    'Provider and model: Sonnet 4.5 High. Model changes apply after this turn',
+    'Provider and model: Claude · Sonnet 4.5 High. Model changes apply after this turn',
   );
   expect(modelTrigger()).toHaveAttribute('aria-disabled', 'true');
   expect(modelTrigger()).not.toBeDisabled();

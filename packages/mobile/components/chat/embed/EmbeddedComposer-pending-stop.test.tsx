@@ -73,6 +73,7 @@ async function pendingImageSend() {
     command.type === 'send' ? new Promise((resolve) => (answerSend = resolve)) : Promise.resolve(true),
   );
   const view = render(<EmbeddedComposer chatId="chat-1" chat={{ adapterId: 'codex' } as never} />);
+  fireEvent.click(view.getByRole('button', { name: 'Show queued messages' }));
   fireEvent.click(view.getByRole('button', { name: 'Copy queued message 1 to composer' }));
   await waitFor(() => expect(view.getByTestId('composer-thumbs-item-0')).toBeTruthy());
   fireEvent.click(view.getByRole('button', { name: 'Queue message' }));

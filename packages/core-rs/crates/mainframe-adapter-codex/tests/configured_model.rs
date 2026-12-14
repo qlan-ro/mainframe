@@ -11,7 +11,8 @@ use mainframe_adapter_api::{Adapter, AdapterSession};
 use mainframe_adapter_codex::CodexAdapter;
 use mainframe_types::adapter::EffortLevel;
 use mainframe_types::model_choice::CliDefaults;
-use model_support::Fixture;
+use model_support::{Fixture, Start};
+use serde_json::Value;
 
 #[tokio::test]
 async fn configured_model_uses_the_selected_cli_configuration() {
@@ -28,29 +29,75 @@ async fn configured_model_uses_the_selected_cli_configuration() {
     );
 }
 
+fn sent<'a>(requests: &'a [Value], method: &str) -> Vec<&'a Value> {
+    requests.iter().filter(|v| v["method"] == method).collect()
+}
+
 #[tokio::test]
 async fn inherited_resume_replaces_the_saved_thread_model_with_cli_configuration() {
+    for (name, start) in [
+        ("first prompt resumes", Start::Resume),
+        ("eager open resumes", Start::Open { saved: true }),
+    ] {
+        let fixture = Fixture::new();
+        let session = fixture.start("default", start, None).await.unwrap();
+        session
+            .send_message("hello".into(), vec![], None)
+            .await
+            .unwrap();
+        let requests = fixture.requests();
+        let resumes = sent(&requests, "thread/resume");
+        assert_eq!(resumes.len(), 1, "{name}");
+        assert_eq!(resumes[0]["params"]["model"], "cli-configured", "{name}");
+        assert_eq!(
+            sent(&requests, "turn/start")[0]["params"]["collaborationMode"]["settings"]["model"],
+            "cli-configured",
+            "{name}"
+        );
+        session.kill().await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn eager_open_probes_the_cli_only_for_an_inherited_resume() {
+    for (name, model, saved, resumed_with) in [
+        (
+            "named choice",
+            "saved-chat-model",
+            true,
+            Some("saved-chat-model"),
+        ),
+        ("no saved thread", "default", false, None),
+    ] {
+        let fixture = Fixture::new();
+        let session = fixture
+            .start(model, Start::Open { saved }, None)
+            .await
+            .unwrap();
+        let requests = fixture.requests();
+        assert!(sent(&requests, "config/read").is_empty(), "{name}");
+        let resumes = sent(&requests, "thread/resume");
+        assert_eq!(
+            resumes
+                .first()
+                .map(|r| r["params"]["model"].as_str().unwrap()),
+            resumed_with,
+            "{name}"
+        );
+        session.kill().await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn eager_open_fails_without_resuming_when_the_cli_model_is_unknown() {
     let fixture = Fixture::new();
-    let session = fixture.session("default", true).await;
-    session
-        .send_message("hello".into(), vec![], None)
-        .await
-        .unwrap();
-    let requests = fixture.requests();
-    let resume = requests
-        .iter()
-        .find(|v| v["method"] == "thread/resume")
-        .unwrap();
-    assert_eq!(resume["params"]["model"], "cli-configured");
-    let turn = requests
-        .iter()
-        .find(|v| v["method"] == "turn/start")
-        .unwrap();
-    assert_eq!(
-        turn["params"]["collaborationMode"]["settings"]["model"],
-        "cli-configured"
-    );
-    session.kill().await.unwrap();
+    fixture.flag("no-config");
+    fixture.flag("missing-model");
+    let opened = fixture
+        .start("default", Start::Open { saved: true }, None)
+        .await;
+    assert!(opened.is_err());
+    assert!(sent(&fixture.requests(), "thread/resume").is_empty());
 }
 
 #[tokio::test]
