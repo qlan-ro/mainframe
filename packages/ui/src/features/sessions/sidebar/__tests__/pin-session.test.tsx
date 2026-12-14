@@ -14,9 +14,15 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { SidebarProvider } from '@/components/ui/sidebar';
 import { createChat, getChat, listChats, pinChat } from '@/lib/api/chats';
+import { resetSessionListLoadState } from '../../runtime/list-load-state';
 import { SessionSidebar } from '../../SessionSidebar';
 
 const daemon = new Map<string, Chat>();
+
+interface Deferred {
+  resolve: () => void;
+  reject: (error: Error) => void;
+}
 
 function save(id: string, patch: Partial<Chat> = {}): Chat {
   const chat = {
@@ -149,7 +155,7 @@ it.each([
   expect(toast.error).toHaveBeenCalledWith(title, {
     id: 'pin-chat-chat-saved',
     description: 'The change wasn’t saved. Check that Mainframe is connected, then try again.',
-    action: { label: 'Try again', onClick: expect.any(Function) },
+    action: { label: 'Try again', keepOpen: true, onClick: expect.any(Function) },
   });
 
   await act(async () => lastAction(toast.error).onClick());
@@ -172,7 +178,7 @@ it('a pin saved before the list fails to refresh is reported as saved, never as 
   expect(toast.warning).toHaveBeenCalledWith('Chat pinned', {
     id: 'pin-chat-chat-saved',
     description: 'The chat list didn’t refresh, so the chat may still show in its old group.',
-    action: { label: 'Refresh', onClick: expect.any(Function) },
+    action: { label: 'Refresh', keepOpen: true, onClick: expect.any(Function) },
   });
 
   await act(async () => lastAction(toast.warning).onClick());
@@ -182,3 +188,32 @@ it('a pin saved before the list fails to refresh is reported as saved, never as 
   expect(toast.warning).toHaveBeenCalledTimes(1);
   expect(toast.error).not.toHaveBeenCalled();
 });
+
+it.each([
+  ['fails', (list: Deferred) => list.reject(new TypeError('Failed to fetch')), 'warns'],
+  ['is dropped by a daemon switch', () => resetSessionListLoadState(), 'clears'],
+] as const)(
+  'a pin waits out a newer list refresh, and its notice follows when that one %s',
+  async (_case, end, notice) => {
+    save('chat-saved');
+    mount(sidebar);
+    await flush();
+    const lists: Deferred[] = [];
+    vi.mocked(listChats).mockImplementation(
+      () => new Promise((resolve, reject) => void lists.push({ resolve: () => resolve([...daemon.values()]), reject })),
+    );
+
+    await clickPin('chat-saved', 'Pin');
+    act(() => void aui().threads.reload());
+    await flush();
+    expect(lists).toHaveLength(2);
+    lists[0]!.resolve();
+    await flush();
+    expect(toast.dismissIfActive).not.toHaveBeenCalled();
+
+    await act(async () => end(lists[1]!));
+    await flush();
+    expect(toast.warning).toHaveBeenCalledTimes(notice === 'warns' ? 1 : 0);
+    expect(toast.dismissIfActive).toHaveBeenCalledTimes(notice === 'warns' ? 0 : 1);
+  },
+);

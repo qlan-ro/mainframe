@@ -10,12 +10,15 @@
  *
  * `loaded` latches once and stays latched; a daemon switch or webview reload starts a fresh run.
  * `failed` is about the latest request only: what is on screen may be out of date.
+ * `pending` says that request is still out, so `failed` still speaks for an older one.
  */
 import { create } from 'zustand';
 
 interface SessionListLoadState {
   loaded: boolean;
   failed: boolean;
+  pending: boolean;
+  markPending: () => void;
   setFailed: (failed: boolean) => void;
   markLoaded: () => void;
 }
@@ -23,7 +26,9 @@ interface SessionListLoadState {
 export const useSessionListLoadState = create<SessionListLoadState>((set) => ({
   loaded: false,
   failed: false,
-  setFailed: (failed) => set((s) => (s.failed === failed ? s : { failed })),
+  pending: false,
+  markPending: () => set((s) => (s.pending ? s : { pending: true })),
+  setFailed: (failed) => set((s) => (s.failed === failed && !s.pending ? s : { failed, pending: false })),
   markLoaded: () => set((s) => (s.loaded ? s : { loaded: true })),
 }));
 
@@ -32,5 +37,26 @@ export const sessionListEpoch = (): number => epoch;
 
 export function resetSessionListLoadState(): void {
   epoch += 1;
-  useSessionListLoadState.setState({ loaded: false, failed: false });
+  useSessionListLoadState.setState({ loaded: false, failed: false, pending: false });
+}
+
+type ListOutcome = 'refreshed' | 'failed' | 'stale';
+
+/** How the latest list request of connection `since` went, once none is out; `stale` once the connection changed. */
+export function latestListOutcome(since: number): Promise<ListOutcome> {
+  const outcome = ({ pending, failed }: SessionListLoadState): ListOutcome | null => {
+    if (epoch !== since) return 'stale';
+    if (pending) return null;
+    return failed ? 'failed' : 'refreshed';
+  };
+  return new Promise((resolve) => {
+    const now = outcome(useSessionListLoadState.getState());
+    if (now != null) return resolve(now);
+    const stop = useSessionListLoadState.subscribe((state) => {
+      const settled = outcome(state);
+      if (settled == null) return;
+      stop();
+      resolve(settled);
+    });
+  });
 }
