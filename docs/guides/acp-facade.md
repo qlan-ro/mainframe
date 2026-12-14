@@ -2,13 +2,13 @@
 
 The Mainframe daemon speaks the [Agent Client Protocol](https://agentclientprotocol.com) (ACP, protocol version 2) to chat clients. If you want to drive Mainframe-managed agents from your own UI, a bot, an editor plugin, or a script, this is the socket to use. Everything the desktop app does in a chat (send, stream, approve tool calls, reconnect) goes through it.
 
-This guide is for integrators. It covers the wire contract and the behaviors a client has to get right. For the route-by-route reference, see the [API reference](../API-REFERENCE.md#acp-chat-facade-acpprofile); for the design rationale, the [protocol spec](../specs/2026-08-28-todo-350-wire-protocol-payload-grammar.md).
+This guide is for integrators. It covers the wire contract and the behaviors a client has to get right. To get a plain ACP client running first, start with the [ACP quickstart](./acp-quickstart.md). For the route-by-route reference, see the [API reference](../API-REFERENCE.md#acp-chat-facade-acpprofile); for the design rationale, the [protocol spec](../specs/2026-08-28-todo-350-wire-protocol-payload-grammar.md).
 
-Mainframe follows ACP wherever ACP has a construct. Where it does not (queued prompts, heartbeats, rich permission answers, display fidelity), the extra data rides a `_mainframe.dev` namespace inside ACP's `_meta` fields or arrives as `_mainframe.dev/*` notifications. A stock ACP client that ignores that namespace still gets a coherent chat. A Mainframe-aware client gets the full experience.
+Mainframe follows ACP wherever ACP has a construct, held prompts included. Where it does not (queue snapshots and queue edits, heartbeats, rich permission answers, display fidelity), the extra data rides a `_mainframe.dev` namespace inside ACP's `_meta` fields or arrives as `_mainframe.dev/*` notifications. A stock ACP client that ignores that namespace still gets a coherent chat. A Mainframe-aware client gets the full experience.
 
 ## Before you start
 
-You need a running daemon (see [Running the daemon](./running-the-daemon.md)) with at least one agent CLI installed. ACP sessions in Mainframe are chats, and a chat lives in a registered project, so register the project over REST once:
+You need a running daemon (see [Running the daemon](./running-the-daemon.md)) with at least one agent CLI installed. ACP sessions in Mainframe are chats, and a chat lives in a registered project. ACP has no call that registers one, so add the folder as a project in the Mainframe app first, or over REST from the daemon's machine:
 
 ```bash
 curl -s -X POST http://127.0.0.1:31415/api/projects -H 'content-type: application/json' \
@@ -17,7 +17,7 @@ curl -s -X POST http://127.0.0.1:31415/api/projects -H 'content-type: applicatio
 
 Then create sessions on the socket with `session/new` (see [Sessions](#sessions)). Chats created over REST with `POST /api/chats` are sessions too. `GET /api/adapters` lists the adapter ids you can connect to and whether each CLI is installed.
 
-Authentication follows the daemon's usual rule. A loopback caller never needs a token. A remote caller (through a tunnel) needs a paired device token, passed as `?token=` on the upgrade URL because browser WebSocket clients cannot set headers. Pairing is described under [Authentication](../API-REFERENCE.md#authentication).
+Authentication follows the daemon's usual rule. The daemon listens on loopback only, and a loopback caller never needs a token. A remote caller (through the tunnel) needs a paired device token, passed as `?token=` on the upgrade URL because browser WebSocket clients cannot set headers. The [quickstart](./acp-quickstart.md#connect) walks through pairing, and [Authentication](../API-REFERENCE.md#authentication) has the routes.
 
 ## Connect
 
@@ -198,7 +198,7 @@ Prompts follow the ACP [prompt lifecycle](https://agentclientprotocol.com/protoc
 
 The `user_message` update for that message carries the same `messageId`, and either may arrive first. The reply does not mean the turn finished; read run state from `state_update`.
 
-While a turn runs, a new prompt waits in the chat's queue and its reply waits with it. Prompts are inserted in the order they arrived, however long that takes, so give `session/prompt` a long timeout or none. A waiting prompt is listed in `_mainframe.dev/queue_state` (see [Queued prompts](#queued-prompts)), not in the transcript. The app's Stop pauses the queue, and waiting prompts stay pending until it resumes; `session/cancel` withdraws them instead.
+While a turn runs, a new prompt waits in the chat's queue and its reply waits with it. Prompts are inserted in the order they arrived, however long that takes, so give `session/prompt` a long timeout or none. A waiting prompt is listed in `_mainframe.dev/queue_state` (see [Queued prompts](#queued-prompts)), not in the transcript. `session/cancel` withdraws waiting prompts, and the desktop app's Stop sends that same `session/cancel`.
 
 `idempotencyKey` (optional, 1 to 255 characters) makes a retry safe:
 
@@ -678,60 +678,7 @@ If you already have an ACP client, expect these deviations:
 
 ## A minimal client
 
-Node 22 or newer has a global `WebSocket`, so this needs no dependencies. It initializes, creates a session in a registered project, sends one prompt, prints agent text as it arrives (the first upsert, then any streamed chunks), approves every gate, and exits when the turn ends.
-
-```js
-// node client.mjs <project root> "<prompt>"
-const [cwd, text] = process.argv.slice(2);
-const ws = new WebSocket(`ws://127.0.0.1:31415/acp/claude`);
-let nextId = 1;
-const pending = new Map();
-
-const call = (method, params) =>
-  new Promise((resolve, reject) => {
-    const id = nextId++;
-    pending.set(id, { resolve, reject });
-    ws.send(JSON.stringify({ jsonrpc: '2.0', id, method, params }));
-  });
-const notify = (method, params) => ws.send(JSON.stringify({ jsonrpc: '2.0', method, params }));
-
-ws.onmessage = ({ data }) => {
-  const frame = JSON.parse(data);
-  if ('id' in frame && !('method' in frame)) {
-    const waiter = pending.get(frame.id);
-    pending.delete(frame.id);
-    frame.error ? waiter.reject(frame.error) : waiter.resolve(frame.result);
-    return;
-  }
-  if (frame.method === 'session/request_permission') {
-    const first = frame.params.options[0];
-    console.log(`\n[gate] ${frame.params.title} -> ${first.name}`);
-    ws.send(JSON.stringify({ jsonrpc: '2.0', id: frame.id,
-      result: { outcome: { outcome: 'selected', optionId: first.optionId } } }));
-    return;
-  }
-  if (frame.method !== 'session/update') return;
-  const { update } = frame.params;
-  if (update.sessionUpdate === 'agent_message' && update.content) {
-    process.stdout.write('\n' + update.content.filter((b) => b.type === 'text').map((b) => b.text).join(''));
-  } else if (update.sessionUpdate === 'agent_message_chunk' && update.content.type === 'text') {
-    process.stdout.write(update.content.text);
-  } else if (update.sessionUpdate === 'tool_call_update' && update.title) {
-    console.log(`\n[tool] ${update.title}`);
-  } else if (update.sessionUpdate === 'state_update' && update.state === 'idle' && update.stopReason) {
-    console.log(`\n[done] ${update.stopReason}`);
-    ws.close();
-  }
-};
-
-ws.onopen = async () => {
-  await call('initialize', { protocolVersion: 2, info: { name: 'example', version: '0.0.1' } });
-  const { sessionId } = await call('session/new', { cwd, mcpServers: [] });
-  await call('session/prompt', { sessionId, prompt: [{ type: 'text', text }] });
-};
-```
-
-To continue an existing chat instead, find it with `session/list` and `session/resume` it with the listed `cwd` and `replayFrom: { type: 'start' }`. A real client also opts into heartbeats and resumes on a gap, keeps an accumulator instead of printing, and opts into the notifications it handles, such as `queuedPrompts` and `resync`.
+The [ACP quickstart](./acp-quickstart.md) has a runnable client that uses only Node 24 built-ins and standard ACP. It creates a session in a registered project, makes sure the agent asks before acting, prompts it, asks you about every permission request, handles Ctrl-C as `session/cancel`, then lists, renames, closes, resumes with replay and, if you ask, deletes the session it created. A real client keeps a full item accumulator (see [Read the stream](#read-the-stream)) and opts into the extensions it handles, such as `heartbeat`, `queuedPrompts` and `resync`.
 
 ## What is not on this socket
 

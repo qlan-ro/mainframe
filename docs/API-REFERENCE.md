@@ -83,11 +83,11 @@ whatever routes a loaded plugin nests under its own id (dynamic; see
 Source: `packages/core-rs/crates/mainframe-server/src/middleware/auth.rs`,
 `src/websocket.rs`.
 
-- **No `AUTH_TOKEN_SECRET` set** (the common desktop-app case): the auth
-  middleware is a no-op and every request is accepted, including from
-  non-loopback peers. This is the default for a local daemon talking only to
-  its own desktop shell.
-- **`AUTH_TOKEN_SECRET` set** (remote/tunnel mode): a caller from a loopback
+At startup, `mainframe-daemon` loads the signing secret from the environment
+or configuration. If neither supplies one, `ensure_auth_secret()` generates
+and saves one. Startup fails if the daemon cannot resolve the secret.
+
+- For ordinary HTTP routes, a caller from a loopback
   address (`127.0.0.1`, `::1`) is still never rejected, but a valid `Bearer
   <device token>` on the request attaches a `TokenPayload` the route handlers
   can read. A caller from a non-loopback address must present a valid device

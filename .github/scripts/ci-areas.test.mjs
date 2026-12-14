@@ -29,6 +29,8 @@ const cases = {
   'pnpm-lock.yaml': ['static', 'ui', 'mobile', 'e2e'],
   'tools/acp-conformance/vendor/v2/schema.json': ['acp-conformance', 'acp-harness'],
   'tools/acp-conformance/smoke/runner.mjs': ['acp-conformance', 'acp-harness'],
+  'docs/guides/acp-quickstart.md': ['acp-conformance', 'acp-harness'],
+  'docs/guides/acp-quickstart/client.mjs': ['acp-conformance', 'acp-harness'],
   'tools/acp-conformance/README.md': [],
   '.github/workflows/pr.yml': ['static', 'ui', 'mobile', 'e2e', 'daemon', 'shell', 'changelog', 'acp-conformance', 'acp-harness'],
 };
