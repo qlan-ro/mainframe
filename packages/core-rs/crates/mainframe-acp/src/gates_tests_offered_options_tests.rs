@@ -99,7 +99,10 @@ fn claude_hides_allow_always_without_suggestions() {
             destination: mainframe_types::adapter::ControlDestination::Session,
         }]),
     );
-    let ids: Vec<String> = with_suggestion.params.unwrap()["options"]
+    let params = with_suggestion.params.unwrap();
+    let description = params["description"].as_str().unwrap();
+    assert!(description.contains("acceptEdits") && description.contains("session"));
+    let ids: Vec<String> = params["options"]
         .as_array()
         .unwrap()
         .iter()

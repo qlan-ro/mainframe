@@ -411,15 +411,16 @@ When the agent needs approval, the daemon sends you a request:
   "params": {
     "sessionId": "chat_9f2a3b1c",
     "title": "Allow Bash to run?",
+    "description": "{\"command\":\"pwd\"}\nChoosing “Always allow” also applies these changes\n[{\"type\":\"addRules\",\"rules\":[{\"toolName\":\"Bash\",\"ruleContent\":\"pwd\"}],\"behavior\":\"allow\",\"destination\":\"localSettings\"}]",
     "subject": { "type": "tool_call", "toolCall": { "toolCallId": "tool:toolu_01A" } },
     "options": [
       { "optionId": "allow-once", "name": "Allow once", "kind": "allow_once" },
       { "optionId": "allow-always", "name": "Always allow", "kind": "allow_always" },
       { "optionId": "reject-once", "name": "Reject", "kind": "reject_once" } ],
     "_meta": { "_mainframe.dev": { "controlRequest": { "requestId": "req_001", "toolUseId": "toolu_01A",
-      "toolName": "Bash", "input": { "command": "rm -rf /tmp/scratch" },
+      "toolName": "Bash", "input": { "command": "pwd" },
       "suggestions": [ { "type": "addRules", "behavior": "allow", "destination": "localSettings",
-        "rules": [ { "toolName": "Bash", "ruleContent": "rm -rf /tmp/scratch" } ] } ] } } } } }
+        "rules": [ { "toolName": "Bash", "ruleContent": "pwd" } ] } ] } } } } }
 ```
 
 Updates keep streaming while the gate is open. Answer with a JSON-RPC response under the same id. Note the nesting: the result has an `outcome` object, which has its own `outcome` tag.
@@ -432,7 +433,8 @@ Updates keep streaming while the gate is open. Answer with a JSON-RPC response u
 Rules that matter:
 
 - The subject names the transcript tool call the gate is for, the same `toolCallId` its `tool_call_update` items carry. A gate that belongs to no tool call, such as a provider's own form, has no subject.
-- Render the options the daemon offers and send back one of their ids. Do not infer what an option does from its `kind` or `name`; the adapter owns the effect. `allow-always` is only offered when the adapter has something durable to save, which for Claude means at least one entry of `suggestions` that an answer may save (see below), as in the example above. The list can hold shapes you do not know; skip them.
+- Show the description and the offered options. Send the id of the option the user selects. Each provider defines what its options do.
+- For Claude, the description shows the tool input and the changes that “Always allow” would save, including their destinations. Either approval sends the original input to Claude. Only “Always allow” also sends the listed changes. The daemon omits that option when there is nothing it can save.
 - Only an offered option can approve. An `optionId` the daemon did not offer, an error response under the gate id, and `{ "outcome": { "outcome": "cancelled" } }` each deny the request once. The agent goes on with the denial, and the turn keeps running; send `session/cancel` to stop it.
 - Unknown `kind` values may appear from a newer daemon. Render them neutrally and treat them as deny, never as approval.
 

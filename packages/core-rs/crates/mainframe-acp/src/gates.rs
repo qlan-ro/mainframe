@@ -68,15 +68,7 @@ pub fn parse_reply(
     }
 }
 
-/// The options a permission request offers. The client must not infer an
-/// effect from an option's `kind` or `name`: the daemon applies the offered
-/// option it names. A question offers its own choices
-/// ([`gate_choices::fallback_options`]).
-///
-/// An EMPTY adapter list is offered the reject option and nothing else. The
-/// adapter had labels to give and had none (Codex's plan exit before it knows
-/// them), so no selectable answer exists; Claude's triad here would make the
-/// gate approvable by an id the adapter never named.
+/// An empty provider list permits only rejection. Claude supplies no list.
 pub fn offered_options(request: &ControlRequest) -> Vec<PermissionOption> {
     if let Some(questions) = gate_questions::read(request) {
         return gate_choices::fallback_options(&questions);
@@ -97,8 +89,28 @@ pub(crate) fn reject_option(name: &str) -> PermissionOption {
     }
 }
 
-/// Allow-once and reject-once always, plus allow-always only when the CLI
-/// sent a suggestion that may be saved (`ControlUpdate::grantable`).
+fn grantable(request: &ControlRequest) -> impl Iterator<Item = &ControlUpdate> {
+    request
+        .suggestions
+        .iter()
+        .filter(|update| update.grantable())
+}
+
+fn claude_description(request: &ControlRequest) -> Option<String> {
+    if request.options.is_some() {
+        return None;
+    }
+    let input = serde_json::to_string(&request.input).ok()?;
+    let changes: Vec<_> = grantable(request).collect();
+    if changes.is_empty() {
+        return Some(input);
+    }
+    let rules = serde_json::to_string(&changes).ok()?;
+    Some(format!(
+        "{input}\nChoosing “Always allow” also applies these changes\n{rules}"
+    ))
+}
+
 fn claude_default_options(request: &ControlRequest) -> Vec<PermissionOption> {
     let mut options = vec![PermissionOption {
         option_id: OPTION_ALLOW_ONCE.into(),
@@ -106,7 +118,7 @@ fn claude_default_options(request: &ControlRequest) -> Vec<PermissionOption> {
         kind: PermissionOptionKind::AllowOnce,
         meta: None,
     }];
-    if request.suggestions.iter().any(ControlUpdate::grantable) {
+    if grantable(request).next().is_some() {
         options.push(PermissionOption {
             option_id: OPTION_ALLOW_ALWAYS.into(),
             name: "Always allow".into(),
@@ -177,7 +189,10 @@ pub fn build_request(session_id: &str, id: RequestId, request: &ControlRequest) 
             gate_questions::title(request, &questions),
             Some(gate_choices::describe(&questions)),
         ),
-        None => (format!("Allow {} to run?", request.tool_name), None),
+        None => (
+            format!("Allow {} to run?", request.tool_name),
+            claude_description(request),
+        ),
     };
     let payload = RequestPermissionRequest {
         session_id: session_id.to_string(),
@@ -241,9 +256,17 @@ pub fn parse_answer(
 }
 
 fn option_answer(request: &ControlRequest, selected: &PermissionOption) -> ControlResponse {
+    let behavior = behavior_for(selected.kind);
+    let passthrough = request.options.is_none() && behavior == ControlBehavior::Allow;
     ControlResponse {
-        behavior: behavior_for(selected.kind),
-        updated_input: updated_input_from_option(selected),
+        behavior,
+        updated_input: if passthrough {
+            Some(request.input.clone())
+        } else {
+            updated_input_from_option(selected)
+        },
+        updated_permissions: (passthrough && selected.kind == PermissionOptionKind::AllowAlways)
+            .then(|| grantable(request).cloned().collect()),
         scope: matches!(selected.kind, PermissionOptionKind::AllowAlways)
             .then_some(PermissionScope::Session),
         ..deny(request)

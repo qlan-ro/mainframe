@@ -48,8 +48,12 @@ fn control_request_with_suggestions(
 /// The answer to a gate offering `options` (the adapter's own list, or `None`
 /// for Claude's own three) that names `option` and carries `meta`.
 fn answer(options: Value, option: &str, meta: Value) -> Result<ControlResponse, GateAnswerError> {
-    let suggestion = json!([{"type": "setMode", "mode": "acceptEdits", "destination": "session"}]);
+    let suggestion = json!([
+        {"type": "setMode", "mode": "acceptEdits", "destination": "session"},
+        {"type": "futureUpdate"}
+    ]);
     let request = ControlRequest {
+        input: HashMap::from([("command".into(), json!("pwd"))]),
         options: serde_json::from_value(options).unwrap(),
         ..control_request_with_suggestions(serde_json::from_value(suggestion).unwrap())
     };
@@ -75,9 +79,16 @@ fn a_plain_answer_is_the_offered_option_it_names() {
     let question = json!([{"optionId": "q1-yes", "name": "Yes", "kind": "allow_once",
         "_meta": {"_mainframe.dev": {"updatedInput": {"answers": ["Yes"]}}}}]);
     let session = Some(PermissionScope::Session);
+    let original = Some(json!({"command": "pwd"}));
     for (options, option, behavior, scope, input) in [
-        (Value::Null, OPTION_ALLOW_ONCE, Allow, None, None),
-        (Value::Null, OPTION_ALLOW_ALWAYS, Allow, session, None),
+        (
+            Value::Null,
+            OPTION_ALLOW_ONCE,
+            Allow,
+            None,
+            original.clone(),
+        ),
+        (Value::Null, OPTION_ALLOW_ALWAYS, Allow, session, original),
         (Value::Null, OPTION_REJECT_ONCE, Deny, None, None),
         (
             question,
@@ -98,12 +109,19 @@ fn a_plain_answer_is_the_offered_option_it_names() {
             (behavior, scope),
             "{option}"
         );
+        let edit = json!({"type": "setMode", "mode": "acceptEdits", "destination": "session"});
+        let saved = (option == OPTION_ALLOW_ALWAYS).then_some(vec![edit]);
+        assert_eq!(json!(control.updated_permissions), json!(saved), "{option}");
         assert_eq!(
             control.updated_input.map(|input| json!(input)),
             input,
             "{option}"
         );
     }
+}
+
+#[test]
+fn unknown_or_cancelled_options_never_approve() {
     let unknown = answer(Value::Null, "some-future-option", Value::Null);
     let error = GateAnswerError::UnknownOption("some-future-option".into());
     assert_eq!(unknown.unwrap_err(), error, "never an approval");
@@ -142,7 +160,7 @@ fn a_rich_answer_refines_but_never_replaces_the_selected_option() {
             Value::Null,
             OPTION_ALLOW_ONCE,
             stale,
-            allowed(None, None),
+            allowed(None, Some(json!({"command": "pwd"}))),
         ),
         (
             "naming an option never offered",
