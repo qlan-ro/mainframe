@@ -80,15 +80,46 @@ it('retries only the one asked for of two identical messages, under its own key'
   expect(pending().map(({ status }) => status)).toEqual(['failed', 'pending']);
 });
 
+const BACKGROUND_GATE = { isRunning: false, displayStatus: 'waiting' } as const;
+
 it.each([
-  { name: 'settles once the daemon runs nothing', isRunning: false, newer: false, run: 'idle', left: [] },
-  { name: 'keeps running while the daemon runs a turn', isRunning: true, newer: false, run: 'running', left: [] },
-  { name: 'keeps a newer send running', isRunning: false, newer: true, run: 'running', left: ['next'] },
-])('a Retry the daemon answers with the message already in, and no turn, $name', async (c) => {
+  { name: 'settles once the daemon runs nothing', read: { isRunning: false }, newer: false, run: 'idle', left: [] },
+  {
+    name: 'settles when only a background task waits for permission',
+    read: { ...BACKGROUND_GATE, processState: 'idle' },
+    newer: false,
+    run: 'idle',
+    left: [],
+  },
+  {
+    name: 'settles when no process runs and a background task waits',
+    read: { ...BACKGROUND_GATE, processState: null },
+    newer: false,
+    run: 'idle',
+    left: [],
+  },
+  {
+    name: 'keeps running while the daemon runs a turn',
+    read: { isRunning: true, displayStatus: 'working', processState: 'working' },
+    newer: false,
+    run: 'running',
+    left: [],
+  },
+  {
+    name: 'keeps running while the turn waits for permission beside a background gate',
+    read: { ...BACKGROUND_GATE, processState: 'working' },
+    newer: false,
+    run: 'running',
+    left: [],
+  },
+  { name: 'keeps running when the chat cannot be read', read: 'unreadable', newer: false, run: 'running', left: [] },
+  { name: 'keeps a newer send running', read: { isRunning: false }, newer: true, run: 'running', left: ['next'] },
+] as const)('a Retry the daemon answers with the message already in, and no turn, $name', async (c) => {
   const { ctrl, acpClient, pending } = await afterLostReplies('ship it');
   // The first attempt was inserted, and its turn ended while the reply was lost: the catch-up shows it.
   acpClient.emitUpdate(CHAT_ID, userMessageUpdate('m-1', 'ship it'));
-  vi.mocked(getChat).mockResolvedValue(makeChat({ isRunning: c.isRunning }));
+  if (c.read === 'unreadable') vi.mocked(getChat).mockRejectedValue(new Error('daemon unreachable'));
+  else vi.mocked(getChat).mockResolvedValue(makeChat(c.read));
 
   await ctrl.retryMessage(pending()[0]!.clientId);
   if (c.newer) await ctrl.sendMessage(makeMsg('next'));

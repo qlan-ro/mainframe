@@ -79,7 +79,7 @@ it.each([
 it.each([
   ['text with an image', 'look'],
   ['an image alone', ''],
-])('%s a Stop overtook while the chat loaded keeps its file for one Retry, never uploaded before', async (_n, text) => {
+])('%s a Stop overtook while the chat loaded keeps its file through a failed Retry upload', async (_n, text) => {
   const rig = makeController(CHAT_ID);
   const chat = deferred<ReturnType<typeof makeChat>>();
   vi.mocked(getChat).mockReturnValueOnce(chat.promise);
@@ -97,10 +97,17 @@ it.each([
   expect(failed).toMatchObject({ status: 'failed', text, attachments: [{ name: 'a.png' }] });
   expect(failed).not.toHaveProperty('deliveryUnknown');
 
+  vi.mocked(uploadAttachments).mockRejectedValueOnce(new Error('upload failed'));
+  await expect(rig.ctrl.retryMessage(failed!.clientId)).rejects.toThrow('upload failed');
+  expect(written(rig)).toEqual([]);
+  expect(pending(rig)).toMatchObject([{ status: 'failed', text, attachments: [{ name: 'a.png' }] }]);
+
   await rig.ctrl.retryMessage(failed!.clientId);
-  expect(uploadAttachments).toHaveBeenCalledTimes(1);
+  expect(uploadAttachments).toHaveBeenCalledTimes(2);
   expect(written(rig)).toEqual([text]);
-  expect(rig.acpClient.promptCalls[0]!.request._meta).toMatchObject({ '_mainframe.dev': { attachmentIds: ['att-1'] } });
+  const { request } = rig.acpClient.promptCalls[0]!;
+  expect(request._meta).toMatchObject({ '_mainframe.dev': { attachmentIds: ['att-1'] } });
+  expect(request.idempotencyKey).toBe(failed!.idempotencyKey);
 });
 
 it('a draft’s first message a Stop overtook goes back to its composer once, never sent', async () => {

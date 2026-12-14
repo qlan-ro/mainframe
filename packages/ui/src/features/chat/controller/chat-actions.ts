@@ -178,8 +178,8 @@ export async function retryChatMessage(host: ChatActionHost, clientId: string, r
       attempt,
     });
   } catch (error) {
-    // Stopped before it went out: the failed message and its Retry come back as they were.
-    host.dispatch({ type: 'local.message.failed', clientId, error, stage: 'send', pending });
+    // The failed message and its Retry come back as they were, files not uploaded yet included.
+    host.dispatch({ type: 'local.message.failed', clientId, error, stage: 'send', pending, retainAttachments: true });
     failUnsent(unsentId, error);
     if (!(error instanceof StoppedBeforeWrite)) throw error;
   }
