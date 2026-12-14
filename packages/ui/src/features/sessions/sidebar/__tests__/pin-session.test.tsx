@@ -13,7 +13,8 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { SidebarProvider } from '@/components/ui/sidebar';
-import { createChat, getChat, listChats, pinChat } from '@/lib/api/chats';
+import { getChat, listChats, pinChat } from '@/lib/api/chats';
+import { createAcpSession } from '@/lib/daemon/acp-sessions';
 import { resetSessionListLoadState } from '../../runtime/list-load-state';
 import { SessionSidebar } from '../../SessionSidebar';
 
@@ -45,7 +46,7 @@ beforeEach(() => {
   daemon.clear();
   vi.mocked(listChats).mockImplementation(async () => [...daemon.values()]);
   vi.mocked(getChat).mockImplementation(async (_port, id) => daemon.get(id) ?? Promise.reject(new Error('404')));
-  vi.mocked(createChat).mockImplementation(async () => save('chat-new'));
+  vi.mocked(createAcpSession).mockImplementation(async () => save('chat-new'));
   vi.mocked(pinChat).mockImplementation(async (_port, id, pinned) => {
     const chat = daemon.get(id);
     if (chat == null) throw new Error(`404: no chat ${id}`);
