@@ -1,15 +1,11 @@
 import { useNativeMessageActions } from './useNativeMessageActions';
-import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
 import { setComposerQuote } from '../../../store/composer-quote';
 import { receiveSessionLists } from './session-lists';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { router } from 'expo-router';
 import { Linking } from 'react-native';
-import type { WebView } from 'react-native-webview';
 import { getActiveBaseUrl, getActiveToken } from '../../../lib/auth';
-import { UnconfirmedSend } from '../../../lib/unconfirmed-send';
 import {
-  commandDiagnostic,
   decodeEmbedEvent,
   embedExternalLink,
   emptyTranscriptState,
@@ -17,8 +13,7 @@ import {
   type CommandOutcome,
 } from '../../../lib/transcript-bridge';
 import type { EmbedComposerCommand as ChatCommand } from '@qlan-ro/mainframe-client-core/embed/bridge';
-
-type Command = ChatCommand | { type: 'init'; config: object } | { type: 'open-chat'; chatId: string };
+import { useBridgeRequests } from './bridge-requests';
 
 export function useTranscriptBridge(
   document: string,
@@ -231,72 +226,4 @@ async function daemonConnection() {
     throw new Error('Invalid daemon origin');
   }
   return { endpoint: url.origin, token };
-}
-
-function useBridgeRequests(document: string, generation: string) {
-  const web = useRef<WebView<unknown>>(null);
-  const sequence = useRef(0);
-  const pending = useRef<{
-    id: string;
-    resolve: (outcome: CommandOutcome) => void;
-    done: Promise<CommandOutcome>;
-  } | null>(null);
-
-  useEffect(
-    () => () => {
-      pending.current?.resolve('page-reset');
-      pending.current = null;
-    },
-    [generation],
-  );
-
-  const acknowledge = (id: string, outcome: CommandOutcome) => {
-    if (pending.current?.id !== id) return;
-    const { resolve } = pending.current;
-    pending.current = null;
-    resolve(outcome);
-  };
-
-  const request = useCallback(
-    async (command: Command, active: () => boolean = () => true): Promise<CommandOutcome> => {
-      while (pending.current && active()) await pending.current.done;
-      const started = Date.now();
-      if (!web.current || !active()) return commandDiagnostic(command.type, 'unavailable', started);
-      const id = String(++sequence.current);
-      const message = JSON.stringify({ ...command, version: 1, requestId: id });
-      let finish!: (outcome: CommandOutcome) => void;
-      const done = new Promise<CommandOutcome>((resolve) => {
-        finish = resolve;
-      });
-      const inject = () =>
-        web.current?.injectJavaScript(
-          `if (location.href === ${JSON.stringify(document)}) window.mainframeTranscriptReceive?.(${message}); true;`,
-        );
-      const retry = command.type === 'send' ? setInterval(inject, 35000) : undefined;
-      const timeout = command.type === 'send' ? undefined : setTimeout(() => acknowledge(id, 'timeout'), 35000);
-      pending.current = {
-        id,
-        done,
-        resolve: (outcome) => {
-          clearTimeout(timeout);
-          clearInterval(retry);
-          finish(outcome);
-        },
-      };
-      try {
-        inject();
-      } catch {
-        acknowledge(id, 'unavailable');
-      }
-      const outcome = await done;
-      if (outcome === 'queued_message_gone') throw new ApiRequestError('Conflict', [], 409, outcome);
-      if (outcome === 'page-reset' && command.type === 'send') {
-        throw new UnconfirmedSend();
-      }
-      return commandDiagnostic(command.type, outcome, started);
-    },
-    [document],
-  );
-
-  return { web, request, acknowledge };
 }

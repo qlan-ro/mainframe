@@ -1,0 +1,72 @@
+// @vitest-environment jsdom
+/** The phone's Stop reaching the page while its send still uploads: both are answered, and the send never goes out. */
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+vi.mock('../lib/api/attachments', () => ({ uploadAttachments: vi.fn() }));
+vi.mock('../lib/api/chats', () => ({
+  getChat: vi.fn(),
+  getChatWorkflowRuns: vi.fn().mockResolvedValue([]),
+  resumeChat: vi.fn().mockResolvedValue(undefined),
+  unarchiveNativeSession: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn(), info: vi.fn() } }));
+
+import { uploadAttachments } from '../lib/api/attachments';
+import { getChat } from '../lib/api/chats';
+import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
+import { deferred } from '@/features/chat/controller/__tests__/acp-plane-kit';
+import { CHAT_ID, flushMicrotasks, makeChat, makeController } from '@/features/chat/controller/__tests__/acp-test-kit';
+import { installBridge } from './native-bridge';
+
+const config = { version: 1, endpoint: 'http://localhost:3000', token: 'fixture', chatId: CHAT_ID };
+const posted: { type: string; requestId?: string; ok?: boolean; code?: string }[] = [];
+const results = () => posted.filter((event) => event.type === 'result').map(({ requestId, ok }) => ({ requestId, ok }));
+
+beforeEach(() => {
+  localStorage.clear();
+  useHeldQueue.setState({ byChat: {} });
+  vi.mocked(getChat).mockResolvedValue(makeChat({ isRunning: false }));
+  window.ReactNativeWebView = { postMessage: (json) => posted.push(JSON.parse(json)) };
+});
+afterEach(() => {
+  posted.length = 0;
+  delete window.ReactNativeWebView;
+  delete window.mainframeTranscriptReceive;
+});
+
+it.each([
+  ['an idle chat, whose Stop showed for the send alone', false],
+  ['a running turn', true],
+])('in %s, a Stop sent while the send uploads is answered first and the send comes back once', async (_n, running) => {
+  const rig = makeController(CHAT_ID);
+  await rig.ctrl.load();
+  if (running) rig.acpClient.emitUpdate(CHAT_ID, { sessionUpdate: 'state_update', state: 'running' });
+  installBridge({ init: () => rig.ctrl, openChat: () => rig.ctrl });
+  const receive = (command: object) => window.mainframeTranscriptReceive!({ version: 1, ...command });
+  await receive({ type: 'init', requestId: 'init', config });
+  const upload = deferred<string[]>();
+  vi.mocked(uploadAttachments).mockReturnValueOnce(upload.promise);
+
+  const image = { name: 'a.png', mediaType: 'image/png', base64: 'aGVsbG8=' };
+  const send = receive({ type: 'send', requestId: 'send', chatId: CHAT_ID, text: 'Look at this', images: [image] });
+  await flushMicrotasks();
+  await receive({ type: 'stop', requestId: 'stop', chatId: CHAT_ID });
+  expect(results()).toEqual([
+    { requestId: 'init', ok: true },
+    { requestId: 'stop', ok: true },
+  ]);
+
+  upload.resolve(['att-1']);
+  await send;
+  await flushMicrotasks();
+  expect(results()).toEqual([
+    { requestId: 'init', ok: true },
+    { requestId: 'stop', ok: true },
+    { requestId: 'send', ok: true },
+  ]);
+  expect(rig.acpClient.promptCalls).toEqual([]);
+  expect(rig.acpClient.cancelCalls).toEqual([CHAT_ID]);
+  const held = useHeldQueue.getState().byChat[CHAT_ID] ?? [];
+  expect(held).toMatchObject([{ content: 'Look at this', attachmentIds: ['att-1'] }]);
+  expect(Object.values(rig.ctrl.getState().pendingUserMessages)).toEqual([]);
+});
