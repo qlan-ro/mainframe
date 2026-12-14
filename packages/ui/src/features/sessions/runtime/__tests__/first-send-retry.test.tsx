@@ -20,6 +20,7 @@ import {
 } from './sessions-runtime-fixture';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
+import { NotSentError } from '@qlan-ro/mainframe-client-core';
 import { dropUnsentOf } from '@/features/chat/composer/unsent/unsent-store';
 import { uploadAttachments } from '@/lib/api/attachments';
 import { unarchiveNativeSession } from '@/lib/api/chats';
@@ -65,13 +66,14 @@ it.each<[string, object, number]>([
   },
 );
 
-it('retries the message once, with the files it kept, when the unsent entry was removed', async () => {
+it('retries the message once, with the files it uploaded, when the unsent entry was removed', async () => {
   const id = await failFirst();
   act(() => dropUnsentOf(chatControllerRegistry.get(id)!.getDaemonId()));
   await pressAll(bubble(), bubble());
-  expect(prompts()).toEqual([prompts()[0], prompts()[0]]);
-  const [sent, retried] = upload.mock.calls.map(([, , items]) => items);
+  const [sent, retried] = promptRequests();
+  expect(promptRequests()).toHaveLength(2);
   expect(retried).toEqual(sent);
+  expect(upload).toHaveBeenCalledOnce();
 });
 
 it('retries a later message of the session once, and keeps no draft of it', async () => {
@@ -117,7 +119,7 @@ it.each<[string, object, () => void]>([
   [
     'fails before writing, after a first try that may have gone out',
     UNCONFIRMED,
-    () => void upload.mockRejectedValueOnce({ code: -32000, message: 'connection closed' }),
+    () => void prompt.mockRejectedValueOnce(new NotSentError('connection closed')),
   ],
 ])('gives the notice back with everything, still unsure, when a Retry %s', async (_how, first, failRetry) => {
   const id = await failFirst(first);

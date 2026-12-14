@@ -14,7 +14,12 @@
  */
 import { MAINFRAME_META_NAMESPACE, PromptFailureSchema } from '@qlan-ro/mainframe-types';
 import type { PromptFailure, PromptRemedy } from '@qlan-ro/mainframe-types';
-import { AttachmentsNotHonored, NotSentError, promptWithdrawal } from '@qlan-ro/mainframe-client-core';
+import {
+  AttachmentsNotHonored,
+  NotSentError,
+  PromptConnectionLost,
+  promptWithdrawal,
+} from '@qlan-ro/mainframe-client-core';
 import { errorMessage } from '@/lib/error-message';
 
 const AUTH_SENTENCE = 'Not authorized on this daemon. Re-pair it from the daemon menu, then send again.';
@@ -22,6 +27,8 @@ const RESTORED_CLAUSE = 'Your attachments are back in the composer.';
 const TOO_LARGE_SENTENCE = 'The attachment is too large. The daemon accepts files up to 5MB.';
 const UNREACHABLE_SENTENCE = 'The daemon is unreachable. Check the connection, then send again.';
 const WITHDRAWN_SENTENCE = 'It was taken back before the agent got it.';
+const LOST_REPLY_SENTENCE =
+  'The connection closed before the daemon confirmed it, so it may be in the conversation already. Check before you retry.';
 
 function statusOf(error: unknown): number | undefined {
   const status = (error as { status?: unknown } | null | undefined)?.status;
@@ -109,6 +116,7 @@ export function describeSendError(error: unknown, opts: { attachmentsRestored: b
   const failure = promptFailureOf(error);
   if (failure) return failure.reason;
   if (promptWithdrawal(error) !== undefined) return WITHDRAWN_SENTENCE;
+  if (error instanceof PromptConnectionLost) return LOST_REPLY_SENTENCE;
   const status = statusOf(error);
   if (status === 401 || status === 403) {
     return opts.attachmentsRestored ? `${AUTH_SENTENCE} ${RESTORED_CLAUSE}` : AUTH_SENTENCE;

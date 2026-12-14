@@ -53,18 +53,16 @@ function settledOutcome(outcome: Promise<PromptOutcome>) {
 
 it('waits for insertion past the 30 s request deadline, then reports the inserted message id', async () => {
   const { link, prompts, promptFrames } = await daemonLink();
-  const submission = prompts.submit(request('hello', 'key-1'), { resendable: true });
+  const submission = prompts.submit(request('hello', 'key-1'));
   const outcome = settledOutcome(submission.outcome);
 
   await vi.advanceTimersByTimeAsync(120_000);
   expect(outcome()).toBeUndefined();
-  expect(submission.progress).toBe('waiting');
 
   const [frame] = promptFrames();
   expect(frame!.params).toEqual(request('hello', 'key-1'));
   link.socket.receive({ jsonrpc: '2.0', id: frame!.id, result: { messageId: 'message:0:top:m1' } });
   await expect(submission.outcome).resolves.toEqual({ kind: 'inserted', messageId: 'message:0:top:m1' });
-  expect(prompts.pending).toEqual([]);
 });
 
 describe('an error answer says the prompt was not inserted', () => {
@@ -94,7 +92,7 @@ describe('an error answer says the prompt was not inserted', () => {
     ],
   ])('%s', async (_name, error, expected) => {
     const { link, prompts, promptFrames } = await daemonLink();
-    const submission = prompts.submit(request('hello', 'key-1'), { resendable: true });
+    const submission = prompts.submit(request('hello', 'key-1'));
     link.socket.receive({ jsonrpc: '2.0', id: promptFrames()[0]!.id, error });
     await expect(submission.outcome).resolves.toMatchObject({
       ...expected,
@@ -103,56 +101,28 @@ describe('an error answer says the prompt was not inserted', () => {
   });
 });
 
-it('sends a prompt whose connection dropped again after resume, under the same key and a new request', async () => {
-  const { link, prompts, promptFrames, drop, reconnect } = await daemonLink();
-  const submission = prompts.submit(request('hello', 'key-1'), { resendable: true });
-  const outcome = settledOutcome(submission.outcome);
-  drop();
-  await vi.advanceTimersByTimeAsync(0);
-  expect(submission.progress).toBe('reconnecting');
-
-  prompts.resend();
-  expect(submission.progress).toBe('reconnecting');
-
-  await reconnect();
-  prompts.resend();
-  const [retry] = promptFrames();
-  expect(retry!.params).toEqual(request('hello', 'key-1'));
-  expect(submission.progress).toBe('waiting');
-  expect(outcome()).toBeUndefined();
-
-  link.socket.receive({ jsonrpc: '2.0', id: retry!.id, result: { messageId: 'message:0:top:m1' } });
-  await expect(submission.outcome).resolves.toEqual({ kind: 'inserted', messageId: 'message:0:top:m1' });
-});
-
-it('never sends a command again: a dropped one may or may not be inserted', async () => {
+it.each([
+  ['a message', 'hello'],
+  ['a command', '/review'],
+])('leaves %s whose connection dropped uncertain, and writes nothing on reconnect', async (_name, text) => {
   const { prompts, promptFrames, drop, reconnect } = await daemonLink();
-  const submission = prompts.submit(request('/review', 'key-1'), { resendable: false });
+  const submission = prompts.submit(request(text, 'key-1'));
   drop();
   await expect(submission.outcome).resolves.toMatchObject({ kind: 'uncertain' });
+
   await reconnect();
-  prompts.resend();
+  await vi.advanceTimersByTimeAsync(60_000);
   expect(promptFrames()).toEqual([]);
 });
 
 it('refuses a prompt that never left, and writes nothing without a connection', async () => {
   const { link, prompts, drop } = await daemonLink();
   link.connection!.close();
-  const unsent = prompts.submit(request('hello', 'key-1'), { resendable: true });
+  const unsent = prompts.submit(request('hello', 'key-1'));
   await expect(unsent.outcome).resolves.toMatchObject({ kind: 'refused', error: expect.any(NotSentError) });
 
   drop();
-  expect(() => prompts.submit(request('hello', 'key-2'), { resendable: true })).toThrow(NotSentError);
-  expect(prompts.pending).toEqual([]);
-});
-
-it('leaves a dropped prompt uncertain once nothing will resume it', async () => {
-  const { prompts, drop } = await daemonLink();
-  const submission = prompts.submit(request('hello', 'key-1'), { resendable: true });
-  drop();
-  await vi.advanceTimersByTimeAsync(0);
-  prompts.dispose();
-  await expect(submission.outcome).resolves.toMatchObject({ kind: 'uncertain' });
+  expect(() => prompts.submit(request('hello', 'key-2'))).toThrow(NotSentError);
 });
 
 describe('what the daemon honors in a prompt', () => {

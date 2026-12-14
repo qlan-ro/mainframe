@@ -36,7 +36,7 @@ export function makeHost(
   const settlers: Array<(outcome: PromptOutcome) => void> = [];
   const sendPrompt = vi.fn<ChatActionHost['sendPrompt']>(async (_text, _meta, key) => {
     const outcome = new Promise<PromptOutcome>((resolve) => settlers.push(resolve));
-    return { key, progress: 'waiting', outcome };
+    return { key, outcome };
   });
   const host: ChatActionHost = {
     getPort: () => PORT,

@@ -55,7 +55,7 @@ describe('held queue store (C10)', () => {
     store().hold('chat-1', ref('m2', 2, 'saved'));
     expect(localStorage.getItem(KEY)).not.toContain('private words');
     store().claimFrom('chat-temp', 'm1', 'p1');
-    store().startSending('chat-temp', 'm1', 'p1');
+    store().startSending('chat-temp', 'm1', 'p1', 'key-m1');
 
     expect(Object.keys(stored())).toEqual(['chat-1']);
     expect(localStorage.getItem(KEY)).not.toContain('private words');
@@ -100,7 +100,8 @@ describe('a row being sent', () => {
   afterEach(() => vi.useRealTimers());
 
   const claim = (messageId: string, press = 'p1') => store().claimFrom('chat-1', messageId, press);
-  const start = (messageId: string, press = 'p1') => store().startSending('chat-1', messageId, press);
+  const start = (messageId: string, press = 'p1') =>
+    store().startSending('chat-1', messageId, press, `key-${messageId}`);
   const claims = () => stored()['chat-1'].map((row: { claim?: { press: string } }) => row.claim?.press);
 
   it('is claimed once, with the rows behind it, and not edited meanwhile; the one before it stays free', () => {
@@ -115,7 +116,7 @@ describe('a row being sent', () => {
     expect(stored()['chat-1'][1].content).toBe('changed');
   });
 
-  it('stays stored while its prompt is out, and a window that quits gives it back as unconfirmed', () => {
+  it('stays stored while its prompt is out, and a window that quits gives it back unconfirmed, with its key', () => {
     claim('m1');
     start('m1');
     expect(claims()).toEqual(['p1', 'p1']);
@@ -127,7 +128,10 @@ describe('a row being sent', () => {
       timestamp: at(second),
       daemon: 'local',
     });
-    expect(stored()['chat-1']).toEqual([{ ...plain('m1', 1), unconfirmed: true }, plain('m2', 2)]);
+    expect(stored()['chat-1']).toEqual([
+      { ...plain('m1', 1), unconfirmed: true, idempotencyKey: 'key-m1' },
+      plain('m2', 2),
+    ]);
   });
 
   it('is lost to a window that leaves it too long, while each one sent renews the rows behind it', () => {

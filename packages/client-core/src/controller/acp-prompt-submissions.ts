@@ -1,8 +1,8 @@
 /**
  * Logical prompt submissions under the ACP v2 prompt lifecycle. One idempotency key per submission,
- * a new JSON-RPC id per attempt. An attempt whose connection ends is sent again with the same key once
- * `resend()` runs on a resumed connection, unless a duplicate would matter and cannot be ruled out,
- * or a Stop came first.
+ * a new JSON-RPC id per attempt. An attempt whose connection ends is never sent again on its own: the
+ * agent may have inserted it, may still hold it, or may have withdrawn it for a Stop or a removal on
+ * another device, which leaves its key unused. Only the user's Retry sends it again, under its key.
  */
 import type { PromptDraft, PromptRequest, PromptResponse, PromptWithdrawal } from '@qlan-ro/mainframe-types';
 import { NotSentError } from '../not-sent-error';
@@ -19,11 +19,8 @@ export type PromptOutcome =
     }
   /** Any other error answer, or never written: certainly not inserted. */
   | { readonly kind: 'refused'; readonly error: unknown }
-  /** Written, then its connection ended, and it is not sent again: it may be inserted. */
+  /** Written, and no answer came: it may be inserted, still held, or withdrawn. */
   | { readonly kind: 'uncertain'; readonly error: unknown };
-
-/** `reconnecting`: the last attempt's connection ended; `resend()` sends it again. */
-export type PromptProgress = 'waiting' | 'reconnecting' | 'settled';
 
 export interface PromptSender {
   start(request: PromptRequest): Promise<PromptResponse>;
@@ -35,40 +32,13 @@ export type KeyedPromptRequest = PromptRequest & { idempotencyKey: string };
 
 export interface PromptSubmission {
   readonly key: string;
-  readonly progress: PromptProgress;
   readonly outcome: Promise<PromptOutcome>;
 }
 
-class Submission implements PromptSubmission {
-  progress: PromptProgress = 'waiting';
-  /** An attempt reached a socket: the agent may have it. */
-  reached = false;
-  attempt: Promise<PromptResponse> | null = null;
-  readonly outcome: Promise<PromptOutcome>;
-  settle!: (outcome: PromptOutcome) => void;
-
-  constructor(
-    readonly request: KeyedPromptRequest,
-    readonly resendable: boolean,
-  ) {
-    this.outcome = new Promise((resolve) => {
-      this.settle = (outcome) => {
-        if (this.progress === 'settled') return;
-        this.progress = 'settled';
-        resolve(outcome);
-      };
-    });
-  }
-
-  get key(): string {
-    return this.request.idempotencyKey;
-  }
-}
-
-/** What one attempt's rejection says of its submission. */
-function failureOf(error: unknown, drafts: boolean): PromptOutcome | 'lost' | 'unsent' {
-  if (error instanceof PromptConnectionLost) return 'lost';
-  if (error instanceof NotSentError) return 'unsent';
+/** What the attempt's rejection says of its submission. */
+function failureOf(error: unknown, drafts: boolean): PromptOutcome {
+  if (error instanceof NotSentError) return { kind: 'refused', error };
+  if (error instanceof PromptConnectionLost) return { kind: 'uncertain', error };
   const cancelled = promptCancellation(error);
   if (cancelled !== undefined) {
     const draft = drafts ? cancelled.draft : undefined;
@@ -80,80 +50,28 @@ function failureOf(error: unknown, drafts: boolean): PromptOutcome | 'lost' | 'u
 }
 
 export class PromptSubmissions {
-  private readonly open = new Set<Submission>();
-  /** A Stop being written: nothing a dropped connection left goes out again before it. */
+  /** A Stop being written: a send made meanwhile goes out after it. */
   private stopping: Promise<void> | null = null;
 
   constructor(private readonly sender: () => PromptSender) {}
 
-  /** Writes the first attempt. Throws `NotSentError`, with nothing left pending, when there is no connection. */
-  submit(request: KeyedPromptRequest, options: { resendable: boolean }): PromptSubmission {
-    const submission = new Submission(request, options.resendable);
-    this.attempt(submission, this.sender());
-    this.open.add(submission);
-    void submission.outcome.then(() => this.open.delete(submission));
-    return submission;
+  /** Writes the submission's attempt. Throws `NotSentError`, with nothing written, when there is no connection. */
+  submit(request: KeyedPromptRequest): PromptSubmission {
+    const sender = this.sender();
+    const outcome = sender.start(request).then(
+      (response): PromptOutcome => ({ kind: 'inserted', messageId: response.messageId }),
+      (error: unknown) => failureOf(error, sender.drafts === true),
+    );
+    return { key: request.idempotencyKey, outcome };
   }
 
-  /** Sends every attempt its connection lost again, with the same key. Call once the session is resumed on a new connection. */
-  resend(): void {
-    if (this.stopping) return;
-    for (const submission of this.open) {
-      if (submission.progress !== 'reconnecting') continue;
-      try {
-        this.attempt(submission, this.sender());
-      } catch (error) {
-        if (!(error instanceof NotSentError)) throw error;
-      }
-    }
-  }
-
-  /**
-   * Writes a Stop. What a dropped connection left is never sent again: the Stop withdrew it, unless it
-   * was in by then, and a key the daemon withdrew would be admitted afresh. A Stop that is not written
-   * settles nothing, so the next resume sends it again.
-   */
+  /** Writes a Stop once, however often it is pressed while one is on its way. */
   async stop(write: () => Promise<void>): Promise<void> {
-    const written = (this.stopping ??= write().finally(() => (this.stopping = null)));
-    await written;
-    this.dispose();
+    await (this.stopping ??= write().finally(() => (this.stopping = null)));
   }
 
   /** A send made while a Stop is being written goes out after it, so that Stop does not withdraw it. */
   async afterStop(): Promise<void> {
     await this.stopping?.catch(() => {});
-  }
-
-  /** Nothing will resume them: what waits for a connection may or may not be inserted. */
-  dispose(): void {
-    for (const submission of this.open) {
-      if (submission.progress !== 'reconnecting') continue;
-      submission.settle({ kind: 'uncertain', error: new PromptConnectionLost() });
-    }
-  }
-
-  get pending(): readonly PromptSubmission[] {
-    return [...this.open];
-  }
-
-  private attempt(submission: Submission, sender: PromptSender): void {
-    const attempt = sender.start(submission.request);
-    submission.attempt = attempt;
-    submission.progress = 'waiting';
-    attempt.then(
-      (response) => submission.settle({ kind: 'inserted', messageId: response.messageId }),
-      (error: unknown) => {
-        if (submission.attempt === attempt) this.fail(submission, error, sender.drafts === true);
-      },
-    );
-  }
-
-  private fail(submission: Submission, error: unknown, drafts: boolean): void {
-    const failure = failureOf(error, drafts);
-    if (typeof failure !== 'string') return submission.settle(failure);
-    if (failure === 'lost') submission.reached = true;
-    if (!submission.reached) return submission.settle({ kind: 'refused', error });
-    if (submission.resendable) submission.progress = 'reconnecting';
-    else submission.settle({ kind: 'uncertain', error });
   }
 }

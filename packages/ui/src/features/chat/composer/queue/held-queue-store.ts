@@ -39,6 +39,8 @@ export interface HeldMessage {
   refused?: string;
   /** Its prompt went out and nothing came back: the agent may have it. */
   unconfirmed?: true;
+  /** The key its prompt went out under: sent again unchanged, it carries the same one. */
+  idempotencyKey?: string;
 }
 
 /** Longer than a press takes to load the chat and write its prompts. */
@@ -59,6 +61,7 @@ interface HeldQueueState {
       projectId?: string;
       refused?: string;
       unconfirmed?: boolean;
+      idempotencyKey?: string;
     },
   ) => void;
   /** False when there is no such row, or it is being sent. */
@@ -67,10 +70,10 @@ interface HeldQueueState {
   /** Claims a row and everything behind it for one press; nothing while a send is under way. */
   claimFrom: (chatId: string, messageId: string, press: string) => Rows;
   /**
-   * Right before a claimed row's prompt goes out. False when it is not this
-   * press's to send any more, or has gone out already.
+   * Right before a claimed row's prompt goes out under `key`. False when it is
+   * not this press's to send any more, or has gone out already.
    */
-  startSending: (chatId: string, messageId: string, press: string) => boolean;
+  startSending: (chatId: string, messageId: string, press: string, key: string) => boolean;
   /** A send that certainly did not reach the agent: the row comes back with the reason. */
   refuse: (chatId: string, messageId: string, press: string, reason: string) => void;
   /** Gives back the claimed rows this window has not sent: a Stop, while "Send now" is under way. */
@@ -128,7 +131,7 @@ export const useHeldQueue = create<HeldQueueState>()(
       };
       return {
         byChat: {},
-        hold: (chatId, ref, { temporary = false, timestamp = ref.timestamp, projectId, refused, unconfirmed } = {}) =>
+        hold: (chatId, ref, { temporary = false, timestamp = ref.timestamp, projectId, ...sent } = {}) =>
           update(chatId, (rows) =>
             merged(rows, [
               {
@@ -139,8 +142,9 @@ export const useHeldQueue = create<HeldQueueState>()(
                 daemon: getActiveDaemon().id,
                 ...(projectId && { projectId }),
                 ...(temporary && { unsaved: true as const }),
-                ...(refused !== undefined && { refused }),
-                ...(unconfirmed && { unconfirmed: true as const }),
+                ...(sent.refused !== undefined && { refused: sent.refused }),
+                ...(sent.unconfirmed && { unconfirmed: true as const }),
+                ...(sent.idempotencyKey && { idempotencyKey: sent.idempotencyKey }),
               },
             ]),
           ),
@@ -150,7 +154,11 @@ export const useHeldQueue = create<HeldQueueState>()(
             rows.map((row) => {
               if (row.messageId !== messageId || row.claim) return row;
               edited = true;
-              return { ...row, content };
+              if (content === row.content) return row;
+              // A changed message is a new one: it goes out under a new key.
+              const changed = { ...row, content };
+              delete changed.idempotencyKey;
+              return changed;
             }),
           );
           return edited;
@@ -167,7 +175,7 @@ export const useHeldQueue = create<HeldQueueState>()(
           });
           return claimed;
         },
-        startSending: (chatId, messageId, press) => {
+        startSending: (chatId, messageId, press, key) => {
           let started = false;
           update(chatId, (rows) => {
             const row = rows.find((candidate) => candidate.messageId === messageId);
@@ -179,7 +187,7 @@ export const useHeldQueue = create<HeldQueueState>()(
               if (!pressed(other, press)) return other;
               if (other.messageId !== messageId) return { ...other, claim };
               const { refused: _, ...rest } = other;
-              return { ...rest, claim: { ...claim, started: true } };
+              return { ...rest, claim: { ...claim, started: true }, idempotencyKey: key };
             });
           });
           return started;

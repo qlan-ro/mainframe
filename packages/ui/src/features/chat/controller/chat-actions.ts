@@ -3,7 +3,7 @@ import type { PromptRemedy, PromptSendMeta } from '@qlan-ro/mainframe-types';
 import type { PromptExtensions } from '@qlan-ro/mainframe-client-core';
 import type { PromptSubmission } from '@qlan-ro/mainframe-client-core/controller/acp-prompt-submissions';
 import { unarchiveNativeSession } from '../../../lib/api/chats';
-import { uploadAttachments } from '../../../lib/api/attachments';
+import { uploadAttachments, type UploadAttachmentItem } from '../../../lib/api/attachments';
 import {
   acceptWorktreeOffer as postAcceptWorktreeOffer,
   dismissWorktreeOffer as postDismissWorktreeOffer,
@@ -11,7 +11,7 @@ import {
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
 import { matchCommandInvocation } from '../commands/command-registry';
-import { parseSendInput } from './parse-send-input';
+import { parseSendInput, type SendInput } from './parse-send-input';
 import { buildPendingMessage } from '@qlan-ro/mainframe-client-core/controller/chat-reconcile';
 import { sendErrorMessage, sendRefusal } from './describe-send-error';
 import { wantsSteer } from './steer';
@@ -50,6 +50,26 @@ function refuseIfDirectoryMissing(host: ChatActionHost): boolean {
   return true;
 }
 
+/** A new send's optimistic message, under the key every attempt of it carries. */
+function newPending(
+  host: ChatActionHost,
+  message: AppendMessage,
+  { text, uploadItems }: SendInput,
+  commandOverride?: PromptSendMeta['command'],
+): KeyedPending {
+  const command = commandOverride ?? matchCommandInvocation(text);
+  const running = host.getState().runState.type === 'running';
+  const steer = running && wantsSteer(message) && !command;
+  const sendMeta: PromptSendMeta = command ? { command: { ...command } } : steer ? { delivery: 'steer' } : {};
+  const unsentId = unsentIdOf(message);
+  return {
+    ...buildPendingMessage(host.getDaemonId(), text, sendMeta, uploadItems),
+    idempotencyKey: crypto.randomUUID(),
+    ...(running && !command && !steer && host.showsQueue() ? { queueing: true } : {}),
+    ...(unsentId ? { unsentId } : {}),
+  };
+}
+
 export async function sendChatMessage(
   host: ChatActionHost,
   message: AppendMessage,
@@ -67,36 +87,28 @@ export async function sendChatMessage(
     failUnsent(unsentId, new Error('There is nothing in it to send.'));
     return;
   }
-  const { text, uploadItems } = input;
+  const { uploadItems } = input;
   const sentIds = (message.attachments ?? []).map((attachment) => attachment.id);
-
-  const command = commandOverride ?? matchCommandInvocation(text);
-  const running = host.getState().runState.type === 'running';
-  const steer = running && wantsSteer(message) && !command;
-  const sendMeta: PromptSendMeta = command ? { command: { ...command } } : steer ? { delivery: 'steer' } : {};
   const pending: KeyedPending = {
-    ...buildPendingMessage(host.getDaemonId(), text, sendMeta, uploadItems),
-    idempotencyKey: crypto.randomUUID(),
-    ...(running && !command && !steer && host.showsQueue() ? { queueing: true } : {}),
-    ...(unsentId ? { unsentId } : {}),
-    ...(retainAttachmentsForRetry ? { retainAttachmentsForRetry: true } : {}),
+    ...newPending(host, message, input, commandOverride),
+    ...(retainAttachmentsForRetry && { retainAttachmentsForRetry: true as const }),
   };
   host.dispatch({ type: 'local.message.queued', pending });
   host.dispatch({ type: 'run.started', optimistic: true });
   host.announceUserSend();
 
-  let attachmentIds: string[] | undefined;
+  let attachmentIds: readonly string[] | undefined;
   try {
     // The prompt needs the facade client, which needs the config seed —
     // load() is deduped, so repeat sends resolve instantly.
     await host.load();
-    attachmentIds =
-      uploadItems.length > 0 ? await uploadAttachments(host.getPort(), host.getDaemonId(), uploadItems) : undefined;
-    if (steer && attachmentIds?.length) {
-      host.dispatch({ type: 'local.steer.uploaded', clientId: pending.clientId, attachmentIds });
-    }
+    attachmentIds = await uploadOnce(host, pending.clientId, uploadItems);
     markPrompted(unsentId);
-    await submitSend(host, { pending, attachmentIds, uploadItems, sentIds });
+    await submitSend(host, {
+      pending: { ...pending, ...(attachmentIds?.length && { attachmentIds }) },
+      uploadItems,
+      sentIds,
+    });
   } catch (error) {
     const stage = uploadItems.length > 0 && attachmentIds === undefined ? 'upload' : 'send';
     host.dispatch({ type: 'local.message.failed', clientId: pending.clientId, error, stage, pending });
@@ -128,17 +140,12 @@ export async function retryChatMessage(host: ChatActionHost, clientId: string, r
   try {
     if (remedy === 'unarchive_native_session') await unarchiveNativeSession(host.getPort(), host.getDaemonId());
     await host.load();
-    const attachmentIds =
-      uploadItems.length > 0 ? await uploadAttachments(host.getPort(), host.getDaemonId(), uploadItems) : undefined;
-    if (pending.sendMeta?.delivery === 'steer' && attachmentIds?.length) {
-      host.dispatch({ type: 'local.steer.uploaded', clientId, attachmentIds });
-    }
+    // The same key and prompt, uploads included: a daemon that has the key answers with its message.
+    const attachmentIds = retried.attachmentIds ?? (await uploadOnce(host, clientId, uploadItems));
     markPrompted(unsentId);
-    // The same key: a send whose delivery was unknown is inserted once, however many times it is retried.
     const idempotencyKey = pending.idempotencyKey ?? crypto.randomUUID();
     await submitSend(host, {
-      pending: { ...retried, status: 'pending', idempotencyKey },
-      attachmentIds,
+      pending: { ...retried, status: 'pending', idempotencyKey, ...(attachmentIds?.length && { attachmentIds }) },
       uploadItems,
       sentIds: [],
     });
@@ -147,6 +154,18 @@ export async function retryChatMessage(host: ChatActionHost, clientId: string, r
     failUnsent(unsentId, error);
     throw error;
   }
+}
+
+/** Uploads a send's files once: every later attempt of it carries the ids recorded here. */
+async function uploadOnce(
+  host: ChatActionHost,
+  clientId: string,
+  uploadItems: readonly UploadAttachmentItem[],
+): Promise<readonly string[] | undefined> {
+  if (uploadItems.length === 0) return undefined;
+  const attachmentIds = await uploadAttachments(host.getPort(), host.getDaemonId(), [...uploadItems]);
+  if (attachmentIds.length) host.dispatch({ type: 'local.message.uploaded', clientId, attachmentIds });
+  return attachmentIds;
 }
 
 /** The user restored or discarded a draft's first message: its failed bubble, and the Retry on it, go too. */
@@ -179,15 +198,16 @@ export async function sendHeldMessages(host: ChatActionHost, firstId: string): P
     for (const row of rows) {
       if (getActiveDaemon().id !== daemonId) break;
       const { messageId, content, attachmentIds } = row;
+      const key = row.idempotencyKey ?? crypto.randomUUID();
       // Removed meanwhile, with its chat say, stopped, or no longer this press's: not sent.
-      if (!held.startSending(chatId, messageId, press)) continue;
+      if (!held.startSending(chatId, messageId, press, key)) continue;
       // Once, as the first row starts going out and before the prompt resolves, like `sendChatMessage`:
       // a CLI cold start must not land the jump on a reader who has since scrolled on.
       if (!announced) host.announceUserSend();
       announced = true;
       let submission: PromptSubmission;
       try {
-        submission = await host.sendPrompt(content, withAttachments({}, attachmentIds), crypto.randomUUID());
+        submission = await host.sendPrompt(content, withAttachments({}, attachmentIds), key);
       } catch (error) {
         const reason = sendRefusal(error);
         if (reason !== undefined) {

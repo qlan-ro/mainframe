@@ -90,10 +90,7 @@ export class AcpSessionPlane {
       },
       hasAccumulatedItems: () => this.store.accumulator.itemsInOrder.length > 0,
       onResumeStarted: () => this.runState.reset(),
-      onSubscriptionConfirmed: () => {
-        this.runState.confirm();
-        this.submissions.resend();
-      },
+      onSubscriptionConfirmed: () => this.runState.confirm(),
       sendRevision: () => this.host.sendRevision?.(),
       onSessionUpdate: (update) => this.handleUpdate(update),
       onTurnRow: (info) => this.handleTurnRow(info),
@@ -132,14 +129,13 @@ export class AcpSessionPlane {
     await this.attachment.reattach({ segmentId });
   }
 
-  /** Writes one logical submission once the session is active here; rejects when it cannot be written. A command is never sent twice. */
+  /** Writes one attempt of a submission once the session is active here; rejects when it cannot be written. */
   async sendPrompt(text: string, sendMeta: PromptSendMeta, key: string): Promise<PromptSubmission> {
     await this.submissions.afterStop();
     // A prompt reaches only a session active on this connection; after a reconnect that is the catch-up resume.
     await this.attachment.ensureActive();
     const { extensions } = this.attachment.requireClient().prompts;
-    const request = promptRequest(this.host.getChatId(), text, sendMeta, extensions, key);
-    return this.submissions.submit(request, { resendable: sendMeta.command === undefined });
+    return this.submissions.submit(promptRequest(this.host.getChatId(), text, sendMeta, extensions, key));
   }
 
   /** What the connected daemon honors in a prompt. */
@@ -189,7 +185,6 @@ export class AcpSessionPlane {
 
   dispose(): void {
     this.cancelPendingStop();
-    this.submissions.dispose();
     this.attachment.dispose();
   }
 

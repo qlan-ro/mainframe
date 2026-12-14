@@ -1,4 +1,4 @@
-/** `AcpChatController.retryMessage`: Retry on a "Failed to send" bubble. */
+/** `AcpChatController.retryMessage`: Retry on a failed or unconfirmed bubble. */
 import { beforeEach, expect, it, vi } from 'vitest';
 import { NotSentError } from '@qlan-ro/mainframe-client-core';
 import { PROMPT_REFUSED } from '@qlan-ro/mainframe-types';
@@ -121,8 +121,8 @@ it('a retry that cannot be written is at the send stage, and the next one is the
   });
 });
 
-it('uploads a steered image again, and shows it once when its queue row comes before the answer', async () => {
-  vi.mocked(uploadAttachments).mockResolvedValueOnce(['first-upload']).mockResolvedValueOnce(['retry-upload']);
+it('sends a steered image again under its first upload and key, and shows it once when its queue row comes first', async () => {
+  vi.mocked(uploadAttachments).mockResolvedValueOnce(['first-upload']);
   const { ctrl, acpClient } = makeController();
   await ctrl.sendMessage(makeMsg('Start the review'));
   const shown = () => new TranscriptProjector().projectMessages(ctrl.getState()).map(({ id }) => id);
@@ -141,20 +141,16 @@ it('uploads a steered image again, and shows it once when its queue row comes be
   });
   await flushMicrotasks();
   const failed = Object.values(ctrl.getState().pendingUserMessages).find(({ status }) => status === 'failed')!;
-  expect(failed.steerAttachmentIds).toEqual(['first-upload']);
+  expect(failed).toMatchObject({ attachmentIds: ['first-upload'], deliveryUnknown: true });
   await ctrl.retryMessage(failed.clientId);
   const row = { chatId: CHAT_ID, content: 'Check the rain plan', timestamp: '2026-12-08T10:00:00.000Z' };
   acpClient.emitQueueState(CHAT_ID, [
-    { ...row, messageId: 'steered', uuid: 'steered', steered: true, attachmentIds: ['retry-upload'] },
+    { ...row, messageId: 'steered', uuid: 'steered', steered: true, attachmentIds: ['first-upload'] },
   ]);
 
   expect(shown()).toEqual(['steered', starter]);
-  const uploads = vi.mocked(uploadAttachments).mock.calls;
-  expect(uploads).toEqual([uploads[0], uploads[0]]);
+  expect(uploadAttachments).toHaveBeenCalledOnce();
   const [, first, retried] = acpClient.promptCalls.map(({ request }) => request);
-  expect(retried).toEqual({
-    ...first,
-    prompt: [{ type: 'text', text: 'Check the rain plan' }],
-    _meta: { '_mainframe.dev': { attachmentIds: ['retry-upload'], delivery: 'steer_only' } },
-  });
+  expect(retried).toEqual(first);
+  expect(retried?._meta).toEqual({ '_mainframe.dev': { attachmentIds: ['first-upload'], delivery: 'steer_only' } });
 });

@@ -32,14 +32,20 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
         <ScrollView style={{ maxHeight: 132, flexGrow: 0 }} keyboardShouldPersistTaps="handled">
           {rows.map((row, index) => (
             <View key={row.messageId} className="mx-2 flex-row items-center rounded-lg bg-mv-content-2 px-2">
-              {'held' in row && <Text className="mr-2 text-xs text-mv-text-3">Not sent</Text>}
+              {'held' in row && (
+                <Text className="mr-2 text-xs text-mv-text-3">
+                  {row.unconfirmed ? 'May have been sent' : 'Not sent'}
+                </Text>
+              )}
               <Text numberOfLines={1} className="flex-1 text-mv-text">
                 {row.content || 'Image attachment'}
               </Text>
               {'held' in row && index === 0 && (
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Send the messages that were not sent"
+                  accessibilityLabel={
+                    row.unconfirmed ? 'Send the held messages again' : 'Send the messages that were not sent'
+                  }
                   className="min-h-11 min-w-11 items-center justify-center px-2"
                   onPress={() => {
                     void issue({ type: 'send-held', chatId, messageId: row.messageId }).catch(() =>

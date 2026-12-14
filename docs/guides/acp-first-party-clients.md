@@ -55,6 +55,20 @@ A session takes prompts only while it is active on the connection. The desktop's
 
 Mobile opens a short-lived connection for each send, so `sendDraftPrompt` always sends a state-only resume (`activateSession`) before `session/prompt`. If that resume fails, no prompt goes out.
 
+## Sending prompts
+
+A send has one idempotency key, and each attempt of it carries that key under a new JSON-RPC id (`PromptSubmissions` in `client-core/controller/acp-prompt-submissions.ts`). The daemon answers when it inserts the message, and the bubble reconciles by the `messageId` in that answer. The other outcomes:
+
+- **Withdrawn** (`-32800`): a prompt that a Stop or a closed session took back returns to the composer. When the reply carries a `draft`, the composer gets the daemon's last copy. A prompt the user removed stays removed.
+- **Refused**: an error answer, or a prompt that was never written. The bubble offers Retry and says "Failed to send", or "Not confirmed" when the answer does not rule out that the agent got it.
+- **Uncertain**: the connection closed after the prompt was written and before any answer. The daemon may have inserted it or may still hold it. Another device may also have stopped or removed it, which leaves the key unused. The client never sends it again on its own, after a reconnect or a reload. The bubble says "Not confirmed" and offers Retry.
+
+Retry sends the same prompt under the same key, down to the uploaded attachment ids. The daemon keeps uploads until the chat is deleted, so nothing is uploaded twice. A daemon that has the key answers with its message, or the retry joins the held prompt. The UI never promises that a retry runs once, because a daemon may forget the key of a command it handled itself. A changed message or a new send gets a new key, so two identical messages are two prompts.
+
+A held row stores the key its prompt went out under, so sending it again after a lost reply or a reload carries the same key. Editing its text drops the key. A Stop is written before any send made while it is on its way.
+
+Mobile's draft path keeps one `DraftSubmission` per message, holding its key and, once uploaded, its attachment ids. A lost reply there, or an embedded send whose page reloaded before the answer, shows a "Not confirmed" alert and keeps the message in the composer. The bridge does not write that send again.
+
 ## Gates
 
 The desktop advertises `capabilities.elicitation.form`, so the agent's questions reach it as forms; mobile's short-lived native connections advertise none and show no gates, because its chat thread is the embedded desktop UI. `client-core` tracks each request the daemon sends until it is answered:

@@ -41,7 +41,12 @@ function heldRows(state: ChatState) {
   return (useHeldQueue.getState().byChat[state.chatId] ?? [])
     .map((row) => settled(row, now))
     .filter((row) => !row.claim && !shown.has(row.messageId))
-    .map(({ messageId, content, attachmentIds }) => ({ messageId, content, attachmentIds }));
+    .map(({ messageId, content, attachmentIds, unconfirmed }) => ({
+      messageId,
+      content,
+      attachmentIds,
+      ...(unconfirmed && { unconfirmed }),
+    }));
 }
 
 /** A held row is this window's own: its edits and removal stay here. A queued one is the daemon's. */

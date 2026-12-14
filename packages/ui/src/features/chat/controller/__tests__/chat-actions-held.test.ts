@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** What a Stop gives back to the composer's queue, and sending it again row by row. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { NotSentError } from '@qlan-ro/mainframe-client-core';
+import { NotSentError, PromptConnectionLost } from '@qlan-ro/mainframe-client-core';
 import { PROMPT_REFUSED, type PromptDraft } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { CLAIM_MS, useHeldQueue } from '../../composer/queue/held-queue-store';
@@ -142,19 +142,40 @@ it.each<[string, object]>([
     'was refused without the daemon ruling out delivery',
     { kind: 'refused', error: refusal('Chat chat-1 not running', {}) },
   ],
-])('gives back a row whose prompt %s as maybe delivered, where it stood', async (_what, outcome) => {
+])(
+  'gives back a row whose prompt %s as maybe delivered, where it stood, to go again under its key',
+  async (_what, outcome) => {
+    hold('m1', 1);
+    hold('m2', 2);
+    hold('m3', 3);
+    const rig = makeHost();
+
+    await sendHeldMessages(rig.host, 'm2');
+    expect(texts(rig)).toEqual(['text m2', 'text m3']);
+    await rig.settle(0, outcome as Parameters<HostRig['settle']>[1]);
+    await rig.settle(1, { kind: 'inserted', messageId: 'message:0:top:m3' });
+
+    expect(rows()).toMatchObject([row('m1', 1), { ...row('m2', 2), unconfirmed: true }]);
+    expect(rows()[0]).toEqual(row('m1', 1));
+    await sendHeldMessages(rig.host, 'm2');
+    expect(rig.keys()[2]).toBe(rig.keys()[0]);
+  },
+);
+
+it.each([
+  ['left as it was', 'its first', 'text m1', true],
+  ['reworded', 'a new', 'text m1, reworded', false],
+])('sends a maybe delivered row %s under %s key', async (_what, _key, content, sameKey) => {
   hold('m1', 1);
-  hold('m2', 2);
-  hold('m3', 3);
   const rig = makeHost();
+  await sendHeldMessages(rig.host, 'm1');
+  await rig.settle(0, { kind: 'uncertain', error: new PromptConnectionLost() });
 
-  await sendHeldMessages(rig.host, 'm2');
-  expect(texts(rig)).toEqual(['text m2', 'text m3']);
-  await rig.settle(0, outcome as Parameters<HostRig['settle']>[1]);
-  await rig.settle(1, { kind: 'inserted', messageId: 'message:0:top:m3' });
+  expect(useHeldQueue.getState().edit(CHAT, 'm1', content)).toBe(true);
+  await sendHeldMessages(rig.host, 'm1');
 
-  expect(rows()).toMatchObject([row('m1', 1), { ...row('m2', 2), unconfirmed: true }]);
-  expect(rows()[0]).toEqual(row('m1', 1));
+  expect(texts(rig)).toEqual(['text m1', content]);
+  expect(rig.keys()[1] === rig.keys()[0]).toBe(sameKey);
 });
 
 it.each([

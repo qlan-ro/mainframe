@@ -41,7 +41,7 @@ export function buildPendingMessage(
 
 export type LocalMessageEvent =
   | { type: 'local.message.queued'; pending: PendingUserMessage }
-  | { type: 'local.steer.uploaded'; clientId: string; attachmentIds: readonly string[] }
+  | { type: 'local.message.uploaded'; clientId: string; attachmentIds: readonly string[] }
   | { type: 'local.message.reconciled'; clientId: string }
   | {
       type: 'local.message.failed';
@@ -52,6 +52,8 @@ export type LocalMessageEvent =
       pending?: PendingUserMessage;
       /** Failed after the composer moved on, so a Retry needs the attachments. */
       retainAttachments?: boolean;
+      /** The prompt was written and nothing ruled out that the agent has it. */
+      deliveryUnknown?: boolean;
     }
   | { type: 'local.message.attachments_restored'; clientId: string }
   | { type: 'local.message.retrying'; clientId: string }
@@ -76,14 +78,14 @@ export function reduceLocalMessageEvent(state: ChatThreadState, event: LocalMess
         },
       };
 
-    case 'local.steer.uploaded': {
+    case 'local.message.uploaded': {
       const pending = state.pendingUserMessages[event.clientId];
       if (!pending) return state;
       return {
         ...state,
         pendingUserMessages: {
           ...state.pendingUserMessages,
-          [event.clientId]: { ...pending, steerAttachmentIds: event.attachmentIds },
+          [event.clientId]: { ...pending, attachmentIds: event.attachmentIds },
         },
       };
     }
@@ -105,9 +107,11 @@ export function reduceLocalMessageEvent(state: ChatThreadState, event: LocalMess
             status: 'failed',
             error: event.error,
             stage: event.stage,
+            // An earlier attempt that may be in stays so, whatever a later one says.
+            ...((event.deliveryUnknown || current.deliveryUnknown) && { deliveryUnknown: true as const }),
           },
         },
-        // A send that failed ends no run: it reached nobody.
+        // A failed send ends only the run it assumed: a turn the daemon confirmed goes on.
         ...(!state.run?.confirmed && { runState: { type: 'error', error: event.error }, run: null }),
       };
     }

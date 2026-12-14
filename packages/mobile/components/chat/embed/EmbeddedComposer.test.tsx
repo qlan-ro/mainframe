@@ -8,7 +8,7 @@ import { EmbeddedComposer } from './EmbeddedComposer';
 const { request, adapter, run } = vi.hoisted(() => ({
   request: vi.fn(),
   adapter: { id: 'codex', capabilities: { steer: true } },
-  run: { stopping: false, heldRows: [] as Array<{ messageId: string; content: string }> },
+  run: { stopping: false, heldRows: [] as Array<{ messageId: string; content: string; unconfirmed?: boolean }> },
 }));
 
 vi.mock('../../../store/adapters', () => ({
@@ -89,15 +89,17 @@ it('removes the selected queued message', () => {
   });
 });
 
-it('lists what a Stop gave back before the queue, and sends it again or removes it', () => {
+it('lists what a Stop or a lost reply gave back before the queue, and sends it again or removes it', () => {
   run.heldRows = [
     { messageId: 'q-1', content: 'Withdrawn draft' },
     { messageId: 'q-2', content: 'Withdrawn too' },
+    { messageId: 'q-3', content: 'Its reply was lost', unconfirmed: true },
   ];
   const { getAllByRole, getAllByText, getByRole } = render(<EmbeddedComposer chatId="chat-1" />);
 
   expect(getAllByText('Not sent')).toHaveLength(2);
-  expect(getAllByRole('button', { name: /Remove queued message/ })).toHaveLength(4);
+  expect(getAllByText('May have been sent')).toHaveLength(1);
+  expect(getAllByRole('button', { name: /Remove queued message/ })).toHaveLength(5);
   fireEvent.click(getByRole('button', { name: 'Send the messages that were not sent' }));
   fireEvent.click(getByRole('button', { name: 'Remove queued message 2' }));
 

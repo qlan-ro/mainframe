@@ -113,7 +113,7 @@ it.each<[string, object, object, object]>([
   const { client, socket } = await connectedClient(flags);
   const submissions = new PromptSubmissions(() => client.prompts);
   const request = { sessionId: 'chat_1', prompt: [{ type: 'text' as const, text: 'hi' }], idempotencyKey: 'k1' };
-  const submission = submissions.submit(request, { resendable: true });
+  const submission = submissions.submit(request);
 
   const data = { '_mainframe.dev': { withdrawn: 'session_cancel', draft } };
   socket.reply({ error: { code: -32800, message: 'Request cancelled', data } });

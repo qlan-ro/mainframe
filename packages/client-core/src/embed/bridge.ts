@@ -65,9 +65,14 @@ export const embedQueueRows = z.array(
   }),
 );
 
-/** What a Stop gave back to this window: not with the agent until it is sent again. */
+/** What this window holds for the chat: not with the agent until it is sent again, unless `unconfirmed` says it may be. */
 export const embedHeldRows = z.array(
-  z.object({ messageId: z.string(), content: z.string(), attachmentIds: z.array(z.string()).optional() }),
+  z.object({
+    messageId: z.string(),
+    content: z.string(),
+    attachmentIds: z.array(z.string()).optional(),
+    unconfirmed: z.boolean().optional(),
+  }),
 );
 
 export const embedCommand = z

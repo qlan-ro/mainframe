@@ -1,9 +1,16 @@
-import { promptRequest } from '@qlan-ro/mainframe-client-core';
+import { PromptConnectionLost, promptRequest } from '@qlan-ro/mainframe-client-core';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import type { SelectedImage } from '../components/chat/Composer';
 import { addMention, uploadAttachments } from './api';
 import { activateSession, connectFacade } from './acp-session';
 import { extractMentions } from './mention-token';
+import { UnconfirmedSend } from './unconfirmed-send';
+
+/** One first message across its attempts: a retry carries the same key and, once uploaded, the same files. */
+export interface DraftSubmission {
+  readonly key: string;
+  attachmentIds?: string[];
+}
 
 export async function sendDraftPrompt(
   serverId: string,
@@ -12,22 +19,19 @@ export async function sendDraftPrompt(
   text: string,
   images: SelectedImage[],
   metadata: { command?: { name: string; source: string; args?: string } } | undefined,
-  /** The send's idempotency key: the same for a retry of the same message. */
-  key: string,
+  submission: DraftSubmission,
 ) {
   const client = await connectFacade(serverId, chat.adapterId, assertActiveServer);
   try {
     await activateSession(client, chat, assertActiveServer);
-    const attachments = images.length
-      ? await uploadAttachments(
-          chat.id,
-          images.map(({ name, mediaType, base64 }) => ({ name, mediaType, data: base64 })),
-          assertActiveServer,
-        )
-      : [];
+    submission.attachmentIds ??= await uploadImages(chat.id, images, assertActiveServer);
     assertActiveServer();
-    const meta = { attachmentIds: attachments.map(({ id }) => id), command: metadata?.command };
-    await client.prompts.start(promptRequest(chat.id, text, meta, client.prompts.extensions, key));
+    const meta = { attachmentIds: submission.attachmentIds, command: metadata?.command };
+    await client.prompts
+      .start(promptRequest(chat.id, text, meta, client.prompts.extensions, submission.key))
+      .catch((error: unknown) => {
+        throw error instanceof PromptConnectionLost ? new UnconfirmedSend() : error;
+      });
   } finally {
     client.disconnect();
   }
@@ -41,4 +45,14 @@ export async function sendDraftPrompt(
       assertActiveServer,
     ).catch(() => {});
   }
+}
+
+async function uploadImages(
+  chatId: string,
+  images: SelectedImage[],
+  assertActiveServer: () => void,
+): Promise<string[]> {
+  if (!images.length) return [];
+  const files = images.map(({ name, mediaType, base64 }) => ({ name, mediaType, data: base64 }));
+  return (await uploadAttachments(chatId, files, assertActiveServer)).map(({ id }) => id);
 }

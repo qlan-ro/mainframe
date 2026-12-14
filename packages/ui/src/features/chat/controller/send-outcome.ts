@@ -27,7 +27,6 @@ export type KeyedPending = PendingUserMessage & { readonly idempotencyKey: strin
 
 export interface SentMessage {
   readonly pending: KeyedPending;
-  readonly attachmentIds?: readonly string[];
   readonly uploadItems: readonly LocalAttachmentPreview[];
   /** The composer attachments it took, whose preview captures go once it is in. */
   readonly sentIds: readonly string[];
@@ -39,7 +38,8 @@ export function withAttachments(meta: PromptSendMeta, attachmentIds: readonly st
 
 /** Writes the send's prompt and follows it to its outcome. Rejects when it cannot be written. */
 export async function submitSend(host: ChatActionHost, sent: SentMessage): Promise<void> {
-  const { pending, attachmentIds, uploadItems } = sent;
+  const { pending, uploadItems } = sent;
+  const { attachmentIds } = pending;
   const meta = withAttachments(pending.sendMeta ?? {}, attachmentIds);
   const submission = await host.sendPrompt(pending.text, meta, pending.idempotencyKey);
   const steerOnly = wireDelivery(meta.delivery, host.promptExtensions().delivery) === 'steer_only';
@@ -59,9 +59,10 @@ function settle(host: ChatActionHost, sent: SentMessage, outcome: PromptOutcome,
     return dropUnsent(pending.unsentId);
   }
   if (outcome.kind === 'withdrawn') return withdraw(host, sent, outcome);
-  if (outcome.kind === 'refused' && steerOnly && sendRefusal(outcome.error) !== undefined)
-    return queueInstead(host, sent);
-  fail(host, pending, outcome.error);
+  const refusal = outcome.kind === 'refused' ? sendRefusal(outcome.error) : undefined;
+  if (refusal !== undefined && steerOnly) return queueInstead(host, sent);
+  // Not sent again by itself: another device may have stopped or removed it meanwhile.
+  fail(host, pending, outcome.error, refusal === undefined);
 }
 
 function withdraw(host: ChatActionHost, sent: SentMessage, outcome: Extract<PromptOutcome, { kind: 'withdrawn' }>) {
@@ -77,7 +78,7 @@ function withdraw(host: ChatActionHost, sent: SentMessage, outcome: Extract<Prom
   if (!intended) giveBack(host, sent, draft);
 }
 
-function fail(host: ChatActionHost, pending: PendingUserMessage, error: unknown): void {
+function fail(host: ChatActionHost, pending: PendingUserMessage, error: unknown, deliveryUnknown = false): void {
   host.dispatch({
     type: 'local.message.failed',
     clientId: pending.clientId,
@@ -85,14 +86,16 @@ function fail(host: ChatActionHost, pending: PendingUserMessage, error: unknown)
     stage: 'send',
     pending,
     retainAttachments: true,
+    ...(deliveryUnknown && { deliveryUnknown }),
   });
   failUnsent(pending.unsentId, error);
   reportUnsent(pending.unsentId);
 }
 
 /** Not sent: back in the composer's queue, where it stood. */
-function giveBack(host: ChatActionHost, { pending, attachmentIds }: SentMessage, draft?: PromptDraft): void {
+function giveBack(host: ChatActionHost, { pending }: SentMessage, draft?: PromptDraft): void {
   const chat = host.getState().chatConfig;
+  const { attachmentIds } = pending;
   const row = draft
     ? heldRow(draft)
     : {
@@ -121,9 +124,8 @@ function queueInstead(host: ChatActionHost, sent: SentMessage): void {
     idempotencyKey: crypto.randomUUID(),
     ...(host.showsQueue() && { queueing: true }),
   };
-  delete pending.steerAttachmentIds;
   host.dispatch({ type: 'local.message.queued', pending });
-  if (sent.attachmentIds?.length) {
+  if (pending.attachmentIds?.length) {
     mfToast.info('Message queued', {
       description: 'The agent couldn’t steer this message with attachments. It will send when the agent is ready.',
     });
@@ -148,6 +150,7 @@ export function followHeld(chatId: string, row: HeldMessage, submission: PromptS
       timestamp: row.timestamp,
       temporary: row.unsaved === true,
       projectId: row.projectId,
+      ...(!draft && { idempotencyKey: submission.key }),
       ...(refused !== undefined ? { refused } : outcome.kind !== 'withdrawn' && { unconfirmed: true }),
     });
   });

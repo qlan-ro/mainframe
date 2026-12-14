@@ -62,6 +62,7 @@ function projectPendingMessage(pending: PendingUserMessage): ProjectedUserMessag
                 error: describeSendError(pending.error, { attachmentsRestored: pending.attachmentsRestored === true }),
                 remedy: sendRemedyOf(pending.error),
                 attachmentsRestored: pending.attachmentsRestored === true,
+                ...(pending.deliveryUnknown && { deliveryUnknown: true }),
               }
             : {}),
         },
@@ -155,7 +156,14 @@ export function projectTrailingMessages(
   );
   const pending = Object.values(state.pendingUserMessages)
     .filter((p): p is PendingUserMessage => p != null && !(p.queueing === true && p.status === 'pending'))
-    .filter((p) => !(p.status === 'pending' && p.steerAttachmentIds?.some((id) => steeredAttachments.has(id))))
+    .filter(
+      (p) =>
+        !(
+          p.status === 'pending' &&
+          p.sendMeta?.delivery === 'steer' &&
+          p.attachmentIds?.some((id) => steeredAttachments.has(id))
+        ),
+    )
     .sort((a, b) => a.createdAt - b.createdAt)
     .map(projectPendingMessage);
   return [...steered, ...pending];
