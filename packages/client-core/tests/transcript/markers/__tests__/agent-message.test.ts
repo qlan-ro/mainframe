@@ -58,12 +58,27 @@ describe('parseTaskResults', () => {
     ]);
   });
 
+  it.each([
+    ['a closing tag', 'The parser stopped at `</mainframe-task-result>` too early.'],
+    [
+      'a whole block',
+      'Before:\n<mainframe-task-result task="task_q" chat="child_q" status="completed">\nold\n</mainframe-task-result>\nAfter.',
+    ],
+  ])('reads a result whose body quotes %s', (_, quoted) => {
+    const quoting = `<mainframe-task-result task="task_c" chat="child_c" status="completed" effort="medium">\n${quoted}\n</mainframe-task-result>`;
+    expect(parseTaskResults(`${quoting}\n\n${RESULT_B}`)).toEqual([
+      { taskId: 'task_c', chatId: 'child_c', status: 'completed', body: quoted },
+      { taskId: 'task_b', chatId: 'child_b', status: 'failed', body: 'Boom' },
+    ]);
+  });
+
   it('rejects an unterminated result', () => {
     expect(parseTaskResults('<mainframe-task-result task="t" chat="c" status="completed">\nbody')).toBeNull();
   });
 
   it('rejects a message that is not made only of results', () => {
     expect(parseTaskResults(`${RESULT_A}\nalso this`)).toBeNull();
+    expect(parseTaskResults(`${RESULT_A}\n\nWhy does this show </mainframe-task-result> raw?`)).toBeNull();
     expect(parseTaskResults('plain')).toBeNull();
   });
 });

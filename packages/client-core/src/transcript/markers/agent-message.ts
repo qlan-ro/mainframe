@@ -35,8 +35,9 @@ export type ParsedAgentText =
 const AGENT_MESSAGE_RE =
   /^<mainframe-agent-message from="([A-Za-z0-9_-]{1,64})" kind="(send|launch|task|dropped)">\n?([\s\S]*?)\n?<\/mainframe-agent-message>$/;
 
-const TASK_RESULT_RE =
-  /<mainframe-task-result task="([A-Za-z0-9_-]{1,128})" chat="([A-Za-z0-9_-]{1,64})" status="([a-z_]+)"(?: effort="[a-z_]+")?>\n?([\s\S]*?)\n?<\/mainframe-task-result>/g;
+const TASK_RESULT_OPEN_RE =
+  /<mainframe-task-result task="([A-Za-z0-9_-]{1,128})" chat="([A-Za-z0-9_-]{1,64})" status="([a-z_]+)"(?: effort="[a-z_]+")?>/g;
+const TASK_RESULT_CLOSE = '</mainframe-task-result>';
 
 export function parseAgentMessage(text: string): AgentMessage | null {
   const match = AGENT_MESSAGE_RE.exec(text.trim());
@@ -44,17 +45,23 @@ export function parseAgentMessage(text: string): AgentMessage | null {
   return { fromChatId: match[1]!, kind: match[2] as AgentMessageKind, body: match[3]!.trim() };
 }
 
-/** Every task-result block, or null unless the whole message is made of them. */
+/**
+ * Every task-result block, or null unless the whole message is made of them. A result's text can quote the markers,
+ * so a block ends only where the message does or where another opens right after a closing tag.
+ */
 export function parseTaskResults(text: string): TaskResultMarker[] | null {
   const trimmed = text.trim();
-  if (!trimmed.startsWith('<mainframe-task-result ')) return null;
-  const results: TaskResultMarker[] = [];
-  let rest = trimmed;
-  for (const match of trimmed.matchAll(TASK_RESULT_RE)) {
-    results.push({ taskId: match[1]!, chatId: match[2]!, status: match[3]!, body: match[4]!.trim() });
-    rest = rest.replace(match[0], '');
-  }
-  return results.length > 0 && rest.trim() === '' ? results : null;
+  if (!trimmed.startsWith('<mainframe-task-result ') || !trimmed.endsWith(TASK_RESULT_CLOSE)) return null;
+  const opens = [...trimmed.matchAll(TASK_RESULT_OPEN_RE)].filter(
+    ({ index }) => index === 0 || trimmed.slice(0, index).trimEnd().endsWith(TASK_RESULT_CLOSE),
+  );
+  if (opens[0]?.index !== 0) return null;
+  return opens.map((open, at) => {
+    const end = opens[at + 1]?.index ?? trimmed.length;
+    const block = trimmed.slice(open.index + open[0].length, end).trimEnd();
+    const body = block.slice(0, -TASK_RESULT_CLOSE.length).trim();
+    return { taskId: open[1]!, chatId: open[2]!, status: open[3]!, body };
+  });
 }
 
 export function parseAgentText(text: string): ParsedAgentText | null {
