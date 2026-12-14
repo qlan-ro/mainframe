@@ -5,9 +5,11 @@
 import type { ToolTiming } from '../transcript-message';
 import { resolveToolDiff } from '../../tools/shared/diff-data';
 import { resolveResultText, resultImages } from '../../tools/shared/result';
+import { commandWords } from './command-words';
 import { toolKind, type ToolKind } from './tool-kind';
 import {
   agentName,
+  argText,
   commandSummary,
   createsFile,
   describedWords,
@@ -156,17 +158,30 @@ function suppliedTiming(value: unknown): ToolTiming | undefined {
   return { startedAt: data.startedAt, completedAt: data.completedAt };
 }
 
-export function toolRowFacts(part: ToolPart, status: ToolStatus): ToolRowFacts {
+export interface ToolRowOptions {
+  /** Name a bare command line by what it does: a touch screen has no room for the line itself. */
+  readonly describeCommands?: boolean;
+}
+
+type Summary = ReturnType<typeof commandSummary>;
+
+/** A command's words in its row; its command line stays in the row's body. */
+function shellWords(part: ToolPart, status: ToolStatus, summary: Summary, options: ToolRowOptions) {
+  // Not where the viewer decides on it: an approval is given to the command itself.
+  if (status === 'awaiting-approval' || status === 'denied') return undefined;
+  const described = status === 'running' || !summary ? describedWords(part) : undefined;
+  if (described || summary || !options.describeCommands) return described;
+  return commandWords(argText(part, 'command') || argText(part, 'input'));
+}
+
+export function toolRowFacts(part: ToolPart, status: ToolStatus, options: ToolRowOptions = {}): ToolRowFacts {
   const kind = toolKind(part.toolName);
   const summary = kind === 'shell' ? commandSummary(part) : undefined;
   // Codex names what a command read, searched or listed; its row says so.
   const spoken = summary && status !== 'failed' ? summary.kind : kind;
   const reported = record(part.providerMetadata?.codex)?.reportedDurationMs;
   // A command that says what it is for is named by that, not by its command line, which the row's body shows.
-  // Not where the viewer decides on it: an approval is given to the command itself.
-  const decided = status === 'awaiting-approval' || status === 'denied';
-  const described =
-    kind === 'shell' && !decided && (status === 'running' || !summary) ? describedWords(part) : undefined;
+  const described = kind === 'shell' ? shellWords(part, status, summary, options) : undefined;
   return {
     kind,
     status,
