@@ -6,6 +6,7 @@ import { ToolBody } from '../../tools/bodies/ToolBody';
 import { useFileBases } from '../../tools/chat-file-bases';
 import { useOpenFile } from '../../tools/chat-tool-context';
 import { useOpenEdit } from '../../tools/use-open-edit';
+import { isTouchTranscript } from '../../transcript-density';
 import { settledStatus, wasCancelled } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-status';
 import { argText } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-values';
 import {
@@ -39,11 +40,13 @@ export interface ToolRowProps {
   wrapFallback?: (row: ReactNode) => ReactNode;
 }
 
+const rowOptions = () => ({ describeCommands: isTouchTranscript() });
+
 export function useToolFacts({ unit, part }: Pick<ToolRowProps, 'unit' | 'part'>): ToolRowFacts {
   const { pendingToolIds, live, cancelled: around = false } = useTranscriptScope();
   const cancelled = wasCancelled({ ...unit, part }, around);
   return useMemo(
-    () => toolRowFacts(part, settledStatus(part, pendingToolIds, live !== false, cancelled)),
+    () => toolRowFacts(part, settledStatus(part, pendingToolIds, live !== false, cancelled), rowOptions()),
     [part, pendingToolIds, live, cancelled],
   );
 }
@@ -126,7 +129,7 @@ export function useToolRowPresentation({ unit, part }: Pick<ToolRowProps, 'unit'
   const end = useLateEnd(part.toolCallId);
   const facts: ToolRowFacts =
     startedAt !== undefined
-      ? { ...toolRowFacts(part, 'running'), receipt: call.receipt, timing: { startedAt } }
+      ? { ...toolRowFacts(part, 'running', rowOptions()), receipt: call.receipt, timing: { startedAt } }
       : end
         ? lateEnded(call, end)
         : call;
