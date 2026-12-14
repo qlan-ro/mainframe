@@ -6,7 +6,8 @@ import { adapterCanSteer } from '@qlan-ro/mainframe-client-core/controller/can-s
 import { useAdaptersStore } from '../../../store/adapters';
 import { useProjectsStore } from '../../../store/projects';
 import { QueueTray } from '../composer/QueueTray';
-import { copyQueuedDraft, type QueuedDraft } from '../composer/queued-draft';
+import { useCopiedDrafts } from '../composer/useCopiedDrafts';
+import { HeldBatchChanged } from '../../../lib/transcript-bridge';
 import { Composer } from '../Composer';
 import { useTranscriptHost } from './TranscriptHost';
 
@@ -16,9 +17,9 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
   const project = useProjectsStore((s) => s.projects.find((item) => item.id === chat?.projectId));
   const [editing, setEditing] = useState<{ messageId: string; content: string } | null>(null);
   const [prefill, setPrefill] = useState<string | null>(null);
-  const [copiedDraft, setCopiedDraft] = useState<QueuedDraft | null>(null);
   // An ordinary send is out: an edit would set its draft aside and bring it back once the send is done.
   const [sendPending, setSendPending] = useState(false);
+  const copies = useCopiedDrafts(chatId, sendPending);
   const sendPendingRef = useRef(false);
   const current = state.chatId === chatId && !failure;
 
@@ -37,27 +38,26 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
           editLocked={sendPending}
           onEdit={(row) => {
             if (sendPendingRef.current) return;
-            setCopiedDraft(null);
             setEditing(row);
             setPrefill(row.content);
           }}
-          onCopy={(row) => {
-            void copyQueuedDraft(chatId, row.content, row.attachmentIds ?? []).then((draft) => {
+          onCopy={(row) =>
+            copies.copy(row.content, row.attachmentIds ?? [], () => {
               setEditing(null);
               setPrefill(null);
-              setCopiedDraft(draft);
-              if (draft.failed.length) Alert.alert('Some attachments could not be copied');
-            });
-          }}
+            })
+          }
           onRemove={(row) => {
             void issue({ type: 'remove-queued', chatId, messageId: row.messageId }).then(
               () => setEditing((current) => (current?.messageId === row.messageId ? null : current)),
               () => Alert.alert('Could not remove queued message'),
             );
           }}
-          onSendHeld={(row) => {
-            void issue({ type: 'send-held', chatId, messageId: row.messageId }).catch(() =>
-              Alert.alert('Could not send the message'),
+          onSendHeld={(rows) => {
+            void issue({ type: 'send-held', chatId, rows }).catch((error) =>
+              error instanceof HeldBatchChanged
+                ? Alert.alert('Held messages changed', 'Nothing was sent. Review them, then tap Send again.')
+                : Alert.alert('Could not send the message'),
             );
           }}
         />
@@ -76,8 +76,8 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
         isStopping={current && state.stopping}
         canSteer={current && state.running && !state.stopping && supportsSteer}
         isEditing={editing !== null}
-        copiedDraft={sendPending ? null : copiedDraft}
-        onCopiedDraftConsumed={() => setCopiedDraft(null)}
+        copiedDraft={copies.draft}
+        onCopiedDraftConsumed={copies.consumed}
         prefillText={prefill}
         onPrefillConsumed={() => setPrefill(null)}
         onEndEdit={() => setEditing(null)}

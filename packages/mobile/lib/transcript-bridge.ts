@@ -8,7 +8,14 @@ import {
   embedSessionCommands,
   embedSessionConfig,
   httpUrl,
+  type EmbedResultCode,
 } from '@qlan-ro/mainframe-client-core/embed/bridge';
+
+const RESULT_CODES: readonly unknown[] = [
+  'queued_message_gone',
+  'send_failed',
+  'held_changed',
+] satisfies EmbedResultCode[];
 
 export function embedNavigationAllowed(document: string, url: string) {
   return url === document;
@@ -32,7 +39,7 @@ export type BridgeEvent =
   | ReturnType<typeof embedSessionConfig.parse>
   | ReturnType<typeof embedFindState.parse>
   | { type: 'ready' | 'error' | 'archive-outdated' }
-  | { type: 'result'; requestId: string; ok: boolean; code?: 'queued_message_gone' | 'send_failed' }
+  | { type: 'result'; requestId: string; ok: boolean; code?: EmbedResultCode }
   | { type: 'open-link'; url: string }
   | { type: 'quote'; chatId: string; text: string }
   | {
@@ -73,8 +80,7 @@ export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
       case 'result':
         return typeof event.requestId === 'string' &&
           typeof event.ok === 'boolean' &&
-          (event.code === undefined ||
-            (!event.ok && (event.code === 'queued_message_gone' || event.code === 'send_failed')))
+          (event.code === undefined || (!event.ok && RESULT_CODES.includes(event.code)))
           ? event
           : undefined;
       case 'chat-state':
@@ -109,7 +115,22 @@ export type BridgeFailure =
   | 'open-chat';
 
 export type CommandOutcome =
-  'accepted' | 'send_failed' | 'queued_message_gone' | 'rejected' | 'timeout' | 'page-reset' | 'unavailable';
+  | 'accepted'
+  | 'send_failed'
+  | 'queued_message_gone'
+  | 'held_changed'
+  | 'rejected'
+  | 'timeout'
+  | 'page-reset'
+  | 'unavailable';
+
+/** The held rows a Send was bound to changed, or a Stop overtook it: nothing was sent. */
+export class HeldBatchChanged extends Error {
+  constructor() {
+    super('The held messages changed before they could be sent.');
+    this.name = 'HeldBatchChanged';
+  }
+}
 
 export function commandDiagnostic(type: string, outcome: CommandOutcome, started: number) {
   if (process.env.EXPO_PUBLIC_TRANSCRIPT_DIAGNOSTICS === '1') {

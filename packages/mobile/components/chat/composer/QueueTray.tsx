@@ -23,7 +23,8 @@ interface QueueTrayProps {
   onEdit: (row: TrayRow) => void;
   onCopy: (row: TrayRow) => void;
   onRemove: (row: TrayRow) => void;
-  onSendHeld?: (row: TrayRow) => void;
+  /** The held rows shown when the user pressed Send: the page sends exactly these, or none. */
+  onSendHeld?: (rows: HeldRow[]) => void;
 }
 
 const preview = (row: TrayRow) => row.content.trim().split('\n')[0] || 'Image attachment';
@@ -69,7 +70,7 @@ export function QueueTray({ chatId, rows: queued, heldRows = [], editingId, edit
             accessibilityLabel={expanded ? 'Hide queued messages' : 'Show queued messages'}
           />
         </View>
-        {holding && onSendHeld && <HeldSend rows={heldRows} onSend={() => onSendHeld(head)} />}
+        {holding && onSendHeld && <HeldSend rows={heldRows} onSend={onSendHeld} />}
         {!holding && queued[0] && <QueueHeadAction chatId={chatId} head={queued[0]} />}
       </View>
       {holding && <QueueLine chatId={chatId} rows={queued} />}

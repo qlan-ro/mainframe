@@ -71,3 +71,39 @@ it.each([
   expect(held).toMatchObject([{ content: 'Look at this', attachmentIds: ['att-1'] }]);
   expect(Object.values(rig.ctrl.getState().pendingUserMessages)).toEqual([]);
 });
+
+it('refuses a held Send bound to rows a Stop changed, and sends the batch the phone shows next', async () => {
+  const rig = makeController(CHAT_ID);
+  await rig.ctrl.load();
+  installBridge({ init: () => rig.ctrl, openChat: () => rig.ctrl });
+  const receive = (command: object) => window.mainframeTranscriptReceive!({ version: 1, ...command });
+  await receive({ type: 'init', requestId: 'init', config });
+  useHeldQueue.getState().hold(CHAT_ID, { messageId: 'a', content: 'Held A', timestamp: '2026-01-01T00:00:00.000Z' });
+  const shownA = [{ messageId: 'a', content: 'Held A' }];
+  const upload = deferred<string[]>();
+  vi.mocked(uploadAttachments).mockReturnValueOnce(upload.promise);
+  const image = { name: 'b.png', mediaType: 'image/png', base64: 'aGVsbG8=' };
+  const send = receive({ type: 'send', requestId: 'send', chatId: CHAT_ID, text: 'Image B', images: [image] });
+  await flushMicrotasks();
+  await receive({ type: 'stop', requestId: 'stop', chatId: CHAT_ID });
+  upload.resolve(['att-b']);
+  await send;
+  await flushMicrotasks();
+  const held = () => useHeldQueue.getState().byChat[CHAT_ID] ?? [];
+  expect(held().map(({ messageId, content }) => ({ messageId, content }))).toEqual([
+    { messageId: 'a', content: 'Held A' },
+    { messageId: expect.any(String), content: 'Image B' },
+  ]);
+
+  await receive({ type: 'send-held', requestId: 'stale', chatId: CHAT_ID, rows: shownA });
+  expect(posted[posted.length - 1]).toMatchObject({ requestId: 'stale', ok: false, code: 'held_changed' });
+  expect(rig.acpClient.promptCalls).toEqual([]);
+  expect(held().map(({ claim }) => claim)).toEqual([undefined, undefined]);
+
+  const shownNow = posted.filter((event) => event.type === 'chat-state').pop() as unknown as { heldRows: object[] };
+  expect(shownNow.heldRows).toHaveLength(2);
+  await receive({ type: 'send-held', requestId: 'current', chatId: CHAT_ID, rows: shownNow.heldRows });
+  await flushMicrotasks();
+  expect(posted.filter((event) => event.requestId === 'current')).toMatchObject([{ ok: true }]);
+  expect(rig.acpClient.promptCalls).toHaveLength(2);
+});

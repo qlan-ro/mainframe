@@ -8,6 +8,7 @@ import {
 } from '@qlan-ro/mainframe-client-core/embed/bridge';
 import { ApiRequestError } from '@/lib/api/http';
 import { settled, useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
+import { inTranscript, shownHeld } from '@/features/chat/composer/queue/held-batch';
 import { withSteer } from '@/features/chat/controller/steer';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
 import type { z } from 'zod';
@@ -38,17 +39,12 @@ const queuedIds = (state: ChatState) => new Set(Object.values(state.interactions
 
 /** What this window holds for the chat and can send again: not on its way, nor queued or sent after all. */
 function heldRows(state: ChatState) {
-  const shown = new Set([...queuedIds(state), ...state.messages.map((message) => message.id)]);
+  const shown = inTranscript(state);
   const now = Date.now();
   return (useHeldQueue.getState().byChat[state.chatId] ?? [])
     .map((row) => settled(row, now))
     .filter((row) => !row.claim && !shown.has(row.messageId))
-    .map(({ messageId, content, attachmentIds, unconfirmed }) => ({
-      messageId,
-      content,
-      attachmentIds,
-      ...(unconfirmed && { unconfirmed }),
-    }));
+    .map(shownHeld);
 }
 
 /** A held row is this window's own: its edits and removal stay here. A queued one is the daemon's. */
@@ -121,8 +117,9 @@ async function act(controller: Controller, command: EmbedComposerCommand) {
   }
   if (!canSend(state)) return false;
   if (command.type === 'send-held') {
-    await controller.sendHeld(command.messageId);
-    return true;
+    // Sends exactly the rows the phone showed when the user pressed Send, or none if they changed.
+    const outcome = await controller.sendHeld(command.rows[0]!.messageId, command.rows);
+    return outcome === 'changed' ? ('held_changed' as const) : true;
   }
   if (command.type !== 'send' && isHeld(state, command.messageId)) return actOnHeld(state.chatId, command);
   if (command.type === 'remove-queued') return controller.cancelQueued(command.messageId);
@@ -230,7 +227,7 @@ export function installBridge({
           ok = true;
         } else if (controller && command.type !== 'init' && command.type !== 'open-chat') {
           const outcome = await act(controller, command);
-          if (outcome === 'send_failed') return { ok: false, code: outcome };
+          if (outcome === 'send_failed' || outcome === 'held_changed') return { ok: false, code: outcome };
           ok = outcome;
         }
       }

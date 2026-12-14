@@ -154,3 +154,30 @@ it('lands a Copy made during an ordinary send once that send is answered, withou
   await waitFor(() => expect((view.getByTestId('composer-input') as HTMLTextAreaElement).value).toBe('Look at this'));
   expect(view.getAllByTestId(/^composer-thumbs-item-/)).toHaveLength(1);
 });
+
+it('lands every Copy made during an ordinary send, in the order picked, though the later image loads first', async () => {
+  const view = await pendingImageSend();
+  const first = Promise.withResolvers<typeof image>();
+  const second = Promise.withResolvers<typeof image>();
+  getQueuedAttachment.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+  fireEvent.click(view.getByRole('button', { name: 'Show queued messages' }));
+  fireEvent.click(view.getByRole('button', { name: 'Copy queued message 1 to composer' }));
+  fireEvent.click(view.getByRole('button', { name: 'Show queued messages' }));
+  fireEvent.click(view.getByRole('button', { name: 'Copy queued message 1 to composer' }));
+  await act(async () => second.resolve({ ...image, name: 'second.png', data: 'c2Vjb25k' }));
+  await act(async () => first.resolve({ ...image, name: 'first.png', data: 'Zmlyc3Q=' }));
+  expect(view.getByRole('button', { name: 'Stop' })).toBeTruthy();
+  expect(draftKept(view)).toBe(true);
+  expect(view.getAllByTestId(/^composer-thumbs-item-/)).toHaveLength(1);
+
+  await view.answerSend(true);
+  await waitFor(() =>
+    expect((view.getByTestId('composer-input') as HTMLTextAreaElement).value).toBe('Look at this\n\nLook at this'),
+  );
+  request.mockClear();
+  fireEvent.click(view.getByRole('button', { name: 'Queue message' }));
+  expect(request.mock.calls[0]?.[1].images.map(({ name }: { name: string }) => name)).toEqual([
+    'first.png',
+    'second.png',
+  ]);
+});

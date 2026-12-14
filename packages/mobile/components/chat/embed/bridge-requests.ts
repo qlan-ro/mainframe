@@ -3,7 +3,7 @@ import type { WebView } from 'react-native-webview';
 import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
 import type { EmbedComposerCommand } from '@qlan-ro/mainframe-client-core/embed/bridge';
 import { UnconfirmedSend } from '../../../lib/unconfirmed-send';
-import { commandDiagnostic, type CommandOutcome } from '../../../lib/transcript-bridge';
+import { commandDiagnostic, HeldBatchChanged, type CommandOutcome } from '../../../lib/transcript-bridge';
 
 export type BridgeCommand =
   EmbedComposerCommand | { type: 'init'; config: object } | { type: 'open-chat'; chatId: string };
@@ -15,7 +15,8 @@ const ACK_TIMEOUT = 35000;
 /**
  * Commands to the transcript page, one acknowledgement each. Every command but Stop waits for the one
  * before it, so sends go out one at a time and in order. Stop overtakes them: a send held by its upload
- * would otherwise keep the Stop back until the prompt was written.
+ * would otherwise keep the Stop back until the prompt was written. A held Send still waiting when a Stop
+ * overtakes it is dropped: the Stop may change the held rows it was bound to, so the user reviews them first.
  */
 export function useBridgeRequests(document: string, generation: string) {
   const web = useRef<WebView<unknown>>(null);
@@ -23,6 +24,7 @@ export function useBridgeRequests(document: string, generation: string) {
   const page = useRef(0);
   const pending = useRef<Pending>(new Map());
   const lane = useRef<Promise<CommandOutcome> | null>(null);
+  const stops = useRef(0);
 
   useEffect(
     () => () => {
@@ -48,10 +50,15 @@ export function useBridgeRequests(document: string, generation: string) {
       const owner = page.current;
       const current = () => owner === page.current;
       const open = () => current() && active();
-      const transmit = () =>
-        deliver({ web, document, command, open, current, id: String(++sequence.current), pending });
+      const stopsBefore = command.type === 'stop' ? ++stops.current : stops.current;
+      const overtaken = () => command.type === 'send-held' && stops.current !== stopsBefore;
+      const transmit = (): Promise<CommandOutcome> =>
+        overtaken()
+          ? Promise.resolve('held_changed')
+          : deliver({ web, document, command, open, current, id: String(++sequence.current), pending });
       const outcome = await (command.type === 'stop' ? transmit() : inLane(lane, transmit));
       if (outcome === 'queued_message_gone') throw new ApiRequestError('Conflict', [], 409, outcome);
+      if (outcome === 'held_changed') throw new HeldBatchChanged();
       if (outcome === 'page-reset' && command.type === 'send') throw new UnconfirmedSend();
       return commandDiagnostic(command.type, outcome, started);
     },

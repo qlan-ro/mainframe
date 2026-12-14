@@ -20,6 +20,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { sameBatch, shownHeld, type ShownHeld } from './held-batch';
 
 const STORAGE_KEY = 'mf:held-queue';
 
@@ -69,6 +70,13 @@ interface HeldQueueState {
   remove: (chatId: string, messageId: string) => void;
   /** Claims a row and everything behind it for one press; nothing while a send is under way. */
   claimFrom: (chatId: string, messageId: string, press: string) => Rows;
+  /** Claims exactly the rows the user saw (`hidden` aside); null when they changed, nothing while a send is under way. */
+  claimShown: (
+    chatId: string,
+    shown: readonly ShownHeld[],
+    press: string,
+    hidden: ReadonlySet<string | undefined>,
+  ) => Rows | null;
   /**
    * Right before a claimed row's prompt goes out under `key`. False when it is
    * not this press's to send any more, or has gone out already.
@@ -174,6 +182,20 @@ export const useHeldQueue = create<HeldQueueState>()(
             const claim = { by: WINDOW_ID, press, at: Date.now() };
             claimed = rows.slice(from).map((row) => ({ ...row, claim }));
             return [...rows.slice(0, from), ...claimed];
+          });
+          return claimed;
+        },
+        claimShown: (chatId, shown, press, hidden) => {
+          let claimed = null as Rows | null;
+          update(chatId, (rows) => {
+            const visible = rows.filter((row) => !row.claim && !hidden.has(row.messageId));
+            if (!sameBatch(visible.map(shownHeld), shown)) return rows;
+            claimed = [];
+            if (rows.some((row) => row.claim)) return rows;
+            const claim = { by: WINDOW_ID, press, at: Date.now() };
+            const next = rows.map((row) => (visible.includes(row) ? { ...row, claim } : row));
+            claimed = next.filter((row) => row.claim?.press === press);
+            return next;
           });
           return claimed;
         },

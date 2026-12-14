@@ -5,6 +5,7 @@ import type { ComponentProps } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { Composer } from '../Composer';
 import { EmbeddedComposer } from './EmbeddedComposer';
+import { HeldBatchChanged } from '../../../lib/transcript-bridge';
 
 const { request, adapter, run } = vi.hoisted(() => ({
   request: vi.fn(),
@@ -110,7 +111,7 @@ it('lists what a Stop or a lost reply gave back before the queue, and sends it a
   fireEvent.click(getByRole('button', { name: 'Remove queued message 2' }));
 
   expect(request.mock.calls).toEqual([
-    ['chat-1', { type: 'send-held', chatId: 'chat-1', messageId: 'q-1' }],
+    ['chat-1', { type: 'send-held', chatId: 'chat-1', rows: run.heldRows }],
     ['chat-1', { type: 'remove-queued', chatId: 'chat-1', messageId: 'q-2' }],
   ]);
   alert.mockRestore();
@@ -134,4 +135,19 @@ it.each([
   run.stopping = stopping;
   const { queryByRole } = render(<EmbeddedComposer chatId="chat-1" chat={{ adapterId } as Chat} />);
   expect(queryByRole('button', { name: 'Steer' })).toBeNull();
+});
+
+it.each([
+  ['the held rows changed before the page could claim them', new HeldBatchChanged(), 'Held messages changed'],
+  ['the page could not confirm the send', new Error('unconfirmed'), 'Could not send the message'],
+])('tells the user when %s', async (_what, error, title) => {
+  run.heldRows = [{ messageId: 'q-1', content: 'Withdrawn draft' }];
+  request.mockRejectedValueOnce(error);
+  const alert = vi.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  const { getByRole } = render(<EmbeddedComposer chatId="chat-1" />);
+
+  await act(async () => fireEvent.click(getByRole('button', { name: 'Send the message that was not sent' })));
+
+  expect(alert.mock.calls.map(([said]) => said)).toEqual([title]);
+  alert.mockRestore();
 });

@@ -112,12 +112,16 @@ Messages held after a Stop or a lost reply fold ahead of the queue as one
 batch, because Send sends every one of them. The folded line counts the whole
 batch and how many may have been sent, and Send carries the count. If any held
 message may have been sent, Send opens a native alert with the count and a
-Cancel. A paused daemon queue under a held batch gets its own line with its
+Cancel. Send covers exactly the messages shown when it was pressed. If they
+changed before they could go out, for example because a Stop took back another
+message, nothing is sent and an alert asks the user to review them and send
+again. A paused daemon queue under a held batch gets its own line with its
 count and its own Send now or Resume. It never counts toward the batch.
 
 While an ordinary send is pending, Edit is disabled with a note, so the
 outgoing draft is not set aside and restored later. Stop stays available. A
-Copy made meanwhile lands once the send is answered. Switching between queued
+Every Copy made meanwhile lands once the send is answered, in the order the
+user picked them, with their images. Switching between queued
 edits while an edit save is pending still works.
 
 Quotes from the embedded transcript appear in the native draft. Restore the

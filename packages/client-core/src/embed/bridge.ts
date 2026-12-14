@@ -81,7 +81,7 @@ export const embedCommand = z
     z.object({ version, requestId, type: z.literal('stop'), chatId: chatId.optional() }),
     z.object({ version, requestId, type: z.literal('edit-queued'), chatId, messageId: z.string(), text: z.string() }),
     z.object({ version, requestId, type: z.literal('remove-queued'), chatId, messageId: z.string() }),
-    z.object({ version, requestId, type: z.literal('send-held'), chatId, messageId: z.string() }),
+    z.object({ version, requestId, type: z.literal('send-held'), chatId, rows: embedHeldRows.min(1) }),
     z.object({ version, requestId, type: z.literal('init'), config: embedConfig }),
     z.object({ version, requestId, type: z.literal('open-chat'), chatId }),
   ])
@@ -89,6 +89,9 @@ export const embedCommand = z
     message: 'Send requires text or an image',
     path: ['text'],
   });
+
+/** `held_changed`: the held rows a Send was bound to changed before it could claim them; nothing was sent. */
+export type EmbedResultCode = 'queued_message_gone' | 'send_failed' | 'held_changed';
 
 type ComposerCommand<T> = T extends { type: 'init' | 'open-chat' } ? never : Omit<T, 'version' | 'requestId'>;
 export type EmbedComposerCommand = ComposerCommand<z.output<typeof embedCommand>>;
@@ -175,7 +178,7 @@ export type EmbedEvent = { version: typeof EMBED_VERSION } & (
   | z.output<typeof embedFindState>
   | { type: 'ready' }
   | { type: 'error'; code: 'invalid-config' }
-  | { type: 'result'; requestId: string; ok: boolean; code?: 'queued_message_gone' | 'send_failed' }
+  | { type: 'result'; requestId: string; ok: boolean; code?: EmbedResultCode }
   | { type: 'open-link'; url: string }
   | { type: 'quote'; chatId: string; text: string }
   | {

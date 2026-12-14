@@ -20,6 +20,7 @@ import { restoreSentCapture } from '../composer/draft-content/draft-content-stor
 import { toUploadItems } from '../composer/attachment-adapter';
 import { failUnsent, getUnsent, markPrompted, markRetrying, unsentIdOf } from '../composer/unsent/unsent-store';
 import { useHeldQueue } from '../composer/queue/held-queue-store';
+import { inTranscript, type ShownHeld } from '../composer/queue/held-batch';
 import {
   followHeld,
   recoverStopped,
@@ -210,14 +211,21 @@ export function dropFailedMessage(host: ChatActionHost, unsentId: string): void 
  * press (or another window) finds nothing to send, and each leaves the store once
  * its prompt is written: the daemon keeps it from then on, across a quit. What
  * does not go in comes back where it stood (`followHeld`). A Stop meanwhile takes
- * back the rows that have not gone out.
+ * back the rows that have not gone out. Given the rows the user saw, it sends those or, if they changed, none.
  */
-export async function sendHeldMessages(host: ChatActionHost, firstId: string): Promise<void> {
+export async function sendHeldMessages(
+  host: ChatActionHost,
+  firstId: string,
+  shown?: readonly ShownHeld[],
+): Promise<'changed' | void> {
   const chatId = host.getDaemonId();
   const held = useHeldQueue.getState();
   const daemonId = getActiveDaemon().id;
   const press = crypto.randomUUID();
-  const rows = held.claimFrom(chatId, firstId, press);
+  const rows = shown
+    ? held.claimShown(chatId, shown, press, inTranscript(host.getState()))
+    : held.claimFrom(chatId, firstId, press);
+  if (rows === null) return 'changed';
   // Another press holds the claims, and gives them back itself.
   if (rows.length === 0) return;
   const attempt = host.beginSend();

@@ -79,17 +79,11 @@ const HELD = [
 
 function heldTray(heldRows: typeof HELD, rows: Parameters<typeof QueueTray>[0]['rows'] = []) {
   const onSendHeld = vi.fn();
-  render(
-    <QueueTray
-      chatId="chat-1"
-      rows={rows}
-      heldRows={heldRows}
-      editingId={null}
-      {...handlers}
-      onSendHeld={onSendHeld}
-    />,
+  const tray = (held: typeof HELD) => (
+    <QueueTray chatId="chat-1" rows={rows} heldRows={held} editingId={null} {...handlers} onSendHeld={onSendHeld} />
   );
-  return onSendHeld;
+  const view = render(tray(heldRows));
+  return Object.assign(onSendHeld, { rerender: (held: typeof HELD) => view.rerender(tray(held)) });
 }
 
 it.each([
@@ -109,7 +103,7 @@ it.each([
   expect(buttons.map((button) => button.text)).toEqual(['Cancel', 'Send all 2']);
   buttons.find((button) => button.text === choice)?.onPress?.();
   expect(onSendHeld).toHaveBeenCalledTimes(sent);
-  if (sent) expect(onSendHeld).toHaveBeenCalledWith(expect.objectContaining({ messageId: 'h1' }));
+  if (sent) expect(onSendHeld).toHaveBeenCalledWith(HELD);
 
   fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
   expect(resumeQueuedMessages).toHaveBeenCalledExactlyOnceWith('chat-1');
@@ -130,7 +124,7 @@ it('sends a held batch that certainly did not go out at once, naming its count',
   expect(screen.getByText('2 queued · Paused')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Send all 2 held messages' }));
   expect(alert).not.toHaveBeenCalled();
-  expect(onSendHeld).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ messageId: 'h1' }));
+  expect(onSendHeld).toHaveBeenCalledExactlyOnceWith([HELD[0], { messageId: 'h2', content: 'Prune the roses' }]);
 
   fireEvent.click(screen.getByRole('button', { name: 'Send now' }));
   expect(sendHeldQueueNow).toHaveBeenCalledExactlyOnceWith('chat-1', 'm1');
@@ -148,5 +142,17 @@ it('asks before resending a single message that may have been sent, and keeps ro
   expect(screen.getByText('May have been sent')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Edit queued message 1' }));
   expect(handlers.onEdit).toHaveBeenCalledWith(expect.objectContaining({ messageId: 'h2', held: true }));
+  alert.mockRestore();
+});
+
+it('sends the rows the confirmation named, even when the held rows change while it is open', () => {
+  const alert = vi.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  const onSendHeld = heldTray(HELD);
+  fireEvent.click(screen.getByRole('button', { name: 'Send all 2 held messages, 1 may have been sent' }));
+  onSendHeld.rerender([...HELD, { messageId: 'h3', content: 'Stopped image', unconfirmed: true }]);
+
+  alert.mock.calls[0]?.[2]?.find((button) => button.text === 'Send all 2')?.onPress?.();
+
+  expect(onSendHeld).toHaveBeenCalledExactlyOnceWith(HELD);
   alert.mockRestore();
 });

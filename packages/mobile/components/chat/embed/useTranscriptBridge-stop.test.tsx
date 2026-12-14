@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { UnconfirmedSend } from '../../../lib/unconfirmed-send';
+import { HeldBatchChanged } from '../../../lib/transcript-bridge';
 import { useTranscriptBridge } from './useTranscriptBridge';
 
 vi.mock('expo-haptics', () => ({ selectionAsync: vi.fn().mockResolvedValue(undefined) }));
@@ -143,4 +144,41 @@ it('sends a Stop only to the chat the page still has open while a send holds a s
   await page.ack('open-chat');
   expect(await page.request({ type: 'stop' })).toBe(false);
   expect(page.types()).toEqual(['init', 'send', 'stop', 'open-chat']);
+});
+
+it('drops a held Send a Stop overtook behind an uploading image, and writes a later one', async () => {
+  const page = await openPage();
+  const rows = [{ messageId: 'a', content: 'Held A' }];
+  const image_b = page.request({ type: 'send', text: 'Image B', images: [image] });
+  const stale = page.request({ type: 'send-held', chatId: 'first', rows });
+  await act(async () => undefined);
+  const stop = page.request({ type: 'stop' });
+  await act(async () => undefined);
+  await page.ack('stop');
+  expect(await stop).toBe(true);
+
+  await page.ack('send');
+  expect(await image_b).toBe(true);
+  await act(async () => undefined);
+  expect(stale.settled.value).toBeInstanceOf(HeldBatchChanged);
+  expect(page.types()).toEqual(['init', 'send', 'stop']);
+
+  const fresh = page.request({ type: 'send-held', chatId: 'first', rows });
+  await act(async () => undefined);
+  expect(page.written().at(-1)).toMatchObject({ type: 'send-held', rows });
+  await page.ack('send-held');
+  expect(await fresh).toBe(true);
+});
+
+it('reports a held batch the page found changed', async () => {
+  const page = await openPage();
+  const held = page.request({ type: 'send-held', chatId: 'first', rows: [{ messageId: 'a', content: 'Held A' }] });
+  await act(async () => undefined);
+  const id = page.written().at(-1).requestId;
+  await act(async () =>
+    page.result.current.receive(
+      JSON.stringify({ version: 1, type: 'result', requestId: id, ok: false, code: 'held_changed' }),
+    ),
+  );
+  await expect(held).rejects.toBeInstanceOf(HeldBatchChanged);
 });

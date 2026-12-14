@@ -168,10 +168,23 @@ it('shows what a Stop or a lost reply gave back, keeps its edits and removal her
     ok: true,
   });
   expect(useHeldQueue.getState().byChat.first?.[0]).toMatchObject({ messageId: 'back', content: 'again' });
-  expect(await command({ type: 'send-held', chatId: 'first', messageId: 'back' })).toEqual({ ok: true });
+  const shown = [
+    { messageId: 'back', content: 'again' },
+    { messageId: 'maybe-in', content: 'maybe-in', unconfirmed: true },
+  ];
+  expect(await command({ type: 'send-held', chatId: 'first', rows: shown })).toEqual({ ok: true });
+  expect(await command({ type: 'send-held', chatId: 'first', rows: [] })).toEqual({ ok: false });
+  controller.sendHeld.mockResolvedValueOnce('changed');
+  expect(await command({ type: 'send-held', chatId: 'first', rows: shown })).toEqual({
+    ok: false,
+    code: 'held_changed',
+  });
   expect(await command({ type: 'remove-queued', chatId: 'first', messageId: 'back' })).toEqual({ ok: true });
 
-  expect(controller.sendHeld).toHaveBeenCalledExactlyOnceWith('back');
+  expect(controller.sendHeld.mock.calls).toEqual([
+    ['back', shown],
+    ['back', shown],
+  ]);
   expect(controller.editQueued).not.toHaveBeenCalled();
   expect(controller.cancelQueued).not.toHaveBeenCalled();
   expect(useHeldQueue.getState().byChat.first?.map(({ messageId }) => messageId)).toEqual([

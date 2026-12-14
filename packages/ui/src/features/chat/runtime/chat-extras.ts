@@ -94,7 +94,7 @@ export function buildChatExtras(
     canSearchHistory: controller.canSearchHistory,
     cancel: () => controller.cancel(),
     replyToPermission: (response, selectedOptionId) => controller.replyToPermission(response, selectedOptionId),
-    sendHeld: (messageId) => controller.sendHeld(messageId),
+    sendHeld: async (messageId) => void (await controller.sendHeld(messageId)),
     resumeQueue: () => controller.resumeQueue(),
     sendQueueNow: (messageId) => controller.sendQueueNow(messageId),
     cancelQueued: (messageId) => controller.cancelQueued(messageId),

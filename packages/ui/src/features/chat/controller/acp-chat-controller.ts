@@ -249,8 +249,8 @@ export class AcpChatController {
     if (!this.getState().interactions.permissions[response.requestId]) return;
     this.plane.replyToPermission(response, selectedOptionId);
   }
-  public sendHeld(messageId: string): Promise<void> {
-    return sendHeldMessages(this.actionHost, messageId);
+  public sendHeld(messageId: string, shown?: Parameters<typeof sendHeldMessages>[2]): Promise<'changed' | void> {
+    return sendHeldMessages(this.actionHost, messageId, shown);
   }
   public resumeQueue(): Promise<void> {
     return resumeQueue(this.actionHost);

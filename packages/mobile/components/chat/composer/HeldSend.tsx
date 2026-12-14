@@ -29,10 +29,10 @@ function confirmCopy(rows: HeldRow[]) {
 }
 
 /**
- * Sends the held batch. When any row of it may already have gone out, a native alert names the
- * count and asks before resending; Cancel sends nothing.
+ * Sends the held batch, bound to the rows on screen at the press. When any row of it may already have
+ * gone out, a native alert names the count and asks before resending; Cancel sends nothing.
  */
-export function HeldSend({ rows, onSend }: { rows: HeldRow[]; onSend: () => void }) {
+export function HeldSend({ rows, onSend }: { rows: HeldRow[]; onSend: (rows: HeldRow[]) => void }) {
   const t = useTrayTheme();
   const { unsure, total } = counts(rows);
   const name =
@@ -42,11 +42,11 @@ export function HeldSend({ rows, onSend }: { rows: HeldRow[]; onSend: () => void
         : 'Send the message that was not sent'
       : `Send all ${total} held messages${unsure ? `, ${unsure} may have been sent` : ''}`;
   const press = () => {
-    if (!unsure) return onSend();
+    if (!unsure) return onSend(rows);
     const { title, body } = confirmCopy(rows);
     Alert.alert(title, `${body} Sending again may deliver ${unsure === 1 ? 'it' : 'them'} twice.`, [
       { text: 'Cancel', style: 'cancel' },
-      { text: total === 1 ? 'Send again' : `Send all ${total}`, onPress: onSend },
+      { text: total === 1 ? 'Send again' : `Send all ${total}`, onPress: () => onSend(rows) },
     ]);
   };
   return (
