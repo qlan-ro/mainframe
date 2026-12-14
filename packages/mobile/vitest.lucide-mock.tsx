@@ -20,6 +20,7 @@ export const Plug = Icon;
 export const ChevronLeft = Icon;
 export const Search = Icon;
 export const CircleX = Icon;
+export const CircleAlert = Icon;
 
 export default Icon;
 export const ListChecks = Icon;

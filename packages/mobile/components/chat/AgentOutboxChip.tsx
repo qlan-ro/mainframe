@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import { Bot, X } from 'lucide-react-native';
+import { Bot, CircleAlert, X } from 'lucide-react-native';
 import { Text } from '../ui/text';
 import { ApiRequestError, cancelAgentOutboxEntry, retryAgentOutboxEntry } from '../../lib/api';
 import { showToast } from '../../store/toast';
@@ -83,6 +83,7 @@ function StalledRow({ chatId, entry, onHide }: { chatId: string; entry: AgentOut
       <Pressable
         testID={`chat-agent-outbox-retry-${entry.entryId}`}
         accessibilityRole="button"
+        accessibilityLabel={`Retry delivering ${entry.preview}`}
         disabled={pending.has(entry.entryId)}
         onPress={() => void retry()}
         style={{
@@ -94,8 +95,53 @@ function StalledRow({ chatId, entry, onHide }: { chatId: string; entry: AgentOut
       >
         <Text style={{ color: t.accent, fontSize: 13, fontWeight: '600' }}>Retry</Text>
       </Pressable>
-      <IconAction testID={`chat-agent-outbox-hide-${entry.entryId}`} label="Hide this notice" onPress={onHide} />
+      <IconAction
+        testID={`chat-agent-outbox-hide-${entry.entryId}`}
+        label={`Hide the notice for ${entry.preview}`}
+        onPress={onHide}
+      />
     </View>
+  );
+}
+
+/** One stalled result shows as is; more fold under an amber summary and scroll, four rows at a time. */
+function StalledResults({
+  chatId,
+  entries,
+  onHide,
+}: {
+  chatId: string;
+  entries: AgentOutboxEntry[];
+  onHide: (entryId: string) => void;
+}) {
+  const t = useTrayTheme();
+  const [expanded, setExpanded] = useState(false);
+  const rows = (divided: boolean) =>
+    entries.map((entry, i) => (
+      <View key={entry.entryId}>
+        {(divided || i > 0) && <TrayDivider />}
+        <StalledRow chatId={chatId} entry={entry} onHide={() => onHide(entry.entryId)} />
+      </View>
+    ));
+  if (entries.length === 1) return rows(false);
+  const summary = `${entries.length} task results not delivered`;
+  return (
+    <>
+      <TrayHeader
+        icon={<CircleAlert size={14} color={t.amber} />}
+        label={summary}
+        labelColor={t.amber}
+        expanded={expanded}
+        onToggle={() => setExpanded((value) => !value)}
+        toggleTestID="chat-agent-outbox-stalled-toggle"
+        accessibilityLabel={`${expanded ? 'Hide' : 'Show'} ${entries.length} undelivered task results`}
+      />
+      {expanded && (
+        <ScrollView testID="chat-agent-outbox-stalled-list" style={{ maxHeight: TRAY_ROW_HEIGHT * 4 }}>
+          {rows(true)}
+        </ScrollView>
+      )}
+    </>
   );
 }
 
@@ -162,16 +208,13 @@ export function AgentOutboxChip({ chatId }: { chatId: string }) {
 
   return (
     <TrayCard testID="chat-agent-outbox">
-      {stalled.map((entry, i) => (
-        <View key={entry.entryId}>
-          {i > 0 && <TrayDivider />}
-          <StalledRow
-            chatId={chatId}
-            entry={entry}
-            onHide={() => setHidden((prev) => new Set(prev).add(entry.entryId))}
-          />
-        </View>
-      ))}
+      {stalled.length > 0 && (
+        <StalledResults
+          chatId={chatId}
+          entries={stalled}
+          onHide={(entryId) => setHidden((prev) => new Set(prev).add(entryId))}
+        />
+      )}
       {stalled.length > 0 && messages.length > 0 && <TrayDivider />}
       {messages.length > 0 && <HeldMessages chatId={chatId} entries={messages} />}
     </TrayCard>

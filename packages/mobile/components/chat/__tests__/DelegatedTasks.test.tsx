@@ -186,6 +186,27 @@ describe('AgentOutboxChip', () => {
     await waitFor(() => expect(showToast).toHaveBeenCalledWith('Task result is still queued'));
   });
 
+  it('folds 11 stalled results into a bounded tray with a retry and hide per result, beside held messages', async () => {
+    const stalled = Array.from({ length: 11 }, (_, i) => result(`r${i}`, 'stalled'));
+    withOutbox([...stalled, { entryId: 'ob1', fromChatId: 'sender', preview: 'Please review' }]);
+    const { getByRole, getByTestId, getByText, queryByText } = render(<AgentOutboxChip chatId="c1" />);
+
+    expect(getByText('11 task results not delivered')).toBeTruthy();
+    expect(getByText('1 message from "Planner" after this turn')).toBeTruthy();
+    expect(queryByText('Result r0')).toBeNull();
+
+    fireEvent.click(getByRole('button', { name: 'Show 11 undelivered task results' }));
+    const list = getByTestId('chat-agent-outbox-stalled-list');
+    expect(list.style.maxHeight).toBe('176px');
+    expect(list.querySelectorAll('[data-testid^="chat-agent-outbox-retry-"]')).toHaveLength(11);
+    fireEvent.click(getByRole('button', { name: 'Retry delivering Result r7' }));
+    await waitFor(() => expect(retryAgentOutboxEntry).toHaveBeenCalledWith('c1', 'r7'));
+
+    fireEvent.click(getByRole('button', { name: 'Hide the notice for Result r3' }));
+    expect(getByText('10 task results not delivered')).toBeTruthy();
+    expect(queryByText('Result r3')).toBeNull();
+  });
+
   it('hides a stalled result the user dismisses', () => {
     withOutbox([result('r1', 'stalled')]);
     const { getByTestId, queryByTestId } = render(<AgentOutboxChip chatId="c1" />);

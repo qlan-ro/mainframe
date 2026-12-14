@@ -37,6 +37,7 @@ interface TrayHeaderProps {
   icon: ReactNode;
   label: string;
   labelTestID?: string;
+  labelColor?: string;
   expanded: boolean;
   onToggle: () => void;
   toggleTestID: string;
@@ -48,6 +49,7 @@ export function TrayHeader({
   icon,
   label,
   labelTestID,
+  labelColor,
   expanded,
   onToggle,
   toggleTestID,
@@ -66,7 +68,11 @@ export function TrayHeader({
       style={{ gap: 7, minHeight: TRAY_ROW_HEIGHT, paddingHorizontal: 12 }}
     >
       {icon}
-      <Text testID={labelTestID} numberOfLines={1} style={{ flex: 1, color: t.text2, fontSize: 13, fontWeight: '600' }}>
+      <Text
+        testID={labelTestID}
+        numberOfLines={1}
+        style={{ flex: 1, color: labelColor ?? t.text2, fontSize: 13, fontWeight: '600' }}
+      >
         {label}
       </Text>
       <Chevron size={15} color={t.text3} />
