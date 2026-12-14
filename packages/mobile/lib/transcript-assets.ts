@@ -3,6 +3,7 @@ import type StaticServer from '@dr.pogodin/react-native-static-server';
 import { Asset } from 'expo-asset';
 import { Directory, File, Paths } from 'expo-file-system';
 import { unzipSync } from 'fflate';
+import { transcriptDocumentUrl } from './transcript-bridge';
 
 let assetServer: StaticServer | undefined;
 let documentPromise: Promise<string> | undefined;
@@ -43,7 +44,7 @@ async function startAssetServer() {
 
   const fileDir = decodeURIComponent(new URL(root.uri).pathname);
   assetServer = new StaticServer({ fileDir, hostname: '127.0.0.1', port: 39827, stopInBackground: false });
-  return new URL('/transcript.html', await assetServer.start()).href;
+  return transcriptDocumentUrl(await assetServer.start(), pin.sha256);
 }
 
 async function readArchive() {

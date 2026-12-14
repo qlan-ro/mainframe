@@ -17,6 +17,13 @@ const RESULT_CODES: readonly unknown[] = [
   'held_changed',
 ] satisfies EmbedResultCode[];
 
+/** The verified archive's hash names the document, so a WebView cache from an older build never serves it. */
+export function transcriptDocumentUrl(server: string, sha256: string) {
+  const url = new URL('/transcript.html', server);
+  url.searchParams.set('v', sha256);
+  return url.href;
+}
+
 export function embedNavigationAllowed(document: string, url: string) {
   return url === document;
 }

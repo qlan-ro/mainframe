@@ -1,12 +1,34 @@
 import { expect, it } from 'vitest';
-import { decodeEmbedEvent, embedExternalLink, embedNavigationAllowed } from './transcript-bridge';
+import {
+  decodeEmbedEvent,
+  embedExternalLink,
+  embedNavigationAllowed,
+  transcriptDocumentUrl,
+} from './transcript-bridge';
 
-const document = 'http://127.0.0.1:14322/transcript.html';
+const server = 'http://127.0.0.1:39827';
+const previousBuild = 'a'.repeat(64);
+const currentBuild = 'b'.repeat(64);
+const document = transcriptDocumentUrl(server, currentBuild);
 const endpoint = 'https://daemon.example';
 
-it('allows only the bundled document to navigate', () => {
+it('gives each verified archive its own document URL on the same server', () => {
+  expect(document).toBe(`${server}/transcript.html?v=${currentBuild}`);
+  expect(transcriptDocumentUrl(server + '/', currentBuild)).toBe(document);
+  expect(transcriptDocumentUrl(server, previousBuild)).not.toBe(document);
+  expect(new URL(document).origin).toBe(new URL(transcriptDocumentUrl(server, previousBuild)).origin);
+});
+
+it('allows only the bundled document of this build to navigate', () => {
   expect(embedNavigationAllowed(document, document)).toBe(true);
-  for (const url of [document + '?next=1', document + '#anchor', endpoint, 'about:blank']) {
+  for (const url of [
+    `${server}/transcript.html`,
+    transcriptDocumentUrl(server, previousBuild),
+    document + '&next=1',
+    document + '#anchor',
+    endpoint,
+    'about:blank',
+  ]) {
     expect(embedNavigationAllowed(document, url)).toBe(false);
   }
 });
