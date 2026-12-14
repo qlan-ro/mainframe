@@ -75,6 +75,7 @@ export function declarations(css: string): Declaration[] {
 const THEME_FILES = new Set([
   'styles/globals.css',
   'styles/domain-tokens.css',
+  'styles/picker-tokens.css',
   'styles/theme-utilities.css',
   'styles/graphite.css',
 ]);

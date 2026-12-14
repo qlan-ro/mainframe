@@ -409,14 +409,15 @@ Use neutrals for the work area. Give colour a specific meaning.
 - **Ink scale** (`ink`, `ink2`, `meta`, `faint`): primary text (`ink`), body and control text (`ink2`), and labels, times, values and icons (`meta`, the lowest colour allowed for text). `faint` is only for the disabled Send arrow, never for text.
 - **Tooltip** (`tipbg`, `tipink`) is the inverted palette shared by tooltips and toasts.
 - **Code tint** (`code`): inline code, code blocks, keyboard hints in menus and the gate's JSON details. Text a gate asks the user to approve uses `stored-order`: left to right, in the order it is stored, whatever its script.
-- **Provider dots** (`claude`, `codex`): 8 px dots beside a provider name, such as the model menu's provider tabs. The composer's closed model control has none; its accessible name and tooltip name the provider.
+- **Provider dots** (`claude`, `codex`): 8 px dots beside a provider name, such as the usage disclosure. The composer's closed model control has none; its accessible name and tooltip name the provider. The model picker's strip draws an unselected provider's glyph in its brand colour instead of a dot (Codex has none and stays neutral).
+- **Picker palette** (`picker-*` in `styles/picker-tokens.css`): the model and permission pickers' own surface, ink, hairline, lit row, blue tile, lavender slider fill, track, thumb and Fast chip, defined for both themes.
 
 ### Named Rules
 **The One Accent Rule.** Blue appears only where something can act or is acting: focus, the caret, live work, the plan status. It is never a background wash, a resting border or decoration.
 
 **The State-Earned Colour Rule.** Amber, rose and red appear only when a state earns them: amber for needs you, Auto and Unattended permissions and context at 80 %; rose for failed work; red for context at 95 %. A screen where every session is idle is entirely neutral apart from provider dots.
 
-**The Provider Dot Rule.** Provider brand colours appear only as small dots beside a name. They never tint text, fills or borders.
+**The Provider Dot Rule.** Provider brand colours appear only as small dots beside a name, or as the provider's glyph in the model picker's strip. They never tint text, fills or borders.
 
 **First frame.** Match the native window background to the light `--sidebar` value. Paint the page in the stored theme’s sidebar colour before the bundle runs. Keep the rail and an opaque cover in place until the restored chat is ready. The composer must still receive focus under the cover.
 
@@ -545,6 +546,7 @@ A 16 px progress ring in a 28 px quiet button, immediately before the model name
 - **Background:** `card`, with the card lift and a hairline outline. The outline becomes a solid 2 px Focus Blue line, with no halo, while the card has focus.
 - **Internal Padding:** 10 px 10 px 8 px; the field has 2 px 4 px 8 px inside that.
 - **Composer layout.** Queued rows (32 px), attachment chips (40 px) and the message field sit above the toolbar. Leave two lines (52 px) for an empty field at widths of 400 px and up. Place `+` and the permissions label on the left. On the right, place the context ring, the model in `ink` with its effort in `meta`, then Stop and Send. Omit the provider dot and chevrons. Below 400 px, combine the model and permissions on the left.
+- **Model picker:** a 412 px popover (10 px radius, `picker` palette, picker shadow) that opens above the model control, or the combined chip below 400 px. Search (41 px, a hairline under it that turns Focus Blue while typing), the strip (31 px glyph tiles; the shown one on `picker-tile`; Favourites first, `+` last), 32 px rows at 13.5 px 500 with a 16 px glyph and the check beside the name, a hairline, then the model in use (its glyph and name at 13.5 px 500 in `picker-sub`) over a 25 px effort slider whose names sit under it at 12 px with the shown level in 600. The slider fills lavender up to its thumb; an inherited level shows a dashed thumb and no fill. A 41 px footer holds the model's options (Fast fills yellow when on) and the permissions chip on the right with a lavender shield. Below 340 px the options keep only their icon, and below 310 px the slider names only the shown level and the ends that cannot touch it. The combined chip adds the permission slider above the footer and drops the chip.
 - **Strips:** a top drawer (project and branch pickers before the first message, the activity strip after it), and a bare bottom row below the card (where it runs on the left, `+22 −1` changes pushed right). There is no bottom row before the first message.
 
 ### Chips

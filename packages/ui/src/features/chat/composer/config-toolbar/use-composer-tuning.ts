@@ -1,32 +1,17 @@
 'use client';
 
-import { mfToast } from '@/lib/toast';
 import { useProviderSwitch, type ProviderSwitchRequest } from './use-provider-switch';
 import { useSessionModel } from './use-session-model';
 
-import { useCallback, useMemo, useRef } from 'react';
+import { useMemo } from 'react';
 import { useAuiState } from '@assistant-ui/react';
-import {
-  FEATURE_CONFIG_IDS,
-  SESSION_CONFIG_IDS,
-  type AdapterInfo,
-  type AdapterModel,
-  type Chat,
-  type EffortLevel,
-  type ExecutionMode,
-  type FeatureKey,
-  type SessionConfigValue,
-} from '@qlan-ro/mainframe-types';
+import type { AdapterInfo, AdapterModel, Chat, EffortLevel, ExecutionMode, FeatureKey } from '@qlan-ro/mainframe-types';
 import { withSessionConfig } from '@qlan-ro/mainframe-client-core/sessions/session-config-view';
-import { setChatConfig } from '@/lib/api/chats';
-import { setSessionOption } from '@/lib/daemon/acp-session-config';
-import { useDraftConfig, patchDraftConfig } from '@/features/sessions/runtime/draft-config';
-import { reinitializeDraftAdapter } from '@/features/sessions/new-thread/initialize-draft';
-import { useSettingsStore } from '@/store/settings';
-import { supportsCliModel } from '@/lib/cli-model';
+import { useDraftConfig } from '@/features/sessions/runtime/draft-config';
 import { useChatExtras } from '../../runtime/chat-extras';
 import { synthesizeDraftChat } from './synthesize-draft-chat';
 import { useProviderDefaults, useTuningDefaults, type InheritedTuning } from './use-provider-defaults';
+import { useTuningSetters, type ModelPickOptions } from './use-tuning-setters';
 import { useTuningWarning, type TuningWarningHook } from './use-tuning-warning';
 import { useSessionConfig, withSessionCatalog } from './use-session-config';
 
@@ -52,11 +37,14 @@ export interface ComposerTuningHook {
   nextModel: AdapterModel | null;
   runningModel: AdapterModel | null;
   providerDefaults: InheritedTuning | undefined;
-  setEffort: (effort: EffortLevel) => void;
+  /** Null gives the chat's choice up, so it inherits again. */
+  setEffort: (effort: EffortLevel | null) => void;
   setFeature: (key: FeatureKey, on: boolean) => void;
-  setModel: (model: string, onSettled?: () => void) => boolean | void;
+  /** With `effort`, one change: the model first, then the effort once the model is in. */
+  setModel: (model: string, options?: ModelPickOptions) => void;
   switchProvider: (request: ProviderSwitchRequest, onSettled?: () => void) => void;
-  setAdapter: (adapterId: string) => void;
+  /** Before the first message: the provider, at `model` when given, else its starting model. */
+  setAdapter: (adapterId: string, model?: string, effort?: EffortLevel) => Promise<void>;
   setPermissionMode: (mode: ExecutionMode) => void;
   /** True while bound to a `__LOCALID_*` draft with no daemon chat yet. */
   draftMode: boolean;
@@ -88,7 +76,6 @@ export function useComposerTuning(adapters: AdapterInfo[]): ComposerTuningHook {
   const isLocalDraft = chatId != null && chatId.startsWith('__LOCALID_') && realChat == null;
   const draft = useDraftConfig(isLocalDraft ? chatId : null);
   const draftMode = isLocalDraft && draft != null;
-  const adapterInitializations = useRef(new Set<string>());
   const reconcileModelResponse = extras?.reconcileModelResponse;
   const switchProvider = useProviderSwitch(realChat, port, reconcileModelResponse);
   const view = useSessionConfig(realChat);
@@ -117,110 +104,17 @@ export function useComposerTuning(adapters: AdapterInfo[]): ComposerTuningHook {
 
   const contextTokens = extras?.state.contextUsage?.totalTokens ?? null;
   const tuningWarning = useTuningWarning({ chat, model, providerDefaults, hasMessages, contextTokens });
-  const guard = tuningWarning.guard;
 
-  // A live chat's settings go to its ACP session, and the toolbar shows the list it sends back.
-  const setOption = useCallback(
-    (configId: string, value: SessionConfigValue, label: string): Promise<undefined> => {
-      if (realChat == null) return Promise.resolve(undefined);
-      return setSessionOption(realChat.adapterId, realChat.id, configId, value).then(
-        () => undefined,
-        (err: unknown) => {
-          console.warn(`[composer/useComposerTuning] ${label} failed`, { err });
-          throw err;
-        },
-      );
-    },
-    [realChat],
-  );
+  const setters = useTuningSetters({
+    adapters,
+    port,
+    liveChat: realChat,
+    draftId: draftMode ? chatId : null,
+    draft: draft ?? null,
+    guard: tuningWarning.guard,
+    reconcileModelResponse,
+  });
 
-  const setEffort = useCallback(
-    (effort: EffortLevel) => {
-      if (draftMode && chatId) {
-        patchDraftConfig(chatId, { effort });
-        return;
-      }
-      guard({ kind: 'effort', to: effort }, () => {
-        void setOption(SESSION_CONFIG_IDS.effort, effort, 'setEffort').catch(() => {});
-      });
-    },
-    [draftMode, chatId, setOption, guard],
-  );
-
-  const setFeature = useCallback(
-    (key: FeatureKey, on: boolean) => {
-      if (draftMode && chatId) {
-        patchDraftConfig(chatId, { [key]: on });
-        return;
-      }
-      guard({ kind: 'feature', key, to: on }, () => {
-        void setOption(FEATURE_CONFIG_IDS[key], on, `setFeature(${key})`).catch(() => {});
-      });
-    },
-    [draftMode, chatId, setOption, guard],
-  );
-
-  const setModel = useCallback(
-    (model: string, onSettled?: () => void) => {
-      if (draftMode && chatId) {
-        patchDraftConfig(chatId, { model });
-        return;
-      }
-      return guard({ kind: 'model', to: model }, () => {
-        const request = () => setOption(SESSION_CONFIG_IDS.model, model, 'setModel');
-        // The reply lists options, not the chat record, so the reconciler reads the record again.
-        void (realChat && reconcileModelResponse ? reconcileModelResponse(realChat.id, request) : request())
-          .catch((err: unknown) =>
-            mfToast.error('Could not switch model', { description: err instanceof Error ? err.message : String(err) }),
-          )
-          .finally(onSettled);
-      });
-    },
-    [draftMode, chatId, realChat, reconcileModelResponse, setOption, guard],
-  );
-  const setAdapter = useCallback(
-    (id: string) => {
-      if (draftMode && chatId && draft && port != null) {
-        if (adapterInitializations.current.has(id)) return;
-        adapterInitializations.current.add(id);
-        void reinitializeDraftAdapter({
-          localId: chatId,
-          projectId: draft.projectId,
-          port,
-          defaultAdapterId: null,
-          adapters,
-          adapterId: id,
-        })
-          .catch((err: unknown) =>
-            console.warn('[composer/useComposerTuning] setAdapter draft initialization failed', { err }),
-          )
-          .finally(() => adapterInitializations.current.delete(id));
-        return;
-      }
-      const target = adapters.find((candidate) => candidate.id === id);
-      const configuredModel = useSettingsStore.getState().providers[id]?.defaultModel;
-      const defaultModel = supportsCliModel(id)
-        ? 'default'
-        : (target?.models.find((candidate) => candidate.isDefault)?.id ?? 'default');
-      const model = configuredModel && configuredModel !== 'default' ? configuredModel : defaultModel;
-      if (port == null || realChat == null) return;
-      // A session belongs to one provider's connection, so moving it to another stays on REST.
-      void setChatConfig(port, realChat.id, { adapterId: id, model }).catch((err: unknown) =>
-        console.warn('[composer/useComposerTuning] setAdapter failed', { err }),
-      );
-    },
-    [adapters, draft, draftMode, chatId, realChat, port],
-  );
-  const setPermissionMode = useCallback(
-    (mode: ExecutionMode) => {
-      if (draftMode && chatId) {
-        patchDraftConfig(chatId, { permissionMode: mode });
-        return;
-      }
-      void setOption(SESSION_CONFIG_IDS.mode, mode, 'setPermissionMode').catch(() => {});
-    },
-    [draftMode, chatId, setOption],
-  );
   return {
     chat,
     adapter,
@@ -228,12 +122,8 @@ export function useComposerTuning(adapters: AdapterInfo[]): ComposerTuningHook {
     nextModel,
     runningModel,
     providerDefaults,
-    setEffort,
-    setFeature,
-    setModel,
+    ...setters,
     switchProvider,
-    setAdapter,
-    setPermissionMode,
     draftMode,
     disabled: isRunning,
     hasMessages,

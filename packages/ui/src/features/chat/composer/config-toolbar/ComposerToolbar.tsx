@@ -9,7 +9,7 @@
  * no child runs its own hooks. Before the chat loads only the slots render.
  *
  * `variant="side"` (todo #344): the side chat's adapter is a copy of the
- * parent's and locked, so its menu has no provider tabs.
+ * parent's and locked, so its picker has no provider strip.
  *
  * ⇧⇥ in the field reaches the permissions through `ref.cyclePermission`
  * (C12): it changes the mode, then shows and announces it for a moment.
@@ -21,12 +21,13 @@ import { useChatExtras } from '../../runtime/chat-extras';
 import { useAdapters, useComposerTuning } from './use-composer-tuning';
 import { CombinedSelect } from './CombinedSelect';
 import { cyclePermission, permissionLabel } from './permission-modes';
-import { PermissionSelect, currentPermission } from './PermissionSelect';
+import { PermissionSelect, currentPermission, permissionDisplay } from './PermissionSelect';
+import type { ModelMenuProps, PermissionControl } from './model-picker/picker-props';
 import { ProviderModelSelect } from './ProviderModelSelect';
 import { providerSwitchBlockedReason } from './provider-switch';
 import { TuningWarningDialog } from './TuningWarningDialog';
 import { UnattendedConfirmDialog } from './UnattendedConfirmDialog';
-import { useUnattendedGuard } from './use-unattended-confirm';
+import { useUnattendedGuard, type UnattendedGuard } from './use-unattended-confirm';
 
 const ANNOUNCE_MS = 1400;
 
@@ -109,7 +110,31 @@ function PermissionAnnouncement({ announced, planMode }: { announced: ExecutionM
 
 type Tuning = ReturnType<typeof useComposerTuning>;
 
-function menuProps(tuning: Tuning, chat: Chat, adapters: AdapterInfo[], variant: 'main' | 'side', queued: number) {
+interface MenuInput {
+  tuning: Tuning;
+  chat: Chat;
+  adapters: AdapterInfo[];
+  variant: 'main' | 'side';
+  queued: number;
+  unattended: UnattendedGuard;
+  choosePermission: (mode: ExecutionMode) => void;
+}
+
+function permissionControl({ tuning, chat, unattended, choosePermission }: MenuInput): PermissionControl {
+  const { mode, planning, requested, requestedPlanning } = permissionDisplay(chat, tuning.providerDefaults);
+  return {
+    mode,
+    planning,
+    requested,
+    requestedPlanning,
+    autoAllowed: tuning.adapter?.capabilities.autoMode === true,
+    asking: unattended.open,
+    onSelect: choosePermission,
+  };
+}
+
+function menuProps(input: MenuInput): ModelMenuProps {
+  const { tuning, chat, adapters, variant, queued } = input;
   const fromName = adapters.find((a) => a.id === chat.adapterId)?.name ?? chat.adapterId;
   return {
     chat,
@@ -129,19 +154,24 @@ function menuProps(tuning: Tuning, chat: Chat, adapters: AdapterInfo[], variant:
     hideProviderSwitch: variant === 'side',
     switchBlockedReason: providerSwitchBlockedReason(chat, queued, fromName),
     onSwitchProvider: tuning.switchProvider,
+    tuningPending: tuning.tuningWarning.pending,
+    permissions: permissionControl(input),
   };
 }
 
 interface LeadingGroupProps {
-  menu: ReturnType<typeof menuProps>;
+  menu: ModelMenuProps;
   tuning: Tuning;
   announced: ExecutionMode | null;
-  unattended: ReturnType<typeof useUnattendedGuard>;
-  choosePermission: (mode: ExecutionMode) => void;
+  unattended: UnattendedGuard;
 }
 
+/** An open permissions slider takes the focus back from the Unattended question; else the control that asked. */
+const permissionSlider = () =>
+  document.querySelector<HTMLElement>('[data-testid="composer-permission-slider-track"]') ?? undefined;
+
 /** The permissions, or below 400px the merged model and permissions chip, with their dialogs. */
-function LeadingGroup({ menu, tuning, announced, unattended, choosePermission }: LeadingGroupProps) {
+function LeadingGroup({ menu, tuning, announced, unattended }: LeadingGroupProps) {
   const controls = useRef<HTMLDivElement>(null);
   /** The permissions control on screen: the chip stands in for it in a narrow composer. */
   const permissionsAnchor = () =>
@@ -153,17 +183,11 @@ function LeadingGroup({ menu, tuning, announced, unattended, choosePermission }:
       <PermissionAnnouncement announced={announced} planMode={menu.chat.planMode === true} />
       <PermissionSelect
         chat={menu.chat}
-        adapter={menu.adapter}
-        setPermissionMode={choosePermission}
+        control={menu.permissions}
         providerDefaults={menu.providerDefaults}
         className="@max-[400px]/composer:hidden"
       />
-      <CombinedSelect
-        {...menu}
-        disabled={tuning.disabled}
-        setPermissionMode={choosePermission}
-        className="@min-[400px]/composer:hidden"
-      />
+      <CombinedSelect {...menu} disabled={tuning.disabled} className="@min-[400px]/composer:hidden" />
       <TuningWarningDialog
         pending={tuning.tuningWarning.pending}
         contextTokens={tuning.contextTokens}
@@ -174,7 +198,7 @@ function LeadingGroup({ menu, tuning, announced, unattended, choosePermission }:
       />
       <UnattendedConfirmDialog
         confirm={unattended}
-        returnFocus={() => permissionsAnchor()?.focus()}
+        returnFocus={() => (permissionSlider() ?? permissionsAnchor())?.focus()}
         anchor={permissionsAnchor}
       />
     </div>
@@ -203,20 +227,14 @@ export function ComposerToolbar({
   const unattended = useUnattendedGuard(chat?.id ?? null);
   const choosePermission = (next: ExecutionMode) => unattended.run(next, mode, () => setPermissionMode(next));
   const announced = usePermissionCycle(ref, chat, mode, setPermissionMode);
-  const menu = chat ? menuProps(tuning, chat, adapters, variant, queuedCount) : null;
+  const menu = chat
+    ? menuProps({ tuning, chat, adapters, variant, queued: queuedCount, unattended, choosePermission })
+    : null;
 
   return (
     <>
       {/* The model and permissions need a resolved chat; until then only the slots show. */}
-      {menu && (
-        <LeadingGroup
-          menu={menu}
-          tuning={tuning}
-          announced={announced}
-          unattended={unattended}
-          choosePermission={choosePermission}
-        />
-      )}
+      {menu && <LeadingGroup menu={menu} tuning={tuning} announced={announced} unattended={unattended} />}
       <TrailingGroup>
         {context}
         {menu && (

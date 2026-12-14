@@ -25,12 +25,20 @@ export function withSessionCatalog<T extends Resolved>(resolved: T, view: Sessio
   if (!view) return resolved;
   const { adapter, model, nextModel } = resolved;
   const capped = model && withSessionCaps(model, view);
+  const next = nextModel === model ? capped : nextModel?.id ? withSessionCaps(nextModel, view) : nextModel;
   return {
     ...resolved,
-    adapter: adapter && withSessionModels(adapter, view),
+    adapter: adapter && withListedCaps(withSessionModels(adapter, view), view),
     model: capped,
-    ...(nextModel !== undefined && {
-      nextModel: nextModel === model ? capped : nextModel?.id ? withSessionCaps(nextModel, view) : nextModel,
-    }),
+    ...(nextModel !== undefined && { nextModel: next }),
+  };
+}
+
+/** The list's row for the model the session describes carries the session's efforts and features too. */
+function withListedCaps(adapter: AdapterInfo, view: SessionConfigView): AdapterInfo {
+  const current = view.model?.current;
+  return {
+    ...adapter,
+    models: adapter.models.map((model) => (model.id === current ? withSessionCaps(model, view) : model)),
   };
 }

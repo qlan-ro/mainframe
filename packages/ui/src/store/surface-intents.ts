@@ -1,4 +1,5 @@
 import type { TabMode } from './run-pane';
+import type { SettingsTab } from './settings';
 
 export interface FileRevealScope {
   scopeKey: string;
@@ -35,8 +36,8 @@ export type SurfaceIntent =
   | { type: 'open-find-in-path'; scopePath: string; scopeType: 'file' | 'directory' }
   /** Open the review modal overlay. */
   | { type: 'open-review' }
-  /** Open the settings dialog. */
-  | { type: 'open-settings' }
+  /** Open Settings, at `tab` when given. */
+  | { type: 'open-settings'; tab?: SettingsTab }
   /** Toggle the left sidebar. */
   | { type: 'toggle-sidebar' }
   /** Toggle the workspace surface's local Files sidebar (expands → also lights the workspace). */

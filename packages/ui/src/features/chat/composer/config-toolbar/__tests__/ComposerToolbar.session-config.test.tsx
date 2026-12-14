@@ -1,7 +1,7 @@
 /** A live chat's controls follow the settings its session lists on this window's connection. */
 import { afterEach, expect, it } from 'vitest';
-import { api, modelRow, openModelMenu, renderToolbar } from './toolbar-rig';
-import { act, screen } from '@testing-library/react';
+import { api, effortNames, modelRow, openModelMenu, renderToolbar } from './toolbar-rig';
+import { act, fireEvent, screen } from '@testing-library/react';
 import type { SessionConfigOption } from '@qlan-ro/mainframe-types';
 import { getAcpFacadeClient, resetAcpFacadeClients } from '@/lib/daemon/acp-clients';
 
@@ -61,11 +61,22 @@ it('returns to the chat record once the session leaves this connection', () => {
 
 it('offers only the efforts and features the session lists for the next turn’s model', async () => {
   renderToolbar({ model: 'sonnet', effort: 'high', permissionMode: 'default' });
-  sessionList([select('model', 'opus', ['opus']), select('effort', 'max', ['max'])]);
+  sessionList([select('model', 'opus', ['opus']), select('effort', 'max', ['xhigh', 'max'])]);
 
   await openModelMenu();
 
-  expect(screen.getByTestId('composer-model-opus-effort-max')).toBeInTheDocument();
+  expect(effortNames(screen.getByTestId('composer-model-opus-tuning'))).toEqual(['Extra-high', 'Max']);
   expect(screen.queryByTestId('composer-model-opus-effort-high')).toBeNull();
   expect(screen.queryByTestId('composer-model-opus-feature-ultracode')).toBeNull();
+});
+
+it('lists the next turn’s model with only the efforts its session offers', async () => {
+  renderToolbar({ model: 'sonnet', effort: 'high', permissionMode: 'default' });
+  sessionList([select('model', 'opus', ['sonnet', 'opus']), select('effort', 'max', ['xhigh', 'max'])]);
+
+  await openModelMenu();
+  fireEvent.pointerMove(modelRow('opus'));
+
+  expect(screen.getByTestId('composer-model-opus-bar-xhigh')).toBeInTheDocument();
+  expect(screen.queryByTestId('composer-model-opus-bar-high')).toBeNull();
 });

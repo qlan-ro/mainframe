@@ -23,7 +23,7 @@ vi.mock('@assistant-ui/react', () => ({
 }));
 vi.mock('@/lib/api/settings', () => ({ getProviderSettings: vi.fn() }));
 vi.mock('@/lib/api/chats', () => chats);
-vi.mock('@/lib/daemon/acp-session-config', () => ({ setSessionOption }));
+vi.mock('@/lib/daemon/acp-session-config', () => ({ setSessionOption, applySetupConfig: vi.fn() }));
 vi.mock('@/lib/api/adapters', () => ({ getEffectiveModel: async () => null, getCliDefaults: vi.fn() }));
 vi.mock('@/lib/toast', () => ({ mfToast: toast }));
 vi.mock('../../../runtime/chat-extras', () => ({ useChatExtras: () => view.extras }));
@@ -177,32 +177,13 @@ describe('where a control writes', () => {
     ['an adapter with no catalog', 'gemini', {}, 'default'],
     ['Codex, on its CLI setting rather than the catalog default', 'codex', {}, 'default'],
     ['the target’s configured model', 'codex', { codex: { defaultModel: 'gpt-6-sol' } }, 'gpt-6-sol'],
-  ])('setAdapter replaces the model too: %s', (_name, adapterId, providers, model) => {
+  ])('setAdapter replaces the model too: %s', async (_name, adapterId, providers, model) => {
     loadProviders(providers);
     showChat({ model: 'opus' });
     const { result } = renderTuning();
-    act(() => result.current.setAdapter(adapterId));
+    await act(() => result.current.setAdapter(adapterId));
     expect(chats.setChatConfig).toHaveBeenCalledExactlyOnceWith(PORT, CHAT_ID, { adapterId, model });
-  });
-
-  it('setAdapter on a draft initializes it again, once while that is in flight', () => {
-    showDraft();
-    reinitializeDraftAdapter.mockReturnValue(new Promise(() => {}));
-    const adapters = [CLAUDE];
-    const { result } = renderTuning(adapters);
-    act(() => {
-      result.current.setAdapter('gemini');
-      result.current.setAdapter('gemini');
-    });
-    expect(reinitializeDraftAdapter).toHaveBeenCalledExactlyOnceWith({
-      localId: LOCAL_ID,
-      projectId: 'proj-draft',
-      port: PORT,
-      defaultAdapterId: null,
-      adapters,
-      adapterId: 'gemini',
-    });
-    expect(patchDraftConfig).not.toHaveBeenCalled();
+    expect(setSessionOption).not.toHaveBeenCalled();
   });
 
   it('changes the tuning before the catalog is there, and logs a refusal', async () => {

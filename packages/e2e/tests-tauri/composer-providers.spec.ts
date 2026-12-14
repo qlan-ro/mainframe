@@ -51,9 +51,8 @@ test.describe('§composer provider availability and session lock', () => {
       'aria-selected',
       'true',
     );
-    await expect(page.getByTestId('composer-provider-footer')).toContainText(
-      'Pick a provider before your first message.',
-    );
+    // Before the first message a tile picks its provider at once, so nothing needs explaining.
+    await expect(page.getByTestId('composer-provider-note')).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('composer-provider-model-popover')).toHaveCount(0);
   });
@@ -94,31 +93,30 @@ test.describe('§composer provider availability and session lock', () => {
     // Per docs/specs/2026-10-06-provider-switch-in-place.md: after the first
     // message, a tab click no longer switches the chat directly — it only
     // browses that provider's catalog. The old copy and the
-    // `composer-adapter-locked-<id>` wrapper are gone; the alternative tab
-    // stays enabled, and picking one of its models asks to switch in place.
+    // `composer-adapter-locked-<id>` wrapper are gone; the alternative tile
+    // stays enabled, and picking one of its models switches in place.
     await expect(active).toBeEnabled();
     await expect(active).toHaveAttribute('aria-selected', 'true');
     await expect(alternative).toBeEnabled();
     await expect(page.getByTestId('composer-adapter-locked-codex')).toHaveCount(0);
-    await expect(page.getByTestId('composer-provider-footer')).toContainText(
-      'Switching keeps this chat. The new provider gets its history with your next message.',
-    );
 
-    // Browsing the alternative's catalog only changes which catalog the menu
-    // shows (the tab's own selected state) — it does not touch the chat's
-    // active provider.
+    // Browsing the alternative's catalog only changes which catalog the picker
+    // shows (the tile's own selected state), and says what a pick would do —
+    // it does not touch the chat's active provider.
     await alternative.click();
-    await expect(page.getByText('Codex models')).toBeVisible();
+    await expect(page.getByTestId('composer-provider-note')).toContainText(
+      'Picking a model switches this chat to Codex. It gets the history with your next message.',
+    );
     await expect(alternative).toHaveAttribute('aria-selected', 'true');
 
-    // Closing the menu without picking a model leaves the chat where it was
+    // Closing the picker without picking a model leaves the chat where it was
     // (picking one switches at once; codex is only faked as installed here, so
     // that is provider-switch.spec.ts's case).
     await expect(page.getByTestId('composer-model-select-option-fake-codex-model')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('composer-provider-model-popover')).toHaveCount(0);
 
-    // Reopening the menu shows the active provider selected again — browsing
+    // Reopening the picker shows the active provider selected again — browsing
     // never switched anything.
     await page.getByTestId('composer-model-select').click();
     await expect(page.getByTestId(`composer-adapter-select-option-${ACTIVE_PROVIDER}`)).toHaveAttribute(

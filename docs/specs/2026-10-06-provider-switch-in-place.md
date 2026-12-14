@@ -98,7 +98,7 @@ unchanged, so a double click is harmless.
 | Setting | Rule |
 | --- | --- |
 | Model | The request's model. Otherwise, when returning, the model last used on that native session. Otherwise `provider.<adapter>.defaultModel`. Otherwise none (CLI default). |
-| Tuning (effort, fast, ultracode, adaptiveThinking) | The request's tuning. Otherwise, when returning, the snapshot saved on that native session at switch-away. Otherwise all `null` (inherit). The existing resolver clamps it to the model. |
+| Tuning (effort, fast, ultracode, adaptiveThinking) | Per field: the request's value when it names the field (an explicit `null` resets it to inherit). Otherwise, when returning, the snapshot saved on that native session at switch-away. Otherwise `null` (inherit). An effort-only request keeps the returning session's fast, ultracode and adaptive thinking. The existing resolver clamps it to the model. |
 | Permission mode | Kept when the target supports it. Otherwise `default`. Today only `auto` is affected: Codex has `capabilities.autoMode = false`. Returning to Claude does not restore `auto`; a switch never raises privileges silently. |
 | Plan mode | Kept when `capabilities.planMode`, else `false`. Both adapters support it today. |
 | Worktree, cwd, title, tags, pin | Unchanged. They belong to the chat. |

@@ -1,0 +1,28 @@
+.tight {
+  position: absolute;
+  inset: auto 12px 12px;
+}
+.frame .tight .cmp {
+  position: relative;
+  left: 0;
+  bottom: 0;
+}
+.tight .cmp > .pop {
+  left: -4px;
+  bottom: 44px;
+  width: min(412px, 100% + 8px);
+}
+.tight .card {
+  padding: 8px;
+}
+.tight .bar .tb:not(.round) {
+  padding: 0 6px;
+  overflow: hidden;
+}
+.tight .tb .two {
+  display: flex;
+  min-width: 0;
+}
+.tight .tb .pm {
+  flex: none;
+}

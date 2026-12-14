@@ -7,6 +7,7 @@ import { useFilesStore } from '../files';
 import { useActiveBasesStore } from '../active-bases-store';
 import { subscribeToFileIntents } from '../intent-subscriber';
 import { useOverlaysStore } from '../overlays';
+import { useSettingsStore } from '../settings';
 import { useUiPrefs } from '../ui-prefs';
 import { isWorkspaceFilesPanelOpen, useWorkspaceFilesPanel } from '../workspace-files-panel';
 
@@ -232,6 +233,13 @@ describe('overlay and command intents', () => {
     emit({ type: 'open-settings' });
     emit({ type: 'toggle-sidebar' });
     expect(useUiPrefs.getState()).toMatchObject({ sidebarView: 'settings', sidebarVisible: !visible });
+  });
+
+  it('open-settings with a tab opens Settings at that tab', () => {
+    useSettingsStore.getState().setActiveTab('general');
+    emit({ type: 'open-settings', tab: 'providers' });
+    expect(useSettingsStore.getState().activeTab).toBe('providers');
+    expect(useUiPrefs.getState().sidebarView).toBe('settings');
   });
 
   it('toggle-workspace-files opens a closed panel and lights the workspace', () => {

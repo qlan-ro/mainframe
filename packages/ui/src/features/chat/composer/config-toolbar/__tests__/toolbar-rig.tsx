@@ -33,7 +33,7 @@ vi.mock('@assistant-ui/react', () => ({
 }));
 vi.mock('../../../runtime/chat-extras', () => ({ useChatExtras: () => ({ ...extras, state: { ...extras.state } }) }));
 vi.mock('@/lib/api/chats', () => ({ setChatConfig: vi.fn(), switchChatProvider: vi.fn() }));
-vi.mock('@/lib/daemon/acp-session-config', () => ({ setSessionOption: vi.fn() }));
+vi.mock('@/lib/daemon/acp-session-config', () => ({ setSessionOption: vi.fn(), applySetupConfig: vi.fn() }));
 vi.mock('@/lib/api/settings', () => ({ getProviderSettings: vi.fn().mockResolvedValue({}) }));
 vi.mock('@/lib/api/adapters', () => ({
   getAdapters: vi.fn(),
@@ -156,15 +156,22 @@ export const modelRow = (id: string) => screen.getByTestId(`composer-model-selec
 export const providerTab = (id: string) => screen.getByTestId(`composer-adapter-select-option-${id}`);
 
 export async function openModelMenu() {
-  fireEvent.pointerDown(modelTrigger(), { button: 0 });
+  fireEvent.click(modelTrigger());
   return screen.findByTestId('composer-provider-model-popover');
 }
 
-/** Radix menus open on pointerdown, not click. */
 export async function openPermissions() {
-  fireEvent.pointerDown(screen.getByTestId('composer-permission-mode-select'), { button: 0 });
+  fireEvent.click(screen.getByTestId('composer-permission-mode-select'));
   await screen.findByTestId('composer-permission-mode-select-option-default');
 }
+
+/** The names under the effort slider, low to high. */
+export const effortNames = (within: HTMLElement = document.body) =>
+  [...within.querySelectorAll('[data-testid^="composer-model-"][data-state]')].map((name) => name.textContent);
+
+/** A named stop under the effort slider: clicking it commits that level. */
+export const effortStop = (model: string, level: string) =>
+  screen.getByTestId(`composer-model-${model}-effort-${level}`);
 
 /** A daemon answer the test settles by hand. */
 export function deferred<T>() {
