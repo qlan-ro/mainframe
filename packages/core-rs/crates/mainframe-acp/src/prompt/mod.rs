@@ -7,6 +7,7 @@ mod content;
 mod errors;
 mod ledger;
 mod request;
+mod slash;
 
 use mainframe_types::acp::extensions::{
     MAINFRAME_META_NAMESPACE, PromptCapabilitiesMeta, PromptDelivery,
@@ -17,6 +18,7 @@ use serde_json::{Value, json};
 pub use errors::{prompt_cancelled, prompt_refused};
 pub use ledger::{Claim, PromptLedger, Settlement, SubmissionId};
 pub use request::{ParsedPrompt, parse_cancel, parse_cancel_request, parse_prompt};
+pub use slash::SlashInvocation;
 
 /// The answer to an inserted prompt: the wire id of its user message, the
 /// same id its `user_message` update carries.
@@ -38,7 +40,6 @@ pub fn prompt_capabilities() -> Value {
             PromptDelivery::SteerOnly,
         ],
         attachment_ids: true,
-        command: true,
     };
     json!({ "_meta": { MAINFRAME_META_NAMESPACE: meta } })
 }

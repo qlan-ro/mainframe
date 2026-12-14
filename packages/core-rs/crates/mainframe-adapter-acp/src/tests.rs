@@ -55,6 +55,13 @@ impl SessionSink for Sink {
     fn on_error(&self, e: AdapterError) {
         let _ = self.0.send(json!({"error":e.to_string()}));
     }
+    fn on_available_commands(&self, c: Vec<mainframe_types::command::ProviderCommand>) {
+        let c: Vec<_> = c
+            .iter()
+            .map(|c| json!([c.name, c.description, c.hint]))
+            .collect();
+        let _ = self.0.send(json!({"commands":c}));
+    }
 }
 
 struct Fixture {
@@ -189,6 +196,21 @@ async fn load_replays_history_and_resume_does_not_repeat_it() {
     s.send_message("exit".into(), vec![], None).await.unwrap();
     assert_eq!(event(&mut rx).await["exit"], 7);
     assert!(!s.is_spawned());
+}
+
+#[tokio::test]
+async fn commands_advertised_during_setup_reach_the_session() {
+    let fixture = Fixture::new();
+    std::fs::write(fixture.root.path().join("commands"), "").unwrap();
+    let s = fixture.session(false);
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    s.spawn(None, Some(Arc::new(Sink(tx)))).await.unwrap();
+    let commands = json!({"commands": [
+        ["memory", "Manage memory", "show | add"],
+        ["about", "Version info", null]]});
+    assert_eq!(event(&mut rx).await, commands);
+    assert_eq!(event(&mut rx).await, "session-one");
+    s.kill().await.unwrap();
 }
 
 #[tokio::test]

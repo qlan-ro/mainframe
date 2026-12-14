@@ -1,5 +1,6 @@
 //! ACP v2 beta.7 payloads from agent-client-protocol at `6cfd016aa671`, pinned in `tools/acp-conformance`.
 
+pub mod commands;
 pub mod config;
 pub mod content;
 pub mod diff_meta;

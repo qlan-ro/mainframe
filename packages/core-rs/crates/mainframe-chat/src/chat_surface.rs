@@ -145,6 +145,10 @@ pub enum ChatSurfaceEvent {
     DisplayReleased {
         chat_id: String,
     },
+    /// The session's runtime advertised a different set of slash commands.
+    CommandsChanged {
+        chat_id: String,
+    },
 }
 
 /// The observer trait itself. `Send + Sync` so it can be stored behind an

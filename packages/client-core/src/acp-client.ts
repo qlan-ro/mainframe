@@ -39,6 +39,7 @@ import { AcpNotificationRouter } from './acp-notification-router';
 import { AcpChildSessions } from './acp-child-sessions';
 import { AcpInboundRequests, type InboundMethod } from './acp-inbound-requests';
 import { RpcConnection } from './acp-rpc-connection';
+import { SessionCommandStore } from './sessions/session-commands';
 import { ReconnectBackoff } from './acp-reconnect-backoff';
 import { AcpPrompts } from './acp-prompt-client';
 export type { ReplayCursor };
@@ -66,6 +67,8 @@ export class AcpFacadeClient {
   private readonly gapListeners = new Set<GapListener>();
   private readonly backoff: ReconnectBackoff;
   readonly prompts = new AcpPrompts(() => this.requireConnection());
+  /** The slash commands of each session set up on this client. */
+  readonly commands: SessionCommandStore;
   constructor(
     private readonly deps: AcpFacadeClientDeps,
     private readonly runtime: AcpRuntime,
@@ -85,6 +88,7 @@ export class AcpFacadeClient {
       this.inbound,
       this.children,
     );
+    this.commands = new SessionCommandStore((listener) => this.router.onSessionUpdate(listener));
   }
   get mainframeCapabilities(): MainframeCapabilities | null {
     return this.capabilities.current;
@@ -161,7 +165,7 @@ export class AcpFacadeClient {
     this.requireConnection().sendNotification('_mainframe.dev/session_detach', { sessionId });
   }
   newSession(request: NewSessionRequest) {
-    return sessions.newSession(this.requireConnection(), request);
+    return sessions.newSession(this.requireConnection(), request, this.commands);
   }
   listSessions(request?: ListSessionsRequest) {
     return sessions.listSessions(this.requireConnection(), request);
@@ -183,7 +187,7 @@ export class AcpFacadeClient {
   }
   /** Makes the session active on this connection; history frames, if asked for, arrive before the reply. */
   resume(args: sessions.ResumeArgs) {
-    return sessions.resumeSession(this.requireConnection(), args, this.mainframeCapabilities);
+    return sessions.resumeSession(this.requireConnection(), args, this.mainframeCapabilities, this.commands);
   }
   setConfigOption(sessionId: string, configId: string, value: ConfigValue) {
     return setConfigOption(this.requireConnection(), sessionId, configId, value);

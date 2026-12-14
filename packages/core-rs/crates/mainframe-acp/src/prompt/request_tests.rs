@@ -194,18 +194,6 @@ fn a_malformed_or_unsupported_prompt_is_invalid_params() {
             json!({"_meta": {"_mainframe.dev": {"delivery": "later"}}}),
             "_mainframe.dev",
         ),
-        (
-            "unsafe command",
-            json!([text("/x")]),
-            json!({"_meta": {"_mainframe.dev": {"command": {"name": "a;b", "source": "user"}}}}),
-            "command.name",
-        ),
-        (
-            "command without source",
-            json!([text("/x")]),
-            json!({"_meta": {"_mainframe.dev": {"command": {"name": "x", "source": ""}}}}),
-            "command.source",
-        ),
     ] {
         let error = parse_prompt(params(prompt, extra)).expect_err(case);
         assert_eq!(error.code, INVALID_PARAMS, "{case}");

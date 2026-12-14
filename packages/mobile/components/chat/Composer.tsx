@@ -22,7 +22,6 @@ import { useContextPicker } from '../../hooks/useContextPicker';
 import type { PickerItem } from '../../hooks/useContextPicker';
 import { useComposerQuoteStore } from '../../store/composer-quote';
 import { formatQuotedMessage } from '../../lib/message-text';
-import { parseCommandMetadata } from '../../lib/composer-command';
 
 export interface SelectedImage {
   uri: string;
@@ -34,12 +33,8 @@ export interface SelectedImage {
 const cardShadowOpacity = { light: 0.05, dark: 0.25 };
 
 interface ComposerProps {
-  onSend: (
-    text: string,
-    images: SelectedImage[],
-    metadata?: { command?: { name: string; source: string; args?: string } },
-    steer?: boolean,
-  ) => void | Promise<void>;
+  /** A slash command goes as typed: the server runs one named at the start of the text. */
+  onSend: (text: string, images: SelectedImage[], steer?: boolean) => void | Promise<void>;
   shared?: boolean;
   canSteer?: boolean;
   contextPercent?: number;
@@ -150,12 +145,11 @@ export const Composer = memo(function Composer({
     if (!hasContent || sendDisabled || sendingRef.current) return;
     sendingRef.current = true;
     const trimmed = text.trim();
-    const metadata = parseCommandMetadata(trimmed, picker.resolveCommand);
 
     try {
       const content = picker.expandSessionReferences(formatQuotedMessage(quote, trimmed));
-      if (steer) await onSend(content, images, metadata, true);
-      else await onSend(content, images, metadata);
+      if (steer) await onSend(content, images, true);
+      else await onSend(content, images);
       setText((current) => (current === text ? '' : current));
       if (!isEditing) setImages((current) => current.filter((image) => !images.includes(image)));
       if (useComposerQuoteStore.getState().quote === quote) clearQuote();

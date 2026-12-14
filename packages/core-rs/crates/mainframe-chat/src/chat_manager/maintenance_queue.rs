@@ -40,7 +40,7 @@ impl ChatManager {
         chat_id: &str,
         content: &str,
         attachment_ids: Option<&[String]>,
-        command: Option<&CommandMeta>,
+        invocation: Option<&Invocation>,
         message: NewMessage<'_>,
     ) -> Result<Option<String>, SendError> {
         self.shared.restore_queue_pause(chat_id)?;
@@ -61,7 +61,13 @@ impl ChatManager {
         }
         self.end_pause_before_queueing_prompt(chat_id).await;
         let queued_id = self
-            .enqueue_input_as(chat_id, content, attachment_ids, command.cloned(), message)
+            .enqueue_input_as(
+                chat_id,
+                content,
+                attachment_ids,
+                invocation.cloned(),
+                message,
+            )
             .await?;
         if !self.shared.maintenance.active(chat_id) && !self.session_is_spawned(chat_id) {
             self.lifecycle.start_chat(chat_id).await;
@@ -80,10 +86,10 @@ impl ChatManager {
         chat_id: &str,
         content: &str,
         attachment_ids: Option<&[String]>,
-        command: Option<CommandMeta>,
+        invocation: Option<Invocation>,
     ) -> Result<String, SendError> {
         let message = NewMessage::default();
-        self.enqueue_input_as(chat_id, content, attachment_ids, command, message)
+        self.enqueue_input_as(chat_id, content, attachment_ids, invocation, message)
             .await
     }
 
@@ -92,7 +98,7 @@ impl ChatManager {
         chat_id: &str,
         content: &str,
         attachment_ids: Option<&[String]>,
-        command: Option<CommandMeta>,
+        invocation: Option<Invocation>,
         typed: NewMessage<'_>,
     ) -> Result<String, SendError> {
         let outgoing = self
@@ -102,7 +108,7 @@ impl ChatManager {
             chat_id,
             content,
             attachment_ids,
-            command,
+            invocation,
             outgoing,
             typed.id,
         );

@@ -12,6 +12,7 @@ pub(crate) mod facade_conn;
 mod hub;
 mod ports;
 mod prompts;
+pub(crate) mod session_commands;
 mod session_config;
 mod turn_end;
 
@@ -28,6 +29,7 @@ use serde::Deserialize;
 
 pub use hub::{FACADE_THROTTLE_INTERVAL_MS, FacadeHub};
 pub use prompts::{PromptDesk, PromptPort};
+pub use session_commands::SessionCommands;
 
 use crate::ctx::AppCtx;
 use crate::websocket::authenticate_ws_upgrade;

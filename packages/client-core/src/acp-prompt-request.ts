@@ -35,7 +35,6 @@ export function promptRequest(
   const delivery = wireDelivery(meta.delivery, extensions.delivery);
   const send: PromptSendMeta = {
     ...(meta.attachmentIds?.length && { attachmentIds: meta.attachmentIds }),
-    ...(meta.command && extensions.command && { command: meta.command }),
     ...(delivery && { delivery }),
   };
   return {

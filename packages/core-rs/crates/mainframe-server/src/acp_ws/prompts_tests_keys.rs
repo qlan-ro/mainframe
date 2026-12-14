@@ -71,7 +71,7 @@ async fn a_retry_after_a_lost_reply_or_a_restart_answers_with_the_first_message(
     let restarted = PromptDesk::for_chats(chats.chat_manager.clone(), chats.facade_hub.clone());
     let restarted = Arc::new(restarted);
     let retry = serde_json::from_value(keyed(3, &session.chat, "next", "k1")).unwrap();
-    restarted.prompt(retry, &client.connection);
+    restarted.prompt(retry, &client.connection, session.ctx.clone());
     assert_eq!(client.reply(3).await["result"], answered_with(&message));
     assert_eq!(session.agent_got(), ["work", "next"]);
 }

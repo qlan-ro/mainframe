@@ -46,7 +46,7 @@ vi.mock('../Composer', () => ({
     <div>
       {isEditing && <span>Editing</span>}
       <input aria-label="Draft" value={prefillText ?? ''} readOnly />
-      {canSteer && <button onClick={() => void onSend('Check the rain plan', [], undefined, true)}>Steer</button>}
+      {canSteer && <button onClick={() => void onSend('Check the rain plan', [], true)}>Steer</button>}
       <button onClick={() => void onSend('Revised draft', [])}>Submit draft</button>
     </div>
   ),
@@ -117,7 +117,6 @@ it('sends an explicit steer through the active chat bridge', () => {
     text: 'Check the rain plan',
     steer: true,
     images: [],
-    command: undefined,
   });
 });
 

@@ -85,6 +85,7 @@ fn queue(db: &Db, chat_id: &str, uuid: &str, task_result_title: Option<&str>) {
         images: Vec::new(),
         attachment_ids: None,
         command: None,
+        skill: None,
         message: ChatMessage {
             id: uuid.into(),
             chat_id: chat_id.into(),

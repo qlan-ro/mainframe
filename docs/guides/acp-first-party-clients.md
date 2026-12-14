@@ -69,6 +69,13 @@ A held row stores the key its prompt went out under, so sending it again after a
 
 Mobile's draft path keeps one `DraftSubmission` per message, holding its key and, once uploaded, its attachment ids. A lost reply there, or an embedded send whose page reloaded before the answer, shows a "Not confirmed" alert and keeps the message in the composer. The bridge does not write that send again.
 
+## Slash commands
+
+Each `AcpFacadeClient` keeps the commands of its sessions in `commands` (`SessionCommandStore` in `client-core/sessions/session-commands.ts`). The `session/new` and `session/resume` replies fill a session's list, and each `available_commands_update` replaces it. Both clients send a command as typed text and never set `_meta["_mainframe.dev"].command`.
+
+- **Desktop:** once a chat's session is set up, the `/` picker lists that session's commands. `slashListFromSession` in `client-core/sessions/slash-list.ts` maps them, and a skill the project's skills list also has keeps that richer record. A draft chat has no session yet, so its picker uses `GET /api/commands` and the skills route.
+- **Mobile:** the embedded transcript page holds the chat's facade connection, so it posts the list to the native composer as a `commands` bridge event (`embedSessionCommands` in `client-core/embed/bridge.ts`). The native picker uses that list for the open chat and falls back to the REST lists before the first event and in a draft.
+
 ## Gates
 
 The desktop advertises `capabilities.elicitation.form`, so the agent's questions reach it as forms; mobile's short-lived native connections advertise none and show no gates, because its chat thread is the embedded desktop UI. `client-core` tracks each request the daemon sends until it is answered:

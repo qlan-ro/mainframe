@@ -13,8 +13,7 @@
         "_meta": {
           "_mainframe.dev": {
             "delivery": ["hold", "steer", "steer_only"],
-            "attachmentIds": true,
-            "command": true
+            "attachmentIds": true
           }
         }
       },

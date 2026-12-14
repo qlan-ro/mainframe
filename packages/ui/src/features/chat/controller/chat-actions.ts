@@ -51,16 +51,11 @@ function refuseIfDirectoryMissing(host: ChatActionHost): boolean {
 }
 
 /** A new send's optimistic message, under the key every attempt of it carries. */
-function newPending(
-  host: ChatActionHost,
-  message: AppendMessage,
-  { text, uploadItems }: SendInput,
-  commandOverride?: PromptSendMeta['command'],
-): KeyedPending {
-  const command = commandOverride ?? matchCommandInvocation(text);
+function newPending(host: ChatActionHost, message: AppendMessage, { text, uploadItems }: SendInput): KeyedPending {
+  const command = matchCommandInvocation(text);
   const running = host.getState().runState.type === 'running';
   const steer = running && wantsSteer(message) && !command;
-  const sendMeta: PromptSendMeta = command ? { command: { ...command } } : steer ? { delivery: 'steer' } : {};
+  const sendMeta: PromptSendMeta = steer ? { delivery: 'steer' } : {};
   const unsentId = unsentIdOf(message);
   return {
     ...buildPendingMessage(host.getDaemonId(), text, sendMeta, uploadItems),
@@ -73,7 +68,6 @@ function newPending(
 export async function sendChatMessage(
   host: ChatActionHost,
   message: AppendMessage,
-  commandOverride?: PromptSendMeta['command'],
   retainAttachmentsForRetry = false,
 ): Promise<void> {
   const unsentId = unsentIdOf(message);
@@ -90,7 +84,7 @@ export async function sendChatMessage(
   const { uploadItems } = input;
   const sentIds = (message.attachments ?? []).map((attachment) => attachment.id);
   const pending: KeyedPending = {
-    ...newPending(host, message, input, commandOverride),
+    ...newPending(host, message, input),
     ...(retainAttachmentsForRetry && { retainAttachmentsForRetry: true as const }),
   };
   host.dispatch({ type: 'local.message.queued', pending });

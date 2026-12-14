@@ -127,16 +127,12 @@ it('refuses a prompt that never left, and writes nothing without a connection', 
 
 describe('what the daemon honors in a prompt', () => {
   const initialized = (capabilities: unknown) => ({ protocolVersion: 2, capabilities }) as InitializeResponse;
-  const advertised = { delivery: ['hold', 'steer_only', 'interrupt'], attachmentIds: true, command: true };
+  const advertised = { delivery: ['hold', 'steer_only', 'interrupt'], attachmentIds: true };
   it.each([
     [
       'a Mainframe daemon',
       { session: { prompt: { _meta: { '_mainframe.dev': advertised } } } },
-      {
-        delivery: ['hold', 'steer_only'],
-        attachmentIds: true,
-        command: true,
-      },
+      { delivery: ['hold', 'steer_only'], attachmentIds: true },
     ],
     ['a plain ACP peer', { session: { prompt: {} } }, NO_PROMPT_EXTENSIONS],
     ['a peer with no session capabilities', undefined, NO_PROMPT_EXTENSIONS],

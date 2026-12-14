@@ -7,6 +7,8 @@ pub(super) struct Outgoing {
     pub(super) attachment_previews: Vec<serde_json::Value>,
     pub(super) message_content: Vec<MessageContent>,
     pub(super) text: String,
+    /// The text of attached files, which `text` opens with.
+    pub(super) prefix: String,
 }
 
 impl ChatManager {
@@ -31,27 +33,27 @@ impl ChatManager {
             _ => ProcessedAttachments::default(),
         };
         message_content.extend(typed_content(content, blocks));
-        let text = if !text_prefix.is_empty() {
-            if content.is_empty() {
-                text_prefix.join("\n")
-            } else {
-                format!("{}\n\n{}", text_prefix.join("\n"), content)
-            }
-        } else {
+        let prefix = text_prefix.join("\n");
+        let text = if prefix.is_empty() {
             content.to_string()
+        } else if content.is_empty() {
+            prefix.clone()
+        } else {
+            format!("{prefix}\n\n{content}")
         };
         Outgoing {
             images,
             attachment_previews,
             message_content,
             text,
+            prefix,
         }
     }
 }
 
 /// The user message's typed part: `blocks` in order, or else `content` as
 /// one text block.
-pub(super) fn typed_content(content: &str, blocks: Option<&[LeafContent]>) -> Vec<MessageContent> {
+fn typed_content(content: &str, blocks: Option<&[LeafContent]>) -> Vec<MessageContent> {
     match blocks {
         Some(blocks) => blocks.iter().cloned().map(MessageContent::Leaf).collect(),
         None if content.is_empty() => Vec::new(),

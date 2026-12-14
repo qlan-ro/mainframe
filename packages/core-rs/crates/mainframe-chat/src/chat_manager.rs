@@ -29,7 +29,7 @@ use mainframe_types::settings::ExecutionMode;
 use mainframe_types::time::now_iso8601;
 use tracing::info;
 
-use delivery::{Delivery, NewMessage};
+use delivery::{Delivery, NewMessage, Typed};
 
 use crate::config_manager::{ChatConfigManager, ConfigError};
 use crate::degraded_recovery::DegradedRecoveryError;
@@ -112,8 +112,8 @@ mod worktree_users;
 pub use capabilities::{AdapterPort, ChatStore, EventEmitter, ProjectPaths, Pusher, WorkspacePort};
 pub use deps::ChatManagerDeps;
 pub use errors::{
-    ArchiveError, CommandMeta, DeleteError, DiscardError, ForkError, RemoveProjectError,
-    RenameError, SendError, TrustWorkspaceError,
+    ArchiveError, CommandMeta, DeleteError, DiscardError, ForkError, Invocation,
+    RemoveProjectError, RenameError, SendError, TrustWorkspaceError,
 };
 pub use external_facade::ExternalSessionFacade;
 pub use history::ResumeSnapshot;

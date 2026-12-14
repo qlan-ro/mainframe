@@ -44,12 +44,10 @@ vi.mock('@/features/sessions/runtime/draft-config', () => ({
   getDraftConfig: () => undefined,
 }));
 vi.mock('@/features/skills/use-chat-skills', () => ({
-  useChatSkills: () => ({
-    skills: [],
-    agents: [],
-    commands: [{ name: 'review', description: 'Review the diff', source: 'builtin' }],
-    loading: false,
-  }),
+  useChatSkills: () => {
+    const commands = [{ name: 'review', description: 'Review the diff', source: 'builtin' }];
+    return { skills: [], agents: [], commands, slash: { commands, skills: [] }, loading: false };
+  },
   useChatAgents: () => [],
 }));
 vi.mock('@/lib/api/files', () => ({

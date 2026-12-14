@@ -17,17 +17,10 @@ export const PROMPT_REFUSED = -31001;
 export const PromptDeliverySchema = z.enum(['hold', 'steer', 'steer_only']);
 export type PromptDelivery = z.infer<typeof PromptDeliverySchema>;
 
-/** A slash-command invocation riding the send context. */
-export const MessageSendCommandSchema = z
-  .object({ name: z.string(), source: z.string(), args: z.string().optional() })
-  .loose();
-export type MessageSendCommand = z.infer<typeof MessageSendCommandSchema>;
-
 /** A `session/prompt`'s `_meta["_mainframe.dev"]`. A plain ACP peer sends none of it. */
 export const PromptSendMetaSchema = z
   .object({
     attachmentIds: z.array(z.string()).optional(),
-    command: MessageSendCommandSchema.optional(),
     delivery: PromptDeliverySchema.optional(),
   })
   .loose();
@@ -41,7 +34,6 @@ export const PromptCapabilitiesMetaSchema = z
   .object({
     delivery: lenientArray(PromptDeliverySchema).catch([]),
     attachmentIds: z.boolean().catch(false),
-    command: z.boolean().catch(false),
   })
   .loose();
 export type PromptCapabilitiesMeta = z.infer<typeof PromptCapabilitiesMetaSchema>;

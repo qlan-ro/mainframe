@@ -31,7 +31,7 @@ const facade = vi.hoisted(() => {
       return behaviour.set(configId, value);
     }
     readonly prompts = {
-      extensions: { delivery: [], attachmentIds: true, command: true },
+      extensions: { delivery: [], attachmentIds: true },
       start: async (request: unknown) => {
         calls.push(['session/prompt', request]);
         return behaviour.prompt();
@@ -112,7 +112,7 @@ it.each<[string, Partial<Chat>, string]>([
   ['its worktree', { worktreePath: '/wt/feat' }, '/wt/feat'],
 ])('makes the chat active with a state-only resume in %s before the first prompt', async (_name, home, cwd) => {
   const chat = { id: 'seedlings', projectId: 'garden', adapterId: 'codex', noProject: false, ...home } as Chat;
-  await sendDraftPrompt('server-a', active, chat, 'Label the seedlings', [], undefined, { key: 'key-1' });
+  await sendDraftPrompt('server-a', active, chat, 'Label the seedlings', [], { key: 'key-1' });
 
   expect(methods()).toEqual(['connect', 'session/resume', 'session/prompt', 'disconnect']);
   expect(facade.calls[1]).toEqual(['session/resume', { sessionId: 'seedlings', cwd }]);
@@ -129,7 +129,7 @@ it('sends no prompt when the daemon refuses to make the chat active', async () =
   const chat = { id: 'seedlings', projectId: 'garden', adapterId: 'codex', noProject: false } as Chat;
 
   await expect(
-    sendDraftPrompt('server-a', active, chat, 'Label the seedlings', [], undefined, { key: 'key-1' }),
+    sendDraftPrompt('server-a', active, chat, 'Label the seedlings', [], { key: 'key-1' }),
   ).rejects.toMatchObject({
     code: -32602,
   });
@@ -146,7 +146,7 @@ it('retries a first message whose reply was lost as the same prompt, with the fi
   const chat = { id: 'seedlings', projectId: 'garden', adapterId: 'codex', noProject: false } as Chat;
   const image = { uri: 'file:///row.png', name: 'row.png', mediaType: 'image/png', base64: 'AAAA' };
   const submission = { key: 'key-1' };
-  const send = () => sendDraftPrompt('server-a', active, chat, 'Label the seedlings', [image], undefined, submission);
+  const send = () => sendDraftPrompt('server-a', active, chat, 'Label the seedlings', [image], submission);
 
   await expect(send()).rejects.toBeInstanceOf(UnconfirmedSend);
   facade.behaviour.prompt = async () => ({ messageId: 'm-1' });

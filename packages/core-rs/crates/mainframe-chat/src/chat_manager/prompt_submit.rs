@@ -25,7 +25,9 @@ pub struct PromptSubmission {
     /// order. Nothing here is fetched.
     pub content: Vec<LeafContent>,
     pub attachment_ids: Option<Vec<String>>,
-    pub command: Option<CommandMeta>,
+    /// Always held: a built-in's text is replaced, and a runtime loads a
+    /// skill only when a turn starts.
+    pub invocation: Option<Invocation>,
     pub route: PromptRoute,
     /// The id the message takes; minted when absent.
     pub message_id: Option<String>,
@@ -115,7 +117,7 @@ impl ChatManager {
             id: Some(id),
             blocks: Some(&submission.content),
         };
-        if submission.command.is_none() && submission.route != PromptRoute::Hold {
+        if submission.invocation.is_none() && submission.route != PromptRoute::Hold {
             let delivery = Delivery::Steer(message);
             match self.steer_with(chat_id, text, attachments, delivery).await {
                 Ok(()) => return Ok(()),
@@ -128,8 +130,8 @@ impl ChatManager {
                 Err(_) => {}
             }
         }
-        let command = submission.command.clone();
-        self.send_turn(chat_id, text, attachments, command, false, message)
+        let invocation = submission.invocation.clone();
+        self.send_turn(chat_id, text, attachments, invocation, false, message)
             .await
             .map(|_| ())
     }
@@ -138,3 +140,7 @@ impl ChatManager {
 #[cfg(test)]
 #[path = "prompt_submit_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "prompt_submit_command_tests.rs"]
+mod command_tests;

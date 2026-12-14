@@ -28,6 +28,7 @@ fn session_and_control_events_reach_only_their_callbacks() {
     #[rustfmt::skip]
     let cases = [
         ("init", system("init", json!({"session_id": "s1"})), vec![("on_init", json!("s1"))]),
+        ("init with its commands", system("init", json!({"session_id": "s1", "slash_commands": ["review"]})), vec![("on_init", json!("s1")), ("on_available_commands", json!(["review"]))]),
         ("api error", system("api_error", json!({"error": "{status: 529}", "retryAttempt": 1, "maxRetries": 10})), vec![("on_api_retry", json!([1, "{status: 529}"]))]),
         ("compacting", system("status", json!({"status": "compacting"})), vec![("on_compact_start", Value::Null)]),
         ("compacted", system("compact_boundary", json!({"uuid": "compact"})), vec![("on_compact", json!("compact"))]),

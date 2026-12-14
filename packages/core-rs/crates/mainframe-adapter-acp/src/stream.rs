@@ -37,10 +37,13 @@ impl Stream {
         self.live && self.session.is_some() && self.session.as_deref() == p["sessionId"].as_str()
     }
     pub fn update(&mut self, p: &Value, sink: Option<&dyn SessionSink>) {
+        let u = &p["update"];
+        if u["sessionUpdate"] == "available_commands_update" {
+            return self.commands(p, sink);
+        }
         if self.session.is_none() || self.session.as_deref() != p["sessionId"].as_str() {
             return;
         }
-        let u = &p["update"];
         let sink = sink.filter(|_| self.live);
         match u["sessionUpdate"].as_str() {
             Some(kind @ ("agent_message_chunk" | "agent_thought_chunk" | "user_message_chunk")) => {
@@ -75,6 +78,16 @@ impl Stream {
         }
     }
 
+    /// Agents advertise commands during setup, before its reply names the session.
+    fn commands(&self, p: &Value, sink: Option<&dyn SessionSink>) {
+        let ours = self
+            .session
+            .as_deref()
+            .is_none_or(|session| p["sessionId"].as_str() == Some(session));
+        if let (true, Some(s)) = (ours, sink) {
+            s.on_available_commands(crate::commands::provider_commands(&p["update"]));
+        }
+    }
     fn chunk(&mut self, kind: &str, c: &Value, sink: Option<&dyn SessionSink>) {
         if kind != self.chunk {
             self.flush(sink);

@@ -43,6 +43,8 @@ impl SessionSink for RecordingSink {
     log_callbacks! {
         on_effective_permission_mode(auto_refused: bool) => auto_refused;
         on_init(session_id: &str) => session_id;
+        on_available_commands(commands: Vec<mainframe_types::command::ProviderCommand>) =>
+            commands.into_iter().map(|command| command.name).collect::<Vec<_>>();
         on_message(content: Vec<MessageContent>, metadata: Option<MessageMetadata>) =>
             json!({"id": metadata.and_then(|m| m.vendor_id), "content": content});
         on_tool_result(content: Vec<MessageContent>, id: Option<String>) => json!({"id": id, "content": content});

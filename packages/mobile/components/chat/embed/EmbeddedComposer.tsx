@@ -120,7 +120,7 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
         onPrefillConsumed={() => setPrefill(null)}
         onCancelEdit={() => setEditing(null)}
         onStop={() => void issue({ type: 'stop' }).catch(() => Alert.alert('Could not stop the turn'))}
-        onSend={async (text, images, metadata, steer) => {
+        onSend={async (text, images, steer) => {
           if (editing) {
             await issue({ type: 'edit-queued', chatId, messageId: editing.messageId, text });
             setEditing(null);
@@ -131,7 +131,6 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
             type: 'send',
             text,
             steer,
-            command: metadata?.command,
             images: images.map(({ name, mediaType, base64 }) => ({ name, mediaType, base64 })),
           });
         }}

@@ -3,8 +3,11 @@
 
 use std::sync::Arc;
 
+use mainframe_acp::prompt::SlashInvocation;
 use mainframe_adapter_api::AdapterError;
-use mainframe_chat::chat_manager::{ChatManager, PromptAdmission, PromptSubmission, SendError};
+use mainframe_chat::chat_manager::{
+    ChatManager, Invocation, PromptAdmission, PromptSubmission, SendError,
+};
 use mainframe_types::BoxFuture;
 use mainframe_types::acp::extensions::{PromptFailure, PromptRemedy};
 use mainframe_types::acp::jsonrpc::JsonRpcErrorObject;
@@ -36,6 +39,31 @@ pub trait PromptPort: Send + Sync {
     /// returns once the stopped turn has ended, the wait for it ran out or
     /// the Stop failed.
     fn stop<'a>(&'a self, session: &'a str) -> BoxFuture<'a, ()>;
+}
+
+/// What a prompt's `/name` runs besides its text, looked up when the prompt
+/// is admitted.
+pub trait SlashResolver: Send + Sync {
+    fn invocation<'a>(
+        &'a self,
+        session: &'a str,
+        slash: &'a SlashInvocation,
+    ) -> BoxFuture<'a, Option<Invocation>>;
+}
+
+/// Sessions that list no commands: every prompt is text.
+#[cfg(test)]
+pub(crate) struct NoCommands;
+
+#[cfg(test)]
+impl SlashResolver for NoCommands {
+    fn invocation<'a>(
+        &'a self,
+        _: &'a str,
+        _: &'a SlashInvocation,
+    ) -> BoxFuture<'a, Option<Invocation>> {
+        Box::pin(async { None })
+    }
 }
 
 /// The daemon's chats, with the hub that reports their turns ending.

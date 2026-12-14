@@ -26,7 +26,7 @@ const mocks = vi.hoisted(() => ({
   onSend: undefined as ComponentProps<typeof Composer>['onSend'] | undefined,
 }));
 /** The idempotency key each prompt went out under. */
-const sentKeys = () => mocks.send.mock.calls.map((call) => call[6].key);
+const sentKeys = () => mocks.send.mock.calls.map((call) => call[5].key);
 
 vi.mock('expo-router', () => ({ router: { setParams: mocks.setParams } }));
 vi.mock('../../../lib/acp-session', () => ({ createSession: mocks.createSession }));
@@ -87,12 +87,11 @@ it('retries a failed first prompt on the created chat and adopts it after accept
     { id: 'seedlings', projectId: 'garden', adapterId: 'codex' },
     'Label the seedlings',
     [],
-    undefined,
     expect.objectContaining({ key: expect.any(String) }),
   );
   expect(new Set(sentKeys()).size).toBe(1);
   // Its uploads too: an attempt keeps on the submission what it uploaded.
-  expect(mocks.send.mock.calls[1]![6]).toBe(mocks.send.mock.calls[0]![6]);
+  expect(mocks.send.mock.calls[1]![5]).toBe(mocks.send.mock.calls[0]![5]);
   expect(mocks.setParams).toHaveBeenCalledExactlyOnceWith({ chatId: 'seedlings' });
   expect(draft.clear).toHaveBeenCalledOnce();
 });

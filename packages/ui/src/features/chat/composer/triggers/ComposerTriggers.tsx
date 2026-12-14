@@ -60,9 +60,9 @@ function useComposerTriggerConfigs(): { triggers: TriggerConfig[]; refreshSessio
   const draft = useDraftConfig(activeChatId != null && chatConfig == null ? activeChatId : null);
   const { projectId, fileChatId: chatId } = resolveDraftChatContext(activeChatId, chatConfig, draft);
 
-  const { skills, commands } = useChatSkills();
+  const { slash } = useChatSkills();
   const agents = useChatAgents();
-  const slashAdapter = useMemo(() => buildSlashTriggerAdapter(skills, commands), [skills, commands]);
+  const slashAdapter = useMemo(() => buildSlashTriggerAdapter(slash.skills, slash.commands), [slash]);
 
   const mentionCache = useMemo(
     () =>

@@ -24,8 +24,9 @@ impl ChatManager {
         attachment_ids: Option<&[String]>,
         command: Option<CommandMeta>,
     ) -> Result<Option<String>, SendError> {
+        let invocation = command.map(Invocation::Builtin);
         let message = NewMessage::default();
-        self.send_turn(chat_id, content, attachment_ids, command, false, message)
+        self.send_turn(chat_id, content, attachment_ids, invocation, false, message)
             .await
     }
 
@@ -36,7 +37,7 @@ impl ChatManager {
         chat_id: &str,
         content: &str,
         attachment_ids: Option<&[String]>,
-        command: Option<CommandMeta>,
+        invocation: Option<Invocation>,
         plan_restart: bool,
         message: NewMessage<'_>,
     ) -> Result<Option<String>, SendError> {
@@ -50,34 +51,35 @@ impl ChatManager {
         self.refuse_if_closing(chat_id)?;
         if !plan_restart
             && let Some(queued_id) = self
-                .enqueue_when_reserved(chat_id, content, attachment_ids, command.as_ref(), message)
+                .enqueue_when_reserved(
+                    chat_id,
+                    content,
+                    attachment_ids,
+                    invocation.as_ref(),
+                    message,
+                )
                 .await?
         {
             return Ok(Some(queued_id));
         }
-        let Some((live, handoff)) = self
-            .prepare_send(chat_id, content, attachment_ids, command.as_ref())
-            .await?
+        let Some((live, handoff)) = self.prepare_send(chat_id, content, attachment_ids).await?
         else {
             if plan_restart {
                 return Err(SendError::NotRunning(chat_id.to_string()));
             }
             return Ok(None);
         };
-        let (post, session) = &live;
+        let (post, _) = &live;
         info!(chat_id, "user message sent");
         self.mark_turn_accepted(post, chat_id)?;
         self.admit_results_past_pause(chat_id).await;
 
-        let handoff = handoff.as_deref();
-        if let Some(cmd) = command {
-            return self
-                .dispatch_command(cmd, &live, chat_id, content, handoff, message)
-                .await
-                .map(|_| None);
-        }
-        let delivery = Delivery::Turn { handoff, message };
-        self.send_plain_text(post, session, chat_id, content, attachment_ids, delivery)
+        let typed = Typed {
+            content,
+            attachment_ids,
+            message,
+        };
+        self.send_live(&live, chat_id, typed, invocation, handoff.as_deref())
             .await
     }
 
@@ -86,7 +88,6 @@ impl ChatManager {
         chat_id: &str,
         content: &str,
         attachment_ids: Option<&[String]>,
-        command: Option<&CommandMeta>,
     ) -> Result<Option<(LiveSession, Option<String>)>, SendError> {
         let chat = self.get_chat(chat_id);
         if let Some(chat) = &chat
@@ -111,17 +112,11 @@ impl ChatManager {
 
         // Before the spawn: a returning session too full for a delta moves
         // the segment onto a fresh native session, which the spawn must see.
-        // A CLI-native slash command carries no handoff; it stays pending.
-        let handoff = match command {
-            Some(cmd) if cmd.source != "mainframe" => None,
-            _ => {
-                let size = handoff_send::OutgoingSize {
-                    text_bytes: content.len() as u64,
-                    attachments: attachment_ids.map_or(0, |ids| ids.len() as u64),
-                };
-                self.prepare_handoff(chat_id, size).await?
-            }
+        let size = handoff_send::OutgoingSize {
+            text_bytes: content.len() as u64,
+            attachments: attachment_ids.map_or(0, |ids| ids.len() as u64),
         };
+        let handoff = self.prepare_handoff(chat_id, size).await?;
 
         self.start_for_send(chat_id).await?;
         Ok(Some((self.require_live_session(chat_id)?, handoff)))

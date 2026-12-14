@@ -117,7 +117,6 @@ it('a retry that cannot be written is at the send stage, and the next one is the
     sessionId: CHAT_ID,
     prompt: [{ type: 'text', text: '/review' }],
     idempotencyKey: unsent!.idempotencyKey,
-    _meta: { '_mainframe.dev': { command: { name: 'review', source: 'mainframe' } } },
   });
 });
 
@@ -131,7 +130,7 @@ it('sends a steered image again under its first upload and key, and shows it onc
     ...makeMsg('Check the rain plan', [makeCompleteAttachment('rain.png')]),
     runConfig: withSteer(undefined),
   };
-  await ctrl.sendMessage(steer, undefined, true);
+  await ctrl.sendMessage(steer, true);
   // Refused without ruling out that the agent got it: Retry, not a queued send.
   const unconfirmed = 'Could not confirm that the agent received this message (timed out)';
   acpClient.promptCalls[1]!.refuse({

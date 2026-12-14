@@ -5,12 +5,8 @@ import type { PromptSendMeta } from '@qlan-ro/mainframe-types';
 import { planeRig } from './acp-plane-kit';
 import { CHAT_ID, MAINFRAME_PROMPTS } from './acp-test-kit';
 
-const PLAIN: PromptExtensions = { delivery: [], attachmentIds: false, command: false };
-const EVERYTHING: PromptSendMeta = {
-  attachmentIds: ['a1'],
-  command: { name: 'review', source: 'mainframe' },
-  delivery: 'steer',
-};
+const PLAIN: PromptExtensions = { delivery: [], attachmentIds: false };
+const EVERYTHING: PromptSendMeta = { attachmentIds: ['a1'], delivery: 'steer' };
 it.each<[string, PromptExtensions, PromptSendMeta, object]>([
   [
     'all of it, a Steer as steer_only, to a Mainframe daemon',
@@ -24,7 +20,7 @@ it.each<[string, PromptExtensions, PromptSendMeta, object]>([
     { delivery: 'steer' },
     { delivery: 'steer' },
   ],
-  ['text alone to a plain peer', PLAIN, { command: EVERYTHING.command, delivery: 'steer' }, {}],
+  ['text alone to a plain peer', PLAIN, { delivery: 'steer' }, {}],
 ])('writes a prompt under its key with %s', async (_name, extensions, meta, sent) => {
   const { client, plane } = planeRig();
   client.prompts.extensions = extensions;

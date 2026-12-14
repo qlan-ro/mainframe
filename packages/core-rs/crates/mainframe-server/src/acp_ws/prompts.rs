@@ -26,7 +26,9 @@ use super::hub::FacadeHub;
 mod admit;
 mod port;
 mod stop;
-pub use port::PromptPort;
+#[cfg(test)]
+pub(crate) use port::NoCommands;
+pub use port::{PromptPort, SlashResolver};
 pub(crate) use stop::SessionStop;
 
 /// Every facade connection's pending prompts, by session.
@@ -102,6 +104,7 @@ impl PromptDesk {
         self: &Arc<Self>,
         request: JsonRpcRequest,
         connection: &Arc<FacadeConnection>,
+        resolver: Arc<dyn SlashResolver>,
     ) {
         let parsed = match parse_prompt(request.params) {
             Ok(parsed) => parsed,
@@ -121,7 +124,7 @@ impl PromptDesk {
                 waiter.answer(&Reply::Inserted(prompt_response(&message_id)))
             }
             Claim::Joined => {}
-            Claim::Admit(id) => self.admit(id, parsed, connection),
+            Claim::Admit(id) => self.admit(id, parsed, connection, resolver),
         }
     }
 
@@ -242,6 +245,10 @@ mod failure_tests;
 #[cfg(test)]
 #[path = "prompts_tests_close.rs"]
 mod close_tests;
+
+#[cfg(test)]
+#[path = "prompts_tests_commands.rs"]
+mod command_tests;
 
 #[cfg(test)]
 #[path = "prompts_tests_delete.rs"]

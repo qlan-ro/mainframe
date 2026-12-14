@@ -20,6 +20,7 @@ pub mod binary_frame;
 mod capabilities;
 pub mod children;
 mod client_options;
+pub mod commands;
 mod connection;
 mod container_index;
 pub mod encoder;

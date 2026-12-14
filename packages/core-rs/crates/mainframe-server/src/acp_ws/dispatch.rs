@@ -141,7 +141,7 @@ fn handle_prompt(
             rpc::session_not_found(id),
         )));
     }
-    ctx.chat.prompts.prompt(request, connection);
+    ctx.chat.prompts.prompt(request, connection, ctx.clone());
     None
 }
 

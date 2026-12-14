@@ -15,7 +15,7 @@ export function createLocalId(prefix: string): string {
 
 /**
  * Build the optimistic pending user-message for a send. `sendMeta` is what a
- * retry must re-carry (e.g. a `/command` invocation); `attachments` are the
+ * retry must re-carry (a steer's delivery); `attachments` are the
  * composer's bytes, previewed until the daemon's echo replaces the pending.
  */
 export function buildPendingMessage(

@@ -30,7 +30,7 @@ export function DraftChat() {
         projectId={projectId ?? undefined}
         projectPath={project?.path}
         adapterId={adapterId}
-        onSend={async (text, images, metadata) => {
+        onSend={async (text, images) => {
           const draft = useDraftSessionStore.getState();
           if (!draft.projectId) throw new Error('Choose a project before sending');
           const serverId = useServersStore.getState().activeId;
@@ -53,9 +53,9 @@ export function DraftChat() {
           await persistDraftConfig(chat, draft.config, assertActiveServer);
           assertActiveServer();
           // A retry of the same message keeps its key and uploads: a first prompt that did arrive goes in once.
-          const identity = JSON.stringify([chat.id, text, images.map(({ uri }) => uri), metadata?.command ?? null]);
+          const identity = JSON.stringify([chat.id, text, images.map(({ uri }) => uri)]);
           if (submission.current?.identity !== identity) submission.current = { identity, key: Crypto.randomUUID() };
-          await sendDraftPrompt(serverId, assertActiveServer, chat, text, images, metadata, submission.current);
+          await sendDraftPrompt(serverId, assertActiveServer, chat, text, images, submission.current);
           submission.current = undefined;
           assertActiveServer();
           draft.clear();

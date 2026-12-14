@@ -17,7 +17,7 @@ async fn held(mgr: &ChatManager, content: Vec<LeafContent>) -> (String, PromptWa
         text: mainframe_types::content::prompt_text(&content),
         content,
         attachment_ids: Some(vec!["att-1".to_owned()]),
-        command: None,
+        invocation: None,
         route: PromptRoute::Hold,
         message_id: None,
     };

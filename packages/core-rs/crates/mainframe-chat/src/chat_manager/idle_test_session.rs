@@ -253,17 +253,6 @@ impl AdapterSession for IdleTestSession {
     fn set_plan_mode(&self, on: bool) -> BoxFuture<'_, Result<(), AdapterError>> {
         self.inner.set_plan_mode(on)
     }
-    fn send_command(
-        &self,
-        command: String,
-        args: Option<String>,
-    ) -> BoxFuture<'_, Result<(), AdapterError>> {
-        self.send_message(
-            format!("/{command} {}", args.unwrap_or_default()),
-            Vec::new(),
-            None,
-        )
-    }
     fn cancel_queued_message(&self, uuid: String) -> BoxFuture<'_, Result<bool, AdapterError>> {
         self.inner.cancel_queued_message(uuid)
     }

@@ -230,6 +230,9 @@ impl SessionSink for SessionSinkImpl {
     fn on_provider_quota(&self, adapter_id: &str, quota: ProviderQuota) {
         self.handle_provider_quota(adapter_id, quota);
     }
+    fn on_available_commands(&self, commands: Vec<mainframe_types::command::ProviderCommand>) {
+        self.handle_available_commands(commands);
+    }
     fn on_api_retry(&self, attempt: i64, reason: Option<String>) {
         self.handle_api_retry(attempt, reason);
     }

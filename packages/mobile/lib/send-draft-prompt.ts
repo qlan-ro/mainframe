@@ -18,7 +18,6 @@ export async function sendDraftPrompt(
   chat: Chat,
   text: string,
   images: SelectedImage[],
-  metadata: { command?: { name: string; source: string; args?: string } } | undefined,
   submission: DraftSubmission,
 ) {
   const client = await connectFacade(serverId, chat.adapterId, assertActiveServer);
@@ -26,7 +25,7 @@ export async function sendDraftPrompt(
     await activateSession(client, chat, assertActiveServer);
     submission.attachmentIds ??= await uploadImages(chat.id, images, assertActiveServer);
     assertActiveServer();
-    const meta = { attachmentIds: submission.attachmentIds, command: metadata?.command };
+    const meta = { attachmentIds: submission.attachmentIds };
     await client.prompts
       .start(promptRequest(chat.id, text, meta, client.prompts.extensions, submission.key))
       .catch((error: unknown) => {

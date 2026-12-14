@@ -104,6 +104,11 @@ def handle(method, p):
             chunk("agent_message_chunk", "Wel")
             chunk("agent_message_chunk", "come")
             return {}
+        if os.path.isfile("commands"):
+            update("available_commands_update", availableCommands=[
+                {"name": "memory", "description": "Manage memory", "input": {"hint": "show | add"}},
+                {"description": "Unnamed"},
+                {"name": "about", "description": "Version info"}])
         if sys.argv[1:] == ["serve"]:
             return {"sessionId": "session-one"}
         if os.path.isfile("unavailable"):

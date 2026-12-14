@@ -64,6 +64,7 @@ pub struct FacadeHub {
     proposals: plans::Proposals,
     /// The chat id of every finished turn, for a `session/close` waiting on one.
     turn_finished: tokio::sync::broadcast::Sender<String>,
+    commands_changed: tokio::sync::broadcast::Sender<String>,
 }
 
 impl Default for FacadeHub {
@@ -87,11 +88,8 @@ impl FacadeHub {
             foreground: foreground::Foreground::default(),
             proposals: plans::Proposals::default(),
             turn_finished: tokio::sync::broadcast::channel(64).0,
+            commands_changed: tokio::sync::broadcast::channel(64).0,
         }
-    }
-
-    pub(crate) fn subscribe_turn_finished(&self) -> tokio::sync::broadcast::Receiver<String> {
-        self.turn_finished.subscribe()
     }
 
     pub fn register(

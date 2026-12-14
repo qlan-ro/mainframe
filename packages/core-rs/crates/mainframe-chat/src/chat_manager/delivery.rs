@@ -2,6 +2,10 @@
 //! pending provider-switch handoff) or a steer into the running one.
 
 use mainframe_types::content::LeafContent;
+use mainframe_types::skill::SkillInvocation;
+
+use super::send_entry::LiveSession;
+use super::{ChatManager, Invocation, SendError};
 
 /// The user message a send stores: the id its caller chose, and the blocks
 /// it shows when the caller typed more than its text (an ACP prompt's
@@ -25,6 +29,8 @@ pub(super) enum Delivery<'a> {
     Turn {
         handoff: Option<&'a str>,
         message: NewMessage<'a>,
+        /// A skill the turn also runs, selected for the runtime.
+        skill: Option<&'a SkillInvocation>,
     },
     /// Folded into the running turn. A turn is already under way, so no
     /// handoff can be pending for it.
@@ -56,5 +62,51 @@ impl Delivery<'_> {
             Self::Turn { message, .. } | Self::Steer(message) => message.blocks,
             Self::InputSteer(_) => None,
         }
+    }
+}
+
+/// A prompt as the user typed it, and the user message it is stored as.
+#[derive(Clone, Copy)]
+pub(super) struct Typed<'a> {
+    pub(super) content: &'a str,
+    pub(super) attachment_ids: Option<&'a [String]>,
+    pub(super) message: NewMessage<'a>,
+}
+
+impl ChatManager {
+    /// Runs a built-in, or sends the typed text with any skill it selects.
+    pub(super) async fn send_live(
+        &self,
+        live: &LiveSession,
+        chat_id: &str,
+        typed: Typed<'_>,
+        invocation: Option<Invocation>,
+        handoff: Option<&str>,
+    ) -> Result<Option<String>, SendError> {
+        let skill = match invocation {
+            Some(Invocation::Builtin(cmd)) => {
+                return self
+                    .dispatch_command(cmd, live, chat_id, typed, handoff)
+                    .await
+                    .map(|_| None);
+            }
+            Some(Invocation::Skill(skill)) => Some(skill),
+            None => None,
+        };
+        let delivery = Delivery::Turn {
+            handoff,
+            message: typed.message,
+            skill: skill.as_ref(),
+        };
+        let (post, session) = live;
+        self.send_plain_text(
+            post,
+            session,
+            chat_id,
+            typed.content,
+            typed.attachment_ids,
+            delivery,
+        )
+        .await
     }
 }

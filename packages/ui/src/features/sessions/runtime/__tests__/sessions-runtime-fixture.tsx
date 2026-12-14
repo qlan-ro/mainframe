@@ -32,7 +32,7 @@ vi.mock('@/lib/daemon/acp-clients', () => ({
     onRequestCancelled: () => () => {},
     onGap: () => () => {},
     prompts: {
-      extensions: { delivery: ['hold', 'steer', 'steer_only'], attachmentIds: true, command: true },
+      extensions: { delivery: ['hold', 'steer', 'steer_only'], attachmentIds: true },
       start: prompt,
     },
     cancel: vi.fn(),

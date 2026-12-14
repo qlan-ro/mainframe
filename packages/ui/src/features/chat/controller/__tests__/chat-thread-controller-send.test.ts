@@ -33,7 +33,6 @@ import {
 
 const COMMANDS: CustomCommand[] = [
   { name: 'launch-config', description: 'Generate .mainframe/launch.json for this project', source: 'mainframe' },
-  { name: 'compact', description: 'Compact the conversation', source: 'claude' },
 ];
 
 const meta = (sendMeta: PromptSendMeta) => ({ _meta: { '_mainframe.dev': sendMeta } });
@@ -90,16 +89,14 @@ it.each(['attach this', ''])('uploads the files, then prompts with their ids (te
 });
 
 it.each([
-  ['a command', '/launch-config', COMMANDS, meta({ command: { name: 'launch-config', source: 'mainframe' } })],
-  ['an adapter’s command', '/compact', COMMANDS, meta({ command: { name: 'compact', source: 'claude' } })],
-  ['a command and prose, as prose', '/launch-config for the api package', COMMANDS, {}],
-  ['an unknown command, as prose', '/not-a-command', COMMANDS, {}],
-  ['a command before the list loads, as prose', '/launch-config', [], {}],
-])('sends %s', async (_case, text, published, extra) => {
-  publishCommands(published);
+  ['a command', '/launch-config'],
+  ['a command with input', '/launch-config for the api package'],
+  ['an unknown command', '/not-a-command'],
+])('sends %s as typed, for the server to recognise', async (_case, text) => {
+  publishCommands(COMMANDS);
   const { ctrl, acpClient } = makeController();
   await ctrl.sendMessage(makeMsg(text));
-  expect(requests(acpClient)).toEqual([prompted(text, extra)]);
+  expect(requests(acpClient)).toEqual([prompted(text)]);
 });
 
 it.each([

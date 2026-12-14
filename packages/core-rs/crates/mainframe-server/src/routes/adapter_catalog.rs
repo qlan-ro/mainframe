@@ -33,6 +33,17 @@ fn writable_provider(
         .filter(|provider| provider.writable())
 }
 
+/// Active sessions relist skills after an edit.
+fn skills_edited<const SKILL: bool, T, E>(
+    ctx: &Arc<AppCtx>,
+    adapter_id: &str,
+    result: &Result<T, E>,
+) {
+    if SKILL && result.is_ok() {
+        crate::acp_ws::session_commands::skills_changed(ctx, Some(adapter_id));
+    }
+}
+
 fn parse_scope(scope: Option<&str>) -> AgentScope {
     match scope {
         Some("global") => AgentScope::Global,
@@ -123,6 +134,7 @@ async fn create<const SKILL: bool>(
         scope: parse_scope(b.scope.as_deref()),
     };
     let result = create_item::<SKILL>(provider.as_ref(), project_path, &input).await;
+    skills_edited::<SKILL, _, _>(&ctx, &adapter_id, &result);
     match result {
         Ok(skill) => ok(skill),
         Err(err) => crate::respond::fail_internal(
@@ -172,6 +184,7 @@ async fn update<const SKILL: bool>(
             .await
             .map(|value| serde_json::json!(value))
     };
+    skills_edited::<SKILL, _, _>(&ctx, &adapter_id, &result);
     match result {
         Ok(skill) => ok(skill),
         Err(err) => crate::respond::fail_internal(
@@ -209,6 +222,7 @@ async fn delete<const SKILL: bool>(
     } else {
         provider.delete_agent(id.clone(), project_path).await
     };
+    skills_edited::<SKILL, _, _>(&ctx, &adapter_id, &result);
     match result {
         Ok(()) => crate::respond::ok_empty(),
         Err(err) => crate::respond::fail_internal(

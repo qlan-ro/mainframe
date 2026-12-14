@@ -219,9 +219,7 @@ impl ChatSurface for FacadeHub {
                 chat_id,
                 delta,
                 streaming,
-            } => {
-                self.handle_display_revision(&chat_id, &delta, streaming);
-            }
+            } => self.handle_display_revision(&chat_id, &delta, streaming),
             ChatSurfaceEvent::GateRaised { chat_id, request } => {
                 self.handle_gate_raised(&chat_id, request);
             }
@@ -254,6 +252,7 @@ impl ChatSurface for FacadeHub {
             ChatSurfaceEvent::TodosChanged { chat_id, todos } => {
                 self.handle_todos_changed(&chat_id, &todos);
             }
+            ChatSurfaceEvent::CommandsChanged { chat_id } => self.handle_commands_changed(chat_id),
         }
     }
 }

@@ -222,12 +222,8 @@ export class AcpChatController {
   public retrySegmentHistory(segmentId: string): Promise<void> {
     return this.plane.reattach(segmentId).catch((error: unknown) => this.dispatch({ type: 'history.failed', error }));
   }
-  public sendMessage(
-    message: AppendMessage,
-    command?: Parameters<typeof sendChatMessage>[2],
-    retainAttachmentsForRetry?: boolean,
-  ): Promise<void> {
-    return sendChatMessage(this.actionHost, message, command, retainAttachmentsForRetry);
+  public sendMessage(message: AppendMessage, retainAttachmentsForRetry?: boolean): Promise<void> {
+    return sendChatMessage(this.actionHost, message, retainAttachmentsForRetry);
   }
   private announceUserSend(): void {
     this.plane.history.returnToTail();

@@ -18,7 +18,8 @@ use serde_json::{Value, json};
 use crate::ctx::AppCtx;
 
 use super::super::facade_conn::FacadeConnection;
-use super::super::session_config::{SetupGuard, inject, setup_options};
+use super::super::session_commands::{self, CommandsGuard, setup_commands};
+use super::super::session_config::{self, SetupGuard, setup_options};
 
 /// Runs off the socket loop: creating a chat writes the database and may
 /// read adapter defaults.
@@ -29,7 +30,7 @@ pub(super) fn start_new(
 ) {
     let (ctx, connection) = (Arc::clone(ctx), Arc::clone(connection));
     tokio::spawn(async move {
-        let (response, _config_lock) = match create(request.params, &ctx, &connection).await {
+        let (response, _setup_locks) = match create(request.params, &ctx, &connection).await {
             Ok((result, lock)) => (rpc::success_response(request.id, result), Some(lock)),
             Err(error) => (rpc::error_response(request.id, error), None),
         };
@@ -47,7 +48,7 @@ async fn create(
     params: Option<Value>,
     ctx: &Arc<AppCtx>,
     connection: &FacadeConnection,
-) -> Result<(Value, SetupGuard), JsonRpcErrorObject> {
+) -> Result<(Value, (SetupGuard, CommandsGuard)), JsonRpcErrorObject> {
     let params = params.ok_or_else(|| invalid("session/new requires params"))?;
     let request: NewSessionRequest =
         serde_json::from_value(params).map_err(|err| invalid(&err.to_string()))?;
@@ -75,6 +76,7 @@ async fn create(
         .await
         .map_err(|error| creation_error(&error))?;
     let (config_options, config_lock) = setup_options(ctx, connection, &chat.id).await;
+    let (commands, commands_lock) = setup_commands(ctx, &chat.id).await;
     crate::chat_viewers::attach_facade(ctx, connection, &chat.id);
     connection.activate(&chat.id);
     let setup = SessionSetupMeta {
@@ -89,8 +91,9 @@ async fn create(
     };
     let mut reply =
         serde_json::to_value(response).map_err(|_| rpc::internal_error("session/new reply"))?;
-    inject(&mut reply, &config_options);
-    Ok((reply, config_lock))
+    session_config::inject(&mut reply, &config_options);
+    session_commands::inject(&mut reply, &commands);
+    Ok((reply, (config_lock, commands_lock)))
 }
 
 fn new_session_meta(meta: Option<&Value>) -> Result<NewSessionMeta, JsonRpcErrorObject> {

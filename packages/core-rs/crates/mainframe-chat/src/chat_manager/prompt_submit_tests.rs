@@ -14,7 +14,7 @@ fn prompt(text: &str, route: PromptRoute, id: Option<&str>) -> PromptSubmission 
             parent_tool_use_id: None,
         }],
         attachment_ids: None,
-        command: None,
+        invocation: None,
         route,
         message_id: id.map(str::to_owned),
     }
@@ -24,13 +24,13 @@ fn phase(manager: &ChatManager, id: &str) -> Option<PromptPhase> {
     manager.shared.messages.lock_recover().prompt_phase("c", id)
 }
 
-async fn settle(watch: PromptWatch) -> PromptPhase {
+pub(super) async fn settle(watch: PromptWatch) -> PromptPhase {
     tokio::time::timeout(Duration::from_secs(2), watch.settled())
         .await
         .expect("the prompt settles")
 }
 
-fn held(admission: PromptAdmission) -> (String, PromptWatch) {
+pub(super) fn held(admission: PromptAdmission) -> (String, PromptWatch) {
     match admission {
         PromptAdmission::Held(id, watch) => (id, watch),
         PromptAdmission::Inserted(id) => panic!("{id} was inserted, not held"),
@@ -44,7 +44,7 @@ fn codex() -> IdleTestSession {
 }
 
 /// A busy chat: its first prompt's turn is still running.
-async fn busy(session: IdleTestSession) -> (Arc<ChatManager>, Arc<IdleTestSession>) {
+pub(super) async fn busy(session: IdleTestSession) -> (Arc<ChatManager>, Arc<IdleTestSession>) {
     let (manager, _deps, session) = fixture(session).await;
     assert!(manager.shared.manager.set(Arc::downgrade(&manager)).is_ok());
     manager
@@ -98,11 +98,10 @@ async fn a_refused_send_is_never_inserted() {
 async fn a_mainframe_command_reaches_the_agent_under_its_message_id() {
     let (manager, _deps, session) = fixture(IdleTestSession::new()).await;
     let mut submission = prompt("/review", PromptRoute::Steer, Some("m1"));
-    submission.command = Some(CommandMeta {
+    submission.invocation = Some(Invocation::Builtin(CommandMeta {
         name: "review".into(),
-        source: "mainframe".into(),
         args: Some("the diff".into()),
-    });
+    }));
     let admission = manager.submit_prompt("c", submission).await.unwrap();
     assert!(matches!(admission, PromptAdmission::Inserted(id) if id == "m1"));
     assert_eq!(session.sent.lock_recover()[0].1.as_deref(), Some("m1"));

@@ -103,11 +103,10 @@ async fn a_command_sent_mid_turn_reports_no_queue_position() {
 
     mgr.send_message(
         "c1",
-        "/compact",
+        "/launch-config",
         None,
         Some(CommandMeta {
-            name: "compact".to_string(),
-            source: "claude".to_string(),
+            name: "launch-config".to_string(),
             args: None,
         }),
     )

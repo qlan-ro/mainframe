@@ -33,6 +33,7 @@ for line in sys.stdin:
         result = {{'thread':{{'id':'thread-1','forkedFromId':'parent-thread' if method == 'thread/fork' else None}},'model':model}}
     if method in ('thread/start','thread/resume') and os.path.exists('missing-model'): result.pop('model', None)
     if method == 'thread/read': result = {{'thread':{{'id':'thread-1','model':model}}}}
+    if method == 'skills/list': result = json.load(open('skills.json')) if os.path.exists('skills.json') else {{'data':[]}}
     if method == 'turn/start':
         model = params.get('model') or params['collaborationMode']['settings']['model']
         result = {{'turn':{{'id':'turn-1','status':'inProgress'}}}}
@@ -52,6 +53,10 @@ for line in sys.stdin:
     /// Turns on one of the script's failure modes.
     pub fn flag(&self, name: &str) {
         fs::write(self.dir.path().join(name), "").unwrap();
+    }
+    /// What the script answers `skills/list` with.
+    pub fn skills(&self, reply: &Value) {
+        fs::write(self.dir.path().join("skills.json"), reply.to_string()).unwrap();
     }
     pub fn requests(&self) -> Vec<Value> {
         fs::read_to_string(self.dir.path().join("capture.jsonl"))

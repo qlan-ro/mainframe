@@ -53,7 +53,7 @@ impl ClaudeSession {
         self.maintenance_ids
             .lock_recover()
             .insert(request.command_uuid.clone());
-        if let Err(error) = self.write_command("compact", "", Some(&request.command_uuid), true) {
+        if let Err(error) = self.write_compact(&request.command_uuid) {
             self.maintenance.finish(false);
             self.compaction_start.lock_recover().end();
             return Err(error);

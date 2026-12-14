@@ -11,7 +11,7 @@ use mainframe_types::acp::jsonrpc::{JsonRpcOutcome, JsonRpcRequest, JsonRpcRespo
 use crate::ctx::AppCtx;
 
 use super::super::facade_conn::{FacadeConnection, SessionLockWait};
-use super::super::session_config::setup_reply;
+use super::super::{session_commands, session_config};
 use super::params_session_id;
 #[path = "resume_deliver.rs"]
 mod deliver;
@@ -227,7 +227,9 @@ async fn deliver_resume(
         return;
     };
 
-    let config_lock = setup_reply(ctx, connection, session_id, &mut prepared.response).await;
+    let response = &mut prepared.response;
+    let config_lock = session_config::setup_reply(ctx, connection, session_id, response).await;
+    let commands_lock = session_commands::setup_reply(ctx, session_id, response).await;
     deliver_seed(
         ctx,
         connection,
@@ -237,7 +239,7 @@ async fn deliver_resume(
         progress,
         rows::RowSource::new(row_generation, ports.as_ref()),
     );
-    drop(config_lock);
+    drop((config_lock, commands_lock));
     connection.clear_resume_failures(session_id);
     prepared.complete_history(ctx, session_id, options.windowed_history);
     // A cache hit leaves the log unseeded on purpose; only a resume that read
