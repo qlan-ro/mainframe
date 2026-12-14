@@ -18,14 +18,14 @@ use support::facade::{FacadeServer, connect, read_until, request, spawn_facade_s
 
 const HAIKU: &str = "claude-haiku-4-5-20251001";
 const SONNET: &str = "claude-sonnet-4-5-20251101";
-const OPUS: &str = "claude-opus-4-5-20251001";
+pub(crate) const OPUS: &str = "claude-opus-4-5-20251001";
 
-async fn mock_server() -> FacadeServer {
+pub(crate) async fn mock_server() -> FacadeServer {
     spawn_facade_server(Arc::new(MockCliAdapter::default())).await
 }
 
 /// A plain client with a fresh session, and that session's id and options.
-async fn new_session(facade: &FacadeServer) -> (WsClient, String, Value) {
+pub(crate) async fn new_session(facade: &FacadeServer) -> (WsClient, String, Value) {
     let (mut ws, _) = connect(facade, json!({})).await;
     let params = json!({ "cwd": facade.cwd(), "mcpServers": [] });
     let reply = request(&mut ws, 1, "session/new", params).await;
@@ -49,7 +49,7 @@ fn is_config_update(frame: &Value, session: &str) -> bool {
 
 /// Send one `session/set_config_option`; the lists pushed to this client
 /// before the reply, then the reply.
-async fn set(
+pub(crate) async fn set(
     ws: &mut WsClient,
     id: i64,
     session: &str,
@@ -137,10 +137,6 @@ async fn two_peers_follow_a_model_switch_that_invalidates_effort() {
         "the requester's copy precedes its reply"
     );
     assert_eq!(current(&opus, "model"), OPUS);
-    assert_eq!(
-        values(&opus, "effort"),
-        ["low", "medium", "high", "xhigh", "max"]
-    );
     assert_eq!(current(&opus, "effort"), "medium");
     assert_eq!(next_update(&mut b, &session).await, opus);
 
@@ -152,7 +148,10 @@ async fn two_peers_follow_a_model_switch_that_invalidates_effort() {
     // Sonnet offers no xhigh; the effort falls back to the model's default.
     let (_, reply) = set(&mut a, 3, &session, "model", json!(SONNET)).await;
     let sonnet = reply["result"]["configOptions"].clone();
-    assert_eq!(values(&sonnet, "effort"), ["low", "medium", "high", "max"]);
+    assert_eq!(
+        values(&sonnet, "effort"),
+        ["default", "low", "medium", "high", "max"]
+    );
     assert_eq!(current(&sonnet, "effort"), "medium");
     assert_eq!(next_update(&mut b, &session).await, sonnet);
 

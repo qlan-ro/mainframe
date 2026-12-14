@@ -3,7 +3,8 @@
 //! choices, the CLI-reported mode and the tuning the session runs with.
 //! Option ids are stable; which options appear depends on the adapter and
 //! on the model the chat runs (an effort list exists only for a model with
-//! efforts, Ultracode fixes it at `xhigh`).
+//! efforts and offers `default` to clear a chosen effort; Ultracode fixes it
+//! at `xhigh`).
 
 use mainframe_types::acp::config::{ConfigKind, SelectOptions, SelectValue, SessionConfigOption};
 use mainframe_types::adapter::{AdapterModel, EffortLevel};
@@ -79,13 +80,13 @@ fn effort_option(model: &AdapterModel, tuning: &ResolvedTuning) -> Option<Sessio
         .iter()
         .map(|e| value(e.as_str(), effort_label(*e)))
         .collect();
-    let current = match tuning.effort {
-        Some(effort) => effort.as_str().to_string(),
-        None => {
-            values.insert(0, value(PROVIDER_DEFAULT, "Provider default"));
-            PROVIDER_DEFAULT.to_string()
-        }
-    };
+    if !tuning.ultracode {
+        values.insert(0, value(PROVIDER_DEFAULT, "Provider default"));
+    }
+    let current = tuning
+        .effort
+        .map_or(PROVIDER_DEFAULT, EffortLevel::as_str)
+        .to_string();
     Some(select(
         ids::EFFORT,
         "Effort",

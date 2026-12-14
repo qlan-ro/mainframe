@@ -108,12 +108,12 @@ fn the_running_model_decides_which_efforts_and_features_exist() {
         assert_eq!(ids_of(&options), expected, "{name}");
     }
     let options = build_options(&inputs(&models, Some("fixture-steady"), &steady));
+    let (current, values) = select_state(&options, ids::EFFORT).unwrap();
+    assert_eq!(current, "medium");
+    assert_eq!(values, [PROVIDER_DEFAULT, "low", "medium", "high"]);
     assert_eq!(
-        select_state(&options, ids::EFFORT),
-        Some((
-            "medium".into(),
-            vec!["low".into(), "medium".into(), "high".into()]
-        )),
+        resolve_choice(&options, ids::EFFORT, &ConfigValue::Id("default".into())),
+        Ok(ConfigChoice::Effort(None)),
     );
     let swift_options = build_options(&inputs(&models, Some("fixture-swift"), &swift));
     let refused = resolve_choice(&swift_options, ids::EFFORT, &ConfigValue::Id("high".into()))
