@@ -49,6 +49,51 @@ async fn quiet(ws: &mut WsClient) -> Vec<Value> {
     frames
 }
 
+/// The side-band socket a desktop window or a phone keeps for its session
+/// list, subscribed to no chat.
+async fn list_watcher(facade: &FacadeServer) -> WsClient {
+    let mut ws = WsClient::connect(facade.server.addr, "/", None)
+        .await
+        .unwrap();
+    ws.wait_for("connection.ready").await;
+    ws
+}
+
+/// The chats a list watcher heard end, until it goes quiet.
+async fn ended(ws: &mut WsClient) -> Vec<Value> {
+    let frames = quiet(ws).await.into_iter();
+    frames
+        .filter(|frame| frame["type"] == "chat.ended")
+        .map(|frame| frame["chatId"].clone())
+        .collect()
+}
+
+/// Closing or detaching a session leaves it in every list; deleting it drops
+/// it from the lists of windows and phones that never subscribed to it.
+#[tokio::test]
+async fn a_deleted_session_leaves_every_session_list_but_a_closed_one_stays() {
+    let facade = spawn_facade_server(Arc::new(MockCliAdapter::default())).await;
+    let chat = facade.chat_id.clone();
+    let (mut window, mut phone) = (list_watcher(&facade).await, list_watcher(&facade).await);
+    let (mut ws, _) = connect(&facade, json!({})).await;
+
+    activate(&mut ws, &facade, &chat, 1).await;
+    let detach = json!({
+        "jsonrpc": "2.0", "method": "_mainframe.dev/session_detach", "params": session(&chat),
+    });
+    ws.send_json(&detach).await;
+    activate(&mut ws, &facade, &chat, 2).await;
+    let closed = request(&mut ws, 3, "session/close", session(&chat)).await;
+    assert_eq!(closed["result"], json!({}), "{closed}");
+    assert!(ended(&mut window).await.is_empty());
+    assert!(ended(&mut phone).await.is_empty());
+
+    let deleted = request(&mut ws, 4, "session/delete", session(&chat)).await;
+    assert_eq!(deleted["result"], json!({}));
+    assert_eq!(ended(&mut window).await, [json!(chat)]);
+    assert_eq!(ended(&mut phone).await, [json!(chat)]);
+}
+
 #[tokio::test]
 async fn a_session_deleted_from_another_connection_is_gone_for_every_operation() {
     let facade = spawn_facade_server(Arc::new(MockCliAdapter::default())).await;
@@ -82,6 +127,7 @@ async fn deleting_again_an_unknown_or_another_profiles_session_changes_nothing()
         .add_chat(&facade.project_id, "other-cli", false)
         .await;
     let (mut ws, _) = connect(&facade, json!({})).await;
+    let mut watcher = list_watcher(&facade).await;
 
     for (id, target) in [
         (1, chat.as_str()),
@@ -95,6 +141,11 @@ async fn deleting_again_an_unknown_or_another_profiles_session_changes_nothing()
     assert!(
         stored(&facade, &foreign).await,
         "another profile's session stays"
+    );
+    assert_eq!(
+        ended(&mut watcher).await,
+        [json!(chat)],
+        "only the first delete ends a session in the lists"
     );
     let malformed = request(&mut ws, 5, "session/delete", json!({})).await;
     assert_eq!(malformed["error"]["code"], json!(-32602));
@@ -183,6 +234,7 @@ async fn a_delete_whose_session_will_not_stop_keeps_it_active_until_a_retry() {
     let chat = facade.chat_id.clone();
     let (mut owner, _) = connect(&facade, json!({})).await;
     let (mut other, _) = connect(&facade, json!({})).await;
+    let mut watcher = list_watcher(&facade).await;
     activate(&mut owner, &facade, &chat, 1).await;
     request(&mut owner, 2, "session/prompt", prompt(&chat)).await;
     adapter.sink().on_result(interrupted());
@@ -193,6 +245,10 @@ async fn a_delete_whose_session_will_not_stop_keeps_it_active_until_a_retry() {
     assert_eq!(failed["error"]["code"], json!(-32603), "{failed}");
     assert!(listed(&mut other, 2, &chat).await);
     assert!(stored(&facade, &chat).await);
+    assert!(
+        ended(&mut watcher).await.is_empty(),
+        "a refused delete leaves the lists alone"
+    );
     let prompted = request(&mut owner, 3, "session/prompt", prompt(&chat)).await;
     assert!(
         prompted.get("result").is_some(),
@@ -207,6 +263,7 @@ async fn a_delete_whose_session_will_not_stop_keeps_it_active_until_a_retry() {
     let deleted = read_until(&mut other, |f| f["id"] == 3).await;
     assert_eq!(deleted["result"], json!({}));
     assert!(!stored(&facade, &chat).await);
+    assert_eq!(ended(&mut watcher).await, [json!(chat)]);
     let refused = request(&mut owner, 4, "session/prompt", prompt(&chat)).await;
     assert_eq!(refused["error"]["code"], json!(-32002));
 }

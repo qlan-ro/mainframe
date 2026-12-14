@@ -82,8 +82,9 @@ async fn offer_snapshot_only_receives_offers_without_subscribing_to_chat_events(
     );
     let ack = ws.wait_for("subscribe:ack").await;
     assert_eq!(ack["chatId"], chat_id);
-    let _ = server.ctx.core.broadcast.send(DaemonEvent::ChatEnded {
+    let _ = server.ctx.core.broadcast.send(DaemonEvent::ContextUpdated {
         chat_id: chat_id.into(),
+        file_paths: None,
     });
     let _ = server
         .ctx
@@ -277,15 +278,16 @@ async fn chat_scoped_event_withheld_from_unsubscribed_client() {
     let mut ws = WsClient::connect(server.addr, "/", None).await.unwrap();
     ws.wait_for("connection.ready").await;
 
-    // chat.ended carries a chatId and is NOT connection-global → withheld from a
-    // client that never subscribed to that chat.
+    // context.updated carries a chatId and is NOT connection-global → withheld
+    // from a client that never subscribed to that chat.
     let _ = server
         .ctx
         .core
         .broadcast
-        .send(mainframe_types::events::DaemonEvent::ChatEnded {
+        .send(mainframe_types::events::DaemonEvent::ContextUpdated {
             chat_id: "background-chat".into(),
+            file_paths: None,
         });
-    ws.assert_absent("chat.ended", Duration::from_millis(400))
+    ws.assert_absent("context.updated", Duration::from_millis(400))
         .await;
 }

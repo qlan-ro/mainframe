@@ -731,17 +731,19 @@ the client's only re-seed path), then `subscribe:ack`.
 Every event is JSON with a `type` discriminant (dot-separated, a few legacy
 colon-separated exceptions noted below) and, where relevant, a `chatId`.
 Delivery is scoped: an event carrying a `chatId` reaches only connections
-subscribed to that chat, *except* two connection-global types that reach
-every connection regardless of subscription: `chat.notification` and
-`automation.notification`. An event with no `chatId` at all (`chat.updated`,
-adapter/provider/automation-level events) also reaches everyone.
+subscribed to that chat, *except* the connection-global types, which reach
+every connection regardless of subscription: `chat.ended`, `chat.offloaded`,
+`chat.bookmarks_changed`, `chat.notification`, `worktree.offer.raised` and
+`worktree.offer.resolved`. An event with no `chatId` at all (`chat.updated`,
+`automation.notification`, adapter/provider/automation-level events) also
+reaches everyone.
 
 | `type` | Fields (non-`chatId`) |
 |---|---|
 | `connection.ready` | `clientId` |
 | `chat.created` | `chat: Chat`, `source?` |
 | `chat.updated` | `chat: Chat`, `reason?` |
-| `chat.ended` | — |
+| `chat.ended` (connection-global) | — |
 | `delegated_task.updated` (no `chatId`) | `task: DelegatedTask` |
 | `process.started` | `process: AdapterProcess` |
 | `process.ready` | `processId`, `claudeSessionId` |
@@ -786,6 +788,12 @@ adapter/provider/automation-level events) also reaches everyone.
 | `automation.interaction.resolved` (no `chatId`) | `interactionId`, `runId` |
 | `automation.completed` (no `chatId`) | `automationId`, `automationName`, `runId`, `status`, `result` — serves both the `automation.finished` and `automation.failed` chaining triggers, filtered by `status`; they are not separate wire events |
 | `automation.notification` (no `chatId`, connection-global) | `runId`, `automationId`, `title`, `body`, `links` |
+
+`chat.ended` means the chat left the session lists: it was archived, deleted
+with ACP `session/delete`, discarded as a temporary chat, or its project was
+removed. Closing or detaching a session, a provider exit and an idle offload
+send none. A client drops the chat and what it held for it, such as held
+messages and unsent drafts, whether or not it subscribed to the chat.
 
 On `chat.updated`, the optional `chat.effectivePermissionMode` field reports the
 runtime mode, including `plan` when the CLI reports Planning. The saved request

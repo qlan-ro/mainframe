@@ -34,6 +34,8 @@ Both apps rename with `session/set_title` on the chat's adapter connection: `ren
 
 Neither app sends `session/delete`. Their "Delete chat" and archive actions archive over REST, and a temporary chat is discarded over REST. Both stay, because they differ from `session/delete`: an archive can be undone and can remove the worktree, and a discard erases the temporary chat's files.
 
+A delete, archive or discard from any client, a plain ACP client included, reaches every window and phone as the side-band `chat.ended`, whether or not it subscribed to the chat. The desktop drops the chat's held messages and unsent drafts and reloads its list. Mobile hides the chat at once and reloads. A `session/close`, a detach or a provider exit sends no `chat.ended` and removes nothing.
+
 ## Attaching and replay
 
 The thread controller opens a replay window before it sends `session/resume`. The window buffers every frame of that session until the reply settles it.
