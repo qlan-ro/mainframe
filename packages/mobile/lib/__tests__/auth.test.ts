@@ -147,4 +147,15 @@ describe('removePairedServer', () => {
     expect(useServersStore.getState().servers).toHaveLength(0);
     expect(secure.has('daemon_token_s6')).toBe(false);
   });
+
+  it('still removes the server when its token cannot be read', async () => {
+    const SecureStore = await import('expo-secure-store');
+    vi.mocked(SecureStore.getItemAsync).mockRejectedValueOnce(new Error('keychain locked'));
+    useServersStore.getState().addServer({ label: 'S', host: 'studio.dev', id: 's7' });
+
+    await removePairedServer('s7');
+
+    expect(useServersStore.getState().servers).toHaveLength(0);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });

@@ -124,11 +124,16 @@ export async function setAuthToken(token: string): Promise<void> {
   if (store.activeId) await setToken(store.activeId, token);
 }
 
-/** Removes a paired server and wipes its token. The daemon is first asked, best-effort, to stop
- * pushing to this phone; one that cannot be reached keeps pushing until the desktop removes it. */
+/** Removes a paired server and wipes its token, then asks the daemon, best-effort, to stop pushing
+ * to this phone; one that cannot be reached keeps pushing until the desktop removes it. */
 export async function removePairedServer(serverId: string): Promise<void> {
   const server = useServersStore.getState().servers.find(({ id }) => id === serverId);
-  const token = server ? await getToken(serverId) : null;
+  const token = server
+    ? await getToken(serverId).catch(() => {
+        /* expected: an unreadable keychain still lets the server be removed, without the unregister */
+        return null;
+      })
+    : null;
   useServersStore.getState().removeServer(serverId);
   if (!server || !token) return;
   const http = createHttpClient({ getBaseUrl: () => normalizeUrl(server.host), getToken: () => token }, (url, init) =>

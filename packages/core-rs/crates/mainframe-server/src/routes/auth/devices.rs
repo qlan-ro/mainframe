@@ -27,18 +27,23 @@ pub(super) async fn register_push(
     if parsed.device_id != auth.device_id {
         return fail(StatusCode::FORBIDDEN, "Device mismatch");
     }
-    let (device_id, push_token) = (parsed.device_id.clone(), parsed.push_token.clone());
+    let push = Arc::clone(&ctx.services.push);
+    // In the DB closure, memory keeps the database's order and outlives a dropped request.
     let saved = ctx
         .core
         .db
-        .call(move |db| db.devices.set_push_token(&device_id, &push_token))
+        .call(move |db| {
+            let saved = db
+                .devices
+                .set_push_token(&parsed.device_id, &parsed.push_token)?;
+            if saved {
+                push.register_device(&parsed.device_id, &parsed.push_token);
+            }
+            Ok(saved)
+        })
         .await;
     match saved {
-        Ok(true) => {
-            let push = &ctx.services.push;
-            push.register_device(&parsed.device_id, &parsed.push_token);
-            ok_empty()
-        }
+        Ok(true) => ok_empty(),
         Ok(false) => fail(StatusCode::NOT_FOUND, "Device not paired"),
         Err(err) => crate::async_err::internal_error("save push token", &err),
     }
@@ -52,17 +57,20 @@ pub(super) async fn unregister_push(
     let Some(Extension(auth)) = auth else {
         return fail(StatusCode::UNAUTHORIZED, "Unauthorized");
     };
-    let device_id = auth.device_id.clone();
+    let push = Arc::clone(&ctx.services.push);
     let cleared = ctx
         .core
         .db
-        .call(move |db| db.devices.clear_push_token(&device_id, None))
+        .call(move |db| {
+            db.devices.clear_push_token(&auth.device_id, None)?;
+            push.unregister_device(&auth.device_id);
+            Ok(())
+        })
         .await;
-    if let Err(err) = cleared {
-        return crate::async_err::internal_error("clear push token", &err);
+    match cleared {
+        Ok(()) => ok_empty(),
+        Err(err) => crate::async_err::internal_error("clear push token", &err),
     }
-    ctx.services.push.unregister_device(&auth.device_id);
-    ok_empty()
 }
 
 pub(super) async fn list_devices(State(ctx): State<Arc<AppCtx>>) -> Response {
@@ -76,10 +84,18 @@ pub(super) async fn delete_device(
     State(ctx): State<Arc<AppCtx>>,
     axum::extract::Path(device_id): axum::extract::Path<String>,
 ) -> Response {
-    let did = device_id.clone();
-    if let Err(err) = ctx.core.db.call(move |db| db.devices.remove(&did)).await {
-        return crate::async_err::internal_error("remove device", &err);
+    let push = Arc::clone(&ctx.services.push);
+    let removed = ctx
+        .core
+        .db
+        .call(move |db| {
+            db.devices.remove(&device_id)?;
+            push.unregister_device(&device_id);
+            Ok(())
+        })
+        .await;
+    match removed {
+        Ok(()) => ok_empty(),
+        Err(err) => crate::async_err::internal_error("remove device", &err),
     }
-    ctx.services.push.unregister_device(&device_id);
-    ok_empty()
 }
