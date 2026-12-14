@@ -1,3 +1,4 @@
+import type { Chat } from '@qlan-ro/mainframe-types';
 import { getChat } from '../../../lib/api/chats';
 import { useHeldQueue } from '../composer/queue/held-queue-store';
 import type { ChatActionHost } from './chat-actions';
@@ -57,9 +58,7 @@ export class ChatStop {
   private async confirmIdle(chatId: string, version: number): Promise<void> {
     const { run } = this.host.getState();
     const chat = await getChat(this.host.getPort(), chatId).catch(() => null);
-    if (chat?.isRunning === false && chat.displayStatus !== 'waiting' && run === this.host.getState().run) {
-      this.settle(chatId, version);
-    }
+    if (chat && foregroundIdle(chat) && run === this.host.getState().run) this.settle(chatId, version);
   }
 
   private settle(chatId: string, version: number): void {
@@ -72,4 +71,10 @@ export class ChatStop {
       this.host.dispatch({ type: 'run.stopped' });
     }
   }
+}
+
+/** `displayStatus` waits on any gate, a background task's too: the foreground process says whether the turn runs. */
+function foregroundIdle(chat: Chat): boolean {
+  if (chat.processState !== undefined) return chat.processState !== 'working';
+  return chat.isRunning === false && chat.displayStatus !== 'waiting';
 }

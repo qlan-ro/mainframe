@@ -6,6 +6,7 @@ import { PROMPT_REFUSED, type PromptDraft } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { CLAIM_MS, useHeldQueue } from '../../composer/queue/held-queue-store';
 import { sendHeldMessages } from '../chat-actions';
+import { assertLive } from '../send-attempt';
 import { CHAT, makeHost, ref, type HostRig } from './chat-action-kit';
 import { deferred } from './acp-plane-kit';
 
@@ -295,3 +296,64 @@ it('stops sending when the user switches daemons', async () => {
   expect(texts(rig)).toEqual(['text m1']);
   expect(held()).toEqual(['m2']);
 });
+
+/** A Stop as `ChatStop` makes one, overtaking a prompt that waits on the session's catch-up as the plane does. */
+function stoppedWhileCatchingUp(rig: HostRig) {
+  let stops = 0;
+  const caughtUp = deferred<void>();
+  rig.host.beginSend = () => {
+    const at = stops;
+    return { live: () => at === stops, revision: 0 };
+  };
+  const write = rig.sendPrompt.getMockImplementation()!;
+  rig.sendPrompt.mockImplementation(async (text, meta, key, live) => {
+    await caughtUp.promise;
+    assertLive(live);
+    return write(text, meta, key, live);
+  });
+  return {
+    stop: () => {
+      stops += 1;
+      stop(rig);
+    },
+    catchUp: () => caughtUp.resolve(),
+  };
+}
+
+it.each<[string, (rig: HostRig) => Promise<void>]>([
+  ['a row never sent', async () => {}],
+  [
+    'a row whose earlier send may have reached the agent',
+    async (rig) => {
+      await sendHeldMessages(rig.host, 'm1');
+      await rig.settle(0, { kind: 'uncertain', error: new PromptConnectionLost() });
+    },
+  ],
+])(
+  'a Stop that overtakes %s on its way out gives it back as it was, unwritten, and a new press sends it',
+  async (_what, before) => {
+    hold('m1', 1, { attachmentIds: ['a1'] });
+    const rig = makeHost();
+    await before(rig);
+    hold('m2', 2);
+    const was = rows();
+    const sentBefore = rig.prompts().length;
+    const { stop: stopNow, catchUp } = stoppedWhileCatchingUp(rig);
+
+    const press = sendHeldMessages(rig.host, 'm1');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(rig.sendPrompt).toHaveBeenCalledTimes(sentBefore + 1);
+    stopNow();
+    catchUp();
+    await press;
+
+    expect(rows()).toEqual(was);
+    await sendHeldMessages(rig.host, 'm1');
+    expect(rig.prompts().slice(sentBefore + 1)).toEqual([
+      ['text m1', { attachmentIds: ['a1'] }],
+      ['text m2', {}],
+    ]);
+    if (was[0]!.idempotencyKey) expect(rig.keys()[rig.keys().length - 2]).toBe(was[0]!.idempotencyKey);
+    expect(held()).toEqual([]);
+  },
+);

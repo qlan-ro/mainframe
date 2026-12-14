@@ -178,8 +178,8 @@ export async function retryChatMessage(host: ChatActionHost, clientId: string, r
       attempt,
     });
   } catch (error) {
-    // Stopped before it went out: the failed message and its Retry come back as they were.
-    host.dispatch({ type: 'local.message.failed', clientId, error, stage: 'send', pending });
+    // The failed message and its Retry come back as they were, files not uploaded yet included.
+    host.dispatch({ type: 'local.message.failed', clientId, error, stage: 'send', pending, retainAttachments: true });
     failUnsent(unsentId, error);
     if (!(error instanceof StoppedBeforeWrite)) throw error;
   }
@@ -220,6 +220,7 @@ export async function sendHeldMessages(host: ChatActionHost, firstId: string): P
   const rows = held.claimFrom(chatId, firstId, press);
   // Another press holds the claims, and gives them back itself.
   if (rows.length === 0) return;
+  const attempt = host.beginSend();
   let announced = false;
   try {
     // The prompt needs the facade client; failing here, nothing has gone out.
@@ -236,8 +237,9 @@ export async function sendHeldMessages(host: ChatActionHost, firstId: string): P
       announced = true;
       let submission: PromptSubmission;
       try {
-        submission = await host.sendPrompt(content, withAttachments({}, attachmentIds), key);
+        submission = await host.sendPrompt(content, withAttachments({}, attachmentIds), key, attempt.live);
       } catch (error) {
+        if (error instanceof StoppedBeforeWrite) return held.unstart(chatId, row, press);
         const reason = sendRefusal(error);
         if (reason !== undefined) {
           console.warn('[chat] held message refused', { chatId, messageId, raw: sendErrorMessage(error) });
