@@ -105,6 +105,8 @@ export const embedFindCommand = z.object({
   chatId,
   action: z.enum(['query', 'next', 'prev', 'close']),
   query: z.string().max(FIND_QUERY_MAX_LENGTH).optional(),
+  /** A replayed query's 1-based match to land on again, as the page last reported it. */
+  current: z.number().int().min(1).optional(),
 });
 
 export const embedFindState = z.object({

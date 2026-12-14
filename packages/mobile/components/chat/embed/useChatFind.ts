@@ -28,14 +28,20 @@ export function useChatFind(chatId: string, focused: boolean, find: ReturnType<t
     command(chatId, 'close');
   }, [chatId, command]);
 
-  const latest = useRef({ searching, query });
+  // The match the page last settled on for this query, given back with it when the page loses find.
+  const settled = state?.open && !state.loading && state.query === query ? state.current : null;
+  const latest = useRef({ searching, query, current: 0 });
   useEffect(() => {
-    latest.current = { searching, query };
-  }, [searching, query]);
+    const kept = latest.current.query === query ? latest.current.current : 0;
+    latest.current = { searching, query, current: settled ?? kept };
+  }, [searching, query, settled]);
   // A restarted page, or one that showed another chat meanwhile, reports this chat with find closed.
   const lost = searching && focused && state?.available === true && !state.open;
   useEffect(() => {
-    if (lost) command(chatId, 'query', latest.current.query);
+    if (!lost) return;
+    const { query: replayed, current } = latest.current;
+    if (current > 0) command(chatId, 'query', replayed, current);
+    else command(chatId, 'query', replayed);
   }, [lost, chatId, command]);
   useEffect(
     () => () => {

@@ -11,8 +11,8 @@ vi.mock('@/features/chat/find/DaemonFind', () => ({ DaemonFind: () => null }));
 vi.mock('./native-bridge', () => ({ post: f.post }));
 import { EmbedFind, applyFindCommand } from './EmbedFind';
 
-const command = (action: 'query' | 'next' | 'prev' | 'close', query?: string) =>
-  act(() => applyFindCommand({ version: 1, type: 'find', chatId: 'garden', action, query }));
+const command = (action: 'query' | 'next' | 'prev' | 'close', query?: string, current?: number) =>
+  act(() => applyFindCommand({ version: 1, type: 'find', chatId: 'garden', action, query, current }));
 const lastState = () => f.post.mock.lastCall?.[0];
 
 beforeEach(() => {
@@ -58,6 +58,14 @@ it('keeps the query and the stepped match when the native bar repeats it', () =>
   act(() => useFindInChatStore.setState({ matches: [{ messageId: 'a', partIndex: 0, charStart: 0, charEnd: 1 }] }));
   command('query', 'lantern');
   expect(useFindInChatStore.getState().matches).toHaveLength(1);
+});
+
+it('holds the position a replayed query asks for until its search answers, and only for a replay', () => {
+  render(<EmbedFind chatId="garden" />);
+  command('query', 'apples', 1);
+  expect(useFindInChatStore.getState()).toMatchObject({ isOpen: true, query: 'apples', pendingPosition: 1 });
+  command('query', 'apples pie');
+  expect(useFindInChatStore.getState()).toMatchObject({ query: 'apples pie', pendingPosition: null });
 });
 
 it('says find is unavailable when the daemon cannot search the whole history', () => {

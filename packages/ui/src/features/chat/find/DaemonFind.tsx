@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useThreadMessages } from '../view-model/message-data';
 import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { useChatExtras } from '../runtime/chat-extras';
-import { useFindInChatStore, type FindMatch } from './find-in-chat-store';
+import { indexAtPosition, useFindInChatStore, type FindMatch } from './find-in-chat-store';
 import { showAbsorbedMatch } from './absorbed-match';
 import { paintDaemonMatch, messageElement, waitForMessage } from './daemon-highlights';
 import { useUiPrefs, usesMountedTranscript } from '@/store/ui-prefs';
@@ -162,9 +162,16 @@ function applySearchResult(result: HistorySearchResult, chatId: string | undefin
     charStart: -1,
     charEnd: -1,
   }));
+  const { pendingPosition, navigation } = useFindInChatStore.getState();
+  const restore = pendingPosition !== null && matches.length > 0;
   useFindInChatStore.setState({
     matches,
-    activeIndex: chooseMatch(matches, chatId, previous),
+    activeIndex: restore
+      ? indexAtPosition(pendingPosition, result.total, matches.length)
+      : chooseMatch(matches, chatId, previous),
+    // A restored match may be off screen on the restarted page, so it is stepped to like any other.
+    navigation: restore ? navigation + 1 : navigation,
+    pendingPosition: null,
     serverTotal: result.total,
     truncated: result.truncated === true,
     loading: false,
