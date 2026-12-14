@@ -24,7 +24,13 @@ import type { HistoryLoadState } from './acp-history';
  *    `chat-environment-state.ts`
  */
 import type { TranscriptMessageLike } from '../transcript/view-model/transcript-message';
-import type { ControlRequest, PermissionOption, PromptSendMeta, QueuedMessageRef } from '@qlan-ro/mainframe-types';
+import type {
+  ControlRequest,
+  PermissionOption,
+  PlanContent,
+  PromptSendMeta,
+  QueuedMessageRef,
+} from '@qlan-ro/mainframe-types';
 import { createEnvironmentSlice, type ChatEnvironmentSlice, type EnvironmentEvent } from './chat-environment-state';
 import type { LocalMessageEvent } from './chat-reconcile';
 import type { LocalAttachmentPreview } from './local-attachments';
@@ -134,6 +140,8 @@ export interface ChatThreadState extends ChatEnvironmentSlice {
   readonly compactionCount: number;
   /** A provider call is being retried (`_mainframe.dev/retry_status`) — transient, scoped to the running turn. `maxAttempts` is absent when the provider gave none. */
   readonly retry: { readonly attempt: number; readonly maxAttempts?: number } | null;
+  /** The session's plans (`plan_update`/`plan_removed`), one per `planId`. Presentation only: no plan answers a gate. */
+  readonly plans: readonly PlanContent[];
 }
 
 // ---------------------------------------------------------------------------
@@ -171,6 +179,7 @@ export type ChatStateEvent =
   | { type: 'compact.done' }
   | { type: 'retry.status'; attempt: number; maxAttempts?: number }
   | { type: 'retry.cleared' }
+  | { type: 'plans.updated'; plans: readonly PlanContent[] }
   | LocalMessageEvent
   | EnvironmentEvent;
 
@@ -200,6 +209,7 @@ export function createChatThreadState(chatId: string): ChatThreadState {
     compacting: false,
     compactionCount: 0,
     retry: null,
+    plans: [],
     ...createEnvironmentSlice(),
   };
 }

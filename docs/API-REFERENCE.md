@@ -763,7 +763,6 @@ adapter/provider/automation-level events) also reaches everyone.
 | `chat.notification` (connection-global) | `title`, `body`, `level`, `kind?` |
 | `adapter.models.updated` | `adapterId`, `models: AdapterModel[]`, `modelsRevision`, `installed?` |
 | `provider.quota.updated` (no `chatId`) | `adapterId`, `quota: ProviderQuota` |
-| `todos.updated` | `todos: TodoItem[]` |
 | `chat.prDetected` | `pr: DetectedPr` |
 | `worktree.offer.raised` | `offer: WorktreeSwitchOffer` |
 | `worktree.offer.resolved` | `worktreePath`, `outcome` |
@@ -1293,6 +1292,11 @@ the client advertised forms, as `session/request_permission` elsewhere.
 plus the CLI's own occupancy percentage under `_meta["_mainframe.dev"]`
 (`UsageMeta`) — the percentage is not derivable from `used/size` because the
 CLI accounts for its usable-window buffer.
+
+**Plans.** The provider's step list and a plan-mode proposal arrive as
+standard `plan_update`/`plan_removed` updates (`planId: "todos"` and
+`"plan-proposal-<requestId>"`); see the facade guide's Plans section. They
+replaced the side-band `todos.updated` event.
 
 **Migration.** The legacy chat dialect was removed with todo #350 (spec
 Decision 24); `packages/mobile` speaks this facade against the same pinned

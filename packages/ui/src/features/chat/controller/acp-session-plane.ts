@@ -13,6 +13,7 @@ import { isTranscriptUpdate } from '@qlan-ro/mainframe-client-core/transcript/vi
 import type { ChatStateEvent } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { AcpSessionAttachment, type AcpSessionClientPort } from './acp-session-attachment';
 import { AcpTranscriptStore } from '@qlan-ro/mainframe-client-core/controller/acp-transcript-store';
+import { isPlanUpdate, plansUpdated } from '@qlan-ro/mainframe-client-core/controller/acp-plans';
 import type { ReplayStage } from '@qlan-ro/mainframe-client-core/controller/acp-replay-stage';
 import { AcpGateTracker } from './acp-session-gates';
 import { AcpRunState, type RunSnapshot } from '@qlan-ro/mainframe-client-core/controller/acp-run-state';
@@ -221,10 +222,8 @@ export class AcpSessionPlane {
       this.applyStateUpdate(snapshot, this.store.accumulator.itemsInOrder);
       return;
     }
-    if (update.sessionUpdate === 'usage_update') {
-      this.applyUsage();
-      return;
-    }
+    if (update.sessionUpdate === 'usage_update') return this.applyUsage();
+    if (isPlanUpdate(update)) return this.host.dispatch(plansUpdated(this.store));
     if (isTranscriptUpdate(update)) this.refreshMessages();
   }
 
@@ -245,6 +244,7 @@ export class AcpSessionPlane {
     // here, and its reply cursor must still land.
     this.cursorTracker.commitReplyCursor(stage.replyCursor);
     const items = this.store.publish(stage);
+    this.host.dispatch(plansUpdated(this.store));
     if (!items) return;
     // Away from the tail the transcript shows the window; coming back shows what the replay published.
     this.refreshFrom(items);

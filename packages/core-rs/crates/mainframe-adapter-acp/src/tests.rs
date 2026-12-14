@@ -20,7 +20,6 @@ impl SessionSink for Sink {
         on_plan_file,
         on_skill_file,
         on_queued_processed,
-        on_todo_update,
         on_cli_message,
         on_skill_loaded,
         on_subagent_child,
@@ -28,6 +27,9 @@ impl SessionSink for Sink {
     );
     fn on_init(&self, id: &str) {
         let _ = self.0.send(json!(id));
+    }
+    fn on_todo_update(&self, todos: Vec<mainframe_types::chat::TodoItem>) {
+        let _ = self.0.send(json!({ "todos": todos }));
     }
     fn on_result(&self, r: SessionResult) {
         let _ = self.0.send(json!(r.subtype));
@@ -107,6 +109,14 @@ fn answer(request: &Value, input: Value) -> ControlResponse {
     .unwrap()
 }
 
+/// The fake agent's `plan`: a custom priority is dropped, an unknown status skips its entry.
+fn v1_plan_steps() -> Value {
+    json!([
+        {"content":"Read","status":"completed","activeForm":"Read","priority":"high"},
+        {"content":"Edit","status":"in_progress","activeForm":"Edit"}
+    ])
+}
+
 #[tokio::test]
 async fn google_turn_streams_and_round_trips_permissions_and_typed_answers() {
     let fixture = Fixture::new();
@@ -128,6 +138,7 @@ async fn google_turn_streams_and_round_trips_permissions_and_typed_answers() {
     )
     .await
     .unwrap();
+    assert_eq!(event(&mut rx).await["todos"], v1_plan_steps());
     assert_eq!(event(&mut rx).await["partial"], "One");
     assert_eq!(event(&mut rx).await["partial"], "One two");
     assert_eq!(event(&mut rx).await["text"], "One two");

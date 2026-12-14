@@ -113,7 +113,7 @@ async fn changed_history_still_resets_a_previously_served_tail() {
 }
 
 #[tokio::test]
-async fn a_tail_open_publishes_stored_todos_without_loading_history() {
+async fn a_tail_open_publishes_the_stored_plan_without_loading_history() {
     let dir = tempfile::tempdir().unwrap();
     let (deps, manager, _) = cold_manager(&dir).await;
     let mut chat = test_chat("c1");
@@ -126,8 +126,9 @@ async fn a_tail_open_publishes_stored_todos_without_loading_history() {
     deps.store.insert(chat);
     manager.publish_initial_history_state("c1");
     assert!(deps.events().iter().any(|event| matches!(event,
-        mainframe_types::events::DaemonEvent::TodosUpdated {chat_id, todos}
-        if chat_id == "c1" && todos[0].content == "restore history")));
+        mainframe_types::events::DaemonEvent::ChatUpdated { chat, .. }
+        if chat.id == "c1"
+            && chat.todos.as_ref().is_some_and(|todos| todos[0].content == "restore history"))));
     assert_eq!(deps.adapters.history_loads.load(Ordering::SeqCst), 0);
     manager.dispose();
 }

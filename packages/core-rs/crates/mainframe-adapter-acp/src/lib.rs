@@ -9,6 +9,7 @@ mod connection;
 mod forms;
 mod gates;
 mod google;
+mod plan;
 mod session;
 mod setup;
 mod stream;

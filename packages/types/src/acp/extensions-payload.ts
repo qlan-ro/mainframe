@@ -26,6 +26,14 @@ export const UsageMetaSchema = z
   .loose();
 export type UsageMeta = z.infer<typeof UsageMetaSchema>;
 
+/** A plan entry's `_meta["_mainframe.dev"]`: the wording a step takes while it runs, when that differs. */
+export const PlanEntryMetaSchema = z
+  .object({
+    activeForm: z.string(),
+  })
+  .loose();
+export type PlanEntryMeta = z.infer<typeof PlanEntryMetaSchema>;
+
 /**
  * `api_retry` modeled as a content-replacing patch plus this marker (spec
  * decision 10), riding a message/tool-call upsert's `_meta["_mainframe.dev"]`

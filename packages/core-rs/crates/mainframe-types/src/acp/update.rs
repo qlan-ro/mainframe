@@ -8,7 +8,7 @@
 //!
 //! Scoped to the variants the chat facade's grammar (deltas, lifecycle,
 //! usage, replay) needs: message/thought chunks and upserts, tool-call
-//! updates/chunks, foreground-state transitions, usage, the
+//! updates/chunks, foreground-state transitions, usage, plans, the
 //! `replay_complete` marker that closes a `session/resume` replay, and
 //! session metadata changes.
 
@@ -18,6 +18,7 @@ use serde_json::Value;
 use super::content::{ContentBlock, ContentChunk, MessageId};
 use super::extensions::MAINFRAME_META_NAMESPACE;
 use super::patch;
+use super::plan::{PlanRemoved, PlanUpdate};
 use super::session::SessionId;
 use super::tool_call::{ToolCallContentChunk, ToolCallUpdate};
 
@@ -139,6 +140,8 @@ pub enum SessionUpdate {
     ToolCallContentChunk(ToolCallContentChunk),
     ToolCallUpdate(ToolCallUpdate),
     UsageUpdate(UsageUpdate),
+    PlanUpdate(PlanUpdate),
+    PlanRemoved(PlanRemoved),
     ReplayComplete(ReplayComplete),
     SessionInfoUpdate(SessionInfoUpdate),
 }

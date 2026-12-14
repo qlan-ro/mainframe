@@ -93,6 +93,8 @@ mod send_message_input;
 mod spawn_handshake;
 #[path = "turn_error.rs"]
 mod turn_error;
+#[path = "turn_plan.rs"]
+mod turn_plan;
 #[path = "turn_start_model.rs"]
 mod turn_start_model;
 #[path = "turn_steer_echo.rs"]

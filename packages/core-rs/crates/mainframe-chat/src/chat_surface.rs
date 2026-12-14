@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use mainframe_display::DisplayDelta;
 use mainframe_types::adapter::{ContextUsage, ControlRequest};
-use mainframe_types::chat::QueuedMessageRef;
+use mainframe_types::chat::{QueuedMessageRef, TodoItem};
 use mainframe_types::display::StreamingLeafKind;
 
 /// Only `Done` confirms a change to the transcript.
@@ -127,6 +127,11 @@ pub enum ChatSurfaceEvent {
     /// ever clears.
     ChatEnded {
         chat_id: String,
+    },
+    /// The provider replaced the chat's step list; an empty list clears it.
+    TodosChanged {
+        chat_id: String,
+        todos: Vec<TodoItem>,
     },
     /// The chat's stored title changed: a rename, or a title Mainframe
     /// derived or generated.

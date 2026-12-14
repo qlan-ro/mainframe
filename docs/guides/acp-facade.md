@@ -276,6 +276,15 @@ Every item carries `_meta["_mainframe.dev"]` with what the core grammar has no f
 
 `usage_update` carries `used` and `size` in tokens, `cost` when known, and `_meta["_mainframe.dev"].percentage`, the CLI's own occupancy figure. Prefer the percentage for a context gauge; the CLI reserves part of the window, so `used / size` reads low.
 
+### Plans
+
+Plans arrive as standard `plan_update` and `plan_removed` updates. Each `plan_update` replaces the whole plan with its `planId`. The daemon sends two kinds:
+
+- The provider's step list (Claude's todo and task lists, Codex's `turn/plan/updated`, Google's ACP `plan` updates) as one `items` plan with `planId: "todos"`. An emptied list arrives as `plan_removed`. Only Google ranks its steps; other entries carry `priority: "medium"`. A step may carry `_meta["_mainframe.dev"].activeForm`, the wording the provider shows while the step runs ("Running tests" for "Run tests").
+- The plan a plan-mode exit asks you to approve, as a `markdown` plan with `planId: "plan-proposal-<requestId>"`, sent just before its `session/request_permission`. It is removed when the gate settles, whatever the answer. The plan only shows the proposal: approve, reject or send feedback through the permission request.
+
+A resume sends the current plans before its reply, after the history and before `replay_complete` when you asked for history. When you keep earlier content (no history, or a cursor), it also sends `plan_removed` for a step list emptied while you were away. It cannot do that for a proposal whose gate settled meanwhile, so drop a proposal the resume does not resend.
+
 ## Permission gates
 
 When the agent needs approval, the daemon sends you a request:

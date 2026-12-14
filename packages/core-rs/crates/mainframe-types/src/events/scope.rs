@@ -8,7 +8,6 @@ impl DaemonEvent {
             | Self::ProcessStarted { chat_id, .. }
             | Self::ContextUpdated { chat_id, .. }
             | Self::ChatNotification { chat_id, .. }
-            | Self::TodosUpdated { chat_id, .. }
             | Self::ChatPrDetected { chat_id, .. }
             | Self::WorktreeOfferRaised { chat_id, .. }
             | Self::WorktreeOfferResolved { chat_id, .. }

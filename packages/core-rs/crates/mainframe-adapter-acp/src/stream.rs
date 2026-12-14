@@ -66,6 +66,11 @@ impl Stream {
                     });
                 }
             }
+            Some("plan") => {
+                if let Some(s) = sink {
+                    s.on_todo_update(crate::plan::todos(&u["entries"]));
+                }
+            }
             _ => {}
         }
     }

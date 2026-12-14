@@ -113,6 +113,7 @@ impl FacadeHub {
     }
 
     pub(super) fn handle_gate_raised(&self, chat_id: &str, request: ControlRequest) {
+        self.propose_plan(chat_id, &request);
         self.rows_gate_raised(chat_id, &request.request_id, || {
             self.raise_gate(chat_id, &request);
         });
@@ -134,6 +135,7 @@ impl FacadeHub {
                 debug!(chat_id, request_id, "pending gate withdrawn");
             }
         }
+        self.withdraw_proposal(chat_id, request_id);
     }
 
     /// The status notification rides the session FIFO ahead of the marker: the
@@ -187,6 +189,7 @@ impl FacadeHub {
         self.compacting.remove(chat_id);
         self.end_foreground(chat_id);
         self.locked_registry().forget_chat(chat_id);
+        self.forget_proposals(chat_id);
         for entry in self.connections.iter() {
             entry.value().forget_chat(chat_id);
         }
@@ -248,6 +251,9 @@ impl ChatSurface for FacadeHub {
                 self.handle_title_changed(&chat_id, title);
             }
             ChatSurfaceEvent::DisplayReleased { chat_id } => self.handle_display_released(&chat_id),
+            ChatSurfaceEvent::TodosChanged { chat_id, todos } => {
+                self.handle_todos_changed(&chat_id, &todos);
+            }
         }
     }
 }

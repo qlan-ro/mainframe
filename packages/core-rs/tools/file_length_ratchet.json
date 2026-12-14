@@ -37,5 +37,5 @@
   "mainframe-server/tests/workflow_runs_history.rs": 391,
   "mainframe-services/src/quota/manager.rs": 363,
   "mainframe-types/src/adapter.rs": 412,
-  "mainframe-types/src/events.rs": 330
+  "mainframe-types/src/events.rs": 325
 }

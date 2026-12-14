@@ -31,6 +31,7 @@ mod gate_raise;
 mod handlers;
 mod live_turns;
 mod peers;
+mod plans;
 mod revisions;
 mod row_states;
 pub(crate) use history::PageRebase;
@@ -60,6 +61,7 @@ pub struct FacadeHub {
     live_turns: live_turns::LiveTurnsRegistry,
     row_states: row_states::RowStates,
     foreground: foreground::Foreground,
+    proposals: plans::Proposals,
     /// The chat id of every finished turn, for a `session/close` waiting on one.
     turn_finished: tokio::sync::broadcast::Sender<String>,
 }
@@ -83,6 +85,7 @@ impl FacadeHub {
             live_turns: live_turns::LiveTurnsRegistry::default(),
             row_states: row_states::RowStates::default(),
             foreground: foreground::Foreground::default(),
+            proposals: plans::Proposals::default(),
             turn_finished: tokio::sync::broadcast::channel(64).0,
         }
     }
