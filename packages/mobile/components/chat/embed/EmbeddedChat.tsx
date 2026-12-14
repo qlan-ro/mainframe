@@ -12,6 +12,7 @@ import { AgentOutboxChip } from '../AgentOutboxChip';
 import { ChatQuotaPill } from '../ChatQuotaPill';
 import { ChatHeader } from '../ChatHeader';
 import { ChatFindBar } from '../ChatFindBar';
+import { KeyboardDock } from '../KeyboardDock';
 import { ReadOnlyFooter } from '../ReadOnlyFooter';
 import { useChatsStore } from '../../../store/chats';
 import { MV_DARK, MV_LIGHT } from '../../../theme/tokens';
@@ -85,7 +86,7 @@ function ChatDock({
   command: ReturnType<typeof useTranscriptHost>['find']['command'];
 }) {
   return (
-    <>
+    <KeyboardDock>
       {search.searching && (
         <ChatFindBar
           state={search.state}
@@ -100,7 +101,7 @@ function ChatDock({
         {!readOnly && <AgentOutboxChip chatId={chatId} />}
         {readOnly ? <ReadOnlyFooter /> : <EmbeddedComposer chatId={chatId} chat={chat} />}
       </View>
-    </>
+    </KeyboardDock>
   );
 }
 

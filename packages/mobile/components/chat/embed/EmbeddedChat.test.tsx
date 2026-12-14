@@ -158,6 +158,23 @@ it('puts the find bar in the composer place while searching and gives the draft 
 });
 
 it.each([
+  { name: 'writable', readOnly: false, field: 'Reply' },
+  { name: 'read-only', readOnly: true, field: null },
+])('lifts the $name dock once, from directly under the screen, for the composer and for find', ({ readOnly, field }) => {
+  host.failure = null;
+  host.find = findState('fictional-garden');
+  const { container } = render(<EmbeddedChat chatId="fictional-garden" readOnly={readOnly} />);
+  const docks = () => container.querySelectorAll('[data-keyboard-avoiding="padding"]');
+  expect(docks()).toHaveLength(1);
+  expect(docks()[0]?.parentElement).toBe(container.firstElementChild);
+  if (field) expect(docks()[0]).toContainElement(screen.getByLabelText(field));
+
+  fireEvent.click(screen.getByRole('button', { name: 'Find in chat' }));
+  expect(docks()).toHaveLength(1);
+  expect(docks()[0]).toContainElement(screen.getByLabelText('Find in chat', { selector: 'input' }));
+});
+
+it.each([
   { name: 'writable', readOnly: false, shown: ['Open tasks', 'Held messages'] },
   { name: 'read-only', readOnly: true, shown: ['Open tasks'] },
 ])('hides the $name chat activity with the composer while find is open', ({ readOnly, shown }) => {

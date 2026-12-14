@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
+import { AccessibilityInfo, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUniwind } from 'uniwind';
 import { ChevronDown, ChevronUp, CircleX, Search } from 'lucide-react-native';
@@ -7,6 +7,7 @@ import { Text, TextInput } from '../ui/text';
 import { Spin } from '../ui/spin';
 import { MV_DARK, MV_LIGHT } from '../../theme/tokens';
 import { useKeyboardUp } from '../../hooks/useKeyboardUp';
+import { KeyboardDock } from './KeyboardDock';
 import type { TranscriptFindState } from './embed/useTranscriptFind';
 
 interface ChatFindBarProps {
@@ -32,7 +33,7 @@ export function ChatFindBar({ state, onQuery, onStep, onClose }: ChatFindBarProp
   const settled = Boolean(current) && !(current?.loading && total === 0);
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={0}>
+    <KeyboardDock>
       <View
         testID="chat-find-bar"
         style={{ paddingHorizontal: 8, paddingTop: 6, paddingBottom: keyboardUp ? 10 : Math.max(insets.bottom, 10) }}
@@ -59,7 +60,7 @@ export function ChatFindBar({ state, onQuery, onStep, onClose }: ChatFindBarProp
           </Pressable>
         </View>
       </View>
-    </KeyboardAvoidingView>
+    </KeyboardDock>
   );
 }
 

@@ -1,12 +1,13 @@
 import { useComposerImages } from './composer/useComposerImages';
 import { ApiRequestError } from '../../lib/api';
 import { memo, useState, useRef, useCallback, useEffect } from 'react';
-import { Alert, View, KeyboardAvoidingView, Keyboard, Platform } from 'react-native';
+import { Alert, View, Keyboard } from 'react-native';
 import { TextInput, type TextInputHandle } from '../ui/text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUniwind } from 'uniwind';
 import { MV_DARK, MV_LIGHT, MV_SHADOWS, hexAlpha } from '../../theme/tokens';
 import { AttachmentSheet } from './AttachmentSheet';
+import { KeyboardDock } from './KeyboardDock';
 import { ImageLightbox } from './ImageLightbox';
 import { ContextPickerList } from './ContextPickerList';
 import type { QueuedDraft } from './composer/queued-draft';
@@ -98,7 +99,7 @@ export const Composer = memo(function Composer({
   const sendingRef = useRef(false);
   const inputRef = useRef<TextInputHandle>(null);
   const insets = useSafeAreaInsets();
-  // KeyboardAvoidingView pads by the full keyboard height, which already covers the
+  // The keyboard dock pads by the full keyboard height, which already covers the
   // home indicator — keeping the safe-area inset too would float the bar above the keys.
   const keyboardUp = useKeyboardUp();
 
@@ -179,7 +180,7 @@ export const Composer = memo(function Composer({
     <>
       {picker.isOpen && <ContextPickerList items={picker.items} onSelect={handleSelectItem} />}
 
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={0}>
+      <KeyboardDock>
         <View
           style={{
             paddingHorizontal: shared ? 8 : 12,
@@ -264,7 +265,7 @@ export const Composer = memo(function Composer({
             />
           </View>
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardDock>
 
       <ComposerSheets config={config} active={activeSheet} onClose={() => setActiveSheet(null)} />
 

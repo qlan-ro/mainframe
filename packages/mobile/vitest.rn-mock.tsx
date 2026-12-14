@@ -271,7 +271,10 @@ export const TextInput = React.forwardRef<HTMLTextAreaElement | HTMLInputElement
 );
 TextInput.displayName = 'TextInput';
 
-export const KeyboardAvoidingView = ({ children }: BaseProps) => <div>{children}</div>;
+// `data-keyboard-avoiding` lets tests find where the screen lifts above the keyboard.
+export const KeyboardAvoidingView = ({ children, behavior }: BaseProps & { behavior?: string }) => (
+  <div data-keyboard-avoiding={behavior ?? 'none'}>{children}</div>
+);
 
 export type KeyboardEvent = { endCoordinates: { height: number; screenY: number } };
 type KeyboardListener = (event: KeyboardEvent) => void;
