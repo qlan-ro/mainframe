@@ -312,6 +312,7 @@ export interface AdapterInfo {
     planMode: boolean;
     /** Supports the CLI's native `auto` permission mode. Absent means unsupported (mobile-additive). */
     autoMode?: boolean;
+    noUnattended?: boolean;
     /**
      * The adapter's CLI has a native mechanism to run a session without writing
      * a vendor transcript (Claude `--no-session-persistence`, Codex
@@ -463,6 +464,7 @@ export interface Adapter {
     planMode: boolean;
     /** Supports the CLI's native `auto` permission mode. Absent means unsupported (mobile-additive). */
     autoMode?: boolean;
+    noUnattended?: boolean;
     /** See `AdapterInfo.capabilities.noPersistence` (todo #346). */
     noPersistence?: boolean;
     /** Can branch this chat's conversation into a new chat (todo #343). Absent means unsupported. */

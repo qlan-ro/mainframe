@@ -18,8 +18,7 @@ pub struct SwitchPlanInput<'a> {
     pub requested_tuning: Option<&'a SessionTuning>,
     /// `provider.<target>.defaultModel`.
     pub default_model: Option<&'a str>,
-    pub target_auto_mode: bool,
-    pub target_plan_mode: bool,
+    pub target: mainframe_types::adapter::AdapterCapabilities,
     pub now: &'a str,
     /// Fresh ids (injected so plans are deterministic in tests).
     pub new_segment_id: &'a str,
@@ -138,8 +137,7 @@ fn open_segment(i: &SwitchPlanInput<'_>, candidate: Option<&NativeSessionRecord>
 
 /// Model: the request's, else the returning session's snapshot, else the
 /// default. Tuning: each field the request names (a `null` resets it), else
-/// the snapshot's, else unset. Permission `auto` drops to `default` on a target that
-/// lacks it, and is never restored on return: a switch never widens access.
+/// the snapshot's, else unset. A switch never widens access.
 fn settings(i: &SwitchPlanInput<'_>, returning: Option<&NativeSessionRecord>) -> SwitchSettings {
     let model = i
         .requested_model
@@ -152,14 +150,14 @@ fn settings(i: &SwitchPlanInput<'_>, returning: Option<&NativeSessionRecord>) ->
         returning.and_then(|n| n.tuning.as_ref()),
     );
     let permission_mode = match i.chat.permission_mode {
-        Some(ExecutionMode::Auto) if !i.target_auto_mode => Some(ExecutionMode::Default),
-        other => other,
+        Some(ExecutionMode::Auto) if !i.target.auto_mode => Some(ExecutionMode::Default),
+        other => other.map(|mode| i.target.supported_mode(mode)),
     };
     SwitchSettings {
         adapter_id: i.target_adapter.to_string(),
         model,
         permission_mode,
-        plan_mode: i.chat.plan_mode.unwrap_or(false) && i.target_plan_mode,
+        plan_mode: i.chat.plan_mode.unwrap_or(false) && i.target.plan_mode,
         effort: tuning.effort.flatten(),
         fast: tuning.fast.flatten(),
         ultracode: tuning.ultracode.flatten(),

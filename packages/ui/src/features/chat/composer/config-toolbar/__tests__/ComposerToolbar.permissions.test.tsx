@@ -84,6 +84,20 @@ describe('the slider', () => {
   const names = () => screen.getAllByTestId(/^composer-permission-mode-select-option-/).map((name) => name.textContent);
   const hint = () => screen.getByTestId('composer-permission-section').querySelector('p');
 
+  it('only offers modes that can start Antigravity', async () => {
+    seedCatalog({
+      ...CLAUDE,
+      id: 'agy',
+      name: 'Google Antigravity',
+      capabilities: { planMode: true, autoMode: true, noUnattended: true },
+    });
+    renderToolbar({ adapterId: 'agy', permissionMode: 'yolo' });
+    expect(trigger()).toHaveAccessibleName('Permission mode: Interactive');
+    await openPermissions();
+    expect(option('default')).toHaveAttribute('data-state', 'checked');
+    expect(names()).toEqual(['Interactive', 'Auto-Edits', 'Auto']);
+  });
+
   it.each([
     ['the adapter advertises it (#325)', [withAuto(true)], ['Interactive', 'Auto-Edits', 'Auto', 'Unattended']],
     ['the adapter does not', [withAuto(false)], ['Interactive', 'Auto-Edits', 'Unattended']],

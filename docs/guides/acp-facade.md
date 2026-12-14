@@ -176,7 +176,7 @@ The reply is the full refreshed list, `{ "configOptions": [ … ] }`. Every conn
 | `fast` | boolean | `speed` | Only for a model that supports it. |
 | `ultracode` | boolean | `model_config` | Only for a model that supports it. On forces `xhigh`. |
 | `adaptive_thinking` | boolean | `model_config` | Only for a model that supports it. |
-| `mode` | select | `mode` | `default`, `acceptEdits`, `auto` (only when the adapter supports it) and `yolo`. `currentValue` is the mode the CLI reports. While it differs from the requested mode, `_meta["_mainframe.dev"].requested` holds the request. |
+| `mode` | select | `mode` | `default` and `acceptEdits`, plus `auto` and `yolo` where supported. Google Antigravity omits `yolo` and uses `default` for saved Unattended requests. `currentValue` is the mode the CLI reports. While it differs from the requested mode, `_meta["_mainframe.dev"].requested` holds the request. |
 | `plan` | boolean | `mode` | Only when the adapter has a plan mode. |
 
 The options come in this order. One change can move other values: a model without the current effort falls back to its default effort, and a model with no efforts drops `effort`.

@@ -50,8 +50,7 @@ async fn build(
     let options = build_options(&ConfigInputs {
         adapter_name: adapter.name(),
         models: &models,
-        plan_mode_supported: capabilities.plan_mode,
-        auto_mode_supported: capabilities.auto_mode,
+        capabilities,
         stored_model: chat.model.as_deref(),
         inherited_model: running.inherited.as_deref(),
         running: running.model,

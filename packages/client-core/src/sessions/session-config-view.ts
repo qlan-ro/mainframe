@@ -123,7 +123,10 @@ export function withSessionConfig(chat: Chat, view: SessionConfigView): Chat {
 
 /** The provider's catalog cut to the models the session offers, with the modes it offers. */
 export function withSessionModels<
-  A extends { models?: AdapterModel[]; capabilities?: { planMode: boolean; autoMode?: boolean } },
+  A extends {
+    models?: AdapterModel[];
+    capabilities?: { planMode: boolean; autoMode?: boolean; noUnattended?: boolean };
+  },
 >(adapter: A, view: SessionConfigView): A {
   const models = adapter.models ?? [];
   const offered = view.model?.offered;
@@ -134,6 +137,7 @@ export function withSessionModels<
   const capabilities = adapter.capabilities && {
     ...adapter.capabilities,
     planMode: view.plan !== undefined,
+    noUnattended: view.mode ? !view.mode.offered.includes('yolo') : adapter.capabilities.noUnattended,
     autoMode: view.mode ? view.mode.offered.includes('auto') : adapter.capabilities.autoMode,
   };
   return { ...adapter, models: [...listed, ...added], capabilities };

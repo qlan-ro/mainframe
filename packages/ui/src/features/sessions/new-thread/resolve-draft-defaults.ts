@@ -1,3 +1,4 @@
+import { startingMode } from '@qlan-ro/mainframe-client-core/sessions/permission-modes';
 import type { AdapterInfo, FeatureKey, ProviderConfig } from '@qlan-ro/mainframe-types';
 import { TUNABLE_FEATURES, clampEffortToSupported } from '@qlan-ro/mainframe-types';
 import { selectedModel, withCliModel } from '@/lib/cli-model';
@@ -35,7 +36,7 @@ export function resolveDraftDefaults(
     projectId,
     adapterId: adapter.id,
     model: model.id,
-    permissionMode: provider?.defaultMode ?? 'default',
+    permissionMode: startingMode(provider?.defaultMode, adapter.capabilities),
     planMode: provider?.defaultPlanMode === 'true',
     effort,
     fast: features.fast,

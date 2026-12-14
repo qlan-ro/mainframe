@@ -104,7 +104,7 @@ including during image uploads. A failed send keeps the text and images.
 Saving a queued edit keeps the checkmark disabled until it finishes. The model,
 effort and permission controls and the `/` picker follow the open chat's
 session, sent from the embedded page, and fall back to the catalog and REST
-lists in a draft or before the first update. A phone change shows at once and
+lists in a draft or before the first update. Antigravity omits Unattended. Switching to it from an Unattended draft selects Interactive. A phone change shows at once and
 is reverted if the session refuses it. A send whose reply was lost shows a Not
 confirmed alert and keeps the text in the composer.
 

@@ -11,7 +11,7 @@ export interface PermissionControl {
   /** What the session reports running as. */
   mode: ExecutionMode;
   planning: boolean;
-  autoAllowed: boolean;
+  capabilities?: AdapterInfo['capabilities'];
   /** The Unattended question is open. */
   asking: boolean;
   onSelect: (mode: ExecutionMode) => void;

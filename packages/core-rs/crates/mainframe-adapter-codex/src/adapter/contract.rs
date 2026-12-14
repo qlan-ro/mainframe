@@ -45,6 +45,7 @@ impl Adapter for CodexAdapter {
         let version = self.observed_version.lock_recover().clone();
         AdapterCapabilities {
             plan_mode: true,
+            no_unattended: false,
             auto_mode: false,
             // Verified interactively on 0.155.1: thread/start ephemeral:true alongside
             // Mainframe's persist-history params keeps four-turn streaming, an approval

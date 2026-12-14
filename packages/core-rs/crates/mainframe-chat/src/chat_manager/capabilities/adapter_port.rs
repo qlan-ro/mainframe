@@ -69,6 +69,12 @@ pub trait AdapterPort: Send + Sync {
         session_file_path: Option<&'a str>,
     ) -> BoxFuture<'a, Option<mainframe_types::transcript::TranscriptLocation>>;
 
+    fn adapter_capabilities(&self, id: &str) -> mainframe_types::adapter::AdapterCapabilities {
+        self.adapter_info(id)
+            .map(|a| a.capabilities)
+            .unwrap_or_default()
+    }
+
     fn adapter_supports_no_persistence(&self, adapter_id: &str) -> bool;
 
     fn adapter_fork_info(&self, adapter_id: &str) -> AdapterForkInfo {

@@ -1,3 +1,4 @@
+import { startingMode } from '@qlan-ro/mainframe-client-core/sessions/permission-modes';
 import { useCallback, useMemo, useReducer } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { EffortLevel, ExecutionMode, FeatureKey } from '@qlan-ro/mainframe-types';
@@ -61,6 +62,7 @@ export interface ComposerConfig {
   effectivePermissionLabel?: string;
   requestedPermissionLabel?: string;
   autoMode?: boolean;
+  noUnattended?: boolean;
   planMode: boolean;
   planSupported: boolean;
   features: ComposerFeature[];
@@ -141,7 +143,7 @@ export function useComposerConfig(
     : supportedEfforts.length > 0 && providerDefaults?.configuredModel !== null;
   const effort = chat?.sessionEffort || modelKnown ? effortDisplay.value : null;
 
-  const permissionMode = (chat?.permissionMode ?? providerDefaults?.defaultMode ?? 'default') as ExecutionMode;
+  const permissionMode = startingMode(chat?.permissionMode ?? providerDefaults?.defaultMode, provider);
 
   const features: ComposerFeature[] = useMemo(() => {
     if (!model) return [];
@@ -200,6 +202,7 @@ export function useComposerConfig(
     effectivePermissionLabel: reported ? label(reported) : undefined,
     requestedPermissionLabel: reported && reported !== requested ? label(requested) : undefined,
     autoMode: provider?.autoMode,
+    noUnattended: provider?.noUnattended,
     planMode: !!chat?.planMode,
     planSupported: provider?.planMode ?? false,
     features,

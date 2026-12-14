@@ -1,10 +1,13 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { chat, mockedPatchChatConfig, mockedSetChatOption } from './composer-config-rig';
-import { renderHook, act } from '@testing-library/react';
+import { render, screen, renderHook, act } from '@testing-library/react';
 import { useChatsStore } from '../../../../store/chats';
 import { useAdaptersStore } from '../../../../store/adapters';
 import { DRAFT_CHAT_ID, useDraftSessionStore } from '../../../../store/draft-session';
+import { PermissionSheetBody } from '../PermissionSheet';
 import { useComposerConfig } from '../useComposerConfig';
+
+vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 
 it('shows the reported mode and keeps Auto as the request when the snapshot changes', () => {
   const requested = { ...chat, permissionMode: 'auto' as const };
@@ -113,6 +116,26 @@ describe('useComposerConfig', () => {
 describe('useComposerConfig on a draft session', () => {
   beforeEach(() => {
     useDraftSessionStore.setState({ projectId: 'proj-1', config: { adapterId: 'claude' } });
+  });
+
+  it('drops Unattended before sending a draft switched to Antigravity', () => {
+    useAdaptersStore.setState({
+      adapters: [
+        {
+          id: 'agy',
+          name: 'Google Antigravity',
+          models: [{ id: 'neon', label: 'Neon' }],
+          capabilities: { planMode: true, autoMode: true, noUnattended: true },
+        },
+      ],
+    });
+    useDraftSessionStore.getState().update({ permissionMode: 'yolo' });
+    const { result } = renderHook(() => useComposerConfig(DRAFT_CHAT_ID));
+    act(() => result.current.setModel('agy', 'neon'));
+    expect(useDraftSessionStore.getState().config).toMatchObject({ adapterId: 'agy', permissionMode: 'default' });
+    render(<PermissionSheetBody config={result.current} />);
+    expect(screen.queryByText('Unattended')).toBeNull();
+    expect(screen.getByText('Auto')).toBeTruthy();
   });
 
   it('setModel writes to the draft store and never calls the daemon patch', () => {

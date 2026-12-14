@@ -66,6 +66,7 @@ impl Adapter for ClaudeAdapter {
     fn capabilities(&self) -> AdapterCapabilities {
         AdapterCapabilities {
             plan_mode: true,
+            no_unattended: false,
             auto_mode: true,
             // Verified interactively on 2.1.280 against Mainframe's stream-json spawn
             // (no --print): streaming, four turns, a permission gate and an interrupt

@@ -1,3 +1,4 @@
+import { offersMode } from '@qlan-ro/mainframe-client-core/sessions/permission-modes';
 import { View } from 'react-native';
 import { Text } from '../../ui/text';
 import { SheetRow } from '../../ui/sheet-row';
@@ -10,7 +11,9 @@ interface PermissionSheetBodyProps {
 }
 
 export function PermissionSheetBody({ config, testID = 'perm-sheet' }: PermissionSheetBodyProps) {
-  const modes = PERM_MODES.filter((mode) => mode.id !== 'auto' || config.autoMode || config.permissionMode === 'auto');
+  const modes = PERM_MODES.filter(
+    (mode) => offersMode(mode.id, config) || (mode.id === 'auto' && config.permissionMode === 'auto'),
+  );
 
   return (
     <View className="mx-4 mb-[22px]">

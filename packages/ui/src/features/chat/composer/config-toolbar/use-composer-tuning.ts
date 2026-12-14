@@ -6,6 +6,7 @@ import { useSessionModel } from './use-session-model';
 import { useMemo } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import type { AdapterInfo, AdapterModel, Chat, EffortLevel, ExecutionMode, FeatureKey } from '@qlan-ro/mainframe-types';
+import { startingMode } from '@qlan-ro/mainframe-client-core/sessions/permission-modes';
 import { withSessionConfig } from '@qlan-ro/mainframe-client-core/sessions/session-config-view';
 import { useDraftConfig } from '@/features/sessions/runtime/draft-config';
 import { useChatExtras } from '../../runtime/chat-extras';
@@ -105,8 +106,10 @@ export function useComposerTuning(adapters: AdapterInfo[]): ComposerTuningHook {
     reconcileModelResponse,
   });
 
+  const requested = chat?.permissionMode ?? providerDefaults?.defaultMode;
+  const mode = startingMode(requested, adapter?.capabilities);
   return {
-    chat,
+    chat: chat && requested && requested !== mode ? { ...chat, permissionMode: mode } : chat,
     adapter,
     model,
     nextModel,

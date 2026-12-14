@@ -1,3 +1,4 @@
+import { offersMode, type ModeCapabilities } from '@qlan-ro/mainframe-client-core/sessions/permission-modes';
 import { useRef, useState, type RefObject } from 'react';
 import { SquareCheckIcon } from 'lucide-react';
 import Markdown from 'react-markdown';
@@ -27,7 +28,7 @@ export interface PlanGateProps {
   entry: ChatPermissionEntry;
   reply: ReplyFn;
   /** Resolved by the mount from the chat's adapter; omitted means no Auto segment. */
-  autoAllowed?: boolean;
+  capabilities?: ModeCapabilities;
   /** The asking chat: approving into Unattended asks once per session (C13). */
   chatId?: string;
   /** The mode the composer's permissions control names ("then Auto-Edits"), preselected (G3). */
@@ -61,17 +62,17 @@ function ControlsPanel({
   setExecMode,
   clearContext,
   setClearContext,
-  autoAllowed,
+  capabilities,
 }: {
   execMode: ExecutionMode;
   setExecMode: (m: ExecutionMode) => void;
   clearContext: boolean;
   setClearContext: (v: boolean) => void;
-  autoAllowed?: boolean;
+  capabilities?: ModeCapabilities;
 }) {
   return (
     <div className="mx-4 my-3 flex flex-wrap items-center gap-3 rounded-md border border-border bg-queue-well px-3 py-2.5">
-      <PlanExecModeControl value={execMode} onChange={setExecMode} autoAllowed={autoAllowed} />
+      <PlanExecModeControl value={execMode} onChange={setExecMode} capabilities={capabilities} />
       <div className="flex-1" />
       <PlanClearContextCheck checked={clearContext} onChange={setClearContext} />
     </div>
@@ -184,9 +185,9 @@ function ReviseRow({
 // PlanGate
 // ---------------------------------------------------------------------------
 
-export function PlanGate({ entry, reply, autoAllowed, chatId, composerMode, context }: PlanGateProps) {
-  const offered = composerMode !== 'auto' || autoAllowed === true;
-  const [execMode, setExecMode] = useState<ExecutionMode>((offered && composerMode) || 'default');
+export function PlanGate({ entry, reply, capabilities, chatId, composerMode, context }: PlanGateProps) {
+  const [choice, setExecMode] = useState<ExecutionMode>(composerMode ?? 'default');
+  const execMode = offersMode(choice, capabilities) ? choice : 'default';
   const [clearContext, setClearContext] = useState(false);
   const [revising, setRevising] = useState(false);
   const [feedback, setFeedback] = useState('');
@@ -226,7 +227,7 @@ export function PlanGate({ entry, reply, autoAllowed, chatId, composerMode, cont
           setExecMode={setExecMode}
           clearContext={clearContext}
           setClearContext={setClearContext}
-          autoAllowed={autoAllowed}
+          capabilities={capabilities}
         />
         {revising ? (
           <ReviseRow

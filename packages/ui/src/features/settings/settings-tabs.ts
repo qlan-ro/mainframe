@@ -30,7 +30,7 @@ export const MODE_OPTIONS: {
   {
     id: 'auto',
     label: 'Auto',
-    description: 'Claude decides which actions need approval',
+    description: 'The agent decides which actions need approval',
     caution: true,
   },
   {

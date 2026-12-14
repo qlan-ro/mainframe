@@ -7,7 +7,7 @@
 //! at `xhigh`).
 
 use mainframe_types::acp::config::{ConfigKind, SelectOptions, SelectValue, SessionConfigOption};
-use mainframe_types::adapter::{AdapterModel, EffortLevel};
+use mainframe_types::adapter::{AdapterCapabilities, AdapterModel, EffortLevel};
 use mainframe_types::chat::ResolvedTuning;
 use mainframe_types::settings::{ExecutionMode, PermissionMode};
 use serde_json::json;
@@ -33,8 +33,7 @@ pub const PROVIDER_DEFAULT: &str = "default";
 pub struct ConfigInputs<'a> {
     pub adapter_name: &'a str,
     pub models: &'a [AdapterModel],
-    pub plan_mode_supported: bool,
-    pub auto_mode_supported: bool,
+    pub capabilities: AdapterCapabilities,
     /// `None`, `""` and `"default"` leave the model to the provider.
     pub stored_model: Option<&'a str>,
     /// What a model left to the provider runs, when known.
@@ -55,7 +54,7 @@ pub fn build_options(inputs: &ConfigInputs<'_>) -> Vec<SessionConfigOption> {
         options.extend(feature_options(running, inputs.tuning));
     }
     options.push(mode_option(inputs));
-    if inputs.plan_mode_supported {
+    if inputs.capabilities.plan_mode {
         options.push(plan_option(inputs));
     }
     options
@@ -146,13 +145,17 @@ const MODES: [(ExecutionMode, &str); 4] = [
 /// mode has its own option.
 fn mode_option(inputs: &ConfigInputs<'_>) -> SessionConfigOption {
     let reported = inputs.effective_mode.and_then(execution_mode);
-    let current = reported.unwrap_or(inputs.requested_mode);
+    let requested = inputs.capabilities.supported_mode(inputs.requested_mode);
+    let current = reported.unwrap_or(requested);
     let values = MODES
         .iter()
         .filter(|(mode, _)| {
-            *mode != ExecutionMode::Auto
-                || inputs.auto_mode_supported
-                || current == ExecutionMode::Auto
+            *mode == current
+                || match mode {
+                    ExecutionMode::Auto => inputs.capabilities.auto_mode,
+                    ExecutionMode::Yolo => !inputs.capabilities.no_unattended,
+                    _ => true,
+                }
         })
         .map(|(mode, name)| value(mode.as_str(), name))
         .collect();
@@ -163,9 +166,8 @@ fn mode_option(inputs: &ConfigInputs<'_>) -> SessionConfigOption {
         current.as_str().into(),
         values,
     );
-    if current != inputs.requested_mode {
-        option.meta =
-            Some(json!({ "_mainframe.dev": { "requested": inputs.requested_mode.as_str() } }));
+    if current != requested {
+        option.meta = Some(json!({ "_mainframe.dev": { "requested": requested.as_str() } }));
     }
     option
 }

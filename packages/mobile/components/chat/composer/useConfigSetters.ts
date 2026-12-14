@@ -80,8 +80,14 @@ function useModelSetters(context: ConfigSetterContext, writes: ReturnType<typeof
       const prev = { adapterId: chat?.adapterId, model: chat?.model };
       const inPlace = realChat !== undefined && providerId === realChat.adapterId;
       // Another provider's session has no list here yet, so its switch is written to the record.
-      (inPlace ? update : writeRecord)({ adapterId: providerId, model: nextModelId });
-      if (isDraft) return;
+      const model = { adapterId: providerId, model: nextModelId };
+      if (isDraft) {
+        const target = providers.find((p) => p.id === providerId);
+        const narrow = chat?.permissionMode === 'yolo' && target?.noUnattended;
+        writeRecord(narrow ? { ...model, permissionMode: 'default' } : model);
+        return;
+      }
+      (inPlace ? update : writeRecord)(model);
       if (inPlace) {
         void send(SESSION_CONFIG_IDS.model, nextModelId, prev, 'setModel').then((ok) => ok && acknowledgeModel());
         return;
@@ -91,7 +97,7 @@ function useModelSetters(context: ConfigSetterContext, writes: ReturnType<typeof
         writeRecord(prev);
       });
     },
-    [isDraft, chat, realChat, chatId, update, writeRecord, send, acknowledgeModel],
+    [isDraft, chat, realChat, chatId, update, writeRecord, send, acknowledgeModel, providers],
   );
   const setProvider = useCallback(
     (providerId: string) => {

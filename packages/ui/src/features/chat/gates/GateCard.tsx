@@ -40,7 +40,7 @@ export function GateCard({ entry, reply, adapterId, chatId, context, composerMod
         context={context}
         chatId={chatId}
         composerMode={composerMode}
-        autoAllowed={adapter?.capabilities.autoMode === true}
+        capabilities={adapter?.capabilities}
       />
     );
   }

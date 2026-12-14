@@ -13,6 +13,7 @@ pub fn google(path: ResolvedPath) -> AcpAdapter {
             mode: Some(mode),
             capabilities: AdapterCapabilities {
                 plan_mode: true,
+                no_unattended: true,
                 auto_mode: true,
                 ..Default::default()
             },

@@ -168,6 +168,12 @@ impl AdapterPort for DaemonChatDeps {
             }
         })
     }
+    fn adapter_capabilities(&self, id: &str) -> mainframe_types::adapter::AdapterCapabilities {
+        self.adapters
+            .get(id)
+            .map(|a| a.capabilities())
+            .unwrap_or_default()
+    }
     fn adapter_supports_no_persistence(&self, adapter_id: &str) -> bool {
         self.adapters
             .get(adapter_id)

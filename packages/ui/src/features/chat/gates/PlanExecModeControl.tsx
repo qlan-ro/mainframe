@@ -1,3 +1,4 @@
+import { offersMode, type ModeCapabilities } from '@qlan-ro/mainframe-client-core/sessions/permission-modes';
 import { ShieldIcon } from 'lucide-react';
 import { BoltIcon, PencilIcon, SparkIcon } from '@/components/ui/glyphs';
 import { cn } from '@/lib/utils';
@@ -30,7 +31,7 @@ export interface PlanExecModeControlProps {
   value: ExecutionMode;
   onChange: (m: ExecutionMode) => void;
   /** Only an adapter advertising `capabilities.autoMode` gets the Auto segment. */
-  autoAllowed?: boolean;
+  capabilities?: ModeCapabilities;
 }
 
 /**
@@ -41,8 +42,8 @@ export interface PlanExecModeControlProps {
  * `role="radio"`/`aria-checked`, which an e2e case pins. Chrome is the ledger's
  * segmented recipe: a `bg-muted` pad, active item `bg-background shadow-sm`.
  */
-export function PlanExecModeControl({ value, onChange, autoAllowed }: PlanExecModeControlProps) {
-  const options = EXEC_MODE_OPTIONS.filter((o) => o.id !== 'auto' || autoAllowed === true);
+export function PlanExecModeControl({ value, onChange, capabilities }: PlanExecModeControlProps) {
+  const options = EXEC_MODE_OPTIONS.filter((o) => offersMode(o.id, capabilities));
 
   return (
     <div

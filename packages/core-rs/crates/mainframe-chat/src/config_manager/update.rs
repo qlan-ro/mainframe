@@ -199,33 +199,28 @@ impl ChatConfigManager {
         cell: &Arc<Mutex<ActiveChat>>,
         changes: ConfigUpdate,
     ) -> Result<ConfigChanges, ConfigError> {
-        let ConfigUpdate {
-            adapter_id,
-            model,
-            permission_mode,
-            plan_mode,
-        } = changes;
         let (current, session) = {
             let guard = cell.lock_recover();
             (guard.chat.clone(), guard.session.clone())
         };
 
-        self.validate_adapter_change(chat_id, &current, adapter_id.as_deref())?;
+        self.validate_adapter_change(chat_id, &current, changes.adapter_id.as_deref())?;
+        let permission_mode = self.changed_mode(&current, &changes, session.as_deref());
+        let ConfigUpdate {
+            adapter_id,
+            model,
+            plan_mode,
+            ..
+        } = changes;
 
         let adapter_changed = adapter_id
             .as_ref()
             .is_some_and(|a| *a != current.adapter_id);
         let model = model.map(canonical_model);
         let model_changed = model_changed(current.model.as_deref(), model.as_deref());
-        let mode_changed = permission_mode.is_some_and(|pm| {
-            current.permission_mode != Some(pm)
-                || (pm == ExecutionMode::Auto
-                    && current.adapter_id == "claude"
-                    && session.as_ref().is_some_and(|session| session.is_spawned()))
-        });
         let plan_mode_changed =
             plan_mode.is_some_and(|pm| pm != current.plan_mode.unwrap_or(false));
-        if !adapter_changed && !model_changed && !mode_changed && !plan_mode_changed {
+        if !adapter_changed && !model_changed && permission_mode.is_none() && !plan_mode_changed {
             return Ok((None, session, current.adapter_id, false));
         }
 
@@ -241,7 +236,7 @@ impl ChatConfigManager {
             Some(ConfigUpdate {
                 adapter_id: if adapter_changed { adapter_id } else { None },
                 model: if model_changed { model } else { None },
-                permission_mode: if mode_changed { permission_mode } else { None },
+                permission_mode,
                 plan_mode: if plan_mode_changed { plan_mode } else { None },
             }),
             session,
@@ -249,6 +244,27 @@ impl ChatConfigManager {
             model_requires_restart,
         ))
     }
+    fn changed_mode(
+        &self,
+        current: &Chat,
+        changes: &ConfigUpdate,
+        session: Option<&dyn AdapterSession>,
+    ) -> Option<ExecutionMode> {
+        let target = changes.adapter_id.as_deref().unwrap_or(&current.adapter_id);
+        let requested = changes.permission_mode.or(current
+            .permission_mode
+            .filter(|_| target != current.adapter_id))?;
+        let mode = self
+            .shared
+            .deps
+            .adapter_capabilities(target)
+            .supported_mode(requested);
+        let reapply_auto = changes.permission_mode == Some(ExecutionMode::Auto)
+            && current.adapter_id == "claude"
+            && session.is_some_and(|s| s.is_spawned());
+        (current.permission_mode != Some(mode) || reapply_auto).then_some(mode)
+    }
+
     fn validate_adapter_change(
         &self,
         chat_id: &str,

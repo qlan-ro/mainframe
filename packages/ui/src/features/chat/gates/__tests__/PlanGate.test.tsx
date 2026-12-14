@@ -45,6 +45,12 @@ it.each<[ExecutionMode | undefined, Capabilities, string[], string]>([
   [undefined, { planMode: true }, ['Interactive', 'Auto-Edits', 'Unattended'], 'Interactive'],
   ['acceptEdits', { planMode: true }, ['Interactive', 'Auto-Edits', 'Unattended'], 'Auto-Edits'],
   ['auto', { planMode: true }, ['Interactive', 'Auto-Edits', 'Unattended'], 'Interactive'],
+  [
+    'yolo',
+    { planMode: true, autoMode: true, noUnattended: true },
+    ['Interactive', 'Auto-Edits', 'Auto'],
+    'Interactive',
+  ],
   ['auto', { planMode: true, autoMode: true }, ['Interactive', 'Auto-Edits', 'Auto', 'Unattended'], 'Auto'],
 ])('from composer mode %s, with adapter %o, offers %j and preselects %s', (mode, capabilities, names, preselected) => {
   showPlan(mode, capabilities);

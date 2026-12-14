@@ -65,6 +65,14 @@ beforeEach(() => {
 });
 
 describe('initializeDraft', () => {
+  it('starts Antigravity in Interactive when an old default requests Unattended', async () => {
+    getProviderSettings.mockResolvedValue({ agy: { defaultMode: 'yolo' } });
+    const google = adapter('agy', true, [{ id: 'neon', label: 'Neon', isDefault: true }]);
+    google.capabilities = { planMode: true, autoMode: true, noUnattended: true };
+    await initializeDraft({ ...args, defaultAdapterId: 'agy', adapters: [google] });
+    expect(state().draft).toMatchObject({ adapterId: 'agy', permissionMode: 'default' });
+  });
+
   it('stores a complete snapshot of its own once the provider settings arrive, then is ready', async () => {
     const settings = holdSettings();
     const result = initializeDraft(args);

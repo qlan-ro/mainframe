@@ -216,13 +216,16 @@ async fn a_switch_before_the_first_message_clears_plan_mode_the_target_cannot_su
     let mut chat = test_chat("c1");
     chat.adapter_id = "claude".into();
     chat.plan_mode = Some(true);
+    chat.permission_mode = Some(mainframe_types::settings::ExecutionMode::Yolo);
     let deps = FakeDeps::with_chats(vec![chat]);
     let store = Arc::new(FakeStore {
         layout: Mutex::new(layout),
         ..Default::default()
     });
     deps.set_segment_store(store.clone());
-    deps.set_adapter_info(no_plan_mode_info());
+    let mut target = no_plan_mode_info();
+    target.capabilities.no_unattended = true;
+    deps.set_adapter_info(target);
     let mgr = ChatManager::new(deps.clone());
 
     let req = SwitchProviderRequest {
@@ -233,6 +236,10 @@ async fn a_switch_before_the_first_message_clears_plan_mode_the_target_cannot_su
     let chat = mgr.switch_provider("c1", &req).await.unwrap();
 
     assert_eq!(chat.adapter_id, "noplan");
+    assert_eq!(
+        chat.permission_mode,
+        Some(mainframe_types::settings::ExecutionMode::Default)
+    );
     assert_eq!(
         chat.plan_mode,
         Some(false),

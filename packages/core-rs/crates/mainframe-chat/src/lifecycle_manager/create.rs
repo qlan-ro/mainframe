@@ -4,12 +4,21 @@ use tracing::info;
 impl ChatLifecycleManager {
     pub async fn create_chat(
         &self,
-        new_chat: NewChat,
+        mut new_chat: NewChat,
         worktree_path: Option<&str>,
         branch_name: Option<&str>,
     ) -> Result<Chat, LifecycleError> {
         let project_id = new_chat.project_id.clone();
         let adapter_id = new_chat.adapter_id.clone();
+        if new_chat.permission_mode.as_deref() == Some(ExecutionMode::Yolo.as_str())
+            && self
+                .shared
+                .deps
+                .adapter_capabilities(&adapter_id)
+                .no_unattended
+        {
+            new_chat.permission_mode = Some(ExecutionMode::Default.as_str().into());
+        }
         let mut chat = self.shared.deps.chats_create(&new_chat)?;
         if let Some(wt) = worktree_path {
             let branch = branch_name.map(str::to_string);

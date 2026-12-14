@@ -22,9 +22,10 @@ function show({
   config = undefined as object | undefined,
   models = [opus, ...proxy] as object[],
   autoMode = undefined as unknown,
+  noUnattended = false,
 }) {
   useSettingsStore.setState({ providers: { [id]: config as ProviderConfig } });
-  const adapter = { id, capabilities: { planMode: true, autoMode }, models } as unknown as AdapterInfo;
+  const adapter = { id, capabilities: { planMode: true, autoMode, noUnattended }, models } as unknown as AdapterInfo;
   render(<ProviderConfigForm port={31415} adapterId={id} label={id} adapter={adapter} />);
   return adapter;
 }
@@ -116,4 +117,11 @@ it.each([
   expect(offered('mode-option-auto')).toBe(autoMode === true);
   expect(offered('cliproxy-small-fast-model')).toBe(proxied.length > 0);
   expect(byId('cliproxy-status').textContent).toBe(status);
+});
+
+it('shows Interactive for an old Unattended default on Antigravity', () => {
+  show({ id: 'agy', noUnattended: true, autoMode: true, config: { defaultMode: 'yolo' } });
+  expect(screen.queryByTestId('settings-agy-mode-option-yolo')).toBeNull();
+  expect(byId('mode-option-default', 'agy')).toBeChecked();
+  expect(byId('mode-option-auto', 'agy')).toBeEnabled();
 });

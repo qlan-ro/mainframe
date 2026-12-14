@@ -6,6 +6,7 @@
  * a name and a sentence carry each mode; amber only adds to them. Unattended asks first: the
  * outline marks the request until the question is answered.
  */
+import { offersMode } from '@qlan-ro/mainframe-client-core/sessions/permission-modes';
 import { useId, type ReactNode } from 'react';
 import { Bot, Hand, Pencil, Zap } from 'lucide-react';
 import type { ExecutionMode } from '@qlan-ro/mainframe-types';
@@ -26,7 +27,7 @@ const description = (mode: ExecutionMode) =>
 
 export function PermissionSection({ control, className }: { control: PermissionControl; className?: string }) {
   const hintId = useId();
-  const stops: SliderStop[] = PERMISSION_MODES.filter((m) => m.id !== 'auto' || control.autoAllowed).map((m) => ({
+  const stops: SliderStop[] = PERMISSION_MODES.filter((m) => offersMode(m.id, control.capabilities)).map((m) => ({
     id: m.id,
     label: m.label,
     icon: ICONS[m.id],

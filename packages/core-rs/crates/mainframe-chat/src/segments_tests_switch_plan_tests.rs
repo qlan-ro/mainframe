@@ -26,8 +26,10 @@ fn input<'a>(chat: &'a Chat, layout: &'a SegmentLayout, target: &'a str) -> Swit
         requested_model: None,
         requested_tuning: None,
         default_model: Some("codex-default"),
-        target_auto_mode: false,
-        target_plan_mode: true,
+        target: mainframe_types::adapter::AdapterCapabilities {
+            plan_mode: true,
+            ..Default::default()
+        },
         now: "2026-10-06T10:00:00Z",
         new_segment_id: "seg_new",
         new_native_id: "ns_new",
@@ -149,12 +151,31 @@ fn the_request_overrides_the_returning_snapshot() {
     let mut i = input(&chat, &layout, "codex");
     i.requested_model = Some("codex-pro");
     i.requested_tuning = Some(&tuning);
-    i.target_auto_mode = true;
+    i.target.auto_mode = true;
     let commit = plan_switch(&i).unwrap();
     assert_eq!(commit.settings.model.as_deref(), Some("codex-pro"));
     assert_eq!(commit.settings.ultracode, Some(true));
     // A target that supports auto keeps it.
     assert_eq!(commit.settings.permission_mode, Some(ExecutionMode::Auto));
+}
+
+#[test]
+fn a_switch_to_a_provider_without_unattended_narrows_only_that_mode() {
+    let layout = claude_only();
+    for (from, expected) in [
+        (ExecutionMode::Yolo, ExecutionMode::Default),
+        (ExecutionMode::Auto, ExecutionMode::Auto),
+    ] {
+        let mut chat = chat("claude");
+        chat.permission_mode = Some(from);
+        let mut i = input(&chat, &layout, "agy");
+        i.target.no_unattended = true;
+        i.target.auto_mode = true;
+        assert_eq!(
+            plan_switch(&i).unwrap().settings.permission_mode,
+            Some(expected)
+        );
+    }
 }
 
 #[test]

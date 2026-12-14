@@ -20,6 +20,7 @@ async fn google_lists_the_account_models_and_groups_their_efforts() {
     use mainframe_types::adapter::EffortLevel::{High, Low, Medium, Xhigh};
     let fixture = Fixture::new();
     let adapter = &fixture.adapter;
+    assert!(adapter.capabilities().no_unattended);
     let models = adapter.refresh_catalog(None).await.unwrap().unwrap();
     let ids: Vec<_> = models.iter().map(|m| m.id.as_str()).collect();
     assert_eq!(ids, ["gemini-4-hydrogen", "gemini-4-carbon", "future"]);

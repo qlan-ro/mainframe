@@ -25,6 +25,7 @@ export interface CatalogProvider {
   color: string;
   planMode: boolean;
   autoMode?: boolean;
+  noUnattended?: boolean;
   models: CatalogModel[];
 }
 
@@ -37,6 +38,7 @@ export function buildProviders(adapters: readonly ComposerAdapter[]): CatalogPro
       color: MV_ADAPTERS[a.id]?.c ?? FALLBACK_ADAPTER_COLOR,
       planMode: a.capabilities?.planMode ?? false,
       autoMode: a.capabilities?.autoMode ?? false,
+      noUnattended: a.capabilities?.noUnattended,
       models: (a.models ?? []).map((m) => ({
         id: m.id,
         label: m.label ?? m.id,

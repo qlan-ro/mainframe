@@ -184,6 +184,8 @@ impl ChatLifecycleManager {
             warn!(chat_id, "chat not found");
             return None;
         };
+        let caps = self.shared.deps.adapter_capabilities(&chat.adapter_id);
+        chat.permission_mode = chat.permission_mode.map(|mode| caps.supported_mode(mode));
         self.shared.active_chats.insert(
             chat_id.to_string(),
             Arc::new(Mutex::new(ActiveChat::new(chat.clone(), None))),

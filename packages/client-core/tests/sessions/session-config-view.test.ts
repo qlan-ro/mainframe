@@ -116,7 +116,7 @@ describe('the session’s catalog', () => {
       { id: 'opus', label: 'Opus', description: 'catalog text' },
       { id: 'custom-1', label: 'CUSTOM-1' },
     ]);
-    expect(live.capabilities).toMatchObject({ planMode: false, autoMode: true });
+    expect(live.capabilities).toMatchObject({ planMode: false, autoMode: true, noUnattended: true });
   });
 
   it.each([

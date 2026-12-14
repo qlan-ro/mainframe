@@ -17,11 +17,7 @@ use crate::segments::switch_rules::{SwitchCheck, SwitchError, check_switch_allow
 
 enum SwitchOutcome {
     Done(Box<Chat>),
-    /// No native session has started yet: an ordinary config edit. Carries
-    /// the plan mode to write, already narrowed to the target's capability
-    /// (see `plan_switch`'s own `plan_mode: chat.plan_mode && target_plan_mode`,
-    /// which this path must match: spec "Plan mode: kept when
-    /// `capabilities.planMode`, else `false`").
+    /// Before a native session starts, the ordinary config edit also narrows permissions.
     BeforeFirstMessage {
         plan_mode: bool,
     },
@@ -125,12 +121,8 @@ impl ChatManager {
             .ok_or(SwitchError::Unavailable)?;
         let unsent_fork = self.shared.deps.get_pending_fork(chat_id)?.is_some();
         if !unsent_fork && !store.has_native_id(chat_id) {
-            let target_plan_mode = self
-                .shared
-                .deps
-                .adapter_info(&req.adapter_id)
-                .is_some_and(|a| a.capabilities.plan_mode);
-            let plan_mode = chat.plan_mode.unwrap_or(false) && target_plan_mode;
+            let caps = self.shared.deps.adapter_capabilities(&req.adapter_id);
+            let plan_mode = chat.plan_mode.unwrap_or(false) && caps.plan_mode;
             return Ok(SwitchOutcome::BeforeFirstMessage { plan_mode });
         }
         let mut layout = store
@@ -161,11 +153,6 @@ impl ChatManager {
         req: &SwitchProviderRequest,
         default_model: Option<String>,
     ) -> Result<SwitchCommit, SwitchError> {
-        let caps = self
-            .shared
-            .deps
-            .adapter_info(&req.adapter_id)
-            .map(|a| a.capabilities);
         let now = now_iso8601();
         let new_segment_id = format!("seg_{}", nanoid::nanoid!());
         let new_native_id = format!("ns_{}", nanoid::nanoid!());
@@ -176,8 +163,7 @@ impl ChatManager {
             requested_model: req.model.as_deref(),
             requested_tuning: req.tuning.as_ref(),
             default_model: default_model.as_deref(),
-            target_auto_mode: caps.is_some_and(|c| c.auto_mode),
-            target_plan_mode: caps.is_some_and(|c| c.plan_mode),
+            target: self.shared.deps.adapter_capabilities(&req.adapter_id),
             now: &now,
             new_segment_id: &new_segment_id,
             new_native_id: &new_native_id,
