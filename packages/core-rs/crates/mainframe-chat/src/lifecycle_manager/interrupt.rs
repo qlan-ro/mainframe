@@ -174,7 +174,7 @@ impl ChatLifecycleManager {
     }
     fn pause_interrupted_queue(&self, chat_id: &str, adapter_id: &str) {
         if crate::chat_manager::shared::holds_turn_queue(adapter_id)
-            && self.shared.pause_maintenance_queue(chat_id, "Interrupted")
+            && self.shared.pause_for_interrupt(chat_id)
         {
             self.event_handler
                 .notify_chat_surface(ChatSurfaceEvent::QueueChanged {

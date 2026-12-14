@@ -4,12 +4,17 @@ use super::*;
 use mainframe_db::idle_compaction_queue::{DeliveryState, QueuedInput};
 use mainframe_types::seam_error::SeamError;
 use mainframe_types::sync::LockExt as _;
+use std::collections::HashSet;
 
 impl ChatManager {
-    /// Stop clears the queue under `queue-control:`, so it cannot also wait
-    /// on the drain's lock, which is taken before that one.
-    pub(super) async fn cancel_maintenance_queue(&self, chat_id: &str) -> Result<(), SeamError> {
-        for input in self.disarm_queue(chat_id)? {
+    /// Stop clears the input it `listed`, under `queue-control:`, so it cannot
+    /// also wait on the drain's lock, which is taken before that one.
+    pub(super) async fn cancel_maintenance_queue(
+        &self,
+        chat_id: &str,
+        listed: &HashSet<String>,
+    ) -> Result<(), SeamError> {
+        for input in self.disarm_queue(chat_id, Some(listed))? {
             let arrived =
                 written_without_receipt(&input) && self.provider_may_hold(chat_id, &input).await;
             self.clear_queued_input(chat_id, &input, arrived)?;
@@ -29,7 +34,7 @@ impl ChatManager {
             .acquire(&format!("maintenance:{chat_id}"))
             .await;
         let mut written = Vec::new();
-        for input in self.disarm_queue(chat_id)? {
+        for input in self.disarm_queue(chat_id, None)? {
             if written_without_receipt(&input) {
                 written.push(input);
             } else {
@@ -62,8 +67,15 @@ impl ChatManager {
 
     /// Disarmed under the write gate first, so no final check admits a row
     /// meanwhile; the store is updated after the gate is released.
-    fn disarm_queue(&self, chat_id: &str) -> Result<Vec<QueuedInput>, SeamError> {
-        let inputs = self.shared.deps.idle_queue_list(chat_id)?;
+    fn disarm_queue(
+        &self,
+        chat_id: &str,
+        only: Option<&HashSet<String>>,
+    ) -> Result<Vec<QueuedInput>, SeamError> {
+        let mut inputs = self.shared.deps.idle_queue_list(chat_id)?;
+        if let Some(only) = only {
+            inputs.retain(|input| only.contains(&input.uuid));
+        }
         self.shared.with_queue_write_gate(chat_id, |gate| {
             for input in &inputs {
                 gate.disarm(&input.uuid);

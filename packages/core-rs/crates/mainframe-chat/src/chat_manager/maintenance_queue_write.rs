@@ -23,6 +23,8 @@ pub(crate) struct QueueWriteGate {
     armed: HashMap<String, QueuedInput>,
     /// Rows whose line's first bytes the pipe accepted inside a final check.
     written: HashMap<String, (Option<String>, bool)>,
+    /// Set while a Stop's pause holds the queue and the Stop may still fail.
+    pub(super) stop: Option<super::maintenance_queue_stop::StopWindow>,
 }
 
 /// The queued prompt a chat waits to see echoed, and the dispatch attempt

@@ -103,6 +103,8 @@ impl ChatManager {
         session.is_some_and(|session| session.turn_is_stalled(mainframe_types::time::now_ms()))
     }
 
+    /// Holds the queue while the turn stops. A Stop that fails leaves the
+    /// queue as it found it.
     pub async fn stop_chat(
         &self,
         chat_id: &str,
@@ -111,20 +113,10 @@ impl ChatManager {
             .handoff_locks
             .acquire(&format!("queue-control:{chat_id}"))
             .await;
-        let paused = if self
-            .get_chat(chat_id)
-            .is_some_and(|chat| holds_turn_queue(&chat.adapter_id))
-        {
-            self.pause_for_stop(chat_id)?
-        } else {
-            self.cancel_maintenance_queue(chat_id).await?;
-            false
-        };
+        let hold = self.hold_queue_for_stop(chat_id)?;
         self.lifecycle.orchestration().stopping(chat_id).await;
         let stopped = self.lifecycle.interrupt_chat(chat_id).await;
-        if stopped.is_err() && paused {
-            self.end_failed_stop_pause(chat_id);
-        }
+        self.settle_stop(chat_id, hold, stopped.is_ok()).await;
         Ok(stopped?)
     }
 

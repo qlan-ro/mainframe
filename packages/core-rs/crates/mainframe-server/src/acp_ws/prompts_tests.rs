@@ -45,6 +45,11 @@ impl Session {
         session
     }
 
+    /// A chat on an agent whose turns hold no queue in the app.
+    pub(super) async fn without_turn_queue() -> Self {
+        Self::on("plain").await
+    }
+
     async fn on(adapter_id: &str) -> Self {
         let adapter = StubAdapter::live(adapter_id);
         let live = adapter.live.clone().unwrap();

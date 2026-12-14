@@ -40,6 +40,9 @@ pub(super) struct IdleTestSession {
     pub hold_send: AtomicBool,
     pub send_started: tokio::sync::Notify,
     pub quiescence: Mutex<mainframe_adapter_api::adapter::InputQuiescence>,
+    /// Runs inside the next interrupt, before it answers.
+    pub during_interrupt: Mutex<Option<BoxFuture<'static, ()>>>,
+    pub interrupt_failure: Mutex<Option<AdapterError>>,
 }
 #[path = "idle_test_write.rs"]
 mod write;
@@ -79,6 +82,8 @@ impl IdleTestSession {
             hold_send: AtomicBool::new(false),
             send_started: tokio::sync::Notify::new(),
             quiescence: Mutex::new(mainframe_adapter_api::adapter::InputQuiescence::Quiet),
+            during_interrupt: Mutex::new(None),
+            interrupt_failure: Mutex::new(None),
         }
     }
 }
@@ -227,7 +232,14 @@ impl AdapterSession for IdleTestSession {
         self.inner.respond_to_permission(response)
     }
     fn interrupt(&self) -> BoxFuture<'_, Result<(), AdapterError>> {
-        self.inner.interrupt()
+        let during = self.during_interrupt.lock_recover().take();
+        let failure = self.interrupt_failure.lock_recover().take();
+        Box::pin(async move {
+            if let Some(during) = during {
+                during.await;
+            }
+            failure.map_or(Ok(()), Err)
+        })
     }
     fn interrupt_with_outcome(&self) -> BoxFuture<'_, Result<InterruptOutcome, AdapterError>> {
         Box::pin(async {
