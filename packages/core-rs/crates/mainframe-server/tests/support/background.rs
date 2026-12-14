@@ -61,15 +61,7 @@ pub fn shell(turn: &Turn, id: &str) {
 /// A subagent the turn launched in the background, as task `a1`, with one
 /// tool call `child` of its own. Returns the child's session id.
 pub fn background_child(turn: &Turn) -> String {
-    let launch = json!({ "type": "tool_use", "id": "parent", "name": "Task",
-        "input": { "prompt": "Watch the build", "description": "Watch the build",
-            "subagent_type": "Explore", "run_in_background": true } });
-    let call = json!({ "type": "tool_use", "id": "child", "name": "Read",
-        "input": { "file_path": "/tmp/build.log" }, "parentToolUseId": "parent" });
-    let content = |block: Value| serde_json::from_value::<MessageContent>(block).unwrap();
-    let sink = turn.adapter.sink();
-    sink.on_message(vec![content(launch)], None);
-    sink.on_subagent_child("parent", vec![content(call)]);
+    let child = launch_child(turn, true);
     start(
         turn,
         "a1",
@@ -77,6 +69,27 @@ pub fn background_child(turn: &Turn) -> String {
         "parent",
         String::new(),
     );
+    child
+}
+
+/// The same subagent while the turn waits on it.
+pub fn foreground_child(turn: &Turn) -> String {
+    let child = launch_child(turn, false);
+    let seed = seed("a1", BackgroundWorkKind::Agent, "parent");
+    tracker(turn).start_foreground(&turn.facade.chat_id, seed, String::new());
+    child
+}
+
+fn launch_child(turn: &Turn, background: bool) -> String {
+    let launch = json!({ "type": "tool_use", "id": "parent", "name": "Task",
+        "input": { "prompt": "Watch the build", "description": "Watch the build",
+            "subagent_type": "Explore", "run_in_background": background } });
+    let call = json!({ "type": "tool_use", "id": "child", "name": "Read",
+        "input": { "file_path": "/tmp/build.log" }, "parentToolUseId": "parent" });
+    let content = |block: Value| serde_json::from_value::<MessageContent>(block).unwrap();
+    let sink = turn.adapter.sink();
+    sink.on_message(vec![content(launch)], None);
+    sink.on_subagent_child("parent", vec![content(call)]);
     format!("{}/agent/parent", turn.facade.chat_id)
 }
 

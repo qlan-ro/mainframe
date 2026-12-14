@@ -1,10 +1,13 @@
 //! The updates that show a task: a terminal for a shell, a tool call Mainframe
 //! starts for other work, and each one's end or withdrawn control.
 
-use mainframe_types::acp::extensions::{BACKGROUND_TASK_META_KEY, ITEM_CREATED_META_KEY};
+use mainframe_types::acp::extensions::{
+    BACKGROUND_TASK_META_KEY, ITEM_CREATED_META_KEY, MAINFRAME_META_NAMESPACE,
+};
 use mainframe_types::acp::tool_call::{ToolCallStatus, ToolCallUpdate, ToolKind};
 use mainframe_types::acp::update::{
-    CancelCapabilities, SessionUpdate, TerminalExitStatus, TerminalOutput, TerminalUpdate,
+    CancelCapabilities, SessionUpdate, SubagentUpdate, TerminalExitStatus, TerminalOutput,
+    TerminalUpdate,
 };
 use mainframe_types::background_task::{BackgroundTask, BackgroundTaskStatus};
 use serde_json::{Value, json};
@@ -41,7 +44,6 @@ pub(super) fn call(task: &BackgroundTask, cancellable: bool) -> SessionUpdate {
         .find(|text| !text.is_empty())
         .cloned()
         .unwrap_or_else(|| "Background task".to_string());
-    let marker = json!({ "taskId": task.id, "kind": task.kind });
     SessionUpdate::ToolCallUpdate(ToolCallUpdate {
         title: Some(Some(title)),
         kind: Some(Some(ToolKind::Other)),
@@ -49,10 +51,28 @@ pub(super) fn call(task: &BackgroundTask, cancellable: bool) -> SessionUpdate {
         capabilities: cancellable.then(|| Some(CancelCapabilities::cancellable())),
         meta: Some(Some(merge_namespace(
             None,
-            json!({ ITEM_CREATED_META_KEY: true, BACKGROUND_TASK_META_KEY: marker }),
+            json!({ ITEM_CREATED_META_KEY: true, BACKGROUND_TASK_META_KEY: marker(task) }),
         ))),
         ..patch(&super::call_id(&task.id))
     })
+}
+
+/// A child's stop: offered with the task it stops, or withdrawn with it.
+pub(super) fn child_stop(child: &str, task: Option<&BackgroundTask>) -> SessionUpdate {
+    let meta = match task {
+        Some(task) => merge_namespace(None, json!({ BACKGROUND_TASK_META_KEY: marker(task) })),
+        None => json!({ MAINFRAME_META_NAMESPACE: null }),
+    };
+    SessionUpdate::SubagentUpdate(SubagentUpdate {
+        session_id: child.to_string(),
+        capabilities: Some(task.map(|_| CancelCapabilities::cancellable())),
+        meta: Some(Some(meta)),
+        ..SubagentUpdate::default()
+    })
+}
+
+fn marker(task: &BackgroundTask) -> Value {
+    json!({ "taskId": task.id, "kind": task.kind })
 }
 
 /// The reported end: a terminal's exit (its code is not reported, only how

@@ -238,8 +238,10 @@ pub struct ResyncParams {
 /// complete first state".
 pub const ITEM_CREATED_META_KEY: &str = "created";
 
-/// The `_meta["_mainframe.dev"]` key on the tool call Mainframe starts for a
-/// background task no terminal or child session shows: `{ taskId, kind }`.
+/// The `_meta["_mainframe.dev"]` key naming the task behind an item,
+/// `{ taskId, kind }`: on the tool call Mainframe starts for a task no
+/// terminal or child session shows, and on a child's `subagent_update` while
+/// the child offers `cancel`.
 pub const BACKGROUND_TASK_META_KEY: &str = "backgroundTask";
 
 /// The marker a truncated tool-result text block carries in its own

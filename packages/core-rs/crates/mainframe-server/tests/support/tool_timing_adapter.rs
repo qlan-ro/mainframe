@@ -23,7 +23,8 @@ pub mod skill_shelf;
 #[derive(Default)]
 pub struct ToolTimingAdapter {
     sink: Arc<Mutex<Option<Arc<dyn SessionSink>>>>,
-    /// While set, interrupting or stopping a session fails.
+    /// While set, interrupting or stopping a session, or one of its tasks,
+    /// fails.
     pub fail_stop: Arc<AtomicBool>,
     /// Every answer the session's gates got, in order.
     pub responses: Arc<Mutex<Vec<ControlResponse>>>,
@@ -231,10 +232,11 @@ impl AdapterSession for ToolTimingSession {
         task_id: String,
     ) -> BoxFuture<'_, Result<StopBackgroundTaskResult, AdapterError>> {
         self.stopped.lock().unwrap().push(task_id);
-        Box::pin(async {
+        let refused = self.fail_stop.load(Ordering::SeqCst);
+        Box::pin(async move {
             Ok(StopBackgroundTaskResult {
-                ok: true,
-                error: None,
+                ok: !refused,
+                error: refused.then(|| "the session refused to stop pid 4242".to_string()),
             })
         })
     }

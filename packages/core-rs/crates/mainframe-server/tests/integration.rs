@@ -40,6 +40,8 @@ mod acp_ws_background;
 mod acp_ws_background_cancel;
 #[path = "acp_ws_background_gates.rs"]
 mod acp_ws_background_gates;
+#[path = "acp_ws_background_stop.rs"]
+mod acp_ws_background_stop;
 #[path = "acp_ws_binary_history.rs"]
 mod acp_ws_binary_history;
 #[path = "acp_ws_compaction.rs"]

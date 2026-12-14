@@ -1,7 +1,7 @@
-//! Every chat's running background tasks as the tracker reports them, with the
-//! newest output of each shell, kept so a resume can seed a connection with
-//! what still runs. Facts reach only the connections whose provider reports
-//! background work.
+//! Every chat's running background tasks and the agents its turn waits on, as
+//! the tracker reports them, with the newest output of each shell, kept so a
+//! resume can seed a connection with what still runs. Facts reach only the
+//! connections whose provider reports background work.
 
 use std::collections::HashMap;
 use std::path::PathBuf;

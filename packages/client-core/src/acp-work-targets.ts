@@ -1,9 +1,12 @@
 /**
  * What one facade connection may stop item by item, read from the updates the daemon sent on it:
  * each terminal, tool call and child session that advertises `capabilities.cancel`, with the
- * session that reports it, and the subagent launch that names each child. A target is current
- * while its item runs and still advertises `cancel`. A resume, detach, close or delete of its root
- * drops it, and so does a new connection, since the daemon announces every item again on the next.
+ * session that reports it, and the subagent launch that names each child. A task matches by the
+ * standard fields first, a shell's terminal id or the child its launch names, and otherwise by
+ * the task the daemon marks on an item, as on a child whose launch a resume never sent. A target
+ * is current while its item runs and still advertises `cancel`. A resume, detach, close or delete
+ * of its root drops it, and so does a new connection, since the daemon announces every item again
+ * on the next.
  */
 import {
   BACKGROUND_TASK_META_KEY,
@@ -111,8 +114,10 @@ export class AcpWorkTargets {
   /** The item to stop for `task` of the chat `root`, only as this connection was told of it. */
   targetFor(root: string, task: WorkTask): WorkTarget | undefined {
     const mine = [...this.items.values()].filter((item) => item.root === root && item.cancel && !item.idle);
-    const call = mine.find((item) => item.target.type === 'tool_call' && item.taskId === task.id);
-    if (call) return call.target;
+    return this.named(root, task, mine) ?? mine.find((item) => item.taskId === task.id)?.target;
+  }
+
+  private named(root: string, task: WorkTask, mine: Item[]): WorkTarget | undefined {
     const terminal = (item: Item) => item.target.type === 'terminal' && item.target.terminalId === task.id;
     if (task.kind === 'bash') return mine.find(terminal)?.target;
     if (task.kind !== 'agent' || !task.toolUseId) return undefined;
@@ -191,7 +196,7 @@ export class AcpWorkTargets {
 
   private child(parent: string, update: SessionUpdateOf<'subagent_update'>): void {
     const target: WorkTarget = { type: 'subagent', sessionId: update.sessionId };
-    this.patch(target, parent, { cancel: cancelOf(update.capabilities) });
+    this.patch(target, parent, { cancel: cancelOf(update.capabilities), taskId: markedTask(update._meta) });
     if (update.state != null) this.childState(update.sessionId, update.state);
   }
 

@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/toast', () => ({ mfToast: { info: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
 
@@ -22,6 +22,8 @@ async function attachedPlane(client: FakeAcpClient, events: ChatStateEvent[]): P
 const notice = (severity: string, title: string, description?: string) =>
   ({ sessionUpdate: 'notice', severity, title, ...(description ? { description } : {}) }) as SessionUpdate;
 
+beforeEach(() => vi.clearAllMocks());
+
 it('shows a notice for this chat once, however many views watch it, and touches no chat state', async () => {
   const client = makeFakeAcpClient();
   const events: ChatStateEvent[] = [];
@@ -38,4 +40,20 @@ it('shows a notice for this chat once, however many views watch it, and touches 
   expect(mfToast.info).toHaveBeenCalledExactlyOnceWith('A severity this client does not know', undefined);
   expect(events).toEqual([]);
   for (const plane of planes) plane.dispose();
+});
+
+it('shows a notice on a child this chat announced, and none on another chat’s child', async () => {
+  const client = makeFakeAcpClient();
+  const plane = await attachedPlane(client, []);
+  const announce = (parent: string, child: string) =>
+    client.emitUpdate(parent, { sessionUpdate: 'subagent_update', sessionId: child } as SessionUpdate);
+  announce(CHAT_ID, `${CHAT_ID}/agent/a1`);
+  announce('other-chat', 'other-chat/agent/b1');
+
+  client.emitUpdate(`${CHAT_ID}/agent/a1`, notice('error', 'Could not stop the agent'));
+  client.emitUpdate('other-chat/agent/b1', notice('error', 'Elsewhere'));
+  client.emitUpdate(`${CHAT_ID}/agent/never-announced`, notice('error', 'Unannounced'));
+
+  expect(mfToast.error).toHaveBeenCalledExactlyOnceWith('Could not stop the agent', undefined);
+  plane.dispose();
 });

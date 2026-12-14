@@ -85,8 +85,10 @@ export type StructuredDiff = z.infer<typeof StructuredDiffSchema>;
 export const ITEM_CREATED_META_KEY = 'created';
 
 /**
- * The `_meta["_mainframe.dev"]` key on the tool call Mainframe starts for a
- * background task no terminal or child session shows: `{ taskId, kind }`.
+ * The `_meta["_mainframe.dev"]` key naming the task behind an item,
+ * `{ taskId, kind }`: on the tool call Mainframe starts for a task no
+ * terminal or child session shows, and on a child's `subagent_update` while
+ * the child offers `cancel`.
  */
 export const BACKGROUND_TASK_META_KEY = 'backgroundTask';
 
