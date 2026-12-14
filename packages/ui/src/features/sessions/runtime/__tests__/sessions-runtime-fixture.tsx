@@ -45,7 +45,7 @@ vi.mock('@/lib/daemon/acp-sessions', () => ({
   createAcpSession: vi.fn(),
   resolveChatCwd: async () => '/projects/p1',
 }));
-vi.mock('@/lib/daemon/acp-session-config', () => ({ applySetupConfig: vi.fn(), rememberSetupConfig: vi.fn() }));
+vi.mock('@/lib/daemon/acp-session-config', () => ({ applySetupConfig: vi.fn() }));
 // Nothing here may reach a daemon.
 const network = vi.fn(() => Promise.reject(new TypeError('no network in this test')));
 vi.stubGlobal('fetch', network);

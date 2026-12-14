@@ -12,6 +12,7 @@ import type { AcpChatController } from '@/features/chat/controller/acp-chat-cont
 import type { z } from 'zod';
 import type { embedConfig } from '@qlan-ro/mainframe-client-core/embed/bridge';
 import { sessionCommandsFeed } from './session-commands-feed';
+import { sessionConfigFeed } from './session-config-feed';
 
 declare global {
   interface Window {
@@ -91,12 +92,14 @@ function observe(controller: Controller): () => void {
       canSend: canSend(state),
     };
     commands.sync();
+    config.sync();
     const snapshot = JSON.stringify(event);
     if (lastState === snapshot) return;
     lastState = snapshot;
     post(event);
   };
   const commands = sessionCommandsFeed(controller, post);
+  const config = sessionConfigFeed(controller, post);
   const unsubscribe = controller.subscribeState(publish);
   const unsubscribeHeld = useHeldQueue.subscribe(publish);
   publish();
@@ -104,6 +107,7 @@ function observe(controller: Controller): () => void {
     unsubscribe();
     unsubscribeHeld();
     commands.stop();
+    config.stop();
   };
 }
 

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SessionConfigOptionsSchema } from '@qlan-ro/mainframe-types';
 
 export const EMBED_VERSION = 1;
 const version = z.literal(EMBED_VERSION);
@@ -125,8 +126,21 @@ export const embedSessionCommands = z.object({
     .max(2000),
 });
 
+/**
+ * The open chat's session settings on its adapter's connection in the page, each list as it
+ * arrives; null once the session leaves that connection.
+ */
+export const embedSessionConfig = z.object({
+  version,
+  type: z.literal('config'),
+  chatId,
+  adapterId: z.string().nullable(),
+  configOptions: SessionConfigOptionsSchema.nullable(),
+});
+
 export type EmbedEvent = { version: typeof EMBED_VERSION } & (
   | z.output<typeof embedSessionCommands>
+  | z.output<typeof embedSessionConfig>
   | z.output<typeof embedMessageActions>
   | z.output<typeof embedOpenSession>
   | { type: 'ready' }

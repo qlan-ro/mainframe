@@ -5,6 +5,7 @@ import {
   embedHeldRows,
   embedQueueRows,
   embedSessionCommands,
+  embedSessionConfig,
   httpUrl,
 } from '@qlan-ro/mainframe-client-core/embed/bridge';
 
@@ -23,10 +24,11 @@ export function embedExternalLink(value: string, document: string, endpoint: str
   }
 }
 
-type BridgeEvent =
+export type BridgeEvent =
   | ReturnType<typeof embedMessageActions.parse>
   | ReturnType<typeof embedOpenSession.parse>
   | ReturnType<typeof embedSessionCommands.parse>
+  | ReturnType<typeof embedSessionConfig.parse>
   | { type: 'ready' | 'error' | 'archive-outdated' }
   | { type: 'result'; requestId: string; ok: boolean; code?: 'queued_message_gone' | 'send_failed' }
   | { type: 'open-link'; url: string }
@@ -58,6 +60,8 @@ export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
         return embedOpenSession.safeParse(event).data;
       case 'commands':
         return embedSessionCommands.safeParse(event).data;
+      case 'config':
+        return embedSessionConfig.safeParse(event).data;
       case 'quote':
         return typeof event.chatId === 'string' && typeof event.text === 'string' ? event : undefined;
       case 'open-link':

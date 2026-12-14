@@ -39,7 +39,11 @@ const skill = {
 describe('session commands', () => {
   it('takes each setup reply’s list, then every update replaces it in full', async () => {
     const { store, update, replying } = client();
-    await newSession(replying({ sessionId: 's1', availableCommands: [builtin] }), { cwd: '/garden' }, store);
+    await newSession(
+      replying({ sessionId: 's1', availableCommands: [builtin] }),
+      { cwd: '/garden' },
+      { commands: store },
+    );
     expect(store.get('s1')).toEqual([
       {
         name: 'launch-config',
@@ -58,7 +62,7 @@ describe('session commands', () => {
       },
     ]);
 
-    await resumeSession(replying({}), { sessionId: 's1', cwd: '/garden' }, null, store);
+    await resumeSession(replying({}), { sessionId: 's1', cwd: '/garden' }, null, { commands: store });
     expect(store.get('s1')).toEqual([]);
     expect(store.get('s2')).toBeUndefined();
   });

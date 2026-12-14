@@ -98,7 +98,7 @@ it.each<[string, Partial<DraftCfg>, unknown[], unknown[][]]>([
 ])('creates the chat for %s and retires the draft', async (_what, cfg, create, worktrees) => {
   stash(cfg);
   await expect(send()).resolves.toEqual({ remoteId: 'chat-1' });
-  expect(vi.mocked(createAcpSession).mock.calls).toStrictEqual([[PORT, ...create, expect.any(Function)]]);
+  expect(vi.mocked(createAcpSession).mock.calls).toStrictEqual([[PORT, ...create]]);
   expect(vi.mocked(enableWorktree).mock.calls).toEqual(worktrees);
   expect(draftState()).toEqual(COMMITTED);
 });
@@ -156,7 +156,7 @@ describe('a stage that fails', () => {
       ['mode', 'default'],
       ['plan', true],
     ];
-    expect(vi.mocked(applySetupConfig).mock.calls).toEqual(Array(2).fill(['claude', 'chat-1', settings]));
+    expect(vi.mocked(applySetupConfig).mock.calls).toEqual(Array(2).fill([PORT, 'claude', 'chat-1', settings]));
     expect(draftState()).toEqual(COMMITTED);
   });
 });
@@ -194,12 +194,7 @@ describe('an abandoned draft', () => {
 
     stash({ projectId: 'fresh' });
     await expect(send()).resolves.toEqual({ remoteId: 'chat-2' });
-    expect(createAcpSession).toHaveBeenLastCalledWith(
-      PORT,
-      'claude',
-      { ...DRAFT, projectId: 'fresh' },
-      expect.any(Function),
-    );
+    expect(createAcpSession).toHaveBeenLastCalledWith(PORT, 'claude', { ...DRAFT, projectId: 'fresh' });
     expect(vi.mocked(archiveChat).mock.calls).toEqual(archived);
     expect(vi.mocked(discardChat).mock.calls).toEqual(discarded);
     expect([...getDiscardedChatIds()]).toEqual(discarded.length ? ['chat-1'] : []);

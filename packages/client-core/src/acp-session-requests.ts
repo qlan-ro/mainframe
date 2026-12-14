@@ -30,10 +30,15 @@ import type { SessionMethods } from './acp-capability-state';
 import type { RpcConnection } from './acp-rpc-connection';
 import { RpcError } from './acp-rpc-error';
 import type { SessionCommandStore } from './sessions/session-commands';
-
-const SESSION_NOT_FOUND = -32002;
+import { SESSION_NOT_FOUND, type SessionConfigStore } from './sessions/session-config';
 
 type Requester = Pick<RpcConnection, 'sendRequest'>;
+
+/** Where a setup reply's lists go; a session that leaves the connection drops its settings. */
+export interface SessionLists {
+  commands?: SessionCommandStore;
+  config?: SessionConfigStore;
+}
 
 export interface ResumeArgs {
   sessionId: string;
@@ -47,16 +52,17 @@ export interface ResumeArgs {
   onReply?: (response: ResumeSessionResponse) => void;
 }
 
-/** `commands` takes the reply's list inside the reply's frame handler, before any update for the session. */
+/** `lists` take the reply's lists inside the reply's frame handler, before any update for the session. */
 export async function newSession(
   connection: Requester,
   request: NewSessionRequest,
-  commands?: SessionCommandStore,
+  lists?: SessionLists,
 ): Promise<NewSessionResponse> {
   let parsed: NewSessionResponse | undefined;
   const raw = await connection.sendRequest('session/new', request, (result) => {
     parsed = NewSessionResponseSchema.parse(result);
-    commands?.replace(parsed.sessionId, parsed.availableCommands);
+    lists?.commands?.replace(parsed.sessionId, parsed.availableCommands);
+    lists?.config?.replace(parsed.sessionId, parsed.configOptions);
   });
   return parsed ?? NewSessionResponseSchema.parse(raw);
 }
@@ -84,8 +90,9 @@ export async function listAllSessions(
 }
 
 /** Stops the session's work and ends its membership on this connection; the saved session stays resumable. */
-export async function closeSession(connection: Requester, sessionId: string): Promise<void> {
+export async function closeSession(connection: Requester, sessionId: string, lists?: SessionLists): Promise<void> {
   CloseSessionResponseSchema.parse(await connection.sendRequest('session/close', { sessionId }));
+  lists?.config?.forget(sessionId);
 }
 
 function requireAdvertised(methods: SessionMethods, name: keyof SessionMethods, method: string): void {
@@ -107,6 +114,7 @@ export async function deleteSession(
   connection: Requester,
   methods: SessionMethods,
   request: DeleteSessionRequest,
+  lists?: SessionLists,
 ): Promise<void> {
   requireAdvertised(methods, 'delete', 'session/delete');
   try {
@@ -114,6 +122,7 @@ export async function deleteSession(
   } catch (error) {
     if (!(error instanceof RpcError && error.code === SESSION_NOT_FOUND)) throw error;
   }
+  lists?.config?.forget(request.sessionId);
 }
 
 function windowedReplay(capabilities: MainframeCapabilities | null): boolean {
@@ -143,12 +152,13 @@ export async function resumeSession(
   connection: Requester,
   args: ResumeArgs,
   capabilities: MainframeCapabilities | null,
-  commands?: SessionCommandStore,
+  lists?: SessionLists,
 ): Promise<ResumeSessionResponse> {
   let parsed: ResumeSessionResponse | undefined;
   const raw = await connection.sendRequest('session/resume', resumeRequest(args, capabilities), (result) => {
     parsed = ResumeSessionResponseSchema.parse(result);
-    commands?.replace(args.sessionId, parsed.availableCommands);
+    lists?.commands?.replace(args.sessionId, parsed.availableCommands);
+    lists?.config?.replace(args.sessionId, parsed.configOptions);
     args.onReply?.(parsed);
   });
   return parsed ?? ResumeSessionResponseSchema.parse(raw);

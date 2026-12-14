@@ -230,3 +230,70 @@ async fn changes_made_outside_acp_reach_every_active_peer() {
         .await;
     }
 }
+
+async fn first_turn(client: &mut WsClient, session: &str) -> Value {
+    client
+        .send_json(&json!({
+            "jsonrpc":"2.0", "id":3, "method":"session/prompt",
+            "params":{"sessionId":session,"prompt":[{"type":"text","text":"First turn"}]}
+        }))
+        .await;
+    let mut accepted = None;
+    let mut live = None;
+    read_until(client, |frame| {
+        if frame["id"] == 3 {
+            assert!(frame["result"]["messageId"].is_string(), "{frame}");
+            accepted = Some(frame["result"]["messageId"].clone());
+        }
+        let update = &frame["params"]["update"];
+        if frame["params"]["sessionId"] == session && update["sessionUpdate"] == "user_message" {
+            live = Some(update["messageId"].clone());
+        }
+        accepted.is_some() && live.is_some()
+    })
+    .await;
+    assert_eq!(live, accepted);
+    accepted.unwrap()
+}
+
+#[tokio::test]
+async fn a_state_only_rejoin_for_draft_settings_still_allows_history_on_the_same_socket() {
+    let facade = spawn_facade_server(Arc::new(
+        support::tool_timing_adapter::ToolTimingAdapter::default(),
+    ))
+    .await;
+    let (creator, session, _) = new_session(&facade).await;
+    drop(creator);
+    let (mut client, _) = join(&facade, &session).await;
+    let (_, configured) = set(&mut client, 2, &session, "mode", json!("acceptEdits")).await;
+    assert_eq!(
+        current(&configured["result"]["configOptions"], "mode"),
+        "acceptEdits"
+    );
+
+    let message = first_turn(&mut client, &session).await;
+    client
+        .send_json(&json!({
+            "jsonrpc":"2.0", "id":4, "method":"session/resume",
+            "params":{"sessionId":session,"cwd":facade.cwd(),"replayFrom":{"type":"start"}}
+        }))
+        .await;
+    let mut history = Vec::new();
+    let reply = read_until(&mut client, |frame| {
+        let update = &frame["params"]["update"];
+        if frame["params"]["sessionId"] == session {
+            match update["sessionUpdate"].as_str() {
+                Some("user_message") => history.push(update["messageId"].clone()),
+                Some("replay_complete") => history.push(json!("complete")),
+                _ => {}
+            }
+        }
+        frame["id"] == 4
+    })
+    .await;
+    assert_eq!(history, [message, json!("complete")]);
+    assert_eq!(
+        current(&reply["result"]["configOptions"], "mode"),
+        "acceptEdits"
+    );
+}
