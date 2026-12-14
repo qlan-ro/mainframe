@@ -210,8 +210,6 @@ describe('the provider strip', () => {
   it.each([
     ['the first message', 'main', [], ['favourites', 'claude', 'codex']],
     ['later ones', 'main', [{ id: 'm1' }], ['favourites', 'claude', 'codex']],
-    // A side chat's provider is a copy of its parent's (#344).
-    ['a side chat, which keeps its own', 'side', [{ id: 'm1' }], ['favourites', 'claude']],
   ] as const)('offers the providers a chat can move to, for %s', async (_case, variant, messages, tiles) => {
     seedCatalog(CLAUDE, CODEX);
     thread.messages = [...messages];
@@ -224,6 +222,24 @@ describe('the provider strip', () => {
     );
     expect(modelRow('sonnet')).toBeInTheDocument();
     expect(screen.getByTestId('composer-permission-mode-select')).toBeInTheDocument();
+  });
+
+  // A side chat's provider is a copy of its parent's (#344).
+  it('is not in a side chat, which lists its own provider’s models, endpoint ones included', async () => {
+    seedCatalog(claudeWith(...CLAUDE.models, { id: 'cliproxy/kimi', label: 'kimi-k3', group: 'CLIProxyAPI' }), CODEX);
+    thread.messages = [{ id: 'm1' }];
+    renderToolbar({}, 'side');
+    const menu = within(await openModelMenu());
+
+    expect(menu.queryByRole('tablist')).toBeNull();
+    expect(menu.queryByTestId('composer-model-add-provider')).toBeNull();
+    expect(testIds(new RegExp(`^${ROW}`))).toEqual([
+      `${ROW}default`,
+      `${ROW}sonnet`,
+      `${ROW}opus`,
+      `${ROW}cliproxy/kimi`,
+    ]);
+    expect(menu.getByRole('listbox')).toHaveAccessibleName('Claude models');
   });
 
   // In the daemon's refusal order.

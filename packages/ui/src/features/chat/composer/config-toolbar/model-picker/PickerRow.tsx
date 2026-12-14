@@ -2,8 +2,9 @@
 
 /**
  * One 32 px model row: its source's mark, the name, the check beside it, and on the lit row the
- * level a pick gives with its bars. A bar picks the model at that level; the star keeps the model
- * in Favourites (⌘D, or Ctrl+D off the Mac).
+ * level a pick gives with its bars, or Default when the provider settles it. Only a bar picks the
+ * model at a level; the rest of the row picks it alone. The star keeps the model in Favourites
+ * (⌘D, or Ctrl+D off the Mac).
  */
 import { Check, Lock, LoaderCircle } from 'lucide-react';
 import type { EffortLevel } from '@qlan-ro/mainframe-types';
@@ -48,7 +49,7 @@ export function PickerRow(props: PickerRowProps) {
       data-testid={`composer-model-select-option-${model.id}`}
       data-lit={lit || undefined}
       onMouseDown={(event) => inactive && event.preventDefault()}
-      onClick={() => !inactive && props.onPick(props.sweep ?? undefined)}
+      onClick={() => !inactive && props.onPick()}
       className={cn(
         'flex h-8 shrink-0 cursor-default items-center rounded-[7px] pr-2.5 pl-[15px] text-row font-medium select-none focus-visible:focus-line-inset',
         lit && 'bg-picker-lit',
@@ -97,10 +98,10 @@ const levelsShown = ({ row }: PickerRowProps) => effortLevels(row.model).length 
 
 function Levels({ row, effort, sweep, inactive, onPick, onSweep }: PickerRowProps) {
   const levels = effortLevels(row.model);
-  if (levels.length === 0 || effort.level == null) return null;
+  if (levels.length === 0) return null;
   const shown = sweep ?? effort.level;
   const mode = sweep ? 'sweep' : effort.inherited ? 'inherited' : 'set';
-  const index = levels.indexOf(shown);
+  const index = shown ? levels.indexOf(shown) : -1;
   return (
     <span
       data-testid={`composer-model-${row.model.id}-levels`}
@@ -108,14 +109,13 @@ function Levels({ row, effort, sweep, inactive, onPick, onSweep }: PickerRowProp
         'ml-auto flex shrink-0 items-center gap-1.5 pl-2 text-meta/4 text-picker-sub motion-safe:animate-in motion-safe:fade-in-0',
         mode === 'sweep' && 'text-picker-ink',
       )}
-      onPointerLeave={() => onSweep(null)}
     >
       <span className="flex min-w-16 items-center justify-end gap-1">
         {effort.locked && <Lock aria-hidden className="size-3" />}
-        {effortName(shown)}
+        {shown ? effortName(shown) : 'Default'}
       </span>
       {!effort.locked && levels.length > 1 && (
-        <span className="flex h-8">
+        <span className="flex h-8" onPointerLeave={() => onSweep(null)}>
           {levels.map((level, i) => (
             <span
               key={level}

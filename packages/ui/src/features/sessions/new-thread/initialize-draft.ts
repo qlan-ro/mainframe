@@ -49,7 +49,12 @@ export async function initializeDraft(args: InitializeDraftArgs): Promise<DraftC
   }
 }
 
-export async function reinitializeDraftAdapter(args: InitializeDraftArgs & { adapterId: string }): Promise<DraftCfg> {
+/** What the user picked on the new adapter while it loaded; only the winning attempt writes it. */
+export type DraftChoice = Partial<Pick<DraftCfg, 'model' | 'effort'>>;
+
+export async function reinitializeDraftAdapter(
+  args: InitializeDraftArgs & { adapterId: string; choice?: DraftChoice },
+): Promise<DraftCfg> {
   const existing = getDraftConfig(args.localId);
   if (!existing || !useNewThreadReady.getState().isReady(args.localId)) {
     throw new Error(`Cannot reinitialize draft: ${args.localId} has no ready snapshot`);
@@ -71,6 +76,7 @@ export async function reinitializeDraftAdapter(args: InitializeDraftArgs & { ada
       ...(current.pendingWorktree !== undefined ? { pendingWorktree: current.pendingWorktree } : {}),
       // Switching adapters must not silently drop the user's temporary choice (todo #346).
       ...(current.temporary !== undefined ? { temporary: current.temporary } : {}),
+      ...args.choice,
     };
     setDraftConfig(args.localId, snapshot);
     useNewThreadReady.getState().completeInitialization(args.localId, attempt);
@@ -79,6 +85,13 @@ export async function reinitializeDraftAdapter(args: InitializeDraftArgs & { ada
     useNewThreadReady.getState().completeInitialization(args.localId, attempt);
     throw error;
   }
+}
+
+/** Makes any adapter replacement still loading for `localId` lose, leaving its snapshot as it is. */
+export function cancelDraftReplacement(localId: string): void {
+  const store = useNewThreadReady.getState();
+  if (!store.isReady(localId)) return;
+  store.completeInitialization(localId, store.beginReadyReplacement(localId));
 }
 
 async function resolveSnapshot(

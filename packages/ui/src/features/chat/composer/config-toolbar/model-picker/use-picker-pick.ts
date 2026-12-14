@@ -4,7 +4,8 @@
  * Picking from the list. A name gives that model at the chat's effort (clamped); a bar gives the
  * model at that level, as one change. Another provider's row switches the chat in place mid-chat
  * (one request, effort included), or picks that provider before the first message. While a pick
- * is out the picker waits; only that pick's answer ends the wait.
+ * is out the picker waits; only that pick's answer ends the wait. A draft never waits: its latest
+ * pick outranks one still loading.
  */
 import { useEffect, useRef, useState } from 'react';
 import type { EffortLevel } from '@qlan-ro/mainframe-types';
@@ -55,8 +56,10 @@ export function usePickerPick(
     );
   };
 
+  const busy = () => out.current != null && !props.draftMode;
+
   const pick = (row: PickerRow, level?: EffortLevel | null) => {
-    if (out.current) return;
+    if (busy()) return;
     const { chat, providerDefaults } = props;
     if (row.adapterId !== activeId) return elsewhere(row, level ?? undefined);
     if (row.model.id === currentModelId) {
@@ -76,5 +79,5 @@ export function usePickerPick(
     });
   };
 
-  return { pending, pick, busy: () => out.current != null };
+  return { pending, pick, busy };
 }

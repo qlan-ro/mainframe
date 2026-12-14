@@ -16,7 +16,7 @@ import type {
 } from '@qlan-ro/mainframe-types';
 import { setChatConfig, setChatTuning, type ChatConfigPatch } from '@/lib/api/chats';
 import { patchDraftConfig, type DraftCfg } from '@/features/sessions/runtime/draft-config';
-import { reinitializeDraftAdapter } from '@/features/sessions/new-thread/initialize-draft';
+import { cancelDraftReplacement, reinitializeDraftAdapter } from '@/features/sessions/new-thread/initialize-draft';
 import { useSettingsStore } from '@/store/settings';
 import { supportsCliModel } from '@/lib/cli-model';
 import { mfToast } from '@/lib/toast';
@@ -53,7 +53,19 @@ function startingModel(adapters: AdapterInfo[], id: string): string {
 
 export function useTuningSetters(ctx: TuningSetterContext) {
   const { adapters, draft, port, patchChatId, draftId, guard, reconcileModelResponse } = ctx;
-  const initializing = useRef(new Set<string>());
+  /** Drafts with an adapter still loading: a later choice outranks it. */
+  const loading = useRef(new Map<string, object>());
+  /** A tuning choice on the draft's own adapter makes a load still out lose, so it cannot overwrite the choice. */
+  const settleDraft = useCallback((id: string) => {
+    if (loading.current.delete(id)) cancelDraftReplacement(id);
+  }, []);
+  const patchDraft = useCallback(
+    (id: string, patch: Partial<DraftCfg>) => {
+      settleDraft(id);
+      patchDraftConfig(id, patch);
+    },
+    [settleDraft],
+  );
 
   const tune = useCallback(
     (tuning: SessionTuning, label: string) => {
@@ -101,26 +113,26 @@ export function useTuningSetters(ctx: TuningSetterContext) {
 
   const setEffort = useCallback(
     (effort: EffortLevel | null) => {
-      if (draftId) return patchDraftConfig(draftId, { effort });
+      if (draftId) return patchDraft(draftId, { effort });
       if (port == null || !patchChatId) return;
       guard({ kind: 'effort', to: effort }, () => void tune({ effort }, 'setEffort'));
     },
-    [draftId, guard, tune, port, patchChatId],
+    [draftId, guard, tune, port, patchChatId, patchDraft],
   );
 
   const setFeature = useCallback(
     (key: FeatureKey, on: boolean) => {
-      if (draftId) return patchDraftConfig(draftId, { [key]: on });
+      if (draftId) return patchDraft(draftId, { [key]: on });
       if (port == null || !patchChatId) return;
       // Write ONLY the touched field — ultracode→xhigh coercion is a daemon resolver invariant.
       guard({ kind: 'feature', key, to: on }, () => void tune({ [key]: on }, `setFeature(${key})`));
     },
-    [draftId, guard, tune, port, patchChatId],
+    [draftId, guard, tune, port, patchChatId, patchDraft],
   );
 
   const setModel = useCallback(
     (model: string, { effort, onStart, onSettled }: ModelPickOptions = {}) => {
-      if (draftId) return patchDraftConfig(draftId, effort ? { model, effort } : { model });
+      if (draftId) return patchDraft(draftId, effort ? { model, effort } : { model });
       const apply = () => {
         onStart?.();
         void patchConfig({ model }, 'setModel')
@@ -129,29 +141,35 @@ export function useTuningSetters(ctx: TuningSetterContext) {
       };
       guard(effort ? { kind: 'both', model, effort } : { kind: 'model', to: model }, apply);
     },
-    [draftId, guard, patchConfig, followWithEffort],
+    [draftId, guard, patchConfig, followWithEffort, patchDraft],
   );
 
   const setAdapter = useCallback(
     (id: string, model?: string, effort?: EffortLevel): Promise<void> => {
       if (draftId && draft && port != null) {
-        if (initializing.current.has(id)) return Promise.resolve();
-        initializing.current.add(id);
+        const choice = model ? (effort ? { model, effort } : { model }) : undefined;
+        if (id === draft.adapterId) {
+          if (choice) patchDraft(draftId, choice);
+          else settleDraft(draftId);
+          return Promise.resolve();
+        }
+        const token = {};
+        loading.current.set(draftId, token);
         const args = { localId: draftId, projectId: draft.projectId, port, defaultAdapterId: null, adapters };
-        return reinitializeDraftAdapter({ ...args, adapterId: id })
-          .then(() => {
-            if (model) patchDraftConfig(draftId, effort ? { model, effort } : { model });
-          })
+        return reinitializeDraftAdapter({ ...args, adapterId: id, choice })
+          .then(() => undefined)
           .catch((err: unknown) =>
             console.warn('[composer/useComposerTuning] setAdapter draft initialization failed', { err }),
           )
-          .finally(() => initializing.current.delete(id));
+          .finally(() => {
+            if (loading.current.get(draftId) === token) loading.current.delete(draftId);
+          });
       }
       return patchConfig({ adapterId: id, model: model ?? startingModel(adapters, id) }, 'setAdapter').then((took) =>
         followWithEffort(took, effort),
       );
     },
-    [adapters, draft, draftId, patchConfig, port, followWithEffort],
+    [adapters, draft, draftId, patchConfig, port, followWithEffort, patchDraft, settleDraft],
   );
 
   const setPermissionMode = useCallback(

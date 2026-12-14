@@ -181,26 +181,6 @@ describe('where a control writes', () => {
     expect(chats.setChatTuning).not.toHaveBeenCalled();
   });
 
-  it('setAdapter on a draft initializes it again, once while that is in flight', () => {
-    showDraft();
-    reinitializeDraftAdapter.mockReturnValue(new Promise(() => {}));
-    const adapters = [CLAUDE];
-    const { result } = renderTuning(adapters);
-    act(() => {
-      void result.current.setAdapter('gemini');
-      void result.current.setAdapter('gemini');
-    });
-    expect(reinitializeDraftAdapter).toHaveBeenCalledExactlyOnceWith({
-      localId: LOCAL_ID,
-      projectId: 'proj-draft',
-      port: PORT,
-      defaultAdapterId: null,
-      adapters,
-      adapterId: 'gemini',
-    });
-    expect(patchDraftConfig).not.toHaveBeenCalled();
-  });
-
   it('changes the tuning before the catalog is there, and logs a refusal', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const err = new Error('daemon unreachable');

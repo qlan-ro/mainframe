@@ -39,6 +39,9 @@ export function useProviderDefaults(adapterId: string | null): ProviderConfig | 
   return config;
 }
 
+/** Codex reads its model and effort from its own config when a chat names none. */
+export const cliConfiguresTuning = (adapterId: string | null | undefined) => adapterId === 'codex';
+
 export type InheritedTuning = TuningDefaults & {
   /** The model the CLI runs for a chat that names none; null while it is unknown. */
   configuredModel?: string | null;
@@ -47,7 +50,7 @@ export type InheritedTuning = TuningDefaults & {
 /** The provider defaults of `chat`, with Codex's own model and effort behind them. */
 export function useTuningDefaults(port: number | null, chat: Chat | null): InheritedTuning | undefined {
   const provider = useProviderDefaults(chat?.adapterId ?? null);
-  const codex = chat?.adapterId === 'codex';
+  const codex = cliConfiguresTuning(chat?.adapterId);
   // A live session keeps the model it started with, whatever the provider default says since.
   const model = chat?.model || (chat?.sessionEffort === undefined ? provider?.defaultModel : undefined);
   const inheritsModel = codex && (!model || model === 'default');

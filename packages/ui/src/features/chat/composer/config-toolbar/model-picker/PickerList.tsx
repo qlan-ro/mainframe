@@ -1,15 +1,14 @@
 'use client';
 
 /**
- * The model list: a listbox of a fixed height (the rows it opened with), scrolling inside. The
- * Older models fold sits below the current ones; a search lists hits from every provider.
+ * The model list: a listbox as tall as the rows it opened with, scrolling inside, and shorter
+ * when the window leaves the picker less room. The Older models fold sits below the current
+ * ones; a search lists hits from every provider.
  */
 import { ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useModelFavourites } from '@/store/model-favourites';
 import { PickerRow } from './PickerRow';
 import { sourceOf, type PickerRow as Row } from './picker-catalog';
-import { rowEffort } from './picker-effort';
 import { FAVOURITE_CHORD } from './picker-keys';
 import type { ModelPickerProps } from './picker-props';
 import { OLDER_FOLD, type PickerView } from './use-picker-view';
@@ -23,13 +22,13 @@ interface PickerListProps {
   pick: (row: Row, level?: Parameters<ModelPickerProps['setEffort']>[0]) => void;
   /** Lights a stop and gives it the focus when the list holds it. */
   light: (key: string | null, focus?: boolean) => void;
+  toggleFavourite: (row: Row) => void;
   listLabel: string;
 }
 
-export function PickerList({ props, view, pending, pick, light, listLabel }: PickerListProps) {
-  const toggleFavourite = useModelFavourites((s) => s.toggle);
+export function PickerList({ props, view, pending, pick, light, toggleFavourite, listLabel }: PickerListProps) {
   const blocked = props.locked ? (props.switchBlockedReason ?? null) : null;
-  const tabStop = view.hi ?? (view.stops.includes(view.selectedKey) ? view.selectedKey : view.stops[0]);
+  const tabStop = view.anchor;
   const hover = (key: string) => {
     if (pending || key === view.hi) return;
     light(key, document.activeElement?.closest('[role=listbox]') != null);
@@ -76,12 +75,12 @@ export function PickerList({ props, view, pending, pick, light, listLabel }: Pic
                 tabbable={tabStop === row.key}
                 pending={pending === row.key}
                 inactive={pending != null || (other && blocked != null)}
-                effort={rowEffort(props.chat, row.model, props.providerDefaults)}
+                effort={view.effortOf(row)}
                 sweep={view.hi === row.key ? view.sweep : null}
                 favourite={view.favourites.includes(row.key)}
                 onPick={(level) => pick(row, level)}
                 onSweep={view.setSweep}
-                onFavourite={() => toggleFavourite(row.key)}
+                onFavourite={() => toggleFavourite(row)}
               />
             </div>
           );
@@ -102,7 +101,7 @@ export function PickerList({ props, view, pending, pick, light, listLabel }: Pic
       data-scrollbar="none"
       style={{ height: view.rows * ROW }}
       onPointerLeave={() => view.setSweep(null)}
-      className="mx-1 mb-[11px] shrink-0 overflow-auto overscroll-contain"
+      className="mx-1 mb-[11px] min-h-16 shrink overflow-auto overscroll-contain"
     >
       {view.stops.length > 0 || view.sections.some((section) => section.rows.length > 0) ? (
         body

@@ -1,9 +1,10 @@
 /** The picker's own paths: search across providers, favourites, the keyboard, the default effort and Settings. */
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   api,
   CLAUDE,
   CODEX,
+  extras,
   modelRow,
   openModelMenu,
   PORT,
@@ -12,7 +13,10 @@ import {
   seedCatalog,
   thread,
 } from './toolbar-rig';
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
+import type { ProviderConfig } from '@qlan-ro/mainframe-types';
+import { setDraftConfig } from '@/features/sessions/runtime/draft-config';
+import { useSettingsStore } from '@/store/settings';
 import userEvent from '@testing-library/user-event';
 import { useModelFavourites } from '@/store/model-favourites';
 import { onSurfaceIntent, type SurfaceIntent } from '@/store/surface-intents';
@@ -120,4 +124,97 @@ it('+ opens Settings at Providers and closes the picker', async () => {
 
   expect(intents).toEqual([{ type: 'open-settings', tab: 'providers' }]);
   expect(screen.queryByTestId('composer-provider-model-popover')).toBeNull();
+});
+
+describe('another provider’s rows', () => {
+  const draft = () => {
+    extras.state.chatId = '__LOCALID_rows';
+    setDraftConfig('__LOCALID_rows', { projectId: 'p1', adapterId: 'claude', model: 'sonnet', effort: 'high' });
+  };
+  it.each<[string, () => void, Record<string, ProviderConfig>, string]>([
+    ['a live chat keeps Codex’s own effort', () => (thread.messages = [{ id: 'm1' }]), {}, 'Default'],
+    [
+      'even with one in Settings',
+      () => (thread.messages = [{ id: 'm1' }]),
+      { codex: { defaultEffort: 'low' } },
+      'Default',
+    ],
+    ['a draft starts on Settings’ effort', draft, { codex: { defaultEffort: 'low' } }, 'Low'],
+    ['a draft leaves it to Codex’s own config', draft, {}, 'Default'],
+  ])('show the effort a pick by name gives, not this chat’s: %s', async (_case, setup, providers, shown) => {
+    setup();
+    useSettingsStore.getState().loadProviders(providers);
+    renderToolbar(thread.messages.length ? {} : null);
+    await openModelMenu();
+    fireEvent.change(search(), { target: { value: 'gp' } });
+    fireEvent.pointerMove(modelRow('gpt'));
+    expect(screen.getByTestId('composer-model-gpt-levels')).toHaveTextContent(shown);
+  });
+
+  it('take a level only from the keyboard or a bar', async () => {
+    api.switchChatProvider.mockResolvedValue(undefined as never);
+    thread.messages = [{ id: 'm1' }];
+    const user = userEvent.setup();
+    renderToolbar();
+    await openModelMenu();
+    fireEvent.click(providerTab('codex'));
+    act(() => modelRow('gpt').focus());
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByTestId('composer-model-gpt-levels')).toHaveTextContent('Low');
+    await user.keyboard('{Enter}');
+    expect(api.switchChatProvider).toHaveBeenCalledExactlyOnceWith(PORT, 'chat-a', {
+      adapterId: 'codex',
+      model: 'gpt',
+      tuning: { effort: 'low' },
+    });
+  });
+});
+
+it.each<[string, () => Element]>([
+  ['name', () => modelRow('opus')],
+  ['level', () => screen.getByTestId('composer-model-opus-levels').firstElementChild!],
+])('a click on the %s picks the model alone, even with its bars swept', async (_part, target) => {
+  const user = userEvent.setup();
+  renderToolbar();
+  await openModelMenu();
+  await user.hover(modelRow('opus'));
+  await user.hover(screen.getByTestId('composer-model-opus-bar-max'));
+  expect(screen.getByTestId('composer-model-opus-levels')).toHaveTextContent('Max');
+  // No pointer move: user-event's leaves carry no related target, which ends any sweep first.
+  fireEvent.click(target());
+
+  expect(api.setChatConfig).toHaveBeenCalledExactlyOnceWith(PORT, 'chat-a', { model: 'opus' });
+  await act(() => new Promise((done) => setTimeout(done)));
+  expect(api.setChatTuning).not.toHaveBeenCalled();
+});
+
+it('⌘D on the selected favourite hands its stop to the next one, and ↓ from the search reaches a listed row', async () => {
+  useModelFavourites.setState({ keys: ['claude\nsonnet', 'codex\ngpt'] });
+  const user = userEvent.setup();
+  renderToolbar();
+  await openModelMenu();
+  fireEvent.click(screen.getByTestId('composer-model-favourites'));
+  act(() => modelRow('sonnet').focus());
+  await user.keyboard('{Meta>}d{/Meta}');
+
+  expect(rows()).toEqual(['GPT']);
+  expect(modelRow('gpt')).toHaveFocus();
+  expect(modelRow('gpt')).toHaveAttribute('tabindex', '0');
+  await user.keyboard('{ArrowUp}');
+  expect(search()).toHaveFocus();
+  await user.keyboard('{ArrowDown}');
+  expect(modelRow('gpt')).toHaveFocus();
+});
+
+it('the footer’s permissions open on the slider, and Escape hands the focus back to the chip', async () => {
+  const user = userEvent.setup();
+  renderToolbar();
+  await openModelMenu();
+  const chip = screen.getByTestId('composer-model-permissions-chip');
+  await user.click(chip);
+  expect(within(screen.getByTestId('composer-model-permissions')).getByRole('slider')).toHaveFocus();
+
+  await user.keyboard('{Escape}');
+  expect(screen.queryByTestId('composer-model-permissions')).toBeNull();
+  expect(chip).toHaveFocus();
 });

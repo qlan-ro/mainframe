@@ -6,15 +6,13 @@
 import type { KeyboardEvent } from 'react';
 import type { EffortLevel } from '@qlan-ro/mainframe-types';
 import { isMacPlatform } from '@/features/shortcuts/platform';
-import { rowEffort, effortLevels } from './picker-effort';
+import { effortLevels } from './picker-effort';
 import type { PickerRow } from './picker-catalog';
-import type { ModelPickerProps } from './picker-props';
 import { OLDER_FOLD, type PickerView } from './use-picker-view';
 
 export const FAVOURITE_CHORD = isMacPlatform() ? '⌘D' : 'Ctrl+D';
 
 export interface PickerKeyDeps {
-  props: ModelPickerProps;
   view: PickerView;
   pending: boolean;
   pick: (row: PickerRow, level?: EffortLevel | null) => void;
@@ -30,13 +28,15 @@ const MOVES: Record<string, (here: number, last: number) => number> = {
   End: (_, last) => last,
 };
 
-/** ←→ on a lit row: the next level along its own scale. */
-function stepLevel({ props, view }: PickerKeyDeps, row: PickerRow, side: number) {
+/** ←→ on a lit row: the next level along its own scale. From an unknown level the first press
+ *  lands on the model's default, else on the end it moves from. */
+function stepLevel({ view }: PickerKeyDeps, row: PickerRow, side: number) {
   const levels = effortLevels(row.model);
-  const given = rowEffort(props.chat, row.model, props.providerDefaults);
+  const given = view.effortOf(row);
   if (given.locked || levels.length < 2) return;
-  const swept = view.hi === row.key ? view.sweep : null;
-  const at = levels.indexOf(swept ?? given.level ?? levels[0]!) + side;
+  const from = (view.hi === row.key ? view.sweep : null) ?? given.level;
+  const landing = row.model.defaultEffort && levels.includes(row.model.defaultEffort) ? row.model.defaultEffort : null;
+  const at = from ? levels.indexOf(from) + side : landing ? levels.indexOf(landing) : side > 0 ? 0 : levels.length - 1;
   view.setHi(row.key);
   view.setSweep(levels[Math.min(Math.max(at, 0), levels.length - 1)]!);
 }
@@ -65,8 +65,7 @@ function listKey(event: KeyboardEvent, deps: PickerKeyDeps): boolean {
 
 function searchKey(event: KeyboardEvent, { view, light, pick }: PickerKeyDeps): boolean {
   const first = view.stops[0];
-  if (event.key === 'ArrowDown' && first)
-    return (light(view.query.trim() ? first : (view.hi ?? view.selectedKey), true), true);
+  if (event.key === 'ArrowDown' && first) return (light(view.query.trim() ? first : view.anchor, true), true);
   const row = view.rowOf(view.hi) ?? view.rowOf(first ?? null);
   if (event.key === 'Enter' && view.query.trim() && row) return (pick(row, view.sweep), true);
   return false;

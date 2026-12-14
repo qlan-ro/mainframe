@@ -2,7 +2,7 @@
 
 /**
  * The picker's floating surface: 412 px (320 for permissions alone), its own palette, above the
- * composer. A question opened from inside it (the cache warning, Unattended) takes the focus
+ * composer, and never taller than the room Radix measures there. A question opened from inside it (the cache warning, Unattended) takes the focus
  * without closing it, so the menu stays behind the question. Escape first takes back what an
  * element holding it has open (a sweep, an ask, the permissions panel).
  */
@@ -28,7 +28,7 @@ export function PickerPopover({ className, onEscapeKeyDown, ...props }: Componen
       collisionPadding={8}
       onFocusOutside={(event) => insideQuestion(event.target) && event.preventDefault()}
       className={cn(
-        'w-[412px] max-w-[calc(100dvw-1rem)] gap-0 overflow-hidden rounded-[10px] bg-picker p-0 text-picker-ink shadow-picker ring-0',
+        'max-h-(--radix-popover-content-available-height) w-[412px] max-w-[calc(100dvw-1rem)] gap-0 overflow-hidden rounded-[10px] bg-picker p-0 text-picker-ink shadow-picker ring-0',
         className,
       )}
       {...props}
