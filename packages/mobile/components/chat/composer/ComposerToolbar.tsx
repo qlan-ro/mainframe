@@ -20,16 +20,18 @@ interface ComposerToolbarProps {
   onSteer?: () => void;
   sendDisabled?: boolean;
   contextPercent?: number;
-  /** A turn is running: with nothing typed the send slot becomes Stop. */
+  /** A turn is running: with nothing typed, or a send still pending, the send slot becomes Stop. */
   isWorking?: boolean;
   /** Stop was tapped and the run has not settled yet. */
   isStopping?: boolean;
   onStop?: () => void;
+  /** A send is out and unanswered: its draft stays, and only Stop can act on it. */
+  isSending?: boolean;
 }
 
 /** Bottom row of the composer card: attach button, config chips, send (or Stop) button. */
 export function ComposerToolbar(props: ComposerToolbarProps) {
-  const { touch = false, contextPercent, onSteer, isWorking, hasContent, isEditing, sendDisabled } = props;
+  const { touch = false, contextPercent, onSteer, isWorking, hasContent, isEditing, sendDisabled, isSending } = props;
 
   const contextUsage =
     contextPercent !== undefined ? (
@@ -41,7 +43,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
         {Math.round(contextPercent)}%
       </Text>
     ) : null;
-  const steer = onSteer && isWorking && hasContent && !isEditing && (
+  const steer = onSteer && isWorking && hasContent && !isEditing && !isSending && (
     <Pressable
       accessibilityRole="button"
       testID="composer-steer"
@@ -198,13 +200,14 @@ function PrimaryAction({
   isWorking,
   isStopping,
   onStop,
+  isSending,
 }: ComposerToolbarProps) {
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
-  const showStop = isWorking && !hasContent && !isEditing;
+  const showStop = isWorking && !isEditing && (!hasContent || isSending);
   const size = touch ? 44 : 32;
   const style = { width: size, height: size, borderRadius: 16, flexShrink: 0 };
-  const disabled = !hasContent || sendDisabled;
+  const disabled = !hasContent || sendDisabled || isSending;
   const glyphColor = disabled ? t.text4 : isEditing ? t.green : t.accent;
   if (showStop) return <StopAction touch={touch} isStopping={isStopping} onStop={onStop} />;
   return (

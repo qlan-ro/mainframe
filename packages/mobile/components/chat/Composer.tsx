@@ -55,7 +55,7 @@ interface ComposerProps {
   isEditing?: boolean;
   /** Ends the edit: on cancel, and once a save is confirmed while that edit is untouched. */
   onEndEdit?: () => void;
-  /** A turn is running: an empty composer's send slot becomes Stop. */
+  /** A turn is running: an empty composer's send slot, or one whose send is pending, becomes Stop. */
   isWorking?: boolean;
   /** Stop was tapped and the run has not settled yet. */
   isStopping?: boolean;
@@ -95,6 +95,7 @@ export const Composer = memo(function Composer({
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
   const [activeSheet, setActiveSheet] = useState<ComposerSheetView | null>(null);
   const sendingRef = useRef(false);
+  const [sending, setSending] = useState(false);
   const inputRef = useRef<TextInputHandle>(null);
   const insets = useSafeAreaInsets();
   // The keyboard dock pads by the full keyboard height, which already covers the
@@ -137,6 +138,7 @@ export const Composer = memo(function Composer({
   const handleSend = async (steer?: boolean) => {
     if (!hasContent || sendDisabled || sendingRef.current) return;
     sendingRef.current = true;
+    setSending(true);
     const trimmed = text.trim();
     const mark = edit.mark();
 
@@ -170,6 +172,7 @@ export const Composer = memo(function Composer({
       );
     } finally {
       sendingRef.current = false;
+      setSending(false);
     }
   };
 
@@ -257,6 +260,7 @@ export const Composer = memo(function Composer({
               isWorking={isWorking}
               isStopping={isStopping}
               onStop={onStop}
+              isSending={sending}
             />
           </View>
         </View>

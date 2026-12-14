@@ -1,0 +1,119 @@
+/** A send held by its image upload: the real composer keeps its draft and offers the bridge a Stop. */
+import { act, fireEvent, render, waitFor } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { Alert } from 'react-native';
+import { EmbeddedComposer } from './EmbeddedComposer';
+
+const { request, getQueuedAttachment } = vi.hoisted(() => ({ request: vi.fn(), getQueuedAttachment: vi.fn() }));
+
+vi.mock('react-native', async (original) => {
+  const rn = await original<typeof import('react-native')>();
+  return {
+    ...rn,
+    Alert: { alert: vi.fn() },
+    Keyboard: { addListener: () => ({ remove: () => undefined }), dismiss: () => undefined },
+    KeyboardAvoidingView: rn.View,
+  };
+});
+vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
+vi.mock('expo', () => ({ requireOptionalNativeModule: () => null, requireNativeModule: () => ({}) }));
+vi.mock('expo-crypto', () => ({ randomUUID: () => 'uuid' }));
+vi.mock('expo-image-picker', () => ({}));
+vi.mock('expo-file-system', () => ({}));
+vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
+vi.mock('lucide-react-native', async (original) => {
+  const icons = await original<Record<string, unknown>>();
+  const extra = ['ArrowUp', 'Bot', 'Camera', 'ClipboardCheck', 'ClipboardList', 'FileText', 'Image', 'Lock'];
+  const more = ['MessageSquare', 'Plus', 'Server', 'Shield', 'Square', 'Zap'];
+  return { ...icons, ...Object.fromEntries([...extra, ...more].map((name) => [name, icons.default])) };
+});
+vi.mock('../../ui/spin', () => ({ Spin: () => null }));
+vi.mock('../../../lib/api', () => ({ getQueuedAttachment, ApiRequestError: class extends Error {} }));
+vi.mock('../../../hooks/useContextPicker', () => ({
+  useContextPicker: () => ({ isOpen: false, items: [], expandSessionReferences: (text: string) => text }),
+}));
+vi.mock('../composer/useComposerConfig', () => ({
+  useComposerConfig: () => ({ modelLabel: 'Sonnet', planSupported: false }),
+}));
+vi.mock('../../../store/adapters', () => ({
+  useAdaptersStore: (select: (state: object) => unknown) =>
+    select({ adapters: [{ id: 'codex', capabilities: { steer: true } }] }),
+}));
+vi.mock('../../../store/projects', () => ({
+  useProjectsStore: (select: (state: { projects: [] }) => unknown) => select({ projects: [] }),
+}));
+vi.mock('./TranscriptHost', () => ({
+  useTranscriptHost: () => ({
+    request,
+    failure: null,
+    state: {
+      chatId: 'chat-1',
+      canSend: true,
+      queueRows: [{ messageId: 'message-1', content: 'Look at this', attachmentIds: ['att-1'] }],
+      heldRows: [],
+      queuedCount: 1,
+      running: true,
+      stopping: false,
+    },
+  }),
+}));
+
+const image = { name: 'a.png', mediaType: 'image/png', data: 'aGVsbG8=' };
+
+beforeEach(() => {
+  request.mockReset();
+  vi.mocked(Alert.alert).mockReset();
+  getQueuedAttachment.mockResolvedValue(image);
+});
+
+/** The composer holds the copied text and image, and its send is out waiting on the bridge. */
+async function pendingImageSend() {
+  let answerSend!: (confirmed: boolean) => void;
+  request.mockImplementation((_chatId: string, command: { type: string }) =>
+    command.type === 'send' ? new Promise((resolve) => (answerSend = resolve)) : Promise.resolve(true),
+  );
+  const view = render(<EmbeddedComposer chatId="chat-1" chat={{ adapterId: 'codex' } as never} />);
+  fireEvent.click(view.getByRole('button', { name: 'Show queued messages' }));
+  fireEvent.click(view.getByRole('button', { name: 'Copy queued message 1 to composer' }));
+  await waitFor(() => expect(view.getByTestId('composer-thumbs-item-0')).toBeTruthy());
+  fireEvent.click(view.getByRole('button', { name: 'Queue message' }));
+  expect(request).toHaveBeenCalledExactlyOnceWith('chat-1', {
+    type: 'send',
+    text: 'Look at this',
+    steer: undefined,
+    images: [{ name: 'a.png', mediaType: 'image/png', base64: 'aGVsbG8=' }],
+  });
+  return { ...view, answerSend: (confirmed: boolean) => act(async () => answerSend(confirmed)) };
+}
+
+const draftKept = ({ getByTestId }: Awaited<ReturnType<typeof pendingImageSend>>) =>
+  (getByTestId('composer-input') as HTMLTextAreaElement).value === 'Look at this' &&
+  Boolean(getByTestId('composer-thumbs-item-0'));
+
+it('offers Stop while the send uploads, reaches the bridge with it, and keeps the draft until the send is answered', async () => {
+  const view = await pendingImageSend();
+
+  expect(view.queryByRole('button', { name: 'Queue message' })).toBeNull();
+  expect(view.queryByRole('button', { name: 'Steer' })).toBeNull();
+  fireEvent.click(view.getByRole('button', { name: 'Stop' }));
+
+  expect(request).toHaveBeenLastCalledWith('chat-1', { type: 'stop' });
+  expect(request.mock.calls.filter(([, command]) => command.type === 'send')).toHaveLength(1);
+  expect(draftKept(view)).toBe(true);
+
+  await view.answerSend(true);
+  expect((view.getByTestId('composer-input') as HTMLTextAreaElement).value).toBe('');
+  expect(view.queryByTestId('composer-thumbs-item-0')).toBeNull();
+});
+
+it('restores Queue and Steer with the draft intact when the pending send fails', async () => {
+  const view = await pendingImageSend();
+  fireEvent.click(view.getByRole('button', { name: 'Stop' }));
+
+  await view.answerSend(false);
+
+  expect(Alert.alert).toHaveBeenCalledExactlyOnceWith('Send failed', 'The transcript could not confirm the command.');
+  expect(draftKept(view)).toBe(true);
+  expect(view.getByRole('button', { name: 'Queue message' })).toHaveProperty('disabled', false);
+  expect(view.getByRole('button', { name: 'Steer' })).toHaveProperty('disabled', false);
+});
