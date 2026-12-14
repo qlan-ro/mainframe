@@ -47,7 +47,6 @@ read in both directions._
 |---|---|---|
 | app-tauri.ts | 0 | 0 |
 | automations-library.spec.ts | 28 | 0 |
-| background-client.ts | 0 | 0 |
 | chat.spec.ts | 28 | 0 |
 | composer-advanced.spec.ts | 88 | 0 |
 | composer-catalog.spec.ts | 3 | 0 |

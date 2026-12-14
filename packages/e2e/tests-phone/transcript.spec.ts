@@ -94,16 +94,17 @@ test('wide markdown and edit diffs scroll inside the transcript', async ({ page 
 test('the permission card fits and sends the selected option', async ({ page }) => {
   const wire = await openEmbed(page);
   wire.permission();
-  const deny = page.getByTestId('chat-permission-option-deny');
+  const reject = page.getByTestId('chat-permission-option-reject-once');
   await withinPhone(page.getByTestId('chat-permission-gate'), page);
-  await withinPhone(page.getByTestId('chat-permission-option-allow'), page, 44, 44);
-  await withinPhone(deny, page, 44, 44);
-  await deny.tap();
+  await withinPhone(page.getByTestId('chat-permission-option-allow-once'), page, 44, 44);
+  await withinPhone(reject, page, 44, 44);
+  await reject.tap();
   await expect
     .poll(() => wire.replies)
     .toContainEqual(
       expect.objectContaining({
-        result: expect.objectContaining({ outcome: { outcome: 'selected', optionId: 'deny' } }),
+        id: 'gate-garden-gate',
+        result: expect.objectContaining({ outcome: { outcome: 'selected', optionId: 'reject-once' } }),
       }),
     );
   await expect(page.getByTestId('chat-permission-gate')).toHaveCount(0);
@@ -152,16 +153,14 @@ test('the second question keeps the description, Other field and wizard buttons 
 }) => {
   const wire = await openEmbed(page, page.viewportSize()?.width === 320 ? 1.5 : 1);
   const description = 'Use the raised bed beside the greenhouse where the seedlings get afternoon light.';
-  wire.permission('AskUserQuestion', {
-    questions: [
-      { question: 'Which planting season?', header: 'Season', options: [{ label: 'Spring' }, { label: 'Autumn' }] },
-      {
-        question: 'Where should the seedlings go?',
-        header: 'Location',
-        options: [{ label: 'Raised bed', description }, { label: 'Greenhouse' }],
-      },
-    ],
-  });
+  wire.question([
+    { question: 'Which planting season?', header: 'Season', options: [{ label: 'Spring' }, { label: 'Autumn' }] },
+    {
+      question: 'Where should the seedlings go?',
+      header: 'Location',
+      options: [{ label: 'Raised bed', description }, { label: 'Greenhouse' }],
+    },
+  ]);
   await page.getByTestId('chat-question-option-0-Spring').tap();
   await page.getByTestId('chat-question-next').tap();
   const gate = page.getByTestId('chat-question-gate');
@@ -174,22 +173,12 @@ test('the second question keeps the description, Other field and wizard buttons 
   await withinPhone(submit, page, 44, 44);
   await gate.getByTestId('chat-question-option-1-Raised bed').tap();
   await submit.tap();
+  // A client that renders forms gets the question as `elicitation/create`, and
+  // answers each question's field with the picked choice.
   await expect
-    .poll(() => wire.replies)
-    .toMatchObject([
-      {
-        result: {
-          _meta: {
-            '_mainframe.dev': {
-              controlResponse: {
-                updatedInput: {
-                  answers: { 'Which planting season?': 'Spring', 'Where should the seedlings go?': 'Raised bed' },
-                },
-              },
-            },
-          },
-        },
-      },
+    .poll(() => wire.replies.map(({ id, result }) => ({ id, result })))
+    .toEqual([
+      { id: 'gate-garden-question', result: { action: 'accept', content: { q0: 'Spring', q1: 'Raised bed' } } },
     ]);
   await expect(gate).toHaveCount(0);
 });

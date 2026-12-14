@@ -21,31 +21,28 @@
  *     that frame, carries `created: true` (D37); each overlay-backed create
  *     carries `streaming: true` and a later frame for that item drops it (D39);
  *     the surviving items are two numbered text segments around the Read call; a resume from
- *     `start` replays that same list and closes with `replay_complete` right
- *     after `queue_state` (D38).
+ *     `start` replays that same list and closes with the standard `replay_complete`
+ *     before its reply.
  *   - UI half: one assistant message renders text, the Read row, then text.
  */
 import { test, expect } from '@playwright/test';
 import { startDaemon, stopDaemon, type DaemonHandle } from '../fixtures/daemon.js';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
-import {
-  createHeadlessProject,
-  createHeadlessChat,
-  cleanupHeadlessProject,
-  type HeadlessProject,
-} from '../helpers/tauri/headless-chat.js';
+import { createHeadlessProject, cleanupHeadlessProject, type HeadlessProject } from '../helpers/tauri/headless-chat.js';
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
 import { sendMessage, waitForIdle } from '../helpers/tauri/wait.js';
 import { chatThread } from '../helpers/tauri/page-objects.js';
 import { sendJson, collectFrames, collectUntilQuiet, closeSocket } from '../helpers/tauri/raw-ws-client.js';
 import {
+  START,
   promptRequest,
   resumeRequest,
   updates,
   itemId,
   mainframeMeta,
   connectAndInitialize,
-  expectReplayClosedAfterQueueState,
+  openSession,
+  expectReplayComplete,
   type SessionUpdateFrame,
 } from '../helpers/tauri/facade-protocol-support.js';
 import { openWork, toolRow } from '../helpers/tauri/transcript.js';
@@ -92,9 +89,9 @@ test.describe('§facade-streaming-segments (wire)', () => {
   test.beforeAll(async () => {
     handle = await startDaemon({ recordingKey: 'text-tool-text-stream', mockMaxDelayMs: MOCK_MAX_DELAY_MS });
     project = await createHeadlessProject();
-    chatId = await createHeadlessChat(project.projectId);
-    const ws = await connectAndInitialize();
-    sendJson(ws, promptRequest(2, chatId, PROMPT));
+    const { ws, sessionId } = await openSession(project.projectPath);
+    chatId = sessionId;
+    sendJson(ws, promptRequest(3, chatId, PROMPT));
     liveFrames = updates(await collectUntilQuiet(ws, 1_800, 30_000));
     await closeSocket(ws);
   });
@@ -143,19 +140,19 @@ test.describe('§facade-streaming-segments (wire)', () => {
     expect(streamingCreates.map(itemId)).toContain(secondSegmentId);
   });
 
-  test('a resume from start replays the same items and closes with replay_complete after queue_state', async () => {
+  test('a resume from start replays the same items and closes with replay_complete before its reply', async () => {
     const liveIds = liveItemIds(liveFrames);
     expect(liveIds).toHaveLength(4);
     const ws = await connectAndInitialize();
     const collected = collectUntilQuiet(ws, 1_500, 15_000);
     const replies = collectFrames(ws);
-    sendJson(ws, resumeRequest(2, chatId, { type: 'start' }));
+    sendJson(ws, resumeRequest(2, chatId, project.projectPath, START));
     const reply = await replies.next((f) => f['id'] === 2);
     expect(reply['error']).toBeUndefined();
     const frames = await collected;
     await closeSocket(ws);
 
-    expectReplayClosedAfterQueueState(frames, chatId, 2);
+    expectReplayComplete(frames, chatId, 2);
 
     // A replay creates every item once, marked, with nothing left streaming on an idle chat.
     const replayed = updates(frames).filter((f) => itemId(f) !== undefined);

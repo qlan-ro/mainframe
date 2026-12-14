@@ -4,6 +4,7 @@ import { inflateSync } from 'node:zlib';
 import {
   HistoryPageResultSchema,
   HistorySearchResultSchema,
+  REVISION_REPLAY_CURSOR,
   ResumeSessionResponseSchema,
   SessionUpdateSchema,
   type SessionUpdate,
@@ -30,6 +31,7 @@ class HistoryConnection {
   constructor(
     readonly socket: WebSocket,
     private readonly sessionId: string,
+    private readonly cwd: string,
   ) {
     this.frames = collectFrames(socket);
     socket.addEventListener('message', (event: MessageEvent) => {
@@ -47,12 +49,14 @@ class HistoryConnection {
     return this.call('initialize', {
       protocolVersion: 2,
       info: { name: 'windowed-protocol', version: '1' },
-      _meta: {
-        '_mainframe.dev': {
-          revisionCursors: true,
-          windowedHistory: windowed,
-          replayResultPreviews: windowed,
-          compressedReplay: compressed,
+      capabilities: {
+        _meta: {
+          '_mainframe.dev': {
+            revisionCursors: true,
+            windowedHistory: windowed,
+            replayResultPreviews: windowed,
+            compressedReplay: compressed,
+          },
         },
       },
     });
@@ -74,17 +78,14 @@ class HistoryConnection {
     const response = ResumeSessionResponseSchema.parse(
       await this.call('session/resume', {
         sessionId: this.sessionId,
-        cwd: '/tmp',
+        cwd: this.cwd,
         replayFrom: cursor,
         _meta: { '_mainframe.dev': { window } },
       }),
     );
-    const complete = await this.frames.next(
-      (frame) =>
-        frame.method === '_mainframe.dev/replay_complete' &&
-        (frame.params as { sessionId?: string })?.sessionId === this.sessionId,
-    );
-    expect((complete.params as { aborted?: boolean }).aborted).not.toBe(true);
+    // The replay, windowed or not, closes before its reply.
+    const replayed = this.updates.slice(start).map((update) => update.sessionUpdate);
+    expect(replayed.filter((kind) => kind === 'replay_complete')).toHaveLength(1);
     return {
       meta: response._meta?.['_mainframe.dev'] as {
         history?: { hasMore: boolean; floorItemId?: string };
@@ -158,7 +159,7 @@ test.describe('windowed history over the real daemon facade', () => {
   async function connect(windowed = true, compressed = false) {
     const socket = await openSocket('/acp/mock-cli');
     sockets.push(socket);
-    const connection = new HistoryConnection(socket, seed.chatId);
+    const connection = new HistoryConnection(socket, seed.chatId, seed.project.projectPath);
     await connection.initialize(windowed, compressed);
     return connection;
   }
@@ -212,7 +213,7 @@ test.describe('windowed history over the real daemon facade', () => {
     await closeSocket(first.socket);
     const reconnected = await connect();
     const resumed = await reconnected.resume(
-      { type: 'revision', ...initial.meta.cursor! },
+      { type: REVISION_REPLAY_CURSOR, ...initial.meta.cursor! },
       { floorItemId: page.floorItemId },
     );
     expect(resumed.meta.fullReplay).not.toBe(true);

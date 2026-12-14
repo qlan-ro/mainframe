@@ -8,8 +8,8 @@
  * retried call's completed message. Two halves, one recording, one daemon each:
  *
  *   - wire half (raw `/acp/{profile}` socket, no browser `page`): the partial item is
- *     created once and cleared once (`content: []`, T23/`session_state.rs::
- *     clear_update`) and never mentioned again, and the `attempt: 1` marker rides
+ *     created once and cleared once (`content: []` with `_meta: null`, T23/
+ *     `session_state.rs::clear_update`) and never mentioned again, and the `attempt: 1` marker rides
  *     the retried call's own content frame, not the clearing one (T16).
  *   - UI half: the transcript ends with exactly one assistant bubble, carrying
  *     the completed text — the ghost this scenario guards against is a second,
@@ -22,24 +22,21 @@
 import { test, expect } from '@playwright/test';
 import { startDaemon, stopDaemon, type DaemonHandle } from '../fixtures/daemon.js';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
-import {
-  createHeadlessProject,
-  createHeadlessChat,
-  cleanupHeadlessProject,
-  type HeadlessProject,
-} from '../helpers/tauri/headless-chat.js';
+import { createHeadlessProject, cleanupHeadlessProject, type HeadlessProject } from '../helpers/tauri/headless-chat.js';
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
 import { sendMessage, waitForIdle } from '../helpers/tauri/wait.js';
 import { chatThread } from '../helpers/tauri/page-objects.js';
 import { sendJson, collectFrames, collectUntilQuiet, closeSocket } from '../helpers/tauri/raw-ws-client.js';
 import {
+  START,
   promptRequest,
   resumeRequest,
   updates,
   itemId,
   mainframeMeta,
   connectAndInitialize,
-  expectReplayClosedAfterQueueState,
+  openSession,
+  expectReplayComplete,
   type SessionUpdateFrame,
 } from '../helpers/tauri/facade-protocol-support.js';
 
@@ -66,9 +63,9 @@ test.describe('§facade-protocol partial-retry (wire)', () => {
   test.beforeAll(async () => {
     handle = await startDaemon({ recordingKey: 'retry-partial', mockMaxDelayMs: MOCK_MAX_DELAY_MS });
     project = await createHeadlessProject();
-    chatId = await createHeadlessChat(project.projectId);
-    const ws = await connectAndInitialize();
-    sendJson(ws, promptRequest(2, chatId, PROMPT));
+    const { ws, sessionId } = await openSession(project.projectPath);
+    chatId = sessionId;
+    sendJson(ws, promptRequest(3, chatId, PROMPT));
     liveFrames = updates(await collectUntilQuiet(ws, 1_800, 30_000));
     await closeSocket(ws);
   });
@@ -88,6 +85,7 @@ test.describe('§facade-protocol partial-retry (wire)', () => {
     // The clearing upsert: content replaced with the empty list. The client
     // deletes the item on receipt (T23), so a bubble can never outlive it.
     expect(partialFrames[1]?.params?.update?.content).toEqual([]);
+    expect(partialFrames[1]?.params?.update?._meta).toBeNull();
     // Spec Decision 37: only the create carries the creation marker, never the clear.
     expect(mainframeMeta(partialFrames[0]!)?.created).toBe(true);
     expect(mainframeMeta(partialFrames[1]!)?.created).toBeUndefined();
@@ -110,13 +108,13 @@ test.describe('§facade-protocol partial-retry (wire)', () => {
     const ws = await connectAndInitialize();
     const collected = collectUntilQuiet(ws, 1_500, 15_000);
     const replies = collectFrames(ws);
-    sendJson(ws, resumeRequest(2, chatId, { type: 'start' }));
+    sendJson(ws, resumeRequest(2, chatId, project.projectPath, START));
     const reply = await replies.next((f) => f['id'] === 2);
     expect(reply['error']).toBeUndefined();
     const frames = await collected;
     await closeSocket(ws);
 
-    expectReplayClosedAfterQueueState(frames, chatId, 2);
+    expectReplayComplete(frames, chatId, 2);
     const replayed = updates(frames);
     expect(replayed.filter((frame) => itemId(frame) === PARTIAL_ITEM_ID)).toHaveLength(0);
     const agentTexts = replayed
