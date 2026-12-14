@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import type { EmbedComposerCommand } from '@qlan-ro/mainframe-client-core/embed/bridge';
@@ -17,6 +17,9 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
   const [editing, setEditing] = useState<{ messageId: string; content: string } | null>(null);
   const [prefill, setPrefill] = useState<string | null>(null);
   const [copiedDraft, setCopiedDraft] = useState<QueuedDraft | null>(null);
+  // An ordinary send is out: an edit would set its draft aside and bring it back once the send is done.
+  const [sendPending, setSendPending] = useState(false);
+  const sendPendingRef = useRef(false);
   const current = state.chatId === chatId && !failure;
 
   async function issue(command: EmbedComposerCommand) {
@@ -31,7 +34,9 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
           rows={state.queueRows}
           heldRows={state.heldRows}
           editingId={editing?.messageId ?? null}
+          editLocked={sendPending}
           onEdit={(row) => {
+            if (sendPendingRef.current) return;
             setCopiedDraft(null);
             setEditing(row);
             setPrefill(row.content);
@@ -71,11 +76,15 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
         isStopping={current && state.stopping}
         canSteer={current && state.running && !state.stopping && supportsSteer}
         isEditing={editing !== null}
-        copiedDraft={copiedDraft}
+        copiedDraft={sendPending ? null : copiedDraft}
         onCopiedDraftConsumed={() => setCopiedDraft(null)}
         prefillText={prefill}
         onPrefillConsumed={() => setPrefill(null)}
         onEndEdit={() => setEditing(null)}
+        onSendPendingChange={(pending) => {
+          sendPendingRef.current = pending;
+          setSendPending(pending);
+        }}
         onStop={() => void issue({ type: 'stop' }).catch(() => Alert.alert('Could not stop the turn'))}
         onSend={async (text, images, steer) => {
           if (editing) {

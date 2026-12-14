@@ -1,24 +1,25 @@
 import { useState, type ComponentType } from 'react';
-import { Alert, Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { CircleAlert, Clock, Copy, Pause, Pencil, X } from 'lucide-react-native';
-import type { embedHeldRows, embedQueueRows } from '@qlan-ro/mainframe-client-core/embed/bridge';
-import { resumeQueuedMessages, sendHeldQueueNow } from '../../../lib/api';
 import { Text } from '../../ui/text';
 import { TRAY_ROW_HEIGHT, TrayCard, TrayDivider, TrayHeader, useTrayTheme } from '../activity/ComposerTray';
+import { HeldSend, heldSummary, type HeldRow } from './HeldSend';
+import { QueueHeadAction, QueueLine, SEND_NOW_DETAIL, queueCount, type QueueRow } from './QueueHeadAction';
 
-export type QueueRow = ReturnType<typeof embedQueueRows.parse>[number];
-type HeldRow = ReturnType<typeof embedHeldRows.parse>[number];
+export { SEND_NOW_DETAIL, type QueueRow };
 /** A queued row, or one this window holds after a Stop or a lost reply. */
 export type TrayRow = QueueRow | (HeldRow & { held: true });
 
-/** Why Send now on a row held by background work is not an ordinary send. */
-export const SEND_NOW_DETAIL = 'Send now may add it to the work still running.';
+/** Why Edit is off: entering an edit would set the draft that is going out aside, and bring it back later. */
+export const EDIT_LOCKED_NOTE = 'Edit returns once your message is sent.';
 
 interface QueueTrayProps {
   chatId: string;
   rows: QueueRow[];
   heldRows?: HeldRow[];
   editingId: string | null;
+  /** An ordinary send is out: Edit would take the composer from under it. */
+  editLocked?: boolean;
   onEdit: (row: TrayRow) => void;
   onCopy: (row: TrayRow) => void;
   onRemove: (row: TrayRow) => void;
@@ -29,22 +30,21 @@ const preview = (row: TrayRow) => row.content.trim().split('\n')[0] || 'Image at
 const heldLabel = (row: TrayRow) => (!('held' in row) ? null : row.unconfirmed ? 'May have been sent' : 'Not sent');
 
 /**
- * Above the composer: messages waiting for the turn to end, folded to one line.
- * What a Stop or a lost reply gave back comes first, with its Send on that line,
- * as does the paused queue head's Send now or Resume; opening the tray shows
- * every message in full with Edit, Copy and Remove.
+ * Above the composer: messages waiting for the turn to end, folded. What a Stop or a lost reply
+ * gave back comes first, summarised as a batch with one Send for all of it; a paused queue under
+ * it keeps its own line with Send now or Resume. Opening the tray shows every message in full
+ * with Edit, Copy and Remove.
  */
-export function QueueTray({ chatId, rows: queued, heldRows = [], editingId, ...actions }: QueueTrayProps) {
+export function QueueTray({ chatId, rows: queued, heldRows = [], editingId, editLocked, ...actions }: QueueTrayProps) {
   const { onEdit, onCopy, onRemove, onSendHeld } = actions;
   const t = useTrayTheme();
   const [expanded, setExpanded] = useState(false);
   const rows: TrayRow[] = [...heldRows.map((row) => ({ ...row, held: true as const })), ...queued];
   const head = rows[0];
   if (!head) return null;
-  const held = heldLabel(head);
-  const more = rows.length > 1 ? ` +${rows.length - 1}` : '';
-  const count = held ? `${held}${more}` : rows.length === 1 ? 'Queued' : `${rows.length} queued`;
-  const icon = held ? (
+  const holding = heldRows.length > 0;
+  const count = holding ? heldSummary(heldRows) : queueCount(queued);
+  const icon = holding ? (
     <CircleAlert size={14} color={t.amber} />
   ) : 'pauseReason' in head && head.pauseReason ? (
     <Pause size={14} color={t.amber} />
@@ -69,11 +69,17 @@ export function QueueTray({ chatId, rows: queued, heldRows = [], editingId, ...a
             accessibilityLabel={expanded ? 'Hide queued messages' : 'Show queued messages'}
           />
         </View>
-        {held && onSendHeld && <HeldAction head={head} onSend={onSendHeld} />}
-        {queued[0] && <HeadAction chatId={chatId} head={queued[0]} />}
+        {holding && onSendHeld && <HeldSend rows={heldRows} onSend={() => onSendHeld(head)} />}
+        {!holding && queued[0] && <QueueHeadAction chatId={chatId} head={queued[0]} />}
       </View>
+      {holding && <QueueLine chatId={chatId} rows={queued} />}
       {expanded && (
         <ScrollView style={{ maxHeight: TRAY_ROW_HEIGHT * 4 }} keyboardShouldPersistTaps="handled">
+          {editLocked && (
+            <Text style={{ color: t.text3, fontSize: 12.5, paddingHorizontal: 12, paddingBottom: 8 }}>
+              {EDIT_LOCKED_NOTE}
+            </Text>
+          )}
           {rows.map((row, index) => (
             <View key={row.messageId}>
               <TrayDivider />
@@ -82,6 +88,7 @@ export function QueueTray({ chatId, rows: queued, heldRows = [], editingId, ...a
                 index={index}
                 queueHead={row === queued[0]}
                 editing={row.messageId === editingId}
+                editLocked={editLocked === true}
                 onEdit={fold(onEdit)}
                 onCopy={fold(onCopy)}
                 onRemove={onRemove}
@@ -94,64 +101,18 @@ export function QueueTray({ chatId, rows: queued, heldRows = [], editingId, ...a
   );
 }
 
-function HeldAction({ head, onSend }: { head: TrayRow; onSend: (row: TrayRow) => void }) {
-  const t = useTrayTheme();
-  const unconfirmed = 'held' in head && head.unconfirmed === true;
-  return (
-    <Pressable
-      testID="queue-send-held"
-      accessibilityRole="button"
-      accessibilityLabel={unconfirmed ? 'Send the held messages again' : 'Send the messages that were not sent'}
-      onPress={() => onSend(head)}
-      style={{ minHeight: TRAY_ROW_HEIGHT, paddingHorizontal: 12, justifyContent: 'center' }}
-    >
-      <Text style={{ color: t.accent, fontSize: 13, fontWeight: '600' }}>Send</Text>
-    </Pressable>
-  );
-}
-
-function HeadAction({ chatId, head }: { chatId: string; head: QueueRow }) {
-  const t = useTrayTheme();
-  const [pending, setPending] = useState(false);
-  if (!head.pauseReason) return null;
-  const sendNow = head.heldByWork === true;
-  const run = () => {
-    setPending(true);
-    const request = sendNow ? sendHeldQueueNow(chatId, head.messageId) : resumeQueuedMessages(chatId);
-    void request
-      .catch(() => Alert.alert(sendNow ? 'Could not send the queued message' : 'Could not resume the queue'))
-      .finally(() => setPending(false));
-  };
-  return (
-    <Pressable
-      testID={sendNow ? 'queue-send-now' : 'queue-resume'}
-      accessibilityRole="button"
-      accessibilityHint={sendNow ? SEND_NOW_DETAIL : 'Sends the queue once the agent is idle.'}
-      disabled={pending}
-      onPress={run}
-      style={{
-        minHeight: TRAY_ROW_HEIGHT,
-        paddingHorizontal: 12,
-        justifyContent: 'center',
-        opacity: pending ? 0.4 : 1,
-      }}
-    >
-      <Text style={{ color: t.accent, fontSize: 13, fontWeight: '600' }}>{sendNow ? 'Send now' : 'Resume'}</Text>
-    </Pressable>
-  );
-}
-
 interface QueuedMessageProps {
   row: TrayRow;
   index: number;
   queueHead: boolean;
   editing: boolean;
+  editLocked: boolean;
   onEdit: (row: TrayRow) => void;
   onCopy: (row: TrayRow) => void;
   onRemove: (row: TrayRow) => void;
 }
 
-function QueuedMessage({ row, index, queueHead, editing, onEdit, onCopy, onRemove }: QueuedMessageProps) {
+function QueuedMessage({ row, index, queueHead, editing, editLocked, onEdit, onCopy, onRemove }: QueuedMessageProps) {
   const t = useTrayTheme();
   const images = row.attachmentIds?.length ?? 0;
   const n = index + 1;
@@ -181,7 +142,13 @@ function QueuedMessage({ row, index, queueHead, editing, onEdit, onCopy, onRemov
         ))}
       </View>
       <View className="flex-row justify-end">
-        <RowAction icon={Pencil} label="Edit" name={`Edit queued message ${n}`} onPress={() => onEdit(row)} />
+        <RowAction
+          icon={Pencil}
+          label="Edit"
+          name={`Edit queued message ${n}`}
+          disabled={editLocked}
+          onPress={() => onEdit(row)}
+        />
         <RowAction icon={Copy} label="Copy" name={`Copy queued message ${n} to composer`} onPress={() => onCopy(row)} />
         <RowAction icon={X} label="Remove" name={`Remove queued message ${n}`} onPress={() => onRemove(row)} />
       </View>
@@ -193,11 +160,13 @@ function RowAction({
   icon: Icon,
   label,
   name,
+  disabled,
   onPress,
 }: {
   icon: ComponentType<{ size?: number; color?: string }>;
   label: string;
   name: string;
+  disabled?: boolean;
   onPress: () => void;
 }) {
   const t = useTrayTheme();
@@ -205,9 +174,17 @@ function RowAction({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={name}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
       onPress={onPress}
       className="flex-row items-center"
-      style={{ minHeight: TRAY_ROW_HEIGHT, minWidth: TRAY_ROW_HEIGHT, paddingHorizontal: 10, gap: 5 }}
+      style={{
+        minHeight: TRAY_ROW_HEIGHT,
+        minWidth: TRAY_ROW_HEIGHT,
+        paddingHorizontal: 10,
+        gap: 5,
+        opacity: disabled ? 0.4 : 1,
+      }}
     >
       <Icon size={14} color={t.text2} />
       <Text style={{ color: t.text2, fontSize: 13, fontWeight: '500' }}>{label}</Text>

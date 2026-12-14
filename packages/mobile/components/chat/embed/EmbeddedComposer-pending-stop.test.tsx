@@ -117,3 +117,40 @@ it('restores Queue and Steer with the draft intact when the pending send fails',
   expect(view.getByRole('button', { name: 'Queue message' })).toHaveProperty('disabled', false);
   expect(view.getByRole('button', { name: 'Steer' })).toHaveProperty('disabled', false);
 });
+
+it('keeps Stop and refuses a queued edit while an ordinary send is out, and leaves no sent draft behind', async () => {
+  const view = await pendingImageSend();
+  fireEvent.click(view.getByRole('button', { name: 'Show queued messages' }));
+  const edit = view.getByRole('button', { name: 'Edit queued message 1' });
+  expect(edit).toHaveProperty('disabled', true);
+  expect(view.getByText('Edit returns once your message is sent.')).toBeTruthy();
+  fireEvent.click(edit);
+
+  expect(view.queryByTestId('composer-cancel-edit')).toBeNull();
+  expect(view.getByRole('button', { name: 'Stop' })).toBeTruthy();
+  expect(draftKept(view)).toBe(true);
+
+  await view.answerSend(true);
+  expect((view.getByTestId('composer-input') as HTMLTextAreaElement).value).toBe('');
+  expect(view.queryByTestId('composer-thumbs-item-0')).toBeNull();
+  expect(view.queryByTestId('composer-cancel-edit')).toBeNull();
+  expect(view.queryByText('Edit returns once your message is sent.')).toBeNull();
+
+  fireEvent.click(view.getByRole('button', { name: 'Edit queued message 1' }));
+  expect((view.getByTestId('composer-input') as HTMLTextAreaElement).value).toBe('Look at this');
+  fireEvent.click(view.getByTestId('composer-cancel-edit'));
+  expect((view.getByTestId('composer-input') as HTMLTextAreaElement).value).toBe('');
+  expect(view.queryByTestId('composer-thumbs-item-0')).toBeNull();
+});
+
+it('lands a Copy made during an ordinary send once that send is answered, without the sent draft', async () => {
+  const view = await pendingImageSend();
+  fireEvent.click(view.getByRole('button', { name: 'Show queued messages' }));
+  fireEvent.click(view.getByRole('button', { name: 'Copy queued message 1 to composer' }));
+  await act(async () => undefined);
+  expect(view.getByRole('button', { name: 'Stop' })).toBeTruthy();
+
+  await view.answerSend(true);
+  await waitFor(() => expect((view.getByTestId('composer-input') as HTMLTextAreaElement).value).toBe('Look at this'));
+  expect(view.getAllByTestId(/^composer-thumbs-item-/)).toHaveLength(1);
+});

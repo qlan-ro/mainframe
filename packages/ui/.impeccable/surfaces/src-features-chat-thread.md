@@ -108,6 +108,18 @@ stalled results into a scrollable list with Retry and Hide. Keep Send now
 or Resume visible on a folded paused queue. Expand it for the full text and
 44 pt Edit, Copy and Remove controls.
 
+Messages held after a Stop or a lost reply fold ahead of the queue as one
+batch, because Send sends every one of them. The folded line counts the whole
+batch and how many may have been sent, and Send carries the count. If any held
+message may have been sent, Send opens a native alert with the count and a
+Cancel. A paused daemon queue under a held batch gets its own line with its
+count and its own Send now or Resume. It never counts toward the batch.
+
+While an ordinary send is pending, Edit is disabled with a note, so the
+outgoing draft is not set aside and restored later. Stop stays available. A
+Copy made meanwhile lands once the send is answered. Switching between queued
+edits while an edit save is pending still works.
+
 Quotes from the embedded transcript appear in the native draft. Restore the
 draft, images and quote after saving or cancelling a queued edit. If the
 message goes out while the user is editing, append the unsaved edit to the

@@ -1,4 +1,5 @@
-import { fireEvent, render } from '@testing-library/react';
+import { act, fireEvent, render } from '@testing-library/react';
+import { Alert } from 'react-native';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import type { ComponentProps } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -96,19 +97,23 @@ it('lists what a Stop or a lost reply gave back before the queue, and sends it a
     { messageId: 'q-2', content: 'Withdrawn too' },
     { messageId: 'q-3', content: 'Its reply was lost', unconfirmed: true },
   ];
+  const alert = vi.spyOn(Alert, 'alert').mockImplementation(() => undefined);
   const { getAllByRole, getAllByText, getByRole } = render(<EmbeddedComposer chatId="chat-1" />);
   fireEvent.click(getByRole('button', { name: 'Show queued messages' }));
 
   expect(getAllByText('Not sent')).toHaveLength(2);
   expect(getAllByText('May have been sent')).toHaveLength(1);
   expect(getAllByRole('button', { name: /Remove queued message/ })).toHaveLength(5);
-  fireEvent.click(getByRole('button', { name: 'Send the messages that were not sent' }));
+  fireEvent.click(getByRole('button', { name: 'Send all 3 held messages, 1 may have been sent' }));
+  const buttons = alert.mock.calls[0]?.[2] ?? [];
+  act(() => buttons.find((button) => button.text === 'Send all 3')?.onPress?.());
   fireEvent.click(getByRole('button', { name: 'Remove queued message 2' }));
 
   expect(request.mock.calls).toEqual([
     ['chat-1', { type: 'send-held', chatId: 'chat-1', messageId: 'q-1' }],
     ['chat-1', { type: 'remove-queued', chatId: 'chat-1', messageId: 'q-2' }],
   ]);
+  alert.mockRestore();
 });
 
 it('sends an explicit steer through the active chat bridge', () => {
