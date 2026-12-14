@@ -11,7 +11,7 @@ import { AssistantRuntimeProvider } from '@assistant-ui/react';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
-import { ChatThread } from '@/features/chat/thread/ChatThread';
+import { TranscriptThread } from '@/features/chat/thread/TranscriptThread';
 import { useChatThreadRuntime } from '@/features/chat/runtime/use-chat-thread-runtime';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -75,7 +75,7 @@ function Transcript({ controller, port }: { controller: AcpChatController; port:
                 }
               >
                 <DelegatedGateSessions.Provider value={{ chatId: controller.getState().chatId, items }}>
-                  <ChatThread nativeComposer header={<EmbedFind />} />
+                  <TranscriptThread header={<EmbedFind />} />
                 </DelegatedGateSessions.Provider>
                 <Toaster position="bottom-center" />
               </NativeSessionNavigation.Provider>
