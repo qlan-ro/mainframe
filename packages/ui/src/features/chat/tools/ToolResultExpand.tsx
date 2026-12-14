@@ -7,14 +7,15 @@
  * GET /api/chats/:chatId/tool-result/:toolUseId. This component renders the
  * truncated preview and fetches the full text when the user requests it.
  *
- * Port contract (read port via host.daemon.port() from the host port — the
- * same async call every other app-tauri API call uses; no new global).
+ * Port contract: the DaemonPortProvider port when one is mounted (the phone
+ * embed has no host port), else host.daemon.port().
  *
  * Props accept chatId/toolUseId explicitly so the component can be used
  * anywhere in the tool-card tree without requiring a full ChatRuntime.
  */
 import { useState, useEffect, type ReactNode } from 'react';
 import { useHost } from '@/lib/host';
+import { useKnownDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { getToolResultContent } from '@/lib/api/chats';
 import { cn } from '@/lib/utils';
 import { useRetainedValue } from '@/components/ui/disclosure-state';
@@ -58,16 +59,19 @@ export function ToolResultExpand({
   const host = useHost();
   const [full, setFull] = useRetainedValue<string | null>(`full-output:${chatId}:${toolUseId}`, null);
   const [fetchState, setFetchState] = useState<FetchState>('idle');
-  const [port, setPort] = useState<number | null>(null);
+  const known = useKnownDaemonPort();
+  const [hostPort, setPort] = useState<number | null>(null);
+  const port = known ?? hostPort;
 
   useEffect(() => {
+    if (known !== null) return;
     host.daemon
       .port()
       .then(setPort)
       .catch((err: unknown) => {
         console.warn('[tool-result-expand] getDaemonPort failed', err);
       });
-  }, [host]);
+  }, [host, known]);
 
   const expand = async () => {
     if (port == null) return;

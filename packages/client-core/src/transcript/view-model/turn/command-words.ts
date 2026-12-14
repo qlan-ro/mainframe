@@ -148,20 +148,33 @@ function generic(program: string, args: readonly string[]): Phrase {
   return { verb: 'Run', target: [program, ...words].join(' ') };
 }
 
-/** `python3 a.py` by its file; inline code and stdin by their language. */
+/** `python3 a.py` by its file; inline code, stdin and anything after an option by their language. */
 function interpreted(program: string, args: readonly string[], depth: number): Phrase | Phrase[] {
   const language = LANGUAGES.get(program)!;
-  if (language === 'Python' && args[0] === '-m') return stepPhrases(args.slice(1), depth + 1);
-  const file = args.find((arg) => !isFlag(arg));
-  const inline = args.some((arg) => /^-(?:c|e|p|E|-eval|-print)$/.test(arg)) || !file || !/[./]/.test(file);
-  return { verb: 'Run', target: (!inline && named(file)) || `a ${language} script` };
+  const [first, ...rest] = args;
+  if (language === 'Python' && first === '-m') return stepPhrases(rest, depth + 1);
+  const file = first && /^[\w@+./][\w@+./-]*\.[a-z]\w*$/i.test(first) ? named(first) : undefined;
+  return { verb: 'Run', target: file ?? `a ${language} script` };
 }
 
+/** `bash -lc 'script'` by its script and `bash a.sh` by its file; an option it may read a value for stops it. */
 function shell(args: readonly string[], depth: number): Phrase | Phrase[] {
-  const flag = args.findIndex((arg) => /^-[a-z]*c[a-z]*$/.test(arg));
-  if (flag < 0) return { verb: 'Run', target: named(operands(args)[0]) ?? 'a shell script' };
-  const inner = scriptPhrases(args[flag + 1] ?? '', depth + 1);
-  return inner?.length ? inner : SCRIPT;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
+    if (arg === '--' || !/^[-+]/.test(arg))
+      return { verb: 'Run', target: named(arg === '--' ? args[i + 1] : arg) ?? 'a shell script' };
+    if (!/^-[a-np-zA-NP-Z]+$/.test(arg)) return SCRIPT;
+    if (!arg.includes('c')) continue;
+    const inner = scriptPhrases(args[i + 1] ?? '', depth + 1);
+    return inner?.length ? inner : SCRIPT;
+  }
+  return SCRIPT;
+}
+
+function launched(args: readonly string[], depth: number): Phrase[] {
+  let i = 0;
+  while (isFlag(args[i] ?? '')) i += args[i] === '-p' || args[i] === '--package' ? 2 : 1;
+  return stepPhrases(args.slice(i), depth + 1);
 }
 
 type Handler = (program: string, args: readonly string[], depth: number) => Phrase | Phrase[] | undefined;
@@ -176,7 +189,7 @@ const HANDLERS = new Map<string, Handler>([
   ['cargo', (_, args) => CARGO.get(operands(args)[0] ?? '')],
   ['go', (_, args) => (args[0] === 'test' ? TESTS : undefined)],
   ...each(['pnpm', 'npm', 'yarn', 'bun'], packagePhrase),
-  ...each(['npx', 'pnpx', 'bunx'], (_, args, depth) => stepPhrases(operands(args), depth + 1)),
+  ...each(['npx', 'pnpx', 'bunx'], (_, args, depth) => launched(args, depth)),
   ...each([...LANGUAGES.keys()], interpreted),
   ...each(['bash', 'sh', 'zsh'], (_, args, depth) => shell(args, depth)),
   ...each(['vitest', 'jest', 'pytest', 'mocha'], () => TESTS),

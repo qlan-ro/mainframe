@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { HostProvider } from '@/lib/host';
+import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 import { FakeHostBridge } from '@/lib/host/fake-adapter';
 import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import type { ToolPart, ToolStatus } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
@@ -197,11 +198,17 @@ it('keeps the exact command of a cut-short command once its whole output loads o
   document.documentElement.dataset.transcriptDensity = 'touch';
   onTestFinished(() => void delete document.documentElement.dataset.transcriptDensity);
   full.mockResolvedValue('first\nlast');
-  render(body(shell({ content: 'last', truncated: true, fullBytes: 9000 })));
+  render(
+    <DaemonPortProvider port={0}>
+      <TooltipProvider>
+        <ToolBody part={shell({ content: 'last', truncated: true, fullBytes: 9000 })} status="success" />
+      </TooltipProvider>
+    </DaemonPortProvider>,
+  );
   await waitFor(() => expect(screen.getByTestId('tool-result-expand-toggle')).toBeEnabled());
   fireEvent.click(screen.getByTestId('tool-result-expand-toggle'));
   const whole = await screen.findByTestId('tool-result-expand-full');
-  expect(full).toHaveBeenCalledWith(1, 'chat', 'call', undefined);
+  expect(full).toHaveBeenCalledWith(0, 'chat', 'call', undefined);
   expect(whole.textContent).toBe(`$ ${COMMAND}\nfirst\nlast`);
 });
 
