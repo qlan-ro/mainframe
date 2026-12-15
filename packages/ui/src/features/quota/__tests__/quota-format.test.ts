@@ -1,5 +1,10 @@
 import { expect, it } from 'vitest';
-import { formatRelativeReset, selectCollapsedUsageWindows, type UsageWindow } from '../quota-format';
+import {
+  formatRelativeReset,
+  formatResetCaption,
+  selectCollapsedUsageWindows,
+  type UsageWindow,
+} from '../quota-format';
 
 const NOW = 1_752_750_000_000;
 const MINUTE = 60_000;
@@ -69,4 +74,12 @@ it('keeps natural provider and window order for tied exhausting limits', () => {
 
 it('returns empty for no windows', () => {
   expect(selectCollapsedUsageWindows([])).toEqual([]);
+});
+
+it.each([
+  ['Weekly · Resets in 2d 8h', 'Weekly', NOW + 56 * HOUR],
+  ['5-hour · Resets now', '5-hour', NOW - 1000],
+  ['Weekly', 'Weekly', null],
+])('formats expanded reset caption as %s', (caption, windowText, resetsAt) => {
+  expect(formatResetCaption(windowText, resetsAt, NOW)).toBe(caption);
 });

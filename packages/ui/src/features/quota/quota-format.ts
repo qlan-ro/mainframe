@@ -121,3 +121,10 @@ export function formatRelativeReset(resetsAt: number | null, now: number): strin
   if (hours >= 1) return `${hours}h ${mins}m`;
   return `${mins}m`;
 }
+
+/** Subtitle caption for expanded usage rows ("Weekly · Resets in 2d 8h"). */
+export function formatResetCaption(windowText: string, resetsAt: number | null, now: number): string {
+  const rel = formatRelativeReset(resetsAt, now);
+  if (!rel) return windowText;
+  return `${windowText} · ${rel === 'now' ? 'Resets now' : `Resets in ${rel}`}`;
+}

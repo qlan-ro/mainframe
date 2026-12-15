@@ -35,11 +35,11 @@ const limits = (provider: string) =>
   [...screen.getByRole('group', { name: `${provider} limits`, hidden: true }).children].map((item) => item.textContent);
 
 it.each([
-  [32, 79, [], '5h32%2h 30m'],
-  [32, 80, [], 'Weekly80%3d 0h'],
-  [90, 85, [], '5h90%2h 30m'],
-  [85, 90, [], 'Weekly90%3d 0h'],
-  [30, 82, [95], 'Weekly95%6d 0h'],
+  [32, 74, [], '32%5-hour · Resets in 2h 30m'],
+  [32, 75, [], '75%Weekly · Resets in 3d 0h'],
+  [90, 85, [], '90%5-hour · Resets in 2h 30m'],
+  [85, 90, [], '90%Weekly · Resets in 3d 0h'],
+  [30, 82, [95], '95%Weekly · Resets in 6d 0h'],
 ])('sums up short %i%%, weekly %i%% and model limits %j as %s', (short, weekly, models, summary) => {
   const modelWindows = models.map((percent) => used('weekly-model', percent, 6 * DAY, 'Fable'));
   show({ claude: quota(used('session', short, 2.5 * HOUR), used('weekly', weekly, 3 * DAY), modelWindows) });
@@ -62,23 +62,28 @@ it('lists the live limits of each provider, smallest window first, rounded, and 
     'usage-provider-codex',
   ]);
   expect(limits('Claude')).toEqual([
-    'Short5h41%2h 10m',
-    'Weekly totalWeekly42%4d 0h',
-    'ModelWeekly · Fable59%6d 0h',
-    'ModelWeekly · model60%6d 0h',
+    'Short41%5-hour · Resets in 2h 10m',
+    'Weekly total42%Weekly · Resets in 4d 0h',
+    'Model59%Weekly · Fable · Resets in 6d 0h',
+    'Model60%Weekly · model · Resets in 6d 0h',
   ]);
-  expect(limits('Codex')).toEqual(['Weekly totalWeekly17%9mStale']);
+  expect(limits('Codex')).toEqual(['Weekly total17%Weekly · Resets in 9mStale']);
 });
 
 it('folds each provider and the whole section on its own', () => {
   show({ claude: quota(used('session', 32, HOUR)), codex: quota(used('session', 22, HOUR)) });
-  const open = () => ['Usage', 'Claude', 'Codex'].map((name) => screen.getByText(name).closest('details')!.open);
+  const toggle = () => screen.getByTestId('sidebar-usage-toggle');
+  const open = () => [
+    toggle().getAttribute('aria-expanded') === 'true',
+    screen.getByTestId('usage-provider-claude').hasAttribute('open'),
+    screen.getByTestId('usage-provider-codex').hasAttribute('open'),
+  ];
   expect(open()).toEqual([true, false, false]);
   row('Claude').click();
   expect(open()).toEqual([true, true, false]);
   row('Codex').click();
   expect(open()).toEqual([true, true, true]);
-  row('Usage').click();
+  fireEvent.click(toggle());
   expect(open()).toEqual([false, true, true]);
 });
 
@@ -99,10 +104,10 @@ it('says when usage is loading, unknown or expired, and recovers it through a ma
 });
 
 async function collapseUsage() {
-  const summary = row('Usage');
-  fireEvent.click(summary);
-  await waitFor(() => expect(summary).toHaveAccessibleName(/Usage.*Claude/));
-  return summary;
+  const toggle = screen.getByTestId('sidebar-usage-toggle');
+  fireEvent.click(toggle);
+  await waitFor(() => expect(toggle).toHaveAccessibleName(/Usage.*Claude/));
+  return toggle;
 }
 
 it('rolls each provider main limit every five seconds when healthy and pauses on hover', async () => {
