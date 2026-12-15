@@ -15,6 +15,10 @@ related_targets:
 
 Give the reader one record per finished turn, with the answer visible and the work available on demand. Use the same message rows in both scrollers and in child transcripts.
 
+## Restoring a chat
+
+On desktop, show up to six recent rows while the chat opens if the daemon validates them within 120 ms. Skip the preview when history is missing or out of date. The preview is read-only. Syntax highlighting and controls arrive with the full transcript. If someone scrolls up during startup, keep their distance from the bottom when the same chat takes over.
+
 ## Turns and work
 
 - Use daemon turn stamps and `partState` in `build-turns.ts`. Preserve the same outcome across paging and reconnects. A missing end is unknown. Show Stopped only with cancellation or task evidence. Ignore assistant-ui placeholders.

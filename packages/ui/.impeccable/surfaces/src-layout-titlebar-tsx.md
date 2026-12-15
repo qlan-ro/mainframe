@@ -17,6 +17,7 @@ Reserve 80 px for native traffic lights in the sidebar header. Chat and Workspac
 
 Match the native window's initial colour to the light `--sidebar` value. Keep both backgrounds in `index.html` aligned with that token. `public/boot-theme.js` applies the stored theme before the bundle loads. See `boot-ground.test.ts`.
 
+- Let the transcript paint before mounting request notifications and toasts. If there is no transcript, show them after 800 ms.
 - Delay the startup card by 200 ms and show it for at least 300 ms once visible.
 - Keep the rail, covered card and sidebar title row stable. Mount session tabs and pane actions without painting them. The cover must be opaque and marked as a preview overlay. Keep content focusable underneath to preserve WebKit autofocus.
 - Show the cover spinner after 400 ms. Lift the cover after history loads, the transcript mounts and the first tail pin lands, or after the 1.5 s fallback. Focus the composer unless another control has focus.
