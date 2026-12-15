@@ -239,6 +239,7 @@ async fn a_plain_agent_needs_no_google_model_or_session_mode() {
             name: "Test peer",
             args: &["serve"],
             catalog: None,
+            quota: None,
             mode: None,
             capabilities: AdapterCapabilities::default(),
             login_hint: "Sign in.",
@@ -279,3 +280,6 @@ async fn a_peer_ignoring_cancel_does_not_hold_input_forever() {
 
 #[path = "catalog_tests.rs"]
 mod catalog_tests;
+
+#[path = "quota_tests.rs"]
+mod quota_tests;

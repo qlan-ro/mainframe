@@ -1,7 +1,7 @@
 /**
  * store/quota.ts — account-wide provider quota (plan rate-limit headroom, NOT
  * per-chat context usage). Modeled on `store/adapters.ts`: seeded from
- * GET /api/providers/:id/quota for both quota-capable providers and kept fresh
+ * GET /api/providers/:id/quota for all quota-capable providers and kept fresh
  * by the `provider.quota.updated` subscriber installed once at the app root.
  *
  * Keyed by adapter id. Only-if-newer by `observedAt` so a late REST seed can't

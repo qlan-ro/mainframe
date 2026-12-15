@@ -22,8 +22,9 @@ export function ChatQuotaPill({ adapterId }: { adapterId: string | undefined }) 
   const color = warning.severity === 'red' ? t.red : t.amber;
   const percent = formatUsedPercent(warning.usedPercent);
   const reset = formatRelativeReset(warning.resetsAt, now);
-  const name = MV_ADAPTERS[adapterId]?.label ?? adapterId;
-  const caption = reset ? `${warning.tag} ${percent}% · resets ${reset}` : `${warning.tag} ${percent}%`;
+  const name = adapterId === 'agy' ? 'Google' : (MV_ADAPTERS[adapterId]?.label ?? adapterId);
+  const period = adapterId === 'agy' ? warning.label : warning.tag;
+  const caption = reset ? `${period} ${percent}% · resets ${reset}` : `${period} ${percent}%`;
 
   return (
     <View pointerEvents="none" className="items-center py-2">

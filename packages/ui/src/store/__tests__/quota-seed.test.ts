@@ -15,16 +15,17 @@ beforeEach(() => {
 });
 
 describe('seedQuota — seeded flag', () => {
-  it('is not seeded while a provider has not answered', async () => {
+  it.each(['claude', 'agy'])('waits for %s and stores its quota before marking the seed complete', async (provider) => {
     let answer: (q: ProviderQuota | null) => void = () => undefined;
     getQuota.mockImplementation((id: string) =>
-      id === 'claude' ? new Promise((resolve) => (answer = resolve)) : Promise.resolve(null),
+      id === provider ? new Promise((resolve) => (answer = resolve)) : Promise.resolve(null),
     );
     seedQuota(1);
     await flush();
     expect(useQuotaStore.getState().seeded).toBe(false);
     answer(quota);
     await flush();
+    expect(useQuotaStore.getState().byId[provider]).toEqual(quota);
     expect(useQuotaStore.getState().seeded).toBe(true);
   });
 
@@ -40,7 +41,7 @@ describe('seedQuota — seeded flag', () => {
   });
 
   it('a superseded seed neither applies its quota nor marks the new one seeded', async () => {
-    getQuota.mockResolvedValueOnce(quota).mockResolvedValueOnce(null);
+    getQuota.mockImplementation(async (id: string) => (id === 'claude' ? quota : null));
     seedQuota(1);
     getQuota.mockImplementation(() => new Promise(() => undefined));
     seedQuota(2);

@@ -1,3 +1,4 @@
+mod quota;
 use super::*;
 
 pub fn google(path: ResolvedPath) -> AcpAdapter {
@@ -10,6 +11,7 @@ pub fn google(path: ResolvedPath) -> AcpAdapter {
                 args: &["models"],
                 parse: models,
             }),
+            quota: Some(Arc::new(quota::Source)),
             mode: Some(mode),
             capabilities: AdapterCapabilities {
                 plan_mode: true,
