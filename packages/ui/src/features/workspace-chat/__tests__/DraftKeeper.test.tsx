@@ -134,7 +134,7 @@ const resize = (width: number) =>
     window.innerWidth = width;
     window.dispatchEvent(new Event('resize'));
   });
-function openFork(width: number) {
+async function openFork(width: number) {
   resize(width);
   render(
     <App>
@@ -142,7 +142,7 @@ function openFork(width: number) {
     </App>,
   );
   act(() => void openChatTab(FORK));
-  expect(field().value).toBe('');
+  await reads('');
   type('not sent yet');
 }
 
@@ -156,8 +156,8 @@ beforeEach(() => {
   });
 });
 
-it('NARROW — keeps a fork’s composer while the window widens and the panel is resized', () => {
-  openFork(820);
+it('NARROW — keeps a fork’s composer while the window widens and the panel is resized', async () => {
+  await openFork(820);
   const before = field();
   resize(1600);
   act(() => layout().setTopFrac(0.3));
@@ -167,7 +167,7 @@ it('NARROW — keeps a fork’s composer while the window widens and the panel i
 
 it('MID-WIDTH — keeps a fork’s message while the workspace it shares is hidden', async () => {
   layout().addRunTab({ id: 'c1', kind: 'code', title: 'a.ts', path: 'a.ts' });
-  openFork(1500);
+  await openFork(1500);
   act(() => layout().toggleSurface('workspace'));
   await waitFor(() => expect(screen.queryByLabelText('Message')).toBeNull());
   act(() => layout().toggleSurface('workspace'));
