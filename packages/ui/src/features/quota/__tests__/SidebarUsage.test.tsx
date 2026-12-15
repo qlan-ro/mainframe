@@ -97,3 +97,52 @@ it('says when usage is loading, unknown or expired, and recovers it through a ma
   expect(row('Codex')).toHaveTextContent('42%');
   expect(screen.getByText('Claude').parentElement).toHaveTextContent('Quota unknown');
 });
+
+async function collapseUsage() {
+  const summary = row('Usage');
+  fireEvent.click(summary);
+  await waitFor(() => expect(summary).toHaveAccessibleName(/Usage.*Claude/));
+  return summary;
+}
+
+it('rolls every live window through collapsed Usage every five seconds, even above 90%', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NOW });
+  show({
+    claude: quota(used('session', 95, 2 * HOUR), used('weekly', 42, 4 * DAY), [used('weekly-model', 16, DAY, 'Fable')]),
+    codex: quota(used('session', 5, -HOUR), used('weekly', 23, 3 * DAY), [], 12 * MINUTE),
+  });
+  const summary = await collapseUsage();
+  const advance = (ms: number) =>
+    act(() => {
+      vi.advanceTimersByTime(ms);
+    });
+  advance(4999);
+  expect(summary).toHaveAccessibleName(/Claude.*5-hour.*95%.*2h 0m/);
+  advance(1);
+  expect(summary).toHaveAccessibleName(/Claude.*Weekly.*42%/);
+  const weekly = screen.getByTitle(/Claude Weekly 42%/);
+  fireEvent.pointerOver(weekly);
+  advance(5000);
+  expect(summary).toHaveAccessibleName(/Claude.*Weekly.*42%/);
+  fireEvent.pointerOut(weekly);
+  advance(5000);
+  expect(summary).toHaveAccessibleName(/Claude.*Weekly.*Fable.*16%/);
+  advance(5000);
+  expect(summary).toHaveAccessibleName(/Codex.*Weekly.*23%.*stale/i);
+  advance(5000);
+  expect(summary).toHaveAccessibleName(/Claude.*5-hour.*95%/);
+  fireEvent.click(summary);
+  await waitFor(() => expect(summary).toHaveAccessibleName('Usage'));
+  expect(row('Claude')).toHaveTextContent('95%');
+});
+
+it('updates the folded row when the available limits change and falls back when none remain', async () => {
+  show({ claude: quota(used('session', 32, HOUR)) });
+  const summary = await collapseUsage();
+  act(() => useQuotaStore.setState({ byId: { codex: quota(used('weekly', 80, DAY)) } }));
+  expect(summary).toHaveAccessibleName(/Codex.*Weekly.*80%/);
+  act(() => useQuotaStore.setState({ byId: {} }));
+  expect(summary).toHaveAccessibleName(/Usage.*unknown/i);
+  act(() => resetQuota());
+  expect(summary).toHaveAccessibleName(/Loading usage/i);
+});

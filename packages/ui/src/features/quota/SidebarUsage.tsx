@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CollapsedUsage } from './CollapsedUsage';
 import { Button } from '@/components/ui/button';
 import { refreshQuota } from '@/lib/api/quota';
 import { ChevronRight } from 'lucide-react';
@@ -119,6 +120,7 @@ function RefreshUsageButton() {
 }
 
 export function SidebarUsage() {
+  const [expanded, setExpanded] = useState(true);
   const now = useNow();
   const byId = useQuotaStore((state) => state.byId);
   const seeded = useQuotaStore((state) => state.seeded);
@@ -126,11 +128,22 @@ export function SidebarUsage() {
   return (
     <details
       data-testid="sidebar-usage"
-      open
+      open={expanded}
+      onToggle={(event) => setExpanded(event.currentTarget.open)}
       className="group/usage max-h-[45%] shrink-0 overflow-auto border-t px-2 pb-1"
     >
-      <summary className="flex cursor-pointer list-none items-center gap-1 px-2 py-1 text-sm font-medium [&::-webkit-details-marker]:hidden">
-        Usage <ChevronRight aria-hidden className="size-4 group-open/usage:rotate-90" />
+      <summary
+        data-testid="sidebar-usage-toggle"
+        className="flex cursor-pointer list-none items-center gap-1 rounded-md px-2 py-1 text-sm font-medium @container/usage hover:bg-sidebar-accent focus-visible:focus-line-inset [&::-webkit-details-marker]:hidden"
+      >
+        {expanded ? (
+          'Usage'
+        ) : items.length ? (
+          <CollapsedUsage items={items} now={now} />
+        ) : (
+          <span className="text-muted-foreground">{seeded ? 'Usage unknown' : 'Loading usage'}</span>
+        )}
+        <ChevronRight aria-hidden className="size-4 shrink-0 group-open/usage:rotate-90" />
       </summary>
       {!seeded && items.length === 0 && <p className="px-2 text-xs text-muted-foreground">Loading usage</p>}
       {(seeded || items.length > 0) &&

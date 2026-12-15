@@ -27,6 +27,7 @@ export interface UsageWindow {
   providerLabel: string;
   kind: QuotaWindow['kind'];
   label: string;
+  compactLabel: string;
   usedPercent: number;
   resetsAt: number | null;
   stale: boolean;
@@ -47,6 +48,7 @@ export function deriveUsageWindows(byId: Record<string, ProviderQuota | undefine
           providerLabel: provider.label,
           kind: window.kind,
           label,
+          compactLabel: window.kind === 'session' ? '5h' : window.kind === 'weekly' ? 'Week' : window.label || 'Model',
           usedPercent: window.usedPercent,
           resetsAt: window.resetsAt,
           stale,
