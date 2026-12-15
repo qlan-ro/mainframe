@@ -11,6 +11,7 @@ Select Google Antigravity and choose a model from your account. The agent checks
 | AGY-FILE-01 | macOS bundled CLI | `Gemini.app/Contents/Helpers/agy` | `packages/core-rs/crates/mainframe-adapter-api/src/resolve_executable/gemini.rs::bundled` | a_working_path_wins_but_a_missing_or_broken_agy_uses_gemini | Gemini 1.153.4.1690, agy 1.5.5 | Missing provider without a standalone CLI |
 | AGY-FLAG-01 | CLI detection and stdio | `agy --version`, `agy acp` | `src/google.rs::google` | isolated CLI handshake | 1.5.29 | Provider unavailable |
 | AGY-FLAG-02 | Account models and effort variants | `agy models` | `src/google.rs::models` | google_lists_the_account_models_and_groups_their_efforts | 1.5.29 | Missing or duplicated models |
+| AGY-FLAG-03 | Plan limits | `agy usage --json` | `src/google/quota.rs::parse` | google_pulls_both_quota_groups_with_each_reset_window | live CLI and fixture | Missing Google usage |
 | AGY-RPC-01 | Negotiation, sign-in required | `initialize`, error -32000 | `src/setup.rs::open`, `src/connection.rs::response` | isolated CLI handshake | 1.5.29 | Cannot start a chat |
 | AGY-RPC-02 | Model and mode | `session/set_config_option`, `session/set_mode` | `src/setup.rs::configure` | google_turn_streams_and_round_trips_permissions_and_typed_answers | scripted peer | Wrong model or permission mode |
 | AGY-RPC-05 | Model and thinking level | `model`, `thought_level` | `src/setup.rs::select` | a_grouped_model_uses_its_wire_value_and_confirms_each_thinking_level | 1.5.29 | Wrong model or effort |
@@ -29,4 +30,4 @@ Interactive, Auto-Edits, Plan and Auto use the agent's modes. Auto depends on lo
 
 ## Not consumed
 
-Fork, steering, quota, custom Antigravity instructions, nonpersistent chats and orchestration MCP are outside this integration. Replayed messages use the read time when the protocol supplies no timestamp.
+Fork, steering, custom Antigravity instructions, nonpersistent chats and orchestration MCP are outside this integration. Replayed messages use the read time when the protocol supplies no timestamp.

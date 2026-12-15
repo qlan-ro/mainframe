@@ -10,6 +10,7 @@ import {
   renameChat,
   seedProject,
   seedWorkbench,
+  stubGoogleUsage,
   stubUsage,
   WORKSPACE_FILES,
 } from '../seed.mts';
@@ -134,7 +135,7 @@ const area: CaptureArea = {
           caption: '**Workspace open (W1–W3).** Search and the view controls stay in the sidebar title row.',
           setup: async ({ page }) => {
             await escape(page);
-            await openWorkspaceFiles(page, ['use-quota.ts', 'quota.rs', 'SidebarUsage.tsx']);
+            await openWorkspaceFiles(page, ['use-quota.ts', 'quota.rs', 'UsageCapsule.tsx']);
             await parkPointer(page);
           },
           wait: 800,
@@ -189,7 +190,7 @@ const area: CaptureArea = {
     {
       board: 'Shell-TitleBar',
       launch: { recordingKey: 'tool-group' },
-      before: stubUsage,
+      before: stubGoogleUsage,
       seed: workbench,
       states: [
         {
@@ -203,7 +204,7 @@ const area: CaptureArea = {
             '**Workspace open (W1–W3).** Its tabs, `+` and Files stand over the panel. Both sidebar toggles are pressed.',
           crop: [0, 0, 1440, 96],
           setup: async ({ page }) => {
-            await openWorkspaceFiles(page, ['use-quota.ts', 'quota.rs', 'SidebarUsage.tsx']);
+            await openWorkspaceFiles(page, ['use-quota.ts', 'quota.rs', 'UsageCapsule.tsx']);
             await page.getByTestId('workspace-files-open').click();
             await parkPointer(page);
           },
@@ -230,10 +231,10 @@ const area: CaptureArea = {
         },
         {
           id: 'usage-open',
-          caption: '**Usage open.** Selecting a provider reveals all its windows.',
+          caption: '**Usage open.** Google reports separate limits for Gemini and for Claude and GPT.',
           crop: [0, 480, 720, 420],
           setup: async ({ page }) => {
-            await page.getByTestId('usage-provider-claude').locator('summary').click();
+            await page.getByTestId('usage-provider-agy').locator('summary').click();
             await page.mouse.move(1, 1);
           },
         },

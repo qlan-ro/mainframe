@@ -38,6 +38,7 @@ pub struct Provider {
     pub name: &'static str,
     pub args: &'static [&'static str],
     pub catalog: Option<CatalogCommand>,
+    pub quota: Option<Arc<dyn mainframe_adapter_api::QuotaSource>>,
     pub mode: Option<ModeSelector>,
     pub capabilities: AdapterCapabilities,
     pub login_hint: &'static str,
@@ -80,6 +81,9 @@ impl Adapter for AcpAdapter {
     }
     fn capabilities(&self) -> AdapterCapabilities {
         self.provider.capabilities
+    }
+    fn quota_source(&self) -> Option<Arc<dyn mainframe_adapter_api::QuotaSource>> {
+        self.provider.quota.clone()
     }
     fn catalog(&self) -> Vec<AdapterModel> {
         self.models.lock_recover().clone()

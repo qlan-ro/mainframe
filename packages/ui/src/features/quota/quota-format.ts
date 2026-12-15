@@ -3,6 +3,7 @@
  * reasoning lives here (over the mirrored lifecycle helpers), never in the React
  * components, so the render layer is pure wiring.
  */
+import { QUOTA_PROVIDERS, windowLabel } from '@qlan-ro/mainframe-client-core/side-band/quota';
 import type { ProviderQuota, QuotaWindow } from '@qlan-ro/mainframe-types';
 import { collectQuotaWindows, deriveProviderStatus, isProviderStale, isWindowTrusted } from './quota-lifecycle';
 
@@ -15,12 +16,6 @@ export function formatUsedPercent(usedPercent: number): number {
 export const USAGE_WARNING_PERCENT = 75;
 export const USAGE_CRITICAL_PERCENT = 90;
 
-/** Provider display metadata keyed by adapter id. Both always get a section in the Usage footer. */
-export const QUOTA_PROVIDERS: readonly { id: string; label: string }[] = [
-  { id: 'claude', label: 'Claude' },
-  { id: 'codex', label: 'Codex' },
-];
-
 /**
  * One trusted quota window for a provider.
  */
@@ -32,6 +27,7 @@ export interface UsageWindow {
   kind: QuotaWindow['kind'];
   label: string;
   compactLabel: string;
+  pool?: string;
   usedPercent: number;
   resetsAt: number | null;
   stale: boolean;
@@ -46,13 +42,17 @@ export function deriveUsageWindows(byId: Record<string, ProviderQuota | undefine
       .filter((window) => isWindowTrusted(window, quota.observedAt, now))
       .map((window) => {
         const label = windowLabel(window);
+        const pool = provider.id === 'agy' ? (window.label ?? undefined) : undefined;
         return {
           key: `${provider.id}:${label}`,
           providerId: provider.id,
           providerLabel: provider.label,
           kind: window.kind,
           label,
-          compactLabel: window.kind === 'session' ? '5h' : window.kind === 'weekly' ? 'Week' : window.label || 'Model',
+          pool,
+          compactLabel: pool
+            ? `${window.kind === 'session' ? '5h' : 'wk'} ${pool.replace(' & ', '/')}`
+            : compactWindowLabel(window),
           usedPercent: window.usedPercent,
           resetsAt: window.resetsAt,
           stale,
@@ -61,20 +61,28 @@ export function deriveUsageWindows(byId: Record<string, ProviderQuota | undefine
   });
 }
 
-function selectMainProviderWindow(group: readonly UsageWindow[]): UsageWindow | undefined {
-  const session = group.find((item) => item.kind === 'session');
-  if (session) return session;
-  return group.reduce<UsageWindow | undefined>(
-    (fullest, item) => (!fullest || item.usedPercent > fullest.usedPercent ? item : fullest),
-    undefined,
-  );
+function compactWindowLabel(window: QuotaWindow) {
+  if (window.kind === 'weekly-model') return window.label || 'Model';
+  return window.kind === 'session' ? '5h' : 'Week';
+}
+
+export function selectUsageWindow(items: readonly UsageWindow[]) {
+  const highest = (a: UsageWindow, b: UsageWindow) => (b.usedPercent > a.usedPercent ? b : a);
+
+  const sessions = items.filter((item) => item.kind === 'session');
+  const short = sessions.length ? sessions.reduce(highest) : undefined;
+  const weekly = items.filter((item) => item.kind !== 'session');
+  const week = weekly.length ? weekly.reduce(highest) : undefined;
+  if (!short || (week && week.usedPercent >= USAGE_WARNING_PERCENT && week.usedPercent >= short.usedPercent))
+    return week;
+  return short;
 }
 
 /**
  * Picks the windows to roll through in the collapsed Usage footer:
  * - When any limit is close to exhaustion (>= 75%), show only those limits,
  *   tightest first (ties keep provider and shortest-window order).
- * - Otherwise, roll through each provider's main limit (5-hour session, falling
+ * - Otherwise, roll through each provider's main limit (fullest 5-hour session, falling
  *   back to its fullest weekly window when 5-hour is absent).
  */
 export function selectCollapsedUsageWindows(items: readonly UsageWindow[]): UsageWindow[] {
@@ -89,20 +97,9 @@ export function selectCollapsedUsageWindows(items: readonly UsageWindow[]): Usag
     else byProvider.set(item.providerId, [item]);
   }
   return [...byProvider.values()].flatMap((group) => {
-    const main = selectMainProviderWindow(group);
+    const main = selectUsageWindow(group);
     return main ? [main] : [];
   });
-}
-
-export function windowLabel(window: QuotaWindow): string {
-  switch (window.kind) {
-    case 'session':
-      return '5-hour';
-    case 'weekly':
-      return 'Weekly';
-    case 'weekly-model':
-      return window.label ? `Weekly · ${window.label}` : 'Weekly · model';
-  }
 }
 
 const MIN_MS = 60 * 1000;

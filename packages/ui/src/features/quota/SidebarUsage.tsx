@@ -1,3 +1,4 @@
+import { QUOTA_PROVIDERS, visibleQuotaProviders } from '@qlan-ro/mainframe-client-core/side-band/quota';
 import { useState } from 'react';
 import { ChevronDown, ChevronRight, RotateCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -12,23 +13,10 @@ import {
   deriveUsageWindows,
   formatResetPhrase,
   formatUsedPercent,
-  QUOTA_PROVIDERS,
+  selectUsageWindow,
   selectCollapsedUsageWindows,
-  USAGE_WARNING_PERCENT,
   type UsageWindow,
 } from './quota-format';
-
-export function selectUsageWindow(items: readonly UsageWindow[]) {
-  const short = items.find((item) => item.kind === 'session');
-  const weekly = items.reduce<UsageWindow | undefined>((fullest, item) => {
-    if (item.kind === 'session') return fullest;
-    return !fullest || item.usedPercent > fullest.usedPercent ? item : fullest;
-  }, undefined);
-  if (weekly && weekly.usedPercent >= USAGE_WARNING_PERCENT && (short?.usedPercent ?? 0) <= weekly.usedPercent) {
-    return weekly;
-  }
-  return short ?? weekly ?? items[0];
-}
 
 function LimitMetaRow({
   windowText,
@@ -51,7 +39,7 @@ function LimitMetaRow({
 }
 
 function SubLimit({ item, label, now }: { item: UsageWindow; label: string; now: number }) {
-  const windowText = item.kind === 'session' ? '5-hour' : item.label;
+  const windowText = item.pool ? (item.kind === 'session' ? '5-hour' : 'Weekly') : item.label;
   return (
     <div className="grid gap-1 text-xs tabular-nums">
       <div className="flex items-center gap-2">
@@ -69,7 +57,7 @@ function SubLimit({ item, label, now }: { item: UsageWindow; label: string; now:
 }
 
 function ProviderSummaryRow({ id, label, item, now }: { id: string; label: string; item: UsageWindow; now: number }) {
-  const windowText = item.kind === 'weekly-model' ? 'Weekly' : item.label;
+  const windowText = !item.pool && item.kind === 'weekly-model' ? 'Weekly' : item.label;
   return (
     <span className="grid grid-cols-[auto_1fr] items-start gap-x-2.5 text-sm tabular-nums">
       <ProviderLogo
@@ -126,7 +114,7 @@ function ProviderUsage({ id, label, items, now }: { id: string; label: string; i
           <SubLimit
             key={item.key}
             item={item}
-            label={item.kind === 'session' ? 'Short' : item.kind === 'weekly' ? 'Weekly total' : 'Model'}
+            label={item.pool ?? (item.kind === 'session' ? 'Short' : item.kind === 'weekly' ? 'Weekly total' : 'Model')}
             now={now}
           />
         ))}
@@ -236,7 +224,7 @@ export function SidebarUsage() {
       <div hidden={!expanded} className="mt-1 grid gap-0.5">
         {!seeded && items.length === 0 && <p className="px-2 py-1 text-xs text-muted-foreground">Loading usage</p>}
         {(seeded || items.length > 0) &&
-          QUOTA_PROVIDERS.map(({ id, label }) => (
+          visibleQuotaProviders(byId).map(({ id, label }) => (
             <ProviderUsage
               key={id}
               id={id}

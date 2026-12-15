@@ -134,6 +134,20 @@ if sys.argv[1:] == ["--version"]:
     print("1.5.5")
     sys.exit(0)
 
+if sys.argv[1:] == ["usage", "--json"]:
+    groups = [
+        {"buckets": [
+            {"id": "3p-weekly", "window": "weekly", "remaining_fraction": 1},
+            {"id": "3p-5h", "window": "5h", "remaining_fraction": 0},
+        ]},
+        {"buckets": [
+            {"id": "gemini-weekly", "window": "weekly", "remaining_fraction": 0.5},
+            {"id": "gemini-5h", "window": "5h", "remaining_fraction": 0.75, "reset_time": "2030-01-01T00:00:00Z"},
+        ]},
+    ]
+    print(json.dumps({"command": {"data": {"groups": groups}}}))
+    sys.exit(0)
+
 if sys.argv[1:] == ["models"]:
     for level in ("High", "XHigh", "Medium", "Low"):
         print(f"gemini-4-hydrogen-{level.lower()}\tGemini 4 Hydrogen ({level})")

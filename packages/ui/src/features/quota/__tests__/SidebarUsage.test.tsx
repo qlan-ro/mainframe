@@ -179,3 +179,22 @@ it('updates the folded row when the available limits change and falls back when 
   act(() => resetQuota());
   expect(summary).toHaveAccessibleName(/Loading usage/i);
 });
+
+it('shows both Google pools and rotates an urgent secondary five-hour limit', () => {
+  show({
+    agy: quota(used('session', 12, HOUR, 'Gemini'), used('weekly', 8, DAY, 'Gemini'), [
+      used('session', 91, HOUR, 'Claude & GPT'),
+      used('weekly-model', 9, DAY, 'Claude & GPT'),
+    ]),
+  });
+  expect(row('Google')).toHaveTextContent('91%5-hour · Claude & GPT');
+  expect(limits('Google')).toEqual([
+    'Gemini12%5-hourResets in 1h 0m',
+    'Gemini8%WeeklyResets in 1d 0h',
+    'Claude & GPT91%5-hourResets in 1h 0m',
+    'Claude & GPT9%WeeklyResets in 1d 0h',
+  ]);
+  const toggle = screen.getByTestId('sidebar-usage-toggle');
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAccessibleName(/Google.*5-hour.*Claude & GPT.*91%/);
+});

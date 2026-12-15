@@ -23,7 +23,7 @@ function useRotation(rotationKey: string, count: number, paused: boolean) {
 }
 
 function UsageLine({ item, now }: { item: UsageWindow; now: number }) {
-  const { usedPercent, providerLabel, label } = item;
+  const { usedPercent, providerLabel } = item;
   const tone =
     usedPercent >= USAGE_CRITICAL_PERCENT
       ? 'text-destructive'
@@ -35,7 +35,7 @@ function UsageLine({ item, now }: { item: UsageWindow; now: number }) {
       <span className="shrink-0">{providerLabel}</span>
       <span className="size-0.75 shrink-0 rounded-full bg-muted-foreground" />
       <span className="min-w-0 truncate text-muted-foreground">
-        <span className="@max-[15rem]/usage:hidden">{label}</span>
+        <span className="@max-[15rem]/usage:hidden">{item.pool ? item.compactLabel : item.label}</span>
         <span className="hidden @max-[15rem]/usage:inline">{item.compactLabel}</span>
       </span>
       <Progress
