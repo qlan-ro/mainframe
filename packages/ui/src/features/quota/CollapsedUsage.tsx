@@ -1,21 +1,35 @@
 import { useEffect, useState } from 'react';
 import { Progress } from '@/components/ui/progress';
 import { cn } from '@/lib/utils';
-import { formatRelativeReset, formatUsedPercent, type UsageWindow } from './quota-format';
+import {
+  formatRelativeReset,
+  formatUsedPercent,
+  USAGE_CRITICAL_PERCENT,
+  USAGE_WARNING_PERCENT,
+  type UsageWindow,
+} from './quota-format';
 
-function useRotation(count: number, paused: boolean) {
-  const [step, setStep] = useState(0);
+function useRotation(rotationKey: string, count: number, paused: boolean) {
+  const [state, setState] = useState({ key: rotationKey, step: 0 });
   useEffect(() => {
     if (paused || count < 2) return;
-    const timer = setInterval(() => setStep((current) => current + 1), 5_000);
+    const timer = setInterval(
+      () => setState((current) => ({ key: rotationKey, step: current.key === rotationKey ? current.step + 1 : 1 })),
+      5_000,
+    );
     return () => clearInterval(timer);
-  }, [count, paused]);
-  return step;
+  }, [rotationKey, count, paused]);
+  return state.key === rotationKey ? state.step : 0;
 }
 
 function UsageLine({ item, now }: { item: UsageWindow; now: number }) {
   const { usedPercent, providerLabel, label } = item;
-  const tone = usedPercent >= 90 ? 'text-destructive' : usedPercent >= 75 ? 'text-warning' : 'text-foreground';
+  const tone =
+    usedPercent >= USAGE_CRITICAL_PERCENT
+      ? 'text-destructive'
+      : usedPercent >= USAGE_WARNING_PERCENT
+        ? 'text-warning'
+        : 'text-foreground';
   return (
     <span className="flex h-5 min-w-0 items-center gap-1.5 whitespace-nowrap text-meta tabular-nums @max-[15rem]/usage:gap-1 @max-[15rem]/usage:text-xs">
       <span className="shrink-0">{providerLabel}</span>
@@ -28,7 +42,7 @@ function UsageLine({ item, now }: { item: UsageWindow; now: number }) {
         value={usedPercent}
         className={cn(
           'h-1 min-w-6 flex-1 bg-foreground/15 *:data-[slot=progress-indicator]:bg-current',
-          usedPercent >= 75 ? tone : 'text-muted-foreground',
+          usedPercent >= USAGE_WARNING_PERCENT ? tone : 'text-muted-foreground',
         )}
       />
       <span className={cn('shrink-0 font-semibold', tone)}>{formatUsedPercent(usedPercent)}%</span>
@@ -39,7 +53,8 @@ function UsageLine({ item, now }: { item: UsageWindow; now: number }) {
 
 export function CollapsedUsage({ items, now }: { items: UsageWindow[]; now: number }) {
   const [paused, setPaused] = useState(false);
-  const step = useRotation(items.length, paused);
+  const rotationKey = items.map((window) => window.key).join('|');
+  const step = useRotation(rotationKey, items.length, paused);
   const index = step % items.length;
   const item = items[index]!;
   const previous = step > 0 && items.length > 1 ? items[(step - 1) % items.length] : undefined;

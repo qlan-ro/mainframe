@@ -239,7 +239,8 @@ const area: CaptureArea = {
         },
         {
           id: 'usage-collapsed',
-          caption: '**Usage collapsed.** The footer cycles through every available limit, one every five seconds.',
+          caption:
+            '**Usage collapsed.** Cycles through each provider’s main limit every five seconds, or only limits at 75%+ when any are close to exhaustion.',
           crop: [0, 852, 720, 48],
           setup: async ({ page }) => {
             await escape(page);

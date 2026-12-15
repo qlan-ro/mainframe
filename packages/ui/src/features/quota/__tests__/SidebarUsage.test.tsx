@@ -105,10 +105,10 @@ async function collapseUsage() {
   return summary;
 }
 
-it('rolls every live window through collapsed Usage every five seconds, even above 90%', async () => {
+it('rolls each provider main limit every five seconds when healthy and pauses on hover', async () => {
   vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NOW });
   show({
-    claude: quota(used('session', 95, 2 * HOUR), used('weekly', 42, 4 * DAY), [used('weekly-model', 16, DAY, 'Fable')]),
+    claude: quota(used('session', 45, 2 * HOUR), used('weekly', 12, 4 * DAY), [used('weekly-model', 16, DAY, 'Fable')]),
     codex: quota(used('session', 5, -HOUR), used('weekly', 23, 3 * DAY), [], 12 * MINUTE),
   });
   const summary = await collapseUsage();
@@ -117,23 +117,51 @@ it('rolls every live window through collapsed Usage every five seconds, even abo
       vi.advanceTimersByTime(ms);
     });
   advance(4999);
-  expect(summary).toHaveAccessibleName(/Claude.*5-hour.*95%.*2h 0m/);
+  expect(summary).toHaveAccessibleName(/Claude.*5-hour.*45%.*2h 0m/);
   advance(1);
-  expect(summary).toHaveAccessibleName(/Claude.*Weekly.*42%/);
-  const weekly = screen.getByTitle(/Claude Weekly 42%/);
-  fireEvent.pointerOver(weekly);
-  advance(5000);
-  expect(summary).toHaveAccessibleName(/Claude.*Weekly.*42%/);
-  fireEvent.pointerOut(weekly);
-  advance(5000);
-  expect(summary).toHaveAccessibleName(/Claude.*Weekly.*Fable.*16%/);
-  advance(5000);
   expect(summary).toHaveAccessibleName(/Codex.*Weekly.*23%.*stale/i);
+  const codex = screen.getByTitle(/Codex Weekly 23%/);
+  fireEvent.pointerOver(codex);
   advance(5000);
-  expect(summary).toHaveAccessibleName(/Claude.*5-hour.*95%/);
+  expect(summary).toHaveAccessibleName(/Codex.*Weekly.*23%/);
+  fireEvent.pointerOut(codex);
+  advance(5000);
+  expect(summary).toHaveAccessibleName(/Claude.*5-hour.*45%/);
   fireEvent.click(summary);
   await waitFor(() => expect(summary).toHaveAccessibleName('Usage'));
-  expect(row('Claude')).toHaveTextContent('95%');
+  expect(row('Claude')).toHaveTextContent('45%');
+});
+
+it('focuses collapsed Usage on limits near exhaustion and rolls only those, highest first', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NOW });
+  show({
+    claude: quota(used('session', 90, 2 * HOUR), used('weekly', 1, 4 * DAY)),
+    codex: quota(used('session', 20, HOUR), used('weekly', 5, 3 * DAY)),
+  });
+  const summary = await collapseUsage();
+  const advance = (ms: number) =>
+    act(() => {
+      vi.advanceTimersByTime(ms);
+    });
+  expect(summary).toHaveAccessibleName(/Claude.*5-hour.*90%/);
+  advance(10_000);
+  expect(summary).toHaveAccessibleName(/Claude.*5-hour.*90%/);
+
+  act(() =>
+    useQuotaStore.setState({
+      byId: {
+        claude: quota(used('session', 90, 2 * HOUR), used('weekly', 80, 4 * DAY)),
+        codex: quota(used('session', 95, HOUR), used('weekly', 5, 3 * DAY)),
+      },
+    }),
+  );
+  expect(summary).toHaveAccessibleName(/Codex.*5-hour.*95%/);
+  advance(5000);
+  expect(summary).toHaveAccessibleName(/Claude.*5-hour.*90%/);
+  advance(5000);
+  expect(summary).toHaveAccessibleName(/Claude.*Weekly.*80%/);
+  advance(5000);
+  expect(summary).toHaveAccessibleName(/Codex.*5-hour.*95%/);
 });
 
 it('updates the folded row when the available limits change and falls back when none remain', async () => {

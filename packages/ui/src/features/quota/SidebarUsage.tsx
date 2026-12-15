@@ -11,6 +11,7 @@ import {
   formatRelativeReset,
   formatUsedPercent,
   QUOTA_PROVIDERS,
+  selectCollapsedUsageWindows,
   type UsageWindow,
 } from './quota-format';
 
@@ -125,6 +126,7 @@ export function SidebarUsage() {
   const byId = useQuotaStore((state) => state.byId);
   const seeded = useQuotaStore((state) => state.seeded);
   const items = deriveUsageWindows(byId, now);
+  const collapsedItems = selectCollapsedUsageWindows(items);
   return (
     <details
       data-testid="sidebar-usage"
@@ -138,8 +140,8 @@ export function SidebarUsage() {
       >
         {expanded ? (
           'Usage'
-        ) : items.length ? (
-          <CollapsedUsage items={items} now={now} />
+        ) : collapsedItems.length ? (
+          <CollapsedUsage items={collapsedItems} now={now} />
         ) : (
           <span className="text-muted-foreground">{seeded ? 'Usage unknown' : 'Loading usage'}</span>
         )}
