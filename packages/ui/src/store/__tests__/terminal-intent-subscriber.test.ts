@@ -9,7 +9,7 @@ vi.mock('@/features/terminal/create-terminal', () => ({
 
 // The orphan-cleanup path disposes the cache entry (which kills the PTY).
 const disposeSpy = vi.fn();
-vi.mock('@/features/terminal/terminal-cache', () => ({
+vi.mock('@/features/terminal/terminal-cache-lifecycle', () => ({
   disposeCachedTerminal: (...a: unknown[]) => disposeSpy(...a),
 }));
 

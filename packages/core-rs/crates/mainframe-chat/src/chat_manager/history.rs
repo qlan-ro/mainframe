@@ -84,7 +84,7 @@ impl ChatManager {
     ) -> Result<Vec<ChatMessage>, AdapterError> {
         // Multi-segment chats compose from several transcripts; the snapshot
         // cache keys on one session's sources, so they bypass it.
-        if let Some(composed) = compose_if_multi(self.shared.deps.as_ref(), chat_id).await {
+        if let Some(composed) = self.shared.compose_and_pin(chat_id).await {
             return Ok(self.finish_composed_load(chat_id, composed?));
         }
         let Some(session) = self.history_session(chat_id) else {
@@ -136,6 +136,7 @@ impl ChatManager {
             .permissions
             .lock_recover()
             .restore_pending_permission(chat_id, active_slice);
+        self.shared.mark_history_restored(chat_id);
         stored
     }
 

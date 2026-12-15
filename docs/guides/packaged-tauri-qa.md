@@ -9,7 +9,7 @@ enforcement, code signing, the auto-updater. Everything else belongs on the
 
 The dev target (`tauri:dev`) loads assets from the Vite dev server, which
 serves no CSP at all, and it runs with a relaxed shell configuration. A
-packaged build enforces the real `script-src 'self'` CSP, is code-signed (or,
+packaged build enforces the real `script-src 'self' 'wasm-unsafe-eval'` CSP, is code-signed (or,
 here, deliberately not), and is the only place the auto-updater path exists.
 This variant exists to reach those, and only those — it is not a faster or
 more convenient version of the dev target.

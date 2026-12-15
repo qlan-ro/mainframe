@@ -229,3 +229,6 @@ async fn a_switched_no_project_chat_reloads_both_transcripts_from_its_scratch_di
             .all(|o| o.project_path == "/isolated/scratch/c1")
     );
 }
+
+#[path = "chat_manager_tests_composed_pins.rs"]
+mod pins;

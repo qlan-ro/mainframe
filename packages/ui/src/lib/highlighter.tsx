@@ -1,6 +1,6 @@
 /**
  * shadcn Code Block's highlighter (`lib/highlighter.tsx` from the registry), with
- * three changes:
+ * four changes:
  * - One theme, whose colours are Mainframe's code tokens (`--mf-code-*`) as CSS
  *   variables, mapped by scope as the markdown code blocks always were (#465). The
  *   variables switch with light and dark, so nothing is tokenized again when the
@@ -9,10 +9,12 @@
  * - A `terminal` language: a command's output, its escape sequences already
  *   stripped, coloured line by line by what each line says (`terminal-lines.tsx`).
  *   Like `ansi`, it has no grammar state, so it streams the same way.
+ * - Oniguruma's WASM engine, not the JavaScript one, unless WASM cannot load.
  */
 import type * as React from 'react';
 import { createHighlighterCore, type GrammarState, type HighlighterCore, type ThemeRegistration } from 'shiki/core';
 import { createJavaScriptRegexEngine } from 'shiki/engine/javascript';
+import { createOnigurumaEngine } from 'shiki/engine/oniguruma';
 import { terminalLine } from './terminal-lines';
 
 // Each language loads the first time it is used.
@@ -81,12 +83,18 @@ const theme: ThemeRegistration = {
 
 let highlighter: Promise<HighlighterCore> | undefined;
 
+// WebKit compiles the JavaScript engine's regexes ~9x slower: ~750 ms on the main thread for a first TS block.
+async function createEngine() {
+  try {
+    return await createOnigurumaEngine(import('shiki/wasm'));
+  } catch (error) {
+    console.warn('[highlighter] Oniguruma engine unavailable; using the JavaScript engine', error);
+    return createJavaScriptRegexEngine({ forgiving: true });
+  }
+}
+
 function getHighlighter() {
-  highlighter ??= createHighlighterCore({
-    themes: [theme],
-    langs: [],
-    engine: createJavaScriptRegexEngine({ forgiving: true }),
-  });
+  highlighter ??= createEngine().then((engine) => createHighlighterCore({ themes: [theme], langs: [], engine }));
 
   return highlighter;
 }
