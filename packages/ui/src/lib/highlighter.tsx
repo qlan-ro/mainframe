@@ -12,9 +12,7 @@
  * - Oniguruma's WASM engine, not the JavaScript one, unless WASM cannot load.
  */
 import type * as React from 'react';
-import { createHighlighterCore, type GrammarState, type HighlighterCore, type ThemeRegistration } from 'shiki/core';
-import { createJavaScriptRegexEngine } from 'shiki/engine/javascript';
-import { createOnigurumaEngine } from 'shiki/engine/oniguruma';
+import type { GrammarState, HighlighterCore, ThemeRegistration } from 'shiki/core';
 import { terminalLine } from './terminal-lines';
 
 // Each language loads the first time it is used.
@@ -86,15 +84,19 @@ let highlighter: Promise<HighlighterCore> | undefined;
 // WebKit compiles the JavaScript engine's regexes ~9x slower: ~750 ms on the main thread for a first TS block.
 async function createEngine() {
   try {
+    const { createOnigurumaEngine } = await import('shiki/engine/oniguruma');
     return await createOnigurumaEngine(import('shiki/wasm'));
   } catch (error) {
     console.warn('[highlighter] Oniguruma engine unavailable; using the JavaScript engine', error);
+    const { createJavaScriptRegexEngine } = await import('shiki/engine/javascript');
     return createJavaScriptRegexEngine({ forgiving: true });
   }
 }
 
 function getHighlighter() {
-  highlighter ??= createEngine().then((engine) => createHighlighterCore({ themes: [theme], langs: [], engine }));
+  highlighter ??= Promise.all([import('shiki/core'), createEngine()]).then(([{ createHighlighterCore }, engine]) =>
+    createHighlighterCore({ themes: [theme], langs: [], engine }),
+  );
 
   return highlighter;
 }

@@ -18,6 +18,7 @@ import { useCallback, useEffect, useMemo } from 'react';
 import { create } from 'zustand';
 import type { Tag, TagColor } from '@qlan-ro/mainframe-types';
 import { listTags, createTag, updateTag, deleteTag } from '../../../lib/api/tags';
+import { useAfterFirstPaint } from '@/lib/after-first-paint';
 
 export interface TagRegistry {
   tags: Tag[];
@@ -78,10 +79,13 @@ export function useTagRegistry(port: number): TagRegistry {
 
   const refresh = useCallback((): Promise<void> => storeRefresh(port), [storeRefresh, port]);
 
+  const painted = useAfterFirstPaint();
+
   // Every consumer loads on mount (or port change); those mounting together share one request.
   useEffect(() => {
+    if (!painted) return;
     void storeLoad(port);
-  }, [storeLoad, port]);
+  }, [painted, storeLoad, port]);
 
   const create = useCallback(
     async (name: string, color?: TagColor): Promise<void> => {

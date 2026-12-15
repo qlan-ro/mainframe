@@ -1,38 +1,37 @@
-import { StrictMode } from 'react';
-import { createRoot } from 'react-dom/client';
 import '../styles/app.css';
-import { applyStoredTheme, applyStoredScale } from '../store/theme';
-import { TooltipProvider } from '@/components/ui/tooltip';
-import { getHost, HostProvider } from '../lib/host';
-import { createHttpGateway } from '../features/automations/data/http-gateway';
-import { useAutomationsStore } from '../features/automations/data/use-automations-store';
-import { App } from './App';
+import { consumeBootTail } from '../lib/daemon/boot-preflight';
+import { mountEarlyBootTranscript } from './early-boot/early-transcript';
 
-applyStoredTheme(); // sync FOUC guard: dark class + data-scheme before first paint
-applyStoredScale(); // fire-and-forget: native webview page zoom (async, Tauri-only)
+const EARLY_TAIL_TIMEOUT_MS = 120;
 
-// The store defaults to the in-memory fixture gateway (Phase 0-5 dev backend,
-// and what every component/hook test renders against unmodified) — swap in
-// the real one here, at the actual app bootstrap, not inside AutomationsHost/
-// AppShell: both are rendered directly by unit tests (e.g. layout/chrome.test.tsx
-// renders <AppShell>) that never import this file and have no daemon to call.
-useAutomationsStore.getState().setGateway(createHttpGateway());
+let fullStarted = false;
+function startFullApp(): void {
+  if (fullStarted) return;
+  fullStarted = true;
+  void import('./boot-app');
+}
 
-// Install the host-level window-drag listener once at startup.
-// TauriAdapter.init() wires the mousedown → startDragging listener.
-// FakeHostBridge has no init (CSS handles drag via [data-drag-region]).
-const host = getHost();
-host.init?.();
+const tailPromise = consumeBootTail();
+if (!tailPromise) {
+  startFullApp();
+} else {
+  let settled = false;
+  const fallback = setTimeout(() => {
+    if (settled) return;
+    settled = true;
+    startFullApp();
+  }, EARLY_TAIL_TIMEOUT_MS);
 
-const root = document.getElementById('root');
-if (!root) throw new Error('root element not found');
-
-createRoot(root).render(
-  <StrictMode>
-    <HostProvider host={host}>
-      <TooltipProvider>
-        <App />
-      </TooltipProvider>
-    </HostProvider>
-  </StrictMode>,
-);
+  void tailPromise.then((data) => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(fallback);
+    if (data && mountEarlyBootTranscript(data)) {
+      // Wait for two animation frames so WebKit composites & reports LCP for the early transcript
+      // before parsing the full app chunk on the main thread.
+      requestAnimationFrame(() => requestAnimationFrame(startFullApp));
+    } else {
+      startFullApp();
+    }
+  });
+}

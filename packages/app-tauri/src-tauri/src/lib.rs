@@ -1,4 +1,5 @@
 mod app_setup;
+mod boot_tail;
 mod commands;
 mod daemon_binary;
 mod daemon_launch;
@@ -120,6 +121,7 @@ fn ipc_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Syn
         get_homedir,
         get_daemon_port,
         get_daemon_status,
+        boot_tail::get_boot_tail,
         show_item_in_folder,
         open_path,
         read_file,

@@ -9,7 +9,7 @@
  * DaemonPortProvider is kept (port-keyed hooks under the sessions runtime still
  * consume it) and fed the active target's port.
  */
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { useConnectionState } from './useConnectionState';
 import { daemonWs } from '../lib/daemon/ws-client';
 import { installAdapterModelsSubscriber } from '@/store/adapters';
@@ -22,18 +22,23 @@ import { seedProviderCliStatusesFor } from '@/store/cli-update-seed';
 import { installPortTunnelSubscriber } from '@/store/port-tunnels';
 import { seedPortTunnels } from '@/store/port-tunnels-seed';
 import { initLspPort } from '../lib/lsp';
+import { useAfterFirstPaint } from '@/lib/after-first-paint';
 import { DaemonPortProvider } from '../features/sessions/runtime/daemon-port-context';
 import { ActiveDaemonProvider, useActiveDaemon } from '../features/daemon/active-daemon-context';
 import { AppShell } from './AppShell';
 import { reseedOnReconnect } from './reseed-on-reconnect';
 import { ConnectionStatusProvider, useConnectionStatus } from './ConnectionStatusContext';
 import { ConnectionOverlay } from './ConnectionOverlay';
+import { dismissEarlyBootTranscript } from './early-boot/early-transcript';
 import { useDelayedVisible } from '@/lib/use-delayed-visible';
 import { OverlayScrollbars } from './OverlayScrollbars';
 import { ThemeEffect } from './ThemeEffect';
 import { MfErrorBoundary } from '@/features/shared/MfErrorBoundary';
-import { Toaster } from '@/components/ui/sonner';
-import { ToastDetailsHost } from '@/components/overlays/ToastDetailsHost';
+
+const Toaster = lazy(() => import('@/components/ui/sonner').then((m) => ({ default: m.Toaster })));
+const ToastDetailsHost = lazy(() =>
+  import('@/components/overlays/ToastDetailsHost').then((m) => ({ default: m.ToastDetailsHost })),
+);
 
 /**
  * Inner shell — must run inside ActiveDaemonProvider so it can read the active
@@ -107,6 +112,12 @@ export function App() {
     minVisible: STARTUP_CARD_MIN_VISIBLE_MS,
   });
 
+  useEffect(() => {
+    if (showStartupCard) dismissEarlyBootTranscript();
+  }, [showStartupCard]);
+
+  const painted = useAfterFirstPaint();
+
   // Wire the WS client to the port once available (AppShell's router subscribes).
   // The port useEffect handles the initial local boot connection; switchTo handles
   // subsequent daemon switches.
@@ -164,15 +175,19 @@ export function App() {
           title="Starting up…"
           subtitle="Connecting to the daemon. This only takes a moment."
         />
-        <Toaster
-          position="top-center"
-          offset={{ top: 56 }}
-          mobileOffset={{ top: 56 }}
-          gap={9}
-          visibleToasts={5}
-          expand
-        />
-        <ToastDetailsHost />
+        {painted && (
+          <Suspense fallback={null}>
+            <Toaster
+              position="top-center"
+              offset={{ top: 56 }}
+              mobileOffset={{ top: 56 }}
+              gap={9}
+              visibleToasts={5}
+              expand
+            />
+            <ToastDetailsHost />
+          </Suspense>
+        )}
       </div>
     </MfErrorBoundary>
   );

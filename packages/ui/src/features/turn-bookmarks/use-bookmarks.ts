@@ -1,5 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import { useKnownDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
+import { useAfterFirstPaint } from '@/lib/after-first-paint';
 import { apiBase, request, requestEmpty } from '@/lib/api/http';
 import { daemonWs } from '@/lib/daemon/ws-client';
 import { mfToast } from '@/lib/toast';
@@ -89,8 +90,12 @@ class BookmarkSession {
 }
 
 export function useBookmarks(chatId?: string) {
+  const painted = useAfterFirstPaint();
   const port = useKnownDaemonPort();
-  const url = chatId && port != null ? `${apiBase(port)}/api/chats/${encodeURIComponent(chatId)}/bookmarks` : undefined;
+  const url =
+    painted && chatId && port != null
+      ? `${apiBase(port)}/api/chats/${encodeURIComponent(chatId)}/bookmarks`
+      : undefined;
   const subscribe = useCallback(
     (listener: () => void) => {
       if (!url || !chatId) return () => {};
