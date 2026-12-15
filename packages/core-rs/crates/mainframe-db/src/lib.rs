@@ -34,6 +34,7 @@ mod chat_segments_repo;
 mod chat_segments_switch;
 mod chat_tags;
 pub mod chats;
+pub mod cleanup;
 mod delegated_tasks;
 mod devices;
 mod external_mcp;

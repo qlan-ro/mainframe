@@ -7,6 +7,10 @@ use std::future::Future;
 use super::*;
 
 impl ChatManager {
+    pub async fn hold_for_cleanup(&self, ids: &[&str]) -> impl Send + use<> {
+        self.lifecycle.claim_closing(ids).await
+    }
+
     /// Deletes the chat once its side chat, tasks and session have stopped and
     /// `stopped` (the caller's own teardown, run while no session can start)
     /// has run. `Ok(false)` when the chat is unknown or already deleted. On an

@@ -14,7 +14,7 @@ mod v41_automation_delegates;
 mod v42_fork_segments;
 mod v43_chat_children;
 mod v49_stores;
-
+mod v50_cleanup;
 // Guard each column because legacy databases can have every column at version zero.
 const MIGRATIONS: &[Migration] = &[
     Migration {
@@ -274,7 +274,6 @@ const MIGRATIONS: &[Migration] = &[
         version: 47,
         up: special::v47,
     },
-    // Set by `session/delete`: the row stays stored, and every chat read skips it.
     column!(
         48,
         "chats",
@@ -285,13 +284,15 @@ const MIGRATIONS: &[Migration] = &[
         version: 49,
         up: v49_stores::up,
     },
+    Migration {
+        version: 50,
+        up: v50_cleanup::up,
+    },
 ];
-
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS
 }
 
-/// Highest migration version: the target a fresh DB stamps to.
 pub const LATEST_VERSION: i64 = MIGRATIONS[MIGRATIONS.len() - 1].version;
 
 pub fn run_migrations(db: &Connection, target: i64) -> Result<(), DbError> {
