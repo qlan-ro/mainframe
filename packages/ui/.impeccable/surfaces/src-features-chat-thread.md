@@ -17,7 +17,7 @@ Give the reader one record per finished turn, with the answer visible and the wo
 
 ## Restoring a chat
 
-On desktop, show up to six recent rows while the chat opens if the daemon validates them within 120 ms. Skip the preview when history is missing or out of date. The preview is read-only. Syntax highlighting and controls arrive with the full transcript. If someone scrolls up during startup, keep their distance from the bottom when the same chat takes over.
+On desktop, show the restored chat with the normal transcript renderer from its first frame. Keep the startup cover until the transcript is positioned at the latest message or the restore times out.
 
 ## Turns and work
 

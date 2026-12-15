@@ -20,7 +20,6 @@ pub(crate) mod automations_test_support;
 pub mod background_tasks;
 #[cfg(test)]
 mod chat_actions_tests;
-pub mod chat_boot_tail;
 pub mod chat_commands;
 pub mod chat_create;
 pub mod chat_discard;

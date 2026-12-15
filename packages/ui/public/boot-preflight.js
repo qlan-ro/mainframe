@@ -1,5 +1,5 @@
 // Runs in <head> right after boot-theme.js (classic script, allowed by CSP 'self').
-// Starts local daemon boot requests, validated boot-tail, and WebSocket handshakes
+// Starts local daemon requests and WebSocket handshakes
 // in parallel with loading the JS entry. One-shot consumed by boot-preflight.ts.
 (function () {
   var port = window.__MAINFRAME_BOOT_PORT__;
@@ -38,24 +38,6 @@
       if (typeof id === 'string' && id.length > 0 && id.indexOf('__LOCALID_') !== 0) return id;
     } catch {}
     return null;
-  }
-
-  function readUiPrefs() {
-    var out = { historyTurns: 10, sidebarView: 'chats' };
-    try {
-      var raw = localStorage.getItem('mf:ui-prefs');
-      if (!raw) return out;
-      var parsed = JSON.parse(raw);
-      var state = parsed && parsed.state;
-      if (!state) return out;
-      if (typeof state.historyTurns === 'number' && isFinite(state.historyTurns)) {
-        out.historyTurns = Math.round(Math.min(50, Math.max(2, state.historyTurns)));
-      }
-      if (typeof state.sidebarView === 'string' && state.sidebarView !== 'settings') {
-        out.sidebarView = state.sidebarView;
-      }
-    } catch {}
-    return out;
   }
 
   function openSideBandSocket() {
@@ -155,94 +137,37 @@
   }
 
   var lastId = readLastSessionId();
-  var prefs = readUiPrefs();
   var bag = {
     port: port,
     healthOk: false,
     fetches: fetches,
     sockets: sockets,
-    bootTail: null,
   };
   window.__MF_BOOT_PREFLIGHT__ = bag;
 
-  var networkStarted = false;
-  function startNetworkPreflight(tailData) {
-    if (networkStarted) return;
-    networkStarted = true;
+  var healthEntry = trackFetch('GET', base + '/health');
+  healthEntry.promise.then(
+    function (res) {
+      if (res.ok) bag.healthOk = true;
+    },
+    function () {},
+  );
 
-    var healthEntry = trackFetch('GET', base + '/health');
-    healthEntry.promise.then(
-      function (res) {
-        if (res.ok) bag.healthOk = true;
-      },
-      function () {},
-    );
+  openSideBandSocket();
+  trackFetch('GET', base + '/api/projects');
 
-    openSideBandSocket();
-    trackFetch('GET', base + '/api/projects');
+  if (!lastId) return;
+  var encoded = encodeURIComponent(lastId);
+  var chatEntry = trackFetch('GET', base + '/api/chats/' + encoded);
+  trackFetch('POST', base + '/api/chats/' + encoded + '/resume?waitFor=transcript&initialWindow=true');
 
-    if (!lastId) return;
-    var encoded = encodeURIComponent(lastId);
-    var chatEntry = trackFetch('GET', base + '/api/chats/' + encoded);
-    trackFetch('POST', base + '/api/chats/' + encoded + '/resume?waitFor=transcript&initialWindow=true');
-
-    if (tailData && tailData.adapterId) {
-      startAcpPreflight(tailData.adapterId);
-      return;
-    }
-
-    chatEntry.promise
-      .then(function (response) {
-        return response.ok ? response.clone().json() : null;
-      })
-      .then(function (body) {
-        var chat = body && body.data;
-        if (chat && chat.status !== 'archived') startAcpPreflight(chat.adapterId || 'claude');
-      })
-      .catch(function () {});
-  }
-
-  var hasTauriInvoke = window.__TAURI_INTERNALS__ && typeof window.__TAURI_INTERNALS__.invoke === 'function';
-
-  if (lastId && prefs.sidebarView === 'chats' && hasTauriInvoke) {
-    // Run in-process Tauri IPC before any fetch/WebSocket so WebKit.Networking XPC
-    // spin-up does not stall the early transcript paint.
-    bag.bootTail = window.__TAURI_INTERNALS__
-      .invoke('get_boot_tail', { chatId: lastId, turns: prefs.historyTurns })
-      .then(function (data) {
-        if (data && Array.isArray(data.messages) && data.messages.length > 0) {
-          bag.healthOk = true;
-          setTimeout(function () {
-            startNetworkPreflight(data);
-          }, 0);
-          return data;
-        }
-        startNetworkPreflight(null);
-        return null;
-      })
-      .catch(function () {
-        startNetworkPreflight(null);
-        return null;
-      });
-    return;
-  }
-
-  startNetworkPreflight(null);
-  if (lastId && prefs.sidebarView === 'chats') {
-    var encodedId = encodeURIComponent(lastId);
-    bag.bootTail = fetch(base + '/api/chats/' + encodedId + '/boot-tail?turns=' + prefs.historyTurns)
-      .then(function (res) {
-        if (res.status !== 200) return null;
-        return res.json();
-      })
-      .then(function (body) {
-        var data = body && body.data ? body.data : null;
-        if (!data || !Array.isArray(data.messages) || data.messages.length === 0) return null;
-        startAcpPreflight(data.adapterId || 'claude');
-        return data;
-      })
-      .catch(function () {
-        return null;
-      });
-  }
+  chatEntry.promise
+    .then(function (response) {
+      return response.ok ? response.clone().json() : null;
+    })
+    .then(function (body) {
+      var chat = body && body.data;
+      if (chat && chat.status !== 'archived') startAcpPreflight(chat.adapterId || 'claude');
+    })
+    .catch(function () {});
 })();

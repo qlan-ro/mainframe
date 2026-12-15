@@ -1,37 +1,29 @@
 import '../styles/app.css';
-import { consumeBootTail } from '../lib/daemon/boot-preflight';
-import { mountEarlyBootTranscript } from './early-boot/early-transcript';
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { applyStoredTheme, applyStoredScale } from '../store/theme';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { getHost, HostProvider } from '../lib/host';
+import { createHttpGateway } from '../features/automations/data/http-gateway';
+import { useAutomationsStore } from '../features/automations/data/use-automations-store';
+import { App } from './App';
 
-const EARLY_TAIL_TIMEOUT_MS = 120;
+applyStoredTheme();
+applyStoredScale();
+useAutomationsStore.getState().setGateway(createHttpGateway());
 
-let fullStarted = false;
-function startFullApp(): void {
-  if (fullStarted) return;
-  fullStarted = true;
-  void import('./boot-app');
-}
+const host = getHost();
+host.init?.();
 
-const tailPromise = consumeBootTail();
-if (!tailPromise) {
-  startFullApp();
-} else {
-  let settled = false;
-  const fallback = setTimeout(() => {
-    if (settled) return;
-    settled = true;
-    startFullApp();
-  }, EARLY_TAIL_TIMEOUT_MS);
+const root = document.getElementById('root');
+if (!root) throw new Error('root element not found');
 
-  void tailPromise.then((data) => {
-    if (settled) return;
-    settled = true;
-    clearTimeout(fallback);
-    if (data && mountEarlyBootTranscript(data)) {
-      // Wait for two animation frames so WebKit composites & reports LCP for the early transcript
-      // before parsing the full app chunk on the main thread.
-      requestAnimationFrame(() => requestAnimationFrame(startFullApp));
-    } else {
-      startFullApp();
-    }
-  });
-}
+createRoot(root).render(
+  <StrictMode>
+    <HostProvider host={host}>
+      <TooltipProvider>
+        <App />
+      </TooltipProvider>
+    </HostProvider>
+  </StrictMode>,
+);
