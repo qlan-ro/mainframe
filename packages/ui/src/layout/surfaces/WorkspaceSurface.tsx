@@ -11,8 +11,9 @@
  * (`ConversationTabBody`). The surface is a drop target for a tab drag
  * (`data-drop-surface="workspace"`).
  */
+import { lazy, Suspense } from 'react';
 import { isHtmlFile } from '@/lib/files/file-ref';
-import { TerminalInstance } from '@/features/terminal/TerminalInstance';
+import { MfErrorBoundary } from '@/features/shared/MfErrorBoundary';
 import { PreviewInstance } from '@/features/preview/PreviewInstance';
 import { WorkspaceHtmlTab } from '@/features/url-tab/WorkspaceHtmlTab';
 import { UrlTabInstance } from '@/features/url-tab/UrlTabInstance';
@@ -37,6 +38,11 @@ interface WorkspacePaneViewProps {
   projectId?: string;
 }
 
+// xterm loads with the first terminal tab, not with the app.
+const TerminalInstance = lazy(() =>
+  import('@/features/terminal/TerminalInstance').then((m) => ({ default: m.TerminalInstance })),
+);
+
 interface TabBodyProps {
   tab: RunTab;
   active: boolean;
@@ -48,7 +54,13 @@ interface TabBodyProps {
 function WorkspaceTabBody({ tab, active, visible, scopeKey, projectId }: TabBodyProps) {
   const tabScope = tab.scopeKey ?? scopeKey;
   if (tab.kind === 'terminal') {
-    return <TerminalInstance terminalId={tab.id} visible={active && visible} />;
+    return (
+      <MfErrorBoundary>
+        <Suspense fallback={null}>
+          <TerminalInstance terminalId={tab.id} visible={active && visible} />
+        </Suspense>
+      </MfErrorBoundary>
+    );
   }
   if (tab.kind === 'preview') {
     return (

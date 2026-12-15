@@ -73,6 +73,7 @@ it("mounts each tab of the session's scope in the body for its kind, and no tab 
     { id: 'file', kind: 'code', title: 'index.ts', path: 'src/index.ts', scopeKey: SCOPE },
   ]);
   render();
+  await screen.findByTestId('terminal-body');
   const scope = { scopeKey: SCOPE, projectId: 'proj-A' };
   expect(bodies('preview')).toEqual([{ tabId: 'web', config: 'dev', visible: true, port: null, ...scope }]);
   expect(bodies('console')).toEqual([{ scopeKey: SCOPE, processName: 'dev', variant: 'full' }]);
