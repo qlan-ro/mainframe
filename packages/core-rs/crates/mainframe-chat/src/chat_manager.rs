@@ -126,7 +126,7 @@ pub use history_refresh::RefreshedHistory;
 pub use idle_maintenance::validate_idle_compaction_config;
 pub use queued_message_actions::QueuedCancel;
 pub(crate) use shared::remap_history as remap_history_for;
-pub(crate) use shared::{build_history_session, compose_if_multi, is_working};
+pub(crate) use shared::{build_history_session, compose_if_multi, composed_chat, is_working};
 pub use side_chat::OpenSideChatError;
 pub use unarchive::UnarchiveNativeSessionError;
 pub use update::ProcessedAttachments;
