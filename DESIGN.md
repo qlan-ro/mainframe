@@ -551,7 +551,7 @@ A 16 px progress ring in a 28 px quiet button, immediately before the model name
 
 ### Chips
 - **Permission modes.** Interactive and Auto-Edits use neutral text. Auto uses `warn` text. Unattended adds a `warn-bg` fill and `warn-bd` outline. Plan status uses Blue Ink (“Planning · then Auto-Edits”).
-- **Sidebar Usage:** a footer disclosure with an inline header refresh icon and one row per provider: monochrome provider icon, name, inline progress bar, tabular percentage, and a muted reset caption (`Weekly · Resets in 2d 8h`, plus `Stale` when outdated). Selecting a provider reveals its individual limits. When collapsed, the footer rolls through each provider's main limit at five-second intervals, or focuses only on limits at 75% and above (tightest first) when any are close to exhaustion. Hover pauses the rotation. Reduced motion switches rows without sliding.
+- **Sidebar Usage:** a footer disclosure with an inline header refresh icon and one row per provider: monochrome provider icon, name, inline progress bar, tabular percentage, and a muted subtitle row with window label (plus `· Stale` when outdated) on the left and `Resets in …` right-aligned. Selecting a provider reveals its individual limits. When collapsed, the footer rolls through each provider's main limit at five-second intervals, or focuses only on limits at 75% and above (tightest first) when any are close to exhaustion. Hover pauses the rotation. Reduced motion switches rows without sliding.
 - **Badges:** gate counters ("1 of 3") are 11.5 px mono in a 6 px outlined box.
 
 ### Cards / Containers

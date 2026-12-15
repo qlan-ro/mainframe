@@ -1,10 +1,5 @@
 import { expect, it } from 'vitest';
-import {
-  formatRelativeReset,
-  formatResetCaption,
-  selectCollapsedUsageWindows,
-  type UsageWindow,
-} from '../quota-format';
+import { formatRelativeReset, formatResetPhrase, selectCollapsedUsageWindows, type UsageWindow } from '../quota-format';
 
 const NOW = 1_752_750_000_000;
 const MINUTE = 60_000;
@@ -77,9 +72,9 @@ it('returns empty for no windows', () => {
 });
 
 it.each([
-  ['Weekly · Resets in 2d 8h', 'Weekly', NOW + 56 * HOUR],
-  ['5-hour · Resets now', '5-hour', NOW - 1000],
-  ['Weekly', 'Weekly', null],
-])('formats expanded reset caption as %s', (caption, windowText, resetsAt) => {
-  expect(formatResetCaption(windowText, resetsAt, NOW)).toBe(caption);
+  ['Resets in 2d 8h', NOW + 56 * HOUR],
+  ['Resets now', NOW - 1000],
+  [null, null],
+])('formats expanded reset phrase as %s', (phrase, resetsAt) => {
+  expect(formatResetPhrase(resetsAt, NOW)).toBe(phrase);
 });

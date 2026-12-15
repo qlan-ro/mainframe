@@ -35,11 +35,11 @@ const limits = (provider: string) =>
   [...screen.getByRole('group', { name: `${provider} limits`, hidden: true }).children].map((item) => item.textContent);
 
 it.each([
-  [32, 74, [], '32%5-hour · Resets in 2h 30m'],
-  [32, 75, [], '75%Weekly · Resets in 3d 0h'],
-  [90, 85, [], '90%5-hour · Resets in 2h 30m'],
-  [85, 90, [], '90%Weekly · Resets in 3d 0h'],
-  [30, 82, [95], '95%Weekly · Resets in 6d 0h'],
+  [32, 74, [], '32%5-hourResets in 2h 30m'],
+  [32, 75, [], '75%WeeklyResets in 3d 0h'],
+  [90, 85, [], '90%5-hourResets in 2h 30m'],
+  [85, 90, [], '90%WeeklyResets in 3d 0h'],
+  [30, 82, [95], '95%WeeklyResets in 6d 0h'],
 ])('sums up short %i%%, weekly %i%% and model limits %j as %s', (short, weekly, models, summary) => {
   const modelWindows = models.map((percent) => used('weekly-model', percent, 6 * DAY, 'Fable'));
   show({ claude: quota(used('session', short, 2.5 * HOUR), used('weekly', weekly, 3 * DAY), modelWindows) });
@@ -62,12 +62,12 @@ it('lists the live limits of each provider, smallest window first, rounded, and 
     'usage-provider-codex',
   ]);
   expect(limits('Claude')).toEqual([
-    'Short41%5-hour · Resets in 2h 10m',
-    'Weekly total42%Weekly · Resets in 4d 0h',
-    'Model59%Weekly · Fable · Resets in 6d 0h',
-    'Model60%Weekly · model · Resets in 6d 0h',
+    'Short41%5-hourResets in 2h 10m',
+    'Weekly total42%WeeklyResets in 4d 0h',
+    'Model59%Weekly · FableResets in 6d 0h',
+    'Model60%Weekly · modelResets in 6d 0h',
   ]);
-  expect(limits('Codex')).toEqual(['Weekly total17%Weekly · Resets in 9mStale']);
+  expect(limits('Codex')).toEqual(['Weekly total17%Weekly · StaleResets in 9m']);
 });
 
 it('folds each provider and the whole section on its own', () => {

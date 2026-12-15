@@ -10,7 +10,7 @@ import { applyProviderQuota, useQuotaStore } from '@/store/quota';
 import { CollapsedUsage } from './CollapsedUsage';
 import {
   deriveUsageWindows,
-  formatResetCaption,
+  formatResetPhrase,
   formatUsedPercent,
   QUOTA_PROVIDERS,
   selectCollapsedUsageWindows,
@@ -30,6 +30,26 @@ export function selectUsageWindow(items: readonly UsageWindow[]) {
   return short ?? weekly ?? items[0];
 }
 
+function LimitMetaRow({
+  windowText,
+  resetsAt,
+  stale,
+  now,
+}: {
+  windowText: string;
+  resetsAt: number | null;
+  stale: boolean;
+  now: number;
+}) {
+  const reset = formatResetPhrase(resetsAt, now);
+  return (
+    <span className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+      <span className="min-w-0 truncate">{stale ? `${windowText} · Stale` : windowText}</span>
+      {reset && <span className="shrink-0">{reset}</span>}
+    </span>
+  );
+}
+
 function SubLimit({ item, label, now }: { item: UsageWindow; label: string; now: number }) {
   const windowText = item.kind === 'session' ? '5-hour' : item.label;
   return (
@@ -43,10 +63,7 @@ function SubLimit({ item, label, now }: { item: UsageWindow; label: string; now:
         />
         <span className="shrink-0 text-right font-medium text-foreground">{formatUsedPercent(item.usedPercent)}%</span>
       </div>
-      <div className="flex items-center justify-between gap-2 text-muted-foreground">
-        <span className="min-w-0 truncate">{formatResetCaption(windowText, item.resetsAt, now)}</span>
-        {item.stale && <span className="shrink-0">Stale</span>}
-      </div>
+      <LimitMetaRow windowText={windowText} resetsAt={item.resetsAt} stale={item.stale} now={now} />
     </div>
   );
 }
@@ -71,10 +88,7 @@ function ProviderSummaryRow({ id, label, item, now }: { id: string; label: strin
           />
           <span className="text-right font-medium text-foreground">{formatUsedPercent(item.usedPercent)}%</span>
         </span>
-        <span className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-          <span className="min-w-0 truncate">{formatResetCaption(windowText, item.resetsAt, now)}</span>
-          {item.stale && <span className="shrink-0">Stale</span>}
-        </span>
+        <LimitMetaRow windowText={windowText} resetsAt={item.resetsAt} stale={item.stale} now={now} />
       </span>
     </span>
   );
