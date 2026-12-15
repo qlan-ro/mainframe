@@ -14,6 +14,7 @@ mod plan;
 mod session;
 mod setup;
 mod stream;
+mod tool;
 
 pub use catalog::CatalogCommand;
 pub use google::google;
