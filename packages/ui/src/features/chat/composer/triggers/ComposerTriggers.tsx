@@ -134,6 +134,7 @@ function useComposerTriggerConfigs(): { triggers: TriggerConfig[]; refreshSessio
 function ComposerInputPluginBridge({ field }: { field: TriggerField }) {
   const aui = useAui();
   const registry = INTERNAL.useComposerInputPluginRegistryOptional();
+  const { handleKeyDown, setCursorPosition } = field;
   useEffect(() => {
     if (!registry) {
       // An assistant-ui bump that renames this INTERNAL export takes `/` and `@`
@@ -142,12 +143,12 @@ function ComposerInputPluginBridge({ field }: { field: TriggerField }) {
       return;
     }
     return registry.register({
-      handleKeyDown: field.handleKeyDown,
+      handleKeyDown,
       setCursorPosition: (pos) => {
-        if (hasTrigger(aui.composer.getState().text)) field.setCursorPosition(pos);
+        if (hasTrigger(aui.composer.getState().text)) setCursorPosition(pos);
       },
     });
-  }, [aui, registry, field.handleKeyDown, field.setCursorPosition]);
+  }, [aui, registry, handleKeyDown, setCursorPosition]);
   return null;
 }
 
