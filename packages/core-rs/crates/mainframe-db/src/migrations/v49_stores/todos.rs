@@ -1,18 +1,6 @@
-//! The todos plugin's `data.db` schema through the shared versioned runner.
-//! Version 1 folds the historical ad-hoc steps (the base table, the columns
-//! added later, the row-number backfill) and the GitHub sync tables into one
-//! transaction, so a database the old runner left at `user_version` 0
-//! converges idempotently.
-
-use mainframe_db::DbError;
-use mainframe_db::migrate::{Migration, add_column_if_missing, has_column, run_versioned};
+use super::copy;
+use crate::DbError;
 use rusqlite::Connection;
-
-use crate::PluginError;
-use crate::context::PluginContext;
-use crate::todos_github::schema::apply_github_schema;
-
-const TARGET_VERSION: i64 = 3;
 
 const BASE_DDL: &str = "
 CREATE TABLE IF NOT EXISTS todos (
@@ -32,33 +20,6 @@ CREATE TABLE IF NOT EXISTS todos (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );";
-
-/// Columns added after the first release, for databases created before them.
-const COLUMN_ADDS: &[(&str, &str)] = &[
-    (
-        "project_id",
-        "ALTER TABLE todos ADD COLUMN project_id TEXT NOT NULL DEFAULT ''",
-    ),
-    (
-        "dependencies",
-        "ALTER TABLE todos ADD COLUMN dependencies TEXT NOT NULL DEFAULT '[]'",
-    ),
-];
-
-const MIGRATIONS: &[Migration] = &[
-    Migration {
-        version: 1,
-        up: initial_schema,
-    },
-    Migration {
-        version: 2,
-        up: link_identity,
-    },
-    Migration {
-        version: 3,
-        up: number_high_water,
-    },
-];
 
 /// Dependencies are unverified references: 1..=i32::MAX raises the mark, and a
 /// valid larger one is reserved alone, so a stray value cannot exhaust a project.
@@ -139,37 +100,42 @@ BEGIN
     ON CONFLICT (project_id) DO UPDATE SET last_number = MAX(last_number, excluded.last_number);
 END;";
 
-fn number_high_water(db: &Connection) -> Result<(), DbError> {
+pub(super) fn import(db: &Connection, source: Option<&Connection>) -> Result<(), DbError> {
+    db.execute_batch(BASE_DDL)?;
+    db.execute_batch(include_str!("github.sql"))?;
+    db.execute_batch("ALTER TABLE github_links ADD COLUMN instance_id TEXT NOT NULL DEFAULT ''")?;
+    let mut version = 0;
+    if let Some(src) = source {
+        version = super::version(src, 3)?;
+        for table in [
+            "todos",
+            "github_links",
+            "github_pairs",
+            "github_touch",
+            "github_runs",
+            "github_report_rows",
+        ] {
+            copy(src, db, table, version >= 1)?;
+        }
+        if src.table_exists(None, "todos")? && !crate::migrate::has_column(src, "todos", "number")?
+        {
+            backfill_numbers(db)?;
+        }
+        if version < 2 {
+            db.execute_batch("UPDATE github_links SET instance_id=lower(hex(randomblob(16))) WHERE instance_id=''")?;
+        }
+    }
     db.execute_batch(SEED_HIGH_WATER)?;
+    if let Some(src) = source
+        && version == 3
+    {
+        db.execute_batch("DELETE FROM todo_numbers; DELETE FROM todo_reserved_numbers;")?;
+        for table in ["todo_numbers", "todo_reserved_numbers"] {
+            copy(src, db, table, true)?;
+        }
+    }
     db.execute_batch(SKIP_RESERVED)?;
     db.execute_batch(GUARD_HIGH_WATER)?;
-    Ok(())
-}
-
-fn link_identity(db: &Connection) -> Result<(), DbError> {
-    db.execute_batch(
-        "ALTER TABLE github_links ADD COLUMN instance_id TEXT NOT NULL DEFAULT '';
-        UPDATE github_links SET instance_id = lower(hex(randomblob(16)))",
-    )?;
-    Ok(())
-}
-
-pub(crate) async fn run(ctx: &PluginContext) -> Result<(), PluginError> {
-    ctx.db()?
-        .call(|db| Ok(run_versioned(db, MIGRATIONS, TARGET_VERSION)?))
-        .await
-}
-
-fn initial_schema(db: &Connection) -> Result<(), DbError> {
-    db.execute_batch(BASE_DDL)?;
-    if !has_column(db, "todos", "number")? {
-        db.execute_batch("ALTER TABLE todos ADD COLUMN number INTEGER NOT NULL DEFAULT 0")?;
-        backfill_numbers(db)?;
-    }
-    for (column, ddl) in COLUMN_ADDS {
-        add_column_if_missing(db, "todos", column, ddl)?;
-    }
-    apply_github_schema(db)?;
     Ok(())
 }
 

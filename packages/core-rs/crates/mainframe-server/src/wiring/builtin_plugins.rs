@@ -78,7 +78,6 @@ pub(crate) async fn load_builtin_plugins(
             .await?;
     }
 
-    // todos: real builtin router + storage — its data.db lives under the plugin dir.
     let todos_dir = plugins_dir.join("todos");
     tokio::fs::create_dir_all(&todos_dir).await?;
     let todos: PluginManifest = serde_json::from_str(TODOS_MANIFEST)?;

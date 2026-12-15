@@ -13,6 +13,7 @@ mod v40_turn_bookmarks;
 mod v41_automation_delegates;
 mod v42_fork_segments;
 mod v43_chat_children;
+mod v49_stores;
 
 // Guard each column because legacy databases can have every column at version zero.
 const MIGRATIONS: &[Migration] = &[
@@ -280,6 +281,10 @@ const MIGRATIONS: &[Migration] = &[
         "deleted_at",
         "ALTER TABLE chats ADD COLUMN deleted_at TEXT"
     ),
+    Migration {
+        version: 49,
+        up: v49_stores::up,
+    },
 ];
 
 pub fn migrations() -> &'static [Migration] {
@@ -289,10 +294,6 @@ pub fn migrations() -> &'static [Migration] {
 /// Highest migration version: the target a fresh DB stamps to.
 pub const LATEST_VERSION: i64 = MIGRATIONS[MIGRATIONS.len() - 1].version;
 
-/// Applies every migration whose version is greater than the DB's current
-/// `PRAGMA user_version`, each in its own transaction that also stamps the
-/// version. Legacy DBs report version 0 and re-run the whole idempotent
-/// chain; fresh DBs build from scratch.
 pub fn run_migrations(db: &Connection, target: i64) -> Result<(), DbError> {
     run_versioned(db, MIGRATIONS, target)
 }

@@ -5,7 +5,7 @@
 //! axum and tokio tasks share. `SqliteActor` constructs the state on its own
 //! worker thread, never moves it off that thread, and serializes every job
 //! onto it through an unbounded mpsc channel. The daemon database, every
-//! plugin's `data.db` and the automations store each run on one of these.
+//! plugin's `mainframe.db` and the automations store each run on one of these.
 
 use tokio::sync::{mpsc, oneshot};
 

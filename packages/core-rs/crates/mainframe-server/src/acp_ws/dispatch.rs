@@ -22,6 +22,7 @@ mod negotiation;
 mod resume;
 mod session_close;
 mod session_delete;
+pub(crate) use session_delete::delete_run_chat;
 mod session_list;
 mod session_new;
 mod session_scope;

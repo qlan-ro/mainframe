@@ -40,7 +40,7 @@ async fn pragmas_wal_busy_timeout_foreign_keys_user_version() {
     assert_eq!(journal.to_lowercase(), "wal");
     assert_eq!(busy, 5000);
     assert_eq!(fk, 1);
-    assert_eq!(version, 1);
+    assert_eq!(version, mainframe_db::migrations::LATEST_VERSION);
 }
 
 #[tokio::test]

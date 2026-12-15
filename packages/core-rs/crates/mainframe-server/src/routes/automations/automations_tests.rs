@@ -198,3 +198,43 @@ async fn a_stored_credential_is_read_back_without_its_token_until_deleted() {
     let gone = format!("GET {github} | | credential not found");
     h.client.assert_refused(404, &gone).await;
 }
+
+#[tokio::test]
+async fn deleting_an_automation_removes_only_its_run_chats_and_delegates() {
+    use crate::routes::route_test_support::{create_chat, create_project, new_chat};
+
+    let h = automations_ctx().await;
+    let ctx = &h.client.ctx;
+    let project = create_project(ctx, "run-chat-deletion").await;
+    let id = h.create(notify_body("Remove", json!([]))).await;
+    let keep = h.create(notify_body("Keep", json!([]))).await;
+    let first = run_until(&h, &id, "succeeded").await;
+    let last = run_until(&h, &id, "succeeded").await;
+    let other = run_until(&h, &keep, "succeeded").await;
+    let chat = async |run_id: Option<String>| {
+        let mut input = new_chat(&project.id);
+        input.automation_run_id = run_id;
+        create_chat(ctx, input).await.id
+    };
+    let parent = chat(Some(first.clone())).await;
+    let child = chat(Some(first)).await;
+    let (a, b) = (parent.clone(), child.clone());
+    ctx.core
+        .db
+        .call(move |db| db.chats.set_agent_lineage(&b, &a, Some(&a)))
+        .await
+        .unwrap();
+    let later = chat(Some(last)).await;
+    let retained = [chat(None).await, chat(Some(other)).await];
+    let status = async |chat: &str| h.client.send(&format!("GET /api/chats/{chat}"), "").await.0;
+    assert_eq!(status(&parent).await, 200);
+    h.client
+        .data(&format!("DELETE /api/automations/{id}"), "")
+        .await;
+    for removed in [parent, child, later] {
+        assert_eq!(status(&removed).await, 404);
+    }
+    for kept in retained {
+        assert_eq!(status(&kept).await, 200);
+    }
+}

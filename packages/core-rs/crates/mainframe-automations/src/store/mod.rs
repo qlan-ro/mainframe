@@ -1,4 +1,4 @@
-//! SQLite store on its own `<dataDir>/automations.db` — the
+//! SQLite store in `mainframe.db` — the
 //! three contract tables plus `automation_webhook_state`; engine state is
 //! otherwise derived, never cached in extra tables (locked decision:
 //! scheduler state derived).
