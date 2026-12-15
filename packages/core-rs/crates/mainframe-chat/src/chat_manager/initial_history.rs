@@ -67,6 +67,12 @@ impl ChatManager {
         {
             return false;
         }
+        if let Some(layout) = self.multi_segment_layout(chat_id) {
+            return self
+                .shared
+                .validate_composed(chat_id, &layout, validation)
+                .await;
+        }
         let Some(chat) = self.get_chat(chat_id) else {
             return false;
         };
@@ -86,17 +92,11 @@ impl ChatManager {
     /// A chat whose history may be cached from disk now: no turn in flight and
     /// nothing a restart would restore differently. Unlike the initial-history
     /// check it allows a live CLI process, which stays up between turns; the
-    /// source stamps catch any write that lands during the read.
+    /// source stamps catch any write that lands during the read. A composed
+    /// chat's stamps cover every native session and its layout
+    /// (`segments::pins`); only a single session's history has a snapshot.
     pub(super) fn idle_history_eligible(&self, chat_id: &str) -> bool {
-        self.idle_transcript(chat_id) && self.multi_segment_layout(chat_id).is_none()
-    }
-
-    /// Whether a composed chat's first window may come from its newest
-    /// segments: the initial-history conditions without the single-segment
-    /// one. Snapshots and persisted tails stay single-segment only, since
-    /// their sources are one session's.
-    pub(super) fn composed_window_eligible(&self, chat_id: &str) -> bool {
-        !self.is_chat_running(chat_id) && self.idle_transcript(chat_id)
+        self.idle_transcript(chat_id)
     }
 
     /// The chat's layout when it spans more than one segment.

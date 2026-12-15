@@ -62,6 +62,14 @@ impl PreparedHistoryTail {
         self
     }
 
+    pub fn containers(&self) -> &[Vec<EncodedItem>] {
+        &self.containers
+    }
+
+    pub fn history(&self) -> &HistoryState {
+        &self.history
+    }
+
     pub fn replay(
         self,
         id: Option<RequestId>,

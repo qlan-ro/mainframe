@@ -22,6 +22,8 @@
  *   transcript.
  */
 import { create } from 'zustand';
+import { markFirstTranscriptShown } from '@/lib/after-first-paint';
+import { dismissEarlyBootTranscript } from '@/app/early-boot/early-transcript';
 import { chatControllerRegistry } from './chat-controller-registry';
 
 /** The longest the app waits for the restore before it shows what it has. A running turn never holds past it. */
@@ -48,11 +50,15 @@ function stopWatching(): void {
   watch = undefined;
 }
 
-function release(): void {
+function release(realViewport?: HTMLElement | null): void {
   clearTimeout(deadline);
   deadline = undefined;
   stopWatching();
-  if (useBootRestore.getState().phase === 'holding') useBootRestore.setState({ phase: 'released' });
+  dismissEarlyBootTranscript(realViewport);
+  if (useBootRestore.getState().phase === 'holding') {
+    useBootRestore.setState({ phase: 'released' });
+    markFirstTranscriptShown();
+  }
 }
 
 /** Starts the hold. Idempotent: only the first call of a page load takes effect. */
@@ -181,10 +187,16 @@ export function decideBootRestore(chatId: string | null): void {
   const frame = () => {
     watch = undefined;
     if (!isBootRestoring()) return;
-    if (settled(true)) return release();
+    if (settled(true)) {
+      const mine = mainTranscripts().find((el) => el.getAttribute('data-mf-chat-id') === chatId) ?? null;
+      return release(mine);
+    }
     watch = requestAnimationFrame(frame);
   };
-  if (settled(false)) return release();
+  if (settled(false)) {
+    const mine = mainTranscripts().find((el) => el.getAttribute('data-mf-chat-id') === chatId) ?? null;
+    return release(mine);
+  }
   watch = requestAnimationFrame(frame);
 }
 

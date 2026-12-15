@@ -51,6 +51,10 @@ def turn(params):
         return {"stopReason": "cancelled"}
     if params["prompt"][0]["text"] == "exit":
         sys.exit(7)
+    if params["prompt"][0]["text"] == "agy":
+        return agy_turn()
+    if params["prompt"][0]["text"] == "agy-stop":
+        return agy_stop()
     assert params["prompt"][1]["mimeType"] == "image/png"
     update("plan", entries=[
         {"content": "Read", "priority": "high", "status": "completed"},
@@ -98,6 +102,9 @@ def handle(method, p):
         assert os.path.samefile(os.getcwd(), p["cwd"]) and p["mcpServers"] == []
         if method != "session/new":
             assert p["sessionId"] == "session-one"
+        if method == "session/load" and os.path.isfile("agy-history"):
+            agy_history()
+            return {}
         if method == "session/load":
             chunk("user_message_chunk", "Hi")
             update("plan", entries=[{"content": "Old", "priority": "low", "status": "pending"}])

@@ -50,3 +50,15 @@ it.each<[name: string, write: (registry: TagRegistry) => Promise<void>, call: un
   expect(listTags).toHaveBeenLastCalledWith(PORT);
   expect(sidebar.result.current.tags).toEqual(after);
 });
+
+it('asks once for consumers that mount together, and a later refresh wins over the answer still out', async () => {
+  let answerMount!: (tags: object[]) => void;
+  api.listTags.mockReturnValueOnce(new Promise((resolve) => (answerMount = resolve))).mockResolvedValue([BETA]);
+  const sidebar = renderHook(() => useTagRegistry(PORT));
+  renderHook(() => useTagRegistry(PORT));
+  expect(api.listTags).toHaveBeenCalledOnce();
+  await act(() => sidebar.result.current.refresh());
+  await act(async () => answerMount([ALPHA]));
+  expect(api.listTags).toHaveBeenCalledTimes(2);
+  expect(sidebar.result.current.tags).toEqual([BETA]);
+});

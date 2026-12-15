@@ -18,6 +18,7 @@ import { useCallback, useEffect, useMemo } from 'react';
 import { create } from 'zustand';
 import type { Tag, TagColor } from '@qlan-ro/mainframe-types';
 import { listTags, createTag, updateTag, deleteTag } from '../../../lib/api/tags';
+import { useAfterFirstPaint } from '@/lib/after-first-paint';
 
 export interface TagRegistry {
   tags: Tag[];
@@ -40,38 +41,51 @@ interface TagRegistryStoreState {
   tagsByPort: Record<number, Tag[]>;
   loadingByPort: Record<number, boolean>;
   refresh: (port: number) => Promise<void>;
+  /** A refresh, or the one already in flight for `port`: for mounts, never after a mutation. */
+  load: (port: number) => Promise<void>;
 }
+
+const inFlight = new Map<number, Promise<void>>();
 
 /** Shared cache — see the module doc comment above for why this must NOT be
  *  per-component local state. Exported so tests can reset it between cases. */
-export const useTagRegistryStore = create<TagRegistryStoreState>((set) => ({
+export const useTagRegistryStore = create<TagRegistryStoreState>((set, get) => ({
   tagsByPort: {},
   loadingByPort: {},
-  refresh: async (port: number): Promise<void> => {
+  refresh: (port: number): Promise<void> => {
     set((s) => ({ loadingByPort: { ...s.loadingByPort, [port]: true } }));
-    try {
-      const result = await listTags(port);
-      set((s) => ({ tagsByPort: { ...s.tagsByPort, [port]: result } }));
-    } catch (err) {
-      console.warn('[tag-registry] refresh failed', err);
-    } finally {
-      set((s) => ({ loadingByPort: { ...s.loadingByPort, [port]: false } }));
-    }
+    const request: Promise<void> = listTags(port)
+      .then(
+        (result) => {
+          if (inFlight.get(port) === request) set((s) => ({ tagsByPort: { ...s.tagsByPort, [port]: result } }));
+        },
+        (err: unknown) => console.warn('[tag-registry] refresh failed', err),
+      )
+      .finally(() => {
+        if (inFlight.get(port) === request) inFlight.delete(port);
+        set((s) => ({ loadingByPort: { ...s.loadingByPort, [port]: false } }));
+      });
+    inFlight.set(port, request);
+    return request;
   },
+  load: (port: number): Promise<void> => inFlight.get(port) ?? get().refresh(port),
 }));
 
 export function useTagRegistry(port: number): TagRegistry {
   const tags = useTagRegistryStore((s) => s.tagsByPort[port] ?? EMPTY_TAGS);
   const loading = useTagRegistryStore((s) => s.loadingByPort[port] ?? true);
   const storeRefresh = useTagRegistryStore((s) => s.refresh);
+  const storeLoad = useTagRegistryStore((s) => s.load);
 
   const refresh = useCallback((): Promise<void> => storeRefresh(port), [storeRefresh, port]);
 
-  // `refresh` is stable per port (useCallback over the stable store method + port),
-  // so this re-fetches only when the port changes, not on every render.
+  const painted = useAfterFirstPaint();
+
+  // Every consumer loads on mount (or port change); those mounting together share one request.
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    if (!painted) return;
+    void storeLoad(port);
+  }, [painted, storeLoad, port]);
 
   const create = useCallback(
     async (name: string, color?: TagColor): Promise<void> => {

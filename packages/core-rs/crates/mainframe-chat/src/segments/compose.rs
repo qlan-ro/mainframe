@@ -13,6 +13,7 @@ use mainframe_types::chat::{Chat, ChatMessage};
 use mainframe_types::segment::{NativeSessionRecord, SegmentLayout, SegmentRecord};
 
 use super::divider::divider_for;
+use super::native_load::{Opened, load_natives, open_natives};
 use super::partition::{bound, partition};
 use crate::chat_manager::ChatManagerDeps;
 
@@ -29,12 +30,24 @@ pub async fn compose(
     chat: &Chat,
     layout: &SegmentLayout,
 ) -> Result<Composed, AdapterError> {
-    let mut failures = HashMap::new();
-    let loaded = load_natives(deps, chat, layout, &mut failures).await?;
+    let opened = open_natives(deps, chat, layout);
+    Ok(compose_opened(deps, chat, layout, &opened, false).await?.0)
+}
+
+/// Loads and assembles what `opened` reads; the flag says whether every
+/// native in use loaded.
+pub(crate) async fn compose_opened(
+    deps: &dyn ChatManagerDeps,
+    chat: &Chat,
+    layout: &SegmentLayout,
+    opened: &Opened<'_>,
+    background: bool,
+) -> Result<(Composed, bool), AdapterError> {
+    let loaded = load_natives(chat, layout, opened, background).await?;
     let name_of = |adapter_id: &str| deps.adapter_fork_info(adapter_id).name;
-    Ok(assemble_with_failures(
-        &chat.id, layout, loaded, &name_of, failures,
-    ))
+    let composed =
+        assemble_with_failures(&chat.id, layout, loaded.messages, &name_of, loaded.failures);
+    Ok((composed, loaded.complete))
 }
 
 /// Native rows in first-use order, each once.
@@ -48,56 +61,6 @@ pub(super) fn natives_in_use(layout: &SegmentLayout) -> Vec<&NativeSessionRecord
         }
     }
     out
-}
-
-async fn load_natives(
-    deps: &dyn ChatManagerDeps,
-    chat: &Chat,
-    layout: &SegmentLayout,
-    failures: &mut HashMap<String, String>,
-) -> Result<HashMap<String, Vec<ChatMessage>>, AdapterError> {
-    let mut loaded = HashMap::new();
-    let Some(cwd) = native_cwd(deps, chat) else {
-        return Ok(loaded);
-    };
-    let active_native = layout.active().map(|s| s.native_session_ref.clone());
-    for native in natives_in_use(layout) {
-        let is_active = active_native.as_deref() == Some(native.id.as_str());
-        let fork_source = if is_active {
-            match deps.get_pending_fork(&chat.id) {
-                Ok(pending) => pending.map(|p| p.fork_source),
-                Err(error) => {
-                    tracing::error!(%error, chat_id = %chat.id, "pending fork read failed");
-                    deps.emit_event(mainframe_types::events::DaemonEvent::Error {
-                        chat_id: Some(chat.id.clone()),
-                        error: error.to_string(),
-                    });
-                    return Ok(loaded);
-                }
-            }
-        } else {
-            None
-        };
-        let Some(session) = native_session(deps, chat, &cwd, native, fork_source) else {
-            continue;
-        };
-        match session.load_history().await {
-            Ok(history) => {
-                let remapped = crate::chat_manager::remap_history_for(history, &chat.id);
-                loaded.insert(native.id.clone(), remapped);
-            }
-            Err(error) if native.adapter_id == "codex" && is_active => return Err(error),
-            Err(error) if native.adapter_id == "codex" => {
-                for segment in segments_on(layout, native) {
-                    failures.insert(segment.id.clone(), error.to_string());
-                }
-            }
-            Err(err) => {
-                tracing::warn!(error = ?err, chat_id = %chat.id, native = %native.id, "segment history load failed")
-            }
-        }
-    }
-    Ok(loaded)
 }
 
 /// Pure assembly over already-loaded transcripts (keyed by native row id).

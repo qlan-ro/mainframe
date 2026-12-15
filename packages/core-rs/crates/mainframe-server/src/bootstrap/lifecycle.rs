@@ -30,6 +30,7 @@ impl Daemon {
             self.ctx.core.db.clone(),
             self.ctx.core.background_tasks.clone(),
         );
+        self.spawn_recent_tail_prewarm();
         self.ctx.chat.orchestration.reconcile_boot().await;
         spawn_worktree_backfill(self.ctx.core.db.clone());
         self.start_catalog_refresh();
@@ -43,6 +44,25 @@ impl Daemon {
             liveness,
             _quota_scheduler: quota_scheduler,
         }
+    }
+
+    fn spawn_recent_tail_prewarm(&self) {
+        let manager = self.ctx.chat.chat_manager.clone();
+        let hub = self.ctx.chat.facade_hub.clone();
+        tokio::spawn(async move {
+            let Ok(chats) = manager.list_filtered(None, None, false, true, true) else {
+                return;
+            };
+            let newest = chats
+                .into_iter()
+                .filter(|c| c.status != mainframe_types::chat::ChatStatus::Archived)
+                .max_by(|a, b| a.updated_at.cmp(&b.updated_at));
+            if let Some(chat) = newest
+                && hub.prewarm_tail(&manager, &chat.id).await
+            {
+                tracing::debug!(chat_id = %chat.id, "prewarmed recent transcript tail");
+            }
+        });
     }
 
     fn start_catalog_refresh(&self) {

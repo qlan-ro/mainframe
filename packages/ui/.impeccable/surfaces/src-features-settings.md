@@ -17,6 +17,8 @@ Change one preference at a time. Pair each row's control with a short explanatio
 
 ## Command palette
 
+At startup, wait for the first transcript paint before fetching skills, agents and commands. An empty chat starts those requests after 800 ms.
+
 The skills catalogue can include commands that a running session does not offer. In the composer, use the session’s slash list as soon as it arrives, even when the list is empty. Drafts use the project and provider catalogue until the session opens.
 
 With an active project, `>open file` offers "Open file…" and opens the same file picker as Workspace. A plain query still searches sessions and project files.

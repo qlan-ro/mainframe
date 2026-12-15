@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getEffectiveModel } from './api/adapters';
+import { useAfterFirstPaint } from './after-first-paint';
 import { supportsCliModel } from './cli-model';
 
 const pending = new Map<string, Promise<string | null>>();
@@ -11,10 +12,11 @@ export function useCliModel(
   chatId?: string,
   refresh = '',
 ): string | null {
+  const painted = useAfterFirstPaint();
   const key = JSON.stringify([port, adapterId, projectId, chatId, refresh]);
   const [result, setResult] = useState<{ key: string; model: string | null }>();
   useEffect(() => {
-    if (port == null || !adapterId || !supportsCliModel(adapterId)) return;
+    if (!painted || port == null || !adapterId || !supportsCliModel(adapterId)) return;
     let active = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const read = async () => {
@@ -37,6 +39,6 @@ export function useCliModel(
       active = false;
       clearTimeout(timer);
     };
-  }, [key, port, adapterId, projectId, chatId]);
+  }, [painted, key, port, adapterId, projectId, chatId]);
   return result?.key === key ? result.model : null;
 }

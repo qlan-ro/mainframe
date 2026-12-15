@@ -57,6 +57,7 @@ pub mod worktree_offer;
 mod attention_request;
 mod chat_store;
 mod chat_teardown;
+mod composed_history;
 mod config_respawn_guard;
 mod fork_cut;
 mod history_cache;
