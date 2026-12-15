@@ -6,34 +6,13 @@ interface PreflightFetchEntry {
   failed: boolean;
 }
 
-export interface BootTailBlock {
-  type: 'text' | 'tool';
-  text?: string;
-  title?: string;
-  status?: string;
-}
-
-export interface BootTailMessage {
-  id: string;
-  role: 'user' | 'assistant';
-  blocks: BootTailBlock[];
-}
-
-export interface BootTailData {
-  chatId: string;
-  adapterId: string;
-  cwd?: string;
-  title?: string;
-  hasMore: boolean;
-  messages: BootTailMessage[];
-}
-
 interface BootPreflightBag {
   port: number;
   healthOk?: boolean;
+  historyStarted?: boolean;
+  acpClaimed?: boolean;
   fetches: Record<string, PreflightFetchEntry>;
   sockets: Record<string, PreflightSocketRecord>;
-  bootTail?: Promise<BootTailData | null> | null;
 }
 
 declare global {
@@ -57,16 +36,6 @@ export function isBootHealthReady(port: number | null): boolean {
   return bag?.port === port && bag.healthOk === true;
 }
 
-/** One-shot consume of the pre-bundle validated boot-tail promise, if started. */
-export function consumeBootTail(): Promise<BootTailData | null> | null {
-  if (typeof window === 'undefined') return null;
-  const bag = window.__MF_BOOT_PREFLIGHT__;
-  if (!bag?.bootTail) return null;
-  const promise = bag.bootTail;
-  bag.bootTail = null;
-  return promise;
-}
-
 /** One-shot consume of a matching pre-bundle HTTP fetch; falls back to null on failure or mismatch. */
 export function consumeBootFetch(url: string, init?: RequestInit): Promise<Response> | null {
   if (typeof window === 'undefined') return null;
@@ -87,6 +56,8 @@ export function consumeBootSocket(url: string): ClientSocket | null {
   if (typeof window === 'undefined') return null;
   const bag = window.__MF_BOOT_PREFLIGHT__;
   if (!bag) return null;
+  // The controller can open its socket before the preflight copy of the chat response parses.
+  if (url.startsWith(`ws://127.0.0.1:${bag.port}/acp/`)) bag.acpClaimed = true;
   const rec = bag.sockets[url];
   if (!rec) return null;
   delete bag.sockets[url];

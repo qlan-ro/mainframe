@@ -29,7 +29,6 @@ import { AppShell } from './AppShell';
 import { reseedOnReconnect } from './reseed-on-reconnect';
 import { ConnectionStatusProvider, useConnectionStatus } from './ConnectionStatusContext';
 import { ConnectionOverlay } from './ConnectionOverlay';
-import { dismissEarlyBootTranscript } from './early-boot/early-transcript';
 import { useDelayedVisible } from '@/lib/use-delayed-visible';
 import { OverlayScrollbars } from './OverlayScrollbars';
 import { ThemeEffect } from './ThemeEffect';
@@ -111,10 +110,6 @@ export function App() {
     delay: STARTUP_CARD_DELAY_MS,
     minVisible: STARTUP_CARD_MIN_VISIBLE_MS,
   });
-
-  useEffect(() => {
-    if (showStartupCard) dismissEarlyBootTranscript();
-  }, [showStartupCard]);
 
   const painted = useAfterFirstPaint();
 

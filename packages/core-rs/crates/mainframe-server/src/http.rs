@@ -133,7 +133,6 @@ fn apply_cors_headers(headers: &mut HeaderMap, origin: Option<&str>) {
 fn chat_routes() -> Router<Arc<AppCtx>> {
     Router::new()
         .merge(routes::chats::router())
-        .merge(routes::chat_boot_tail::router())
         .merge(routes::chat_commands::router())
         .merge(routes::chat_fork::router())
         .merge(routes::chat_create::router())

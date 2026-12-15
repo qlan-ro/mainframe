@@ -38,7 +38,6 @@ impl Daemon {
             tokio::spawn(self.ctx.services.cli_updates.clone().run_periodic_checks());
         }
         let quota_scheduler = self.start_quota_scheduler();
-        self.start_tunnel().await;
         ReadyDaemon {
             daemon: self,
             liveness,
@@ -49,8 +48,9 @@ impl Daemon {
     fn spawn_recent_tail_prewarm(&self) {
         let manager = self.ctx.chat.chat_manager.clone();
         let hub = self.ctx.chat.facade_hub.clone();
+        let db = self.ctx.core.db.clone();
         tokio::spawn(async move {
-            let Ok(chats) = manager.list_filtered(None, None, false, true, true) else {
+            let Ok(chats) = db.call(|db| db.chats.recent(1, true, &[])).await else {
                 return;
             };
             let newest = chats
@@ -121,23 +121,22 @@ impl Daemon {
         scheduler
     }
 
-    async fn start_tunnel(&self) {
-        let config = &self.config;
+    async fn start_tunnel(ctx: &AppCtx, config: &MainframeConfig) {
+        let _boot = ctx.infra.tunnel_boot.write().await;
         if config.tunnel == Some(true) {
             let options = config.tunnel_token.clone().map(|token| TunnelStartOptions {
                 token: Some(token),
                 url: config.tunnel_url.clone(),
                 ..TunnelStartOptions::default()
             });
-            match self
-                .ctx
+            match ctx
                 .infra
                 .tunnel_manager
-                .start(self.ctx.core.port, "daemon", options)
+                .start(ctx.core.port, "daemon", options)
                 .await
             {
                 Ok(url) => {
-                    self.ctx.set_tunnel_url(Some(url.clone()));
+                    ctx.set_tunnel_url(Some(url.clone()));
                     info!(tunnel_url = %url, "Daemon tunnel started");
                     tracing::warn!(
                         "Daemon is publicly accessible via tunnel — do not share this URL in untrusted environments"
@@ -148,7 +147,7 @@ impl Daemon {
                 }
             }
         } else if let Some(url) = config.tunnel_url.clone() {
-            self.ctx.set_tunnel_url(Some(url.clone()));
+            ctx.set_tunnel_url(Some(url.clone()));
             info!(tunnel_url = %url, "Using configured tunnel URL (no auto-start)");
         }
     }
@@ -189,10 +188,17 @@ impl ReadyDaemon {
         spawn_broadcast_pump(daemon.ctx.clone());
         let app = build_app(daemon.ctx.clone());
         info!(port = daemon.ctx.core.port, "Daemon ready");
-        crate::wiring::shutdown::serve(daemon.listener, app, signal, async {
+        let ctx = daemon.ctx.clone();
+        let server = crate::wiring::shutdown::serve(daemon.listener, app, signal, async {
             Daemon::shutdown(daemon.ctx, daemon.handles).await;
             self.liveness.stop();
-        })
-        .await
+        });
+        tokio::pin!(server);
+        // Claim the tunnel before accepting control requests, without delaying local chat reads.
+        tokio::select! {
+            biased;
+            () = Daemon::start_tunnel(&ctx, &daemon.config) => server.await,
+            result = &mut server => result,
+        }
     }
 }

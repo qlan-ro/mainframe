@@ -25,7 +25,7 @@
  * when sessions exist. Fires only while the user is still on the boot draft —
  * never yanks them off a thread they opened or a new chat they started.
  */
-import { updateSession } from './update-session';
+import { sessionUpdates } from './update-session';
 import { useEffect, useMemo, useRef } from 'react';
 import { useAui, useAuiState } from '@assistant-ui/react';
 import { useThreadItems } from '../runtime/use-thread-items';
@@ -104,7 +104,7 @@ export function useSessionListRouter(): void {
     for (const id of viewedInTabs) unreadStore.clearUnread(id);
   }, [items, mainThreadId, viewedInTabs]);
 
-  const reloadAfterBootLoadRef = useRef<(() => void) | null>(null);
+  const flushUpdates = useRef<(() => void) | null>(null);
 
   // Static WS → list wiring; created once, disposed on unmount.
   useEffect(() => {
@@ -125,11 +125,13 @@ export function useSessionListRouter(): void {
       }, 200);
     };
 
+    const updates = sessionUpdates(threads, scheduleReload);
+    flushUpdates.current = updates.flush;
     const router = createSessionListRouter(daemonWs, {
       onReload: scheduleReload,
       onChatUpdated: (chat: Chat) => {
         chatControllerRegistry.get(chat.id)?.observeChat(chat);
-        updateSession(threads, chat, scheduleReload);
+        updates.receive(chat);
       },
       onMarkUnread: (id) => {
         // Skip marking unread when the notification is for the active thread —
@@ -152,17 +154,15 @@ export function useSessionListRouter(): void {
     // At boot the socket can open while the runtime's own first load is running, whose
     // answer may be older than the socket. Reloading at once would discard that answer,
     // leaving no list if the second request fails, so it waits for the load to settle.
-    let booting = !daemonWs.connected;
+    let connected = daemonWs.connected;
     const unsubscribeConnection = daemonWs.subscribeConnection(() => {
-      const bootLoadRunning = booting && threads.getState().isLoading;
-      booting = false;
-      if (!daemonWs.connected) return;
-      if (bootLoadRunning) reloadAfterBootLoadRef.current = scheduleReload;
-      else scheduleReload();
+      if (connected === daemonWs.connected) return;
+      connected = daemonWs.connected;
+      if (connected) updates.reconnect();
     });
     return () => {
       if (cooling != null) clearTimeout(cooling);
-      reloadAfterBootLoadRef.current = null;
+      flushUpdates.current = null;
       unsubscribeConnection();
       router.dispose();
     };
@@ -176,11 +176,8 @@ export function useSessionListRouter(): void {
   const isLoading = useAuiState((s) => s.threads.isLoading);
   useBootAutoSelect(items, mainThreadId, threads, newThreadSwitchPending, isLoading);
   useEffect(() => {
-    if (isLoading) return;
-    const reload = reloadAfterBootLoadRef.current;
-    reloadAfterBootLoadRef.current = null;
-    reload?.();
-  }, [isLoading]);
+    if (!isLoading) flushUpdates.current?.();
+  }, [isLoading, threads]);
 
   // Active-thread side-effects: unread clear, cross-project filter clear, and the
   // archived-active fallback. `lastActiveRef` dedupes the once-per-activation work;

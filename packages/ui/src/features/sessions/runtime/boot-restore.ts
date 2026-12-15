@@ -23,7 +23,6 @@
  */
 import { create } from 'zustand';
 import { markFirstTranscriptShown } from '@/lib/after-first-paint';
-import { dismissEarlyBootTranscript } from '@/app/early-boot/early-transcript';
 import { chatControllerRegistry } from './chat-controller-registry';
 
 /** The longest the app waits for the restore before it shows what it has. A running turn never holds past it. */
@@ -50,11 +49,10 @@ function stopWatching(): void {
   watch = undefined;
 }
 
-function release(realViewport?: HTMLElement | null): void {
+function release(): void {
   clearTimeout(deadline);
   deadline = undefined;
   stopWatching();
-  dismissEarlyBootTranscript(realViewport);
   if (useBootRestore.getState().phase === 'holding') {
     useBootRestore.setState({ phase: 'released' });
     markFirstTranscriptShown();
@@ -187,16 +185,10 @@ export function decideBootRestore(chatId: string | null): void {
   const frame = () => {
     watch = undefined;
     if (!isBootRestoring()) return;
-    if (settled(true)) {
-      const mine = mainTranscripts().find((el) => el.getAttribute('data-mf-chat-id') === chatId) ?? null;
-      return release(mine);
-    }
+    if (settled(true)) return release();
     watch = requestAnimationFrame(frame);
   };
-  if (settled(false)) {
-    const mine = mainTranscripts().find((el) => el.getAttribute('data-mf-chat-id') === chatId) ?? null;
-    return release(mine);
-  }
+  if (settled(false)) return release();
   watch = requestAnimationFrame(frame);
 }
 

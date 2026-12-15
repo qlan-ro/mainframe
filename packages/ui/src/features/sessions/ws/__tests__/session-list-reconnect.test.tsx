@@ -185,3 +185,29 @@ it('applies live status and pin changes without reading the session list again',
   await shows('idle');
   expect(listChats).toHaveBeenCalledTimes(1);
 });
+
+it('keeps the first list when the already open socket announces its state', async () => {
+  render(<Harness />);
+  await shows('running');
+  await act(async () => setConnected(true));
+  expect(rowStatus()).toBe('running');
+  expect(listChats).toHaveBeenCalledTimes(1);
+});
+
+it('applies a gate opened during initial loading without replacing the list request', async () => {
+  let finish!: (rows: Chat[]) => void;
+  listChats.mockReturnValueOnce(
+    new Promise<Chat[]>((resolve) => {
+      finish = resolve;
+    }),
+  );
+  render(<Harness />);
+  const notify = ws.onEvent.mock.calls[0]![0];
+  act(() =>
+    notify({ type: 'chat.updated', chat: { ...ENDED, id: 'side', temporary: true, parentChatId: RUNNING.id } }),
+  );
+  act(() => notify({ type: 'chat.updated', chat: WAITING }));
+  await act(async () => finish([{ ...RUNNING, sideChatId: 'side' }]));
+  await shows('needs-you');
+  expect(listChats).toHaveBeenCalledTimes(1);
+});

@@ -116,8 +116,9 @@ const CHROME = [
   'ShortcutsCheatSheet',
 ];
 
-it('shell hook churn re-renders the hook leaf, never the chrome', () => {
+it('shell hook churn re-renders the hook leaf, never the chrome', async () => {
   render(<AppShell port={31415} />);
+  await act(async () => vi.dynamicImportSettled());
   for (const name of CHROME) expect(renders.get(name), name).toBeGreaterThan(0);
   const before = new Map(renders);
 

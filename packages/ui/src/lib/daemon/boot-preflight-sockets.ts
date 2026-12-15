@@ -20,10 +20,7 @@ export interface AcpSocketRecord {
   initSent: boolean;
   initReq: string;
   initReply: string | null;
-  resumeSent: boolean;
-  resumeReq: string | null;
   postInitBuffer: Array<string | ArrayBuffer>;
-  onUpdate: ((event: string) => void) | null;
 }
 
 export type PreflightSocketRecord = SideBandSocketRecord | AcpSocketRecord;
@@ -41,7 +38,6 @@ function makeClientSocket(
   handlers: SocketHandlers,
   send: (data: string) => void,
   onAttach?: () => void,
-  onClose?: () => void,
 ): ClientSocket {
   return {
     get readyState() {
@@ -87,7 +83,6 @@ function makeClientSocket(
     },
     send,
     close() {
-      onClose?.();
       ws.close();
     },
   };
@@ -142,7 +137,6 @@ export function adaptAcpSocket(rec: AcpSocketRecord): ClientSocket {
     if (rec.closed) handlers.onclose?.();
   };
 
-  rec.onUpdate = null;
   ws.onopen = () => {
     rec.opened = true;
     handlers.onopen?.();
@@ -160,10 +154,6 @@ export function adaptAcpSocket(rec: AcpSocketRecord): ClientSocket {
     if (phase === 'passthrough') return deliver(data);
     if (rec.initReply === null && parseInitReplyId(data) === 1) {
       rec.initReply = data as string;
-      if (rec.resumeReq && !rec.resumeSent) {
-        rec.resumeSent = true;
-        ws.send(rec.resumeReq);
-      }
       if (phase === 'wait-resume') deliver(data);
       return;
     }
@@ -188,17 +178,9 @@ export function adaptAcpSocket(rec: AcpSocketRecord): ClientSocket {
       }
       return ws.close();
     }
-    if (rec.resumeSent) {
-      if (data === rec.resumeReq) queueMicrotask(switchToPassthrough);
-      else ws.close();
-      return;
-    }
-    rec.resumeReq = null;
     ws.send(data);
     switchToPassthrough();
   };
 
-  return makeClientSocket(ws, rec, handlers, handleSend, undefined, () => {
-    rec.onUpdate = null;
-  });
+  return makeClientSocket(ws, rec, handlers, handleSend);
 }
