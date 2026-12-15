@@ -14,13 +14,12 @@
 //! each label's last `verify()` result for `verify_cache_ttl`.
 
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, MutexGuard, TryLockError};
 use std::time::{Duration, Instant};
 
 use dashmap::DashMap;
-use mainframe_runtime::process::{PumpTasks, spawn_line_pump};
+use mainframe_runtime::process::{PumpTasks, identity, spawn_line_pump};
 use mainframe_types::events::{DaemonEvent, OriginScheme, TunnelState};
 use serde::Deserialize;
 use tokio::io::AsyncRead;
@@ -79,32 +78,16 @@ fn quick_tunnel_args(port: u16, origin: OriginScheme) -> Vec<String> {
     ]
 }
 
-/// Registry + spawn-binary options.
-#[derive(Default)]
-pub struct TunnelManagerOptions {
-    pub registry: Option<Arc<dyn ChildRegistryPort>>,
-    /// Absolute cloudflared path to spawn; a bare name is spawned but never tracked.
-    pub cloudflared_path: Option<String>,
-}
-
-/// Build the tunnel reap record for a spawned cloudflared pid, or `None` when the
-/// path is a bare name (unsafe to reap) or the pid is missing. Extracted so the
-/// record decision is unit-testable without spawning cloudflared.
-fn tunnel_record_entry(
-    cloudflared_path: &str,
-    pid: Option<u32>,
-    label: &str,
-) -> Option<ManagedChildEntry> {
+/// The reap record for a spawned cloudflared, or `None` when it has no pid or
+/// already exited, so its start time cannot be read.
+fn tunnel_record_entry(command: &str, pid: Option<u32>, label: &str) -> Option<ManagedChildEntry> {
     let pid = pid?;
-    if !Path::new(cloudflared_path).is_absolute() {
-        return None;
-    }
+    let started = identity::inspect(pid).ok()??.identity.started;
     Some(ManagedChildEntry {
         pid: i64::from(pid),
         kind: ManagedChildKind::Tunnel,
-        command: cloudflared_path.to_string(),
-        args: vec![],
-        cwd: None,
+        command: command.to_string(),
+        started,
         group: false,
         label: label.to_string(),
         spawned_at: now_ms(),

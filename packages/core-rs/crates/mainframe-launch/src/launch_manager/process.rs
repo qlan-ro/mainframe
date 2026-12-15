@@ -2,22 +2,37 @@ use tokio::io::AsyncReadExt as _;
 
 use super::*;
 
+/// Where one stream of one launch run delivers its output.
+pub(super) struct OutputRun {
+    pub(super) inner: Arc<Inner>,
+    pub(super) name: String,
+    pub(super) generation: u64,
+    pub(super) stream: LaunchStream,
+    /// The run's own stderr tail, kept for its exit log even after a restart.
+    pub(super) stderr_tail: Option<Arc<Mutex<TailBuffer>>>,
+}
+
 pub(super) fn pump_output<R: tokio::io::AsyncRead + Unpin + Send + 'static>(
     reader: R,
-    inner: Arc<Inner>,
-    name: String,
-    stream: LaunchStream,
-    stderr_tail: Option<Arc<Mutex<TailBuffer>>>,
+    run: OutputRun,
 ) -> tokio::task::JoinHandle<()> {
     spawn_output_pump(reader, move |data| {
-        inner.state.buffer_output(&name, stream, &data);
-        if let Some(tail) = &stderr_tail {
+        if let Some(tail) = &run.stderr_tail {
             let mut tail = tail.lock_recover();
             for line in data.split('\n').filter(|line| !line.trim().is_empty()) {
                 tail.push(line.to_string());
             }
         }
-        inner.emit_output(&name, data, stream);
+        let OutputRun {
+            inner,
+            name,
+            generation,
+            stream,
+            ..
+        } = &run;
+        if inner.state.buffer_output(name, *generation, *stream, &data) {
+            inner.emit_output(name, data, *stream);
+        }
     })
 }
 
@@ -152,7 +167,7 @@ pub(super) async fn wait_for_exit_task(
     log_exit(&name, pid, code, &stderr_tail);
 
     let _gate = spawn_gate.lock().await;
-    let current = inner.is_current_generation(&name, generation);
+    let current = inner.state.is_current(&name, generation);
     {
         // This process's own status always turns terminal, so its pending
         // port wait ends without marking the name `running`; the name's
@@ -218,6 +233,17 @@ pub(super) async fn wait_until_exited(rx: &mut watch::Receiver<bool>) {
         if *rx.borrow() {
             return;
         }
+    }
+}
+
+/// Return once no process is left in the group led by `pid`. Call after the
+/// leader is reaped: the group's id cannot name another group while any of
+/// its members lives.
+pub(super) async fn wait_until_group_gone(pid: Option<u32>) {
+    const POLL: Duration = Duration::from_millis(50);
+    let Some(pid) = pid else { return };
+    while mainframe_runtime::process::is_group_alive(pid) {
+        sleep(POLL).await;
     }
 }
 

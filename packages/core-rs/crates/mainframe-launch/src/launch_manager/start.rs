@@ -25,8 +25,7 @@ impl LaunchManager {
             tracing::warn!(name, "concurrent start already registered a process");
             return Ok(());
         }
-        let generation = inner.begin_generation(name);
-        inner.state.reset(name);
+        let generation = inner.state.begin_run(name);
         inner.emit_status(name, LaunchProcessStatus::Starting);
         let (executable, mut command) = self.command(config);
         let child = match command.spawn() {
@@ -149,7 +148,7 @@ impl LaunchManager {
             },
         );
         let tail = Arc::new(Mutex::new(TailBuffer::new(MAX_STDERR_LINES)));
-        let pumps = self.pumps(&mut child, name, &tail);
+        let pumps = self.pumps(&mut child, name, generation, &tail);
         let (recorded_tx, recorded) = oneshot::channel();
         tokio::spawn(wait_for_exit_task(
             child,
@@ -179,25 +178,24 @@ impl LaunchManager {
         &self,
         child: &mut tokio::process::Child,
         name: &str,
+        generation: u64,
         tail: &Arc<Mutex<TailBuffer>>,
     ) -> Vec<tokio::task::JoinHandle<()>> {
+        let run = |stream, stderr_tail| OutputRun {
+            inner: self.inner.clone(),
+            name: name.to_string(),
+            generation,
+            stream,
+            stderr_tail,
+        };
         let mut pumps = Vec::new();
         if let Some(stdout) = child.stdout.take() {
-            pumps.push(pump_output(
-                stdout,
-                self.inner.clone(),
-                name.to_string(),
-                LaunchStream::Stdout,
-                None,
-            ));
+            pumps.push(pump_output(stdout, run(LaunchStream::Stdout, None)));
         }
         if let Some(stderr) = child.stderr.take() {
             pumps.push(pump_output(
                 stderr,
-                self.inner.clone(),
-                name.to_string(),
-                LaunchStream::Stderr,
-                Some(tail.clone()),
+                run(LaunchStream::Stderr, Some(tail.clone())),
             ));
         }
         pumps
@@ -213,9 +211,7 @@ async fn settle(spawned: Spawned, config: LaunchConfiguration) {
         executable,
         recorded_tx,
     } = spawned;
-    inner
-        .record_spawn(&config.name, pid, &executable, &config.runtime_args)
-        .await;
+    inner.record_spawn(&config.name, pid, &executable).await;
     let _ = recorded_tx.send(()); /* expected: Err when the watcher already ended */
     let port = tcp_port(&config);
     let running = inner.ready(&config.name, port, &status).await;

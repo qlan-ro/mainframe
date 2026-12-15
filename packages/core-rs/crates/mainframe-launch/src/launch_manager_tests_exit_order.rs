@@ -174,3 +174,86 @@ async fn flushes_incomplete_character_before_status_when_pipes_stay_open() {
         .collect();
     assert_eq!(output, "before �");
 }
+
+/// Output the old run's grandchild writes after a restart belongs to neither
+/// the new run's replay buffer nor its live console.
+#[tokio::test]
+async fn a_restart_during_the_drain_drops_the_old_runs_late_output() {
+    let (events, log) = recorder();
+    let manager = manager(events);
+    manager
+        .start(&cfg("dev", "(sleep 0.2; echo late-old) & exit 0", None))
+        .await
+        .unwrap();
+    let (old_pid, mut old_exit) = registered(&manager, "dev");
+    let _old_group = KillGroupOnDrop(old_pid);
+    wait_exited(&mut old_exit).await;
+
+    let restarted_at = log.lock().unwrap().len();
+    manager
+        .start(&cfg("dev", "exec sleep 60", None))
+        .await
+        .unwrap();
+    let (new_pid, _) = registered(&manager, "dev");
+    let _new_group = KillGroupOnDrop(new_pid);
+    tokio::time::sleep(PUMP_DRAIN_GRACE * 2).await;
+
+    assert_eq!(manager.get_output_buffer("dev"), vec![]);
+    let late = log.lock().unwrap()[restarted_at..]
+        .iter()
+        .filter(|e| matches!(e, DaemonEvent::LaunchOutput { .. }))
+        .count();
+    assert_eq!(late, 0, "the old run's output reached the new console");
+}
+
+/// SIGTERM ends the shell leader while a member that ignores it keeps the
+/// group, and the port, alive: stop must SIGKILL the group.
+#[tokio::test]
+async fn stop_kills_a_group_member_that_outlives_the_leader() {
+    let dir = tempfile::tempdir().unwrap();
+    let member_file = dir.path().join("member");
+    let (events, _log) = recorder();
+    let manager = LaunchManager::with_timings(
+        "proj-1",
+        "/tmp",
+        events,
+        None,
+        None,
+        None,
+        LaunchTimings {
+            stop_grace: Duration::from_millis(300),
+            ..LaunchTimings::default()
+        },
+    );
+    let script = format!(
+        "sh -c 'trap \"\" TERM; echo $$ > {}; exec sleep 60' & wait",
+        member_file.display()
+    );
+    manager.start(&cfg("dev", &script, None)).await.unwrap();
+    let (pid, _) = registered(&manager, "dev");
+    let _group = KillGroupOnDrop(pid);
+    let mut member = None;
+    mainframe_runtime::test_support::poll_until(
+        Duration::from_secs(5),
+        Duration::from_millis(10),
+        async || {
+            member = std::fs::read_to_string(&member_file)
+                .ok()
+                .and_then(|text| text.trim().parse::<u32>().ok());
+            member.is_some()
+        },
+    )
+    .await
+    .expect("the member should write its pid once its trap is set");
+
+    manager.stop("dev").await;
+
+    let member = member.unwrap();
+    mainframe_runtime::test_support::poll_until(
+        Duration::from_secs(2),
+        Duration::from_millis(10),
+        async || !mainframe_runtime::process::is_alive(member),
+    )
+    .await
+    .expect("the member must die with the stop");
+}

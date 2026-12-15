@@ -8,8 +8,10 @@
 //!    a late-attaching console pane observes the live event, so the output buffer
 //!    is a durable replay source.
 //!
-//! Both maps are reset (not deleted) on the next `start()` of the same name, so a
-//! fresh run never carries a previous run's terminal status or output.
+//! Each `start()` of a name begins a new run: its status and output are reset
+//! (not deleted) and its generation bumped. Output from an older run of the
+//! name, still draining after the restart, is dropped, so a fresh run never
+//! carries a previous run's terminal status or output.
 
 use mainframe_types::sync::LockExt as _;
 use std::collections::{HashMap, VecDeque};
@@ -32,6 +34,7 @@ const OUTPUT_BUFFER_CAP: usize = 200;
 struct State {
     statuses: HashMap<String, LaunchProcessStatus>,
     output_buffers: HashMap<String, VecDeque<LaunchOutputEntry>>,
+    generations: HashMap<String, u64>,
 }
 
 /// Durable status + output store, cloneable (`Arc`) so the manager's spawned
@@ -50,8 +53,9 @@ impl LaunchProcessState {
         self.inner.lock_recover()
     }
 
-    /// Call at the start of a fresh run — clears any prior run's output/status.
-    pub fn reset(&self, name: &str) {
+    /// Begin a fresh run of `name`: clear the prior run's output and status
+    /// and return the new run's generation.
+    pub fn begin_run(&self, name: &str) -> u64 {
         let mut state = self.lock();
         state
             .statuses
@@ -59,6 +63,14 @@ impl LaunchProcessState {
         state
             .output_buffers
             .insert(name.to_string(), VecDeque::new());
+        let generation = state.generations.entry(name.to_string()).or_default();
+        *generation += 1;
+        *generation
+    }
+
+    /// Whether `generation` is still the latest run of `name`.
+    pub fn is_current(&self, name: &str, generation: u64) -> bool {
+        self.lock().generations.get(name) == Some(&generation)
     }
 
     pub fn set_status(&self, name: &str, status: LaunchProcessStatus) {
@@ -77,8 +89,19 @@ impl LaunchProcessState {
         self.lock().statuses.clone()
     }
 
-    pub(crate) fn buffer_output(&self, name: &str, stream: LaunchStream, data: &str) {
+    /// Buffer a chunk of run `generation`'s output. Returns `false`, dropping
+    /// the chunk, when a newer run of `name` has begun.
+    pub(crate) fn buffer_output(
+        &self,
+        name: &str,
+        generation: u64,
+        stream: LaunchStream,
+        data: &str,
+    ) -> bool {
         let mut state = self.lock();
+        if state.generations.get(name) != Some(&generation) {
+            return false;
+        }
         let buffer = state.output_buffers.entry(name.to_string()).or_default();
         buffer.push_back(LaunchOutputEntry {
             stream,
@@ -87,6 +110,7 @@ impl LaunchProcessState {
         if buffer.len() > OUTPUT_BUFFER_CAP {
             buffer.pop_front();
         }
+        true
     }
 
     /// Buffered stdout/stderr for a config, oldest first.
@@ -106,8 +130,9 @@ mod tests {
     #[test]
     fn buffer_output_preserves_order_and_caps_at_200() {
         let state = LaunchProcessState::new();
+        let run = state.begin_run("dev");
         for i in 0..250 {
-            state.buffer_output("dev", LaunchStream::Stdout, &format!("line-{i}\n"));
+            state.buffer_output("dev", run, LaunchStream::Stdout, &format!("line-{i}\n"));
         }
         let buffer = state.get_output_buffer("dev");
         assert_eq!(buffer.len(), OUTPUT_BUFFER_CAP);

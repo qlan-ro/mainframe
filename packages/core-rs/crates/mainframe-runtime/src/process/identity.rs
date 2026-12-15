@@ -1,12 +1,36 @@
-//! Reads a process's start time from the kernel. A zombie counts as gone:
-//! it runs nothing and no signal affects it.
+//! A process told apart from a later one that reuses its pid, by the start
+//! time the kernel reports. A zombie counts as gone: it runs nothing and no
+//! signal affects it.
 
-use super::identity::{Inspection, InspectionError};
-#[cfg(any(target_os = "linux", target_os = "macos", test))]
-use super::identity::{ProcessIdentity, ProcessInfo, StartTime};
+/// A process, told apart from any later one that reuses its pid.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ProcessIdentity {
+    pub pid: u32,
+    pub started: StartTime,
+}
 
+/// When the kernel started a process, in the platform's own units: seconds
+/// and microseconds on macOS, clock ticks since boot on Linux.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct StartTime(pub u64, pub u64);
+
+#[derive(Clone, Copy, Debug)]
+pub struct ProcessInfo {
+    pub identity: ProcessIdentity,
+    pub parent: u32,
+}
+
+/// The process exists, but its start time could not be read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("process identity could not be verified")]
+pub struct InspectionError;
+
+/// `Ok(None)` when no such process is running.
+pub type Inspection = Result<Option<ProcessInfo>, InspectionError>;
+
+/// Reads `pid`'s start time and parent from the kernel.
 #[cfg(target_os = "macos")]
-pub(super) fn inspect(pid: u32) -> Inspection {
+pub fn inspect(pid: u32) -> Inspection {
     use libproc::libproc::{bsd_info::BSDInfo, proc_pid::pidinfo};
 
     /// `SZOMB` in `<sys/proc.h>`.
@@ -34,7 +58,7 @@ pub(super) fn inspect(pid: u32) -> Inspection {
 }
 
 #[cfg(target_os = "linux")]
-pub(super) fn inspect(pid: u32) -> Inspection {
+pub fn inspect(pid: u32) -> Inspection {
     match std::fs::read(format!("/proc/{pid}/stat")) {
         Ok(stat) => parse_stat(pid, &stat),
         Err(_) => gone_or_unreadable(pid),
@@ -71,12 +95,12 @@ fn parse_stat(pid: u32, stat: &[u8]) -> Inspection {
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-pub(super) fn inspect(pid: u32) -> Inspection {
+pub fn inspect(pid: u32) -> Inspection {
     gone_or_unreadable(pid)
 }
 
 fn gone_or_unreadable(pid: u32) -> Inspection {
-    if mainframe_runtime::process::is_alive(pid) {
+    if super::is_alive(pid) {
         Err(InspectionError)
     } else {
         Ok(None)
@@ -100,7 +124,7 @@ mod tests {
         );
 
         drop(child.stdin.take());
-        while !mainframe_runtime::process::child_exited_unreaped(child.id()).unwrap() {
+        while !crate::process::child_exited_unreaped(child.id()).unwrap() {
             std::thread::yield_now();
         }
         assert!(inspect(child.id()).unwrap().is_none(), "zombie");

@@ -20,16 +20,25 @@ impl LaunchManager {
         let stop_process = async {
             use mainframe_runtime::process::{Terminated, terminate_with};
             tracing::info!(name, pid = ?pid, "stopping launch process (SIGTERM)");
+            // A member that ignores SIGTERM outlives a leader that does not,
+            // so the stop waits for the whole group before skipping SIGKILL.
+            let group_exited = async {
+                wait_until_exited(&mut exit_rx).await;
+                wait_until_group_gone(pid).await;
+            };
             let result = terminate_with(
                 |kind| {
                     if kind == Signal::Kill {
-                        tracing::warn!(name, "process did not exit after SIGTERM, sending SIGKILL");
+                        tracing::warn!(
+                            name,
+                            "process group did not exit after SIGTERM, sending SIGKILL"
+                        );
                     }
                     signal_group(pid, kind);
                     Ok(())
                 },
                 inner.timings.stop_grace,
-                wait_until_exited(&mut exit_rx),
+                group_exited,
             )
             .await;
             // SIGKILL cannot be ignored; wait for the exit watcher to reap it.
