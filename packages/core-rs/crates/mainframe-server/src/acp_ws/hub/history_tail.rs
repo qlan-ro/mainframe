@@ -33,6 +33,41 @@ impl FacadeHub {
             && store.tail(&manifest).await.is_some()
     }
 
+    pub(crate) async fn prewarm_tail(&self, manager: &ChatManager, chat_id: &str) -> bool {
+        self.initial_history_ready(manager, chat_id).await
+    }
+
+    pub(crate) async fn validated_tail(
+        &self,
+        manager: &ChatManager,
+        chat_id: &str,
+        turns: usize,
+    ) -> Option<PreparedHistoryTail> {
+        let store = self.history_tails.as_ref()?;
+        let manifest = store.manifest(chat_id).await?;
+        let expected_window =
+            serde_json::to_value(mainframe_types::acp::extensions::HistoryWindow {
+                turns: Some(turns as i64),
+                ..Default::default()
+            })
+            .ok()?;
+        if manifest.window != expected_window
+            || !manager
+                .validate_initial_history(chat_id, &manifest.validation)
+                .await
+        {
+            return None;
+        }
+        let tail = store.tail(&manifest).await?;
+        if !manager
+            .validate_initial_history(chat_id, &manifest.validation)
+            .await
+        {
+            return None;
+        }
+        Some(tail)
+    }
+
     pub(crate) async fn persisted_resume(
         &self,
         manager: &ChatManager,

@@ -15,6 +15,7 @@ import type { TranscriptResolution } from '@qlan-ro/mainframe-types';
 import type { TriggerItem } from '@/components/trigger-engine/types';
 import { listedThreadItemsToSessionItems } from '@/features/sessions/view-model/task-chats';
 import { resolveSessionTranscripts } from '@/lib/api/session-transcripts';
+import { useAfterFirstPaint } from '@/lib/after-first-paint';
 import { useProjectsStore } from '@/store/projects';
 import { buildSessionMentionItems, sessionResolutionCandidates } from './build-session-mention-items';
 
@@ -70,9 +71,11 @@ export function useSessionMentionSource(args: {
     );
   }, [port, candidateIds]);
 
+  const painted = useAfterFirstPaint();
   useEffect(() => {
+    if (!painted) return;
     refresh();
-  }, [refresh]);
+  }, [painted, refresh]);
 
   return useMemo(() => {
     const { items, pathByChatId } = buildSessionMentionItems({

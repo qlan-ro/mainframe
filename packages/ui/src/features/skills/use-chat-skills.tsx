@@ -19,9 +19,11 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Skill, AgentConfig, CustomCommand } from '@qlan-ro/mainframe-types';
 import { getProjects } from '@/lib/api/projects';
+import { useProjectsStore } from '@/store/projects';
 import { getSkills } from '@/lib/api/skills';
 import { getAgents } from '@/lib/api/agents';
 import { getCommands } from '@/lib/api/commands';
+import { useAfterFirstPaint } from '@/lib/after-first-paint';
 import { publishCommands } from '../chat/commands/command-registry';
 import { useChatExtrasSelector } from '../chat/runtime/chat-extras';
 import { useDraftConfig } from '../sessions/runtime/draft-config';
@@ -88,13 +90,15 @@ export function SkillsProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(false);
   const nonce = useSkillsNonce();
 
+  const painted = useAfterFirstPaint();
+
   // Commands need only the port — the registry behind `/api/commands` is static
   // and takes no project. Kept off the skills effect so the `/` picker offers
   // them on a fresh draft, before an adapter or project has been chosen.
   // Published to the module registry as well: the send path matches an
   // invocation from there, outside React (see command-registry).
   useEffect(() => {
-    if (port == null) return;
+    if (!painted || port == null) return;
     let cancelled = false;
     void loadList(
       'commands',
@@ -108,10 +112,10 @@ export function SkillsProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [port]);
+  }, [painted, port]);
 
   useEffect(() => {
-    if (port == null || !adapterId || !projectId) return;
+    if (!painted || port == null || !adapterId || !projectId) return;
 
     let cancelled = false;
     // Clear stale skills and agents from a previous adapter/project so consumers
@@ -122,8 +126,9 @@ export function SkillsProvider({ children }: { children: ReactNode }) {
 
     void (async () => {
       try {
-        const projects = await getProjects(port);
-        const path = projects.find((p) => p.id === projectId)?.path;
+        const stored = useProjectsStore.getState();
+        const cachedPath = stored.listed ? stored.projects.find((p) => p.id === projectId)?.path : undefined;
+        const path = cachedPath ?? (await getProjects(port)).find((p) => p.id === projectId)?.path;
         if (!path) {
           if (!cancelled) {
             setSkills([]);
@@ -161,7 +166,7 @@ export function SkillsProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [port, adapterId, projectId, nonce]);
+  }, [painted, port, adapterId, projectId, nonce]);
 
   const sessionCommands = useSessionCommands(adapterId, chatConfig ? chatId : null);
   const slash = useMemo(

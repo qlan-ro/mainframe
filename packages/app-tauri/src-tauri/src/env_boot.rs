@@ -78,6 +78,10 @@ impl EnvSource {
     }
 }
 
+/// Delay before refreshing a valid cached login-shell env in the background, so the shell probe
+/// does not compete for CPU during window and WebView startup.
+pub const CACHED_REFRESH_DELAY: Duration = Duration::from_secs(2);
+
 pub struct EnvBootConfig {
     pub shell: String,
     /// `None` disables the cache.
@@ -85,6 +89,7 @@ pub struct EnvBootConfig {
     pub home: Option<PathBuf>,
     pub daemon_wait: Duration,
     pub kill_after: Duration,
+    pub cached_refresh_delay: Duration,
     /// The app's own process env. Captures are reduced to what the shell adds
     /// to it, and the result is overlaid on this live env at each spawn.
     pub base_env: Env,
@@ -100,6 +105,7 @@ impl EnvBootConfig {
             home: dirs::home_dir(),
             daemon_wait: DAEMON_ENV_WAIT,
             kill_after: shell_env::SHELL_KILL_AFTER,
+            cached_refresh_delay: CACHED_REFRESH_DELAY,
             base_env: std::env::vars().collect(),
         }
     }
@@ -252,6 +258,9 @@ impl Inner {
 }
 
 fn refresh(inner: &Inner, config: &EnvBootConfig) {
+    if inner.cached.is_some() && !config.cached_refresh_delay.is_zero() {
+        std::thread::sleep(config.cached_refresh_delay);
+    }
     let started_at = SystemTime::now();
     let fish_at_start = cache::fish_snapshot(&config.cache_scope());
     let started = Instant::now();
