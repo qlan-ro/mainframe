@@ -75,7 +75,11 @@ impl Fixture {
         let exe = root.path().join("agy");
         std::fs::write(
             &exe,
-            concat!("#!/usr/bin/env python3\n", include_str!("fake_agent.py")),
+            concat!(
+                "#!/usr/bin/env python3\n",
+                include_str!("fake_google.py"),
+                include_str!("fake_agent.py")
+            ),
         )
         .unwrap();
         std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o700)).unwrap();
@@ -283,3 +287,6 @@ mod catalog_tests;
 
 #[path = "quota_tests.rs"]
 mod quota_tests;
+
+#[path = "google_tools_tests.rs"]
+mod google_tools_tests;
