@@ -58,7 +58,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
   const threadItems = useThreadItems();
   // Task chats are found through their parent: search lists what the sidebar lists.
   const port = useDaemonPort();
-  const history = useSessionHistory(port, query.trim() !== '');
+  const history = useSessionHistory(port, parsed.mode === 'file' && parsed.term !== '');
   const sessions = history ?? withoutTaskChats(threadItemsToSessionItems(threadItems));
   const { projectId, projectPath, chatId } = useActiveIdentity();
   const { projects } = useProjects();
