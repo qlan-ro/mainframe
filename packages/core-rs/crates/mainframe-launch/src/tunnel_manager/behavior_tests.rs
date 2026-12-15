@@ -69,17 +69,17 @@ async fn verify_caches_a_result_for_the_ttl_only() {
     assert!(!manager.verify("daemon").await, "after the ttl");
 }
 #[test]
-fn records_a_tunnel_only_with_an_absolute_binary_and_a_pid() {
-    let cases = [
-        ("bare name", "cloudflared", Some(4242)),
-        ("no pid", "/abs/bin/cloudflared", None),
-    ];
-    for (name, path, pid) in cases {
-        assert!(
-            tunnel_record_entry(path, pid, "preview:Dev").is_none(),
-            "{name}"
-        );
-    }
+fn records_a_tunnel_by_its_start_time_and_skips_one_without_a_pid() {
+    let mut child = std::process::Command::new("sleep")
+        .arg("5")
+        .spawn()
+        .unwrap();
+    let entry = tunnel_record_entry("cloudflared", Some(child.id()), "preview:Dev");
+    let live = identity::inspect(child.id()).unwrap().unwrap();
+    child.kill().unwrap();
+    child.wait().unwrap();
+    assert_eq!(entry.map(|e| e.started), Some(live.identity.started));
+    assert!(tunnel_record_entry("cloudflared", None, "preview:Dev").is_none());
 }
 #[tokio::test]
 async fn tunnel_survives_continued_child_logging_after_start_resolves() {

@@ -6,8 +6,7 @@ pub mod sweep;
 pub use child_registry::{
     ChildRegistryPort, FileChildRegistry, ManagedChildEntry, ManagedChildKind, NoopChildRegistry,
 };
-pub(crate) use sweep::default_process_command;
 pub use sweep::{
-    KillFn, ProcessQueryFn, SweepDeps, SweepPlatform, SweepResult, default_sweep_deps,
+    InspectFn, KillFn, SweepDeps, SweepPlatform, SweepResult, default_sweep_deps,
     sweep_stray_children,
 };
