@@ -1,3 +1,4 @@
+import { createTauriAutomation } from '../../../../packages/e2e/helpers/tauri/setup.js';
 import { addStaticState } from '../static-states.mts';
 import { fail, parkPointer, seedWorkbench, stubUsage } from '../seed.mts';
 import type { CaptureArea } from '../types.mts';
@@ -73,5 +74,13 @@ for (const [file, title] of [
     if (file === 'Automations-Pickers') await page.getByTestId('automations-editor-project').click();
   });
 }
+
+addStaticState(area, 'Automations-Delete', 'Delete an automation', async ({ page, vars }) => {
+  const id = await createTauriAutomation({ name: 'Weekly release summary', projectId: vars.atlas });
+  await page.getByTestId('shell-rail-automations').click();
+  await page.getByTestId('automations-sidebar-row-' + id).click();
+  await page.getByTestId('automations-details-delete').click();
+  await page.getByTestId('automations-delete-confirm').waitFor();
+});
 
 export default area;
