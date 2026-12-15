@@ -52,23 +52,7 @@ pub(crate) async fn list(State(ctx): State<Arc<AppCtx>>, Query(q): Query<ListQue
         };
     }
     if let Some(limit) = q.recent {
-        if q.project.is_some() || q.tags.is_some() || q.synthetic.is_some() || limit == 0 {
-            return fail(
-                StatusCode::BAD_REQUEST,
-                "Recent sessions require a positive limit and no filters",
-            );
-        }
-        let keep = q.keep.as_deref().map(split_csv).unwrap_or_default();
-        let temporary = q.include_temporary.unwrap_or(false);
-        return match ctx
-            .core
-            .db
-            .call(move |db| db.chats.recent(limit, temporary, &keep))
-            .await
-        {
-            Ok(rows) => ok(ctx.chat.chat_manager.enrich_all(rows)),
-            Err(error) => ApiError::internal("list recent sessions", error).into_response(),
-        };
+        return list_recent(&ctx, q, limit).await;
     }
     // Every parsed tag must match [a-z0-9-]+ or the whole query 400s.
     let tags_all: Option<Vec<String>> = match &q.tags {
@@ -92,6 +76,27 @@ pub(crate) async fn list(State(ctx): State<Arc<AppCtx>>, Query(q): Query<ListQue
         include_temporary,
     ))
 }
+
+async fn list_recent(ctx: &AppCtx, q: ListQuery, limit: u32) -> Response {
+    if q.project.is_some() || q.tags.is_some() || q.synthetic.is_some() || limit == 0 {
+        return fail(
+            StatusCode::BAD_REQUEST,
+            "Recent sessions require a positive limit and no filters",
+        );
+    }
+    let keep = q.keep.as_deref().map(split_csv).unwrap_or_default();
+    let temporary = q.include_temporary.unwrap_or(false);
+    match ctx
+        .core
+        .db
+        .call(move |db| db.chats.recent(limit, temporary, &keep))
+        .await
+    {
+        Ok(rows) => ok(ctx.chat.chat_manager.enrich_all(rows)),
+        Err(error) => ApiError::internal("list recent sessions", error).into_response(),
+    }
+}
+
 #[derive(Deserialize)]
 pub(crate) struct ListForProjectQuery {
     #[serde(rename = "includeTemporary")]
