@@ -34,6 +34,7 @@ mod chat_segments_repo;
 mod chat_segments_switch;
 mod chat_tags;
 pub mod chats;
+pub mod cleanup;
 mod delegated_tasks;
 mod devices;
 mod external_mcp;
@@ -144,18 +145,40 @@ impl DatabaseManager {
     /// database found only at `legacy_db_path` is moved there first; if that
     /// move fails, the legacy database is opened for this boot instead.
     pub fn new(db_path: &Path, legacy_db_path: &Path) -> Result<Self, DbError> {
+        let configured = db_path;
         let db_path = relocation::resolve_database_path(db_path, legacy_db_path);
         if let Some(dir) = db_path.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        Self::open(&db_path)
+        Self::open_configured(&db_path, configured)
     }
 
     /// Opens the DB at `db_path` (creating it if absent), applies the WAL +
     /// foreign-keys pragmas, and runs the migration chain.
     pub fn open(db_path: &Path) -> Result<Self, DbError> {
+        Self::open_configured(db_path, db_path)
+    }
+
+    pub fn file_path(&self) -> Result<std::path::PathBuf, DbError> {
+        self.db
+            .path()
+            .filter(|s| !s.is_empty())
+            .map(Into::into)
+            .ok_or_else(|| DbError::Invariant("Expected a file-backed database".into()))
+    }
+
+    fn open_configured(db_path: &Path, configured: &Path) -> Result<Self, DbError> {
         let conn = open_sqlite(db_path, OpenOptions::default())?;
 
+        if configured != db_path {
+            conn.execute_batch("CREATE TEMP TABLE configured_path(path TEXT)")?;
+            conn.execute(
+                "INSERT INTO configured_path VALUES (?)",
+                [configured
+                    .to_str()
+                    .ok_or_else(|| DbError::Invalid("Invalid database path".into()))?],
+            )?;
+        }
         schema::initialize_schema(&conn)?;
 
         let db = Rc::new(conn);
@@ -229,3 +252,6 @@ mod tests {
         assert!(!legacy_db.exists());
     }
 }
+
+#[cfg(test)]
+mod consolidation_tests;

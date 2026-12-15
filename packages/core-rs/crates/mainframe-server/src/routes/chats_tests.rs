@@ -177,3 +177,48 @@ async fn a_subagent_tool_result_comes_from_the_named_agents_transcript() {
     assert_eq!(image.await.unwrap().data, "AAAA");
 }
 include!("chats_tests_archive.rs");
+
+#[tokio::test]
+async fn recent_sessions_expand_without_losing_ties_pins_or_open_tabs() {
+    let client = RouteClient::start(AppCtx::test_ctx()).await;
+    let ids = seed(&client.ctx).await;
+    let pinned = ids["c1"].clone();
+    client
+        .ctx
+        .core
+        .db
+        .call(move |db| {
+            db.connection().execute(
+                "UPDATE chats SET updated_at='2025-01-01', pinned=(id=?)",
+                [pinned],
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let load = async |limit: u32| {
+        let path = format!(
+            "GET /api/chats?recent={limit}&keep={}&includeTemporary=true",
+            ids["c2"]
+        );
+        let items = client.data(&path, "").await;
+        items
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|chat| chat["id"].as_str().unwrap().to_string())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        load(1).await,
+        [
+            ids["c1"].clone(),
+            ids["temporary"].clone(),
+            ids["c2"].clone()
+        ]
+    );
+    assert_eq!(
+        load(10).await,
+        ["c1", "temporary", "c4", "c3", "c2"].map(|key| ids[key].clone())
+    );
+}

@@ -6,7 +6,8 @@ import { useChatsStore } from '../../../store/chats';
 import { useSessionScope, EMPTY_PROJECT_SCOPE } from '../../../store/session-scope';
 import { useProjectsStore } from '../../../store/projects';
 import { DRAFT_CHAT_ID, useDraftSessionStore } from '../../../store/draft-session';
-import { getChats, getProjects } from '../../../lib/api';
+import { refreshChatWindow } from '../../../lib/chat-window';
+import { getProjects } from '../../../lib/api';
 import { archiveSessionWithConfirm } from '../../../lib/archive-session';
 import { SessionsHome } from '../../../components/sessions/SessionsHome';
 import { NewSessionSheet } from '../../../components/sessions/NewSessionSheet';
@@ -31,7 +32,7 @@ export default function SessionsScreen() {
   useLayoutEffect(() => {
     if (sessionsBenchEnabled) sessionsProbe.commit?.();
   }, [chats]);
-  const setChats = useChatsStore((s) => s.setChats);
+  const limit = useChatsStore((s) => s.limit);
   const listedAutomationIds = useChatsStore((s) => s.listedAutomationIds);
   const unread = useChatsStore((s) => s.unread);
   const projects = useProjectsStore((s) => s.projects);
@@ -78,11 +79,24 @@ export default function SessionsScreen() {
     try {
       const fetched = await getProjects();
       setProjects(fetched);
-      setChats(await getChats());
+      await refreshChatWindow();
     } catch {
       /* ignore — offline; existing chats stay rendered */
     }
-  }, [setChats, setProjects]);
+  }, [setProjects]);
+
+  const searching = search.trim() !== '';
+  useEffect(() => {
+    if (!searching) return;
+    const previous = useChatsStore.getState().limit;
+    useChatsStore.setState({ limit: 2147483647 });
+    void refreshChatWindow().catch(() => {});
+    return () => {
+      if ((useServersStore.getState().activeId ?? '') !== serverId) return;
+      useChatsStore.setState({ limit: previous });
+      void refreshChatWindow().catch(() => {});
+    };
+  }, [searching, serverId]);
 
   // Tapping a project row navigates here carrying a filter intent. Consume it once,
   // otherwise every later visit would snap the filter back to that project.
@@ -172,6 +186,14 @@ export default function SessionsScreen() {
         loading={loading}
         refreshing={refreshing}
         onRefresh={onRefresh}
+        onOlder={
+          !searching && chats.length >= limit
+            ? () => {
+                useChatsStore.setState({ limit: limit + 100 });
+                void onRefresh();
+              }
+            : undefined
+        }
         onSessionPress={openSession}
         onArchive={handleArchive}
         onOpenSandbox={(id) => {

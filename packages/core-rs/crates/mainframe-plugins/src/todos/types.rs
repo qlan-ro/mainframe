@@ -17,7 +17,7 @@ macro_rules! wire_enum {
     ($name:ident { $first:ident => $first_wire:literal $(, $variant:ident => $wire:literal)* $(,)? }) => {
         /// The known values plus `Other`, which carries any other stored string
         /// unchanged: outside writers (the `todos` skill, lane scripts) write
-        /// `data.db` directly, so a value this build does not know must survive
+        /// `mainframe.db` directly, so a value this build does not know must survive
         /// a read → serialize → save round trip. Request bodies reject `Other`
         /// (see `input.rs`).
         #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

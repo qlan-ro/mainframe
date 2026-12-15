@@ -11,6 +11,7 @@ Keep project and activity above the input, delivery controls on the card and the
 
 ## Draft and delivery
 
+- Let the input grow with the text and shrink when cleared. Opening the @ picker includes older sessions with transcripts even when the sidebar shows only recent history.
 - Show only confirmed project, branch, checkout and list data. Append a picked task below existing text. Changing project, worktree or daemon preserves prose and quotes, drops context tied to the previous selection and offers Undo.
 - Captures and annotations become editable draft tiles. Highlight to quote. Recover failed first messages explicitly, without merging or resending automatically.
 - The environment and branch buttons open separate menus. Show a recorded creation base on a matching live branch and in the worktree menu.

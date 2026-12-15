@@ -193,6 +193,7 @@ fn http_routes() -> Router<Arc<AppCtx>> {
         // Automations v2. All behind auth EXCEPT the webhook ingress,
         // which middleware/auth.rs exempts by path (HMAC-verified instead).
         .merge(routes::automations::router())
+        .merge(routes::cleanup::router())
         .merge(routes::automation_admin::router())
         .merge(routes::automation_credentials_github::router())
         .merge(routes::automation_webhook::router())

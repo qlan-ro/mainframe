@@ -1,6 +1,6 @@
 //! The harness the plugin tests share: the activated todos plugin on a temp
 //! dir, driven through its own router, with a fake host database, a fake
-//! GitHub and raw SQL access to `data.db`.
+//! GitHub and raw SQL access to `mainframe.db`.
 
 use std::sync::{Arc, Mutex};
 
@@ -29,6 +29,14 @@ pub(crate) struct FakeHostDb {
 }
 
 impl PluginHostDb for FakeHostDb {
+    fn database_path(
+        &self,
+        plugin_dir: &std::path::Path,
+    ) -> Result<std::path::PathBuf, PluginError> {
+        let path = plugin_dir.join("mainframe.db");
+        mainframe_db::DatabaseManager::open(&path)?;
+        Ok(path)
+    }
     fn create_chat(&self, new_chat: NewChat) -> BoxFuture<'_, Result<Chat, PluginError>> {
         let chat = serde_json::from_value(json!({
             "id": "chat-1", "adapterId": new_chat.adapter_id, "projectId": new_chat.project_id,
@@ -207,7 +215,7 @@ impl Harness {
         body["run"].take()
     }
 
-    /// Runs one statement on `data.db`. A query selects one JSON text column,
+    /// Runs one statement on `mainframe.db`. A query selects one JSON text column,
     /// which comes back parsed.
     pub(crate) async fn sql(&self, sql: &str, params: &[&str]) -> Vec<Value> {
         let sql = sql.to_string();

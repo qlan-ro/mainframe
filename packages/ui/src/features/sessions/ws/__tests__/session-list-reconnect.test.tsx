@@ -27,7 +27,7 @@ const { ws, listChats, chatExists } = vi.hoisted(() => {
       connected: true,
       listeners,
       stopEvents: vi.fn(),
-      onEvent: vi.fn(() => ws.stopEvents),
+      onEvent: vi.fn((_listener: (event: { type: string; chat: Chat }) => void) => ws.stopEvents),
       subscribeConnection: (listener: () => void) => {
         listeners.add(listener);
         return () => listeners.delete(listener);
@@ -173,4 +173,15 @@ it('keeps its one subscription to the socket when another session opens', async 
   }
   expect(ws.onEvent).toHaveBeenCalledTimes(1);
   expect(ws.stopEvents).not.toHaveBeenCalled();
+});
+
+it('applies live status and pin changes without reading the session list again', async () => {
+  render(<Harness />);
+  await shows('running');
+  const notify = ws.onEvent.mock.calls[0]![0];
+  act(() => notify({ type: 'chat.updated', chat: { ...WAITING, pinned: true } }));
+  await shows('needs-you');
+  act(() => notify({ type: 'chat.updated', chat: ENDED }));
+  await shows('idle');
+  expect(listChats).toHaveBeenCalledTimes(1);
 });

@@ -63,6 +63,7 @@ function pushFormatted(nodes: ReactNode[], text: string, base: number): void {
  * concatenated textContent equals `text` exactly.
  */
 export function renderHighlights(text: string, sessionLabels: readonly string[] = []): ReactNode[] {
+  if (!text.includes('@') && !text.includes('/')) return [text];
   const nodes: ReactNode[] = [];
   let last = 0;
 

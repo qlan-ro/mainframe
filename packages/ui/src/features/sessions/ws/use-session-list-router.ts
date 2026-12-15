@@ -5,8 +5,7 @@
  * list + active thread. Applies the cross-cutting list side-effects (fix B9):
  *
  *   chat.created / chat.ended           → threads.reload()
- *   chat.updated                        → threads.reload() (idempotent;
- *                                          re-derives custom from the daemon)
+ *   chat.updated                        → update the matching row
  *   chat.notification / permission(notify) → unread.markUnread()
  *   chat.notification (attention_request)  → host.notify() (OS banner)
  *   socket (re)connected                → threads.reload() (what moved while
@@ -26,6 +25,7 @@
  * when sessions exist. Fires only while the user is still on the boot draft —
  * never yanks them off a thread they opened or a new chat they started.
  */
+import { updateSession } from './update-session';
 import { useEffect, useMemo, useRef } from 'react';
 import { useAui, useAuiState } from '@assistant-ui/react';
 import { useThreadItems } from '../runtime/use-thread-items';
@@ -108,11 +108,6 @@ export function useSessionListRouter(): void {
 
   // Static WS → list wiring; created once, disposed on unmount.
   useEffect(() => {
-    // Coalesce reload bursts. `chat.updated` fires on cost/token churn during a
-    // run (and now on every tuning PATCH), and reload() re-runs the WHOLE thread
-    // list — so an undebounced per-event call is an O(events) refetch storm.
-    // Leading-edge: the first event reloads immediately (a new/ended chat shows
-    // up at once), then a trailing window collapses the burst into one reload.
     let cooling: ReturnType<typeof setTimeout> | null = null;
     let trailing = false;
     const scheduleReload = (): void => {
@@ -134,7 +129,7 @@ export function useSessionListRouter(): void {
       onReload: scheduleReload,
       onChatUpdated: (chat: Chat) => {
         chatControllerRegistry.get(chat.id)?.observeChat(chat);
-        scheduleReload();
+        updateSession(threads, chat, scheduleReload);
       },
       onMarkUnread: (id) => {
         // Skip marking unread when the notification is for the active thread —
@@ -271,13 +266,4 @@ export function useSessionListRouter(): void {
 
   // Held messages of sessions removed while this client was away.
   useHeldQueuePrune();
-
-  // GC: prune persisted layout entries for sessions no longer in the thread list.
-  // Guard: only when the list is non-empty to avoid wiping everything before first load.
-  // Uses remoteId (the daemon's chat.id) — the key used by setActiveSession.
-  useEffect(() => {
-    if (items.length === 0) return;
-    const validIds = new Set(items.map((t) => t.remoteId).filter((id): id is string => id != null));
-    useLayoutStore.getState().pruneSessions(validIds);
-  }, [items]);
 }

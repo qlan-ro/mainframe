@@ -220,3 +220,11 @@ it('renders an uninvolved row at most once on a chat switch, for the client aui 
   await switchTo('chat-b');
   expect(rowRenders.get('chat-c') ?? 0).toBeLessThanOrEqual(1);
 });
+
+it('keeps the session list snapshot while the composer changes', async () => {
+  const before = aui!.threads.getState().threadItems;
+  act(() => aui!.composer.setText('draft'));
+  await flush();
+  expect(aui!.composer.getState().text).toBe('draft');
+  expect(aui!.threads.getState().threadItems).toBe(before);
+});

@@ -16,6 +16,8 @@ import { ComposerHighlight } from './highlight/ComposerHighlight';
 import { createLexicalComposerBridge, type LexicalComposerBridge } from './lexical/lexical-bridge';
 import { LazyComposerLexicalField } from './lexical/lazy-fields';
 
+const nativeSizing = typeof CSS !== 'undefined' && CSS.supports?.('field-sizing', 'content');
+
 /**
  * The textarea, split out so `useTriggerFieldAria()` resolves correctly:
  * `ComposerTriggers`'s provider is this element's ANCESTOR once mounted, but
@@ -76,6 +78,7 @@ function ComposerInputField({
   );
   return (
     <ComposerPrimitive.Input
+      {...(nativeSizing && { asChild: true, children: <textarea className="field-sizing-content" /> })}
       ref={textareaRef}
       data-testid="chat-composer-input"
       data-slot="input-group-control"

@@ -12,6 +12,35 @@ use super::{AutomationsEngine, EngineError};
 const RUNS_PAGE: u32 = 50;
 
 impl AutomationsEngine {
+    pub async fn delete(
+        &self,
+        id: &str,
+        cleanup: impl AsyncFnOnce(Vec<String>) -> Result<(), EngineError>,
+    ) -> Result<(), EngineError> {
+        if self.automations.get(id).await?.is_none() {
+            return Err(StoreError::NotFound {
+                kind: "automation",
+                id: id.into(),
+            }
+            .into());
+        }
+        let runs = self.automations.runs_for_deletion(id).await?;
+        let count = runs.len();
+        let mut ids = Vec::with_capacity(count);
+        for (run_id, live) in runs {
+            if live {
+                self.interpreter.cancel_and_drain(&run_id).await?;
+            }
+            ids.push(run_id);
+        }
+        // Keep the run IDs available for retry until every chat has stopped.
+        cleanup(ids.clone()).await?;
+        if !self.automations.delete(id, ids).await? {
+            return Err(EngineError::NewRun);
+        }
+        Ok(())
+    }
+
     pub async fn run_manually(&self, id: &str) -> Result<RunRecord, EngineError> {
         let record = self.automations.get(id).await?.ok_or_else(|| {
             EngineError::Store(StoreError::NotFound {

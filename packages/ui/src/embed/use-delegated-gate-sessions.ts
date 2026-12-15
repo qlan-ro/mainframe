@@ -56,7 +56,7 @@ function subscribeToGateSessions(port: number, rootId: string, setItems: (items:
     loading = true;
     dirty = false;
     try {
-      const chats = await listChats(port, { includeTemporary: true });
+      const chats = await listChats(port, { includeTemporary: true, descendants: rootId });
       if (closed) return;
       descendants = descendantIds(chats, rootId);
       if ([...pending].some(([id, parentId]) => matches(id, parentId))) schedule();

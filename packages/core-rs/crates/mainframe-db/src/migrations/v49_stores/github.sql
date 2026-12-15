@@ -1,10 +1,3 @@
-//! Additive DDL for the GitHub sync tables, layered onto the todos
-//! plugin's `data.db`. `CREATE TABLE IF NOT EXISTS` makes every run idempotent
-//! (AC31); the todos migration applies it inside its versioned transaction.
-
-use rusqlite::Connection;
-
-const MIGRATION: &str = "
 CREATE TABLE IF NOT EXISTS github_links (
   project_id TEXT PRIMARY KEY, owner TEXT NOT NULL, repo TEXT NOT NULL,
   remote_name TEXT NOT NULL DEFAULT '', credential_label TEXT NOT NULL,
@@ -34,10 +27,3 @@ CREATE TABLE IF NOT EXISTS github_report_rows (
   winner TEXT NOT NULL, rule TEXT NOT NULL, local_at TEXT, remote_at TEXT,
   remote_coarse INTEGER NOT NULL DEFAULT 0, winning_value TEXT NOT NULL, replaced_value TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS github_report_rows_run ON github_report_rows(run_id);
-";
-
-/// Applied by the todos schema migration alongside the base table, so both
-/// surfaces share one schema version.
-pub(crate) fn apply_github_schema(db: &Connection) -> rusqlite::Result<()> {
-    db.execute_batch(MIGRATION)
-}

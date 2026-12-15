@@ -44,10 +44,14 @@ pub enum EngineError {
     Store(#[from] StoreError),
     #[error(transparent)]
     Credential(#[from] CredentialError),
+    #[error("Could not remove the automation’s chats. Try deleting the automation again.")]
+    ChatCleanup,
+    #[error("A new run started during deletion. Try deleting the automation again.")]
+    NewRun,
 }
 
 pub struct AutomationsConfig {
-    /// `<dataDir>/automations.db`.
+    /// `<dataDir>/mainframe.db`.
     pub db_path: PathBuf,
     /// Built by the caller — production boots via
     /// `credentials::build_credential_store` (keychain, falling back to the
@@ -161,26 +165,6 @@ impl AutomationsEngine {
     ) -> Result<AutomationSummary, EngineError> {
         let record = self.automations.set_enabled(id, enabled).await?;
         Ok(summary::to_summary(&record))
-    }
-
-    /// Cancels every live run BEFORE the rows drop, so an in-flight advance
-    /// can't keep executing against a deleted automation. Live runs come from
-    /// their own query, not the newest-first runs page, which would miss a
-    /// run parked behind a page of newer ones.
-    pub async fn delete(&self, id: &str) -> Result<(), EngineError> {
-        if self.automations.get(id).await?.is_none() {
-            return Err(EngineError::Store(StoreError::NotFound {
-                kind: "automation",
-                id: id.to_string(),
-            }));
-        }
-        for run in self.runs.list_live_runs().await? {
-            if run.automation_id == id {
-                self.interpreter.cancel_run(&run.id).await?;
-            }
-        }
-        self.automations.delete(id).await?;
-        Ok(())
     }
 
     // ── interactions / actions / credentials / webhooks ─────────────────────
