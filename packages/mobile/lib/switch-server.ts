@@ -1,5 +1,6 @@
 import { daemonClient } from './daemon-client';
-import { getProjects, getChats, getAdapters, getProviderSettings } from './api';
+import { refreshChatWindow } from './chat-window';
+import { getProjects, getAdapters, getProviderSettings } from './api';
 import { useServersStore } from '../store/servers';
 import { useProjectsStore } from '../store/projects';
 import { useChatsStore, emptyChatsState } from '../store/chats';
@@ -12,10 +13,7 @@ export function loadInitialData(): void {
   getProjects()
     .then((projects) => {
       useProjectsStore.getState().setProjects(projects);
-      return getChats();
-    })
-    .then((allChats) => {
-      useChatsStore.getState().setChats(allChats);
+      return refreshChatWindow();
     })
     .catch((err) => {
       useChatsStore.setState({ chatsLoaded: true });

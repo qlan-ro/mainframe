@@ -10,6 +10,8 @@
  * `refresh()` lets the composer re-ask when the popover opens.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSessionHistory } from '@/features/sessions/runtime/use-session-history';
+import { useSessionListLoadState } from '@/features/sessions/runtime/list-load-state';
 import { useThreadItems } from '@/features/sessions/runtime/use-thread-items';
 import type { TranscriptResolution } from '@qlan-ro/mainframe-types';
 import type { TriggerItem } from '@/components/trigger-engine/types';
@@ -36,7 +38,13 @@ export function useSessionMentionSource(args: {
   // Select the stable store array, derive outside the selector — a derived
   // array inside it returns a fresh reference every read and loops getSnapshot.
   const threadItems = useThreadItems();
-  const sessions = useMemo(() => listedThreadItemsToSessionItems(threadItems), [threadItems]);
+  const [opened, setOpened] = useState(0);
+  const more = useSessionListLoadState((s) => s.more);
+  const history = useSessionHistory(port, opened > 0 && more, opened);
+  const sessions = useMemo(
+    () => history?.filter((s) => s.status === 'regular') ?? listedThreadItemsToSessionItems(threadItems),
+    [threadItems, history],
+  );
   const projects = useProjectsStore((s) => s.projects);
   const projectNames = useMemo(() => new Map(projects.map((project) => [project.id, project.name])), [projects]);
 
@@ -72,8 +80,9 @@ export function useSessionMentionSource(args: {
 
   useEffect(() => {
     refresh();
-  }, [refresh]);
+  }, [refresh, opened]);
 
+  const openPicker = useCallback(() => setOpened((n) => n + 1), []);
   return useMemo(() => {
     const { items, pathByChatId } = buildSessionMentionItems({
       sessions,
@@ -82,6 +91,6 @@ export function useSessionMentionSource(args: {
       resolutions,
       projectNames,
     });
-    return { items, pathByChatId, refresh };
-  }, [sessions, projectId, activeChatId, resolutions, projectNames, refresh]);
+    return { items, pathByChatId, refresh: openPicker };
+  }, [sessions, projectId, activeChatId, resolutions, projectNames, openPicker]);
 }

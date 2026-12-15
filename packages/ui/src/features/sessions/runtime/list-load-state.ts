@@ -14,6 +14,8 @@
 import { create } from 'zustand';
 
 interface SessionListLoadState {
+  limit: number;
+  more: boolean;
   loaded: boolean;
   failed: boolean;
   setFailed: (failed: boolean) => void;
@@ -21,6 +23,8 @@ interface SessionListLoadState {
 }
 
 export const useSessionListLoadState = create<SessionListLoadState>((set) => ({
+  limit: 100,
+  more: false,
   loaded: false,
   failed: false,
   setFailed: (failed) => set((s) => (s.failed === failed ? s : { failed })),
@@ -32,5 +36,5 @@ export const sessionListEpoch = (): number => epoch;
 
 export function resetSessionListLoadState(): void {
   epoch += 1;
-  useSessionListLoadState.setState({ loaded: false, failed: false });
+  useSessionListLoadState.setState({ limit: 100, more: false, loaded: false, failed: false });
 }

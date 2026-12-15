@@ -32,7 +32,7 @@ impl ChatManager {
         Ok(self.enrich_all(self.shared.deps.chats_list_all()?))
     }
 
-    fn enrich_all(&self, mut chats: Vec<Chat>) -> Vec<Chat> {
+    pub fn enrich_all(&self, mut chats: Vec<Chat>) -> Vec<Chat> {
         let mut cache = self.shared.enrich_cache();
         for chat in &mut chats {
             self.shared.enrich_with(chat, &mut cache);

@@ -35,8 +35,14 @@ export const getProjects = () =>
 export const getProjectBranch = (projectId: string) =>
   withDaemon((http) => createGitApi(http, createQuery).getGitBranch(0, projectId)).then((result) => result.branch);
 
-export const getChats = () =>
-  withDaemon((http) => createChatsApi(http, createQuery, (url) => url).listChats(0, { includeTemporary: true }));
+export const getChats = (recent = 100, focused?: string | null) =>
+  withDaemon((http) =>
+    createChatsApi(http, createQuery, (url) => url).listChats(0, {
+      includeTemporary: true,
+      recent,
+      keep: focused ? [focused] : [],
+    }),
+  );
 
 export const discardChat = (chatId: string) =>
   withDaemon((http) => createChatsApi(http, createQuery, (url) => url).discardChat(0, chatId));
