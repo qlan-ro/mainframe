@@ -10,7 +10,8 @@ pub struct ProcessIdentity {
 }
 
 /// When the kernel started a process, in the platform's own units: seconds
-/// and microseconds on macOS, clock ticks since boot on Linux.
+/// and microseconds on macOS, clock ticks since boot and the boot's id on
+/// Linux, so a pid recorded before a reboot never matches a later process.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct StartTime(pub u64, pub u64);
 
@@ -60,15 +61,26 @@ pub fn inspect(pid: u32) -> Inspection {
 #[cfg(target_os = "linux")]
 pub fn inspect(pid: u32) -> Inspection {
     match std::fs::read(format!("/proc/{pid}/stat")) {
-        Ok(stat) => parse_stat(pid, &stat),
+        Ok(stat) => parse_stat(pid, &stat, *BOOT_ID),
         Err(_) => gone_or_unreadable(pid),
     }
 }
 
+#[cfg(target_os = "linux")]
+static BOOT_ID: std::sync::LazyLock<u64> = std::sync::LazyLock::new(|| {
+    let id = std::fs::read_to_string("/proc/sys/kernel/random/boot_id").unwrap_or_default();
+    let hex: String = id
+        .chars()
+        .filter(char::is_ascii_hexdigit)
+        .take(16)
+        .collect();
+    u64::from_str_radix(&hex, 16).unwrap_or(0)
+});
+
 /// The command name, field 2, may contain spaces and parentheses, so fields
 /// are counted from the last `)`.
 #[cfg(any(target_os = "linux", test))]
-fn parse_stat(pid: u32, stat: &[u8]) -> Inspection {
+fn parse_stat(pid: u32, stat: &[u8], boot: u64) -> Inspection {
     const STATE: usize = 0;
     const PARENT: usize = 1;
     const START_TICKS: usize = 19;
@@ -88,7 +100,7 @@ fn parse_stat(pid: u32, stat: &[u8]) -> Inspection {
     Ok(Some(ProcessInfo {
         identity: ProcessIdentity {
             pid,
-            started: StartTime(ticks, 0),
+            started: StartTime(ticks, boot),
         },
         parent,
     }))
@@ -137,10 +149,10 @@ mod tests {
         let row = |state: &str| {
             format!("42 (a) b) {state} 7 42 42 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 98765 1 2\n")
         };
-        let process = parse_stat(42, row("S").as_bytes()).unwrap().unwrap();
+        let process = parse_stat(42, row("S").as_bytes(), 9).unwrap().unwrap();
         assert_eq!(process.parent, 7);
-        assert_eq!(process.identity.started, StartTime(98765, 0));
-        assert!(parse_stat(42, row("Z").as_bytes()).unwrap().is_none());
-        assert!(parse_stat(42, b"42 (truncated) S 7").is_err());
+        assert_eq!(process.identity.started, StartTime(98765, 9));
+        assert!(parse_stat(42, row("Z").as_bytes(), 9).unwrap().is_none());
+        assert!(parse_stat(42, b"42 (truncated) S 7", 9).is_err());
     }
 }

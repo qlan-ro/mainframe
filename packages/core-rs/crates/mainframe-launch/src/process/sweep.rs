@@ -194,19 +194,21 @@ async fn reap_entry(deps: &SweepDeps, entry: &ManagedChildEntry) -> Reap {
     // and its id cannot be reused while any member lives, so it is killed
     // unless the leader's pid now names another process.
     sleep(deps.grace.unwrap_or(SIGTERM_GRACE)).await;
-    let survived = match identity_matches(entry, deps) {
-        Some(true) => true,
-        None => entry.group,
-        Some(false) => false,
-    };
-    if survived {
-        tracing::warn!(
-            pid = entry.pid,
-            kind = ?entry.kind,
-            label = %entry.label,
-            "orphan survived SIGTERM, sending SIGKILL",
-        );
-        (deps.kill)(entry.pid, Signal::Kill, entry.group);
+    match identity_matches(entry, deps) {
+        Some(true) => {
+            tracing::warn!(
+                pid = entry.pid,
+                kind = ?entry.kind,
+                label = %entry.label,
+                "orphan survived SIGTERM, sending SIGKILL",
+            );
+            (deps.kill)(entry.pid, Signal::Kill, entry.group);
+        }
+        None if entry.group => {
+            tracing::debug!(pid = entry.pid, label = %entry.label, "leader exited; SIGKILL to the group's rest");
+            (deps.kill)(entry.pid, Signal::Kill, true);
+        }
+        _ => {}
     }
     Reap::Reaped
 }

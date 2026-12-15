@@ -1,22 +1,73 @@
 use super::*;
 
 impl LaunchManager {
+    /// Stop `name`'s process group. A task, so a caller that stops waiting
+    /// (a dropped HTTP request) cannot cut the SIGKILL escalation short.
     pub async fn stop(&self, name: &str) {
-        let inner = &self.inner;
+        let inner = self.inner.clone();
+        let name = name.to_string();
+        if let Err(error) = tokio::spawn(async move { inner.stop(&name).await }).await {
+            tracing::warn!(%error, "launch stop task failed");
+        }
+    }
+
+    pub async fn stop_all(&self) {
+        let names: Vec<String> = self
+            .inner
+            .processes
+            .iter()
+            .map(|e| e.key().clone())
+            .collect();
+        let mut tasks = tokio::task::JoinSet::new();
+        for name in names {
+            let inner = self.inner.clone();
+            tasks.spawn(async move { inner.stop(&name).await });
+        }
+        while let Some(result) = tasks.join_next().await {
+            if let Err(err) = result {
+                tracing::warn!(error = ?err, "launch stop task failed");
+            }
+        }
+    }
+
+    pub fn get_status(&self, name: &str) -> LaunchProcessStatus {
+        self.inner.state.get_status(name)
+    }
+
+    pub fn get_all_statuses(&self) -> HashMap<String, LaunchProcessStatus> {
+        self.inner.state.get_all_statuses()
+    }
+
+    /// Buffered stdout/stderr for a config, oldest first.
+    pub fn get_output_buffer(&self, name: &str) -> Vec<LaunchOutputEntry> {
+        self.inner.state.get_output_buffer(name)
+    }
+}
+
+impl Inner {
+    /// Held from the stop's start until the old group is gone, so a start of
+    /// the same name cannot spawn while the old group still holds its port.
+    pub(super) fn stop_lock(&self, name: &str) -> Arc<tokio::sync::Mutex<()>> {
+        self.stops.entry(name.to_string()).or_default().clone()
+    }
+
+    async fn stop(&self, name: &str) {
+        let lock = self.stop_lock(name);
+        let _stopping = lock.lock().await;
         let (status, pid, mut exit_rx) = {
-            let Some(managed) = inner.processes.get(name) else {
+            let Some(managed) = self.processes.get(name) else {
                 return;
             };
             (managed.status.clone(), managed.pid, managed.exit_rx.clone())
         };
 
         *status.lock_recover() = LaunchProcessStatus::Stopped;
-        inner.state.set_status(name, LaunchProcessStatus::Stopped);
-        inner.emit_status(name, LaunchProcessStatus::Stopped);
+        self.state.set_status(name, LaunchProcessStatus::Stopped);
+        self.emit_status(name, LaunchProcessStatus::Stopped);
 
         // The preview tunnel and the process group stop concurrently, so a
         // stubborn one does not delay the other's grace period.
-        let stop_tunnel = inner.stop_preview(name);
+        let stop_tunnel = self.stop_preview(name);
         let stop_process = async {
             use mainframe_runtime::process::{Terminated, terminate_with};
             tracing::info!(name, pid = ?pid, "stopping launch process (SIGTERM)");
@@ -37,7 +88,7 @@ impl LaunchManager {
                     signal_group(pid, kind);
                     Ok(())
                 },
-                inner.timings.stop_grace,
+                self.timings.stop_grace,
                 group_exited,
             )
             .await;
@@ -48,40 +99,5 @@ impl LaunchManager {
         };
         tokio::join!(stop_tunnel, stop_process);
         tracing::info!(name, pid = ?pid, "launch process stopped");
-    }
-
-    pub async fn stop_all(&self) {
-        let names: Vec<String> = self
-            .inner
-            .processes
-            .iter()
-            .map(|e| e.key().clone())
-            .collect();
-        let mut tasks = tokio::task::JoinSet::new();
-        for name in names {
-            let manager = Self {
-                inner: self.inner.clone(),
-                spawn_gate: self.spawn_gate.clone(),
-            };
-            tasks.spawn(async move { manager.stop(&name).await });
-        }
-        while let Some(result) = tasks.join_next().await {
-            if let Err(err) = result {
-                tracing::warn!(error = ?err, "launch stop task failed");
-            }
-        }
-    }
-
-    pub fn get_status(&self, name: &str) -> LaunchProcessStatus {
-        self.inner.state.get_status(name)
-    }
-
-    pub fn get_all_statuses(&self) -> HashMap<String, LaunchProcessStatus> {
-        self.inner.state.get_all_statuses()
-    }
-
-    /// Buffered stdout/stderr for a config, oldest first.
-    pub fn get_output_buffer(&self, name: &str) -> Vec<LaunchOutputEntry> {
-        self.inner.state.get_output_buffer(name)
     }
 }

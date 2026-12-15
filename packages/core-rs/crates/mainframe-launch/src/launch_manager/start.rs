@@ -1,9 +1,11 @@
 use super::*;
+use mainframe_runtime::process::identity::{self, Inspection};
 
 /// A supervised launch child whose pid is not recorded yet.
 struct Spawned {
     inner: Arc<Inner>,
-    pid: Option<u32>,
+    /// The pid and its start time, read while the child was still unreaped.
+    identity: Option<(u32, Inspection)>,
     status: Arc<Mutex<LaunchProcessStatus>>,
     executable: String,
     /// Fired once the pid is recorded; the exit watcher forgets it only then.
@@ -46,27 +48,30 @@ impl LaunchManager {
         Ok(())
     }
 
+    /// Wait for the previous run of `name` to be gone: a stop in flight until
+    /// its whole group exited, a failed process until its leader is reaped.
+    /// `false` when it is still running, or did not go within the teardown.
     async fn wait_previous(&self, name: &str) -> bool {
-        let Some((status, mut exit_rx)) = self
-            .inner
-            .processes
-            .get(name)
-            .map(|managed| (*managed.status.lock_recover(), managed.exit_rx.clone()))
-        else {
-            return true;
-        };
-        if !matches!(
-            status,
-            LaunchProcessStatus::Stopped | LaunchProcessStatus::Failed
-        ) {
+        let running = self.inner.processes.get(name).is_some_and(|managed| {
+            !matches!(
+                *managed.status.lock_recover(),
+                LaunchProcessStatus::Stopped | LaunchProcessStatus::Failed
+            )
+        });
+        if running {
             tracing::warn!(name, "process already running, skipping start");
             return false;
         }
-        let teardown = self.inner.timings.stop_grace + Duration::from_secs(5);
-        if tokio::time::timeout(teardown, wait_until_exited(&mut exit_rx))
-            .await
-            .is_err()
-        {
+        let previous_gone = async {
+            let lock = self.inner.stop_lock(name);
+            drop(lock.lock().await);
+            let exit_rx = self.inner.processes.get(name).map(|m| m.exit_rx.clone());
+            if let Some(mut exit_rx) = exit_rx {
+                wait_until_exited(&mut exit_rx).await;
+            }
+        };
+        let teardown = self.inner.timings.stop_grace * 2 + Duration::from_secs(5);
+        if tokio::time::timeout(teardown, previous_gone).await.is_err() {
             tracing::warn!(
                 name,
                 "previous process did not exit after SIGKILL, skipping start"
@@ -138,6 +143,7 @@ impl LaunchManager {
         let pid = child.id();
         tracing::info!(name, ?pid, cmd = %format!("{} {}", config.runtime_executable, config.runtime_args.join(" ")), port = ?config.port, "launch process spawned");
         let status = Arc::new(Mutex::new(LaunchProcessStatus::Starting));
+        let identity = pid.map(|pid| (pid, identity::inspect(pid)));
         let (exit_tx, exit_rx) = watch::channel(false);
         inner.processes.insert(
             name.clone(),
@@ -167,7 +173,7 @@ impl LaunchManager {
         ));
         Spawned {
             inner: inner.clone(),
-            pid,
+            identity,
             status,
             executable,
             recorded_tx,
@@ -206,12 +212,14 @@ impl LaunchManager {
 async fn settle(spawned: Spawned, config: LaunchConfiguration) {
     let Spawned {
         inner,
-        pid,
+        identity,
         status,
         executable,
         recorded_tx,
     } = spawned;
-    inner.record_spawn(&config.name, pid, &executable).await;
+    inner
+        .record_spawn(&config.name, identity, &executable)
+        .await;
     let _ = recorded_tx.send(()); /* expected: Err when the watcher already ended */
     let port = tcp_port(&config);
     let running = inner.ready(&config.name, port, &status).await;

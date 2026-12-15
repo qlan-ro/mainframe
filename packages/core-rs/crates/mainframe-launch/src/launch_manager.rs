@@ -136,6 +136,7 @@ struct Inner {
     on_event: BroadcastFn,
     tunnel_manager: Option<Arc<TunnelManager>>,
     processes: DashMap<String, ManagedProcess>,
+    stops: DashMap<String, Arc<tokio::sync::Mutex<()>>>,
     /// Status, output and run generation of each name. A finished process's
     /// exit task touches the name's status and preview tunnel only while its
     /// run is still the latest, so it cannot clobber a newer process started

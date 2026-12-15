@@ -30,9 +30,11 @@ pub(super) fn pump_output<R: tokio::io::AsyncRead + Unpin + Send + 'static>(
             stream,
             ..
         } = &run;
-        if inner.state.buffer_output(name, *generation, *stream, &data) {
-            inner.emit_output(name, data, *stream);
-        }
+        inner
+            .state
+            .publish_output(name, *generation, *stream, data, |data| {
+                inner.emit_output(name, data, *stream);
+            });
     })
 }
 
@@ -153,8 +155,8 @@ pub(super) async fn wait_for_exit_task(
     inner.processes.remove(&name);
     exit_tx.send_replace(true);
     // Forget the pid only after its record landed, or a child that exits
-    // while `ps` is read would leave a stale record. A task, so a slow record
-    // does not hold up the final status.
+    // while the record is written would leave it stale. A task, so a slow
+    // record does not hold up the final status.
     let registry = inner.clone();
     tokio::spawn(async move {
         // Err: the start task ended before recording; nothing to wait for.

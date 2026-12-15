@@ -37,6 +37,7 @@ impl LaunchManager {
                 on_event,
                 tunnel_manager,
                 processes: DashMap::new(),
+                stops: DashMap::new(),
                 state: LaunchProcessState::new(),
                 timings,
                 child_registry,

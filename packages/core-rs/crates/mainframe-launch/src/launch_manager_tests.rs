@@ -138,6 +138,8 @@ mod events_and_output;
 mod exit_order;
 #[path = "launch_manager_tests_start_stop.rs"]
 mod start_stop;
+#[path = "launch_manager_tests_stop_group.rs"]
+mod stop_group;
 
 async fn wait_until(predicate: impl Fn() -> bool) {
     mainframe_runtime::test_support::poll_until(

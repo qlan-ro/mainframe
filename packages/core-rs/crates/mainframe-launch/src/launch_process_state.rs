@@ -89,28 +89,30 @@ impl LaunchProcessState {
         self.lock().statuses.clone()
     }
 
-    /// Buffer a chunk of run `generation`'s output. Returns `false`, dropping
-    /// the chunk, when a newer run of `name` has begun.
-    pub(crate) fn buffer_output(
+    /// Buffer and `publish` a chunk of run `generation`'s output, or drop it
+    /// when a newer run of `name` has begun. `publish` runs under the state
+    /// lock, so a run that begins meanwhile cannot slip in between.
+    pub(crate) fn publish_output(
         &self,
         name: &str,
         generation: u64,
         stream: LaunchStream,
-        data: &str,
-    ) -> bool {
+        data: String,
+        publish: impl FnOnce(String),
+    ) {
         let mut state = self.lock();
         if state.generations.get(name) != Some(&generation) {
-            return false;
+            return;
         }
         let buffer = state.output_buffers.entry(name.to_string()).or_default();
         buffer.push_back(LaunchOutputEntry {
             stream,
-            data: data.to_string(),
+            data: data.clone(),
         });
         if buffer.len() > OUTPUT_BUFFER_CAP {
             buffer.pop_front();
         }
-        true
+        publish(data);
     }
 
     /// Buffered stdout/stderr for a config, oldest first.
@@ -132,7 +134,13 @@ mod tests {
         let state = LaunchProcessState::new();
         let run = state.begin_run("dev");
         for i in 0..250 {
-            state.buffer_output("dev", run, LaunchStream::Stdout, &format!("line-{i}\n"));
+            state.publish_output(
+                "dev",
+                run,
+                LaunchStream::Stdout,
+                format!("line-{i}\n"),
+                drop,
+            );
         }
         let buffer = state.get_output_buffer("dev");
         assert_eq!(buffer.len(), OUTPUT_BUFFER_CAP);
