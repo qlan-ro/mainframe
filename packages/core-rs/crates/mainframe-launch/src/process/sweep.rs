@@ -205,7 +205,7 @@ async fn reap_entry(deps: &SweepDeps, entry: &ManagedChildEntry) -> Reap {
             (deps.kill)(entry.pid, Signal::Kill, entry.group);
         }
         None if entry.group => {
-            tracing::debug!(pid = entry.pid, label = %entry.label, "leader exited; SIGKILL to the group's rest");
+            tracing::debug!(pid = entry.pid, label = %entry.label, "leader gone; SIGKILL to the group");
             (deps.kill)(entry.pid, Signal::Kill, true);
         }
         _ => {}
