@@ -9,6 +9,8 @@ interface PreflightFetchEntry {
 interface BootPreflightBag {
   port: number;
   healthOk?: boolean;
+  historyStarted?: boolean;
+  acpClaimed?: boolean;
   fetches: Record<string, PreflightFetchEntry>;
   sockets: Record<string, PreflightSocketRecord>;
 }
@@ -54,6 +56,8 @@ export function consumeBootSocket(url: string): ClientSocket | null {
   if (typeof window === 'undefined') return null;
   const bag = window.__MF_BOOT_PREFLIGHT__;
   if (!bag) return null;
+  // The controller can open its socket before the preflight copy of the chat response parses.
+  if (url.startsWith(`ws://127.0.0.1:${bag.port}/acp/`)) bag.acpClaimed = true;
   const rec = bag.sockets[url];
   if (!rec) return null;
   delete bag.sockets[url];

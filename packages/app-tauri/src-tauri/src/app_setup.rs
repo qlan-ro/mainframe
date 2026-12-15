@@ -58,15 +58,23 @@ fn cache_control_for_path(path: &str) -> &'static str {
 
 fn create_window(app: &tauri::App, port: u16) {
     let window_config = app.config().app.windows[0].clone();
+    #[cfg(target_os = "macos")]
+    let window_config = {
+        let mut config = window_config;
+        crate::window_placement::restore(app, &mut config);
+        config
+    };
     let mut window_builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &window_config)
         .expect("invalid main window config");
     if system_prefers_dark() {
         window_builder = window_builder.background_color(tauri::window::Color(29, 29, 29, 255));
     }
     #[cfg(target_os = "macos")]
-    let window_builder = window_builder.transparent(true);
+    let window_builder = window_builder
+        .transparent(true)
+        .visible(!crate::window_placement::restoring(&window_config) && window_config.visible);
     let boot_script = format!("window.__MAINFRAME_BOOT_PORT__ = {port};");
-    let main_window = window_builder
+    let _window = window_builder
         .initialization_script(&boot_script)
         .on_web_resource_request(move |request, response| {
             response.headers_mut().insert(
@@ -77,16 +85,9 @@ fn create_window(app: &tauri::App, port: u16) {
         })
         .build()
         .expect("failed to create main window");
+    #[cfg(target_os = "macos")]
+    crate::window_placement::finish(&_window, &window_config);
     tracing::info!("main window created");
-
-    // Manually created windows are not auto-restored by the plugin —
-    // reapply the saved geometry explicitly (no-op on first launch).
-    {
-        use tauri_plugin_window_state::{StateFlags, WindowExt};
-        if let Err(e) = main_window.restore_state(StateFlags::all()) {
-            tracing::warn!(err = %e, "failed to restore window state");
-        }
-    }
 }
 
 /// Whether the system appearance is dark, read in-process from `NSUserDefaults` on macOS.

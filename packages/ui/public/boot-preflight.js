@@ -60,7 +60,7 @@
 
   var acpStarted = false;
   function startAcpPreflight(profile) {
-    if (acpStarted) return;
+    if (acpStarted || bag.acpClaimed) return;
     acpStarted = true;
     var acpUrl = wsBase + '/acp/' + encodeURIComponent(profile);
     if (sockets[acpUrl]) return;

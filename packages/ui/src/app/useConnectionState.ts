@@ -11,9 +11,9 @@
  */
 import { useState, useEffect, useRef } from 'react';
 import { getHost } from '../lib/host';
-import { getActiveDaemon, setActiveDaemon } from '../lib/daemon/active-daemon';
+import { getActiveDaemon } from '../lib/daemon/active-daemon';
 import { consumeBootFetch, getBootDaemonPort, isBootHealthReady } from '../lib/daemon/boot-preflight';
-import { startBootChatPrewarm } from '../features/sessions/runtime/boot-chat-prewarm';
+import { startLocalHistory } from './boot-local';
 import { beginBootRestore } from '../features/sessions/runtime/boot-restore';
 
 export type ConnectionState = 'connecting' | 'connected' | 'disconnected';
@@ -56,14 +56,7 @@ async function checkHealthUrl(url: string): Promise<boolean> {
 }
 
 function seedInitialBootTarget(port: number): void {
-  setActiveDaemon({
-    id: 'local',
-    kind: 'local',
-    label: 'Local',
-    baseUrl: `http://127.0.0.1:${port}`,
-    token: null,
-  });
-  startBootChatPrewarm(port);
+  startLocalHistory(port);
   beginBootRestore();
 }
 
@@ -131,19 +124,7 @@ export function useConnectionState(): {
         setReady(true); // one-way latch — never reset to false
         if (!seededRef.current) {
           seededRef.current = true;
-          setActiveDaemon({
-            id: 'local',
-            kind: 'local',
-            label: 'Local',
-            baseUrl: `http://127.0.0.1:${currentPort}`,
-            token: null,
-          });
-          // The earliest the daemon is known to answer: ask for the remembered chat now, not after
-          // the shell has mounted, loaded the session list and picked a chat to open.
-          startBootChatPrewarm(currentPort);
-          // From here until the restore is decided the shell does not paint its session surfaces.
-          // Begun in the same tick as `ready`, so the shell never renders a frame before the hold.
-          beginBootRestore();
+          seedInitialBootTarget(currentPort);
         }
       }
       pollTimer = setTimeout(() => void poll(), nextPollMs());

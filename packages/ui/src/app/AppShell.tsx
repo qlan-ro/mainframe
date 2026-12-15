@@ -3,20 +3,11 @@ import { useSessionTabShortcuts } from '@/features/session-tabs/use-session-tab-
 import { useSessionTabsSync } from '@/features/session-tabs/use-session-tabs-sync';
 import { AssistantRuntimeProvider, useAui } from '@assistant-ui/react';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
-import { DirectoryPickerModal } from '@/features/files/DirectoryPickerModal';
-import { FindInPathModal } from '@/features/files/FindInPathModal';
-import { SpotlightPalette } from '@/features/palette/SpotlightPalette';
-import { ArchiveWorktreeDialog } from '@/features/sessions/ArchiveWorktreeDialog';
-import { TagPopoverHost } from '@/features/sessions/TagPopoverHost';
-import { FilePickerDialog } from '../features/files/FilePickerDialog';
 import { TasksModalHost } from '../features/tasks/TasksModalHost';
 import { AutomationsHost } from '../features/automations/AutomationsHost';
+import { ArchiveWorktreeDialog } from '@/features/sessions/ArchiveWorktreeDialog';
 import { AutomationsRuntime } from '../features/automations/AutomationsRuntime';
-import { ConfirmDialogHost } from '../components/overlays/ConfirmDialogHost';
 import { LazyReviewPanel } from '../features/review/LazyReviewPanel';
-import { TutorialOverlay } from '../features/tour/TutorialOverlay';
-import { useFirstRunTour } from '../features/tour/use-first-run-tour';
-import { ShortcutsCheatSheet } from '../features/shortcuts/ShortcutsCheatSheet';
 import { useAfterFirstPaint } from '@/lib/after-first-paint';
 import { useSessionsThreadList } from '../features/sessions/runtime/use-sessions-thread-list';
 import { useSessionListRouter } from '../features/sessions/ws/use-session-list-router';
@@ -44,6 +35,7 @@ import { useIndexHintReveal } from '../features/shortcuts/index-hints';
 import { useAppShortcutActions } from './use-app-shortcut-actions';
 import { useSandboxWsRouter } from '../features/run/use-sandbox-ws-router';
 
+const Dialogs = lazy(() => import('./Dialogs'));
 const RequestToasts = lazy(() =>
   import('@/features/request-toasts/RequestToasts').then((m) => ({ default: m.RequestToasts })),
 );
@@ -161,10 +153,6 @@ function ShellRuntime({ port }: { port: number }) {
   return null;
 }
 
-function FirstRunTour() {
-  return useFirstRunTour() ? <TutorialOverlay /> : null;
-}
-
 function WindowSidebar() {
   const open = useUiPrefs((s) => s.sidebarVisible);
   const painted = useAfterFirstPaint();
@@ -202,9 +190,9 @@ function RuntimeBody({ port }: { port: number }) {
     >
       <GraphiteEffect />
       {painted && (
-        <Suspense fallback={null}>
-          <RequestToasts key={port} port={port} />
-          <TaskResultToasts key={port} port={port} />
+        <Suspense key={port} fallback={null}>
+          <RequestToasts port={port} />
+          <TaskResultToasts port={port} />
         </Suspense>
       )}
       <div className="flex min-h-0 flex-1">
@@ -217,20 +205,14 @@ function RuntimeBody({ port }: { port: number }) {
         </ContentCard>
       </div>
 
-      {/* Single app-wide outlets driven by their bridges/stores */}
-      <ArchiveWorktreeDialog />
-      <FilePickerDialog />
-      <SpotlightPalette />
-      <FindInPathModal />
-      <DirectoryPickerModal />
       <LazyReviewPanel />
-      <TagPopoverHost port={port} />
       <TasksModalHost port={port} />
-      <AutomationsRuntime />
       <AutomationsHost />
-      <ConfirmDialogHost />
-      <ShortcutsCheatSheet />
-      <FirstRunTour />
+      <ArchiveWorktreeDialog />
+      <AutomationsRuntime />
+      <Suspense fallback={null}>
+        <Dialogs port={port} />
+      </Suspense>
       <ShellRuntime port={port} />
     </SidebarProvider>
   );

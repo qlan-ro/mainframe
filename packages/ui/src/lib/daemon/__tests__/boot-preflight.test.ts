@@ -128,7 +128,7 @@ describe('boot-preflight', () => {
     expect(received).toEqual([initReply, turnRows]);
   });
 
-  it.each(['desktop', 'browser'])(
+  it.each(['desktop', 'browser', 'controller-first'])(
     'warms %s without a preview fetch, unbounded list or speculative resume',
     async (host) => {
       const native = host === 'desktop' ? { invoke: () => new Promise(() => {}) } : undefined;
@@ -151,6 +151,12 @@ describe('boot-preflight', () => {
         },
       });
       const url = 'ws://127.0.0.1:41723/acp/codex';
+      if (host === 'controller-first') {
+        expect(consumeBootSocket(url)).toBeNull();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(sockets.has(url)).toBe(false);
+        return;
+      }
       await vi.waitFor(() => expect(sockets.has(url)).toBe(true));
       const ws = sockets.get(url)!;
       ws.onopen?.();
