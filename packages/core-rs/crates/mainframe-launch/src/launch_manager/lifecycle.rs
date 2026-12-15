@@ -28,6 +28,17 @@ impl LaunchManager {
                 tracing::warn!(error = ?err, "launch stop task failed");
             }
         }
+        // A stop whose leader was already reaped is no longer listed, but
+        // may still be waiting to SIGKILL the rest of its group.
+        let stops: Vec<_> = self
+            .inner
+            .stops
+            .iter()
+            .map(|entry| entry.value().clone())
+            .collect();
+        for stop in stops {
+            drop(stop.lock().await);
+        }
     }
 
     pub fn get_status(&self, name: &str) -> LaunchProcessStatus {

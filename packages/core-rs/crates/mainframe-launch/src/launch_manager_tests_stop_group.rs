@@ -97,14 +97,27 @@ async fn a_start_during_a_stop_waits_for_the_old_group() {
     .expect("the leader should die on SIGTERM");
     assert!(is_group_alive(leader), "the member still holds the group");
 
-    manager
-        .start(&cfg("dev", "exec sleep 60", None))
-        .await
-        .unwrap();
+    // Two starts queued behind the stop: one runs, the other sees its run.
+    let restart = cfg("dev", "exec sleep 60", None);
+    let (first, second) = tokio::time::timeout(Duration::from_secs(2), async {
+        tokio::join!(manager.start(&restart), manager.start(&restart))
+    })
+    .await
+    .expect("neither start should wait on the replacement");
+    first.unwrap();
+    second.unwrap();
     assert!(
         !is_group_alive(leader),
         "started before the old group was gone"
     );
+    assert_eq!(manager.get_status("dev"), LaunchProcessStatus::Running);
+    let replacement = manager
+        .inner
+        .processes
+        .get("dev")
+        .and_then(|entry| entry.pid)
+        .expect("the replacement is registered");
+    let _replacement = KillGroupOnDrop(replacement);
     stopping.await.unwrap();
     manager.stop_all().await;
 }

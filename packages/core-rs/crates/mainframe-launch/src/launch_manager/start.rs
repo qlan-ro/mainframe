@@ -50,35 +50,40 @@ impl LaunchManager {
 
     /// Wait for the previous run of `name` to be gone: a stop in flight until
     /// its whole group exited, a failed process until its leader is reaped.
-    /// `false` when it is still running, or did not go within the teardown.
+    /// `false` when a run is still going (checked after the stop, so a start
+    /// queued behind another start sees its run), or did not go in time.
     async fn wait_previous(&self, name: &str) -> bool {
-        let running = self.inner.processes.get(name).is_some_and(|managed| {
-            !matches!(
-                *managed.status.lock_recover(),
-                LaunchProcessStatus::Stopped | LaunchProcessStatus::Failed
-            )
-        });
-        if running {
-            tracing::warn!(name, "process already running, skipping start");
-            return false;
-        }
+        let teardown = self.inner.timings.stop_grace * 2 + Duration::from_secs(5);
         let previous_gone = async {
             let lock = self.inner.stop_lock(name);
             drop(lock.lock().await);
-            let exit_rx = self.inner.processes.get(name).map(|m| m.exit_rx.clone());
-            if let Some(mut exit_rx) = exit_rx {
-                wait_until_exited(&mut exit_rx).await;
+            let previous = self
+                .inner
+                .processes
+                .get(name)
+                .map(|managed| (*managed.status.lock_recover(), managed.exit_rx.clone()));
+            let Some((status, mut exit_rx)) = previous else {
+                return true;
+            };
+            if !matches!(
+                status,
+                LaunchProcessStatus::Stopped | LaunchProcessStatus::Failed
+            ) {
+                tracing::warn!(name, "process already running, skipping start");
+                return false;
             }
+            wait_until_exited(&mut exit_rx).await;
+            true
         };
-        let teardown = self.inner.timings.stop_grace * 2 + Duration::from_secs(5);
-        if tokio::time::timeout(teardown, previous_gone).await.is_err() {
-            tracing::warn!(
-                name,
-                "previous process did not exit after SIGKILL, skipping start"
-            );
-            return false;
-        }
-        true
+        tokio::time::timeout(teardown, previous_gone)
+            .await
+            .unwrap_or_else(|_| {
+                tracing::warn!(
+                    name,
+                    "previous process did not exit after SIGKILL, skipping start"
+                );
+                false
+            })
     }
 
     fn command(&self, config: &LaunchConfiguration) -> (String, Command) {
