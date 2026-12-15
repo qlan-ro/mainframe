@@ -83,10 +83,16 @@ async fn a_composed_load_is_pinned_until_any_source_or_the_layout_changes() {
         let fixture = pinned(several_switches());
         fixture.manager.get_messages("c1").await;
         let validation = fixture.manager.history_validation("c1").expect(name);
-        assert!(fixture.manager.validate_history("c1", &validation).await, "{name}");
+        assert!(
+            fixture.manager.validate_history("c1", &validation).await,
+            "{name}"
+        );
 
         change(&fixture);
-        assert!(!fixture.manager.validate_history("c1", &validation).await, "{name}");
+        assert!(
+            !fixture.manager.validate_history("c1", &validation).await,
+            "{name}"
+        );
     }
 }
 
@@ -94,10 +100,18 @@ async fn a_composed_load_is_pinned_until_any_source_or_the_layout_changes() {
 async fn a_compose_that_misses_a_native_is_never_pinned() {
     let misses: [(&str, Change); 3] = [
         ("an older Claude transcript fails to load", |f| {
-            f.sessions["a-1"].history_fails.as_ref().unwrap().store(true, Ordering::SeqCst);
+            f.sessions["a-1"]
+                .history_fails
+                .as_ref()
+                .unwrap()
+                .store(true, Ordering::SeqCst);
         }),
         ("an older Codex transcript fails to load", |f| {
-            f.sessions["b-1"].history_fails.as_ref().unwrap().store(true, Ordering::SeqCst);
+            f.sessions["b-1"]
+                .history_fails
+                .as_ref()
+                .unwrap()
+                .store(true, Ordering::SeqCst);
         }),
         ("a native's session cannot be opened", |f| {
             f.store.layout.lock().unwrap().natives[1].native_session_id = Some("nobody".into());
@@ -106,21 +120,33 @@ async fn a_compose_that_misses_a_native_is_never_pinned() {
     for (name, miss) in misses {
         let fixture = pinned(several_switches());
         miss(&fixture);
-        assert!(!fixture.manager.get_messages("c1").await.is_empty(), "{name}");
+        assert!(
+            !fixture.manager.get_messages("c1").await.is_empty(),
+            "{name}"
+        );
         assert!(fixture.manager.history_validation("c1").is_none(), "{name}");
     }
 }
 
 #[tokio::test]
 async fn the_turn_end_refresh_of_a_composed_chat_is_its_full_load_and_pin() {
-    for fixture in [claude_then_codex as fn() -> _, codex_then_claude, several_switches] {
+    for fixture in [
+        claude_then_codex as fn() -> _,
+        codex_then_claude,
+        several_switches,
+    ] {
         let fixture = pinned(fixture());
         let refreshed = fixture.manager.refresh_history_cache("c1").await.unwrap();
 
         let full = fixture.manager.get_messages("c1").await;
         let display = fixture.deps.prepare_messages_for_client("c1", &full, None);
         assert_eq!(refreshed.messages, display);
-        assert!(fixture.manager.validate_history("c1", &refreshed.validation).await);
+        assert!(
+            fixture
+                .manager
+                .validate_history("c1", &refreshed.validation)
+                .await
+        );
         assert!(fixture.manager.history_refresh_spawns_process("c1"));
     }
 }
@@ -138,7 +164,10 @@ async fn a_served_tail_whose_sources_held_needs_no_resync_after_the_full_load() 
         if grows {
             append(&fixture, "x-1");
         }
-        assert_eq!(manager.validate_initial_history("c1", &validation).await, !grows);
+        assert_eq!(
+            manager.validate_initial_history("c1", &validation).await,
+            !grows
+        );
         manager.mark_initial_history_served("c1", validation);
 
         manager.load_chat("c1").await;

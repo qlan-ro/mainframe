@@ -34,6 +34,7 @@ use store::{RuntimeConfigStore, TunnelConfigStore};
 mod tests;
 
 async fn get_status(State(ctx): State<Arc<AppCtx>>) -> Response {
+    let _boot = ctx.infra.tunnel_boot.read().await;
     let url = ctx.infra.tunnel_manager.get_url("daemon");
     let verified = url.is_some() && ctx.infra.tunnel_manager.verify("daemon").await;
     ok(json!({ "running": url.is_some(), "url": url, "verified": verified }))
@@ -54,10 +55,12 @@ async fn get_config_with(store: &impl TunnelConfigStore) -> Response {
 }
 
 async fn start(State(ctx): State<Arc<AppCtx>>, body: Option<Json<Value>>) -> Response {
+    let _boot = ctx.infra.tunnel_boot.read().await;
     start_with(&ctx, body.map(|Json(v)| v), &RuntimeConfigStore).await
 }
 
 async fn stop(State(ctx): State<Arc<AppCtx>>, body: Option<Json<Value>>) -> Response {
+    let _boot = ctx.infra.tunnel_boot.read().await;
     stop_with(&ctx, body.map(|Json(v)| v), &RuntimeConfigStore).await
 }
 

@@ -246,6 +246,23 @@ impl AdapterSession for Session {
     fn set_plan_mode(&self, on: bool) -> Reply<'_, ()> {
         Box::pin(self.mode(None, Some(on)))
     }
+    fn history_sources(&self) -> BoxFuture<'_, Vec<std::path::PathBuf>> {
+        Box::pin(async move {
+            if self.provider.id != "agy" || self.target.fork_source.is_some() {
+                return Vec::new();
+            }
+            let id = self
+                .live
+                .lock_recover()
+                .as_ref()
+                .map(|live| live.id.clone())
+                .or_else(|| self.target.chat_id.clone());
+            match (std::env::home_dir(), id) {
+                (Some(home), Some(id)) => google::history::sources(&home, &id).await,
+                _ => Vec::new(),
+            }
+        })
+    }
     fn load_history(&self) -> Reply<'_, Vec<ChatMessage>> {
         Box::pin(self.history())
     }

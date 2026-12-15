@@ -36,7 +36,7 @@
       var parsed = JSON.parse(raw);
       var id = parsed && parsed.state && parsed.state.lastSessionId;
       if (typeof id === 'string' && id.length > 0 && id.indexOf('__LOCALID_') !== 0) return id;
-    } catch (e) {}
+    } catch {}
     return null;
   }
 
@@ -54,7 +54,7 @@
       if (typeof state.sidebarView === 'string' && state.sidebarView !== 'settings') {
         out.sidebarView = state.sidebarView;
       }
-    } catch (e) {}
+    } catch {}
     return out;
   }
 
@@ -77,7 +77,7 @@
   }
 
   var acpStarted = false;
-  function startAcpPreflight(profile, chatId, cwd, historyTurns) {
+  function startAcpPreflight(profile) {
     if (acpStarted) return;
     acpStarted = true;
     var acpUrl = wsBase + '/acp/' + encodeURIComponent(profile);
@@ -110,20 +110,6 @@
         },
       },
     });
-    var resumeReq = cwd
-      ? JSON.stringify({
-          jsonrpc: '2.0',
-          id: 2,
-          method: 'session/resume',
-          params: {
-            sessionId: chatId,
-            cwd: cwd,
-            replayFrom: { type: 'start' },
-            _meta: { '_mainframe.dev': { window: { turns: historyTurns } } },
-          },
-        })
-      : null;
-
     var ws = new WebSocket(acpUrl);
     ws.binaryType = 'arraybuffer';
     var rec = {
@@ -136,10 +122,7 @@
       initSent: false,
       initReq: initReq,
       initReply: null,
-      resumeSent: false,
-      resumeReq: resumeReq,
       postInitBuffer: [],
-      onUpdate: null,
     };
     ws.onopen = function () {
       rec.opened = true;
@@ -147,7 +130,6 @@
         rec.initSent = true;
         ws.send(initReq);
       }
-      if (rec.onUpdate) rec.onUpdate('open');
     };
     ws.onmessage = function (ev) {
       if (rec.adopted) return;
@@ -157,40 +139,19 @@
           var msg = JSON.parse(data);
           if (msg && msg.id === 1) {
             rec.initReply = data;
-            if (rec.resumeReq && !rec.resumeSent) {
-              rec.resumeSent = true;
-              ws.send(rec.resumeReq);
-            }
-            if (rec.onUpdate) rec.onUpdate('initReply');
             return;
           }
-        } catch (e) {}
+        } catch {}
       }
       rec.postInitBuffer.push(data);
-      if (rec.onUpdate) rec.onUpdate('frame');
     };
     ws.onerror = function () {
       rec.errored = true;
-      if (rec.onUpdate) rec.onUpdate('error');
     };
     ws.onclose = function () {
       rec.closed = true;
-      if (rec.onUpdate) rec.onUpdate('close');
     };
     sockets[acpUrl] = rec;
-  }
-
-  function resolveCwd(chat, projects) {
-    if (!chat) return null;
-    if (chat.worktreePath) return chat.worktreePath;
-    if (chat.noProject) return chat.scratchPath || null;
-    if (!Array.isArray(projects)) return null;
-    for (var i = 0; i < projects.length; i++) {
-      if (projects[i] && projects[i].id === chat.projectId && projects[i].path) {
-        return projects[i].path;
-      }
-    }
-    return null;
   }
 
   var lastId = readLastSessionId();
@@ -218,8 +179,7 @@
     );
 
     openSideBandSocket();
-    trackFetch('GET', base + '/api/chats?includeTemporary=true');
-    var projectsEntry = trackFetch('GET', base + '/api/projects');
+    trackFetch('GET', base + '/api/projects');
 
     if (!lastId) return;
     var encoded = encodeURIComponent(lastId);
@@ -227,31 +187,22 @@
     trackFetch('POST', base + '/api/chats/' + encoded + '/resume?waitFor=transcript&initialWindow=true');
 
     if (tailData && tailData.adapterId) {
-      startAcpPreflight(tailData.adapterId, lastId, tailData.cwd || null, prefs.historyTurns);
+      startAcpPreflight(tailData.adapterId);
       return;
     }
 
-    // Fallback ACP preflight when boot-tail returns 204 or non-chat view is active.
-    Promise.all([
-      chatEntry.promise.then(function (r) {
-        return r.ok ? r.clone().json() : null;
-      }),
-      projectsEntry.promise.then(function (r) {
-        return r.ok ? r.clone().json() : null;
-      }),
-    ]).then(
-      function (pair) {
-        var chat = pair[0] && pair[0].data ? pair[0].data : null;
-        var projects = pair[1] && pair[1].data ? pair[1].data : null;
-        if (!chat || chat.status === 'archived') return;
-        startAcpPreflight(chat.adapterId || 'claude', lastId, resolveCwd(chat, projects), prefs.historyTurns);
-      },
-      function () {},
-    );
+    chatEntry.promise
+      .then(function (response) {
+        return response.ok ? response.clone().json() : null;
+      })
+      .then(function (body) {
+        var chat = body && body.data;
+        if (chat && chat.status !== 'archived') startAcpPreflight(chat.adapterId || 'claude');
+      })
+      .catch(function () {});
   }
 
-  var hasTauriInvoke =
-    window.__TAURI_INTERNALS__ && typeof window.__TAURI_INTERNALS__.invoke === 'function';
+  var hasTauriInvoke = window.__TAURI_INTERNALS__ && typeof window.__TAURI_INTERNALS__.invoke === 'function';
 
   if (lastId && prefs.sidebarView === 'chats' && hasTauriInvoke) {
     // Run in-process Tauri IPC before any fetch/WebSocket so WebKit.Networking XPC
@@ -287,7 +238,7 @@
       .then(function (body) {
         var data = body && body.data ? body.data : null;
         if (!data || !Array.isArray(data.messages) || data.messages.length === 0) return null;
-        startAcpPreflight(data.adapterId || 'claude', lastId, data.cwd || null, prefs.historyTurns);
+        startAcpPreflight(data.adapterId || 'claude');
         return data;
       })
       .catch(function () {

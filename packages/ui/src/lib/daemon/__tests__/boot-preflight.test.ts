@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   consumeBootFetch,
@@ -113,10 +115,7 @@ describe('boot-preflight', () => {
       initSent: true,
       initReq,
       initReply: null,
-      resumeSent: false,
-      resumeReq,
       postInitBuffer: [],
-      onUpdate: null,
     };
     window.__MF_BOOT_PREFLIGHT__ = {
       port: 31415,
@@ -132,43 +131,47 @@ describe('boot-preflight', () => {
     sock.send(initReq);
     ws.onmessage?.({ data: initReply });
     expect(received).toEqual([initReply]);
-    expect(ws.sent).toEqual([resumeReq]);
+    expect(ws.sent).toEqual([]);
 
-    // Turn rows arrive before caller sends matching session/resume, then flush on passthrough.
     ws.onmessage?.({ data: turnRows });
     sock.send(resumeReq);
     await Promise.resolve();
+    expect(ws.sent).toEqual([resumeReq]);
     expect(received).toEqual([initReply, turnRows]);
   });
 
-  it('closes adopted ACP socket if caller sends a mismatched resume request', () => {
-    const ws = new FakeWs();
-    const closeSpy = vi.spyOn(ws, 'close');
-    const initReq = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize' });
-    const rec: AcpSocketRecord = {
-      kind: 'acp',
-      ws: ws as unknown as WebSocket,
-      opened: true,
-      closed: false,
-      errored: false,
-      adopted: false,
-      initSent: true,
-      initReq,
-      initReply: JSON.stringify({ jsonrpc: '2.0', id: 1, result: {} }),
-      resumeSent: true,
-      resumeReq: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'session/resume', params: { sessionId: 'c1' } }),
-      postInitBuffer: [],
-      onUpdate: null,
-    };
-    window.__MF_BOOT_PREFLIGHT__ = {
-      port: 31415,
-      fetches: {},
-      sockets: { 'ws://127.0.0.1:31415/acp/claude': rec },
-    };
-
-    const sock = consumeBootSocket('ws://127.0.0.1:31415/acp/claude')!;
-    sock.send(initReq);
-    sock.send(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'session/resume', params: { sessionId: 'other' } }));
-    expect(closeSpy).toHaveBeenCalledTimes(1);
+  it('warms the socket without loading all chats or resuming the wrong session', async () => {
+    const requests: string[] = [];
+    const sockets = new Map<string, FakeWs>();
+    window.__MAINFRAME_BOOT_PORT__ = 41723;
+    runInNewContext(readFileSync('public/boot-preflight.js', 'utf8'), {
+      window,
+      localStorage: { getItem: () => JSON.stringify({ state: { lastSessionId: 'old' } }) },
+      WebSocket: class extends FakeWs {
+        constructor(url: string) {
+          super();
+          sockets.set(url, this);
+        }
+      },
+      fetch: async (url: string) => {
+        requests.push(new URL(url).pathname);
+        return Response.json({ data: { adapterId: 'codex', worktreePath: '/project' } });
+      },
+    });
+    const url = 'ws://127.0.0.1:41723/acp/codex';
+    await vi.waitFor(() => expect(sockets.has(url)).toBe(true));
+    const ws = sockets.get(url)!;
+    ws.onopen?.();
+    const init = ws.sent[0]!;
+    expect(JSON.parse(init).method).toBe('initialize');
+    ws.onmessage?.({ data: JSON.stringify({ id: 1, result: {} }) });
+    const sock = consumeBootSocket(url)!;
+    sock.send(init);
+    await Promise.resolve();
+    const resume = JSON.stringify({ id: 2, method: 'session/resume', params: { sessionId: 'selected' } });
+    sock.send(resume);
+    expect.soft(requests).not.toContain('/api/chats');
+    expect(ws.sent).toEqual([init, resume]);
+    expect(ws.closed).toBe(false);
   });
 });
