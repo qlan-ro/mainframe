@@ -11,6 +11,10 @@ export function formatUsedPercent(usedPercent: number): number {
   return Math.round(usedPercent);
 }
 
+/** Used-percent thresholds for warning (amber / close to exhausted) and critical (red). */
+export const USAGE_WARNING_PERCENT = 75;
+export const USAGE_CRITICAL_PERCENT = 90;
+
 /** Provider display metadata keyed by adapter id. Both always get a section in the Usage footer. */
 export const QUOTA_PROVIDERS: readonly { id: string; label: string }[] = [
   { id: 'claude', label: 'Claude' },
@@ -27,6 +31,7 @@ export interface UsageWindow {
   providerLabel: string;
   kind: QuotaWindow['kind'];
   label: string;
+  compactLabel: string;
   usedPercent: number;
   resetsAt: number | null;
   stale: boolean;
@@ -47,11 +52,45 @@ export function deriveUsageWindows(byId: Record<string, ProviderQuota | undefine
           providerLabel: provider.label,
           kind: window.kind,
           label,
+          compactLabel: window.kind === 'session' ? '5h' : window.kind === 'weekly' ? 'Week' : window.label || 'Model',
           usedPercent: window.usedPercent,
           resetsAt: window.resetsAt,
           stale,
         };
       });
+  });
+}
+
+function selectMainProviderWindow(group: readonly UsageWindow[]): UsageWindow | undefined {
+  const session = group.find((item) => item.kind === 'session');
+  if (session) return session;
+  return group.reduce<UsageWindow | undefined>(
+    (fullest, item) => (!fullest || item.usedPercent > fullest.usedPercent ? item : fullest),
+    undefined,
+  );
+}
+
+/**
+ * Picks the windows to roll through in the collapsed Usage footer:
+ * - When any limit is close to exhaustion (>= 75%), show only those limits,
+ *   tightest first (ties keep provider and shortest-window order).
+ * - Otherwise, roll through each provider's main limit (5-hour session, falling
+ *   back to its fullest weekly window when 5-hour is absent).
+ */
+export function selectCollapsedUsageWindows(items: readonly UsageWindow[]): UsageWindow[] {
+  const exhausting = items.filter((item) => item.usedPercent >= USAGE_WARNING_PERCENT);
+  if (exhausting.length > 0) {
+    return [...exhausting].sort((a, b) => b.usedPercent - a.usedPercent);
+  }
+  const byProvider = new Map<string, UsageWindow[]>();
+  for (const item of items) {
+    const group = byProvider.get(item.providerId);
+    if (group) group.push(item);
+    else byProvider.set(item.providerId, [item]);
+  }
+  return [...byProvider.values()].flatMap((group) => {
+    const main = selectMainProviderWindow(group);
+    return main ? [main] : [];
   });
 }
 
@@ -81,4 +120,11 @@ export function formatRelativeReset(resetsAt: number | null, now: number): strin
   if (days >= 1) return `${days}d ${hours}h`;
   if (hours >= 1) return `${hours}h ${mins}m`;
   return `${mins}m`;
+}
+
+/** Reset phrase for expanded usage rows ("Resets in 2d 8h"); null when unknown. */
+export function formatResetPhrase(resetsAt: number | null, now: number): string | null {
+  const rel = formatRelativeReset(resetsAt, now);
+  if (!rel) return null;
+  return rel === 'now' ? 'Resets now' : `Resets in ${rel}`;
 }

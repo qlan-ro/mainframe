@@ -35,11 +35,11 @@ const limits = (provider: string) =>
   [...screen.getByRole('group', { name: `${provider} limits`, hidden: true }).children].map((item) => item.textContent);
 
 it.each([
-  [32, 79, [], '5h32%2h 30m'],
-  [32, 80, [], 'Weekly80%3d 0h'],
-  [90, 85, [], '5h90%2h 30m'],
-  [85, 90, [], 'Weekly90%3d 0h'],
-  [30, 82, [95], 'Weekly95%6d 0h'],
+  [32, 74, [], '32%5-hourResets in 2h 30m'],
+  [32, 75, [], '75%WeeklyResets in 3d 0h'],
+  [90, 85, [], '90%5-hourResets in 2h 30m'],
+  [85, 90, [], '90%WeeklyResets in 3d 0h'],
+  [30, 82, [95], '95%WeeklyResets in 6d 0h'],
 ])('sums up short %i%%, weekly %i%% and model limits %j as %s', (short, weekly, models, summary) => {
   const modelWindows = models.map((percent) => used('weekly-model', percent, 6 * DAY, 'Fable'));
   show({ claude: quota(used('session', short, 2.5 * HOUR), used('weekly', weekly, 3 * DAY), modelWindows) });
@@ -62,23 +62,28 @@ it('lists the live limits of each provider, smallest window first, rounded, and 
     'usage-provider-codex',
   ]);
   expect(limits('Claude')).toEqual([
-    'Short5h41%2h 10m',
-    'Weekly totalWeekly42%4d 0h',
-    'ModelWeekly · Fable59%6d 0h',
-    'ModelWeekly · model60%6d 0h',
+    'Short41%5-hourResets in 2h 10m',
+    'Weekly total42%WeeklyResets in 4d 0h',
+    'Model59%Weekly · FableResets in 6d 0h',
+    'Model60%Weekly · modelResets in 6d 0h',
   ]);
-  expect(limits('Codex')).toEqual(['Weekly totalWeekly17%9mStale']);
+  expect(limits('Codex')).toEqual(['Weekly total17%Weekly · StaleResets in 9m']);
 });
 
 it('folds each provider and the whole section on its own', () => {
   show({ claude: quota(used('session', 32, HOUR)), codex: quota(used('session', 22, HOUR)) });
-  const open = () => ['Usage', 'Claude', 'Codex'].map((name) => screen.getByText(name).closest('details')!.open);
+  const toggle = () => screen.getByTestId('sidebar-usage-toggle');
+  const open = () => [
+    toggle().getAttribute('aria-expanded') === 'true',
+    screen.getByTestId('usage-provider-claude').hasAttribute('open'),
+    screen.getByTestId('usage-provider-codex').hasAttribute('open'),
+  ];
   expect(open()).toEqual([true, false, false]);
   row('Claude').click();
   expect(open()).toEqual([true, true, false]);
   row('Codex').click();
   expect(open()).toEqual([true, true, true]);
-  row('Usage').click();
+  fireEvent.click(toggle());
   expect(open()).toEqual([false, true, true]);
 });
 
@@ -96,4 +101,81 @@ it('says when usage is loading, unknown or expired, and recovers it through a ma
   await waitFor(() => expect(refresh).toBeEnabled());
   expect(row('Codex')).toHaveTextContent('42%');
   expect(screen.getByText('Claude').parentElement).toHaveTextContent('Quota unknown');
+});
+
+async function collapseUsage() {
+  const toggle = screen.getByTestId('sidebar-usage-toggle');
+  fireEvent.click(toggle);
+  await waitFor(() => expect(toggle).toHaveAccessibleName(/Usage.*Claude/));
+  return toggle;
+}
+
+it('rolls each provider main limit every five seconds when healthy and pauses on hover', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NOW });
+  show({
+    claude: quota(used('session', 45, 2 * HOUR), used('weekly', 12, 4 * DAY), [used('weekly-model', 16, DAY, 'Fable')]),
+    codex: quota(used('session', 5, -HOUR), used('weekly', 23, 3 * DAY), [], 12 * MINUTE),
+  });
+  const summary = await collapseUsage();
+  const advance = (ms: number) =>
+    act(() => {
+      vi.advanceTimersByTime(ms);
+    });
+  advance(4999);
+  expect(summary).toHaveAccessibleName(/Claude.*5-hour.*45%.*2h 0m/);
+  advance(1);
+  expect(summary).toHaveAccessibleName(/Codex.*Weekly.*23%.*stale/i);
+  const codex = screen.getByTitle(/Codex Weekly 23%/);
+  fireEvent.pointerOver(codex);
+  advance(5000);
+  expect(summary).toHaveAccessibleName(/Codex.*Weekly.*23%/);
+  fireEvent.pointerOut(codex);
+  advance(5000);
+  expect(summary).toHaveAccessibleName(/Claude.*5-hour.*45%/);
+  fireEvent.click(summary);
+  await waitFor(() => expect(summary).toHaveAccessibleName('Usage'));
+  expect(row('Claude')).toHaveTextContent('45%');
+});
+
+it('focuses collapsed Usage on limits near exhaustion and rolls only those, highest first', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NOW });
+  show({
+    claude: quota(used('session', 90, 2 * HOUR), used('weekly', 1, 4 * DAY)),
+    codex: quota(used('session', 20, HOUR), used('weekly', 5, 3 * DAY)),
+  });
+  const summary = await collapseUsage();
+  const advance = (ms: number) =>
+    act(() => {
+      vi.advanceTimersByTime(ms);
+    });
+  expect(summary).toHaveAccessibleName(/Claude.*5-hour.*90%/);
+  advance(10_000);
+  expect(summary).toHaveAccessibleName(/Claude.*5-hour.*90%/);
+
+  act(() =>
+    useQuotaStore.setState({
+      byId: {
+        claude: quota(used('session', 90, 2 * HOUR), used('weekly', 80, 4 * DAY)),
+        codex: quota(used('session', 95, HOUR), used('weekly', 5, 3 * DAY)),
+      },
+    }),
+  );
+  expect(summary).toHaveAccessibleName(/Codex.*5-hour.*95%/);
+  advance(5000);
+  expect(summary).toHaveAccessibleName(/Claude.*5-hour.*90%/);
+  advance(5000);
+  expect(summary).toHaveAccessibleName(/Claude.*Weekly.*80%/);
+  advance(5000);
+  expect(summary).toHaveAccessibleName(/Codex.*5-hour.*95%/);
+});
+
+it('updates the folded row when the available limits change and falls back when none remain', async () => {
+  show({ claude: quota(used('session', 32, HOUR)) });
+  const summary = await collapseUsage();
+  act(() => useQuotaStore.setState({ byId: { codex: quota(used('weekly', 80, DAY)) } }));
+  expect(summary).toHaveAccessibleName(/Codex.*Weekly.*80%/);
+  act(() => useQuotaStore.setState({ byId: {} }));
+  expect(summary).toHaveAccessibleName(/Usage.*unknown/i);
+  act(() => resetQuota());
+  expect(summary).toHaveAccessibleName(/Loading usage/i);
 });

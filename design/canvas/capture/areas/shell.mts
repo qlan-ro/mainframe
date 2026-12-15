@@ -239,11 +239,13 @@ const area: CaptureArea = {
         },
         {
           id: 'usage-collapsed',
-          caption: '**Usage collapsed.** The footer shows only the disclosure.',
+          caption:
+            '**Usage collapsed.** Cycles through each provider’s main limit every five seconds, or only limits at 75%+ when any are close to exhaustion.',
           crop: [0, 852, 720, 48],
           setup: async ({ page }) => {
             await escape(page);
-            await page.getByTestId('sidebar-usage').locator(':scope > summary').click();
+            await page.getByTestId('sidebar-usage-toggle').click();
+            await parkPointer(page);
           },
         },
         {
