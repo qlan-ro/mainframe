@@ -18,7 +18,6 @@ use std::path::{Path, PathBuf};
 
 use mainframe_types::claude_workflow::{ClaudeWorkflowAgentFiles, ClaudeWorkflowAgentFilesState};
 
-pub use crate::journal::{AgentJournal, read_agent_journal};
 use serde_json::Value;
 use tokio::io::AsyncBufReadExt as _;
 
@@ -40,10 +39,6 @@ pub fn is_run_id(run_id: &str) -> bool {
     run_id.strip_prefix("wf_").is_some_and(is_id)
 }
 
-pub fn is_agent_id(agent_id: &str) -> bool {
-    is_id(agent_id)
-}
-
 /// `<project_dir>/<session_id>/subagents/workflows/<run_id>`, for a valid run id.
 pub fn run_files_dir(project_dir: &Path, session_id: &str, run_id: &str) -> Option<PathBuf> {
     is_run_id(run_id).then(|| {
@@ -57,7 +52,7 @@ pub fn run_files_dir(project_dir: &Path, session_id: &str, run_id: &str) -> Opti
 
 /// The agent's transcript inside its run's directory, for a valid agent id.
 pub fn agent_transcript_path(run_dir: &Path, agent_id: &str) -> Option<PathBuf> {
-    is_agent_id(agent_id).then(|| run_dir.join(format!("agent-{agent_id}.jsonl")))
+    is_id(agent_id).then(|| run_dir.join(format!("agent-{agent_id}.jsonl")))
 }
 
 /// The transcript's first record, when it is the prompt: a user message whose
@@ -70,13 +65,13 @@ async fn read_prompt(path: &Path) -> io::Result<Option<String>> {
     };
     let mut reader =
         tokio::io::BufReader::new(tokio::io::AsyncReadExt::take(file, MAX_PROMPT_LINE));
-    let mut line = String::new();
-    reader.read_line(&mut line).await?;
+    let mut line = Vec::new();
+    reader.read_until(b'\n', &mut line).await?;
     Ok(parse_prompt(&line))
 }
 
-fn parse_prompt(line: &str) -> Option<String> {
-    let first: Value = serde_json::from_str(line.trim_end()).ok()?;
+fn parse_prompt(line: &[u8]) -> Option<String> {
+    let first: Value = serde_json::from_slice(line.trim_ascii_end()).ok()?;
     if first.get("type").and_then(Value::as_str) != Some("user") {
         return None;
     }
@@ -125,7 +120,7 @@ pub async fn read_agent_files(
             result: None,
         });
     }
-    let journal = crate::journal::try_read_agent_journal(&run_dir, agent_id)
+    let journal = crate::journal::read_agent_journal(&run_dir, agent_id)
         .await
         .map_err(AgentFilesError::Io)?;
     let saved = metadata(&transcript)
