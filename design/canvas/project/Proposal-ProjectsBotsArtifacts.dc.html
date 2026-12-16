@@ -352,6 +352,7 @@ body { margin: 0 }
 .history { flex: 1 }
 .side-tools { height: 48px; flex: none; padding: 0 14px }
 .is-compact { grid-template-columns: 55px minmax(0, 1fr) }
+.mac:not(.is-compact) .side-tools { display: none }
 .is-compact .side-nav, .is-compact .account-row, .is-compact .usage, .is-compact .desktop-title { display: none }
 .is-compact .desktop-center { flex-direction: column-reverse }
 .is-compact .desktop-rail { flex: 1 }
@@ -441,7 +442,7 @@ body { margin: 0 }
 <div class="mac-lights" aria-hidden="true"><i></i><i></i><i></i></div>
 <button type="button" class="view-mode {{d.desktop.chatCls}}" onClick="{{d.desktop.chat}}">Chat</button>
 <button type="button" class="view-mode {{d.desktop.workspaceCls}}" onClick="{{d.desktop.workspace}}">Workspace</button>
-<span class="grow"></span><button type="button" class="icon-btn " title="Search sessions" aria-label="Search sessions" onClick="{{d.desktop.search}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0Zm-2 6 6 6"></path></svg></button>
+<span class="grow"></span><button type="button" class="icon-btn " title="Search sessions" aria-label="Search sessions" onClick="{{d.desktop.search}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0Zm-2 6 6 6"></path></svg></button><button type="button" class="icon-btn " title="Toggle sidebar" aria-label="Toggle sidebar" aria-expanded="{{d.desktop.expanded}}" onClick="{{d.desktop.collapse}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h18v18H3zM10 3v18"></path></svg></button>
 </div>
 <div class="desktop-center">
 <div class="desktop-rail">
@@ -454,7 +455,7 @@ body { margin: 0 }
 <button type="button" class="icon-btn {{d.foot.cls}}" title="Settings" aria-label="Settings" onClick="{{d.foot.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.4-3a7.4 7.4 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-2-1.2L14.5 3h-5l-.4 2.6a7.6 7.6 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7.4 7.4 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 2 1.2l.4 2.6h5l.4-2.6a7.6 7.6 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2Z"></path></svg></button>
 </div>
 <div class="history">
-<div class="side-tools"><button type="button" class="icon-btn " title="Toggle sidebar" aria-label="Toggle sidebar" onClick="{{d.desktop.collapse}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h18v18H3zM10 3v18"></path></svg></button></div>
+<div class="side-tools"><button type="button" class="icon-btn " title="Toggle sidebar" aria-label="Toggle sidebar" aria-expanded="{{d.desktop.expanded}}" onClick="{{d.desktop.collapse}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h18v18H3zM10 3v18"></path></svg></button></div>
 <nav class="side-nav" aria-label="Sessions">
 <button type="button" class="side-row {{d.navNew.cls}}" onClick="{{d.navNew.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7M9 15l1-4L19 2l3 3-9 9Z"></path></svg><span class="grow">New session</span><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"></path></svg></button>
 <button type="button" class="side-row project-switch side-sub" onClick="{{d.projects.active.on}}">
@@ -1009,7 +1010,7 @@ body { margin: 0 }
 <div class="mac-lights" aria-hidden="true"><i></i><i></i><i></i></div>
 <button type="button" class="view-mode {{m.desktop.chatCls}}" onClick="{{m.desktop.chat}}">Chat</button>
 <button type="button" class="view-mode {{m.desktop.workspaceCls}}" onClick="{{m.desktop.workspace}}">Workspace</button>
-<span class="grow"></span><button type="button" class="icon-btn " title="Search sessions" aria-label="Search sessions" onClick="{{m.desktop.search}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0Zm-2 6 6 6"></path></svg></button>
+<span class="grow"></span><button type="button" class="icon-btn " title="Search sessions" aria-label="Search sessions" onClick="{{m.desktop.search}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0Zm-2 6 6 6"></path></svg></button><button type="button" class="icon-btn " title="Toggle sidebar" aria-label="Toggle sidebar" aria-expanded="{{m.desktop.expanded}}" onClick="{{m.desktop.collapse}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h18v18H3zM10 3v18"></path></svg></button>
 </div>
 <div class="desktop-center">
 <div class="desktop-rail">
@@ -1022,7 +1023,7 @@ body { margin: 0 }
 <button type="button" class="icon-btn {{m.foot.cls}}" title="Settings" aria-label="Settings" onClick="{{m.foot.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.4-3a7.4 7.4 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-2-1.2L14.5 3h-5l-.4 2.6a7.6 7.6 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7.4 7.4 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 2 1.2l.4 2.6h5l.4-2.6a7.6 7.6 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2Z"></path></svg></button>
 </div>
 <div class="history">
-<div class="side-tools"><button type="button" class="icon-btn " title="Toggle sidebar" aria-label="Toggle sidebar" onClick="{{m.desktop.collapse}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h18v18H3zM10 3v18"></path></svg></button></div>
+<div class="side-tools"><button type="button" class="icon-btn " title="Toggle sidebar" aria-label="Toggle sidebar" aria-expanded="{{m.desktop.expanded}}" onClick="{{m.desktop.collapse}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h18v18H3zM10 3v18"></path></svg></button></div>
 <nav class="side-nav" aria-label="Sessions">
 <button type="button" class="side-row {{m.navNew.cls}}" onClick="{{m.navNew.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7M9 15l1-4L19 2l3 3-9 9Z"></path></svg><span class="grow">New session</span><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"></path></svg></button>
 <button type="button" class="side-row project-switch side-sub" onClick="{{m.projects.active.on}}">
@@ -2940,7 +2941,7 @@ function desktopView(s, who, b) {
     session, other: !session, chatCls: cls(target), workspaceCls: cls(me.route === 'artifacts' || me.route === 'artifact'),
     chat: b.on('returnChat'), workspace: b.on('nav', { route: 'artifacts' }),
     detail: me.info, info: toggle('info'), searching: me.searching, search: toggle('searching'),
-    compactUsage: !!me.hideUsage, usage: !me.hideUsage, usageToggle: toggle('hideUsage'), compact: cls(me.compact, 'is-compact'), collapse: toggle('compact'),
+    compactUsage: !!me.hideUsage, usage: !me.hideUsage, usageToggle: toggle('hideUsage'), compact: cls(me.compact, 'is-compact'), expanded: !me.compact, collapse: toggle('compact'),
     account: me.account === 'in' ? nameOf(who) : 'Sign in to Mainframe Cloud',
   };
 }

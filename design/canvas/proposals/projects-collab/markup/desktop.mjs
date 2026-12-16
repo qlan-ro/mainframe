@@ -1,13 +1,14 @@
 import { icon } from './icons.mjs';
 
-const tool = (ic, label, action, cls = '') => `<button type="button" class="icon-btn ${cls}" title="${label}" aria-label="${label}" onClick="{{P.${action}}}">${icon(ic)}</button>`;
+const tool = (ic, label, action, cls = '', attrs = '') => `<button type="button" class="icon-btn ${cls}" title="${label}" aria-label="${label}"${attrs} onClick="{{P.${action}}}">${icon(ic)}</button>`;
+const sidebarToggle = () => tool('panel','Toggle sidebar','desktop.collapse','',' aria-expanded="{{P.desktop.expanded}}"');
 
 function titlebar() {
   return `<div class="desktop-title">
 <div class="mac-lights" aria-hidden="true"><i></i><i></i><i></i></div>
 <button type="button" class="view-mode {{P.desktop.chatCls}}" onClick="{{P.desktop.chat}}">Chat</button>
 <button type="button" class="view-mode {{P.desktop.workspaceCls}}" onClick="{{P.desktop.workspace}}">Workspace</button>
-<span class="grow"></span>${tool('search','Search sessions','desktop.search')}
+<span class="grow"></span>${tool('search','Search sessions','desktop.search')}${sidebarToggle()}
 </div>`;
 }
 
@@ -54,7 +55,7 @@ ${titlebar()}
 <div class="desktop-center">
 ${rail()}
 <div class="history">
-<div class="side-tools">${tool('panel','Toggle sidebar','desktop.collapse')}</div>
+<div class="side-tools">${sidebarToggle()}</div>
 <nav class="side-nav" aria-label="Sessions">
 <button type="button" class="side-row {{P.navNew.cls}}" onClick="{{P.navNew.on}}">${icon('edit')}<span class="grow">New session</span>${icon('plus')}</button>
 <button type="button" class="side-row project-switch side-sub" onClick="{{P.projects.active.on}}">

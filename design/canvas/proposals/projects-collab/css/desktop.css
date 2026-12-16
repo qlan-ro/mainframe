@@ -17,6 +17,7 @@
 .history { flex: 1 }
 .side-tools { height: 48px; flex: none; padding: 0 14px }
 .is-compact { grid-template-columns: 55px minmax(0, 1fr) }
+.mac:not(.is-compact) .side-tools { display: none }
 .is-compact .side-nav, .is-compact .account-row, .is-compact .usage, .is-compact .desktop-title { display: none }
 .is-compact .desktop-center { flex-direction: column-reverse }
 .is-compact .desktop-rail { flex: 1 }

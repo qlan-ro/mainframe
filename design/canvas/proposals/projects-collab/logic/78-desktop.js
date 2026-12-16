@@ -42,7 +42,7 @@ function desktopView(s, who, b) {
     session, other: !session, chatCls: cls(target), workspaceCls: cls(me.route === 'artifacts' || me.route === 'artifact'),
     chat: b.on('returnChat'), workspace: b.on('nav', { route: 'artifacts' }),
     detail: me.info, info: toggle('info'), searching: me.searching, search: toggle('searching'),
-    compactUsage: !!me.hideUsage, usage: !me.hideUsage, usageToggle: toggle('hideUsage'), compact: cls(me.compact, 'is-compact'), collapse: toggle('compact'),
+    compactUsage: !!me.hideUsage, usage: !me.hideUsage, usageToggle: toggle('hideUsage'), compact: cls(me.compact, 'is-compact'), expanded: !me.compact, collapse: toggle('compact'),
     account: me.account === 'in' ? nameOf(who) : 'Sign in to Mainframe Cloud',
   };
 }
