@@ -3,12 +3,16 @@ import { icon } from './icons.mjs';
 export function thread(list, { label, busy, busyText }) {
   return `<div class="thread" role="log" aria-label="${label}">
 <div class="thread-inner">
+${list === 'P.sess.messages' ? '<p class="chat-start">Beginning of conversation</p><p class="day-rule">{{P.sess.day}}</p>' : ''}
 <sc-for list="{{${list}}}" as="mg" hint-placeholder-count="2">
 <sc-if value="{{mg.note}}" hint-placeholder-val="{{false}}"><p class="msg-note">${icon('lock', 'ic-s')}<span>{{mg.text}}</span></p></sc-if>
 <sc-if value="{{mg.me}}" hint-placeholder-val="{{false}}"><div class="msg-me"><span class="sr">You: </span>{{mg.text}}</div></sc-if>
 <sc-if value="{{mg.quoted}}" hint-placeholder-val="{{false}}"><div class="msg-me msg-quoted"><small>{{mg.name}}</small>{{mg.text}}</div></sc-if>
 <sc-if value="{{mg.agent}}" hint-placeholder-val="{{true}}"><div class="msg-agent">
 <p class="msg-who"><b>{{mg.name}}</b><span>{{mg.time}}</span></p>
+<sc-if value="{{mg.showTools}}" hint-placeholder-val="{{false}}">
+<details class="tool-group"><summary>{{mg.summary}}${icon('down','ic-s')}</summary>
+<sc-for list="{{mg.tools}}" as="tool" hint-placeholder-count="1"><div class="tool-step">{{tool}}</div></sc-for></details></sc-if>
 <p class="msg-text">{{mg.text}}</p>
 <sc-if value="{{mg.hasNote}}" hint-placeholder-val="{{false}}"><p class="msg-receipt">${icon('check', 'ic-s')}{{mg.noteText}}</p></sc-if>
 <sc-if value="{{mg.hasActs}}" hint-placeholder-val="{{false}}"><div class="msg-acts"><sc-for list="{{mg.acts}}" as="ac" hint-placeholder-count="1"><button type="button" class="{{ac.cls}}" onClick="{{ac.run}}">{{ac.label}}</button></sc-for></div></sc-if>

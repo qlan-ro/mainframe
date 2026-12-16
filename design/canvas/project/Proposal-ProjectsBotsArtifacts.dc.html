@@ -90,18 +90,17 @@ body { margin: 0 }
 .cloud-log li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .cloud-time { color: var(--lab-meta); font-variant-numeric: tabular-nums; margin-right: 10px }
 .cloud-log li:first-child { font-weight: 500 }
-.mac { height: 880px; display: grid; grid-template-columns: 236px minmax(0, 1fr); background: var(--sheet); border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px var(--hair2), 0 12px 32px rgba(0,0,0,.14); position: relative }
+.mac { height: 880px; display: grid; grid-template-columns: 316px minmax(0, 1fr); background: var(--sheet); border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px var(--hair2), 0 12px 32px rgba(0,0,0,.14); position: relative }
 .mac-side { background: var(--side); border-right: 1px solid var(--hair); display: flex; flex-direction: column; min-height: 0 }
 .mac-lights { height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 16px; flex: none }
 .mac-lights i { width: 12px; height: 12px; border-radius: 50%; background: var(--hair2) }
-.side-nav { flex: 1; min-height: 0; overflow: auto; padding: 0 10px 10px; display: flex; flex-direction: column; gap: 1px }
+.side-nav { flex: 1; min-height: 0; overflow: auto; padding: 0 8px 8px; display: flex; flex-direction: column; gap: 0 }
 .side-row { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--ink2); text-align: left; width: 100%; font-size: 13px; flex: none }
 .side-row span.grow { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .side-row:hover { background: var(--hover) }
 .side-row.is-active { background: var(--sel); color: var(--ink); font-weight: 500 }
 .side-row.is-active .ic { color: var(--ink) }
-.side-sub { padding-left: 30px }
-.side-label { margin: 14px 8px 2px; font-size: 12px; font-weight: 500; color: var(--meta); height: 20px; display: flex; align-items: flex-end }
+.side-label { margin: 8px 8px 4px; font-size: 12px; font-weight: 500; color: var(--meta); height: 20px; display: flex; align-items: flex-end }
 .side-empty { margin: 2px 8px; color: var(--meta); font-size: 12.5px }
 .side-badge, .side-meta { color: var(--meta); font-size: 11.5px; white-space: nowrap; max-width: 92px; overflow: hidden; text-overflow: ellipsis }
 .tile { width: 16px; height: 16px; border-radius: 4px; display: grid; place-items: center; background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); font-size: 10px; font-weight: 600; flex: none }
@@ -110,23 +109,16 @@ body { margin: 0 }
 .dot-live { background: var(--live) }
 .dot-warn { background: transparent; box-shadow: inset 0 0 0 2px var(--warn-dot) }
 .dot-off { background: transparent; box-shadow: inset 0 0 0 1.5px var(--faint) }
-.side-foot { border-top: 1px solid var(--hair); padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 4px }
 .acct { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent; text-align: left; width: 100% }
 .acct:hover, .acct.is-active { background: var(--sel) }
-.acct-text { display: flex; flex-direction: column; min-width: 0 }
-.acct-text b { font-weight: 500; font-size: 12.5px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-.acct-text small { color: var(--meta); font-size: 11.5px }
 .avatar { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--q); border: 1px solid var(--hair); font-size: 12px; font-weight: 600; flex: none; color: var(--ink) }
 .avatar-ghost { color: var(--meta); border-style: dashed }
-.net { display: flex; align-items: center; gap: 6px; margin: 0 8px; font-size: 12px; color: var(--meta) }
-.net-on .dot { background: var(--ok) }
-.net-off .dot { background: transparent; box-shadow: inset 0 0 0 1.5px var(--meta) }
 .mac-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative }
 .main-head { height: 48px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 16px 0 20px; border-bottom: 1px solid color-mix(in srgb, var(--ink) 6%, transparent) }
 .crumbs { margin: 0; flex: 1; display: flex; align-items: center; gap: 6px; font-size: 13px; min-width: 0 }
 .crumbs b { font-weight: 600; color: var(--ink) }
 .crumb { color: var(--meta) }
-.crumb-sep { color: var(--faint) }
+.crumb-sep { color: var(--meta) }
 .head-right { display: flex; align-items: center; gap: 10px }
 .faces { display: flex }
 .face { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--q); border: 2px solid var(--sheet); margin-left: -6px; font-size: 11px; font-weight: 600 }
@@ -142,7 +134,6 @@ body { margin: 0 }
 .dialog-head { display: flex; align-items: flex-start; gap: 12px; justify-content: space-between }
 .dialog-head h2 { margin: 0; font-size: 14px; font-weight: 600; line-height: 20px }
 .dialog-actions { display: flex; gap: 8px; justify-content: flex-end; align-items: center; padding-top: 4px }
-.side-row.is-open { color: var(--ink); font-weight: 500 }
 .btn { height: 28px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--hair2); background: var(--card); color: var(--ink); font-weight: 500; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex: none }
 .btn:hover { background: var(--hover) }
 .btn .ic { color: currentColor }
@@ -342,6 +333,83 @@ body { margin: 0 }
 .prov-ok { color: var(--ok) }
 .tab-body > .card + .card { margin-top: 0 }
 .thread-inner, .comment, .todo label, .doc, .task-detail { overflow-wrap: anywhere; min-width: 0 }
+.desktop-title, .desktop-center, .side-tools, .session-tabs, .session-tab, .project-sections, .project-sections button, .quota, .quota-meta, .usage button { display: flex; align-items: center }
+.desktop-title { padding-right: 10px; height: 48px; gap: 4px }
+.mac-lights { width: 76px; gap: 7px; padding: 0 12px }
+.mac-lights i:nth-child(1) { background: #ff605c }
+.mac-lights i:nth-child(2) { background: #ffbd44 }
+.mac-lights i:nth-child(3) { background: #00ca4e }
+.view-mode, .project-sections button, .usage button, .session-tab button { color: var(--ink2); background: transparent; padding: 0 8px; border: 0; border-radius: 7px; height: 26px; font-size: 13px }
+.view-mode.is-active, .project-sections .is-active, .session-tab.is-active, .desktop-rail .is-active { background: var(--sel); color: var(--ink) }
+.view-mode:hover, .project-sections button:hover, .session-tab:hover { background: var(--hover) }
+.desktop-center { min-height: 0; flex: 1; align-items: stretch }
+.desktop-rail, .history { display: flex; flex-direction: column; min-width: 0 }
+.desktop-rail { flex: 0 0 55px; border-right: 1px solid var(--hair); align-items: center; gap: 6px; padding: 8px 0 }
+.desktop-rail .icon-btn { width: 38px; height: 38px; border-radius: 10px; position: relative }
+.desktop-rail .ic { width: 19px; height: 19px }
+.connection::after { content: ''; position: absolute; width: 7px; height: 7px; border: 1px solid var(--side); border-radius: 50%; left: 21px; top: 21px; background: var(--ok) }
+.connection.net-off::after { background: var(--faint) }
+.history { flex: 1 }
+.side-tools { height: 48px; flex: none; padding: 0 14px }
+.is-compact { grid-template-columns: 55px minmax(0, 1fr) }
+.is-compact .side-nav, .is-compact .account-row, .is-compact .usage, .is-compact .desktop-title { display: none }
+.is-compact .desktop-center { flex-direction: column-reverse }
+.is-compact .desktop-rail { flex: 1 }
+.is-compact .history { flex: none }
+.session-query { width: 100%; padding: 6px 8px; border: 1px solid var(--hair2); border-radius: 8px; background: var(--sheet); margin: 6px 0 }
+.project-switch { height: 44px; margin-top: 2px; color: var(--ink); font-weight: 500 }
+.project-switch small { display: block; font-size: 11px; color: var(--meta); font-weight: 400; margin-top: 1px }
+.project-mark { display: grid; place-items: center; background: #6544d8; width: 22px; height: 22px; border-radius: 50%; color: white; font-size: 11px; font-weight: 600 }
+.side[data-side="olivia"] .project-mark { background: #086c83 }
+.account-row { border-top: 1px solid var(--hair); padding: 6px 8px }
+.account-row .acct { color: var(--ink2); font-size: 13px; height: 28px }
+.usage { border-top: 1px solid var(--hair); padding: 2px 16px 10px }
+.usage button { padding: 0; gap: 4px; font-weight: 500; width: 100% }
+.usage button span { margin-left: auto; font-size: 12px }
+.quota { gap: 10px; font-size: 13px; font-weight: 500; margin: 5px 0 2px }
+.quota span:first-child { width: 57px }
+.quota progress { flex: 1; min-width: 0; height: 5px; background: var(--hair); border-radius: 4px; border: 0; overflow: hidden; appearance: none }
+.quota progress::-webkit-progress-bar { background: var(--hair) }
+.quota progress::-webkit-progress-value { background: var(--meta); border-radius: 4px }
+.quota-meta { color: var(--meta); font-size: 11.5px; justify-content: space-between; margin-bottom: 6px }
+.session-tabs { flex: 1; gap: 4px; min-width: 0 }
+.session-tab { min-width: 0; max-width: 180px; border-radius: 8px; height: 32px }
+.session-tab .tab-title { display: flex; align-items: center; gap: 8px; min-width: 0; height: 32px; text-align: left; font-size: 12.5px }
+.tab-title .grow { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.tab-title .dot { background: var(--meta) }
+.tab-close { opacity: 0 }
+.session-tab.is-active .tab-close, .session-tab:hover .tab-close, .tab-close:focus-visible { opacity: 1 }
+.tab-close:hover { background: var(--press) }
+.project-sections { gap: 2px }
+.project-sections button { gap: 5px; height: 30px }
+.main-head:has(.session-tabs) { padding: 0 10px }
+.mac .pane-session { position: relative; padding-top: 0 }
+.pane-session .sess-head { min-height: 38px; margin: 0; border: 0; padding: 4px 12px }
+.pane-session .sess-head .grow { font-size: 12px; color: var(--meta) }
+.pane-session .thread-inner, .pane-session .composer, .location-strip { width: min(100%, 800px); margin: 0 auto }
+.pane-session .thread-inner { flex: none; margin-bottom: auto; padding: 16px 12px; gap: 32px }
+.pane-session .msg-who { display: none }
+.pane-session .msg-agent { gap: 10px; max-width: 100% }
+.pane-session .msg-me { background: var(--bubble); padding: 8px 14px }
+.chat-start { text-align: center; color: var(--meta); font-size: 11px; margin: 0 0 -12px }
+.day-rule { display: flex; align-items: center; color: var(--meta); font-size: 12px; gap: 12px; margin: 0 0 -24px }
+.day-rule::before, .day-rule::after { content: ''; height: 1px; background: var(--hair); flex: 1 }
+.tool-group { color: var(--meta); font-size: 12.5px; line-height: 21px }
+.tool-group summary { display: flex; align-items: center; gap: 6px; cursor: pointer; width: fit-content }
+.tool-group summary::-webkit-details-marker { display: none }
+.tool-group summary .ic { transform: rotate(-90deg) }
+.tool-group[open] summary .ic { transform: none }
+.tool-step { margin: 6px 8px; border-left: 1px solid var(--hair2); padding-left: 12px; color: var(--ink2); font: 12px/21px var(--mono) }
+.pane-session .composer { padding: 8px 12px 0 }
+.pane-session .composer-card textarea { height: 34px }
+.pane-session .composer-foot, .location-strip { display: flex; gap: 8px; align-items: center; font-size: 12.5px; color: var(--ink2) }
+.pane-session .composer-foot .dot { background: var(--meta); margin-left: 6px }
+.location-strip { padding: 8px 24px 16px }
+.pane-session .send:disabled { background: transparent; color: var(--faint); border: 1px solid var(--hair2) }
+.session-detail { position: absolute; top: 42px; right: 12px; width: 300px; padding: 14px 16px; border: 1px solid var(--hair); border-radius: 16px; background: var(--card); box-shadow: var(--lift); z-index: 3 }
+.session-detail h2 { font-size: 13px; margin: 0 }
+.session-detail p { color: var(--ink2); font-size: 12.5px; padding: 12px 0; margin: 0; border-bottom: 1px solid var(--hair) }
+.session-detail p:last-child { padding-bottom: 0; border-bottom: none }
 </style>
 </helmet>
 <main class="pc" data-mode="{{mode}}">
@@ -367,53 +435,88 @@ body { margin: 0 }
 <div class="stage">
 <section class="side" data-side="james" aria-label="James">
 <p class="persona"><span class="persona-face" aria-hidden="true">J</span><b>James</b><span>James’s MacBook Pro</span><span class="persona-net {{demo.james.cls}}">{{demo.james.label}}</span></p>
-<div class="mac" role="group" aria-label="{{d.person}}’s Mainframe window">
+<div class="mac {{d.desktop.compact}}" role="group" aria-label="{{d.person}}’s Mainframe window">
 <aside class="mac-side" aria-label="Sidebar">
+<div class="desktop-title">
 <div class="mac-lights" aria-hidden="true"><i></i><i></i><i></i></div>
-<nav class="side-nav" aria-label="Navigation">
-<button type="button" class="side-row {{d.navMyWork.cls}}" onClick="{{d.navMyWork.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5M5 9v11h5v-6h4v6h5V9"></path></svg><span class="grow">My Work</span></button>
-<button type="button" class="side-row {{d.navNew.cls}}" onClick="{{d.navNew.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"></path></svg><span class="grow">New session</span></button>
-<p class="side-label">Projects</p>
-<sc-if value="{{d.projects.inFieldnotes}}" hint-placeholder-val="{{true}}">
-<button type="button" class="side-row {{d.projects.fn.cls}}" onClick="{{d.projects.fn.on}}"><span class="tile" aria-hidden="true">F</span><span class="grow">Fieldnotes</span><span class="side-badge">{{d.projects.fn.badge}}</span></button>
-<div class="side-subs" aria-label="Fieldnotes">
-<button type="button" class="side-row side-sub {{d.projects.sub.project.cls}}" onClick="{{d.projects.sub.project.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5M5 9v11h5v-6h4v6h5V9"></path></svg><span class="grow">Home</span></button>
-<button type="button" class="side-row side-sub {{d.projects.sub.tasks.cls}}" onClick="{{d.projects.sub.tasks.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 2 2 3-4m-5 9 2 2 3-4m4-4h9m-9 7h9"></path></svg><span class="grow">Tasks</span></button>
-<button type="button" class="side-row side-sub {{d.projects.sub.artifacts.cls}}" onClick="{{d.projects.sub.artifacts.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Zm0 0v5h5M9 13h6m-6 4h6"></path></svg><span class="grow">Artifacts</span></button>
-<button type="button" class="side-row side-sub {{d.projects.sub.settings.cls}}" onClick="{{d.projects.sub.settings.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.4-3a7.4 7.4 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-2-1.2L14.5 3h-5l-.4 2.6a7.6 7.6 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7.4 7.4 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 2 1.2l.4 2.6h5l.4-2.6a7.6 7.6 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2Z"></path></svg><span class="grow">Settings</span></button>
+<button type="button" class="view-mode {{d.desktop.chatCls}}" onClick="{{d.desktop.chat}}">Chat</button>
+<button type="button" class="view-mode {{d.desktop.workspaceCls}}" onClick="{{d.desktop.workspace}}">Workspace</button>
+<span class="grow"></span><button type="button" class="icon-btn " title="Search sessions" aria-label="Search sessions" onClick="{{d.desktop.search}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0Zm-2 6 6 6"></path></svg></button>
 </div>
+<div class="desktop-center">
+<div class="desktop-rail">
+<button type="button" class="icon-btn {{d.desktop.chatCls}}" title="Chat" aria-label="Chat" onClick="{{d.desktop.chat}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 17H7l-4 4V5a2 2 0 0 1 2-2h15a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2Z"></path></svg></button>
+<button type="button" class="icon-btn {{d.navMyWork.cls}}" title="My Work" aria-label="My Work" onClick="{{d.navMyWork.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h18v18H3zM8 7v7m4-7v10m4-10v4"></path></svg></button>
+<button type="button" class="icon-btn " title="Workers" aria-label="Workers" onClick="{{d.foot.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2 3 14h8l-1 8 11-12h-8z"></path></svg></button>
+<button type="button" class="icon-btn " title="Search sessions" aria-label="Search sessions" onClick="{{d.desktop.search}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0Zm-2 6 6 6"></path></svg></button>
+<span class="grow"></span>
+<button type="button" class="icon-btn connection {{d.foot.netCls}}" title="Account and workers" aria-label="Account and workers" onClick="{{d.foot.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h20v13H2zM12 17v4M8 21h8"></path></svg></button>
+<button type="button" class="icon-btn {{d.foot.cls}}" title="Settings" aria-label="Settings" onClick="{{d.foot.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.4-3a7.4 7.4 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-2-1.2L14.5 3h-5l-.4 2.6a7.6 7.6 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7.4 7.4 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 2 1.2l.4 2.6h5l.4-2.6a7.6 7.6 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2Z"></path></svg></button>
+</div>
+<div class="history">
+<div class="side-tools"><button type="button" class="icon-btn " title="Toggle sidebar" aria-label="Toggle sidebar" onClick="{{d.desktop.collapse}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h18v18H3zM10 3v18"></path></svg></button></div>
+<nav class="side-nav" aria-label="Sessions">
+<button type="button" class="side-row {{d.navNew.cls}}" onClick="{{d.navNew.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7M9 15l1-4L19 2l3 3-9 9Z"></path></svg><span class="grow">New session</span><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"></path></svg></button>
+<button type="button" class="side-row project-switch side-sub" onClick="{{d.projects.active.on}}">
+<span class="project-mark">{{d.projects.active.letter}}</span><span class="grow">{{d.projects.active.name}}<small>{{d.projects.active.subtitle}}</small></span><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5M5 9v11h5v-6h4v6h5V9"></path></svg>
+</button>
+<sc-if value="{{d.projects.both}}" hint-placeholder-val="{{false}}">
+<sc-for list="{{d.projects.list}}" as="pr" hint-placeholder-count="1"><button type="button" class="side-row" onClick="{{pr.on}}"><span class="tile">{{pr.letter}}</span>{{pr.name}}</button></sc-for>
 </sc-if>
-<sc-for list="{{d.projects.list}}" as="pr" hint-placeholder-count="1">
-<button type="button" class="side-row {{pr.cls}}" onClick="{{pr.on}}"><span class="tile" aria-hidden="true">{{pr.letter}}</span><span class="grow">{{pr.name}}</span><span class="side-badge">{{pr.badge}}</span></button>
-</sc-for>
-<p class="side-label">Sessions</p>
-<sc-for list="{{d.sessions.rows}}" as="se" hint-placeholder-count="0">
-<button type="button" class="side-row {{se.cls}}" onClick="{{se.on}}"><span class="dot {{se.dot}}" aria-hidden="true"></span><span class="grow">{{se.title}}</span><span class="side-meta">{{se.where}}</span></button>
-</sc-for>
-<sc-if value="{{d.sessions.none}}" hint-placeholder-val="{{true}}"><p class="side-empty">No sessions yet</p></sc-if>
-<sc-if value="{{d.sessions.hasShared}}" hint-placeholder-val="{{false}}">
-<p class="side-label">Shared with you</p>
-<sc-for list="{{d.sessions.shared}}" as="sh" hint-placeholder-count="1">
-<button type="button" class="side-row {{sh.cls}}" onClick="{{sh.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"></path></svg><span class="grow">{{sh.title}}</span><span class="side-meta">{{sh.owner}}</span></button>
-</sc-for>
+<sc-if value="{{d.desktop.searching}}" hint-placeholder-val="{{false}}">
+<input class="session-query" type="search" value="{{d.sessions.query}}" aria-label="Search session titles" placeholder="Search sessions…" onChange="{{d.sessions.filter}}">
 </sc-if>
+<sc-for list="{{d.sessions.sections}}" as="section" hint-placeholder-count="3">
+<p class="side-label">{{section.name}}</p>
+<sc-for list="{{section.rows}}" as="se" hint-placeholder-count="2">
+<button type="button" class="side-row session-row {{se.cls}}" title="{{se.title}}" onClick="{{se.on}}">
+<span class="tile" title="{{se.project}}">{{se.letter}}</span><span class="grow">{{se.title}}</span>
+<sc-if value="{{se.active}}" hint-placeholder-val="{{false}}"><span class="dot {{se.dot}}"></span></sc-if>
+<span class="side-meta">{{se.when}}</span></button>
+</sc-for></sc-for>
+<sc-if value="{{d.sessions.none}}" hint-placeholder-val="{{false}}"><p class="side-empty">No matching sessions</p></sc-if>
 </nav>
-<div class="side-foot">
-<button type="button" class="acct {{d.foot.cls}}" onClick="{{d.foot.on}}"><span class="avatar" aria-hidden="true">{{d.initial}}</span><span class="acct-text"><b>{{d.foot.label}}</b><small>{{d.foot.sub}}</small></span></button>
-<p class="net {{d.foot.netCls}}" role="status"><span class="dot" aria-hidden="true"></span>{{d.foot.net}}</p>
-</div>
-</aside>
+<div class="account-row">
+<button type="button" class="side-row {{d.navMyWork.cls}}" onClick="{{d.navMyWork.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 2 2 3-4m-5 9 2 2 3-4m4-4h9m-9 7h9"></path></svg>My Work</button>
+<button type="button" class="acct {{d.foot.cls}}" onClick="{{d.foot.on}}" title="{{d.desktop.account}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19a4.5 4.5 0 1 0-1.4-8.8A6 6 0 0 0 4.5 12 3.5 3.5 0 0 0 6 19Z"></path></svg><span>{{d.desktop.account}}</span><span class="sr">{{d.foot.label}}</span></button>
+</div></div></div><div class="usage"><button type="button" onClick="{{d.desktop.usageToggle}}" aria-expanded="{{d.desktop.usage}}">Usage <svg class="ic ic-s" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg>
+<sc-if value="{{d.desktop.compactUsage}}" hint-placeholder-val="{{false}}"><span>Claude · Weekly 75%</span></sc-if></button>
+<sc-if value="{{d.desktop.usage}}" hint-placeholder-val="{{true}}">
+<div class="quota"><span>Claude</span><progress value="75" max="100" aria-label="Claude"></progress><span>75%</span></div>
+<div class="quota-meta"><span>Weekly</span><span>Resets in 2d 8h</span></div><div class="quota"><span>Codex</span><progress value="18" max="100" aria-label="Codex"></progress><span>18%</span></div>
+<div class="quota-meta"><span>5-hour</span><span>Resets in 3h 16m</span></div>
+</sc-if></div></aside>
 <div class="mac-main">
 <header class="main-head">
+<sc-if value="{{d.desktop.session}}" hint-placeholder-val="{{true}}">
+<div class="session-tabs">
+<sc-for list="{{d.sessions.tabs}}" as="tab" hint-placeholder-count="2">
+<div class="session-tab {{tab.cls}}"><button type="button" class="tab-title" onClick="{{tab.on}}"><span class="dot"></span><span class="grow">{{tab.title}}</span></button>
+<button type="button" class="tab-close" aria-label="{{tab.closeLabel}}" onClick="{{tab.close}}"><svg class="ic ic-s" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"></path></svg></button></div>
+</sc-for>
+<button type="button" class="icon-btn " title="New session" aria-label="New session" onClick="{{d.navNew.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"></path></svg></button></div>
+<button type="button" class="icon-btn info-btn" title="Session details" aria-label="Session details" onClick="{{d.desktop.info}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM12 11v5m0-9v.5"></path></svg></button>
+</sc-if>
+<sc-if value="{{d.desktop.other}}" hint-placeholder-val="{{false}}">
 <p class="crumbs"><sc-if value="{{d.hdr.hasCrumb}}" hint-placeholder-val="{{false}}"><span class="crumb">{{d.hdr.crumb}}</span><span class="crumb-sep" aria-hidden="true">/</span></sc-if><b>{{d.hdr.title}}</b></p>
+<sc-if value="{{d.hdr.inProject}}" hint-placeholder-val="{{false}}">
+<nav class="project-sections" aria-label="Project">
+<button type="button" class="side-sub {{d.projects.sub.project.cls}}" onClick="{{d.projects.sub.project.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5M5 9v11h5v-6h4v6h5V9"></path></svg><span class="grow">Home</span></button><button type="button" class="side-sub {{d.projects.sub.tasks.cls}}" onClick="{{d.projects.sub.tasks.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 2 2 3-4m-5 9 2 2 3-4m4-4h9m-9 7h9"></path></svg><span class="grow">Tasks</span></button><button type="button" class="side-sub {{d.projects.sub.artifacts.cls}}" onClick="{{d.projects.sub.artifacts.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Zm0 0v5h5M9 13h6m-6 4h6"></path></svg><span class="grow">Artifacts</span></button><button type="button" class="side-sub {{d.projects.sub.settings.cls}}" onClick="{{d.projects.sub.settings.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.4-3a7.4 7.4 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-2-1.2L14.5 3h-5l-.4 2.6a7.6 7.6 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7.4 7.4 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 2 1.2l.4 2.6h5l.4-2.6a7.6 7.6 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2Z"></path></svg><span class="grow">Settings</span></button>
+</nav></sc-if>
 <div class="head-right">
 <sc-if value="{{d.hdr.showBadge}}" hint-placeholder-val="{{false}}"><span class="chip">{{d.hdr.badge}}</span></sc-if>
 <sc-if value="{{d.hdr.showMembers}}" hint-placeholder-val="{{false}}"><span class="faces" aria-label="Members"><sc-for list="{{d.hdr.members}}" as="mb" hint-placeholder-count="1"><span class="face" title="{{mb.title}}">{{mb.initial}}</span></sc-for></span></sc-if>
 <sc-if value="{{d.hdr.showInvite}}" hint-placeholder-val="{{false}}"><button type="button" class="btn" onClick="{{d.hdr.invite}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21a8 8 0 0 0-16 0M12 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z"></path></svg>Invite</button></sc-if>
 </div>
-</header>
+</sc-if></header>
 <sc-if value="{{d.off.show}}" hint-placeholder-val="{{false}}"><p class="offline-bar" role="status"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l20 20M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5.2-2.8M19 13a10 10 0 0 0-2-1.4M12 20h.01"></path></svg><span>{{d.off.text}}</span></p></sc-if>
 <div class="main-body">
+<sc-if value="{{d.desktop.local}}" hint-placeholder-val="{{false}}">
+<section class="pane pane-scroll pane-full"><div class="pane-head"><h2>Pressbook</h2><span class="meta">Local project</span></div>
+<p class="field-label">Sessions on this Mac</p>
+<sc-for list="{{d.desktop.localChats}}" as="lc" hint-placeholder-count="2">
+<button type="button" class="side-row" onClick="{{lc.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 17H7l-4 4V5a2 2 0 0 1 2-2h15a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2Z"></path></svg><span class="grow">{{lc.title}}</span>{{lc.when}}</button></sc-for>
+</section></sc-if>
 <sc-if value="{{d.r.mywork}}" hint-placeholder-val="{{true}}">
 <div class="split">
 <section class="pane pane-scroll" aria-label="My Work">
@@ -447,12 +550,16 @@ body { margin: 0 }
 <div class="pane-head"><h2>Personal assistant</h2><span class="meta"><svg class="ic ic-s" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4"></path></svg>Private</span></div>
 <div class="thread" role="log" aria-label="Personal assistant conversation">
 <div class="thread-inner">
+
 <sc-for list="{{d.home.asst}}" as="mg" hint-placeholder-count="2">
 <sc-if value="{{mg.note}}" hint-placeholder-val="{{false}}"><p class="msg-note"><svg class="ic ic-s" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4"></path></svg><span>{{mg.text}}</span></p></sc-if>
 <sc-if value="{{mg.me}}" hint-placeholder-val="{{false}}"><div class="msg-me"><span class="sr">You: </span>{{mg.text}}</div></sc-if>
 <sc-if value="{{mg.quoted}}" hint-placeholder-val="{{false}}"><div class="msg-me msg-quoted"><small>{{mg.name}}</small>{{mg.text}}</div></sc-if>
 <sc-if value="{{mg.agent}}" hint-placeholder-val="{{true}}"><div class="msg-agent">
 <p class="msg-who"><b>{{mg.name}}</b><span>{{mg.time}}</span></p>
+<sc-if value="{{mg.showTools}}" hint-placeholder-val="{{false}}">
+<details class="tool-group"><summary>{{mg.summary}}<svg class="ic ic-s" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg></summary>
+<sc-for list="{{mg.tools}}" as="tool" hint-placeholder-count="1"><div class="tool-step">{{tool}}</div></sc-for></details></sc-if>
 <p class="msg-text">{{mg.text}}</p>
 <sc-if value="{{mg.hasNote}}" hint-placeholder-val="{{false}}"><p class="msg-receipt"><svg class="ic ic-s" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"></path></svg>{{mg.noteText}}</p></sc-if>
 <sc-if value="{{mg.hasActs}}" hint-placeholder-val="{{false}}"><div class="msg-acts"><sc-for list="{{mg.acts}}" as="ac" hint-placeholder-count="1"><button type="button" class="{{ac.cls}}" onClick="{{ac.run}}">{{ac.label}}</button></sc-for></div></sc-if>
@@ -502,12 +609,16 @@ body { margin: 0 }
 <div class="pane-head"><h2>Atlas</h2><span class="meta"><svg class="ic ic-s" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4"></path></svg>Your private conversation</span></div>
 <div class="thread" role="log" aria-label="Conversation with Atlas">
 <div class="thread-inner">
+
 <sc-for list="{{d.proj.coord}}" as="mg" hint-placeholder-count="2">
 <sc-if value="{{mg.note}}" hint-placeholder-val="{{false}}"><p class="msg-note"><svg class="ic ic-s" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4"></path></svg><span>{{mg.text}}</span></p></sc-if>
 <sc-if value="{{mg.me}}" hint-placeholder-val="{{false}}"><div class="msg-me"><span class="sr">You: </span>{{mg.text}}</div></sc-if>
 <sc-if value="{{mg.quoted}}" hint-placeholder-val="{{false}}"><div class="msg-me msg-quoted"><small>{{mg.name}}</small>{{mg.text}}</div></sc-if>
 <sc-if value="{{mg.agent}}" hint-placeholder-val="{{true}}"><div class="msg-agent">
 <p class="msg-who"><b>{{mg.name}}</b><span>{{mg.time}}</span></p>
+<sc-if value="{{mg.showTools}}" hint-placeholder-val="{{false}}">
+<details class="tool-group"><summary>{{mg.summary}}<svg class="ic ic-s" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg></summary>
+<sc-for list="{{mg.tools}}" as="tool" hint-placeholder-count="1"><div class="tool-step">{{tool}}</div></sc-for></details></sc-if>
 <p class="msg-text">{{mg.text}}</p>
 <sc-if value="{{mg.hasNote}}" hint-placeholder-val="{{false}}"><p class="msg-receipt"><svg class="ic ic-s" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"></path></svg>{{mg.noteText}}</p></sc-if>
 <sc-if value="{{mg.hasActs}}" hint-placeholder-val="{{false}}"><div class="msg-acts"><sc-for list="{{mg.acts}}" as="ac" hint-placeholder-count="1"><button type="button" class="{{ac.cls}}" onClick="{{ac.run}}">{{ac.label}}</button></sc-for></div></sc-if>
@@ -647,24 +758,30 @@ body { margin: 0 }
 <sc-if value="{{d.sess.ok}}" hint-placeholder-val="{{true}}">
 <section class="pane pane-chat pane-full pane-session" aria-label="Session">
 <div class="sess-head">
-<div class="grow"><h2>{{d.sess.title}}</h2><p class="meta">{{d.sess.kind}} · <svg class="ic ic-s" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01"></path></svg>{{d.sess.where}}<sc-if value="{{d.sess.hasRun}}" hint-placeholder-val="{{false}}"> · <span class="mono">{{d.sess.runId}}</span></sc-if></p></div>
-<span class="{{d.sess.statusCls}}" role="status">{{d.sess.status}}</span>
+<div class="grow"><sc-if value="{{d.sess.showMeta}}" hint-placeholder-val="{{false}}">{{d.sess.kind}} · {{d.sess.where}}<sc-if value="{{d.sess.hasRun}}" hint-placeholder-val="{{false}}"> · <span class="mono">{{d.sess.runId}}</span></sc-if></sc-if></div>
+<sc-if value="{{d.sess.showMeta}}" hint-placeholder-val="{{false}}"><span class="{{d.sess.statusCls}}" role="status">{{d.sess.status}}</span></sc-if>
 <sc-if value="{{d.sess.isShared}}" hint-placeholder-val="{{false}}"><span class="chip"><svg class="ic ic-s" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"></path></svg>{{d.sess.sharedText}}</span><button type="button" class="btn" onClick="{{d.sess.revoke}}">Stop sharing</button></sc-if>
 <sc-if value="{{d.sess.showShare}}" hint-placeholder-val="{{false}}"><button type="button" class="btn" onClick="{{d.sess.share}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 6l-4-4-4 4m4-4v13"></path></svg>Share…</button></sc-if>
 <sc-if value="{{d.sess.canFork}}" hint-placeholder-val="{{false}}"><button type="button" class="btn btn-primary" onClick="{{d.sess.fork}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v12m0 0a3 3 0 1 0 3 3M6 15a3 3 0 0 1 3 3m9-12a3 3 0 1 0 0 .1M18 9a9 9 0 0 1-9 9"></path></svg>Fork into my private session</button></sc-if>
 </div>
+<sc-if value="{{d.desktop.detail}}" hint-placeholder-val="{{false}}">
+<aside class="session-detail"><h2>Session</h2><p>{{d.sess.title}} · {{d.sess.project}}</p><p>Activity · {{d.sess.status}}</p><p>{{d.sess.kind}} · {{d.sess.where}}</p><p>{{d.sess.provider}}</p></aside></sc-if>
 <sc-if value="{{d.sess.readOnly}}" hint-placeholder-val="{{false}}"><p class="banner"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"></path></svg><span>{{d.sess.viewerText}}</span></p></sc-if>
 <sc-if value="{{d.sess.hasForks}}" hint-placeholder-val="{{false}}"><p class="banner banner-quiet"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v12m0 0a3 3 0 1 0 3 3M6 15a3 3 0 0 1 3 3m9-12a3 3 0 1 0 0 .1M18 9a9 9 0 0 1-9 9"></path></svg><span class="grow">You have a private fork of this session.</span><sc-for list="{{d.sess.forks}}" as="fk" hint-placeholder-count="1"><button type="button" class="btn btn-small" onClick="{{fk.on}}">Open {{fk.title}}</button></sc-for></p></sc-if>
 <sc-if value="{{d.sess.unreachable}}" hint-placeholder-val="{{false}}"><div class="empty-state"><span class="empty-icon"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l20 20M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5.2-2.8M19 13a10 10 0 0 0-2-1.4M12 20h.01"></path></svg></span><h3>Session unavailable</h3><p class="muted">{{d.sess.unreachableText}}</p></div></sc-if>
 <sc-if value="{{d.sess.hasSteps}}" hint-placeholder-val="{{false}}"><ol class="steps" aria-label="Run progress"><sc-for list="{{d.sess.steps}}" as="st" hint-placeholder-count="3"><li class="{{st.cls}}"><span class="step-mark" aria-hidden="true"></span><span class="grow">{{st.label}}</span><span class="meta">{{st.state}}</span></li></sc-for></ol></sc-if>
 <sc-if value="{{d.sess.reach}}" hint-placeholder-val="{{true}}"><div class="thread" role="log" aria-label="Session transcript">
 <div class="thread-inner">
+<p class="chat-start">Beginning of conversation</p><p class="day-rule">{{d.sess.day}}</p>
 <sc-for list="{{d.sess.messages}}" as="mg" hint-placeholder-count="2">
 <sc-if value="{{mg.note}}" hint-placeholder-val="{{false}}"><p class="msg-note"><svg class="ic ic-s" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4"></path></svg><span>{{mg.text}}</span></p></sc-if>
 <sc-if value="{{mg.me}}" hint-placeholder-val="{{false}}"><div class="msg-me"><span class="sr">You: </span>{{mg.text}}</div></sc-if>
 <sc-if value="{{mg.quoted}}" hint-placeholder-val="{{false}}"><div class="msg-me msg-quoted"><small>{{mg.name}}</small>{{mg.text}}</div></sc-if>
 <sc-if value="{{mg.agent}}" hint-placeholder-val="{{true}}"><div class="msg-agent">
 <p class="msg-who"><b>{{mg.name}}</b><span>{{mg.time}}</span></p>
+<sc-if value="{{mg.showTools}}" hint-placeholder-val="{{false}}">
+<details class="tool-group"><summary>{{mg.summary}}<svg class="ic ic-s" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg></summary>
+<sc-for list="{{mg.tools}}" as="tool" hint-placeholder-count="1"><div class="tool-step">{{tool}}</div></sc-for></details></sc-if>
 <p class="msg-text">{{mg.text}}</p>
 <sc-if value="{{mg.hasNote}}" hint-placeholder-val="{{false}}"><p class="msg-receipt"><svg class="ic ic-s" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"></path></svg>{{mg.noteText}}</p></sc-if>
 <sc-if value="{{mg.hasActs}}" hint-placeholder-val="{{false}}"><div class="msg-acts"><sc-for list="{{mg.acts}}" as="ac" hint-placeholder-count="1"><button type="button" class="{{ac.cls}}" onClick="{{ac.run}}">{{ac.label}}</button></sc-for></div></sc-if>
@@ -679,9 +796,10 @@ body { margin: 0 }
 <div class="composer-card">
 <label class="sr" for="{{d.side}}-sess">Message this session</label>
 <textarea id="{{d.side}}-sess" rows="2" placeholder="{{d.sess.placeholder}}" value="{{d.sess.draft}}" onChange="{{d.sess.input}}" onKeyDown="{{d.sess.key}}" disabled="{{d.sess.unreachable}}"></textarea>
-<div class="composer-bar"><span class="composer-foot"></span><button type="button" class="send" aria-label="Send" onClick="{{d.sess.send}}" disabled="{{d.sess.cant}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m-6 6 6-6 6 6"></path></svg></button></div>
+<div class="composer-bar"><span class="composer-foot"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"></path></svg><span class="dot"></span>{{d.sess.provider}}<svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2c-2 2-6 3-9 3v6c0 5 5 9 9 11 4-2 9-6 9-11V5c-3 0-7-1-9-3Z"></path></svg> Interactive</span><button type="button" class="send" aria-label="Send" onClick="{{d.sess.send}}" disabled="{{d.sess.cant}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m-6 6 6-6 6 6"></path></svg></button></div>
 </div>
 </div>
+<div class="location-strip"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h20v13H2zM12 17v4M8 21h8"></path></svg>{{d.sess.location}} · <span class="mono">main</span></div>
 </sc-if>
 </section>
 </sc-if>
@@ -692,7 +810,7 @@ body { margin: 0 }
 <h2 class="fresh-title">What should run, and where?</h2>
 <div class="fresh-card">
 <label class="sr" for="{{d.side}}-fresh">Prompt</label>
-<textarea id="{{d.side}}-fresh" rows="3" placeholder="Describe the work" value="{{d.fresh.prompt}}" onChange="{{d.fresh.input}}"></textarea>
+<textarea id="{{d.side}}-fresh" rows="3" placeholder="Describe the work" value="{{d.fresh.prompt}}" onChange="{{d.fresh.input}}" onKeyDown="{{d.fresh.key}}"></textarea>
 <div class="chips"><sc-for list="{{d.fresh.chips}}" as="ch" hint-placeholder-count="2"><button type="button" class="chip-btn" onClick="{{ch.run}}">{{ch.label}}</button></sc-for></div>
 </div>
 <p class="field-label">Run on</p>
@@ -890,53 +1008,88 @@ body { margin: 0 }
 </section>
 <section class="side" data-side="olivia" aria-label="Olivia">
 <p class="persona"><span class="persona-face" aria-hidden="true">O</span><b>Olivia</b><span>Olivia’s MacBook Air</span><span class="persona-net {{demo.olivia.cls}}">{{demo.olivia.label}}</span></p>
-<div class="mac" role="group" aria-label="{{m.person}}’s Mainframe window">
+<div class="mac {{m.desktop.compact}}" role="group" aria-label="{{m.person}}’s Mainframe window">
 <aside class="mac-side" aria-label="Sidebar">
+<div class="desktop-title">
 <div class="mac-lights" aria-hidden="true"><i></i><i></i><i></i></div>
-<nav class="side-nav" aria-label="Navigation">
-<button type="button" class="side-row {{m.navMyWork.cls}}" onClick="{{m.navMyWork.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5M5 9v11h5v-6h4v6h5V9"></path></svg><span class="grow">My Work</span></button>
-<button type="button" class="side-row {{m.navNew.cls}}" onClick="{{m.navNew.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"></path></svg><span class="grow">New session</span></button>
-<p class="side-label">Projects</p>
-<sc-if value="{{m.projects.inFieldnotes}}" hint-placeholder-val="{{true}}">
-<button type="button" class="side-row {{m.projects.fn.cls}}" onClick="{{m.projects.fn.on}}"><span class="tile" aria-hidden="true">F</span><span class="grow">Fieldnotes</span><span class="side-badge">{{m.projects.fn.badge}}</span></button>
-<div class="side-subs" aria-label="Fieldnotes">
-<button type="button" class="side-row side-sub {{m.projects.sub.project.cls}}" onClick="{{m.projects.sub.project.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5M5 9v11h5v-6h4v6h5V9"></path></svg><span class="grow">Home</span></button>
-<button type="button" class="side-row side-sub {{m.projects.sub.tasks.cls}}" onClick="{{m.projects.sub.tasks.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 2 2 3-4m-5 9 2 2 3-4m4-4h9m-9 7h9"></path></svg><span class="grow">Tasks</span></button>
-<button type="button" class="side-row side-sub {{m.projects.sub.artifacts.cls}}" onClick="{{m.projects.sub.artifacts.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Zm0 0v5h5M9 13h6m-6 4h6"></path></svg><span class="grow">Artifacts</span></button>
-<button type="button" class="side-row side-sub {{m.projects.sub.settings.cls}}" onClick="{{m.projects.sub.settings.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.4-3a7.4 7.4 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-2-1.2L14.5 3h-5l-.4 2.6a7.6 7.6 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7.4 7.4 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 2 1.2l.4 2.6h5l.4-2.6a7.6 7.6 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2Z"></path></svg><span class="grow">Settings</span></button>
+<button type="button" class="view-mode {{m.desktop.chatCls}}" onClick="{{m.desktop.chat}}">Chat</button>
+<button type="button" class="view-mode {{m.desktop.workspaceCls}}" onClick="{{m.desktop.workspace}}">Workspace</button>
+<span class="grow"></span><button type="button" class="icon-btn " title="Search sessions" aria-label="Search sessions" onClick="{{m.desktop.search}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0Zm-2 6 6 6"></path></svg></button>
 </div>
+<div class="desktop-center">
+<div class="desktop-rail">
+<button type="button" class="icon-btn {{m.desktop.chatCls}}" title="Chat" aria-label="Chat" onClick="{{m.desktop.chat}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 17H7l-4 4V5a2 2 0 0 1 2-2h15a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2Z"></path></svg></button>
+<button type="button" class="icon-btn {{m.navMyWork.cls}}" title="My Work" aria-label="My Work" onClick="{{m.navMyWork.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h18v18H3zM8 7v7m4-7v10m4-10v4"></path></svg></button>
+<button type="button" class="icon-btn " title="Workers" aria-label="Workers" onClick="{{m.foot.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2 3 14h8l-1 8 11-12h-8z"></path></svg></button>
+<button type="button" class="icon-btn " title="Search sessions" aria-label="Search sessions" onClick="{{m.desktop.search}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0Zm-2 6 6 6"></path></svg></button>
+<span class="grow"></span>
+<button type="button" class="icon-btn connection {{m.foot.netCls}}" title="Account and workers" aria-label="Account and workers" onClick="{{m.foot.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h20v13H2zM12 17v4M8 21h8"></path></svg></button>
+<button type="button" class="icon-btn {{m.foot.cls}}" title="Settings" aria-label="Settings" onClick="{{m.foot.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.4-3a7.4 7.4 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-2-1.2L14.5 3h-5l-.4 2.6a7.6 7.6 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7.4 7.4 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 2 1.2l.4 2.6h5l.4-2.6a7.6 7.6 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2Z"></path></svg></button>
+</div>
+<div class="history">
+<div class="side-tools"><button type="button" class="icon-btn " title="Toggle sidebar" aria-label="Toggle sidebar" onClick="{{m.desktop.collapse}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h18v18H3zM10 3v18"></path></svg></button></div>
+<nav class="side-nav" aria-label="Sessions">
+<button type="button" class="side-row {{m.navNew.cls}}" onClick="{{m.navNew.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7M9 15l1-4L19 2l3 3-9 9Z"></path></svg><span class="grow">New session</span><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"></path></svg></button>
+<button type="button" class="side-row project-switch side-sub" onClick="{{m.projects.active.on}}">
+<span class="project-mark">{{m.projects.active.letter}}</span><span class="grow">{{m.projects.active.name}}<small>{{m.projects.active.subtitle}}</small></span><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5M5 9v11h5v-6h4v6h5V9"></path></svg>
+</button>
+<sc-if value="{{m.projects.both}}" hint-placeholder-val="{{false}}">
+<sc-for list="{{m.projects.list}}" as="pr" hint-placeholder-count="1"><button type="button" class="side-row" onClick="{{pr.on}}"><span class="tile">{{pr.letter}}</span>{{pr.name}}</button></sc-for>
 </sc-if>
-<sc-for list="{{m.projects.list}}" as="pr" hint-placeholder-count="1">
-<button type="button" class="side-row {{pr.cls}}" onClick="{{pr.on}}"><span class="tile" aria-hidden="true">{{pr.letter}}</span><span class="grow">{{pr.name}}</span><span class="side-badge">{{pr.badge}}</span></button>
-</sc-for>
-<p class="side-label">Sessions</p>
-<sc-for list="{{m.sessions.rows}}" as="se" hint-placeholder-count="0">
-<button type="button" class="side-row {{se.cls}}" onClick="{{se.on}}"><span class="dot {{se.dot}}" aria-hidden="true"></span><span class="grow">{{se.title}}</span><span class="side-meta">{{se.where}}</span></button>
-</sc-for>
-<sc-if value="{{m.sessions.none}}" hint-placeholder-val="{{true}}"><p class="side-empty">No sessions yet</p></sc-if>
-<sc-if value="{{m.sessions.hasShared}}" hint-placeholder-val="{{false}}">
-<p class="side-label">Shared with you</p>
-<sc-for list="{{m.sessions.shared}}" as="sh" hint-placeholder-count="1">
-<button type="button" class="side-row {{sh.cls}}" onClick="{{sh.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"></path></svg><span class="grow">{{sh.title}}</span><span class="side-meta">{{sh.owner}}</span></button>
-</sc-for>
+<sc-if value="{{m.desktop.searching}}" hint-placeholder-val="{{false}}">
+<input class="session-query" type="search" value="{{m.sessions.query}}" aria-label="Search session titles" placeholder="Search sessions…" onChange="{{m.sessions.filter}}">
 </sc-if>
+<sc-for list="{{m.sessions.sections}}" as="section" hint-placeholder-count="3">
+<p class="side-label">{{section.name}}</p>
+<sc-for list="{{section.rows}}" as="se" hint-placeholder-count="2">
+<button type="button" class="side-row session-row {{se.cls}}" title="{{se.title}}" onClick="{{se.on}}">
+<span class="tile" title="{{se.project}}">{{se.letter}}</span><span class="grow">{{se.title}}</span>
+<sc-if value="{{se.active}}" hint-placeholder-val="{{false}}"><span class="dot {{se.dot}}"></span></sc-if>
+<span class="side-meta">{{se.when}}</span></button>
+</sc-for></sc-for>
+<sc-if value="{{m.sessions.none}}" hint-placeholder-val="{{false}}"><p class="side-empty">No matching sessions</p></sc-if>
 </nav>
-<div class="side-foot">
-<button type="button" class="acct {{m.foot.cls}}" onClick="{{m.foot.on}}"><span class="avatar" aria-hidden="true">{{m.initial}}</span><span class="acct-text"><b>{{m.foot.label}}</b><small>{{m.foot.sub}}</small></span></button>
-<p class="net {{m.foot.netCls}}" role="status"><span class="dot" aria-hidden="true"></span>{{m.foot.net}}</p>
-</div>
-</aside>
+<div class="account-row">
+<button type="button" class="side-row {{m.navMyWork.cls}}" onClick="{{m.navMyWork.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 2 2 3-4m-5 9 2 2 3-4m4-4h9m-9 7h9"></path></svg>My Work</button>
+<button type="button" class="acct {{m.foot.cls}}" onClick="{{m.foot.on}}" title="{{m.desktop.account}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19a4.5 4.5 0 1 0-1.4-8.8A6 6 0 0 0 4.5 12 3.5 3.5 0 0 0 6 19Z"></path></svg><span>{{m.desktop.account}}</span><span class="sr">{{m.foot.label}}</span></button>
+</div></div></div><div class="usage"><button type="button" onClick="{{m.desktop.usageToggle}}" aria-expanded="{{m.desktop.usage}}">Usage <svg class="ic ic-s" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg>
+<sc-if value="{{m.desktop.compactUsage}}" hint-placeholder-val="{{false}}"><span>Claude · Weekly 75%</span></sc-if></button>
+<sc-if value="{{m.desktop.usage}}" hint-placeholder-val="{{true}}">
+<div class="quota"><span>Claude</span><progress value="75" max="100" aria-label="Claude"></progress><span>75%</span></div>
+<div class="quota-meta"><span>Weekly</span><span>Resets in 2d 8h</span></div><div class="quota"><span>Codex</span><progress value="18" max="100" aria-label="Codex"></progress><span>18%</span></div>
+<div class="quota-meta"><span>5-hour</span><span>Resets in 3h 16m</span></div>
+</sc-if></div></aside>
 <div class="mac-main">
 <header class="main-head">
+<sc-if value="{{m.desktop.session}}" hint-placeholder-val="{{true}}">
+<div class="session-tabs">
+<sc-for list="{{m.sessions.tabs}}" as="tab" hint-placeholder-count="2">
+<div class="session-tab {{tab.cls}}"><button type="button" class="tab-title" onClick="{{tab.on}}"><span class="dot"></span><span class="grow">{{tab.title}}</span></button>
+<button type="button" class="tab-close" aria-label="{{tab.closeLabel}}" onClick="{{tab.close}}"><svg class="ic ic-s" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"></path></svg></button></div>
+</sc-for>
+<button type="button" class="icon-btn " title="New session" aria-label="New session" onClick="{{m.navNew.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"></path></svg></button></div>
+<button type="button" class="icon-btn info-btn" title="Session details" aria-label="Session details" onClick="{{m.desktop.info}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM12 11v5m0-9v.5"></path></svg></button>
+</sc-if>
+<sc-if value="{{m.desktop.other}}" hint-placeholder-val="{{false}}">
 <p class="crumbs"><sc-if value="{{m.hdr.hasCrumb}}" hint-placeholder-val="{{false}}"><span class="crumb">{{m.hdr.crumb}}</span><span class="crumb-sep" aria-hidden="true">/</span></sc-if><b>{{m.hdr.title}}</b></p>
+<sc-if value="{{m.hdr.inProject}}" hint-placeholder-val="{{false}}">
+<nav class="project-sections" aria-label="Project">
+<button type="button" class="side-sub {{m.projects.sub.project.cls}}" onClick="{{m.projects.sub.project.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5M5 9v11h5v-6h4v6h5V9"></path></svg><span class="grow">Home</span></button><button type="button" class="side-sub {{m.projects.sub.tasks.cls}}" onClick="{{m.projects.sub.tasks.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 2 2 3-4m-5 9 2 2 3-4m4-4h9m-9 7h9"></path></svg><span class="grow">Tasks</span></button><button type="button" class="side-sub {{m.projects.sub.artifacts.cls}}" onClick="{{m.projects.sub.artifacts.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Zm0 0v5h5M9 13h6m-6 4h6"></path></svg><span class="grow">Artifacts</span></button><button type="button" class="side-sub {{m.projects.sub.settings.cls}}" onClick="{{m.projects.sub.settings.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.4-3a7.4 7.4 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-2-1.2L14.5 3h-5l-.4 2.6a7.6 7.6 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7.4 7.4 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 2 1.2l.4 2.6h5l.4-2.6a7.6 7.6 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2Z"></path></svg><span class="grow">Settings</span></button>
+</nav></sc-if>
 <div class="head-right">
 <sc-if value="{{m.hdr.showBadge}}" hint-placeholder-val="{{false}}"><span class="chip">{{m.hdr.badge}}</span></sc-if>
 <sc-if value="{{m.hdr.showMembers}}" hint-placeholder-val="{{false}}"><span class="faces" aria-label="Members"><sc-for list="{{m.hdr.members}}" as="mb" hint-placeholder-count="1"><span class="face" title="{{mb.title}}">{{mb.initial}}</span></sc-for></span></sc-if>
 <sc-if value="{{m.hdr.showInvite}}" hint-placeholder-val="{{false}}"><button type="button" class="btn" onClick="{{m.hdr.invite}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21a8 8 0 0 0-16 0M12 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z"></path></svg>Invite</button></sc-if>
 </div>
-</header>
+</sc-if></header>
 <sc-if value="{{m.off.show}}" hint-placeholder-val="{{false}}"><p class="offline-bar" role="status"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l20 20M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5.2-2.8M19 13a10 10 0 0 0-2-1.4M12 20h.01"></path></svg><span>{{m.off.text}}</span></p></sc-if>
 <div class="main-body">
+<sc-if value="{{m.desktop.local}}" hint-placeholder-val="{{false}}">
+<section class="pane pane-scroll pane-full"><div class="pane-head"><h2>Pressbook</h2><span class="meta">Local project</span></div>
+<p class="field-label">Sessions on this Mac</p>
+<sc-for list="{{m.desktop.localChats}}" as="lc" hint-placeholder-count="2">
+<button type="button" class="side-row" onClick="{{lc.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 17H7l-4 4V5a2 2 0 0 1 2-2h15a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2Z"></path></svg><span class="grow">{{lc.title}}</span>{{lc.when}}</button></sc-for>
+</section></sc-if>
 <sc-if value="{{m.r.mywork}}" hint-placeholder-val="{{true}}">
 <div class="split">
 <section class="pane pane-scroll" aria-label="My Work">
@@ -970,12 +1123,16 @@ body { margin: 0 }
 <div class="pane-head"><h2>Personal assistant</h2><span class="meta"><svg class="ic ic-s" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4"></path></svg>Private</span></div>
 <div class="thread" role="log" aria-label="Personal assistant conversation">
 <div class="thread-inner">
+
 <sc-for list="{{m.home.asst}}" as="mg" hint-placeholder-count="2">
 <sc-if value="{{mg.note}}" hint-placeholder-val="{{false}}"><p class="msg-note"><svg class="ic ic-s" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4"></path></svg><span>{{mg.text}}</span></p></sc-if>
 <sc-if value="{{mg.me}}" hint-placeholder-val="{{false}}"><div class="msg-me"><span class="sr">You: </span>{{mg.text}}</div></sc-if>
 <sc-if value="{{mg.quoted}}" hint-placeholder-val="{{false}}"><div class="msg-me msg-quoted"><small>{{mg.name}}</small>{{mg.text}}</div></sc-if>
 <sc-if value="{{mg.agent}}" hint-placeholder-val="{{true}}"><div class="msg-agent">
 <p class="msg-who"><b>{{mg.name}}</b><span>{{mg.time}}</span></p>
+<sc-if value="{{mg.showTools}}" hint-placeholder-val="{{false}}">
+<details class="tool-group"><summary>{{mg.summary}}<svg class="ic ic-s" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg></summary>
+<sc-for list="{{mg.tools}}" as="tool" hint-placeholder-count="1"><div class="tool-step">{{tool}}</div></sc-for></details></sc-if>
 <p class="msg-text">{{mg.text}}</p>
 <sc-if value="{{mg.hasNote}}" hint-placeholder-val="{{false}}"><p class="msg-receipt"><svg class="ic ic-s" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"></path></svg>{{mg.noteText}}</p></sc-if>
 <sc-if value="{{mg.hasActs}}" hint-placeholder-val="{{false}}"><div class="msg-acts"><sc-for list="{{mg.acts}}" as="ac" hint-placeholder-count="1"><button type="button" class="{{ac.cls}}" onClick="{{ac.run}}">{{ac.label}}</button></sc-for></div></sc-if>
@@ -1025,12 +1182,16 @@ body { margin: 0 }
 <div class="pane-head"><h2>Atlas</h2><span class="meta"><svg class="ic ic-s" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4"></path></svg>Your private conversation</span></div>
 <div class="thread" role="log" aria-label="Conversation with Atlas">
 <div class="thread-inner">
+
 <sc-for list="{{m.proj.coord}}" as="mg" hint-placeholder-count="2">
 <sc-if value="{{mg.note}}" hint-placeholder-val="{{false}}"><p class="msg-note"><svg class="ic ic-s" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4"></path></svg><span>{{mg.text}}</span></p></sc-if>
 <sc-if value="{{mg.me}}" hint-placeholder-val="{{false}}"><div class="msg-me"><span class="sr">You: </span>{{mg.text}}</div></sc-if>
 <sc-if value="{{mg.quoted}}" hint-placeholder-val="{{false}}"><div class="msg-me msg-quoted"><small>{{mg.name}}</small>{{mg.text}}</div></sc-if>
 <sc-if value="{{mg.agent}}" hint-placeholder-val="{{true}}"><div class="msg-agent">
 <p class="msg-who"><b>{{mg.name}}</b><span>{{mg.time}}</span></p>
+<sc-if value="{{mg.showTools}}" hint-placeholder-val="{{false}}">
+<details class="tool-group"><summary>{{mg.summary}}<svg class="ic ic-s" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg></summary>
+<sc-for list="{{mg.tools}}" as="tool" hint-placeholder-count="1"><div class="tool-step">{{tool}}</div></sc-for></details></sc-if>
 <p class="msg-text">{{mg.text}}</p>
 <sc-if value="{{mg.hasNote}}" hint-placeholder-val="{{false}}"><p class="msg-receipt"><svg class="ic ic-s" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"></path></svg>{{mg.noteText}}</p></sc-if>
 <sc-if value="{{mg.hasActs}}" hint-placeholder-val="{{false}}"><div class="msg-acts"><sc-for list="{{mg.acts}}" as="ac" hint-placeholder-count="1"><button type="button" class="{{ac.cls}}" onClick="{{ac.run}}">{{ac.label}}</button></sc-for></div></sc-if>
@@ -1170,24 +1331,30 @@ body { margin: 0 }
 <sc-if value="{{m.sess.ok}}" hint-placeholder-val="{{true}}">
 <section class="pane pane-chat pane-full pane-session" aria-label="Session">
 <div class="sess-head">
-<div class="grow"><h2>{{m.sess.title}}</h2><p class="meta">{{m.sess.kind}} · <svg class="ic ic-s" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01"></path></svg>{{m.sess.where}}<sc-if value="{{m.sess.hasRun}}" hint-placeholder-val="{{false}}"> · <span class="mono">{{m.sess.runId}}</span></sc-if></p></div>
-<span class="{{m.sess.statusCls}}" role="status">{{m.sess.status}}</span>
+<div class="grow"><sc-if value="{{m.sess.showMeta}}" hint-placeholder-val="{{false}}">{{m.sess.kind}} · {{m.sess.where}}<sc-if value="{{m.sess.hasRun}}" hint-placeholder-val="{{false}}"> · <span class="mono">{{m.sess.runId}}</span></sc-if></sc-if></div>
+<sc-if value="{{m.sess.showMeta}}" hint-placeholder-val="{{false}}"><span class="{{m.sess.statusCls}}" role="status">{{m.sess.status}}</span></sc-if>
 <sc-if value="{{m.sess.isShared}}" hint-placeholder-val="{{false}}"><span class="chip"><svg class="ic ic-s" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"></path></svg>{{m.sess.sharedText}}</span><button type="button" class="btn" onClick="{{m.sess.revoke}}">Stop sharing</button></sc-if>
 <sc-if value="{{m.sess.showShare}}" hint-placeholder-val="{{false}}"><button type="button" class="btn" onClick="{{m.sess.share}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 6l-4-4-4 4m4-4v13"></path></svg>Share…</button></sc-if>
 <sc-if value="{{m.sess.canFork}}" hint-placeholder-val="{{false}}"><button type="button" class="btn btn-primary" onClick="{{m.sess.fork}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v12m0 0a3 3 0 1 0 3 3M6 15a3 3 0 0 1 3 3m9-12a3 3 0 1 0 0 .1M18 9a9 9 0 0 1-9 9"></path></svg>Fork into my private session</button></sc-if>
 </div>
+<sc-if value="{{m.desktop.detail}}" hint-placeholder-val="{{false}}">
+<aside class="session-detail"><h2>Session</h2><p>{{m.sess.title}} · {{m.sess.project}}</p><p>Activity · {{m.sess.status}}</p><p>{{m.sess.kind}} · {{m.sess.where}}</p><p>{{m.sess.provider}}</p></aside></sc-if>
 <sc-if value="{{m.sess.readOnly}}" hint-placeholder-val="{{false}}"><p class="banner"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"></path></svg><span>{{m.sess.viewerText}}</span></p></sc-if>
 <sc-if value="{{m.sess.hasForks}}" hint-placeholder-val="{{false}}"><p class="banner banner-quiet"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v12m0 0a3 3 0 1 0 3 3M6 15a3 3 0 0 1 3 3m9-12a3 3 0 1 0 0 .1M18 9a9 9 0 0 1-9 9"></path></svg><span class="grow">You have a private fork of this session.</span><sc-for list="{{m.sess.forks}}" as="fk" hint-placeholder-count="1"><button type="button" class="btn btn-small" onClick="{{fk.on}}">Open {{fk.title}}</button></sc-for></p></sc-if>
 <sc-if value="{{m.sess.unreachable}}" hint-placeholder-val="{{false}}"><div class="empty-state"><span class="empty-icon"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l20 20M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5.2-2.8M19 13a10 10 0 0 0-2-1.4M12 20h.01"></path></svg></span><h3>Session unavailable</h3><p class="muted">{{m.sess.unreachableText}}</p></div></sc-if>
 <sc-if value="{{m.sess.hasSteps}}" hint-placeholder-val="{{false}}"><ol class="steps" aria-label="Run progress"><sc-for list="{{m.sess.steps}}" as="st" hint-placeholder-count="3"><li class="{{st.cls}}"><span class="step-mark" aria-hidden="true"></span><span class="grow">{{st.label}}</span><span class="meta">{{st.state}}</span></li></sc-for></ol></sc-if>
 <sc-if value="{{m.sess.reach}}" hint-placeholder-val="{{true}}"><div class="thread" role="log" aria-label="Session transcript">
 <div class="thread-inner">
+<p class="chat-start">Beginning of conversation</p><p class="day-rule">{{m.sess.day}}</p>
 <sc-for list="{{m.sess.messages}}" as="mg" hint-placeholder-count="2">
 <sc-if value="{{mg.note}}" hint-placeholder-val="{{false}}"><p class="msg-note"><svg class="ic ic-s" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4"></path></svg><span>{{mg.text}}</span></p></sc-if>
 <sc-if value="{{mg.me}}" hint-placeholder-val="{{false}}"><div class="msg-me"><span class="sr">You: </span>{{mg.text}}</div></sc-if>
 <sc-if value="{{mg.quoted}}" hint-placeholder-val="{{false}}"><div class="msg-me msg-quoted"><small>{{mg.name}}</small>{{mg.text}}</div></sc-if>
 <sc-if value="{{mg.agent}}" hint-placeholder-val="{{true}}"><div class="msg-agent">
 <p class="msg-who"><b>{{mg.name}}</b><span>{{mg.time}}</span></p>
+<sc-if value="{{mg.showTools}}" hint-placeholder-val="{{false}}">
+<details class="tool-group"><summary>{{mg.summary}}<svg class="ic ic-s" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg></summary>
+<sc-for list="{{mg.tools}}" as="tool" hint-placeholder-count="1"><div class="tool-step">{{tool}}</div></sc-for></details></sc-if>
 <p class="msg-text">{{mg.text}}</p>
 <sc-if value="{{mg.hasNote}}" hint-placeholder-val="{{false}}"><p class="msg-receipt"><svg class="ic ic-s" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"></path></svg>{{mg.noteText}}</p></sc-if>
 <sc-if value="{{mg.hasActs}}" hint-placeholder-val="{{false}}"><div class="msg-acts"><sc-for list="{{mg.acts}}" as="ac" hint-placeholder-count="1"><button type="button" class="{{ac.cls}}" onClick="{{ac.run}}">{{ac.label}}</button></sc-for></div></sc-if>
@@ -1202,9 +1369,10 @@ body { margin: 0 }
 <div class="composer-card">
 <label class="sr" for="{{m.side}}-sess">Message this session</label>
 <textarea id="{{m.side}}-sess" rows="2" placeholder="{{m.sess.placeholder}}" value="{{m.sess.draft}}" onChange="{{m.sess.input}}" onKeyDown="{{m.sess.key}}" disabled="{{m.sess.unreachable}}"></textarea>
-<div class="composer-bar"><span class="composer-foot"></span><button type="button" class="send" aria-label="Send" onClick="{{m.sess.send}}" disabled="{{m.sess.cant}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m-6 6 6-6 6 6"></path></svg></button></div>
+<div class="composer-bar"><span class="composer-foot"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"></path></svg><span class="dot"></span>{{m.sess.provider}}<svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2c-2 2-6 3-9 3v6c0 5 5 9 9 11 4-2 9-6 9-11V5c-3 0-7-1-9-3Z"></path></svg> Interactive</span><button type="button" class="send" aria-label="Send" onClick="{{m.sess.send}}" disabled="{{m.sess.cant}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m-6 6 6-6 6 6"></path></svg></button></div>
 </div>
 </div>
+<div class="location-strip"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h20v13H2zM12 17v4M8 21h8"></path></svg>{{m.sess.location}} · <span class="mono">main</span></div>
 </sc-if>
 </section>
 </sc-if>
@@ -1215,7 +1383,7 @@ body { margin: 0 }
 <h2 class="fresh-title">What should run, and where?</h2>
 <div class="fresh-card">
 <label class="sr" for="{{m.side}}-fresh">Prompt</label>
-<textarea id="{{m.side}}-fresh" rows="3" placeholder="Describe the work" value="{{m.fresh.prompt}}" onChange="{{m.fresh.input}}"></textarea>
+<textarea id="{{m.side}}-fresh" rows="3" placeholder="Describe the work" value="{{m.fresh.prompt}}" onChange="{{m.fresh.input}}" onKeyDown="{{m.fresh.key}}"></textarea>
 <div class="chips"><sc-for list="{{m.fresh.chips}}" as="ch" hint-placeholder-count="2"><button type="button" class="chip-btn" onClick="{{ch.run}}">{{ch.label}}</button></sc-for></div>
 </div>
 <p class="field-label">Run on</p>
@@ -1463,10 +1631,11 @@ function seedProject() {
 }
 
 function seedPerson(id) {
+  const sessions = savedSessions(id);
   return {
     id, account: 'out', online: true, cache: null, notice: null,
-    route: 'mywork', art: null, artTab: 'preview', ver: null, cmpA: 0, cmpB: 0, sid: null, setTab: 'members',
-    dialog: null, toasts: [], drafts: {}, priv: [], sessions: [], todos: [], asst: [], coord: [],
+    route: 'session', tabs: [sessions[1].id, sessions[0].id], query: '', art: null, artTab: 'preview', ver: null, cmpA: 0, cmpB: 0, sid: sessions[0].id, setTab: 'members',
+    dialog: null, toasts: [], drafts: {}, priv: [], sessions, todos: [], asst: [], coord: [],
     coordDraft: '', asstDraft: '', newTodo: '', commentDraft: '', taskOpen: null, taskDraft: '',
     delegation: 'ask', fresh: { prompt: '', worker: 'mac', mode: 'direct' }, localProjects: [],
   };
@@ -1505,6 +1674,54 @@ function seed() {
     log: [{ t: 600, text: 'Both Macs are running locally. No one is signed in to Mainframe Cloud.' }],
     people: { james: seedJames(), olivia: seedOlivia() },
   };
+}
+
+const HISTORY = {
+  james: [
+    ['Offline sync', 'What happens if I change a note offline and someone else edits it too?',
+      'You keep your local copy. When you reconnect, the server compares the version you started from with the latest saved version. If both versions changed, you get a comparison before anything is overwritten.',
+      'Read 2 files', ['Read sync/merge.ts', 'Read docs/offline.md'],
+      'Check that cancelling the comparison keeps my draft.',
+      'The draft survives Cancel. It also survives closing the notebook and reopening it offline. All 12 sync tests passed.',
+      'Ran 1 command', ['pnpm test sync/merge.spec.ts   ·   exit 0'], 'I’d add a test for a second edit arriving while the comparison is open.'],
+    ['Brand palette', 'Check the colours in our brand guide.', 'Moss green is the action colour. The guide still needs a colour for warnings.'],
+    ['Launch checklist', 'What is left before launch?', 'Review the sync spec, approve the launch note and export the final logo.'],
+    ['Notebook search', 'Can I find a note by tag?', 'Yes. Select a tag in the notebook to filter the list. The filter also works offline.'],
+    ['Compare plans', 'Which plan allows shared notebooks?', 'The team plan includes shared notebooks. The personal plan keeps notebooks private.'],
+    ['Map downloads', 'How do I keep a map for a field visit?', 'Open the map while online and select Save area. The saved area remains available without a connection.'],
+  ],
+  olivia: [
+    ['Spring catalogue', 'Check the spring catalogue against the printer’s requirements.',
+      'The cover and all 24 pages have the required 3 mm bleed. Two photographs on page 8 are below the printer’s 300 dpi minimum.',
+      'Read 2 files', ['Read print/requirements.md', 'Read exports/preflight.txt'],
+      'Do we have higher resolution originals?',
+      'Yes. Both originals are in the March shoot folder. At the current crop they print at 342 and 328 dpi. The captions and page layout can stay as they are.',
+      'Searched 1 folder', ['Searched photos/march for the two image names'], 'Replace the two linked files on page 8, then run preflight again.'],
+    ['Photo credits', 'Are the credits complete?', 'The cover credit is missing. All the photographs inside the catalogue have credits.'],
+    ['Printer quotes', 'Compare both print estimates.', 'The first quote includes delivery. The second saves £45 if you collect the boxes.'],
+    ['Export moodboard', 'What format should I send?', 'Use a single PDF for review and keep the original images in the project folder.'],
+    ['Cover options', 'Which cover has more room for the title?', 'The second cover has more space above the photograph and fits a two-line title.'],
+    ['Index proof', 'Find the incorrect page reference.', 'The index points to page 18 for Studio visits. The section begins on page 20.'],
+  ],
+};
+
+function savedSessions(who) {
+  return HISTORY[who].map(([title, ask, reply, group, steps, next, answer, check, result, suggestion], i) => {
+    const id = who + '-local-' + i;
+    const t = [599, 572, 488, -60, -215, -3600][i];
+    const messages = [];
+    function add(role, text, summary, tools) {
+      messages.push({ id: id + '-' + messages.length, who: role, text, t: (t + 4320) % 1440, acts: [], summary, tools });
+    }
+    add('me', ask);
+    add('agent', reply, group, steps);
+    if (next) { add('me', next); add('agent', answer, check, result); }
+    return {
+      id, title, owner: who, project: who === 'james' ? 'Fieldnotes' : 'Pressbook',
+      kind: 'direct', worker: 'mac', status: 'idle', steps: [], draft: '', t, pinned: i === 0,
+      messages, suggestion: suggestion || reply,
+    };
+  });
 }
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -1875,12 +2092,13 @@ Object.assign(ACTIONS, {
     me.route = 'session';
     me.sid = sid;
   },
-  sessionInput(s, p) { const loc = findSession(s, p.sid); if (loc) loc.sess.draft = p.value; },
+  sessionInput(s, p) { const loc = findSession(s, p.sid); if (loc && loc.sess.owner === p.who) loc.sess.draft = p.value; },
   sessionSend(s, p) {
     const loc = findSession(s, p.sid);
-    if (!loc || !loc.sess.draft.trim() || !hostReachable(s, p.who, loc)) return;
+    if (!loc || loc.sess.owner !== p.who || !loc.sess.draft.trim() || !hostReachable(s, p.who, loc)) return;
     loc.sess.messages.push(msg(s, 'me', loc.sess.draft.trim()));
     loc.sess.draft = '';
+    loc.sess.t = s.clock;
     loc.sess.busy = true;
     later(s, 900, 'sessionReply', { sid: p.sid });
   },
@@ -1894,7 +2112,7 @@ Object.assign(ACTIONS, {
     const replies = {
       branch: branchReply(asked),
       fork: 'Simulated reply from your own provider. This fork no longer follows the original session.',
-      direct: 'Ran on ' + where + ' in the Fieldnotes checkout. 214 tests passed. Nothing else changed.',
+      direct: x.suggestion || 'Ran on ' + where + ' in the ' + (x.project || 'Fieldnotes') + ' checkout. 214 tests passed. Nothing else changed.',
     };
     x.messages.push(msg(s, 'agent', replies[x.kind] || replies.direct));
   },
@@ -1960,6 +2178,7 @@ Object.assign(ACTIONS, {
     const me = s.people[p.who];
     const d = me.dialog;
     const loc = findSession(s, d.sid);
+    if (!loc || loc.sess.owner !== p.who || loc.sess.project === 'Pressbook' || !isMember(s, p.who)) return;
     if (!s.proj.cloud) { d.error = 'Invite someone to Fieldnotes first. A local project has no one to share with.'; return; }
     if (!me.online) { d.error = 'You are offline. Nothing was shared.'; return; }
     if (!d.ack) { d.error = 'Confirm that you checked the transcript.'; return; }
@@ -1981,7 +2200,7 @@ Object.assign(ACTIONS, {
   fork(s, p) {
     const loc = findSession(s, p.sid);
     const me = s.people[p.who];
-    if (!loc || !hostReachable(s, p.who, loc)) return;
+    if (!loc || !sessionAccess(s, p.who, loc).share || !sessionAccess(s, p.who, loc).reach) return;
     const sid = nextId(s, 's');
     const copied = clone(loc.sess.messages).map((m) => Object.assign(m, { acts: [], who: m.who === 'me' ? 'quoted' : m.who, name: m.who === 'me' ? nameOf(loc.sess.owner) : '' }));
     me.sessions.unshift({
@@ -2348,7 +2567,7 @@ Object.assign(ACTIONS, {
     const sid = nextId(s, 's');
     const short = prompt.length > 34 ? prompt.slice(0, 33).replace(/\s+\S*$/, '') + '…' : prompt;
     const x = {
-      id: sid, title: (f.mode === 'job' ? 'Job · ' : '') + short, kind: f.mode, owner: p.who, worker: w ? w.id : 'mac', t: s.clock,
+      id: sid, project: access(s, p.who).proj ? 'Fieldnotes' : 'Pressbook', title: (f.mode === 'job' ? 'Job · ' : '') + short, kind: f.mode, owner: p.who, worker: w ? w.id : 'mac', t: s.clock,
       status: f.mode === 'job' ? 'running' : 'idle', steps: f.mode === 'job' ? jobSteps(where) : [], draft: '',
       run: { id: 'r-' + (1000 + s.seq), attempt: 1 },
       messages: [msg(s, 'note', (f.mode === 'job' ? 'Delegated job on ' : 'Direct session on ') + where + '. Private to you. History stays on ' + where + '.'), msg(s, 'me', prompt)],
@@ -2523,7 +2742,7 @@ function buildMilestone(id) {
 function landing(s, id) {
   const d = s.people.james;
   const m = s.people.olivia;
-  if (id === 'signed' || id === 'invited') { d.route = 'settings'; d.setTab = 'members'; }
+  if (id === 'signed' || id === 'invited') { d.route = 'settings'; d.setTab = 'members'; m.route = 'mywork'; }
   if (id === 'joined') { d.route = 'project'; m.route = 'project'; }
   if (id === 'published') { d.route = 'project'; m.route = 'artifact'; m.art = 'brand-guide'; }
   if (id === 'workers') { d.route = 'new'; m.route = 'new'; }
@@ -2533,7 +2752,90 @@ function landing(s, id) {
   }
 }
 
-const ROUTE_TITLES = { mywork: 'My Work', project: 'Home', tasks: 'Tasks', artifacts: 'Artifacts', artifact: 'Artifact', session: 'Session', new: 'New session', settings: 'Project settings', account: 'Account and workers' };
+function recentLabel(age) {
+  if (age < 2) return 'now';
+  if (age < 60) return age + 'm';
+  if (age < 1440) return Math.floor(age / 60) + 'h';
+  return Math.floor(age / 1440) + 'd';
+}
+
+function listEntry(s, who, b, loc) {
+  const me = s.people[who];
+  const x = loc.sess;
+  const up = hostReachable(s, who, loc);
+  const dot = !up ? 'dot-off' : x.status === 'approval' ? 'dot-warn' : x.status === 'running' || x.busy ? 'dot-live' : '';
+  const project = x.project || 'Fieldnotes';
+  const date = x.t < -1440 ? 'Earlier' : x.t < 0 ? 'Yesterday' : 'Today';
+  return {
+    id: x.id, title: x.title, project, letter: project[0], dot, active: !!dot,
+    section: x.owner !== who ? 'Shared with you' : x.pinned ? 'Pinned' : date,
+    when: who !== x.owner ? nameOf(x.owner) : recentLabel(s.clock - x.t),
+    cls: cls(me.route === 'session' && me.sid === x.id),
+    on: b.on('nav', { route: 'session', sid: x.id }), close: b.on('closeTab', { sid: x.id }),
+    closeLabel: 'Close ' + x.title,
+  };
+}
+
+function sessionRows(s, who, b) {
+  const me = s.people[who];
+  const rows = allSessions(s).filter((loc) => sessionAccess(s, who, loc).allowed)
+    .sort((a, z) => z.sess.t - a.sess.t).map((loc) => listEntry(s, who, b, loc));
+  const visible = rows.filter((x) => x.title.toLowerCase().includes(me.query.trim().toLowerCase()));
+  const sections = ['Pinned', 'Shared with you', 'Today', 'Yesterday', 'Earlier']
+    .map((name) => ({ name, rows: visible.filter((x) => x.section === name) })).filter((g) => g.rows.length);
+  const tabs = me.tabs.map((id) => rows.find((x) => x.id === id)).filter(Boolean);
+  return { sections, tabs, none: !sections.length, query: me.query, filter: b.val('filterSessions') };
+}
+
+function desktopView(s, who, b) {
+  const me = s.people[who];
+  const acc = access(s, who);
+  const toggle = (field) => b.on('desktopToggle', { field });
+  const session = me.route === 'session';
+  const target = session || me.route === 'new';
+  return {
+    session, other: !session, chatCls: cls(target), workspaceCls: cls(me.route === 'artifacts' || me.route === 'artifact'),
+    chat: b.on('returnChat'), workspace: b.on('nav', { route: acc.proj ? 'artifacts' : 'local' }),
+    local: me.route === 'local',
+    detail: me.info, info: toggle('info'), searching: me.searching, search: toggle('searching'),
+    compactUsage: !!me.hideUsage, usage: !me.hideUsage, usageToggle: toggle('hideUsage'), compact: cls(me.compact, 'is-compact'), collapse: toggle('compact'),
+    localChats: me.sessions.filter((x) => x.project === 'Pressbook').map((x) => listEntry(s, who, b, { sess: x, mac: who })),
+    account: me.account === 'in' ? nameOf(who) : 'Sign in to Mainframe Cloud',
+  };
+}
+
+function rememberTab(me) {
+  if (me.route !== 'session' || !me.sid || me.tabs.includes(me.sid)) return;
+  me.tabs.push(me.sid);
+  if (me.tabs.length > 4) me.tabs.shift();
+}
+
+Object.assign(ACTIONS, {
+  desktopToggle(s, p) {
+    const me = s.people[p.who];
+    me[p.field] = !me[p.field];
+    if (p.field === 'searching') { me.compact = false; me.query = ''; }
+  },
+  filterSessions(s, p) { s.people[p.who].query = p.value; },
+  returnChat(s, p) {
+    const me = s.people[p.who];
+    const current = findSession(s, me.sid);
+    if (!current || !sessionAccess(s, p.who, current).allowed) me.sid = me.sessions[0].id;
+    me.route = 'session';
+  },
+  closeTab(s, p) {
+    const me = s.people[p.who];
+    me.tabs = me.tabs.filter((id) => {
+      const loc = findSession(s, id);
+      return id !== p.sid && loc && sessionAccess(s, p.who, loc).allowed;
+    });
+    if (p.sid !== me.sid) return;
+    me.sid = me.tabs[me.tabs.length - 1];
+    me.route = me.sid ? 'session' : 'new';
+  },
+});
+
+const ROUTE_TITLES = { mywork: 'My Work', local: 'Pressbook', project: 'Home', tasks: 'Tasks', artifacts: 'Artifacts', artifact: 'Artifact', session: 'Session', new: 'New session', settings: 'Project settings', account: 'Account and workers' };
 const PROJECT_ROUTES = ['project', 'tasks', 'artifacts', 'settings'];
 const cls = (on, name) => (on ? name || 'is-active' : '');
 
@@ -2542,39 +2844,23 @@ function msgView(m, b, readOnly, agent) {
   return {
     id: m.id, me: m.who === 'me', agent: m.who === 'agent', note: m.who === 'note', quoted: m.who === 'quoted',
     name: m.who === 'agent' ? m.name || agent : m.name || '', text: m.text, time: hhmm(m.t),
-    hasNote: !!m.note, noteText: m.note || '', hasActs: acts.length > 0,
+    tools: m.tools || [], showTools: !!m.summary, summary: m.summary, hasNote: !!m.note, noteText: m.note || '', hasActs: acts.length > 0,
     acts: acts.map((a) => ({ label: a.label, cls: a.kind === 'primary' ? 'btn btn-primary' : 'btn', run: a.type === 'nav' ? b.on('nav', a.arg) : b.on(a.type, Object.assign({ mid: m.id }, a.arg)) })),
-  };
-}
-
-function sideSessions(s, who, b) {
-  const me = s.people[who];
-  const mine = allSessions(s).filter((l) => l.sess.owner === who);
-  const rows = mine.map((l) => {
-    const x = l.sess;
-    const up = hostReachable(s, who, l);
-    const dot = !up ? 'dot-off' : x.status === 'approval' ? 'dot-warn' : x.status === 'running' || x.busy ? 'dot-live' : 'dot-idle';
-    return { title: x.title, where: l.worker ? l.worker.name : 'This Mac', dot, cls: cls(me.route === 'session' && me.sid === x.id), on: b.on('nav', { route: 'session', sid: x.id }) };
-  });
-  const shared = access(s, who).live ? s.proj.shares.filter((x) => !x.revoked && x.owner !== who && shareFor(s, x.sid, who)) : [];
-  return {
-    rows, has: rows.length > 0, none: rows.length === 0,
-    shared: shared.map((x) => ({ title: x.title, owner: nameOf(x.owner), cls: cls(me.route === 'session' && me.sid === x.sid), on: b.on('nav', { route: 'session', sid: x.sid }) })),
-    hasShared: shared.length > 0,
   };
 }
 
 function sideProjects(s, who, b) {
   const me = s.people[who];
   const acc = access(s, who);
-  const inFn = PROJECT_ROUTES.includes(me.route) || (me.route === 'artifact' && !!acc.proj);
-  const fn = { badge: acc.proj && acc.proj.cloud ? 'Cloud' : 'Local', cls: cls(inFn, 'is-open'), on: b.on('nav', { route: 'project' }) };
-  const list = me.localProjects.map((p) => ({ letter: p.letter, name: p.name, badge: 'Local', cls: '', on: b.on('nav', { route: 'mywork' }) }));
+  const fn = { badge: acc.proj && acc.proj.cloud ? 'Cloud' : 'Local', on: b.on('nav', { route: 'project' }) };
+  const list = me.localProjects.map((p) => ({ letter: p.letter, name: p.name, on: b.on('nav', { route: 'local' }) }));
   const sub = {};
   ['project', 'tasks', 'artifacts', 'settings'].forEach((r) => {
     sub[r] = { cls: cls(me.route === r || (r === 'artifacts' && me.route === 'artifact')), on: b.on('nav', { route: r }) };
   });
-  return { list, fn, inFieldnotes: !!acc.proj, sub };
+  const active = acc.proj ? { name: 'Fieldnotes', letter: 'F', subtitle: 'Project Home · ' + fn.badge, on: fn.on }
+    : { ...list[0], subtitle: 'Local project' };
+  return { list, fn, active, both: !!acc.proj && list.length > 0, inFieldnotes: !!acc.proj, sub };
 }
 
 function headerView(s, who, b) {
@@ -2587,7 +2873,7 @@ function headerView(s, who, b) {
     title: inProj && !proj ? 'Fieldnotes' : ROUTE_TITLES[me.route] || '',
     crumb: inProj ? 'Fieldnotes' : '',
     hasCrumb: inProj && !!proj,
-    showMembers: inProj && !!proj && proj.cloud,
+    inProject: inProj && !!proj, showMembers: inProj && !!proj && proj.cloud,
     members,
     showInvite: inProj && !!proj && who === s.proj.owner,
     invite: b.on('inviteOpen'),
@@ -2599,13 +2885,9 @@ function headerView(s, who, b) {
 function footerView(s, who, b) {
   const me = s.people[who];
   return {
-    signedIn: me.account === 'in',
     label: me.account === 'in' ? PEOPLE[who].email : 'Not signed in',
-    sub: me.account === 'in' ? 'Mainframe Cloud' : 'Local only · sign in for teams',
     on: b.on('nav', { route: 'account' }),
     cls: cls(me.route === 'account'),
-    online: me.online,
-    net: me.online ? 'Online' : 'Offline',
     netCls: me.online ? 'net-on' : 'net-off',
   };
 }
@@ -2646,7 +2928,7 @@ function viewFor(s, who, b) {
     navMyWork: { cls: cls(me.route === 'mywork'), on: b.on('nav', { route: 'mywork' }) },
     navNew: { cls: cls(me.route === 'new'), on: b.on('nav', { route: 'new' }) },
     projects: sideProjects(s, who, b),
-    sessions: sideSessions(s, who, b),
+    sessions: sessionRows(s, who, b), desktop: desktopView(s, who, b),
     foot: footerView(s, who, b),
     hdr: headerView(s, who, b),
     off: offlineView(s, who),
@@ -2936,8 +3218,12 @@ function sessionView(s, who, b) {
   const where = loc.worker ? loc.worker.name + ' · ' + (loc.worker.kind === 'project' ? 'project worker' : 'personal worker') : (ac.owner ? 'This Mac' : nameOf(x.owner) + '’s Mac');
   const shares = s.proj.shares.filter((y) => y.sid === x.id && !y.revoked);
   const status = sessionStatus(x, ac.reach);
+  const canShare = s.proj.cloud && ac.owner && x.kind !== 'fork' && x.project !== 'Pressbook' && isMember(s, who);
+  const start = x.messages[0]?.t ?? s.clock;
   return {
-    ok: true, title: x.title, kind: KIND_TITLE[x.kind] || 'Session', where, status,
+    ok: true, title: x.title, provider: AGENT_NAME[x.kind], location: loc.worker ? loc.worker.name : 'Local',
+    day: (x.t < -1440 ? 'Earlier' : x.t < 0 ? 'Yesterday' : 'Today') + ', ' + hhmm(start),
+    showMeta: x.kind !== 'direct' || !!loc.worker || !ac.owner || !ac.reach, project: x.project || 'Fieldnotes', kind: KIND_TITLE[x.kind] || 'Session', where, status,
     statusCls: status === 'Needs approval' ? 'chip chip-warn' : status === 'Running' || status === 'Responding' ? 'chip chip-live' : 'chip',
     runId: x.run ? x.run.id + ' · attempt ' + x.run.attempt : '', hasRun: !!x.run,
     reach: ac.reach, unreachable: !ac.reach, unreachableText: ac.reach ? '' : unreachableText(s, who, loc),
@@ -2945,13 +3231,13 @@ function sessionView(s, who, b) {
     messages: ac.reach ? x.messages.map((m) => msgView(m, b, !ac.owner, AGENT_NAME[x.kind] || 'Agent')) : [],
     steps: ac.reach ? (x.steps || []).map((st) => ({ label: st.label, state: STEP_LABEL[st.state], cls: 'step step-' + st.state })) : [],
     hasSteps: ac.reach && (x.steps || []).length > 0,
-    canShare: ac.owner && x.kind !== 'fork', showShare: ac.owner && x.kind !== 'fork' && shares.length === 0, share: b.on('shareOpen', { sid: x.id }),
+    canShare, showShare: canShare && shares.length === 0, share: b.on('shareOpen', { sid: x.id }),
     isShared: ac.owner && shares.length > 0, sharedText: shares.map((y) => (y.scope === 'project' ? 'Shared with the project' : 'Shared with ' + nameOf(y.scope))).join(', '),
     revoke: b.on('shareRevoke', { sid: x.id }),
     canFork: !ac.owner && ac.reach, fork: b.on('fork', { sid: x.id }), forks: forksOf(s, who, x.id, b), hasForks: forksOf(s, who, x.id, b).length > 0,
     composer: ac.owner, draft: x.draft || '', input: b.val('sessionInput', { sid: x.id }), send: b.on('sessionSend', { sid: x.id }), key: b.key('sessionSend', { sid: x.id }),
     cant: !ac.reach || !(x.draft || '').trim() || x.status === 'running' || x.status === 'approval', busy: !!x.busy,
-    placeholder: !ac.reach ? (s.people[who].online ? 'Unavailable while ' + (loc.worker ? loc.worker.name : nameOf(loc.mac) + '’s Mac') + ' is offline' : 'Unavailable until you reconnect') : x.status === 'running' ? 'The job is running' : 'Send a follow-up',
+    placeholder: !ac.reach ? (s.people[who].online ? 'Unavailable while ' + (loc.worker ? loc.worker.name : nameOf(loc.mac) + '’s Mac') + ' is offline' : 'Unavailable until you reconnect') : x.status === 'running' ? 'The job is running' : 'Reply to the agent…',
   };
 }
 
@@ -2970,7 +3256,7 @@ function freshView(s, who, b) {
     direct: { sel: f.mode === 'direct', cls: cls(f.mode === 'direct', 'is-pressed'), on: b.on('freshSet', { field: 'mode', value: 'direct' }) },
     job: { sel: f.mode === 'job', cls: cls(f.mode === 'job', 'is-pressed'), on: b.on('freshSet', { field: 'mode', value: 'job' }) },
     summary: (f.mode === 'job' ? 'Delegate a job to ' : 'Chat directly on ') + chosen.label + '. ' + (chosen.id === 'mac' ? 'Uses your provider accounts on this Mac.' : 'Uses the worker’s files, terminal and provider accounts.') + ' Private to you.',
-    start: b.on('freshStart'), cant: !f.prompt.trim() || !chosen.ok,
+    start: b.on('freshStart'), key: b.key('freshStart'), cant: !f.prompt.trim() || !chosen.ok,
     chips: [
       { label: 'Run the test suite and summarise failures', run: b.on('freshSet', { field: 'prompt', value: 'Run the test suite and summarise failures' }) },
       { label: 'Check the sync spec against the code', run: b.on('freshSet', { field: 'prompt', value: 'Check the sync spec against the code' }) },
@@ -3223,6 +3509,7 @@ class Component extends DCLogic {
     const s = this.world;
     if (TIMED.has(type)) s.clock += 1;
     fn(s, p || {});
+    SIDES.forEach((who) => rememberTab(s.people[who]));
     const fx = s.fx || [];
     s.fx = [];
     const epoch = this.epoch;

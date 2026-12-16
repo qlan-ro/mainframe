@@ -51,6 +51,7 @@ class Component extends DCLogic {
     const s = this.world;
     if (TIMED.has(type)) s.clock += 1;
     fn(s, p || {});
+    SIDES.forEach((who) => rememberTab(s.people[who]));
     const fx = s.fx || [];
     s.fx = [];
     const epoch = this.epoch;

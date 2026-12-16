@@ -37,8 +37,12 @@ function sessionView(s, who, b) {
   const where = loc.worker ? loc.worker.name + ' · ' + (loc.worker.kind === 'project' ? 'project worker' : 'personal worker') : (ac.owner ? 'This Mac' : nameOf(x.owner) + '’s Mac');
   const shares = s.proj.shares.filter((y) => y.sid === x.id && !y.revoked);
   const status = sessionStatus(x, ac.reach);
+  const canShare = s.proj.cloud && ac.owner && x.kind !== 'fork' && x.project !== 'Pressbook' && isMember(s, who);
+  const start = x.messages[0]?.t ?? s.clock;
   return {
-    ok: true, title: x.title, kind: KIND_TITLE[x.kind] || 'Session', where, status,
+    ok: true, title: x.title, provider: AGENT_NAME[x.kind], location: loc.worker ? loc.worker.name : 'Local',
+    day: (x.t < -1440 ? 'Earlier' : x.t < 0 ? 'Yesterday' : 'Today') + ', ' + hhmm(start),
+    showMeta: x.kind !== 'direct' || !!loc.worker || !ac.owner || !ac.reach, project: x.project || 'Fieldnotes', kind: KIND_TITLE[x.kind] || 'Session', where, status,
     statusCls: status === 'Needs approval' ? 'chip chip-warn' : status === 'Running' || status === 'Responding' ? 'chip chip-live' : 'chip',
     runId: x.run ? x.run.id + ' · attempt ' + x.run.attempt : '', hasRun: !!x.run,
     reach: ac.reach, unreachable: !ac.reach, unreachableText: ac.reach ? '' : unreachableText(s, who, loc),
@@ -46,13 +50,13 @@ function sessionView(s, who, b) {
     messages: ac.reach ? x.messages.map((m) => msgView(m, b, !ac.owner, AGENT_NAME[x.kind] || 'Agent')) : [],
     steps: ac.reach ? (x.steps || []).map((st) => ({ label: st.label, state: STEP_LABEL[st.state], cls: 'step step-' + st.state })) : [],
     hasSteps: ac.reach && (x.steps || []).length > 0,
-    canShare: ac.owner && x.kind !== 'fork', showShare: ac.owner && x.kind !== 'fork' && shares.length === 0, share: b.on('shareOpen', { sid: x.id }),
+    canShare, showShare: canShare && shares.length === 0, share: b.on('shareOpen', { sid: x.id }),
     isShared: ac.owner && shares.length > 0, sharedText: shares.map((y) => (y.scope === 'project' ? 'Shared with the project' : 'Shared with ' + nameOf(y.scope))).join(', '),
     revoke: b.on('shareRevoke', { sid: x.id }),
     canFork: !ac.owner && ac.reach, fork: b.on('fork', { sid: x.id }), forks: forksOf(s, who, x.id, b), hasForks: forksOf(s, who, x.id, b).length > 0,
     composer: ac.owner, draft: x.draft || '', input: b.val('sessionInput', { sid: x.id }), send: b.on('sessionSend', { sid: x.id }), key: b.key('sessionSend', { sid: x.id }),
     cant: !ac.reach || !(x.draft || '').trim() || x.status === 'running' || x.status === 'approval', busy: !!x.busy,
-    placeholder: !ac.reach ? (s.people[who].online ? 'Unavailable while ' + (loc.worker ? loc.worker.name : nameOf(loc.mac) + '’s Mac') + ' is offline' : 'Unavailable until you reconnect') : x.status === 'running' ? 'The job is running' : 'Send a follow-up',
+    placeholder: !ac.reach ? (s.people[who].online ? 'Unavailable while ' + (loc.worker ? loc.worker.name : nameOf(loc.mac) + '’s Mac') + ' is offline' : 'Unavailable until you reconnect') : x.status === 'running' ? 'The job is running' : 'Reply to the agent…',
   };
 }
 
@@ -71,7 +75,7 @@ function freshView(s, who, b) {
     direct: { sel: f.mode === 'direct', cls: cls(f.mode === 'direct', 'is-pressed'), on: b.on('freshSet', { field: 'mode', value: 'direct' }) },
     job: { sel: f.mode === 'job', cls: cls(f.mode === 'job', 'is-pressed'), on: b.on('freshSet', { field: 'mode', value: 'job' }) },
     summary: (f.mode === 'job' ? 'Delegate a job to ' : 'Chat directly on ') + chosen.label + '. ' + (chosen.id === 'mac' ? 'Uses your provider accounts on this Mac.' : 'Uses the worker’s files, terminal and provider accounts.') + ' Private to you.',
-    start: b.on('freshStart'), cant: !f.prompt.trim() || !chosen.ok,
+    start: b.on('freshStart'), key: b.key('freshStart'), cant: !f.prompt.trim() || !chosen.ok,
     chips: [
       { label: 'Run the test suite and summarise failures', run: b.on('freshSet', { field: 'prompt', value: 'Run the test suite and summarise failures' }) },
       { label: 'Check the sync spec against the code', run: b.on('freshSet', { field: 'prompt', value: 'Check the sync spec against the code' }) },

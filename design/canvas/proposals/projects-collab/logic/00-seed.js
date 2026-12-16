@@ -42,10 +42,11 @@ function seedProject() {
 }
 
 function seedPerson(id) {
+  const sessions = savedSessions(id);
   return {
     id, account: 'out', online: true, cache: null, notice: null,
-    route: 'mywork', art: null, artTab: 'preview', ver: null, cmpA: 0, cmpB: 0, sid: null, setTab: 'members',
-    dialog: null, toasts: [], drafts: {}, priv: [], sessions: [], todos: [], asst: [], coord: [],
+    route: 'session', tabs: [sessions[1].id, sessions[0].id], query: '', art: null, artTab: 'preview', ver: null, cmpA: 0, cmpB: 0, sid: sessions[0].id, setTab: 'members',
+    dialog: null, toasts: [], drafts: {}, priv: [], sessions, todos: [], asst: [], coord: [],
     coordDraft: '', asstDraft: '', newTodo: '', commentDraft: '', taskOpen: null, taskDraft: '',
     delegation: 'ask', fresh: { prompt: '', worker: 'mac', mode: 'direct' }, localProjects: [],
   };

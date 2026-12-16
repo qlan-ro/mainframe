@@ -1,4 +1,4 @@
-const ROUTE_TITLES = { mywork: 'My Work', project: 'Home', tasks: 'Tasks', artifacts: 'Artifacts', artifact: 'Artifact', session: 'Session', new: 'New session', settings: 'Project settings', account: 'Account and workers' };
+const ROUTE_TITLES = { mywork: 'My Work', local: 'Pressbook', project: 'Home', tasks: 'Tasks', artifacts: 'Artifacts', artifact: 'Artifact', session: 'Session', new: 'New session', settings: 'Project settings', account: 'Account and workers' };
 const PROJECT_ROUTES = ['project', 'tasks', 'artifacts', 'settings'];
 const cls = (on, name) => (on ? name || 'is-active' : '');
 
@@ -7,39 +7,23 @@ function msgView(m, b, readOnly, agent) {
   return {
     id: m.id, me: m.who === 'me', agent: m.who === 'agent', note: m.who === 'note', quoted: m.who === 'quoted',
     name: m.who === 'agent' ? m.name || agent : m.name || '', text: m.text, time: hhmm(m.t),
-    hasNote: !!m.note, noteText: m.note || '', hasActs: acts.length > 0,
+    tools: m.tools || [], showTools: !!m.summary, summary: m.summary, hasNote: !!m.note, noteText: m.note || '', hasActs: acts.length > 0,
     acts: acts.map((a) => ({ label: a.label, cls: a.kind === 'primary' ? 'btn btn-primary' : 'btn', run: a.type === 'nav' ? b.on('nav', a.arg) : b.on(a.type, Object.assign({ mid: m.id }, a.arg)) })),
-  };
-}
-
-function sideSessions(s, who, b) {
-  const me = s.people[who];
-  const mine = allSessions(s).filter((l) => l.sess.owner === who);
-  const rows = mine.map((l) => {
-    const x = l.sess;
-    const up = hostReachable(s, who, l);
-    const dot = !up ? 'dot-off' : x.status === 'approval' ? 'dot-warn' : x.status === 'running' || x.busy ? 'dot-live' : 'dot-idle';
-    return { title: x.title, where: l.worker ? l.worker.name : 'This Mac', dot, cls: cls(me.route === 'session' && me.sid === x.id), on: b.on('nav', { route: 'session', sid: x.id }) };
-  });
-  const shared = access(s, who).live ? s.proj.shares.filter((x) => !x.revoked && x.owner !== who && shareFor(s, x.sid, who)) : [];
-  return {
-    rows, has: rows.length > 0, none: rows.length === 0,
-    shared: shared.map((x) => ({ title: x.title, owner: nameOf(x.owner), cls: cls(me.route === 'session' && me.sid === x.sid), on: b.on('nav', { route: 'session', sid: x.sid }) })),
-    hasShared: shared.length > 0,
   };
 }
 
 function sideProjects(s, who, b) {
   const me = s.people[who];
   const acc = access(s, who);
-  const inFn = PROJECT_ROUTES.includes(me.route) || (me.route === 'artifact' && !!acc.proj);
-  const fn = { badge: acc.proj && acc.proj.cloud ? 'Cloud' : 'Local', cls: cls(inFn, 'is-open'), on: b.on('nav', { route: 'project' }) };
-  const list = me.localProjects.map((p) => ({ letter: p.letter, name: p.name, badge: 'Local', cls: '', on: b.on('nav', { route: 'mywork' }) }));
+  const fn = { badge: acc.proj && acc.proj.cloud ? 'Cloud' : 'Local', on: b.on('nav', { route: 'project' }) };
+  const list = me.localProjects.map((p) => ({ letter: p.letter, name: p.name, on: b.on('nav', { route: 'local' }) }));
   const sub = {};
   ['project', 'tasks', 'artifacts', 'settings'].forEach((r) => {
     sub[r] = { cls: cls(me.route === r || (r === 'artifacts' && me.route === 'artifact')), on: b.on('nav', { route: r }) };
   });
-  return { list, fn, inFieldnotes: !!acc.proj, sub };
+  const active = acc.proj ? { name: 'Fieldnotes', letter: 'F', subtitle: 'Project Home · ' + fn.badge, on: fn.on }
+    : { ...list[0], subtitle: 'Local project' };
+  return { list, fn, active, both: !!acc.proj && list.length > 0, inFieldnotes: !!acc.proj, sub };
 }
 
 function headerView(s, who, b) {
@@ -52,7 +36,7 @@ function headerView(s, who, b) {
     title: inProj && !proj ? 'Fieldnotes' : ROUTE_TITLES[me.route] || '',
     crumb: inProj ? 'Fieldnotes' : '',
     hasCrumb: inProj && !!proj,
-    showMembers: inProj && !!proj && proj.cloud,
+    inProject: inProj && !!proj, showMembers: inProj && !!proj && proj.cloud,
     members,
     showInvite: inProj && !!proj && who === s.proj.owner,
     invite: b.on('inviteOpen'),
@@ -64,13 +48,9 @@ function headerView(s, who, b) {
 function footerView(s, who, b) {
   const me = s.people[who];
   return {
-    signedIn: me.account === 'in',
     label: me.account === 'in' ? PEOPLE[who].email : 'Not signed in',
-    sub: me.account === 'in' ? 'Mainframe Cloud' : 'Local only · sign in for teams',
     on: b.on('nav', { route: 'account' }),
     cls: cls(me.route === 'account'),
-    online: me.online,
-    net: me.online ? 'Online' : 'Offline',
     netCls: me.online ? 'net-on' : 'net-off',
   };
 }
@@ -111,7 +91,7 @@ function viewFor(s, who, b) {
     navMyWork: { cls: cls(me.route === 'mywork'), on: b.on('nav', { route: 'mywork' }) },
     navNew: { cls: cls(me.route === 'new'), on: b.on('nav', { route: 'new' }) },
     projects: sideProjects(s, who, b),
-    sessions: sideSessions(s, who, b),
+    sessions: sessionRows(s, who, b), desktop: desktopView(s, who, b),
     foot: footerView(s, who, b),
     hdr: headerView(s, who, b),
     off: offlineView(s, who),

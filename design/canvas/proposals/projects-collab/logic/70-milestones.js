@@ -83,7 +83,7 @@ function buildMilestone(id) {
 function landing(s, id) {
   const d = s.people.james;
   const m = s.people.olivia;
-  if (id === 'signed' || id === 'invited') { d.route = 'settings'; d.setTab = 'members'; }
+  if (id === 'signed' || id === 'invited') { d.route = 'settings'; d.setTab = 'members'; m.route = 'mywork'; }
   if (id === 'joined') { d.route = 'project'; m.route = 'project'; }
   if (id === 'published') { d.route = 'project'; m.route = 'artifact'; m.art = 'brand-guide'; }
   if (id === 'workers') { d.route = 'new'; m.route = 'new'; }

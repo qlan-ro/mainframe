@@ -16,7 +16,7 @@ const OUT = join(HERE, '../../project/Proposal-ProjectsBotsArtifacts.dc.html');
 const WIDTH = 2720;
 const HEIGHT = 1240;
 const read = (path) => readFileSync(join(HERE, path), 'utf8');
-const css = ['theme', 'board', 'shell', 'parts', 'screens'].map((n) => read(`css/${n}.css`)).join('').trim();
+const css = ['theme', 'board', 'shell', 'parts', 'screens', 'desktop'].map((n) => read(`css/${n}.css`)).join('').trim();
 const logic = readdirSync(join(HERE, 'logic')).filter((f) => f.endsWith('.js')).sort().map((f) => read(`logic/${f}`)).join('\n').trim();
 
 const screens = [myWork(), projectHome(), tasks(), library(), artifact(), session(), fresh(), settings(), account(), noProject()].join('\n');

@@ -114,12 +114,13 @@ Object.assign(ACTIONS, {
     me.route = 'session';
     me.sid = sid;
   },
-  sessionInput(s, p) { const loc = findSession(s, p.sid); if (loc) loc.sess.draft = p.value; },
+  sessionInput(s, p) { const loc = findSession(s, p.sid); if (loc && loc.sess.owner === p.who) loc.sess.draft = p.value; },
   sessionSend(s, p) {
     const loc = findSession(s, p.sid);
-    if (!loc || !loc.sess.draft.trim() || !hostReachable(s, p.who, loc)) return;
+    if (!loc || loc.sess.owner !== p.who || !loc.sess.draft.trim() || !hostReachable(s, p.who, loc)) return;
     loc.sess.messages.push(msg(s, 'me', loc.sess.draft.trim()));
     loc.sess.draft = '';
+    loc.sess.t = s.clock;
     loc.sess.busy = true;
     later(s, 900, 'sessionReply', { sid: p.sid });
   },
@@ -133,7 +134,7 @@ Object.assign(ACTIONS, {
     const replies = {
       branch: branchReply(asked),
       fork: 'Simulated reply from your own provider. This fork no longer follows the original session.',
-      direct: 'Ran on ' + where + ' in the Fieldnotes checkout. 214 tests passed. Nothing else changed.',
+      direct: x.suggestion || 'Ran on ' + where + ' in the ' + (x.project || 'Fieldnotes') + ' checkout. 214 tests passed. Nothing else changed.',
     };
     x.messages.push(msg(s, 'agent', replies[x.kind] || replies.direct));
   },

@@ -6,19 +6,22 @@ export function session() {
 <sc-if value="{{P.sess.ok}}" hint-placeholder-val="{{true}}">
 <section class="pane pane-chat pane-full pane-session" aria-label="Session">
 <div class="sess-head">
-<div class="grow"><h2>{{P.sess.title}}</h2><p class="meta">{{P.sess.kind}} · ${icon('server', 'ic-s')}{{P.sess.where}}<sc-if value="{{P.sess.hasRun}}" hint-placeholder-val="{{false}}"> · <span class="mono">{{P.sess.runId}}</span></sc-if></p></div>
-<span class="{{P.sess.statusCls}}" role="status">{{P.sess.status}}</span>
+<div class="grow"><sc-if value="{{P.sess.showMeta}}" hint-placeholder-val="{{false}}">{{P.sess.kind}} · {{P.sess.where}}<sc-if value="{{P.sess.hasRun}}" hint-placeholder-val="{{false}}"> · <span class="mono">{{P.sess.runId}}</span></sc-if></sc-if></div>
+<sc-if value="{{P.sess.showMeta}}" hint-placeholder-val="{{false}}"><span class="{{P.sess.statusCls}}" role="status">{{P.sess.status}}</span></sc-if>
 <sc-if value="{{P.sess.isShared}}" hint-placeholder-val="{{false}}"><span class="chip">${icon('eye', 'ic-s')}{{P.sess.sharedText}}</span><button type="button" class="btn" onClick="{{P.sess.revoke}}">Stop sharing</button></sc-if>
 <sc-if value="{{P.sess.showShare}}" hint-placeholder-val="{{false}}"><button type="button" class="btn" onClick="{{P.sess.share}}">${icon('share')}Share…</button></sc-if>
 <sc-if value="{{P.sess.canFork}}" hint-placeholder-val="{{false}}"><button type="button" class="btn btn-primary" onClick="{{P.sess.fork}}">${icon('branch')}Fork into my private session</button></sc-if>
 </div>
+<sc-if value="{{P.desktop.detail}}" hint-placeholder-val="{{false}}">
+<aside class="session-detail"><h2>Session</h2><p>{{P.sess.title}} · {{P.sess.project}}</p><p>Activity · {{P.sess.status}}</p><p>{{P.sess.kind}} · {{P.sess.where}}</p><p>{{P.sess.provider}}</p></aside></sc-if>
 <sc-if value="{{P.sess.readOnly}}" hint-placeholder-val="{{false}}"><p class="banner">${icon('eye')}<span>{{P.sess.viewerText}}</span></p></sc-if>
 <sc-if value="{{P.sess.hasForks}}" hint-placeholder-val="{{false}}"><p class="banner banner-quiet">${icon('branch')}<span class="grow">You have a private fork of this session.</span><sc-for list="{{P.sess.forks}}" as="fk" hint-placeholder-count="1"><button type="button" class="btn btn-small" onClick="{{fk.on}}">Open {{fk.title}}</button></sc-for></p></sc-if>
 <sc-if value="{{P.sess.unreachable}}" hint-placeholder-val="{{false}}"><div class="empty-state"><span class="empty-icon">${icon('offline')}</span><h3>Session unavailable</h3><p class="muted">{{P.sess.unreachableText}}</p></div></sc-if>
 <sc-if value="{{P.sess.hasSteps}}" hint-placeholder-val="{{false}}"><ol class="steps" aria-label="Run progress"><sc-for list="{{P.sess.steps}}" as="st" hint-placeholder-count="3"><li class="{{st.cls}}"><span class="step-mark" aria-hidden="true"></span><span class="grow">{{st.label}}</span><span class="meta">{{st.state}}</span></li></sc-for></ol></sc-if>
 <sc-if value="{{P.sess.reach}}" hint-placeholder-val="{{true}}">${thread('P.sess.messages', { label: 'Session transcript', busy: 'P.sess.busy', busyText: 'Working…' })}</sc-if>
 <sc-if value="{{P.sess.composer}}" hint-placeholder-val="{{true}}">
-${composer({ id: 'sess', label: 'Message this session', value: 'P.sess.draft', input: 'P.sess.input', key: 'P.sess.key', send: 'P.sess.send', cant: 'P.sess.cant', placeholder: 'P.sess.placeholder', off: 'P.sess.unreachable' })}
+${composer({ id: 'sess', label: 'Message this session', value: 'P.sess.draft', input: 'P.sess.input', key: 'P.sess.key', send: 'P.sess.send', cant: 'P.sess.cant', placeholder: 'P.sess.placeholder', off: 'P.sess.unreachable', foot: `${icon('plus')}<span class="dot"></span>{{P.sess.provider}}${icon('shield')} Interactive` })}
+<div class="location-strip">${icon('monitor')}{{P.sess.location}} · <span class="mono">main</span></div>
 </sc-if>
 </section>
 </sc-if>
@@ -32,7 +35,7 @@ export function fresh() {
 <h2 class="fresh-title">What should run, and where?</h2>
 <div class="fresh-card">
 <label class="sr" for="{{P.side}}-fresh">Prompt</label>
-<textarea id="{{P.side}}-fresh" rows="3" placeholder="Describe the work" value="{{P.fresh.prompt}}" onChange="{{P.fresh.input}}"></textarea>
+<textarea id="{{P.side}}-fresh" rows="3" placeholder="Describe the work" value="{{P.fresh.prompt}}" onChange="{{P.fresh.input}}" onKeyDown="{{P.fresh.key}}"></textarea>
 <div class="chips"><sc-for list="{{P.fresh.chips}}" as="ch" hint-placeholder-count="2"><button type="button" class="chip-btn" onClick="{{ch.run}}">{{ch.label}}</button></sc-for></div>
 </div>
 <p class="field-label">Run on</p>

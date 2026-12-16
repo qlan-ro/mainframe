@@ -6,6 +6,7 @@ Object.assign(ACTIONS, {
     const me = s.people[p.who];
     const d = me.dialog;
     const loc = findSession(s, d.sid);
+    if (!loc || loc.sess.owner !== p.who || loc.sess.project === 'Pressbook' || !isMember(s, p.who)) return;
     if (!s.proj.cloud) { d.error = 'Invite someone to Fieldnotes first. A local project has no one to share with.'; return; }
     if (!me.online) { d.error = 'You are offline. Nothing was shared.'; return; }
     if (!d.ack) { d.error = 'Confirm that you checked the transcript.'; return; }
@@ -27,7 +28,7 @@ Object.assign(ACTIONS, {
   fork(s, p) {
     const loc = findSession(s, p.sid);
     const me = s.people[p.who];
-    if (!loc || !hostReachable(s, p.who, loc)) return;
+    if (!loc || !sessionAccess(s, p.who, loc).share || !sessionAccess(s, p.who, loc).reach) return;
     const sid = nextId(s, 's');
     const copied = clone(loc.sess.messages).map((m) => Object.assign(m, { acts: [], who: m.who === 'me' ? 'quoted' : m.who, name: m.who === 'me' ? nameOf(loc.sess.owner) : '' }));
     me.sessions.unshift({
