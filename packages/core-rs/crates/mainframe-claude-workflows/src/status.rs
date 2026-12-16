@@ -9,7 +9,7 @@ use mainframe_types::background_task::BackgroundTaskStatus;
 use mainframe_types::claude_workflow::ClaudeWorkflowRunStatus;
 
 /// The task statuses the Claude CLI reports on `task_updated`,
-/// `task_notification` and in a `wf_<runId>.json` record.
+/// `task_notification` and in a run record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CliTaskStatus {
     Pending,
