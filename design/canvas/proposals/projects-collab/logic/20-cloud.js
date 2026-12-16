@@ -44,7 +44,7 @@ Object.assign(ACTIONS, {
   inviteOpen(s, p) {
     const me = s.people[p.who];
     if (me.account !== 'in') { ACTIONS.signinOpen(s, { who: p.who, then: 'invite' }); return; }
-    me.dialog = { kind: 'invite', step: 'form', email: PEOPLE.mara.email, error: '' };
+    me.dialog = { kind: 'invite', step: 'form', email: PEOPLE.olivia.email, error: '' };
   },
   inviteEmail(s, p) { s.people[p.who].dialog.email = p.value; },
   inviteStep(s, p) { const d = s.people[p.who].dialog; d.step = p.step; d.error = ''; },

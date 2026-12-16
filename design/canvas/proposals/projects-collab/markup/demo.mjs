@@ -10,8 +10,8 @@ export function demoBar() {
 <select id="lab-ms" class="lab-select" value="{{demo.pick}}" onChange="{{demo.setPick}}"><sc-for list="{{demo.milestones}}" as="ms" hint-placeholder-count="5"><option value="{{ms.value}}">{{ms.label}}</option></sc-for></select>
 <button type="button" class="lab-btn" onClick="{{demo.jump}}">Go</button>
 <button type="button" class="lab-btn" onClick="{{demo.reset}}">Reset to start</button></div>
-${sideToggle('doru', 'Doru')}
-${sideToggle('mara', 'Mara')}
+${sideToggle('james', 'James')}
+${sideToggle('olivia', 'Olivia')}
 <sc-if value="{{demo.hasWorkers}}" hint-placeholder-val="{{false}}"><div class="lab-group"><span class="lab-label">Workers</span>
 <sc-for list="{{demo.workers}}" as="wk" hint-placeholder-count="1"><button type="button" class="lab-seg {{wk.cls}}" onClick="{{wk.toggle}}"><span class="lab-dot" aria-hidden="true"></span>{{wk.name}} · {{wk.label}}</button></sc-for></div></sc-if>
 <div class="lab-group"><label class="lab-check"><input type="checkbox" checked="{{demo.failPairing}}" onChange="{{demo.toggleFail}}">Fail the next worker registration</label></div>

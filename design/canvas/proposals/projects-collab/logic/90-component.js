@@ -13,14 +13,14 @@ function demoView(s, c) {
     milestones: MILESTONES.map((m) => ({ value: m.id, label: m.label })),
     pick: c.pick, setPick: (e) => { c.pick = e.target.value; c.setState({ v: Date.now() }); },
     jump: () => c.jumpTo(c.pick), reset: () => c.jumpTo('start'),
-    doru: sideCtl('doru'), mara: sideCtl('mara'),
+    james: sideCtl('james'), olivia: sideCtl('olivia'),
     workers: s.workers.map((w) => ({ name: w.name, label: w.online ? 'Online' : 'Offline', cls: w.online ? 'seg-on' : 'seg-off', toggle: () => c.act('workerOnline', { wid: w.id, on: !w.online }) })),
     hasWorkers: s.workers.length > 0,
     failPairing: s.failPairing, toggleFail: () => { s.failPairing = !s.failPairing; c.setState({ v: Date.now() }); },
     dark: (s.mode || c.props.mode) === 'dark', toggleTheme: () => { s.mode = (s.mode || c.props.mode || 'light') === 'dark' ? 'light' : 'dark'; c.setState({ v: Date.now() }); },
     themeLabel: (s.mode || c.props.mode) === 'dark' ? 'Dark' : 'Light',
     log: s.log.slice(0, 5).map((l) => ({ time: hhmm(l.t), text: l.text })),
-    summary: 'Fieldnotes · ' + (s.proj.cloud ? 'Cloud · ' + s.proj.members.map(nameOf).join(' and ') : 'local on Doru’s Mac') + ' · ' + plural(s.proj.artifacts.length, 'published artifact', 'published artifacts') + (pending ? ' · ' + plural(pending, 'invitation', 'invitations') + ' pending' : '') + ' · ' + plural(s.workers.length, 'remote worker', 'remote workers'),
+    summary: 'Fieldnotes · ' + (s.proj.cloud ? 'Cloud · ' + s.proj.members.map(nameOf).join(' and ') : 'local on James’s Mac') + ' · ' + plural(s.proj.artifacts.length, 'published artifact', 'published artifacts') + (pending ? ' · ' + plural(pending, 'invitation', 'invitations') + ' pending' : '') + ' · ' + plural(s.workers.length, 'remote worker', 'remote workers'),
     clock: hhmm(s.clock),
   };
 }
@@ -69,6 +69,6 @@ class Component extends DCLogic {
   renderVals() {
     const s = this.world;
     const mode = s.mode || this.props.mode || 'light';
-    return { mode, d: viewFor(s, 'doru', this.bind('doru')), m: viewFor(s, 'mara', this.bind('mara')), demo: demoView(s, this) };
+    return { mode, d: viewFor(s, 'james', this.bind('james')), m: viewFor(s, 'olivia', this.bind('olivia')), demo: demoView(s, this) };
   }
 }

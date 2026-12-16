@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Projects, bots and artifacts · Doru and Mara</title>
+<title>Projects, bots and artifacts · James and Olivia</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -352,12 +352,12 @@ body { margin: 0 }
 <select id="lab-ms" class="lab-select" value="{{demo.pick}}" onChange="{{demo.setPick}}"><sc-for list="{{demo.milestones}}" as="ms" hint-placeholder-count="5"><option value="{{ms.value}}">{{ms.label}}</option></sc-for></select>
 <button type="button" class="lab-btn" onClick="{{demo.jump}}">Go</button>
 <button type="button" class="lab-btn" onClick="{{demo.reset}}">Reset to start</button></div>
-<div class="lab-group"><span class="lab-label">Doru’s Mac</span>
-<button type="button" class="lab-seg {{demo.doru.cls}}" aria-pressed="{{demo.doru.online}}" onClick="{{demo.doru.toggle}}"><span class="lab-dot" aria-hidden="true"></span>{{demo.doru.label}}</button>
-<span class="lab-meta">{{demo.doru.account}}</span></div>
-<div class="lab-group"><span class="lab-label">Mara’s Mac</span>
-<button type="button" class="lab-seg {{demo.mara.cls}}" aria-pressed="{{demo.mara.online}}" onClick="{{demo.mara.toggle}}"><span class="lab-dot" aria-hidden="true"></span>{{demo.mara.label}}</button>
-<span class="lab-meta">{{demo.mara.account}}</span></div>
+<div class="lab-group"><span class="lab-label">James’s Mac</span>
+<button type="button" class="lab-seg {{demo.james.cls}}" aria-pressed="{{demo.james.online}}" onClick="{{demo.james.toggle}}"><span class="lab-dot" aria-hidden="true"></span>{{demo.james.label}}</button>
+<span class="lab-meta">{{demo.james.account}}</span></div>
+<div class="lab-group"><span class="lab-label">Olivia’s Mac</span>
+<button type="button" class="lab-seg {{demo.olivia.cls}}" aria-pressed="{{demo.olivia.online}}" onClick="{{demo.olivia.toggle}}"><span class="lab-dot" aria-hidden="true"></span>{{demo.olivia.label}}</button>
+<span class="lab-meta">{{demo.olivia.account}}</span></div>
 <sc-if value="{{demo.hasWorkers}}" hint-placeholder-val="{{false}}"><div class="lab-group"><span class="lab-label">Workers</span>
 <sc-for list="{{demo.workers}}" as="wk" hint-placeholder-count="1"><button type="button" class="lab-seg {{wk.cls}}" onClick="{{wk.toggle}}"><span class="lab-dot" aria-hidden="true"></span>{{wk.name}} · {{wk.label}}</button></sc-for></div></sc-if>
 <div class="lab-group"><label class="lab-check"><input type="checkbox" checked="{{demo.failPairing}}" onChange="{{demo.toggleFail}}">Fail the next worker registration</label></div>
@@ -365,8 +365,8 @@ body { margin: 0 }
 </div>
 </header>
 <div class="stage">
-<section class="side" data-side="doru" aria-label="Doru">
-<p class="persona"><span class="persona-face" aria-hidden="true">D</span><b>Doru</b><span>Doru’s MacBook Pro</span><span class="persona-net {{demo.doru.cls}}">{{demo.doru.label}}</span></p>
+<section class="side" data-side="james" aria-label="James">
+<p class="persona"><span class="persona-face" aria-hidden="true">J</span><b>James</b><span>James’s MacBook Pro</span><span class="persona-net {{demo.james.cls}}">{{demo.james.label}}</span></p>
 <div class="mac" role="group" aria-label="{{d.person}}’s Mainframe window">
 <aside class="mac-side" aria-label="Sidebar">
 <div class="mac-lights" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -888,8 +888,8 @@ body { margin: 0 }
 </div>
 </div>
 </section>
-<section class="side" data-side="mara" aria-label="Mara">
-<p class="persona"><span class="persona-face" aria-hidden="true">M</span><b>Mara</b><span>Mara’s MacBook Air</span><span class="persona-net {{demo.mara.cls}}">{{demo.mara.label}}</span></p>
+<section class="side" data-side="olivia" aria-label="Olivia">
+<p class="persona"><span class="persona-face" aria-hidden="true">O</span><b>Olivia</b><span>Olivia’s MacBook Air</span><span class="persona-net {{demo.olivia.cls}}">{{demo.olivia.label}}</span></p>
 <div class="mac" role="group" aria-label="{{m.person}}’s Mainframe window">
 <aside class="mac-side" aria-label="Sidebar">
 <div class="mac-lights" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -1420,10 +1420,10 @@ body { margin: 0 }
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"mode":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":2720,"height":1240}}'>
 const PEOPLE = {
-  doru: { name: 'Doru', email: 'doru@fieldnotes.example', mac: 'Doru’s MacBook Pro' },
-  mara: { name: 'Mara', email: 'mara@pressbook.example', mac: 'Mara’s MacBook Air' },
+  james: { name: 'James', email: 'james@fieldnotes.example', mac: 'James’s MacBook Pro' },
+  olivia: { name: 'Olivia', email: 'olivia@pressbook.example', mac: 'Olivia’s MacBook Air' },
 };
-const SIDES = ['doru', 'mara'];
+const SIDES = ['james', 'olivia'];
 const FOLDERS = ['Brand', 'Launch', 'Prototypes'];
 const ACTIONS = {};
 
@@ -1437,16 +1437,16 @@ const TEXT = {
 
 function seedTasks() {
   return [
-    { id: 'FN-12', title: 'Finalise the brand palette', status: 'In progress', assignee: 'doru', comments: [] },
-    { id: 'FN-14', title: 'Write the launch note', status: 'To do', assignee: 'doru', comments: [] },
+    { id: 'FN-12', title: 'Finalise the brand palette', status: 'In progress', assignee: 'james', comments: [] },
+    { id: 'FN-14', title: 'Write the launch note', status: 'To do', assignee: 'james', comments: [] },
     { id: 'FN-15', title: 'Prototype the plans page', status: 'To do', assignee: '', comments: [] },
-    { id: 'FN-9', title: 'Review the offline sync spec', status: 'In review', assignee: 'doru', comments: [] },
+    { id: 'FN-9', title: 'Review the offline sync spec', status: 'In review', assignee: 'james', comments: [] },
   ];
 }
 
 function seedProject() {
   return {
-    id: 'prj_fn7q2', name: 'Fieldnotes', owner: 'doru', cloud: false, members: ['doru'], invites: [],
+    id: 'prj_fn7q2', name: 'Fieldnotes', owner: 'james', cloud: false, members: ['james'], invites: [],
     tasks: seedTasks(),
     decisions: [
       { id: 'D-3', text: 'Moss green is the action colour' },
@@ -1455,9 +1455,9 @@ function seedProject() {
     ],
     artifacts: [{
       id: 'brand-guide', title: 'Brand guide', kind: 'md', folder: 'Brand', comments: [],
-      versions: [{ n: 1, by: 'doru', t: 540, body: TEXT.brand1, note: 'First version' }],
+      versions: [{ n: 1, by: 'james', t: 540, body: TEXT.brand1, note: 'First version' }],
     }],
-    activity: [{ t: 540, who: 'doru', text: 'published Brand guide v1' }],
+    activity: [{ t: 540, who: 'james', text: 'published Brand guide v1' }],
     shares: [],
   };
 }
@@ -1472,27 +1472,27 @@ function seedPerson(id) {
   };
 }
 
-function seedDoru() {
-  const p = seedPerson('doru');
+function seedJames() {
+  const p = seedPerson('james');
   p.todos = [
     { id: 'td1', text: 'Reply to the printer quote', done: false, project: '' },
     { id: 'td2', text: 'Dentist at 16:30', done: false, project: '' },
     { id: 'td3', text: 'Check palette contrast', done: false, project: 'Fieldnotes' },
   ];
   p.priv = [{ id: 'interview-notes', title: 'Interview notes', kind: 'md', body: TEXT.interview, t: 548 }];
-  p.coord = [{ id: 'c0', who: 'agent', t: 550, text: 'Hi Doru. I keep track of Fieldnotes for you. Ask about tasks, decisions or assets.', acts: [] }];
+  p.coord = [{ id: 'c0', who: 'agent', t: 550, text: 'Hi James. I keep track of Fieldnotes for you. Ask about tasks, decisions or assets.', acts: [] }];
   p.asst = [{ id: 'a0', who: 'agent', t: 550, text: 'Good morning. You have 3 items today and nothing overdue.', acts: [] }];
   return p;
 }
 
-function seedMara() {
-  const p = seedPerson('mara');
+function seedOlivia() {
+  const p = seedPerson('olivia');
   p.todos = [
     { id: 'tm1', text: 'Export the moodboard', done: false, project: 'Pressbook' },
     { id: 'tm2', text: 'Call the printer at 15:00', done: false, project: '' },
   ];
   p.localProjects = [{ id: 'pressbook', name: 'Pressbook', letter: 'P' }];
-  p.asst = [{ id: 'a0', who: 'agent', t: 550, text: 'Morning, Mara. Pressbook has one open task.', acts: [] }];
+  p.asst = [{ id: 'a0', who: 'agent', t: 550, text: 'Morning, Olivia. Pressbook has one open task.', acts: [] }];
   return p;
 }
 
@@ -1500,17 +1500,17 @@ function seed() {
   return {
     clock: 600, seq: 100, epoch: 0, mode: '', failPairing: false,
     proj: seedProject(),
-    servers: [{ id: 'studio-box', host: 'studio-box.lan', os: 'Ubuntu 24.04', owner: 'doru', daemon: false }],
+    servers: [{ id: 'studio-box', host: 'studio-box.lan', os: 'Ubuntu 24.04', owner: 'james', daemon: false }],
     workers: [],
     log: [{ t: 600, text: 'Both Macs are running locally. No one is signed in to Mainframe Cloud.' }],
-    people: { doru: seedDoru(), mara: seedMara() },
+    people: { james: seedJames(), olivia: seedOlivia() },
   };
 }
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const hhmm = (m) => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
 const nameOf = (who) => (PEOPLE[who] ? PEOPLE[who].name : who || 'Unassigned');
-const other = (who) => (who === 'doru' ? 'mara' : 'doru');
+const other = (who) => (who === 'james' ? 'olivia' : 'james');
 const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
 
 function nextId(s, prefix) { s.seq += 1; return prefix + s.seq; }
@@ -1648,7 +1648,7 @@ Object.assign(ACTIONS, {
   inviteOpen(s, p) {
     const me = s.people[p.who];
     if (me.account !== 'in') { ACTIONS.signinOpen(s, { who: p.who, then: 'invite' }); return; }
-    me.dialog = { kind: 'invite', step: 'form', email: PEOPLE.mara.email, error: '' };
+    me.dialog = { kind: 'invite', step: 'form', email: PEOPLE.olivia.email, error: '' };
   },
   inviteEmail(s, p) { s.people[p.who].dialog.email = p.value; },
   inviteStep(s, p) { const d = s.people[p.who].dialog; d.step = p.step; d.error = ''; },
@@ -2194,7 +2194,7 @@ Object.assign(ACTIONS, {
     const mine = s.servers.filter((x) => x.owner === p.who);
     me.dialog = {
       kind: 'worker', step: 'access', access: project ? 'project' : 'personal', server: mine.length ? mine[0].id : 'new',
-      host: p.who === 'doru' ? 'build-01.fieldnotes.example' : 'mara-mini.local', name: project ? 'fieldnotes-build' : p.who + '-studio',
+      host: p.who === 'james' ? 'build-01.fieldnotes.example' : 'olivia-mini.local', name: project ? 'fieldnotes-build' : p.who + '-studio',
       authOk: false, providers: { claude: true, codex: true }, auth: {}, progress: [], error: '', token: 0, wid: '',
     };
   },
@@ -2440,9 +2440,9 @@ function resumeRuns(s) {
 
 const MILESTONES = [
   { id: 'start', label: '1 · Both local, signed out' },
-  { id: 'signed', label: '2 · Doru signed in' },
+  { id: 'signed', label: '2 · James signed in' },
   { id: 'invited', label: '3 · Invitation pending' },
-  { id: 'joined', label: '4 · Mara joined Fieldnotes' },
+  { id: 'joined', label: '4 · Olivia joined Fieldnotes' },
   { id: 'published', label: '5 · Artifacts published' },
   { id: 'workers', label: '6 · Workers ready' },
   { id: 'conflict', label: '7 · Offline drafts on both sides' },
@@ -2457,14 +2457,14 @@ function msSignIn(s, who) {
 }
 
 function msInvite(s) {
-  step(s, 'inviteOpen', { who: 'doru' });
-  step(s, 'inviteConfirm', { who: 'doru' });
+  step(s, 'inviteOpen', { who: 'james' });
+  step(s, 'inviteConfirm', { who: 'james' });
 }
 
 function msJoin(s) {
-  msSignIn(s, 'mara');
+  msSignIn(s, 'olivia');
   const inv = s.proj.invites.find((i) => i.status === 'pending');
-  step(s, 'inviteRespond', { who: 'mara', id: inv.id, accept: true });
+  step(s, 'inviteRespond', { who: 'olivia', id: inv.id, accept: true });
 }
 
 function msPublish(s, who, id, body, note) {
@@ -2476,39 +2476,39 @@ function msPublish(s, who, id, body, note) {
 }
 
 function msPublished(s) {
-  msPublish(s, 'mara', 'brand-guide', TEXT.brand2, 'Added clay and logo spacing');
-  s.people.doru.ver = null;
-  s.people.doru.commentDraft = 'Clay works. Keep it for warnings only.';
-  step(s, 'commentAdd', { who: 'doru', id: 'brand-guide' });
-  createArtifact(s, 'doru', 'md');
-  step(s, 'publishOpen', { who: 'doru', id: 'launch-note' });
-  s.people.doru.dialog.folder = 'Launch';
-  step(s, 'publishConfirm', { who: 'doru' });
+  msPublish(s, 'olivia', 'brand-guide', TEXT.brand2, 'Added clay and logo spacing');
+  s.people.james.ver = null;
+  s.people.james.commentDraft = 'Clay works. Keep it for warnings only.';
+  step(s, 'commentAdd', { who: 'james', id: 'brand-guide' });
+  createArtifact(s, 'james', 'md');
+  step(s, 'publishOpen', { who: 'james', id: 'launch-note' });
+  s.people.james.dialog.folder = 'Launch';
+  step(s, 'publishConfirm', { who: 'james' });
 }
 
 function msWorkers(s) {
-  s.servers.push({ id: 'srv-build', host: 'build-01.fieldnotes.example', os: 'Ubuntu 24.04', owner: 'doru', daemon: true });
+  s.servers.push({ id: 'srv-build', host: 'build-01.fieldnotes.example', os: 'Ubuntu 24.04', owner: 'james', daemon: true });
   s.servers[0].daemon = true;
   const prov = () => [{ id: 'claude', label: 'Claude Code', state: 'ready' }, { id: 'codex', label: 'Codex', state: 'ready' }];
-  s.workers.push({ id: 'w-proj', name: 'fieldnotes-build', kind: 'project', owner: 'doru', server: 'build-01.fieldnotes.example', online: true, status: 'ready', sessions: [], providers: prov() });
-  s.workers.push({ id: 'w-doru', name: 'doru-studio', kind: 'personal', owner: 'doru', server: 'studio-box.lan', online: true, status: 'ready', sessions: [], providers: prov() });
+  s.workers.push({ id: 'w-proj', name: 'fieldnotes-build', kind: 'project', owner: 'james', server: 'build-01.fieldnotes.example', online: true, status: 'ready', sessions: [], providers: prov() });
+  s.workers.push({ id: 'w-james', name: 'james-studio', kind: 'personal', owner: 'james', server: 'studio-box.lan', online: true, status: 'ready', sessions: [], providers: prov() });
   s.clock += 2;
-  logCloud(s, 'Project worker fieldnotes-build and personal worker doru-studio are ready');
+  logCloud(s, 'Project worker fieldnotes-build and personal worker james-studio are ready');
 }
 
 function msConflict(s) {
-  step(s, 'draftStart', { who: 'mara', id: 'launch-note' });
-  s.people.mara.drafts['launch-note'].body = TEXT.launch.replace('- Shared tags', '- Shared tags\n- Printable field sheets');
-  step(s, 'setOnline', { who: 'mara', on: false });
-  step(s, 'draftStart', { who: 'doru', id: 'launch-note' });
-  s.people.doru.drafts['launch-note'].body = TEXT.launch.replace('20 January', '27 January');
+  step(s, 'draftStart', { who: 'olivia', id: 'launch-note' });
+  s.people.olivia.drafts['launch-note'].body = TEXT.launch.replace('- Shared tags', '- Shared tags\n- Printable field sheets');
+  step(s, 'setOnline', { who: 'olivia', on: false });
+  step(s, 'draftStart', { who: 'james', id: 'launch-note' });
+  s.people.james.drafts['launch-note'].body = TEXT.launch.replace('20 January', '27 January');
 }
 
 function buildMilestone(id) {
   const s = seed();
   const order = MILESTONES.map((m) => m.id);
   const reach = order.indexOf(id);
-  if (reach >= 1) msSignIn(s, 'doru');
+  if (reach >= 1) msSignIn(s, 'james');
   if (reach >= 2) msInvite(s);
   if (reach >= 3) msJoin(s);
   if (reach >= 4) msPublished(s);
@@ -2521,8 +2521,8 @@ function buildMilestone(id) {
 }
 
 function landing(s, id) {
-  const d = s.people.doru;
-  const m = s.people.mara;
+  const d = s.people.james;
+  const m = s.people.olivia;
   if (id === 'signed' || id === 'invited') { d.route = 'settings'; d.setTab = 'members'; }
   if (id === 'joined') { d.route = 'project'; m.route = 'project'; }
   if (id === 'published') { d.route = 'project'; m.route = 'artifact'; m.art = 'brand-guide'; }
@@ -3185,14 +3185,14 @@ function demoView(s, c) {
     milestones: MILESTONES.map((m) => ({ value: m.id, label: m.label })),
     pick: c.pick, setPick: (e) => { c.pick = e.target.value; c.setState({ v: Date.now() }); },
     jump: () => c.jumpTo(c.pick), reset: () => c.jumpTo('start'),
-    doru: sideCtl('doru'), mara: sideCtl('mara'),
+    james: sideCtl('james'), olivia: sideCtl('olivia'),
     workers: s.workers.map((w) => ({ name: w.name, label: w.online ? 'Online' : 'Offline', cls: w.online ? 'seg-on' : 'seg-off', toggle: () => c.act('workerOnline', { wid: w.id, on: !w.online }) })),
     hasWorkers: s.workers.length > 0,
     failPairing: s.failPairing, toggleFail: () => { s.failPairing = !s.failPairing; c.setState({ v: Date.now() }); },
     dark: (s.mode || c.props.mode) === 'dark', toggleTheme: () => { s.mode = (s.mode || c.props.mode || 'light') === 'dark' ? 'light' : 'dark'; c.setState({ v: Date.now() }); },
     themeLabel: (s.mode || c.props.mode) === 'dark' ? 'Dark' : 'Light',
     log: s.log.slice(0, 5).map((l) => ({ time: hhmm(l.t), text: l.text })),
-    summary: 'Fieldnotes · ' + (s.proj.cloud ? 'Cloud · ' + s.proj.members.map(nameOf).join(' and ') : 'local on Doru’s Mac') + ' · ' + plural(s.proj.artifacts.length, 'published artifact', 'published artifacts') + (pending ? ' · ' + plural(pending, 'invitation', 'invitations') + ' pending' : '') + ' · ' + plural(s.workers.length, 'remote worker', 'remote workers'),
+    summary: 'Fieldnotes · ' + (s.proj.cloud ? 'Cloud · ' + s.proj.members.map(nameOf).join(' and ') : 'local on James’s Mac') + ' · ' + plural(s.proj.artifacts.length, 'published artifact', 'published artifacts') + (pending ? ' · ' + plural(pending, 'invitation', 'invitations') + ' pending' : '') + ' · ' + plural(s.workers.length, 'remote worker', 'remote workers'),
     clock: hhmm(s.clock),
   };
 }
@@ -3241,7 +3241,7 @@ class Component extends DCLogic {
   renderVals() {
     const s = this.world;
     const mode = s.mode || this.props.mode || 'light';
-    return { mode, d: viewFor(s, 'doru', this.bind('doru')), m: viewFor(s, 'mara', this.bind('mara')), demo: demoView(s, this) };
+    return { mode, d: viewFor(s, 'james', this.bind('james')), m: viewFor(s, 'olivia', this.bind('olivia')), demo: demoView(s, this) };
   }
 }
 </script>

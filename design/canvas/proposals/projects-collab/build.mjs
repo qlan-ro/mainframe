@@ -30,8 +30,8 @@ ${appWindow(prefix)}
 const body = `<main class="pc" data-mode="{{mode}}">
 ${demoBar()}
 <div class="stage">
-${side('doru', 'Doru', 'Doru’s MacBook Pro', 'd')}
-${side('mara', 'Mara', 'Mara’s MacBook Air', 'm')}
+${side('james', 'James', 'James’s MacBook Pro', 'd')}
+${side('olivia', 'Olivia', 'Olivia’s MacBook Air', 'm')}
 </div>
 ${cloudLog()}
 </main>`;
@@ -45,7 +45,7 @@ writeFileSync(OUT, `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Projects, bots and artifacts · Doru and Mara</title>
+<title>Projects, bots and artifacts · James and Olivia</title>
 <script src="./support.js"></script>
 </head>
 <body>

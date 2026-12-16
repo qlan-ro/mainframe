@@ -53,7 +53,7 @@ Object.assign(ACTIONS, {
     const mine = s.servers.filter((x) => x.owner === p.who);
     me.dialog = {
       kind: 'worker', step: 'access', access: project ? 'project' : 'personal', server: mine.length ? mine[0].id : 'new',
-      host: p.who === 'doru' ? 'build-01.fieldnotes.example' : 'mara-mini.local', name: project ? 'fieldnotes-build' : p.who + '-studio',
+      host: p.who === 'james' ? 'build-01.fieldnotes.example' : 'olivia-mini.local', name: project ? 'fieldnotes-build' : p.who + '-studio',
       authOk: false, providers: { claude: true, codex: true }, auth: {}, progress: [], error: '', token: 0, wid: '',
     };
   },

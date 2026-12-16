@@ -1,7 +1,7 @@
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const hhmm = (m) => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
 const nameOf = (who) => (PEOPLE[who] ? PEOPLE[who].name : who || 'Unassigned');
-const other = (who) => (who === 'doru' ? 'mara' : 'doru');
+const other = (who) => (who === 'james' ? 'olivia' : 'james');
 const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
 
 function nextId(s, prefix) { s.seq += 1; return prefix + s.seq; }
