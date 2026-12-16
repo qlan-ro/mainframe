@@ -3,7 +3,7 @@ function msg(s, who, text, acts, extra) {
 }
 
 function brandAnswer(s, who) {
-  const proj = access(s, who).proj;
+  const proj = access(s, who, FN).proj;
   const a = findShared(proj, 'brand-guide');
   if (!a) return msg(s, 'agent', 'I can’t find shared brand assets that you can open.');
   const v = latest(a);
@@ -19,7 +19,7 @@ function createArtifact(s, who, kind) {
   const id = kind === 'html' ? 'plans-page' : 'launch-note';
   const title = kind === 'html' ? 'Plans page prototype' : 'Launch note';
   const exists = me.priv.find((a) => a.id === id) || findShared(s.proj, id);
-  if (!exists) me.priv.push({ id, title, kind, body: kind === 'html' ? TEXT.pricing : TEXT.launch, t: s.clock });
+  if (!exists) me.priv.push({ id, title, kind, project: FN, body: kind === 'html' ? TEXT.pricing : TEXT.launch, t: s.clock });
   const files = kind === 'html' ? ' It has 3 files: index.html, styles.css and logo.svg.' : '';
   return msg(s, 'agent', (exists ? title + ' already exists.' : 'I created ' + title + ' as a private draft. Only you can see it until you publish it.') + files, [
     { label: 'Open ' + title, type: 'nav', arg: { route: 'artifact', art: id } },
@@ -36,7 +36,7 @@ function publishAnswer(s, who) {
 }
 
 function summaryAnswer(s, who) {
-  const proj = access(s, who).proj;
+  const proj = access(s, who, FN).proj;
   const open = proj.tasks.filter((t) => t.status !== 'Done');
   const mine = open.filter((t) => t.assignee === who).map((t) => t.id).join(', ') || 'none';
   return msg(s, 'agent', open.length + ' shared tasks are open. Yours: ' + mine + '. The next decision date is the 20 January launch (D-5).', [
@@ -44,7 +44,29 @@ function summaryAnswer(s, who) {
   ]);
 }
 
-function coordAnswer(s, who, q) {
+function cairnAnswer(s, who, q) {
+  const proj = access(s, who, WM).proj;
+  const t = q.toLowerCase();
+  if (/style|icon|guide|asset|colou?r/.test(t)) {
+    const v = latest(findShared(proj, 'route-styles'));
+    return msg(s, 'agent', 'The Route style guide is in Shared › Brand. The latest is v' + v.n + ', published by ' + nameOf(v.by) + ' at ' + hhmm(v.t) + '.', [
+      { label: 'Open v' + v.n, type: 'nav', arg: { route: 'artifact', art: 'route-styles', pid: WM } },
+    ]);
+  }
+  if (/left|release|2\.0|task|status|next|summar|week/.test(t)) {
+    const open = proj.tasks.filter((x) => x.status !== 'Done');
+    const mine = open.filter((x) => x.assignee === who).map((x) => x.id).join(', ') || 'none';
+    return msg(s, 'agent', open.length + ' Waymark tasks are open before the 3 February release (D-4). Yours: ' + mine + '.', [
+      { label: 'Open tasks', type: 'nav', arg: { route: 'tasks', pid: WM } },
+    ]);
+  }
+  return msg(s, 'agent', 'Simulated reply. I answer from the Waymark tasks, decisions and published artifacts you can open.');
+}
+
+function botState(s, who, pid) { const me = s.people[who]; return pid === WM ? me.wm : me; }
+
+function coordAnswer(s, who, q, pid) {
+  if (pid === WM) return cairnAnswer(s, who, q);
   const t = q.toLowerCase();
   if (/brand|asset|logo|colou?r/.test(t) && !/review|iris/.test(t)) return brandAnswer(s, who);
   if (/prototype|plans page|pricing|html/.test(t)) return createArtifact(s, who, 'html');
@@ -80,21 +102,24 @@ function specialistOffer(s, who) {
 }
 
 Object.assign(ACTIONS, {
-  coordInput(s, p) { s.people[p.who].coordDraft = p.value; },
+  coordInput(s, p) { botState(s, p.who, hubId(s.people[p.who])).coordDraft = p.value; },
   coordSend(s, p) {
     const me = s.people[p.who];
-    const text = (p.text || me.coordDraft).trim();
+    const pid = hubId(me);
+    const bot = botState(s, p.who, pid);
+    const text = (p.text || bot.coordDraft).trim();
     if (!text || !me.online) return;
-    me.coord.push(msg(s, 'me', text));
-    me.coordDraft = '';
-    me.coordBusy = true;
-    later(s, 900, 'coordReply', { who: p.who, q: text });
+    bot.coord.push(msg(s, 'me', text));
+    bot.coordDraft = '';
+    bot.coordBusy = true;
+    later(s, 900, 'coordReply', { who: p.who, q: text, pid });
   },
   coordReply(s, p) {
-    const me = s.people[p.who];
-    me.coordBusy = false;
-    if (!access(s, p.who).proj) return;
-    me.coord.push(coordAnswer(s, p.who, p.q));
+    const pid = p.pid || FN;
+    const bot = botState(s, p.who, pid);
+    bot.coordBusy = false;
+    if (!access(s, p.who, pid).proj) return;
+    bot.coord.push(coordAnswer(s, p.who, p.q, pid));
   },
   branch(s, p) {
     const me = s.people[p.who];
@@ -142,7 +167,7 @@ Object.assign(ACTIONS, {
     const me = s.people[p.who];
     const m = me.coord.find((x) => x.id === p.mid);
     const sid = nextId(s, 's');
-    const v = findShared(access(s, p.who).proj, 'brand-guide');
+    const v = findShared(access(s, p.who, FN).proj, 'brand-guide');
     me.sessions.unshift({
       id: sid, title: 'Iris · palette review', kind: 'specialist', owner: p.who, worker: 'mac', status: 'running', draft: '', t: s.clock,
       run: { id: 'r-' + s.seq, attempt: 1 }, messages: [msg(s, 'note', 'Started by Atlas after your approval. Iris reads only the brand guide.')],
@@ -182,12 +207,12 @@ Object.assign(ACTIONS, {
 
 function asstHandoff(s, who) {
   const me = s.people[who];
-  if (!access(s, who).proj) {
+  if (!access(s, who, FN).proj) {
     me.asst.push(msg(s, 'agent', 'You are not a member of a Fieldnotes project, so I didn’t ask anyone. Nothing was shared.'));
     return;
   }
   me.asst.push(msg(s, 'note', 'Asked Atlas in Fieldnotes. Only your question was sent. The rest of this conversation stays private.'));
   me.asst.push(msg(s, 'agent', 'Atlas says: launch is on 20 January (decision D-5).', [
-    { label: 'Continue in Fieldnotes', type: 'nav', arg: { route: 'project' } },
+    { label: 'Continue in Fieldnotes', type: 'nav', arg: { route: 'project', pid: FN } },
   ]));
 }

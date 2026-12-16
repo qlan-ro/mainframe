@@ -17,7 +17,7 @@ export function library() {
 <sc-if value="{{P.lib.hasPriv}}" hint-placeholder-val="{{false}}"><div class="card">
 <sc-for list="{{P.lib.priv}}" as="pv" hint-placeholder-count="1"><button type="button" class="list-row list-btn" onClick="{{pv.on}}">${icon('lock')}<span class="grow">{{pv.title}}</span><span class="meta">{{pv.kind}}</span></button></sc-for>
 </div></sc-if>
-<sc-if value="{{P.lib.noPriv}}" hint-placeholder-val="{{true}}"><p class="empty">No private drafts. Ask Atlas to draft something.</p></sc-if>
+<sc-if value="{{P.lib.noPriv}}" hint-placeholder-val="{{true}}"><p class="empty">{{P.lib.emptyPriv}}</p></sc-if>
 </section>
 </sc-if>`;
 }

@@ -35,7 +35,7 @@ Object.assign(ACTIONS, {
     const sid = nextId(s, 's');
     const short = prompt.length > 34 ? prompt.slice(0, 33).replace(/\s+\S*$/, '') + '…' : prompt;
     const x = {
-      id: sid, project: access(s, p.who).proj ? 'Fieldnotes' : 'Pressbook', title: (f.mode === 'job' ? 'Job · ' : '') + short, kind: f.mode, owner: p.who, worker: w ? w.id : 'mac', t: s.clock,
+      id: sid, project: currentProjectName(s, p.who), title: (f.mode === 'job' ? 'Job · ' : '') + short, kind: f.mode, owner: p.who, worker: w ? w.id : 'mac', t: s.clock,
       status: f.mode === 'job' ? 'running' : 'idle', steps: f.mode === 'job' ? jobSteps(where) : [], draft: '',
       run: { id: 'r-' + (1000 + s.seq), attempt: 1 },
       messages: [msg(s, 'note', (f.mode === 'job' ? 'Delegated job on ' : 'Direct session on ') + where + '. Private to you. History stays on ' + where + '.'), msg(s, 'me', prompt)],

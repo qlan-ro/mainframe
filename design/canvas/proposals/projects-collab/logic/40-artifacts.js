@@ -9,9 +9,9 @@ function publishCheck(s, who, id) {
   const me = s.people[who];
   const acc = access(s, who);
   const draft = me.drafts[id];
-  const live = findShared(s.proj, id);
+  const live = sharedById(s, id);
   if (!me.online && !acc.local) return 'You are offline. Your draft is saved on this Mac. Reconnect to publish.';
-  if (!acc.member || me.notice === 'removed') return 'You no longer have access to Fieldnotes, so this draft can’t be published there.';
+  if (!acc.member || me.notice === 'removed') return 'You no longer have access to ' + hubOf(s, hubId(me)).name + ', so this draft can’t be published there.';
   if (draft && live && latest(live).n > draft.base) return 'v' + latest(live).n + ' was published after you started this draft. Compare and reconcile first.';
   if (draft && live && draft.body === latest(live).body) return 'Your draft matches the published version. Make a change first.';
   return '';
@@ -44,7 +44,7 @@ Object.assign(ACTIONS, {
   reconcile(s, p) {
     const me = s.people[p.who];
     const d = me.drafts[p.id];
-    const a = findShared(s.proj, p.id);
+    const a = sharedById(s, p.id);
     if (!d || !a || !me.online) return;
     if (p.mode === 'theirs') { d.body = latest(a).body; }
     d.base = latest(a).n;
@@ -55,7 +55,7 @@ Object.assign(ACTIONS, {
     const me = s.people[p.who];
     const id = p.id;
     const priv = me.priv.find((a) => a.id === id);
-    const shared = findShared(s.proj, id);
+    const shared = sharedById(s, id);
     if (!priv && !me.drafts[id]) return;
     me.dialog = { kind: 'publish', id, folder: shared ? shared.folder : (priv.kind === 'html' ? 'Prototypes' : 'Launch'), note: '', error: '' };
   },
@@ -72,23 +72,25 @@ Object.assign(ACTIONS, {
     me.ver = null;
     me.artTab = 'preview';
     const v = latest(a);
-    activity(s, p.who, 'published ' + a.title + ' v' + v.n);
+    const pj = projOfArt(s, a.id);
+    activity(s, p.who, 'published ' + a.title + ' v' + v.n, pj);
     logCloud(s, nameOf(p.who) + ' published ' + a.title + ' v' + v.n + ' to Shared › ' + a.folder);
     toast(s, p.who, a.title + ' v' + v.n + ' is published to Shared › ' + a.folder);
     const peer = other(p.who);
-    if (s.proj.cloud && isMember(s, peer) && s.people[peer].online) toast(s, peer, nameOf(p.who) + ' published ' + a.title + ' v' + v.n);
+    if (pj.cloud && isMember(s, peer, pj) && s.people[peer].online) toast(s, peer, nameOf(p.who) + ' published ' + a.title + ' v' + v.n);
   },
   commentInput(s, p) { s.people[p.who].commentDraft = p.value; },
   commentAdd(s, p) {
     const me = s.people[p.who];
-    const a = findShared(s.proj, p.id);
+    const a = sharedById(s, p.id);
+    const pj = projOfArt(s, p.id);
     const text = me.commentDraft.trim();
-    if (!a || !text || !access(s, p.who).live) return;
+    if (!a || !text || !access(s, p.who, pj.id).live) return;
     a.comments.push({ id: nextId(s, 'ac'), by: p.who, t: s.clock, v: me.ver || latest(a).n, text });
     me.commentDraft = '';
-    activity(s, p.who, 'commented on ' + a.title);
+    activity(s, p.who, 'commented on ' + a.title, pj);
     const peer = other(p.who);
-    if (s.proj.cloud && isMember(s, peer) && s.people[peer].online) toast(s, peer, nameOf(p.who) + ' commented on ' + a.title);
+    if (pj.cloud && isMember(s, peer, pj) && s.people[peer].online) toast(s, peer, nameOf(p.who) + ' commented on ' + a.title);
   },
   keepPersonal(s, p) {
     const me = s.people[p.who];
@@ -97,21 +99,21 @@ Object.assign(ACTIONS, {
     me.priv.push({ id: p.id + '-mine', title: d.title + ' (my copy)', kind: d.kind, body: d.body, t: s.clock, personal: true });
     delete me.drafts[p.id];
     me.art = p.id + '-mine';
-    toast(s, p.who, 'Saved as a personal artifact. It isn’t linked to Fieldnotes.');
+    toast(s, p.who, 'Saved as a personal artifact. It isn’t linked to any project.');
   },
 });
 
 function firstPublish(s, who, priv, d) {
   const me = s.people[who];
   const a = { id: priv.id, title: priv.title, kind: priv.kind, folder: d.folder, comments: [], versions: [{ n: 1, by: who, t: s.clock, body: priv.body, note: d.note || 'First version' }] };
-  s.proj.artifacts.push(a);
+  hubOf(s, hubId(me)).artifacts.push(a);
   me.priv = me.priv.filter((x) => x.id !== priv.id);
   return a;
 }
 
 function nextVersion(s, who, d) {
   const me = s.people[who];
-  const a = findShared(s.proj, d.id);
+  const a = sharedById(s, d.id);
   const draft = me.drafts[d.id];
   const n = latest(a).n + 1;
   const note = d.note || (draft.restoredFrom ? 'Restored v' + draft.restoredFrom : 'Updated');

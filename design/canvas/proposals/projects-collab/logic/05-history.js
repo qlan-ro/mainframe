@@ -27,21 +27,49 @@ const HISTORY = {
   ],
 };
 
+const EXTRA = {
+  james: [
+    ['Waymark', 540, 'Elevation chart', 'The elevation chart overlaps its legend on small phones. Can you find out why?',
+      'The chart has a fixed width of 360 px. On narrower screens the legend wraps under the axis labels. Using the container width fixes it.',
+      'Read 2 files', ['Read charts/elevation.tsx', 'Read charts/legend.tsx'],
+      'Make the change and check the smallest screen.',
+      'The chart now fills its container. The legend stays on one line at 320 px and all 9 chart tests pass.',
+      'Ran 1 command', ['pnpm test charts   ·   exit 0'], 'I’d also check the chart in landscape.'],
+    ['Waymark', -120, 'GPX export', 'Do exported routes keep their waypoints?', 'Yes. Each waypoint keeps its name and elevation in the GPX file. Notes are not exported.'],
+    ['Larder', 470, 'Recipe import', 'Can Larder import a recipe from a pasted link?',
+      'Not yet. The importer reads plain text only. A link needs a fetch step and a parser for recipe markup.',
+      'Read 1 file', ['Read import/text.ts'],
+      'What would the smallest version look like?',
+      'Fetch the page, read its recipe metadata and fall back to plain text when there is none. That is one new module and 3 tests.'],
+    ['Larder', -90, 'Shopping list', 'Merge duplicate items on the shopping list.', 'Done. Items with the same name and unit now combine, so two 200 g butter lines become one 400 g line.'],
+    ['Larder', -2000, 'Pantry units', 'Why does flour show in both cups and grams?', 'Each recipe keeps its own units. The pantry converts to grams only when a recipe gives a weight.'],
+  ],
+  olivia: [
+    ['Waymark', 560, 'Difficulty icons', 'Do the new difficulty icons still read at 16 px?',
+      'The circle and square read clearly at 16 px. The diamond loses its outline below 20 px, so the small version needs a 2 px stroke.',
+      'Read 1 file', ['Read icons/difficulty.svg'], '', '', '', '', 'Thicken the diamond stroke in the 16 px version, then compare it with the other two.'],
+    ['Waymark', -400, 'Trail colours', 'Which colour marks seasonal paths?', 'Seasonal paths use a dashed line in the trail’s own colour. The style guide gives them no separate colour.'],
+  ],
+};
+
+function buildSession(who, i, project, t, row) {
+  const [title, ask, reply, group, steps, next, answer, check, result, suggestion] = row;
+  const id = who + '-local-' + i;
+  const messages = [];
+  function add(role, text, summary, tools) {
+    messages.push({ id: id + '-' + messages.length, who: role, text, t: (t + 4320) % 1440, acts: [], summary, tools });
+  }
+  add('me', ask);
+  add('agent', reply, group, steps);
+  if (next) { add('me', next); add('agent', answer, check, result); }
+  return {
+    id, title, owner: who, project, kind: 'direct', worker: 'mac', status: 'idle', steps: [], draft: '', t, pinned: i === 0,
+    messages, suggestion: suggestion || reply,
+  };
+}
+
 function savedSessions(who) {
-  return HISTORY[who].map(([title, ask, reply, group, steps, next, answer, check, result, suggestion], i) => {
-    const id = who + '-local-' + i;
-    const t = [599, 572, 488, -60, -215, -3600][i];
-    const messages = [];
-    function add(role, text, summary, tools) {
-      messages.push({ id: id + '-' + messages.length, who: role, text, t: (t + 4320) % 1440, acts: [], summary, tools });
-    }
-    add('me', ask);
-    add('agent', reply, group, steps);
-    if (next) { add('me', next); add('agent', answer, check, result); }
-    return {
-      id, title, owner: who, project: who === 'james' ? 'Fieldnotes' : 'Pressbook',
-      kind: 'direct', worker: 'mac', status: 'idle', steps: [], draft: '', t, pinned: i === 0,
-      messages, suggestion: suggestion || reply,
-    };
-  });
+  const home = who === 'james' ? 'Fieldnotes' : 'Pressbook';
+  const base = HISTORY[who].map((row, i) => buildSession(who, i, home, [599, 572, 488, -60, -215, -3600][i], row));
+  return base.concat(EXTRA[who].map(([project, t, ...row], i) => buildSession(who, base.length + i, project, t, row)));
 }

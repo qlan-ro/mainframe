@@ -42,7 +42,7 @@ ${composer({ id: 'asst', label: 'Message your assistant', value: 'P.home.asstDra
 
 function overview() {
   return `<section class="pane pane-scroll" aria-label="Project overview">
-<div class="proj-title"><span class="tile tile-lg" aria-hidden="true">F</span><div><h2>Fieldnotes</h2><p class="meta">{{P.proj.subtitle}}</p></div></div>
+<div class="proj-title"><span class="tile tile-lg" aria-hidden="true">{{P.proj.letter}}</span><div><h2>{{P.proj.name}}</h2><p class="meta">{{P.proj.subtitle}}</p></div></div>
 <div class="ov-grid">
 <div class="card ov-wide"><h3>Needs attention</h3>
 <sc-if value="{{P.proj.hasAttention}}" hint-placeholder-val="{{false}}"><sc-for list="{{P.proj.attention}}" as="at" hint-placeholder-count="1"><button type="button" class="list-row list-btn" onClick="{{at.on}}"><span class="dot dot-warn" aria-hidden="true"></span><span class="grow">{{at.text}}</span></button></sc-for></sc-if>
@@ -71,10 +71,10 @@ export function projectHome() {
   return `<sc-if value="{{P.r.project}}" hint-placeholder-val="{{false}}">
 <div class="split split-home">
 ${overview()}
-<section class="pane pane-chat" aria-label="Atlas, your private project conversation">
-<div class="pane-head"><h2>Atlas</h2><span class="meta">${icon('lock', 'ic-s')}Your private conversation</span></div>
-${thread('P.proj.coord', { label: 'Conversation with Atlas', busy: 'P.proj.coordBusy', busyText: 'Atlas is replying…' })}
-${composer({ id: 'coord', label: 'Message Atlas', value: 'P.proj.coordDraft', input: 'P.proj.coordInput', key: 'P.proj.coordKey', send: 'P.proj.coordSend', cant: 'P.proj.coordCant', placeholder: 'P.proj.coordPlaceholder', off: 'P.proj.coordOff', chips: 'P.proj.chips' })}
+<section class="pane pane-chat" aria-label="{{P.proj.botLabel}}">
+<div class="pane-head"><h2>{{P.proj.bot}}</h2><span class="meta">${icon('lock', 'ic-s')}Your private conversation</span></div>
+${thread('P.proj.coord', { label: 'Conversation with {{P.proj.bot}}', busy: 'P.proj.coordBusy', busyText: '{{P.proj.botBusy}}' })}
+${composer({ id: 'coord', label: '{{P.proj.botAsk}}', value: 'P.proj.coordDraft', input: 'P.proj.coordInput', key: 'P.proj.coordKey', send: 'P.proj.coordSend', cant: 'P.proj.coordCant', placeholder: 'P.proj.coordPlaceholder', off: 'P.proj.coordOff', chips: 'P.proj.chips' })}
 </section>
 </div>
 </sc-if>`;

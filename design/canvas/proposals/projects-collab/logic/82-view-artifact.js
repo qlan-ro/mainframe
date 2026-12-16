@@ -1,4 +1,5 @@
 const KIND_LABEL = { md: 'Markdown', html: 'HTML prototype · 3 files' };
+const privFor = (me) => me.priv.filter((a) => a.personal || (a.project || FN) === hubId(me));
 
 function libraryView(s, who, b) {
   const me = s.people[who];
@@ -14,11 +15,14 @@ function libraryView(s, who, b) {
       })),
     };
   });
+  const priv = privFor(me);
+  const name = hubOf(s, hubId(me)).name;
   return {
     folders,
-    priv: me.priv.map((a) => ({ title: a.title, kind: KIND_LABEL[a.kind], on: b.on('nav', { route: 'artifact', art: a.id }) })),
-    hasPriv: me.priv.length > 0, noPriv: me.priv.length === 0,
-    sharedNote: acc.local ? 'Only you can open these until you invite someone.' : 'Every member of Fieldnotes can open these and publish updates.',
+    priv: priv.map((a) => ({ title: a.title, kind: KIND_LABEL[a.kind], on: b.on('nav', { route: 'artifact', art: a.id }) })),
+    hasPriv: priv.length > 0, noPriv: priv.length === 0,
+    emptyPriv: 'No private drafts. Ask ' + (hubId(me) === WM ? s.waymark.bot.name : 'Atlas') + ' to draft something.',
+    sharedNote: acc.local ? 'Only you can open these until you invite someone.' : 'Every member of ' + name + ' can open these and publish updates.',
   };
 }
 
@@ -44,7 +48,7 @@ function artEdit(s, who, f, b) {
   const id = me.art;
   const draft = me.drafts[id];
   const a = f.shared;
-  const live = findShared(s.proj, id);
+  const live = sharedById(s, id);
   const out = { isPriv: !!f.priv, hasDraft: !!draft, needsDraft: !!(a && !draft), removed: !!(draft && !a) };
   out.body = f.priv ? f.priv.body : draft ? draft.body : '';
   out.input = b.val('draftInput', { id });
@@ -122,7 +126,7 @@ function artifactView(s, who, b) {
   const status = a ? 'Published v' + latest(a).n + ' by ' + nameOf(latest(a).by) + ' at ' + hhmm(latest(a).t) + ' · Shared › ' + a.folder : item.personal ? 'Personal artifact · not in any project' : 'Private draft · only you can see it';
   return {
     ok: true, title: item.title, kind: KIND_LABEL[item.kind], status, isShared: !!a, isPrivate: !a,
-    link: 'mainframe://fieldnotes/artifacts/' + me.art,
+    link: 'mainframe://' + hubOf(s, hubId(me)).slug + '/artifacts/' + me.art,
     chip: draft ? (draft.conflict ? 'Draft needs reconciling' : 'Your draft from v' + draft.base) : '',
     hasChip: !!draft, chipCls: draft && draft.conflict ? 'chip chip-warn' : 'chip',
     tabs: { preview: tab('preview'), edit: tab('edit'), history: tab('history'), comments: tab('comments') },

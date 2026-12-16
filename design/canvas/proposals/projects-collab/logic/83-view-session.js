@@ -37,7 +37,7 @@ function sessionView(s, who, b) {
   const where = loc.worker ? loc.worker.name + ' · ' + (loc.worker.kind === 'project' ? 'project worker' : 'personal worker') : (ac.owner ? 'This Mac' : nameOf(x.owner) + '’s Mac');
   const shares = s.proj.shares.filter((y) => y.sid === x.id && !y.revoked);
   const status = sessionStatus(x, ac.reach);
-  const canShare = s.proj.cloud && ac.owner && x.kind !== 'fork' && x.project !== 'Pressbook' && isMember(s, who);
+  const canShare = s.proj.cloud && ac.owner && x.kind !== 'fork' && (x.project || 'Fieldnotes') === 'Fieldnotes' && isMember(s, who);
   const start = x.messages[0]?.t ?? s.clock;
   return {
     ok: true, title: x.title, provider: AGENT_NAME[x.kind], location: loc.worker ? loc.worker.name : 'Local',

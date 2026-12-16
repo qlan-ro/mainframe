@@ -16,6 +16,7 @@ const tab = (k, label) => `<button type="button" role="tab" class="tab {{P.set.t
 function members() {
   return `<sc-if value="{{P.set.t.members}}" hint-placeholder-val="{{true}}">
 <sc-if value="{{P.set.isLocal}}" hint-placeholder-val="{{false}}"><p class="banner banner-quiet">${icon('cloud')}<span>{{P.set.localNote}}</span></p></sc-if>
+<sc-if value="{{P.set.hasOwnerNote}}" hint-placeholder-val="{{false}}"><p class="muted">{{P.set.ownerNote}}</p></sc-if>
 <div class="card">
 <sc-for list="{{P.set.members}}" as="mb" hint-placeholder-count="1"><div class="list-row"><span class="avatar" aria-hidden="true">{{mb.initial}}</span><span class="grow"><b>{{mb.name}}{{mb.you}}</b><small class="meta block">{{mb.email}}</small></span><span class="meta">{{mb.role}}</span><sc-if value="{{mb.canRemove}}" hint-placeholder-val="{{false}}"><button type="button" class="btn btn-small btn-danger" onClick="{{mb.remove}}">Remove…</button></sc-if></div></sc-for>
 <sc-for list="{{P.set.invites}}" as="iv" hint-placeholder-count="0"><div class="list-row"><span class="avatar avatar-ghost" aria-hidden="true">?</span><span class="grow"><b>{{iv.email}}</b><small class="meta block">Invitation pending · {{iv.since}} · can’t see anything yet</small></span><button type="button" class="btn btn-small" onClick="{{iv.revoke}}">Cancel invitation</button></div></sc-for>
@@ -35,10 +36,10 @@ ${workerCard('P.set.workers', 'No project workers yet.', 'P.set.noWorkers')}
 
 function bots() {
   return `<sc-if value="{{P.set.t.bots}}" hint-placeholder-val="{{false}}">
-<div class="card"><div class="worker-head">${icon('bot')}<div class="grow"><p class="card-title">Atlas · project coordinator</p><p class="meta">Shared definition. Each member talks to Atlas privately with their own provider and memory.</p></div></div></div>
-<div class="card"><div class="worker-head">${icon('bot')}<div class="grow"><p class="card-title">Iris · design specialist</p><p class="meta">Shared with every member. Your delegation choice applies only to you.</p></div>
+<div class="card"><div class="worker-head">${icon('bot')}<div class="grow"><p class="card-title">{{P.set.botName}} · project coordinator</p><p class="meta">{{P.set.botText}}</p></div></div></div>
+<sc-if value="{{P.set.hasSpecialist}}" hint-placeholder-val="{{true}}"><div class="card"><div class="worker-head">${icon('bot')}<div class="grow"><p class="card-title">Iris · design specialist</p><p class="meta">Shared with every member. Your delegation choice applies only to you.</p></div>
 <label class="sel-wrap"><span class="sr">Delegation for Iris</span><select class="select select-deleg" value="{{P.set.delegation}}" onChange="{{P.set.setDelegation}}"><option value="ask">Ask first</option><option value="manual">Manual</option><option value="auto">Automatic</option></select></label>
-</div></div>
+</div></div></sc-if>
 </sc-if>`;
 }
 
@@ -69,6 +70,6 @@ ${workerCard('P.acct.workers', 'No remote personal workers.', 'P.acct.noWorkers'
 
 export function noProject() {
   return `<sc-if value="{{P.r.noProject}}" hint-placeholder-val="{{false}}">
-<div class="empty-state"><span class="empty-icon">${icon('lock')}</span><h2>{{P.none.title}}</h2><p class="muted">{{P.none.text}}</p><button type="button" class="btn" onClick="{{P.none.home}}">Go to My Work</button></div>
+<div class="empty-state"><span class="empty-icon">${icon('lock')}</span><h2>{{P.none.title}}</h2><p class="muted">{{P.none.text}}</p><div class="row-actions"><button type="button" class="btn" onClick="{{P.none.home}}">Go to My Work</button><sc-if value="{{P.none.canSignIn}}" hint-placeholder-val="{{false}}"><button type="button" class="btn btn-primary" onClick="{{P.none.signIn}}">Sign in…</button></sc-if></div></div>
 </sc-if>`;
 }

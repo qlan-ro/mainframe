@@ -18,25 +18,32 @@ function settingsView(s, who, b) {
   const me = s.people[who];
   const acc = access(s, who);
   if (!acc.proj) return { ok: false };
-  const owner = who === s.proj.owner;
+  const pj = hubOf(s, acc.proj.id);
+  const fn = pj.id === FN;
+  const owner = who === pj.owner;
   const tab = (k) => ({ cls: cls(me.setTab === k), on: b.on('nav', { route: 'settings', setTab: k }), sel: me.setTab === k ? 'true' : 'false' });
-  const invites = owner ? s.proj.invites.filter((i) => i.status === 'pending') : [];
-  const workers = s.workers.filter((w) => w.kind === 'project' && acc.member);
+  const invites = owner && fn ? s.proj.invites.filter((i) => i.status === 'pending') : [];
+  const workers = fn ? s.workers.filter((w) => w.kind === 'project' && acc.member) : [];
   return {
     ok: true, tabs: { members: tab('members'), workers: tab('workers'), bots: tab('bots') },
     t: { members: me.setTab === 'members', workers: me.setTab === 'workers', bots: me.setTab === 'bots' },
     members: acc.proj.members.map((m) => ({
-      name: nameOf(m), initial: nameOf(m)[0], email: PEOPLE[m].email, role: m === s.proj.owner ? 'Owner' : 'Member', you: m === who ? ' (you)' : '',
-      canRemove: owner && m !== who, remove: b.on('removeOpen', { target: m }),
+      name: nameOf(m), initial: nameOf(m)[0], email: PEOPLE[m].email, role: m === pj.owner ? 'Owner' : 'Member', you: m === who ? ' (you)' : '',
+      canRemove: fn && owner && m !== who, remove: b.on('removeOpen', { target: m }),
     })),
     invites: invites.map((i) => ({ email: i.email, since: 'Sent at ' + hhmm(i.t), revoke: b.on('inviteRevoke', { id: i.id }) })),
-    hasInvites: invites.length > 0, canInvite: owner, invite: b.on('inviteOpen'),
+    hasInvites: invites.length > 0, canInvite: fn && owner, invite: b.on('inviteOpen'),
+    ownerNote: !fn ? nameOf(pj.owner) + ' owns ' + pj.name + ' and manages its members.' : '', hasOwnerNote: !fn && !owner,
     localNote: !s.proj.cloud ? 'Fieldnotes is a local project. Inviting someone moves it to Mainframe Cloud. You review what is shared first.' : '',
-    isLocal: !s.proj.cloud,
+    isLocal: fn && !s.proj.cloud,
     workers: workers.map((w) => workerRow(who, w, b)), hasWorkers: workers.length > 0, noWorkers: workers.length === 0,
-    addWorker: b.on('workerOpen', { kind: 'project' }), cantAddWorker: !(s.proj.cloud && acc.live),
-    workerNote: s.proj.cloud ? 'Project workers run sessions and jobs for members. Each worker keeps the history of the sessions it runs.' : 'Move Fieldnotes to Mainframe Cloud by inviting someone before adding a project worker.',
+    addWorker: b.on('workerOpen', { kind: 'project' }), cantAddWorker: !fn || !(s.proj.cloud && acc.live),
+    workerNote: !fn ? pj.name + ' has no project workers. Members run its sessions on their own Macs or personal workers.'
+      : s.proj.cloud ? 'Project workers run sessions and jobs for members. Each worker keeps the history of the sessions it runs.' : 'Move Fieldnotes to Mainframe Cloud by inviting someone before adding a project worker.',
     delegation: me.delegation, setDelegation: b.val('setDelegation'),
+    botName: fn ? 'Atlas' : pj.bot.name, botText: fn ? 'Shared definition. Each member talks to Atlas privately with their own provider and memory.'
+      : 'Shared definition. Each member talks to ' + pj.bot.name + ' privately with their own provider and memory. Instructions: ' + pj.bot.instructions,
+    hasSpecialist: fn,
   };
 }
 
@@ -86,7 +93,8 @@ function dlgInvite(s, who, d, b) {
 function dlgPublish(s, who, d, b) {
   const me = s.people[who];
   const priv = me.priv.find((a) => a.id === d.id);
-  const shared = findShared(s.proj, d.id);
+  const shared = sharedById(s, d.id);
+  const pj = shared ? projOfArt(s, d.id) : hubOf(s, hubId(me));
   const body = priv ? priv.body : me.drafts[d.id].body;
   const base = shared ? latest(shared).body : '';
   const counts = diffCount(base, body);
@@ -98,7 +106,7 @@ function dlgPublish(s, who, d, b) {
     diff: shared ? diffView(base, body).filter((l) => l.sign !== ' ').slice(0, 6) : [], hasDiff: !!shared,
     note: d.note, noteInput: b.val('publishNote'), cancel: b.on('closeDialog'), confirm: b.on('publishConfirm'),
     error: d.error || '', hasError: !!d.error,
-    audience: s.proj.cloud ? 'Every member of Fieldnotes sees it right away at the same link.' : 'Fieldnotes is local, so only you can see it until you invite someone.',
+    audience: pj.cloud ? 'Every member of ' + pj.name + ' sees it right away at the same link.' : pj.name + ' is local, so only you can see it until you invite someone.',
   };
 }
 

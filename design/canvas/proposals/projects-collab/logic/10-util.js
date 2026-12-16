@@ -7,7 +7,11 @@ const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
 function nextId(s, prefix) { s.seq += 1; return prefix + s.seq; }
 function later(s, ms, type, p) { (s.fx = s.fx || []).push({ ms, type, p }); }
 function logCloud(s, text) { s.log.unshift({ t: s.clock, text }); s.log = s.log.slice(0, 30); }
-function activity(s, who, text) { s.proj.activity.unshift({ t: s.clock, who, text }); s.proj.activity = s.proj.activity.slice(0, 20); }
+function activity(s, who, text, proj) {
+  const pj = proj || s.proj;
+  pj.activity.unshift({ t: s.clock, who, text });
+  pj.activity = pj.activity.slice(0, 20);
+}
 
 function toast(s, who, text) {
   const p = s.people[who];
@@ -16,17 +20,37 @@ function toast(s, who, text) {
   later(s, 4200, 'toastDone', { who, id });
 }
 
-function isMember(s, who) {
-  if (who === s.proj.owner) return true;
-  return s.proj.cloud && s.proj.members.includes(who) && s.people[who].account === 'in';
+const hubId = (me) => (me.pid === WM ? WM : FN);
+const hubOf = (s, id) => (id === WM ? s.waymark : s.proj);
+
+function isMember(s, who, proj) {
+  const pj = proj || s.proj;
+  if (who === pj.owner && !pj.cloud) return true;
+  return pj.cloud && pj.members.includes(who) && s.people[who].account === 'in';
 }
 
-function access(s, who) {
+function access(s, who, pid) {
   const p = s.people[who];
-  if (who === s.proj.owner && !s.proj.cloud) return { proj: s.proj, member: true, live: true, local: true };
-  if (!p.online) return { proj: p.cache, member: !!p.cache, live: false, local: false };
-  const member = isMember(s, who);
-  return { proj: member ? s.proj : null, member, live: member, local: false };
+  const id = pid || hubId(p);
+  const pj = hubOf(s, id);
+  if (who === pj.owner && !pj.cloud) return { proj: pj, member: true, live: true, local: true };
+  if (!p.online) {
+    const cached = id === WM ? p.wcache : p.cache;
+    return { proj: cached, member: !!cached, live: false, local: false };
+  }
+  const member = isMember(s, who, pj);
+  return { proj: member ? pj : null, member, live: member, local: false, signedOut: p.account !== 'in' };
+}
+
+function sharedById(s, id) { return findShared(s.proj, id) || findShared(s.waymark, id); }
+function projOfArt(s, id) { return findShared(s.waymark, id) ? s.waymark : s.proj; }
+
+function currentProjectName(s, who) {
+  const me = s.people[who];
+  const local = me.localProjects.find((x) => x.id === me.pid);
+  if (local) return local.name;
+  if (me.pid === WM) return s.waymark.name;
+  return access(s, who, FN).proj ? s.proj.name : (me.localProjects[0] || s.proj).name;
 }
 
 function latest(a) { return a.versions[a.versions.length - 1]; }
@@ -87,8 +111,7 @@ function htmlBlocks(body) {
   return { h1: pick('h1') || 'Untitled page', p: pick('p'), button: pick('button') };
 }
 
-function cacheFor(s) {
-  return clone({ id: s.proj.id, name: s.proj.name, owner: s.proj.owner, cloud: s.proj.cloud, members: s.proj.members,
-    invites: [], tasks: s.proj.tasks, decisions: s.proj.decisions, artifacts: s.proj.artifacts,
-    activity: s.proj.activity, shares: [], cachedAt: s.clock });
+function cacheFor(s, proj) {
+  const pj = proj || s.proj;
+  return Object.assign(clone(pj), { invites: [], shares: [], cachedAt: s.clock });
 }

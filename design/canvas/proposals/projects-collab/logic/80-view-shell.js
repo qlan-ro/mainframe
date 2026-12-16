@@ -12,18 +12,29 @@ function msgView(m, b, readOnly, agent) {
   };
 }
 
+function projectRows(s, who, b) {
+  const me = s.people[who];
+  const fnAcc = access(s, who, FN);
+  const cloud = (pj, badge) => ({ id: pj.id, name: pj.name, letter: pj.letter, subtitle: 'Project Home · ' + badge, on: b.on('nav', { route: 'project', pid: pj.id }) });
+  const rows = fnAcc.proj ? [cloud(s.proj, fnAcc.proj.cloud ? 'Cloud' : 'Local')] : [];
+  rows.push(cloud(s.waymark, 'Cloud'));
+  return rows.concat(me.localProjects.map((p) => ({ id: p.id, name: p.name, letter: p.letter, subtitle: 'Local project', on: b.on('nav', { route: 'local', pid: p.id }) })));
+}
+
 function sideProjects(s, who, b) {
   const me = s.people[who];
-  const acc = access(s, who);
-  const fn = { badge: acc.proj && acc.proj.cloud ? 'Cloud' : 'Local', on: b.on('nav', { route: 'project' }) };
-  const list = me.localProjects.map((p) => ({ letter: p.letter, name: p.name, on: b.on('nav', { route: 'local' }) }));
+  const fnAcc = access(s, who, FN);
+  const fn = { badge: fnAcc.proj && fnAcc.proj.cloud ? 'Cloud' : 'Local', on: b.on('nav', { route: 'project', pid: FN }) };
+  const rows = projectRows(s, who, b);
+  const inHub = PROJECT_ROUTES.includes(me.route) || me.route === 'artifact';
+  const want = inHub ? hubId(me) : me.pid;
+  const active = rows.find((r) => r.id === want) || rows.find((r) => r.id === FN) || rows[0];
+  const list = rows.filter((r) => r !== active);
   const sub = {};
   ['project', 'tasks', 'artifacts', 'settings'].forEach((r) => {
     sub[r] = { cls: cls(me.route === r || (r === 'artifacts' && me.route === 'artifact')), on: b.on('nav', { route: r }) };
   });
-  const active = acc.proj ? { name: 'Fieldnotes', letter: 'F', subtitle: 'Project Home · ' + fn.badge, on: fn.on }
-    : { ...list[0], subtitle: 'Local project' };
-  return { list, fn, active, both: !!acc.proj && list.length > 0, inFieldnotes: !!acc.proj, sub };
+  return { list, fn, active, both: list.length > 0, inFieldnotes: !!fnAcc.proj, sub };
 }
 
 function headerView(s, who, b) {
@@ -31,14 +42,16 @@ function headerView(s, who, b) {
   const acc = access(s, who);
   const inProj = PROJECT_ROUTES.includes(me.route) || me.route === 'artifact';
   const proj = acc.proj;
+  const name = hubOf(s, hubId(me)).name;
+  const local = me.localProjects.find((x) => x.id === me.pid) || me.localProjects[0];
   const members = proj ? proj.members.map((m) => ({ initial: nameOf(m)[0], title: nameOf(m) + (m === proj.owner ? ' · owner' : '') })) : [];
   return {
-    title: inProj && !proj ? 'Fieldnotes' : ROUTE_TITLES[me.route] || '',
-    crumb: inProj ? 'Fieldnotes' : '',
+    title: inProj && !proj ? name : me.route === 'local' && local ? local.name : ROUTE_TITLES[me.route] || '',
+    crumb: inProj ? name : '',
     hasCrumb: inProj && !!proj,
     inProject: inProj && !!proj, showMembers: inProj && !!proj && proj.cloud,
     members,
-    showInvite: inProj && !!proj && who === s.proj.owner,
+    showInvite: inProj && !!proj && hubId(me) === FN && who === s.proj.owner,
     invite: b.on('inviteOpen'),
     badge: proj && (proj.cloud) ? 'Cloud project' : 'Local project',
     showBadge: inProj && !!proj,
@@ -60,7 +73,8 @@ function offlineView(s, who) {
   if (me.online) return { show: false, text: '' };
   const acc = access(s, who);
   const when = acc.proj && acc.proj.cachedAt ? ' as of ' + hhmm(acc.proj.cachedAt) : '';
-  return { show: true, text: 'Offline. Showing Fieldnotes' + when + '. Drafts stay on this Mac. Publishing, comments and agents wait for a connection.' };
+  const name = acc.proj ? acc.proj.name : 'cached projects';
+  return { show: true, text: 'Offline. Showing ' + name + when + '. Drafts stay on this Mac. Publishing, comments and agents wait for a connection.' };
 }
 
 function routeFlags(s, who) {
@@ -76,11 +90,22 @@ function routeFlags(s, who) {
 
 function noProjectView(s, who, b) {
   const me = s.people[who];
+  if (hubId(me) === WM) return waymarkGate(s, who, b);
   const removed = me.notice === 'removed' || (s.proj.invites.some((i) => i.who === who && i.status === 'accepted') && !isMember(s, who));
   return {
     title: removed ? 'You no longer have access to Fieldnotes' : 'Fieldnotes isn’t available',
     text: removed ? 'Shared tasks, artifacts and sessions are hidden. Your private drafts and forks stay on this Mac.' : 'Accept an invitation to see this project.',
-    home: b.on('nav', { route: 'mywork' }),
+    home: b.on('nav', { route: 'mywork' }), canSignIn: false,
+  };
+}
+
+function waymarkGate(s, who, b) {
+  const me = s.people[who];
+  const out = !me.online ? 'You are offline. Waymark opens when you reconnect.' : 'Waymark is a Cloud project. Sign in to see its tasks, artifacts and Cairn.';
+  return {
+    title: me.account === 'in' ? 'Waymark isn’t available offline' : 'Sign in to open Waymark',
+    text: out + ' Your Waymark sessions on this Mac are still in the sidebar.',
+    home: b.on('nav', { route: 'mywork' }), canSignIn: me.online && me.account !== 'in', signIn: b.on('signinOpen'),
   };
 }
 

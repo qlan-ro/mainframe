@@ -39,13 +39,14 @@ function desktopView(s, who, b) {
   const toggle = (field) => b.on('desktopToggle', { field });
   const session = me.route === 'session';
   const target = session || me.route === 'new';
+  const local = me.localProjects.find((x) => x.id === me.pid) || me.localProjects[0] || { name: '' };
   return {
     session, other: !session, chatCls: cls(target), workspaceCls: cls(me.route === 'artifacts' || me.route === 'artifact'),
     chat: b.on('returnChat'), workspace: b.on('nav', { route: acc.proj ? 'artifacts' : 'local' }),
-    local: me.route === 'local',
+    local: me.route === 'local', localName: local.name,
     detail: me.info, info: toggle('info'), searching: me.searching, search: toggle('searching'),
     compactUsage: !!me.hideUsage, usage: !me.hideUsage, usageToggle: toggle('hideUsage'), compact: cls(me.compact, 'is-compact'), collapse: toggle('compact'),
-    localChats: me.sessions.filter((x) => x.project === 'Pressbook').map((x) => listEntry(s, who, b, { sess: x, mac: who })),
+    localChats: me.sessions.filter((x) => x.project === local.name).map((x) => listEntry(s, who, b, { sess: x, mac: who })),
     account: me.account === 'in' ? nameOf(who) : 'Sign in to Mainframe Cloud',
   };
 }

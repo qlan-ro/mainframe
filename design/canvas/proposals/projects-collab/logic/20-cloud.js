@@ -4,6 +4,7 @@ Object.assign(ACTIONS, {
     me.route = p.route;
     if (p.art !== undefined) { me.art = p.art; me.ver = p.ver || null; me.artTab = p.tab || 'preview'; }
     if (p.sid !== undefined) me.sid = p.sid;
+    if (p.pid) me.pid = p.pid;
     if (p.setTab) me.setTab = p.setTab;
   },
   toastDone(s, p) { const me = s.people[p.who]; me.toasts = me.toasts.filter((t) => t.id !== p.id); },
@@ -83,6 +84,7 @@ Object.assign(ACTIONS, {
     toast(s, s.proj.owner, nameOf(p.who) + ' joined Fieldnotes');
     toast(s, p.who, 'You joined Fieldnotes');
     me.route = 'project';
+    me.pid = FN;
   },
   inviteRevoke(s, p) {
     const inv = s.proj.invites.find((i) => i.id === p.id);
@@ -110,6 +112,7 @@ Object.assign(ACTIONS, {
     if (!p.on) {
       me.online = false;
       me.cache = isMember(s, p.who) && s.proj.cloud ? cacheFor(s) : null;
+      me.wcache = isMember(s, p.who, s.waymark) ? cacheFor(s, s.waymark) : null;
       logCloud(s, nameOf(p.who) + '’s Mac went offline');
       return;
     }
@@ -128,9 +131,10 @@ Object.assign(ACTIONS, {
   },
   todoAddRef(s, p) {
     const me = s.people[p.who];
-    const t = (access(s, p.who).proj || { tasks: [] }).tasks.find((x) => x.id === p.id);
+    const pj = [FN, WM].map((id) => access(s, p.who, id).proj).find((x) => x && x.tasks.some((y) => y.id === p.id));
+    const t = pj && pj.tasks.find((x) => x.id === p.id);
     if (!t || me.todos.some((x) => x.ref === t.id)) return;
-    me.todos.push({ id: nextId(s, 'td'), text: t.id + ' ' + t.title, done: false, project: 'Fieldnotes', ref: t.id });
+    me.todos.push({ id: nextId(s, 'td'), text: t.id + ' ' + t.title, done: false, project: pj.name, ref: t.id });
     toast(s, p.who, 'Added a private reference to Today. The shared task is unchanged.');
   },
 });
@@ -139,14 +143,15 @@ function reconnect(s, who) {
   const me = s.people[who];
   const hadCache = !!me.cache;
   me.cache = null;
+  me.wcache = null;
   if (hadCache && !isMember(s, who)) {
     me.notice = 'removed';
     toast(s, who, 'Your access to Fieldnotes was removed while you were offline. Drafts stay on this Mac.');
   }
   Object.keys(me.drafts).forEach((id) => {
-    const a = findShared(s.proj, id);
+    const a = sharedById(s, id);
     const d = me.drafts[id];
-    if (a && latest(a).n > d.base && isMember(s, who)) {
+    if (a && latest(a).n > d.base && isMember(s, who, projOfArt(s, id))) {
       d.conflict = true;
       toast(s, who, a.title + ' changed while you were offline (v' + latest(a).n + ' by ' + nameOf(latest(a).by) + '). Your draft is kept.');
     }

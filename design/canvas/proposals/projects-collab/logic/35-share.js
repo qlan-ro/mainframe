@@ -6,7 +6,7 @@ Object.assign(ACTIONS, {
     const me = s.people[p.who];
     const d = me.dialog;
     const loc = findSession(s, d.sid);
-    if (!loc || loc.sess.owner !== p.who || loc.sess.project === 'Pressbook' || !isMember(s, p.who)) return;
+    if (!loc || loc.sess.owner !== p.who || (loc.sess.project || 'Fieldnotes') !== 'Fieldnotes' || !isMember(s, p.who)) return;
     if (!s.proj.cloud) { d.error = 'Invite someone to Fieldnotes first. A local project has no one to share with.'; return; }
     if (!me.online) { d.error = 'You are offline. Nothing was shared.'; return; }
     if (!d.ack) { d.error = 'Confirm that you checked the transcript.'; return; }
@@ -56,10 +56,11 @@ Object.assign(ACTIONS, {
 function editTask(s, p, fn, notify) {
   const acc = access(s, p.who);
   if (!acc.live) { toast(s, p.who, 'You are offline. Shared tasks change when you reconnect.'); return; }
-  const t = s.proj.tasks.find((x) => x.id === p.id);
+  const pj = hubOf(s, acc.proj.id);
+  const t = pj.tasks.find((x) => x.id === p.id);
   if (!t) return;
   const what = fn(t);
-  activity(s, p.who, what);
+  activity(s, p.who, what, pj);
   const peer = other(p.who);
-  if (s.proj.cloud && notify === peer && isMember(s, peer) && s.people[peer].online) toast(s, peer, nameOf(p.who) + ' assigned ' + t.id + ' to you');
+  if (pj.cloud && notify === peer && isMember(s, peer, pj) && s.people[peer].online) toast(s, peer, nameOf(p.who) + ' assigned ' + t.id + ' to you');
 }
