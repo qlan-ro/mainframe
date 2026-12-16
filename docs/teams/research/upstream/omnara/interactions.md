@@ -1,0 +1,124 @@
+<!-- Copied from https://github.com/omnara-ai/omnara/blob/cf78a06b07d6205b22088e5142ef151062ab5a3d/docs/events/interactions.mdx (Omnara, Apache-2.0 License, copyright holder not named in LICENSE or NOTICE). Relative links point back to that commit. -->
+
+---
+title: Approvals & questions
+description: Respond when an agent needs approval or an answer
+icon: "user-check"
+---
+
+import InteractionsList from '/snippets/interactions-list.mdx'
+import InteractionsResolve from '/snippets/interactions-resolve.mdx'
+import InteractionsDeny from '/snippets/interactions-deny.mdx'
+
+Interactions pause an agent when it needs a person to approve an action or answer a question. The agent resumes when someone responds; if the current work is canceled, the interaction is canceled too. There are two kinds:
+
+| `interaction_kind` | Created when | Typical form |
+| --- | --- | --- |
+| `permission` | A tool with `always_ask` [permission](https://docs.omnara.com/tools/permissions) is called | "Permission requested for run_command" with Allow/Deny |
+| `question` | The agent uses the `ask_question` built-in tool | Whatever the agent wants to know, with options it composed |
+
+Both ride on the same tool-call machinery: the parent tool call waits while the interaction is `open`. An interaction ends in one of two states — `resolved` (someone answered) or `canceled` (the work it guarded was canceled, superseded, or archived).
+
+```bash
+export BASE="$OMNARA_API/orgs/$ORG/projects/$PROJ"
+export AGENT="agt_v4qtrwz3jehcyd5n6a2bfgik7m"
+```
+
+## Find open interactions
+
+<Tabs>
+<Tab title="API">
+  The examples assume the client, `$ORG`/`orgID`, and `$PROJ`/`projectID` setup from the [quickstart](https://docs.omnara.com/quickstart), plus the `$AGENT`/`agentID` value above.
+
+  <InteractionsList />
+
+  Filter by `state` (`open`, `resolved`, `canceled`) or omit it for everything; results are cursor-paginated, oldest first. Open interactions announce themselves through `tool_call_update` frames on the [event stream](https://docs.omnara.com/events/streaming) and [configured webhooks](https://docs.omnara.com/events/webhooks); use this endpoint to fetch the form to render.
+
+  To see open interactions from every agent in the project, including subagents, call `GET $BASE/interactions`, optionally with `interaction_kind=permission` or `interaction_kind=question`. Each interaction includes its `agent_id`; use it when you resolve the interaction.
+
+  <Info>
+  Full schema and playground: [List agent interactions](https://docs.omnara.com/api-reference/endpoints/interactions/list-agent-interactions) · [List open interactions across agents](https://docs.omnara.com/api-reference/endpoints/interactions/list-open-interactions-across-agents).
+  </Info>
+</Tab>
+<Tab title="Dashboard">
+  Open interactions appear as cards at the bottom of the agent's conversation. A permission card is titled **Permission requested for** followed by the tool name; a question card is titled with the agent's own wording. Each shows the form's context and options ready to answer. Nothing to poll or refresh — they show up live.
+</Tab>
+</Tabs>
+
+## Render the form
+
+Every interaction's `request` is the same small form structure, designed to render without special-casing:
+
+- `title` — one line saying what's being asked.
+- `context` — optional label/value pairs to display verbatim (the command about to run, the machine it targets). Show all of them; they're the approver's evidence.
+- `questions` — one or more, in order. Each has a `prompt` and at least one option. `multiple: true` means the answer may select several options; an option with `allows_text: true` invites free text alongside the selection (in permission forms, that's the "Deny" option — the text becomes the reason the model sees).
+
+Permission forms always have exactly one question with `Allow` at index 0 and `Deny` at index 1. Question forms are composed by the agent, so treat them generically.
+
+## Resolve it
+
+<Tabs>
+<Tab title="API">
+  Answer with one entry per question, in order. `option_indices` are zero-based positions into that question's `options`. The response is the interaction in its final state:
+
+  <InteractionsResolve />
+
+  To deny with a reason, select the Deny option and attach text:
+
+  <InteractionsDeny />
+</Tab>
+<Tab title="Dashboard">
+  A permission card answers in one click: click **Allow** or **Deny** and the agent resumes immediately. To explain a denial, click **Add a reason** first, type in the **Reason for denying (optional)** field, then click **Deny** or press Enter; the model sees that text as the reason.
+
+  On a question, click the agent's options. Where a selected option invites free text, a **Details (optional)** field appears next to the options. Click **Submit**, or press Enter in the text field, and the agent resumes immediately.
+</Tab>
+</Tabs>
+
+Two operational notes:
+
+- **Resolution is first-writer-wins.** Re-sending the *same* answers replays idempotently — `200` with the already-resolved interaction. Sending *different* answers, or resolving a canceled interaction, returns `409` with code `idempotency_key_conflict`. Whoever answers first, wins; build your approval UI to handle the race gracefully.
+- **Attribution works like inputs.** Services relaying human decisions pass `actor` alongside `answers` so `resolved_by_input_id` traces to the real person — see [actors](https://docs.omnara.com/events/sending-input#who-said-that-actors-and-attribution).
+
+<Info>
+Full schema and playground: [Resolve agent interaction](https://docs.omnara.com/api-reference/endpoints/interactions/resolve-agent-interaction).
+</Info>
+
+## When interactions cancel
+
+You never delete an interaction; it cancels when the work it guarded goes away:
+
+- Sending input with [`cancel_open_interactions: true`](https://docs.omnara.com/events/sending-input#queued-vs-steering) — your new message supersedes the pending prompts; their tool calls complete as `canceled`.
+- [Stopping the agent](https://docs.omnara.com/agents/overview#stop-current-work) or [archiving it](https://docs.omnara.com/agents/overview#archive-an-agent) — everything in flight, interactions included, is canceled.
+
+Canceled interactions keep their `request` and stay listable, so audit trails show what was asked even when nobody answered.
+
+## Present interactions in your own app
+
+Your application decides where to display questions and approvals. Read the
+interaction's `request`, present the form, and resolve it through the ordinary
+project-authorized API. The dashboard remains available if delivery fails.
+Reconcile the interaction list on reconnect and every few minutes while connected;
+stream hints alone are insufficient.
+
+For an interaction routed to an integration handler, list and resolve responses include
+its captured `destination`. Its `integration_id` and `integration_target_id`
+are public IDs; `handler_key` identifies the handler and `conversation` contains
+the provider fields, using the same format as integration subscriptions.
+This snapshot stays fixed when the agent's current
+destination changes. Optional `presentation_receipt` contains recorded provider
+message metadata. These fields describe integration delivery; your application can
+present interactions without them. See [Integrations](https://docs.omnara.com/integrations/overview) for handler
+configuration and integration-specific behavior, or
+[Custom integrations](https://docs.omnara.com/integrations/custom-integrations#present-and-resolve-interactions)
+for presenting interactions through your own service.
+
+## Next
+
+<CardGroup cols={2}>
+  <Card title="Artifacts" icon="box-archive" href="https://docs.omnara.com/events/artifacts">
+    Download the files agents produce and reference
+  </Card>
+  <Card title="Agent configuration" icon="file-code" href="https://docs.omnara.com/agents/configuration">
+    Decide which tools require approval in the first place
+  </Card>
+</CardGroup>
