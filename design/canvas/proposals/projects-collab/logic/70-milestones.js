@@ -23,7 +23,7 @@ function msInvite(s) {
 
 function msJoin(s) {
   msSignIn(s, 'olivia');
-  const inv = s.proj.invites.find((i) => i.status === 'pending');
+  const inv = s.projects[FN].invites.find((i) => i.status === 'pending');
   step(s, 'inviteRespond', { who: 'olivia', id: inv.id, accept: true });
 }
 

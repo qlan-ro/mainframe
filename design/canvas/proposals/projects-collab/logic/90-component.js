@@ -8,7 +8,7 @@ function demoView(s, c) {
     cls: s.people[who].online ? 'seg-on' : 'seg-off', toggle: () => c.act('setOnline', { who, on: !s.people[who].online }),
     account: s.people[who].account === 'in' ? 'Signed in' : 'Signed out',
   });
-  const pending = s.proj.invites.filter((i) => i.status === 'pending').length;
+  const pending = s.projects[FN].invites.filter((i) => i.status === 'pending').length;
   return {
     milestones: MILESTONES.map((m) => ({ value: m.id, label: m.label })),
     pick: c.pick, setPick: (e) => { c.pick = e.target.value; c.setState({ v: Date.now() }); },
@@ -20,7 +20,7 @@ function demoView(s, c) {
     dark: (s.mode || c.props.mode) === 'dark', toggleTheme: () => { s.mode = (s.mode || c.props.mode || 'light') === 'dark' ? 'light' : 'dark'; c.setState({ v: Date.now() }); },
     themeLabel: (s.mode || c.props.mode) === 'dark' ? 'Dark' : 'Light',
     log: s.log.slice(0, 5).map((l) => ({ time: hhmm(l.t), text: l.text })),
-    summary: 'Fieldnotes · ' + (s.proj.cloud ? 'Cloud · ' + s.proj.members.map(nameOf).join(' and ') : 'local on James’s Mac') + ' · ' + plural(s.proj.artifacts.length, 'published artifact', 'published artifacts') + (pending ? ' · ' + plural(pending, 'invitation', 'invitations') + ' pending' : '') + ' · ' + plural(s.workers.length, 'remote worker', 'remote workers'),
+    summary: 'Fieldnotes · ' + (s.projects[FN].cloud ? 'Cloud · ' + s.projects[FN].members.map(nameOf).join(' and ') : 'local on James’s Mac') + ' · ' + plural(s.projects[FN].artifacts.length, 'published artifact', 'published artifacts') + (pending ? ' · ' + plural(pending, 'invitation', 'invitations') + ' pending' : '') + ' · ' + plural(s.workers.length, 'remote worker', 'remote workers'),
     clock: hhmm(s.clock),
   };
 }

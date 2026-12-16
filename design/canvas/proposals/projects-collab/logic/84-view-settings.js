@@ -22,27 +22,27 @@ function settingsView(s, who, b) {
   const fn = pj.id === FN;
   const owner = who === pj.owner;
   const tab = (k) => ({ cls: cls(me.setTab === k), on: b.on('nav', { route: 'settings', setTab: k }), sel: me.setTab === k ? 'true' : 'false' });
-  const invites = owner && fn ? s.proj.invites.filter((i) => i.status === 'pending') : [];
+  const invites = owner ? pj.invites.filter((i) => i.status === 'pending') : [];
   const workers = fn ? s.workers.filter((w) => w.kind === 'project' && acc.member) : [];
   return {
     ok: true, tabs: { members: tab('members'), workers: tab('workers'), bots: tab('bots') },
     t: { members: me.setTab === 'members', workers: me.setTab === 'workers', bots: me.setTab === 'bots' },
     members: acc.proj.members.map((m) => ({
       name: nameOf(m), initial: nameOf(m)[0], email: PEOPLE[m].email, role: m === pj.owner ? 'Owner' : 'Member', you: m === who ? ' (you)' : '',
-      canRemove: fn && owner && m !== who, remove: b.on('removeOpen', { target: m }),
+      canRemove: owner && m !== who, remove: b.on('removeOpen', { target: m }),
     })),
     invites: invites.map((i) => ({ email: i.email, since: 'Sent at ' + hhmm(i.t), revoke: b.on('inviteRevoke', { id: i.id }) })),
-    hasInvites: invites.length > 0, canInvite: fn && owner, invite: b.on('inviteOpen'),
-    ownerNote: !fn ? nameOf(pj.owner) + ' owns ' + pj.name + ' and manages its members.' : '', hasOwnerNote: !fn && !owner,
-    localNote: !s.proj.cloud ? 'Fieldnotes is a local project. Inviting someone moves it to Mainframe Cloud. You review what is shared first.' : '',
-    isLocal: fn && !s.proj.cloud,
+    hasInvites: invites.length > 0, canInvite: owner, invite: b.on('inviteOpen'),
+    ownerNote: nameOf(pj.owner) + ' owns ' + pj.name + ' and manages its members.', hasOwnerNote: !owner,
+    localNote: pj.name + ' is a local project. Inviting someone moves it to Mainframe Cloud. You review what is shared first.',
+    isLocal: !pj.cloud,
     workers: workers.map((w) => workerRow(who, w, b)), hasWorkers: workers.length > 0, noWorkers: workers.length === 0,
-    addWorker: b.on('workerOpen', { kind: 'project' }), cantAddWorker: !fn || !(s.proj.cloud && acc.live),
-    workerNote: !fn ? pj.name + ' has no project workers. Members run its sessions on their own Macs or personal workers.'
-      : s.proj.cloud ? 'Project workers run sessions and jobs for members. Each worker keeps the history of the sessions it runs.' : 'Move Fieldnotes to Mainframe Cloud by inviting someone before adding a project worker.',
+    addWorker: b.on('workerOpen', { kind: 'project' }), cantAddWorker: !fn || !(pj.cloud && acc.live),
+    workerNote: !pj.cloud ? 'Move ' + pj.name + ' to Mainframe Cloud by inviting someone before adding a project worker.'
+      : fn ? 'Project workers run sessions and jobs for members. Each worker keeps the history of the sessions it runs.' : pj.name + ' has no project workers. Members run its sessions on their own Macs or personal workers.',
     delegation: me.delegation, setDelegation: b.val('setDelegation'),
-    botName: fn ? 'Atlas' : pj.bot.name, botText: fn ? 'Shared definition. Each member talks to Atlas privately with their own provider and memory.'
-      : 'Shared definition. Each member talks to ' + pj.bot.name + ' privately with their own provider and memory. Instructions: ' + pj.bot.instructions,
+    botName: pj.bot.name,
+    botText: (pj.cloud ? 'Shared definition. Each member talks to ' + pj.bot.name + ' privately with their own provider and memory.' : 'Only you talk to ' + pj.bot.name + ' while ' + pj.name + ' is local. Members you invite get their own private conversation.') + ' Instructions: ' + pj.bot.instructions,
     hasSpecialist: fn,
   };
 }
@@ -69,22 +69,24 @@ function dlgSignin(d, b) {
 
 function dlgInvite(s, who, d, b) {
   const me = s.people[who];
+  const pj = hubOf(s, d.pid);
+  const bots = pj.id === FN ? pj.bot.name + ' and Iris, the project coordinator and specialist definitions' : pj.bot.name + ', the project coordinator definition';
   return {
-    email: d.email, emailInput: b.val('inviteEmail'), form: d.step === 'form', review: d.step === 'review',
-    upgrade: !s.proj.cloud, next: b.on('inviteStep', { step: 'review' }), back: b.on('inviteStep', { step: 'form' }),
+    name: pj.name, email: d.email, emailInput: b.val('inviteEmail'), form: d.step === 'form', review: d.step === 'review',
+    upgrade: !pj.cloud, next: b.on('inviteStep', { step: 'review' }), back: b.on('inviteStep', { step: 'form' }),
     cancel: b.on('inviteCancel'), confirm: b.on('inviteConfirm'), error: d.error || '', hasError: !!d.error,
     cantNext: !/.+@.+\..+/.test(d.email.trim()),
-    confirmLabel: s.proj.cloud ? 'Send invitation' : 'Move to Cloud and invite',
+    confirmLabel: pj.cloud ? 'Send invitation' : 'Move to Cloud and invite',
     shared: [
-      plural(s.proj.tasks.length, 'shared task', 'shared tasks') + ' with comments',
-      plural(s.proj.artifacts.length, 'published artifact', 'published artifacts') + ' and their versions',
-      plural(s.proj.decisions.length, 'decision', 'decisions') + ' and project settings',
-      'Atlas and Iris, the project coordinator and specialist definitions',
+      plural(pj.tasks.length, 'shared task', 'shared tasks') + ' with comments',
+      plural(pj.artifacts.length, 'published artifact', 'published artifacts') + ' and their versions',
+      plural(pj.decisions.length, 'decision', 'decisions') + ' and project settings',
+      bots,
     ],
     private: [
       plural(me.priv.length, 'private artifact draft', 'private artifact drafts'),
       'My Work: ' + plural(me.todos.length, 'personal item', 'personal items'),
-      'Your Atlas conversation and every session · they stay on This Mac',
+      'Your ' + pj.bot.name + ' conversation and every session · they stay on This Mac',
       'Provider accounts, credentials and memory',
     ],
   };
@@ -94,7 +96,7 @@ function dlgPublish(s, who, d, b) {
   const me = s.people[who];
   const priv = me.priv.find((a) => a.id === d.id);
   const shared = sharedById(s, d.id);
-  const pj = shared ? projOfArt(s, d.id) : hubOf(s, hubId(me));
+  const pj = shared ? projOfArt(s, d.id) : hubOf(s, me.pid);
   const body = priv ? priv.body : me.drafts[d.id].body;
   const base = shared ? latest(shared).body : '';
   const counts = diffCount(base, body);
@@ -119,6 +121,6 @@ function dialogView(s, who, b) {
   if (kind === 'publish') out.pub = dlgPublish(s, who, d, b);
   if (kind === 'share') out.sh = dlgShare(s, who, d, b);
   if (kind === 'worker') out.wz = dlgWorker(s, who, d, b);
-  if (kind === 'remove') out.rm = { name: nameOf(d.target), confirm: b.on('removeConfirm'), cancel: b.on('closeDialog') };
+  if (kind === 'remove') out.rm = { name: nameOf(d.target), project: hubOf(s, d.pid).name, confirm: b.on('removeConfirm'), cancel: b.on('closeDialog') };
   return out;
 }

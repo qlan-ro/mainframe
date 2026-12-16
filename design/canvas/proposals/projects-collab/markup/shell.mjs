@@ -1,4 +1,4 @@
-import { sidebar, tabs, localProject } from './desktop.mjs';
+import { sidebar, tabs } from './desktop.mjs';
 import { icon } from './icons.mjs';
 
 const subRow = (key, label, ic) => `<button type="button" class="side-sub {{P.projects.sub.${key}.cls}}" onClick="{{P.projects.sub.${key}.on}}">${icon(ic)}<span class="grow">${label}</span></button>`;
@@ -35,7 +35,6 @@ ${sidebar()}
 ${header()}
 <sc-if value="{{P.off.show}}" hint-placeholder-val="{{false}}"><p class="offline-bar" role="status">${icon('offline')}<span>{{P.off.text}}</span></p></sc-if>
 <div class="main-body">
-${localProject()}
 ${screens}
 </div>
 ${toasts()}

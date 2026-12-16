@@ -22,12 +22,12 @@ ${errorLine('P.dlg.si.hasError', 'P.dlg.si.error')}
 }
 
 function invite() {
-  return frame('invite', 'Invite to Fieldnotes', `<sc-if value="{{P.dlg.inv.form}}" hint-placeholder-val="{{true}}">
+  return frame('invite', 'Invite to {{P.dlg.inv.name}}', `<sc-if value="{{P.dlg.inv.form}}" hint-placeholder-val="{{true}}">
 ${field({ id: 'inv-email', label: 'Email', value: 'P.dlg.inv.email', input: 'P.dlg.inv.emailInput', type: 'email', hint: 'They need their own Mainframe Cloud account. Simulated, no email is sent.' })}
 <div class="dialog-actions"><button type="button" class="btn" onClick="{{P.dlg.inv.cancel}}">Cancel</button><button type="button" class="btn btn-primary" onClick="{{P.dlg.inv.next}}" disabled="{{P.dlg.inv.cantNext}}">Review what’s shared</button></div>
 </sc-if>
 <sc-if value="{{P.dlg.inv.review}}" hint-placeholder-val="{{false}}">
-<sc-if value="{{P.dlg.inv.upgrade}}" hint-placeholder-val="{{true}}"><p class="banner banner-quiet">${icon('cloud')}<span>Fieldnotes moves to Mainframe Cloud in place. It keeps its ID, tasks, links, artifacts and settings. Nothing is copied into a new project.</span></p></sc-if>
+<sc-if value="{{P.dlg.inv.upgrade}}" hint-placeholder-val="{{true}}"><p class="banner banner-quiet">${icon('cloud')}<span>{{P.dlg.inv.name}} moves to Mainframe Cloud in place. It keeps its ID, tasks, links, artifacts and settings. Nothing is copied into a new project.</span></p></sc-if>
 <p class="muted">{{P.dlg.inv.email}} will see this once they accept:</p>
 <div class="review-grid">
 <div class="review-col"><h3>${icon('eye')}Shared with members</h3><ul><sc-for list="{{P.dlg.inv.shared}}" as="x" hint-placeholder-count="3"><li>{{x}}</li></sc-for></ul></div>
@@ -39,7 +39,7 @@ ${errorLine('P.dlg.inv.hasError', 'P.dlg.inv.error')}
 }
 
 function remove() {
-  return frame('remove', 'Remove {{P.dlg.rm.name}}?', `<p class="muted">{{P.dlg.rm.name}} loses access to Fieldnotes right away, including sessions shared with them. Forks and drafts they already made stay on their Mac. If they’re offline, the change applies when they reconnect.</p>
+  return frame('remove', 'Remove {{P.dlg.rm.name}}?', `<p class="muted">{{P.dlg.rm.name}} loses access to {{P.dlg.rm.project}} right away, including sessions shared with them. Forks and drafts they already made stay on their Mac. If they’re offline, the change applies when they reconnect.</p>
 <div class="dialog-actions"><button type="button" class="btn" onClick="{{P.dlg.rm.cancel}}">Cancel</button><button type="button" class="btn btn-danger" onClick="{{P.dlg.rm.confirm}}">Remove</button></div>`);
 }
 

@@ -1,5 +1,5 @@
 const KIND_LABEL = { md: 'Markdown', html: 'HTML prototype · 3 files' };
-const privFor = (me) => me.priv.filter((a) => a.personal || (a.project || FN) === hubId(me));
+const privFor = (me) => me.priv.filter((a) => a.personal || (a.project || FN) === me.pid);
 
 function libraryView(s, who, b) {
   const me = s.people[who];
@@ -16,13 +16,13 @@ function libraryView(s, who, b) {
     };
   });
   const priv = privFor(me);
-  const name = hubOf(s, hubId(me)).name;
+  const hub = hubOf(s, me.pid);
   return {
     folders,
     priv: priv.map((a) => ({ title: a.title, kind: KIND_LABEL[a.kind], on: b.on('nav', { route: 'artifact', art: a.id }) })),
     hasPriv: priv.length > 0, noPriv: priv.length === 0,
-    emptyPriv: 'No private drafts. Ask ' + (hubId(me) === WM ? s.waymark.bot.name : 'Atlas') + ' to draft something.',
-    sharedNote: acc.local ? 'Only you can open these until you invite someone.' : 'Every member of ' + name + ' can open these and publish updates.',
+    emptyPriv: 'No private drafts. Ask ' + hub.bot.name + ' to draft something.',
+    sharedNote: acc.local ? 'Only you can open these until you invite someone.' : 'Every member of ' + hub.name + ' can open these and publish updates.',
   };
 }
 
@@ -66,6 +66,7 @@ function artEdit(s, who, f, b) {
   out.theirs = b.on('reconcile', { id, mode: 'theirs' });
   out.latestLabel = out.conflict ? 'v' + latest(live).n : '';
   out.keepPersonal = b.on('keepPersonal', { id });
+  out.removedTitle = 'You no longer have access to ' + projOfArt(s, id).name;
   out.canEdit = (out.isPriv || out.hasDraft) && !out.removed;
   return out;
 }
@@ -126,7 +127,7 @@ function artifactView(s, who, b) {
   const status = a ? 'Published v' + latest(a).n + ' by ' + nameOf(latest(a).by) + ' at ' + hhmm(latest(a).t) + ' · Shared › ' + a.folder : item.personal ? 'Personal artifact · not in any project' : 'Private draft · only you can see it';
   return {
     ok: true, title: item.title, kind: KIND_LABEL[item.kind], status, isShared: !!a, isPrivate: !a,
-    link: 'mainframe://' + hubOf(s, hubId(me)).slug + '/artifacts/' + me.art,
+    link: 'mainframe://' + hubOf(s, me.pid).slug + '/artifacts/' + me.art,
     chip: draft ? (draft.conflict ? 'Draft needs reconciling' : 'Your draft from v' + draft.base) : '',
     hasChip: !!draft, chipCls: draft && draft.conflict ? 'chip chip-warn' : 'chip',
     tabs: { preview: tab('preview'), edit: tab('edit'), history: tab('history'), comments: tab('comments') },

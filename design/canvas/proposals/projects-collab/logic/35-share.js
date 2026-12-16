@@ -7,11 +7,11 @@ Object.assign(ACTIONS, {
     const d = me.dialog;
     const loc = findSession(s, d.sid);
     if (!loc || loc.sess.owner !== p.who || (loc.sess.project || 'Fieldnotes') !== 'Fieldnotes' || !isMember(s, p.who)) return;
-    if (!s.proj.cloud) { d.error = 'Invite someone to Fieldnotes first. A local project has no one to share with.'; return; }
+    if (!s.projects[FN].cloud) { d.error = 'Invite someone to Fieldnotes first. A local project has no one to share with.'; return; }
     if (!me.online) { d.error = 'You are offline. Nothing was shared.'; return; }
     if (!d.ack) { d.error = 'Confirm that you checked the transcript.'; return; }
-    s.proj.shares = s.proj.shares.filter((x) => x.sid !== d.sid);
-    s.proj.shares.push({ id: nextId(s, 'sh'), sid: d.sid, owner: p.who, title: loc.sess.title, scope: d.scope, revoked: false, t: s.clock });
+    s.projects[FN].shares = s.projects[FN].shares.filter((x) => x.sid !== d.sid);
+    s.projects[FN].shares.push({ id: nextId(s, 'sh'), sid: d.sid, owner: p.who, title: loc.sess.title, scope: d.scope, revoked: false, t: s.clock });
     activity(s, p.who, 'shared the session ' + loc.sess.title + (d.scope === 'project' ? ' with the project' : ' with ' + nameOf(d.scope)));
     logCloud(s, 'Session ' + loc.sess.title + ' shared read-only · history stays on ' + (loc.worker ? loc.worker.name : nameOf(p.who) + '’s Mac'));
     me.dialog = null;
@@ -20,7 +20,7 @@ Object.assign(ACTIONS, {
     toast(s, p.who, 'Shared read-only. You can revoke access at any time.');
   },
   shareRevoke(s, p) {
-    s.proj.shares.forEach((x) => { if (x.sid === p.sid) x.revoked = true; });
+    s.projects[FN].shares.forEach((x) => { if (x.sid === p.sid) x.revoked = true; });
     const loc = findSession(s, p.sid);
     logCloud(s, 'Sharing stopped for ' + (loc ? loc.sess.title : 'a session'));
     toast(s, p.who, 'Sharing stopped. Existing forks stay with their owners.');

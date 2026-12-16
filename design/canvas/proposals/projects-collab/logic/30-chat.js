@@ -18,7 +18,7 @@ function createArtifact(s, who, kind) {
   const me = s.people[who];
   const id = kind === 'html' ? 'plans-page' : 'launch-note';
   const title = kind === 'html' ? 'Plans page prototype' : 'Launch note';
-  const exists = me.priv.find((a) => a.id === id) || findShared(s.proj, id);
+  const exists = me.priv.find((a) => a.id === id) || findShared(s.projects[FN], id);
   if (!exists) me.priv.push({ id, title, kind, project: FN, body: kind === 'html' ? TEXT.pricing : TEXT.launch, t: s.clock });
   const files = kind === 'html' ? ' It has 3 files: index.html, styles.css and logo.svg.' : '';
   return msg(s, 'agent', (exists ? title + ' already exists.' : 'I created ' + title + ' as a private draft. Only you can see it until you publish it.') + files, [
@@ -44,29 +44,30 @@ function summaryAnswer(s, who) {
   ]);
 }
 
-function cairnAnswer(s, who, q) {
-  const proj = access(s, who, WM).proj;
+function botAnswer(s, who, q, pid) {
+  const proj = access(s, who, pid).proj;
   const t = q.toLowerCase();
-  if (/style|icon|guide|asset|colou?r/.test(t)) {
-    const v = latest(findShared(proj, 'route-styles'));
-    return msg(s, 'agent', 'The Route style guide is in Shared › Brand. The latest is v' + v.n + ', published by ' + nameOf(v.by) + ' at ' + hhmm(v.t) + '.', [
-      { label: 'Open v' + v.n, type: 'nav', arg: { route: 'artifact', art: 'route-styles', pid: WM } },
+  const asset = proj.artifacts.find((a) => t.includes(a.title.toLowerCase())) || proj.artifacts[0];
+  if (asset && /where|asset|artifact|guide|style|icon|colou?r|checklist|spec/.test(t)) {
+    const v = latest(asset);
+    return msg(s, 'agent', 'The ' + asset.title + ' is in Shared › ' + asset.folder + '. The latest is v' + v.n + ', published by ' + nameOf(v.by) + ' at ' + hhmm(v.t) + '.', [
+      { label: 'Open v' + v.n, type: 'nav', arg: { route: 'artifact', art: asset.id, pid } },
     ]);
   }
-  if (/left|release|2\.0|task|status|next|summar|week/.test(t)) {
+  if (/left|release|beta|print|task|status|next|summar|week/.test(t)) {
     const open = proj.tasks.filter((x) => x.status !== 'Done');
     const mine = open.filter((x) => x.assignee === who).map((x) => x.id).join(', ') || 'none';
-    return msg(s, 'agent', open.length + ' Waymark tasks are open before the 3 February release (D-4). Yours: ' + mine + '.', [
-      { label: 'Open tasks', type: 'nav', arg: { route: 'tasks', pid: WM } },
+    return msg(s, 'agent', open.length + ' ' + proj.name + ' tasks are open before ' + proj.bot.due + '. Yours: ' + mine + '.', [
+      { label: 'Open tasks', type: 'nav', arg: { route: 'tasks', pid } },
     ]);
   }
-  return msg(s, 'agent', 'Simulated reply. I answer from the Waymark tasks, decisions and published artifacts you can open.');
+  return msg(s, 'agent', 'Simulated reply. I answer from the ' + proj.name + ' tasks, decisions and published artifacts you can open.');
 }
 
-function botState(s, who, pid) { const me = s.people[who]; return pid === WM ? me.wm : me; }
+function botState(s, who, pid) { const me = s.people[who]; return pid === FN ? me : me.bots[pid]; }
 
 function coordAnswer(s, who, q, pid) {
-  if (pid === WM) return cairnAnswer(s, who, q);
+  if (pid !== FN) return botAnswer(s, who, q, pid);
   const t = q.toLowerCase();
   if (/brand|asset|logo|colou?r/.test(t) && !/review|iris/.test(t)) return brandAnswer(s, who);
   if (/prototype|plans page|pricing|html/.test(t)) return createArtifact(s, who, 'html');
@@ -102,10 +103,10 @@ function specialistOffer(s, who) {
 }
 
 Object.assign(ACTIONS, {
-  coordInput(s, p) { botState(s, p.who, hubId(s.people[p.who])).coordDraft = p.value; },
+  coordInput(s, p) { botState(s, p.who, s.people[p.who].pid).coordDraft = p.value; },
   coordSend(s, p) {
     const me = s.people[p.who];
-    const pid = hubId(me);
+    const pid = me.pid;
     const bot = botState(s, p.who, pid);
     const text = (p.text || bot.coordDraft).trim();
     if (!text || !me.online) return;

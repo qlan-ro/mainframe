@@ -46,7 +46,7 @@ function preview() {
 
 function edit() {
   return `<sc-if value="{{P.art.t.edit}}" hint-placeholder-val="{{false}}">
-<sc-if value="{{P.art.edit.removed}}" hint-placeholder-val="{{false}}"><div class="card card-warn"><p class="card-title">You no longer have access to Fieldnotes</p><p class="muted">This draft is still on your Mac, but it can’t be published to Fieldnotes. Keep it as a personal artifact if you want to reuse it.</p><div class="row-actions"><button type="button" class="btn" onClick="{{P.art.edit.keepPersonal}}">Keep as a personal artifact</button></div></div></sc-if>
+<sc-if value="{{P.art.edit.removed}}" hint-placeholder-val="{{false}}"><div class="card card-warn"><p class="card-title">{{P.art.edit.removedTitle}}</p><p class="muted">This draft is still on your Mac, but it can’t be published to Fieldnotes. Keep it as a personal artifact if you want to reuse it.</p><div class="row-actions"><button type="button" class="btn" onClick="{{P.art.edit.keepPersonal}}">Keep as a personal artifact</button></div></div></sc-if>
 <sc-if value="{{P.art.edit.needsDraft}}" hint-placeholder-val="{{false}}"><div class="card"><p class="card-title">Edit privately, then publish</p><p class="muted">Readers keep seeing the published version until you publish an update.</p><div class="row-actions"><button type="button" class="btn btn-primary" onClick="{{P.art.edit.startDraft}}">{{P.art.edit.startLabel}}</button></div></div></sc-if>
 <sc-if value="{{P.art.edit.conflict}}" hint-placeholder-val="{{false}}">
 <div class="card card-warn" role="alert"><p class="card-title">${icon('alert')}Published version changed</p><p class="muted">{{P.art.edit.conflictText}}</p>

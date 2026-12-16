@@ -8,7 +8,7 @@ function nextId(s, prefix) { s.seq += 1; return prefix + s.seq; }
 function later(s, ms, type, p) { (s.fx = s.fx || []).push({ ms, type, p }); }
 function logCloud(s, text) { s.log.unshift({ t: s.clock, text }); s.log = s.log.slice(0, 30); }
 function activity(s, who, text, proj) {
-  const pj = proj || s.proj;
+  const pj = proj || s.projects[FN];
   pj.activity.unshift({ t: s.clock, who, text });
   pj.activity = pj.activity.slice(0, 20);
 }
@@ -20,37 +20,35 @@ function toast(s, who, text) {
   later(s, 4200, 'toastDone', { who, id });
 }
 
-const hubId = (me) => (me.pid === WM ? WM : FN);
-const hubOf = (s, id) => (id === WM ? s.waymark : s.proj);
+const hubOf = (s, id) => s.projects[id];
+const allProjects = (s) => PROJECT_IDS.map((id) => s.projects[id]);
 
 function isMember(s, who, proj) {
-  const pj = proj || s.proj;
+  const pj = proj || s.projects[FN];
   if (who === pj.owner && !pj.cloud) return true;
   return pj.cloud && pj.members.includes(who) && s.people[who].account === 'in';
 }
 
 function access(s, who, pid) {
   const p = s.people[who];
-  const id = pid || hubId(p);
+  const id = pid || p.pid;
   const pj = hubOf(s, id);
   if (who === pj.owner && !pj.cloud) return { proj: pj, member: true, live: true, local: true };
   if (!p.online) {
-    const cached = id === WM ? p.wcache : p.cache;
+    const cached = p.caches[id] || null;
     return { proj: cached, member: !!cached, live: false, local: false };
   }
   const member = isMember(s, who, pj);
   return { proj: member ? pj : null, member, live: member, local: false, signedOut: p.account !== 'in' };
 }
 
-function sharedById(s, id) { return findShared(s.proj, id) || findShared(s.waymark, id); }
-function projOfArt(s, id) { return findShared(s.waymark, id) ? s.waymark : s.proj; }
+function projOfArt(s, id) { return allProjects(s).find((pj) => findShared(pj, id)) || s.projects[FN]; }
+function sharedById(s, id) { return findShared(projOfArt(s, id), id); }
 
 function currentProjectName(s, who) {
   const me = s.people[who];
-  const local = me.localProjects.find((x) => x.id === me.pid);
-  if (local) return local.name;
-  if (me.pid === WM) return s.waymark.name;
-  return access(s, who, FN).proj ? s.proj.name : (me.localProjects[0] || s.proj).name;
+  const open = access(s, who).proj ? hubOf(s, me.pid) : allProjects(s).find((pj) => access(s, who, pj.id).proj);
+  return open.name;
 }
 
 function latest(a) { return a.versions[a.versions.length - 1]; }
@@ -71,7 +69,7 @@ function hostReachable(s, who, loc) {
 }
 
 function shareFor(s, sid, who) {
-  return s.proj.shares.find((x) => x.sid === sid && !x.revoked && (x.scope === 'project' || x.scope === who)) || null;
+  return s.projects[FN].shares.find((x) => x.sid === sid && !x.revoked && (x.scope === 'project' || x.scope === who)) || null;
 }
 
 function diffLines(a, b) {
@@ -112,6 +110,6 @@ function htmlBlocks(body) {
 }
 
 function cacheFor(s, proj) {
-  const pj = proj || s.proj;
+  const pj = proj || s.projects[FN];
   return Object.assign(clone(pj), { invites: [], shares: [], cachedAt: s.clock });
 }

@@ -5,6 +5,9 @@ const PEOPLE = {
 const SIDES = ['james', 'olivia'];
 const FN = 'prj_fn7q2';
 const WM = 'prj_wm3k8';
+const PB = 'prj_pb5n1';
+const LD = 'prj_ld8r4';
+const PROJECT_IDS = [FN, WM, PB, LD];
 const FOLDERS = ['Brand', 'Launch', 'Prototypes'];
 const ACTIONS = {};
 
@@ -14,111 +17,75 @@ const TEXT = {
   launch: '# Launch note\n\nFieldnotes 1.0 lets field teams write notes offline and sync later.\n\n## What is new\n- Offline notebooks\n- Shared tags\n\n## Date\n- 20 January',
   pricing: '<h1>Plans for field teams</h1>\n<p>Start with one notebook. Add your team when you are ready.</p>\n<button>Start a notebook</button>',
   routes: '# Route style guide\n\n## Difficulty\n- Green circle for easy trails\n- Blue square for moderate trails\n- Black diamond for hard trails\n\n## Lines\n- Dashed lines for seasonal paths',
+  print: '# Print checklist\n\n## Files\n- One PDF/X-4 file for the whole catalogue\n- 3 mm bleed on every page\n\n## Images\n- 300 dpi minimum at print size\n- A credit for every photograph',
+  importSpec: '# Recipe import spec\n\n## Sources\n- Pasted text\n- Links with recipe metadata\n\n## Fallback\n- Read the page as plain text when it has no metadata',
   interview: '# Interview notes\n\n- Rangers lose signal for most of the day\n- They want maps that work offline',
 };
 
-function seedTasks() {
-  return [
-    { id: 'FN-12', title: 'Finalise the brand palette', status: 'In progress', assignee: 'james', comments: [] },
-    { id: 'FN-14', title: 'Write the launch note', status: 'To do', assignee: 'james', comments: [] },
-    { id: 'FN-15', title: 'Prototype the plans page', status: 'To do', assignee: '', comments: [] },
-    { id: 'FN-9', title: 'Review the offline sync spec', status: 'In review', assignee: 'james', comments: [] },
-  ];
+function seedProject(base) {
+  return Object.assign({ cloud: false, invites: [], shares: [] }, base, {
+    members: base.members || [base.owner],
+    artifacts: base.artifacts.map(([id, title, folder, by, t, body]) => ({
+      id, title, kind: 'md', folder, comments: [], versions: [{ n: 1, by, t, body, note: 'First version' }],
+    })),
+  });
 }
 
-function seedProject() {
-  return {
-    id: FN, name: 'Fieldnotes', letter: 'F', slug: 'fieldnotes', owner: 'james', cloud: false, members: ['james'], invites: [],
-    tasks: seedTasks(),
-    decisions: [
-      { id: 'D-3', text: 'Moss green is the action colour' },
-      { id: 'D-5', text: 'Launch on 20 January' },
-      { id: 'D-6', text: 'Notes stay readable offline' },
+const task = (id, title, status, assignee) => ({ id, title, status, assignee, comments: [] });
+const decision = (id, text) => ({ id, text });
+
+function seedFieldnotes() {
+  return seedProject({
+    id: FN, name: 'Fieldnotes', letter: 'F', slug: 'fieldnotes', owner: 'james',
+    bot: { name: 'Atlas', instructions: 'Answer from Fieldnotes’ tasks, decisions and published artifacts. Hand design reviews to Iris.', chips: [['Where are the brand assets?'], ['Draft a launch note'], ['Prototype the plans page', 'Prototype the plans page in HTML'], ['Ask Iris to review the palette'], ['Publish my draft']] },
+    tasks: [
+      task('FN-12', 'Finalise the brand palette', 'In progress', 'james'), task('FN-14', 'Write the launch note', 'To do', 'james'),
+      task('FN-15', 'Prototype the plans page', 'To do', ''), task('FN-9', 'Review the offline sync spec', 'In review', 'james'),
     ],
-    artifacts: [{
-      id: 'brand-guide', title: 'Brand guide', kind: 'md', folder: 'Brand', comments: [],
-      versions: [{ n: 1, by: 'james', t: 540, body: TEXT.brand1, note: 'First version' }],
-    }],
+    decisions: [decision('D-3', 'Moss green is the action colour'), decision('D-5', 'Launch on 20 January'), decision('D-6', 'Notes stay readable offline')],
+    artifacts: [['brand-guide', 'Brand guide', 'Brand', 'james', 540, TEXT.brand1]],
     activity: [{ t: 540, who: 'james', text: 'published Brand guide v1' }],
-    shares: [],
-  };
+  });
 }
 
 function seedWaymark() {
-  return {
-    id: WM, name: 'Waymark', letter: 'W', slug: 'waymark', owner: 'olivia', cloud: true, members: ['olivia', 'james'], invites: [],
-    bot: { name: 'Cairn', instructions: 'Answer from Waymark’s tasks, decisions and published artifacts. Ask before starting any session.' },
+  return seedProject({
+    id: WM, name: 'Waymark', letter: 'W', slug: 'waymark', owner: 'olivia', cloud: true, members: ['olivia', 'james'],
+    bot: { name: 'Cairn', instructions: 'Answer from Waymark’s tasks, decisions and published artifacts. Ask before starting any session.', due: 'the 3 February release (D-4)', chips: [['What is left for 2.0?'], ['Where is the route style guide?']] },
     tasks: [
-      { id: 'WM-21', title: 'Redraw the trail difficulty icons', status: 'In progress', assignee: 'olivia', comments: [] },
-      { id: 'WM-22', title: 'Check route exports on Android', status: 'To do', assignee: 'james', comments: [] },
-      { id: 'WM-24', title: 'Write the 2.0 release notes', status: 'To do', assignee: '', comments: [] },
-      { id: 'WM-19', title: 'Fix the elevation chart on small screens', status: 'In review', assignee: 'james', comments: [] },
+      task('WM-21', 'Redraw the trail difficulty icons', 'In progress', 'olivia'), task('WM-22', 'Check route exports on Android', 'To do', 'james'),
+      task('WM-24', 'Write the 2.0 release notes', 'To do', ''), task('WM-19', 'Fix the elevation chart on small screens', 'In review', 'james'),
     ],
-    decisions: [
-      { id: 'D-2', text: 'Routes download as GPX by default' },
-      { id: 'D-4', text: 'Release 2.0 on 3 February' },
+    decisions: [decision('D-2', 'Routes download as GPX by default'), decision('D-4', 'Release 2.0 on 3 February')],
+    artifacts: [['route-styles', 'Route style guide', 'Brand', 'olivia', 520, TEXT.routes]],
+    activity: [{ t: 520, who: 'olivia', text: 'published Route style guide v1' }, { t: 505, who: 'james', text: 'moved WM-19 to In review' }],
+  });
+}
+
+function seedPressbook() {
+  return seedProject({
+    id: PB, name: 'Pressbook', letter: 'P', slug: 'pressbook', owner: 'olivia',
+    bot: { name: 'Quire', instructions: 'Answer from Pressbook’s tasks, decisions and published artifacts. Check the print checklist before suggesting layout changes.', due: 'the 14 March print deadline (D-2)', chips: [['What is left before print?'], ['Where is the print checklist?']] },
+    tasks: [
+      task('PB-7', 'Replace the two low-resolution photos on page 8', 'In progress', 'olivia'), task('PB-8', 'Add the missing cover credit', 'To do', 'olivia'),
+      task('PB-9', 'Fix the Studio visits index entry', 'To do', ''), task('PB-5', 'Approve the printer quote', 'In review', 'olivia'),
     ],
-    artifacts: [{
-      id: 'route-styles', title: 'Route style guide', kind: 'md', folder: 'Brand', comments: [],
-      versions: [{ n: 1, by: 'olivia', t: 520, body: TEXT.routes, note: 'First version' }],
-    }],
-    activity: [
-      { t: 520, who: 'olivia', text: 'published Route style guide v1' },
-      { t: 505, who: 'james', text: 'moved WM-19 to In review' },
+    decisions: [decision('D-1', 'Every page prints with 3 mm bleed'), decision('D-2', 'Files go to the printer on 14 March')],
+    artifacts: [['print-checklist', 'Print checklist', 'Launch', 'olivia', 515, TEXT.print]],
+    activity: [{ t: 515, who: 'olivia', text: 'published Print checklist v1' }, { t: 498, who: 'olivia', text: 'moved PB-5 to In review' }],
+  });
+}
+
+function seedLarder() {
+  return seedProject({
+    id: LD, name: 'Larder', letter: 'L', slug: 'larder', owner: 'james',
+    bot: { name: 'Sorrel', instructions: 'Answer from Larder’s tasks, decisions and published artifacts. Keep recipe units as their author wrote them.', due: 'the 0.4 beta (D-2)', chips: [['What is left for the beta?'], ['Where is the import spec?']] },
+    tasks: [
+      task('LD-11', 'Import recipes from a pasted link', 'In progress', 'james'), task('LD-12', 'Show pantry weights in grams', 'To do', 'james'),
+      task('LD-14', 'Design the empty shopping list', 'To do', ''), task('LD-9', 'Merge duplicate shopping list items', 'In review', 'james'),
     ],
-    shares: [],
-  };
-}
-
-function cairnHello(who) {
-  return { id: 'w0', who: 'agent', t: 530, text: 'Hi ' + nameOf(who) + '. I’m Cairn, the Waymark coordinator. This conversation is private to you. Ask about tasks, decisions or assets.', acts: [] };
-}
-
-function seedPerson(id) {
-  const sessions = savedSessions(id);
-  return {
-    id, account: 'out', online: true, cache: null, notice: null,
-    route: 'session', tabs: [sessions[1].id, sessions[0].id], query: '', art: null, artTab: 'preview', ver: null, cmpA: 0, cmpB: 0, sid: sessions[0].id, setTab: 'members',
-    dialog: null, toasts: [], drafts: {}, priv: [], sessions, todos: [], asst: [], coord: [],
-    coordDraft: '', asstDraft: '', newTodo: '', commentDraft: '', taskOpen: null, taskDraft: '',
-    delegation: 'ask', fresh: { prompt: '', worker: 'mac', mode: 'direct' }, localProjects: [],
-    pid: FN, wcache: null, wm: { coord: [cairnHello(id)], coordDraft: '', coordBusy: false },
-  };
-}
-
-function seedJames() {
-  const p = seedPerson('james');
-  p.todos = [
-    { id: 'td1', text: 'Reply to the printer quote', done: false, project: '' },
-    { id: 'td2', text: 'Dentist at 16:30', done: false, project: '' },
-    { id: 'td3', text: 'Check palette contrast', done: false, project: 'Fieldnotes' },
-  ];
-  p.localProjects = [{ id: 'larder', name: 'Larder', letter: 'L' }];
-  p.priv = [{ id: 'interview-notes', title: 'Interview notes', kind: 'md', body: TEXT.interview, t: 548 }];
-  p.coord = [{ id: 'c0', who: 'agent', t: 550, text: 'Hi James. I keep track of Fieldnotes for you. Ask about tasks, decisions or assets.', acts: [] }];
-  p.asst = [{ id: 'a0', who: 'agent', t: 550, text: 'Good morning. You have 3 items today and nothing overdue.', acts: [] }];
-  return p;
-}
-
-function seedOlivia() {
-  const p = seedPerson('olivia');
-  p.todos = [
-    { id: 'tm1', text: 'Export the moodboard', done: false, project: 'Pressbook' },
-    { id: 'tm2', text: 'Call the printer at 15:00', done: false, project: '' },
-  ];
-  p.localProjects = [{ id: 'pressbook', name: 'Pressbook', letter: 'P' }];
-  p.pid = 'pressbook';
-  p.asst = [{ id: 'a0', who: 'agent', t: 550, text: 'Morning, Olivia. Pressbook has one open task.', acts: [] }];
-  return p;
-}
-
-function seed() {
-  return {
-    clock: 600, seq: 100, epoch: 0, mode: '', failPairing: false,
-    proj: seedProject(), waymark: seedWaymark(),
-    servers: [{ id: 'studio-box', host: 'studio-box.lan', os: 'Ubuntu 24.04', owner: 'james', daemon: false }],
-    workers: [],
-    log: [{ t: 600, text: 'Both Macs are running locally. No one is signed in to Mainframe Cloud.' }],
-    people: { james: seedJames(), olivia: seedOlivia() },
-  };
+    decisions: [decision('D-1', 'Recipes keep the units their author used'), decision('D-2', 'Link import ships in the 0.4 beta')],
+    artifacts: [['import-spec', 'Recipe import spec', 'Launch', 'james', 480, TEXT.importSpec]],
+    activity: [{ t: 480, who: 'james', text: 'published Recipe import spec v1' }, { t: 462, who: 'james', text: 'moved LD-9 to In review' }],
+  });
 }

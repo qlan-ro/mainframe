@@ -511,12 +511,6 @@ body { margin: 0 }
 </sc-if></header>
 <sc-if value="{{d.off.show}}" hint-placeholder-val="{{false}}"><p class="offline-bar" role="status"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l20 20M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5.2-2.8M19 13a10 10 0 0 0-2-1.4M12 20h.01"></path></svg><span>{{d.off.text}}</span></p></sc-if>
 <div class="main-body">
-<sc-if value="{{d.desktop.local}}" hint-placeholder-val="{{false}}">
-<section class="pane pane-scroll pane-full"><div class="pane-head"><h2>{{d.desktop.localName}}</h2><span class="meta">Local project</span></div>
-<p class="field-label">Sessions on this Mac</p>
-<sc-for list="{{d.desktop.localChats}}" as="lc" hint-placeholder-count="2">
-<button type="button" class="side-row" onClick="{{lc.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 17H7l-4 4V5a2 2 0 0 1 2-2h15a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2Z"></path></svg><span class="grow">{{lc.title}}</span>{{lc.when}}</button></sc-for>
-</section></sc-if>
 <sc-if value="{{d.r.mywork}}" hint-placeholder-val="{{true}}">
 <div class="split">
 <section class="pane pane-scroll" aria-label="My Work">
@@ -712,7 +706,7 @@ body { margin: 0 }
 <p class="meta files">Files in this version: <sc-for list="{{d.art.preview.files}}" as="fl" hint-placeholder-count="3"><span class="mono file-chip">{{fl}}</span></sc-for></p>
 </sc-if>
 </sc-if><sc-if value="{{d.art.t.edit}}" hint-placeholder-val="{{false}}">
-<sc-if value="{{d.art.edit.removed}}" hint-placeholder-val="{{false}}"><div class="card card-warn"><p class="card-title">You no longer have access to Fieldnotes</p><p class="muted">This draft is still on your Mac, but it can’t be published to Fieldnotes. Keep it as a personal artifact if you want to reuse it.</p><div class="row-actions"><button type="button" class="btn" onClick="{{d.art.edit.keepPersonal}}">Keep as a personal artifact</button></div></div></sc-if>
+<sc-if value="{{d.art.edit.removed}}" hint-placeholder-val="{{false}}"><div class="card card-warn"><p class="card-title">{{d.art.edit.removedTitle}}</p><p class="muted">This draft is still on your Mac, but it can’t be published to Fieldnotes. Keep it as a personal artifact if you want to reuse it.</p><div class="row-actions"><button type="button" class="btn" onClick="{{d.art.edit.keepPersonal}}">Keep as a personal artifact</button></div></div></sc-if>
 <sc-if value="{{d.art.edit.needsDraft}}" hint-placeholder-val="{{false}}"><div class="card"><p class="card-title">Edit privately, then publish</p><p class="muted">Readers keep seeing the published version until you publish an update.</p><div class="row-actions"><button type="button" class="btn btn-primary" onClick="{{d.art.edit.startDraft}}">{{d.art.edit.startLabel}}</button></div></div></sc-if>
 <sc-if value="{{d.art.edit.conflict}}" hint-placeholder-val="{{false}}">
 <div class="card card-warn" role="alert"><p class="card-title"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"></path></svg>Published version changed</p><p class="muted">{{d.art.edit.conflictText}}</p>
@@ -904,14 +898,14 @@ body { margin: 0 }
 </sc-if>
 </div>
 </sc-if><sc-if value="{{d.dlg.invite}}" hint-placeholder-val="{{false}}">
-<div class="dialog dialog-wide" role="dialog" aria-modal="true" aria-label="Invite to Fieldnotes">
-<div class="dialog-head"><h2>Invite to Fieldnotes</h2><button type="button" class="icon-btn" aria-label="Close" onClick="{{d.dlg.close}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"></path></svg></button></div>
+<div class="dialog dialog-wide" role="dialog" aria-modal="true" aria-label="Invite to {{d.dlg.inv.name}}">
+<div class="dialog-head"><h2>Invite to {{d.dlg.inv.name}}</h2><button type="button" class="icon-btn" aria-label="Close" onClick="{{d.dlg.close}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"></path></svg></button></div>
 <sc-if value="{{d.dlg.inv.form}}" hint-placeholder-val="{{true}}">
 <div class="field"><label for="{{d.side}}-inv-email">Email</label><input id="{{d.side}}-inv-email" type="email" value="{{d.dlg.inv.email}}" onChange="{{d.dlg.inv.emailInput}}" placeholder=""><p class="hint">They need their own Mainframe Cloud account. Simulated, no email is sent.</p></div>
 <div class="dialog-actions"><button type="button" class="btn" onClick="{{d.dlg.inv.cancel}}">Cancel</button><button type="button" class="btn btn-primary" onClick="{{d.dlg.inv.next}}" disabled="{{d.dlg.inv.cantNext}}">Review what’s shared</button></div>
 </sc-if>
 <sc-if value="{{d.dlg.inv.review}}" hint-placeholder-val="{{false}}">
-<sc-if value="{{d.dlg.inv.upgrade}}" hint-placeholder-val="{{true}}"><p class="banner banner-quiet"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19a4.5 4.5 0 1 0-1.4-8.8A6 6 0 0 0 4.5 12 3.5 3.5 0 0 0 6 19Z"></path></svg><span>Fieldnotes moves to Mainframe Cloud in place. It keeps its ID, tasks, links, artifacts and settings. Nothing is copied into a new project.</span></p></sc-if>
+<sc-if value="{{d.dlg.inv.upgrade}}" hint-placeholder-val="{{true}}"><p class="banner banner-quiet"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19a4.5 4.5 0 1 0-1.4-8.8A6 6 0 0 0 4.5 12 3.5 3.5 0 0 0 6 19Z"></path></svg><span>{{d.dlg.inv.name}} moves to Mainframe Cloud in place. It keeps its ID, tasks, links, artifacts and settings. Nothing is copied into a new project.</span></p></sc-if>
 <p class="muted">{{d.dlg.inv.email}} will see this once they accept:</p>
 <div class="review-grid">
 <div class="review-col"><h3><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"></path></svg>Shared with members</h3><ul><sc-for list="{{d.dlg.inv.shared}}" as="x" hint-placeholder-count="3"><li>{{x}}</li></sc-for></ul></div>
@@ -924,7 +918,7 @@ body { margin: 0 }
 </sc-if><sc-if value="{{d.dlg.remove}}" hint-placeholder-val="{{false}}">
 <div class="dialog " role="dialog" aria-modal="true" aria-label="Remove {{d.dlg.rm.name}}?">
 <div class="dialog-head"><h2>Remove {{d.dlg.rm.name}}?</h2><button type="button" class="icon-btn" aria-label="Close" onClick="{{d.dlg.close}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"></path></svg></button></div>
-<p class="muted">{{d.dlg.rm.name}} loses access to Fieldnotes right away, including sessions shared with them. Forks and drafts they already made stay on their Mac. If they’re offline, the change applies when they reconnect.</p>
+<p class="muted">{{d.dlg.rm.name}} loses access to {{d.dlg.rm.project}} right away, including sessions shared with them. Forks and drafts they already made stay on their Mac. If they’re offline, the change applies when they reconnect.</p>
 <div class="dialog-actions"><button type="button" class="btn" onClick="{{d.dlg.rm.cancel}}">Cancel</button><button type="button" class="btn btn-danger" onClick="{{d.dlg.rm.confirm}}">Remove</button></div>
 </div>
 </sc-if><sc-if value="{{d.dlg.publish}}" hint-placeholder-val="{{false}}">
@@ -1085,12 +1079,6 @@ body { margin: 0 }
 </sc-if></header>
 <sc-if value="{{m.off.show}}" hint-placeholder-val="{{false}}"><p class="offline-bar" role="status"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l20 20M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5.2-2.8M19 13a10 10 0 0 0-2-1.4M12 20h.01"></path></svg><span>{{m.off.text}}</span></p></sc-if>
 <div class="main-body">
-<sc-if value="{{m.desktop.local}}" hint-placeholder-val="{{false}}">
-<section class="pane pane-scroll pane-full"><div class="pane-head"><h2>{{m.desktop.localName}}</h2><span class="meta">Local project</span></div>
-<p class="field-label">Sessions on this Mac</p>
-<sc-for list="{{m.desktop.localChats}}" as="lc" hint-placeholder-count="2">
-<button type="button" class="side-row" onClick="{{lc.on}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 17H7l-4 4V5a2 2 0 0 1 2-2h15a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2Z"></path></svg><span class="grow">{{lc.title}}</span>{{lc.when}}</button></sc-for>
-</section></sc-if>
 <sc-if value="{{m.r.mywork}}" hint-placeholder-val="{{true}}">
 <div class="split">
 <section class="pane pane-scroll" aria-label="My Work">
@@ -1286,7 +1274,7 @@ body { margin: 0 }
 <p class="meta files">Files in this version: <sc-for list="{{m.art.preview.files}}" as="fl" hint-placeholder-count="3"><span class="mono file-chip">{{fl}}</span></sc-for></p>
 </sc-if>
 </sc-if><sc-if value="{{m.art.t.edit}}" hint-placeholder-val="{{false}}">
-<sc-if value="{{m.art.edit.removed}}" hint-placeholder-val="{{false}}"><div class="card card-warn"><p class="card-title">You no longer have access to Fieldnotes</p><p class="muted">This draft is still on your Mac, but it can’t be published to Fieldnotes. Keep it as a personal artifact if you want to reuse it.</p><div class="row-actions"><button type="button" class="btn" onClick="{{m.art.edit.keepPersonal}}">Keep as a personal artifact</button></div></div></sc-if>
+<sc-if value="{{m.art.edit.removed}}" hint-placeholder-val="{{false}}"><div class="card card-warn"><p class="card-title">{{m.art.edit.removedTitle}}</p><p class="muted">This draft is still on your Mac, but it can’t be published to Fieldnotes. Keep it as a personal artifact if you want to reuse it.</p><div class="row-actions"><button type="button" class="btn" onClick="{{m.art.edit.keepPersonal}}">Keep as a personal artifact</button></div></div></sc-if>
 <sc-if value="{{m.art.edit.needsDraft}}" hint-placeholder-val="{{false}}"><div class="card"><p class="card-title">Edit privately, then publish</p><p class="muted">Readers keep seeing the published version until you publish an update.</p><div class="row-actions"><button type="button" class="btn btn-primary" onClick="{{m.art.edit.startDraft}}">{{m.art.edit.startLabel}}</button></div></div></sc-if>
 <sc-if value="{{m.art.edit.conflict}}" hint-placeholder-val="{{false}}">
 <div class="card card-warn" role="alert"><p class="card-title"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"></path></svg>Published version changed</p><p class="muted">{{m.art.edit.conflictText}}</p>
@@ -1478,14 +1466,14 @@ body { margin: 0 }
 </sc-if>
 </div>
 </sc-if><sc-if value="{{m.dlg.invite}}" hint-placeholder-val="{{false}}">
-<div class="dialog dialog-wide" role="dialog" aria-modal="true" aria-label="Invite to Fieldnotes">
-<div class="dialog-head"><h2>Invite to Fieldnotes</h2><button type="button" class="icon-btn" aria-label="Close" onClick="{{m.dlg.close}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"></path></svg></button></div>
+<div class="dialog dialog-wide" role="dialog" aria-modal="true" aria-label="Invite to {{m.dlg.inv.name}}">
+<div class="dialog-head"><h2>Invite to {{m.dlg.inv.name}}</h2><button type="button" class="icon-btn" aria-label="Close" onClick="{{m.dlg.close}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"></path></svg></button></div>
 <sc-if value="{{m.dlg.inv.form}}" hint-placeholder-val="{{true}}">
 <div class="field"><label for="{{m.side}}-inv-email">Email</label><input id="{{m.side}}-inv-email" type="email" value="{{m.dlg.inv.email}}" onChange="{{m.dlg.inv.emailInput}}" placeholder=""><p class="hint">They need their own Mainframe Cloud account. Simulated, no email is sent.</p></div>
 <div class="dialog-actions"><button type="button" class="btn" onClick="{{m.dlg.inv.cancel}}">Cancel</button><button type="button" class="btn btn-primary" onClick="{{m.dlg.inv.next}}" disabled="{{m.dlg.inv.cantNext}}">Review what’s shared</button></div>
 </sc-if>
 <sc-if value="{{m.dlg.inv.review}}" hint-placeholder-val="{{false}}">
-<sc-if value="{{m.dlg.inv.upgrade}}" hint-placeholder-val="{{true}}"><p class="banner banner-quiet"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19a4.5 4.5 0 1 0-1.4-8.8A6 6 0 0 0 4.5 12 3.5 3.5 0 0 0 6 19Z"></path></svg><span>Fieldnotes moves to Mainframe Cloud in place. It keeps its ID, tasks, links, artifacts and settings. Nothing is copied into a new project.</span></p></sc-if>
+<sc-if value="{{m.dlg.inv.upgrade}}" hint-placeholder-val="{{true}}"><p class="banner banner-quiet"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19a4.5 4.5 0 1 0-1.4-8.8A6 6 0 0 0 4.5 12 3.5 3.5 0 0 0 6 19Z"></path></svg><span>{{m.dlg.inv.name}} moves to Mainframe Cloud in place. It keeps its ID, tasks, links, artifacts and settings. Nothing is copied into a new project.</span></p></sc-if>
 <p class="muted">{{m.dlg.inv.email}} will see this once they accept:</p>
 <div class="review-grid">
 <div class="review-col"><h3><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"></path></svg>Shared with members</h3><ul><sc-for list="{{m.dlg.inv.shared}}" as="x" hint-placeholder-count="3"><li>{{x}}</li></sc-for></ul></div>
@@ -1498,7 +1486,7 @@ body { margin: 0 }
 </sc-if><sc-if value="{{m.dlg.remove}}" hint-placeholder-val="{{false}}">
 <div class="dialog " role="dialog" aria-modal="true" aria-label="Remove {{m.dlg.rm.name}}?">
 <div class="dialog-head"><h2>Remove {{m.dlg.rm.name}}?</h2><button type="button" class="icon-btn" aria-label="Close" onClick="{{m.dlg.close}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"></path></svg></button></div>
-<p class="muted">{{m.dlg.rm.name}} loses access to Fieldnotes right away, including sessions shared with them. Forks and drafts they already made stay on their Mac. If they’re offline, the change applies when they reconnect.</p>
+<p class="muted">{{m.dlg.rm.name}} loses access to {{m.dlg.rm.project}} right away, including sessions shared with them. Forks and drafts they already made stay on their Mac. If they’re offline, the change applies when they reconnect.</p>
 <div class="dialog-actions"><button type="button" class="btn" onClick="{{m.dlg.rm.cancel}}">Cancel</button><button type="button" class="btn btn-danger" onClick="{{m.dlg.rm.confirm}}">Remove</button></div>
 </div>
 </sc-if><sc-if value="{{m.dlg.publish}}" hint-placeholder-val="{{false}}">
@@ -1596,6 +1584,9 @@ const PEOPLE = {
 const SIDES = ['james', 'olivia'];
 const FN = 'prj_fn7q2';
 const WM = 'prj_wm3k8';
+const PB = 'prj_pb5n1';
+const LD = 'prj_ld8r4';
+const PROJECT_IDS = [FN, WM, PB, LD];
 const FOLDERS = ['Brand', 'Launch', 'Prototypes'];
 const ACTIONS = {};
 
@@ -1605,113 +1596,133 @@ const TEXT = {
   launch: '# Launch note\n\nFieldnotes 1.0 lets field teams write notes offline and sync later.\n\n## What is new\n- Offline notebooks\n- Shared tags\n\n## Date\n- 20 January',
   pricing: '<h1>Plans for field teams</h1>\n<p>Start with one notebook. Add your team when you are ready.</p>\n<button>Start a notebook</button>',
   routes: '# Route style guide\n\n## Difficulty\n- Green circle for easy trails\n- Blue square for moderate trails\n- Black diamond for hard trails\n\n## Lines\n- Dashed lines for seasonal paths',
+  print: '# Print checklist\n\n## Files\n- One PDF/X-4 file for the whole catalogue\n- 3 mm bleed on every page\n\n## Images\n- 300 dpi minimum at print size\n- A credit for every photograph',
+  importSpec: '# Recipe import spec\n\n## Sources\n- Pasted text\n- Links with recipe metadata\n\n## Fallback\n- Read the page as plain text when it has no metadata',
   interview: '# Interview notes\n\n- Rangers lose signal for most of the day\n- They want maps that work offline',
 };
 
-function seedTasks() {
-  return [
-    { id: 'FN-12', title: 'Finalise the brand palette', status: 'In progress', assignee: 'james', comments: [] },
-    { id: 'FN-14', title: 'Write the launch note', status: 'To do', assignee: 'james', comments: [] },
-    { id: 'FN-15', title: 'Prototype the plans page', status: 'To do', assignee: '', comments: [] },
-    { id: 'FN-9', title: 'Review the offline sync spec', status: 'In review', assignee: 'james', comments: [] },
-  ];
+function seedProject(base) {
+  return Object.assign({ cloud: false, invites: [], shares: [] }, base, {
+    members: base.members || [base.owner],
+    artifacts: base.artifacts.map(([id, title, folder, by, t, body]) => ({
+      id, title, kind: 'md', folder, comments: [], versions: [{ n: 1, by, t, body, note: 'First version' }],
+    })),
+  });
 }
 
-function seedProject() {
-  return {
-    id: FN, name: 'Fieldnotes', letter: 'F', slug: 'fieldnotes', owner: 'james', cloud: false, members: ['james'], invites: [],
-    tasks: seedTasks(),
-    decisions: [
-      { id: 'D-3', text: 'Moss green is the action colour' },
-      { id: 'D-5', text: 'Launch on 20 January' },
-      { id: 'D-6', text: 'Notes stay readable offline' },
+const task = (id, title, status, assignee) => ({ id, title, status, assignee, comments: [] });
+const decision = (id, text) => ({ id, text });
+
+function seedFieldnotes() {
+  return seedProject({
+    id: FN, name: 'Fieldnotes', letter: 'F', slug: 'fieldnotes', owner: 'james',
+    bot: { name: 'Atlas', instructions: 'Answer from Fieldnotes’ tasks, decisions and published artifacts. Hand design reviews to Iris.', chips: [['Where are the brand assets?'], ['Draft a launch note'], ['Prototype the plans page', 'Prototype the plans page in HTML'], ['Ask Iris to review the palette'], ['Publish my draft']] },
+    tasks: [
+      task('FN-12', 'Finalise the brand palette', 'In progress', 'james'), task('FN-14', 'Write the launch note', 'To do', 'james'),
+      task('FN-15', 'Prototype the plans page', 'To do', ''), task('FN-9', 'Review the offline sync spec', 'In review', 'james'),
     ],
-    artifacts: [{
-      id: 'brand-guide', title: 'Brand guide', kind: 'md', folder: 'Brand', comments: [],
-      versions: [{ n: 1, by: 'james', t: 540, body: TEXT.brand1, note: 'First version' }],
-    }],
+    decisions: [decision('D-3', 'Moss green is the action colour'), decision('D-5', 'Launch on 20 January'), decision('D-6', 'Notes stay readable offline')],
+    artifacts: [['brand-guide', 'Brand guide', 'Brand', 'james', 540, TEXT.brand1]],
     activity: [{ t: 540, who: 'james', text: 'published Brand guide v1' }],
-    shares: [],
-  };
+  });
 }
 
 function seedWaymark() {
-  return {
-    id: WM, name: 'Waymark', letter: 'W', slug: 'waymark', owner: 'olivia', cloud: true, members: ['olivia', 'james'], invites: [],
-    bot: { name: 'Cairn', instructions: 'Answer from Waymark’s tasks, decisions and published artifacts. Ask before starting any session.' },
+  return seedProject({
+    id: WM, name: 'Waymark', letter: 'W', slug: 'waymark', owner: 'olivia', cloud: true, members: ['olivia', 'james'],
+    bot: { name: 'Cairn', instructions: 'Answer from Waymark’s tasks, decisions and published artifacts. Ask before starting any session.', due: 'the 3 February release (D-4)', chips: [['What is left for 2.0?'], ['Where is the route style guide?']] },
     tasks: [
-      { id: 'WM-21', title: 'Redraw the trail difficulty icons', status: 'In progress', assignee: 'olivia', comments: [] },
-      { id: 'WM-22', title: 'Check route exports on Android', status: 'To do', assignee: 'james', comments: [] },
-      { id: 'WM-24', title: 'Write the 2.0 release notes', status: 'To do', assignee: '', comments: [] },
-      { id: 'WM-19', title: 'Fix the elevation chart on small screens', status: 'In review', assignee: 'james', comments: [] },
+      task('WM-21', 'Redraw the trail difficulty icons', 'In progress', 'olivia'), task('WM-22', 'Check route exports on Android', 'To do', 'james'),
+      task('WM-24', 'Write the 2.0 release notes', 'To do', ''), task('WM-19', 'Fix the elevation chart on small screens', 'In review', 'james'),
     ],
-    decisions: [
-      { id: 'D-2', text: 'Routes download as GPX by default' },
-      { id: 'D-4', text: 'Release 2.0 on 3 February' },
-    ],
-    artifacts: [{
-      id: 'route-styles', title: 'Route style guide', kind: 'md', folder: 'Brand', comments: [],
-      versions: [{ n: 1, by: 'olivia', t: 520, body: TEXT.routes, note: 'First version' }],
-    }],
-    activity: [
-      { t: 520, who: 'olivia', text: 'published Route style guide v1' },
-      { t: 505, who: 'james', text: 'moved WM-19 to In review' },
-    ],
-    shares: [],
-  };
+    decisions: [decision('D-2', 'Routes download as GPX by default'), decision('D-4', 'Release 2.0 on 3 February')],
+    artifacts: [['route-styles', 'Route style guide', 'Brand', 'olivia', 520, TEXT.routes]],
+    activity: [{ t: 520, who: 'olivia', text: 'published Route style guide v1' }, { t: 505, who: 'james', text: 'moved WM-19 to In review' }],
+  });
 }
 
-function cairnHello(who) {
-  return { id: 'w0', who: 'agent', t: 530, text: 'Hi ' + nameOf(who) + '. I’m Cairn, the Waymark coordinator. This conversation is private to you. Ask about tasks, decisions or assets.', acts: [] };
+function seedPressbook() {
+  return seedProject({
+    id: PB, name: 'Pressbook', letter: 'P', slug: 'pressbook', owner: 'olivia',
+    bot: { name: 'Quire', instructions: 'Answer from Pressbook’s tasks, decisions and published artifacts. Check the print checklist before suggesting layout changes.', due: 'the 14 March print deadline (D-2)', chips: [['What is left before print?'], ['Where is the print checklist?']] },
+    tasks: [
+      task('PB-7', 'Replace the two low-resolution photos on page 8', 'In progress', 'olivia'), task('PB-8', 'Add the missing cover credit', 'To do', 'olivia'),
+      task('PB-9', 'Fix the Studio visits index entry', 'To do', ''), task('PB-5', 'Approve the printer quote', 'In review', 'olivia'),
+    ],
+    decisions: [decision('D-1', 'Every page prints with 3 mm bleed'), decision('D-2', 'Files go to the printer on 14 March')],
+    artifacts: [['print-checklist', 'Print checklist', 'Launch', 'olivia', 515, TEXT.print]],
+    activity: [{ t: 515, who: 'olivia', text: 'published Print checklist v1' }, { t: 498, who: 'olivia', text: 'moved PB-5 to In review' }],
+  });
 }
 
-function seedPerson(id) {
+function seedLarder() {
+  return seedProject({
+    id: LD, name: 'Larder', letter: 'L', slug: 'larder', owner: 'james',
+    bot: { name: 'Sorrel', instructions: 'Answer from Larder’s tasks, decisions and published artifacts. Keep recipe units as their author wrote them.', due: 'the 0.4 beta (D-2)', chips: [['What is left for the beta?'], ['Where is the import spec?']] },
+    tasks: [
+      task('LD-11', 'Import recipes from a pasted link', 'In progress', 'james'), task('LD-12', 'Show pantry weights in grams', 'To do', 'james'),
+      task('LD-14', 'Design the empty shopping list', 'To do', ''), task('LD-9', 'Merge duplicate shopping list items', 'In review', 'james'),
+    ],
+    decisions: [decision('D-1', 'Recipes keep the units their author used'), decision('D-2', 'Link import ships in the 0.4 beta')],
+    artifacts: [['import-spec', 'Recipe import spec', 'Launch', 'james', 480, TEXT.importSpec]],
+    activity: [{ t: 480, who: 'james', text: 'published Recipe import spec v1' }, { t: 462, who: 'james', text: 'moved LD-9 to In review' }],
+  });
+}
+
+function botHello(pj, who) {
+  return { id: 'h-' + pj.id, who: 'agent', t: 530, text: 'Hi ' + nameOf(who) + '. I’m ' + pj.bot.name + ', the ' + pj.name + ' coordinator. This conversation is private to you. Ask about tasks, decisions or assets.', acts: [] };
+}
+
+function seedPerson(s, id) {
   const sessions = savedSessions(id);
+  const bots = {};
+  PROJECT_IDS.filter((pid) => pid !== FN).forEach((pid) => {
+    const pj = s.projects[pid];
+    bots[pid] = { coord: pj.members.includes(id) ? [botHello(pj, id)] : [], coordDraft: '', coordBusy: false };
+  });
   return {
-    id, account: 'out', online: true, cache: null, notice: null,
+    id, account: 'out', online: true, caches: {}, removedFrom: [],
     route: 'session', tabs: [sessions[1].id, sessions[0].id], query: '', art: null, artTab: 'preview', ver: null, cmpA: 0, cmpB: 0, sid: sessions[0].id, setTab: 'members',
     dialog: null, toasts: [], drafts: {}, priv: [], sessions, todos: [], asst: [], coord: [],
     coordDraft: '', asstDraft: '', newTodo: '', commentDraft: '', taskOpen: null, taskDraft: '',
-    delegation: 'ask', fresh: { prompt: '', worker: 'mac', mode: 'direct' }, localProjects: [],
-    pid: FN, wcache: null, wm: { coord: [cairnHello(id)], coordDraft: '', coordBusy: false },
+    delegation: 'ask', fresh: { prompt: '', worker: 'mac', mode: 'direct' }, pid: FN, bots,
   };
 }
 
-function seedJames() {
-  const p = seedPerson('james');
+function seedJames(s) {
+  const p = seedPerson(s, 'james');
   p.todos = [
     { id: 'td1', text: 'Reply to the printer quote', done: false, project: '' },
     { id: 'td2', text: 'Dentist at 16:30', done: false, project: '' },
     { id: 'td3', text: 'Check palette contrast', done: false, project: 'Fieldnotes' },
   ];
-  p.localProjects = [{ id: 'larder', name: 'Larder', letter: 'L' }];
   p.priv = [{ id: 'interview-notes', title: 'Interview notes', kind: 'md', body: TEXT.interview, t: 548 }];
   p.coord = [{ id: 'c0', who: 'agent', t: 550, text: 'Hi James. I keep track of Fieldnotes for you. Ask about tasks, decisions or assets.', acts: [] }];
   p.asst = [{ id: 'a0', who: 'agent', t: 550, text: 'Good morning. You have 3 items today and nothing overdue.', acts: [] }];
   return p;
 }
 
-function seedOlivia() {
-  const p = seedPerson('olivia');
+function seedOlivia(s) {
+  const p = seedPerson(s, 'olivia');
   p.todos = [
     { id: 'tm1', text: 'Export the moodboard', done: false, project: 'Pressbook' },
     { id: 'tm2', text: 'Call the printer at 15:00', done: false, project: '' },
   ];
-  p.localProjects = [{ id: 'pressbook', name: 'Pressbook', letter: 'P' }];
-  p.pid = 'pressbook';
-  p.asst = [{ id: 'a0', who: 'agent', t: 550, text: 'Morning, Olivia. Pressbook has one open task.', acts: [] }];
+  p.pid = PB;
+  p.asst = [{ id: 'a0', who: 'agent', t: 550, text: 'Morning, Olivia. Pressbook goes to the printer on 14 March.', acts: [] }];
   return p;
 }
 
 function seed() {
-  return {
+  const s = {
     clock: 600, seq: 100, epoch: 0, mode: '', failPairing: false,
-    proj: seedProject(), waymark: seedWaymark(),
+    projects: { [FN]: seedFieldnotes(), [WM]: seedWaymark(), [PB]: seedPressbook(), [LD]: seedLarder() },
     servers: [{ id: 'studio-box', host: 'studio-box.lan', os: 'Ubuntu 24.04', owner: 'james', daemon: false }],
     workers: [],
     log: [{ t: 600, text: 'Both Macs are running locally. No one is signed in to Mainframe Cloud.' }],
-    people: { james: seedJames(), olivia: seedOlivia() },
   };
+  s.people = { james: seedJames(s), olivia: seedOlivia(s) };
+  return s;
 }
 
 const HISTORY = {
@@ -1800,7 +1811,7 @@ function nextId(s, prefix) { s.seq += 1; return prefix + s.seq; }
 function later(s, ms, type, p) { (s.fx = s.fx || []).push({ ms, type, p }); }
 function logCloud(s, text) { s.log.unshift({ t: s.clock, text }); s.log = s.log.slice(0, 30); }
 function activity(s, who, text, proj) {
-  const pj = proj || s.proj;
+  const pj = proj || s.projects[FN];
   pj.activity.unshift({ t: s.clock, who, text });
   pj.activity = pj.activity.slice(0, 20);
 }
@@ -1812,37 +1823,35 @@ function toast(s, who, text) {
   later(s, 4200, 'toastDone', { who, id });
 }
 
-const hubId = (me) => (me.pid === WM ? WM : FN);
-const hubOf = (s, id) => (id === WM ? s.waymark : s.proj);
+const hubOf = (s, id) => s.projects[id];
+const allProjects = (s) => PROJECT_IDS.map((id) => s.projects[id]);
 
 function isMember(s, who, proj) {
-  const pj = proj || s.proj;
+  const pj = proj || s.projects[FN];
   if (who === pj.owner && !pj.cloud) return true;
   return pj.cloud && pj.members.includes(who) && s.people[who].account === 'in';
 }
 
 function access(s, who, pid) {
   const p = s.people[who];
-  const id = pid || hubId(p);
+  const id = pid || p.pid;
   const pj = hubOf(s, id);
   if (who === pj.owner && !pj.cloud) return { proj: pj, member: true, live: true, local: true };
   if (!p.online) {
-    const cached = id === WM ? p.wcache : p.cache;
+    const cached = p.caches[id] || null;
     return { proj: cached, member: !!cached, live: false, local: false };
   }
   const member = isMember(s, who, pj);
   return { proj: member ? pj : null, member, live: member, local: false, signedOut: p.account !== 'in' };
 }
 
-function sharedById(s, id) { return findShared(s.proj, id) || findShared(s.waymark, id); }
-function projOfArt(s, id) { return findShared(s.waymark, id) ? s.waymark : s.proj; }
+function projOfArt(s, id) { return allProjects(s).find((pj) => findShared(pj, id)) || s.projects[FN]; }
+function sharedById(s, id) { return findShared(projOfArt(s, id), id); }
 
 function currentProjectName(s, who) {
   const me = s.people[who];
-  const local = me.localProjects.find((x) => x.id === me.pid);
-  if (local) return local.name;
-  if (me.pid === WM) return s.waymark.name;
-  return access(s, who, FN).proj ? s.proj.name : (me.localProjects[0] || s.proj).name;
+  const open = access(s, who).proj ? hubOf(s, me.pid) : allProjects(s).find((pj) => access(s, who, pj.id).proj);
+  return open.name;
 }
 
 function latest(a) { return a.versions[a.versions.length - 1]; }
@@ -1863,7 +1872,7 @@ function hostReachable(s, who, loc) {
 }
 
 function shareFor(s, sid, who) {
-  return s.proj.shares.find((x) => x.sid === sid && !x.revoked && (x.scope === 'project' || x.scope === who)) || null;
+  return s.projects[FN].shares.find((x) => x.sid === sid && !x.revoked && (x.scope === 'project' || x.scope === who)) || null;
 }
 
 function diffLines(a, b) {
@@ -1904,7 +1913,7 @@ function htmlBlocks(body) {
 }
 
 function cacheFor(s, proj) {
-  const pj = proj || s.proj;
+  const pj = proj || s.projects[FN];
   return Object.assign(clone(pj), { invites: [], shares: [], cachedAt: s.clock });
 }
 
@@ -1936,9 +1945,9 @@ Object.assign(ACTIONS, {
   },
   signinCancel(s, p) {
     const me = s.people[p.who];
-    const local = p.who === s.proj.owner && !s.proj.cloud;
+    const pj = hubOf(s, me.pid);
     me.dialog = null;
-    toast(s, p.who, local ? 'Sign-in cancelled. Fieldnotes stays local and your work is untouched.' : 'Sign-in cancelled. Nothing changed.');
+    toast(s, p.who, p.who === pj.owner && !pj.cloud ? 'Sign-in cancelled. ' + pj.name + ' stays local and your work is untouched.' : 'Sign-in cancelled. Nothing changed.');
   },
   signinDone(s, p) {
     const me = s.people[p.who];
@@ -1952,77 +1961,13 @@ Object.assign(ACTIONS, {
     toast(s, p.who, 'Signed in as ' + d.email);
   },
 
-  inviteOpen(s, p) {
-    const me = s.people[p.who];
-    if (me.account !== 'in') { ACTIONS.signinOpen(s, { who: p.who, then: 'invite' }); return; }
-    me.dialog = { kind: 'invite', step: 'form', email: PEOPLE.olivia.email, error: '' };
-  },
-  inviteEmail(s, p) { s.people[p.who].dialog.email = p.value; },
-  inviteStep(s, p) { const d = s.people[p.who].dialog; d.step = p.step; d.error = ''; },
-  inviteCancel(s, p) {
-    s.people[p.who].dialog = null;
-    toast(s, p.who, s.proj.cloud ? 'No invitation was sent.' : 'Nothing changed. Fieldnotes is still local and no invitation was sent.');
-  },
-  inviteConfirm(s, p) {
-    const me = s.people[p.who];
-    const d = me.dialog;
-    if (!me.online) { d.error = 'You are offline. Nothing was upgraded or sent.'; return; }
-    if (!s.proj.cloud) {
-      s.proj.cloud = true;
-      logCloud(s, 'Fieldnotes moved to Mainframe Cloud in place · ID prj_fn7q2 kept');
-      activity(s, p.who, 'moved Fieldnotes to Mainframe Cloud');
-    }
-    const target = SIDES.find((x) => PEOPLE[x].email === d.email.trim()) || '';
-    s.proj.invites = s.proj.invites.filter((i) => i.email !== d.email.trim());
-    s.proj.invites.push({ id: nextId(s, 'inv'), email: d.email.trim(), who: target, status: 'pending', t: s.clock });
-    logCloud(s, 'Invitation for ' + d.email.trim() + ' is pending. Simulated, no email sent.');
-    me.dialog = null;
-    toast(s, p.who, 'Invitation sent to ' + d.email.trim());
-    if (target && s.people[target].account === 'in' && s.people[target].online) toast(s, target, nameOf(p.who) + ' invited you to Fieldnotes');
-  },
-  inviteRespond(s, p) {
-    const me = s.people[p.who];
-    const inv = s.proj.invites.find((i) => i.id === p.id);
-    if (!inv || inv.status !== 'pending' || !me.online) return;
-    inv.status = p.accept ? 'accepted' : 'declined';
-    if (!p.accept) { logCloud(s, nameOf(p.who) + ' declined the invitation'); toast(s, s.proj.owner, nameOf(p.who) + ' declined the invitation'); return; }
-    if (!s.proj.members.includes(p.who)) s.proj.members.push(p.who);
-    me.notice = null;
-    if (!me.coord.length) me.coord.push(msg(s, 'agent', 'Hi ' + nameOf(p.who) + '. I’m Atlas, the Fieldnotes coordinator. This conversation is private to you. Ask about tasks, decisions or assets.'));
-    logCloud(s, nameOf(p.who) + ' accepted and joined Fieldnotes');
-    activity(s, p.who, 'joined Fieldnotes');
-    toast(s, s.proj.owner, nameOf(p.who) + ' joined Fieldnotes');
-    toast(s, p.who, 'You joined Fieldnotes');
-    me.route = 'project';
-    me.pid = FN;
-  },
-  inviteRevoke(s, p) {
-    const inv = s.proj.invites.find((i) => i.id === p.id);
-    if (!inv || inv.status !== 'pending') return;
-    inv.status = 'cancelled';
-    logCloud(s, 'Invitation for ' + inv.email + ' cancelled');
-  },
-  removeOpen(s, p) { s.people[p.who].dialog = { kind: 'remove', target: p.target }; },
-  removeConfirm(s, p) {
-    const me = s.people[p.who];
-    const target = me.dialog.target;
-    me.dialog = null;
-    if (!me.online) { toast(s, p.who, 'You are offline. Membership was not changed.'); return; }
-    s.proj.members = s.proj.members.filter((m) => m !== target);
-    s.proj.shares.forEach((x) => { if (x.scope === target) x.revoked = true; });
-    logCloud(s, nameOf(target) + ' was removed from Fieldnotes · access revoked');
-    activity(s, p.who, 'removed ' + nameOf(target));
-    toast(s, p.who, nameOf(target) + ' no longer has access to Fieldnotes');
-    if (s.people[target].online) toast(s, target, nameOf(p.who) + ' removed you from Fieldnotes. Your drafts and forks stay on this Mac.');
-  },
-
   setOnline(s, p) {
     const me = s.people[p.who];
     if (me.online === p.on) return;
     if (!p.on) {
       me.online = false;
-      me.cache = isMember(s, p.who) && s.proj.cloud ? cacheFor(s) : null;
-      me.wcache = isMember(s, p.who, s.waymark) ? cacheFor(s, s.waymark) : null;
+      me.caches = {};
+      allProjects(s).forEach((pj) => { if (pj.cloud && isMember(s, p.who, pj)) me.caches[pj.id] = cacheFor(s, pj); });
       logCloud(s, nameOf(p.who) + '’s Mac went offline');
       return;
     }
@@ -2041,7 +1986,7 @@ Object.assign(ACTIONS, {
   },
   todoAddRef(s, p) {
     const me = s.people[p.who];
-    const pj = [FN, WM].map((id) => access(s, p.who, id).proj).find((x) => x && x.tasks.some((y) => y.id === p.id));
+    const pj = PROJECT_IDS.map((id) => access(s, p.who, id).proj).find((x) => x && x.tasks.some((y) => y.id === p.id));
     const t = pj && pj.tasks.find((x) => x.id === p.id);
     if (!t || me.todos.some((x) => x.ref === t.id)) return;
     me.todos.push({ id: nextId(s, 'td'), text: t.id + ' ' + t.title, done: false, project: pj.name, ref: t.id });
@@ -2051,13 +1996,10 @@ Object.assign(ACTIONS, {
 
 function reconnect(s, who) {
   const me = s.people[who];
-  const hadCache = !!me.cache;
-  me.cache = null;
-  me.wcache = null;
-  if (hadCache && !isMember(s, who)) {
-    me.notice = 'removed';
-    toast(s, who, 'Your access to Fieldnotes was removed while you were offline. Drafts stay on this Mac.');
-  }
+  const lost = Object.keys(me.caches).map((id) => hubOf(s, id)).filter((pj) => !isMember(s, who, pj));
+  me.caches = {};
+  me.removedFrom = me.removedFrom.concat(lost.map((pj) => pj.id));
+  lost.forEach((pj) => toast(s, who, 'Your access to ' + pj.name + ' was removed while you were offline. Drafts stay on this Mac.'));
   Object.keys(me.drafts).forEach((id) => {
     const a = sharedById(s, id);
     const d = me.drafts[id];
@@ -2069,6 +2011,85 @@ function reconnect(s, who) {
   logCloud(s, nameOf(who) + ' reconnected · shared content refreshed, nothing published');
   resumeRuns(s);
 }
+
+const projOfInvite = (s, id) => allProjects(s).find((pj) => pj.invites.some((i) => i.id === id));
+
+Object.assign(ACTIONS, {
+  inviteOpen(s, p) {
+    const me = s.people[p.who];
+    if (me.account !== 'in') { ACTIONS.signinOpen(s, { who: p.who, then: 'invite' }); return; }
+    const pj = hubOf(s, me.pid);
+    const peer = other(p.who);
+    me.dialog = { kind: 'invite', pid: pj.id, step: 'form', email: pj.members.includes(peer) ? '' : PEOPLE[peer].email, error: '' };
+  },
+  inviteEmail(s, p) { s.people[p.who].dialog.email = p.value; },
+  inviteStep(s, p) { const d = s.people[p.who].dialog; d.step = p.step; d.error = ''; },
+  inviteCancel(s, p) {
+    const me = s.people[p.who];
+    const pj = hubOf(s, me.dialog.pid);
+    me.dialog = null;
+    toast(s, p.who, pj.cloud ? 'No invitation was sent.' : 'Nothing changed. ' + pj.name + ' is still local and no invitation was sent.');
+  },
+  inviteConfirm(s, p) {
+    const me = s.people[p.who];
+    const d = me.dialog;
+    const pj = hubOf(s, d.pid);
+    const email = d.email.trim();
+    const target = SIDES.find((x) => PEOPLE[x].email === email) || '';
+    if (!me.online) { d.error = 'You are offline. Nothing was upgraded or sent.'; return; }
+    if (target && pj.members.includes(target)) { d.error = nameOf(target) + ' is already a member of ' + pj.name + '.'; return; }
+    if (!pj.cloud) {
+      pj.cloud = true;
+      logCloud(s, pj.name + ' moved to Mainframe Cloud in place · ID ' + pj.id + ' kept');
+      activity(s, p.who, 'moved ' + pj.name + ' to Mainframe Cloud', pj);
+    }
+    pj.invites = pj.invites.filter((i) => i.email !== email);
+    pj.invites.push({ id: nextId(s, 'inv'), email, who: target, status: 'pending', t: s.clock });
+    logCloud(s, 'Invitation for ' + email + ' is pending. Simulated, no email sent.');
+    me.dialog = null;
+    toast(s, p.who, 'Invitation sent to ' + email);
+    if (target && s.people[target].account === 'in' && s.people[target].online) toast(s, target, nameOf(p.who) + ' invited you to ' + pj.name);
+  },
+  inviteRespond(s, p) {
+    const me = s.people[p.who];
+    const pj = projOfInvite(s, p.id);
+    const inv = pj && pj.invites.find((i) => i.id === p.id);
+    if (!inv || inv.status !== 'pending' || !me.online) return;
+    inv.status = p.accept ? 'accepted' : 'declined';
+    if (!p.accept) { logCloud(s, nameOf(p.who) + ' declined the invitation'); toast(s, pj.owner, nameOf(p.who) + ' declined the invitation'); return; }
+    if (!pj.members.includes(p.who)) pj.members.push(p.who);
+    me.removedFrom = me.removedFrom.filter((id) => id !== pj.id);
+    const thread = botState(s, p.who, pj.id);
+    if (!thread.coord.length) thread.coord.push(msg(s, 'agent', botHello(pj, p.who).text));
+    logCloud(s, nameOf(p.who) + ' accepted and joined ' + pj.name);
+    activity(s, p.who, 'joined ' + pj.name, pj);
+    toast(s, pj.owner, nameOf(p.who) + ' joined ' + pj.name);
+    toast(s, p.who, 'You joined ' + pj.name);
+    me.route = 'project';
+    me.pid = pj.id;
+  },
+  inviteRevoke(s, p) {
+    const pj = projOfInvite(s, p.id);
+    const inv = pj && pj.invites.find((i) => i.id === p.id);
+    if (!inv || inv.status !== 'pending') return;
+    inv.status = 'cancelled';
+    logCloud(s, 'Invitation for ' + inv.email + ' cancelled');
+  },
+  removeOpen(s, p) { s.people[p.who].dialog = { kind: 'remove', target: p.target, pid: s.people[p.who].pid }; },
+  removeConfirm(s, p) {
+    const me = s.people[p.who];
+    const { target, pid } = me.dialog;
+    const pj = hubOf(s, pid);
+    me.dialog = null;
+    if (!me.online) { toast(s, p.who, 'You are offline. Membership was not changed.'); return; }
+    pj.members = pj.members.filter((m) => m !== target);
+    pj.shares.forEach((x) => { if (x.scope === target) x.revoked = true; });
+    logCloud(s, nameOf(target) + ' was removed from ' + pj.name + ' · access revoked');
+    activity(s, p.who, 'removed ' + nameOf(target), pj);
+    toast(s, p.who, nameOf(target) + ' no longer has access to ' + pj.name);
+    if (s.people[target].online) toast(s, target, nameOf(p.who) + ' removed you from ' + pj.name + '. Your drafts and forks stay on this Mac.');
+  },
+});
 
 function msg(s, who, text, acts, extra) {
   return Object.assign({ id: nextId(s, 'm'), who, t: s.clock, text, acts: acts || [] }, extra || {});
@@ -2090,7 +2111,7 @@ function createArtifact(s, who, kind) {
   const me = s.people[who];
   const id = kind === 'html' ? 'plans-page' : 'launch-note';
   const title = kind === 'html' ? 'Plans page prototype' : 'Launch note';
-  const exists = me.priv.find((a) => a.id === id) || findShared(s.proj, id);
+  const exists = me.priv.find((a) => a.id === id) || findShared(s.projects[FN], id);
   if (!exists) me.priv.push({ id, title, kind, project: FN, body: kind === 'html' ? TEXT.pricing : TEXT.launch, t: s.clock });
   const files = kind === 'html' ? ' It has 3 files: index.html, styles.css and logo.svg.' : '';
   return msg(s, 'agent', (exists ? title + ' already exists.' : 'I created ' + title + ' as a private draft. Only you can see it until you publish it.') + files, [
@@ -2116,29 +2137,30 @@ function summaryAnswer(s, who) {
   ]);
 }
 
-function cairnAnswer(s, who, q) {
-  const proj = access(s, who, WM).proj;
+function botAnswer(s, who, q, pid) {
+  const proj = access(s, who, pid).proj;
   const t = q.toLowerCase();
-  if (/style|icon|guide|asset|colou?r/.test(t)) {
-    const v = latest(findShared(proj, 'route-styles'));
-    return msg(s, 'agent', 'The Route style guide is in Shared › Brand. The latest is v' + v.n + ', published by ' + nameOf(v.by) + ' at ' + hhmm(v.t) + '.', [
-      { label: 'Open v' + v.n, type: 'nav', arg: { route: 'artifact', art: 'route-styles', pid: WM } },
+  const asset = proj.artifacts.find((a) => t.includes(a.title.toLowerCase())) || proj.artifacts[0];
+  if (asset && /where|asset|artifact|guide|style|icon|colou?r|checklist|spec/.test(t)) {
+    const v = latest(asset);
+    return msg(s, 'agent', 'The ' + asset.title + ' is in Shared › ' + asset.folder + '. The latest is v' + v.n + ', published by ' + nameOf(v.by) + ' at ' + hhmm(v.t) + '.', [
+      { label: 'Open v' + v.n, type: 'nav', arg: { route: 'artifact', art: asset.id, pid } },
     ]);
   }
-  if (/left|release|2\.0|task|status|next|summar|week/.test(t)) {
+  if (/left|release|beta|print|task|status|next|summar|week/.test(t)) {
     const open = proj.tasks.filter((x) => x.status !== 'Done');
     const mine = open.filter((x) => x.assignee === who).map((x) => x.id).join(', ') || 'none';
-    return msg(s, 'agent', open.length + ' Waymark tasks are open before the 3 February release (D-4). Yours: ' + mine + '.', [
-      { label: 'Open tasks', type: 'nav', arg: { route: 'tasks', pid: WM } },
+    return msg(s, 'agent', open.length + ' ' + proj.name + ' tasks are open before ' + proj.bot.due + '. Yours: ' + mine + '.', [
+      { label: 'Open tasks', type: 'nav', arg: { route: 'tasks', pid } },
     ]);
   }
-  return msg(s, 'agent', 'Simulated reply. I answer from the Waymark tasks, decisions and published artifacts you can open.');
+  return msg(s, 'agent', 'Simulated reply. I answer from the ' + proj.name + ' tasks, decisions and published artifacts you can open.');
 }
 
-function botState(s, who, pid) { const me = s.people[who]; return pid === WM ? me.wm : me; }
+function botState(s, who, pid) { const me = s.people[who]; return pid === FN ? me : me.bots[pid]; }
 
 function coordAnswer(s, who, q, pid) {
-  if (pid === WM) return cairnAnswer(s, who, q);
+  if (pid !== FN) return botAnswer(s, who, q, pid);
   const t = q.toLowerCase();
   if (/brand|asset|logo|colou?r/.test(t) && !/review|iris/.test(t)) return brandAnswer(s, who);
   if (/prototype|plans page|pricing|html/.test(t)) return createArtifact(s, who, 'html');
@@ -2174,10 +2196,10 @@ function specialistOffer(s, who) {
 }
 
 Object.assign(ACTIONS, {
-  coordInput(s, p) { botState(s, p.who, hubId(s.people[p.who])).coordDraft = p.value; },
+  coordInput(s, p) { botState(s, p.who, s.people[p.who].pid).coordDraft = p.value; },
   coordSend(s, p) {
     const me = s.people[p.who];
-    const pid = hubId(me);
+    const pid = me.pid;
     const bot = botState(s, p.who, pid);
     const text = (p.text || bot.coordDraft).trim();
     if (!text || !me.online) return;
@@ -2298,11 +2320,11 @@ Object.assign(ACTIONS, {
     const d = me.dialog;
     const loc = findSession(s, d.sid);
     if (!loc || loc.sess.owner !== p.who || (loc.sess.project || 'Fieldnotes') !== 'Fieldnotes' || !isMember(s, p.who)) return;
-    if (!s.proj.cloud) { d.error = 'Invite someone to Fieldnotes first. A local project has no one to share with.'; return; }
+    if (!s.projects[FN].cloud) { d.error = 'Invite someone to Fieldnotes first. A local project has no one to share with.'; return; }
     if (!me.online) { d.error = 'You are offline. Nothing was shared.'; return; }
     if (!d.ack) { d.error = 'Confirm that you checked the transcript.'; return; }
-    s.proj.shares = s.proj.shares.filter((x) => x.sid !== d.sid);
-    s.proj.shares.push({ id: nextId(s, 'sh'), sid: d.sid, owner: p.who, title: loc.sess.title, scope: d.scope, revoked: false, t: s.clock });
+    s.projects[FN].shares = s.projects[FN].shares.filter((x) => x.sid !== d.sid);
+    s.projects[FN].shares.push({ id: nextId(s, 'sh'), sid: d.sid, owner: p.who, title: loc.sess.title, scope: d.scope, revoked: false, t: s.clock });
     activity(s, p.who, 'shared the session ' + loc.sess.title + (d.scope === 'project' ? ' with the project' : ' with ' + nameOf(d.scope)));
     logCloud(s, 'Session ' + loc.sess.title + ' shared read-only · history stays on ' + (loc.worker ? loc.worker.name : nameOf(p.who) + '’s Mac'));
     me.dialog = null;
@@ -2311,7 +2333,7 @@ Object.assign(ACTIONS, {
     toast(s, p.who, 'Shared read-only. You can revoke access at any time.');
   },
   shareRevoke(s, p) {
-    s.proj.shares.forEach((x) => { if (x.sid === p.sid) x.revoked = true; });
+    s.projects[FN].shares.forEach((x) => { if (x.sid === p.sid) x.revoked = true; });
     const loc = findSession(s, p.sid);
     logCloud(s, 'Sharing stopped for ' + (loc ? loc.sess.title : 'a session'));
     toast(s, p.who, 'Sharing stopped. Existing forks stay with their owners.');
@@ -2369,7 +2391,7 @@ function publishCheck(s, who, id) {
   const draft = me.drafts[id];
   const live = sharedById(s, id);
   if (!me.online && !acc.local) return 'You are offline. Your draft is saved on this Mac. Reconnect to publish.';
-  if (!acc.member || me.notice === 'removed') return 'You no longer have access to ' + hubOf(s, hubId(me)).name + ', so this draft can’t be published there.';
+  if (!acc.member || me.removedFrom.includes(me.pid)) return 'You no longer have access to ' + hubOf(s, me.pid).name + ', so this draft can’t be published there.';
   if (draft && live && latest(live).n > draft.base) return 'v' + latest(live).n + ' was published after you started this draft. Compare and reconcile first.';
   if (draft && live && draft.body === latest(live).body) return 'Your draft matches the published version. Make a change first.';
   return '';
@@ -2464,7 +2486,7 @@ Object.assign(ACTIONS, {
 function firstPublish(s, who, priv, d) {
   const me = s.people[who];
   const a = { id: priv.id, title: priv.title, kind: priv.kind, folder: d.folder, comments: [], versions: [{ n: 1, by: who, t: s.clock, body: priv.body, note: d.note || 'First version' }] };
-  hubOf(s, hubId(me)).artifacts.push(a);
+  hubOf(s, me.pid).artifacts.push(a);
   me.priv = me.priv.filter((x) => x.id !== priv.id);
   return a;
 }
@@ -2531,7 +2553,7 @@ Object.assign(ACTIONS, {
   workerOpen(s, p) {
     const me = s.people[p.who];
     if (me.account !== 'in') { ACTIONS.signinOpen(s, { who: p.who, then: 'worker' }); me.dialog.kind2 = p.kind; return; }
-    const project = p.kind === 'project' && s.proj.cloud && isMember(s, p.who);
+    const project = p.kind === 'project' && s.projects[FN].cloud && isMember(s, p.who);
     const mine = s.servers.filter((x) => x.owner === p.who);
     me.dialog = {
       kind: 'worker', step: 'access', access: project ? 'project' : 'personal', server: mine.length ? mine[0].id : 'new',
@@ -2804,7 +2826,7 @@ function msInvite(s) {
 
 function msJoin(s) {
   msSignIn(s, 'olivia');
-  const inv = s.proj.invites.find((i) => i.status === 'pending');
+  const inv = s.projects[FN].invites.find((i) => i.status === 'pending');
   step(s, 'inviteRespond', { who: 'olivia', id: inv.id, accept: true });
 }
 
@@ -2911,18 +2933,14 @@ function sessionRows(s, who, b) {
 
 function desktopView(s, who, b) {
   const me = s.people[who];
-  const acc = access(s, who);
   const toggle = (field) => b.on('desktopToggle', { field });
   const session = me.route === 'session';
   const target = session || me.route === 'new';
-  const local = me.localProjects.find((x) => x.id === me.pid) || me.localProjects[0] || { name: '' };
   return {
     session, other: !session, chatCls: cls(target), workspaceCls: cls(me.route === 'artifacts' || me.route === 'artifact'),
-    chat: b.on('returnChat'), workspace: b.on('nav', { route: acc.proj ? 'artifacts' : 'local' }),
-    local: me.route === 'local', localName: local.name,
+    chat: b.on('returnChat'), workspace: b.on('nav', { route: 'artifacts' }),
     detail: me.info, info: toggle('info'), searching: me.searching, search: toggle('searching'),
     compactUsage: !!me.hideUsage, usage: !me.hideUsage, usageToggle: toggle('hideUsage'), compact: cls(me.compact, 'is-compact'), collapse: toggle('compact'),
-    localChats: me.sessions.filter((x) => x.project === local.name).map((x) => listEntry(s, who, b, { sess: x, mac: who })),
     account: me.account === 'in' ? nameOf(who) : 'Sign in to Mainframe Cloud',
   };
 }
@@ -2958,7 +2976,7 @@ Object.assign(ACTIONS, {
   },
 });
 
-const ROUTE_TITLES = { mywork: 'My Work', local: 'Pressbook', project: 'Home', tasks: 'Tasks', artifacts: 'Artifacts', artifact: 'Artifact', session: 'Session', new: 'New session', settings: 'Project settings', account: 'Account and workers' };
+const ROUTE_TITLES = { mywork: 'My Work', project: 'Home', tasks: 'Tasks', artifacts: 'Artifacts', artifact: 'Artifact', session: 'Session', new: 'New session', settings: 'Project settings', account: 'Account and workers' };
 const PROJECT_ROUTES = ['project', 'tasks', 'artifacts', 'settings'];
 const cls = (on, name) => (on ? name || 'is-active' : '');
 
@@ -2973,28 +2991,22 @@ function msgView(m, b, readOnly, agent) {
 }
 
 function projectRows(s, who, b) {
-  const me = s.people[who];
-  const fnAcc = access(s, who, FN);
-  const cloud = (pj, badge) => ({ id: pj.id, name: pj.name, letter: pj.letter, subtitle: 'Project Home · ' + badge, on: b.on('nav', { route: 'project', pid: pj.id }) });
-  const rows = fnAcc.proj ? [cloud(s.proj, fnAcc.proj.cloud ? 'Cloud' : 'Local')] : [];
-  rows.push(cloud(s.waymark, 'Cloud'));
-  return rows.concat(me.localProjects.map((p) => ({ id: p.id, name: p.name, letter: p.letter, subtitle: 'Local project', on: b.on('nav', { route: 'local', pid: p.id }) })));
+  return allProjects(s).filter((pj) => access(s, who, pj.id).proj || (pj.cloud && pj.members.includes(who))).map((pj) => ({
+    id: pj.id, name: pj.name, letter: pj.letter, subtitle: 'Project Home · ' + ((access(s, who, pj.id).proj || pj).cloud ? 'Cloud' : 'Local'),
+    on: b.on('nav', { route: 'project', pid: pj.id }),
+  }));
 }
 
 function sideProjects(s, who, b) {
   const me = s.people[who];
-  const fnAcc = access(s, who, FN);
-  const fn = { badge: fnAcc.proj && fnAcc.proj.cloud ? 'Cloud' : 'Local', on: b.on('nav', { route: 'project', pid: FN }) };
   const rows = projectRows(s, who, b);
-  const inHub = PROJECT_ROUTES.includes(me.route) || me.route === 'artifact';
-  const want = inHub ? hubId(me) : me.pid;
-  const active = rows.find((r) => r.id === want) || rows.find((r) => r.id === FN) || rows[0];
-  const list = rows.filter((r) => r !== active);
+  const active = rows.find((r) => r.id === me.pid) || rows[0];
   const sub = {};
   ['project', 'tasks', 'artifacts', 'settings'].forEach((r) => {
-    sub[r] = { cls: cls(me.route === r || (r === 'artifacts' && me.route === 'artifact')), on: b.on('nav', { route: r }) };
+    sub[r] = { cls: cls(me.route === r || (r === 'artifacts' && me.route === 'artifact')), on: b.on('nav', { route: r, pid: active.id }) };
   });
-  return { list, fn, active, both: list.length > 0, inFieldnotes: !!fnAcc.proj, sub };
+  const list = rows.filter((r) => r !== active);
+  return { list, active, both: list.length > 0, sub };
 }
 
 function headerView(s, who, b) {
@@ -3002,16 +3014,15 @@ function headerView(s, who, b) {
   const acc = access(s, who);
   const inProj = PROJECT_ROUTES.includes(me.route) || me.route === 'artifact';
   const proj = acc.proj;
-  const name = hubOf(s, hubId(me)).name;
-  const local = me.localProjects.find((x) => x.id === me.pid) || me.localProjects[0];
+  const name = hubOf(s, me.pid).name;
   const members = proj ? proj.members.map((m) => ({ initial: nameOf(m)[0], title: nameOf(m) + (m === proj.owner ? ' · owner' : '') })) : [];
   return {
-    title: inProj && !proj ? name : me.route === 'local' && local ? local.name : ROUTE_TITLES[me.route] || '',
+    title: inProj && !proj ? name : ROUTE_TITLES[me.route] || '',
     crumb: inProj ? name : '',
     hasCrumb: inProj && !!proj,
     inProject: inProj && !!proj, showMembers: inProj && !!proj && proj.cloud,
     members,
-    showInvite: inProj && !!proj && hubId(me) === FN && who === s.proj.owner,
+    showInvite: inProj && !!proj && who === proj.owner,
     invite: b.on('inviteOpen'),
     badge: proj && (proj.cloud) ? 'Cloud project' : 'Local project',
     showBadge: inProj && !!proj,
@@ -3050,21 +3061,22 @@ function routeFlags(s, who) {
 
 function noProjectView(s, who, b) {
   const me = s.people[who];
-  if (hubId(me) === WM) return waymarkGate(s, who, b);
-  const removed = me.notice === 'removed' || (s.proj.invites.some((i) => i.who === who && i.status === 'accepted') && !isMember(s, who));
+  const pj = hubOf(s, me.pid);
+  const removed = me.removedFrom.includes(pj.id) || (pj.invites.some((i) => i.who === who && i.status === 'accepted') && !isMember(s, who, pj));
+  if (!removed && pj.cloud && pj.members.includes(who)) return cloudGate(s, who, pj, b);
   return {
-    title: removed ? 'You no longer have access to Fieldnotes' : 'Fieldnotes isn’t available',
+    title: removed ? 'You no longer have access to ' + pj.name : pj.name + ' isn’t available',
     text: removed ? 'Shared tasks, artifacts and sessions are hidden. Your private drafts and forks stay on this Mac.' : 'Accept an invitation to see this project.',
     home: b.on('nav', { route: 'mywork' }), canSignIn: false,
   };
 }
 
-function waymarkGate(s, who, b) {
+function cloudGate(s, who, pj, b) {
   const me = s.people[who];
-  const out = !me.online ? 'You are offline. Waymark opens when you reconnect.' : 'Waymark is a Cloud project. Sign in to see its tasks, artifacts and Cairn.';
+  const out = !me.online ? 'You are offline. ' + pj.name + ' opens when you reconnect.' : pj.name + ' is a Cloud project. Sign in to see its tasks, artifacts and ' + pj.bot.name + '.';
   return {
-    title: me.account === 'in' ? 'Waymark isn’t available offline' : 'Sign in to open Waymark',
-    text: out + ' Your Waymark sessions on this Mac are still in the sidebar.',
+    title: me.account === 'in' ? pj.name + ' isn’t available offline' : 'Sign in to open ' + pj.name,
+    text: out + ' Your ' + pj.name + ' sessions on this Mac are still in the sidebar.',
     home: b.on('nav', { route: 'mywork' }), canSignIn: me.online && me.account !== 'in', signIn: b.on('signinOpen'),
   };
 }
@@ -3098,16 +3110,16 @@ function viewFor(s, who, b) {
 
 function homeView(s, who, b) {
   const me = s.people[who];
-  const invites = me.account === 'in' && me.online ? s.proj.invites.filter((i) => i.who === who && i.status === 'pending') : [];
-  const assigned = [FN, WM].map((id) => access(s, who, id).proj).filter((pj) => pj && pj.cloud)
+  const invites = me.account === 'in' && me.online ? allProjects(s).flatMap((pj) => pj.invites.filter((i) => i.who === who && i.status === 'pending').map((i) => ({ i, pj }))) : [];
+  const assigned = PROJECT_IDS.map((id) => access(s, who, id).proj).filter((pj) => pj && pj.cloud)
     .flatMap((pj) => pj.tasks.filter((t) => t.assignee === who && t.status !== 'Done'));
   const onToday = (t) => me.todos.some((x) => x.ref === t.id);
   return {
     todos: me.todos.map((t) => ({ text: t.text, done: t.done, doneCls: t.done ? 'is-done' : '', project: t.project, hasProject: !!t.project, toggle: b.on('todoToggle', { id: t.id }) })),
     openCount: plural(me.todos.filter((t) => !t.done).length, 'open item', 'open items'),
     newTodo: me.newTodo, todoInput: b.val('todoInput'), todoAdd: b.on('todoAdd'), todoKey: b.key('todoAdd'), cantAdd: !me.newTodo.trim(),
-    invites: invites.map((i) => ({
-      from: nameOf(s.proj.owner), text: nameOf(s.proj.owner) + ' invited you to Fieldnotes',
+    invites: invites.map(({ i, pj }) => ({
+      from: nameOf(pj.owner), text: nameOf(pj.owner) + ' invited you to ' + pj.name,
       accept: b.on('inviteRespond', { id: i.id, accept: true }), decline: b.on('inviteRespond', { id: i.id, accept: false }),
     })),
     hasInvites: invites.length > 0,
@@ -3131,7 +3143,7 @@ function attentionList(s, who, proj, b) {
   proj.tasks.filter((t) => t.assignee === who && t.status !== 'Done').slice(0, 2).forEach((t) => out.push({ text: t.id + ' ' + t.title + ' is assigned to you', on: b.on('nav', { route: 'tasks' }) }));
   allSessions(s).filter((l) => l.sess.owner === who && l.sess.status === 'approval').forEach((l) => out.push({ text: l.sess.title + ' needs your approval', on: b.on('nav', { route: 'session', sid: l.sess.id }) }));
   Object.keys(me.drafts).forEach((id) => { if (me.drafts[id].conflict) out.push({ text: me.drafts[id].title + ' changed since your draft', on: b.on('nav', { route: 'artifact', art: id, tab: 'edit' }) }); });
-  if (proj.id === FN && who === s.proj.owner) s.proj.invites.filter((i) => i.status === 'pending').forEach((i) => out.push({ text: 'Invitation for ' + i.email + ' is pending', on: b.on('nav', { route: 'settings', setTab: 'members' }) }));
+  if (who === proj.owner) proj.invites.filter((i) => i.status === 'pending').forEach((i) => out.push({ text: 'Invitation for ' + i.email + ' is pending', on: b.on('nav', { route: 'settings', setTab: 'members' }) }));
   return out;
 }
 
@@ -3142,8 +3154,7 @@ function projectView(s, who, b) {
   if (!proj) return { ok: false };
   const att = attentionList(s, who, proj, b);
   const open = proj.tasks.filter((t) => t.status !== 'Done');
-  const wm = proj.id === WM;
-  const bot = wm ? proj.bot.name : 'Atlas';
+  const bot = proj.bot.name;
   const thread = botState(s, who, proj.id);
   const priv = privFor(me);
   return {
@@ -3165,22 +3176,9 @@ function projectView(s, who, b) {
     coordDraft: thread.coordDraft, coordInput: b.val('coordInput'), coordSend: b.on('coordSend'), coordKey: b.key('coordSend'), coordBusy: !!thread.coordBusy,
     coordOff: !me.online, coordCant: !me.online || !thread.coordDraft.trim(),
     coordPlaceholder: me.online ? 'Ask ' + bot + ' about ' + proj.name : 'Offline. ' + bot + ' needs a connection to reply.',
-    chips: wm ? cairnChips(b) : [
-      { label: 'Where are the brand assets?', run: b.on('coordSend', { text: 'Where are the brand assets?' }) },
-      { label: 'Draft a launch note', run: b.on('coordSend', { text: 'Draft a launch note' }) },
-      { label: 'Prototype the plans page', run: b.on('coordSend', { text: 'Prototype the plans page in HTML' }) },
-      { label: 'Ask Iris to review the palette', run: b.on('coordSend', { text: 'Ask Iris to review the palette' }) },
-      { label: 'Publish my draft', run: b.on('coordSend', { text: 'Publish my draft' }) },
-    ],
+    chips: proj.bot.chips.map(([label, text]) => ({ label, run: b.on('coordSend', { text: text || label }) })),
     chipsOff: !me.online,
   };
-}
-
-function cairnChips(b) {
-  return [
-    { label: 'What is left for 2.0?', run: b.on('coordSend', { text: 'What is left for 2.0?' }) },
-    { label: 'Where is the route style guide?', run: b.on('coordSend', { text: 'Where is the route style guide?' }) },
-  ];
 }
 
 function tasksView(s, who, b) {
@@ -3204,7 +3202,7 @@ function tasksView(s, who, b) {
 }
 
 const KIND_LABEL = { md: 'Markdown', html: 'HTML prototype · 3 files' };
-const privFor = (me) => me.priv.filter((a) => a.personal || (a.project || FN) === hubId(me));
+const privFor = (me) => me.priv.filter((a) => a.personal || (a.project || FN) === me.pid);
 
 function libraryView(s, who, b) {
   const me = s.people[who];
@@ -3221,13 +3219,13 @@ function libraryView(s, who, b) {
     };
   });
   const priv = privFor(me);
-  const name = hubOf(s, hubId(me)).name;
+  const hub = hubOf(s, me.pid);
   return {
     folders,
     priv: priv.map((a) => ({ title: a.title, kind: KIND_LABEL[a.kind], on: b.on('nav', { route: 'artifact', art: a.id }) })),
     hasPriv: priv.length > 0, noPriv: priv.length === 0,
-    emptyPriv: 'No private drafts. Ask ' + (hubId(me) === WM ? s.waymark.bot.name : 'Atlas') + ' to draft something.',
-    sharedNote: acc.local ? 'Only you can open these until you invite someone.' : 'Every member of ' + name + ' can open these and publish updates.',
+    emptyPriv: 'No private drafts. Ask ' + hub.bot.name + ' to draft something.',
+    sharedNote: acc.local ? 'Only you can open these until you invite someone.' : 'Every member of ' + hub.name + ' can open these and publish updates.',
   };
 }
 
@@ -3271,6 +3269,7 @@ function artEdit(s, who, f, b) {
   out.theirs = b.on('reconcile', { id, mode: 'theirs' });
   out.latestLabel = out.conflict ? 'v' + latest(live).n : '';
   out.keepPersonal = b.on('keepPersonal', { id });
+  out.removedTitle = 'You no longer have access to ' + projOfArt(s, id).name;
   out.canEdit = (out.isPriv || out.hasDraft) && !out.removed;
   return out;
 }
@@ -3331,7 +3330,7 @@ function artifactView(s, who, b) {
   const status = a ? 'Published v' + latest(a).n + ' by ' + nameOf(latest(a).by) + ' at ' + hhmm(latest(a).t) + ' · Shared › ' + a.folder : item.personal ? 'Personal artifact · not in any project' : 'Private draft · only you can see it';
   return {
     ok: true, title: item.title, kind: KIND_LABEL[item.kind], status, isShared: !!a, isPrivate: !a,
-    link: 'mainframe://' + hubOf(s, hubId(me)).slug + '/artifacts/' + me.art,
+    link: 'mainframe://' + hubOf(s, me.pid).slug + '/artifacts/' + me.art,
     chip: draft ? (draft.conflict ? 'Draft needs reconciling' : 'Your draft from v' + draft.base) : '',
     hasChip: !!draft, chipCls: draft && draft.conflict ? 'chip chip-warn' : 'chip',
     tabs: { preview: tab('preview'), edit: tab('edit'), history: tab('history'), comments: tab('comments') },
@@ -3350,7 +3349,7 @@ function sessionAccess(s, who, loc) {
   const x = loc.sess;
   const owner = x.owner === who;
   const share = owner ? null : shareFor(s, x.id, who);
-  const revoked = !owner && !share && s.proj.shares.some((y) => y.sid === x.id);
+  const revoked = !owner && !share && s.projects[FN].shares.some((y) => y.sid === x.id);
   const allowed = owner || (!!share && isMember(s, who) && s.people[who].online);
   return { owner, share, revoked, allowed, reach: allowed && hostReachable(s, who, loc) };
 }
@@ -3379,9 +3378,9 @@ function sessionView(s, who, b) {
   const ac = sessionAccess(s, who, loc);
   if (!ac.allowed) return { ok: false, gone: true, goneText: ac.revoked ? nameOf(x.owner) + ' stopped sharing this session. Any fork you made stays yours.' : 'You don’t have access to this session.', forks: forksOf(s, who, x.id, b) };
   const where = loc.worker ? loc.worker.name + ' · ' + (loc.worker.kind === 'project' ? 'project worker' : 'personal worker') : (ac.owner ? 'This Mac' : nameOf(x.owner) + '’s Mac');
-  const shares = s.proj.shares.filter((y) => y.sid === x.id && !y.revoked);
+  const shares = s.projects[FN].shares.filter((y) => y.sid === x.id && !y.revoked);
   const status = sessionStatus(x, ac.reach);
-  const canShare = s.proj.cloud && ac.owner && x.kind !== 'fork' && (x.project || 'Fieldnotes') === 'Fieldnotes' && isMember(s, who);
+  const canShare = s.projects[FN].cloud && ac.owner && x.kind !== 'fork' && (x.project || 'Fieldnotes') === 'Fieldnotes' && isMember(s, who);
   const start = x.messages[0]?.t ?? s.clock;
   return {
     ok: true, title: x.title, provider: AGENT_NAME[x.kind], location: loc.worker ? loc.worker.name : 'Local',
@@ -3453,27 +3452,27 @@ function settingsView(s, who, b) {
   const fn = pj.id === FN;
   const owner = who === pj.owner;
   const tab = (k) => ({ cls: cls(me.setTab === k), on: b.on('nav', { route: 'settings', setTab: k }), sel: me.setTab === k ? 'true' : 'false' });
-  const invites = owner && fn ? s.proj.invites.filter((i) => i.status === 'pending') : [];
+  const invites = owner ? pj.invites.filter((i) => i.status === 'pending') : [];
   const workers = fn ? s.workers.filter((w) => w.kind === 'project' && acc.member) : [];
   return {
     ok: true, tabs: { members: tab('members'), workers: tab('workers'), bots: tab('bots') },
     t: { members: me.setTab === 'members', workers: me.setTab === 'workers', bots: me.setTab === 'bots' },
     members: acc.proj.members.map((m) => ({
       name: nameOf(m), initial: nameOf(m)[0], email: PEOPLE[m].email, role: m === pj.owner ? 'Owner' : 'Member', you: m === who ? ' (you)' : '',
-      canRemove: fn && owner && m !== who, remove: b.on('removeOpen', { target: m }),
+      canRemove: owner && m !== who, remove: b.on('removeOpen', { target: m }),
     })),
     invites: invites.map((i) => ({ email: i.email, since: 'Sent at ' + hhmm(i.t), revoke: b.on('inviteRevoke', { id: i.id }) })),
-    hasInvites: invites.length > 0, canInvite: fn && owner, invite: b.on('inviteOpen'),
-    ownerNote: !fn ? nameOf(pj.owner) + ' owns ' + pj.name + ' and manages its members.' : '', hasOwnerNote: !fn && !owner,
-    localNote: !s.proj.cloud ? 'Fieldnotes is a local project. Inviting someone moves it to Mainframe Cloud. You review what is shared first.' : '',
-    isLocal: fn && !s.proj.cloud,
+    hasInvites: invites.length > 0, canInvite: owner, invite: b.on('inviteOpen'),
+    ownerNote: nameOf(pj.owner) + ' owns ' + pj.name + ' and manages its members.', hasOwnerNote: !owner,
+    localNote: pj.name + ' is a local project. Inviting someone moves it to Mainframe Cloud. You review what is shared first.',
+    isLocal: !pj.cloud,
     workers: workers.map((w) => workerRow(who, w, b)), hasWorkers: workers.length > 0, noWorkers: workers.length === 0,
-    addWorker: b.on('workerOpen', { kind: 'project' }), cantAddWorker: !fn || !(s.proj.cloud && acc.live),
-    workerNote: !fn ? pj.name + ' has no project workers. Members run its sessions on their own Macs or personal workers.'
-      : s.proj.cloud ? 'Project workers run sessions and jobs for members. Each worker keeps the history of the sessions it runs.' : 'Move Fieldnotes to Mainframe Cloud by inviting someone before adding a project worker.',
+    addWorker: b.on('workerOpen', { kind: 'project' }), cantAddWorker: !fn || !(pj.cloud && acc.live),
+    workerNote: !pj.cloud ? 'Move ' + pj.name + ' to Mainframe Cloud by inviting someone before adding a project worker.'
+      : fn ? 'Project workers run sessions and jobs for members. Each worker keeps the history of the sessions it runs.' : pj.name + ' has no project workers. Members run its sessions on their own Macs or personal workers.',
     delegation: me.delegation, setDelegation: b.val('setDelegation'),
-    botName: fn ? 'Atlas' : pj.bot.name, botText: fn ? 'Shared definition. Each member talks to Atlas privately with their own provider and memory.'
-      : 'Shared definition. Each member talks to ' + pj.bot.name + ' privately with their own provider and memory. Instructions: ' + pj.bot.instructions,
+    botName: pj.bot.name,
+    botText: (pj.cloud ? 'Shared definition. Each member talks to ' + pj.bot.name + ' privately with their own provider and memory.' : 'Only you talk to ' + pj.bot.name + ' while ' + pj.name + ' is local. Members you invite get their own private conversation.') + ' Instructions: ' + pj.bot.instructions,
     hasSpecialist: fn,
   };
 }
@@ -3500,22 +3499,24 @@ function dlgSignin(d, b) {
 
 function dlgInvite(s, who, d, b) {
   const me = s.people[who];
+  const pj = hubOf(s, d.pid);
+  const bots = pj.id === FN ? pj.bot.name + ' and Iris, the project coordinator and specialist definitions' : pj.bot.name + ', the project coordinator definition';
   return {
-    email: d.email, emailInput: b.val('inviteEmail'), form: d.step === 'form', review: d.step === 'review',
-    upgrade: !s.proj.cloud, next: b.on('inviteStep', { step: 'review' }), back: b.on('inviteStep', { step: 'form' }),
+    name: pj.name, email: d.email, emailInput: b.val('inviteEmail'), form: d.step === 'form', review: d.step === 'review',
+    upgrade: !pj.cloud, next: b.on('inviteStep', { step: 'review' }), back: b.on('inviteStep', { step: 'form' }),
     cancel: b.on('inviteCancel'), confirm: b.on('inviteConfirm'), error: d.error || '', hasError: !!d.error,
     cantNext: !/.+@.+\..+/.test(d.email.trim()),
-    confirmLabel: s.proj.cloud ? 'Send invitation' : 'Move to Cloud and invite',
+    confirmLabel: pj.cloud ? 'Send invitation' : 'Move to Cloud and invite',
     shared: [
-      plural(s.proj.tasks.length, 'shared task', 'shared tasks') + ' with comments',
-      plural(s.proj.artifacts.length, 'published artifact', 'published artifacts') + ' and their versions',
-      plural(s.proj.decisions.length, 'decision', 'decisions') + ' and project settings',
-      'Atlas and Iris, the project coordinator and specialist definitions',
+      plural(pj.tasks.length, 'shared task', 'shared tasks') + ' with comments',
+      plural(pj.artifacts.length, 'published artifact', 'published artifacts') + ' and their versions',
+      plural(pj.decisions.length, 'decision', 'decisions') + ' and project settings',
+      bots,
     ],
     private: [
       plural(me.priv.length, 'private artifact draft', 'private artifact drafts'),
       'My Work: ' + plural(me.todos.length, 'personal item', 'personal items'),
-      'Your Atlas conversation and every session · they stay on This Mac',
+      'Your ' + pj.bot.name + ' conversation and every session · they stay on This Mac',
       'Provider accounts, credentials and memory',
     ],
   };
@@ -3525,7 +3526,7 @@ function dlgPublish(s, who, d, b) {
   const me = s.people[who];
   const priv = me.priv.find((a) => a.id === d.id);
   const shared = sharedById(s, d.id);
-  const pj = shared ? projOfArt(s, d.id) : hubOf(s, hubId(me));
+  const pj = shared ? projOfArt(s, d.id) : hubOf(s, me.pid);
   const body = priv ? priv.body : me.drafts[d.id].body;
   const base = shared ? latest(shared).body : '';
   const counts = diffCount(base, body);
@@ -3550,7 +3551,7 @@ function dialogView(s, who, b) {
   if (kind === 'publish') out.pub = dlgPublish(s, who, d, b);
   if (kind === 'share') out.sh = dlgShare(s, who, d, b);
   if (kind === 'worker') out.wz = dlgWorker(s, who, d, b);
-  if (kind === 'remove') out.rm = { name: nameOf(d.target), confirm: b.on('removeConfirm'), cancel: b.on('closeDialog') };
+  if (kind === 'remove') out.rm = { name: nameOf(d.target), project: hubOf(s, d.pid).name, confirm: b.on('removeConfirm'), cancel: b.on('closeDialog') };
   return out;
 }
 
@@ -3595,7 +3596,7 @@ function wzAuth(d, b) {
 }
 
 function dlgWorker(s, who, d, b) {
-  const project = s.proj.cloud && isMember(s, who);
+  const project = s.projects[FN].cloud && isMember(s, who);
   const w = d.wid ? s.workers.find((x) => x.id === d.wid) : null;
   return {
     access: d.step === 'access', server: d.step === 'server', providers: d.step === 'providers', setup: d.step === 'setup', done: d.step === 'done',
@@ -3637,7 +3638,7 @@ function demoView(s, c) {
     cls: s.people[who].online ? 'seg-on' : 'seg-off', toggle: () => c.act('setOnline', { who, on: !s.people[who].online }),
     account: s.people[who].account === 'in' ? 'Signed in' : 'Signed out',
   });
-  const pending = s.proj.invites.filter((i) => i.status === 'pending').length;
+  const pending = s.projects[FN].invites.filter((i) => i.status === 'pending').length;
   return {
     milestones: MILESTONES.map((m) => ({ value: m.id, label: m.label })),
     pick: c.pick, setPick: (e) => { c.pick = e.target.value; c.setState({ v: Date.now() }); },
@@ -3649,7 +3650,7 @@ function demoView(s, c) {
     dark: (s.mode || c.props.mode) === 'dark', toggleTheme: () => { s.mode = (s.mode || c.props.mode || 'light') === 'dark' ? 'light' : 'dark'; c.setState({ v: Date.now() }); },
     themeLabel: (s.mode || c.props.mode) === 'dark' ? 'Dark' : 'Light',
     log: s.log.slice(0, 5).map((l) => ({ time: hhmm(l.t), text: l.text })),
-    summary: 'Fieldnotes · ' + (s.proj.cloud ? 'Cloud · ' + s.proj.members.map(nameOf).join(' and ') : 'local on James’s Mac') + ' · ' + plural(s.proj.artifacts.length, 'published artifact', 'published artifacts') + (pending ? ' · ' + plural(pending, 'invitation', 'invitations') + ' pending' : '') + ' · ' + plural(s.workers.length, 'remote worker', 'remote workers'),
+    summary: 'Fieldnotes · ' + (s.projects[FN].cloud ? 'Cloud · ' + s.projects[FN].members.map(nameOf).join(' and ') : 'local on James’s Mac') + ' · ' + plural(s.projects[FN].artifacts.length, 'published artifact', 'published artifacts') + (pending ? ' · ' + plural(pending, 'invitation', 'invitations') + ' pending' : '') + ' · ' + plural(s.workers.length, 'remote worker', 'remote workers'),
     clock: hhmm(s.clock),
   };
 }

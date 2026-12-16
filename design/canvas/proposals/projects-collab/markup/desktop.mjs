@@ -82,12 +82,3 @@ ${tool('plus','New session','navNew.on')}</div>
 ${tool('info','Session details','desktop.info','info-btn')}
 </sc-if>`;
 }
-
-export function localProject() {
-  return `<sc-if value="{{P.desktop.local}}" hint-placeholder-val="{{false}}">
-<section class="pane pane-scroll pane-full"><div class="pane-head"><h2>{{P.desktop.localName}}</h2><span class="meta">Local project</span></div>
-<p class="field-label">Sessions on this Mac</p>
-<sc-for list="{{P.desktop.localChats}}" as="lc" hint-placeholder-count="2">
-<button type="button" class="side-row" onClick="{{lc.on}}">${icon('bubble')}<span class="grow">{{lc.title}}</span>{{lc.when}}</button></sc-for>
-</section></sc-if>`;
-}

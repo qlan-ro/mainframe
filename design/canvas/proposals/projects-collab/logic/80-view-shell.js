@@ -1,4 +1,4 @@
-const ROUTE_TITLES = { mywork: 'My Work', local: 'Pressbook', project: 'Home', tasks: 'Tasks', artifacts: 'Artifacts', artifact: 'Artifact', session: 'Session', new: 'New session', settings: 'Project settings', account: 'Account and workers' };
+const ROUTE_TITLES = { mywork: 'My Work', project: 'Home', tasks: 'Tasks', artifacts: 'Artifacts', artifact: 'Artifact', session: 'Session', new: 'New session', settings: 'Project settings', account: 'Account and workers' };
 const PROJECT_ROUTES = ['project', 'tasks', 'artifacts', 'settings'];
 const cls = (on, name) => (on ? name || 'is-active' : '');
 
@@ -13,28 +13,22 @@ function msgView(m, b, readOnly, agent) {
 }
 
 function projectRows(s, who, b) {
-  const me = s.people[who];
-  const fnAcc = access(s, who, FN);
-  const cloud = (pj, badge) => ({ id: pj.id, name: pj.name, letter: pj.letter, subtitle: 'Project Home · ' + badge, on: b.on('nav', { route: 'project', pid: pj.id }) });
-  const rows = fnAcc.proj ? [cloud(s.proj, fnAcc.proj.cloud ? 'Cloud' : 'Local')] : [];
-  rows.push(cloud(s.waymark, 'Cloud'));
-  return rows.concat(me.localProjects.map((p) => ({ id: p.id, name: p.name, letter: p.letter, subtitle: 'Local project', on: b.on('nav', { route: 'local', pid: p.id }) })));
+  return allProjects(s).filter((pj) => access(s, who, pj.id).proj || (pj.cloud && pj.members.includes(who))).map((pj) => ({
+    id: pj.id, name: pj.name, letter: pj.letter, subtitle: 'Project Home · ' + ((access(s, who, pj.id).proj || pj).cloud ? 'Cloud' : 'Local'),
+    on: b.on('nav', { route: 'project', pid: pj.id }),
+  }));
 }
 
 function sideProjects(s, who, b) {
   const me = s.people[who];
-  const fnAcc = access(s, who, FN);
-  const fn = { badge: fnAcc.proj && fnAcc.proj.cloud ? 'Cloud' : 'Local', on: b.on('nav', { route: 'project', pid: FN }) };
   const rows = projectRows(s, who, b);
-  const inHub = PROJECT_ROUTES.includes(me.route) || me.route === 'artifact';
-  const want = inHub ? hubId(me) : me.pid;
-  const active = rows.find((r) => r.id === want) || rows.find((r) => r.id === FN) || rows[0];
-  const list = rows.filter((r) => r !== active);
+  const active = rows.find((r) => r.id === me.pid) || rows[0];
   const sub = {};
   ['project', 'tasks', 'artifacts', 'settings'].forEach((r) => {
-    sub[r] = { cls: cls(me.route === r || (r === 'artifacts' && me.route === 'artifact')), on: b.on('nav', { route: r }) };
+    sub[r] = { cls: cls(me.route === r || (r === 'artifacts' && me.route === 'artifact')), on: b.on('nav', { route: r, pid: active.id }) };
   });
-  return { list, fn, active, both: list.length > 0, inFieldnotes: !!fnAcc.proj, sub };
+  const list = rows.filter((r) => r !== active);
+  return { list, active, both: list.length > 0, sub };
 }
 
 function headerView(s, who, b) {
@@ -42,16 +36,15 @@ function headerView(s, who, b) {
   const acc = access(s, who);
   const inProj = PROJECT_ROUTES.includes(me.route) || me.route === 'artifact';
   const proj = acc.proj;
-  const name = hubOf(s, hubId(me)).name;
-  const local = me.localProjects.find((x) => x.id === me.pid) || me.localProjects[0];
+  const name = hubOf(s, me.pid).name;
   const members = proj ? proj.members.map((m) => ({ initial: nameOf(m)[0], title: nameOf(m) + (m === proj.owner ? ' · owner' : '') })) : [];
   return {
-    title: inProj && !proj ? name : me.route === 'local' && local ? local.name : ROUTE_TITLES[me.route] || '',
+    title: inProj && !proj ? name : ROUTE_TITLES[me.route] || '',
     crumb: inProj ? name : '',
     hasCrumb: inProj && !!proj,
     inProject: inProj && !!proj, showMembers: inProj && !!proj && proj.cloud,
     members,
-    showInvite: inProj && !!proj && hubId(me) === FN && who === s.proj.owner,
+    showInvite: inProj && !!proj && who === proj.owner,
     invite: b.on('inviteOpen'),
     badge: proj && (proj.cloud) ? 'Cloud project' : 'Local project',
     showBadge: inProj && !!proj,
@@ -90,21 +83,22 @@ function routeFlags(s, who) {
 
 function noProjectView(s, who, b) {
   const me = s.people[who];
-  if (hubId(me) === WM) return waymarkGate(s, who, b);
-  const removed = me.notice === 'removed' || (s.proj.invites.some((i) => i.who === who && i.status === 'accepted') && !isMember(s, who));
+  const pj = hubOf(s, me.pid);
+  const removed = me.removedFrom.includes(pj.id) || (pj.invites.some((i) => i.who === who && i.status === 'accepted') && !isMember(s, who, pj));
+  if (!removed && pj.cloud && pj.members.includes(who)) return cloudGate(s, who, pj, b);
   return {
-    title: removed ? 'You no longer have access to Fieldnotes' : 'Fieldnotes isn’t available',
+    title: removed ? 'You no longer have access to ' + pj.name : pj.name + ' isn’t available',
     text: removed ? 'Shared tasks, artifacts and sessions are hidden. Your private drafts and forks stay on this Mac.' : 'Accept an invitation to see this project.',
     home: b.on('nav', { route: 'mywork' }), canSignIn: false,
   };
 }
 
-function waymarkGate(s, who, b) {
+function cloudGate(s, who, pj, b) {
   const me = s.people[who];
-  const out = !me.online ? 'You are offline. Waymark opens when you reconnect.' : 'Waymark is a Cloud project. Sign in to see its tasks, artifacts and Cairn.';
+  const out = !me.online ? 'You are offline. ' + pj.name + ' opens when you reconnect.' : pj.name + ' is a Cloud project. Sign in to see its tasks, artifacts and ' + pj.bot.name + '.';
   return {
-    title: me.account === 'in' ? 'Waymark isn’t available offline' : 'Sign in to open Waymark',
-    text: out + ' Your Waymark sessions on this Mac are still in the sidebar.',
+    title: me.account === 'in' ? pj.name + ' isn’t available offline' : 'Sign in to open ' + pj.name,
+    text: out + ' Your ' + pj.name + ' sessions on this Mac are still in the sidebar.',
     home: b.on('nav', { route: 'mywork' }), canSignIn: me.online && me.account !== 'in', signIn: b.on('signinOpen'),
   };
 }

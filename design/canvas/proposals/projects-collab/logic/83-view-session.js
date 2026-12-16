@@ -6,7 +6,7 @@ function sessionAccess(s, who, loc) {
   const x = loc.sess;
   const owner = x.owner === who;
   const share = owner ? null : shareFor(s, x.id, who);
-  const revoked = !owner && !share && s.proj.shares.some((y) => y.sid === x.id);
+  const revoked = !owner && !share && s.projects[FN].shares.some((y) => y.sid === x.id);
   const allowed = owner || (!!share && isMember(s, who) && s.people[who].online);
   return { owner, share, revoked, allowed, reach: allowed && hostReachable(s, who, loc) };
 }
@@ -35,9 +35,9 @@ function sessionView(s, who, b) {
   const ac = sessionAccess(s, who, loc);
   if (!ac.allowed) return { ok: false, gone: true, goneText: ac.revoked ? nameOf(x.owner) + ' stopped sharing this session. Any fork you made stays yours.' : 'You don’t have access to this session.', forks: forksOf(s, who, x.id, b) };
   const where = loc.worker ? loc.worker.name + ' · ' + (loc.worker.kind === 'project' ? 'project worker' : 'personal worker') : (ac.owner ? 'This Mac' : nameOf(x.owner) + '’s Mac');
-  const shares = s.proj.shares.filter((y) => y.sid === x.id && !y.revoked);
+  const shares = s.projects[FN].shares.filter((y) => y.sid === x.id && !y.revoked);
   const status = sessionStatus(x, ac.reach);
-  const canShare = s.proj.cloud && ac.owner && x.kind !== 'fork' && (x.project || 'Fieldnotes') === 'Fieldnotes' && isMember(s, who);
+  const canShare = s.projects[FN].cloud && ac.owner && x.kind !== 'fork' && (x.project || 'Fieldnotes') === 'Fieldnotes' && isMember(s, who);
   const start = x.messages[0]?.t ?? s.clock;
   return {
     ok: true, title: x.title, provider: AGENT_NAME[x.kind], location: loc.worker ? loc.worker.name : 'Local',

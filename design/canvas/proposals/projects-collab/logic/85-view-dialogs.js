@@ -39,7 +39,7 @@ function wzAuth(d, b) {
 }
 
 function dlgWorker(s, who, d, b) {
-  const project = s.proj.cloud && isMember(s, who);
+  const project = s.projects[FN].cloud && isMember(s, who);
   const w = d.wid ? s.workers.find((x) => x.id === d.wid) : null;
   return {
     access: d.step === 'access', server: d.step === 'server', providers: d.step === 'providers', setup: d.step === 'setup', done: d.step === 'done',

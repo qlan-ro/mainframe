@@ -11,7 +11,7 @@ function publishCheck(s, who, id) {
   const draft = me.drafts[id];
   const live = sharedById(s, id);
   if (!me.online && !acc.local) return 'You are offline. Your draft is saved on this Mac. Reconnect to publish.';
-  if (!acc.member || me.notice === 'removed') return 'You no longer have access to ' + hubOf(s, hubId(me)).name + ', so this draft can’t be published there.';
+  if (!acc.member || me.removedFrom.includes(me.pid)) return 'You no longer have access to ' + hubOf(s, me.pid).name + ', so this draft can’t be published there.';
   if (draft && live && latest(live).n > draft.base) return 'v' + latest(live).n + ' was published after you started this draft. Compare and reconcile first.';
   if (draft && live && draft.body === latest(live).body) return 'Your draft matches the published version. Make a change first.';
   return '';
@@ -106,7 +106,7 @@ Object.assign(ACTIONS, {
 function firstPublish(s, who, priv, d) {
   const me = s.people[who];
   const a = { id: priv.id, title: priv.title, kind: priv.kind, folder: d.folder, comments: [], versions: [{ n: 1, by: who, t: s.clock, body: priv.body, note: d.note || 'First version' }] };
-  hubOf(s, hubId(me)).artifacts.push(a);
+  hubOf(s, me.pid).artifacts.push(a);
   me.priv = me.priv.filter((x) => x.id !== priv.id);
   return a;
 }

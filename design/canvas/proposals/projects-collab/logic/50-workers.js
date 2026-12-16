@@ -49,7 +49,7 @@ Object.assign(ACTIONS, {
   workerOpen(s, p) {
     const me = s.people[p.who];
     if (me.account !== 'in') { ACTIONS.signinOpen(s, { who: p.who, then: 'worker' }); me.dialog.kind2 = p.kind; return; }
-    const project = p.kind === 'project' && s.proj.cloud && isMember(s, p.who);
+    const project = p.kind === 'project' && s.projects[FN].cloud && isMember(s, p.who);
     const mine = s.servers.filter((x) => x.owner === p.who);
     me.dialog = {
       kind: 'worker', step: 'access', access: project ? 'project' : 'personal', server: mine.length ? mine[0].id : 'new',
