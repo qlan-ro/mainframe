@@ -1,0 +1,87 @@
+const PEOPLE = {
+  doru: { name: 'Doru', email: 'doru@fieldnotes.example', mac: 'Doru’s MacBook Pro' },
+  mara: { name: 'Mara', email: 'mara@pressbook.example', mac: 'Mara’s MacBook Air' },
+};
+const SIDES = ['doru', 'mara'];
+const FOLDERS = ['Brand', 'Launch', 'Prototypes'];
+const ACTIONS = {};
+
+const TEXT = {
+  brand1: '# Brand guide\n\n## Colour\n- Moss green for actions\n- Paper white for pages\n\n## Type\n- System fonts only\n- Headings in semibold',
+  brand2: '# Brand guide\n\n## Colour\n- Moss green for actions\n- Paper white for pages\n- Clay for warnings\n\n## Type\n- System fonts only\n- Headings in semibold\n\n## Logo\n- Keep 16 px clear space',
+  launch: '# Launch note\n\nFieldnotes 1.0 lets field teams write notes offline and sync later.\n\n## What is new\n- Offline notebooks\n- Shared tags\n\n## Date\n- 20 January',
+  pricing: '<h1>Plans for field teams</h1>\n<p>Start with one notebook. Add your team when you are ready.</p>\n<button>Start a notebook</button>',
+  interview: '# Interview notes\n\n- Rangers lose signal for most of the day\n- They want maps that work offline',
+};
+
+function seedTasks() {
+  return [
+    { id: 'FN-12', title: 'Finalise the brand palette', status: 'In progress', assignee: 'doru', comments: [] },
+    { id: 'FN-14', title: 'Write the launch note', status: 'To do', assignee: 'doru', comments: [] },
+    { id: 'FN-15', title: 'Prototype the plans page', status: 'To do', assignee: '', comments: [] },
+    { id: 'FN-9', title: 'Review the offline sync spec', status: 'In review', assignee: 'doru', comments: [] },
+  ];
+}
+
+function seedProject() {
+  return {
+    id: 'prj_fn7q2', name: 'Fieldnotes', owner: 'doru', cloud: false, members: ['doru'], invites: [],
+    tasks: seedTasks(),
+    decisions: [
+      { id: 'D-3', text: 'Moss green is the action colour' },
+      { id: 'D-5', text: 'Launch on 20 January' },
+      { id: 'D-6', text: 'Notes stay readable offline' },
+    ],
+    artifacts: [{
+      id: 'brand-guide', title: 'Brand guide', kind: 'md', folder: 'Brand', comments: [],
+      versions: [{ n: 1, by: 'doru', t: 540, body: TEXT.brand1, note: 'First version' }],
+    }],
+    activity: [{ t: 540, who: 'doru', text: 'published Brand guide v1' }],
+    shares: [],
+  };
+}
+
+function seedPerson(id) {
+  return {
+    id, account: 'out', online: true, cache: null, notice: null,
+    route: 'mywork', art: null, artTab: 'preview', ver: null, cmpA: 0, cmpB: 0, sid: null, setTab: 'members',
+    dialog: null, toasts: [], drafts: {}, priv: [], sessions: [], todos: [], asst: [], coord: [],
+    coordDraft: '', asstDraft: '', newTodo: '', commentDraft: '', taskOpen: null, taskDraft: '',
+    delegation: 'ask', fresh: { prompt: '', worker: 'mac', mode: 'direct' }, localProjects: [],
+  };
+}
+
+function seedDoru() {
+  const p = seedPerson('doru');
+  p.todos = [
+    { id: 'td1', text: 'Reply to the printer quote', done: false, project: '' },
+    { id: 'td2', text: 'Dentist at 16:30', done: false, project: '' },
+    { id: 'td3', text: 'Check palette contrast', done: false, project: 'Fieldnotes' },
+  ];
+  p.priv = [{ id: 'interview-notes', title: 'Interview notes', kind: 'md', body: TEXT.interview, t: 548 }];
+  p.coord = [{ id: 'c0', who: 'agent', t: 550, text: 'Hi Doru. I keep track of Fieldnotes for you. Ask about tasks, decisions or assets.', acts: [] }];
+  p.asst = [{ id: 'a0', who: 'agent', t: 550, text: 'Good morning. You have 3 items today and nothing overdue.', acts: [] }];
+  return p;
+}
+
+function seedMara() {
+  const p = seedPerson('mara');
+  p.todos = [
+    { id: 'tm1', text: 'Export the moodboard', done: false, project: 'Pressbook' },
+    { id: 'tm2', text: 'Call the printer at 15:00', done: false, project: '' },
+  ];
+  p.localProjects = [{ id: 'pressbook', name: 'Pressbook', letter: 'P' }];
+  p.asst = [{ id: 'a0', who: 'agent', t: 550, text: 'Morning, Mara. Pressbook has one open task.', acts: [] }];
+  return p;
+}
+
+function seed() {
+  return {
+    clock: 600, seq: 100, epoch: 0, mode: '', failPairing: false,
+    proj: seedProject(),
+    servers: [{ id: 'studio-box', host: 'studio-box.lan', os: 'Ubuntu 24.04', owner: 'doru', daemon: false }],
+    workers: [],
+    log: [{ t: 600, text: 'Both Macs are running locally. No one is signed in to Mainframe Cloud.' }],
+    people: { doru: seedDoru(), mara: seedMara() },
+  };
+}

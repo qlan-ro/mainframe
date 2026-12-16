@@ -1,0 +1,64 @@
+Object.assign(ACTIONS, {
+  shareOpen(s, p) { s.people[p.who].dialog = { kind: 'share', sid: p.sid, scope: 'project', ack: false, error: '' }; },
+  shareScope(s, p) { s.people[p.who].dialog.scope = p.value; },
+  shareAck(s, p) { const d = s.people[p.who].dialog; d.ack = !d.ack; },
+  shareConfirm(s, p) {
+    const me = s.people[p.who];
+    const d = me.dialog;
+    const loc = findSession(s, d.sid);
+    if (!s.proj.cloud) { d.error = 'Invite someone to Fieldnotes first. A local project has no one to share with.'; return; }
+    if (!me.online) { d.error = 'You are offline. Nothing was shared.'; return; }
+    if (!d.ack) { d.error = 'Confirm that you checked the transcript.'; return; }
+    s.proj.shares = s.proj.shares.filter((x) => x.sid !== d.sid);
+    s.proj.shares.push({ id: nextId(s, 'sh'), sid: d.sid, owner: p.who, title: loc.sess.title, scope: d.scope, revoked: false, t: s.clock });
+    activity(s, p.who, 'shared the session ' + loc.sess.title + (d.scope === 'project' ? ' with the project' : ' with ' + nameOf(d.scope)));
+    logCloud(s, 'Session ' + loc.sess.title + ' shared read-only · history stays on ' + (loc.worker ? loc.worker.name : nameOf(p.who) + '’s Mac'));
+    me.dialog = null;
+    const viewer = other(p.who);
+    if (shareFor(s, d.sid, viewer) && isMember(s, viewer) && s.people[viewer].online) toast(s, viewer, nameOf(p.who) + ' shared the session ' + loc.sess.title + ' with you');
+    toast(s, p.who, 'Shared read-only. You can revoke access at any time.');
+  },
+  shareRevoke(s, p) {
+    s.proj.shares.forEach((x) => { if (x.sid === p.sid) x.revoked = true; });
+    const loc = findSession(s, p.sid);
+    logCloud(s, 'Sharing stopped for ' + (loc ? loc.sess.title : 'a session'));
+    toast(s, p.who, 'Sharing stopped. Existing forks stay with their owners.');
+  },
+  fork(s, p) {
+    const loc = findSession(s, p.sid);
+    const me = s.people[p.who];
+    if (!loc || !hostReachable(s, p.who, loc)) return;
+    const sid = nextId(s, 's');
+    const copied = clone(loc.sess.messages).map((m) => Object.assign(m, { acts: [], who: m.who === 'me' ? 'quoted' : m.who, name: m.who === 'me' ? nameOf(loc.sess.owner) : '' }));
+    me.sessions.unshift({
+      id: sid, title: 'Fork of ' + loc.sess.title, kind: 'fork', owner: p.who, worker: 'mac', status: 'idle', steps: [], draft: '', t: s.clock, forkOf: p.sid,
+      messages: copied.concat([msg(s, 'note', 'Forked from ' + nameOf(loc.sess.owner) + '’s session at ' + hhmm(s.clock) + '. Later messages in the original are not copied.')]),
+    });
+    me.route = 'session';
+    me.sid = sid;
+    toast(s, p.who, 'Forked into your private session');
+  },
+
+  taskOpen(s, p) { const me = s.people[p.who]; me.taskOpen = me.taskOpen === p.id ? null : p.id; me.taskDraft = ''; },
+  taskDraft(s, p) { s.people[p.who].taskDraft = p.value; },
+  taskAssign(s, p) { editTask(s, p, (t) => { t.assignee = p.value; return 'assigned ' + t.id + ' to ' + nameOf(p.value); }, p.value); },
+  taskStatus(s, p) { editTask(s, p, (t) => { t.status = p.value; return 'moved ' + t.id + ' to ' + p.value; }); },
+  taskComment(s, p) {
+    const me = s.people[p.who];
+    const text = me.taskDraft.trim();
+    if (!text) return;
+    editTask(s, p, (t) => { t.comments.push({ id: nextId(s, 'tc'), by: p.who, t: s.clock, text }); return 'commented on ' + t.id; });
+    me.taskDraft = '';
+  },
+});
+
+function editTask(s, p, fn, notify) {
+  const acc = access(s, p.who);
+  if (!acc.live) { toast(s, p.who, 'You are offline. Shared tasks change when you reconnect.'); return; }
+  const t = s.proj.tasks.find((x) => x.id === p.id);
+  if (!t) return;
+  const what = fn(t);
+  activity(s, p.who, what);
+  const peer = other(p.who);
+  if (s.proj.cloud && notify === peer && isMember(s, peer) && s.people[peer].online) toast(s, peer, nameOf(p.who) + ' assigned ' + t.id + ' to you');
+}
