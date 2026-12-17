@@ -22,7 +22,6 @@
   "mainframe-chat/src/event_handler/partial_overlay_tests.rs": 370,
   "mainframe-claude-workflows/tests/store_lifecycle.rs": 444,
   "mainframe-display/src/tool_grouping.rs": 390,
-  "mainframe-orchestration/src/tools/delegate_task_tests.rs": 344,
   "mainframe-plugins/src/manager.rs": 300,
   "mainframe-server/src/acp_ws/hub/fanout.rs": 172,
   "mainframe-server/src/routes/files.rs": 465,

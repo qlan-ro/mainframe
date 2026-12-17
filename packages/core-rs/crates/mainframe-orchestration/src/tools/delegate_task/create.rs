@@ -7,14 +7,12 @@ use super::Input;
 use crate::calls::CallCtx;
 use crate::errors::{ToolError, cap_chars};
 use crate::input::WorkspaceMode;
-use crate::ports::{ChatView, LaunchRequest, LaunchWorkspace};
+use crate::ports::{ChatView, LaunchRequest};
 use crate::service::OrchestrationService;
 use crate::state::{AgentMessageKind, wrap_agent_message};
 use crate::tasks::now;
 use crate::tools::effort::resolve_effort;
-use crate::tools::launch_common::{
-    admit_creation, resolve_adapter, resolve_privileges, resolve_workspace,
-};
+use crate::tools::launch_common::{launch, resolve_adapter, resolve_privileges, resolve_workspace};
 
 pub(super) enum Created {
     New(DelegatedTask),
@@ -42,9 +40,7 @@ pub(super) async fn create(
     }
     let request = build_request(svc, input, caller).await?;
     svc.check_task_limits(&caller.id).await?;
-    admit_creation(svc, caller).await?;
-    let new_worktree = matches!(request.workspace, LaunchWorkspace::NewWorktree { .. });
-    let child = svc.port.launch_chat(request).await?;
+    let (child, new_worktree) = launch(svc, ctx, caller, request).await?;
     let task = match record(svc, input, caller, &child).await {
         Ok(task) => task,
         Err(err) => {
@@ -58,8 +54,7 @@ pub(super) async fn create(
         .send(&child.id, &task_prompt(caller, &input.task))
         .await;
     let task = svc.settle_start(task, sent).await?;
-    // Again: provisioning the worktree and the first send can take a while,
-    // and a Stop landing meanwhile must not leave the new task running.
+    // A Stop during the first send may have missed the new task.
     if let Err(err) = svc.active_caller(ctx).await {
         let reason = "the caller was stopped while this task was starting";
         svc.cancel_task(task, Some(reason.to_string())).await;
@@ -172,7 +167,8 @@ async fn record(
 /// The child's only message: who delegated it and the task itself.
 fn task_prompt(caller: &ChatView, task: &str) -> String {
     let preface = format!(
-        "This is a task delegated by chat {} (\"{}\"). Your final reply is returned to it as the task result.",
+        "This is a task delegated by chat {} (\"{}\"). Your final reply is returned to it as the \
+         task result.",
         caller.id,
         caller.title.as_deref().unwrap_or("untitled")
     );
