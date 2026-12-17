@@ -42,7 +42,11 @@ impl OrchestrationService {
                 match self.fail_undeliverable(&target).await {
                     Ok(parent) => pending.extend(parent),
                     Err(err) => {
-                        tracing::warn!(chat_id = target, error = %err, "failed to end a task whose delivery failed");
+                        tracing::warn!(
+                            chat_id = target,
+                            error = %err,
+                            "failed to end a task whose delivery failed",
+                        );
                     }
                 }
             }
@@ -142,7 +146,11 @@ impl OrchestrationService {
             // A task result's delivery is the queue's to record.
             Ok(()) => false,
             Err(err) => {
-                tracing::warn!(chat_id = target.id, error = %err, "outbox delivery failed; keeping entries");
+                tracing::warn!(
+                    chat_id = target.id,
+                    error = %err,
+                    "outbox delivery failed; keeping entries",
+                );
                 self.keep(target, deliverable);
                 true
             }
@@ -217,7 +225,8 @@ impl OrchestrationService {
                         chat_id = target.id,
                         from_chat_id = entry.from_chat_id,
                         entry_id = entry.entry_id,
-                        "queued chat_send dropped: sender no longer passes the ceiling at delivery time"
+                        "queued chat_send dropped: sender no longer passes the ceiling \
+                         at delivery time"
                     );
                     self.notify_send_dropped(&target.id, &entry);
                     sorted.dropped_senders.push(entry.from_chat_id);

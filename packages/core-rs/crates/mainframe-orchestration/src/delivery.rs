@@ -20,7 +20,8 @@ pub(crate) fn result_body(task: &DelegatedTask) -> String {
         .map(|level| format!(" effort=\"{}\"", level.as_str()))
         .unwrap_or_default();
     format!(
-        "<mainframe-task-result task=\"{}\" chat=\"{}\" status=\"{}\"{effort}>\n{text}\n</mainframe-task-result>",
+        "<mainframe-task-result task=\"{}\" chat=\"{}\" status=\"{}\"{effort}>\n\
+         {text}\n</mainframe-task-result>",
         task.id,
         task.child_chat_id,
         task.status.as_str()

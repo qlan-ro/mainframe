@@ -64,7 +64,11 @@ impl OrchestrationService {
             let tasks = match self.tasks.by_parent(&parent, u32::MAX).await {
                 Ok(tasks) => tasks,
                 Err(err) => {
-                    tracing::error!(chat_id = parent, error = %err, "failed to read the tasks a Stop must cancel");
+                    tracing::error!(
+                        chat_id = parent,
+                        error = %err,
+                        "failed to read the tasks a Stop must cancel",
+                    );
                     return Vec::new();
                 }
             };

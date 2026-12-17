@@ -104,8 +104,9 @@ impl OrchestrationService {
             let mut tick = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
             tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             loop {
+                let pending = svc.has_tracked_tasks() || !svc.steer_backoff.is_empty();
                 let event = tokio::select! {
-                    _ = tick.tick(), if svc.has_tracked_tasks() || !svc.steer_backoff.is_empty() => {
+                    _ = tick.tick(), if pending => {
                         svc.reconcile_tracked_tasks().await;
                         svc.retry_stalled_steers().await;
                         continue;

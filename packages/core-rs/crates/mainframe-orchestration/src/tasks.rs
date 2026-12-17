@@ -219,8 +219,7 @@ impl OrchestrationService {
             ChatState::WaitingForPermission => TaskStatus::Waiting,
             ChatState::Working => TaskStatus::Running,
             ChatState::Idle => {
-                let messages = self.port.messages(&child.id).await;
-                let outcome = idle_outcome(&messages);
+                let outcome = idle_outcome(&self.port.messages(&child.id).await);
                 if outcome.status == TaskStatus::Failed
                     || !(child.background_work || self.awaits_subtask_results(&child.id).await?)
                 {

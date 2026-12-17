@@ -81,20 +81,13 @@ async fn a_queued_send_that_no_longer_passes_the_ceiling_is_dropped_not_delivere
     svc.outbox
         .push("target", "sender", OutboxKind::Send, "hi".into(), "hi");
 
-    // The target is raised above the sender's mode while the entry sits
-    // queued, then goes idle.
     port.update("target", |c| {
         c.working = false;
         c.permission_mode = ExecutionMode::Yolo;
     });
     svc.try_flush("target").await;
 
-    // The sender was told `delivery: "queued"` with an `outboxEntryId`
-    // and has no other way to learn the message died: a `Notice` entry
-    // rides the same outbox back to it. The sender is already idle, and
-    // nothing else will ever flush it on its behalf, so `try_flush`
-    // itself must deliver the notice — not just this test calling it a
-    // second time by hand.
+    // An idle sender has no later event to flush its notice.
     let sent = port.lock().sent.clone();
     assert_eq!(
         sent,

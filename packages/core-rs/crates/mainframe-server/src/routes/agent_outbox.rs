@@ -154,7 +154,8 @@ mod tests {
         let (queued, task) = queued_result(&client.ctx, &parent).await;
         assert_eq!(task, TaskDelivery::Queued);
         let unstartable = format!(
-            "POST /api/chats/{parent}/agent-outbox/{queued} | | The chat could not start; the task result stays queued"
+            "POST /api/chats/{parent}/agent-outbox/{queued} | | The chat \
+             could not start; the task result stays queued"
         );
         client.assert_refused(503, &unstartable).await;
         assert_eq!(queued_result(&client.ctx, &parent).await, (queued, task));
