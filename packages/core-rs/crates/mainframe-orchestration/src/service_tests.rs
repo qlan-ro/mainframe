@@ -74,20 +74,28 @@ async fn idle_close_reserves_the_same_tree_as_delegation_and_checks_persisted_ta
 }
 
 #[tokio::test]
-async fn paused_prompts_after_stop_do_not_block_the_next_turn() {
+async fn paused_prompts_after_stop_refuse_sends_until_the_next_turn() {
+    use crate::test_support::call_ctx;
+    use crate::tools::Tool;
+
     let f = crate::test_fixture::fixture();
     f.port.add_chat("target");
     f.svc.cascade_stop("parent", None).await;
     f.port.update("parent", |chat| chat.queued_only = true);
     announce(&f.svc, "parent").await;
 
-    f.port.update("parent", |chat| chat.queued_only = false);
-    let next = crate::test_support::call_ctx(&f.svc, "parent");
     let args = serde_json::json!({"chatId": "target", "message": "hello"});
-    let sent = crate::tools::Tool::ChatSend
-        .run(&f.svc, &next, args)
+    let late = call_ctx(&f.svc, "parent");
+    let err = Tool::ChatSend
+        .run(&f.svc, &late, args.clone())
         .await
-        .unwrap();
+        .unwrap_err();
+    assert_eq!(err.code, ErrorCode::CallerNotActive);
+    assert!(f.port.lock().sent.is_empty());
+
+    f.port.update("parent", |chat| chat.queued_only = false);
+    let next = call_ctx(&f.svc, "parent");
+    let sent = Tool::ChatSend.run(&f.svc, &next, args).await.unwrap();
     assert_eq!(sent["delivery"], "started");
 }
 

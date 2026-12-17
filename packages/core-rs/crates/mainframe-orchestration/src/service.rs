@@ -156,7 +156,7 @@ impl OrchestrationService {
     /// process whose turn already ended cannot act.
     pub(crate) async fn active_caller(&self, ctx: &CallCtx) -> Result<ChatView, ToolError> {
         let chat = self.caller_chat(ctx).await?;
-        if !chat.working || self.is_stopping(&chat.id) || ctx.cancel.is_cancelled() {
+        if !chat.turn_running() || self.is_stopping(&chat.id) || ctx.cancel.is_cancelled() {
             return Err(ToolError::new(
                 ErrorCode::CallerNotActive,
                 "Mutating tools may only be called during the caller's active turn.",
