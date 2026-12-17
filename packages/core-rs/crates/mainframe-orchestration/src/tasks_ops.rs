@@ -176,7 +176,18 @@ impl OrchestrationService {
         task: &DelegatedTask,
         returned: Option<WaitReturned>,
     ) -> Result<Value, ToolError> {
-        let child = self.port.chat(&task.child_chat_id).await?;
+        let child = match self.port.chat(&task.child_chat_id).await {
+            Ok(child) => child,
+            Err(err) => {
+                tracing::warn!(
+                    chat_id = task.child_chat_id,
+                    task_id = task.id,
+                    error = %err,
+                    "could not read child details for a task result"
+                );
+                None
+            }
+        };
         Ok(json!({
             "taskId": task.id,
             "childChatId": task.child_chat_id,
