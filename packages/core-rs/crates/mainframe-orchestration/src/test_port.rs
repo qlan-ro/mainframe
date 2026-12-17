@@ -123,11 +123,11 @@ impl OrchestrationPort for FakePort {
     fn cli_defaults<'a>(
         &'a self,
         adapter_id: &'a str,
-        _project_id: &'a str,
+        project_id: &'a str,
         workspace: &'a LaunchWorkspace,
     ) -> BoxFuture<'a, Result<Option<CliDefaults>, PortError>> {
         Box::pin(async move {
-            check_workspace(workspace)?;
+            check_workspace(project_id, workspace)?;
             Ok(self.lock().read_cli(adapter_id))
         })
     }
@@ -135,18 +135,18 @@ impl OrchestrationPort for FakePort {
     fn configured_model<'a>(
         &'a self,
         adapter_id: &'a str,
-        _project_id: &'a str,
+        project_id: &'a str,
         workspace: &'a LaunchWorkspace,
     ) -> BoxFuture<'a, Result<Option<String>, PortError>> {
         Box::pin(async move {
-            check_workspace(workspace)?;
+            check_workspace(project_id, workspace)?;
             Ok(self.lock().cli_models.get(adapter_id).cloned())
         })
     }
 
     fn launch_chat(&self, request: LaunchRequest) -> BoxFuture<'_, Result<ChatView, PortError>> {
         Box::pin(async move {
-            check_workspace(&request.workspace)?;
+            check_workspace(&request.project_id, &request.workspace)?;
             // A deliberate scheduling point: on a cooperative (even
             // single-threaded) executor, concurrent `delegate_task` calls
             // that raced past their own checks before either reached this

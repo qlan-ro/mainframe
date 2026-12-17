@@ -184,6 +184,16 @@ fn clamp_inherited_mode(
     })
 }
 
+pub(super) fn inherited_workspace(caller: &ChatView) -> LaunchWorkspace {
+    match &caller.worktree_path {
+        Some(path) => LaunchWorkspace::Shared {
+            worktree_path: Some(path.clone()),
+            branch_name: caller.branch_name.clone(),
+        },
+        None => LaunchWorkspace::ProjectRoot,
+    }
+}
+
 pub(super) fn resolve_workspace(
     input: Option<&WorkspaceInput>,
     default: WorkspaceMode,
@@ -199,10 +209,7 @@ pub(super) fn resolve_workspace(
                 "inherit is only allowed within the caller's project",
             ));
         }
-        WorkspaceMode::Inherit => LaunchWorkspace::Shared {
-            worktree_path: caller.worktree_path.clone(),
-            branch_name: caller.branch_name.clone(),
-        },
+        WorkspaceMode::Inherit => inherited_workspace(caller),
         WorkspaceMode::NewWorktree => {
             let w = input.ok_or_else(|| invalid("new_worktree needs branchName and baseBranch"))?;
             let (Some(branch_name), Some(base_branch)) = (&w.branch_name, &w.base_branch) else {

@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use mainframe_types::adapter::EffortLevel;
-use mainframe_types::chat::ChatMessage;
+use mainframe_types::chat::{ChatMessage, NO_PROJECT_ID};
 use mainframe_types::model_choice::CliDefaults;
 
 use crate::errors::{ErrorCode, PortError, ToolError};
@@ -135,7 +135,17 @@ impl crate::test_port::FakePort {
 }
 
 /// Any existing worktree path but one containing `bad` passes.
-pub(crate) fn check_workspace(workspace: &LaunchWorkspace) -> Result<(), PortError> {
+pub(crate) fn check_workspace(
+    project_id: &str,
+    workspace: &LaunchWorkspace,
+) -> Result<(), PortError> {
+    if project_id == NO_PROJECT_ID && !matches!(workspace, LaunchWorkspace::ProjectRoot) {
+        return Err(ToolError::new(
+            ErrorCode::WorkspaceInvalid,
+            "A non-project chat has no worktree to use",
+        )
+        .into());
+    }
     match workspace {
         LaunchWorkspace::ExistingWorktree { worktree_path } if worktree_path.contains("bad") => {
             Err(ToolError::new(ErrorCode::WorkspaceInvalid, "not a worktree").into())

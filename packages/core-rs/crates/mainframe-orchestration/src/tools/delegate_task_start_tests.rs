@@ -54,3 +54,16 @@ async fn a_stop_during_send_cancels_the_recorded_task() {
         vec![tasks[0].child_chat_id.clone()]
     );
 }
+
+#[tokio::test]
+async fn a_non_project_caller_can_delegate_without_a_workspace_override() {
+    use mainframe_types::chat::NO_PROJECT_ID;
+
+    let f = fixture();
+    f.port
+        .update("parent", |chat| chat.project_id = NO_PROJECT_ID.into());
+    let out = run(&f.svc, &f.ctx, json!({ "task": "go" })).await.unwrap();
+    assert_eq!(out["status"], "running");
+    let child = out["childChatId"].as_str().unwrap();
+    assert_eq!(f.port.lock().chats[child].project_id, NO_PROJECT_ID);
+}

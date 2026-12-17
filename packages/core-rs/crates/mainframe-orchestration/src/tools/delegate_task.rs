@@ -28,10 +28,11 @@ use create::{Created, create, find_existing};
 pub(super) fn definition() -> ToolDef {
     ToolDef {
         title: "Delegate a task",
-        description: "Start a child chat that runs one task and reports back. Use this, not a \
-            plugin or built-in subagent, when the user asks to spawn, start or delegate to a Claude \
-            or Codex agent; set adapterId to the provider they named, and effort to what the task \
-            needs. The child receives only the task text, so include everything it needs. \
+        description: "Start a child chat that runs one task and reports back. Use this, \
+            not a plugin or built-in subagent, when the user asks to spawn, start or delegate to \
+            a Claude or Codex agent; set adapterId to the provider they named, and effort to what \
+            the task needs. The child receives only the task text, so include everything it \
+            needs. \
             Defaults: the caller's adapter, model, modes, and working directory (workspace \
             inherit); new_worktree gives it its own worktree. mode async (default) returns at \
             once and the result arrives later as a message in this chat: end your turn instead \
@@ -163,5 +164,5 @@ async fn retried(
 mod tests;
 
 #[cfg(test)]
-#[path = "delegate_task_stop_tests.rs"]
-mod stop_tests;
+#[path = "delegate_task_start_tests.rs"]
+mod start_tests;
