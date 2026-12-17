@@ -90,3 +90,18 @@ async fn paused_prompts_after_stop_do_not_block_the_next_turn() {
         .unwrap();
     assert_eq!(sent["delivery"], "started");
 }
+
+#[tokio::test]
+async fn late_offload_keeps_the_resumed_session_credential() {
+    let port = FakePort::new();
+    port.add_chat("caller");
+    let (svc, _) = service_with(port, "caller");
+    svc.revoke("caller");
+    let launch = svc.issue_launch("caller", "resumed");
+    svc.on_event(&mainframe_types::events::DaemonEvent::ChatOffloaded {
+        chat_id: "caller".into(),
+    })
+    .await;
+    let caller = svc.credentials().resolve(launch.token.expose()).unwrap();
+    assert_eq!(caller.session_id, "resumed");
+}

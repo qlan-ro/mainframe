@@ -49,9 +49,8 @@ impl OrchestrationService {
             DaemonEvent::ProcessStopped { process_id } if !process_id.is_empty() => {
                 self.credentials().revoke_by_session_id(process_id);
             }
-            DaemonEvent::ChatEnded { chat_id } | DaemonEvent::ChatOffloaded { chat_id } => {
-                self.revoke(chat_id);
-            }
+            // Offload already revoked before broadcast. A resumed chat may have a new session.
+            DaemonEvent::ChatEnded { chat_id } => self.revoke(chat_id),
             // Our own announcements; reacting would only re-read the same task.
             DaemonEvent::DelegatedTaskUpdated { .. } => return,
             _ => {}
