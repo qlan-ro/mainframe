@@ -219,3 +219,29 @@ async fn a_task_whose_row_went_with_its_chat_stops_being_reconciled() {
     assert!(!f.svc.has_tracked_tasks());
     assert!(f.svc.tracked_task(&task.child_chat_id).is_none());
 }
+
+#[tokio::test]
+async fn queued_prompts_do_not_retry_a_failed_result_on_every_update() {
+    use crate::test_fixture::{delegated, finish};
+    use crate::test_support::announce;
+
+    let f = fixture();
+    let task = delegated(&f).await;
+    f.port.update("parent", |chat| chat.queued_only = true);
+    f.port.lock().send_fails.insert("parent".into());
+    finish(&f, &task.child_chat_id, "answer").await;
+    announce(&f.svc, "parent").await;
+    assert_eq!(f.port.lock().failed_sends, 1);
+    let held = f.svc.agent_outbox("parent");
+    assert_eq!(held[0].delivery, Some(OutboxDelivery::Stalled));
+
+    f.port.lock().send_fails.clear();
+    f.port.update("parent", |chat| chat.queued_only = false);
+    announce(&f.svc, "parent").await;
+    f.port.update("parent", |chat| chat.working = false);
+    announce(&f.svc, "parent").await;
+    assert_eq!(
+        f.tasks.find(&task.id).unwrap().delivery,
+        TaskDelivery::Queued
+    );
+}

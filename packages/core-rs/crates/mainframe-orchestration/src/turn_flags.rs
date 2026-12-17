@@ -18,7 +18,7 @@ pub(crate) enum Hold {
 
 impl OrchestrationService {
     /// Stop step 1: end the chat's in-flight calls and refuse late mutating
-    /// calls from the stopped turn until the chat goes idle.
+    /// calls from the stopped turn until that turn ends.
     pub(crate) async fn begin_stop(&self, chat_id: &str) {
         self.mark_stopping(chat_id);
         // No event follows a Stop that had no turn to end, and a flag left
@@ -57,26 +57,23 @@ impl OrchestrationService {
         self.held.lock_recover().remove(chat_id);
     }
 
-    /// Drops the flags `chat_id`'s turn state has outdated: a Stop is over
-    /// once the chat is idle, a hold once it runs a turn, and both once the
-    /// chat is gone (a discard deletes the row before it emits `ChatEnded`).
-    /// Most chats have neither flag and skip the port.
+    // Stop can leave queued prompts paused, so the chat still reports working.
     pub(crate) async fn settle_turn(&self, chat_id: &str) {
         let (stopping, held) = (self.is_stopping(chat_id), self.is_held(chat_id));
         if !stopping && !held {
             return;
         }
-        let working = match self.port.chat(chat_id).await {
-            Ok(chat) => chat.map(|c| c.working),
+        let running = match self.port.chat(chat_id).await {
+            Ok(chat) => chat.map(|c| c.turn_running()),
             Err(err) => {
                 tracing::warn!(chat_id, error = %err, "failed to read a chat's turn state");
                 return;
             }
         };
-        if stopping && working != Some(true) {
+        if stopping && running != Some(true) {
             self.stopping.lock_recover().remove(chat_id);
         }
-        if held && working != Some(false) {
+        if held && running != Some(false) {
             self.release(chat_id);
         }
     }
