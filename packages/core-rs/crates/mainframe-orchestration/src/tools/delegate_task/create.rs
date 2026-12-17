@@ -31,6 +31,7 @@ pub(super) async fn create(
     caller: &ChatView,
 ) -> Result<Created, ToolError> {
     let _guard = svc.tree_locks.acquire(&svc.tree_key(caller).await?).await;
+    // A Stop's sweep while this call waited for the lock cannot see the task inserted below.
     svc.active_caller(ctx).await?;
     if let Some(existing) = find_existing(svc, input, caller).await? {
         return Ok(Created::Existing(existing));
