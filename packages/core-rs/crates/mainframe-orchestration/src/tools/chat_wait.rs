@@ -1,7 +1,5 @@
 //! `chat_wait`: block until a chat is idle, waiting for permission, or ended.
 
-use std::time::Duration;
-
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -11,7 +9,7 @@ use crate::errors::{ErrorCode, ToolError, cap_chars};
 use crate::input::{
     Validate, check_id, check_timeout, id_schema, object_schema, parse_args, timeout_schema,
 };
-use crate::policy::{DEFAULT_WAIT_MS, LAST_TEXT_CAP, MAX_SINGLE_WAIT_MS};
+use crate::policy::{DEFAULT_WAIT_MS, LAST_TEXT_CAP, wait_slice};
 use crate::ports::ChatView;
 use crate::service::OrchestrationService;
 use crate::state::{ChatState, last_assistant_text};
@@ -102,67 +100,42 @@ pub(super) async fn run(
         .until
         .unwrap_or_else(|| vec![Until::Idle, Until::WaitingForPermission, Until::Ended]);
     let _slot = ctx.caller.begin_wait()?;
-    let requested = Duration::from_millis(input.timeout_ms.unwrap_or(DEFAULT_WAIT_MS));
-    let capped = requested.min(Duration::from_millis(MAX_SINGLE_WAIT_MS));
+    let (capped, remaining_ms) = wait_slice(input.timeout_ms.unwrap_or(DEFAULT_WAIT_MS));
     let watched = [input.chat_id.clone()];
+    let matches = |state| until.iter().any(|u| u.matches(state));
     let probe = || async {
         let chat = svc.port.chat(&input.chat_id).await.ok().flatten()?;
         let state = svc.state_of(&chat);
-        until
-            .iter()
-            .any(|u| u.matches(state))
-            .then_some((chat, state))
+        matches(state).then_some((chat, state))
     };
-    match wait_for(svc, ctx, capped, &watched, probe).await {
-        WaitEnd::Matched((chat, state)) => Ok(result(svc, &chat, Ending::Matched(state)).await),
+    let (chat, state) = match wait_for(svc, ctx, capped, &watched, probe).await {
+        WaitEnd::Matched(snapshot) => snapshot,
         WaitEnd::TimedOut => {
             let chat = svc.target_chat(&input.chat_id, &caller).await?;
-            let ending = Ending::after_timeout(requested, capped);
-            Ok(result(svc, &chat, ending).await)
+            let state = svc.state_of(&chat);
+            (chat, state)
         }
-        WaitEnd::Cancelled => Err(CallCtx::wait_cancelled()),
-    }
-}
-
-/// How one `chat_wait` call ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Ending {
-    Matched(ChatState),
-    /// The per-call cap ended the call with this much of the caller's own
-    /// budget left. Reporting what is left of the original budget, rather than
-    /// a fresh one per call, is what lets a retry loop end.
-    StillWaiting {
-        remaining_ms: u64,
-    },
-    TimedOut,
-}
-
-impl Ending {
-    fn after_timeout(requested: Duration, capped: Duration) -> Self {
-        let remaining = requested.saturating_sub(capped);
-        if remaining.is_zero() {
-            return Self::TimedOut;
-        }
-        Self::StillWaiting {
-            remaining_ms: u64::try_from(remaining.as_millis()).unwrap_or(u64::MAX),
-        }
-    }
-}
-
-async fn result(svc: &OrchestrationService, chat: &ChatView, ending: Ending) -> Value {
-    let text = last_assistant_text(&svc.port.messages(&chat.id).await);
-    let (matched, remaining_ms) = match ending {
-        Ending::Matched(state) => (Some(state), None),
-        Ending::StillWaiting { remaining_ms } => (None, Some(remaining_ms)),
-        Ending::TimedOut => (None, None),
+        WaitEnd::Cancelled => return Err(CallCtx::wait_cancelled()),
     };
+    Ok(result(svc, &chat, state, matches(state), remaining_ms).await)
+}
+
+async fn result(
+    svc: &OrchestrationService,
+    chat: &ChatView,
+    state: ChatState,
+    matched: bool,
+    remaining_ms: u64,
+) -> Value {
+    let text = last_assistant_text(&svc.port.messages(&chat.id).await);
+    let still_waiting = !matched && remaining_ms > 0;
     json!({
         "chatId": chat.id,
-        "state": matched.unwrap_or_else(|| svc.state_of(chat)),
-        "matched": matched,
-        "waitTimedOut": ending == Ending::TimedOut,
-        "stillWaiting": remaining_ms.is_some(),
-        "remainingMs": remaining_ms,
+        "state": state,
+        "matched": matched.then_some(state),
+        "waitTimedOut": !matched && !still_waiting,
+        "stillWaiting": still_waiting,
+        "remainingMs": still_waiting.then_some(remaining_ms),
         "lastAssistantText": (!text.is_empty()).then(|| cap_chars(&text, LAST_TEXT_CAP)),
         "pendingPermission": chat.pending_permission.as_ref()
             .map(|p| json!({ "toolName": p.tool_name, "summary": p.summary })),
