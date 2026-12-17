@@ -167,11 +167,11 @@ pub(super) async fn run_cancel(
     let input: CancelInput = parse_args(args)?;
     svc.active_caller(ctx).await?;
     let task = own_task(svc, ctx, &input.task_id).await?;
-    let mut cancelled = if task.status.is_terminal() {
-        Vec::new()
-    } else {
-        svc.cancel_task(task, input.reason.clone()).await
-    };
+    let mut cancelled = Vec::new();
+    if !task.status.is_terminal() {
+        svc.try_cancel_task(&task, input.reason, &mut cancelled)
+            .await?;
+    }
     cancelled.retain(|id| *id != input.task_id);
     let task = own_task(svc, ctx, &input.task_id).await?;
     // A task that finished first: its result is in this reply.

@@ -83,25 +83,36 @@ impl OrchestrationService {
         task: DelegatedTask,
         reason: Option<String>,
     ) -> Vec<String> {
-        // Recorded first: whatever the Stop below sets off (the child going
-        // idle, its prompt still being sent) finds the task already ended.
-        let recorded = match self.record_cancelled(&task.id, reason.clone()).await {
-            Ok(false) => return Vec::new(),
-            Ok(true) => true,
-            Err(err) => {
-                tracing::warn!(task_id = task.id, error = %err, "failed to record a cancelled task");
-                false
-            }
-        };
-        let child = task.child_chat_id;
-        // Stopped before the sweep, so the child cannot delegate behind it.
-        self.begin_stop(&child).await;
-        let mut cancelled = self.cancel_delegated(child.clone(), reason).await;
-        let _ = /* expected */ self.port.interrupt(&child).await;
-        if recorded {
-            cancelled.push(task.id);
+        let mut cancelled = Vec::new();
+        if let Err(err) = self.try_cancel_task(&task, reason, &mut cancelled).await {
+            tracing::warn!(
+                chat_id = task.child_chat_id,
+                task_id = task.id,
+                error = %err,
+                "failed to record a cancelled task"
+            );
         }
         cancelled
+    }
+
+    pub(crate) async fn try_cancel_task(
+        &self,
+        task: &DelegatedTask,
+        reason: Option<String>,
+        cancelled: &mut Vec<String>,
+    ) -> Result<(), ToolError> {
+        // Record first so the child's idle event cannot win the race with cancellation.
+        let recorded = self.record_cancelled(&task.id, reason.clone()).await;
+        if matches!(recorded, Ok(false)) {
+            return Ok(());
+        }
+        let child = &task.child_chat_id;
+        self.begin_stop(child).await;
+        cancelled.extend(self.cancel_delegated(child.clone(), reason).await);
+        let _ = /* expected */ self.port.interrupt(child).await;
+        recorded?;
+        cancelled.push(task.id.clone());
+        Ok(())
     }
 
     /// False when the task was already terminal.
@@ -137,7 +148,7 @@ impl OrchestrationService {
             _ => return Ok(false),
         };
         if !task.status.is_terminal() {
-            self.cancel_task(task, None).await;
+            self.try_cancel_task(&task, None, &mut Vec::new()).await?;
         }
         Ok(true)
     }
