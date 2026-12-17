@@ -65,9 +65,12 @@ impl OrchestrationService {
         task.ok_or_else(|| task_not_found(task_id))
     }
 
-    pub(crate) async fn has_open_subtasks(&self, chat_id: &str) -> Result<bool, ToolError> {
+    pub(crate) async fn awaits_subtask_results(&self, chat_id: &str) -> Result<bool, ToolError> {
         let tasks = self.tasks.by_parent(chat_id, u32::MAX).await?;
-        Ok(tasks.iter().any(|t| !t.status.is_terminal()))
+        Ok(tasks.iter().any(|task| {
+            !task.status.is_terminal()
+                || matches!(task.delivery, TaskDelivery::Owed | TaskDelivery::Queued)
+        }))
     }
 
     /// Moves a recorded task to running (or failed) once its prompt was sent,
@@ -219,7 +222,7 @@ impl OrchestrationService {
                 let messages = self.port.messages(&child.id).await;
                 let outcome = idle_outcome(&messages);
                 if outcome.status == TaskStatus::Failed
-                    || !(child.background_work || self.has_open_subtasks(&child.id).await?)
+                    || !(child.background_work || self.awaits_subtask_results(&child.id).await?)
                 {
                     return self.finalize(guard, task, outcome).await;
                 }

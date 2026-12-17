@@ -94,3 +94,44 @@ async fn a_read_waiting_on_the_parents_queue_blocks_no_stop() {
         assert_eq!(delivery, settled, "{case}");
     }
 }
+
+async fn waiting_lead(delivery: TaskDelivery) -> (crate::test_fixture::Fixture, String, String) {
+    let f = fixture();
+    let lead = crate::test_fixture::delegated(&f).await;
+    let ctx = call_ctx(&f.svc, &lead.child_chat_id);
+    let sub = delegate(&f, &ctx, "sub").await;
+    finish(&f, &lead.child_chat_id, "waiting for the subtask").await;
+    if delivery == TaskDelivery::Owed {
+        f.svc.hold(&lead.child_chat_id);
+    }
+    f.port.lock().send_marks_working = false;
+    finish(&f, sub["childChatId"].as_str().unwrap(), "sub done").await;
+    let sub_id = sub["taskId"].as_str().unwrap();
+    assert_eq!(f.tasks.find(sub_id).unwrap().delivery, delivery);
+    announce(&f.svc, &lead.child_chat_id).await;
+    (f, lead.id, lead.child_chat_id)
+}
+
+#[tokio::test]
+async fn an_owed_subtask_still_counts_as_waiting_for_children() {
+    let (f, lead, _) = waiting_lead(TaskDelivery::Owed).await;
+    let args = json!({"taskId": lead});
+    let view = run_status(&f.svc, &f.ctx, args).await.unwrap();
+    assert_eq!(view["workState"], "waiting_for_children");
+}
+
+#[tokio::test]
+async fn a_queued_subtask_result_cannot_complete_the_lead_with_interim_text() {
+    let (f, lead, chat) = waiting_lead(TaskDelivery::Queued).await;
+    let args = json!({"taskId": lead});
+    let view = run_status(&f.svc, &f.ctx, args.clone()).await.unwrap();
+    assert_eq!(view["status"], "running");
+    assert_eq!(view["workState"], "waiting_for_children");
+    assert!(f.svc.agent_outbox("parent").is_empty());
+
+    f.port.update(&chat, |c| c.working = true);
+    finish(&f, &chat, "final report").await;
+    let view = run_status(&f.svc, &f.ctx, args).await.unwrap();
+    assert_eq!(view["status"], "completed");
+    assert_eq!(view["summary"], "final report");
+}

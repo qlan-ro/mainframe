@@ -174,7 +174,7 @@ impl OrchestrationService {
     ) -> Result<TaskWorkState, ToolError> {
         Ok(if task.status.is_terminal() {
             TaskWorkState::ResultAvailable
-        } else if self.has_open_subtasks(&task.child_chat_id).await? {
+        } else if self.awaits_subtask_results(&task.child_chat_id).await? {
             TaskWorkState::WaitingForChildren
         } else {
             TaskWorkState::Working

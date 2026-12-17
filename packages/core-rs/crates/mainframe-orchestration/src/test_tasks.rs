@@ -39,6 +39,15 @@ impl FakeTasks {
         }
     }
 
+    pub fn deliver_queued_results(&self, parent: &str) {
+        use mainframe_types::orchestration::TaskDelivery;
+        for row in self.rows.lock_recover().iter_mut() {
+            if row.parent_chat_id == parent && row.delivery == TaskDelivery::Queued {
+                row.delivery = TaskDelivery::Delivered;
+            }
+        }
+    }
+
     pub fn acknowledge(&self, task_id: &str) {
         use mainframe_types::orchestration::TaskDelivery;
         for row in self.rows.lock_recover().iter_mut() {
