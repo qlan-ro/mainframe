@@ -47,18 +47,16 @@ impl OrchestrationService {
         // Durable before the provider can see it: a daemon that dies after
         // the write still knows which input to look for.
         if let Err(err) = self.tasks.set_steer_attempt(&tasks, Some(&input_id)).await {
-            tracing::warn!(
-                chat_id = target.id,
-                error = %err,
-                "failed to record a steer; keeping results for idle delivery"
-            );
+            tracing::warn!(chat_id = target.id, error = %err, "failed to record a steer; keeping results for idle delivery");
             self.defer(entries);
             return;
         }
+        self.set_delivering(Some(&target.id));
         let outcome = self
             .port
             .steer_task_result(&target.id, &body, &input_id)
             .await;
+        self.set_delivering(None);
         tracing::info!(
             chat_id = target.id,
             input_id,
@@ -117,11 +115,7 @@ impl OrchestrationService {
     async fn reconcile_attempt(&self, target: &str, input_id: &str) {
         let received = self.verify_steer(target, input_id).await;
         if let Err(err) = &received {
-            tracing::warn!(
-                chat_id = target,
-                error = %err,
-                "failed to verify the provider receipt; keeping the steer unconfirmed"
-            );
+            tracing::warn!(chat_id = target, error = %err, "failed to verify the provider receipt; keeping the steer unconfirmed");
             self.steer_backoff.failed(target, input_id);
             return;
         }
