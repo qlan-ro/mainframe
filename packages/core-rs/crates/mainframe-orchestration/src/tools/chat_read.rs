@@ -6,7 +6,8 @@ use serde_json::{Value, json};
 
 use super::ToolDef;
 use super::chat_read_items::{
-    Item, RenderedItem, decode_cursor, encode_cursor, locate, render, to_item,
+    ITEM_BUDGET, Item, RenderedItem, decode_cursor, encode_cursor, locate, render_with_budget,
+    to_item,
 };
 use crate::calls::CallCtx;
 use crate::errors::{ErrorCode, ToolError};
@@ -16,15 +17,12 @@ use crate::input::{
 };
 use crate::policy::{
     READ_DEFAULT_CHARS, READ_DEFAULT_ITEMS, READ_MAX_CHARS, READ_MAX_ITEMS, READ_MIN_CHARS,
-    RESULT_BUDGET_BYTES,
 };
 use crate::service::OrchestrationService;
 
 /// Message ids are opaque provider strings, not always `Id`-shaped.
 const MESSAGE_ID_MAX: usize = 200;
 const CURSOR_MAX: usize = 400;
-/// Room for everything around the items.
-const ENVELOPE_BYTES: usize = 1024;
 
 pub(super) fn definition() -> ToolDef {
     ToolDef {
@@ -177,11 +175,9 @@ fn continue_item(
             )
         })?;
     let offset = input.text_offset.map_or(0, saturating_usize);
-    Ok(to_item(position, message, input.shows_activity())
-        .or_else(|| to_item(position, message, true))
-        .map(|item| render(&item, offset, input.max_chars()))
-        .into_iter()
-        .collect())
+    let item = to_item(position, message, input.shows_activity())
+        .or_else(|| to_item(position, message, true));
+    fit_budget(item.into_iter(), offset, input.max_chars())
 }
 
 /// The latest items, or the items after a cursor or from the start.
@@ -200,12 +196,12 @@ fn read_page(messages: &[ChatMessage], input: &Input) -> Result<Page, ToolError>
         .filter_map(|(i, m)| to_item(i, m, input.shows_activity()));
     let (limit, max_chars) = (input.limit(), input.max_chars());
     if input.cursor.is_none() && input.from_end.unwrap_or(true) {
-        let mut items = fit_budget(candidates.rev().take(limit), max_chars);
+        let mut items = fit_budget(candidates.rev().take(limit), 0, max_chars)?;
         items.reverse();
         return Ok(Page::ending(items));
     }
     let selected: Vec<Item> = candidates.by_ref().take(limit).collect();
-    let items = fit_budget(selected.iter(), max_chars);
+    let items = fit_budget(selected.iter(), 0, max_chars)?;
     let more = items.len() < selected.len() || candidates.next().is_some();
     let next_cursor = items
         .last()
@@ -214,23 +210,32 @@ fn read_page(messages: &[ChatMessage], input: &Input) -> Result<Page, ToolError>
     Ok(Page { items, next_cursor })
 }
 
-/// Renders items, in order, until the result budget runs out. The first one
-/// always fits: an empty page would never advance.
-fn fit_budget<I>(items: impl Iterator<Item = I>, max_chars: usize) -> Vec<RenderedItem>
+fn fit_budget<I>(
+    items: impl Iterator<Item = I>,
+    offset: usize,
+    max_chars: usize,
+) -> Result<Vec<RenderedItem>, ToolError>
 where
     I: std::borrow::Borrow<Item>,
 {
-    let mut used = 0;
+    let mut remaining = ITEM_BUDGET;
     let mut fitting = Vec::new();
     for item in items {
-        let rendered = render(item.borrow(), 0, max_chars);
-        used += rendered.size() + 1;
-        if used > RESULT_BUDGET_BYTES - ENVELOPE_BYTES && !fitting.is_empty() {
+        let rendered = render_with_budget(item.borrow(), offset, max_chars, remaining);
+        let size = rendered.size();
+        if size > remaining || (rendered.text_truncated && rendered.text.is_empty()) {
+            if fitting.is_empty() {
+                return Err(ToolError::new(
+                    ErrorCode::OrchestrationError,
+                    "Message metadata exceeds the chat read budget.",
+                ));
+            }
             break;
         }
+        remaining = (remaining - size).saturating_sub(1);
         fitting.push(rendered);
     }
-    fitting
+    Ok(fitting)
 }
 
 fn invalid_cursor() -> ToolError {
