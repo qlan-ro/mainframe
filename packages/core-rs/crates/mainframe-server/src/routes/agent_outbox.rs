@@ -43,6 +43,20 @@ async fn retry(
     if check_id("chatId", &chat_id).is_err() || check_id("entryId", &entry_id).is_err() {
         return fail(StatusCode::BAD_REQUEST, "Invalid id");
     }
+    let operation = retry_entry(ctx, chat_id.clone(), entry_id);
+    match super::delegated_tasks::run_to_completion(operation).await {
+        Ok(response) => response,
+        Err(err) => {
+            tracing::error!(chat_id, error = %err, "task result retry failed");
+            fail(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Could not retry the task result",
+            )
+        }
+    }
+}
+
+async fn retry_entry(ctx: Arc<AppCtx>, chat_id: String, entry_id: String) -> Response {
     let held = ctx
         .chat
         .orchestration
@@ -150,13 +164,41 @@ mod tests {
         client.assert_refused(404, &missing).await;
     }
 
+    #[tokio::test]
+    async fn retry_finishes_after_the_request_drops_with_a_batch_in_flight() {
+        let ctx = AppCtx::test_ctx();
+        let parent = seed_owed_result(&ctx).await;
+        let service = &ctx.chat.orchestration;
+        service.reconcile_boot().await;
+        let entry = service.agent_outbox(&parent).remove(0).entry_id;
+        let chats = &ctx.chat.chat_manager;
+        let queue = chats.hold_result_queue(&parent).await;
+        let request = tokio::spawn(retry(State(ctx.clone()), Path((parent.clone(), entry))));
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            while !service.agent_outbox(&parent).is_empty() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        request.abort();
+        assert!(request.await.unwrap_err().is_cancelled());
+        drop(queue);
+
+        // The retry already waits on this FIFO lock, so it must enqueue before we regain it.
+        let _queue = chats.hold_result_queue(&parent).await;
+        assert_eq!(queued_result(&ctx, &parent).await.1, TaskDelivery::Queued);
+    }
+
     async fn queued_result(ctx: &AppCtx, parent: &str) -> (String, TaskDelivery) {
         let parent = parent.to_owned();
         let read = ctx.core.db.call(move |db| {
             let queue = mainframe_db::idle_compaction_queue::list(db.connection(), &parent)?;
             let task = db.delegated_tasks.get("fixture-result")?.unwrap();
-            Ok((queue[0].uuid.clone(), task.delivery))
+            Ok((queue, task.delivery))
         });
-        read.await.unwrap()
+        let (queue, delivery) = read.await.unwrap();
+        assert_eq!(queue.len(), 1);
+        (queue[0].uuid.clone(), delivery)
     }
 }
