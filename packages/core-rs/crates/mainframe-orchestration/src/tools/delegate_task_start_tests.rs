@@ -33,6 +33,47 @@ async fn a_stop_that_lands_while_queued_for_the_tree_lock_cancels_nothing_new() 
 }
 
 #[tokio::test]
+async fn a_stop_during_record_cancels_the_task_before_its_prompt_is_sent() {
+    let f = fixture();
+    let svc = f.svc.clone();
+    *f.tasks.before_insert.lock().unwrap() = Some(Box::pin(async move {
+        assert!(svc.cascade_stop("parent", None).await.is_empty());
+    }));
+
+    let err = run(&f.svc, &f.ctx, json!({ "task": "t" }))
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, ErrorCode::CallerNotActive);
+    assert!(f.port.lock().sent.is_empty());
+    let tasks = f.tasks.all();
+    assert_eq!(tasks.len(), 1);
+    assert_eq!(tasks[0].status, TaskStatus::Cancelled);
+    assert_eq!(tasks[0].delivery, TaskDelivery::Dropped);
+}
+
+#[tokio::test]
+async fn a_stop_during_send_interrupts_the_child_even_if_recording_the_start_fails() {
+    use std::sync::atomic::Ordering;
+
+    let f = fixture();
+    let svc = Arc::downgrade(&f.svc);
+    let writes = f.tasks.fail_writes.clone();
+    f.port.lock().before_send = Some(Arc::new(move || {
+        svc.upgrade().unwrap().mark_stopping("parent");
+        writes.store(true, Ordering::SeqCst);
+        Box::pin(std::future::ready(()))
+    }));
+
+    let err = run(&f.svc, &f.ctx, json!({ "task": "t" }))
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, ErrorCode::OrchestrationError);
+    let child = &f.tasks.all()[0].child_chat_id;
+    assert_eq!(f.port.lock().interrupted, [child.as_str()]);
+    assert!(!f.port.lock().chats[child].turn_running());
+}
+
+#[tokio::test]
 async fn a_stop_during_send_cancels_the_recorded_task() {
     let f = fixture();
     let svc = f.svc.clone();

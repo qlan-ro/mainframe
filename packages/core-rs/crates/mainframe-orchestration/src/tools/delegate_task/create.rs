@@ -31,9 +31,6 @@ pub(super) async fn create(
     caller: &ChatView,
 ) -> Result<Created, ToolError> {
     let _guard = svc.tree_locks.acquire(&svc.tree_key(caller).await?).await;
-    // The caller may have been stopped while this call waited for the lock.
-    // The Stop's sweep only cancels tasks that existed when it ran, so a task
-    // inserted now would outlive it.
     svc.active_caller(ctx).await?;
     if let Some(existing) = find_existing(svc, input, caller).await? {
         return Ok(Created::Existing(existing));
@@ -49,18 +46,31 @@ pub(super) async fn create(
             return Err(err);
         }
     };
+    // A Stop during record can finish its sweep before the task is visible.
+    check_caller(svc, ctx, &task).await?;
     let sent = svc
         .port
         .send(&child.id, &task_prompt(caller, &input.task))
         .await;
-    let task = svc.settle_start(task, sent).await?;
-    // A Stop during the first send may have missed the new task.
+    let settled = svc.settle_start(&task, sent).await;
+    let active = check_caller(svc, ctx, &task).await;
+    let task = settled?;
+    active?;
+    Ok(Created::New(task))
+}
+
+async fn check_caller(
+    svc: &OrchestrationService,
+    ctx: &CallCtx,
+    task: &DelegatedTask,
+) -> Result<(), ToolError> {
     if let Err(err) = svc.active_caller(ctx).await {
         let reason = "the caller was stopped while this task was starting";
-        svc.cancel_task(task, Some(reason.to_string())).await;
+        svc.cancel_task(task.clone(), Some(reason.to_string()))
+            .await;
         return Err(err);
     }
-    Ok(Created::New(task))
+    Ok(())
 }
 
 pub(super) async fn find_existing(

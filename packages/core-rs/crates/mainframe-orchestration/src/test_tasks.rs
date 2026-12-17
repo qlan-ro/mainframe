@@ -10,6 +10,8 @@ use mainframe_types::orchestration::DelegatedTask;
 use crate::errors::PortError;
 use crate::ports::{BoxFuture, TaskStore};
 
+type Hook = Arc<Mutex<Option<BoxFuture<'static, ()>>>>;
+
 #[derive(Clone, Default)]
 pub struct FakeTasks {
     pub rows: Arc<Mutex<Vec<DelegatedTask>>>,
@@ -17,7 +19,8 @@ pub struct FakeTasks {
     pub fail_reads: Arc<AtomicBool>,
     /// Writes fail while set.
     pub fail_writes: Arc<AtomicBool>,
-    pub before_steer_attempt: Arc<Mutex<Option<BoxFuture<'static, ()>>>>,
+    pub before_insert: Hook,
+    pub before_steer_attempt: Hook,
     /// Each task's recorded steer input, as the `delegated_tasks` column.
     pub steer_attempts: Arc<Mutex<BTreeMap<String, String>>>,
 }
@@ -78,9 +81,17 @@ impl FakeTasks {
     }
 }
 
+async fn run_once(hook: &Hook) {
+    let pending = hook.lock_recover().take();
+    if let Some(pending) = pending {
+        pending.await;
+    }
+}
+
 impl TaskStore for FakeTasks {
     fn insert(&self, task: DelegatedTask) -> BoxFuture<'_, Result<(), PortError>> {
         Box::pin(async move {
+            run_once(&self.before_insert).await;
             self.writable()?;
             self.rows.lock_recover().push(task);
             Ok(())
@@ -185,10 +196,7 @@ impl TaskStore for FakeTasks {
         input_id: Option<&'a str>,
     ) -> BoxFuture<'a, Result<(), PortError>> {
         Box::pin(async move {
-            let hook = self.before_steer_attempt.lock_recover().take();
-            if let Some(hook) = hook {
-                hook.await;
-            }
+            run_once(&self.before_steer_attempt).await;
             self.writable()?;
             let mut attempts = self.steer_attempts.lock_recover();
             for task_id in task_ids {

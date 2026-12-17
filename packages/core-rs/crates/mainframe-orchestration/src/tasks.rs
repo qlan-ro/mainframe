@@ -77,14 +77,14 @@ impl OrchestrationService {
     /// the turn the prompt just started is stopped.
     pub(crate) async fn settle_start(
         &self,
-        task: DelegatedTask,
+        task: &DelegatedTask,
         sent: Result<(), PortError>,
     ) -> Result<DelegatedTask, ToolError> {
         let (task, cancelled) = {
             let guard = self.task_lock.lock().await;
             // Tracked whatever fails below: the row is open and the child runs,
             // so the child's next event gets to try again.
-            self.track_child(&task);
+            self.track_child(task);
             let mut task = self.find_task(&task.id).await?;
             let cancelled = task.status.is_terminal();
             match &sent {
