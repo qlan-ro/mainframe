@@ -7,15 +7,6 @@ use mainframe_types::sync::LockExt as _;
 
 use crate::service::OrchestrationService;
 
-/// Why a chat's messages wait for its next turn.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Hold {
-    /// They survived a restart.
-    Boot,
-    /// The last delivery failed.
-    DeliveryFailed,
-}
-
 impl OrchestrationService {
     /// Stop step 1: end the chat's in-flight calls and refuse late mutating
     /// calls from the stopped turn until that turn ends.
@@ -36,21 +27,12 @@ impl OrchestrationService {
         self.stopping.lock_recover().contains(chat_id)
     }
 
-    /// Keeps `chat_id`'s messages until it spawns or runs a turn.
-    pub(crate) fn hold(&self, chat_id: &str, reason: Hold) {
-        self.held.lock_recover().insert(chat_id.to_string(), reason);
-    }
-
-    /// A new message for `chat_id` is worth one more try at a delivery that
-    /// failed; a parent the restart holds is left alone.
-    pub(crate) fn retry_failed_delivery(&self, chat_id: &str) {
-        self.held
-            .lock_recover()
-            .retain(|id, hold| id != chat_id || *hold != Hold::DeliveryFailed);
+    pub(crate) fn hold(&self, chat_id: &str) {
+        self.held.lock_recover().insert(chat_id.to_string());
     }
 
     pub(crate) fn is_held(&self, chat_id: &str) -> bool {
-        self.held.lock_recover().contains_key(chat_id)
+        self.held.lock_recover().contains(chat_id)
     }
 
     pub(crate) fn release(&self, chat_id: &str) {
@@ -81,7 +63,7 @@ impl OrchestrationService {
     /// Every chat [`Self::settle_turn`] may have something to drop for.
     pub(crate) fn unsettled(&self) -> HashSet<String> {
         let mut unsettled = self.stopping.lock_recover().clone();
-        unsettled.extend(self.held.lock_recover().keys().cloned());
+        unsettled.extend(self.held.lock_recover().iter().cloned());
         unsettled
     }
 }

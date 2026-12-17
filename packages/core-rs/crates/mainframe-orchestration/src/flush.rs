@@ -8,7 +8,6 @@ use crate::policy::check_ceiling;
 use crate::ports::ChatView;
 use crate::service::OrchestrationService;
 use crate::state::{AgentMessageKind, ChatState, derive_state, wrap_agent_message};
-use crate::turn_flags::Hold;
 
 /// What one chat's flush leaves to do.
 #[derive(Default)]
@@ -188,7 +187,7 @@ impl OrchestrationService {
     /// them back announces the chat, and that event would retry right away,
     /// for as long as the delivery keeps failing.
     fn keep(&self, target: &ChatView, entries: Vec<OutboxEntry>) {
-        self.hold(&target.id, Hold::DeliveryFailed);
+        self.hold(&target.id);
         self.outbox.restore(entries);
     }
 

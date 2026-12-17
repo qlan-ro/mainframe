@@ -3,7 +3,6 @@ use mainframe_types::settings::ExecutionMode;
 use super::*;
 use crate::outbox::OutboxKind;
 use crate::test_support::{FakePort, announce, service_with};
-use crate::turn_flags::Hold;
 
 #[tokio::test]
 async fn held_messages_flush_as_one_batch_only_when_idle() {
@@ -234,17 +233,22 @@ async fn a_spawn_releases_messages_a_failed_delivery_held() {
 }
 
 #[tokio::test]
-async fn a_new_message_retries_a_failed_delivery_but_not_a_boot_hold() {
+async fn a_new_message_releases_only_the_target_chats_hold() {
     let port = FakePort::new();
-    port.add_chat("caller");
-    let (svc, _ctx) = service_with(port, "caller");
-    svc.hold("failed", Hold::DeliveryFailed);
-    svc.hold("booted", Hold::Boot);
-    for chat in ["failed", "booted"] {
-        svc.retry_failed_delivery(chat);
+    for id in ["caller", "target", "other"] {
+        port.add_chat(id);
+        port.update(id, |chat| chat.working = true);
     }
-    assert!(!svc.is_held("failed"));
-    assert!(svc.is_held("booted"));
+    let (svc, ctx) = service_with(port, "caller");
+    svc.hold("other");
+    svc.hold("target");
+    let args = serde_json::json!({"chatId": "target", "message": "hello"});
+    crate::tools::Tool::ChatSend
+        .run(&svc, &ctx, args)
+        .await
+        .unwrap();
+    assert!(!svc.is_held("target"));
+    assert!(svc.is_held("other"));
 }
 
 /// A lagged event loop may have missed the event that ended a Stop.
