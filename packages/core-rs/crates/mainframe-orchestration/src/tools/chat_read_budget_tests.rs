@@ -26,24 +26,23 @@ async fn a_full_page_with_a_maximum_length_unicode_id_returns_a_usable_cursor() 
 
 #[tokio::test]
 async fn cjk_pages_and_continuations_fit_the_json_budget() {
-    check_budget("東京".repeat(9000), false).await;
+    check_budget("東京".repeat(9000), None).await;
 }
 
 #[tokio::test]
 async fn escaped_pages_and_continuations_fit_the_json_budget() {
-    check_budget("\"\u{0001}\\\n".repeat(5000), false).await;
+    check_budget("\"\u{0001}\\\n".repeat(5000), None).await;
 }
 
 #[tokio::test]
 async fn earlier_items_share_the_budget_with_the_latest_message() {
-    check_budget("東京".repeat(9000), true).await;
+    check_budget("東京".repeat(9000), Some("a".repeat(8000))).await;
 }
 
-async fn check_budget(text: String, with_latest: bool) {
+async fn check_budget(text: String, latest: Option<String>) {
     let mut messages = vec![text_message("m", ChatMessageType::Assistant, &text)];
-    if with_latest {
-        let latest = "a".repeat(8000);
-        messages.push(text_message("latest", ChatMessageType::User, &latest));
+    if let Some(latest) = &latest {
+        messages.push(text_message("latest", ChatMessageType::User, latest));
     }
     let (svc, ctx, _) = setup(messages);
     let mut args = json!({ "chatId": "target", "maxChars": 8000 });
@@ -52,8 +51,15 @@ async fn check_budget(text: String, with_latest: bool) {
         let out = run(&svc, &ctx, args.clone()).await.unwrap();
         let size = out.to_string().len();
         assert!(size <= RESULT_BUDGET_BYTES, "returned {size} bytes");
+        if whole.is_empty()
+            && let Some(latest) = &latest
+        {
+            assert_eq!(ids(&out), ["m", "latest"]);
+            assert_eq!(out["items"][1]["text"], latest.as_str());
+        } else {
+            assert_eq!(ids(&out), ["m"]);
+        }
         let item = &out["items"][0];
-        assert_eq!(item["messageId"], "m");
         let part = item["text"].as_str().unwrap();
         assert!(!part.is_empty());
         whole.push_str(part);
