@@ -223,8 +223,10 @@ impl OrchestrationService {
 
     #[must_use]
     pub(crate) fn state_of(&self, chat: &ChatView) -> ChatState {
-        let delivering = self.delivering.lock_recover().as_ref() == Some(&chat.id);
-        derive_state(chat, delivering || self.outbox.has_for(&chat.id))
+        // Held across the outbox read: a flush marks the chat before taking its entries.
+        let delivering = self.delivering.lock_recover();
+        let pending = delivering.as_ref() == Some(&chat.id) || self.outbox.has_for(&chat.id);
+        derive_state(chat, pending)
     }
 
     pub(crate) fn set_delivering(&self, chat_id: Option<&str>) {
