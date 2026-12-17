@@ -6,8 +6,8 @@ use serde_json::{Value, json};
 
 use super::ToolDef;
 use super::chat_read_items::{
-    ITEM_BUDGET, Item, RenderedItem, decode_cursor, encode_cursor, locate, render_with_budget,
-    to_item,
+    CURSOR_MAX, ITEM_BUDGET, Item, MESSAGE_ID_MAX, RenderedItem, decode_cursor, encode_cursor,
+    locate, render_with_budget, to_item,
 };
 use crate::calls::CallCtx;
 use crate::errors::{ErrorCode, ToolError};
@@ -19,10 +19,6 @@ use crate::policy::{
     READ_DEFAULT_CHARS, READ_DEFAULT_ITEMS, READ_MAX_CHARS, READ_MAX_ITEMS, READ_MIN_CHARS,
 };
 use crate::service::OrchestrationService;
-
-/// Message ids are opaque provider strings, not always `Id`-shaped.
-const MESSAGE_ID_MAX: usize = 200;
-const CURSOR_MAX: usize = 400;
 
 pub(super) fn definition() -> ToolDef {
     ToolDef {
@@ -248,3 +244,7 @@ fn invalid_cursor() -> ToolError {
 #[cfg(test)]
 #[path = "chat_read_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "chat_read_budget_tests.rs"]
+mod budget_tests;

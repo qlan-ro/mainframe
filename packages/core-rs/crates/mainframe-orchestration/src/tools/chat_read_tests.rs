@@ -5,11 +5,10 @@ use serde_json::json;
 use super::*;
 use crate::calls::CallCtx;
 use crate::input::golden::{fixture_keys, schema_properties};
-use crate::policy::RESULT_BUDGET_BYTES;
 use crate::state::{AgentMessageKind, wrap_agent_message};
 use crate::test_support::{FakePort, service_with};
 
-fn text_message(id: &str, kind: ChatMessageType, text: &str) -> ChatMessage {
+pub(super) fn text_message(id: &str, kind: ChatMessageType, text: &str) -> ChatMessage {
     ChatMessage {
         id: id.into(),
         chat_id: "target".into(),
@@ -23,7 +22,9 @@ fn text_message(id: &str, kind: ChatMessageType, text: &str) -> ChatMessage {
     }
 }
 
-fn setup(messages: Vec<ChatMessage>) -> (std::sync::Arc<OrchestrationService>, CallCtx, FakePort) {
+pub(super) fn setup(
+    messages: Vec<ChatMessage>,
+) -> (std::sync::Arc<OrchestrationService>, CallCtx, FakePort) {
     let port = FakePort::new();
     port.add_chat("caller");
     port.add_chat("target");
@@ -32,7 +33,7 @@ fn setup(messages: Vec<ChatMessage>) -> (std::sync::Arc<OrchestrationService>, C
     (svc, ctx, port)
 }
 
-fn ids(out: &Value) -> Vec<String> {
+pub(super) fn ids(out: &Value) -> Vec<String> {
     out["items"]
         .as_array()
         .unwrap()
@@ -253,48 +254,4 @@ async fn continuing_an_item_renders_the_view_its_offset_was_counted_in() {
             .concat();
         assert_eq!(joined, text, "{view}");
     }
-}
-
-#[tokio::test]
-async fn cjk_pages_and_continuations_fit_the_json_budget() {
-    check_budget("東京".repeat(9000), false).await;
-}
-
-#[tokio::test]
-async fn escaped_pages_and_continuations_fit_the_json_budget() {
-    check_budget("\"\u{0001}\\\n".repeat(5000), false).await;
-}
-
-#[tokio::test]
-async fn earlier_items_share_the_budget_with_the_latest_message() {
-    check_budget("東京".repeat(9000), true).await;
-}
-
-async fn check_budget(text: String, with_latest: bool) {
-    let mut messages = vec![text_message("m", ChatMessageType::Assistant, &text)];
-    if with_latest {
-        let latest = "a".repeat(8000);
-        messages.push(text_message("latest", ChatMessageType::User, &latest));
-    }
-    let (svc, ctx, _) = setup(messages);
-    let mut args = json!({ "chatId": "target", "maxChars": 8000 });
-    let mut whole = String::new();
-    loop {
-        let out = run(&svc, &ctx, args.clone()).await.unwrap();
-        let size = out.to_string().len();
-        assert!(size <= RESULT_BUDGET_BYTES, "returned {size} bytes");
-        let item = &out["items"][0];
-        assert_eq!(item["messageId"], "m");
-        let part = item["text"].as_str().unwrap();
-        assert!(!part.is_empty());
-        whole.push_str(part);
-        if item["textTruncated"] == false {
-            assert!(item["nextTextOffset"].is_null());
-            break;
-        }
-        assert_eq!(item["nextTextOffset"], whole.chars().count());
-        args["messageId"] = json!("m");
-        args["textOffset"] = item["nextTextOffset"].clone();
-    }
-    assert_eq!(whole, text);
 }

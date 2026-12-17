@@ -11,7 +11,10 @@ use crate::errors::cap_chars;
 use crate::policy::RESULT_BUDGET_BYTES;
 use crate::state::is_agent_message;
 
-const ENVELOPE_BYTES: usize = 1024;
+pub(super) const MESSAGE_ID_MAX: usize = 200;
+const CURSOR_BYTES: usize = 20 + 1 + 4 * MESSAGE_ID_MAX;
+pub(super) const CURSOR_MAX: usize = (CURSOR_BYTES * 4).div_ceil(3);
+const ENVELOPE_BYTES: usize = CURSOR_MAX + 256;
 pub(super) const ITEM_BUDGET: usize = RESULT_BUDGET_BYTES - ENVELOPE_BYTES;
 
 const TOOL_INPUT_SUMMARY_CHARS: usize = 200;
