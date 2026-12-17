@@ -67,7 +67,8 @@ impl OrchestrationService {
         let tasks = self.tasks.by_parent(chat_id, u32::MAX).await?;
         Ok(tasks.iter().any(|task| {
             !task.status.is_terminal()
-                || matches!(task.delivery, TaskDelivery::Owed | TaskDelivery::Queued)
+                || task.delivery == TaskDelivery::Queued
+                || (task.delivery == TaskDelivery::Owed && self.outbox.has_task(&task.id))
         }))
     }
 

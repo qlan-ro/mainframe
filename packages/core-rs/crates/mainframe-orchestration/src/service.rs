@@ -40,14 +40,20 @@ pub struct OrchestrationService {
     pub(crate) tree_locks: KeyedMutex,
     // A restart or failed delivery must not wake a chat on every update.
     pub(crate) held: Mutex<HashSet<String>>,
-    /// The chat whose held messages are being sent (`flush_lock` allows one).
-    /// They have left the outbox while its turn has not started yet: without
-    /// this it reads as idle, and a task run in it as finished.
+    // A result can leave the outbox before the provider takes it.
     delivering: Mutex<Option<String>>,
     /// Steers whose provider transcript failed to read, and when to retry.
     pub(crate) steer_backoff: crate::steer_backoff::SteerBackoff,
     version: String,
     endpoint_url: String,
+}
+
+pub(crate) struct DeliveryGuard<'a>(&'a Mutex<Option<String>>);
+
+impl Drop for DeliveryGuard<'_> {
+    fn drop(&mut self) {
+        *self.0.lock_recover() = None;
+    }
 }
 
 impl OrchestrationService {
@@ -227,8 +233,9 @@ impl OrchestrationService {
         derive_state(chat, delivering || self.outbox.has_for(&chat.id))
     }
 
-    pub(crate) fn set_delivering(&self, chat_id: Option<&str>) {
-        *self.delivering.lock_recover() = chat_id.map(str::to_string);
+    pub(crate) fn delivering_to(&self, chat_id: &str) -> DeliveryGuard<'_> {
+        *self.delivering.lock_recover() = Some(chat_id.to_string());
+        DeliveryGuard(&self.delivering)
     }
 
     /// The chats whose agents created `chat`, nearest first. Cut off one past

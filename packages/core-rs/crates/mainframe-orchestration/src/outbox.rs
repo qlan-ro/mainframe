@@ -240,13 +240,17 @@ impl Outbox {
         self.changed(targets.iter().map(String::as_str));
     }
 
+    #[must_use]
+    pub(crate) fn has_task(&self, task_id: &str) -> bool {
+        self.lock().iter().any(|e| is_result_for(e, task_id))
+    }
+
     /// Drops one task's delivery wherever it is queued.
     pub(crate) fn drop_task(&self, task_id: &str) {
-        let is_task = |e: &OutboxEntry| match &e.kind {
-            OutboxKind::TaskResult { task_id: id } => id == task_id,
-            OutboxKind::Send | OutboxKind::Notice => false,
-        };
-        let dropped: Vec<OutboxEntry> = self.lock().extract_if(.., |e| is_task(e)).collect();
+        let dropped: Vec<_> = self
+            .lock()
+            .extract_if(.., |e| is_result_for(e, task_id))
+            .collect();
         self.changed(dropped.iter().map(|e| e.target_chat_id.as_str()));
     }
 
@@ -267,6 +271,10 @@ impl Outbox {
     fn lock(&self) -> std::sync::MutexGuard<'_, Vec<OutboxEntry>> {
         self.entries.lock_recover()
     }
+}
+
+fn is_result_for(entry: &OutboxEntry, task_id: &str) -> bool {
+    matches!(&entry.kind, OutboxKind::TaskResult { task_id: id } if id == task_id)
 }
 
 fn carries(entry: &OutboxEntry, input_id: &str) -> bool {

@@ -1,5 +1,5 @@
 //! Reading a result that already waits in the parent's chat queue.
-use mainframe_types::orchestration::TaskDelivery;
+use mainframe_types::orchestration::{TaskDelivery, TaskStatus};
 use serde_json::json;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -118,6 +118,71 @@ async fn an_owed_subtask_still_counts_as_waiting_for_children() {
     let args = json!({"taskId": lead});
     let view = run_status(&f.svc, &f.ctx, args).await.unwrap();
     assert_eq!(view["workState"], "waiting_for_children");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_lead_stays_running_while_a_steer_attempt_is_being_recorded() {
+    let f = fixture();
+    let lead = crate::test_fixture::delegated(&f).await;
+    let chat = &lead.child_chat_id;
+    let ctx = call_ctx(&f.svc, chat);
+    let sub = delegate(&f, &ctx, "sub").await;
+    let entered = Arc::new(Notify::new());
+    let release = Arc::new(Notify::new());
+    let gate = (entered.clone(), release.clone());
+    *f.tasks.before_steer_attempt.lock().unwrap() = Some(Box::pin(async move {
+        gate.0.notify_one();
+        gate.1.notified().await;
+    }));
+
+    let delivery = finish(&f, sub["childChatId"].as_str().unwrap(), "sub done");
+    let probe = async {
+        entered.notified().await;
+        f.port.update(chat, |c| c.working = false);
+        let advance = f.svc.advance(&lead.id, None);
+        let result = tokio::time::timeout(Duration::from_secs(1), advance).await;
+        release.notify_one();
+        result
+    };
+    let (_, result) = tokio::join!(delivery, probe);
+    assert_eq!(f.tasks.find(&lead.id).unwrap().status, TaskStatus::Running);
+    assert_eq!(result.unwrap().unwrap().status, TaskStatus::Running);
+}
+
+#[tokio::test]
+async fn a_consumed_steer_does_not_block_the_lead_after_a_failed_delivery_write() {
+    use crate::ports::SteerReceipt;
+    use crate::test_port::FakeSteer;
+
+    let f = fixture();
+    let lead = crate::test_fixture::delegated(&f).await;
+    let chat = &lead.child_chat_id;
+    let ctx = call_ctx(&f.svc, chat);
+    let sub = delegate(&f, &ctx, "sub").await;
+    {
+        let mut port = f.port.lock();
+        port.steer_fails = false;
+        port.steering.outcome = FakeSteer::AwaitingReceipt;
+    }
+    finish(&f, sub["childChatId"].as_str().unwrap(), "sub done").await;
+    let input = f.port.lock().steering.inputs[0].clone();
+    f.port
+        .lock()
+        .steering
+        .receipts
+        .insert(input, SteerReceipt::Consumed);
+    f.tasks.fail_writes.store(true, Ordering::SeqCst);
+    f.svc.try_flush(chat).await;
+    f.tasks.fail_writes.store(false, Ordering::SeqCst);
+    let row = f.tasks.find(sub["taskId"].as_str().unwrap()).unwrap();
+    assert_eq!(row.delivery, TaskDelivery::Owed);
+    assert!(f.svc.agent_outbox(chat).is_empty());
+
+    finish(&f, chat, "final report").await;
+    let args = json!({"taskId": lead.id});
+    let view = run_status(&f.svc, &f.ctx, args).await.unwrap();
+    assert_eq!(view["status"], "completed");
+    assert_eq!(view["summary"], "final report");
 }
 
 #[tokio::test]

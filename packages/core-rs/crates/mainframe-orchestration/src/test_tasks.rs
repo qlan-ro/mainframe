@@ -17,6 +17,7 @@ pub struct FakeTasks {
     pub fail_reads: Arc<AtomicBool>,
     /// Writes fail while set.
     pub fail_writes: Arc<AtomicBool>,
+    pub before_steer_attempt: Arc<Mutex<Option<BoxFuture<'static, ()>>>>,
     /// Each task's recorded steer input, as the `delegated_tasks` column.
     pub steer_attempts: Arc<Mutex<BTreeMap<String, String>>>,
 }
@@ -184,6 +185,10 @@ impl TaskStore for FakeTasks {
         input_id: Option<&'a str>,
     ) -> BoxFuture<'a, Result<(), PortError>> {
         Box::pin(async move {
+            let hook = self.before_steer_attempt.lock_recover().take();
+            if let Some(hook) = hook {
+                hook.await;
+            }
             self.writable()?;
             let mut attempts = self.steer_attempts.lock_recover();
             for task_id in task_ids {

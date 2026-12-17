@@ -90,6 +90,7 @@ impl OrchestrationService {
                 return Flush::default();
             }
         };
+        let _delivery = self.delivering_to(chat_id);
         // A steer that settles here is not sent again below.
         let idle = !chat.as_ref().is_some_and(|chat| chat.working);
         self.settle_steers(chat_id, idle).await;
@@ -115,7 +116,6 @@ impl OrchestrationService {
     }
 
     async fn deliver(&self, target: &ChatView, results_only: bool) -> Flush {
-        self.set_delivering(Some(&target.id));
         let Sorted {
             deliverable,
             unverified,
@@ -129,7 +129,6 @@ impl OrchestrationService {
             .partition(|entry| matches!(entry.kind, OutboxKind::TaskResult { .. }));
         let failed_results = self.deliver_batch(target, results, true).await;
         let failed_messages = self.deliver_batch(target, messages, false).await;
-        self.set_delivering(None);
         Flush {
             dropped_senders,
             failed: failed_results || failed_messages,
