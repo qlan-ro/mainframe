@@ -47,6 +47,7 @@ pub struct FakeState {
     pub retired: Vec<(String, bool)>,
     /// `chat` fails while set, as on a locked or broken database.
     pub chat_reads_fail: bool,
+    pub after_next_chat_read: Option<Box<dyn FnOnce() + Send>>,
     /// Every `chat_changed` call, in order.
     pub changed: Vec<String>,
     /// `chat_changed` also emits `chat.updated`, as the daemon does.

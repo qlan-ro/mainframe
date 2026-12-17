@@ -121,6 +121,49 @@ async fn an_owed_subtask_still_counts_as_waiting_for_children() {
 }
 
 #[tokio::test]
+async fn an_idle_failure_finishes_the_lead_even_with_a_queued_result() {
+    use mainframe_types::chat::{ChatMessageType, MessageContent, MessageContentNode};
+
+    let (f, lead, chat) = waiting_lead(TaskDelivery::Queued).await;
+    {
+        let mut port = f.port.lock();
+        let message = port.messages.get_mut(&chat).unwrap().last_mut().unwrap();
+        message.r#type = ChatMessageType::Error;
+        message.content = vec![MessageContent::Node(MessageContentNode::Error {
+            message: "provider exited".into(),
+            parent_tool_use_id: None,
+        })];
+    }
+    let view = run_status(&f.svc, &f.ctx, json!({"taskId": lead}))
+        .await
+        .unwrap();
+    assert_eq!(view["status"], "failed");
+    assert_eq!(view["error"], "provider exited");
+}
+
+#[tokio::test]
+async fn draining_a_result_after_the_idle_read_keeps_the_lead_running() {
+    let (f, lead, chat) = waiting_lead(TaskDelivery::Queued).await;
+    let port = f.port.clone();
+    let tasks = f.tasks.clone();
+    let target = chat.clone();
+    f.port.lock().after_next_chat_read = Some(Box::new(move || {
+        port.update(&target, |c| c.working = true);
+        tasks.deliver_queued_results(&target);
+    }));
+
+    let args = json!({"taskId": lead});
+    let view = run_status(&f.svc, &f.ctx, args.clone()).await.unwrap();
+    assert_eq!(view["status"], "running");
+    assert_eq!(view["workState"], "working");
+    assert!(view["summary"].is_null());
+
+    finish(&f, &chat, "final report").await;
+    let view = run_status(&f.svc, &f.ctx, args).await.unwrap();
+    assert_eq!(view["summary"], "final report");
+}
+
+#[tokio::test]
 async fn a_queued_subtask_result_cannot_complete_the_lead_with_interim_text() {
     let (f, lead, chat) = waiting_lead(TaskDelivery::Queued).await;
     let args = json!({"taskId": lead});

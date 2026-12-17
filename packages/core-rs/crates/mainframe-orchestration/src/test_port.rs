@@ -78,11 +78,17 @@ impl FakePort {
 impl OrchestrationPort for FakePort {
     fn chat<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, Result<Option<ChatView>, PortError>> {
         Box::pin(async move {
-            let state = self.lock();
+            let mut state = self.lock();
             if state.chat_reads_fail {
                 return Err(PortError::Internal("database is locked".into()));
             }
-            Ok(state.chats.get(chat_id).cloned())
+            let chat = state.chats.get(chat_id).cloned();
+            let hook = state.after_next_chat_read.take();
+            drop(state);
+            if let Some(hook) = hook {
+                hook();
+            }
+            Ok(chat)
         })
     }
 
