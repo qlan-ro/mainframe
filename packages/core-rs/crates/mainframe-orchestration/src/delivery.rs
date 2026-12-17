@@ -152,7 +152,9 @@ impl OrchestrationService {
         self.save(&task).await
     }
 
-    /// Hold owed results until a parent resumes or receives a new message.
+    /// Boot: hold owed results until each parent resumes or gets a new message.
+    /// A steer sent without a receipt keeps its input id, so the parent's
+    /// transcript decides it (`steer_delivery.rs`) instead of a second send.
     pub async fn reconcile_boot(&self) {
         match self.reconcile_tasks().await {
             Ok((interrupted, owed)) => {

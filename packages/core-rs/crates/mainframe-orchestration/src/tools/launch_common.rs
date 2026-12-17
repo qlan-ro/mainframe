@@ -231,7 +231,8 @@ pub(super) fn resolve_workspace(
     })
 }
 
-/// A Stop during worktree creation can precede both task registration and the first prompt.
+/// Depth is checked before the rate window so a refused call does not use it
+/// up. A Stop during worktree creation retires the chat before anything uses it.
 pub(super) async fn launch(
     svc: &OrchestrationService,
     ctx: &CallCtx,
