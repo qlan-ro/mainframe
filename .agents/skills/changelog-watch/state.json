@@ -9,8 +9,8 @@
       },
       "mode": "changelog",
       "changelogPath": "CHANGELOG.md",
-      "lastReviewedRef": "2.1.348",
-      "lastReviewedAt": "2026-12-16",
+      "lastReviewedRef": "2.1.351",
+      "lastReviewedAt": "2026-12-17",
       "checklist": "docs/research/adapters/claude/CONSUMED-SURFACE.md"
     },
     "codex": {
@@ -18,7 +18,7 @@
       "mode": "releases",
       "includePrerelease": false,
       "lastReviewedRef": "rust-v0.178.0",
-      "lastReviewedAt": "2026-12-16",
+      "lastReviewedAt": "2026-12-17",
       "checklist": "docs/research/adapters/codex/CONSUMED-SURFACE.md"
     }
   }
