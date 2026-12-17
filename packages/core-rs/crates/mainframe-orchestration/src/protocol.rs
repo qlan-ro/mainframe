@@ -72,7 +72,7 @@ pub fn classify(body: &[u8]) -> Result<Incoming, RpcReply> {
     let id = map.get("id").cloned();
     if map.get("jsonrpc").and_then(Value::as_str) != Some("2.0") {
         return Err(RpcReply::BadRequest(rpc_error(
-            id.unwrap_or(Value::Null),
+            id.filter(is_valid_id).unwrap_or(Value::Null),
             error_codes::INVALID_REQUEST,
             "Invalid Request: jsonrpc must be \"2.0\"",
         )));
@@ -92,7 +92,7 @@ pub fn classify(body: &[u8]) -> Result<Incoming, RpcReply> {
             Ok(Incoming::Response)
         }
         (_, id) => Err(RpcReply::BadRequest(rpc_error(
-            id.unwrap_or(Value::Null),
+            id.filter(is_valid_id).unwrap_or(Value::Null),
             error_codes::INVALID_REQUEST,
             "Invalid Request",
         ))),
