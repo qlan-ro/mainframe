@@ -72,3 +72,44 @@ async fn idle_close_reserves_the_same_tree_as_delegation_and_checks_persisted_ta
             .is_none()
     );
 }
+
+#[tokio::test]
+async fn paused_prompts_after_stop_refuse_sends_until_the_next_turn() {
+    use crate::test_support::call_ctx;
+    use crate::tools::Tool;
+
+    let f = crate::test_fixture::fixture();
+    f.port.add_chat("target");
+    f.svc.cascade_stop("parent", None).await;
+    f.port.update("parent", |chat| chat.queued_only = true);
+    announce(&f.svc, "parent").await;
+
+    let args = serde_json::json!({"chatId": "target", "message": "hello"});
+    let late = call_ctx(&f.svc, "parent");
+    let err = Tool::ChatSend
+        .run(&f.svc, &late, args.clone())
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, ErrorCode::CallerNotActive);
+    assert!(f.port.lock().sent.is_empty());
+
+    f.port.update("parent", |chat| chat.queued_only = false);
+    let next = call_ctx(&f.svc, "parent");
+    let sent = Tool::ChatSend.run(&f.svc, &next, args).await.unwrap();
+    assert_eq!(sent["delivery"], "started");
+}
+
+#[tokio::test]
+async fn late_offload_keeps_the_resumed_session_credential() {
+    let port = FakePort::new();
+    port.add_chat("caller");
+    let (svc, _) = service_with(port, "caller");
+    svc.revoke("caller");
+    let launch = svc.issue_launch("caller", "resumed");
+    svc.on_event(&mainframe_types::events::DaemonEvent::ChatOffloaded {
+        chat_id: "caller".into(),
+    })
+    .await;
+    let caller = svc.credentials().resolve(launch.token.expose()).unwrap();
+    assert_eq!(caller.session_id, "resumed");
+}

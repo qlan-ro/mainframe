@@ -132,3 +132,39 @@ async fn depth_and_rate_limits_hold() {
     let err = run(&svc, &ctx, json!({})).await.unwrap_err();
     assert_eq!(err.code, ErrorCode::RateLimited);
 }
+
+#[tokio::test]
+async fn a_stop_during_launch_retires_the_chat_before_the_first_prompt() {
+    let port = FakePort::new();
+    working_caller(&port, ExecutionMode::Default);
+    let (svc, ctx) = service_with(port.clone(), "caller");
+    let caller = svc.clone();
+    port.lock().after_launch = Some(std::sync::Arc::new(move || caller.mark_stopping("caller")));
+
+    let err = run(&svc, &ctx, json!({ "prompt": "go" }))
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, ErrorCode::CallerNotActive);
+    assert!(port.lock().sent.is_empty());
+    assert_eq!(port.lock().retired, [("launched1".into(), false)]);
+}
+
+#[tokio::test]
+async fn failed_first_prompt_retires_only_the_new_worktree() {
+    for (mode, delete) in [
+        (json!({ "mode": "inherit" }), false),
+        (
+            json!({ "mode": "new_worktree", "baseBranch": "main", "branchName": "x" }),
+            true,
+        ),
+    ] {
+        let port = FakePort::new();
+        working_caller(&port, ExecutionMode::Default);
+        let (svc, ctx) = service_with(port.clone(), "caller");
+        port.lock().send_fails.insert("launched1".into());
+        let args = json!({ "prompt": "go", "workspace": mode });
+        let err = run(&svc, &ctx, args).await.unwrap_err();
+        assert_eq!(err.code, ErrorCode::OrchestrationError);
+        assert_eq!(port.lock().retired, [("launched1".into(), delete)]);
+    }
+}

@@ -15,7 +15,6 @@ use crate::outbox::Outbox;
 use crate::policy::{CreationLimiter, MAX_DEPTH, SystemClock};
 use crate::ports::{ChatView, OrchestrationPort, PreviewStore, TaskStore};
 use crate::state::{ChatState, derive_state};
-use crate::turn_flags::Hold;
 
 pub struct OrchestrationService {
     pub(crate) port: Arc<dyn OrchestrationPort>,
@@ -39,10 +38,8 @@ pub struct OrchestrationService {
     /// idempotency and limit checks before either inserts its task. Trees
     /// topped by different chats never contend.
     pub(crate) tree_locks: KeyedMutex,
-    /// Chats whose held messages wait for their next turn: parents whose owed
-    /// deliveries survived a restart (so a restart never wakes every parent),
-    /// and chats the last delivery could not reach.
-    pub(crate) held: Mutex<HashMap<String, Hold>>,
+    // A restart or failed delivery must not wake a chat on every update.
+    pub(crate) held: Mutex<HashSet<String>>,
     /// The chat whose held messages are being sent (`flush_lock` allows one).
     /// They have left the outbox while its turn has not started yet: without
     /// this it reads as idle, and a task run in it as finished.
@@ -78,7 +75,7 @@ impl OrchestrationService {
             task_lock: tokio::sync::Mutex::new(()),
             active_children: Mutex::new(HashMap::new()),
             tree_locks: KeyedMutex::default(),
-            held: Mutex::new(HashMap::new()),
+            held: Mutex::new(HashSet::new()),
             delivering: Mutex::new(None),
             steer_backoff: crate::steer_backoff::SteerBackoff::default(),
             version: version.to_string(),
@@ -159,7 +156,7 @@ impl OrchestrationService {
     /// process whose turn already ended cannot act.
     pub(crate) async fn active_caller(&self, ctx: &CallCtx) -> Result<ChatView, ToolError> {
         let chat = self.caller_chat(ctx).await?;
-        if !chat.working || self.is_stopping(&chat.id) || ctx.cancel.is_cancelled() {
+        if !chat.turn_running() || self.is_stopping(&chat.id) || ctx.cancel.is_cancelled() {
             return Err(ToolError::new(
                 ErrorCode::CallerNotActive,
                 "Mutating tools may only be called during the caller's active turn.",
@@ -226,8 +223,10 @@ impl OrchestrationService {
 
     #[must_use]
     pub(crate) fn state_of(&self, chat: &ChatView) -> ChatState {
-        let delivering = self.delivering.lock_recover().as_ref() == Some(&chat.id);
-        derive_state(chat, delivering || self.outbox.has_for(&chat.id))
+        // Held across the outbox read: a flush marks the chat before taking its entries.
+        let delivering = self.delivering.lock_recover();
+        let pending = delivering.as_ref() == Some(&chat.id) || self.outbox.has_for(&chat.id);
+        derive_state(chat, pending)
     }
 
     pub(crate) fn set_delivering(&self, chat_id: Option<&str>) {

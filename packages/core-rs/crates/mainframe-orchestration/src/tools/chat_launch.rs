@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use super::ToolDef;
 use super::effort::{check_length, effort_schema, resolve_effort};
 use super::launch_common::{
-    admit_creation, resolve_adapter, resolve_privileges, resolve_project, resolve_workspace,
+    launch, resolve_adapter, resolve_privileges, resolve_project, resolve_workspace,
 };
 use crate::calls::CallCtx;
 use crate::errors::ToolError;
@@ -30,8 +30,8 @@ pub(super) fn definition() -> ToolDef {
             prompt. Set effort to what the work needs. Defaults: the caller's project, \
             adapter, model, permission mode, and plan mode; workspace project_root. Overrides \
             may only narrow privileges. The result's effort is null until the provider \
-            has confirmed one. There is no retry key: if a launch result is lost, call chat_list before \
-            launching again.",
+            has confirmed one. There is no retry key: if a launch result is lost, call chat_list \
+            before launching again.",
         input_schema: object_schema(
             json!({
                 "projectId": id_schema("Project id, or \"no-project\". Default: the caller's."),
@@ -91,9 +91,14 @@ pub(super) async fn run(
     let input: Input = parse_args(args)?;
     let caller = svc.active_caller(ctx).await?;
     let request = build_request(svc, &input, &caller).await?;
-    admit_creation(svc, &caller).await?;
-    let chat = svc.port.launch_chat(request).await?;
-    let delivery = deliver_prompt(svc, &caller.id, &chat.id, input.prompt.as_deref()).await?;
+    let (chat, new_worktree) = launch(svc, ctx, &caller, request).await?;
+    let delivery = match deliver_prompt(svc, &caller.id, &chat.id, input.prompt.as_deref()).await {
+        Ok(delivery) => delivery,
+        Err(err) => {
+            svc.port.retire_chat(&chat.id, new_worktree).await;
+            return Err(err);
+        }
+    };
     let chat = svc.reread(chat).await;
     Ok(json!({
         "chatId": chat.id,

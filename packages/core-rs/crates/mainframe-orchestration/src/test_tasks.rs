@@ -10,6 +10,8 @@ use mainframe_types::orchestration::DelegatedTask;
 use crate::errors::PortError;
 use crate::ports::{BoxFuture, TaskStore};
 
+type Hook = Arc<Mutex<Option<BoxFuture<'static, ()>>>>;
+
 #[derive(Clone, Default)]
 pub struct FakeTasks {
     pub rows: Arc<Mutex<Vec<DelegatedTask>>>,
@@ -17,6 +19,7 @@ pub struct FakeTasks {
     pub fail_reads: Arc<AtomicBool>,
     /// Writes fail while set.
     pub fail_writes: Arc<AtomicBool>,
+    pub before_insert: Hook,
     /// Each task's recorded steer input, as the `delegated_tasks` column.
     pub steer_attempts: Arc<Mutex<BTreeMap<String, String>>>,
 }
@@ -35,6 +38,15 @@ impl FakeTasks {
         for row in self.rows.lock_recover().iter_mut() {
             if row.delivery == TaskDelivery::Owed && results.iter().any(|r| r.task_id == row.id) {
                 row.delivery = TaskDelivery::Queued;
+            }
+        }
+    }
+
+    pub fn deliver_queued_results(&self, parent: &str) {
+        use mainframe_types::orchestration::TaskDelivery;
+        for row in self.rows.lock_recover().iter_mut() {
+            if row.parent_chat_id == parent && row.delivery == TaskDelivery::Queued {
+                row.delivery = TaskDelivery::Delivered;
             }
         }
     }
@@ -68,9 +80,17 @@ impl FakeTasks {
     }
 }
 
+async fn run_once(hook: &Hook) {
+    let pending = hook.lock_recover().take();
+    if let Some(pending) = pending {
+        pending.await;
+    }
+}
+
 impl TaskStore for FakeTasks {
     fn insert(&self, task: DelegatedTask) -> BoxFuture<'_, Result<(), PortError>> {
         Box::pin(async move {
+            run_once(&self.before_insert).await;
             self.writable()?;
             self.rows.lock_recover().push(task);
             Ok(())
