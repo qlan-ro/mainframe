@@ -40,9 +40,14 @@ pub(super) fn definition() -> ToolDef {
                 "view": { "enum": ["messages", "activity"], "description": "Default messages." },
                 "cursor": string_schema(CURSOR_MAX, "nextCursor from a previous read."),
                 "limit": { "type": "integer", "minimum": 1, "maximum": READ_MAX_ITEMS },
-                "maxChars": { "type": "integer", "minimum": READ_MIN_CHARS, "maximum": READ_MAX_CHARS },
+                "maxChars": {
+                    "type": "integer", "minimum": READ_MIN_CHARS, "maximum": READ_MAX_CHARS
+                },
                 "fromEnd": { "type": "boolean", "description": "Default true when no cursor." },
-                "messageId": string_schema(MESSAGE_ID_MAX, "Continue this truncated item, with the same view."),
+                "messageId": string_schema(
+                    MESSAGE_ID_MAX,
+                    "Continue this truncated item, with the same view."
+                ),
                 "textOffset": { "type": "integer", "minimum": 0 }
             }),
             &["chatId"],
@@ -181,28 +186,25 @@ fn continue_item(
 
 /// The latest items, or the items after a cursor or from the start.
 fn read_page(messages: &[ChatMessage], input: &Input) -> Result<Page, ToolError> {
+    let start = match &input.cursor {
+        Some(cursor) => {
+            let (position, id) = decode_cursor(cursor).ok_or_else(invalid_cursor)?;
+            locate(messages, position, &id).ok_or_else(invalid_cursor)? + 1
+        }
+        None => 0,
+    };
     let mut candidates = messages
         .iter()
         .enumerate()
+        .skip(start)
         .filter_map(|(i, m)| to_item(i, m, input.shows_activity()));
     let (limit, max_chars) = (input.limit(), input.max_chars());
-    let after = match &input.cursor {
-        Some(cursor) => {
-            let (position, id) = decode_cursor(cursor).ok_or_else(invalid_cursor)?;
-            Some(locate(messages, position, &id).ok_or_else(invalid_cursor)?)
-        }
-        None if input.from_end.unwrap_or(true) => {
-            let mut items = fit_budget(candidates.rev().take(limit), max_chars);
-            items.reverse();
-            return Ok(Page::ending(items));
-        }
-        None => None,
-    };
-    let selected: Vec<Item> = candidates
-        .by_ref()
-        .filter(|item| after.is_none_or(|anchor| item.position > anchor))
-        .take(limit)
-        .collect();
+    if input.cursor.is_none() && input.from_end.unwrap_or(true) {
+        let mut items = fit_budget(candidates.rev().take(limit), max_chars);
+        items.reverse();
+        return Ok(Page::ending(items));
+    }
+    let selected: Vec<Item> = candidates.by_ref().take(limit).collect();
     let items = fit_budget(selected.iter(), max_chars);
     let more = items.len() < selected.len() || candidates.next().is_some();
     let next_cursor = items

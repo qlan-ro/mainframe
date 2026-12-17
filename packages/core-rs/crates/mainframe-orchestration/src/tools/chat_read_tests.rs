@@ -101,6 +101,8 @@ async fn a_cursor_relocates_when_positions_shift_and_fails_when_its_id_is_gone()
         .await
         .unwrap();
     assert_eq!(ids(&out), vec!["m2", "m3"]);
+    assert_eq!(out["items"][0]["position"], 1);
+    assert_eq!(out["items"][1]["position"], 2);
 
     let gone = encode_cursor(0, "nope");
     let err = run(&svc, &ctx, json!({ "chatId": "target", "cursor": gone }))
