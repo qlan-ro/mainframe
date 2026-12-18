@@ -7,7 +7,11 @@ use fixtures::*;
 use mainframe_adapter_api::pr_detection::scan_history_for_prs;
 use serde_json::json;
 
-fn stream(raw: &[u8], capacity: usize, keep: &dyn Fn(&ChatMessage) -> bool) -> Option<Scanned> {
+fn stream(
+    raw: &[u8],
+    capacity: usize,
+    keep: &mut dyn FnMut(&ChatMessage) -> bool,
+) -> Option<Scanned> {
     let reader = || BufReader::with_capacity(capacity, raw);
     let start = forked_start(reader())?;
     convert_rollout_stream(reader(), "t", start, keep).ok()
@@ -30,11 +34,13 @@ fn assert_parity(name: &str, raw: &str) -> Vec<u32> {
     let links = scan_history_for_prs(&old);
     for capacity in [1, 7, 64, 8192, CHUNK_SIZE] {
         let case = format!("{name}, capacity {capacity}");
-        let all = stream(raw.as_bytes(), capacity, &|_| true).unwrap();
+        let all = stream(raw.as_bytes(), capacity, &mut |_| true).unwrap();
         assert_eq!(render(&all.messages), render(&old), "{case}");
-        let kept = stream(raw.as_bytes(), capacity, &is_scan_relevant).unwrap();
+        let mut filter = ScanFilter::default();
+        let kept = stream(raw.as_bytes(), capacity, &mut |m| filter.keep(m)).unwrap();
         assert_eq!(kept.total, old.len(), "{case}");
-        assert!(kept.messages.iter().all(is_scan_relevant), "{case}");
+        let mut replay = ScanFilter::default();
+        assert!(kept.messages.iter().all(|m| replay.keep(m)), "{case}");
         let kept = scan_history_for_prs(&kept.messages);
         assert_eq!(format!("{kept:?}"), format!("{links:?}"), "{case}");
     }
@@ -180,7 +186,7 @@ fn convert_rollout_steer_keeps_turn_membership_and_delivery_identity() {
     ]
     .join("\n");
     assert_parity("steer", &raw);
-    let messages = stream(raw.as_bytes(), 16, &|_| true).unwrap().messages;
+    let messages = stream(raw.as_bytes(), 16, &mut |_| true).unwrap().messages;
     let metadata = messages.iter().filter_map(|m| m.metadata.as_ref());
     let users: Vec<_> = metadata
         .filter_map(|m| Some((m.get("providerInputUuid")?, m.get("steered"))))

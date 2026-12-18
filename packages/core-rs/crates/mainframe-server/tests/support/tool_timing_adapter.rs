@@ -3,7 +3,6 @@ use std::sync::{Arc, Mutex};
 
 use mainframe_adapter_api::{
     Adapter, AdapterError, AdapterSession, BoxFuture, ContextFiles, ImageInput, SessionSink,
-    StopBackgroundTaskResult,
 };
 use mainframe_types::adapter::{
     AdapterCapabilities, AdapterModel, AdapterProcess, AdapterProcessStatus, ControlResponse,
@@ -227,17 +226,16 @@ impl AdapterSession for ToolTimingSession {
     fn extract_skill_files(&self) -> BoxFuture<'_, Result<Vec<SkillFileEntry>, AdapterError>> {
         Box::pin(async { Ok(Vec::new()) })
     }
-    fn stop_background_task(
-        &self,
-        task_id: String,
-    ) -> BoxFuture<'_, Result<StopBackgroundTaskResult, AdapterError>> {
+    fn stop_background_task(&self, task_id: String) -> BoxFuture<'_, Result<(), AdapterError>> {
         self.stopped.lock().unwrap().push(task_id);
         let refused = self.fail_stop.load(Ordering::SeqCst);
         Box::pin(async move {
-            Ok(StopBackgroundTaskResult {
-                ok: !refused,
-                error: refused.then(|| "the session refused to stop pid 4242".to_string()),
-            })
+            if refused {
+                return Err(AdapterError::Message(
+                    "the session refused to stop pid 4242".to_string(),
+                ));
+            }
+            Ok(())
         })
     }
     fn apply_tuning(&self, _tuning: ResolvedTuning) -> BoxFuture<'_, Result<(), AdapterError>> {

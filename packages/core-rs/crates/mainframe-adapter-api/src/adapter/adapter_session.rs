@@ -11,14 +11,6 @@ pub use session_history::*;
 mod queued_input;
 pub use queued_input::{FirstWrite, InputQuiescence, QueuedWriteCheck, QueuedWriteGuard};
 
-/// Result of `AdapterSession::stop_background_task`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct StopBackgroundTaskResult {
-    pub ok: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-}
-
 /// A live adapter session, stored as `Arc<dyn AdapterSession>`. Everything
 /// async returns a hand-rolled `BoxFuture`.
 pub trait AdapterSession: Send + Sync {
@@ -278,12 +270,12 @@ pub trait AdapterSession: Send + Sync {
         Box::pin(async move { state.is_null() })
     }
 
-    /// Stop a running background task by id. Adapters without bg-task support
-    /// resolve `{ ok: false, error: "unsupported" }`.
-    fn stop_background_task(
-        &self,
-        task_id: String,
-    ) -> BoxFuture<'_, Result<StopBackgroundTaskResult, AdapterError>>;
+    /// Stop a running background task by id. An adapter whose CLI cannot stop
+    /// one task keeps the default refusal.
+    fn stop_background_task(&self, task_id: String) -> BoxFuture<'_, Result<(), AdapterError>> {
+        let _ = task_id;
+        Box::pin(async { Err(AdapterError::Unsupported("stop a background task")) })
+    }
 
     /// Apply a fully-resolved tuning to a live session. Optional; the default is
     /// a no-op.

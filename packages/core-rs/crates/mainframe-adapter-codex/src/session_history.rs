@@ -192,11 +192,3 @@ pub(super) async fn rollout_scan_records(
     crate::rollout_turns::read_rollout_history(&rollout_path, thread_id, deps.map(|d| &d.rollout))
         .await
 }
-
-/// What `stop_background_task` answers: Codex has no background tasks to stop.
-pub(super) async fn unsupported_stop() -> Result<StopBackgroundTaskResult, AdapterError> {
-    Ok(StopBackgroundTaskResult {
-        ok: false,
-        error: Some("unsupported".to_string()),
-    })
-}

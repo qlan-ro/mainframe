@@ -1,8 +1,6 @@
 use super::*;
 use crate::{connection::Connection, setup::Config};
-use mainframe_adapter_api::{
-    ContextFiles, ImageInput, SessionSink, StopBackgroundTaskResult, adapter::InputQuiescence,
-};
+use mainframe_adapter_api::{ContextFiles, ImageInput, SessionSink, adapter::InputQuiescence};
 use mainframe_runtime::process::Signal;
 use mainframe_types::{
     adapter::{AdapterProcess, AdapterProcessStatus, ControlResponse, SessionSpawnOptions},
@@ -274,9 +272,6 @@ impl AdapterSession for Session {
     }
     fn extract_skill_files(&self) -> Reply<'_, Vec<SkillFileEntry>> {
         Box::pin(async { Ok(vec![]) })
-    }
-    fn stop_background_task(&self, _task: String) -> Reply<'_, StopBackgroundTaskResult> {
-        Box::pin(async { Err(AdapterError::Unsupported("stop individual ACP tasks")) })
     }
     fn cancel_queued_message(&self, _uuid: String) -> Reply<'_, bool> {
         Box::pin(async { Ok(false) })
