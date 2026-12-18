@@ -2,99 +2,106 @@
 //! PR-create commands and their results. Every adapter's `load_scan_records()` /
 //! `load_history()` produces the same canonical `ChatMessage` shape this reads.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use mainframe_types::adapter::{DetectedPr, DetectedPrSource};
 use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent, MessageContentNode};
+use serde_json::Value;
 
-use super::command::is_pr_create_command;
+use super::DetectedPrCore;
+use super::command::{ToolUseMeta, is_pr_create_command, should_scan_tool_result_for_pr};
 use super::is_shell_tool;
 use super::parse::extract_pr_from_tool_result;
 
-/// Walk messages in order: assistant `tool_use` blocks identify PR-create
-/// commands; subsequent `tool_result` blocks with PR URLs are classified as
-/// `created` (matching `toolUseId`) or `mentioned` (everything else).
+/// Walk messages in order. Only the results of tool calls the live scan
+/// trusts are read; a PR in one is `created` when its call ran a PR-create
+/// command and `mentioned` otherwise.
 pub fn scan_history_for_prs(history: &[ChatMessage]) -> Vec<DetectedPr> {
     let mut scanned = Vec::new();
     let mut seen_prs = HashSet::new();
-    let mut pending_creates = HashSet::new();
+    let mut calls = TrustedCalls::default();
     for msg in history {
-        collect_pr_creates(msg, &mut pending_creates);
-        if msg.r#type != ChatMessageType::ToolResult {
-            continue;
-        }
-        for block in &msg.content {
-            let MessageContent::Node(MessageContentNode::ToolResult {
-                content,
-                tool_use_id,
-                ..
-            }) = block
-            else {
-                continue;
-            };
-            let Some(pr) = extract_pr_from_tool_result(content) else {
-                continue;
-            };
-            let key = format!("{}/{}/{}", pr.owner, pr.repo, pr.number);
-            if !seen_prs.insert(key) {
-                continue;
+        calls.observe(msg, |pr, creates| {
+            if seen_prs.insert((pr.owner.clone(), pr.repo.clone(), pr.number)) {
+                let source = if creates {
+                    DetectedPrSource::Created
+                } else {
+                    DetectedPrSource::Mentioned
+                };
+                scanned.push(pr.with_source(source));
             }
-            let source = if pending_creates.remove(tool_use_id) {
-                DetectedPrSource::Created
-            } else {
-                DetectedPrSource::Mentioned
-            };
-            scanned.push(pr.with_source(source));
-        }
+        });
     }
     scanned
 }
 
-fn collect_pr_creates(msg: &ChatMessage, pending_creates: &mut HashSet<String>) {
-    pr_create_ids(msg, |id| {
-        pending_creates.insert(id.to_owned());
-    });
-}
+/// Picks out, in order, the messages `scan_history_for_prs` can learn from,
+/// so a streaming reader can drop the rest as it goes: the kept messages
+/// scan to the same links as the whole history. Feed it every message.
+#[derive(Default)]
+pub struct ScanFilter(TrustedCalls);
 
-/// Calls `found` with the id of each Bash tool call in an assistant message
-/// that creates a PR.
-fn pr_create_ids(msg: &ChatMessage, mut found: impl FnMut(&str)) {
-    if msg.r#type != ChatMessageType::Assistant {
-        return;
-    }
-    for block in &msg.content {
-        let MessageContent::Node(MessageContentNode::ToolUse {
-            id, name, input, ..
-        }) = block
-        else {
-            continue;
-        };
-        if !is_shell_tool(name) {
-            continue;
-        }
-        let Some(command) = input.get("command").and_then(|v| v.as_str()) else {
-            continue;
-        };
-        if is_pr_create_command(command) {
-            found(id);
-        }
+impl ScanFilter {
+    pub fn keep(&mut self, msg: &ChatMessage) -> bool {
+        self.0.observe(msg, |_, _| {})
     }
 }
 
-/// Whether `scan_history_for_prs` can read anything from `msg`: an assistant
-/// message with a PR-create Bash call, or a tool result carrying a PR link.
-/// A history reduced to the messages this accepts scans to the same links, so
-/// a streaming reader can drop the rest as it goes.
-pub fn is_scan_relevant(msg: &ChatMessage) -> bool {
-    let mut creates = false;
-    pr_create_ids(msg, |_| creates = true);
-    creates
-        || (msg.r#type == ChatMessageType::ToolResult
-            && msg.content.iter().any(|block| {
-                matches!(
-                    block,
-                    MessageContent::Node(MessageContentNode::ToolResult { content, .. })
-                        if extract_pr_from_tool_result(content).is_some()
-                )
-            }))
+/// The open tool calls whose results the scan reads, each with whether it
+/// creates a PR. Providers may reuse a call id across tools, so a later call
+/// with the same id replaces the earlier one.
+#[derive(Default)]
+struct TrustedCalls(HashMap<String, bool>);
+
+impl TrustedCalls {
+    /// Applies `msg`'s tool calls and results, passing each PR read from a
+    /// trusted result to `found`. Returns whether the message changed which
+    /// calls are open.
+    fn observe(&mut self, msg: &ChatMessage, mut found: impl FnMut(DetectedPrCore, bool)) -> bool {
+        let mut changed = false;
+        for block in &msg.content {
+            match (msg.r#type, block) {
+                (
+                    ChatMessageType::Assistant,
+                    MessageContent::Node(MessageContentNode::ToolUse {
+                        id, name, input, ..
+                    }),
+                ) => {
+                    changed |= match trusted_call(name, input.get("command")) {
+                        Some(creates) => {
+                            self.0.insert(id.clone(), creates);
+                            true
+                        }
+                        None => self.0.remove(id).is_some(),
+                    };
+                }
+                (
+                    ChatMessageType::ToolResult,
+                    MessageContent::Node(MessageContentNode::ToolResult {
+                        tool_use_id,
+                        content,
+                        ..
+                    }),
+                ) => {
+                    let Some(creates) = self.0.remove(tool_use_id) else {
+                        continue;
+                    };
+                    changed = true;
+                    if let Some(pr) = extract_pr_from_tool_result(content) {
+                        found(pr, creates);
+                    }
+                }
+                _ => {}
+            }
+        }
+        changed
+    }
+}
+
+/// `Some(creates)` when the live scan reads this call's result.
+fn trusted_call(name: &str, command: Option<&Value>) -> Option<bool> {
+    let command = command.and_then(Value::as_str);
+    let meta = ToolUseMeta { name, command };
+    should_scan_tool_result_for_pr(Some(&meta))
+        .then(|| is_shell_tool(name) && command.is_some_and(is_pr_create_command))
 }

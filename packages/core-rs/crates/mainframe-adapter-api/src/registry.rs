@@ -149,13 +149,24 @@ impl AdapterRegistry {
     /// Re-probe one adapter past the once-per-lifetime gate, after its CLI
     /// was updated in place: forget the cached catalog and the successful
     /// refresh, then run a fresh `--version` probe, capability recompute and
-    /// live catalog request. A no-op until refresh is allowed at boot.
+    /// live catalog request. A refresh already running may have probed the
+    /// old CLI, so this waits for it and then runs its own. A no-op until
+    /// refresh is allowed at boot.
     pub async fn force_refresh(&self, adapter_id: &str) -> Result<(), crate::AdapterError> {
         let Some(adapter) = self.get(adapter_id) else {
             return Ok(());
         };
+        if !self.refresh_allowed.load(Ordering::SeqCst) {
+            return Ok(());
+        }
+        let _claim = loop {
+            match self.in_flight.claim(adapter_id) {
+                Ok(claim) => break claim,
+                Err(waiter) => waiter.wait().await,
+            }
+        };
         adapter.invalidate_catalog();
         self.succeeded.remove(adapter_id);
-        self.refresh_adapter(adapter_id).await
+        self.run_refresh(adapter_id).await
     }
 }

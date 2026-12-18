@@ -11,7 +11,6 @@ use mainframe_runtime::ResolvedPath;
 
 use mainframe_adapter_api::{
     AdapterError, AdapterSession, BoxFuture, ContextFiles, ImageInput, SessionSink,
-    StopBackgroundTaskResult,
 };
 use mainframe_types::adapter::{
     AdapterProcess, AdapterProcessStatus, ControlResponse, ForkSource, SessionOptions,

@@ -283,8 +283,7 @@ pub(super) fn execution_mode_cli(mode: ExecutionMode) -> &'static str {
 
 pub(super) fn control_failure(raw: Option<&Value>, subtype: &str) -> AdapterError {
     let err = raw
-        .as_ref()
-        .and_then(|v| v.get("error"))
+        .and_then(|v| v.get("error").or_else(|| v.get("response")?.get("error")))
         .and_then(Value::as_str)
         .unwrap_or("timeout");
     AdapterError::ControlFailed {

@@ -66,8 +66,7 @@ mod fork;
 mod session_sink;
 pub use adapter_session::{
     AdapterSession, CollectedHistoryFiles, FirstWrite, HistoryFiles, HistoryPage,
-    HistoryPageFuture, InputQuiescence, QueuedWriteCheck, QueuedWriteGuard,
-    StopBackgroundTaskResult, WindowRequest,
+    HistoryPageFuture, InputQuiescence, QueuedWriteCheck, QueuedWriteGuard, WindowRequest,
 };
 pub use fork::{FORK_CUT_NOT_FOUND_REASON, ForkCut, ForkPinError, ForkPinRequest};
 pub use session_sink::SessionSink;

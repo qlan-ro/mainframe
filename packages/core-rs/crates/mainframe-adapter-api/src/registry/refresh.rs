@@ -32,7 +32,7 @@ impl AdapterRegistry {
         }
     }
 
-    async fn run_refresh(&self, adapter_id: &str) -> Result<(), AdapterError> {
+    pub(super) async fn run_refresh(&self, adapter_id: &str) -> Result<(), AdapterError> {
         let Some(adapter) = self.get(adapter_id) else {
             return Ok(());
         };

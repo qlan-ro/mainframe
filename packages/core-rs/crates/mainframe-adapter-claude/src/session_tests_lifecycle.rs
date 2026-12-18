@@ -6,34 +6,36 @@ async fn stop_background_task_returns_unavailable_when_stdin_destroyed() {
     let (tx, rx) = StdinTx::channel(8);
     drop(rx); // receiver gone => tx.is_closed() == destroyed
     s.set_stdin_for_test(Some(tx));
-    let r = s.stop_background_task("task-2".to_string()).await.unwrap();
-    assert!(!r.ok);
-    assert_eq!(r.error.as_deref(), Some("stdin unavailable"));
+    let r = s.stop_background_task("task-2".to_string()).await;
+    assert!(matches!(r, Err(AdapterError::NotSpawned(_))), "{r:?}");
 }
 
 #[tokio::test]
 async fn stop_background_task_error_on_error_envelope() {
-    let s = session();
-    let mut rx = spawned_with_stdin(&s);
-    let s2 = s.clone();
-    let pending = tokio::spawn(async move { s2.stop_background_task("task-4b".to_string()).await });
-    let bytes = tokio::time::timeout(Duration::from_secs(10), rx.recv())
-        .await
-        .unwrap()
-        .unwrap();
-    let payload = serde_json::from_slice::<Value>(&bytes).unwrap();
-    let request_id = payload["request_id"].as_str().unwrap();
-    s.control.resolve(
-        request_id,
-        Some(json!({ "request_id": request_id, "subtype": "error", "error": "no such task" })),
-    );
-    assert_eq!(
-        pending.await.unwrap().unwrap(),
-        StopBackgroundTaskResult {
-            ok: false,
-            error: Some("no such task".to_string())
-        }
-    );
+    for nested in [false, true] {
+        let s = session();
+        let mut rx = spawned_with_stdin(&s);
+        let s2 = s.clone();
+        let pending =
+            tokio::spawn(async move { s2.stop_background_task("task-4b".to_string()).await });
+        let bytes = tokio::time::timeout(Duration::from_secs(10), rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        let payload = serde_json::from_slice::<Value>(&bytes).unwrap();
+        let request_id = payload["request_id"].as_str().unwrap();
+        let reply = if nested {
+            let response = json!({ "error": "no such task" });
+            json!({ "request_id": request_id, "subtype": "error", "response": response })
+        } else {
+            json!({ "request_id": request_id, "subtype": "error", "error": "no such task" })
+        };
+        s.control.resolve(request_id, Some(reply));
+        assert_eq!(
+            pending.await.unwrap().unwrap_err().to_string(),
+            "stop_task failed: no such task"
+        );
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -63,9 +65,8 @@ async fn kill_resolves_only_after_child_emits_close() {
 async fn stop_background_task_returns_unavailable_when_no_stdin() {
     let s = session();
     s.set_child_for_test(dummy_child());
-    let r = s.stop_background_task("task-1".to_string()).await.unwrap();
-    assert!(!r.ok);
-    assert_eq!(r.error.as_deref(), Some("stdin unavailable"));
+    let r = s.stop_background_task("task-1".to_string()).await;
+    assert!(matches!(r, Err(AdapterError::NotSpawned(_))), "{r:?}");
 }
 
 #[tokio::test]
@@ -84,13 +85,7 @@ async fn stop_background_task_ok_on_success_envelope() {
         request_id,
         Some(json!({ "request_id": request_id, "subtype": "success", "response": {} }))
     ));
-    assert_eq!(
-        pending.await.unwrap().unwrap(),
-        StopBackgroundTaskResult {
-            ok: true,
-            error: None
-        }
-    );
+    pending.await.unwrap().unwrap();
 }
 
 #[tokio::test(start_paused = true)]
@@ -141,9 +136,8 @@ async fn stop_background_task_times_out_after_5s() {
     let handle = tokio::spawn(async move { s2.stop_background_task("task-3".to_string()).await });
     tokio::task::yield_now().await;
     tokio::time::advance(Duration::from_millis(5001)).await;
-    let r = handle.await.unwrap().unwrap();
-    assert!(!r.ok);
-    assert_eq!(r.error.as_deref(), Some("timeout"));
+    let r = handle.await.unwrap().unwrap_err();
+    assert_eq!(r.to_string(), "stop_task failed: timeout");
 }
 
 #[tokio::test]
