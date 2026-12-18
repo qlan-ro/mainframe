@@ -9,16 +9,16 @@
       },
       "mode": "changelog",
       "changelogPath": "CHANGELOG.md",
-      "lastReviewedRef": "2.1.351",
-      "lastReviewedAt": "2026-12-17",
+      "lastReviewedRef": "2.1.352",
+      "lastReviewedAt": "2026-12-18",
       "checklist": "docs/research/adapters/claude/CONSUMED-SURFACE.md"
     },
     "codex": {
       "repo": "openai/codex",
       "mode": "releases",
       "includePrerelease": false,
-      "lastReviewedRef": "rust-v0.178.0",
-      "lastReviewedAt": "2026-12-17",
+      "lastReviewedRef": "rust-v0.179.0",
+      "lastReviewedAt": "2026-12-18",
       "checklist": "docs/research/adapters/codex/CONSUMED-SURFACE.md"
     }
   }
