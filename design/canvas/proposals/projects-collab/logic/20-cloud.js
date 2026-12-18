@@ -1,0 +1,94 @@
+Object.assign(ACTIONS, {
+  nav(s, p) {
+    const me = s.people[p.who];
+    me.route = p.route;
+    if (p.art !== undefined) { me.art = p.art; me.ver = p.ver || null; me.artTab = p.tab || 'preview'; }
+    if (p.sid !== undefined) me.sid = p.sid;
+    if (p.pid) me.pid = p.pid;
+    if (p.setTab) me.setTab = p.setTab;
+  },
+  toastDone(s, p) { const me = s.people[p.who]; me.toasts = me.toasts.filter((t) => t.id !== p.id); },
+  closeDialog(s, p) { s.people[p.who].dialog = null; },
+
+  signinOpen(s, p) {
+    const me = s.people[p.who];
+    me.dialog = { kind: 'signin', step: 'form', email: PEOPLE[p.who].email, then: p.then || '', token: 0 };
+  },
+  signinEmail(s, p) { s.people[p.who].dialog.email = p.value; },
+  signinStart(s, p) {
+    const d = s.people[p.who].dialog;
+    if (!s.people[p.who].online) { d.error = 'You are offline. Connect to sign in.'; return; }
+    d.step = 'waiting';
+    d.error = '';
+    d.token = s.seq + 1;
+    s.seq += 1;
+    later(s, 1500, 'signinDone', { who: p.who, token: d.token });
+  },
+  signinCancel(s, p) {
+    const me = s.people[p.who];
+    const pj = hubOf(s, me.pid);
+    me.dialog = null;
+    toast(s, p.who, p.who === pj.owner && !pj.cloud ? 'Sign-in cancelled. ' + pj.name + ' stays local and your work is untouched.' : 'Sign-in cancelled. Nothing changed.');
+  },
+  signinDone(s, p) {
+    const me = s.people[p.who];
+    const d = me.dialog;
+    if (!d || d.kind !== 'signin' || d.token !== p.token) return;
+    me.account = 'in';
+    logCloud(s, nameOf(p.who) + ' signed in to Mainframe Cloud');
+    if (d.then === 'invite') ACTIONS.inviteOpen(s, p);
+    else if (d.then === 'worker') ACTIONS.workerOpen(s, { who: p.who, kind: d.kind2 || 'personal' });
+    else me.dialog = null;
+    toast(s, p.who, 'Signed in as ' + d.email);
+  },
+
+  setOnline(s, p) {
+    const me = s.people[p.who];
+    if (me.online === p.on) return;
+    if (!p.on) {
+      me.online = false;
+      me.caches = {};
+      allProjects(s).forEach((pj) => { if (pj.cloud && isMember(s, p.who, pj)) me.caches[pj.id] = cacheFor(s, pj); });
+      logCloud(s, nameOf(p.who) + '’s Mac went offline');
+      return;
+    }
+    me.online = true;
+    reconnect(s, p.who);
+  },
+  todoToggle(s, p) { const t = s.people[p.who].todos.find((x) => x.id === p.id); if (t) t.done = !t.done; },
+  todoInput(s, p) { s.people[p.who].newTodo = p.value; },
+  todoAdd(s, p) {
+    const me = s.people[p.who];
+    const text = (p.text || me.newTodo).trim();
+    if (!text) return;
+    me.todos.push({ id: nextId(s, 'td'), text, done: false, project: p.project || '' });
+    if (!p.text) me.newTodo = '';
+    if (p.text) toast(s, p.who, 'Added to your Today list. Only you can see it.');
+  },
+  todoAddRef(s, p) {
+    const me = s.people[p.who];
+    const pj = PROJECT_IDS.map((id) => access(s, p.who, id).proj).find((x) => x && x.tasks.some((y) => y.id === p.id));
+    const t = pj && pj.tasks.find((x) => x.id === p.id);
+    if (!t || me.todos.some((x) => x.ref === t.id)) return;
+    me.todos.push({ id: nextId(s, 'td'), text: t.id + ' ' + t.title, done: false, project: pj.name, ref: t.id });
+    toast(s, p.who, 'Added a private reference to Today. The shared task is unchanged.');
+  },
+});
+
+function reconnect(s, who) {
+  const me = s.people[who];
+  const lost = Object.keys(me.caches).map((id) => hubOf(s, id)).filter((pj) => !isMember(s, who, pj));
+  me.caches = {};
+  me.removedFrom = me.removedFrom.concat(lost.map((pj) => pj.id));
+  lost.forEach((pj) => toast(s, who, 'Your access to ' + pj.name + ' was removed while you were offline. Drafts stay on this Mac.'));
+  Object.keys(me.drafts).forEach((id) => {
+    const a = sharedById(s, id);
+    const d = me.drafts[id];
+    if (a && latest(a).n > d.base && isMember(s, who, projOfArt(s, id))) {
+      d.conflict = true;
+      toast(s, who, a.title + ' changed while you were offline (v' + latest(a).n + ' by ' + nameOf(latest(a).by) + '). Your draft is kept.');
+    }
+  });
+  logCloud(s, nameOf(who) + ' reconnected · shared content refreshed, nothing published');
+  resumeRuns(s);
+}
