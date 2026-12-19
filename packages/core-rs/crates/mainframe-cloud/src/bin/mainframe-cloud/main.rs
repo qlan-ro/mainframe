@@ -71,6 +71,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let port = env::var("MAINFRAME_CLOUD_PORT")?.parse::<u16>()?;
     let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await?;
     let store = CloudStore::open(Path::new(&env::var("MAINFRAME_CLOUD_DATABASE")?))?;
-    axum::serve(listener, app(store, provider, origins)).await?;
+    let public = app(store.clone(), provider, origins);
+    if let Some(port) = env::var_os("MAINFRAME_CLOUD_QUEUE_PORT") {
+        let port = port.to_string_lossy().parse::<u16>()?;
+        let private = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await?;
+        tokio::try_join!(async { axum::serve(listener, public).await }, async {
+            axum::serve(private, mainframe_cloud::queue_router(store)).await
+        })?;
+    } else {
+        axum::serve(listener, public).await?;
+    }
     Ok(())
 }

@@ -50,10 +50,10 @@
 | #636 | Authenticate forwarded personal workers | Opus high | `task_sUfmP0Rg5aFR_IES2ijn-` | `feat/projects-ssh-auth` | Integrated `496b15ece`. Three strict authentication tests passed. Desktop bridge enabled in `285bebdbc` |
 | #636 | Prepare a reviewed Git transfer | Opus high | `task_9xo3v1sAw_1DhdTdzJ24V` | `feat/projects-move-git` | Integrated `842a4101e`. Eleven tests passed including cancellation after an edit |
 | #636 | Freeze source turn admission during moves | Opus high | `task_X_mO50monKjFxnlp9uQv_` | `feat/projects-move-lock` | Integrated `91cc15f5e`. Idle and read-only gates covered on the branch |
-| #639 | Review worker shares and forks | Opus high | `task_tiuD_OXJR5RrdlNcn9Iv7` | `c96b8ab66` | Reviewed. Fixes in progress |
-| #633 | Review personal placement and mentions | Opus high | `task_WaB_gk_nKMRHa5rJc6Sve` | `c96b8ab66` | Reviewed. Fixes in progress |
+| #639 | Review worker shares and forks | Opus high | `task_tiuD_OXJR5RrdlNcn9Iv7` | `c96b8ab66` | Source and viewer fixes in `237dda02f` and `088c37d9b`. Verified archival and rejoin live. Network interruption hides the view by design. |
+| #633 | Review personal placement and mentions | Opus high | `task_WaB_gk_nKMRHa5rJc6Sve` | `c96b8ab66` | Fixed routing and cancellation in `5787c4b2f`, `6946a6834` and `8d3d72dd7`. Rechecked both restored audiences live |
 | #633 | Restore the intended bot through remounts | Opus high | `task_olYUKJ881Jjug0vsf8B9n` | `feat/projects-chip-restore` | Integrated 6946a6834 and 8d3d72dd7. Verified private and shared chips after switching sessions |
-| #639 | End permanently unavailable shares | Opus high | `task_FeXJjgwgiYyXRn05mVquv` | `feat/projects-branch-end` | In progress |
+| #639 | End permanently unavailable shares | Opus high | `task_FeXJjgwgiYyXRn05mVquv` | `feat/projects-branch-end` | Integrated `088c37d9b`, synchronization test fixed in `da4d636cb`. Archiving a chat ended a share with no viewers. |
 | #641 | Keep later prototype journeys separate from first release | — | — | — | Later |
 | #636 | Review and confirm a move | Opus high | `task_C9RdPdfPWEa4VN3vA5V4G` | `feat/projects-move-ui` | Integrated `e8b34fe22`. Recovery checks passed between isolated worker databases |
 | #636 | Open drafts on another personal worker | Opus high | `task_RbJ45Gc_MBHclF1EfKIRG` | `feat/projects-worker-drafts` | Integrated `280c48245`. 99 checks on branch |
@@ -63,13 +63,19 @@
 | #636 | Confirm additional folders on the chosen worker | Opus high | `task_pRbERiIwMrTCjbzcDQxGu` | `feat/projects-extra-folders` | Integrated `043baf8cc` as worker schema 64 |
 | #636 | One Mac file in a worker job | Opus high | `task_AlrwRtIpD7mDnXCtfjPLd` | `feat/projects-file-ref` | Integrated `6ced045cf`. Verified private context removal with simultaneous extra folders |
 | #636 | Share one bot protocol between Pocket and desktop | Opus medium | `task_IxzUojp2pYViBOlshg_Mn` | `feat/projects-bot-transport` | Integrated `b07d49730`. 1,250 client, 240 mobile and 86 UI tests on branch |
-| #639 | Worker sends a live branch view | Opus high | `task_yhGDEqgEDXd3IJ7jlyJzU` | `feat/projects-live-channel` | Integrated `caa80947e` with coordinator fixes. Eight channel tests. Delegated interop probe waiting for permission |
+| #639 | Worker sends a live branch view | Opus high | `task_yhGDEqgEDXd3IJ7jlyJzU` | `feat/projects-live-channel` | Integrated `caa80947e` with coordinator fixes. Eight channel tests. Stopped the redundant probe after integrated loopback interoperability passed |
 | #634 | Control private specialist handoffs | Opus medium | `task_gRhfW9y5KN5_h_vOZbZ6g` | `feat/projects-specialist-settings` | Integrated `4b5b80ee2`. Settings, stale saves and Manual approval tests passed on branch |
 | #636 | Discover newly installed SSH worker providers | Opus medium | `task_PQExR6J_bRpxOK3EARX-y` | `feat/projects-provider-path` | Integrated `c96b8ab66`. 85 runtime and 42 shell tests on branch |
 | #636 | Check Pocket on iOS with a separate worker | Opus high | `task_i0DPct4OU3bMFg2Sg2W8l` | `feat/projects-pocket-qa` | Simulator passed. Offline recovery needed a return to Bots |
-| #636 | Retry the same Pocket bot on reconnect | Opus medium | `task_ev2LQjZLlBSEf-8BXchoN` | `feat/projects-pocket-reconnect` | In progress |
-| #641 | Review shared bot and worker integration | Opus high | `task_C1TjQN2Gai5aPnDywkX_S` | `6946a6834` | Reviewed. Polling, access and routing fixes in progress |
-| #640 | Recheck transient errors and outbound worker matches | Opus high | `task_lXrkexum30ECs4D_ZpPkC` | `feat/projects-workspace-reconnect` | In progress |
+| #636 | Retry the same Pocket bot on reconnect | Opus medium | `task_ev2LQjZLlBSEf-8BXchoN` | `feat/projects-pocket-reconnect` | Integrated `ebd6b6c0f`. 723 mobile tests passed. Reconnect change checked in components. |
+| #641 | Review shared bot and worker integration | Opus high | `task_C1TjQN2Gai5aPnDywkX_S` | `6946a6834` | Addressed in `2109ed8b7` and `c50af2933`. Rechecked audience change with two members. |
+| #640 | Recheck transient errors and outbound worker matches | Opus high | `task_lXrkexum30ECs4D_ZpPkC` | `feat/projects-workspace-reconnect` | Integrated `c50af2933`. 54 tests on branch. |
+| #641 | Review draft editing and publication | Opus high | `task_WuSqSg8RyGDYIRh7xpBOT` | `a2aca7888` | Addressed in `285a37e49`, `b1c76f155` and `4c1cdc0c3`. Checked offline edits, interrupted linking and removal with two accounts. |
+| #638 | Recover an interrupted publication link | Opus high | `task_0fQDTFPop7cTYG18tKULo` | `feat/projects-publish-recovery` | Integrated `285a37e49`. Reopened and linked the original version after reload |
+| #638 | Distinguish original drafts from imports | Opus medium | `task_2BiXS5IpvADxeIZ1YrMpZ` | `feat/projects-draft-origin` | Integrated `b1c76f155` at worker schema 66. Tested both origins after removal |
+| #641 | Review worker failure handling | Opus high | `task_tPL-WJlkBRgYhZhcSNWN7` | `b1c76f155` | Reviewed. Timeouts and errors assigned to #640 |
+| #640 | Cancel queued prompts across grant loss | Opus high | `task_GO-Leq2mDtZIGhIaB4d28` | `feat/projects-queue-grants` | In progress |
+| #640 | Report worker availability and denied actions | Opus medium | `task_2FK_BXzkn6vhBcxZBobfZ` | `feat/projects-shared-availability` | In progress |
 
 ## Journey checks
 
@@ -82,10 +88,10 @@
 | J05 | S2 | Continue a Home topic in a separate session | Live subset | Cancelled once, then created Launch copy, returned to Home and opened the fork marker with Enter. Mock fork returned extra recorded rows. Provider history boundary still needs verification. |
 | J06 | S2 | Choose between repositories | Live subset | Selected layout-print, the second Git folder. The sent session used its branch and reopened there after reload. After fixing the pre-send header, choosing layout-print showed its branch in the header and composer. |
 | J07 | S2 | Chat with a bot from the sidebar | Live subset | Created and reopened Iris twice. No duplicate conversation |
-| J08 | S2 | Update instructions in the same Home chat | Live subset | James published v1 and v2. Olivia saw each revision read-only. Pending provider check |
+| J08 | S2 | Update instructions in the same Home chat | Live subset | In the same two Home chats, the mock provider received v1 on the first turn and v2 on the next. The earlier team rule was absent on both second turns. |
 | J09 | S2 | Approve a bot handoff | Live subset | James approved one Finch handoff and declined the other. The mock provider received one request and Home credited Finch. |
-| J10 | S2 | Manage personal memory | Live subset | Olivia saved a project preference. Reload and account isolation pending |
-| J11 | S2 | Save a color choice for the project | Live subset | Sent an explicit note in Home. Cloud held only the single sentence. Provider retrieval pending. |
+| J10 | S2 | Manage personal memory | Live subset | Olivia saved a project preference and reopened it after reload. Signing out showed an empty field in that project. Signing back in restored her text. |
+| J11 | S2 | Save a color choice for the project | Live subset | Cloud received one explicit note. Both mock providers received the map pin preference on the first turn. |
 | J12 | S2 | Complete a personal todo | Live subset | Added, reopened and completed a private todo |
 | J13 | S2 | Ask the personal assistant | Live subset | My Work sent the same question to Layout using Ask, Delegate and Continue. The worker saved one chat per mode. Continue opened its chat and all three links survived reload. |
 | J14 | S3 | Switch Cloud accounts | Live subset | Device sign-in with two fictional accounts. Real identity provider untested |
@@ -93,14 +99,14 @@
 | J16 | S3 | Accept a project invitation | Live subset | Separate worker created a private Home after acceptance. No inherited Iris or drafts |
 | J17 | S3 | Assign and discuss an issue | Live subset | Assigned an issue to Olivia. She opened it from My Work, commented and James read it |
 | J18 | S3 | Remove and reinvite a member | Live subset | Removal closed the issue. Reinviting Olivia created a new private workspace and membership, leaving the old one local |
-| J19 | S3 | Transfer ownership and leave | Live subset | James made Olivia the owner of Editorial and left. He kept private Home and saw access had ended. The open People list in Wayfinder refreshed when Olivia joined. |
+| J19 | S3 | Transfer ownership and leave | Live subset | James transferred Editorial to Olivia and left with his private Home intact. Her invitation preview identified the Cloud project. The roster refreshed after a join. |
 | J20 | S3 | Share a bot template | Live subset | James published Iris. Olivia had no publish controls and copied it privately as Finch. James still saw only Iris |
-| J21 | S4 | Publish into a shared folder | Live subset | James created Launch. Olivia saw an empty folder until James confirmed publication of Design brief |
-| J22 | S4 | Find and link a fixed version | Live subset | Opened v1 from History after v2 was current. Renderer check passed for current and fixed links. Live link open pending |
+| J21 | S4 | Publish into a shared folder | Live subset | James published Design brief to Launch. In a separate publication a failed worker link, edit and reload left one Cloud version. Retry linked it and the subsequent edit required review. |
+| J22 | S4 | Find and link a fixed version | Live subset | Olivia followed two links from a transcript in another project. The fixed link showed the original note at v1 and identified v3 as latest. The current link opened v3. |
 | J23 | S4 | Edit, compare and restore | Live subset | Olivia imported v1, edited it and published v2. James restored v1 into a separate draft |
 | J24 | S4 | Request a review on a version | Live subset | Linked an issue, requested a review, commented, resolved and reviewed v2. A new publication left v3 unreviewed |
 | J25 | S4 | Preview a multi-file artifact | Live subset | Field notes loaded bundled CSS and suppressed the script. Both viewers saw binary file details. Version-specific permission controls remain open. |
-| J26 | S4 | Overwrite a newer version or keep the draft | Live subset | James saw both versions in a diff. Keep v2 preserved his draft and both versions. Offline and overwrite pending |
+| J26 | S4 | Overwrite a newer version or keep the draft | Live subset | Olivia saved offline. Keep v4 left her changes private. A concurrent v5 required another decision. Overwrite created v6 and preserved all five earlier versions. |
 | J27 | S5 | Connect a personal worker | Live subset | Signed out, paired a second strict daemon using the CLI and created Printing there. Anonymous projects request returned 401. Linux SSH install pending. |
 | J28 | S5 | Edit a file on a remote worker | Live subset | Opened Stock instructions on the Mac through a confirmed project link. Stopped the personal worker before saving. Retry kept the unsaved edit and saved revision 2 only on the worker. |
 | J29 | S5 | Resume a bot or approve a job in Pocket | Live subset | On iOS Simulator, Pocket paired to a strict worker, reopened two existing threads, sent in one and allowed a Write request once. A separate job approval was not tested. |
@@ -119,14 +125,14 @@
 | J42 | S5 | Run a Mac build from the server | Live subset | Linked Printing to Layout, selected Finch from the server coordinator and saw both commits. Cancel retained the draft. Retry recorded the chosen Mac commit in the receipt. Mock provider only. |
 | J43 | S5 | Move a coding session | Live subset | Cancel created no import. Moved six messages to Studio Server. Verified v2 at HEAD, v3 staged, v4 unstaged, a new file and an excluded log. Following the source link reopened the same worktree. A later edit stayed on the server. See [recovery tests](MOVES.md) |
 | J44 | S7 | Work with a shared Designer | Live subset | James and Olivia opened separate Shared Designer threads on Studio Server. James read Olivia’s thread without a composer or controls. |
-| J45 | S7 | Mention a shared bot from Home | Live subset | James saw the audience in the inline chip and sent once from Home. Olivia read the question and reply. The worker held two direct conversations and one consult. |
+| J45 | S7 | Mention a shared bot from Home | Live subset | James sent a question to Shared Designer. Olivia read both rows. Changing the worker audience after selection held the draft and created no chat. After restoring access, a fresh selection sent once. |
 | J46 | S6 | View one branch without worker access | Live subset | Olivia viewed the selected branch from her own worker without pairing to James. No input controls |
 | J47 | S6 | When the source goes offline | Live subset | With James’s desktop closed Olivia saw four rows. Stopping the worker hid them. Restart restored exactly four. James revoked from a separate profile while offline. After restart the grant was gone. Loopback passed. Direct LAN connection timed out. |
 | J48 | S6 | Fork during a reply | Live subset | During a delayed second response Olivia saw four rows. Her worker saved only the completed first two, and opened that copy. An interrupted fork cannot save after reconnect in the regression test. |
 | J49 | S7 | Share from a project worker | Live subset | James read two rows from Olivia’s Studio Server session. Revoking her worker grant ended the share. Restoring her access left his shared sessions list empty. |
-| J50 | S6 | What can Olivia reopen after she rejoins? | Live subset | Olivia forked four messages. After James stopped sharing, reloading her app reopened her own copy. Removal and rejoining with this fork still need a replay. |
+| J50 | S6 | What can Olivia reopen after she rejoins? | Live subset | Rejoining restored only the whole-project branch. The selected share stayed closed and the private fork remained readable. Archiving the source with no viewers ended the share. Removal hid an imported draft but kept Olivia’s own edited original without Publish. |
 | J51 | S7 | Keep the outcome available tomorrow | Live subset | With James’s worker stopped, Olivia opened the published HTML bundle and inspected its binary file. Independent server streaming is still open. |
-| J52 | S3 | Add personal coordinator instructions | Live subset | Olivia kept her preference after James changed the team rules. His personal field stayed empty |
-| J53 | S2 | Navigate projects, bots and sessions | Live subset | Grouped Layout sessions by status. Running and Needs you hid its four idle rows while Wayfinder and Finch stayed visible. All sessions restored the four rows. |
+| J52 | S3 | Add personal coordinator instructions | Live subset | Only Olivia’s mock provider received her private preference. It remained present after the team instructions changed. |
+| J53 | S2 | Navigate projects, bots and sessions | Live subset | Checked session filters with four idle sessions. Home showed Design brief v6 separately from four private drafts, and clicking v6 opened the published text. |
 
 Live subset checks used the isolated desktop renderer and Rust workers on December 19, starting with `36db941a1` and the integration changes for account sync. James and Olivia used different browser profiles, worker databases and a real Cloud router with a local test identity provider. No native build, real provider turn or device is implied.

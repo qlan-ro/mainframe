@@ -182,3 +182,41 @@ async fn revoked_tickets_do_not_consume_the_restored_workspaces_capacity() {
     let fresh = issue(&t.james, &id).await;
     check(&h.anonymous(), &fresh, true).await;
 }
+
+#[tokio::test]
+async fn queue_grants_survive_disconnects_but_change_on_revocation_and_restoration() {
+    const QUEUE: &str = "/v1/worker-access/queue";
+    let h = Harness::new();
+    let t = team(&h).await;
+    let worker = t.james.post(WORKERS, registration()).await;
+    let id = worker.str("id");
+    let member = &t.olivia_membership;
+    let access =
+        |workspace: Value| json!({"projectId":"northwind","workerId":id,"workspaceId":workspace});
+    let owner = access(worker.data()["workspaceId"].clone());
+    grant(&t.james, &id, member, 1, true).await.data();
+    let input = access(t.olivia.list(WORKERS).await[0]["workspaceId"].clone());
+    let active = json!({"active":true,"epoch":0});
+    let inactive = json!({"active":false});
+    assert_eq!(
+        h.anonymous().post(QUEUE, input.clone()).await.status,
+        StatusCode::NOT_FOUND
+    );
+    let queue = h.queue();
+    assert_eq!(queue.post(QUEUE, input.clone()).await.data(), &active);
+    for field in ["projectId", "workerId", "workspaceId"] {
+        let mut wrong = input.clone();
+        wrong[field] = json!("elsewhere");
+        assert_eq!(queue.post(QUEUE, wrong).await.data(), &inactive);
+    }
+    grant(&t.james, &id, member, 2, false).await.data();
+    assert_eq!(queue.post(QUEUE, input.clone()).await.data(), &inactive);
+    grant(&t.james, &id, member, 3, true).await.data();
+    drop((t, queue));
+    let h = h.reopen();
+    assert_eq!(h.queue().post(QUEUE, owner).await.data(), &active);
+    assert_eq!(
+        h.queue().post(QUEUE, input).await.data(),
+        &json!({"active":true,"epoch":2})
+    );
+}

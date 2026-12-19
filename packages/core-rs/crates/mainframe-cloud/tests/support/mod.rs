@@ -38,6 +38,12 @@ impl Harness {
         self.anonymous().with_member(member)
     }
 
+    pub fn queue(&self) -> Client {
+        Client {
+            app: mainframe_cloud::queue_router(self.store.clone()),
+        }
+    }
+
     pub fn anonymous(&self) -> Client {
         Client {
             app: router(self.store.clone()),

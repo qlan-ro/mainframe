@@ -8,6 +8,8 @@ mod signals;
 mod source;
 mod templates;
 mod worker_access;
+mod worker_queue;
+pub use worker_queue::queue_router;
 mod workers;
 
 use axum::Router;
