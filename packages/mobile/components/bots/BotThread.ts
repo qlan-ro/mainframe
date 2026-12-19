@@ -1,6 +1,13 @@
 import { createContext, useContext, useLayoutEffect, useState } from 'react';
 
-export const BotThread = createContext<{ title: string; subtitle: string; draftKey: string } | null>(null);
+export const BotThread = createContext<{ name: string; title: string; subtitle: string; draftKey: string } | null>(
+  null,
+);
+
+export function useReplyPlaceholder() {
+  const name = useContext(BotThread)?.name;
+  return `Reply to ${name ?? 'Mainframe'}…`;
+}
 
 const drafts = new Map<string, string>();
 

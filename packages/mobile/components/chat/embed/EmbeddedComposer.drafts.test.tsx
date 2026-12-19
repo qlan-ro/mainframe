@@ -241,10 +241,22 @@ it('closes the edit when the reply arrives for an untouched save', async () => {
   );
 });
 
+it('names the bot in the reply prompt only inside a bot thread', () => {
+  const plain = render(<EmbeddedComposer chatId="garden" />);
+  expect(draftField()).toHaveAttribute('placeholder', 'Reply to Mainframe…');
+  plain.unmount();
+  render(
+    <BotThread.Provider value={{ draftKey: 'north', name: 'Iris', title: 'Home · Iris', subtitle: 'Garden' }}>
+      <EmbeddedComposer chatId="garden" />
+    </BotThread.Provider>,
+  );
+  expect(draftField()).toHaveAttribute('placeholder', 'Reply to Iris…');
+});
+
 it('restores unsent text only on its worker and clears it after delivery', async () => {
   const open = (draftKey: string) =>
     render(
-      <BotThread.Provider value={{ draftKey, title: 'Iris', subtitle: 'Garden' }}>
+      <BotThread.Provider value={{ draftKey, name: 'Iris', title: 'Iris', subtitle: 'Garden' }}>
         <EmbeddedComposer chatId="garden" />
       </BotThread.Provider>,
     );

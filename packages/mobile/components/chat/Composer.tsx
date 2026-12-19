@@ -1,4 +1,4 @@
-import { useReplyText } from '../bots/BotThread';
+import { useReplyPlaceholder, useReplyText } from '../bots/BotThread';
 import { useComposerImages } from './composer/useComposerImages';
 import { ApiRequestError } from '../../lib/api';
 import { UnconfirmedSend } from '../../lib/unconfirmed-send';
@@ -94,6 +94,7 @@ export const Composer = memo(function Composer({
 
   const [focused, setFocused] = useState(false);
   const [text, setText] = useReplyText(Boolean(isEditing));
+  const replyPlaceholder = useReplyPlaceholder();
   const { images, setImages, handlePaste, pickFromLibrary, openCamera, removeImage } = useComposerImages();
   const [sheetVisible, setSheetVisible] = useState(false);
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
@@ -236,7 +237,7 @@ export const Composer = memo(function Composer({
                     color: t.text,
                     textAlignVertical: 'top',
                   }}
-                  placeholder={quote ? 'Add a message…' : 'Reply to Mainframe…'}
+                  placeholder={quote ? 'Add a message…' : replyPlaceholder}
                   placeholderTextColor={t.text4}
                   value={text}
                   onChangeText={setText}

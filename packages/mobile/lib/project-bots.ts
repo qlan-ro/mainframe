@@ -12,9 +12,13 @@ import { useTokenRevisions } from './token-store';
 export type Conversation = {
   botId: string;
   chatId: string;
+  name: string;
   title: string;
   shared: boolean;
 };
+
+class PairingChangedError extends Error {}
+class ConversationUnavailableError extends Error {}
 
 export type BotProject = {
   id: string;
@@ -34,7 +38,7 @@ export function assertWorker(server: Server, origin: string) {
   const { servers, status } = useServersStore.getState();
   const current = servers.find((item) => item.id === server.id);
   if (!current || workerKey(current, useTokenRevisions.getState()[server.id] ?? 0) !== origin) {
-    throw new Error('Worker pairing changed');
+    throw new PairingChangedError('Worker pairing changed');
   }
   if (status[server.id] === 'needs-repair') throw new ApiRequestError('Pair this worker again', [], 401);
 }
@@ -51,7 +55,8 @@ async function workerHttp(server: Server, origin: string, signal: AbortSignal) {
   const baseUrl = normalizeUrl(server.host).replace(/\/+$/, '');
   const fetchChecked: ClientFetch = async (url, init) => {
     check();
-    if (new URL(url).origin !== new URL(baseUrl).origin) throw new Error('Worker origin changed');
+    if (new URL(url).origin !== new URL(baseUrl).origin)
+      throw new ConversationUnavailableError('Worker origin changed');
     const controller = new AbortController();
     const abort = () => controller.abort();
     signal.addEventListener('abort', abort);
@@ -66,7 +71,7 @@ async function workerHttp(server: Server, origin: string, signal: AbortSignal) {
       });
       check();
       if (response.url && new URL(response.url).origin !== new URL(baseUrl).origin) {
-        throw new Error('Worker origin changed');
+        throw new ConversationUnavailableError('Worker origin changed');
       }
       const body = await response.text();
       check();
@@ -97,12 +102,21 @@ export function directoryDenied(error: unknown) {
   return error instanceof ApiRequestError && [403, 404].includes(error.status);
 }
 
+export type OpenFailure = 'offline' | 'unavailable' | 'repair';
+
+export function openFailure(error: unknown): OpenFailure {
+  if (error instanceof PairingChangedError || pairingRejected(error)) return 'repair';
+  if (error instanceof ConversationUnavailableError || directoryDenied(error)) return 'unavailable';
+  return 'offline';
+}
+
 function conversation(bot: ProjectBot): Conversation[] {
   return bot.chatId
     ? [
         {
           botId: bot.id,
           chatId: bot.chatId,
+          name: bot.name,
           title: bot.coordinator ? `Home · ${bot.name}` : bot.name,
           shared: bot.shared,
         },
@@ -135,7 +149,7 @@ async function verifyBot(http: ReturnType<typeof createHttpClient>, project: Bot
   const { bots } = await createProjectBotsApi(http).list(0, project.id);
   const current = bots.find((item) => item.id === bot.botId);
   if (!current || current.chatId !== bot.chatId || current.shared !== bot.shared) {
-    throw new Error('Conversation changed');
+    throw new ConversationUnavailableError('Conversation changed');
   }
 }
 
@@ -156,7 +170,7 @@ export async function readWorkerBotChat(
   ).getChat(0, bot.chatId);
   check();
   if (chat.id !== bot.chatId || chat.projectId !== project.id || chat.status === 'archived' || chat.delegation) {
-    throw new Error('Conversation unavailable');
+    throw new ConversationUnavailableError('Conversation unavailable');
   }
   return chat;
 }
