@@ -6,17 +6,27 @@
 //! - `personal_worker_disconnect({ workerId })` → `null`
 //! - `personal_worker_list()` → `[{ workerId, label, target, version, baseUrl }]`
 //!   (`baseUrl` is null while disconnected)
+//! - `personal_worker_providers({ workerId })` → `[{ provider, installed, version, account }]`
+//!   (`provider` is `claude` or `codex`; `account` is `signed-in`, `signed-out` or `unknown`)
+//! - `personal_worker_install_provider({ workerId, provider })` → one provider status
+//! - `personal_worker_sign_in({ id, workerId, provider, cols, rows, onData, onExit })`
+//!   → `null`; opens terminal `id` running only that CLI's sign-in over ssh, then
+//!   `terminal_write`, `terminal_resize` and `terminal_kill` drive it
 //! - errors reject with `{ code, message }`
 //! - event `personal-worker:disconnected` with `{ workerId }` when a forward drops
 
 use std::sync::Arc;
 
+use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Emitter, State};
 
 use super::error::WorkerError;
 use super::ports::SystemPorts;
+use super::providers::{Provider, ProviderStatus};
 use super::service::{Connection, Service, Setup, WorkerSummary};
+use super::ssh::SSH_PROGRAM;
 use super::store::Store;
+use crate::terminal::{ExitEvent, TerminalManager};
 
 pub type PersonalWorkers = Service<SystemPorts>;
 
@@ -72,4 +82,52 @@ pub fn personal_worker_list(
     workers: State<'_, PersonalWorkers>,
 ) -> Result<Vec<WorkerSummary>, WorkerError> {
     workers.list()
+}
+
+#[tauri::command]
+pub async fn personal_worker_providers(
+    workers: State<'_, PersonalWorkers>,
+    worker_id: String,
+) -> Result<Vec<ProviderStatus>, WorkerError> {
+    workers.providers(&worker_id).await
+}
+
+#[tauri::command]
+pub async fn personal_worker_install_provider(
+    workers: State<'_, PersonalWorkers>,
+    worker_id: String,
+    provider: Provider,
+) -> Result<ProviderStatus, WorkerError> {
+    workers.install_provider(&worker_id, provider).await
+}
+
+#[allow(clippy::too_many_arguments)]
+#[tauri::command]
+pub fn personal_worker_sign_in(
+    workers: State<'_, PersonalWorkers>,
+    terminals: State<'_, TerminalManager>,
+    id: String,
+    worker_id: String,
+    provider: Provider,
+    cols: u16,
+    rows: u16,
+    on_data: Channel,
+    on_exit: Channel<ExitEvent>,
+) -> Result<(), WorkerError> {
+    let mut argv = vec![SSH_PROGRAM.to_string()];
+    argv.extend(workers.sign_in_args(&worker_id, provider)?);
+    terminals
+        .spawn_program(
+            &id,
+            &argv,
+            cols,
+            rows,
+            move |bytes| {
+                let _ = on_data.send(InvokeResponseBody::Raw(bytes));
+            },
+            move |code| {
+                let _ = on_exit.send(ExitEvent { code });
+            },
+        )
+        .map_err(|_| WorkerError::SignInUnavailable)
 }

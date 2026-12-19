@@ -14,6 +14,7 @@ import {
   MoreHorizontalIcon,
   PencilIcon,
   PlusIcon,
+  SparklesIcon,
   Trash2Icon,
   WifiOffIcon,
 } from 'lucide-react';
@@ -29,6 +30,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import { WorkerPreferenceItems } from '@/features/projects/placement/WorkerPreferenceItems';
+import { isPersonalSsh } from './personal-worker';
 import { ConnDot, DAEMON_STATUS, DaemonGlyph, type DaemonStatus } from './daemon-status';
 
 export interface DaemonMenuItemsProps {
@@ -40,6 +42,8 @@ export interface DaemonMenuItemsProps {
   onRepair: (d: DaemonMeta) => void;
   onRemove: (d: DaemonMeta) => void;
   onAddRemote: () => void;
+  /** Present for personal SSH workers, whose AI providers this Mac can set up. */
+  onProviders?: (d: DaemonMeta) => void;
 }
 
 function isDown(status: DaemonStatus): boolean {
@@ -80,9 +84,10 @@ function RemoteItem({
   onRename,
   onRepair,
   onRemove,
+  onProviders,
 }: { d: DaemonMeta; status: DaemonStatus; active: boolean } & Pick<
   DaemonMenuItemsProps,
-  'onSwitch' | 'onRename' | 'onRepair' | 'onRemove'
+  'onSwitch' | 'onRename' | 'onRepair' | 'onRemove' | 'onProviders'
 >) {
   return (
     <div className="flex items-center gap-1">
@@ -109,6 +114,12 @@ function RemoteItem({
               <span className="ml-auto text-xs text-muted-foreground">Token revoked or expired</span>
             )}
           </DropdownMenuItem>
+          {onProviders && (
+            <DropdownMenuItem data-testid={`daemon-row-${d.id}-providers`} onSelect={() => onProviders(d)}>
+              <SparklesIcon />
+              AI providers…
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem
             variant="destructive"
             data-testid={`daemon-row-${d.id}-remove`}
@@ -132,6 +143,7 @@ export function DaemonMenuItems({
   onRepair,
   onRemove,
   onAddRemote,
+  onProviders,
 }: DaemonMenuItemsProps) {
   const local = daemons.find((d) => d.kind === 'local');
   const remotes = daemons.filter((d) => d.kind === 'remote');
@@ -178,6 +190,7 @@ export function DaemonMenuItems({
             onRename={onRename}
             onRepair={onRepair}
             onRemove={onRemove}
+            onProviders={onProviders && isPersonalSsh(d.id) ? onProviders : undefined}
           />
         ))
       )}

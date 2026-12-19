@@ -10,6 +10,8 @@ use tokio::sync::watch;
 
 use super::error::WorkerError;
 use super::ports::{HttpFailure, Master, Ports, SshOutput};
+use super::provider_fakes::ProviderHost;
+use super::providers::SCRIPT as PROVIDER_SCRIPT;
 use super::release::{release_api_url, sha256_hex, Arch, REPO};
 use super::service::Service;
 use super::session::ExitHook;
@@ -34,6 +36,7 @@ pub struct World {
     pub health_pid: u32,
     pub strict_auth: bool,
     pub masters: Vec<watch::Sender<bool>>,
+    pub providers: ProviderHost,
 }
 
 pub fn metadata_with(digest: Option<String>) -> Vec<u8> {
@@ -67,6 +70,7 @@ impl Default for World {
             health_pid: DAEMON_PID,
             strict_auth: true,
             masters: Vec::new(),
+            providers: ProviderHost::default(),
         }
     }
 }
@@ -74,6 +78,9 @@ impl Default for World {
 impl World {
     fn script(&mut self, op: &[String], stdin: &[u8]) -> String {
         let op: Vec<&str> = op.iter().map(String::as_str).collect();
+        if stdin == PROVIDER_SCRIPT.as_bytes() {
+            return self.providers.reply(&op);
+        }
         match op.as_slice() {
             ["prepare", _] => format!(
                 "ok x64 {}",

@@ -6,8 +6,8 @@ import type { UseDaemonRegistryResult } from './use-daemon-registry';
 
 const PREFIX = 'ssh:';
 export const isPersonalSsh = (id: string) => id.startsWith(PREFIX);
-const nativeId = (id: string) => id.slice(PREFIX.length);
-function native() {
+export const nativeId = (id: string) => id.slice(PREFIX.length);
+export function native() {
   const api = getHost().personalWorkers;
   if (!api) throw new Error('Use the desktop app to connect over SSH.');
   return api;
@@ -58,7 +58,7 @@ export async function installWorker(
     const { token, deviceId } = await confirmPairing(url, setup.pairingCode, 'Mainframe Desktop');
     await registry.add({ id, host: target, kind: 'remote', label: setup.label, device: deviceId }, token);
     clearAuthFailure(id);
-    return setup.label;
+    return { id, label: setup.label };
   } catch {
     await api.disconnect(setup.workerId).catch(() => undefined);
     throw new Error('Couldn’t finish pairing. Check your keychain and try again.');

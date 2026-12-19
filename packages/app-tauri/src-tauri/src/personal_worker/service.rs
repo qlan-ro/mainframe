@@ -62,6 +62,7 @@ pub struct Service<P: Ports> {
     pub(super) control_root: PathBuf,
     pub(super) sessions: Arc<Sessions>,
     ops: tokio::sync::Mutex<()>,
+    pub(super) provider_ops: tokio::sync::Mutex<()>,
 }
 
 impl<P: Ports> Service<P> {
@@ -79,6 +80,7 @@ impl<P: Ports> Service<P> {
             control_root,
             sessions: Sessions::new(on_exit),
             ops: tokio::sync::Mutex::new(()),
+            provider_ops: tokio::sync::Mutex::new(()),
         }
     }
 
@@ -161,7 +163,7 @@ impl<P: Ports> Service<P> {
     }
 }
 
-fn ensure_supported() -> Result<(), WorkerError> {
+pub(super) fn ensure_supported() -> Result<(), WorkerError> {
     if cfg!(unix) {
         Ok(())
     } else {

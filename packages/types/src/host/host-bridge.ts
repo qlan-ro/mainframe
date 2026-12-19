@@ -125,6 +125,16 @@ export interface PreviewHandle {
   destroy(): void;
 }
 
+export type WorkerProvider = 'claude' | 'codex';
+
+/** A provider CLI on a personal worker. `account` is read from the CLI's exit status only. */
+export interface WorkerProviderStatus {
+  provider: WorkerProvider;
+  installed: boolean;
+  version: string | null;
+  account: 'signed-in' | 'signed-out' | 'unknown';
+}
+
 interface ForwardedWorker {
   workerId: string;
   label: string;
@@ -138,6 +148,15 @@ export interface HostBridge {
     reconnect(workerId: string): Promise<ForwardedWorker>;
     disconnect(workerId: string): Promise<void>;
     onDisconnected(callback: (workerId: string) => void): Promise<Unsubscribe>;
+    providers(workerId: string): Promise<WorkerProviderStatus[]>;
+    installProvider(workerId: string, provider: WorkerProvider): Promise<WorkerProviderStatus>;
+    /** A terminal running only the CLI's own sign-in on the worker, for the person to complete. */
+    signIn(
+      workerId: string,
+      provider: WorkerProvider,
+      opts: Omit<TerminalOpts, 'cwd'>,
+      handlers: TerminalHandlers,
+    ): Promise<TerminalHandle>;
   };
   app: {
     getInfo(): Promise<AppInfo>;

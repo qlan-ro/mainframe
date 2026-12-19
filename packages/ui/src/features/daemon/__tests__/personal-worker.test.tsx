@@ -8,7 +8,7 @@ import { useDaemonRegistry, daemonTarget } from '../use-daemon-registry';
 import { PersonalWorkerDialog } from '../PersonalWorkerDialog';
 
 const setup = { workerId: 'alpha', label: 'Studio', baseUrl: 'http://127.0.0.1:39101', pairingCode: '239814' };
-function fixture(fail = false) {
+function fixture(fail = false, onPaired = vi.fn()) {
   const initial = new FakeHostBridge();
   const workers: NonNullable<HostBridge['personalWorkers']> = {
     setup: async () => {
@@ -19,6 +19,9 @@ function fixture(fail = false) {
     reconnect: async () => ({ ...setup, baseUrl: 'http://127.0.0.1:39102' }),
     disconnect: vi.fn(),
     onDisconnected: vi.fn(),
+    providers: vi.fn(),
+    installProvider: vi.fn(),
+    signIn: vi.fn(),
   };
   setHostForTesting(Object.assign(initial, { personalWorkers: workers }));
   const fetch = vi.fn(async () =>
@@ -27,7 +30,7 @@ function fixture(fail = false) {
   vi.stubGlobal('fetch', fetch);
   function Setup() {
     const registry = useDaemonRegistry();
-    return <PersonalWorkerDialog registry={registry} close={() => {}} pairByUrl={() => {}} />;
+    return <PersonalWorkerDialog registry={registry} close={() => {}} pairByUrl={() => {}} onPaired={onPaired} />;
   }
   render(
     <ActiveDaemonProvider>
@@ -38,7 +41,7 @@ function fixture(fail = false) {
   );
   fireEvent.change(screen.getByLabelText('SSH login'), { target: { value: 'studio' } });
   fireEvent.click(screen.getByRole('button', { name: 'Install and connect' }));
-  return { initial, workers, fetch };
+  return { initial, workers, fetch, onPaired };
 }
 afterEach(() => {
   cleanup();
@@ -47,9 +50,10 @@ afterEach(() => {
 });
 
 it('pairs while signed out and resolves the new forward after the original port is gone', async () => {
-  const { initial, workers } = fixture();
+  const { initial, workers, onPaired } = fixture();
   await waitFor(async () => expect(await initial.daemons.list()).toHaveLength(1));
   const [entry] = await initial.daemons.list();
+  await waitFor(() => expect(onPaired).toHaveBeenCalledWith(entry!.id));
   expect(entry).toMatchObject({ label: 'Studio', host: 'studio' });
   expect(JSON.stringify(entry)).not.toMatch(/39101|239814|test-pairing/);
   const resolved = await daemonTarget(entry!.id);
@@ -59,9 +63,10 @@ it('pairs while signed out and resolves the new forward after the original port 
 });
 
 it('stays unpaired if SSH setup fails and hides unexpected process errors', async () => {
-  const { initial, fetch } = fixture(true);
+  const { initial, fetch, onPaired } = fixture(true);
   await screen.findByRole('alert');
   expect(screen.getByRole('alert')).not.toHaveTextContent('confidential response');
   expect(await initial.daemons.list()).toEqual([]);
   expect(fetch).not.toHaveBeenCalled();
+  expect(onPaired).not.toHaveBeenCalled();
 });

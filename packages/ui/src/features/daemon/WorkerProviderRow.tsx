@@ -1,0 +1,63 @@
+import type { WorkerProvider, WorkerProviderStatus } from '@qlan-ro/mainframe-types';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Label } from '@/components/ui/label';
+import { cn } from '@/lib/utils';
+import { PROVIDER_NAMES } from './worker-providers';
+import type { WorkerProvidersState } from './use-worker-providers';
+
+function describe(status: WorkerProviderStatus | undefined, checking: boolean) {
+  if (!status) return { text: checking ? 'Checking…' : 'Not checked', tone: 'text-muted-foreground' };
+  if (!status.installed) return { text: 'Not installed', tone: 'text-muted-foreground' };
+  const version = status.version ? ` · ${status.version}` : '';
+  if (status.account === 'signed-in') return { text: 'Ready' + version, tone: 'text-success' };
+  if (status.account === 'signed-out') return { text: 'Needs sign-in' + version, tone: 'text-warning' };
+  return { text: 'Couldn’t confirm sign-in' + version, tone: 'text-warning' };
+}
+
+function RowAction({ provider, state }: { provider: WorkerProvider; state: WorkerProvidersState }) {
+  const status = state.statuses[provider];
+  const busy = state.installing !== null || state.checking;
+  const testId = `worker-providers-${provider}-action`;
+  if (!status || !state.selected[provider]) return null;
+  if (!status.installed)
+    return (
+      <Button size="sm" data-testid={testId} disabled={busy} onClick={() => void state.install(provider)}>
+        {state.installing === provider ? 'Installing…' : 'Install'}
+      </Button>
+    );
+  const again = status.account === 'signed-in';
+  return (
+    <Button
+      size="sm"
+      variant={again ? 'ghost' : 'default'}
+      data-testid={testId}
+      disabled={busy || state.signIn?.provider === provider}
+      onClick={() => void state.start(provider)}
+    >
+      {again ? 'Sign in again' : 'Sign in'}
+    </Button>
+  );
+}
+
+export function WorkerProviderRow({ provider, state }: { provider: WorkerProvider; state: WorkerProvidersState }) {
+  const { text, tone } = describe(state.statuses[provider], state.checking);
+  const id = `worker-provider-${provider}`;
+  return (
+    <div data-testid={`worker-providers-${provider}`} className="flex min-w-0 items-center gap-3 py-2">
+      <Checkbox
+        id={id}
+        data-testid={`worker-providers-${provider}-select`}
+        checked={state.selected[provider]}
+        onCheckedChange={() => state.toggle(provider)}
+      />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <Label htmlFor={id}>{PROVIDER_NAMES[provider]}</Label>
+        <span data-testid={`worker-providers-${provider}-status`} className={cn('truncate text-xs', tone)}>
+          {text}
+        </span>
+      </span>
+      <RowAction provider={provider} state={state} />
+    </div>
+  );
+}

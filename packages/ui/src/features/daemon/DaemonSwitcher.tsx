@@ -12,6 +12,7 @@ import type { DaemonMeta, DaemonTarget } from '@qlan-ro/mainframe-types';
 import { useHost } from '@/lib/host';
 import { mfToast } from '@/lib/toast';
 import { PersonalWorkerDialog } from './PersonalWorkerDialog';
+import { WorkerProvidersDialog } from './WorkerProvidersDialog';
 import { isPersonalSsh } from './personal-worker';
 import { useWorkerDisconnect } from './use-worker-disconnect';
 import { CloudMenuItem, CloudSignIn } from '../cloud/CloudAccess';
@@ -95,6 +96,7 @@ function hintFor(meta: DaemonMeta): string {
 export function DaemonSwitcher() {
   const host = useHost();
   const [ssh, setSsh] = useState<{ repair?: DaemonMeta }>();
+  const [providersOf, setProvidersOf] = useState<string>();
   const [login, setLogin] = useState(false);
   const closeLogin = useCallback(() => setLogin(false), []);
   const registry = useDaemonRegistry();
@@ -105,6 +107,7 @@ export function DaemonSwitcher() {
   const [dialog, setDialog] = useState<DialogState>(null);
   const [pairing, setPairing] = useState<PairingState>(null);
 
+  const providersWorker = registry.daemons.find((d) => d.id === providersOf);
   const activeMeta = registry.daemons.find((d) => d.id === registry.activeId) ?? targetToMeta(target);
 
   // Re-derive every status whenever an auth-failure marker flips. statusOf reads
@@ -164,6 +167,7 @@ export function DaemonSwitcher() {
             onRepair={(d) => (isPersonalSsh(d.id) ? setSsh({ repair: d }) : setPairing({ mode: 'repair', target: d }))}
             onRemove={(d) => setDialog({ kind: 'remove', target: d })}
             onAddRemote={() => (host.personalWorkers ? setSsh({}) : setPairing({ mode: 'add' }))}
+            onProviders={host.personalWorkers ? (d) => setProvidersOf(d.id) : undefined}
           />
         </DropdownMenuContent>
       </DropdownMenu>
@@ -173,12 +177,17 @@ export function DaemonSwitcher() {
           registry={registry}
           repair={ssh.repair}
           close={() => setSsh(undefined)}
+          onPaired={(id) => {
+            setSsh(undefined);
+            setProvidersOf(id);
+          }}
           pairByUrl={() => {
             setSsh(undefined);
             setPairing({ mode: 'add' });
           }}
         />
       )}
+      {providersWorker && <WorkerProvidersDialog worker={providersWorker} close={() => setProvidersOf(undefined)} />}
       {login && <CloudSignIn close={closeLogin} />}
       <WorkerProjectDialog />
       {dialog != null && (

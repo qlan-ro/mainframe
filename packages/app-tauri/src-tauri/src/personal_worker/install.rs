@@ -47,12 +47,22 @@ impl<P: Ports> Service<P> {
         target: &SshTarget,
         args: &[&str],
     ) -> Result<String, WorkerError> {
+        self.run_fixed(target, SCRIPT, args, SCRIPT_TIMEOUT).await
+    }
+
+    pub(super) async fn run_fixed(
+        &self,
+        target: &SshTarget,
+        script: &'static str,
+        args: &[&str],
+        timeout: Duration,
+    ) -> Result<String, WorkerError> {
         let output = self
             .ports
             .ssh(
                 script_args(target, args),
-                SCRIPT.as_bytes().to_vec(),
-                SCRIPT_TIMEOUT,
+                script.as_bytes().to_vec(),
+                timeout,
             )
             .await?;
         if output.success || failure_reason(&output.stdout).is_some() {

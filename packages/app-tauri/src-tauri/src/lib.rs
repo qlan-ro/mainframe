@@ -157,6 +157,9 @@ fn ipc_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Syn
         personal_worker::commands::personal_worker_reconnect,
         personal_worker::commands::personal_worker_disconnect,
         personal_worker::commands::personal_worker_list,
+        personal_worker::commands::personal_worker_providers,
+        personal_worker::commands::personal_worker_install_provider,
+        personal_worker::commands::personal_worker_sign_in,
     ]
 }
 

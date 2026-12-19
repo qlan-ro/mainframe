@@ -17,6 +17,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { listen, type Event, type UnlistenFn } from '@tauri-apps/api/event';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { sendNotification, isPermissionGranted, requestPermission } from '@tauri-apps/plugin-notification';
+import { createWorkerSignIn } from './terminal';
 
 /** Tauri injects this global into its webview; absent in a plain browser. */
 const IS_TAURI = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -275,4 +276,7 @@ export const personalWorkers: NonNullable<import('@qlan-ro/mainframe-types').Hos
   disconnect: (workerId) => invoke('personal_worker_disconnect', { workerId }),
   onDisconnected: (callback) =>
     listen<{ workerId: string }>('personal-worker:disconnected', ({ payload }) => callback(payload.workerId)),
+  providers: (workerId) => invoke('personal_worker_providers', { workerId }),
+  installProvider: (workerId, provider) => invoke('personal_worker_install_provider', { workerId, provider }),
+  signIn: (workerId, provider, opts, handlers) => createWorkerSignIn(workerId, provider, opts, handlers),
 };

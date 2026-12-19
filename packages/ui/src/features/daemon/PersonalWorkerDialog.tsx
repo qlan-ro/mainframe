@@ -20,6 +20,8 @@ interface Props {
   repair?: DaemonMeta;
   close: () => void;
   pairByUrl: () => void;
+  /** A newly added worker continues to provider setup. */
+  onPaired?: (id: string) => void;
 }
 
 function message(error: unknown) {
@@ -37,7 +39,7 @@ function message(error: unknown) {
   return 'Couldn’t connect. Check your SSH login and try again.';
 }
 
-function useSetup({ registry, repair, close }: Props) {
+function useSetup({ registry, repair, close, onPaired }: Props) {
   const [target, setTarget] = useState(repair?.host ?? '');
   const [label, setLabel] = useState(repair?.label ?? '');
   const [busy, setBusy] = useState(false);
@@ -49,9 +51,10 @@ function useSetup({ registry, repair, close }: Props) {
     setBusy(true);
     setError('');
     try {
-      const name = await installWorker(registry, target.trim(), label.trim(), repair);
-      mfToast.success(name + ' is paired');
-      close();
+      const paired = await installWorker(registry, target.trim(), label.trim(), repair);
+      mfToast.success(paired.label + ' is paired');
+      if (!repair && onPaired) onPaired(paired.id);
+      else close();
     } catch (e) {
       setError(message(e));
     } finally {

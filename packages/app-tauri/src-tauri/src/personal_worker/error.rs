@@ -49,6 +49,12 @@ pub enum WorkerError {
     PairingFailed,
     #[error("Could not save personal worker settings.")]
     Storage,
+    #[error("The server needs curl and a POSIX shell to run the provider's official installer.")]
+    InstallerUnavailable,
+    #[error("The provider's official installer did not finish. Its log is in ~/.mainframe-personal-worker/logs on the server.")]
+    ProviderInstallFailed,
+    #[error("Could not open a sign-in terminal for this worker.")]
+    SignInUnavailable,
 }
 
 impl WorkerError {
@@ -76,6 +82,9 @@ impl WorkerError {
             Self::InsecureWorker => "insecure-worker",
             Self::PairingFailed => "pairing-failed",
             Self::Storage => "storage-failed",
+            Self::InstallerUnavailable => "installer-unavailable",
+            Self::ProviderInstallFailed => "provider-install-failed",
+            Self::SignInUnavailable => "sign-in-unavailable",
         }
     }
 }

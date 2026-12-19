@@ -180,3 +180,20 @@ fn resolve_shell_falls_back_to_the_login_shell() {
     env.insert("SHELL".to_string(), "/opt/homebrew/bin/fish".to_string());
     assert_eq!(resolve_shell(&env), "/opt/homebrew/bin/fish");
 }
+
+/// A sign-in terminal runs exactly the caller's argv, not the login shell.
+#[test]
+fn spawn_program_runs_the_given_argv_and_rejects_an_empty_one() {
+    let mgr = TerminalManager::new(test_env());
+    let (dtx, drx) = channel::<Vec<u8>>();
+    let (etx, erx) = channel::<Option<i32>>();
+    let argv = ["/bin/echo".to_string(), "fixed-sign-in".to_string()];
+    mgr.spawn_program("p1", &argv, 80, 24,
+        move |bytes| { let _ = dtx.send(bytes); },
+        move |code| { let _ = etx.send(code); }).unwrap();
+
+    assert!(erx.recv_timeout(Duration::from_secs(5)).is_ok());
+    let output: Vec<u8> = drx.try_iter().flatten().collect();
+    assert!(String::from_utf8_lossy(&output).contains("fixed-sign-in"));
+    assert!(mgr.spawn_program("p2", &[], 80, 24, |_| {}, |_| {}).is_err());
+}
