@@ -13,6 +13,7 @@ use crate::context::PluginContext;
 use crate::github_port::{CreateIssue, GitHubPortError, RepoRef};
 use crate::todos::repo;
 use crate::todos::types::TodoStatus;
+use crate::todos_github::in_flight::InFlight;
 use crate::todos_github::labels::syncable_labels;
 use crate::todos_github::store;
 
@@ -48,6 +49,9 @@ pub enum PairingError {
     NotLinked,
     TodoNotFound,
     AlreadyPaired,
+    /// The issue was created, but the task was deleted, unpaired, or the
+    /// project unlinked meanwhile, so no pair holds it.
+    Unrecorded,
     /// A classified GitHub-port failure (auth, rate limit, network, ...) —
     /// kept as the original `GitHubPortError` rather than flattened into
     /// `Failed` so the route layer can map it to a status other than 500,
@@ -133,8 +137,7 @@ pub(crate) async fn import_issues(
             });
             continue;
         }
-        match import::import_one(ctx, project_id, &link.credential_label, &repo, issue_number).await
-        {
+        match import::import_one(ctx, &link, &repo, issue_number).await {
             Ok(imported) => result.imported.push(imported),
             Err(err) => result.skipped.push(Skipped {
                 issue_number,
@@ -145,9 +148,23 @@ pub(crate) async fn import_issues(
     Ok(result)
 }
 
-/// Refuses an already-paired task before making any GitHub call. A `done`
-/// task publishes as an open issue, then closes it as completed — the create
-/// DTO has no state field, so this always costs two calls when closing.
+/// Tasks with a publish in flight: a second publish of one is refused like an
+/// already-paired task, so a double submit cannot create two issues.
+static PUBLISHING: InFlight = InFlight::new();
+
+/// Whether the task is being published; a sync leaves it alone until then.
+pub(crate) fn is_publishing(project_id: &str, todo_id: &str) -> bool {
+    PUBLISHING.is_held(&publish_key(project_id, todo_id))
+}
+
+fn publish_key(project_id: &str, todo_id: &str) -> String {
+    format!("{project_id}/{todo_id}")
+}
+
+/// Refuses an already-paired task before making any GitHub call. The pair is
+/// recorded as soon as the issue exists. A `done` task publishes as an open
+/// issue, then closes it as completed — the create DTO has no state field, so
+/// this always costs two calls when closing.
 pub(crate) async fn publish_task(
     ctx: &PluginContext,
     project_id: &str,
@@ -156,6 +173,9 @@ pub(crate) async fn publish_task(
     let link = store::read_link(ctx, project_id)
         .await?
         .ok_or(PairingError::NotLinked)?;
+    let Some(_publishing) = PUBLISHING.acquire(&publish_key(project_id, todo_id)) else {
+        return Err(PairingError::AlreadyPaired);
+    };
     if store::read_pair_by_todo(ctx, todo_id).await?.is_some() {
         return Err(PairingError::AlreadyPaired);
     }
@@ -171,18 +191,17 @@ pub(crate) async fn publish_task(
         body: todo.body.clone(),
         labels: labels.clone(),
     };
-    let mut issue = ctx
+    let issue = ctx
         .github
         .create_issue(&repo, create, &link.credential_label)
         .await
         .map_err(port_err)?;
-    if closing {
-        issue = publish::close_as_completed(ctx, &repo, &link.credential_label, issue.number)
-            .await
-            .map_err(port_err)?;
+    let mut pair = publish::build_published_pair(project_id, &repo, &issue, todo, labels)?;
+    if !store::insert_pair(ctx, &link.instance_id, &pair).await? {
+        return Err(PairingError::Unrecorded);
     }
-
-    let pair = publish::build_published_pair(project_id, &repo, &issue, todo, labels, closing)?;
-    store::insert_pair(ctx, &pair).await?;
+    if closing && !publish::close_published(ctx, &repo, &link.credential_label, &mut pair).await? {
+        return Err(PairingError::Unrecorded);
+    }
     Ok(pair)
 }

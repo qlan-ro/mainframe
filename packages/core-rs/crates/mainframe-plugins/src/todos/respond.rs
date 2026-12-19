@@ -8,19 +8,23 @@ use serde_json::{Value, json};
 
 use crate::PluginError;
 
-pub(super) fn json_response(status: StatusCode, body: Value) -> Response {
+pub(crate) fn json_response(status: StatusCode, body: Value) -> Response {
     (status, Json(body)).into_response()
 }
 
-pub(super) fn bad_request(error: &str) -> Response {
-    json_response(StatusCode::BAD_REQUEST, json!({ "error": error }))
+pub(crate) fn error_response(status: StatusCode, error: &str) -> Response {
+    json_response(status, json!({ "error": error }))
+}
+
+pub(crate) fn bad_request(error: &str) -> Response {
+    error_response(StatusCode::BAD_REQUEST, error)
 }
 
 pub(super) fn not_found() -> Response {
-    json_response(StatusCode::NOT_FOUND, json!({ "error": "Not found" }))
+    error_response(StatusCode::NOT_FOUND, "Not found")
 }
 
-pub(super) fn server_error(err: PluginError) -> Response {
+pub(crate) fn server_error(err: PluginError) -> Response {
     tracing::error!(error = %err, "database error");
     json_response(
         StatusCode::INTERNAL_SERVER_ERROR,

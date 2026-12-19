@@ -6,7 +6,7 @@ use crate::PluginError;
 use crate::context::PluginContext;
 use crate::github_port::{GitHubPortError, IssuePatch, IssueSnapshot, IssueState, RepoRef};
 use crate::todos::types::Todo;
-use crate::todos_github::store::{Pair, PairState};
+use crate::todos_github::store::{self, Pair, PairState};
 
 /// Two calls when closing, since `CreateIssue` has no state field: create as
 /// open, then patch to closed with the "completed" reason.
@@ -32,7 +32,6 @@ pub(super) fn build_published_pair(
     issue: &IssueSnapshot,
     todo: Todo,
     labels: Vec<String>,
-    closing: bool,
 ) -> Result<Pair, PluginError> {
     let now = now_iso8601();
     Ok(Pair {
@@ -47,9 +46,30 @@ pub(super) fn build_published_pair(
         state_reason: None,
         base_title: todo.title,
         base_body: todo.body,
-        base_state: if closing { "closed" } else { "open" }.to_string(),
+        base_state: IssueState::Open,
         base_labels: labels,
         base_at: now.clone(),
         created_at: now,
     })
+}
+
+/// Closes the just-published issue of a `done` task. A failed close keeps the
+/// pair, marked errored with an open baseline, so the next sync closes the
+/// issue rather than a retried publish creating a second one. `false` when
+/// the pair was removed meanwhile.
+pub(super) async fn close_published(
+    ctx: &PluginContext,
+    repo: &RepoRef,
+    credential_label: &str,
+    pair: &mut Pair,
+) -> Result<bool, PluginError> {
+    let number = pair.issue_number.unsigned_abs();
+    if let Err(err) = close_as_completed(ctx, repo, credential_label, number).await {
+        let reason = format!("closing the issue failed: {err}");
+        pair.pair_state = PairState::Errored;
+        pair.state_reason = Some(reason.clone());
+        return store::set_pair_state(ctx, pair, PairState::Errored, Some(&reason)).await;
+    }
+    pair.base_state = IssueState::Closed;
+    store::set_base_state(ctx, pair, IssueState::Closed).await
 }

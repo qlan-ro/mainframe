@@ -144,10 +144,17 @@ pub(crate) async fn delete_todo(
     State(ctx): State<Arc<PluginContext>>,
     Path(id): Path<String>,
 ) -> Response {
-    match repo::delete(&ctx, &id).await {
-        Ok(()) => StatusCode::NO_CONTENT.into_response(),
-        Err(err) => server_error(err),
+    if let Err(err) = repo::delete(&ctx, &id).await {
+        return server_error(err);
     }
+    let removed = match ctx.attachments() {
+        Ok(store) => store.delete_all(&id).await,
+        Err(err) => Err(err),
+    };
+    if let Err(err) = removed {
+        tracing::warn!(error = %err, "deleted todo kept its attachment files");
+    }
+    StatusCode::NO_CONTENT.into_response()
 }
 
 pub(super) async fn start_session(

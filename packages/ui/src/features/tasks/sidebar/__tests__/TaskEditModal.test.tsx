@@ -137,3 +137,15 @@ describe('TaskEditModal — long description', () => {
     });
   });
 });
+
+describe('TaskEditModal — milestone', () => {
+  it('sends a cleared milestone so the daemon removes it', async () => {
+    renderModal({ todo: { ...TODO, milestone: 'v2' } });
+    fireEvent.change(screen.getByTestId('tasks-edit-milestone'), { target: { value: '' } });
+    fireEvent.click(screen.getByTestId('tasks-edit-save'));
+
+    await waitFor(() =>
+      expect(todosApi.updateTodo).toHaveBeenCalledWith(31415, 'task-1', expect.objectContaining({ milestone: '' })),
+    );
+  });
+});
