@@ -1,4 +1,5 @@
 mod read;
+pub(crate) mod signals;
 
 use std::collections::HashSet;
 

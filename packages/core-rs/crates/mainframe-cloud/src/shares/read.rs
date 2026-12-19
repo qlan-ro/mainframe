@@ -8,13 +8,13 @@ use crate::error::ApiError;
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Share {
-    id: String,
-    project_id: String,
+    pub(super) id: String,
+    pub(super) project_id: String,
     source_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     worker_id: Option<String>,
-    owner_id: String,
-    revision: i64,
+    pub(super) owner_id: String,
+    pub(super) revision: i64,
     audience: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     membership_ids: Option<Vec<String>>,
@@ -83,6 +83,18 @@ pub(super) fn get(tx: &Transaction<'_>, access: &Access, id: &str) -> Result<Sha
     )
     .optional()?
     .ok_or_else(unavailable)
+}
+
+pub(super) fn can_view(
+    tx: &Transaction<'_>,
+    share: &Share,
+    viewer: &str,
+) -> Result<bool, ApiError> {
+    if !crate::access::is_live_membership(tx, &share.project_id, viewer)? {
+        return Ok(false);
+    }
+    let mut stmt = tx.prepare_cached(&format!("{VISIBLE} AND s.id = ?3"))?;
+    Ok(stmt.exists([&share.project_id, viewer, &share.id])?)
 }
 
 pub(crate) fn detail(

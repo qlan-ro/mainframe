@@ -35,9 +35,7 @@ impl Harness {
     /// A client whose requests carry `member` as the verified identity, the way
     /// the service's authentication middleware supplies it.
     pub fn client(&self, member: &VerifiedMember) -> Client {
-        Client {
-            app: router(self.store.clone()).layer(Extension(member.clone())),
-        }
+        self.anonymous().with_member(member)
     }
 
     pub fn anonymous(&self) -> Client {
@@ -106,6 +104,12 @@ impl Reply {
 }
 
 impl Client {
+    pub fn with_member(&self, member: &VerifiedMember) -> Client {
+        Client {
+            app: self.app.clone().layer(Extension(member.clone())),
+        }
+    }
+
     pub async fn send(
         &self,
         method: Method,
@@ -201,8 +205,12 @@ pub struct Team {
 
 /// James owns Northwind; Olivia joined through an accepted invitation.
 pub async fn team(harness: &Harness) -> Team {
-    let james = harness.client(&person("James"));
-    let olivia = harness.client(&person("Olivia"));
+    team_on(&harness.anonymous()).await
+}
+
+pub async fn team_on(app: &Client) -> Team {
+    let james = app.with_member(&person("James"));
+    let olivia = app.with_member(&person("Olivia"));
     let created = james.create_northwind().await;
     let invitation = james.invite("Olivia@Example.test").await;
     let accepted = olivia.accept(&invitation).await;

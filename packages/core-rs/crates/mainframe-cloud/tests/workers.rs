@@ -5,10 +5,10 @@ use serde_json::{Value, json};
 
 use crate::support::{Client, Harness, Reply, person, team};
 
-const WORKERS: &str = "/v1/projects/northwind/workers";
+pub(crate) const WORKERS: &str = "/v1/projects/northwind/workers";
 const SHARES: &str = "/v1/projects/northwind/shares";
 
-fn registration() -> Value {
+pub(crate) fn registration() -> Value {
     json!({"requestId":"studio", "name":"Studio Server", "publicId":"studio_01"})
 }
 
@@ -17,7 +17,13 @@ fn share(worker: &str) -> Value {
         "workerId":worker, "audience":"project"})
 }
 
-async fn grant(owner: &Client, worker: &str, member: &str, revision: i64, granted: bool) -> Reply {
+pub(crate) async fn grant(
+    owner: &Client,
+    worker: &str,
+    member: &str,
+    revision: i64,
+    granted: bool,
+) -> Reply {
     let path = format!("{WORKERS}/{worker}/grants/{member}");
     owner
         .put(

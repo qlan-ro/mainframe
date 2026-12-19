@@ -3,6 +3,7 @@ mod issues;
 mod knowledge;
 mod membership;
 mod shares;
+mod signals;
 mod templates;
 mod workers;
 
@@ -84,6 +85,7 @@ pub fn router(store: CloudStore) -> Router {
 
 fn share_routes() -> Router<CloudStore> {
     Router::new()
+        .merge(signals::routes())
         .route("/shares", get(shares::list).post(shares::create))
         .route(
             "/shares/{share_id}",
