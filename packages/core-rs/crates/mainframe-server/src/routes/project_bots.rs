@@ -110,7 +110,7 @@ fn new_bot(body: CreateBotBody) -> Result<NewProjectBot, ApiError> {
         instructions: body.instructions,
         adapter_id: body.adapter_id,
         model,
-        skills: body.skills,
+        skills: super::project_bot_skills::normalize(body.skills)?,
         delegation: body.delegation,
         personal: body.personal,
     })
@@ -141,8 +141,11 @@ async fn create(
             "Personal specialists run only on a personal worker. Create a project bot here.",
         ));
     }
-    let id = ctx.require_project(&project_id).await?.id;
+    let project = ctx.require_project(&project_id).await?;
     require_adapter(&ctx, &bot.adapter_id)?;
+    super::project_bot_skills::require_available(&ctx, project.path, &bot.adapter_id, &bot.skills)
+        .await?;
+    let id = project.id;
     let name = bot.name.clone();
     let created = ctx
         .core
@@ -229,6 +232,7 @@ pub fn router() -> Router<Arc<AppCtx>> {
             put(save_settings),
         )
         .merge(super::project_bot_chats::router())
+        .merge(super::project_bot_skills::router())
 }
 
 #[cfg(test)]

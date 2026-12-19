@@ -92,6 +92,7 @@ pub fn turn_instructions(
                     consult: SharedKind::parse(&kind) == SharedKind::Consult,
                     knowledge: serde_json::from_str(&knowledge).unwrap_or_default(),
                     shared: true,
+                    skills: Vec::new(),
                 })
             },
         )

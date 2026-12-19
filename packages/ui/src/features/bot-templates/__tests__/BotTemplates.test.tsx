@@ -12,6 +12,7 @@ vi.mock('@/lib/api/project-bots', () => ({
   projectBots: {
     list: vi.fn().mockResolvedValue({ revision: 1, projectInstructions: '', myInstructions: '', bots: [] }),
     create: vi.fn(),
+    skills: vi.fn(),
     open: vi.fn(),
     save: vi.fn(),
     consult: vi.fn(),
@@ -151,6 +152,7 @@ describe('BotTemplates', () => {
       updatedAt: '2026-12-19T00:00:00Z',
     };
     const { transport } = createTemplateTransport([template]);
+    vi.mocked(projectBots.skills).mockResolvedValue([{ name: 'design-critique', description: '' }]);
     vi.mocked(projectBots.create).mockResolvedValue({
       ...designerBot,
       id: 'bot-olivia-1',
@@ -178,7 +180,12 @@ describe('BotTemplates', () => {
     const nameInput = within(dialog).getByTestId('bot-template-copy-name');
     await user.clear(nameInput);
     await user.type(nameInput, 'Olivia Designer');
-    await user.click(within(dialog).getByTestId('bot-template-copy-confirm'));
+    const confirm = within(dialog).getByTestId('bot-template-copy-confirm');
+    await waitFor(() => expect(within(dialog).getByTestId('bot-skill-accessibility')).toHaveAttribute('data-missing'));
+    expect(projectBots.skills).toHaveBeenCalledWith(43000, 'local-olivia-northwind', 'claude');
+    expect(confirm).toBeDisabled();
+    await user.click(within(dialog).getByTestId('bot-skill-remove-accessibility'));
+    await user.click(confirm);
 
     await waitFor(() => expect(screen.queryByTestId('bot-template-copy-dialog')).toBeNull());
     expect(projectBots.create).toHaveBeenCalledExactlyOnceWith(43000, 'local-olivia-northwind', {
@@ -186,7 +193,7 @@ describe('BotTemplates', () => {
       instructions: 'Review layout hierarchy and contrast.',
       adapterId: 'claude',
       model: 'claude-sonnet-4-5',
-      skills: ['design-critique', 'accessibility'],
+      skills: ['design-critique'],
       delegation: 'manual',
     });
     expect(projectBots.open).not.toHaveBeenCalled();

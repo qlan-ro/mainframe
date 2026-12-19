@@ -96,6 +96,8 @@ pub struct TurnInstructions {
     pub knowledge: Vec<String>,
     /// A shared bot's conversation, which teammates can read.
     pub shared: bool,
+    /// Skill names the member reviewed for this bot; never paths or contents.
+    pub skills: Vec<String>,
 }
 
 const OPEN: &str = "<mainframe-bot-instructions";
@@ -106,10 +108,12 @@ impl TurnInstructions {
     #[must_use]
     pub fn render(&self) -> Option<String> {
         let knowledge = bullets(&self.knowledge);
+        let skills = bullets(&self.skills);
         let sections = [
             ("Project instructions", self.project.as_str()),
             ("Project knowledge", knowledge.as_str()),
             ("Bot instructions", self.bot.as_str()),
+            ("Skills to use when they help", skills.as_str()),
             ("My instructions", self.personal.as_deref().unwrap_or("")),
         ];
         let body: Vec<String> = sections

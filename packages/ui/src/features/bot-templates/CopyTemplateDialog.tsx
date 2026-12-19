@@ -17,7 +17,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useAdapters } from '@/store/adapters';
 import { useSettingsStore } from '@/store/settings';
 import { resolveDefaultAdapterId } from '../sessions/new-thread/default-adapter';
+import { projectBots } from '@/lib/api/project-bots';
 import { addSpecialist } from '../projects/bot-directory';
+import { BotSkillsField } from '../projects/bot-skills/BotSkillsField';
+import { skillsReady, useAvailableSkills } from '../projects/bot-skills/use-bot-skills';
 import { DELEGATION_LABELS, formatTemplateError } from './helpers';
 
 interface CopyTemplateDialogProps {
@@ -65,7 +68,13 @@ function CopyTemplateForm({
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const valid = name.trim().length > 0 && adapters.some((a) => a.id === adapter);
+  const [skills, setSkills] = useState(() => [...template.skills]);
+  const available = useAvailableSkills(
+    `${port}|${localId}|${adapter}`,
+    () => projectBots.skills(port, localId, adapter),
+    skills.length > 0,
+  );
+  const valid = name.trim().length > 0 && adapters.some((a) => a.id === adapter) && skillsReady(skills, available);
 
   async function submit() {
     if (!valid || busy) return;
@@ -78,13 +87,14 @@ function CopyTemplateForm({
         instructions: template.instructions,
         adapterId: adapter,
         ...(model ? { model } : {}),
-        skills: [...template.skills],
+        skills,
         delegation: template.delegation,
       });
       onCreated(created);
       onClose();
     } catch (err) {
       setError(formatTemplateError(err, 'Couldn’t create bot from template.'));
+      if (skills.length) available.reload();
       setBusy(false);
     }
   }
@@ -137,6 +147,7 @@ function CopyTemplateForm({
             </p>
           )}
           <TemplateSummary template={template} />
+          <BotSkillsField selected={skills} onChange={setSkills} available={available} disabled={busy} />
           {error && (
             <p className="text-sm text-destructive" role="alert" data-testid="bot-template-copy-error">
               {error}
@@ -170,17 +181,6 @@ function TemplateSummary({ template }: { template: CloudBotTemplate }) {
         <Badge variant="outline">{DELEGATION_LABELS[template.delegation]}</Badge>
       </div>
       <p className="whitespace-pre-wrap text-muted-foreground">{template.instructions || 'No instructions.'}</p>
-      <div className="flex flex-wrap gap-1">
-        {template.skills.length > 0 ? (
-          template.skills.map((skill) => (
-            <Badge key={skill} variant="secondary" className="text-xs font-normal">
-              {skill}
-            </Badge>
-          ))
-        ) : (
-          <span className="text-muted-foreground">No skills</span>
-        )}
-      </div>
     </div>
   );
 }

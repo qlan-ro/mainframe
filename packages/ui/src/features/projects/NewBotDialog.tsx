@@ -16,8 +16,11 @@ import { useAdapters } from '@/store/adapters';
 import { useSettingsStore } from '@/store/settings';
 import { resolveDefaultAdapterId } from '../sessions/new-thread/default-adapter';
 import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
+import { projectBots } from '@/lib/api/project-bots';
 import { addSpecialist } from './bot-directory';
-import { createOnWorker } from './placement/open-placed';
+import { BotSkillsField } from './bot-skills/BotSkillsField';
+import { skillsReady, useAvailableSkills } from './bot-skills/use-bot-skills';
+import { createOnWorker, workerProject } from './placement/open-placed';
 import { defaultWorkerOf, usePlacement } from './placement/placement-store';
 import { choiceLabel, useWorkerChoices, WorkerSelect } from './placement/WorkerSelect';
 import { useCreationWorker } from './use-creation-worker';
@@ -26,6 +29,7 @@ import { useSharedWork } from '../cloud/workspace';
 import { listKey, refreshSharedBots } from '../shared-bots/bots';
 import { CreateSharedBotDialog } from '../shared-bots/CreateSharedBotDialog';
 import { BotScope } from './BotScope';
+import { workerApi, workerLabel } from './placement/worker-client';
 import { useProjectsStore } from '@/store/projects';
 
 /** Starts on the default personal worker while it is paired, otherwise here. */
@@ -57,6 +61,23 @@ function useVisibility(id: string, close: () => void) {
   return { choose, review };
 }
 
+/** The selected provider's skills on the worker the bot will run on, for its project there. */
+function useWorkerSkills(projectId: string, projectName: string, worker: string, here: string, adapter: string) {
+  const port = useDaemonPort();
+  const [selected, setSelected] = useState<string[]>([]);
+  const available = useAvailableSkills(
+    `${worker}|${projectId}|${adapter}`,
+    async () => {
+      if (worker === here) return projectBots.skills(port, projectId, adapter);
+      const remote = await workerProject(worker, { workerId: here, projectId }, projectName);
+      if (!remote) throw new Error(`Choose a project on ${workerLabel(worker)} to list its skills.`);
+      return (await workerApi(worker)).skills(remote, adapter);
+    },
+    selected.length > 0,
+  );
+  return { selected, setSelected, available };
+}
+
 export function NewBotDialog({ id, close }: { id: string; close: () => void }) {
   const adapters = useAdapters().filter((a) => a.installed);
   const preferred = useSettingsStore((s) => s.general.defaultAdapterId);
@@ -73,12 +94,15 @@ export function NewBotDialog({ id, close }: { id: string; close: () => void }) {
   const runsOn = useRunsOn(useCreationWorker(close));
   const projectName = useProjectsStore((s) => s.projects.find((p) => p.id === id)?.name ?? 'this project');
   const canReuse = !isWorkspace(runsOn.worker) && !isWorkspace(runsOn.here);
-  const valid = !!name.trim() && adapters.some((a) => a.id === adapter);
+  const skills = useWorkerSkills(id, projectName, runsOn.worker, runsOn.here, adapter);
+  const valid =
+    !!name.trim() && adapters.some((a) => a.id === adapter) && skillsReady(skills.selected, skills.available);
   async function create() {
     const input = {
       name: name.trim(),
       instructions: instructions.trim(),
       adapterId: adapter,
+      skills: skills.selected,
       ...(personal && canReuse ? { personal: true } : {}),
     };
     if (runsOn.worker === runsOn.here) return !!(await addSpecialist(port, id, input));
@@ -94,6 +118,7 @@ export function NewBotDialog({ id, close }: { id: string; close: () => void }) {
       close();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Couldn’t create bot.');
+      if (skills.selected.length) skills.available.reload();
       setBusy(false);
     }
   }
@@ -160,6 +185,12 @@ export function NewBotDialog({ id, close }: { id: string; close: () => void }) {
               worker={choiceLabel(runsOn.choices, runsOn.worker)}
             />
           )}
+          <BotSkillsField
+            selected={skills.selected}
+            onChange={skills.setSelected}
+            available={skills.available}
+            disabled={busy}
+          />
           {!adapters.length && <p role="status">Install a provider to create a bot.</p>}
           {error && (
             <p role="alert" className="text-sm text-destructive">

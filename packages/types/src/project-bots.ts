@@ -36,6 +36,12 @@ export interface BotDirectory extends ProjectInstructions {
   bots: ProjectBot[];
 }
 
+/** A skill a specialist can name, as its provider lists it for the project. */
+export interface BotSkill {
+  name: string;
+  description: string;
+}
+
 export interface NewProjectBot {
   name: string;
   instructions: string;

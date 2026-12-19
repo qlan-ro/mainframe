@@ -10,6 +10,7 @@ fn bot(consult: bool) -> TurnInstructions {
         consult,
         knowledge: Vec::new(),
         shared: false,
+        skills: Vec::new(),
     }
 }
 

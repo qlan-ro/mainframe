@@ -25,6 +25,7 @@ fn finch(db: &DatabaseManager, project_id: &str) -> String {
         name: "Finch".into(),
         instructions: "Review designs.".into(),
         adapter_id: "claude".into(),
+        skills: vec!["design-review".into()],
         ..Default::default()
     };
     let BotCreate::Created(bot) = db.project_bots.create(project_id, &bot).unwrap() else {
@@ -95,6 +96,7 @@ fn personal_instructions_reach_only_the_coordinator_conversation() {
         (home.project.as_str(), home.consult),
         ("Project rule", false)
     );
+    assert!(home.skills.is_empty());
     for (chat, consult) in [("direct", false), ("consult", true)] {
         let turn = bots.turn_instructions(chat).unwrap().unwrap();
         assert_eq!(
@@ -103,6 +105,7 @@ fn personal_instructions_reach_only_the_coordinator_conversation() {
             "{chat}"
         );
         assert_eq!(turn.consult, consult, "{chat}");
+        assert_eq!(turn.skills, ["design-review"], "{chat}");
     }
     assert_eq!(bots.turn_instructions("other").unwrap(), None);
 }

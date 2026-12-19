@@ -65,6 +65,7 @@ fn a_private_consult_keeps_only_the_reference_and_a_shared_bot_gets_none() {
         consult: true,
         knowledge: Vec::new(),
         shared: false,
+        skills: Vec::new(),
     };
     let preamble = turn_preamble(Some(bot.clone()), Some(&with(brief("Lauch")))).unwrap();
     assert!(preamble.contains("File: brief.md\n\nLauch"));

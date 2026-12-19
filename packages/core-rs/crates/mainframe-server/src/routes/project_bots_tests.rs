@@ -20,8 +20,11 @@ struct Bots {
 
 impl Bots {
     async fn start(name: &str) -> Self {
+        Self::with_adapter(name, StubAdapter::live("claude")).await
+    }
+
+    async fn with_adapter(name: &str, adapter: Arc<StubAdapter>) -> Self {
         let client = RouteClient::start(AppCtx::test_ctx()).await;
-        let adapter = StubAdapter::live("claude");
         let live = adapter.live.clone().unwrap();
         client.ctx.core.adapter_registry.register(adapter);
         let project = create_project(&client.ctx, name).await;
@@ -276,5 +279,7 @@ mod personal;
 mod proposals;
 #[path = "project_bot_settings_tests.rs"]
 mod settings;
+#[path = "project_bot_skills_tests.rs"]
+mod skills;
 #[path = "project_bots_turn_context_tests.rs"]
 mod turn_context;

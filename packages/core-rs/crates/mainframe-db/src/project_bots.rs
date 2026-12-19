@@ -248,7 +248,7 @@ impl ProjectBotsRepository {
             .query_row(
                 "SELECT b.name, b.instructions, COALESCE(b.coordinator AND b.chat_id = ?1, 0), \
                  COALESCE(s.project_instructions, ''), COALESCE(s.my_instructions, ''), \
-                 COALESCE(b.chat_id = ?1, 0) \
+                 COALESCE(b.chat_id = ?1, 0), b.skills \
                  FROM project_bots b LEFT JOIN project_bot_settings s ON s.project_id = b.project_id \
                  WHERE b.chat_id = ?1 OR b.id = (SELECT bot_id FROM project_bot_consults \
                  WHERE chat_id = ?1) OR b.id = (SELECT x.id FROM assistant_handoffs h \
@@ -258,6 +258,7 @@ impl ProjectBotsRepository {
                 |row| {
                     let personal: bool = row.get(2)?;
                     let direct: bool = row.get(5)?;
+                    let skills: String = row.get(6)?;
                     Ok(TurnInstructions {
                         bot_name: row.get(0)?,
                         bot: row.get(1)?,
@@ -266,6 +267,7 @@ impl ProjectBotsRepository {
                         consult: !direct,
                         knowledge: Vec::new(),
                         shared: false,
+                        skills: serde_json::from_str(&skills).unwrap_or_default(),
                     })
                 },
             )

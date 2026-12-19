@@ -39,6 +39,11 @@ impl Adapter for StubAdapter {
         let location = self.transcript_location.clone();
         Box::pin(async move { Ok(location) })
     }
+    fn skills(&self) -> Option<Arc<dyn mainframe_adapter_api::SkillsProvider>> {
+        self.skills
+            .clone()
+            .map(|s| s as Arc<dyn mainframe_adapter_api::SkillsProvider>)
+    }
     fn capabilities(&self) -> AdapterCapabilities {
         AdapterCapabilities {
             plan_mode: false,

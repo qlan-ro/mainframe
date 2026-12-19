@@ -9,6 +9,7 @@ fn instructions(project: &str, bot: &str, personal: Option<&str>) -> TurnInstruc
         consult: false,
         knowledge: Vec::new(),
         shared: false,
+        skills: Vec::new(),
     }
 }
 
@@ -32,6 +33,15 @@ fn renders_only_the_sections_that_have_text() {
                 "My instructions:\nBe brief.",
             ],
             vec!["Project instructions:"],
+        ),
+        (
+            "skills by name only",
+            TurnInstructions {
+                skills: vec!["design-review".into(), " ".into(), "figma:inspect".into()],
+                ..instructions("", "", None)
+            },
+            vec!["Skills to use when they help:\n- design-review\n- figma:inspect\n"],
+            vec!["Bot instructions:", "- \n"],
         ),
     ] {
         let block = given.render().unwrap();
