@@ -3,6 +3,7 @@
 
 mod access;
 pub mod artifacts;
+mod bots;
 mod error;
 mod http;
 mod identity;

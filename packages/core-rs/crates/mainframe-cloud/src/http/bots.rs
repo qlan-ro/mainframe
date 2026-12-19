@@ -1,0 +1,109 @@
+use axum::extract::{DefaultBodyLimit, Path, State, rejection::JsonRejection};
+use axum::http::StatusCode;
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use serde::Deserialize;
+use serde_json::{Map, Value};
+
+use super::project;
+use crate::bots::tickets::{Check, Issued, Status};
+use crate::bots::{self, NewBot, SharedBot};
+use crate::{ApiError, ApiResult, Body, Caller, CloudStore, Data};
+
+pub(super) fn routes() -> Router<CloudStore> {
+    let access = Router::new()
+        .route("/shared-bots/{bot}/access", post(issue))
+        .route("/shared-bots/{bot}/access/release", post(release))
+        .layer(DefaultBodyLimit::max(2048));
+    Router::new()
+        .merge(access)
+        .route("/shared-bots", get(list).post(create))
+}
+
+pub(super) fn callback() -> Router<CloudStore> {
+    Router::new()
+        .route("/v1/bot-access/check", post(check))
+        .layer(DefaultBodyLimit::max(2048))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Release {
+    ticket: String,
+}
+
+fn invalid_body(error: JsonRejection) -> ApiError {
+    ApiError::new(
+        error.status(),
+        "invalid_body",
+        "Invalid shared bot access request.",
+    )
+}
+
+async fn list(
+    State(store): State<CloudStore>,
+    caller: Caller,
+    Path(id): Path<String>,
+) -> ApiResult<Vec<SharedBot>> {
+    project(store, caller, id, bots::list).await
+}
+
+async fn create(
+    State(store): State<CloudStore>,
+    caller: Caller,
+    Path(id): Path<String>,
+    Body(input): Body<NewBot>,
+) -> ApiResult<SharedBot> {
+    project(store, caller, id, move |tx, access| {
+        bots::create(tx, access, input)
+    })
+    .await
+}
+
+async fn issue(
+    State(store): State<CloudStore>,
+    caller: Caller,
+    Path((id, bot)): Path<(String, String)>,
+    input: Result<Json<Map<String, Value>>, JsonRejection>,
+) -> ApiResult<Issued> {
+    if !input.map_err(invalid_body)?.is_empty() {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_body",
+            "Send an empty object.",
+        ));
+    }
+    let tickets = store.bot_tickets.clone();
+    project(store, caller, id, move |tx, access| {
+        let worker = bots::get(tx, access, &bot)?.worker_id;
+        tickets.issue(tx, access, &worker, &bot)
+    })
+    .await
+}
+
+async fn release(
+    State(store): State<CloudStore>,
+    caller: Caller,
+    Path((id, bot)): Path<(String, String)>,
+    input: Result<Json<Release>, JsonRejection>,
+) -> ApiResult<()> {
+    let Json(input) = input.map_err(invalid_body)?;
+    let tickets = store.bot_tickets.clone();
+    project(store, caller, id, move |_, access| {
+        tickets.release(access, &bot, &input.ticket)
+    })
+    .await
+}
+
+async fn check(
+    State(store): State<CloudStore>,
+    input: Result<Json<Check>, JsonRejection>,
+) -> ApiResult<Status> {
+    let Json(input) = input.map_err(invalid_body)?;
+    store
+        .bot_tickets
+        .clone()
+        .check(&store, input)
+        .await
+        .map(Data)
+}

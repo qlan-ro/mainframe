@@ -44,7 +44,7 @@ struct Session {
     expires: DateTime<Utc>,
 }
 
-fn grant(
+pub(crate) fn live_grant(
     tx: &Transaction<'_>,
     project: &str,
     worker: &str,
@@ -61,11 +61,26 @@ fn grant(
         .optional()?)
 }
 
+/// The worker revision just before the member's latest revocation, or 0.
+pub(crate) fn last_revocation(
+    tx: &Transaction<'_>,
+    worker: &str,
+    member: &str,
+) -> Result<i64, ApiError> {
+    // Grant edits record the worker revision just before the change.
+    Ok(tx.query_row(
+        "SELECT COALESCE(MAX(revision), 0) FROM worker_requests
+         WHERE worker_id = ?1 AND membership_id = ?2 AND granted = 0",
+        params![worker, member],
+        |row| row.get(0),
+    )?)
+}
+
 impl Session {
     fn new(tx: &Transaction<'_>, access: &Access, worker: &str) -> Result<Self, ApiError> {
         let project = &access.project.id;
         let member = access.membership_id();
-        let (workspace, revision) = grant(tx, project, worker, member)?.ok_or_else(|| {
+        let (workspace, revision) = live_grant(tx, project, worker, member)?.ok_or_else(|| {
             ApiError::not_found("worker_not_found", "This worker is unavailable.")
         })?;
         Ok(Self {
@@ -91,17 +106,12 @@ impl Session {
     }
 
     fn last_revocation(&self, tx: &Transaction<'_>) -> Result<i64, ApiError> {
-        // Grant edits record the worker revision just before the change.
-        Ok(tx.query_row(
-            "SELECT COALESCE(MAX(revision), 0) FROM worker_requests
-             WHERE worker_id = ?1 AND membership_id = ?2 AND granted = 0",
-            params![self.worker, self.member],
-            |row| row.get(0),
-        )?)
+        last_revocation(tx, &self.worker, &self.member)
     }
 
     fn authorized(&self, tx: &Transaction<'_>) -> Result<bool, ApiError> {
-        let Some((workspace, revision)) = grant(tx, &self.project, &self.worker, &self.member)?
+        let Some((workspace, revision)) =
+            live_grant(tx, &self.project, &self.worker, &self.member)?
         else {
             return Ok(false);
         };

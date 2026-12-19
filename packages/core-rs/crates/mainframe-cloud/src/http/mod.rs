@@ -1,4 +1,5 @@
 mod artifacts;
+mod bots;
 mod issues;
 mod knowledge;
 mod membership;
@@ -37,6 +38,7 @@ pub fn routes() -> Router<CloudStore> {
         .nest("/v1/projects/{id}", templates::routes())
         .nest("/v1/projects/{id}", share_routes())
         .nest("/v1/projects/{id}", workers::routes())
+        .nest("/v1/projects/{id}", bots::routes())
         .nest("/v1/projects/{id}/knowledge", knowledge::routes())
         .route("/v1/me", get(membership::me))
         .route("/v1/workspace", get(membership::workspace))
@@ -79,9 +81,11 @@ pub fn routes() -> Router<CloudStore> {
         )
 }
 
-/// The worker callback authenticates with the ticket instead of a member session.
+/// The worker callbacks authenticate with a ticket instead of a member session.
 pub fn worker_callback(store: CloudStore) -> Router {
-    worker_access::callback().with_state(store)
+    worker_access::callback()
+        .merge(bots::callback())
+        .with_state(store)
 }
 
 /// The shared project API and worker callback over `store`.

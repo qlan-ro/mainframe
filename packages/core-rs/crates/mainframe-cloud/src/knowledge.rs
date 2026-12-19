@@ -70,7 +70,10 @@ const REVISIONS: &str = "SELECT revision, instructions, author_id, updated_at
      FROM knowledge_revisions WHERE project_id = ?1 ORDER BY revision DESC";
 
 pub(crate) fn get(tx: &Transaction<'_>, access: &Access) -> Result<Knowledge, ApiError> {
-    let project = &access.project.id;
+    for_project(tx, &access.project.id)
+}
+
+pub(crate) fn for_project(tx: &Transaction<'_>, project: &str) -> Result<Knowledge, ApiError> {
     let current = tx
         .query_row(&format!("{REVISIONS} LIMIT 1"), [project], read_revision)
         .optional()?;

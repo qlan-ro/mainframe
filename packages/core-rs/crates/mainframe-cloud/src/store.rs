@@ -4,11 +4,12 @@ use std::sync::{Arc, Mutex};
 use chrono::{SecondsFormat, Utc};
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 
+use crate::bots::tickets::BotTickets;
 use crate::error::ApiError;
 use crate::identity::VerifiedMember;
 use crate::workers::tickets::Tickets;
 
-const SCHEMA_VERSION: i64 = 6;
+const SCHEMA_VERSION: i64 = 7;
 
 #[derive(Debug, thiserror::Error)]
 pub enum CloudStoreError {
@@ -26,6 +27,7 @@ pub enum CloudStoreError {
 pub struct CloudStore {
     conn: Arc<Mutex<Connection>>,
     pub(crate) tickets: Arc<Tickets>,
+    pub(crate) bot_tickets: Arc<BotTickets>,
 }
 
 impl std::fmt::Debug for CloudStore {
@@ -49,6 +51,7 @@ impl CloudStore {
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
             tickets: Arc::default(),
+            bot_tickets: Arc::default(),
         })
     }
 
@@ -101,6 +104,9 @@ fn migrate(conn: &mut Connection) -> Result<(), CloudStoreError> {
         }
         if version < 6 {
             tx.execute_batch(include_str!("workers/schema.sql"))?;
+        }
+        if version < 7 {
+            tx.execute_batch(include_str!("bots/schema.sql"))?;
         }
         tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         tx.commit()?;
