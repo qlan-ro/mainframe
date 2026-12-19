@@ -66,6 +66,23 @@ export function confirmWorkerBinding(key: BindingKey, workerProjectId: string): 
   write(bindings);
 }
 
+/** Every confirmed binding, read-only. */
+export function listWorkerBindings(): Array<BindingKey & { workerProjectId: string }> {
+  return Object.entries(read()).flatMap(([key, workerProjectId]) => {
+    try {
+      const parsed: unknown = JSON.parse(key);
+      if (!Array.isArray(parsed) || typeof workerProjectId !== 'string') return [];
+      const [originWorkerId, originProjectId, workerId] = parsed as unknown[];
+      if (![originWorkerId, originProjectId, workerId].every((v) => typeof v === 'string')) return [];
+      return [
+        { originWorkerId, originProjectId, workerId, workerProjectId } as BindingKey & { workerProjectId: string },
+      ];
+    } catch {
+      return [];
+    }
+  });
+}
+
 export function forgetWorkerBinding(key: BindingKey): void {
   const bindings = read();
   unlink(bindings, key);

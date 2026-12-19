@@ -1,6 +1,7 @@
-import { FileIcon, LockIcon, PlusIcon } from 'lucide-react';
+import { AlertCircleIcon, FileIcon, LockIcon, PlusIcon, RefreshCwIcon } from 'lucide-react';
 import type { ArtifactDraft } from '@/lib/api/artifacts';
 import { cn } from '@/lib/utils';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import type { DecodedDraftFile } from './draft-files';
@@ -25,7 +26,27 @@ export function DirtyGuardBanner({ onConfirm, onCancel }: { onConfirm: () => voi
   );
 }
 
-export function EmptyDetailState({ onStartCapture }: { onStartCapture: () => void }) {
+export function DraftLoadError({ error, onRetry }: { error: string; onRetry?: () => void }) {
+  return (
+    <div className="flex flex-1 items-center justify-center p-6">
+      <Alert variant="fail" data-testid="artifact-library-draft-error" className="max-w-md">
+        <AlertCircleIcon className="size-4" />
+        <AlertTitle>Couldn’t load draft</AlertTitle>
+        <AlertDescription>
+          <p>{error}</p>
+          {onRetry && (
+            <Button size="xs" variant="outline" data-testid="artifact-library-draft-retry" onClick={onRetry}>
+              <RefreshCwIcon className="size-3" />
+              Retry
+            </Button>
+          )}
+        </AlertDescription>
+      </Alert>
+    </div>
+  );
+}
+
+export function EmptyDetailState({ onStartCapture }: { onStartCapture?: () => void }) {
   return (
     <div
       data-testid="artifact-library-empty-detail"
@@ -33,15 +54,19 @@ export function EmptyDetailState({ onStartCapture }: { onStartCapture: () => voi
     >
       <LockIcon className="size-7 text-muted-foreground" aria-hidden />
       <div className="space-y-1">
-        <p className="text-sm font-medium text-foreground">Select a private draft or capture worker files</p>
+        <p className="text-sm font-medium text-foreground">
+          {onStartCapture ? 'Select a private draft or capture worker files' : 'Select a private draft'}
+        </p>
         <p className="max-w-sm text-xs text-muted-foreground">
           Drafts stay private on this worker and survive changes to the original source files.
         </p>
       </div>
-      <Button size="sm" variant="outline" data-testid="artifact-library-empty-capture" onClick={onStartCapture}>
-        <PlusIcon className="size-3.5" />
-        Capture files
-      </Button>
+      {onStartCapture && (
+        <Button size="sm" variant="outline" data-testid="artifact-library-empty-capture" onClick={onStartCapture}>
+          <PlusIcon className="size-3.5" />
+          Capture files
+        </Button>
+      )}
     </div>
   );
 }

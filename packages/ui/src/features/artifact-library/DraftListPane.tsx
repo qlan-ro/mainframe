@@ -15,7 +15,8 @@ interface DraftListPaneProps {
   onSearchChange: (value: string) => void;
   onSelect: (draftId: string) => void;
   onRetry: () => void;
-  onStartCapture: () => void;
+  /** Absent where capture is not offered, such as a linked worker's drafts. */
+  onStartCapture?: () => void;
 }
 
 function formatUpdatedAt(iso: string): string {
@@ -61,16 +62,18 @@ export function DraftListPane({
             className="h-8 pl-8 text-xs"
           />
         </div>
-        <Button
-          size="sm"
-          variant="outline"
-          data-testid="artifact-library-open-capture"
-          className="w-full justify-start"
-          onClick={onStartCapture}
-        >
-          <PlusIcon className="size-3.5" />
-          Capture files
-        </Button>
+        {onStartCapture && (
+          <Button
+            size="sm"
+            variant="outline"
+            data-testid="artifact-library-open-capture"
+            className="w-full justify-start"
+            onClick={onStartCapture}
+          >
+            <PlusIcon className="size-3.5" />
+            Capture files
+          </Button>
+        )}
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto p-2">
@@ -101,9 +104,11 @@ export function DraftListPane({
           >
             <LockIcon className="size-5 text-muted-foreground" aria-hidden />
             <p className="text-xs text-muted-foreground">
-              {drafts.length === 0
-                ? 'No private drafts yet. Capture project files to create an independent snapshot.'
-                : 'No drafts match your search.'}
+              {drafts.length > 0
+                ? 'No drafts match your search.'
+                : onStartCapture
+                  ? 'No private drafts yet. Capture project files to create an independent snapshot.'
+                  : 'No private drafts yet.'}
             </p>
           </div>
         ) : (

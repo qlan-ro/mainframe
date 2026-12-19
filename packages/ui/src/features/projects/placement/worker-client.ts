@@ -4,8 +4,12 @@
  */
 import { ApiRequestError, createHttpClient } from '@qlan-ro/mainframe-client-core/api/http';
 import { createProjectBotsApi } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { createArtifactsApi } from '@qlan-ro/mainframe-client-core/api/artifacts';
 import type { ClientFetch } from '@qlan-ro/mainframe-client-core/api/http-port';
 import type {
+  ArtifactDraft,
+  ArtifactDraftSummary,
+  EditArtifactDraftInput,
   BotDirectory,
   Chat,
   ChatHistoryPayload,
@@ -84,6 +88,11 @@ export interface WorkerApi {
   messages(chatId: string): Promise<ChatHistoryPayload>;
   consult(projectId: string, botId: string, input: ConsultRequest): Promise<{ chatId: string }>;
   consults(projectId: string, homeChatId: string): Promise<HomeConsult[]>;
+  drafts: {
+    list(projectId: string): Promise<ArtifactDraftSummary[]>;
+    get(projectId: string, draftId: string): Promise<ArtifactDraft>;
+    edit(projectId: string, draftId: string, input: EditArtifactDraftInput): Promise<ArtifactDraft>;
+  };
 }
 
 export async function workerApi(workerId: string): Promise<WorkerApi> {
@@ -93,6 +102,7 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
     timedFetch(target.label),
   );
   const bots = createProjectBotsApi(http);
+  const artifacts = createArtifactsApi(http);
   const call = <T>(request: Promise<T>) => request.catch((e: unknown) => explain(target.label, e));
   const chatUrl = (chatId: string) => `${http.apiBase()}/api/chats/${encodeURIComponent(chatId)}`;
   return {
@@ -107,6 +117,11 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
     messages: (chatId) => call(http.request<ChatHistoryPayload>('GET', `${chatUrl(chatId)}/messages`)),
     consult: (projectId, botId, input) => call(bots.consult(0, projectId, botId, input)),
     consults: (projectId, homeChatId) => call(bots.consults(0, projectId, homeChatId)),
+    drafts: {
+      list: (projectId) => call(artifacts.listArtifactDrafts(projectId)),
+      get: (projectId, draftId) => call(artifacts.getArtifactDraft(projectId, draftId)),
+      edit: (projectId, draftId, input) => call(artifacts.editArtifactDraft(projectId, draftId, input)),
+    },
   };
 }
 

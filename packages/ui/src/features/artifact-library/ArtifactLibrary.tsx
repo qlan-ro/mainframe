@@ -1,35 +1,44 @@
-import { type Ref, useImperativeHandle, useCallback, useEffect, useRef, useState } from 'react';
-import { AlertCircleIcon, LockIcon, RefreshCwIcon, XIcon } from 'lucide-react';
+import { type Ref, useImperativeHandle, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { XIcon } from 'lucide-react';
 import {
   type ArtifactDraft,
   type ArtifactDraftSummary,
   getArtifactDraft,
   listArtifactDrafts,
 } from '@/lib/api/artifacts';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { available } from './availability';
 import { useLibraryAccess, SharedLibrary, PublishDraft } from './SharedLibrary';
 import { Spinner } from '@/components/ui/spinner';
 import { CaptureDraftView } from './CaptureDraftView';
 import { DraftDetailPane } from './DraftDetailPane';
-import { DirtyGuardBanner, EmptyDetailState } from './DraftDetailParts';
+import { DirtyGuardBanner, DraftLoadError, EmptyDetailState } from './DraftDetailParts';
 import { DraftListPane } from './DraftListPane';
 import { errorMessage } from './draft-files';
+import { localDraftSource } from './draft-source';
+import { DraftWorkerPicker } from './DraftWorkerPicker';
+import { useDraftLinks } from './linked-workers';
+import { WorkerLibrary } from './WorkerLibrary';
+import { LibraryTitle } from './LibraryTitle';
+import { useActiveWorkerId, workerLabel } from '@/features/projects/placement/worker-client';
 
 export interface ArtifactLibraryProps {
   projectId: string;
   chatId?: string;
   initialDraftId?: string;
   initialVersion?: { artifactId: string; version?: number };
+  /** A linked personal worker whose drafts open first. */
+  initialWorker?: string;
   dismiss?: Ref<() => void>;
   onClose: () => void;
   onChanged: () => void;
 }
 
 type PendingNavigation =
-  { kind: 'draft'; draftId: string } | { kind: 'capture' | 'browse' | 'shared' } | { kind: 'close' };
+  | { kind: 'draft'; draftId: string }
+  | { kind: 'capture' | 'browse' | 'shared' }
+  | { kind: 'worker'; workerId: string | null }
+  | { kind: 'close' };
 
 export function ArtifactLibrary({
   dismiss,
@@ -37,9 +46,15 @@ export function ArtifactLibrary({
   chatId,
   initialDraftId,
   initialVersion,
+  initialWorker,
   onClose,
   onChanged,
 }: ArtifactLibraryProps) {
+  const activeId = useActiveWorkerId();
+  const links = useDraftLinks(projectId);
+  const [link, setLink] = useState(() => links.find((l) => l.workerId === initialWorker));
+  const choices = link && !links.some((l) => l.workerId === link.workerId) ? [...links, link] : links;
+  const local = useMemo(() => localDraftSource(projectId), [projectId]);
   const [drafts, setDrafts] = useState<ArtifactDraftSummary[]>([]);
   const [listLoading, setListLoading] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
@@ -113,6 +128,9 @@ export function ArtifactLibrary({
     setDirty(false);
     if (nav.kind === 'close') {
       onClose();
+    } else if (nav.kind === 'worker') {
+      executeNav({ kind: 'browse' });
+      setLink(links.find((l) => l.workerId === nav.workerId));
     } else if (nav.kind === 'draft') {
       void loadDraft(nav.draftId);
     } else {
@@ -160,29 +178,17 @@ export function ArtifactLibrary({
       className="flex h-full min-h-0 min-w-0 flex-col bg-background text-foreground"
     >
       <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-4 py-3">
-        {access ? (
-          <Tabs
-            value={mode === 'shared' ? 'shared' : 'browse'}
-            onValueChange={(value) => requestNav({ kind: value === 'shared' ? 'shared' : 'browse' })}
-          >
-            <TabsList aria-label="Artifact library">
-              <TabsTrigger value="browse">
-                <LockIcon />
-                Private drafts
-              </TabsTrigger>
-              <TabsTrigger value="shared" data-testid="library-shared">
-                Shared
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-        ) : (
-          <div className="flex min-w-0 items-center gap-2">
-            <LockIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-            <h2 className="truncate text-title font-semibold text-foreground">Private artifact library</h2>
-          </div>
-        )}
+        <LibraryTitle tabs={access !== null} mode={mode} onTab={(kind) => requestNav({ kind })} />
         <div className="flex items-center gap-2">
-          {access && activeDraft && available(activeDraft, access) && (
+          {mode !== 'shared' && choices.length > 0 && (
+            <DraftWorkerPicker
+              activeId={activeId}
+              links={choices}
+              value={link?.workerId ?? null}
+              onChange={(workerId) => requestNav({ kind: 'worker', workerId })}
+            />
+          )}
+          {access && !link && activeDraft && available(activeDraft, access) && (
             <PublishDraft
               key={access.project.membershipId + activeDraft.id}
               access={access}
@@ -213,6 +219,15 @@ export function ArtifactLibrary({
           access={access}
           onDraft={handleCaptured}
           onChanged={onChanged}
+        />
+      ) : link ? (
+        <WorkerLibrary
+          key={link.workerId + link.projectId}
+          activeId={activeId}
+          projectId={projectId}
+          link={link}
+          label={workerLabel(link.workerId)}
+          onDirtyChange={setDirty}
         />
       ) : (
         <div className="flex min-h-0 min-w-0 flex-1">
@@ -248,26 +263,7 @@ export function ArtifactLibrary({
                 Loading draft…
               </div>
             ) : draftError ? (
-              <div className="flex flex-1 items-center justify-center p-6">
-                <Alert variant="fail" data-testid="artifact-library-draft-error" className="max-w-md">
-                  <AlertCircleIcon className="size-4" />
-                  <AlertTitle>Couldn’t load draft</AlertTitle>
-                  <AlertDescription>
-                    <p>{draftError}</p>
-                    {selectedId && (
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        data-testid="artifact-library-draft-retry"
-                        onClick={() => void loadDraft(selectedId)}
-                      >
-                        <RefreshCwIcon className="size-3" />
-                        Retry
-                      </Button>
-                    )}
-                  </AlertDescription>
-                </Alert>
-              </div>
+              <DraftLoadError error={draftError} onRetry={selectedId ? () => loadDraft(selectedId) : undefined} />
             ) : activeDraft && !available(activeDraft, access) ? (
               <p className="p-4 text-sm text-muted-foreground" role="status">
                 Project access is required to open this draft.
@@ -275,7 +271,7 @@ export function ArtifactLibrary({
             ) : activeDraft ? (
               <DraftDetailPane
                 key={activeDraft.id}
-                projectId={projectId}
+                source={local}
                 draft={activeDraft}
                 onDraftUpdated={handleDraftUpdated}
                 onChanged={onChanged}

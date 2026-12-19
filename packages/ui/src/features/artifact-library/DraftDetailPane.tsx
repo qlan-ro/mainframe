@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AlertCircleIcon, EyeIcon, LockIcon, PencilIcon, RotateCcwIcon, SaveIcon } from 'lucide-react';
-import { type ArtifactDraft, editArtifactDraft, getArtifactDraft } from '@/lib/api/artifacts';
+import type { ArtifactDraft } from '@/lib/api/artifacts';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -9,19 +9,38 @@ import { decodeDraftFile, encodeTextToBase64, errorMessage, isStaleRevisionError
 import { BundleFileStrip, EditorPanel } from './DraftDetailParts';
 import { DraftPreview } from './DraftPreview';
 import { StaleConflictBanner, type StaleConflictState } from './StaleConflictBanner';
+import type { DraftSource } from './draft-source';
+
+/** Unsaved text edits and the revision they were made against. */
+export interface PendingEdits {
+  revision: number;
+  files: Record<string, string>;
+}
 
 interface DraftDetailPaneProps {
-  projectId: string;
+  source: DraftSource;
   draft: ArtifactDraft;
+  /** Edits kept in memory for this same draft, restored on open. */
+  initialEdits?: PendingEdits;
+  onEditsChange?: (edits: PendingEdits | null) => void;
   onDraftUpdated: (draft: ArtifactDraft) => void;
   onChanged: () => void;
   onDirtyChange: (dirty: boolean) => void;
 }
 
-export function DraftDetailPane({ projectId, draft, onDraftUpdated, onChanged, onDirtyChange }: DraftDetailPaneProps) {
+export function DraftDetailPane({
+  source,
+  draft,
+  initialEdits,
+  onEditsChange,
+  onDraftUpdated,
+  onChanged,
+  onDirtyChange,
+}: DraftDetailPaneProps) {
   const [activePath, setActivePath] = useState<string | null>(draft.entrypoint || draft.files[0]?.path || null);
   const [tab, setTab] = useState<'preview' | 'edit'>('preview');
-  const [unsavedEdits, setUnsavedEdits] = useState<Record<string, string>>({});
+  const [unsavedEdits, setUnsavedEdits] = useState<Record<string, string>>(initialEdits?.files ?? {});
+  const [editBase, setEditBase] = useState(initialEdits?.revision ?? draft.revision);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [conflict, setConflict] = useState<StaleConflictState | null>(null);
@@ -32,6 +51,10 @@ export function DraftDetailPane({ projectId, draft, onDraftUpdated, onChanged, o
   useEffect(() => {
     onDirtyChange(hasUnsaved);
   }, [hasUnsaved, onDirtyChange]);
+
+  useEffect(() => {
+    onEditsChange?.(hasUnsaved ? { revision: editBase, files: unsavedEdits } : null);
+  }, [hasUnsaved, editBase, unsavedEdits, onEditsChange]);
 
   const activeFile = useMemo(
     () => draft.files.find((f) => f.path === activePath) ?? draft.files[0] ?? null,
@@ -45,7 +68,7 @@ export function DraftDetailPane({ projectId, draft, onDraftUpdated, onChanged, o
 
   const fetchLatestForConflict = async (baseRevision: number) => {
     try {
-      const latest = await getArtifactDraft(projectId, draft.id);
+      const latest = await source.get(draft.id);
       setConflict({ baseRevision, latestDraft: latest, reloadError: null });
     } catch (err) {
       setConflict({
@@ -65,8 +88,9 @@ export function DraftDetailPane({ projectId, draft, onDraftUpdated, onChanged, o
         path,
         contentBase64: encodeTextToBase64(text),
       }));
-      const saved = await editArtifactDraft(projectId, draft.id, { expectedRevision, files });
+      const saved = await source.edit(draft.id, { expectedRevision, files });
       setUnsavedEdits({});
+      setEditBase(saved.revision);
       setConflict(null);
       onDraftUpdated(saved);
       onChanged();
@@ -84,6 +108,7 @@ export function DraftDetailPane({ projectId, draft, onDraftUpdated, onChanged, o
   const handleTextChange = (nextText: string) => {
     if (!activeFile || !decoded || decoded.text === null) return;
     setSaveError(null);
+    if (!hasUnsaved) setEditBase(draft.revision);
     setUnsavedEdits((prev) => {
       if (nextText === decoded.text) {
         const rest = { ...prev };
@@ -97,6 +122,7 @@ export function DraftDetailPane({ projectId, draft, onDraftUpdated, onChanged, o
   const handleDiscardAll = () => {
     setUnsavedEdits({});
     setSaveError(null);
+    setEditBase(conflict?.latestDraft?.revision ?? draft.revision);
     if (conflict?.latestDraft) {
       onDraftUpdated(conflict.latestDraft);
     }
@@ -145,7 +171,7 @@ export function DraftDetailPane({ projectId, draft, onDraftUpdated, onChanged, o
             size="sm"
             data-testid="artifact-library-save"
             disabled={!hasUnsaved || saving || conflict !== null}
-            onClick={() => void performSave(draft.revision)}
+            onClick={() => void performSave(editBase)}
           >
             <SaveIcon className="size-3.5" />
             {saving ? 'Saving…' : hasUnsaved ? `Save (${dirtyPaths.length})` : 'Saved'}

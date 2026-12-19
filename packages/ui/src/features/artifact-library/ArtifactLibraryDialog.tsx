@@ -9,6 +9,8 @@ export interface ArtifactLibraryDialogProps {
   /** The draft to open; the whole library when absent. */
   draftId?: string;
   initialVersion?: { artifactId: string; version?: number };
+  /** A linked personal worker whose private drafts open first. */
+  worker?: string;
   close: () => void;
   onChanged?: () => void;
 }
@@ -17,6 +19,7 @@ export function ArtifactLibraryDialog({
   projectId,
   draftId,
   initialVersion,
+  worker,
   close,
   onChanged,
 }: ArtifactLibraryDialogProps) {
@@ -46,6 +49,7 @@ export function ArtifactLibraryDialog({
             projectId={projectId}
             initialDraftId={draftId}
             initialVersion={initialVersion}
+            initialWorker={worker}
             onClose={close}
             onChanged={onChanged ?? (() => undefined)}
             dismiss={dismiss}
