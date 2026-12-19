@@ -195,7 +195,7 @@ async fn rejects_bad_payloads_and_targets_without_touching_the_destination() {
     assert!(matches!(taken, Err(ContinuationError::TargetExists(_))));
     assert!(fx.moved_path("m1").join("keep.txt").exists());
     assert!(matches!(
-        discard_continuation(&target).await,
+        discard_continuation(&target, &payload.manifest.base, fingerprint).await,
         Err(ContinuationError::TargetExists(_))
     ));
     assert!(fx.moved_path("m1").join("keep.txt").exists());

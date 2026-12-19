@@ -217,14 +217,30 @@ pub async fn continuation_status(
 
 /// Removes the continuation worktree for `target`. Refuses a path that is
 /// not a worktree of the destination repository; succeeds when nothing is there.
-pub async fn discard_continuation(target: &ContinuationTarget) -> ContinuationResult<()> {
+pub async fn discard_continuation(
+    target: &ContinuationTarget,
+    base: &str,
+    expected: &str,
+) -> ContinuationResult<()> {
     let dest = open(target).await?;
     let _guard = acquire_project_lock(&dest.layout.common_dir.to_string_lossy()).await;
     if !exists(&dest.place.path).await? {
         return Ok(());
     }
-    if owned_admin_dir(&dest).await?.is_none() {
-        return Err(ContinuationError::TargetExists(dest.place.path.clone()));
+    let admin = owned_admin_dir(&dest)
+        .await?
+        .ok_or_else(|| ContinuationError::TargetExists(dest.place.path.clone()))?;
+    let marker = tokio::fs::read_to_string(admin.join(MARKER)).await?;
+    let wt = dest.git.at(&dest.place.path);
+    let layout = inspect(&wt, &dest.place.path).await?;
+    dest.scratch.init(&layout.object_format).await?;
+    let (state, _) = snapshot(&wt, &layout, &dest.scratch).await?;
+    if marker.trim() != format!("{expected} {}", state.head)
+        || super::review::fingerprint(&layout.object_format, base, &state) != expected
+        || super::review::ignored(&wt).await?.total > 0
+        || super::review::branch(&wt).await.is_some()
+    {
+        return Err(ContinuationError::SourceChanged);
     }
     let path_arg = dest.place.path.to_string_lossy();
     dest.git

@@ -40,17 +40,22 @@
 | #640 | Recheck access for each workspace | Astra high | `task_uhQsB8wXCuuBHouhlAPbe` | `feat/projects-worker-access` | Staged patch integrated as `334d1c947`. 78 Cloud checks on branch |
 | #640 | Enforce workspace access on the worker | Opus high | `task_5KgJHI2tTXF7yl9Ne0pvb` | `feat/projects-gateway` | Integrated `93fff1427`. All 11 gateway checks pass including ACP and health |
 | #634 | Review a bot's proposed handoff | Opus high | `task_9W5O6m5GXLohSWyYNbhxg` | `feat/projects-handoffs` | Integrated `f9fd53064` at schema 58. Decision and retry tests passed |
-| #636 | Set up a personal worker on a trusted SSH server | Opus high | `task_ZTHZfJpx726d9Avo9Ks6B` | `feat/projects-personal-install` | Native commands in `a6e27d2b1`. UI waits for loopback authentication |
+| #636 | Set up a personal worker on a trusted SSH server | Opus high | `task_ZTHZfJpx726d9Avo9Ks6B` | `feat/projects-personal-install` | Integrated `ccd71ec1b`. Native setup tested with simulated hosts |
 | #634 | Choose a project from My Work | Opus high | `task_nT7cULkk0GrGvRSK7UsiR` | `feat/projects-personal-handoffs` | Integrated `e150344f9` at schema 60. All three modes exercised on one worker |
 | #640 | Restrict shared bots to worker members | Opus high | `task_UPDHGoqRQC7dx-j-v-WWr` | `feat/projects-shared-directory` | Integrated `30012715c`. Cloud schema 7 and 85 integration tests on branch |
 | #640 | Isolate the shared specialist from private workers | Opus high | `task_jzAJLxxj-i2b2O8BO0OXh` | `feat/projects-shared-runtime` | Integrated `8038c2e36` at schema 59 |
 | #640 | Open a shared bot and follow teammates | Opus high | `task_0ASLlef2EW6chWKn3YpPP` | `feat/projects-shared-bot-ui` | Integrated `f6a68e2dd`. Created Shared Designer on Studio Server as James |
 | #640 | Control own shared bot runs | Opus high | `task_R9XTabEWPEWrgnyLTpHVY` | `feat/projects-shared-control` | Integrated `9df407ac4`. 10 server and 23 UI checks with private tool review |
-| #636 | Use selected Git root before Send | Neon high | `task_dnaTcuQCG2uwd3UUnK67l` | `feat/projects-folder-git` | In progress |
-| #636 | Authenticate forwarded personal workers | Opus high | `task_sUfmP0Rg5aFR_IES2ijn-` | `feat/projects-ssh-auth` | In progress |
-| #636 | Prepare a reviewed Git transfer | Opus high | `task_9xo3v1sAw_1DhdTdzJ24V` | `feat/projects-move-git` | In progress |
-| #636 | Freeze source turn admission during moves | Opus high | `task_X_mO50monKjFxnlp9uQv_` | `feat/projects-move-lock` | In progress |
+| #636 | Use selected Git root before Send | Neon high | `task_dnaTcuQCG2uwd3UUnK67l` | `feat/projects-folder-git` | Integrated `d4c9affa8` and `285bebdbc`. Rechecked the second folder in the app |
+| #636 | Authenticate forwarded personal workers | Opus high | `task_sUfmP0Rg5aFR_IES2ijn-` | `feat/projects-ssh-auth` | Integrated `496b15ece`. Three strict authentication tests passed. Desktop bridge enabled in `285bebdbc` |
+| #636 | Prepare a reviewed Git transfer | Opus high | `task_9xo3v1sAw_1DhdTdzJ24V` | `feat/projects-move-git` | Integrated `842a4101e`. Eleven tests passed including cancellation after an edit |
+| #636 | Freeze source turn admission during moves | Opus high | `task_X_mO50monKjFxnlp9uQv_` | `feat/projects-move-lock` | Integrated `91cc15f5e`. Idle and read-only gates covered on the branch |
 | #641 | Keep later prototype journeys separate from first release | — | — | — | Later |
+| #636 | Review and confirm a move | Opus high | `task_C9RdPdfPWEa4VN3vA5V4G` | `feat/projects-move-ui` | Integrated `e8b34fe22`. Recovery checks passed between isolated worker databases |
+| #636 | Open drafts on another personal worker | Opus high | `task_RbJ45Gc_MBHclF1EfKIRG` | `feat/projects-worker-drafts` | In progress |
+| #636 | Resume shared conversations in Pocket | Opus high | `task_8Pp5G8oVAG4ti5lZP00-L` | `feat/projects-pocket-shared` | In progress |
+| #636 | Set up worker providers | Opus high | `task_Xx_l99iMLOj7oAeMBHeBG` | `feat/projects-worker-providers` | In progress |
+| #636 | Delegate an explicit build to a Mac specialist | Opus high | `task_cZrs34H-LNgBrKHZEZlJs` | `feat/projects-mac-build` | In progress |
 
 ## Journey checks
 
@@ -61,7 +66,7 @@
 | J03 | S2 | Mention a specialist in the coordinator conversation | Live subset | James mentioned Designer privately in Home. A single worker reply appeared without confirmation. Shared request count stayed at one. |
 | J04 | S1 | Turn a file into a private artifact | Live subset | Captured brief.md with the picker after alias fix. Source edit left first draft intact |
 | J05 | S2 | Continue a Home topic in a separate session | Live subset | Cancelled once, then created Launch copy, returned to Home and opened the fork marker with Enter. Mock fork returned extra recorded rows. Provider history boundary still needs verification. |
-| J06 | S2 | Choose between repositories | Live subset | Selected layout-print, the second Git folder. The sent session used its branch and reopened there after reload. The pre-send header showed layout-site, which needs correction. |
+| J06 | S2 | Choose between repositories | Live subset | Selected layout-print, the second Git folder. The sent session used its branch and reopened there after reload. After fixing the pre-send header, choosing layout-print showed its branch in the header and composer. |
 | J07 | S2 | Chat with a bot from the sidebar | Live subset | Created and reopened Iris twice. No duplicate conversation |
 | J08 | S2 | Update instructions in the same Home chat | Live subset | James published v1 and v2. Olivia saw each revision read-only. Pending provider check |
 | J09 | S2 | Approve a bot handoff | In progress | Proposal and decision tests passed on branch |
@@ -74,7 +79,7 @@
 | J16 | S3 | Accept a project invitation | Live subset | Separate worker created a private Home after acceptance. No inherited Iris or drafts |
 | J17 | S3 | Assign and discuss an issue | Live subset | Assigned an issue to Olivia. She opened it from My Work, commented and James read it |
 | J18 | S3 | Remove and reinvite a member | Live subset | Removal closed the issue. Reinviting Olivia created a new private workspace and membership, leaving the old one local |
-| J19 | S3 | Transfer ownership and leave | In progress | Component or service in development |
+| J19 | S3 | Transfer ownership and leave | In progress | Integrated membership and role tests. Two-account check pending |
 | J20 | S3 | Share a bot template | Live subset | James published Iris. Olivia had no publish controls and copied it privately as Finch. James still saw only Iris |
 | J21 | S4 | Publish into a shared folder | Live subset | James created Launch. Olivia saw an empty folder until James confirmed publication of Design brief |
 | J22 | S4 | Find and link a fixed version | Live subset | Opened v1 from History after v2 was current. Renderer check passed for current and fixed links. Live link open pending |
@@ -82,8 +87,8 @@
 | J24 | S4 | Request a review on a version | Live subset | Linked an issue, requested a review, commented, resolved and reviewed v2. A new publication left v3 unreviewed |
 | J25 | S4 | Preview a multi-file artifact | In progress | Component or service in development |
 | J26 | S4 | Overwrite a newer version or keep the draft | Live subset | James saw both versions in a diff. Keep v2 preserved his draft and both versions. Offline and overwrite pending |
-| J27 | S5 | Connect a personal worker | Live subset | Opened and cancelled pairing while signed out. Remote registration pending |
-| J28 | S5 | Edit a file on a remote worker | Open | — |
+| J27 | S5 | Connect a personal worker | Live subset | Opened and cancelled pairing while signed out. SSH setup and strict authentication integrated. Real Linux connection pending |
+| J28 | S5 | Edit a file on a remote worker | In progress | Remote draft library assigned |
 | J29 | S5 | Resume a bot or approve a job in Pocket | In progress | Integrated UI. Live check pending |
 | J30 | S6 | Watch a reply arrive on another Mac | Live subset | James shared two rows with Olivia and sent a follow-up. Both new rows arrived live. Stop sharing cleared her view |
 | J31 | S7 | Create two files with the same name on one server | Live subset | James and Olivia opened notes.txt through separate gateways on Studio Server. James read Blue and Olivia read Green. Both ran a session with the mock provider. |
@@ -97,8 +102,8 @@
 | J39 | S5 | Ask for a folder the session cannot see | Open | — |
 | J40 | S5 | Build from multiple sources | Open | — |
 | J41 | S7 | Delegate with one personal file | Open | — |
-| J42 | S5 | Run a Mac build from the server | Open | — |
-| J43 | S5 | Move a coding session | In progress | See [move recovery](MOVES.md). Git transfer and source admission in progress |
+| J42 | S5 | Run a Mac build from the server | In progress | Private Home to Mac path assigned |
+| J43 | S5 | Move a coding session | Live subset | Cancel created no import. Moved six messages to Studio Server. Verified v2 at HEAD, v3 staged, v4 unstaged, a new file and an excluded log. Following the source link reopened the same worktree. A later edit stayed on the server. See [recovery tests](MOVES.md) |
 | J44 | S7 | Work with a shared Designer | Live subset | James and Olivia opened separate Shared Designer threads on Studio Server. James read Olivia’s thread without a composer or controls. |
 | J45 | S7 | Mention a shared bot from Home | Live subset | James saw the audience in the inline chip and sent once from Home. Olivia read the question and reply. The worker held two direct conversations and one consult. |
 | J46 | S6 | View one branch without worker access | Live subset | Olivia viewed the selected branch from her own worker without pairing to James. No input controls |

@@ -10,7 +10,11 @@ const rows: PrivateForkRow[] = [
   { role: 'assistant', text: 'Done.', complete: true },
 ];
 const manifest = { fingerprint: 'fp-1' } as MoveReview['git']['manifest'];
-const review = { updatedAt: 't1', git: { manifest } } as MoveReview;
+const empty = { total: 0, items: [] };
+const review: MoveReview = {
+  updatedAt: 't1',
+  git: { manifest, commits: empty, staged: empty, unstaged: empty, ignored: empty, branch: 'main', payloadBytes: 1024 },
+};
 const advert = { objectFormat: 'sha1', tips: [] };
 const chat = { id: 'dest-chat' } as Chat;
 const target = {
@@ -151,4 +155,13 @@ describe('recoverMove', () => {
     expect(discard).not.toHaveBeenCalled();
     expect(r.drop).toHaveBeenCalledWith('m1');
   });
+});
+
+it('stops before export if there are files the user cannot inspect in the review', async () => {
+  const p = ports();
+  const partial = { total: 201, items: [{ path: 'report.md', kind: 'added' as const }] };
+  p.source.review.mockResolvedValue({ ...review, git: { ...review.git, unstaged: partial } });
+  await expect(run(p)).rejects.toThrow(/review/i);
+  expect(p.saved.size).toBe(0);
+  expect(p.links.size).toBe(0);
 });

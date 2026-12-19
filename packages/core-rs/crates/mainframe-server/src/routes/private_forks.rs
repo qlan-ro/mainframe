@@ -32,6 +32,9 @@ fn invalid(message: &str) -> ApiError {
 /// The fork's request id, title and completed turns, or why it is refused.
 fn validated(body: &PrivateForkRequest) -> Result<NewPrivateFork, ApiError> {
     let request_id = body.request_id.trim();
+    if request_id.starts_with("move:") {
+        return Err(invalid("Reserved request ID."));
+    }
     if request_id.is_empty() || request_id.len() > MAX_REQUEST_ID {
         return Err(invalid("requestId must be 1 to 128 characters"));
     }
@@ -47,6 +50,7 @@ fn validated(body: &PrivateForkRequest) -> Result<NewPrivateFork, ApiError> {
         return Err(invalid("The conversation has no completed turn to fork"));
     }
     Ok(NewPrivateFork {
+        continuation: None,
         request_id: request_id.to_owned(),
         title: title.to_owned(),
         rows,

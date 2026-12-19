@@ -45,3 +45,9 @@ describe('MoveAwareComposer', () => {
     expect(screen.getByTestId('composer')).toBeTruthy();
   });
 });
+
+it('a project worker continuation never looks like an unpaired personal worker', async () => {
+  request.mockResolvedValue({ ...link, workerId: 'workspace:example' });
+  render(<MoveAwareComposer variant="main" readOnly={false} />);
+  expect((await screen.findByTestId('session-moved-note')).textContent).toMatch(/project worker/i);
+});

@@ -21,12 +21,15 @@ function subscribe(listener: () => void) {
 }
 
 export function rememberMove(chatId: string, link: MoveLink | null) {
+  if (!link && links.get(keyOf(chatId))) return;
   links.set(keyOf(chatId), link);
   for (const listener of listeners) listener();
 }
 
 export async function readMoveStatus(chatId: string): Promise<MoveLink | null> {
+  const worker = getActiveDaemon().id;
   const link = await sourceMoves().status(chatId);
+  if (getActiveDaemon().id !== worker) throw new Error('The active worker changed. Reopen this session.');
   rememberMove(chatId, link);
   return link;
 }

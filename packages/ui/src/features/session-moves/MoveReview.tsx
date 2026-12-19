@@ -9,7 +9,7 @@ const PHASE: Record<MovePhase | 'check', string> = {
   check: 'Checking the session…',
   export: 'Reading the reviewed changes…',
   stage: 'Preparing a fresh worktree…',
-  commit: 'Switching ownership…',
+  commit: 'Making the original read-only…',
   activate: 'Opening the continuation…',
 };
 
@@ -23,7 +23,7 @@ function Section<T>({ title, list, render }: { title: string; list: Listing<T>; 
       </h3>
       <ul className="flex min-w-0 flex-col gap-0.5 font-mono text-xs">
         {list.items.map((item, i) => (
-          <li key={i} className="truncate">
+          <li key={i} className="wrap-anywhere">
             {render(item)}
           </li>
         ))}
@@ -68,9 +68,13 @@ export function MoveReview({ plan, label, phase, confirm, cancel }: MoveReviewPr
       <div className="flex min-h-0 min-w-0 flex-col gap-3 overflow-auto" data-testid="session-move-review-body">
         <p className="text-sm">
           {git.branch ? `Branch ${git.branch}` : 'Detached checkout'} · {kb} KB of Git changes go to a fresh worktree on{' '}
-          {label}. The existing checkout there is not changed.
+          {label}. Your existing checkout stays as it is. Replies will use the {plan.adapterId} account on {label}.
         </p>
-        <Section title="Unpushed commits" list={git.commits} render={(c) => `${c.sha.slice(0, 8)} ${c.subject}`} />
+        <Section
+          title="Commits missing on the destination"
+          list={git.commits}
+          render={(c) => `${c.sha.slice(0, 8)} ${c.subject}`}
+        />
         <Section title="Staged" list={git.staged} render={(c) => `${c.kind} ${c.path}`} />
         <Section title="Unstaged and new" list={git.unstaged} render={(c) => `${c.kind} ${c.path}`} />
         <Transcript rows={plan.rows} />

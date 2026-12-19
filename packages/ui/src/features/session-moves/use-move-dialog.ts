@@ -37,7 +37,7 @@ function useSourceSession(chatId: string) {
 }
 
 export function useMoveDialog(chatId: string, localId: string, onClose: () => void) {
-  const read = useSourceSession(chatId);
+  const readSession = useSourceSession(chatId);
   const change = useDaemonSwitch();
   const [step, setStep] = useState<MoveStep>({ kind: 'choose' });
   const [error, setError] = useState<string>();
@@ -45,6 +45,10 @@ export function useMoveDialog(chatId: string, localId: string, onClose: () => vo
   const cancelled = useRef(false);
   const sourceId = useRef(getActiveDaemon().id).current;
   useEffect(() => () => client?.close(), [client]);
+  function read() {
+    if (getActiveDaemon().id !== sourceId) throw new Error('Reopen the original session to continue.');
+    return readSession();
+  }
 
   async function connect(dest: MoveDestination) {
     setError(undefined);
@@ -83,7 +87,7 @@ export function useMoveDialog(chatId: string, localId: string, onClose: () => vo
         cancelled: () => cancelled.current,
         onPhase: (phase) => setStep({ kind: 'moving', plan, phase }),
       });
-      if (outcome.kind === 'cancelled') return onClose();
+      if (getActiveDaemon().id !== sourceId || outcome.kind === 'cancelled') return onClose();
       if (outcome.kind !== 'unconfirmed') rememberMove(chatId, outcome.link);
       if (outcome.kind !== 'moved') return setStep({ kind: 'done', outcome, plan });
       await open(outcome.link);

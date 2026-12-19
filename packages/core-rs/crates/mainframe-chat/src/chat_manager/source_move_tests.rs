@@ -58,17 +58,20 @@ async fn a_send_waiting_on_the_move_reaches_the_source_only_if_the_move_is_aband
     for committed in [true, false] {
         let (manager, deps, session) = fixture(claude()).await;
         let guard = manager.lock_idle_for_move("c").await.unwrap();
-        let send = {
-            let manager = manager.clone();
-            tokio::spawn(async move { manager.send_message("c", "late", None, None).await })
-        };
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-        assert!(!send.is_finished(), "the send waits for the move");
+        let mut send = std::pin::pin!(manager.send_message("c", "late", None, None));
+        std::future::poll_fn(|cx| {
+            assert!(
+                send.as_mut().poll(cx).is_pending(),
+                "the send waits for the move"
+            );
+            std::task::Poll::Ready(())
+        })
+        .await;
         if committed {
             record_move(&deps);
         }
         drop(guard);
-        let sent_late = send.await.unwrap();
+        let sent_late = send.await;
         assert_eq!(refused_as_moved(sent_late), committed);
         let expected: &[&str] = if committed { &[] } else { &["late"] };
         assert_eq!(sent(&session), expected, "committed={committed}");

@@ -65,6 +65,7 @@ mod refusals_tests;
 pub(crate) mod route_test_support;
 pub mod search;
 pub mod session_changes;
+pub(crate) mod session_moves;
 pub mod session_transcripts;
 pub mod settings;
 pub mod setup_advisor;

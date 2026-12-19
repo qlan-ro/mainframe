@@ -12,6 +12,9 @@ import { useChatExtras } from '../chat/runtime/chat-extras';
 import { DesktopThreadComposer } from '../chat/thread/DesktopThreadComposer';
 import type { ChatThreadVariant } from '../chat/thread/TranscriptThread';
 import { useDaemonSwitch } from '../daemon/active-daemon-context';
+import { isWorkspace } from '../project-workers/workspace-access';
+import { useGranted } from '../project-workers/use-workspaces';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { workerLabel } from '../projects/placement/worker-client';
 import { connectDestination, linkDestination } from './destinations';
 import { recoverMove } from './move-flow';
@@ -22,6 +25,7 @@ import { pendingMoves, rememberMove, sourceMoves, useMoveStatus } from './status
 function useRecovery(chatId: string | undefined, localId: string | undefined) {
   useEffect(() => {
     if (!chatId || !localId) return;
+    const workerId = getActiveDaemon().id;
     for (const record of pendingMoves(chatId)) {
       const destination = async () => {
         const dest = await linkDestination(record.workerId, localId, workerLabel(record.workerId));
@@ -32,11 +36,18 @@ function useRecovery(chatId: string | undefined, localId: string | undefined) {
         };
       };
       void recoverMove(record, sourceMoves(), destination, moveRecords).then(
-        (link) => link && rememberMove(chatId, link),
+        (link) => {
+          if (link && getActiveDaemon().id === workerId) rememberMove(chatId, link);
+        },
         () => undefined,
       );
     }
   }, [chatId, localId]);
+}
+
+function ProjectWorkerLabel({ localId, workerId }: { localId: string; workerId: string }) {
+  const granted = useGranted(localId);
+  return granted?.workers.find((worker) => 'workspace:' + worker.workspaceId === workerId)?.name ?? 'a project worker';
 }
 
 function MovedNote({ link, localId }: { link: MoveLink; localId: string }) {
@@ -58,7 +69,15 @@ function MovedNote({ link, localId }: { link: MoveLink; localId: string }) {
       data-testid="session-moved-note"
       className="flex items-center justify-center gap-3 py-2 text-xs text-muted-foreground"
     >
-      <span>Continued on {workerLabel(link.workerId)} · this original is read-only</span>
+      <span>
+        Continued on{' '}
+        {isWorkspace(link.workerId) ? (
+          <ProjectWorkerLabel localId={localId} workerId={link.workerId} />
+        ) : (
+          workerLabel(link.workerId)
+        )}{' '}
+        · this original is read-only
+      </span>
       <Button
         size="sm"
         variant="outline"

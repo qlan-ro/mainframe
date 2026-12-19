@@ -1,0 +1,90 @@
+use crate::DbError;
+use mainframe_types::{private_fork::ImportedRow, time::now_iso8601};
+use rusqlite::{Connection, OptionalExtension, params};
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Deserialize, PartialEq, Eq)]
+pub struct Contents {
+    pub base: String,
+    pub format: String,
+    pub title: String,
+    pub adapter_id: String,
+    pub rows: Vec<ImportedRow>,
+}
+
+#[derive(PartialEq, Eq)]
+pub struct Staging {
+    pub move_id: String,
+    pub project_id: String,
+    pub fingerprint: String,
+    pub root: String,
+    pub worktree_dir: String,
+    pub contents: Option<Contents>,
+    pub chat_id: Option<String>,
+}
+
+pub fn find(db: &Connection, project: &str, id: &str) -> Result<Option<Staging>, DbError> {
+    let row = db.query_row(
+        "SELECT fingerprint,root,worktree_dir,payload,chat_id FROM continuations WHERE project_id=? AND move_id=?",
+        [project,id],
+        |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get::<_,Option<String>>(3)?,r.get(4)?)),
+    ).optional()?;
+    let Some((fingerprint, root, worktree_dir, payload, chat_id)) = row else {
+        return Ok(None);
+    };
+    Ok(Some(Staging {
+        move_id: id.to_owned(),
+        project_id: project.to_owned(),
+        fingerprint,
+        root,
+        worktree_dir,
+        chat_id,
+        contents: payload.map(|raw| serde_json::from_str(&raw)).transpose()?,
+    }))
+}
+
+pub fn stage(db: &Connection, record: &Staging) -> Result<(), DbError> {
+    let contents = record
+        .contents
+        .as_ref()
+        .ok_or_else(|| DbError::Invalid("Missing continuation history".into()))?;
+    db.execute(
+        "INSERT INTO continuations(move_id,project_id,fingerprint,root,worktree_dir,payload,created_at)
+         VALUES (?,?,?,?,?,?,?)",
+        params![record.move_id,record.project_id,record.fingerprint,record.root,record.worktree_dir,
+          serde_json::to_string(contents)?,now_iso8601()],
+    )?;
+    Ok(())
+}
+
+pub fn discard(
+    db: &Connection,
+    project: &str,
+    id: &str,
+    fingerprint: &str,
+) -> Result<bool, DbError> {
+    Ok(db.execute(
+        "DELETE FROM continuations WHERE project_id=? AND move_id=? AND fingerprint=? AND chat_id IS NULL",
+        [project,id,fingerprint],
+    )? == 1)
+}
+
+pub(crate) fn activate(
+    db: &Connection,
+    project: &str,
+    move_id: &str,
+    chat_id: &str,
+    worktree: &str,
+) -> Result<(), DbError> {
+    if db.execute(
+       "UPDATE continuations SET chat_id=?,payload=NULL WHERE project_id=? AND move_id=? AND chat_id IS NULL",
+       [chat_id,project,move_id],
+    )?!=1 {
+        return Err(DbError::Invalid("The prepared continuation is no longer available.".into()));
+    }
+    db.execute(
+        "UPDATE chats SET worktree_path=? WHERE id=?",
+        [worktree, chat_id],
+    )?;
+    Ok(())
+}

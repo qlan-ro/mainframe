@@ -37,6 +37,7 @@ mod chat_segments_switch;
 mod chat_tags;
 pub mod chats;
 pub mod cleanup;
+pub mod continuations;
 mod delegated_tasks;
 mod devices;
 mod external_mcp;

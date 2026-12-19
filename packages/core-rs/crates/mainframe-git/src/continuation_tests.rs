@@ -142,7 +142,22 @@ async fn status_reports_ready_and_discard_removes_only_the_continuation() {
     let other = continuation_status(&target, "other").await.unwrap();
     assert!(matches!(other, ContinuationStatus::Incomplete { .. }));
 
-    discard_continuation(&target).await.unwrap();
+    let keep = fx.moved_path("m2").join("local-note.md");
+    tokio::fs::write(&keep, "created after staging")
+        .await
+        .unwrap();
+    assert!(matches!(
+        discard_continuation(&target, &prepared.payload.manifest.base, &fingerprint).await,
+        Err(ContinuationError::SourceChanged)
+    ));
+    assert_eq!(
+        tokio::fs::read_to_string(&keep).await.unwrap(),
+        "created after staging"
+    );
+    tokio::fs::remove_file(keep).await.unwrap();
+    discard_continuation(&target, &prepared.payload.manifest.base, &fingerprint)
+        .await
+        .unwrap();
     assert!(!fx.moved_path("m2").exists());
     assert!(fx.server.join("a.txt").exists());
     let gone = continuation_status(&target, &fingerprint).await.unwrap();

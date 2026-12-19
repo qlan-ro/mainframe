@@ -23,7 +23,7 @@ pub enum ForkRole {
     Tool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ForkRow {
     pub role: ForkRole,
@@ -51,6 +51,7 @@ pub struct ImportedRow {
 /// What the store needs to create the fork; `rows` are already completed turns.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewPrivateFork {
+    pub continuation: Option<(String, String)>,
     pub request_id: String,
     pub title: String,
     pub rows: Vec<ImportedRow>,

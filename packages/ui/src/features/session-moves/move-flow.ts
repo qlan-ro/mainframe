@@ -73,6 +73,11 @@ export async function planMove(
 ): Promise<MovePlan> {
   const advert = await destination.advertise(target.projectId);
   const review = await source.review(target.chatId, advert);
+  const { commits, staged, unstaged } = review.git;
+  if ([commits, staged, unstaged].some((list) => list.items.length !== list.total))
+    throw new MoveRefused(
+      'There are too many changes to review. Reduce the number of files or commits before moving this session.',
+    );
   const check = { advert, fingerprint: review.git.manifest.fingerprint, updatedAt: review.updatedAt };
   return { ...target, rows, review, check };
 }
