@@ -1,0 +1,22 @@
+import type { BotDirectory, Chat, NewProjectBot, ProjectBot, ProjectInstructions } from '@qlan-ro/mainframe-types';
+import type { createHttpClient } from './http';
+
+export function createProjectBotsApi(http: Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'request'>) {
+  function directory(port: number, project: string) {
+    return `${http.apiBase(port)}/api/projects/${encodeURIComponent(project)}/bots`;
+  }
+  function recipient(port: number, project: string, bot: string) {
+    return `${directory(port, project)}/${encodeURIComponent(bot)}`;
+  }
+  return {
+    list: (port: number, project: string) => http.request<BotDirectory>('GET', directory(port, project)),
+    create: (port: number, project: string, input: NewProjectBot) =>
+      http.request<ProjectBot>('POST', directory(port, project), input),
+    save: (port: number, project: string, input: ProjectInstructions) =>
+      http.request<BotDirectory>('PUT', `${directory(port, project)}/instructions`, input),
+    open: (port: number, project: string, bot: string, options: { adapterId?: string; model?: string }) =>
+      http.request<Chat>('POST', `${recipient(port, project, bot)}/conversation`, options),
+    consult: (port: number, project: string, bot: string, requestId: string, question: string) =>
+      http.request<{ chatId: string }>('POST', `${recipient(port, project, bot)}/consult`, { requestId, question }),
+  };
+}

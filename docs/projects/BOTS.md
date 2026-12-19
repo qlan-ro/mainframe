@@ -1,0 +1,32 @@
+# Private project bots
+
+These routes use the existing daemon authentication and success envelope. The path prefix is `/api/projects/{projectId}/bots`. All IDs are opaque and worker-local.
+
+- GET on the prefix returns `BotDirectory`. Every existing project starts with a coordinator named Atlas. Looking up the directory starts no model call and creates no chat.
+- POST on the prefix accepts `{name, instructions, adapterId, model?, skills?, delegation?}` and returns the created private `ProjectBot`. A specialist starts without a conversation.
+- PUT on `/instructions` accepts `{revision, projectInstructions, myInstructions}` and returns the updated directory. Reject a stale revision with 409. This is the single-user worker. Cloud project ownership checks are required before exposing writes outside that scope.
+- POST on `/{botId}/conversation` accepts `{adapterId?, model?}` for first use and returns the standard `Chat`. Concurrent requests must resolve to one chat. Opening never submits a prompt. Respect the configured provider and permission defaults. The user's ordinary send goes through the normal ACP runtime.
+- POST on `/{botId}/consult` accepts `{requestId, question}` for a specialist. Return `{chatId}` after initiating one normal provider turn in a separate chat. Retries with the same request ID must not run twice. A different question under the same ID conflicts. No private Home history is passed. The coordinator client follows this chat for results. Ordinary tool permission requests still apply.
+
+```ts
+interface BotDirectory {
+  revision: number
+  projectInstructions: string
+  myInstructions: string
+  bots: ProjectBot[]
+}
+interface ProjectBot {
+  id: string
+  name: string
+  coordinator: boolean
+  instructions: string
+  skills: string[]
+  delegation: 'ask' | 'manual'
+  adapterId: string | null
+  model: string | null
+  chatId: string | null
+  shared: boolean
+}
+```
+
+Project instructions and the bot's own instructions apply to actual turns. My instructions apply to the user's coordinator only. Never copy provider secrets, unrelated transcripts or memory into consults. Only a selected bot with an explicit request initiates a direct consult. Sending text that happens to contain a name is ordinary chat.

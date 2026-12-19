@@ -1,0 +1,32 @@
+# Projects implementation
+
+Start at 1bf6756bc. The local Projects prototype reviewed on December 19 is the visual reference. Its standalone SHA-256 starts with 247e3d79189a and the source board hash starts with 0a9967b1153f. The working Teams docs through D58 supply the journeys and failure cases. Both precede their PR copies in authority.
+
+Use the real app and persisted data. James and Olivia represent two independent accounts and workers. The demo controls, simulated replies, test fixtures and prototype feedback bridge stay outside the product. The coordinator owns product choices, integration, budget and acceptance. Each implementation task owns a separate branch.
+
+## Delivery order
+
+| Stage | What a user can do | Dependencies and evidence |
+| --- | --- | --- |
+| Local foundation | Create a named project with optional folders. Choose a project explicitly or work without one. Capture a private draft independent of its source. Address a specialist inline. | Four parallel tasks. Verify migration from schema 50, same directory in two projects, no automatic provider call, restart, duplicate sends and draft isolation. |
+| Desktop integration | Navigate Projects, Bots and Sessions. Reopen Home, ordinary sessions and one direct thread per bot. Fork a topic. Save instructions, private memory and knowledge at the right scope. Use My Work and the artifact library. | Wire real data and provider sessions. Test an empty profile and an upgrade. Compare narrow and full desktop renders with the prototype. |
+| Personal workers | Pair a personal worker while signed out. Choose Run on per session. Resume across desktop and Pocket. Edit remote files and run jobs against a verified checkout. | Local identity and session routing. Test two isolated daemons, reconnect, unchanged source, denied access, job approval and no duplicate execution. |
+| Membership | Sign in without uploading a project. Review promotion, invite, accept, collaborate on issues and templates, transfer ownership and remove a member. | Stable local project IDs. Verify two accounts, duplicate acceptance, offline removal and fresh rejoin against a real test service. |
+| Published work | Publish a version into folders, preview a bundle, compare, comment, review, restore and resolve competing edits. | Drafts and membership. Test immutable version links, stale writes and explicit publication. |
+| Live sharing | Share one reviewed branch, follow read-only, fork privately and revoke. | Membership, worker routing and visibility checks. Test both clients during a streaming turn and after disconnect. |
+| Project workers | Provision isolated member environments and project bots. Keep personal sessions separate. Revoke and restore access. | Repeat remote and sharing checks with project workers, including simultaneous writes, worker loss and removal during a run. |
+| Later scenarios | Multi-bot discussion, automatic allowances, tracker imports and daily planner. | Keep J34–37 separately tracked as marked after first release in the prototype. Exercise separately before enabling. |
+
+## Decisions
+
+1. Preserve existing project IDs and session links. A named project gets a managed working directory on its worker. Attachments are independent references. Multiple projects can use one folder without sharing bot memory. Detaching a folder never deletes files.
+2. Global New session always starts unscoped. The project shortcut scopes explicitly. Keep the existing composer and the simpler transcript for bot conversations. Keep Home cards visible while chatting.
+3. Sending a selected private bot mention immediately starts one consult. Distinguish shared bots in both picker and chip with a people icon and text for the audience. Show who can read the message inline before sending. With an unchanged audience, Send suffices. Reject private references to shared bots. Invalidate stale selections when the audience changes. Coordinator proposals and ordinary tool permissions remain independent.
+4. Save instruction edits for the next turn. Keep the existing Home chat on edits. Replacing the coordinator archives the old Home. Never grant permissions through instructions.
+5. Keep sessions, files and drafts on the originating worker. No silent fallback or file syncing. A personal worker needs no Cloud sign-in. Revocation disconnects access and does not kill a running job. Only a person publishes a revision.
+6. Keep shared records and routing in Mainframe Cloud. No private transcripts, private drafts or provider credentials there. Use isolated test accounts and local services for validation. No live deployment, production migration, installation or edits to the prototype PR.
+7. Monitor provider usage before and between tasks. Ceilings are Claude 40%, OpenAI 80%, Gemini weekly 90%. Withhold new assignments near a ceiling. Limit simultaneous builds to two.
+
+## Acceptance
+
+Track each journey in TRACKER.md. A code commit alone cannot pass a journey. Record a commit, observable result, independent review, test evidence and remaining gaps. Repeat affected journeys after integration. Check the real two-client flow, mobile reconnect, migrations and rollback before calling the implementation ready. Keep tickets open through review and until confirmed delivery on main.

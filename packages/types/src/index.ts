@@ -7,6 +7,7 @@ export * from './content.js';
 export * from './tags.js';
 export * from './device.js';
 export * from './chat.js';
+export * from './project-bots.js';
 export * from './command-execution.js';
 export * from './display.js';
 export * from './segment.js';
