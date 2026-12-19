@@ -25,6 +25,8 @@ vi.mock('@/lib/host', () => ({ useHost: () => host }));
 vi.mock('@/lib/api/cli-update', () => ({ updateProviderCli }));
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
 vi.mock('@/features/daemon/DaemonSwitcher', () => ({ DaemonSwitcher: () => null }));
+vi.mock('@assistant-ui/react', () => ({ useAuiState: () => undefined }));
+vi.mock('@/lib/api/project-bots', () => ({ projectBots: { list: () => new Promise(() => {}) } }));
 
 import { NavRail } from '../NavRail';
 

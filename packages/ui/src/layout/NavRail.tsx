@@ -4,13 +4,15 @@
  * It owns WHICH list the sidebar shows (`sidebarView` in ui-prefs): Chats,
  * Tasks, Automations, Setup Advisor, Settings — all five are view buttons
  * with the same selected/aria-pressed treatment; picking one shows that
- * view's list in the sidebar and its content in the body (D1). The bottom
+ * view's list in the sidebar and its content in the body (D1). My Work, after
+ * Chats, is not a view: it opens the personal assistant (D53). The bottom
  * cluster is the app's ambient chrome that ISN'T a view: the updater (app and
  * provider CLI updates; null while idle), the daemon switcher (device + connection dot, opens the picker),
  * appearance, Settings and the account menu.
  *
  * Not `SidebarRail`, which is the sidebar primitive's resize handle.
  */
+import { Fragment } from 'react';
 import { Moon, ScanSearch, Settings, SquareKanban, Sun } from 'lucide-react';
 import { BoltIcon, ChatIcon } from '@/components/ui/glyphs';
 import { useTheme } from '@/store/theme';
@@ -18,6 +20,7 @@ import { useUiPrefs, type SidebarView } from '@/store/ui-prefs';
 import { chordHint } from '@/features/shortcuts/chord-hint';
 import { selectPendingInteractionCount, useAutomationsStore } from '@/features/automations/data/use-automations-store';
 import { NavRailButton } from './NavRailButton';
+import { RailMyWork } from './RailMyWork';
 import { RailUpdateButton } from './RailUpdateButton';
 import { DaemonSwitcher } from '@/features/daemon/DaemonSwitcher';
 
@@ -81,17 +84,19 @@ export function NavRail() {
     >
       <div className="flex flex-col items-center gap-1.5">
         {VIEWS.map(({ id, label, icon, tut }) => (
-          <NavRailButton
-            key={id}
-            testId={`shell-rail-${id}`}
-            data-tut={tut}
-            label={label}
-            icon={icon}
-            selected={view === id}
-            dot={id === 'automations' && pendingAutomations > 0}
-            dotTestId={id === 'automations' ? 'shell-rail-automations-pending' : undefined}
-            onClick={() => select(id)}
-          />
+          <Fragment key={id}>
+            <NavRailButton
+              testId={`shell-rail-${id}`}
+              data-tut={tut}
+              label={label}
+              icon={icon}
+              selected={view === id}
+              dot={id === 'automations' && pendingAutomations > 0}
+              dotTestId={id === 'automations' ? 'shell-rail-automations-pending' : undefined}
+              onClick={() => select(id)}
+            />
+            {id === 'chats' && <RailMyWork />}
+          </Fragment>
         ))}
       </div>
       <div className="flex-1" />
