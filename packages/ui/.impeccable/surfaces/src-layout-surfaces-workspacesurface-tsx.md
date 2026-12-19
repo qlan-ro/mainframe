@@ -60,3 +60,7 @@ A worktree branch's submenu offers New Session on Worktree and Delete Worktree. 
 - When the daemon cannot check everything the delete would remove (nested repositories or worktrees, submodules, a paused rebase or an unreadable state), it sends no token. Show its message as an error and offer no "Delete anyway".
 - "Delete anyway" stops the sessions, tasks, launches and tunnels running in the worktree before removing it.
 - After a delete, toast its success. If the branch stayed because it moved during the delete or another checkout has it, add a warning that names the branch. Reload the branch list without an error toast, because the session may have run in the deleted worktree.
+
+## Project folders
+
+Show the worker and selected folder when they determine which files the person will see. Scope recent folders to the worker. Use the session’s original folder for Git and file operations after a project’s folder links change. If a required folder disappears, name it and keep the session on its original worker.

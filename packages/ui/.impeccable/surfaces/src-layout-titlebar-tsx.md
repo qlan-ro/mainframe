@@ -26,3 +26,7 @@ Match the native window's initial colour to the light `--sidebar` value. Keep bo
 - Wait for confirmed data before showing an empty list, a new session or unknown quota.
 - When restoring a tab or switching chats, show the Plan steps from that chat’s session. Keep the section hidden until the session supplies steps. Project todos have their own view.
 - Switch mode with `.dark` on the root. Recolour code through CSS variables without retokenising.
+
+## Account and workers
+
+Keep the avatar last on the rail. Use the other icons’ monochrome treatment while signed out and colour when signed in. Open account and worker controls from the same button. Keep session search in the sidebar.

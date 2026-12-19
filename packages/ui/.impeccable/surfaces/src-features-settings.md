@@ -22,3 +22,9 @@ At startup, wait for the first transcript paint before fetching skills, agents a
 The skills catalogue can include commands that a running session does not offer. In the composer, use the session’s slash list as soon as it arrives, even when the list is empty. Drafts use the project and provider catalogue until the session opens.
 
 With an active project, `>open file` offers "Open file…" and opens the same file picker as Workspace. A plain query still searches sessions and project files.
+
+## Project settings
+
+Separate project instructions, bot settings, membership and workers. Show who can read each setting. Keep personal project memory here and global memory in My Work. Before a first invitation, show which project details will be shared and which files and sessions stay private.
+
+A personal worker can pair while signed out. Project worker access belongs to a membership. Keep provider sign-in on the worker that runs the session.

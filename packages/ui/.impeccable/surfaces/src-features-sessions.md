@@ -20,3 +20,9 @@ Keep the virtualised list scannable by project and status. The Chats header is 4
 - Rename shows the title the daemon stored, trimmed and with whitespace collapsed, not the typed text.
 - A chat archived, deleted or discarded from any window, phone or ACP client leaves every window's list at once, whether that window has it open or not, and its held messages and unsent drafts go with it.
 - Find (⌘F) belongs to the active chat. From workspace-only mode, reveal chat first and preserve the selected workspace tab.
+
+## Projects and My Work
+
+Place My Work just below New session. The global action always opens the project picker with No project as an explicit choice. The plus beside a project’s sessions starts there. Keep loose sessions visible by title.
+
+Open a project to see its overview beside the coordinator. Keep the cards in place while the conversation grows. List the coordinator and specialists under Bots. Each opens one existing conversation when available. Mark shared bots with the people icon and Shared. Keep requests in their own sessions.

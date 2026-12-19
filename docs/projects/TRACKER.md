@@ -52,7 +52,7 @@
 | #636 | Freeze source turn admission during moves | Opus high | `task_X_mO50monKjFxnlp9uQv_` | `feat/projects-move-lock` | Integrated `91cc15f5e`. Idle and read-only gates covered on the branch |
 | #639 | Review worker shares and forks | Opus high | `task_tiuD_OXJR5RrdlNcn9Iv7` | `c96b8ab66` | Reviewed. Fixes in progress |
 | #633 | Review personal placement and mentions | Opus high | `task_WaB_gk_nKMRHa5rJc6Sve` | `c96b8ab66` | Reviewed. Fixes in progress |
-| #633 | Restore the intended bot through remounts | Opus high | `task_olYUKJ881Jjug0vsf8B9n` | `feat/projects-chip-restore` | In progress |
+| #633 | Restore the intended bot through remounts | Opus high | `task_olYUKJ881Jjug0vsf8B9n` | `feat/projects-chip-restore` | Integrated 6946a6834 and 8d3d72dd7. Verified private and shared chips after switching sessions |
 | #639 | End permanently unavailable shares | Opus high | `task_FeXJjgwgiYyXRn05mVquv` | `feat/projects-branch-end` | In progress |
 | #641 | Keep later prototype journeys separate from first release | — | — | — | Later |
 | #636 | Review and confirm a move | Opus high | `task_C9RdPdfPWEa4VN3vA5V4G` | `feat/projects-move-ui` | Integrated `e8b34fe22`. Recovery checks passed between isolated worker databases |
@@ -66,7 +66,10 @@
 | #639 | Worker sends a live branch view | Opus high | `task_yhGDEqgEDXd3IJ7jlyJzU` | `feat/projects-live-channel` | Integrated `caa80947e` with coordinator fixes. Eight channel tests. Delegated interop probe waiting for permission |
 | #634 | Control private specialist handoffs | Opus medium | `task_gRhfW9y5KN5_h_vOZbZ6g` | `feat/projects-specialist-settings` | Integrated `4b5b80ee2`. Settings, stale saves and Manual approval tests passed on branch |
 | #636 | Discover newly installed SSH worker providers | Opus medium | `task_PQExR6J_bRpxOK3EARX-y` | `feat/projects-provider-path` | Integrated `c96b8ab66`. 85 runtime and 42 shell tests on branch |
-| #636 | Check Pocket on iOS with a separate worker | Opus high | `task_i0DPct4OU3bMFg2Sg2W8l` | `feat/projects-pocket-qa` | In progress |
+| #636 | Check Pocket on iOS with a separate worker | Opus high | `task_i0DPct4OU3bMFg2Sg2W8l` | `feat/projects-pocket-qa` | Simulator passed. Offline recovery needed a return to Bots |
+| #636 | Retry the same Pocket bot on reconnect | Opus medium | `task_ev2LQjZLlBSEf-8BXchoN` | `feat/projects-pocket-reconnect` | In progress |
+| #641 | Review shared bot and worker integration | Opus high | `task_C1TjQN2Gai5aPnDywkX_S` | `6946a6834` | Reviewed. Polling, access and routing fixes in progress |
+| #640 | Recheck transient errors and outbound worker matches | Opus high | `task_lXrkexum30ECs4D_ZpPkC` | `feat/projects-workspace-reconnect` | In progress |
 
 ## Journey checks
 
@@ -80,7 +83,7 @@
 | J06 | S2 | Choose between repositories | Live subset | Selected layout-print, the second Git folder. The sent session used its branch and reopened there after reload. After fixing the pre-send header, choosing layout-print showed its branch in the header and composer. |
 | J07 | S2 | Chat with a bot from the sidebar | Live subset | Created and reopened Iris twice. No duplicate conversation |
 | J08 | S2 | Update instructions in the same Home chat | Live subset | James published v1 and v2. Olivia saw each revision read-only. Pending provider check |
-| J09 | S2 | Approve a bot handoff | In progress | Proposal and decision tests passed on branch |
+| J09 | S2 | Approve a bot handoff | Live subset | James approved one Finch handoff and declined the other. The mock provider received one request and Home credited Finch. |
 | J10 | S2 | Manage personal memory | Live subset | Olivia saved a project preference. Reload and account isolation pending |
 | J11 | S2 | Save a color choice for the project | Live subset | Sent an explicit note in Home. Cloud held only the single sentence. Provider retrieval pending. |
 | J12 | S2 | Complete a personal todo | Live subset | Added, reopened and completed a private todo |
@@ -100,13 +103,13 @@
 | J26 | S4 | Overwrite a newer version or keep the draft | Live subset | James saw both versions in a diff. Keep v2 preserved his draft and both versions. Offline and overwrite pending |
 | J27 | S5 | Connect a personal worker | Live subset | Signed out, paired a second strict daemon using the CLI and created Printing there. Anonymous projects request returned 401. Linux SSH install pending. |
 | J28 | S5 | Edit a file on a remote worker | Live subset | Opened Stock instructions on the Mac through a confirmed project link. Stopped the personal worker before saving. Retry kept the unsaved edit and saved revision 2 only on the worker. |
-| J29 | S5 | Resume a bot or approve a job in Pocket | In progress | Integrated UI. Live check pending |
+| J29 | S5 | Resume a bot or approve a job in Pocket | Live subset | On iOS Simulator, Pocket paired to a strict worker, reopened two existing threads, sent in one and allowed a Write request once. A separate job approval was not tested. |
 | J30 | S6 | Watch a reply arrive on another Mac | Live subset | James shared two rows with Olivia and sent a follow-up. Both new rows arrived live. Stop sharing cleared her view |
 | J31 | S7 | Create two files with the same name on one server | Live subset | James and Olivia opened notes.txt through separate gateways on Studio Server. James read Blue and Olivia read Green. Both ran a session with the mock provider. |
 | J32 | S7 | Revoke and restore worker access | Live subset | Revocation returned Olivia to This Mac. After a new grant she reopened her worker session and file. Revocation during a running turn still needs a check. |
 | J33 | S7 | Retire a worker | Live subset | Cancel kept Proof server registered. Retirement cleared the list and Olivia still opened the published Field notes bundle. No provider reauthentication check yet. |
 | J34 | S8 | Ask two specialists in one thread | Later | — |
-| J35 | S8 | Specialist delegation preferences | In progress | Ask first and Manual integrated in `4b5b80ee2`. Automatic and limits stay later. |
+| J35 | S8 | Specialist delegation preferences | Live subset | Manual blocked the next coordinator proposal. James could still send directly to Finch. Automatic limits remain outside this release. |
 | J36 | S8 | Connect a personal tracker | Later | — |
 | J37 | S8 | Plan the day from an issue | Later | — |
 | J38 | S5 | Check the remote revision | Live subset | Run on compared 68165c9 on the Mac with 28a2e7e on the worker and identified one uncommitted file. Back kept the prompt and folder choices. Send stayed blocked until the checkout decision. |

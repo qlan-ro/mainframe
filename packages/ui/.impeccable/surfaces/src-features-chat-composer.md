@@ -51,3 +51,9 @@ Live gates inside the transcript embed use the full card width for choices and
 request details. Actions wrap, primary question and plan actions get a full row,
 and interactive controls have a minimum 44 CSS pixel target. The Other field and
 plan feedback use at least 16 CSS pixels to avoid WebKit focus zoom.
+
+## Bot mentions and worker choices
+
+Reuse the inline mention picker for bots. Show a people icon and Shared on a shared chip, and identify the readers before Send. Revalidate the selected bot and audience when restoring a draft. Keep an unverified question unsent. Send a selected request once, without an approval dialog. Reserve Approve once and Decline for a coordinator’s proposals.
+
+On a new draft, show Run on when another worker is available. If a folder or checkout needs a choice, put the comparison above the composer. Hold Send until the choice is complete. Show the selected worker and folders after the first message.

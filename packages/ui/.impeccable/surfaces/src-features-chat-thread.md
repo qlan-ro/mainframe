@@ -142,3 +142,9 @@ restored draft.
 
 The Transcript Embed artboard covers
 the WebView boundary. The composer and queue sit outside that boundary.
+
+## Bot conversations and shared sessions
+
+Keep the conversation with a bot compact. Show who answered, with a link to the request. Offer Fork on a coordinator reply. Ask for the session name first and keep a link on the original reply. Mark captured artifacts as private drafts and open them on their own worker.
+
+A follower can read the chosen branch and fork completed turns privately. Hide the transcript if the connection drops. Keep controls for a shared bot’s tool request with the member who started the turn.
