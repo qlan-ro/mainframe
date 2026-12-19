@@ -1,3 +1,4 @@
+import { BranchList } from '../branch-view/BranchList';
 import { useSharedWork } from '../cloud/workspace';
 import { InstructionNotice } from '../cloud/TeamInstructions';
 import { useProjectKnowledge } from '../cloud/project-knowledge';
@@ -125,6 +126,7 @@ export function ProjectOverview({ project, directory }: Props) {
         )}
       </OverviewCard>
       <SharedIssues localId={projectId} />
+      <BranchList localId={projectId} />
       <Tasks id={projectId} />
       <ProjectArtifacts projectId={projectId} />
       {!!recent.length && (

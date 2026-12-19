@@ -23,6 +23,7 @@ import { getProjectFolders, setProjectFolders } from '@/lib/api/projects';
 import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { FolderLinks } from './CreateProjectDialog';
 
+const Workers = lazy(async () => ({ default: (await import('../project-workers')).ProjectWorkers }));
 const Templates = lazy(async () => ({ default: (await import('../bot-templates')).BotTemplates }));
 
 function useFolders({ projectId, close }: { projectId: string; close: () => void }) {
@@ -118,7 +119,7 @@ export function ProjectSettings({
   );
 }
 
-function SettingsTabs() {
+function SettingsTabs({ shared }: { shared: boolean }) {
   return (
     <TabsList className="max-w-full overflow-x-auto">
       {(
@@ -126,6 +127,7 @@ function SettingsTabs() {
           ['instructions', 'project-instructions', 'Instructions'],
           ['folders', 'project-folders', 'Folders'],
           ['people', 'project-people', 'People'],
+          ...(shared ? [['workers', 'project-workers-tab', 'Workers'] as const] : []),
           ['bots', 'project-templates', 'Bots'],
           ['memory', 'project-private-memory', 'Private memory'],
         ] as const
@@ -184,7 +186,14 @@ function SettingsBody({
 }) {
   return (
     <Tabs defaultValue="instructions">
-      <SettingsTabs />
+      <SettingsTabs shared={!!access} />
+      {access && (
+        <TabsContent value="workers" className="max-h-[60vh] overflow-y-auto">
+          <Suspense fallback={<p role="status">Loading workers…</p>}>
+            <Workers project={access.project} transport={access.account.transport} />
+          </Suspense>
+        </TabsContent>
+      )}
       <TabsContent value="memory">
         <PrivateMemory storageKey={storageKey} close={close} />
       </TabsContent>

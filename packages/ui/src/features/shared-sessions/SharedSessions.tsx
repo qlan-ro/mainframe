@@ -73,22 +73,38 @@ function useSharedSessionsList(api: CloudSharesApi, reloadTick: number) {
 
   useEffect(() => {
     let active = true;
-    void Promise.all([api.list(), api.members()]).then(
-      ([shares, members]) => {
-        if (active) setState({ tick: reloadTick, shares, members, error: '' });
-      },
-      (err) => {
-        if (active) {
-          setState({
-            tick: reloadTick,
-            shares: [],
-            members: [],
-            error: formatShareError(err, 'Couldn’t load shared sessions.'),
-          });
-        }
-      },
-    );
+    let pending = false;
+    function refresh() {
+      if (pending) return;
+      pending = true;
+      void Promise.all([api.list(), api.members()])
+        .then(
+          ([shares, members]) => {
+            if (active) setState({ tick: reloadTick, shares, members, error: '' });
+          },
+          (err) => {
+            if (active) {
+              setState({
+                tick: reloadTick,
+                shares: [],
+                members: [],
+                error: formatShareError(err, 'Couldn’t load shared sessions.'),
+              });
+            }
+          },
+        )
+        .finally(() => {
+          pending = false;
+        });
+    }
+    refresh();
+    const timer = setInterval(() => {
+      if (!document.hidden) refresh();
+    }, 10000);
+    window.addEventListener('focus', refresh);
     return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', refresh);
       active = false;
     };
   }, [api, reloadTick]);

@@ -28,11 +28,18 @@
 | #636 | List bot conversations on multiple Pocket workers | Sol medium | `task_YKroiBYcgG1sbCOjHyENe` | `feat/projects-mobile-workers` | Integrated `3796e62fd`. 707 tests on branch. Device check pending |
 | #637 | Share owner instructions and explicit project knowledge | Opus high | `task_F9dLGICEs9iD7rxUouIgj` | `feat/projects-knowledge` | Integrated `7eea643e5`. 49 Cloud tests and binary test passed |
 | #636 | Compare exact revisions and handle folders without Git | Neon medium | `task_nTa-KT9Iho140NKXC5E0-` | `feat/projects-checkout` | Integrated `0630131b9`. 34 UI tests on branch. Both Git endpoints returned 200 in a managed folder |
-| #636 | Pin private bot homes to personal workers | Opus high | `task_gVK839Icv4WvYnqBsHnV6` | `feat/projects-placement` | In progress |
-| #634 | Deliver private context for the current turn | Opus high | `task_BFPrDfWnIkrA1cxIzEp-p` | `feat/projects-turn-context` | In progress |
-| #639 | Follow a reviewed conversation read-only | Neon medium | `task_GWixjl2weEe1jcqBQ0GNc` | `feat/projects-share-ui` | In progress |
-| #639 | Authorize live view connections | Astra high | `task_vWkaIjxj1hK9xfz5wmIXf` | `feat/projects-share-signals` | In progress |
+| #636 | Pin private bot homes to personal workers | Opus high | `task_gVK839Icv4WvYnqBsHnV6` | `feat/projects-placement` | Integrated `3a3cfdd8e`. Signed-out worker choices in Bots checked in browser |
+| #634 | Deliver private context for the current turn | Opus high | `task_BFPrDfWnIkrA1cxIzEp-p` | `feat/projects-turn-context` | Integrated `b6a0baab3`. All 10 worker bot tests passed |
+| #639 | Follow a reviewed conversation read-only | Neon medium | `task_GWixjl2weEe1jcqBQ0GNc` | `feat/projects-share-ui` | Integrated `c265a7a97`. Live read-only view and removal checked |
+| #639 | Authorize live view connections | Astra high | `task_vWkaIjxj1hK9xfz5wmIXf` | `feat/projects-share-signals` | Integrated `3521cfc9c`. Both desktop renderers connected |
 | #640 | Manage project worker grants and revoke shares | Astra high | `task_p5JckkEP0SXdPNVYAQnUH` | `feat/projects-worker-grants` | Integrated `d44503b22`. 62 Cloud checks on branch. No worker provisioning yet |
+| #639 | Import completed turns as an independent private chat | Opus high | `task_T_tnTxNCN8VmIu0I5n8hQ` | `feat/projects-shared-fork` | In progress |
+| #640 | Grant, revoke and retire in project settings | Sol medium | `task_HwCs_RuuFZ2Qo7bXRykRh` | `feat/projects-worker-ui` | Integrated `060926116`. Owner saw the empty worker list in Settings |
+| #633 | Mention a private specialist on a paired worker | Opus high | `task_qsZkay73yHG0xnIubQZ39` | `feat/projects-remote-consult` | In progress |
+| #636 | Choose a working folder from linked folders | Neon high | `task_-o1Gjmbwj-nJFl9WE8jxT` | `feat/projects-folder-choice` | In progress |
+| #640 | Check workspace access for each worker connection | Astra high | `task_uhQsB8wXCuuBHouhlAPbe` | `feat/projects-worker-access` | In progress |
+| #640 | Recheck access for each workspace | Astra high | `task_uhQsB8wXCuuBHouhlAPbe` | `feat/projects-worker-access` | Staged patch integrated as `334d1c947`. 78 Cloud checks on branch |
+| #640 | Enforce workspace access on the worker | Opus high | `task_5KgJHI2tTXF7yl9Ne0pvb` | `feat/projects-gateway` | In progress |
 | #641 | Keep later prototype journeys separate from first release | — | — | — | Later |
 
 ## Journey checks
@@ -68,7 +75,7 @@
 | J27 | S5 | Connect a personal worker | Live subset | Opened and cancelled pairing while signed out. Remote registration pending |
 | J28 | S5 | Edit a file on a remote worker | Open | — |
 | J29 | S5 | Resume a bot or approve a job in Pocket | In progress | Integrated UI. Live check pending |
-| J30 | S6 | Watch a reply arrive on another Mac | Open | — |
+| J30 | S6 | Watch a reply arrive on another Mac | Live subset | James shared two rows with Olivia and sent a follow-up. Both new rows arrived live. Stop sharing cleared her view |
 | J31 | S7 | Create two files with the same name on one server | Open | — |
 | J32 | S7 | Revoke and restore worker access | Open | — |
 | J33 | S7 | Retire a worker | Open | — |
@@ -76,7 +83,7 @@
 | J35 | S8 | Defer delegation limits | Later | — |
 | J36 | S8 | Connect a personal tracker | Later | — |
 | J37 | S8 | Plan the day from an issue | Later | — |
-| J38 | S5 | Check the remote revision | In progress | Component or service in development |
+| J38 | S5 | Check the remote revision | In progress | Exact Git comparison covered in tests. Live check on a folder outside Git |
 | J39 | S5 | Ask for a folder the session cannot see | Open | — |
 | J40 | S5 | Build from multiple sources | Open | — |
 | J41 | S7 | Delegate with one personal file | Open | — |
@@ -84,7 +91,7 @@
 | J43 | S5 | Move a coding session | Open | — |
 | J44 | S7 | Work with a shared Designer | Open | — |
 | J45 | S7 | Mention a shared bot from Home | Open | — |
-| J46 | S6 | View one branch without worker access | Open | — |
+| J46 | S6 | View one branch without worker access | Live subset | Olivia viewed the selected branch from her own worker without pairing to James. No input controls |
 | J47 | S6 | When the source goes offline | Open | — |
 | J48 | S6 | Fork during a reply | Open | — |
 | J49 | S7 | Share from a project worker | Open | — |

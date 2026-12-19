@@ -15,7 +15,7 @@ function description(sdp: string) {
   if (
     lines[0] !== 'v=0' ||
     media.length !== 1 ||
-    !/^m=application \d+ UDP\/DTLS\/SCTP webrtc-datachannel$/.test(media[0])
+    !/^m=application \d+ UDP\/DTLS\/SCTP webrtc-datachannel$/.test(media[0] ?? '')
   ) {
     throw new Error('Expected a WebRTC data channel.');
   }
