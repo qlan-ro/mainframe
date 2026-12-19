@@ -40,25 +40,13 @@ async fn create_named_project(
     body["data"]["id"].as_str().expect("project id").to_owned()
 }
 
-#[tokio::test]
-async fn session_new_selects_any_linked_folder_and_keeps_it_on_reopen_after_unlink() {
-    let facade = mock_server().await;
-    let http = reqwest::Client::new();
-    let (website_dir, brochures_dir, third_dir) = (
-        tempfile::tempdir().unwrap(),
-        tempfile::tempdir().unwrap(),
-        tempfile::tempdir().unwrap(),
-    );
-    let (website, brochures, third) = (
-        dir_string(&website_dir),
-        dir_string(&brochures_dir),
-        dir_string(&third_dir),
-    );
-    std::fs::write(website_dir.path().join("brief.md"), "website").unwrap();
-    std::fs::write(brochures_dir.path().join("brief.md"), "brochures").unwrap();
-    let project_id = create_named_project(&http, &facade, &[&website, &brochures]).await;
-
-    let (mut ws, _) = connect(&facade, json!({})).await;
+async fn select_folders(
+    facade: &FacadeServer,
+    project_id: &str,
+    website: &str,
+    brochures: &str,
+) -> (String, String) {
+    let (mut ws, _) = connect(facade, json!({})).await;
     let pick_second = json!({
         "cwd": format!("{brochures}/"),
         "mcpServers": [],
@@ -80,38 +68,27 @@ async fn session_new_selects_any_linked_folder_and_keeps_it_on_reopen_after_unli
         .as_str()
         .expect("created first")
         .to_owned();
+    (first_chat, second_chat)
+}
 
-    let record: Value = http
-        .get(facade.server.http_url(&format!("/api/chats/{second_chat}")))
+async fn read_chat(facade: &FacadeServer, http: &reqwest::Client, id: &str) -> Value {
+    http.get(facade.server.http_url(&format!("/api/chats/{id}")))
         .send()
         .await
         .unwrap()
         .json()
         .await
-        .unwrap();
-    assert_eq!(record["data"]["boundProjectPath"], json!(brochures));
-    let first_record: Value = http
-        .get(facade.server.http_url(&format!("/api/chats/{first_chat}")))
-        .send()
-        .await
         .unwrap()
-        .json()
-        .await
-        .unwrap();
-    assert_eq!(first_record["data"]["boundProjectPath"], json!(website));
+}
 
-    let put_url = facade
-        .server
-        .http_url(&format!("/api/projects/{project_id}/folders"));
-    let put_resp = http
-        .put(&put_url)
-        .json(&json!({ "folders": [third] }))
-        .send()
-        .await
-        .unwrap();
-    assert!(put_resp.status().is_success());
-
-    let (mut other, _) = connect(&facade, json!({})).await;
+async fn check_reopen(
+    facade: &FacadeServer,
+    project_id: &str,
+    brochures: &str,
+    third: &str,
+    second_chat: &str,
+) {
+    let (mut other, _) = connect(facade, json!({})).await;
     let wrong_cwd = request(
         &mut other,
         1,
@@ -137,21 +114,8 @@ async fn session_new_selects_any_linked_folder_and_keeps_it_on_reopen_after_unli
         .iter()
         .map(|s| s["sessionId"].as_str().unwrap().to_owned())
         .collect();
-    assert_eq!(ids, BTreeSet::from([second_chat.clone()]));
+    assert_eq!(ids, BTreeSet::from([second_chat.to_owned()]));
     assert_eq!(listed["result"]["sessions"][0]["cwd"], json!(brochures));
-
-    let content: Value = http
-        .get(facade.server.http_url(&format!(
-            "/api/projects/{project_id}/files?path=brief.md&chatId={second_chat}"
-        )))
-        .send()
-        .await
-        .unwrap()
-        .json()
-        .await
-        .unwrap();
-    assert_eq!(content["data"]["content"], json!("brochures"));
-
     let unlinked = request(
         &mut other,
         4,
@@ -164,6 +128,68 @@ async fn session_new_selects_any_linked_folder_and_keeps_it_on_reopen_after_unli
     )
     .await;
     assert_eq!(unlinked["error"]["code"], json!(-32602));
+}
+
+#[tokio::test]
+async fn session_new_selects_any_linked_folder_and_keeps_it_on_reopen_after_unlink() {
+    let facade = mock_server().await;
+    let http = reqwest::Client::new();
+    let (website_dir, brochures_dir, third_dir) = (
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+    );
+    let (website, brochures, third) = (
+        dir_string(&website_dir),
+        dir_string(&brochures_dir),
+        dir_string(&third_dir),
+    );
+    std::fs::write(website_dir.path().join("brief.md"), "website").unwrap();
+    std::fs::write(brochures_dir.path().join("brief.md"), "brochures").unwrap();
+    let project_id = create_named_project(&http, &facade, &[&website, &brochures]).await;
+
+    let (first_chat, second_chat) =
+        select_folders(&facade, &project_id, &website, &brochures).await;
+    let record = read_chat(&facade, &http, &second_chat).await;
+    assert_eq!(record["data"]["boundProjectPath"], json!(brochures));
+    let first_record = read_chat(&facade, &http, &first_chat).await;
+    assert_eq!(first_record["data"]["boundProjectPath"], json!(website));
+
+    let put_url = facade
+        .server
+        .http_url(&format!("/api/projects/{project_id}/folders"));
+    let put_resp = http
+        .put(&put_url)
+        .json(&json!({ "folders": [third] }))
+        .send()
+        .await
+        .unwrap();
+    assert!(put_resp.status().is_success());
+
+    check_reopen(&facade, &project_id, &brochures, &third, &second_chat).await;
+    let content: Value = http
+        .get(facade.server.http_url(&format!(
+            "/api/projects/{project_id}/files?path=brief.md&chatId={second_chat}"
+        )))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(content["data"]["content"], json!("brochures"));
+}
+
+async fn managed_path(facade: &FacadeServer, pid: String) -> String {
+    facade
+        .server
+        .ctx
+        .core
+        .db
+        .call(move |db| db.projects.managed_path(&pid))
+        .await
+        .unwrap()
+        .expect("managed path")
 }
 
 #[tokio::test]
@@ -183,16 +209,7 @@ async fn session_new_refuses_unlinked_subpath_traversal_and_managed_dir() {
         dir_string(&elsewhere_dir),
     );
     let project_id = create_named_project(&http, &facade, &[&website, &brochures]).await;
-    let pid = project_id.clone();
-    let managed = facade
-        .server
-        .ctx
-        .core
-        .db
-        .call(move |db| db.projects.managed_path(&pid))
-        .await
-        .unwrap()
-        .expect("managed path");
+    let managed = managed_path(&facade, project_id.clone()).await;
 
     let cases = [
         ("an unlinked directory", elsewhere),
@@ -255,14 +272,7 @@ async fn session_new_keeps_worktree_behaviour_on_multi_folder_named_project() {
         .as_str()
         .expect("worktree chat")
         .to_owned();
-    let record: Value = http
-        .get(facade.server.http_url(&format!("/api/chats/{session}")))
-        .send()
-        .await
-        .unwrap()
-        .json()
-        .await
-        .unwrap();
+    let record = read_chat(&facade, &http, &session).await;
     assert_eq!(record["data"]["worktreePath"], json!(wt));
     assert!(record["data"].get("boundProjectPath").is_none());
 
