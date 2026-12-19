@@ -38,7 +38,7 @@ async function activateOn(
     } catch (error) {
       if (!(error instanceof ApiRequestError) || error.status !== 409) throw error;
       const snapshot = await client.moves.reviewCheckout(link.projectId, receipt);
-      if (snapshot.git.manifest.fingerprint === fingerprint) throw error;
+      if (snapshot.git.manifest.fingerprint === (reviewed ?? fingerprint)) throw error;
       throw new ChangedCheckout(snapshot, dest.label, !!reviewed);
     }
   } finally {

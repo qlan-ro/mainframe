@@ -25,7 +25,7 @@ pub use continuation::{
     DestinationAdvert, FORMAT_VERSION, FileChange, ImportedContinuation, Listing,
     MAX_ADVERTISED_TIPS, MAX_CAPTURE_BYTES, MAX_PAYLOAD_BYTES, MAX_REVIEW_ITEMS,
     PreparedContinuation, advertise_destination, continuation_status, discard_continuation,
-    import_continuation, prepare_continuation, recheck_source,
+    import_continuation, prepare_continuation, recheck_source, review_checkout,
 };
 pub use git_exec::{GitExecError, GitTimeout, exec_git};
 pub use git_parse::{

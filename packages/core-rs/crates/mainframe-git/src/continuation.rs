@@ -33,7 +33,7 @@ mod test_support;
 #[path = "continuation_tests.rs"]
 mod tests;
 
-pub use export::{advertise_destination, prepare_continuation, recheck_source};
+pub use export::{advertise_destination, prepare_continuation, recheck_source, review_checkout};
 pub use import::{continuation_status, discard_continuation, import_continuation};
 
 /// The largest bundle either side accepts.

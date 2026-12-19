@@ -80,8 +80,9 @@
 | #636 | Open the exact Pocket conversation on the first attempt | Opus high | `task_sr-aOAC6KXsZtJAx7BfTu` | `feat/projects-pocket-first` | Fix and fresh two-worker simulator check underway |
 | #640 | Choose who can use a worker from the avatar | Opus medium | `task_xv5JRWFd3OCPa-UmttN4D` | `feat/projects-worker-choice` | Integrated `aa217353c`. Checked personal and project choices from the avatar. |
 | #640 | Grant each current and future member their own workspace | Opus high and coordinator | `task_mSmZYh_5hbVShRvfK5iD9` | `feat/projects-worker-defaults` | Integrated `883f080e2`, Cloud v9 and registration option. 92 Cloud integration, 109 desktop and 3 client checks passed. Verified fresh grant on joining. |
-| #641 | Review coding session moves | Opus high | `task_B4-KlQFiSmEcmGakXvFrY` | `5a1a78b25` | Four findings on routing, recovery and unfinished turns. Rechecking |
+| #641 | Review coding session moves | Opus high | `task_B4-KlQFiSmEcmGakXvFrY` | `5a1a78b25` | Four findings on routing, recovery and unfinished turns. Fixed in `a10952edb` and independently rechecked. |
 | #636 | Identify a moved session’s destination across desktops | Opus high | `task_v19ElQKRNEbZA2HAf711v` | `feat/projects-move-identity` | Integrated `481032ebe` with recovery changes. Re-pairing reopened the same chat. Six server route tests and 71 focused UI tests passed |
+| #641 | Recheck session moves | Opus high | `task_FmHW3RfrKd2lKB7Y6U-lz` | `883f080e2..a10952edb` | Normal desktop flow approved by source review. Fixed destination-only size checks, stale review after reverting files and legacy link copy. Seven route tests, 111 Git tests and 40 desktop checks passed. |
 
 ## Journey checks
 
@@ -141,4 +142,8 @@
 | J52 | S3 | Add personal coordinator instructions | Live subset | Only Olivia’s mock provider received her private preference. It remained present after the team instructions changed. |
 | J53 | S2 | Navigate projects, bots and sessions | Live subset | Checked session filters with four idle sessions. Home showed Design brief v6 separately from four private drafts, and clicking v6 opened the published text. |
 
-Live subset checks used the isolated desktop renderer and Rust workers on December 19, starting with `36db941a1` and the integration changes for account sync. James and Olivia used different browser profiles, worker databases and a real Cloud router with a local test identity provider. No native build, real provider turn or device is implied.
+Live subset checks used the isolated desktop renderer and Rust workers on December 19, starting with `36db941a1` and the integration changes for account sync. James and Olivia used different browser profiles, worker databases and a real Cloud router with a local test identity provider. Provider turns used a mock adapter. The Pocket checks used iOS Simulator. No physical device or production service was used.
+
+On macOS, the Tauri build at `a10952edb` created North star without a folder and added a private specialist, Finch. The global new session opened with no project selected. Personal worker setup offered SSH and URL pairing. The native driver could enter form fields but could not type in the rich-text composer. With New session open, the test called the isolated worker’s consult API. Returning to Home showed the credited answer and opening it showed the question and answer in the same child chat. The desktop browser checks covered the typed mention flows.
+
+A disposable schema 50 database upgraded to 67 and reopened. Restoring the backup returned schema 50. Both checks preserved the original project and chat and passed integrity and foreign key checks.

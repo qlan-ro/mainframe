@@ -70,10 +70,9 @@ async fn snapshot(
         object_format: contents.format.clone(),
         tips: vec![contents.base.clone()],
     };
-    let latest = mainframe_git::prepare_continuation(&checkout.worktree_path, &advert)
+    let latest = mainframe_git::review_checkout(&checkout.worktree_path, &advert)
         .await
-        .map_err(git_error)?
-        .review;
+        .map_err(git_error)?;
     if latest.manifest.head != checkout.head {
         return Err(conflict(
             "Restore the original commit in the prepared worktree before opening this session.",

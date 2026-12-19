@@ -91,6 +91,7 @@ function useOpenContinuation(link: MoveLink, localId: string) {
         setChanged(e);
         return;
       }
+      setChanged(undefined);
       mfToast.error(e instanceof Error ? e.message : 'Couldn’t open the continuation.');
     } finally {
       setBusy(false);

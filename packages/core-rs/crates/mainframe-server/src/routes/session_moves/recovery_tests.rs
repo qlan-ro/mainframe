@@ -61,3 +61,22 @@ async fn recover_changed_worktree_only_after_reviewing_the_latest_files() {
         "same count but edited"
     );
 }
+
+#[tokio::test]
+async fn destination_only_edits_can_exceed_the_transfer_limit() {
+    use rand::Rng;
+    let pair = Pair::start().await;
+    let receipt = pair.stage().await;
+    let mut bytes = vec![0_u8; mainframe_git::MAX_PAYLOAD_BYTES + 1024];
+    rand::rng().fill_bytes(&mut bytes);
+    let path = pair.moved().join("local.dat");
+    std::fs::write(&path, &bytes).unwrap();
+    let review = format!("POST {}/review", pair.target);
+    let snapshot = pair.dest.data(&review, &receipt).await;
+    let mut accepted = receipt.clone();
+    accepted["reviewedFingerprint"] = snapshot["git"]["manifest"]["fingerprint"].clone();
+    let activate = format!("POST {}/activate", pair.target);
+    let chat = pair.dest.data(&activate, &accepted).await;
+    assert_eq!(chat["worktreePath"], pair.moved().to_str().unwrap());
+    assert!(std::fs::read(path).unwrap() == bytes);
+}

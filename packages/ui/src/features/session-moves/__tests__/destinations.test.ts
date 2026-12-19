@@ -64,3 +64,22 @@ describe('move link destinations', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 });
+
+it('refreshes the file review if the destination returns to the original checkout before confirmation', async () => {
+  const { openContinuation } = await import('../open-continuation');
+  const link = { workerId: 'worker:' + THIS_MAC, projectId: 'p', moveId: 'm', fingerprint: 'original' };
+  const git = { manifest: { fingerprint: 'original' } };
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.endsWith('/activate')) return Response.json({ success: false, error: 'Changed' }, { status: 409 });
+    if (url.endsWith('/review')) return Response.json({ success: true, data: { git, path: '/project' } });
+    return fetch(url);
+  });
+  try {
+    await expect(openContinuation(link, 'p', vi.fn(), 'edited')).rejects.toMatchObject({
+      changedAgain: true,
+      review: { git },
+    });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

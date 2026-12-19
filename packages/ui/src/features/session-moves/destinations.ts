@@ -37,7 +37,7 @@ export interface DestinationClient {
 const TIMEOUT_MS = 120_000;
 const PROBE_MS = 10_000;
 const LEGACY =
-  'This move was saved before Mainframe could tell which worker holds it. Switch to that worker to open the continuation.';
+  'This move was saved before Mainframe could tell which worker holds it. Mainframe can’t open it from this link.';
 
 function fetcher(label: string, timeout = TIMEOUT_MS): ClientFetch {
   return async (url, init) => {

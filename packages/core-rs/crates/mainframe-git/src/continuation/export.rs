@@ -120,11 +120,34 @@ pub async fn prepare_continuation(
     advert: &DestinationAdvert,
 ) -> ContinuationResult<PreparedContinuation> {
     let captured = capture(source_root, advert).await?;
+    let manifest = manifest(&captured, &advert.object_format).await?;
+    let bundle = write_bundle(&captured.scratch, &manifest).await?;
+    let review = review(&captured, manifest.clone(), bundle.len()).await?;
+    Ok(PreparedContinuation {
+        review,
+        payload: ContinuationPayload { manifest, bundle },
+    })
+}
+
+/// A destination review transfers no data and has no bundle size limit.
+pub async fn review_checkout(
+    root: &Path,
+    advert: &DestinationAdvert,
+) -> ContinuationResult<ContinuationReview> {
+    let captured = capture(root, advert).await?;
+    let manifest = manifest(&captured, &advert.object_format).await?;
+    review(&captured, manifest, 0).await
+}
+
+async fn manifest(
+    captured: &Captured,
+    object_format: &str,
+) -> ContinuationResult<ContinuationManifest> {
     let (index_commit, worktree_commit) =
         commit_snapshot(&captured.staged, &captured.snapshot).await?;
-    let manifest = ContinuationManifest {
+    Ok(ContinuationManifest {
         version: FORMAT_VERSION,
-        object_format: advert.object_format.clone(),
+        object_format: object_format.to_owned(),
         base: captured.base.clone(),
         head: captured.snapshot.head.clone(),
         index_tree: captured.snapshot.index_tree.clone(),
@@ -132,12 +155,6 @@ pub async fn prepare_continuation(
         index_commit,
         worktree_commit,
         fingerprint: captured.fingerprint.clone(),
-    };
-    let bundle = write_bundle(&captured.scratch, &manifest).await?;
-    let review = review(&captured, manifest.clone(), bundle.len()).await?;
-    Ok(PreparedContinuation {
-        review,
-        payload: ContinuationPayload { manifest, bundle },
     })
 }
 
