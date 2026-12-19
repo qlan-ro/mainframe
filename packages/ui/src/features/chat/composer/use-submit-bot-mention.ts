@@ -1,6 +1,8 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import type { ConsultDraftChoice } from '@qlan-ro/mainframe-types';
+import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
 import { useAui } from '@assistant-ui/react';
 import { mainframeUserInlineFormatter } from '../messages/user-directives';
 import { useActiveThreadId } from '../runtime/use-active-thread-id';
@@ -27,19 +29,40 @@ function hasReferences(draft: BotMentionDraft) {
   );
 }
 
+function failureMessage(error: unknown) {
+  return error instanceof ApiRequestError && [400, 404, 409, 413].includes(error.status)
+    ? error.message
+    : 'Could not send the bot consult. Try again.';
+}
+
+type Failure = { draft: BotMentionDraft; choice?: ConsultDraftChoice; message: string };
+
+async function sendQuestion(
+  mentions: NonNullable<ReturnType<typeof useBotMentions>>,
+  botId: string,
+  question: string,
+  choice?: ConsultDraftChoice,
+) {
+  if (!choice) return mentions.onConsult(botId, question);
+  const { id, origin, projectId, revision } = choice;
+  await mentions.onConsult(botId, question, { id, origin, projectId, revision });
+  mentions.select();
+}
+
 export function useSubmitBotMention(bridge: LexicalComposerBridge | null, send: SubmitComposition) {
   const mentions = useBotMentions();
   const aui = useAui();
   const threadId = useActiveThreadId();
   const pendingRef = useRef(false);
   const [pending, setPending] = useState(false);
-  const [failure, setFailure] = useState<{ draft: BotMentionDraft; message: string } | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const selected = mentions?.selection;
 
   const submit: SubmitComposition = (mode) => {
     if (pendingRef.current) return;
     const draft = bridge?.getBotDraft();
     if (!draft) return send(mode);
-    const reject = (message: string) => setFailure({ draft, message });
+    const reject = (message: string) => setFailure({ draft, choice: selected?.choice, message });
     const target = draft.targets[0];
     const bot = target && mentions?.bots.find(({ id }) => id === target.id);
     if (!mentions || !bot || bot.shared !== target?.shared || draft.targets.length !== 1) {
@@ -54,16 +77,19 @@ export function useSubmitBotMention(bridge: LexicalComposerBridge | null, send: 
     }
     if (!draft.question) return reject('Add a question for the bot.');
 
+    if (bot.shared) return reject('Choose a private bot for a consult.');
+    const choice = selected?.key === target.key ? selected.choice : undefined;
+    if (choice?.cloud) return reject('Cloud drafts cannot be sent to a private bot.');
     pendingRef.current = true;
     setPending(true);
     setFailure(null);
     void (async () => {
       try {
-        await mentions.onConsult(bot.id, draft.question);
+        await sendQuestion(mentions, bot.id, draft.question, choice);
         if (bridge?.getBotDraft() === draft && readLiveComposerState(composer).text === state.text)
           composer.setText('');
-      } catch {
-        reject('Could not send the bot consult. Try again.');
+      } catch (error) {
+        reject(failureMessage(error));
       } finally {
         pendingRef.current = false;
         setPending(false);
@@ -71,5 +97,5 @@ export function useSubmitBotMention(bridge: LexicalComposerBridge | null, send: 
     })();
   };
 
-  return { submit, pending, failure };
+  return { submit, pending, failure: failure?.choice === selected?.choice ? failure : null };
 }

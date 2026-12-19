@@ -5,24 +5,20 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
 use axum::response::Response;
 use axum::routing::{get, post};
 use serde::Deserialize;
-use serde_json::json;
 
-use mainframe_chat::chat_manager::{PromptRoute, PromptSubmission};
-use mainframe_db::ConsultReservation;
 use mainframe_types::chat::{Chat, NO_PROJECT_ID, NewChat};
-use mainframe_types::content::LeafContent;
 use mainframe_types::project_bots::ProjectBot;
 
-use super::project_bots::{check_text, require_adapter, require_bot};
+use super::project_bots::{require_adapter, require_bot};
 use crate::ctx::AppCtx;
 use crate::respond::{ApiError, ok};
 use crate::routes::body::RequestJson;
 
-const MAX_REQUEST_ID: usize = 200;
+#[path = "project_bot_consults.rs"]
+mod consults;
 const FALLBACK_ADAPTER: &str = "claude";
 
 #[derive(Deserialize, Default)]
@@ -30,13 +26,6 @@ const FALLBACK_ADAPTER: &str = "claude";
 struct ConversationBody {
     adapter_id: Option<String>,
     model: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ConsultBody {
-    request_id: String,
-    question: String,
 }
 
 /// The provider and model a new chat of `bot` uses: the caller's, then the
@@ -158,101 +147,6 @@ async fn open_conversation(
     Ok(ok(current(ctx, &bound)?))
 }
 
-fn check_consult(body: &ConsultBody, bot: &ProjectBot) -> Result<(), ApiError> {
-    let bad = |message: &str| ApiError::new(StatusCode::BAD_REQUEST, message);
-    if bot.coordinator {
-        return Err(bad("Only a specialist can be consulted"));
-    }
-    let id = body.request_id.as_str();
-    if id.trim().is_empty() || id.len() > MAX_REQUEST_ID {
-        return Err(bad("A consult needs a requestId of 1 to 200 characters"));
-    }
-    if body.question.trim().is_empty() {
-        return Err(bad("A consult needs a question"));
-    }
-    check_text(&body.question, "question")
-}
-
-async fn consult(
-    State(ctx): State<Arc<AppCtx>>,
-    Path((project_id, bot_id)): Path<(String, String)>,
-    body: RequestJson<ConsultBody>,
-) -> Result<Response, ApiError> {
-    let body = body.0?;
-    let bot = require_bot(&ctx, &project_id, &bot_id).await?;
-    check_consult(&body, &bot)?;
-    let ConsultBody {
-        request_id,
-        question,
-    } = body;
-    let key = format!("consult:{bot_id}:{request_id}");
-    let _consulting = ctx.chat.bot_locks.acquire(&key).await;
-    let (id, request, asked) = (bot_id.clone(), request_id.clone(), question.clone());
-    let reservation = ctx
-        .core
-        .db
-        .call(move |db| db.project_bots.reserve_consult(&id, &request, &asked))
-        .await?;
-    let chat_id = match reservation {
-        ConsultReservation::Conflict => {
-            return Err(ApiError::Conflict(
-                "This requestId was already used for a different question".into(),
-            ));
-        }
-        ConsultReservation::Closed => {
-            return Err(ApiError::Conflict("This consult's chat was closed".into()));
-        }
-        ConsultReservation::Reserved { chat_id: Some(id) } => id,
-        ConsultReservation::Reserved { chat_id: None } => {
-            let provider = provider(&ctx, &bot, None, None).await?;
-            let title = format!("{} consult", bot.name);
-            let chat_id = create_chat(&ctx, &project_id, provider, &title).await?.id;
-            let (id, request, chat) = (bot_id, request_id.clone(), chat_id.clone());
-            ctx.core
-                .db
-                .call(move |db| db.project_bots.bind_consult(&id, &request, &chat))
-                .await?;
-            chat_id
-        }
-    };
-    ask_once(&ctx, &chat_id, &request_id, question).await?;
-    Ok(ok(json!({ "chatId": chat_id })))
-}
-
-/// Sends the question as the chat's keyed message unless it already went.
-async fn ask_once(
-    ctx: &AppCtx,
-    chat_id: &str,
-    request_id: &str,
-    question: String,
-) -> Result<(), ApiError> {
-    let manager = &ctx.chat.chat_manager;
-    let message_id = crate::acp_ws::keyed_message_id(chat_id, &format!("bot-consult:{request_id}"));
-    let unavailable = |error: &dyn std::fmt::Display| {
-        ApiError::new(StatusCode::SERVICE_UNAVAILABLE, error.to_string())
-    };
-    let sent = manager.prompt_status(chat_id, &message_id).await;
-    if sent.map_err(|e| unavailable(&e))?.is_some() {
-        return Ok(());
-    }
-    let submission = PromptSubmission {
-        content: vec![LeafContent::Text {
-            text: question.clone(),
-            parent_tool_use_id: None,
-        }],
-        text: question,
-        attachment_ids: None,
-        invocation: None,
-        route: PromptRoute::Hold,
-        message_id: Some(message_id),
-    };
-    manager
-        .submit_prompt(chat_id, submission)
-        .await
-        .map_err(|e| unavailable(&e))?;
-    Ok(())
-}
-
 pub(super) fn router() -> Router<Arc<AppCtx>> {
     Router::new()
         .route("/api/my-work", get(assistant_directory))
@@ -264,8 +158,5 @@ pub(super) fn router() -> Router<Arc<AppCtx>> {
             "/api/projects/{project_id}/bots/{bot_id}/conversation",
             post(conversation),
         )
-        .route(
-            "/api/projects/{project_id}/bots/{bot_id}/consult",
-            post(consult),
-        )
+        .merge(consults::router())
 }

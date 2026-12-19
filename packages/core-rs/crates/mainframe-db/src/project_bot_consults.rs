@@ -1,54 +1,116 @@
-//! `project_bot_consults` (migration 53): one row per consult request, so a
-//! retry under the same request id finds the chat the first attempt made.
-
 use mainframe_types::time::now_iso8601;
 use rusqlite::params;
+use serde::Serialize;
 
 use crate::DbError;
 use crate::project_bots::{LIVE_CHAT, ProjectBotsRepository};
 
-/// Where a consult request stands after `reserve_consult`.
 #[derive(Debug, PartialEq, Eq)]
 pub enum ConsultReservation {
-    /// The request is recorded; `chat_id` is the chat bound to it, if any.
     Reserved { chat_id: Option<String> },
-    /// The id was used before for a different question.
+    Accepted { chat_id: String },
     Conflict,
-    /// The request's chat was deleted or archived after it was made.
     Closed,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HomeConsult {
+    bot_id: String,
+    name: String,
+    chat_id: String,
+    question: String,
+}
+
 impl ProjectBotsRepository {
-    /// Records `question` under `request_id` the first time and reports
-    /// what an earlier attempt left.
+    pub fn consult_origin(&self) -> Result<String, DbError> {
+        Ok(self.connection().query_row(
+            "SELECT id FROM project_consult_origin WHERE singleton = 1",
+            [],
+            |row| row.get(0),
+        )?)
+    }
+
+    pub fn current_home(&self, project: &str, home: &str) -> Result<bool, DbError> {
+        Ok(self.connection().query_row(
+            "SELECT EXISTS(SELECT 1 FROM project_bots b JOIN chats c ON c.id = b.chat_id
+                WHERE b.project_id = ?1 AND c.project_id = ?1 AND b.chat_id = ?2
+                AND b.coordinator = 1 AND c.deleted_at IS NULL AND c.status <> 'archived')",
+            [project, home],
+            |row| row.get(0),
+        )?)
+    }
+
+    pub fn consults(&self, project: &str, home: &str) -> Result<Vec<HomeConsult>, DbError> {
+        let mut stmt = self.connection().prepare(
+            "SELECT r.bot_id, r.bot_name, r.chat_id, r.question FROM project_bot_consults r
+             JOIN project_bots b ON b.id = r.bot_id JOIN chats c ON c.id = r.chat_id
+             WHERE b.project_id = ?1 AND c.project_id = ?1 AND r.home_chat_id = ?2
+             AND r.accepted_at IS NOT NULL AND c.deleted_at IS NULL AND c.status <> 'archived'
+             ORDER BY r.created_at DESC, r.rowid DESC",
+        )?;
+        Ok(stmt
+            .query_map([project, home], |row| {
+                Ok(HomeConsult {
+                    bot_id: row.get(0)?,
+                    name: row.get(1)?,
+                    chat_id: row.get(2)?,
+                    question: row.get(3)?,
+                })
+            })?
+            .collect::<Result<_, _>>()?)
+    }
+
     pub fn reserve_consult(
         &self,
         bot_id: &str,
         request_id: &str,
+        home: &str,
         question: &str,
+        draft: Option<&str>,
     ) -> Result<ConsultReservation, DbError> {
         let db = self.connection();
         db.execute(
-            "INSERT OR IGNORE INTO project_bot_consults (bot_id, request_id, question, created_at) \
-             VALUES (?, ?, ?, ?)",
-            params![bot_id, request_id, question, now_iso8601()],
+            "INSERT OR IGNORE INTO project_bot_consults
+             (bot_id, request_id, home_chat_id, question, draft_ref, created_at)
+             VALUES (?, ?, ?, ?, ?, ?)",
+            params![bot_id, request_id, home, question, draft, now_iso8601()],
         )?;
-        let (stored, chat_id): (String, Option<String>) = db.query_row(
-            "SELECT question, chat_id FROM project_bot_consults WHERE bot_id = ? AND request_id = ?",
-            [bot_id, request_id],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )?;
-        if stored != question {
+        let (matches, chat_id, closed, accepted): (bool, Option<String>, bool, bool) = db
+            .query_row(
+                "SELECT home_chat_id IS ?3 AND question = ?4 AND draft_ref IS ?5,
+                    chat_id, bot_name IS NOT NULL AND chat_id IS NULL, accepted_at IS NOT NULL
+             FROM project_bot_consults WHERE bot_id = ?1 AND request_id = ?2",
+                params![bot_id, request_id, home, question, draft],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )?;
+        if !matches {
             return Ok(ConsultReservation::Conflict);
         }
-        if let Some(chat_id) = &chat_id {
+        if closed {
+            return Ok(ConsultReservation::Closed);
+        }
+        if let Some(id) = &chat_id {
             let live: bool =
-                db.query_row(&format!("SELECT {LIVE_CHAT}"), [chat_id], |row| row.get(0))?;
+                db.query_row(&format!("SELECT {LIVE_CHAT}"), [id], |row| row.get(0))?;
             if !live {
                 return Ok(ConsultReservation::Closed);
             }
+            if accepted {
+                return Ok(ConsultReservation::Accepted {
+                    chat_id: id.clone(),
+                });
+            }
         }
         Ok(ConsultReservation::Reserved { chat_id })
+    }
+
+    pub fn accept_consult(&self, chat_id: &str) -> Result<(), DbError> {
+        self.connection().execute(
+            "UPDATE project_bot_consults SET accepted_at = ? WHERE chat_id = ? AND accepted_at IS NULL",
+            params![now_iso8601(), chat_id],
+        )?;
+        Ok(())
     }
 
     pub fn bind_consult(
@@ -57,11 +119,17 @@ impl ProjectBotsRepository {
         request_id: &str,
         chat_id: &str,
     ) -> Result<(), DbError> {
-        self.connection().execute(
-            "UPDATE project_bot_consults SET chat_id = ? WHERE bot_id = ? AND request_id = ? \
-             AND chat_id IS NULL",
-            [chat_id, bot_id, request_id],
+        let changed = self.connection().execute(
+            "UPDATE project_bot_consults SET chat_id = ?3,
+             bot_name = (SELECT name FROM project_bots WHERE id = ?1)
+             WHERE bot_id = ?1 AND request_id = ?2 AND chat_id IS NULL AND bot_name IS NULL",
+            [bot_id, request_id, chat_id],
         )?;
+        if changed != 1 {
+            return Err(DbError::Invalid(
+                "This consult is no longer available.".into(),
+            ));
+        }
         Ok(())
     }
 }

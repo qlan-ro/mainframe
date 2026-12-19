@@ -1,4 +1,13 @@
-import type { BotDirectory, Chat, NewProjectBot, ProjectBot, ProjectInstructions } from '@qlan-ro/mainframe-types';
+import type {
+  BotDirectory,
+  ConsultDraftChoice,
+  ConsultRequest,
+  HomeConsult,
+  Chat,
+  NewProjectBot,
+  ProjectBot,
+  ProjectInstructions,
+} from '@qlan-ro/mainframe-types';
 import type { createHttpClient } from './http';
 
 export const MY_WORK = 'mainframe-no-project';
@@ -19,7 +28,17 @@ export function createProjectBotsApi(http: Pick<ReturnType<typeof createHttpClie
       http.request<BotDirectory>('PUT', `${directory(port, project)}/instructions`, input),
     open: (port: number, project: string, bot: string, options: { adapterId?: string; model?: string }) =>
       http.request<Chat>('POST', `${recipient(port, project, bot)}/conversation`, options),
-    consult: (port: number, project: string, bot: string, requestId: string, question: string) =>
-      http.request<{ chatId: string }>('POST', `${recipient(port, project, bot)}/consult`, { requestId, question }),
+    consults: (port: number, project: string, homeChatId: string) =>
+      http.request<HomeConsult[]>(
+        'GET',
+        `${directory(port, project)}/consults?homeChatId=${encodeURIComponent(homeChatId)}`,
+      ),
+    consultDrafts: (port: number, project: string, homeChatId: string) =>
+      http.request<ConsultDraftChoice[]>(
+        'GET',
+        `${directory(port, project)}/consult-drafts?homeChatId=${encodeURIComponent(homeChatId)}`,
+      ),
+    consult: (port: number, project: string, bot: string, input: ConsultRequest) =>
+      http.request<{ chatId: string }>('POST', `${recipient(port, project, bot)}/consult`, input),
   };
 }

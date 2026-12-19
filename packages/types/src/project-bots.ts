@@ -29,3 +29,29 @@ export interface NewProjectBot {
   skills?: string[];
   delegation?: ProjectBot['delegation'];
 }
+
+export interface ConsultDraft {
+  projectId: string;
+  origin: string;
+  id: string;
+  revision: number;
+}
+
+export interface ConsultDraftChoice extends ConsultDraft {
+  title: string;
+  cloud: boolean;
+}
+
+export interface ConsultRequest {
+  requestId: string;
+  homeChatId: string;
+  question: string;
+  draft?: ConsultDraft;
+}
+
+export interface HomeConsult {
+  botId: string;
+  name: string;
+  chatId: string;
+  question: string;
+}

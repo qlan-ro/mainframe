@@ -15,6 +15,7 @@ struct Bots {
     client: RouteClient,
     live: Arc<LiveStub>,
     base: String,
+    project: String,
 }
 
 impl Bots {
@@ -25,7 +26,12 @@ impl Bots {
         client.ctx.core.adapter_registry.register(adapter);
         let project = create_project(&client.ctx, name).await;
         let base = format!("/api/projects/{}/bots", project.id);
-        Self { client, live, base }
+        Self {
+            client,
+            live,
+            base,
+            project: project.id,
+        }
     }
 
     async fn directory(&self) -> Value {
@@ -45,9 +51,20 @@ impl Bots {
         chat["id"].as_str().unwrap().to_owned()
     }
 
-    async fn consult(&self, bot: &str, request: &str, question: &str) -> (StatusCode, Value) {
+    async fn home(&self) -> String {
+        self.open(self.directory().await["bots"][0]["id"].as_str().unwrap())
+            .await
+    }
+
+    async fn consult(
+        &self,
+        bot: &str,
+        home: &str,
+        request: &str,
+        question: &str,
+    ) -> (StatusCode, Value) {
         let route = format!("POST {}/{bot}/consult", self.base);
-        let body = json!({ "requestId": request, "question": question });
+        let body = json!({ "homeChatId": home, "requestId": request, "question": question });
         self.client.send(&route, body).await
     }
 
@@ -181,7 +198,8 @@ async fn a_consult_runs_once_per_request_in_its_own_chat() {
     let bots = Bots::start("bots-consult").await;
     let finch = bots.finch().await;
 
-    let ask = || bots.consult(&finch, "r1", "Is the grid right?");
+    let home = bots.home().await;
+    let ask = || bots.consult(&finch, &home, "r1", "Is the grid right?");
     let (a, b, c) = tokio::join!(ask(), ask(), ask());
     let asked = [a, b, c];
     let chat = asked[0].1["data"]["chatId"].as_str().unwrap().to_owned();
@@ -198,10 +216,7 @@ async fn a_consult_runs_once_per_request_in_its_own_chat() {
     );
     assert!(sent.ends_with("\n\nIs the grid right?"), "{sent}");
 
-    assert_eq!(
-        bots.consult(&finch, "r1", "Is the grid right?").await.0,
-        StatusCode::OK
-    );
+    assert_eq!(ask().await.0, StatusCode::OK);
     assert_eq!(bots.sent_to(&chat).len(), 1);
     assert_eq!(bots.directory().await["bots"][1]["chatId"], Value::Null);
 
@@ -215,7 +230,7 @@ async fn a_consult_runs_once_per_request_in_its_own_chat() {
         .assert_refused(
             409,
             &format!(
-                "{consult} | {{\"requestId\":\"r1\",\"question\":\"Other?\"}} | This requestId was already used for a different question"
+                "{consult} | {{\"homeChatId\":\"{home}\",\"requestId\":\"r1\",\"question\":\"Other?\"}} | This requestId was already used for a different consult"
             ),
         )
         .await;
@@ -223,8 +238,8 @@ async fn a_consult_runs_once_per_request_in_its_own_chat() {
         .assert_refused(
             400,
             &format!(
-                "{atlas_consult} | {{\"requestId\":\"r2\",\"question\":\"Q?\"}} | Only a specialist can be consulted
-                 {consult} | {{\"requestId\":\"r2\",\"question\":\" \"}} | A consult needs a question"
+                "{atlas_consult} | {{\"homeChatId\":\"{home}\",\"requestId\":\"r2\",\"question\":\"Q?\"}} | Only a specialist can be consulted
+                 {consult} | {{\"homeChatId\":\"{home}\",\"requestId\":\"r2\",\"question\":\" \"}} | A consult needs a question"
             ),
         )
         .await;
@@ -250,3 +265,6 @@ async fn my_work_uses_a_private_scratch_conversation_and_rejects_project_bot_ids
     );
     assert_eq!((bots.chat_count().await, bots.live.sent().len()), (1, 0));
 }
+
+#[path = "project_bot_consults_tests.rs"]
+mod consults;

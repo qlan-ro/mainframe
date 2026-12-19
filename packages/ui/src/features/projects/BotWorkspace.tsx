@@ -1,10 +1,11 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Bot, Lock, Sparkles, Users } from 'lucide-react';
-import type { ProjectBot } from '@qlan-ro/mainframe-types';
+import type { ConsultDraft, HomeConsult, ProjectBot } from '@qlan-ro/mainframe-types';
 import { BotThreadName } from '../chat/messages/bot-thread-context';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { projectBots } from '@/lib/api/project-bots';
-import { ConsultReceipt, type Consult } from './ConsultReceipt';
+import { Button } from '@/components/ui/button';
+import { ConsultReceipt } from './ConsultReceipt';
 import { BotMentionProvider } from '@/features/chat/composer/bot-mentions';
 import { useChatExtrasSelector } from '@/features/chat/runtime/chat-extras';
 import { useProjects } from '../sessions/use-projects';
@@ -19,35 +20,76 @@ interface Props {
   conversation: string;
 }
 
-function Coordinator({ children, projectId, bots }: { children: ReactNode; projectId: string; bots: ProjectBot[] }) {
+function useConsults(port: number, project: string, home: string) {
+  const [history, setHistory] = useState<HomeConsult[]>([]);
+  const [failed, setFailed] = useState(false);
+  const [refresh, reload] = useState(0);
+  useEffect(() => {
+    let active = true;
+    const worker = getActiveDaemon();
+    void projectBots.consults(port, project, home).then(
+      (rows) => {
+        if (!active || worker !== getActiveDaemon()) return;
+        setHistory((current) => [...current.filter((c) => !rows.some((row) => row.chatId === c.chatId)), ...rows]);
+        setFailed(false);
+      },
+      () => {
+        if (active) setFailed(true);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [port, project, home, refresh]);
+  function add(row: HomeConsult) {
+    setHistory((current) => [row, ...current.filter((c) => c.chatId !== row.chatId)]);
+  }
+  return { history, add, failed, retry: () => reload((n) => n + 1) };
+}
+
+function Coordinator({ children, projectId, bots, conversation }: Props & { projectId: string; bots: ProjectBot[] }) {
   const port = useDaemonPort();
-  const [last, setLast] = useState<Consult>();
-  const retry = useRef<{ id: string; botId: string; question: string } | null>(null);
-  async function consult(botId: string, question: string) {
-    const selected = bots.find((b) => b.id === botId);
-    if (!selected) throw new Error('Choose an available bot.');
-    const worker = getActiveDaemon().id;
-    const pending = retry.current;
-    const id = pending?.botId === botId && pending.question === question ? pending.id : crypto.randomUUID();
-    retry.current = { id, botId, question };
+  const worker = getActiveDaemon();
+  const { history, add, failed, retry } = useConsults(port, projectId, conversation);
+  const [selected, setSelected] = useState<string>();
+  const pending = useRef<{ id: string; key: string } | null>(null);
+  const current = history.find((c) => c.chatId === selected) ?? history[0];
+  async function loadDrafts() {
+    if (worker !== getActiveDaemon()) throw new Error('Worker changed.');
+    const drafts = await projectBots.consultDrafts(port, projectId, conversation);
+    if (worker !== getActiveDaemon()) throw new Error('Worker changed.');
+    return drafts.filter((d) => d.projectId === projectId);
+  }
+  async function consult(botId: string, question: string, draft?: ConsultDraft) {
+    const bot = bots.find((b) => b.id === botId);
+    if (!bot || bot.shared || worker !== getActiveDaemon() || (draft && draft.projectId !== projectId))
+      throw new Error('Choose an available private bot and draft.');
     const fresh = await projectBots.list(port, projectId);
     const target = fresh.bots.find((b) => b.id === botId);
-    if (
-      worker !== getActiveDaemon().id ||
-      !target ||
-      target.coordinator ||
-      target.shared !== selected.shared ||
-      target.name !== selected.name
-    )
+    if (worker !== getActiveDaemon() || !target || target.coordinator || target.shared || target.name !== bot.name)
       throw new Error('Choose the bot again.');
-    const { chatId } = await projectBots.consult(port, projectId, botId, id, question);
-    if (worker !== getActiveDaemon().id) return;
-    setLast({ name: selected.name, question, chatId });
-    retry.current = null;
+    const key = JSON.stringify([botId, question, draft]);
+    const requestId = pending.current?.key === key ? pending.current.id : crypto.randomUUID();
+    pending.current = { id: requestId, key };
+    const { chatId } = await projectBots.consult(port, projectId, botId, {
+      requestId,
+      homeChatId: conversation,
+      question,
+      draft,
+    });
+    if (worker !== getActiveDaemon()) return;
+    add({ botId, name: bot.name, question, chatId });
+    setSelected(chatId);
+    pending.current = null;
   }
   return (
-    <BotMentionProvider bots={bots} onConsult={consult}>
-      {last && <ConsultReceipt consult={last} />}
+    <BotMentionProvider bots={bots} onConsult={consult} loadDrafts={loadDrafts}>
+      {failed && (
+        <Button data-testid="consult-reload" variant="ghost" onClick={retry}>
+          Couldn’t load consults. Try again
+        </Button>
+      )}
+      {current && <ConsultReceipt key={current.chatId} consult={current} history={history} select={setSelected} />}
       {children}
     </BotMentionProvider>
   );
@@ -96,7 +138,12 @@ function ProjectConversation({ projectId, conversation, children }: Props & { pr
         <BotTitle bot={bot} />
         <BotThreadName value={bot.name}>
           {bot.coordinator ? (
-            <Coordinator key={conversation} projectId={projectId} bots={data.bots.filter((b) => !b.coordinator)}>
+            <Coordinator
+              key={JSON.stringify([getActiveDaemon().id, projectId, conversation])}
+              conversation={conversation}
+              projectId={projectId}
+              bots={data.bots.filter((b) => !b.coordinator)}
+            >
               {children}
             </Coordinator>
           ) : (

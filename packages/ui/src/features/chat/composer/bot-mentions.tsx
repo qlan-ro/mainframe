@@ -1,6 +1,7 @@
 'use client';
 
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useContext, useState, type ReactNode } from 'react';
+import type { ConsultDraft, ConsultDraftChoice } from '@qlan-ro/mainframe-types';
 
 export interface BotMention {
   id: string;
@@ -10,15 +11,21 @@ export interface BotMention {
 
 export interface BotMentionProviderProps {
   bots: readonly BotMention[];
-  onConsult: (botId: string, question: string) => Promise<void>;
+  onConsult: (botId: string, question: string, draft?: ConsultDraft) => Promise<void>;
+  loadDrafts?: () => Promise<ConsultDraftChoice[]>;
   children: ReactNode;
 }
 
-type BotMentions = Omit<BotMentionProviderProps, 'children'>;
+type Selection = { key: string; choice: ConsultDraftChoice };
+type BotMentions = Omit<BotMentionProviderProps, 'children'> & {
+  selection?: Selection;
+  select: (selection?: Selection) => void;
+};
 const BotMentionContext = createContext<BotMentions | null>(null);
 
-export function BotMentionProvider({ bots, onConsult, children }: BotMentionProviderProps) {
-  return <BotMentionContext value={{ bots, onConsult }}>{children}</BotMentionContext>;
+export function BotMentionProvider({ children, ...props }: BotMentionProviderProps) {
+  const [selection, select] = useState<Selection>();
+  return <BotMentionContext value={{ ...props, selection, select }}>{children}</BotMentionContext>;
 }
 
 export function useBotMentions() {

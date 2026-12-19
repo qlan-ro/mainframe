@@ -10,7 +10,13 @@ it('addresses only the selected worker and sends no other conversation data on c
     return Response.json({ success: true, data: { chatId: 'child' } });
   });
   const api = createProjectBotsApi(http);
-  const response = await api.consult(42505, 'project a', 'bot#2', 'same-attempt', 'Check the date');
+  const draft = { id: 'brief', revision: 2, projectId: 'project a', origin: 'worker' };
+  const response = await api.consult(42505, 'project a', 'bot#2', {
+    requestId: 'same-attempt',
+    homeChatId: 'home',
+    question: 'Check the date',
+    draft,
+  });
   expect(response.chatId).toBe('child');
   expect(requests).toEqual([
     [
@@ -18,7 +24,7 @@ it('addresses only the selected worker and sends no other conversation data on c
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ requestId: 'same-attempt', question: 'Check the date' }),
+        body: JSON.stringify({ requestId: 'same-attempt', homeChatId: 'home', question: 'Check the date', draft }),
       },
     ],
   ]);

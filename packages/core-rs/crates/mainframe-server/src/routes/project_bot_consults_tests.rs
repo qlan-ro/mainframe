@@ -1,0 +1,167 @@
+use super::*;
+use mainframe_db::artifact_drafts::{self, Base, DraftFile};
+
+#[tokio::test]
+async fn home_recovers_its_consults_without_replaying_or_including_direct_chats() {
+    let bots = Bots::start("bots-home").await;
+    let home = bots.home().await;
+    let finch = bots.finch().await;
+    let direct = bots.open(&finch).await;
+    let (_, reply) = bots.consult(&finch, &home, "r1", "Check dates").await;
+    let child = &reply["data"]["chatId"];
+    assert_ne!(child, &json!(direct));
+    let list = format!("GET {}/consults?homeChatId={home}", bots.base);
+    let expected = json!([{"botId":finch,"name":"Finch","question":"Check dates","chatId":child}]);
+    assert_eq!(bots.client.data(&list, "").await, expected);
+    assert_eq!(bots.client.data(&list, "").await, expected);
+    assert_eq!(
+        bots.consult(&finch, &direct, "r2", "Wrong").await.0,
+        StatusCode::CONFLICT
+    );
+    bots.client
+        .ctx
+        .chat
+        .chat_manager
+        .archive_chat(&home, false)
+        .await;
+    let next = bots.home().await;
+    assert_ne!(next, home);
+    let new_list = format!("GET {}/consults?homeChatId={next}", bots.base);
+    assert_eq!(bots.client.data(&new_list, "").await, json!([]));
+    assert_eq!(
+        bots.consult(&finch, &home, "r3", "Stale").await.0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        bots.consult(&finch, &next, "r1", "Check dates").await.0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(bots.live.sent().len(), 1);
+}
+
+impl Bots {
+    async fn draft(&self, files: Vec<Vec<u8>>, cloud: bool) -> String {
+        let project = self.project.clone();
+        let base = cloud.then(|| Base {
+            cloud_project_id: "published".into(),
+            artifact_id: "design".into(),
+            version: 1,
+            membership_id: "member".into(),
+        });
+        let files = files
+            .into_iter()
+            .enumerate()
+            .map(|(i, content)| DraftFile {
+                path: format!("private/source-{i}.txt"),
+                content,
+            })
+            .collect();
+        self.client
+            .ctx
+            .core
+            .db
+            .call(move |db| {
+                let draft = artifact_drafts::create(
+                    db,
+                    &project,
+                    "Brief",
+                    "private/source-0.txt",
+                    files,
+                    base.as_ref(),
+                )?;
+                Ok(draft.summary.id)
+            })
+            .await
+            .unwrap()
+    }
+
+    async fn choice(&self, home: &str, id: &str) -> Value {
+        let route = format!("GET {}/consult-drafts?homeChatId={home}", self.base);
+        let rows = self.client.data(&route, "").await;
+        let item = rows
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == id)
+            .unwrap();
+        json!({"projectId":item["projectId"], "origin":item["origin"], "id":id, "revision":item["revision"]})
+    }
+}
+
+#[tokio::test]
+async fn only_the_selected_draft_and_question_reach_the_child_once() {
+    let bots = Bots::start("bots-draft").await;
+    let home = bots.home().await;
+    let finch = bots.finch().await;
+    let manager = &bots.client.ctx.chat.chat_manager;
+    manager
+        .send_message(&home, "Other Home history", None, None)
+        .await
+        .unwrap();
+    let id = bots
+        .draft(
+            vec![b"Launch in April".to_vec(), b"Thursday".to_vec()],
+            false,
+        )
+        .await;
+    bots.draft(vec![b"Not selected".to_vec()], false).await;
+    let reference = bots.choice(&home, &id).await;
+    let body =
+        json!({"homeChatId":home, "question":"Which day?", "requestId":"r1", "draft":reference});
+    let route = format!("POST {}/{finch}/consult", bots.base);
+    let response = bots.client.data(&route, &body).await;
+    let child = response["chatId"].as_str().unwrap();
+    assert_eq!(bots.client.data(&route, &body).await, response);
+    assert_eq!(
+        bots.consult(&finch, &home, "r1", "Which day?").await.0,
+        StatusCode::CONFLICT
+    );
+    let [sent] = bots.sent_to(child).try_into().unwrap();
+    for included in ["Launch in April", "Thursday", "Which day?"] {
+        assert!(sent.contains(included), "{sent}");
+    }
+    for excluded in ["Other Home history", "Not selected", "private/source"] {
+        assert!(!sent.contains(excluded), "{sent}");
+    }
+    let list = format!("GET {}/consults?homeChatId={home}", bots.base);
+    let rows = bots.client.data(&list, "").await;
+    assert_eq!(rows[0]["question"], "Which day?");
+    assert!(!rows.to_string().contains("April"));
+}
+
+#[tokio::test]
+async fn refuses_ineligible_references_before_creating_a_child() {
+    let bots = Bots::start("bots-invalid-drafts").await;
+    let home = bots.home().await;
+    let finch = bots.finch().await;
+    let route = format!("POST {}/{finch}/consult", bots.base);
+    let id = bots.draft(vec![b"Text".to_vec()], false).await;
+    let reference = bots.choice(&home, &id).await;
+    let cloud = bots.draft(vec![b"from Cloud".to_vec()], true).await;
+    let binary = bots.draft(vec![vec![0, 1]], false).await;
+    let invalid = bots.draft(vec![vec![255]], false).await;
+    let large = bots
+        .draft(vec![vec![97; 128 * 1024], vec![98]], false)
+        .await;
+    for (field, value, code, message) in [
+        ("revision", json!(2), 409, "changed"),
+        ("projectId", json!("other"), 400, "this project"),
+        ("origin", json!("elsewhere"), 400, "this worker"),
+        ("id", json!("missing"), 409, "unavailable"),
+        ("id", json!(cloud), 400, "Cloud"),
+        ("id", json!(binary), 400, "UTF-8"),
+        ("id", json!(invalid), 400, "UTF-8"),
+        ("id", json!(large), 413, "128 KiB"),
+    ] {
+        let mut draft = reference.clone();
+        draft[field] = value;
+        let body = json!({"homeChatId":home,"requestId":"r","question":"Check", "draft":draft});
+        let (status, error) = bots.client.send(&route, body).await;
+        assert_eq!(status.as_u16(), code, "{field} {error}");
+        assert!(
+            error["error"].as_str().unwrap().contains(message),
+            "{error}"
+        );
+    }
+    assert_eq!((bots.chat_count().await, bots.live.sent().len()), (1, 0));
+}

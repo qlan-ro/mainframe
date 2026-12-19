@@ -82,7 +82,8 @@ fn personal_instructions_reach_only_the_coordinator_conversation() {
     }
     bots.bind_conversation(&atlas, "home").unwrap();
     bots.bind_conversation(&finch, "direct").unwrap();
-    bots.reserve_consult(&finch, "r1", "Q?").unwrap();
+    bots.reserve_consult(&finch, "r1", "home", "Q?", None)
+        .unwrap();
     bots.bind_consult(&finch, "r1", "consult").unwrap();
 
     let home = bots.turn_instructions("home").unwrap().unwrap();
@@ -134,23 +135,27 @@ fn a_consult_request_id_keeps_its_question_and_chat() {
         chat_id: chat_id.map(Into::into),
     };
     assert_eq!(
-        bots.reserve_consult(&finch, "r1", "Q?").unwrap(),
+        bots.reserve_consult(&finch, "r1", "home", "Q?", None)
+            .unwrap(),
         reserved(None)
     );
     bots.bind_consult(&finch, "r1", "c1").unwrap();
     assert_eq!(
-        bots.reserve_consult(&finch, "r1", "Q?").unwrap(),
+        bots.reserve_consult(&finch, "r1", "home", "Q?", None)
+            .unwrap(),
         reserved(Some("c1"))
     );
     assert_eq!(
-        bots.reserve_consult(&finch, "r1", "Other?").unwrap(),
+        bots.reserve_consult(&finch, "r1", "home", "Other?", None)
+            .unwrap(),
         ConsultReservation::Conflict
     );
     db.connection()
         .execute("UPDATE chats SET status = 'archived' WHERE id = 'c1'", [])
         .unwrap();
     assert_eq!(
-        bots.reserve_consult(&finch, "r1", "Q?").unwrap(),
+        bots.reserve_consult(&finch, "r1", "home", "Q?", None)
+            .unwrap(),
         ConsultReservation::Closed
     );
 }
@@ -176,4 +181,56 @@ fn removing_the_project_removes_its_bots_and_settings() {
             .unwrap();
         assert_eq!(count, 0, "{table}");
     }
+}
+
+#[test]
+fn upgrade_never_guesses_a_home_and_reopening_preserves_the_original_credit() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("mainframe.db");
+    let old = rusqlite::Connection::open(&path).unwrap();
+    crate::migrations::run_migrations(&old, 55).unwrap();
+    old.execute_batch(
+        "INSERT INTO projects (id, name, path, created_at, last_opened_at)
+             VALUES ('p', 'Test', '/tmp/bots-upgrade', 'now', 'now');
+         INSERT INTO project_bots (id, project_id, name, created_at)
+             VALUES ('b', 'p', 'Finch', 'now');
+         INSERT INTO chats (id, adapter_id, project_id, status, created_at, updated_at)
+             VALUES ('old', 'claude', 'p', 'active', 'now', 'now');
+         INSERT INTO project_bot_consults (bot_id, request_id, question, chat_id, created_at)
+             VALUES ('b', 'legacy', 'Question', 'old', 'now');",
+    )
+    .unwrap();
+    drop(old);
+    let db = DatabaseManager::open(&path).unwrap();
+    let bots = &db.project_bots;
+    let origin = bots.consult_origin().unwrap();
+    let atlas = bots.directory("p").unwrap().bots[0].id.clone();
+    add_chat(&db, "p", "home");
+    add_chat(&db, "p", "new");
+    bots.bind_conversation(&atlas, "home").unwrap();
+    assert_eq!(
+        bots.reserve_consult("b", "legacy", "home", "Question", None)
+            .unwrap(),
+        ConsultReservation::Conflict
+    );
+    bots.reserve_consult("b", "r", "home", "Check", None)
+        .unwrap();
+    bots.bind_consult("b", "r", "new").unwrap();
+    assert!(bots.consults("p", "home").unwrap().is_empty());
+    bots.accept_consult("new").unwrap();
+    db.connection()
+        .execute("UPDATE project_bots SET name='Renamed' WHERE id='b'", [])
+        .unwrap();
+    drop(db);
+    let reopened = DatabaseManager::open(&path).unwrap();
+    let bots = &reopened.project_bots;
+    assert_eq!(bots.consult_origin().unwrap(), origin);
+    assert!(
+        matches!(bots.reserve_consult("b","r","home","Check",None).unwrap(), ConsultReservation::Accepted { chat_id } if chat_id == "new")
+    );
+    let rows = bots.consults("p", "home").unwrap();
+    assert_eq!(
+        serde_json::to_value(rows).unwrap(),
+        serde_json::json!([{"name":"Finch", "botId":"b", "chatId":"new", "question":"Check"}])
+    );
 }

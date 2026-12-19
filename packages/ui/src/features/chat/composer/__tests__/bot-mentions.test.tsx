@@ -9,6 +9,12 @@ import { editorOf, fieldText, findField, pressKey, setFieldMode, typeInto } from
 
 const FINCH = { id: 'finch-id', name: 'Finch', shared: false };
 
+const reference = { id: 'brief', projectId: 'p', origin: 'worker', revision: 3 };
+const loadDrafts = async () => [
+  { ...reference, title: 'Brief', cloud: false },
+  { ...reference, id: 'cloud', title: 'Published', cloud: true },
+];
+
 beforeEach(() => {
   setFieldMode('textarea');
   vi.mocked(searchFiles).mockResolvedValue([{ path: 'Finch', name: 'Finch', type: 'file', exact: true }]);
@@ -55,7 +61,7 @@ it('picks a private bot with Enter and sends one consult while a send is pending
 });
 
 it('shows the shared audience and rejects an attached file while preserving the draft', async () => {
-  const onConsult = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(undefined);
+  const onConsult = vi.fn();
   const onNew = vi.fn();
   let runtime!: AssistantRuntime;
   render(
@@ -89,14 +95,9 @@ it('shows the shared audience and rejects an attached file while preserving the 
   fireEvent.click(screen.getByTestId('composer-attachment-remove'));
   await waitFor(() => expect(screen.queryByTestId('composer-attachment-tile')).toBeNull());
   fireEvent.click(send);
-  expect(await screen.findByRole('alert')).toHaveTextContent('Could not send');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Choose a private bot');
   expect(fieldText(field)).toBe('@Finch Design Review this brief');
-  fireEvent.click(send);
-  await waitFor(() => expect(fieldText(field)).toBe(''));
-  expect(onConsult.mock.calls).toEqual([
-    [FINCH.id, 'Review this brief'],
-    [FINCH.id, 'Review this brief'],
-  ]);
+  expect(onConsult).not.toHaveBeenCalled();
   expect(onNew).not.toHaveBeenCalled();
 });
 
@@ -127,13 +128,16 @@ it('removes the selected bot with one Delete and sends the remaining question to
   const onConsult = vi.fn();
   const onNew = vi.fn();
   render(
-    <BotMentionProvider bots={[FINCH]} onConsult={onConsult}>
+    <BotMentionProvider bots={[FINCH]} onConsult={onConsult} loadDrafts={loadDrafts}>
       <Harness onNew={onNew} />
     </BotMentionProvider>,
   );
   const field = await findField();
   await selectFinch(field, 'click');
   typeInto(field, 'Read the brief');
+  fireEvent.keyDown(screen.getByTestId('consult-draft'), { key: 'Enter' });
+  fireEvent.click(await screen.findByTestId('consult-draft-brief'));
+  act(() => field.focus());
   act(() =>
     editorOf(field)!.update(
       () => {
@@ -150,6 +154,7 @@ it('removes the selected bot with one Delete and sends the remaining question to
     pressKey(field, 'Delete');
   });
   expect(screen.queryByTestId('composer-chip-private-bot')).toBeNull();
+  expect(screen.queryByTestId('consult-draft')).toBeNull();
   pressKey(field, 'Enter');
   await waitFor(() => expect(onNew).toHaveBeenCalledTimes(1));
   expect(onNew.mock.calls[0]![0].content[0].text.trim()).toBe('Read the brief');
@@ -180,4 +185,32 @@ it('offers existing file choices outside coordinator Home', async () => {
   typeInto(field, '@Finch');
   expect(await screen.findByTestId('composer-file-item-Finch')).toBeInTheDocument();
   expect(screen.queryByTestId('composer-bot-item-finch-id')).toBeNull();
+});
+
+it('attaches only the selected revision, keeping it and the question through an explicit retry', async () => {
+  const onConsult = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(undefined);
+
+  render(
+    <BotMentionProvider bots={[FINCH]} onConsult={onConsult} loadDrafts={loadDrafts}>
+      <Harness />
+    </BotMentionProvider>,
+  );
+  const field = await findField();
+  await selectFinch(field, 'click');
+  typeInto(field, 'Review this brief');
+  fireEvent.keyDown(screen.getByTestId('consult-draft'), { key: 'Enter' });
+  expect(await screen.findByTestId('consult-draft-cloud')).toHaveAttribute('aria-disabled', 'true');
+  fireEvent.click(screen.getByTestId('consult-draft-brief'));
+  expect(screen.getByTestId('consult-draft')).toHaveTextContent('Brief · revision 3');
+  expect(onConsult).not.toHaveBeenCalled();
+  const send = screen.getByRole('button', { name: 'Send' });
+  fireEvent.click(send);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not send');
+  expect(fieldText(field)).toBe('@Finch Review this brief');
+  fireEvent.click(send);
+  await waitFor(() => expect(fieldText(field)).toBe(''));
+  expect(onConsult.mock.calls).toEqual([
+    [FINCH.id, 'Review this brief', reference],
+    [FINCH.id, 'Review this brief', reference],
+  ]);
 });

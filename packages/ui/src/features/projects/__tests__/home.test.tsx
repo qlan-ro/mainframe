@@ -1,3 +1,5 @@
+import { stamp, stamped } from '@qlan-ro/mainframe-client-core/test/turn-fixtures';
+import { createChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { BotDirectory, ProjectBot } from '@qlan-ro/mainframe-types';
@@ -6,11 +8,21 @@ import { useBotMentions } from '@/features/chat/composer/bot-mentions';
 import { resetBotDirectories } from '../bot-directory';
 import { BotWorkspace } from '../BotWorkspace';
 
-const fake = vi.hoisted(() => ({ chat: 'home', list: vi.fn(), consult: vi.fn(), save: vi.fn(), folders: vi.fn() }));
+const fake = vi.hoisted(() => ({
+  chat: 'home',
+  attached: new Set<string>(),
+  open: vi.fn(),
+  consults: vi.fn(),
+  list: vi.fn(),
+  consult: vi.fn(),
+  save: vi.fn(),
+  folders: vi.fn(),
+}));
 vi.mock('@/lib/api/project-bots', () => ({ projectBots: fake }));
 vi.mock('@/lib/api/artifacts', () => ({ listArtifactDrafts: async () => [{ id: 'draft', title: 'Private brief' }] }));
 vi.mock('@/lib/api/projects', () => ({ getProjectFolders: fake.folders }));
 vi.mock('@/features/chat/runtime/chat-extras', () => ({
+  isRunningFromState: () => false,
   useChatExtrasSelector: (select: (extras: unknown) => unknown) =>
     select({ state: { chatConfig: { id: fake.chat, projectId: 'p', noProject: fake.chat.startsWith('scratch') } } }),
 }));
@@ -21,9 +33,41 @@ vi.mock('../../sessions/new-thread/use-project-tasks', () => ({
   useProjectTasks: () => ({ state: 'ready', tasks: [] }),
 }));
 vi.mock('../../sessions/runtime/use-thread-items', () => ({ useThreadItems: () => [] }));
-vi.mock('@assistant-ui/react', () => ({ useAui: () => ({ threads: {} }) }));
-vi.mock('../ConsultReceipt', () => ({
-  ConsultReceipt: ({ consult }: { consult: { name: string } }) => <span>Asked {consult.name}</span>,
+vi.mock('@assistant-ui/react', async (original) => ({
+  ...(await original<typeof import('@assistant-ui/react')>()),
+  useAui: () => ({ threads: {} }),
+}));
+vi.mock('@/lib/session-nav', () => ({ openSessionById: fake.open }));
+vi.mock('@/features/sessions/runtime/use-chat-controller', () => ({
+  useChatController: (id: string) => {
+    const state = {
+      ...createChatThreadState(id),
+      messages: [
+        {
+          id: 'q',
+          role: 'user',
+          content: 'Internal prompt with attached content',
+          metadata: { custom: { mainframe: stamped([stamp(id, 'prompt')]) } },
+        },
+        {
+          id: 'a',
+          role: 'assistant',
+          content: `Answer in ${id}`,
+          metadata: { custom: { mainframe: stamped([stamp(id, 'answer')]) } },
+        },
+      ],
+    };
+    return {
+      getState: () => state,
+      subscribeState: () => () => {},
+      subscribeLive: () => () => {},
+      load: async () => {},
+      holdActive: () => {
+        fake.attached.add(id);
+        return () => fake.attached.delete(id);
+      },
+    };
+  },
 }));
 
 const bot: ProjectBot = {
@@ -65,6 +109,7 @@ function app() {
 }
 beforeEach(() => {
   fake.chat = 'home';
+  fake.consults.mockResolvedValue([]);
   fake.list.mockResolvedValue(directory);
   fake.folders.mockResolvedValue([]);
 });
@@ -119,8 +164,13 @@ it('retries the same request after a lost response and leaves the overview visib
   fireEvent.click(ask);
   await waitFor(() => expect(fake.consult).toHaveBeenCalledTimes(1));
   fireEvent.click(ask);
-  await screen.findByText('Asked Finch');
-  expect(fake.consult.mock.calls[0]).toEqual([42231, 'p', 'finch', expect.any(String), 'Which date?']);
+  await screen.findByText('Answer in child');
+  expect(fake.consult.mock.calls[0]).toEqual([
+    42231,
+    'p',
+    'finch',
+    { requestId: expect.any(String), homeChatId: 'home', question: 'Which date?' },
+  ]);
   expect(fake.consult.mock.calls[1]).toEqual(fake.consult.mock.calls[0]);
   expect(screen.getByText('Needs attention')).toBeVisible();
 });
@@ -147,4 +197,28 @@ it('keeps Today with the personal assistant when reopening and out of ordinary s
   rerender(app());
   expect(screen.queryByTestId('my-work')).toBeNull();
   expect(screen.getByText('Ordinary chat')).toBeVisible();
+});
+
+it('restores credited answers after reopening Home and attaches only the selected child', async () => {
+  const { rerender } = render(app());
+  await screen.findByText('Ask Finch');
+  fake.chat = 'specialist';
+  rerender(app());
+  fake.consults.mockResolvedValue([
+    { botId: 'iris', name: 'Iris', chatId: 'newer', question: 'What changed?' },
+    { botId: 'finch', name: 'Finch', chatId: 'older', question: 'Which date?' },
+  ]);
+  fake.chat = 'home';
+  rerender(app());
+  expect(await screen.findByLabelText('Reply from Iris')).toHaveTextContent('Answer in newer');
+  expect(fake.consults).toHaveBeenLastCalledWith(42231, 'p', 'home');
+  expect([...fake.attached]).toEqual(['newer']);
+  fireEvent.keyDown(screen.getByText('2 consults'), { key: 'Enter' });
+  fireEvent.click(await screen.findByText('Finch · Which date?'));
+  expect(await screen.findByLabelText('Reply from Finch')).toHaveTextContent('Answer in older');
+  expect([...fake.attached]).toEqual(['older']);
+  expect(screen.queryByText(/Internal prompt/)).toBeNull();
+  fireEvent.click(screen.getByTestId('project-consult'));
+  expect(fake.open).toHaveBeenCalledWith('older');
+  expect(fake.consult).not.toHaveBeenCalled();
 });
