@@ -10,6 +10,7 @@ import { useFileReferences } from '../../file-reference/file-reference-store';
 import { editorOf, fieldText, findField, pressKey, setFieldMode, typeInto } from './composer-field-driver';
 
 const FINCH = { id: 'finch-id', name: 'Finch', shared: false };
+const SCOPE = { workerId: 'local', projectId: 'p' };
 
 const reference = { id: 'brief', projectId: 'p', origin: 'worker', revision: 3 };
 const loadDrafts = async () => [
@@ -39,7 +40,7 @@ it('picks a private bot with Enter and sends one consult while a send is pending
   const onConsult = vi.fn(() => request);
   const onNew = vi.fn();
   render(
-    <BotMentionProvider bots={[FINCH]} onConsult={onConsult}>
+    <BotMentionProvider scope={SCOPE} bots={[FINCH]} onConsult={onConsult}>
       <Harness running onNew={onNew} />
     </BotMentionProvider>,
   );
@@ -67,7 +68,7 @@ it('shows the shared audience and rejects an attached file while preserving the 
   const onNew = vi.fn();
   let runtime!: AssistantRuntime;
   render(
-    <BotMentionProvider bots={[{ ...FINCH, name: 'Finch Design', shared: true }]} onConsult={onConsult}>
+    <BotMentionProvider scope={SCOPE} bots={[{ ...FINCH, name: 'Finch Design', shared: true }]} onConsult={onConsult}>
       <Harness
         onNew={onNew}
         onRuntime={(value) => {
@@ -107,7 +108,7 @@ it('blocks a stale audience and excludes more bot picks until the chip is remove
   const onConsult = vi.fn();
   const onNew = vi.fn();
   const tree = (shared: boolean) => (
-    <BotMentionProvider bots={[{ ...FINCH, shared }]} onConsult={onConsult}>
+    <BotMentionProvider scope={SCOPE} bots={[{ ...FINCH, shared }]} onConsult={onConsult}>
       <Harness onNew={onNew} />
     </BotMentionProvider>
   );
@@ -130,7 +131,7 @@ it('removes the selected bot with one Delete and sends the remaining question to
   const onConsult = vi.fn();
   const onNew = vi.fn();
   render(
-    <BotMentionProvider bots={[FINCH]} onConsult={onConsult} loadDrafts={loadDrafts}>
+    <BotMentionProvider scope={SCOPE} bots={[FINCH]} onConsult={onConsult} loadDrafts={loadDrafts}>
       <Harness onNew={onNew} />
     </BotMentionProvider>,
   );
@@ -167,7 +168,7 @@ it('sends a typed bot name as an ordinary message', async () => {
   const onConsult = vi.fn();
   const onNew = vi.fn();
   render(
-    <BotMentionProvider bots={[FINCH]} onConsult={onConsult}>
+    <BotMentionProvider scope={SCOPE} bots={[FINCH]} onConsult={onConsult}>
       <Harness onNew={onNew} />
     </BotMentionProvider>,
   );
@@ -193,7 +194,7 @@ it('attaches only the selected revision, keeping it and the question through an 
   const onConsult = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(undefined);
 
   render(
-    <BotMentionProvider bots={[FINCH]} onConsult={onConsult} loadDrafts={loadDrafts}>
+    <BotMentionProvider scope={SCOPE} bots={[FINCH]} onConsult={onConsult} loadDrafts={loadDrafts}>
       <Harness />
     </BotMentionProvider>,
   );
@@ -222,6 +223,7 @@ it('sends only the visible question to a shared specialist once without another 
   const privateSend = vi.fn();
   render(
     <BotMentionProvider
+      scope={SCOPE}
       bots={[{ ...FINCH, shared: true }]}
       onConsult={privateSend}
       onSharedConsult={onSharedConsult}

@@ -103,6 +103,7 @@ function Coordinator({ children, ...props }: Coord) {
   return (
     <BotMentionProvider
       bots={mentions}
+      scope={{ workerId: worker.id, projectId: props.projectId }}
       onConsult={consult}
       onSharedConsult={shared.send}
       fileReferences

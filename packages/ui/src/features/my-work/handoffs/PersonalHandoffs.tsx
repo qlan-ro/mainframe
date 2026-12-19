@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/button';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { BotMentionProvider, ConsultRefused, type BotMention } from '@/features/chat/composer/bot-mentions';
 import { openSessionById } from '@/lib/session-nav';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { ConsultReceipt, type ConsultRow } from '../../projects/ConsultReceipt';
 import { useProjects } from '../../sessions/use-projects';
 import { useHandoffs } from './use-handoffs';
@@ -68,6 +70,7 @@ export function PersonalHandoffs({ conversation, children }: { conversation: str
   return (
     <BotMentionProvider
       bots={bots}
+      scope={{ workerId: getActiveDaemon().id, projectId: MY_WORK }}
       onConsult={handOff}
       choice={<HandoffChoice value={mode} onChange={setMode} />}
       sending={MODES.find((m) => m.value === mode)?.sending}

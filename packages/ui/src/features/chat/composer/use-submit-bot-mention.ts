@@ -3,9 +3,10 @@
 import { useRef, useState } from 'react';
 import type { ConsultDraftChoice, FileReference } from '@qlan-ro/mainframe-types';
 import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
-import { useAui } from '@assistant-ui/react';
+import { useAui, useAuiState } from '@assistant-ui/react';
 import { mainframeUserInlineFormatter } from '../messages/user-directives';
 import { useActiveThreadId } from '../runtime/use-active-thread-id';
+import { forgetBot, recallBot } from './bot-mention-memory';
 import { ConsultRefused, useBotMentions } from './bot-mentions';
 import { draftItemsOf } from './draft-content/draft-content-store';
 import type { BotMentionDraft } from './lexical/bot-mention-draft';
@@ -38,7 +39,7 @@ function failureMessage(error: unknown) {
     : 'Could not send the bot consult. Try again.';
 }
 
-type Failure = { draft: BotMentionDraft; choice?: ConsultDraftChoice; message: string };
+type Failure = { draft: BotMentionDraft | null; choice?: ConsultDraftChoice; message: string; text?: string };
 
 async function sendQuestion(
   mentions: NonNullable<ReturnType<typeof useBotMentions>>,
@@ -67,19 +68,25 @@ export function useSubmitBotMention(bridge: LexicalComposerBridge | null, send: 
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const selected = mentions?.selection;
+  const text = useAuiState((s) => s.composer.text);
 
   const submit: SubmitComposition = (mode) => {
     if (pendingRef.current) return;
-    const draft = bridge?.getBotDraft();
-    if (!draft) return send(mode);
-    const reject = (message: string) => setFailure({ draft, choice: selected?.choice, message });
+    const composer = aui.composer.__internal_getRuntime?.() ?? aui.composer;
+    const draft = bridge?.getBotDraft() ?? null;
+    const reject = (message: string) => setFailure({ draft, choice: selected?.choice, message, text });
+    if (!draft) {
+      const unconfirmed = threadId && recallBot(threadId, readLiveComposerState(composer).text);
+      if (unconfirmed) return reject(`Choose ${unconfirmed.label} again, or delete it to send to the coordinator.`);
+      if (threadId) forgetBot(threadId);
+      return send(mode);
+    }
     const target = draft.targets[0];
     const bot = target && mentions?.bots.find(({ id }) => id === target.id);
     if (!mentions || !bot || bot.shared !== target?.shared || draft.targets.length !== 1) {
       return reject('Remove the bot mention and choose an available bot again.');
     }
 
-    const composer = aui.composer.__internal_getRuntime?.() ?? aui.composer;
     const state = readLiveComposerState(composer);
     if (state.text !== draft.text) return;
     if (!threadId || state.attachments.length || hasExtraContent(threadId) || hasReferences(draft)) {
@@ -122,5 +129,6 @@ export function useSubmitBotMention(bridge: LexicalComposerBridge | null, send: 
     })();
   };
 
-  return { submit, pending, failure: failure?.choice === selected?.choice ? failure : null };
+  const current = failure && failure.choice === selected?.choice && (failure.draft || failure.text === text);
+  return { submit, pending, failure: current ? failure : null };
 }

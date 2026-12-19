@@ -15,6 +15,7 @@ import { LexicalComposerInput } from '@assistant-ui/react-lexical';
 import { ComposerAutofocus } from '../composer-autofocus';
 import { useTriggerFieldAria } from '../triggers/trigger-field-aria-context';
 import { ComposerChip } from './ComposerChip';
+import { BotChipMemoryPlugin } from './BotChipMemoryPlugin';
 import { ChipCaretPlugin, ChipPastePlugin, TypedChipsPlugin } from './chip-plugins';
 import { AttachmentPastePlugin, ComposerBridgePlugin, ComposerKeysPlugin } from './composer-lexical-plugins';
 import type { LexicalComposerBridge } from './lexical-bridge';
@@ -56,6 +57,7 @@ export function ComposerLexicalField({
       <AttachmentPastePlugin />
       <ChipPastePlugin formatter={formatter} />
       <TypedChipsPlugin formatter={formatter} />
+      {bridge.botMentions && <BotChipMemoryPlugin />}
     </LexicalComposerInput>
   );
 }

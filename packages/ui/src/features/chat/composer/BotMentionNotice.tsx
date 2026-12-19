@@ -87,11 +87,17 @@ export function BotMentionNotice({
 }: {
   bridge: LexicalComposerBridge | null;
   pending: boolean;
-  failure: { draft: BotMentionDraft; message: string } | null;
+  failure: { draft: BotMentionDraft | null; message: string } | null;
 }) {
   const draft = useBotMentionDraft(bridge);
   const mentions = useBotMentions();
-  if (!draft) return null;
+  if (!draft) {
+    return failure && !failure.draft ? (
+      <p className="px-1 pb-1 text-xs text-fail" role="alert">
+        {failure.message}
+      </p>
+    ) : null;
+  }
   const [target] = draft.targets;
   return (
     <div className="space-y-0.5 px-1 pb-1 text-xs text-muted-foreground" aria-live="polite">

@@ -18,8 +18,15 @@ export class ConsultRefused extends Error {
   override name = 'ConsultRefused';
 }
 
+/** The worker and project the directory's bots belong to. */
+export interface BotScope {
+  workerId: string;
+  projectId: string;
+}
+
 export interface BotMentionProviderProps {
   bots: readonly BotMention[];
+  scope: BotScope;
   onSharedConsult?: (botId: string, question: string) => Promise<void>;
   onConsult: (botId: string, question: string, draft?: ConsultDraft, file?: FileReference) => Promise<void>;
   /** Whether `onConsult` takes a referenced file to a private bot. */
