@@ -6,7 +6,7 @@ import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
 import { useAui } from '@assistant-ui/react';
 import { mainframeUserInlineFormatter } from '../messages/user-directives';
 import { useActiveThreadId } from '../runtime/use-active-thread-id';
-import { useBotMentions } from './bot-mentions';
+import { ConsultRefused, useBotMentions } from './bot-mentions';
 import { draftItemsOf } from './draft-content/draft-content-store';
 import type { BotMentionDraft } from './lexical/bot-mention-draft';
 import type { LexicalComposerBridge } from './lexical/lexical-bridge';
@@ -30,6 +30,7 @@ function hasReferences(draft: BotMentionDraft) {
 }
 
 function failureMessage(error: unknown) {
+  if (error instanceof ConsultRefused) return error.message;
   return error instanceof ApiRequestError && [400, 404, 409, 413].includes(error.status)
     ? error.message
     : 'Could not send the bot consult. Try again.';

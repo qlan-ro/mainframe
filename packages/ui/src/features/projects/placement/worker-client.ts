@@ -5,7 +5,16 @@
 import { ApiRequestError, createHttpClient } from '@qlan-ro/mainframe-client-core/api/http';
 import { createProjectBotsApi } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import type { ClientFetch } from '@qlan-ro/mainframe-client-core/api/http-port';
-import type { BotDirectory, Chat, NewProjectBot, Project, ProjectBot } from '@qlan-ro/mainframe-types';
+import type {
+  BotDirectory,
+  Chat,
+  ChatHistoryPayload,
+  ConsultRequest,
+  HomeConsult,
+  NewProjectBot,
+  Project,
+  ProjectBot,
+} from '@qlan-ro/mainframe-types';
 import { useSyncExternalStore } from 'react';
 import { getActiveDaemon, subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
 import { daemonTarget, peekRemoteDaemons } from '@/features/daemon/use-daemon-registry';
@@ -63,11 +72,16 @@ function explain(label: string, error: unknown): never {
 export interface WorkerApi {
   workerId: string;
   label: string;
+  /** Identifies the pairing used; kept in memory only. */
+  pairing: string;
   projects(): Promise<Project[]>;
   directory(projectId: string): Promise<BotDirectory>;
   create(projectId: string, input: NewProjectBot): Promise<ProjectBot>;
   open(projectId: string, botId: string, adapterId?: string): Promise<Chat>;
   chat(chatId: string): Promise<Chat>;
+  messages(chatId: string): Promise<ChatHistoryPayload>;
+  consult(projectId: string, botId: string, input: ConsultRequest): Promise<{ chatId: string }>;
+  consults(projectId: string, homeChatId: string): Promise<HomeConsult[]>;
 }
 
 export async function workerApi(workerId: string): Promise<WorkerApi> {
@@ -78,14 +92,19 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
   );
   const bots = createProjectBotsApi(http);
   const call = <T>(request: Promise<T>) => request.catch((e: unknown) => explain(target.label, e));
+  const chatUrl = (chatId: string) => `${http.apiBase()}/api/chats/${encodeURIComponent(chatId)}`;
   return {
     workerId,
     label: target.label,
+    pairing: `${target.baseUrl}\n${target.token ?? ''}`,
     projects: () => call(http.request<Project[]>('GET', `${http.apiBase()}/api/projects`)),
     directory: (projectId) => call(bots.list(0, projectId)),
     create: (projectId, input) => call(bots.create(0, projectId, input)),
     open: (projectId, botId, adapterId) => call(bots.open(0, projectId, botId, { adapterId })),
-    chat: (chatId) => call(http.request<Chat>('GET', `${http.apiBase()}/api/chats/${encodeURIComponent(chatId)}`)),
+    chat: (chatId) => call(http.request<Chat>('GET', chatUrl(chatId))),
+    messages: (chatId) => call(http.request<ChatHistoryPayload>('GET', `${chatUrl(chatId)}/messages`)),
+    consult: (projectId, botId, input) => call(bots.consult(0, projectId, botId, input)),
+    consults: (projectId, homeChatId) => call(bots.consults(0, projectId, homeChatId)),
   };
 }
 

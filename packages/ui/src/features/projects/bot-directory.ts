@@ -108,7 +108,7 @@ async function openHere(port: number, id: string, bot: ProjectBot, adapterId: st
   if (!openSessionById(chat.id)) throw new Error('Try opening the conversation again.');
 }
 
-function useSwitchToWorker() {
+export function useSwitchToWorker() {
   const switchTo = useDaemonSwitch();
   return async (workerId: string) => {
     const target = await daemonTarget(workerId);

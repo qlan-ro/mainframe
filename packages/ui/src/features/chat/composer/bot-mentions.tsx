@@ -7,6 +7,13 @@ export interface BotMention {
   id: string;
   name: string;
   shared: boolean;
+  /** Where a private bot on another worker runs. */
+  worker?: string;
+}
+
+/** A consult kept unsent, with the reason the person can act on. */
+export class ConsultRefused extends Error {
+  override name = 'ConsultRefused';
 }
 
 export interface BotMentionProviderProps {
