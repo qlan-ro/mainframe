@@ -11,10 +11,11 @@
 | #631 | Keep independent private artifact drafts on their worker | Astra 6.3 high | `task_OyY4RwAWMAwzMQlMdquFR` | `feat/projects-drafts` | Integrated `d92132b90`. 114 DB and 1,214 server tests passed on branch |
 | #632 | Make global New session choose a project explicitly | Neon medium | `task_GjSNIusKANZnptt5AjEYQ` | `feat/projects-picker` | Integrated `3a5bb4f71`. 296 relevant tests passed on branch |
 | #633 | Address a project bot with an inline mention chip | Sol 6.2 medium | `task_POaVyERuxN0XRWOq96Pu0` | `feat/projects-mentions` | Integrated `c2159e0c4`. 628 tests passed on branch. Home test pending |
-| #634 | Integrate Project Home, sidebar, bot conversations and My Work | Coordinator, Opus 5.5 high and Sol medium | `task_0MoBxeZMUfuEnDQTLoOpq`, `task_WLcwpixduZSBgkgfpvV5-` | `feat/projects-bots`, `feat/projects-mywork` and integration | Desktop `ab1cb6b38`. 9 project checks passed with simulated HTTP. Worker API pending |
+| #634 | Integrate Project Home, sidebar, bot conversations and My Work | Coordinator, Opus 5.5 high and Sol medium | `task_0MoBxeZMUfuEnDQTLoOpq`, `task_WLcwpixduZSBgkgfpvV5-` | `feat/projects-bots`, `feat/projects-mywork` and integration | Desktop `ab1cb6b38`, Today `84168cd3e`. 285 integrated desktop tests passed. Worker API pending |
 | #635 | Create and edit private artifacts from chats and files | Neon medium | `task_xpt9ioAkuWtrBEqx4lcDC` | `feat/projects-library` | Integrated `8fa29292e`. 28 branch checks passed. Live review pending |
+| #635 | Let a project agent capture a draft and open it from its transcript | Opus high | `task_n0ygn-L6e3Nf44VEkFwqm` | `feat/projects-capture` | In progress |
 | #636 | Run sessions on personal workers and resume in Pocket | Astra high | `task_Yr3uUBfe1d_7araqyBw3f` | `feat/projects-pocket` | Integrated `eb8035ba3`. 704 mobile tests passed. Single active server only |
-| #637 | Collaborate in a Cloud project through membership and issues | Opus high | `task_uJtQyCvwPJJ4xCq0AKUDP` | `feat/projects-membership` | Service in progress |
+| #637 | Collaborate in a Cloud project through membership and issues | Opus high | `task_uJtQyCvwPJJ4xCq0AKUDP` | `feat/projects-membership` | Service in progress. Client `a43be5d7a` checks promotion privacy and revision conflicts |
 | #638 | Publish and review immutable artifact versions | — | — | — | Open |
 | #639 | Follow, fork and revoke a single shared branch | — | — | — | Open |
 | #640 | Run isolated project workers and shared bots | — | — | — | Open |
@@ -35,8 +36,8 @@
 | J09 | S2 | Approve a bot handoff | Open | — |
 | J10 | S2 | Manage personal memory | Open | — |
 | J11 | S2 | Save a color choice for the project | Open | — |
-| J12 | S2 | Complete a personal todo | Open | — |
-| J13 | S2 | Ask the personal assistant | Open | — |
+| J12 | S2 | Complete a personal todo | In progress | Today editor integrated |
+| J13 | S2 | Ask the personal assistant | In progress | Assistant view integrated |
 | J14 | S3 | Switch Cloud accounts | Open | — |
 | J15 | S3 | Invite Olivia to a local project | Open | — |
 | J16 | S3 | Accept a project invitation | Open | — |

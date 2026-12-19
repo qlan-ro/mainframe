@@ -12,7 +12,7 @@ vi.mock('@/lib/api/artifacts', () => ({ listArtifactDrafts: async () => [{ id: '
 vi.mock('@/lib/api/projects', () => ({ getProjectFolders: fake.folders }));
 vi.mock('@/features/chat/runtime/chat-extras', () => ({
   useChatExtrasSelector: (select: (extras: unknown) => unknown) =>
-    select({ state: { chatConfig: { id: fake.chat, projectId: 'p' } } }),
+    select({ state: { chatConfig: { id: fake.chat, projectId: 'p', noProject: fake.chat.startsWith('scratch') } } }),
 }));
 vi.mock('../../sessions/use-projects', () => ({
   useProjects: () => ({ projects: [{ id: 'p', name: 'Northwind', path: '/studio/northwind', kind: 'path' }] }),
@@ -131,4 +131,20 @@ it('shows the fixed folder for an existing path project instead of submitting an
   expect(await screen.findByText('/studio/northwind')).toBeVisible();
   expect(screen.queryByText('Save folders')).toBeNull();
   expect(fake.folders).not.toHaveBeenCalled();
+});
+
+it('keeps Today with the personal assistant when reopening and out of ordinary scratch chats', async () => {
+  fake.chat = 'scratch-assistant';
+  fake.list.mockResolvedValue({
+    ...directory,
+    bots: [{ ...bot, coordinator: true, chatId: fake.chat, name: 'Personal assistant' }],
+  });
+  const { rerender } = render(app());
+  expect(await screen.findByTestId('my-work')).toBeVisible();
+  expect(screen.getByText('Ordinary chat')).toBeVisible();
+  expect(screen.queryByLabelText('Project overview')).toBeNull();
+  fake.chat = 'scratch-unrelated';
+  rerender(app());
+  expect(screen.queryByTestId('my-work')).toBeNull();
+  expect(screen.getByText('Ordinary chat')).toBeVisible();
 });

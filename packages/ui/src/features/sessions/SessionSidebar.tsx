@@ -15,7 +15,9 @@ import { useSessionListLoadState } from './runtime/list-load-state';
 import { useMemo } from 'react';
 import { useThreadItems } from '@/features/sessions/runtime/use-thread-items';
 import { SYNTHETIC_TAGS } from '@qlan-ro/mainframe-types';
-import { Plus, SquarePen } from 'lucide-react';
+import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { useBotDirectory, useOpenBot } from '../projects/bot-directory';
+import { CalendarCheck, Plus, SquarePen } from 'lucide-react';
 import { Hint } from '@/components/ui/hint';
 import {
   SidebarHeader,
@@ -43,6 +45,28 @@ import { SidebarScrollRegion } from '../shared/SidebarScrollRegion';
 import { HEADER_STACK_DEPTH } from './SessionGroupHeader';
 import { SessionsSection } from './SessionsSection';
 import { FadeLabel } from '@/components/ui/fade-label';
+
+function MyWorkRow() {
+  const open = useOpenBot();
+  const active = useAuiState((s) => s.threadListItem?.remoteId);
+  const { data } = useBotDirectory(MY_WORK);
+  const selected = !!active && data?.bots.some((bot) => bot.chatId === active);
+  return (
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <SidebarMenuButton
+          className="gap-2.5 pr-1.5 text-body"
+          data-testid="sidebar-action-my-work"
+          isActive={selected}
+          onClick={() => void open(MY_WORK)}
+        >
+          <CalendarCheck className="text-ink-secondary" />
+          <FadeLabel className="flex-1">My Work</FadeLabel>
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+    </SidebarMenu>
+  );
+}
 
 /** The "New session" row under the header — ONE CLICK, always; the tour's primary anchor. */
 export function NewSessionRow() {
@@ -144,6 +168,7 @@ export function SessionSidebar() {
           </Hint>
         </div>
         <NewSessionRow />
+        <MyWorkRow />
       </SidebarHeader>
 
       <SidebarScrollRegion tut="sessions-list" memoryKey="chats" scrollPaddingTop={HEADER_STACK_DEPTH}>

@@ -1,8 +1,11 @@
 import type { BotDirectory, Chat, NewProjectBot, ProjectBot, ProjectInstructions } from '@qlan-ro/mainframe-types';
 import type { createHttpClient } from './http';
 
+export const MY_WORK = 'mainframe-no-project';
+
 export function createProjectBotsApi(http: Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'request'>) {
   function directory(port: number, project: string) {
+    if (project === MY_WORK) return `${http.apiBase(port)}/api/my-work`;
     return `${http.apiBase(port)}/api/projects/${encodeURIComponent(project)}/bots`;
   }
   function recipient(port: number, project: string, bot: string) {

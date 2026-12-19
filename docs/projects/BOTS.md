@@ -30,3 +30,7 @@ interface ProjectBot {
 ```
 
 Project instructions and the bot's own instructions apply to actual turns. My instructions apply to the user's coordinator only. Never copy provider secrets, unrelated transcripts or memory into consults. Only a selected bot with an explicit request initiates a direct consult. Sending text that happens to contain a name is ordinary chat.
+
+## Personal assistant
+
+GET /api/my-work returns the private assistant directory on a personal worker. POST /api/my-work/{id}/conversation returns the sole live assistant chat, scoped to a scratch directory. A project bot cannot be used on this route. Ordinary scratch chats never display Today. The account on this computer owns Today and personal memory. A Cloud project has no access to either.

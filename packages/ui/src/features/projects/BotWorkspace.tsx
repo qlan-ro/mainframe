@@ -10,6 +10,8 @@ import { useChatExtrasSelector } from '@/features/chat/runtime/chat-extras';
 import { useProjects } from '../sessions/use-projects';
 import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { useBotDirectory } from './bot-directory';
+import { MyWork } from '../my-work/MyWork';
+import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { ProjectOverview } from './ProjectOverview';
 
 interface Props {
@@ -72,6 +74,16 @@ function ProjectConversation({ projectId, conversation, children }: Props & { pr
   const { projects } = useProjects();
   const bot = data?.bots.find((b) => b.chatId === conversation);
   const project = projects.find((p) => p.id === projectId);
+  if (projectId === MY_WORK && bot?.coordinator)
+    return (
+      <MyWork accountId={null} assignments={[]} openAssignment={() => undefined}>
+        <BotThreadName value={bot.name}>
+          <div data-bot-thread className="flex min-h-0 flex-1 flex-col">
+            {children}
+          </div>
+        </BotThreadName>
+      </MyWork>
+    );
   if (!data || !bot || !project) return children;
   return (
     <div data-testid="bot-workspace" className="flex min-h-0 min-w-0 flex-1">
@@ -99,7 +111,8 @@ function ProjectConversation({ projectId, conversation, children }: Props & { pr
 export function BotWorkspace({ conversation, children }: Props) {
   const projectId = useChatExtrasSelector((extras) => {
     const chat = extras?.state.chatConfig;
-    return chat?.id === conversation && !chat.noProject ? chat.projectId : undefined;
+    if (chat?.id !== conversation) return;
+    return chat.noProject ? MY_WORK : chat.projectId;
   });
   if (!projectId) return children;
   return (
