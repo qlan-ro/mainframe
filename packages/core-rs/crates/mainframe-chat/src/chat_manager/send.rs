@@ -105,8 +105,9 @@ impl ChatManager {
         attachment_ids: Option<&[String]>,
         delivery: Delivery<'_>,
     ) -> Result<Option<String>, SendError> {
+        let (blocks, context) = (delivery.blocks(), delivery.context());
         let outgoing = self
-            .prepare_outgoing(chat_id, content, attachment_ids, delivery.blocks())
+            .prepare_outgoing(chat_id, content, attachment_ids, blocks, context)
             .await;
         let (transient_metadata, message_uuid, is_queued) =
             self.queued_message_metadata(post, session, &outgoing.attachment_previews, &delivery);

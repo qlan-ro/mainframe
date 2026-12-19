@@ -115,6 +115,7 @@ async fn ask_once(
         invocation: None,
         route: PromptRoute::Hold,
         message_id: Some(message_id),
+        turn_context: None,
     };
     manager
         .submit_prompt(chat_id, submission)

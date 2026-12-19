@@ -18,6 +18,7 @@ import {
   AttachmentsNotHonored,
   NotSentError,
   PromptConnectionLost,
+  TurnContextTooLarge,
   promptWithdrawal,
 } from '@qlan-ro/mainframe-client-core';
 import { errorMessage } from '@/lib/error-message';
@@ -65,6 +66,7 @@ const WRITTEN_FOR_THE_USER =
 
 function refusalInWords(error: unknown, failure: PromptFailure | undefined): string {
   if (error instanceof AttachmentsNotHonored) return 'this daemon can’t take attachments with a message.';
+  if (error instanceof TurnContextTooLarge) return 'your memory and project knowledge are too long to send with it.';
   if (error instanceof NotSentError) return 'the connection to the daemon was lost.';
   if (promptWithdrawal(error) !== undefined) return 'it was taken back before the agent got it.';
   if (!failure) return 'the daemon could not read it.';

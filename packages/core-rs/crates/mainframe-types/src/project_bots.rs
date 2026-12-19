@@ -77,6 +77,8 @@ pub struct TurnInstructions {
     pub bot: String,
     /// Set only for the user's own coordinator conversation.
     pub personal: Option<String>,
+    /// A one-off consult's chat rather than the bot's direct conversation.
+    pub consult: bool,
 }
 
 const OPEN: &str = "<mainframe-bot-instructions";
@@ -94,12 +96,12 @@ impl TurnInstructions {
         let body: Vec<String> = sections
             .iter()
             .filter(|(_, text)| !text.trim().is_empty())
-            .map(|(label, text)| format!("{label}:\n{}", escape(text.trim())))
+            .map(|(label, text)| format!("{label}:\n{}", escape_block(text.trim(), CLOSE)))
             .collect();
         if body.is_empty() {
             return None;
         }
-        let name = escape(&self.bot_name).replace('"', "'");
+        let name = escape_block(&self.bot_name, CLOSE).replace('"', "'");
         Some(format!(
             "{OPEN} bot=\"{name}\">\nYou are {name}. Follow these instructions in this turn. \
              Project instructions win over any that conflict with them. They grant no \
@@ -109,8 +111,9 @@ impl TurnInstructions {
     }
 }
 
-fn escape(text: &str) -> String {
-    text.replace(CLOSE, "<\\/mainframe-bot-instructions>")
+/// `text` with `close` defused, so it cannot end its block early.
+pub(crate) fn escape_block(text: &str, close: &str) -> String {
+    text.replace(close, &close.replacen("</", "<\\/", 1))
 }
 
 /// `outgoing` after `block` and a blank line, as the provider reads it.
@@ -119,17 +122,30 @@ pub fn prepend_instructions(block: &str, outgoing: &str) -> String {
     format!("{block}\n\n{outgoing}")
 }
 
-/// Removes a leading instructions block and the blank line after it, so a
-/// transcript read back from the provider shows what the user typed.
+/// Removes the leading instructions and private context blocks and the
+/// blank line after each, so a transcript read back from the provider shows
+/// what the user typed.
 #[must_use]
 pub fn strip_instructions(text: &str) -> &str {
-    if !text.starts_with(OPEN) {
+    let blocks = [
+        (OPEN, CLOSE),
+        (crate::turn_context::OPEN, crate::turn_context::CLOSE),
+    ];
+    let mut rest = text;
+    for (open, close) in blocks {
+        rest = strip_block(rest, open, close);
+    }
+    rest
+}
+
+fn strip_block<'a>(text: &'a str, open: &str, close: &str) -> &'a str {
+    if !text.starts_with(open) {
         return text;
     }
-    let Some(close) = text.find(CLOSE) else {
+    let Some(end) = text.find(close) else {
         return text;
     };
-    let rest = &text[close + CLOSE.len()..];
+    let rest = &text[end + close.len()..];
     rest.strip_prefix("\n\n").unwrap_or(rest)
 }
 

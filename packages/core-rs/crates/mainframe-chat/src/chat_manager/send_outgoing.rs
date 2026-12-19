@@ -1,4 +1,5 @@
 use super::*;
+use mainframe_types::turn_context::TurnContext;
 
 /// Everything the plain-text tail needs from attachment processing, with the
 /// typed text already folded in.
@@ -20,6 +21,7 @@ impl ChatManager {
         content: &str,
         attachment_ids: Option<&[String]>,
         blocks: Option<&[LeafContent]>,
+        context: Option<&TurnContext>,
     ) -> Outgoing {
         let ProcessedAttachments {
             images,
@@ -41,7 +43,7 @@ impl ChatManager {
         } else {
             format!("{prefix}\n\n{content}")
         };
-        let text = self.with_turn_instructions(chat_id, text);
+        let text = self.with_turn_instructions(chat_id, text, context);
         Outgoing {
             images,
             attachment_previews,
@@ -51,14 +53,19 @@ impl ChatManager {
         }
     }
 
-    /// A bot chat's provider reads its instructions first; the stored user
-    /// message keeps only what was typed.
-    fn with_turn_instructions(&self, chat_id: &str, text: String) -> String {
-        match self.shared.deps.turn_instructions(chat_id) {
+    /// The provider reads a bot chat's instructions and the sender's private
+    /// context first; the stored user message keeps only what was typed.
+    fn with_turn_instructions(
+        &self,
+        chat_id: &str,
+        text: String,
+        context: Option<&TurnContext>,
+    ) -> String {
+        match self.shared.deps.turn_instructions(chat_id, context) {
             Ok(Some(block)) => mainframe_types::project_bots::prepend_instructions(&block, &text),
             Ok(None) => text,
             Err(error) => {
-                tracing::warn!(chat_id, %error, "bot instructions unavailable; sending without them");
+                tracing::warn!(chat_id, %error, "turn instructions unavailable; sending without them");
                 text
             }
         }

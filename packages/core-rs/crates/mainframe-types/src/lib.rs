@@ -69,6 +69,7 @@ pub mod todo_normalize;
 pub mod tool_call_timing;
 pub mod transcript;
 pub mod transcript_presentation;
+pub mod turn_context;
 pub mod validation;
 pub mod worktree_offer;
 

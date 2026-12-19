@@ -21,7 +21,9 @@ impl ChatManager {
             .await;
         self.refuse_if_closing(chat_id)?;
         self.shared.restore_queue_pause(chat_id)?;
-        let outgoing = self.prepare_outgoing(chat_id, content, None, None).await;
+        let outgoing = self
+            .prepare_outgoing(chat_id, content, None, None, None)
+            .await;
         let mut input = self.build_maintenance_input(chat_id, content, None, None, outgoing, None);
         input
             .message

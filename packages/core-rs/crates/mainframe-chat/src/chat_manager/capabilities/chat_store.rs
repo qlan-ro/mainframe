@@ -3,9 +3,14 @@ use crate::config_transcripts::OwnedNativeSession;
 use mainframe_db::chats::{ResultTotals, TurnResult};
 
 pub trait ChatStore: Send + Sync {
-    /// The instructions block a bot chat's turns open with.
-    fn turn_instructions(&self, _chat_id: &str) -> Result<Option<String>, SeamError> {
-        Ok(None)
+    /// What a turn opens with: a bot chat's instructions block, then the
+    /// sender's private `context`.
+    fn turn_instructions(
+        &self,
+        _chat_id: &str,
+        context: Option<&mainframe_types::turn_context::TurnContext>,
+    ) -> Result<Option<String>, SeamError> {
+        Ok(mainframe_types::turn_context::turn_preamble(None, context))
     }
 
     fn idle_markers(&self, _chat_id: &str) -> Result<Vec<ChatMessage>, SeamError> {

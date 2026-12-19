@@ -6,6 +6,7 @@ fn instructions(project: &str, bot: &str, personal: Option<&str>) -> TurnInstruc
         project: project.into(),
         bot: bot.into(),
         personal: personal.map(Into::into),
+        consult: false,
     }
 }
 

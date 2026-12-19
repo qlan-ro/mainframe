@@ -102,7 +102,7 @@ impl ChatManager {
         typed: NewMessage<'_>,
     ) -> Result<String, SendError> {
         let outgoing = self
-            .prepare_outgoing(chat_id, content, attachment_ids, typed.blocks)
+            .prepare_outgoing(chat_id, content, attachment_ids, typed.blocks, None)
             .await;
         let input = self.build_maintenance_input(
             chat_id,

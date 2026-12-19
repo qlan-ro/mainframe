@@ -160,6 +160,7 @@ fn submission(
             PromptDelivery::SteerOnly => PromptRoute::SteerOnly,
         },
         message_id,
+        turn_context: send.turn_context.clone(),
     }
 }
 

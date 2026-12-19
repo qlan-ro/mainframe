@@ -40,6 +40,7 @@ pub fn prompt_capabilities() -> Value {
             PromptDelivery::SteerOnly,
         ],
         attachment_ids: true,
+        turn_context: true,
     };
     json!({ "_meta": { MAINFRAME_META_NAMESPACE: meta } })
 }

@@ -1,4 +1,10 @@
-import { MAINFRAME_META_NAMESPACE, type PromptDelivery, type PromptSendMeta } from '@qlan-ro/mainframe-types';
+import {
+  MAINFRAME_META_NAMESPACE,
+  TURN_CONTEXT_MAX_BYTES,
+  type PromptDelivery,
+  type PromptSendMeta,
+  type TurnContext,
+} from '@qlan-ro/mainframe-types';
 import { NotSentError } from './not-sent-error';
 import type { PromptExtensions } from './acp-prompt-client';
 import type { KeyedPromptRequest } from './controller/acp-prompt-submissions';
@@ -9,6 +15,23 @@ export class AttachmentsNotHonored extends NotSentError {
     super('This daemon can’t take attachments with a message.');
     this.name = 'AttachmentsNotHonored';
   }
+}
+
+/** The private context is over the daemon's limit, so nothing was sent. */
+export class TurnContextTooLarge extends NotSentError {
+  constructor() {
+    super('Private context is over the daemon limit.');
+    this.name = 'TurnContextTooLarge';
+  }
+}
+
+/** Only a daemon that advertised it gets the private context; an older one sends the turn without it. */
+function wireTurnContext(context: TurnContext | undefined, honored: boolean): TurnContext | undefined {
+  if (!context || !honored) return undefined;
+  const fields = [context.globalMemory, context.projectMemory, context.projectInstructions];
+  const text = [...fields, ...(context.projectKnowledge ?? [])].join('');
+  if (new TextEncoder().encode(text).length > TURN_CONTEXT_MAX_BYTES) throw new TurnContextTooLarge();
+  return context;
 }
 
 /**
@@ -33,9 +56,11 @@ export function promptRequest(
 ): KeyedPromptRequest {
   if (meta.attachmentIds?.length && !extensions.attachmentIds) throw new AttachmentsNotHonored();
   const delivery = wireDelivery(meta.delivery, extensions.delivery);
+  const turnContext = wireTurnContext(meta.turnContext, extensions.turnContext);
   const send: PromptSendMeta = {
     ...(meta.attachmentIds?.length && { attachmentIds: meta.attachmentIds }),
     ...(delivery && { delivery }),
+    ...(turnContext && { turnContext }),
   };
   return {
     sessionId,

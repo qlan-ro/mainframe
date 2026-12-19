@@ -17,6 +17,7 @@ pub(super) fn prompt(text: &str, route: PromptRoute, id: Option<&str>) -> Prompt
         invocation: None,
         route,
         message_id: id.map(str::to_owned),
+        turn_context: None,
     }
 }
 

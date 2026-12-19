@@ -212,18 +212,21 @@ impl ProjectBotsRepository {
             .db
             .query_row(
                 "SELECT b.name, b.instructions, COALESCE(b.coordinator AND b.chat_id = ?1, 0), \
-                 COALESCE(s.project_instructions, ''), COALESCE(s.my_instructions, '') \
+                 COALESCE(s.project_instructions, ''), COALESCE(s.my_instructions, ''), \
+                 COALESCE(b.chat_id = ?1, 0) \
                  FROM project_bots b LEFT JOIN project_bot_settings s ON s.project_id = b.project_id \
                  WHERE b.chat_id = ?1 OR b.id = (SELECT bot_id FROM project_bot_consults \
                  WHERE chat_id = ?1) LIMIT 1",
                 [chat_id],
                 |row| {
                     let personal: bool = row.get(2)?;
+                    let direct: bool = row.get(5)?;
                     Ok(TurnInstructions {
                         bot_name: row.get(0)?,
                         bot: row.get(1)?,
                         project: row.get(3)?,
                         personal: personal.then(|| row.get(4)).transpose()?,
+                        consult: !direct,
                     })
                 },
             )

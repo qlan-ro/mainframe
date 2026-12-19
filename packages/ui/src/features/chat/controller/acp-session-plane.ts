@@ -2,10 +2,8 @@ import { noteScrollTrace } from '../thread/scroll-trace-events';
 import { AcpHistory } from './acp-history';
 import { isHeldHistoryItem } from '@qlan-ro/mainframe-client-core/controller/acp-history-items';
 import { planeWindowHost } from './acp-plane-window-host';
-import type { HistoryPageResult } from '@qlan-ro/mainframe-types';
-import { promptRequest, type WithTurnRows } from '@qlan-ro/mainframe-client-core';
-import type { TurnRowInfo } from '@qlan-ro/mainframe-client-core';
-import type { ControlResponse, PromptSendMeta, SessionUpdate } from '@qlan-ro/mainframe-types';
+import { promptRequest, type TurnRowInfo, type WithTurnRows } from '@qlan-ro/mainframe-client-core';
+import type { ControlResponse, HistoryPageResult, PromptSendMeta, SessionUpdate } from '@qlan-ro/mainframe-types';
 import { MAINFRAME_META_NAMESPACE, UsageMetaSchema } from '@qlan-ro/mainframe-types';
 import {
   PromptSubmissions,
@@ -26,6 +24,7 @@ import { ResumeCursorTracker } from '@qlan-ro/mainframe-client-core/controller/a
 import { liveCompactionEvent } from '@qlan-ro/mainframe-client-core/controller/acp-compaction-events';
 import { showNotice } from './acp-notice-toast';
 import { assertLive } from './send-attempt';
+import { getTurnContext } from '../../projects/turn-context';
 
 export interface AcpSessionPlaneHost {
   getChatId: () => string;
@@ -143,7 +142,9 @@ export class AcpSessionPlane {
     await this.attachment.ensureActive();
     assertLive(live);
     const { extensions } = this.attachment.requireClient().prompts;
-    return this.submissions.submit(promptRequest(this.host.getChatId(), text, meta, extensions, key));
+    const chatId = this.host.getChatId();
+    const turnContext = getTurnContext(chatId);
+    return this.submissions.submit(promptRequest(chatId, text, { ...meta, turnContext }, extensions, key));
   }
 
   /** What the connected daemon honors in a prompt. */

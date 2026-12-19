@@ -17,11 +17,29 @@ export const PROMPT_REFUSED = -31001;
 export const PromptDeliverySchema = z.enum(['hold', 'steer', 'steer_only']);
 export type PromptDelivery = z.infer<typeof PromptDeliverySchema>;
 
+/** The most text one prompt's `turnContext` may carry, in UTF-8 bytes across all fields. */
+export const TURN_CONTEXT_MAX_BYTES = 32 * 1024;
+
+/**
+ * The sender's private context for one turn: the provider reads it, Mainframe never stores or shows it.
+ * `projectInstructions` replaces the project's stored instructions on that turn.
+ */
+export const TurnContextSchema = z
+  .object({
+    globalMemory: z.string().optional(),
+    projectMemory: z.string().optional(),
+    projectKnowledge: z.array(z.string()).optional(),
+    projectInstructions: z.string().optional(),
+  })
+  .loose();
+export type TurnContext = z.infer<typeof TurnContextSchema>;
+
 /** A `session/prompt`'s `_meta["_mainframe.dev"]`. A plain ACP peer sends none of it. */
 export const PromptSendMetaSchema = z
   .object({
     attachmentIds: z.array(z.string()).optional(),
     delivery: PromptDeliverySchema.optional(),
+    turnContext: TurnContextSchema.optional(),
   })
   .loose();
 export type PromptSendMeta = z.infer<typeof PromptSendMetaSchema>;
@@ -34,6 +52,7 @@ export const PromptCapabilitiesMetaSchema = z
   .object({
     delivery: lenientArray(PromptDeliverySchema).catch([]),
     attachmentIds: z.boolean().catch(false),
+    turnContext: z.boolean().catch(false),
   })
   .loose();
 export type PromptCapabilitiesMeta = z.infer<typeof PromptCapabilitiesMetaSchema>;

@@ -1,6 +1,7 @@
 use mainframe_types::acp::extensions::PromptDelivery;
 use mainframe_types::acp::jsonrpc::error_codes::INVALID_PARAMS;
 use mainframe_types::content::LeafContent;
+use mainframe_types::turn_context::TURN_CONTEXT_MAX_BYTES;
 use serde_json::{Value, json};
 
 use super::*;
@@ -102,6 +103,7 @@ fn the_user_message_keeps_text_and_links_in_prompt_order() {
 #[test]
 fn a_malformed_or_unsupported_prompt_is_invalid_params() {
     let long = "k".repeat(256);
+    let memory = "m".repeat(TURN_CONTEXT_MAX_BYTES + 1);
     for (case, prompt, extra, says) in [
         (
             "empty prompt",
@@ -194,6 +196,18 @@ fn a_malformed_or_unsupported_prompt_is_invalid_params() {
             json!({"_meta": {"_mainframe.dev": {"delivery": "later"}}}),
             "_mainframe.dev",
         ),
+        (
+            "oversized turn context",
+            json!([text("a")]),
+            json!({"_meta": {"_mainframe.dev": {"turnContext": {"globalMemory": memory}}}}),
+            "turnContext must be at most",
+        ),
+        (
+            "knowledge not a list",
+            json!([text("a")]),
+            json!({"_meta": {"_mainframe.dev": {"turnContext": {"projectKnowledge": "navy"}}}}),
+            "_mainframe.dev",
+        ),
     ] {
         let error = parse_prompt(params(prompt, extra)).expect_err(case);
         assert_eq!(error.code, INVALID_PARAMS, "{case}");
@@ -208,12 +222,21 @@ fn a_key_and_the_mainframe_context_are_read_but_optional() {
         json!([text(" ")]),
         json!({
             "idempotencyKey": key,
-            "_meta": {"_mainframe.dev": {"delivery": "steer_only", "attachmentIds": ["a1"]}, "other.dev/x": 1},
+            "_meta": {"_mainframe.dev": {
+                "delivery": "steer_only",
+                "attachmentIds": ["a1"],
+                "turnContext": {"projectKnowledge": ["Use navy."]},
+            }, "other.dev/x": 1},
         }),
     ))
     .unwrap();
     assert_eq!(parsed.idempotency_key.as_deref(), Some(key.as_str()));
     assert_eq!(parsed.send.delivery, Some(PromptDelivery::SteerOnly));
+    let context = parsed.send.turn_context.unwrap();
+    assert_eq!(
+        context.project_knowledge,
+        Some(vec!["Use navy.".to_owned()])
+    );
 
     let plain = parse_prompt(params(
         json!([text("a")]),
@@ -221,6 +244,7 @@ fn a_key_and_the_mainframe_context_are_read_but_optional() {
     ))
     .unwrap();
     assert_eq!((plain.idempotency_key, plain.send.delivery), (None, None));
+    assert_eq!(plain.send.turn_context, None);
 }
 
 #[test]

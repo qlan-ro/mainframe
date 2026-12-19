@@ -88,14 +88,18 @@ fn personal_instructions_reach_only_the_coordinator_conversation() {
 
     let home = bots.turn_instructions("home").unwrap().unwrap();
     assert_eq!(home.personal.as_deref(), Some("Be brief"));
-    assert_eq!(home.project, "Project rule");
-    for chat in ["direct", "consult"] {
+    assert_eq!(
+        (home.project.as_str(), home.consult),
+        ("Project rule", false)
+    );
+    for (chat, consult) in [("direct", false), ("consult", true)] {
         let turn = bots.turn_instructions(chat).unwrap().unwrap();
         assert_eq!(
             (turn.bot_name.as_str(), turn.bot.as_str(), turn.personal),
             ("Finch", "Review designs.", None),
             "{chat}"
         );
+        assert_eq!(turn.consult, consult, "{chat}");
     }
     assert_eq!(bots.turn_instructions("other").unwrap(), None);
 }

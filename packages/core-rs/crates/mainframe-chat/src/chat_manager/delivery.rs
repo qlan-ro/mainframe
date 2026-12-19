@@ -3,6 +3,7 @@
 
 use mainframe_types::content::LeafContent;
 use mainframe_types::skill::SkillInvocation;
+use mainframe_types::turn_context::TurnContext;
 
 use super::send_entry::LiveSession;
 use super::{ChatManager, Invocation, SendError};
@@ -14,11 +15,16 @@ use super::{ChatManager, Invocation, SendError};
 pub(super) struct NewMessage<'a> {
     pub(super) id: Option<&'a str>,
     pub(super) blocks: Option<&'a [LeafContent]>,
+    /// The sender's private context, read by the provider and never stored.
+    pub(super) context: Option<&'a TurnContext>,
 }
 
 impl<'a> NewMessage<'a> {
     pub(super) fn with_id(id: Option<&'a str>) -> Self {
-        Self { id, blocks: None }
+        Self {
+            id,
+            ..Self::default()
+        }
     }
 }
 
@@ -60,6 +66,13 @@ impl Delivery<'_> {
     pub(super) fn blocks(&self) -> Option<&[LeafContent]> {
         match self {
             Self::Turn { message, .. } | Self::Steer(message) => message.blocks,
+            Self::InputSteer(_) => None,
+        }
+    }
+
+    pub(super) fn context(&self) -> Option<&TurnContext> {
+        match self {
+            Self::Turn { message, .. } | Self::Steer(message) => message.context,
             Self::InputSteer(_) => None,
         }
     }
