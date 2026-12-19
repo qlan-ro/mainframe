@@ -1,3 +1,4 @@
+import { inProjectWorkspace } from '@/lib/daemon/workspace';
 import { DirectoryPickerModal } from '@/features/files/DirectoryPickerModal';
 import { FindInPathModal } from '@/features/files/FindInPathModal';
 import { SpotlightPalette } from '@/features/palette/SpotlightPalette';
@@ -22,7 +23,7 @@ export default function Dialogs({ port }: { port: number }) {
       <TagPopoverHost port={port} />
       <ConfirmDialogHost />
       <ShortcutsCheatSheet />
-      <FirstRunTour />
+      {!inProjectWorkspace() && <FirstRunTour />}
     </>
   );
 }

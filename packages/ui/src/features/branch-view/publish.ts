@@ -1,3 +1,5 @@
+import { createCloudWorkersApi } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
+import { liveWorkspace, isWorkspace } from '../project-workers/workspace-access';
 import { daemonWs } from '@/lib/daemon/ws-client';
 import { createCloudSharesApi, type CloudShare } from '@qlan-ro/mainframe-client-core/api/cloud-shares';
 import { createCloudSignalsApi } from '@qlan-ro/mainframe-client-core/api/cloud-signals';
@@ -64,7 +66,13 @@ export function publisher(
       )
         throw new Error('The session changed. Review it again.');
       const api = createCloudSharesApi(account.transport, access.project.id);
-      const result = await api.create({ ...audience, sourceId: 'branch_' + requestId, requestId });
+      const source = liveWorkspace(worker);
+      if (isWorkspace(worker) && source?.projectId !== access.project.id)
+        throw new Error('This workspace belongs to a different project.');
+      const input = { ...audience, sourceId: 'branch_' + requestId, requestId };
+      const result = source
+        ? await createCloudWorkersApi(account.transport, access.project.id).createShare(source.id, input)
+        : await api.create(input);
       try {
         if (getActiveDaemon().id !== worker || projectAccess(localId)?.project.membershipId !== member)
           throw new Error('The active worker changed.');

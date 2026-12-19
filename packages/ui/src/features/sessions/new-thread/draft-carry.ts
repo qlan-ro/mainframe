@@ -3,6 +3,7 @@
  * draft included. Its prose, quotes and attached files go along to the new
  * daemon's draft; what belongs to the old place stays behind (`move-draft.ts`).
  */
+import { create } from 'zustand';
 import { useEffect } from 'react';
 import { useAui, useAuiState, type Attachment } from '@assistant-ui/react';
 import {
@@ -44,7 +45,7 @@ type CarriedDraft = { prose: SubmittedDraft; restore?: LeftDraft; move?: LeftDra
 
 let readOpenDraft: (() => OpenDraft | undefined) | null = null;
 let carried: CarriedDraft | null = null;
-let carriedInto: string | null = null;
+export const useCarriedThread = create<{ id: string | null }>(() => ({ id: null }));
 let holdOpen = false;
 
 /** Run on opens the draft on the other worker even when nothing is written in it yet. */
@@ -56,8 +57,9 @@ const isEmpty = ({ text, attachments, composition }: SubmittedDraft) =>
   text === '' && attachments.length === 0 && !composition?.committed.length && !composition?.liveQuote;
 
 /** Before a daemon switch: takes the open draft along. Undefined when no draft is open. */
-export function leaveDaemonDraft(): LeftDraft | undefined {
-  const open = readOpenDraft?.();
+export function leaveDaemonDraft(carry = true): LeftDraft | undefined {
+  const open = carry ? readOpenDraft?.() : undefined;
+  useCarriedThread.setState({ id: null });
   const left: LeftDraft | undefined = open && {
     prose: {
       text: open.text,
@@ -105,7 +107,8 @@ function openIn(threadId: string, setup: DraftCfg): void {
 }
 
 /** The boot selection must not leave a draft the user brought along. */
-export const isCarriedDraft = (threadId: string | null): boolean => threadId != null && threadId === carriedInto;
+export const isCarriedDraft = (threadId: string | null): boolean =>
+  threadId != null && threadId === useCarriedThread.getState().id;
 
 export function useDraftCarry(): void {
   const aui = useAui();
@@ -129,7 +132,7 @@ export function useDraftCarry(): void {
     if (!carried) return;
     const { prose, restore, move } = carried;
     carried = null;
-    carriedInto = mainThreadId;
+    useCarriedThread.setState({ id: mainThreadId });
     if (move) move.destination = { threadId: mainThreadId, generation: draftGeneration(mainThreadId) };
     if (restore?.setup) openIn(mainThreadId, restore.setup);
     restoreDraft(mainThreadId, aui.composer, prose);

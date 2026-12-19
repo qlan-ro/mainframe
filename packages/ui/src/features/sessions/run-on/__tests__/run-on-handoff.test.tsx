@@ -59,7 +59,14 @@ import { DaemonPortProvider } from '../../runtime/daemon-port-context';
 import { getDraftConfig, setDraftConfig, type DraftCfg } from '../../runtime/draft-config';
 import { useSessionsThreadList } from '../../runtime/use-sessions-thread-list';
 import { useSessionListRouter } from '../../ws/use-session-list-router';
-import { acceptRunOnProject, cancelRunOn, runOnBlocks, startRunOn, useRunOnStore } from '../run-on-handoff';
+import {
+  acceptRunOnProject,
+  cancelRunOn,
+  useRunOnHandoff,
+  runOnBlocks,
+  startRunOn,
+  useRunOnStore,
+} from '../run-on-handoff';
 
 const LOCAL: DaemonTarget = {
   id: 'local',
@@ -77,7 +84,8 @@ let switchTo: (target: DaemonTarget) => Promise<void>;
 function Body() {
   client = useAui();
   useSessionListRouter();
-  return null;
+  const handoff = useRunOnHandoff(client.threads.getState().mainThreadId);
+  return handoff ? <span data-testid="destination">{handoff.workerId}</span> : null;
 }
 function Session() {
   return (
@@ -99,7 +107,7 @@ const text = () => client.composer.getState().text;
 async function openDraft(setup: DraftCfg): Promise<string> {
   render(
     <DaemonPortProvider port={1}>
-      <ActiveDaemonProvider initialTarget={LOCAL}>
+      <ActiveDaemonProvider initialTarget={getActiveDaemon()}>
         <Shell />
       </ActiveDaemonProvider>
     </DaemonPortProvider>,
@@ -134,6 +142,7 @@ it('opens even an empty draft on the worker and holds Send until that project is
   await runOnServer(before);
 
   expect(getActiveDaemon().id).toBe(SERVER.id);
+  expect(document.querySelector('[data-testid="destination"]')?.textContent).toBe('srv');
   expect(main()).toMatch(/^__LOCALID_/);
   expect(getDraftConfig(main())).toBeUndefined();
   expect(useRunOnStore.getState().handoff?.origin.project).toEqual({
@@ -189,6 +198,15 @@ it('reads the selected source worktree on the origin worker without leaking it t
 it('leaves an ordinary switch to open the last session', async () => {
   await openDraft(SETUP);
   await act(async () => switchTo(SERVER));
+  await flush();
+  expect(main()).toBe('chat-9');
+});
+
+it('leaves project worker prose behind when a grant ends', async () => {
+  setActiveDaemon({ ...SERVER, id: 'workspace:ended' });
+  await openDraft(SETUP);
+  await act(async () => client.composer.setText('private workspace note'));
+  await act(async () => switchTo(LOCAL));
   await flush();
   expect(main()).toBe('chat-9');
 });

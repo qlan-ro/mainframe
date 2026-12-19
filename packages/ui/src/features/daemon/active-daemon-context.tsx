@@ -12,6 +12,7 @@
  * The daemon-scoped subtree is wrapped with `key={target.id}` in App.tsx so
  * React REMOUNTS it on every switch, ensuring no stale per-session state leaks.
  */
+import { isWorkspace, liveWorkspace } from '../project-workers/workspace-access';
 import { createContext, useContext, useEffect, useState, useCallback, type ReactNode } from 'react';
 import type { DaemonTarget } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon, setActiveDaemon, subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -46,7 +47,7 @@ function derivePort(target: DaemonTarget): number {
 function bringDraftAlong(switchTo: (t: DaemonTarget) => Promise<void>): void {
   const from = getActiveDaemon();
   const left = leaveDaemonDraft();
-  if (!left) return;
+  if (!left || isWorkspace(from.id)) return;
   announceRemoved(left.bound, left.setup && placeName(left.setup), () => {
     if (!canUndoDaemonDraft(left)) return;
     void switchTo(from);
@@ -73,14 +74,17 @@ export function ActiveDaemonProvider({ children, initialTarget }: ActiveDaemonPr
   }, []);
 
   const switchTo = useCallback(async (t: DaemonTarget): Promise<void> => {
+    if (isWorkspace(t.id) && !liveWorkspace(t.id)) throw new Error('Open the project worker again to check access.');
     if (getActiveDaemon().id === t.id) return;
-    bringDraftAlong(switchTo);
+    const from = getActiveDaemon();
+    if (isWorkspace(from.id) && !liveWorkspace(from.id)) leaveDaemonDraft(false);
+    else bringDraftAlong(switchTo);
     disposeDaemonSession();
     setActiveDaemon(t);
     // Remember the user's choice so the next launch reconnects to it. Persisted
     // only on an explicit switch — the boot-time local seed does NOT go through
     // switchTo, so it can't clobber a saved remote before restore runs.
-    setLastDaemonId(t.id);
+    setLastDaemonId(isWorkspace(t.id) ? 'local' : t.id);
     resetDaemonScopedStores();
     try {
       const port = derivePort(t);

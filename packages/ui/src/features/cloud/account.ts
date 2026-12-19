@@ -25,18 +25,20 @@ export function signOutOfCloud() {
   const old = active;
   active = undefined;
   clearTimeout(expiry);
-  old?.abort();
   useCloudAccount.setState({ account: null });
+  old?.abort();
 }
 
 function transport(origin: string, signal: AbortSignal, token?: string): CloudTransport {
   return async ({ method, path, body }) => {
-    signal.throwIfAborted();
+    const releasing = method === 'POST' && path.endsWith('/access/release');
+    if (!releasing) signal.throwIfAborted();
     const url = new URL(path, origin);
     if (url.origin !== origin || !url.pathname.startsWith('/v1/')) throw new Error('Invalid Cloud request.');
     const response = await fetch(url.href, {
       method,
-      signal,
+      signal: releasing ? AbortSignal.timeout(4000) : signal,
+      keepalive: releasing,
       redirect: 'error',
       credentials: 'omit',
       cache: 'no-store',

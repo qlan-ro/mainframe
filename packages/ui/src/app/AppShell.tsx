@@ -1,3 +1,4 @@
+import { inProjectWorkspace } from '@/lib/daemon/workspace';
 import { SharedArtifactHost } from '@/features/cloud/SharedArtifactHost';
 import { BranchHost } from '@/features/branch-view/ShareBranch';
 import { CloudSync } from '@/features/cloud/workspace';
@@ -212,7 +213,7 @@ function RuntimeBody({ port }: { port: number }) {
       <TasksModalHost port={port} />
       <AutomationsHost />
       <ArchiveWorktreeDialog />
-      <AutomationsRuntime />
+      {!inProjectWorkspace() && <AutomationsRuntime />}
       <Suspense fallback={null}>
         <Dialogs port={port} />
       </Suspense>

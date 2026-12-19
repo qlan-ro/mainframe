@@ -20,6 +20,16 @@ describe('worker bindings', () => {
     expect(getWorkerBinding(other)).toBeUndefined();
   });
 
+  it('can return from a project workspace to the confirmed origin until it is relinked', () => {
+    const target = { ...key, workerId: 'workspace:a' };
+    const back = { originWorkerId: target.workerId, originProjectId: 'remote', workerId: key.originWorkerId };
+    confirmWorkerBinding(target, 'remote');
+    expect(getWorkerBinding(back)).toBe('p1');
+    confirmWorkerBinding(target, 'replacement');
+    expect(getWorkerBinding(back)).toBeUndefined();
+    expect(getWorkerBinding(target)).toBe('replacement');
+  });
+
   it('forgets one binding only', () => {
     confirmWorkerBinding(key, 'w1');
     confirmWorkerBinding({ ...key, workerId: 'srv-2' }, 'w2');

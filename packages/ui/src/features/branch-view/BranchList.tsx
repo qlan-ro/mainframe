@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { createCloudSharesApi } from '@qlan-ro/mainframe-client-core/api/cloud-shares';
-import type { Chat } from '@qlan-ro/mainframe-types';
+import { createPrivateForkApi } from '@qlan-ro/mainframe-client-core/api/private-fork';
 import * as http from '@/lib/api/http';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { openSessionOn } from '@/lib/session-nav';
@@ -20,11 +20,7 @@ function Connected({ account, localId, member, project }: Scope) {
     return viewer({ account, api, member, localId, port }, async (frame, requestId) => {
       if (worker !== getActiveDaemon().id) throw new Error('The active worker changed. Reopen this session.');
       const rows = frame.rows.map(({ role, text, complete }) => ({ role, text, complete }));
-      const chat = await http.request<Chat>(
-        'POST',
-        http.apiBase() + '/api/projects/' + encodeURIComponent(localId) + '/private-forks',
-        { requestId, title: frame.title, rows },
-      );
+      const chat = await createPrivateForkApi(http).fork(port, localId, { requestId, title: frame.title, rows });
       if (!account.signal.aborted && worker === getActiveDaemon().id && chat.projectId === localId)
         openSessionOn(worker, chat.id);
     });

@@ -7,6 +7,7 @@ const getGitCheckoutStatus = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/api/git', () => ({ getGitCheckoutStatus }));
 vi.mock('../../new-thread/draft-carry', () => ({
   holdDraftOpen: vi.fn(),
+  useCarriedThread: () => true,
   isCarriedDraft: () => true,
   returnToDaemonDraft: vi.fn(),
 }));

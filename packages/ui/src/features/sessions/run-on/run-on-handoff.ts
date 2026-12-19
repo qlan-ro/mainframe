@@ -10,7 +10,7 @@ import type { DaemonTarget } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useProjectsStore } from '@/store/projects';
 import { getDraftConfig, useDraftConfig, type DraftCfg } from '../runtime/draft-config';
-import { holdDraftOpen, isCarriedDraft, returnToDaemonDraft } from '../new-thread/draft-carry';
+import { useCarriedThread, holdDraftOpen, isCarriedDraft, returnToDaemonDraft } from '../new-thread/draft-carry';
 import { readCheckout, type CheckoutInfo } from './checkout';
 import type { BindingKey } from './worker-bindings';
 
@@ -61,6 +61,10 @@ export async function startRunOn({ threadId, port, workerId, switchToWorker }: S
   holdDraftOpen(true);
   try {
     await switchToWorker(workerId);
+  } catch (error) {
+    if (getActiveDaemon().id === from.id && useRunOnStore.getState().handoff?.workerId === workerId)
+      useRunOnStore.setState({ handoff: null });
+    throw error;
   } finally {
     holdDraftOpen(false);
   }
@@ -94,7 +98,8 @@ const blocks = (handoff: RunOnHandoff, projectId: string | null | undefined) =>
 /** The handoff the draft on screen arrived with, if it did. */
 export function useRunOnHandoff(threadId: ThreadId): RunOnHandoff | null {
   const handoff = useRunOnStore((s) => s.handoff);
-  return appliesTo(handoff, threadId) ? handoff : null;
+  const carried = useCarriedThread((s) => s.id === threadId);
+  return carried && appliesTo(handoff, threadId) ? handoff : null;
 }
 
 /** Send waits for a confirmed project, and for a checkout the person accepted. */

@@ -129,3 +129,22 @@ it('starts history before mounting the shell and hands it over on the same conne
   expect(startBootChatPrewarm).toHaveBeenCalledTimes(1);
   expect(setActiveDaemon).toHaveBeenCalledTimes(1);
 });
+
+it('stays connected to a project gateway through ticket renewal', async () => {
+  const result = await boot();
+  const worker = { id: 'workspace:trial', baseUrl: 'https://test.invalid', kind: 'remote' as const, label: 'Test' };
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    const headers = new Headers(init.headers);
+    return answer(
+      url === worker.baseUrl + '/health' &&
+        headers.get('authorization') === 'Bearer ' + getActiveDaemon().token &&
+        init.redirect === 'error',
+    );
+  });
+  setActiveDaemon({ ...worker, token: 'first' });
+  await advance(POLL_MS);
+  expect(result.current.state).toBe('connected');
+  setActiveDaemon({ ...worker, token: 'next' });
+  await advance(POLL_MS);
+  expect(result.current.state).toBe('connected');
+});

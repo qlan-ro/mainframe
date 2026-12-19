@@ -1,0 +1,133 @@
+import { isWorkspace } from '@/lib/daemon/workspace';
+import type { DaemonTarget } from '@qlan-ro/mainframe-types';
+import {
+  createCloudWorkersApi,
+  type CloudWorker,
+  type CloudWorkerAccess,
+  type CloudWorkersApi,
+} from '@qlan-ro/mainframe-client-core/api/cloud-workers';
+import { getActiveDaemon, subscribeActiveDaemon, updateActiveDaemonToken } from '@/lib/daemon/active-daemon';
+import type { Account } from '../cloud/account';
+
+type Auth = Pick<Account, 'transport' | 'signal'>;
+type Switch = (target: DaemonTarget) => Promise<void>;
+type Lease = {
+  api: CloudWorkersApi;
+  worker: CloudWorker;
+  access: CloudWorkerAccess;
+  account: Auth;
+  previous: DaemonTarget;
+  change: Switch;
+  id: string;
+};
+let current: Lease | undefined;
+export { isWorkspace } from '@/lib/daemon/workspace';
+export const liveWorkspace = (id: string) => (current?.id === id ? current.worker : undefined);
+
+export function workspaceOrigin(id: string) {
+  if (!/^[a-zA-Z0-9_-]{1,30}$/.test(id)) throw new Error('Invalid project workspace.');
+  const env = import.meta.env as Record<string, string | undefined>;
+  if (
+    import.meta.env.MODE === 'development' &&
+    location.hostname === 'localhost' &&
+    env.VITE_MAINFRAME_TEST_WORKSPACES
+  ) {
+    const port = (JSON.parse(env.VITE_MAINFRAME_TEST_WORKSPACES) as Record<string, number>)[id];
+    if (port !== undefined && Number.isInteger(port) && port > 1024 && port < 65536) return 'http://127.0.0.1:' + port;
+  }
+  const domain = env.VITE_MAINFRAME_WORKER_DOMAIN;
+  if (!domain || !/^([a-z0-9-]+\.)+[a-z]{2,}$/i.test(domain))
+    throw new Error('This build has no project worker service.');
+  const label = Array.from(new TextEncoder().encode(id), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return 'https://' + label + '.' + domain;
+}
+
+function release(api: CloudWorkersApi, worker: CloudWorker, access: CloudWorkerAccess) {
+  void api.release(worker.id, access.ticket).catch(() => undefined);
+}
+
+async function obtain(api: CloudWorkersApi, worker: CloudWorker) {
+  const access = await api.access(worker.id);
+  const remaining = Date.parse(access.expiresAt) - Date.now();
+  if (access.workspaceId !== worker.workspaceId || !access.ticket || !Number.isFinite(remaining) || remaining < 10000) {
+    release(api, worker, access);
+    throw new Error('Workspace access changed. Refresh and retry.');
+  }
+  return access;
+}
+
+function monitor(lease: Lease) {
+  const { id, worker, api, account, previous, change } = lease;
+  let timer: ReturnType<typeof setTimeout>;
+  function stop() {
+    if (current !== lease) return;
+    current = undefined;
+    clearTimeout(timer);
+    unsubscribe();
+    account.signal.removeEventListener('abort', stop);
+    release(api, worker, lease.access);
+    if (getActiveDaemon().id === id) void change(previous);
+  }
+  const unsubscribe = subscribeActiveDaemon((active) => {
+    if (active.id !== id) stop();
+  });
+  account.signal.addEventListener('abort', stop, { once: true });
+  async function check() {
+    try {
+      const fresh = await api.get(worker.id);
+      if (current !== lease) return;
+      if (
+        fresh.retiredAt ||
+        fresh.id !== worker.id ||
+        fresh.projectId !== worker.projectId ||
+        fresh.workspaceId !== worker.workspaceId
+      )
+        return stop();
+      if (Date.parse(lease.access.expiresAt) - Date.now() < 60000) {
+        const access = await obtain(api, worker);
+        if (current !== lease) return release(api, worker, access);
+        const old = lease.access;
+        lease.access = access;
+        updateActiveDaemonToken(id, access.ticket);
+        release(api, worker, old);
+      }
+      timer = setTimeout(() => void check(), 10000);
+    } catch {
+      stop();
+    }
+  }
+  timer = setTimeout(() => void check(), 10000);
+  return stop;
+}
+
+export async function connectWorkspace(worker: CloudWorker, account: Auth, change: Switch) {
+  const previous = getActiveDaemon();
+  if (!worker.workspaceId || worker.retiredAt || isWorkspace(previous.id))
+    throw new Error('Choose a project worker from your personal workspace.');
+  const baseUrl = workspaceOrigin(worker.workspaceId);
+  const api = createCloudWorkersApi(account.transport, worker.projectId);
+  const access = await obtain(api, worker);
+  const id = 'workspace:' + access.workspaceId;
+  let stop: (() => void) | undefined;
+  try {
+    const health = await fetch(baseUrl + '/health', {
+      headers: { Authorization: 'Bearer ' + access.ticket },
+      credentials: 'omit',
+      cache: 'no-store',
+      redirect: 'error',
+      signal: AbortSignal.any([account.signal, AbortSignal.timeout(8000)]),
+    });
+    if (!health.ok || ((await health.json()) as { status: string }).status !== 'ok')
+      throw new Error('Worker unavailable');
+    if (previous !== getActiveDaemon() || account.signal.aborted || current)
+      throw new Error('The active worker changed');
+    current = { api, worker, account, access, previous, id, change };
+    stop = monitor(current);
+    await change({ id, kind: 'remote', baseUrl, label: worker.name, token: access.ticket });
+    if (getActiveDaemon().id !== id) throw new Error('Worker changed');
+  } catch {
+    if (stop) stop();
+    else release(api, worker, access);
+    throw new Error('Couldn’t open your workspace. Check access and try again.');
+  }
+}

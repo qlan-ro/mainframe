@@ -34,6 +34,8 @@ interface Target {
 
 export function workerLabel(workerId: string): string {
   if (workerId === LOCAL_WORKER) return 'This Mac';
+  const active = getActiveDaemon();
+  if (active.id === workerId) return active.label;
   return peekRemoteDaemons().find((m) => m.id === workerId)?.label ?? 'Unpaired worker';
 }
 

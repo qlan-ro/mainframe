@@ -1,3 +1,4 @@
+import { inProjectWorkspace } from '@/lib/daemon/workspace';
 import { BranchList } from '../branch-view/BranchList';
 import { useSharedWork } from '../cloud/workspace';
 import { InstructionNotice } from '../cloud/TeamInstructions';
@@ -127,7 +128,7 @@ export function ProjectOverview({ project, directory }: Props) {
       </OverviewCard>
       <SharedIssues localId={projectId} />
       <BranchList localId={projectId} />
-      <Tasks id={projectId} />
+      {!inProjectWorkspace() && <Tasks id={projectId} />}
       <ProjectArtifacts projectId={projectId} />
       {!!recent.length && (
         <OverviewCard title="Activity">

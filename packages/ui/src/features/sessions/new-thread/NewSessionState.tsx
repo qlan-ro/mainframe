@@ -3,6 +3,7 @@
  * where the session will run, recent sessions to continue and open tasks to
  * start from. It follows the pickers in the strip below it (K3, K7).
  */
+import { inProjectWorkspace } from '@/lib/daemon/workspace';
 import type { ReactNode } from 'react';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { CornerDownLeft, Loader2 } from 'lucide-react';
@@ -241,7 +242,7 @@ function ProjectState({ projectId, draft }: { projectId: string; draft: DraftCfg
         <Where draft={draft} branch={branch} />
       </Head>
       <Continue projectId={projectId} project={project} />
-      <StartFromTask projectId={projectId} />
+      {!inProjectWorkspace() && <StartFromTask projectId={projectId} />}
     </>
   );
 }

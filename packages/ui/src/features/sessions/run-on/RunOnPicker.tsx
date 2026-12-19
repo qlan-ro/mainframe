@@ -1,8 +1,6 @@
-/**
- * Run on, beside the project above a new draft: This Mac or a paired personal
- * worker. Choosing one opens this draft there; chats that already started
- * stay where they are.
- */
+import { useWorkspaces } from '../../project-workers/use-workspaces';
+import { isWorkspace } from '../../project-workers/workspace-access';
+import { mfToast } from '@/lib/toast';
 import { ChevronDown } from 'lucide-react';
 import {
   DropdownMenu,
@@ -18,19 +16,32 @@ import { useDaemonPort } from '../runtime/daemon-port-context';
 import { startRunOn } from './run-on-handoff';
 
 export function RunOnPicker({ threadId }: { threadId: string }) {
-  return useRemoteDaemons().length > 0 ? <RunOnMenu threadId={threadId} /> : null;
+  const workspaces = useWorkspaces(threadId);
+  return useRemoteDaemons().length > 0 || workspaces.options.length ? (
+    <RunOnMenu threadId={threadId} workspaces={workspaces} />
+  ) : null;
 }
 
-function RunOnMenu({ threadId }: { threadId: string }) {
-  const { daemons, activeId, switchTo } = useDaemonRegistry();
+function RunOnMenu({ threadId, workspaces }: { threadId: string; workspaces: ReturnType<typeof useWorkspaces> }) {
+  const { daemons: personal, activeId, switchTo } = useDaemonRegistry();
   const port = useDaemonPort();
+  const daemons = [...personal, ...workspaces.options];
   const active = daemons.find((d) => d.id === activeId);
   if (active == null) return null;
 
   const choose = (workerId: string) => {
     if (workerId === activeId) return;
-    void startRunOn({ threadId, port, workerId, switchToWorker: switchTo }).catch((error: unknown) =>
-      console.warn('[run-on] switch failed', { error }),
+    if (isWorkspace(activeId)) {
+      void switchTo(workerId);
+      return;
+    }
+    void startRunOn({
+      threadId,
+      port,
+      workerId,
+      switchToWorker: isWorkspace(workerId) ? workspaces.open : switchTo,
+    }).catch((error: unknown) =>
+      mfToast.error('Couldn’t switch worker', { description: error instanceof Error ? error.message : undefined }),
     );
   };
 
@@ -59,6 +70,7 @@ function RunOnMenu({ threadId }: { threadId: string }) {
               <span className="min-w-0 flex-1 truncate" title={d.label}>
                 {d.label}
               </span>
+              {isWorkspace(d.id) && <span className="text-meta text-muted-foreground">Project</span>}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>

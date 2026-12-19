@@ -13,6 +13,7 @@ import { useSelectDraftProject } from '../new-thread/use-select-draft-project';
 import { useProjects } from '../use-projects';
 import { compareCheckouts, readCheckout, type CheckoutComparison, type CheckoutInfo } from './checkout';
 import { acceptRunOnProject, bindingKeyOf, useRunOnHandoff, type RunOnHandoff } from './run-on-handoff';
+import { bindWorkspaceProject } from '../../project-workers/workspace-project';
 import { confirmWorkerBinding, getWorkerBinding } from './worker-bindings';
 
 export type RunOnArrival =
@@ -93,6 +94,7 @@ export function useRunOnArrival(threadId: string | null): RunOnArrivalView | nul
   if (handoff == null || origin == null) return null;
   const confirmProject = (projectId: string) => {
     if (key == null) return;
+    bindWorkspaceProject(projectId);
     confirmWorkerBinding(key, projectId);
     rebound();
     if (target !== projectId) void selectProject(projectId);

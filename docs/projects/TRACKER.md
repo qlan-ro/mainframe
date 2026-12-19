@@ -33,13 +33,18 @@
 | #639 | Follow a reviewed conversation read-only | Neon medium | `task_GWixjl2weEe1jcqBQ0GNc` | `feat/projects-share-ui` | Integrated `c265a7a97`. Live read-only view and removal checked |
 | #639 | Authorize live view connections | Astra high | `task_vWkaIjxj1hK9xfz5wmIXf` | `feat/projects-share-signals` | Integrated `3521cfc9c`. Both desktop renderers connected |
 | #640 | Manage project worker grants and revoke shares | Astra high | `task_p5JckkEP0SXdPNVYAQnUH` | `feat/projects-worker-grants` | Integrated `d44503b22`. 62 Cloud checks on branch. No worker provisioning yet |
-| #639 | Import completed turns as an independent private chat | Opus high | `task_T_tnTxNCN8VmIu0I5n8hQ` | `feat/projects-shared-fork` | In progress |
+| #639 | Import completed turns as an independent private chat | Opus high | `task_T_tnTxNCN8VmIu0I5n8hQ` | `feat/projects-shared-fork` | Integrated `dc84f28a2`. Live fork survived revocation and reload |
 | #640 | Grant, revoke and retire in project settings | Sol medium | `task_HwCs_RuuFZ2Qo7bXRykRh` | `feat/projects-worker-ui` | Integrated `060926116`. Owner saw the empty worker list in Settings |
-| #633 | Mention a private specialist on a paired worker | Opus high | `task_qsZkay73yHG0xnIubQZ39` | `feat/projects-remote-consult` | In progress |
-| #636 | Choose a working folder from linked folders | Neon high | `task_-o1Gjmbwj-nJFl9WE8jxT` | `feat/projects-folder-choice` | In progress |
-| #640 | Check workspace access for each worker connection | Astra high | `task_uhQsB8wXCuuBHouhlAPbe` | `feat/projects-worker-access` | In progress |
+| #633 | Mention a private specialist on a paired worker | Opus high | `task_qsZkay73yHG0xnIubQZ39` | `feat/projects-remote-consult` | Integrated `4025f4819`. 646 branch checks |
+| #636 | Choose a working folder from linked folders | Neon high | `task_-o1Gjmbwj-nJFl9WE8jxT` | `feat/projects-folder-choice` | Branch `9f8de9b2b` pending integration |
 | #640 | Recheck access for each workspace | Astra high | `task_uhQsB8wXCuuBHouhlAPbe` | `feat/projects-worker-access` | Staged patch integrated as `334d1c947`. 78 Cloud checks on branch |
-| #640 | Enforce workspace access on the worker | Opus high | `task_5KgJHI2tTXF7yl9Ne0pvb` | `feat/projects-gateway` | In progress |
+| #640 | Enforce workspace access on the worker | Opus high | `task_5KgJHI2tTXF7yl9Ne0pvb` | `feat/projects-gateway` | Integrated `93fff1427`. All 11 gateway checks pass including ACP and health |
+| #634 | Review a bot's proposed handoff | Opus high | `task_9W5O6m5GXLohSWyYNbhxg` | `feat/projects-handoffs` | Branch `d81f251f2` pending integration |
+| #636 | Set up a personal worker on a trusted SSH server | Opus high | `task_ZTHZfJpx726d9Avo9Ks6B` | `feat/projects-personal-install` | Native setup in progress |
+| #634 | Choose a project from My Work | Opus high | `task_nT7cULkk0GrGvRSK7UsiR` | `feat/projects-personal-handoffs` | In progress |
+| #640 | Restrict shared bots to worker members | Opus high | `task_UPDHGoqRQC7dx-j-v-WWr` | `feat/projects-shared-directory` | Integrated `30012715c`. Cloud schema 7 and 85 integration tests on branch |
+| #640 | Isolate the shared specialist from private workers | Opus high | `task_jzAJLxxj-i2b2O8BO0OXh` | `feat/projects-shared-runtime` | In progress |
+| #640 | Open a shared bot and follow teammates | Opus high | `task_0ASLlef2EW6chWKn3YpPP` | `feat/projects-shared-bot-ui` | In progress |
 | #641 | Keep later prototype journeys separate from first release | — | — | — | Later |
 
 ## Journey checks
@@ -54,7 +59,7 @@
 | J06 | S2 | Choose between repositories | Open | — |
 | J07 | S2 | Chat with a bot from the sidebar | Live subset | Created and reopened Iris twice. No duplicate conversation |
 | J08 | S2 | Update instructions in the same Home chat | Live subset | James published v1 and v2. Olivia saw each revision read-only. Pending provider check |
-| J09 | S2 | Approve a bot handoff | Open | — |
+| J09 | S2 | Approve a bot handoff | In progress | Proposal and decision tests passed on branch |
 | J10 | S2 | Manage personal memory | Live subset | Olivia saved a project preference. Reload and account isolation pending |
 | J11 | S2 | Save a color choice for the project | Live subset | Sent an explicit note in Home. Cloud held only the single sentence. Provider retrieval pending. |
 | J12 | S2 | Complete a personal todo | Live subset | Added, reopened and completed a private todo |
@@ -76,8 +81,8 @@
 | J28 | S5 | Edit a file on a remote worker | Open | — |
 | J29 | S5 | Resume a bot or approve a job in Pocket | In progress | Integrated UI. Live check pending |
 | J30 | S6 | Watch a reply arrive on another Mac | Live subset | James shared two rows with Olivia and sent a follow-up. Both new rows arrived live. Stop sharing cleared her view |
-| J31 | S7 | Create two files with the same name on one server | Open | — |
-| J32 | S7 | Revoke and restore worker access | Open | — |
+| J31 | S7 | Create two files with the same name on one server | Live subset | James and Olivia opened notes.txt through separate gateways on Studio Server. James read Blue and Olivia read Green. Both ran a session with the mock provider. |
+| J32 | S7 | Revoke and restore worker access | Live subset | Revocation returned Olivia to This Mac. After a new grant she reopened her worker session and file. Revocation during a running turn still needs a check. |
 | J33 | S7 | Retire a worker | Open | — |
 | J34 | S8 | Ask two specialists in one thread | Later | — |
 | J35 | S8 | Defer delegation limits | Later | — |
@@ -94,8 +99,8 @@
 | J46 | S6 | View one branch without worker access | Live subset | Olivia viewed the selected branch from her own worker without pairing to James. No input controls |
 | J47 | S6 | When the source goes offline | Open | — |
 | J48 | S6 | Fork during a reply | Open | — |
-| J49 | S7 | Share from a project worker | Open | — |
-| J50 | S6 | What can Olivia reopen after she rejoins? | Open | — |
+| J49 | S7 | Share from a project worker | Live subset | James read two rows from Olivia’s Studio Server session. Revoking her worker grant ended the share. Restoring her access left his shared sessions list empty. |
+| J50 | S6 | What can Olivia reopen after she rejoins? | Live subset | Olivia forked four messages. After James stopped sharing, reloading her app reopened her own copy. Removal and rejoining with this fork still need a replay. |
 | J51 | S7 | Keep the outcome available tomorrow | Open | — |
 | J52 | S3 | Add personal coordinator instructions | Live subset | Olivia kept her preference after James changed the team rules. His personal field stayed empty |
 | J53 | S2 | Navigate projects, bots and sessions | In progress | Integrated UI. Live check pending |

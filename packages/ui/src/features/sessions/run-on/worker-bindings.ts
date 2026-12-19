@@ -3,6 +3,8 @@
  * from. Only a person confirms a binding; nothing matches names or paths.
  * Holds ids only, never a token.
  */
+import { isWorkspace } from '@/lib/daemon/workspace';
+
 const KEY = 'mf:worker-bindings';
 
 export interface BindingKey {
@@ -39,12 +41,33 @@ export function getWorkerBinding(key: BindingKey): string | undefined {
   return typeof projectId === 'string' ? projectId : undefined;
 }
 
+function reverse(key: BindingKey, project: string) {
+  return { originWorkerId: key.workerId, originProjectId: project, workerId: key.originWorkerId };
+}
+
+function unlink(bindings: Bindings, key: BindingKey) {
+  const prior = bindings[keyOf(key)];
+  if (prior && (isWorkspace(key.workerId) || isWorkspace(key.originWorkerId))) {
+    const back = keyOf(reverse(key, prior));
+    if (bindings[back] === key.originProjectId) delete bindings[back];
+  }
+  delete bindings[keyOf(key)];
+}
+
 export function confirmWorkerBinding(key: BindingKey, workerProjectId: string): void {
-  write({ ...read(), [keyOf(key)]: workerProjectId });
+  const bindings = read();
+  unlink(bindings, key);
+  if (isWorkspace(key.workerId) || isWorkspace(key.originWorkerId)) {
+    const back = reverse(key, workerProjectId);
+    unlink(bindings, back);
+    bindings[keyOf(back)] = key.originProjectId;
+  }
+  bindings[keyOf(key)] = workerProjectId;
+  write(bindings);
 }
 
 export function forgetWorkerBinding(key: BindingKey): void {
   const bindings = read();
-  delete bindings[keyOf(key)];
+  unlink(bindings, key);
   write(bindings);
 }

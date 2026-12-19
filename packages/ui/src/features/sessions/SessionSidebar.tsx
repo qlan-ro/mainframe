@@ -15,6 +15,8 @@ import { useSessionListLoadState } from './runtime/list-load-state';
 import { useMemo } from 'react';
 import { useThreadItems } from '@/features/sessions/runtime/use-thread-items';
 import { SYNTHETIC_TAGS } from '@qlan-ro/mainframe-types';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { isWorkspace } from '../project-workers/workspace-access';
 import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { useBotDirectory, useOpenBot } from '../projects/bot-directory';
 import { CalendarCheck, Plus, SquarePen } from 'lucide-react';
@@ -168,7 +170,7 @@ export function SessionSidebar() {
           </Hint>
         </div>
         <NewSessionRow />
-        <MyWorkRow />
+        {!isWorkspace(getActiveDaemon().id) && <MyWorkRow />}
       </SidebarHeader>
 
       <SidebarScrollRegion tut="sessions-list" memoryKey="chats" scrollPaddingTop={HEADER_STACK_DEPTH}>
