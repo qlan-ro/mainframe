@@ -11,6 +11,8 @@ export interface ProjectBot {
   model: string | null;
   chatId: string | null;
   shared: boolean;
+  /** A personal specialist, listed in every regular project on this personal worker. Its id and chats are this project's own. */
+  personal?: boolean;
 }
 
 /** What a member edits on one private specialist. */
@@ -41,6 +43,8 @@ export interface NewProjectBot {
   model?: string;
   skills?: string[];
   delegation?: ProjectBot['delegation'];
+  /** List it in every regular project on this personal worker. Project workers refuse it. */
+  personal?: boolean;
 }
 
 export interface ConsultDraft {

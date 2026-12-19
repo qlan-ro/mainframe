@@ -1,7 +1,7 @@
 use mainframe_types::project_bots::NewProjectBot;
 use tempfile::TempDir;
 
-use crate::{ConsultReservation, DatabaseManager, InstructionsSave};
+use crate::{BotCreate, ConsultReservation, DatabaseManager, InstructionsSave};
 
 fn open() -> (TempDir, DatabaseManager, String) {
     let dir = tempfile::tempdir().unwrap();
@@ -27,7 +27,10 @@ fn finch(db: &DatabaseManager, project_id: &str) -> String {
         adapter_id: "claude".into(),
         ..Default::default()
     };
-    db.project_bots.create(project_id, &bot).unwrap().id
+    let BotCreate::Created(bot) = db.project_bots.create(project_id, &bot).unwrap() else {
+        panic!("Finch's name is free")
+    };
+    bot.id
 }
 
 fn chat_count(db: &DatabaseManager) -> i64 {

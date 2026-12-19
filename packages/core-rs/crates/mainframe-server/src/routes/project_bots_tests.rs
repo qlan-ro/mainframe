@@ -270,6 +270,8 @@ async fn my_work_uses_a_private_scratch_conversation_and_rejects_project_bot_ids
 mod consults;
 #[path = "assistant_handoffs_tests.rs"]
 mod handoffs;
+#[path = "project_bots_personal_tests.rs"]
+mod personal;
 #[path = "project_bot_handoffs_tests.rs"]
 mod proposals;
 #[path = "project_bot_settings_tests.rs"]

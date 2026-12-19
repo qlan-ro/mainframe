@@ -1,5 +1,6 @@
 //! `/api/projects/{projectId}/bots`: the project's private bot directory,
-//! new specialists and the instructions their turns follow.
+//! new specialists and the instructions their turns follow. A personal
+//! specialist is created once and listed in every regular project.
 
 use std::sync::Arc;
 
@@ -10,7 +11,7 @@ use axum::response::Response;
 use axum::routing::{get, put};
 use serde::Deserialize;
 
-use mainframe_db::{BotSettingsSave, InstructionsSave};
+use mainframe_db::{BotCreate, BotSettingsSave, InstructionsSave, NameHolder};
 use mainframe_types::project_bots::{BotDelegation, BotSettings, NewProjectBot, ProjectBot};
 
 use crate::ctx::AppCtx;
@@ -31,6 +32,8 @@ struct CreateBotBody {
     skills: Vec<String>,
     #[serde(default)]
     delegation: BotDelegation,
+    #[serde(default)]
+    personal: bool,
 }
 
 #[derive(Deserialize)]
@@ -109,6 +112,21 @@ fn new_bot(body: CreateBotBody) -> Result<NewProjectBot, ApiError> {
         model,
         skills: body.skills,
         delegation: body.delegation,
+        personal: body.personal,
+    })
+}
+
+fn name_taken(name: &str, holder: NameHolder) -> ApiError {
+    ApiError::Conflict(match holder {
+        NameHolder::Project(project) => {
+            format!("{project} already has a bot named {name}. Choose another name.")
+        }
+        NameHolder::Personal => {
+            format!("{name} is already one of your personal specialists. Choose another name.")
+        }
+        NameHolder::Coordinator => {
+            format!("{name} is every project's coordinator. Choose another name.")
+        }
     })
 }
 
@@ -118,14 +136,23 @@ async fn create(
     body: RequestJson<CreateBotBody>,
 ) -> Result<Response, ApiError> {
     let bot = new_bot(body.0?)?;
+    if bot.personal && !ctx.core.personal_worker {
+        return Err(invalid(
+            "Personal specialists run only on a personal worker. Create a project bot here.",
+        ));
+    }
     let id = ctx.require_project(&project_id).await?.id;
     require_adapter(&ctx, &bot.adapter_id)?;
+    let name = bot.name.clone();
     let created = ctx
         .core
         .db
         .call(move |db| db.project_bots.create(&id, &bot))
         .await?;
-    Ok(ok(created))
+    match created {
+        BotCreate::Created(bot) => Ok(ok(bot)),
+        BotCreate::NameTaken(holder) => Err(name_taken(&name, holder)),
+    }
 }
 
 async fn save_instructions(

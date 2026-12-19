@@ -48,6 +48,10 @@ pub struct ProjectBot {
     pub model: Option<String>,
     pub chat_id: Option<String>,
     pub shared: bool,
+    /// One of the owner's personal specialists, listed in every regular project
+    /// on this worker. Its row and chats here belong to this project only.
+    #[serde(default)]
+    pub personal: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -75,6 +79,7 @@ pub struct NewProjectBot {
     pub model: Option<String>,
     pub skills: Vec<String>,
     pub delegation: BotDelegation,
+    pub personal: bool,
 }
 
 /// What one turn of a bot chat is told before the user's text.

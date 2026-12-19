@@ -13,7 +13,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use crate::DbError;
 
 const SELECT: &str = "SELECT id, name, coordinator, instructions, skills, delegation, adapter_id, \
-     model, chat_id FROM project_bots";
+     model, chat_id, personal_id FROM project_bots";
 /// A chat a bot can keep using: stored, not deleted and not archived.
 pub(crate) const LIVE_CHAT: &str = "EXISTS (SELECT 1 FROM chats c WHERE c.id = ?1 AND c.deleted_at IS NULL AND c.status <> 'archived')";
 
@@ -25,6 +25,23 @@ pub struct ProjectBotsRepository {
 pub enum InstructionsSave {
     Saved(BotDirectory),
     Stale,
+}
+
+/// The result of creating a bot whose name may already be in use.
+pub enum BotCreate {
+    Created(ProjectBot),
+    NameTaken(NameHolder),
+}
+
+/// Who already uses a name a new bot asked for.
+#[derive(Debug, PartialEq, Eq)]
+pub enum NameHolder {
+    /// A bot of the named project.
+    Project(String),
+    /// One of the owner's personal specialists.
+    Personal,
+    /// Every project's coordinator.
+    Coordinator,
 }
 
 fn row_to_bot(row: &Row<'_>) -> rusqlite::Result<ProjectBot> {
@@ -41,6 +58,7 @@ fn row_to_bot(row: &Row<'_>) -> rusqlite::Result<ProjectBot> {
         model: row.get(7)?,
         chat_id: row.get(8)?,
         shared: false,
+        personal: row.get::<_, Option<String>>(9)?.is_some(),
     })
 }
 
@@ -76,6 +94,9 @@ impl ProjectBotsRepository {
                 now_iso8601()
             ],
         )?;
+        if project_id != mainframe_types::chat::NO_PROJECT_ID {
+            self.list_personal(project_id)?;
+        }
         let (revision, project_instructions, my_instructions) = self.settings(project_id)?;
         let mut stmt = self.db.prepare(&format!(
             "{SELECT} WHERE project_id = ? ORDER BY coordinator DESC, created_at, rowid"
@@ -104,11 +125,22 @@ impl ProjectBotsRepository {
         Ok(row.unwrap_or_default())
     }
 
-    pub fn create(&self, project_id: &str, bot: &NewProjectBot) -> Result<ProjectBot, DbError> {
+    /// A specialist of this project, or with `personal` one listed in every
+    /// regular project; its row here is returned.
+    pub fn create(&self, project_id: &str, bot: &NewProjectBot) -> Result<BotCreate, DbError> {
+        let tx = self.db.unchecked_transaction()?;
+        if let Some(holder) = self.name_holder(bot)? {
+            return Ok(BotCreate::NameTaken(holder));
+        }
+        let personal = if bot.personal {
+            Some(self.define_personal(bot)?)
+        } else {
+            None
+        };
         let id = nanoid::nanoid!();
         self.db.execute(
             "INSERT INTO project_bots (id, project_id, name, instructions, skills, delegation, \
-             adapter_id, model, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             adapter_id, model, personal_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             params![
                 id,
                 project_id,
@@ -118,10 +150,13 @@ impl ProjectBotsRepository {
                 bot.delegation.as_str(),
                 bot.adapter_id,
                 bot.model,
+                personal,
                 now_iso8601()
             ],
         )?;
+        tx.commit()?;
         self.get(project_id, &id)?
+            .map(BotCreate::Created)
             .ok_or_else(|| DbError::NotFound { entity: "Bot", id })
     }
 

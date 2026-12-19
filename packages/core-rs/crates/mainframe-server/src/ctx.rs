@@ -110,6 +110,9 @@ pub struct CoreCtx {
     pub auth_secret: Option<String>,
     /// No loopback bypass: every caller but the exempt paths needs a token.
     pub strict_auth: bool,
+    /// A personal worker, not a project workspace or shared bot daemon: only
+    /// here may a private specialist span projects.
+    pub personal_worker: bool,
     pub resolved_path: ResolvedPath,
 }
 
