@@ -85,7 +85,7 @@ launch() {
   cd "$ROOT/data"
   nohup env -i HOME="$HOME" USER="${USER:-}" LOGNAME="${LOGNAME:-}" SHELL="${SHELL:-/bin/sh}" \
     LANG="${LANG:-C.UTF-8}" PATH=/usr/local/bin:/usr/bin:/bin \
-    MAINFRAME_DATA_DIR="$ROOT/data" DAEMON_PORT="$2" \
+    MAINFRAME_DATA_DIR="$ROOT/data" DAEMON_PORT="$2" MAINFRAME_STRICT_AUTH=1 \
     "$bin" >>"$ROOT/logs/daemon.out" 2>&1 </dev/null &
   say "$!"
 }
@@ -113,11 +113,33 @@ start_daemon() {
   fail start-timeout
 }
 
+# The daemon's own binary reads the owner-only auth secret to mint the code,
+# which reaches the Mac only on this session's stdout.
+pair_code() {
+  [ "$#" -eq 1 ] || fail bad-args
+  case "$1" in ''|*[!0-9]*) fail bad-args ;; esac
+  pid=$(running_pid) || fail not-running
+  [ "$pid" = "$1" ] || fail listener-not-owned
+  port=$(cat "$ROOT/run/port" 2>/dev/null || true)
+  case "$port" in ''|*[!0-9]*) fail listener-not-owned ;; esac
+  owns_port "$pid" "$port" || fail listener-not-owned
+  bin=$(readlink "/proc/$pid/exe") || fail not-running
+  [ -x "$bin" ] || fail pairing-failed
+  code=$(cd "$ROOT/data" && env -i HOME="$HOME" PATH=/usr/bin:/bin \
+    MAINFRAME_DATA_DIR="$ROOT/data" DAEMON_PORT="$port" "$bin" pair --code 2>/dev/null) \
+    || fail pairing-failed
+  case "$code" in
+    [A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9]) say "ok code $code" ;;
+    *) fail pairing-failed ;;
+  esac
+}
+
 op="${1:-}"
 [ "$#" -gt 0 ] && shift
 case "$op" in
   prepare) prepare "$@" ;;
   install) install_release "$@" ;;
   start) start_daemon "$@" ;;
+  pair) pair_code "$@" ;;
   *) fail bad-op ;;
 esac

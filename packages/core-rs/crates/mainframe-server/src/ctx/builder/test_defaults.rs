@@ -44,6 +44,7 @@ impl AppCtxBuilder {
             version: self.version.take().unwrap_or_else(|| "0.0.0-test".into()),
             port: self.port.unwrap_or(0),
             auth_secret: self.auth_secret.take().flatten(),
+            strict_auth: self.strict_auth,
         }
     }
 

@@ -29,6 +29,7 @@ impl AppCtxBuilder {
             version: required!(self, version),
             port: required!(self, port),
             auth_secret: required!(self, auth_secret),
+            strict_auth: self.strict_auth,
         };
         let cli_updates = crate::cli_update::CliUpdateManager::for_daemon(&core);
         Ok(AppCtx {

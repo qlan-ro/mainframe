@@ -6,6 +6,7 @@
 
 use std::time::Duration;
 
+use mainframe_runtime::auth::local_pairing::{LOCAL_PAIRING_HEADER, local_pairing_key};
 use qrcode::QrCode;
 use qrcode::render::unicode;
 use serde::Deserialize;
@@ -39,11 +40,20 @@ struct PairedDevice {
     name: String,
 }
 
-pub(super) async fn run() -> Result<(), CliError> {
+/// `code_only` prints just the code, for the personal worker setup to read
+/// over its SSH session.
+pub(super) async fn run(code_only: bool) -> Result<(), CliError> {
     let config = mainframe_runtime::config::get_config()?;
     let client = DaemonClient::new(config.port)?;
     let tunnel_url = client.health().await?.tunnel_url;
-    let code = request_pairing_code(&client).await?;
+    let key = mainframe_runtime::config::get_auth_secret()?
+        .as_deref()
+        .and_then(local_pairing_key);
+    let code = request_pairing_code(&client, key).await?;
+    if code_only {
+        println!("{code}");
+        return Ok(());
+    }
 
     println!("{}", format_pairing_header(&code));
     if let Some(tunnel_url) = &tunnel_url {
@@ -61,10 +71,18 @@ pub(super) async fn run() -> Result<(), CliError> {
     Ok(())
 }
 
-async fn request_pairing_code(client: &DaemonClient) -> Result<String, CliError> {
-    let request = client
+/// `key` lets a daemon that trusts no unauthenticated loopback caller issue
+/// the code; a daemon that does ignores it.
+async fn request_pairing_code(
+    client: &DaemonClient,
+    key: Option<String>,
+) -> Result<String, CliError> {
+    let mut request = client
         .post("/api/auth/pair")
         .json(&json!({ "deviceName": "CLI pairing" }));
+    if let Some(key) = key {
+        request = request.header(LOCAL_PAIRING_HEADER, key);
+    }
     let response: PairingCode = client.api("Pairing", request).await?;
     Ok(response.pairing_code)
 }

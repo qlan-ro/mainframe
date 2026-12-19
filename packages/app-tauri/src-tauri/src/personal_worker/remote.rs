@@ -47,6 +47,8 @@ pub fn map_failure(reason: &str, version: &str) -> WorkerError {
         "incomplete-release" => WorkerError::IncompleteRelease(version.to_string()),
         "digest-mismatch" => WorkerError::DigestMismatch,
         "listener-not-owned" => WorkerError::ListenerNotVerified,
+        "not-running" => WorkerError::WorkerUnreachable,
+        "pairing-failed" => WorkerError::PairingFailed,
         reason
             if reason.len() <= 32
                 && reason.bytes().all(|b| b.is_ascii_lowercase() || b == b'-') =>
@@ -81,6 +83,22 @@ pub fn parse_running(stdout: &str, version: &str) -> Result<Running, WorkerError
             port: port.parse().map_err(|_| unexpected())?,
         }),
         _ => Err(unexpected()),
+    }
+}
+
+/// A fresh code from `pair`, minted by the verified worker on the server.
+pub fn parse_pairing_code(stdout: &str, version: &str) -> Result<String, WorkerError> {
+    match ok_fields(stdout, version)?.as_slice() {
+        [state, code]
+            if state == "code"
+                && code.len() == 6
+                && code
+                    .bytes()
+                    .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit()) =>
+        {
+            Ok(code.clone())
+        }
+        _ => Err(WorkerError::PairingFailed),
     }
 }
 

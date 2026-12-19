@@ -40,12 +40,8 @@ pub trait Ports: Send + Sync + 'static {
         url: &str,
         max_bytes: u64,
     ) -> impl Future<Output = Result<Vec<u8>, HttpFailure>> + Send;
-    /// Plain HTTP to this Mac's loopback forward, never through a proxy.
-    fn local_request(
-        &self,
-        url: &str,
-        post: bool,
-    ) -> impl Future<Output = Result<Vec<u8>, HttpFailure>> + Send;
+    /// Plain HTTP GET to this Mac's loopback forward, never through a proxy.
+    fn local_get(&self, url: &str) -> impl Future<Output = Result<Vec<u8>, HttpFailure>> + Send;
     fn ssh(
         &self,
         args: Vec<String>,
@@ -130,18 +126,10 @@ impl Ports for SystemPorts {
         .await
     }
 
-    async fn local_request(&self, url: &str, post: bool) -> Result<Vec<u8>, HttpFailure> {
+    async fn local_get(&self, url: &str) -> Result<Vec<u8>, HttpFailure> {
         let url = url.to_string();
         blocking(move || {
-            let agent = agent(false, Duration::from_secs(5));
-            let response = if post {
-                agent
-                    .post(&url)
-                    .header("Content-Type", "application/json")
-                    .send("{}")
-            } else {
-                agent.get(&url).call()
-            };
+            let response = agent(false, Duration::from_secs(5)).get(&url).call();
             read(response, 64 * 1024)
         })
         .await

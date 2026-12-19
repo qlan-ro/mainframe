@@ -63,6 +63,7 @@ pub struct Bootstrap {
     paths: BootPaths,
     resolved_path: mainframe_runtime::ResolvedPath,
     auth_secret: Option<String>,
+    strict_auth: bool,
     version: String,
 }
 
@@ -85,8 +86,14 @@ impl Bootstrap {
             paths,
             resolved_path,
             auth_secret,
+            strict_auth: false,
             version,
         }
+    }
+
+    pub fn strict_auth(mut self, strict: bool) -> Self {
+        self.strict_auth = strict;
+        self
     }
 
     pub async fn bind(self) -> Result<BoundBootstrap, BootError> {

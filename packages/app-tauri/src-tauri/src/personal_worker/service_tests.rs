@@ -1,6 +1,6 @@
 use super::error::WorkerError;
 use super::release::sha256_hex;
-use super::service_fakes::{metadata_with, Harness, ARCHIVE, DAEMON_PID, VERSION};
+use super::service_fakes::{metadata_with, Harness, ARCHIVE, DAEMON_PID, PAIRING_CODE, VERSION};
 
 async fn settle() {
     for _ in 0..10 {
@@ -20,14 +20,17 @@ async fn setup_installs_the_verified_release_and_returns_pairing_details() {
         format!("http://127.0.0.1:{forward}")
     );
     let json = serde_json::to_value(&setup).unwrap();
-    assert_eq!(json["pairingCode"], "K7Q2ZP");
+    assert_eq!(json["pairingCode"], PAIRING_CODE);
     assert_eq!(json["workerId"], setup.connection.worker_id.as_str());
-    assert!(!format!("{setup:?}").contains("K7Q2ZP"));
+    assert!(!format!("{setup:?}").contains(PAIRING_CODE));
 
     assert_eq!(
         h.remote_ops(),
-        ["prepare", "upload", "install", "start", "check", "forward"]
+        ["prepare", "upload", "install", "start", "check", "forward", "pair"]
     );
+    let pair = h.ports.world().ssh_calls.last().unwrap().clone();
+    assert_eq!(pair.last().unwrap(), &DAEMON_PID.to_string());
+    assert!(!pair.iter().any(|arg| arg.contains(PAIRING_CODE)));
     assert_eq!(h.ports.world().uploads, vec![ARCHIVE.to_vec()]);
     let install = h.ports.world().ssh_calls[2].clone();
     assert!(install.contains(&sha256_hex(ARCHIVE)));
@@ -47,7 +50,10 @@ async fn retrying_setup_reuses_the_install_worker_and_ports() {
     h.ports.world().ssh_calls.clear();
     let second = h.service.setup("box", Some("Lab box")).await.unwrap();
 
-    assert_eq!(h.remote_ops(), ["prepare", "start", "check", "forward"]);
+    assert_eq!(
+        h.remote_ops(),
+        ["prepare", "start", "check", "forward", "pair"]
+    );
     assert_eq!(second.connection.worker_id, first.connection.worker_id);
     assert_eq!(second.connection.base_url, first.connection.base_url);
     assert_eq!(second.connection.label, "Lab box");
@@ -95,18 +101,60 @@ async fn ssh_refusals_stop_before_anything_is_installed() {
 }
 
 #[tokio::test]
-async fn a_different_process_behind_the_forward_is_never_connected() {
+async fn a_different_or_non_strict_process_behind_the_forward_is_never_connected() {
+    for (case, pid, strict, expected) in [
+        (
+            "other process",
+            DAEMON_PID + 1,
+            true,
+            WorkerError::ListenerNotVerified,
+        ),
+        (
+            "older worker",
+            DAEMON_PID,
+            false,
+            WorkerError::InsecureWorker,
+        ),
+    ] {
+        let h = Harness::new();
+        {
+            let mut world = h.ports.world();
+            world.health_pid = pid;
+            world.strict_auth = strict;
+        }
+        assert_eq!(
+            h.service.setup("box", None).await.unwrap_err(),
+            expected,
+            "{case}"
+        );
+        assert_eq!(h.service.list().unwrap()[0].base_url, None, "{case}");
+        assert!(!h.remote_ops().contains(&"pair".to_string()), "{case}");
+        assert!(
+            *h.ports.world().masters[0].borrow(),
+            "{case}: master must close"
+        );
+    }
+}
+
+#[tokio::test]
+async fn reconnect_refuses_a_worker_that_no_longer_requires_authentication() {
     let h = Harness::new();
-    h.ports.world().health_pid = DAEMON_PID + 1;
+    let id = h
+        .service
+        .setup("box", None)
+        .await
+        .unwrap()
+        .connection
+        .worker_id;
+    h.service.disconnect(&id).await.unwrap();
+    h.ports.world().strict_auth = false;
+
     assert_eq!(
-        h.service.setup("box", None).await.unwrap_err(),
-        WorkerError::ListenerNotVerified
+        h.service.reconnect(&id).await.unwrap_err(),
+        WorkerError::InsecureWorker
     );
     assert_eq!(h.service.list().unwrap()[0].base_url, None);
-    assert!(
-        *h.ports.world().masters[0].borrow(),
-        "the master must be closed"
-    );
+    assert!(*h.ports.world().masters[1].borrow());
 }
 
 #[tokio::test]

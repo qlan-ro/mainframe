@@ -33,7 +33,11 @@ impl Invocation {
         let command = match first.as_str() {
             "--version" | "-v" | "version" => Command::Version,
             "--help" | "-h" => Command::Help,
-            "pair" => Command::Pair,
+            "pair" => match rest {
+                [] => Command::Pair { code_only: false },
+                [flag] if flag == "--code" => Command::Pair { code_only: true },
+                [other, ..] => return Err(UsageError(other.clone())),
+            },
             "status" => Command::Status,
             "update" => Command::Update(rest.to_vec()),
             _ => {
@@ -68,7 +72,7 @@ impl UsageError {
 pub(crate) enum Command {
     Version,
     Help,
-    Pair,
+    Pair { code_only: bool },
     Status,
     Update(Vec<String>),
 }
@@ -84,7 +88,7 @@ impl Command {
                 print!("{USAGE}");
                 Ok(())
             }
-            Self::Pair => pair::run().await,
+            Self::Pair { code_only } => pair::run(code_only).await,
             Self::Status => status::run().await,
             Self::Update(argv) => update::run(&argv).await.map_err(CliError::from),
         };
@@ -107,6 +111,7 @@ const USAGE: &str = "
 
   Commands:
     pair                        pair a device with the running daemon
+    pair --code                 print a new pairing code and exit
     status                      show the running daemon's health and paired devices
     update                      upgrade a standalone install (see `mainframe update --help`)
     version, --version, -v      print the version

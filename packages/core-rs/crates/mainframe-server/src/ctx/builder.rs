@@ -26,6 +26,7 @@ pub struct AppCtxBuilder {
     version: Option<String>,
     port: Option<u16>,
     auth_secret: Option<Option<String>>,
+    strict_auth: bool,
     resolved_path: Option<ResolvedPath>,
     tunnel_url: Option<Arc<RwLock<Option<String>>>>,
 }
@@ -58,6 +59,7 @@ impl AppCtxBuilder {
             version: None,
             port: None,
             auth_secret: None,
+            strict_auth: false,
             resolved_path: None,
             tunnel_url: None,
         }
@@ -144,6 +146,10 @@ impl AppCtxBuilder {
     }
     pub fn auth_secret(mut self, value: Option<String>) -> Self {
         self.auth_secret = Some(value);
+        self
+    }
+    pub fn strict_auth(mut self, value: bool) -> Self {
+        self.strict_auth = value;
         self
     }
     pub fn resolved_path(mut self, value: ResolvedPath) -> Self {

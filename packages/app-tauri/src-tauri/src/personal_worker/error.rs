@@ -43,6 +43,8 @@ pub enum WorkerError {
     ListenerNotVerified,
     #[error("The worker did not answer through the SSH connection.")]
     WorkerUnreachable,
+    #[error("The worker on this server lets local programs in without signing in, so Mainframe will not use it. Stop it (its process id is in ~/.mainframe-personal-worker/run/daemon.pid) and set it up again with a Mainframe release that requires authentication.")]
+    InsecureWorker,
     #[error("The worker did not issue a pairing code.")]
     PairingFailed,
     #[error("Could not save personal worker settings.")]
@@ -71,6 +73,7 @@ impl WorkerError {
             Self::ForwardFailed => "forward-failed",
             Self::ListenerNotVerified => "listener-not-verified",
             Self::WorkerUnreachable => "worker-unreachable",
+            Self::InsecureWorker => "insecure-worker",
             Self::PairingFailed => "pairing-failed",
             Self::Storage => "storage-failed",
         }

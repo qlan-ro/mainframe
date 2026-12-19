@@ -1,6 +1,7 @@
 //! Connect: start (or find) the worker, prove the server's loopback port
 //! belongs to it, forward that port to this Mac's loopback through a
-//! supervised ssh master, and check the same process answers there.
+//! supervised ssh master, and check the same process answers there and
+//! requires authentication from loopback callers too.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -9,7 +10,7 @@ use serde::Deserialize;
 
 use super::error::WorkerError;
 use super::ports::{Master, Ports};
-use super::remote::{parse_running, Running};
+use super::remote::{parse_pairing_code, parse_running, Running};
 use super::service::{Connection, PairingCode, Service, REMOTE_PORTS};
 use super::ssh::{check_args, forward_args, master_args};
 use super::store::{random_hex, random_port, WorkerRecord};
@@ -23,20 +24,17 @@ const POLL: Duration = Duration::from_millis(250);
 const CHECK_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Health {
     pid: u32,
+    #[serde(default)]
+    strict_auth: bool,
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct PairReply {
-    data: PairData,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct PairData {
-    pairing_code: String,
+/// A verified forward and the server pid that answered through it.
+pub(super) struct Connected {
+    pub connection: Connection,
+    pub pid: u32,
 }
 
 impl<P: Ports> Service<P> {
@@ -44,7 +42,7 @@ impl<P: Ports> Service<P> {
         &self,
         target: &SshTarget,
         record: &mut WorkerRecord,
-    ) -> Result<Connection, WorkerError> {
+    ) -> Result<Connected, WorkerError> {
         self.sessions.stop(&record.id).await;
         let version = record.version.clone().ok_or(WorkerError::UnknownWorker)?;
         let running = self.start_remote(target, record, &version).await?;
@@ -58,10 +56,14 @@ impl<P: Ports> Service<P> {
             Ok(base_url) => {
                 self.sessions
                     .adopt(&record.id, base_url.clone(), master, control_dir);
-                Ok(Connection {
+                let connection = Connection {
                     worker_id: record.id.clone(),
                     label: record.label.clone(),
                     base_url,
+                };
+                Ok(Connected {
+                    connection,
+                    pid: running.pid,
                 })
             }
             Err(err) => {
@@ -135,7 +137,8 @@ impl<P: Ports> Service<P> {
     }
 
     /// Binds a loopback port on this Mac through the master, then requires
-    /// `/health` there to report the process the server just vouched for.
+    /// `/health` there to report the process the server just vouched for,
+    /// running in strict mode. An older worker is never reused.
     async fn forward(
         &self,
         target: &SshTarget,
@@ -168,17 +171,13 @@ impl<P: Ports> Service<P> {
 
     async fn verify_health(&self, base_url: &str, pid: u32) -> Result<(), WorkerError> {
         for _ in 0..5 {
-            if let Ok(body) = self
-                .ports
-                .local_request(&format!("{base_url}/health"), false)
-                .await
-            {
+            if let Ok(body) = self.ports.local_get(&format!("{base_url}/health")).await {
                 let health: Health =
                     serde_json::from_slice(&body).map_err(|_| WorkerError::ListenerNotVerified)?;
-                return if health.pid == pid {
-                    Ok(())
-                } else {
-                    Err(WorkerError::ListenerNotVerified)
+                return match (health.pid == pid, health.strict_auth) {
+                    (false, _) => Err(WorkerError::ListenerNotVerified),
+                    (true, false) => Err(WorkerError::InsecureWorker),
+                    (true, true) => Ok(()),
                 };
             }
             self.ports.pause(POLL).await;
@@ -186,23 +185,15 @@ impl<P: Ports> Service<P> {
         Err(WorkerError::WorkerUnreachable)
     }
 
-    pub(super) async fn pairing_code(&self, base_url: &str) -> Result<PairingCode, WorkerError> {
-        let body = self
-            .ports
-            .local_request(&format!("{base_url}/api/auth/pair"), true)
-            .await
-            .map_err(|_| WorkerError::PairingFailed)?;
-        let code = serde_json::from_slice::<PairReply>(&body)
-            .map_err(|_| WorkerError::PairingFailed)?
-            .data
-            .pairing_code;
-        let valid = code.len() == 6
-            && code
-                .bytes()
-                .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit());
-        valid
-            .then_some(PairingCode(code))
-            .ok_or(WorkerError::PairingFailed)
+    /// Mints the first pairing code on the server over the verified SSH
+    /// session, from the process `pid` that passed [`Self::verify_health`].
+    pub(super) async fn pairing_code(
+        &self,
+        target: &SshTarget,
+        pid: u32,
+    ) -> Result<PairingCode, WorkerError> {
+        let reply = self.run_script(target, &["pair", &pid.to_string()]).await?;
+        parse_pairing_code(&reply, &self.version).map(PairingCode)
     }
 }
 

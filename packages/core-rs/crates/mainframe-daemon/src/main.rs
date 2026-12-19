@@ -64,7 +64,8 @@ async fn run_daemon(args: &[String]) {
         resolved_path,
         Some(auth_secret),
         DAEMON_VERSION.into(),
-    );
+    )
+    .strict_auth(mainframe_runtime::config::strict_auth_requested());
     let bound = boot
         .bind()
         .await

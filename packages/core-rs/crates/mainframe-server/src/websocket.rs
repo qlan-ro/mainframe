@@ -61,7 +61,7 @@ pub(crate) async fn authenticate_ws_upgrade(
     let forwarded = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok());
     let ip = trust_proxy_client_ip(&peer.ip().to_string(), forwarded);
     let secret = ctx.core.auth_secret.clone();
-    if !is_ws_auth_required(&ip, secret.as_deref()) {
+    if !ctx.core.strict_auth && !is_ws_auth_required(&ip, secret.as_deref()) {
         return Ok(());
     }
     if let (Some(token), Some(secret)) = (token, secret)

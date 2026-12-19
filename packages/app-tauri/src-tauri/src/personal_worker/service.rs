@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use serde::Serialize;
 
+use super::connect::Connected;
 use super::error::WorkerError;
 use super::ports::Ports;
 use super::release::validate_version;
@@ -86,7 +87,8 @@ impl<P: Ports> Service<P> {
     }
 
     /// Installs this app's release in the login's own home, starts it,
-    /// forwards it to this Mac and returns a pairing code for the client.
+    /// forwards it to this Mac and returns a pairing code, minted on the
+    /// server, for the client to exchange at `/api/auth/confirm`.
     pub async fn setup(&self, raw_target: &str, label: Option<&str>) -> Result<Setup, WorkerError> {
         ensure_supported()?;
         let target = SshTarget::parse(raw_target)?;
@@ -95,8 +97,8 @@ impl<P: Ports> Service<P> {
         let _op = self.ops.lock().await;
         let mut record = self.record_for(&target, label)?;
         self.install(&target, &mut record).await?;
-        let connection = self.connect(&target, &mut record).await?;
-        match self.pairing_code(&connection.base_url).await {
+        let Connected { connection, pid } = self.connect(&target, &mut record).await?;
+        match self.pairing_code(&target, pid).await {
             Ok(pairing_code) => Ok(Setup {
                 connection,
                 pairing_code,
@@ -115,7 +117,7 @@ impl<P: Ports> Service<P> {
         let _op = self.ops.lock().await;
         let mut record = self.store.get(worker_id)?;
         let target = SshTarget::parse(&record.target)?;
-        self.connect(&target, &mut record).await
+        Ok(self.connect(&target, &mut record).await?.connection)
     }
 
     /// Closes this Mac's forward. The worker keeps running on the server.

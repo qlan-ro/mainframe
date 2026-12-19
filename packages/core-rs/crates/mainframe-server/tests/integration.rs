@@ -203,6 +203,8 @@ mod side_chat_lifecycle;
 mod skills_cli_catalog;
 #[path = "skills_cli_unit.rs"]
 mod skills_cli_unit;
+#[path = "strict_auth.rs"]
+mod strict_auth;
 #[path = "temporary_chat_lifecycle.rs"]
 mod temporary_chat_lifecycle;
 #[path = "transcript_presence_wiring.rs"]

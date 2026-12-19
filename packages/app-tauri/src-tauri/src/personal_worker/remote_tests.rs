@@ -131,12 +131,40 @@ fn the_script_rejects_unexpected_arguments() {
         vec!["install", "2.4.0;id", &"a".repeat(64), &"b".repeat(64)],
         vec!["install", "2.4.0", "../../etc", &"b".repeat(64)],
         vec!["start", "2.4.0", "80"],
+        vec!["pair"],
+        vec!["pair", "42;id"],
         vec!["uninstall"],
     ] {
         let reason = failure_reason(&home.run(&args)).map(str::to_string);
         assert!(
             matches!(reason.as_deref(), Some("bad-args" | "bad-op")),
             "{args:?}: {reason:?}"
+        );
+    }
+}
+
+#[test]
+fn pairing_needs_the_worker_the_mac_verified() {
+    let home = ScratchHome::new();
+    assert_eq!(
+        failure_reason(&home.run(&["pair", "4242"])),
+        Some("not-running")
+    );
+    assert_eq!(
+        parse_pairing_code("ok code K7Q2ZP\n", "2.4.0"),
+        Ok("K7Q2ZP".into())
+    );
+    for (reply, expected) in [
+        ("ok code k7q2zp", WorkerError::PairingFailed),
+        ("ok code K7Q2ZP extra", WorkerError::PairingFailed),
+        ("fail not-running", WorkerError::WorkerUnreachable),
+        ("fail listener-not-owned", WorkerError::ListenerNotVerified),
+        ("fail pairing-failed", WorkerError::PairingFailed),
+    ] {
+        assert_eq!(
+            parse_pairing_code(reply, "2.4.0"),
+            Err(expected),
+            "{reply:?}"
         );
     }
 }

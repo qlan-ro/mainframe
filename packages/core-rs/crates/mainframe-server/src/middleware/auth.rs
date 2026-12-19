@@ -1,16 +1,20 @@
 //! Bearer-token gate with the loopback bypass. When `AUTH_TOKEN_SECRET` is unset
-//! the middleware is a no-op. `/health` and the three unauthenticated auth paths
-//! are always allowed. Loopback callers may omit the token. Non-loopback callers
-//! must present a valid `Bearer <device token>`. Token lookup failures return 503.
+//! the middleware is a no-op, unless the daemon is strict. `/health` and the
+//! three unauthenticated auth paths are always allowed. Loopback callers may
+//! omit the token unless the daemon is strict; then only a loopback
+//! `POST /api/auth/pair` with the local pairing key goes without one. Everyone
+//! else must present a valid `Bearer <device token>`. Token lookup failures
+//! return 503.
 
 use std::net::SocketAddr;
 use std::sync::Arc;
 
 use axum::extract::{ConnectInfo, Request, State};
-use axum::http::StatusCode;
 use axum::http::header::AUTHORIZATION;
+use axum::http::{Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::Response;
+use mainframe_runtime::auth::local_pairing::{LOCAL_PAIRING_HEADER, verify_local_pairing_key};
 use mainframe_runtime::auth::{DeviceLookup, TokenPayload, validate_authed_token};
 use mainframe_types::device::DeviceRow;
 
@@ -78,6 +82,16 @@ fn bearer_token(req: &Request) -> Option<String> {
     header.strip_prefix("Bearer ").map(str::to_string)
 }
 
+fn has_local_pairing_key(req: &Request, secret: &str) -> bool {
+    req.method() == Method::POST
+        && req.uri().path() == "/api/auth/pair"
+        && req
+            .headers()
+            .get(LOCAL_PAIRING_HEADER)
+            .and_then(|key| key.to_str().ok())
+            .is_some_and(|key| verify_local_pairing_key(secret, key))
+}
+
 /// A rejected request never reaches the route handler, so this is the only
 /// place a 401 leaves server-side evidence. Never logs the token, the
 /// `Authorization` header, or the forwarded-IP chain.
@@ -95,16 +109,23 @@ pub(crate) async fn auth_middleware(
     mut req: Request,
     next: Next,
 ) -> Response {
-    let Some(secret) = ctx.core.auth_secret.clone() else {
-        return next.run(req).await;
-    };
-
     let path = req.uri().path();
     if path == "/health" || UNAUTHENTICATED_PATHS.contains(&path) || is_webhook_ingress(path) {
         return next.run(req).await;
     }
+    let Some(secret) = ctx.core.auth_secret.clone() else {
+        return if ctx.core.strict_auth {
+            unauthorized(path, "strict daemon without a secret")
+        } else {
+            next.run(req).await
+        };
+    };
 
-    if is_loopback_request(peer, req.headers()) {
+    let loopback = is_loopback_request(peer, req.headers());
+    if loopback && has_local_pairing_key(&req, &secret) {
+        return next.run(req).await;
+    }
+    if loopback && !ctx.core.strict_auth {
         if let Some(token) = bearer_token(&req) {
             match validate_device_token(&ctx.core.db, secret, token).await {
                 Ok(Some(payload)) => {

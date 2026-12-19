@@ -108,6 +108,8 @@ pub struct CoreCtx {
     pub version: String,
     pub port: u16,
     pub auth_secret: Option<String>,
+    /// No loopback bypass: every caller but the exempt paths needs a token.
+    pub strict_auth: bool,
     pub resolved_path: ResolvedPath,
 }
 

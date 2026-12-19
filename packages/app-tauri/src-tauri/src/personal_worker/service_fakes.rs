@@ -18,6 +18,7 @@ use super::store::{random_hex, Store};
 pub const VERSION: &str = "2.4.0";
 pub const ARCHIVE: &[u8] = b"official linux x64 tarball";
 pub const DAEMON_PID: u32 = 4242;
+pub const PAIRING_CODE: &str = "K7Q2ZP";
 
 pub struct World {
     pub ssh_calls: Vec<Vec<String>>,
@@ -31,6 +32,7 @@ pub struct World {
     pub metadata: Vec<u8>,
     pub served_archive: Vec<u8>,
     pub health_pid: u32,
+    pub strict_auth: bool,
     pub masters: Vec<watch::Sender<bool>>,
 }
 
@@ -63,6 +65,7 @@ impl Default for World {
             metadata: metadata_with(Some(format!("sha256:{}", sha256_hex(ARCHIVE)))),
             served_archive: ARCHIVE.to_vec(),
             health_pid: DAEMON_PID,
+            strict_auth: true,
             masters: Vec::new(),
         }
     }
@@ -88,6 +91,8 @@ impl World {
             }
             ["install", ..] => "fail digest-mismatch".into(),
             ["start", _, port] => self.start(port.parse().unwrap()),
+            ["pair", pid] if *pid == DAEMON_PID.to_string() => format!("ok code {PAIRING_CODE}"),
+            ["pair", _] => "fail listener-not-owned".into(),
             ["cat", ">", _] => {
                 self.uploads.push(stdin.to_vec());
                 String::new()
@@ -163,17 +168,15 @@ impl Ports for FakePorts {
         }
     }
 
-    async fn local_request(&self, url: &str, post: bool) -> Result<Vec<u8>, HttpFailure> {
+    async fn local_get(&self, url: &str) -> Result<Vec<u8>, HttpFailure> {
         let world = self.world();
-        let body = match (url.rsplit_once('/').map(|(_, path)| path), post) {
-            (Some("health"), false) => {
-                serde_json::json!({ "status": "ok", "pid": world.health_pid })
-            }
-            (Some("pair"), true) => {
-                serde_json::json!({ "success": true, "data": { "pairingCode": "K7Q2ZP" } })
-            }
-            _ => return Err(HttpFailure::NotFound),
-        };
+        if !url.ends_with("/health") {
+            return Err(HttpFailure::NotFound);
+        }
+        let mut body = serde_json::json!({ "status": "ok", "pid": world.health_pid });
+        if world.strict_auth {
+            body["strictAuth"] = true.into();
+        }
         Ok(body.to_string().into_bytes())
     }
 
