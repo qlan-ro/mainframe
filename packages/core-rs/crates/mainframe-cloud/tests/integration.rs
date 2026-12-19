@@ -3,6 +3,7 @@
 mod artifacts;
 mod invitations;
 mod issues;
+mod knowledge;
 mod membership;
 mod shares;
 mod support;

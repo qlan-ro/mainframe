@@ -7,7 +7,7 @@ use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, 
 use crate::error::ApiError;
 use crate::identity::VerifiedMember;
 
-const SCHEMA_VERSION: i64 = 4;
+const SCHEMA_VERSION: i64 = 5;
 
 #[derive(Debug, thiserror::Error)]
 pub enum CloudStoreError {
@@ -92,6 +92,9 @@ fn migrate(conn: &mut Connection) -> Result<(), CloudStoreError> {
         }
         if version < 4 {
             tx.execute_batch(include_str!("shares/schema.sql"))?;
+        }
+        if version < 5 {
+            tx.execute_batch(include_str!("knowledge.sql"))?;
         }
         tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         tx.commit()?;

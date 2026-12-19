@@ -1,6 +1,6 @@
 export interface CloudRequest {
   path: string;
-  method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
 }
 export type CloudTransport = (request: CloudRequest) => Promise<{ status: number; body: unknown }>;

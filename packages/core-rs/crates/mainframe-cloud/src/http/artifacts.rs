@@ -1,14 +1,13 @@
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, Query, State, rejection::QueryRejection};
 use axum::routing::{get, post};
-use rusqlite::Transaction;
 
-use crate::access::{Access, require_member};
+use super::project;
 use crate::artifacts::{
     Artifact, ArtifactComment, ArtifactPatch, Folder, IssueLink, NewFolder, Publish, RequestReview,
     Review, Search, Snapshot, Version, discussion, library, versions,
 };
-use crate::{ApiError, ApiResult, Body, Caller, CloudStore, Data, NewComment};
+use crate::{ApiError, ApiResult, Body, Caller, CloudStore, NewComment};
 
 pub(super) fn routes() -> Router<CloudStore> {
     Router::new()
@@ -34,18 +33,6 @@ fn version_routes() -> Router<CloudStore> {
         .route("/comments/{item}/resolve", post(resolve))
         .route("/reviews", post(request_review))
         .route("/reviews/{item}/complete", post(complete))
-}
-
-async fn project<T: Send + 'static>(
-    store: CloudStore,
-    Caller(member): Caller,
-    id: String,
-    operation: impl FnOnce(&Transaction<'_>, &Access) -> Result<T, ApiError> + Send + 'static,
-) -> ApiResult<T> {
-    store
-        .transact(move |tx| operation(tx, &require_member(tx, &member, &id)?))
-        .await
-        .map(Data)
 }
 
 async fn folders(

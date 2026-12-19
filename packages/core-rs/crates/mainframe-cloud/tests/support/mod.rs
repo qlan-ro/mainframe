@@ -152,6 +152,10 @@ impl Client {
         self.send(Method::PATCH, uri, Some(body), &[]).await
     }
 
+    pub async fn put(&self, uri: &str, body: Value) -> Reply {
+        self.send(Method::PUT, uri, Some(body), &[]).await
+    }
+
     pub async fn delete(&self, uri: &str) -> Reply {
         self.send(Method::DELETE, uri, None, &[]).await
     }

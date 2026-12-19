@@ -1,13 +1,30 @@
 mod artifacts;
 mod issues;
+mod knowledge;
 mod membership;
 mod shares;
 mod templates;
 
 use axum::Router;
 use axum::routing::{delete, get, post};
+use rusqlite::Transaction;
 
+use crate::access::{Access, require_member};
 use crate::store::CloudStore;
+use crate::{ApiError, ApiResult, Caller, Data};
+
+/// Runs `operation` for a caller with a live membership in project `id`.
+async fn project<T: Send + 'static>(
+    store: CloudStore,
+    Caller(member): Caller,
+    id: String,
+    operation: impl FnOnce(&Transaction<'_>, &Access) -> Result<T, ApiError> + Send + 'static,
+) -> ApiResult<T> {
+    store
+        .transact(move |tx| operation(tx, &require_member(tx, &member, &id)?))
+        .await
+        .map(Data)
+}
 
 /// The `/v1` routes before state is attached, so a service can merge more
 /// routes that share the store. Every route requires a `VerifiedMember`.
@@ -16,6 +33,7 @@ pub fn routes() -> Router<CloudStore> {
         .nest("/v1/projects/{id}", artifacts::routes())
         .nest("/v1/projects/{id}", templates::routes())
         .nest("/v1/projects/{id}", share_routes())
+        .nest("/v1/projects/{id}/knowledge", knowledge::routes())
         .route("/v1/me", get(membership::me))
         .route("/v1/workspace", get(membership::workspace))
         .route(
