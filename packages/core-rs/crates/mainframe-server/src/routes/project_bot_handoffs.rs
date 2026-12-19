@@ -88,6 +88,7 @@ async fn approve(
         question: found.question,
         home_chat_id: home.clone(),
         draft: None,
+        file_reference: None,
     };
     start_consult(&ctx, &project, &found.bot_id, &consult).await?;
     Ok(ok(proposal(&ctx, &project, &id, &home).await?))

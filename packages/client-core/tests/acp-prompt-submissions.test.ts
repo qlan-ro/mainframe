@@ -132,7 +132,7 @@ describe('what the daemon honors in a prompt', () => {
     [
       'a Mainframe daemon',
       { session: { prompt: { _meta: { '_mainframe.dev': advertised } } } },
-      { delivery: ['hold', 'steer_only'], attachmentIds: true, turnContext: true },
+      { delivery: ['hold', 'steer_only'], attachmentIds: true, turnContext: true, fileReference: false },
     ],
     ['a plain ACP peer', { session: { prompt: {} } }, NO_PROMPT_EXTENSIONS],
     ['a peer with no session capabilities', undefined, NO_PROMPT_EXTENSIONS],

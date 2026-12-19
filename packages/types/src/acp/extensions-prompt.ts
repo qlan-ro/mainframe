@@ -20,9 +20,17 @@ export type PromptDelivery = z.infer<typeof PromptDeliverySchema>;
 /** The most text one prompt's `turnContext` may carry, in UTF-8 bytes across all fields. */
 export const TURN_CONTEXT_MAX_BYTES = 32 * 1024;
 
+/** The most text one file reference may carry, in UTF-8 bytes. */
+export const FILE_REFERENCE_MAX_BYTES = 128 * 1024;
+
+/** One text file the sender chose for one turn: its bare name, never a path, and its text. */
+export const FileReferenceSchema = z.object({ name: z.string(), text: z.string() }).strict();
+export type FileReference = z.infer<typeof FileReferenceSchema>;
+
 /**
  * The sender's private context for one turn: the provider reads it, Mainframe never stores or shows it.
- * `projectInstructions` replaces the project's stored instructions on that turn.
+ * `projectInstructions` replaces the project's stored instructions on that turn. `fileReference` has its
+ * own limit and reaches a private consult too, never a shared bot.
  */
 export const TurnContextSchema = z
   .object({
@@ -30,6 +38,7 @@ export const TurnContextSchema = z
     projectMemory: z.string().optional(),
     projectKnowledge: z.array(z.string()).optional(),
     projectInstructions: z.string().optional(),
+    fileReference: FileReferenceSchema.optional(),
   })
   .loose();
 export type TurnContext = z.infer<typeof TurnContextSchema>;
@@ -53,6 +62,7 @@ export const PromptCapabilitiesMetaSchema = z
     delivery: lenientArray(PromptDeliverySchema).catch([]),
     attachmentIds: z.boolean().catch(false),
     turnContext: z.boolean().catch(false),
+    fileReference: z.boolean().catch(false),
   })
   .loose();
 export type PromptCapabilitiesMeta = z.infer<typeof PromptCapabilitiesMetaSchema>;

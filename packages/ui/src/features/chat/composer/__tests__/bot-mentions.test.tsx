@@ -4,7 +4,9 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { AssistantRuntime } from '@assistant-ui/react';
 import { $createNodeSelection, $getRoot, $setSelection } from 'lexical';
 import { searchFiles } from '@/lib/api/files';
+import { setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { BotMentionProvider } from '../bot-mentions';
+import { useFileReferences } from '../../file-reference/file-reference-store';
 import { editorOf, fieldText, findField, pressKey, setFieldMode, typeInto } from './composer-field-driver';
 
 const FINCH = { id: 'finch-id', name: 'Finch', shared: false };
@@ -238,4 +240,35 @@ it('sends only the visible question to a shared specialist once without another 
   expect(onSharedConsult).toHaveBeenCalledExactlyOnceWith(FINCH.id, 'Check this palette');
   expect(privateSend).not.toHaveBeenCalled();
   await waitFor(() => expect(fieldText(field)).toBe(''));
+});
+
+it('sends one chosen file with a private consult only, never to a shared bot', async () => {
+  setActiveDaemon({ id: 'studio', kind: 'remote', label: 'Studio Server', baseUrl: 'https://w', token: 't' });
+  const brief = { name: 'brief.md', text: 'Lauch on 20 January.' };
+  useFileReferences.getState().choose('thread-1', { reference: brief, workerId: 'studio' });
+  const onConsult = vi.fn(async () => {});
+  const tree = (shared: boolean) => (
+    <BotMentionProvider bots={[{ ...FINCH, shared }]} onConsult={onConsult} onSharedConsult={onConsult} fileReferences>
+      <Harness />
+    </BotMentionProvider>
+  );
+  const view = render(tree(true));
+  expect(screen.getByTestId('composer-file-reference')).toHaveTextContent('brief.md');
+  let field = await findField();
+  await selectFinch(field, 'keyboard');
+  typeInto(field, 'Where is the typo?');
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('goes only to a private bot');
+  expect(onConsult).not.toHaveBeenCalled();
+  view.unmount();
+
+  render(tree(false));
+  field = await findField();
+  await selectFinch(field, 'keyboard');
+  typeInto(field, 'Where is the typo?');
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  await waitFor(() => expect(fieldText(field)).toBe(''));
+  expect(onConsult).toHaveBeenCalledExactlyOnceWith(FINCH.id, 'Where is the typo?', undefined, brief);
+  expect(screen.queryByTestId('composer-file-reference')).toBeNull();
+  setActiveDaemon({ id: 'local', kind: 'local', label: 'Local', baseUrl: 'http://127.0.0.1:0', token: null });
 });

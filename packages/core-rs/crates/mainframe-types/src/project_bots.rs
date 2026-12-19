@@ -89,6 +89,8 @@ pub struct TurnInstructions {
     pub consult: bool,
     /// Shared project knowledge, for a shared bot's turns.
     pub knowledge: Vec<String>,
+    /// A shared bot's conversation, which teammates can read.
+    pub shared: bool,
 }
 
 const OPEN: &str = "<mainframe-bot-instructions";
@@ -145,7 +147,7 @@ pub fn prepend_instructions(block: &str, outgoing: &str) -> String {
     format!("{block}\n\n{outgoing}")
 }
 
-/// Removes the leading instructions and private context blocks and the
+/// Removes the leading instructions, private context and reference blocks and the
 /// blank line after each, so a transcript read back from the provider shows
 /// what the user typed.
 #[must_use]
@@ -153,6 +155,7 @@ pub fn strip_instructions(text: &str) -> &str {
     let blocks = [
         (OPEN, CLOSE),
         (crate::turn_context::OPEN, crate::turn_context::CLOSE),
+        (crate::file_reference::OPEN, crate::file_reference::CLOSE),
         (crate::session_folders::OPEN, crate::session_folders::CLOSE),
     ];
     let mut rest = text;

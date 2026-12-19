@@ -46,6 +46,34 @@ pub(super) async fn status(
     Ok(ok(load(&ctx, &id).await?))
 }
 
+async fn check_source_links(ctx: &AppCtx, id: &str) -> Result<(), ApiError> {
+    let chat_id = id.to_owned();
+    if ctx
+        .core
+        .db
+        .call(move |db| mainframe_db::branch_sources::active(db.connection(), &chat_id))
+        .await?
+    {
+        return Err(conflict("Stop sharing before moving this session."));
+    }
+    if load(ctx, id).await?.is_some() {
+        return Err(conflict("This session already moved."));
+    }
+    let key = id.to_owned();
+    let bot = ctx
+        .core
+        .db
+        .call(move |db| {
+            Ok(db.project_bots.turn_instructions(&key)?.is_some()
+                || mainframe_db::shared_bots::turn_instructions(db.connection(), &key)?.is_some())
+        })
+        .await?;
+    if bot {
+        return Err(conflict("Bot conversations stay on their worker."));
+    }
+    Ok(())
+}
+
 async fn source(
     ctx: &AppCtx,
     id: &str,
@@ -75,30 +103,7 @@ async fn source(
     if expected.is_some_and(|stamp| stamp != chat.updated_at) {
         return Err(conflict("The conversation changed. Review it again."));
     }
-    let chat_id = id.to_owned();
-    if ctx
-        .core
-        .db
-        .call(move |db| mainframe_db::branch_sources::active(db.connection(), &chat_id))
-        .await?
-    {
-        return Err(conflict("Stop sharing before moving this session."));
-    }
-    if load(ctx, id).await?.is_some() {
-        return Err(conflict("This session already moved."));
-    }
-    let key = id.to_owned();
-    let bot = ctx
-        .core
-        .db
-        .call(move |db| {
-            Ok(db.project_bots.turn_instructions(&key)?.is_some()
-                || mainframe_db::shared_bots::turn_instructions(db.connection(), &key)?.is_some())
-        })
-        .await?;
-    if bot {
-        return Err(conflict("Bot conversations stay on their worker."));
-    }
+    check_source_links(ctx, id).await?;
     let root = manager
         .get_effective_path(id)
         .ok_or_else(|| conflict("The session folder is unavailable."))?;

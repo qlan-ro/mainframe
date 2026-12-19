@@ -26,7 +26,12 @@ export class PromptConnectionLost extends Error {
 export type PromptExtensions = PromptCapabilitiesMeta;
 
 /** A plain ACP peer: no delivery choice, attachment ids or private context. */
-export const NO_PROMPT_EXTENSIONS: PromptExtensions = { delivery: [], attachmentIds: false, turnContext: false };
+export const NO_PROMPT_EXTENSIONS: PromptExtensions = {
+  delivery: [],
+  attachmentIds: false,
+  turnContext: false,
+  fileReference: false,
+};
 
 function field(value: unknown, key: string): unknown {
   return typeof value === 'object' && value !== null ? (value as Record<string, unknown>)[key] : undefined;

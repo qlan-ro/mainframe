@@ -16,6 +16,7 @@ fn the_bot_and_private_context_blocks_are_left_out_of_the_users_message() {
         personal: None,
         consult: false,
         knowledge: Vec::new(),
+        shared: false,
     };
     let context = TurnContext {
         global_memory: Some("I prefer short answers.".into()),

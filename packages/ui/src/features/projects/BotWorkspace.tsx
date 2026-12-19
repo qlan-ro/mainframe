@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Bot, Lock, Sparkles, Users } from 'lucide-react';
-import type { ConsultDraft, ProjectBot } from '@qlan-ro/mainframe-types';
+import type { ConsultDraft, FileReference, ProjectBot } from '@qlan-ro/mainframe-types';
 import { BotThreadName } from '../chat/messages/bot-thread-context';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { projectBots } from '@/lib/api/project-bots';
@@ -13,7 +13,8 @@ import { sendRemoteConsult } from './placement/remote-consult';
 import { isMacBuild } from './placement/mac-build';
 import { useMacBuild } from './placement/use-mac-build';
 import { remoteMentionId, useConsults, useRemoteSpecialists } from './use-home-consults';
-import { BotMentionProvider } from '@/features/chat/composer/bot-mentions';
+import { BotMentionProvider, ConsultRefused } from '@/features/chat/composer/bot-mentions';
+import { checkReferenceDestination } from '@/features/chat/file-reference/destination';
 import { useChatExtrasSelector } from '@/features/chat/runtime/chat-extras';
 import { useProjects } from '../sessions/use-projects';
 import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
@@ -43,7 +44,7 @@ function useLocalConsult(
     if (worker !== getActiveDaemon()) throw new Error('Worker changed.');
     return drafts.filter((d) => d.projectId === projectId);
   }
-  async function consult(botId: string, question: string, draft?: ConsultDraft) {
+  async function consult(botId: string, question: string, draft?: ConsultDraft, file?: FileReference) {
     const bot = bots.find((b) => b.id === botId);
     if (!bot || bot.shared || worker !== getActiveDaemon() || (draft && draft.projectId !== projectId))
       throw new Error('Choose an available private bot and draft.');
@@ -51,7 +52,8 @@ function useLocalConsult(
     const target = fresh.bots.find((b) => b.id === botId);
     if (worker !== getActiveDaemon() || !target || target.coordinator || target.shared || target.name !== bot.name)
       throw new Error('Choose the bot again.');
-    const key = JSON.stringify([botId, question, draft]);
+    if (file) await checkReferenceDestination(worker.id);
+    const key = JSON.stringify([botId, question, draft, file]);
     const requestId = pending.current?.key === key ? pending.current.id : crypto.randomUUID();
     pending.current = { id: requestId, key };
     const { chatId } = await projectBots.consult(port, projectId, botId, {
@@ -59,6 +61,7 @@ function useLocalConsult(
       homeChatId: conversation,
       question,
       draft,
+      fileReference: file,
     });
     if (worker !== getActiveDaemon()) return;
     sent({ botId, name: bot.name, question, chatId });
@@ -87,9 +90,10 @@ function Coordinator({ children, ...props }: Coord) {
     [props.bots, remote.mentions, shared.mentions],
   );
   const build = useMacBuild(home);
-  async function consult(botId: string, question: string, draft?: ConsultDraft) {
+  async function consult(botId: string, question: string, draft?: ConsultDraft, file?: FileReference) {
     const placed = remote.bots.find((b) => remoteMentionId(b) === botId);
-    if (!placed) return local.consult(botId, question, draft);
+    if (!placed) return local.consult(botId, question, draft, file);
+    if (file) throw new ConsultRefused('A file reference goes only to a bot on this worker.');
     const row =
       !draft && isMacBuild(home, placed, question)
         ? await build.send(placed, question)
@@ -101,6 +105,7 @@ function Coordinator({ children, ...props }: Coord) {
       bots={mentions}
       onConsult={consult}
       onSharedConsult={shared.send}
+      fileReferences
       loadDrafts={local.loadDrafts}
       choice={build.panel}
       sending={build.sending}

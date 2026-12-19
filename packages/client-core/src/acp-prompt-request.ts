@@ -25,9 +25,22 @@ export class TurnContextTooLarge extends NotSentError {
   }
 }
 
-/** Only a daemon that advertised it gets the private context; an older one sends the turn without it. */
-function wireTurnContext(context: TurnContext | undefined, honored: boolean): TurnContext | undefined {
-  if (!context || !honored) return undefined;
+/** The worker cannot take a referenced file, so nothing was sent. */
+export class FileReferenceNotHonored extends NotSentError {
+  constructor() {
+    super('This worker can’t take a file reference. Update Mainframe on it, then try again.');
+    this.name = 'FileReferenceNotHonored';
+  }
+}
+
+/**
+ * Only a daemon that advertised it gets the private context; an older one sends the turn without it.
+ * A referenced file is never dropped that way: without support the turn is not sent.
+ */
+function wireTurnContext(context: TurnContext | undefined, extensions: PromptExtensions): TurnContext | undefined {
+  if (context?.fileReference && !(extensions.turnContext && extensions.fileReference))
+    throw new FileReferenceNotHonored();
+  if (!context || !extensions.turnContext) return undefined;
   const fields = [context.globalMemory, context.projectMemory, context.projectInstructions];
   const text = [...fields, ...(context.projectKnowledge ?? [])].join('');
   if (new TextEncoder().encode(text).length > TURN_CONTEXT_MAX_BYTES) throw new TurnContextTooLarge();
@@ -55,8 +68,9 @@ export function promptRequest(
   idempotencyKey: string,
 ): KeyedPromptRequest {
   if (meta.attachmentIds?.length && !extensions.attachmentIds) throw new AttachmentsNotHonored();
-  const delivery = wireDelivery(meta.delivery, extensions.delivery);
-  const turnContext = wireTurnContext(meta.turnContext, extensions.turnContext);
+  const turnContext = wireTurnContext(meta.turnContext, extensions);
+  // A steer can be held by the daemon, and a referenced file must reach the turn it was chosen for.
+  const delivery = turnContext?.fileReference ? undefined : wireDelivery(meta.delivery, extensions.delivery);
   const send: PromptSendMeta = {
     ...(meta.attachmentIds?.length && { attachmentIds: meta.attachmentIds }),
     ...(delivery && { delivery }),

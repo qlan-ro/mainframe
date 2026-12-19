@@ -230,6 +230,7 @@ impl ProjectBotsRepository {
                         personal: personal.then(|| row.get(4)).transpose()?,
                         consult: !direct,
                         knowledge: Vec::new(),
+                        shared: false,
                     })
                 },
             )

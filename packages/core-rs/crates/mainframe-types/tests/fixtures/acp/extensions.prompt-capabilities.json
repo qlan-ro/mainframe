@@ -2,5 +2,6 @@
   "_provenance": "synthetic",
   "delivery": ["hold", "steer", "steer_only"],
   "attachmentIds": true,
-  "turnContext": true
+  "turnContext": true,
+  "fileReference": true
 }

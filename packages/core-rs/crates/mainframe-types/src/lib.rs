@@ -33,6 +33,7 @@ pub mod device;
 pub mod display;
 pub mod events;
 pub mod external_mcp;
+pub mod file_reference;
 pub mod git;
 pub mod host;
 pub mod html_preview;

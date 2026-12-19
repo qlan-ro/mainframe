@@ -1,8 +1,10 @@
 //! A desktop prompt's private context reaches the bot's provider for one turn
-//! only: never the transcript, the stored settings or a consult.
+//! only: never the transcript, the stored settings or a consult. A file the
+//! member referenced reaches one turn, a private consult included.
 
 use mainframe_chat::chat_manager::{PromptRoute, PromptSubmission};
 use mainframe_types::content::LeafContent;
+use mainframe_types::file_reference::FileReference;
 use mainframe_types::turn_context::TurnContext;
 use serde_json::json;
 
@@ -29,6 +31,7 @@ fn context() -> TurnContext {
         project_memory: Some("Northwind launches in May.".into()),
         project_knowledge: Some(vec!["Use navy for launch buttons.".into()]),
         project_instructions: Some("Use American English.".into()),
+        file_reference: None,
     }
 }
 
@@ -109,4 +112,75 @@ async fn a_consult_never_takes_private_context() {
         !sent.contains("mainframe-private-context") && !sent.contains("metric"),
         "{sent}"
     );
+}
+
+fn brief() -> FileReference {
+    FileReference {
+        name: "brief.md".into(),
+        text: "Lauch on 20 January.".into(),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_referenced_file_reaches_one_turn_and_never_the_transcript() {
+    let bots = Bots::start("bots-file-reference").await;
+    let home = bots.home().await;
+    let manager = &bots.client.ctx.chat.chat_manager;
+    let context = TurnContext {
+        file_reference: Some(brief()),
+        ..TurnContext::default()
+    };
+
+    let turn = submission("Where is the typo?", Some(context));
+    manager.submit_prompt(&home, turn).await.unwrap();
+    let sent = bots.sent_to(&home).pop().unwrap();
+    assert!(
+        sent.contains("<mainframe-private-reference>")
+            && sent.contains("File: brief.md\n\nLauch on 20 January.")
+            && sent.ends_with("</mainframe-private-reference>\n\nWhere is the typo?"),
+        "{sent}"
+    );
+    let shown = serde_json::to_string(&manager.get_messages(&home).await).unwrap();
+    assert!(
+        !shown.contains("Lauch") && shown.contains("Where is the typo?"),
+        "{shown}"
+    );
+
+    bots.live.end_turn(&home, "success");
+    let next = submission("Make a PDF of every brochure", None);
+    manager.submit_prompt(&home, next).await.unwrap();
+    let next = bots.sent_to(&home).pop().unwrap();
+    assert!(
+        !next.contains("Lauch") && !next.contains("brief.md"),
+        "{next}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_private_consult_sends_only_the_selected_file_with_its_question() {
+    let bots = Bots::start("bots-file-reference-consult").await;
+    let (finch, home) = (bots.finch().await, bots.home().await);
+    let route = format!("POST {}/{finch}/consult", bots.base);
+    let ask = |request: &str, name: &str| {
+        json!({ "homeChatId": home, "requestId": request, "question": "Review it",
+            "fileReference": { "name": name, "text": "Lauch on 20 January." } })
+    };
+
+    let (status, refused) = bots.client.send(&route, ask("r0", "Mac/brief.md")).await;
+    assert_eq!(status, 400, "{refused}");
+    let (status, asked) = bots.client.send(&route, ask("r1", "brief.md")).await;
+    assert_eq!(status, 200, "{asked}");
+    let chat = asked["data"]["chatId"].as_str().unwrap().to_owned();
+    let sent = bots.sent_to(&chat).pop().unwrap();
+    assert!(
+        sent.contains("File: brief.md\n\nLauch on 20 January."),
+        "{sent}"
+    );
+    assert!(sent.trim_end().ends_with("Review it"), "{sent}");
+    let manager = &bots.client.ctx.chat.chat_manager;
+    let shown = serde_json::to_string(&manager.get_messages(&chat).await).unwrap();
+    assert!(!shown.contains("Lauch"), "{shown}");
+    let listed = format!("GET {}/consults?homeChatId={home}", bots.base);
+    let consults = serde_json::to_string(&bots.client.data(&listed, "").await).unwrap();
+    assert!(!consults.contains("Lauch"), "{consults}");
 }

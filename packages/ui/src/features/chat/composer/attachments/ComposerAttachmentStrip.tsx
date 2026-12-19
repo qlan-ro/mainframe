@@ -20,6 +20,7 @@ import { fileExtMeta } from '../../messages/file-ext-colors';
 import { useActiveThreadId } from '../../runtime/use-active-thread-id';
 import { useDraftItems } from '../draft-content/draft-content-store';
 import { DraftContentTiles } from '../draft-content/DraftContentTiles';
+import { FileReferenceTile } from '../../file-reference/FileReferenceTile';
 import { DraftTile, ExtensionLead, RemoveTileButton, ThumbLead } from '../draft-content/DraftTile';
 import { useImageSize } from '../draft-content/use-image-size';
 
@@ -141,6 +142,7 @@ export function ComposerAttachments({ insertAsText }: { insertAsText?: InsertPas
         {() => <ComposerAttachmentTile insertAsText={insertAsText} />}
       </ComposerPrimitive.Attachments>
       <DraftContentTiles />
+      <FileReferenceTile />
     </div>
   );
 }

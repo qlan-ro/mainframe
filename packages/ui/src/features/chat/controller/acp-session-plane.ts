@@ -24,7 +24,7 @@ import { ResumeCursorTracker } from '@qlan-ro/mainframe-client-core/controller/a
 import { liveCompactionEvent } from '@qlan-ro/mainframe-client-core/controller/acp-compaction-events';
 import { showNotice } from './acp-notice-toast';
 import { assertLive } from './send-attempt';
-import { getTurnContext } from '../../projects/turn-context';
+import { sendContext } from '../file-reference/destination';
 
 export interface AcpSessionPlaneHost {
   getChatId: () => string;
@@ -143,7 +143,7 @@ export class AcpSessionPlane {
     assertLive(live);
     const { extensions } = this.attachment.requireClient().prompts;
     const chatId = this.host.getChatId();
-    const turnContext = await getTurnContext(chatId, this.host.getChat?.());
+    const turnContext = await sendContext(chatId, this.host.getChat?.(), meta.turnContext?.fileReference);
     assertLive(live);
     return this.submissions.submit(promptRequest(chatId, text, { ...meta, turnContext }, extensions, key));
   }

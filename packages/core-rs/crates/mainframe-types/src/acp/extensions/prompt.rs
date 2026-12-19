@@ -61,6 +61,9 @@ pub struct PromptCapabilitiesMeta {
     pub delivery: Vec<PromptDelivery>,
     pub attachment_ids: bool,
     pub turn_context: bool,
+    /// A `turnContext` may carry one `fileReference`.
+    #[serde(default)]
+    pub file_reference: bool,
 }
 
 /// Why a `session/prompt` was answered with `-32800` before insertion: the

@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import type { ConsultDraftChoice } from '@qlan-ro/mainframe-types';
+import type { ConsultDraftChoice, FileReference } from '@qlan-ro/mainframe-types';
 import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
 import { useAui } from '@assistant-ui/react';
 import { mainframeUserInlineFormatter } from '../messages/user-directives';
@@ -12,6 +12,8 @@ import type { BotMentionDraft } from './lexical/bot-mention-draft';
 import type { LexicalComposerBridge } from './lexical/lexical-bridge';
 import { readLiveComposerState } from './read-live-composer-state';
 import { useComposerSegments } from './segments/segment-store';
+import { chosenFileFor, useFileReferences } from '../file-reference/file-reference-store';
+import { referenceRefusal } from '../file-reference/submit-guard';
 import type { SubmitComposition } from './segments/use-submit-composition';
 
 function hasExtraContent(threadId: string) {
@@ -43,11 +45,18 @@ async function sendQuestion(
   botId: string,
   question: string,
   choice?: ConsultDraftChoice,
+  file?: FileReference,
 ) {
-  if (!choice) return mentions.onConsult(botId, question);
-  const { id, origin, projectId, revision } = choice;
-  await mentions.onConsult(botId, question, { id, origin, projectId, revision });
-  mentions.select();
+  const draft = choice && {
+    id: choice.id,
+    origin: choice.origin,
+    projectId: choice.projectId,
+    revision: choice.revision,
+  };
+  if (file) await mentions.onConsult(botId, question, draft, file);
+  else if (draft) await mentions.onConsult(botId, question, draft);
+  else await mentions.onConsult(botId, question);
+  if (choice) mentions.select();
 }
 
 export function useSubmitBotMention(bridge: LexicalComposerBridge | null, send: SubmitComposition) {
@@ -83,13 +92,19 @@ export function useSubmitBotMention(bridge: LexicalComposerBridge | null, send: 
     const choice = selected?.key === target.key ? selected.choice : undefined;
     if (bot.shared && choice) return reject('Remove private drafts before asking a shared bot.');
     if (choice?.cloud) return reject('Cloud drafts cannot be sent to a private bot.');
+    const chosen = chosenFileFor(threadId);
+    if (chosen && (bot.shared || !mentions.fileReferences))
+      return reject('Remove the file reference: it goes only to a private bot.');
+    const refusal = chosen && referenceRefusal(threadId, chosen);
+    if (refusal) return reject(refusal);
     pendingRef.current = true;
     setPending(true);
     setFailure(null);
     void (async () => {
       try {
         if (sharedSend) await sharedSend(bot.id, draft.question);
-        else await sendQuestion(mentions, bot.id, draft.question, choice);
+        else await sendQuestion(mentions, bot.id, draft.question, choice, chosen?.reference);
+        if (chosen) useFileReferences.getState().clear(threadId, chosen);
         if (bridge?.getBotDraft() === draft && readLiveComposerState(composer).text === state.text)
           composer.setText('');
       } catch (error) {

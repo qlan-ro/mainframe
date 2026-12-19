@@ -1,6 +1,7 @@
 use mainframe_types::acp::extensions::PromptDelivery;
 use mainframe_types::acp::jsonrpc::error_codes::INVALID_PARAMS;
 use mainframe_types::content::LeafContent;
+use mainframe_types::file_reference::FILE_REFERENCE_MAX_BYTES;
 use mainframe_types::turn_context::TURN_CONTEXT_MAX_BYTES;
 use serde_json::{Value, json};
 
@@ -201,6 +202,24 @@ fn a_malformed_or_unsupported_prompt_is_invalid_params() {
             json!([text("a")]),
             json!({"_meta": {"_mainframe.dev": {"turnContext": {"globalMemory": memory}}}}),
             "turnContext must be at most",
+        ),
+        (
+            "reference with a path",
+            json!([text("a")]),
+            json!({"_meta": {"_mainframe.dev": {"turnContext": {"fileReference": {"name": "docs/brief.md", "text": "Hi"}}}}}),
+            "bare file name",
+        ),
+        (
+            "oversized reference",
+            json!([text("a")]),
+            json!({"_meta": {"_mainframe.dev": {"turnContext": {"fileReference": {"name": "brief.md", "text": "x".repeat(FILE_REFERENCE_MAX_BYTES + 1)}}}}}),
+            "at most 131072 bytes",
+        ),
+        (
+            "binary reference",
+            json!([text("a")]),
+            json!({"_meta": {"_mainframe.dev": {"turnContext": {"fileReference": {"name": "a.bin", "text": "a\u{0}b"}}}}}),
+            "text file",
         ),
         (
             "knowledge not a list",

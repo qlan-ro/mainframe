@@ -10,7 +10,9 @@ use axum::routing::{get, post};
 use mainframe_chat::chat_manager::{PromptRoute, PromptSubmission};
 use mainframe_db::ConsultReservation;
 use mainframe_types::content::LeafContent;
+use mainframe_types::file_reference::FileReference;
 use mainframe_types::project_bots::ProjectBot;
+use mainframe_types::turn_context::TurnContext;
 use serde::Deserialize;
 use serde_json::json;
 
@@ -41,6 +43,7 @@ struct ConsultBody {
     question: String,
     home_chat_id: String,
     draft: Option<DraftRef>,
+    file_reference: Option<FileReference>,
 }
 
 async fn require_home(ctx: &AppCtx, project: &str, home: &str) -> Result<(), ApiError> {
@@ -87,15 +90,24 @@ fn check_consult(body: &ConsultBody, bot: &ProjectBot) -> Result<(), ApiError> {
     if body.question.trim().is_empty() {
         return Err(bad("A consult needs a question"));
     }
+    if let Some(problem) = body
+        .file_reference
+        .as_ref()
+        .and_then(FileReference::problem)
+    {
+        return Err(bad(problem));
+    }
     check_text(&body.question, "question")
 }
 
 /// Sends `prompt` as the chat's message keyed by `key` unless it already went.
+/// A referenced file reaches the provider on that turn only.
 pub(super) async fn ask_once(
     ctx: &AppCtx,
     chat_id: &str,
     key: &str,
     prompt: String,
+    file_reference: Option<FileReference>,
 ) -> Result<(), ApiError> {
     let manager = &ctx.chat.chat_manager;
     let message_id = crate::acp_ws::keyed_message_id(chat_id, key);
@@ -116,7 +128,10 @@ pub(super) async fn ask_once(
         invocation: None,
         route: PromptRoute::Hold,
         message_id: Some(message_id),
-        turn_context: None,
+        turn_context: file_reference.map(|file_reference| TurnContext {
+            file_reference: Some(file_reference),
+            ..TurnContext::default()
+        }),
     };
     manager
         .submit_prompt(chat_id, submission)
@@ -197,7 +212,7 @@ async fn start_consult(
     };
     require_home(ctx, project, &body.home_chat_id).await?;
     let key = format!("bot-consult:{}", body.request_id);
-    ask_once(ctx, &chat_id, &key, text).await?;
+    ask_once(ctx, &chat_id, &key, text, body.file_reference.clone()).await?;
     let accepted = chat_id.clone();
     ctx.core
         .db

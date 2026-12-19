@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext, useState, type ReactNode } from 'react';
-import type { ConsultDraft, ConsultDraftChoice } from '@qlan-ro/mainframe-types';
+import type { ConsultDraft, ConsultDraftChoice, FileReference } from '@qlan-ro/mainframe-types';
 
 export interface BotMention {
   id: string;
@@ -21,7 +21,9 @@ export class ConsultRefused extends Error {
 export interface BotMentionProviderProps {
   bots: readonly BotMention[];
   onSharedConsult?: (botId: string, question: string) => Promise<void>;
-  onConsult: (botId: string, question: string, draft?: ConsultDraft) => Promise<void>;
+  onConsult: (botId: string, question: string, draft?: ConsultDraft, file?: FileReference) => Promise<void>;
+  /** Whether `onConsult` takes a referenced file to a private bot. */
+  fileReferences?: boolean;
   loadDrafts?: () => Promise<ConsultDraftChoice[]>;
   /** Shown under a single private mention, before Send. */
   choice?: ReactNode;

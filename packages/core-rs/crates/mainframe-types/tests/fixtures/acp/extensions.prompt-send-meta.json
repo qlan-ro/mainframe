@@ -6,6 +6,7 @@
     "globalMemory": "Prefers metric units.",
     "projectMemory": "Northwind launches in May.",
     "projectKnowledge": ["Use navy for launch buttons."],
-    "projectInstructions": "Use British English."
+    "projectInstructions": "Use British English.",
+    "fileReference": { "name": "brief.md", "text": "Lauch on 20 January." }
   }
 }

@@ -46,6 +46,22 @@ export function release(api: CloudWorkersApi, worker: CloudWorker, access: Cloud
   void api.release(worker.id, access.ticket).catch(() => undefined);
 }
 
+/** Rechecks, with Cloud, that this member still holds the open workspace's grant. */
+export async function confirmWorkspaceGrant(id: string) {
+  const lease = current;
+  if (!lease || lease.id !== id || getActiveDaemon().id !== id) throw new Error('Open the project worker again.');
+  const fresh = await lease.api.get(lease.worker.id);
+  const expires = Date.parse(lease.access.expiresAt) - Date.now();
+  if (
+    current !== lease ||
+    getActiveDaemon().id !== id ||
+    fresh.retiredAt ||
+    fresh.workspaceId !== lease.worker.workspaceId ||
+    !(expires > 10000)
+  )
+    throw new Error('Your access to this project worker changed.');
+}
+
 export async function obtain(api: CloudWorkersApi, worker: CloudWorker) {
   const access = await api.access(worker.id);
   const remaining = Date.parse(access.expiresAt) - Date.now();

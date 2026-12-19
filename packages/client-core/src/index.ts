@@ -6,7 +6,13 @@ export { AcpWork, StaleWorkTarget, WORK_STOP_CONFIRM_MS } from './acp-work-stop'
 export type { WorkEnd, WorkTarget, WorkTask } from './acp-work-stop';
 export { NotSentError } from './not-sent-error';
 export { PROMPT_WITHDRAWN, PromptConnectionLost, promptWithdrawal, type PromptExtensions } from './acp-prompt-client';
-export { AttachmentsNotHonored, TurnContextTooLarge, promptRequest, wireDelivery } from './acp-prompt-request';
+export {
+  AttachmentsNotHonored,
+  FileReferenceNotHonored,
+  TurnContextTooLarge,
+  promptRequest,
+  wireDelivery,
+} from './acp-prompt-request';
 export { RpcError } from './acp-rpc-error';
 export type { AcpRuntime } from './acp-runtime';
 export type { TurnRowInfo } from './acp-turn-rows';

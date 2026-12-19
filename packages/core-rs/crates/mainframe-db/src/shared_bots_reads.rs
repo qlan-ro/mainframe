@@ -91,6 +91,7 @@ pub fn turn_instructions(
                     personal: None,
                     consult: SharedKind::parse(&kind) == SharedKind::Consult,
                     knowledge: serde_json::from_str(&knowledge).unwrap_or_default(),
+                    shared: true,
                 })
             },
         )

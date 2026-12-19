@@ -1,11 +1,13 @@
 //! A desktop prompt's private context: the sender's memory, the project's
 //! knowledge and, when the desktop supplies them, the project's instructions.
-//! It reaches the provider for one turn and is never stored or shown.
+//! It reaches the provider for one turn and is never stored or shown. A file
+//! the sender referenced for the turn rides along under its own limit.
 
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::file_reference::FileReference;
 use crate::project_bots::{TurnInstructions, bullets, escape_block};
 
 /// The most text one prompt's context may carry, in bytes across all fields.
@@ -27,6 +29,9 @@ pub struct TurnContext {
     /// Replaces the project's stored instructions for this turn only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_instructions: Option<String>,
+    /// Counted against its own limit, not [`TURN_CONTEXT_MAX_BYTES`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_reference: Option<FileReference>,
 }
 
 // Never prints the text, so a logged prompt cannot leak it.
@@ -92,15 +97,23 @@ impl TurnContext {
     }
 }
 
-/// What a turn's provider reads before the typed text: the bot block, then
-/// the private block. `context` overrides the project's instructions on this
-/// turn only. A consult never takes private context.
+/// What a turn's provider reads before the typed text: the bot block, the
+/// private block, then the referenced file. `context` overrides the project's
+/// instructions on this turn only. A consult takes only the referenced file,
+/// and a shared bot's turn never takes it.
 #[must_use]
 pub fn turn_preamble(
     instructions: Option<TurnInstructions>,
     context: Option<&TurnContext>,
 ) -> Option<String> {
-    let context = context.filter(|_| instructions.as_ref().is_none_or(|turn| !turn.consult));
+    let reference = context
+        .and_then(|c| c.file_reference.as_ref())
+        .filter(|_| instructions.as_ref().is_none_or(|turn| !turn.shared));
+    let context = context.filter(|_| {
+        instructions
+            .as_ref()
+            .is_none_or(|turn| !turn.consult && !turn.shared)
+    });
     let bot = instructions.map(|mut turn| {
         if let Some(project) = context.and_then(|c| c.project_instructions.as_ref()) {
             turn.project.clone_from(project);
@@ -110,6 +123,7 @@ pub fn turn_preamble(
     let blocks: Vec<String> = [
         bot.as_ref().and_then(TurnInstructions::render),
         context.and_then(|c| c.render(bot.is_none())),
+        reference.map(FileReference::render),
     ]
     .into_iter()
     .flatten()

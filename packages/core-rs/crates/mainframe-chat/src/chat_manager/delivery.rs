@@ -26,6 +26,10 @@ impl<'a> NewMessage<'a> {
             ..Self::default()
         }
     }
+
+    pub(super) fn references_file(&self) -> bool {
+        self.context.is_some_and(|c| c.file_reference.is_some())
+    }
 }
 
 /// How a plain-text send reaches the adapter.

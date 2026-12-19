@@ -59,6 +59,8 @@ import { expandSessionMentions } from '../../session-references/session-mention'
 import { sessionReferencesFor, useSessionReferences } from '../sessions/session-reference-store';
 import { holdUnsent, unsentMetadata } from '../unsent/unsent-store';
 import { useComposerSegments } from './segment-store';
+import { chosenFileFor, useFileReferences, withFileReference } from '../../file-reference/file-reference-store';
+import { refuseReference } from '../../file-reference/submit-guard';
 import { serializeComposition } from './serialize-composition';
 
 /** `steer` folds the message into the running turn; anything else sends or queues it (C9). */
@@ -72,6 +74,7 @@ function plainNote(threadId: string, composer: Composer) {
     !readLiveComposerState(composer).attachments.length &&
     !draftItemsOf(threadId).length &&
     !sessionReferencesFor(threadId).size &&
+    !chosenFileFor(threadId) &&
     !segments?.liveQuote &&
     !segments?.committed.length
   );
@@ -131,12 +134,15 @@ export function useSubmitComposition(): SubmitComposition {
       submitKnowledge(threadId, composer, state.text);
       return;
     }
+    const chosen = chosenFileFor(threadId);
+    if (refuseReference(threadId, chosen)) return;
     const wireText = expandSessionMentions(text, [...references.keys()]);
     // Captures and code annotations go in last: their block must open the
     // message, and a label inside quoted code is not a session mention.
     const content = composeMessage(prependSessionReferences(wireText, references), items);
     const attachments = [...content.attachments, ...state.attachments.map(toCompleteAttachment)];
-    const runConfig = mode === 'steer' ? withSteer(state.runConfig) : state.runConfig;
+    const asked = mode === 'steer' ? withSteer(state.runConfig) : state.runConfig;
+    const runConfig = chosen ? withFileReference(asked, chosen.reference) : asked;
     // A draft's first message is kept whole; in a session only its captures need keeping.
     const unsentId = keepUnsent(threadId, composer, state.text, attachments);
     if (!unsentId) holdSentCaptures(threadId, content.captures);
@@ -152,6 +158,7 @@ export function useSubmitComposition(): SubmitComposition {
     useComposerSegments.getState().clear(threadId);
     useDraftContent.getState().clear(threadId);
     useSessionReferences.getState().clear(threadId);
+    useFileReferences.getState().clear(threadId, chosen);
   };
 }
 

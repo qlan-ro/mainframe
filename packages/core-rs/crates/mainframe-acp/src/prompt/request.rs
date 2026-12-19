@@ -52,6 +52,14 @@ pub fn parse_prompt(params: Option<Value>) -> Result<ParsedPrompt, JsonRpcErrorO
             "turnContext must be at most {TURN_CONTEXT_MAX_BYTES} bytes"
         )));
     }
+    if let Some(problem) = send
+        .turn_context
+        .as_ref()
+        .and_then(|context| context.file_reference.as_ref())
+        .and_then(|reference| reference.problem())
+    {
+        return Err(invalid_params(problem));
+    }
     let content = super::content::parse(&request.prompt)?;
     let text = prompt_text(&content);
     if text.trim().is_empty() && send.attachment_ids.as_ref().is_none_or(Vec::is_empty) {

@@ -165,7 +165,7 @@ async fn hand_off(
     let chat_id = chat_for(&ctx, &body, &bot).await?;
     require_assistant(&ctx, &body.home_chat_id).await?;
     let key = format!("assistant-handoff:{}", body.request_id);
-    ask_once(&ctx, &chat_id, &key, body.text.clone()).await?;
+    ask_once(&ctx, &chat_id, &key, body.text.clone(), None).await?;
     let request = body.request_id.clone();
     ctx.core
         .db

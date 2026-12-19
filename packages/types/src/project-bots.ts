@@ -1,3 +1,5 @@
+import type { FileReference } from './acp/extensions-prompt.js';
+
 export interface ProjectBot {
   id: string;
   name: string;
@@ -58,6 +60,8 @@ export interface ConsultRequest {
   homeChatId: string;
   question: string;
   draft?: ConsultDraft;
+  /** One file the member chose for this consult; it reaches that turn only. */
+  fileReference?: FileReference;
 }
 
 export interface HomeConsult {

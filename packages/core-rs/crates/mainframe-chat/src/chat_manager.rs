@@ -78,6 +78,7 @@ mod lifecycle_api;
 #[cfg(test)]
 mod maintenance_delivery_tests;
 mod maintenance_queue;
+mod maintenance_queue_admission;
 mod maintenance_queue_close;
 mod maintenance_queue_edit;
 mod maintenance_queue_hold;

@@ -45,6 +45,12 @@ pub enum SendError {
         "This message is too large to send with {0}'s context handoff. Shorten it or remove attachments."
     )]
     HandoffTooLarge(String),
+    /// Mainframe's own queue stores what it holds, and a referenced file is
+    /// never stored, so such a prompt is refused instead of held.
+    #[error(
+        "A message with a file reference can’t wait in the queue. Send it again once the session is idle."
+    )]
+    ReferenceNotHeld,
     #[error(transparent)]
     Adapter(#[from] AdapterError),
     #[error(transparent)]
@@ -66,7 +72,8 @@ impl SendError {
             | Self::SteerUnsupported(_)
             | Self::NoActiveTurn(_)
             | Self::CommandNotSteerable
-            | Self::HandoffTooLarge(_) => true,
+            | Self::HandoffTooLarge(_)
+            | Self::ReferenceNotHeld => true,
             Self::Adapter(error) => matches!(
                 error,
                 AdapterError::DeliveryRejected(_)
