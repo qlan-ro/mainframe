@@ -8,7 +8,7 @@ impl ChatManager {
             active
                 .session
                 .as_ref()
-                .is_some_and(|session| holds_turn_queue(session.adapter_id()))
+                .is_some_and(|session| self.shared.holds_turn_queue(session.adapter_id()))
                 && is_working(&active.chat)
         })
     }
@@ -57,6 +57,7 @@ impl ChatManager {
         if message.references_file() {
             return Err(SendError::ReferenceNotHeld);
         }
+        let grant_epoch = self.queue_admission().await?;
         self.end_pause_before_queueing_prompt(chat_id).await;
         let queued_id = self
             .enqueue_input_as(
@@ -65,6 +66,7 @@ impl ChatManager {
                 attachment_ids,
                 invocation.cloned(),
                 message,
+                grant_epoch,
             )
             .await?;
         if !self.shared.maintenance.active(chat_id) && !self.session_is_spawned(chat_id) {
@@ -87,7 +89,7 @@ impl ChatManager {
         invocation: Option<Invocation>,
     ) -> Result<String, SendError> {
         let message = NewMessage::default();
-        self.enqueue_input_as(chat_id, content, attachment_ids, invocation, message)
+        self.enqueue_input_as(chat_id, content, attachment_ids, invocation, message, None)
             .await
     }
 
@@ -98,11 +100,12 @@ impl ChatManager {
         attachment_ids: Option<&[String]>,
         invocation: Option<Invocation>,
         typed: NewMessage<'_>,
+        grant_epoch: Option<u64>,
     ) -> Result<String, SendError> {
         let outgoing = self
             .prepare_outgoing(chat_id, content, attachment_ids, typed.blocks, None)
             .await;
-        let input = self.build_maintenance_input(
+        let mut input = self.build_maintenance_input(
             chat_id,
             content,
             attachment_ids,
@@ -110,6 +113,7 @@ impl ChatManager {
             outgoing,
             typed.id,
         );
+        input.grant_epoch = grant_epoch;
         let message = input.message.clone();
         let uuid = input.uuid.clone();
         self.shared.deps.idle_queue_put(chat_id, &input)?;

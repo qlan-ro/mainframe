@@ -44,6 +44,7 @@ pub mod shared_bot;
 pub mod skills_cli;
 pub mod suggestions;
 pub mod websocket;
+pub mod worker_queue_grant;
 pub mod ws_file_watch;
 pub mod ws_schemas;
 

@@ -21,6 +21,8 @@ pub(super) enum QueueGate {
     /// Check again: after this long when the provider is settling, or on the
     /// readiness poll (bounded by the drain deadline) when it is `None`.
     Wait(Option<std::time::Duration>),
+    /// The worker grant it was queued under is gone; the head was removed.
+    Cancelled,
 }
 
 impl ChatShared {

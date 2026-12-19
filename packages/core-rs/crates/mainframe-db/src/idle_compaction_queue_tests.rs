@@ -36,6 +36,7 @@ fn input(uuid: &str) -> QueuedInput {
         attempt: None,
         task_results: Vec::new(),
         parked: false,
+        grant_epoch: None,
     }
 }
 pub(super) fn task_result(uuid: &str, task_id: &str) -> QueuedInput {

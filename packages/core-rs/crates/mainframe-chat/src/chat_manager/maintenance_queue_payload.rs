@@ -91,6 +91,7 @@ impl ChatManager {
             attempt: None,
             task_results: Vec::new(),
             parked: false,
+            grant_epoch: None,
         }
     }
 }

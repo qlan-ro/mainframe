@@ -160,6 +160,7 @@ impl AppCtxBuilder {
                     data_dir: core.data_dir.clone(),
                 },
                 Some(core.data_dir.join("codex-owner")),
+                None,
             )
         });
         let orchestration = self.orchestration.take().unwrap_or_else(|| {

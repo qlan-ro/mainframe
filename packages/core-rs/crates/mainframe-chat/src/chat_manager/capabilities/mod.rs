@@ -13,3 +13,5 @@ mod adapter_port;
 pub use adapter_port::AdapterPort;
 mod workspace_port;
 pub use workspace_port::WorkspacePort;
+mod queue_grant;
+pub use queue_grant::{QueueGrant, QueueGrantPort};

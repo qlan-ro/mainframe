@@ -51,6 +51,9 @@ pub enum SendError {
         "A message with a file reference can’t wait in the queue. Send it again once the session is idle."
     )]
     ReferenceNotHeld,
+    /// A project workspace queues a prompt only under a confirmed worker grant.
+    #[error("Access to this project worker could not be confirmed, so the message was not queued.")]
+    QueueAccessUnconfirmed,
     #[error(transparent)]
     Adapter(#[from] AdapterError),
     #[error(transparent)]
@@ -73,7 +76,8 @@ impl SendError {
             | Self::NoActiveTurn(_)
             | Self::CommandNotSteerable
             | Self::HandoffTooLarge(_)
-            | Self::ReferenceNotHeld => true,
+            | Self::ReferenceNotHeld
+            | Self::QueueAccessUnconfirmed => true,
             Self::Adapter(error) => matches!(
                 error,
                 AdapterError::DeliveryRejected(_)

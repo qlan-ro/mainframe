@@ -81,6 +81,7 @@ mod maintenance_queue;
 mod maintenance_queue_admission;
 mod maintenance_queue_close;
 mod maintenance_queue_edit;
+mod maintenance_queue_grant;
 mod maintenance_queue_hold;
 mod maintenance_queue_park;
 mod maintenance_queue_pause;
@@ -116,7 +117,10 @@ mod unarchive;
 mod update;
 mod worktree_users;
 
-pub use capabilities::{AdapterPort, ChatStore, EventEmitter, ProjectPaths, Pusher, WorkspacePort};
+pub use capabilities::{
+    AdapterPort, ChatStore, EventEmitter, ProjectPaths, Pusher, QueueGrant, QueueGrantPort,
+    WorkspacePort,
+};
 pub use deps::ChatManagerDeps;
 pub use errors::{
     ArchiveError, CommandMeta, DeleteError, DiscardError, ForkError, Invocation,

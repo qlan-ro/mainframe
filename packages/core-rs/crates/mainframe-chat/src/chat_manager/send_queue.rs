@@ -33,7 +33,8 @@ impl ChatManager {
         delivery: &Delivery<'_>,
     ) -> (HashMap<String, serde_json::Value>, String, bool) {
         let adapter_acks_replay = session.supports_replay_ack();
-        let is_queued = (!holds_turn_queue(session.adapter_id()) || delivery.is_steer())
+        let is_queued = (!self.shared.holds_turn_queue(session.adapter_id())
+            || delivery.is_steer())
             && adapter_acks_replay
             && post.lock_recover().chat.process_state == Some(Some(ProcessState::Working));
         let mut transient_metadata: HashMap<String, serde_json::Value> = HashMap::new();

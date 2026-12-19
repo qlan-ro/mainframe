@@ -29,6 +29,7 @@ impl ChatManager {
         drop(owner);
         if result.is_ok()
             && !self.shared.maintenance.active(chat_id)
+            && !self.grant_retry_pending(chat_id)
             && self
                 .get_session_for_chat(chat_id)
                 .is_some_and(|s| s.ready_for_input())
@@ -45,7 +46,7 @@ impl ChatManager {
         let wait = std::time::Duration::from_secs(120);
         if !self
             .get_chat(chat_id)
-            .is_some_and(|chat| holds_turn_queue(&chat.adapter_id))
+            .is_some_and(|chat| self.shared.holds_turn_queue(&chat.adapter_id))
         {
             return self.drain_maintenance_queue_with_wait(chat_id, wait).await;
         }
@@ -77,9 +78,10 @@ impl ChatManager {
                 return self.watch_turn_hold(chat_id);
             }
             let (post, session) = self.queue_session(chat_id)?;
-            match self.queue_gate(chat_id, session.as_ref(), &input) {
+            match self.granted_gate(chat_id, session.as_ref(), &input).await? {
                 QueueGate::Release => {}
                 QueueGate::Hold => return Ok(()),
+                QueueGate::Cancelled => continue,
                 QueueGate::Wait(after) => {
                     drop(lock);
                     self.wait_for_queue_readiness(chat_id, deadline, after)
@@ -104,7 +106,7 @@ impl ChatManager {
             }
             self.deliver_maintenance_input(chat_id, &post, &session, input, queue_control)
                 .await?;
-            if holds_turn_queue(session.adapter_id()) {
+            if self.shared.holds_turn_queue(session.adapter_id()) {
                 return Ok(());
             }
         }
@@ -129,7 +131,7 @@ impl ChatManager {
         if !self.guard_queue_write(chat_id, post, session.as_ref(), &input) {
             self.set_working(post, &now_iso8601());
         }
-        let held_queue = holds_turn_queue(session.adapter_id());
+        let held_queue = self.shared.holds_turn_queue(session.adapter_id());
         if held_queue {
             self.shared
                 .messages

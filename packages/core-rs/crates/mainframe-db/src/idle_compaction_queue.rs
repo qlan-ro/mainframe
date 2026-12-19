@@ -32,6 +32,9 @@ pub struct QueuedInput {
     /// for the user, never goes out on its own and holds no other row back.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub parked: bool,
+    /// The project-workspace grant epoch the prompt was admitted under.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grant_epoch: Option<u64>,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
