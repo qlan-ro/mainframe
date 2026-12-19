@@ -88,7 +88,12 @@ it('clears a stale selection when that folder is no longer linked', async () => 
   render(picker({ boundProjectPath: '/src/brochures' }));
   const trigger = await screen.findByTestId('composer-folder-picker');
   expect(trigger).toHaveTextContent('website');
-  expect(patch).toHaveBeenCalledWith('local-1', { boundProjectPath: undefined });
+  expect(patch).toHaveBeenCalledWith('local-1', {
+    boundProjectPath: undefined,
+    worktreePath: undefined,
+    branchName: undefined,
+    pendingWorktree: undefined,
+  });
 });
 
 it('ignores a folder list response from the previous daemon', async () => {

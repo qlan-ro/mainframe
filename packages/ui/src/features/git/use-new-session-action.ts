@@ -8,6 +8,7 @@
  */
 import { useCallback } from 'react';
 import { useAuiState } from '@assistant-ui/react';
+import type { GitScope } from '@/lib/api/git';
 import { activeSessionCustom } from '../sessions/view-model/chat-to-thread-custom';
 import { useActiveDraftConfig } from '../sessions/use-active-draft-config';
 import { useWorktreeSession } from './use-worktree-session';
@@ -18,12 +19,13 @@ export function useNewSessionAction(
   port: number,
   projectId: string | undefined,
   onDone: () => void,
+  scope?: string | GitScope,
 ): (worktreeDirName: string, branchName?: string) => void {
   const customAdapterId = useAuiState((s) => activeSessionCustom(s.threadListItem, s.threads.threadItems)?.adapterId);
   const draft = useActiveDraftConfig();
   const adapterId = customAdapterId ?? draft?.adapterId ?? DEFAULT_ADAPTER_ID;
 
-  const newSession = useWorktreeSession(port, projectId, adapterId);
+  const newSession = useWorktreeSession(port, projectId, adapterId, scope);
   return useCallback(
     (worktreeDirName: string, branchName?: string) => {
       void newSession(worktreeDirName, branchName);

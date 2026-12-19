@@ -22,10 +22,12 @@ export function useBranchList({
   port,
   projectId,
   chatId,
+  folder,
 }: {
   port: number;
   projectId: string;
   chatId?: string;
+  folder?: string;
 }): BranchList {
   const [branches, setBranches] = useState<BranchListResult | null>(null);
   const [conflictFiles, setConflictFiles] = useState<GitStatusFile[]>([]);
@@ -39,10 +41,11 @@ export function useBranchList({
     async (options?: { quiet?: boolean }) => {
       const requestId = ++requestIdRef.current;
       const isStale = () => requestIdRef.current !== requestId;
+      const scope = folder ? { folder } : chatId;
       try {
         const [branchData, statusData] = await Promise.all([
-          getGitBranches(port, projectId, chatId),
-          getGitStatus(port, projectId, chatId),
+          getGitBranches(port, projectId, scope),
+          getGitStatus(port, projectId, scope),
         ]);
         if (isStale()) return;
         setBranches(branchData);
@@ -53,7 +56,7 @@ export function useBranchList({
         if (!options?.quiet) mfToast.error('Failed to load branches');
       }
     },
-    [port, projectId, chatId],
+    [port, projectId, chatId, folder],
   );
 
   return { branches, conflictFiles, loadBranches };

@@ -195,13 +195,14 @@ it('reads the selected source worktree on the origin worker without leaking it t
   expect(getGitCheckoutStatus).toHaveBeenCalledWith(1, 'p1', { worktreePath: '/src/web/.worktrees/feat-x' });
 });
 
-it('never carries the origin linked folder to the destination worker, and restores it only on Back', async () => {
+it('reads the selected linked folder on the origin worker, never carries it to the remote worker, and restores it on Back', async () => {
   const before = await openDraft({ ...SETUP, boundProjectPath: '/src/brochures' });
   await runOnServer(before);
 
   expect(getActiveDaemon().id).toBe(SERVER.id);
   expect(getDraftConfig(main())).toBeUndefined();
-  expect(getGitCheckoutStatus).toHaveBeenCalledWith(1, 'p1', undefined);
+  expect(getGitCheckoutStatus).toHaveBeenCalledExactlyOnceWith(1, 'p1', { folder: '/src/brochures' });
+  expect(useRunOnStore.getState().handoff?.origin.project?.path).toBe('/src/brochures');
 
   act(() => cancelRunOn(switchTo));
   await flush();

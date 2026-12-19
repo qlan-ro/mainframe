@@ -15,12 +15,13 @@ use crate::ctx::AppCtx;
 use crate::respond::{fail, ok};
 use crate::worktree_membership::check_existing_worktree;
 
-use super::{get_effective_path, git_error_message};
+use super::{git_error_message, resolve_git_path};
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct CheckoutQuery {
     pub(super) chat_id: Option<String>,
+    pub(super) folder: Option<String>,
     pub(super) worktree_path: Option<String>,
 }
 
@@ -50,11 +51,11 @@ pub(super) async fn checkout(
     Path(id): Path<String>,
     Query(q): Query<CheckoutQuery>,
 ) -> Response {
-    let base_path = match get_effective_path(&ctx, &id, q.chat_id.as_deref()).await {
-        Ok(Some(p)) => p,
-        Ok(None) => return crate::respond::ApiError::project_not_found().into_response(),
-        Err(e) => return internal_error("Failed to resolve project path", &e),
-    };
+    let base_path =
+        match resolve_git_path(&ctx, &id, q.chat_id.as_deref(), q.folder.as_deref()).await {
+            Ok(p) => p,
+            Err(e) => return e.into_response(),
+        };
     let target_path = match resolve_checkout_path(base_path, q.worktree_path.as_deref()).await {
         Ok(path) => path,
         Err(resp) => return resp,

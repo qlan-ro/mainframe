@@ -23,7 +23,7 @@ pub(super) async fn rename_branch(
     Query(q): Query<ChatIdQuery>,
     body: Bytes,
 ) -> Response {
-    let (path, val) = match resolve(&ctx, &id, q.chat_id.as_deref(), &body).await {
+    let (path, val) = match resolve(&ctx, &id, &q, &body).await {
         Ok(v) => v,
         Err(r) => return r.into_response(),
     };
@@ -60,7 +60,7 @@ pub(super) async fn delete_branch(
     Query(q): Query<ChatIdQuery>,
     body: Bytes,
 ) -> Response {
-    let (path, val) = match resolve(&ctx, &id, q.chat_id.as_deref(), &body).await {
+    let (path, val) = match resolve(&ctx, &id, &q, &body).await {
         Ok(v) => v,
         Err(r) => return r.into_response(),
     };

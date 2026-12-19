@@ -156,6 +156,8 @@ mod routes_git;
 mod routes_git_chat;
 #[path = "routes_git_checkout.rs"]
 mod routes_git_checkout;
+#[path = "routes_git_folders.rs"]
+mod routes_git_folders;
 #[path = "routes_git_remotes.rs"]
 mod routes_git_remotes;
 #[path = "routes_git_write.rs"]

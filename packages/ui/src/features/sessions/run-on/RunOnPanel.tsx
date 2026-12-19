@@ -19,10 +19,10 @@ const Mono = ({ children, title }: { children: ReactNode; title?: string }) => (
   </code>
 );
 
-function Location({ project, checkout }: { project: Project; checkout?: CheckoutInfo }) {
+function Location({ project, path, checkout }: { project: Project; path?: string; checkout?: CheckoutInfo }) {
   return (
     <p data-testid="run-on-location" className="text-muted-foreground">
-      {project.name} at <Mono>{project.path}</Mono>
+      {project.name} at <Mono>{path ?? project.path}</Mono>
       {checkout?.branch && (
         <>
           {' '}
@@ -159,7 +159,7 @@ function Body({ view }: { view: RunOnArrivalView }) {
     case 'confirm-checkout':
       return (
         <>
-          <Location project={state.project} checkout={state.checkout} />
+          <Location project={state.project} path={state.path} checkout={state.checkout} />
           <RevisionSummary view={view} workerCheckout={state.checkout} comparison={state.comparison} />
           <ul data-testid="run-on-differences" className="list-disc pl-5 text-warning">
             {state.comparison.differences.map((d) => (
@@ -176,7 +176,7 @@ function Body({ view }: { view: RunOnArrivalView }) {
     case 'ready':
       return (
         <>
-          <Location project={state.project} checkout={state.checkout} />
+          <Location project={state.project} path={state.path} checkout={state.checkout} />
           <RevisionSummary view={view} workerCheckout={state.checkout} comparison={state.comparison} />
         </>
       );

@@ -234,14 +234,16 @@ function StartFromTask({ projectId }: { projectId: string }) {
 
 function ProjectState({ projectId, draft }: { projectId: string; draft: DraftCfg }) {
   const { projects } = useProjects();
-  const project = projects.find((p) => p.id === projectId)?.name;
-  const { branch } = useProjectBranch(useDaemonPort(), projectId);
+  const project = projects.find((p) => p.id === projectId);
+  const selectedFolder = draft.boundProjectPath;
+  const actualFolder = selectedFolder ?? project?.path;
+  const { branch } = useProjectBranch(useDaemonPort(), projectId, actualFolder, selectedFolder);
   return (
     <>
-      <Head project={project}>
+      <Head project={project?.name}>
         <Where draft={draft} branch={branch} />
       </Head>
-      <Continue projectId={projectId} project={project} />
+      <Continue projectId={projectId} project={project?.name} />
       {!inProjectWorkspace() && <StartFromTask projectId={projectId} />}
     </>
   );

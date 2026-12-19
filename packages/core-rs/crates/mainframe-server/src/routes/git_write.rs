@@ -18,14 +18,14 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
-use crate::async_err::internal_error;
 use crate::ctx::AppCtx;
 use crate::input_error::InputError;
 use crate::respond::fail_with;
 use crate::respond::{fail, ok, ok_empty};
 use crate::routes::body::parse_json_body;
+use crate::routes::git_scope::resolve_git_body;
 
-use super::git::{ChatIdQuery, get_effective_path, git_error_message};
+use super::git::{ChatIdQuery, git_error_message, resolve_git_path};
 
 mod branch_identity;
 use branch_identity::{delete_branch, rename_branch};
@@ -78,32 +78,15 @@ fn is_valid_branch_name(s: &str) -> bool {
 
 // ── shared resolution (project + body Value) ─────────────────────────────────
 
-/// Project resolution: chatId from `?chatId` OR the request body, then
-/// `get_effective_path`. Returns the project path plus the parsed body `Value`
-/// (parsed once so the body `chatId` is available before schema validation).
+/// Project/folder resolution: `chatId`/`folder` from query or body, returning
+/// the validated path and parsed body `Value` before schema validation.
 async fn resolve(
     ctx: &AppCtx,
     project_id: &str,
-    query_chat_id: Option<&str>,
+    query: &ChatIdQuery,
     bytes: &[u8],
 ) -> Result<(String, Value), crate::respond::ApiError> {
-    let body: Value = serde_json::from_slice(bytes).unwrap_or(Value::Null);
-    let chat_id = query_chat_id.map(str::to_string).or_else(|| {
-        body.get("chatId")
-            .and_then(Value::as_str)
-            .map(str::to_string)
-    });
-    match get_effective_path(ctx, project_id, chat_id.as_deref()).await {
-        Ok(Some(path)) => Ok((path, body)),
-        Ok(None) => Err(crate::respond::ApiError::new(
-            StatusCode::NOT_FOUND,
-            "Project not found",
-        )),
-        Err(e) => Err(crate::respond::ApiError::internal(
-            "Failed to resolve project path",
-            &e,
-        )),
-    }
+    resolve_git_body(ctx, project_id, query, bytes, false).await
 }
 
 /// Deserialize the already-parsed body `Value` into a schema `T`. `Err` carries
@@ -143,11 +126,11 @@ async fn branches(
     Path(id): Path<String>,
     Query(q): Query<ChatIdQuery>,
 ) -> Response {
-    let base_path = match get_effective_path(&ctx, &id, q.chat_id.as_deref()).await {
-        Ok(Some(p)) => p,
-        Ok(None) => return crate::respond::ApiError::project_not_found().into_response(),
-        Err(e) => return internal_error("Failed to resolve project path", &e),
-    };
+    let base_path =
+        match resolve_git_path(&ctx, &id, q.chat_id.as_deref(), q.folder.as_deref()).await {
+            Ok(p) => p,
+            Err(e) => return e.into_response(),
+        };
     git_result(
         ctx.core.git.for_project(base_path).branches().await,
         "branches",
@@ -160,7 +143,7 @@ async fn checkout(
     Query(q): Query<ChatIdQuery>,
     body: Bytes,
 ) -> Response {
-    let (path, val) = match resolve(&ctx, &id, q.chat_id.as_deref(), &body).await {
+    let (path, val) = match resolve(&ctx, &id, &q, &body).await {
         Ok(v) => v,
         Err(r) => return r.into_response(),
     };
@@ -183,7 +166,7 @@ async fn commit(
     Query(q): Query<ChatIdQuery>,
     body: Bytes,
 ) -> Response {
-    let (path, val) = match resolve(&ctx, &id, q.chat_id.as_deref(), &body).await {
+    let (path, val) = match resolve(&ctx, &id, &q, &body).await {
         Ok(v) => v,
         Err(r) => return r.into_response(),
     };
@@ -212,7 +195,7 @@ async fn create_branch(
     Query(q): Query<ChatIdQuery>,
     body: Bytes,
 ) -> Response {
-    let (path, val) = match resolve(&ctx, &id, q.chat_id.as_deref(), &body).await {
+    let (path, val) = match resolve(&ctx, &id, &q, &body).await {
         Ok(v) => v,
         Err(r) => return r.into_response(),
     };
@@ -239,7 +222,7 @@ async fn fetch(
     Query(q): Query<ChatIdQuery>,
     body: Bytes,
 ) -> Response {
-    let (path, val) = match resolve(&ctx, &id, q.chat_id.as_deref(), &body).await {
+    let (path, val) = match resolve(&ctx, &id, &q, &body).await {
         Ok(v) => v,
         Err(r) => return r.into_response(),
     };
@@ -263,7 +246,7 @@ async fn pull(
     Query(q): Query<ChatIdQuery>,
     body: Bytes,
 ) -> Response {
-    let (path, val) = match resolve(&ctx, &id, q.chat_id.as_deref(), &body).await {
+    let (path, val) = match resolve(&ctx, &id, &q, &body).await {
         Ok(v) => v,
         Err(r) => return r.into_response(),
     };
@@ -299,7 +282,7 @@ async fn push(
     Query(q): Query<ChatIdQuery>,
     body: Bytes,
 ) -> Response {
-    let (path, val) = match resolve(&ctx, &id, q.chat_id.as_deref(), &body).await {
+    let (path, val) = match resolve(&ctx, &id, &q, &body).await {
         Ok(v) => v,
         Err(r) => return r.into_response(),
     };
@@ -323,7 +306,7 @@ async fn merge(
     Query(q): Query<ChatIdQuery>,
     body: Bytes,
 ) -> Response {
-    let (path, val) = match resolve(&ctx, &id, q.chat_id.as_deref(), &body).await {
+    let (path, val) = match resolve(&ctx, &id, &q, &body).await {
         Ok(v) => v,
         Err(r) => return r.into_response(),
     };
@@ -346,7 +329,7 @@ async fn rebase(
     Query(q): Query<ChatIdQuery>,
     body: Bytes,
 ) -> Response {
-    let (path, val) = match resolve(&ctx, &id, q.chat_id.as_deref(), &body).await {
+    let (path, val) = match resolve(&ctx, &id, &q, &body).await {
         Ok(v) => v,
         Err(r) => return r.into_response(),
     };
@@ -369,7 +352,7 @@ async fn abort(
     Query(q): Query<ChatIdQuery>,
     body: Bytes,
 ) -> Response {
-    let (path, _val) = match resolve(&ctx, &id, q.chat_id.as_deref(), &body).await {
+    let (path, _val) = match resolve(&ctx, &id, &q, &body).await {
         Ok(v) => v,
         Err(r) => return r.into_response(),
     };
@@ -382,7 +365,7 @@ async fn update_all(
     Query(q): Query<ChatIdQuery>,
     body: Bytes,
 ) -> Response {
-    let (path, _val) = match resolve(&ctx, &id, q.chat_id.as_deref(), &body).await {
+    let (path, _val) = match resolve(&ctx, &id, &q, &body).await {
         Ok(v) => v,
         Err(r) => return r.into_response(),
     };

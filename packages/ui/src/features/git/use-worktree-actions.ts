@@ -4,10 +4,10 @@
  *
  * handleNewSession is NOT here — it needs the sessions runtime (Task B7).
  */
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import type { DeleteWorktreeResult } from '@qlan-ro/mainframe-types';
 import { mfToast } from '@/lib/toast';
-import { deleteWorktree } from '@/lib/api/git';
+import { deleteWorktree, type GitScope } from '@/lib/api/git';
 import { ApiRequestError } from '@/lib/api/http';
 import { requestGitConfirm } from './git-confirm';
 import type { BranchBusy } from './use-branch-busy';
@@ -15,6 +15,8 @@ import type { BranchBusy } from './use-branch-busy';
 export interface WorktreeActionsProps {
   port: number;
   projectId: string;
+  chatId?: string;
+  folder?: string;
   loadBranches: (options?: { quiet?: boolean }) => Promise<void>;
   withBusy: BranchBusy['withBusy'];
 }
@@ -33,6 +35,7 @@ interface DeleteTarget {
   path: string;
   branchName: string | undefined;
   label: string;
+  scope?: string | GitScope;
 }
 
 /** The daemon names the work a delete would lose (409) and loses it only when sent back the token for exactly those losses. Null when the person kept the work. */
@@ -40,9 +43,11 @@ async function deleteUnlessWorkIsKept(
   target: DeleteTarget,
   acknowledged?: string,
 ): Promise<DeleteWorktreeResult | null> {
-  const { port, projectId, path, branchName, label } = target;
+  const { port, projectId, path, branchName, label, scope } = target;
   try {
-    return await deleteWorktree(port, projectId, path, branchName, acknowledged);
+    return scope !== undefined
+      ? await deleteWorktree(port, projectId, path, branchName, acknowledged, scope)
+      : await deleteWorktree(port, projectId, path, branchName, acknowledged);
   } catch (err) {
     if (!(err instanceof ApiRequestError) || err.status !== 409 || !err.confirmToken) throw err;
     const loseWork = await requestGitConfirm({
@@ -55,7 +60,15 @@ async function deleteUnlessWorkIsKept(
   }
 }
 
-export function useWorktreeActions({ port, projectId, loadBranches, withBusy }: WorktreeActionsProps): WorktreeActions {
+export function useWorktreeActions({
+  port,
+  projectId,
+  chatId,
+  folder,
+  loadBranches,
+  withBusy,
+}: WorktreeActionsProps): WorktreeActions {
+  const scope = useMemo<string | GitScope | undefined>(() => (folder ? { folder } : chatId), [folder, chatId]);
   const handleDeleteWorktree = useCallback(
     async (worktreeDirName: string, worktreePath: string | undefined, branchName: string | undefined) => {
       const label = branchName
@@ -73,7 +86,7 @@ export function useWorktreeActions({ port, projectId, loadBranches, withBusy }: 
       });
       if (!confirmed) return false;
       return withBusy(async () => {
-        const target = { port, projectId, path: worktreePath, branchName, label };
+        const target = { port, projectId, path: worktreePath, branchName, label, scope };
         const deleted = await deleteUnlessWorkIsKept(target);
         if (!deleted) return;
         mfToast.success(`Deleted ${label}`);
@@ -86,7 +99,7 @@ export function useWorktreeActions({ port, projectId, loadBranches, withBusy }: 
         await loadBranches({ quiet: true });
       }, `deleteWorktree:${worktreePath}`);
     },
-    [port, projectId, loadBranches, withBusy],
+    [port, projectId, scope, loadBranches, withBusy],
   );
 
   return { handleDeleteWorktree };

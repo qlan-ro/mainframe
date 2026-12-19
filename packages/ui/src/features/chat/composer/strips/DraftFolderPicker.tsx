@@ -119,7 +119,12 @@ export function DraftFolderPicker({
 
   useEffect(() => {
     if (folders != null && draft.boundProjectPath !== undefined && !folders.includes(draft.boundProjectPath)) {
-      patchDraftConfig(localId, { boundProjectPath: undefined });
+      patchDraftConfig(localId, {
+        boundProjectPath: undefined,
+        worktreePath: undefined,
+        branchName: undefined,
+        pendingWorktree: undefined,
+      });
     }
   }, [folders, draft.boundProjectPath, localId]);
 

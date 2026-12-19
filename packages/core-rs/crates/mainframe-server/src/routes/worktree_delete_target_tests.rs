@@ -12,9 +12,17 @@ async fn delete(
     request: serde_json::Value,
 ) -> (StatusCode, serde_json::Value) {
     let body = axum::body::Bytes::from(request.to_string());
-    read(delete_worktree(State(ctx.clone()), Path(project_id.to_owned()), body).await)
-        .await
-        .unwrap()
+    read(
+        delete_worktree(
+            State(ctx.clone()),
+            Path(project_id.to_owned()),
+            Query(GitScopeQuery::default()),
+            body,
+        )
+        .await,
+    )
+    .await
+    .unwrap()
 }
 
 /// A registered worktree path that now links to another repository's worktree names that one, not ours.

@@ -174,7 +174,28 @@ it.each<[name: string, branchKept: boolean, toasts: string[]]>([
   await waitFor(() => expect(git.getGitBranches).toHaveBeenCalledTimes(2));
   await untilIdle();
   expect(raised).toEqual(toasts);
-  expect(git.deleteWorktree).toHaveBeenCalledExactlyOnceWith(1, 'project', '/wt/wt-dir', 'topic', undefined);
+  expect(git.deleteWorktree).toHaveBeenCalledExactlyOnceWith(1, 'project', '/wt/wt-dir', 'topic', undefined, chatId);
+});
+
+it('threads the selected linked folder to git reads, branch actions and worktree deletes', async () => {
+  git.deleteWorktree.mockResolvedValue({ branchKept: false });
+  const folder = '/src/layout-print';
+  await renderPopover({ chatId: undefined, folder });
+  expect(git.getGitBranches).toHaveBeenCalledWith(1, 'project', { folder });
+  expect(git.getGitStatus).toHaveBeenCalledWith(1, 'project', { folder });
+
+  run('checkout');
+  await waitFor(() => expect(raised).toEqual(['success: Switched to feat/login']));
+  await untilIdle();
+  expect(git.gitCheckout).toHaveBeenCalledExactlyOnceWith(1, 'project', 'feat/login', { folder });
+
+  openFlyout('topic');
+  click('submenu-delete-worktree');
+  await waitFor(() => expect(git.deleteWorktree).toHaveBeenCalledTimes(1));
+  await untilIdle();
+  expect(git.deleteWorktree).toHaveBeenCalledExactlyOnceWith(1, 'project', '/wt/wt-dir', 'topic', undefined, {
+    folder,
+  });
 });
 
 it('closes the new-branch dialog on cancel, and keeps it open when git refuses the branch', async () => {

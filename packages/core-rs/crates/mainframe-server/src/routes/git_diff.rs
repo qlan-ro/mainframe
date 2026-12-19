@@ -9,6 +9,7 @@ use mainframe_runtime::fs::resolve_and_validate_path;
 #[serde(rename_all = "camelCase")]
 pub(super) struct GitDiffQuery {
     chat_id: Option<String>,
+    folder: Option<String>,
     file: Option<String>,
     old_path: Option<String>,
     source: Option<String>,
@@ -26,11 +27,11 @@ pub(super) async fn diff(
     {
         return fail(StatusCode::BAD_REQUEST, "Invalid source");
     }
-    let base_path = match get_effective_path(&ctx, &id, q.chat_id.as_deref()).await {
-        Ok(Some(p)) => p,
-        Ok(None) => return crate::respond::ApiError::project_not_found().into_response(),
-        Err(e) => return internal_error("Failed to resolve project path", &e),
-    };
+    let base_path =
+        match resolve_git_path(&ctx, &id, q.chat_id.as_deref(), q.folder.as_deref()).await {
+            Ok(p) => p,
+            Err(e) => return e.into_response(),
+        };
 
     let svc = ctx.core.git.for_project(base_path.clone());
     let base = match q.base {

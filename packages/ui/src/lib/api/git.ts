@@ -2,6 +2,7 @@ import { browserQuery } from './browser-query';
 import { createGitApi } from '@qlan-ro/mainframe-client-core/api/git';
 import * as http from './http';
 export type {
+  GitScope,
   WorktreeEntry,
   GitStatusFile,
   WorkingDiff,

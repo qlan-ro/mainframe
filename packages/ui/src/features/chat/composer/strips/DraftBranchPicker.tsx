@@ -33,6 +33,7 @@ import { useBranchActions } from '@/features/git/use-branch-actions';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { patchDraftConfig, type DraftCfg } from '@/features/sessions/runtime/draft-config';
 import { moveDraft } from '@/features/sessions/new-thread/move-draft';
+import { useProjectsStore } from '@/store/projects';
 import { validateBranchName } from '../config-toolbar/WorktreeNewForm';
 import { ComposerHint } from '../composer-card-context';
 import { draftEnvironment, environmentPatch, suggestBranchName, type DraftEnvironment } from './draft-environment';
@@ -47,20 +48,32 @@ interface BranchData {
 
 const NO_BRANCH_DATA: BranchData = { branches: null, worktrees: [], error: null };
 
-/** Branches and worktrees, fetched each time the picker opens. */
-function useBranchData(port: number, projectId: string, open: boolean): BranchData {
+/** Branches and worktrees for the selected folder, fetched each time the picker opens. */
+function useBranchData(
+  port: number,
+  projectId: string,
+  selectedFolder: string | undefined,
+  actualFolder: string | undefined,
+  open: boolean,
+): BranchData {
   const daemonId = getActiveDaemon().id;
-  const key = JSON.stringify([daemonId, port, projectId]);
+  const key = JSON.stringify([daemonId, port, projectId, actualFolder ?? null]);
   const [value, setValue] = useState<{ key: string; data: BranchData }>();
   useEffect(() => {
     if (!open) return;
     let stale = false;
-    Promise.all([getGitBranches(port, projectId), getProjectWorktrees(port, projectId)]).then(
+    const branchesReq = selectedFolder
+      ? getGitBranches(port, projectId, { folder: selectedFolder })
+      : getGitBranches(port, projectId);
+    const worktreesReq = selectedFolder
+      ? getProjectWorktrees(port, projectId, { folder: selectedFolder })
+      : getProjectWorktrees(port, projectId);
+    Promise.all([branchesReq, worktreesReq]).then(
       ([branches, worktrees]) => {
         if (stale || getActiveDaemon().id !== daemonId) return;
         setValue({ key, data: { branches, worktrees, error: null } });
         // The menu's answer is the newer one: the strip and the empty state say the same.
-        setProjectBranch(projectId, branches.current || null);
+        setProjectBranch(projectId, branches.current || null, actualFolder);
       },
       (error: unknown) => {
         if (stale || getActiveDaemon().id !== daemonId) return;
@@ -71,7 +84,7 @@ function useBranchData(port: number, projectId: string, open: boolean): BranchDa
     return () => {
       stale = true;
     };
-  }, [open, port, projectId, daemonId, key]);
+  }, [open, port, projectId, selectedFolder, actualFolder, daemonId, key]);
   return value?.key === key ? value.data : NO_BRANCH_DATA;
 }
 
@@ -161,21 +174,27 @@ export function DraftBranchPicker({
   draft: DraftCfg;
 }) {
   const port = useDaemonPort();
+  const projectPath = useProjectsStore((s) => s.projects.find((candidate) => candidate.id === projectId)?.path);
+  const selectedFolder = draft.boundProjectPath;
+  const actualFolder = selectedFolder ?? projectPath;
   const [open, setOpen] = useState(false);
   const [managing, setManaging] = useState(false);
-  const data = useBranchData(port, projectId, open);
-  const { branch: current, reload } = useProjectBranch(port, projectId);
-  const { handleCheckout } = useBranchActions({ port, projectId });
+  const data = useBranchData(port, projectId, selectedFolder, actualFolder, open);
+  const { branch: current, reload } = useProjectBranch(port, projectId, actualFolder, selectedFolder);
+  const { handleCheckout } = useBranchActions({ port, projectId, folder: selectedFolder });
   const env = draftEnvironment(draft);
   const Icon = ENV_ICON[env.kind];
+  const canUseGit = data.branches != null && data.error == null;
 
   const set = (next: DraftEnvironment) => {
     const patch = environmentPatch(next);
     moveDraft(localId, draft, { ...draft, ...patch }, () => patchDraftConfig(localId, patch));
   };
   const local = useMemo(() => data.branches?.local.map((b) => b.name) ?? [], [data.branches]);
-  // The project's own checkout is the "local" choice, not a worktree to attach.
-  const worktrees = useMemo(() => data.worktrees.slice(1), [data.worktrees]);
+  const worktrees = useMemo(
+    () => data.worktrees.filter((wt) => actualFolder == null || wt.path !== actualFolder),
+    [data.worktrees, actualFolder],
+  );
   const checked = env.kind === 'new-worktree' ? env.base : env.kind === 'local' ? current : null;
 
   const pickBranch = (name: string) => {
@@ -187,12 +206,13 @@ export function DraftBranchPicker({
     setOpen(false);
   };
   const openManager = () => {
+    if (!canUseGit) return;
     setOpen(false);
     setManaging(true);
   };
   const toggleNewWorktree = () => {
     if (env.kind === 'new-worktree') set({ kind: 'local' });
-    else set({ kind: 'new-worktree', base: current ?? 'main', branchName: suggestBranchName(local) });
+    else if (canUseGit) set({ kind: 'new-worktree', base: current ?? 'main', branchName: suggestBranchName(local) });
   };
   const toggleTemporary = () => {
     set({ kind: env.kind === 'temporary' ? 'local' : 'temporary' });
@@ -201,11 +221,12 @@ export function DraftBranchPicker({
 
   return (
     <>
-      {/* Today's branch manager, for the project's own checkout. It opens from the
+      {/* Today's branch manager, for the selected checkout. It opens from the
         picker's menu and hangs off the same spot. */}
       <BranchPopover
         port={port}
         projectId={projectId}
+        folder={selectedFolder}
         open={managing}
         onOpenChange={setManaging}
         onBranchChanged={reload}
@@ -272,6 +293,7 @@ export function DraftBranchPicker({
                   value="Work in a new worktree"
                   data-testid="composer-branch-new-worktree"
                   data-checked={env.kind === 'new-worktree'}
+                  disabled={!canUseGit && env.kind !== 'new-worktree'}
                   onSelect={toggleNewWorktree}
                 >
                   <FolderPlus className="text-muted-foreground" />
@@ -323,6 +345,7 @@ export function DraftBranchPicker({
                   className={ITEM}
                   value="Manage branches"
                   data-testid="composer-branch-manage"
+                  disabled={!canUseGit}
                   onSelect={openManager}
                 >
                   <Settings2 className="text-muted-foreground" />

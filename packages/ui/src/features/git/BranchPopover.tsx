@@ -16,7 +16,7 @@
  * drop the ref/aria-expanded/data-state Radix's Slot needs on the real
  * trigger DOM node (the Hint-inside-asChild-trigger trap).
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Hint } from '@/components/ui/hint';
@@ -34,6 +34,7 @@ export interface BranchPopoverProps {
   port: number;
   projectId: string;
   chatId?: string;
+  folder?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onBranchChanged?: () => void;
@@ -47,6 +48,7 @@ export function BranchPopover({
   port,
   projectId,
   chatId,
+  folder,
   open,
   onOpenChange,
   onBranchChanged,
@@ -71,7 +73,7 @@ export function BranchPopover({
     handleCreateBranch,
     handleFetch,
     handleUpdateAll,
-  } = useBranchActions({ port, projectId, chatId });
+  } = useBranchActions({ port, projectId, chatId, folder });
 
   // Load branches lazily — only when the menu opens.
   useEffect(() => {
@@ -101,7 +103,8 @@ export function BranchPopover({
   }, [open, hasConflict, onOpenChange]);
 
   const closeMenu = useCallback(() => onOpenChange(false), [onOpenChange]);
-  const handleNewSession = useNewSessionAction(port, projectId, closeMenu);
+  const sessionScope = useMemo(() => (folder ? { folder } : chatId), [folder, chatId]);
+  const handleNewSession = useNewSessionAction(port, projectId, closeMenu, sessionScope);
 
   const handleCreate = useCallback(
     async (name: string, startPoint: string) => {

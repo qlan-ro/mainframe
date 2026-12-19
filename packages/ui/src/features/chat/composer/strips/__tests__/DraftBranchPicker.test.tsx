@@ -5,23 +5,34 @@ import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { DraftCfg } from '@/features/sessions/runtime/draft-config';
 
-const { git, checkout, patch } = vi.hoisted(() => ({
+const { git, checkout, patch, branchActionsArgs, popoverFolder } = vi.hoisted(() => ({
   git: { getGitBranch: vi.fn(), getGitBranches: vi.fn(), getProjectWorktrees: vi.fn() },
   checkout: vi.fn(),
   patch: vi.fn(),
+  branchActionsArgs: vi.fn(),
+  popoverFolder: vi.fn(),
 }));
 vi.mock('@/lib/api/git', () => git);
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
 vi.mock('@/features/sessions/runtime/draft-config', () => ({ patchDraftConfig: (...a: unknown[]) => patch(...a) }));
 vi.mock('@/lib/toast', () => ({ mfToast: { info: vi.fn(), error: vi.fn() } }));
-vi.mock('@/features/git/use-branch-actions', () => ({ useBranchActions: () => ({ handleCheckout: checkout }) }));
+vi.mock('@/features/git/use-branch-actions', () => ({
+  useBranchActions: (args: unknown) => {
+    branchActionsArgs(args);
+    return { handleCheckout: checkout };
+  },
+}));
 vi.mock('@/features/git/BranchPopover', () => ({
-  BranchPopover: ({ open }: { open: boolean }) => (open ? <div data-testid="git-branch-popover" /> : null),
+  BranchPopover: ({ open, folder }: { open: boolean; folder?: string }) => {
+    popoverFolder(folder);
+    return open ? <div data-testid="git-branch-popover" data-folder={folder ?? ''} /> : null;
+  },
 }));
 
+import { useProjectsStore } from '@/store/projects';
 import { draftItemsOf, useDraftContent } from '../../draft-content/draft-content-store';
 import { DraftBranchPicker } from '../DraftBranchPicker';
-import { useProjectBranches } from '../project-branches';
+import { projectBranchKey, useProjectBranches } from '../project-branches';
 
 const NONE = { worktreePath: undefined, branchName: undefined, pendingWorktree: undefined, temporary: false };
 const PENDING = { pendingWorktree: { baseBranch: 'main', branchName: 'mine' } };
@@ -50,6 +61,7 @@ const knownBranch = () => useProjectBranches.getState().byProject.p1;
 
 beforeEach(() => {
   vi.resetAllMocks();
+  useProjectsStore.setState({ projects: [], listed: true });
   useProjectBranches.setState({ byProject: {} });
   useDraftContent.setState({ byThread: {} });
   useDraftContent.getState().add('local-1', [NOTE]);
@@ -57,7 +69,6 @@ beforeEach(() => {
   git.getGitBranch.mockResolvedValue({ branch: 'main' });
   git.getGitBranches.mockResolvedValue(branches('main', 'main', 'feat/x', 'session-2'));
   git.getProjectWorktrees.mockResolvedValue([
-    { path: '/repo', branch: 'refs/heads/main' },
     { path: '/repo/.worktrees/old', branch: 'refs/heads/feat/old' },
     { path: '/repo/.worktrees/loose', branch: null },
   ]);
@@ -139,11 +150,17 @@ it('refuses an invalid name for the new branch', async () => {
   expect(name).toHaveAttribute('aria-invalid', 'true');
 });
 
-it('says why the branches could not be read', async () => {
+it('says why the branches could not be read and disallows worktree creation', async () => {
   git.getGitBranches.mockRejectedValue(new Error('not a git repository'));
   render(picker());
   fireEvent.click(trigger());
   expect(await screen.findByText('not a git repository')).toBeInTheDocument();
+  expect(screen.getByTestId('composer-branch-new-worktree')).toHaveAttribute('aria-disabled', 'true');
+  expect(screen.getByTestId('composer-branch-manage')).toHaveAttribute('aria-disabled', 'true');
+  pick('branch-new-worktree');
+  expect(patch).not.toHaveBeenCalled();
+  pick('temporary-toggle');
+  expect(patch).toHaveBeenCalledExactlyOnceWith('local-1', { ...NONE, temporary: true });
 });
 
 it('ignores a branch menu response from the previous daemon', async () => {
@@ -151,6 +168,7 @@ it('ignores a branch menu response from the previous daemon', async () => {
   let answer!: (result: object) => void;
   git.getGitBranches.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
   render(picker());
+  await act(async () => {});
   fireEvent.click(trigger());
   try {
     setActiveDaemon({ ...original, id: 'another-daemon' });
@@ -168,4 +186,43 @@ it('hides loaded branch options immediately when the project changes', async () 
   app.rerender(picker({}, 'p2'));
   expect(screen.queryByTestId('composer-branch-option-main')).toBeNull();
   await act(async () => {});
+});
+
+it('uses the selected linked folder for branch reads, branch actions and worktrees', async () => {
+  useProjectsStore.setState({
+    projects: [{ id: 'p1', name: 'Layout', path: '/src/layout-site', kind: 'named', createdAt: '', lastOpenedAt: '' }],
+    listed: true,
+  });
+  git.getGitBranch.mockImplementation((_port: number, _id: string, scope?: { folder?: string }) =>
+    Promise.resolve({ branch: scope?.folder === '/src/layout-print' ? 'layout-print' : 'layout-site' }),
+  );
+  git.getGitBranches.mockImplementation((_port: number, _id: string, scope?: { folder?: string }) =>
+    Promise.resolve(
+      scope?.folder === '/src/layout-print'
+        ? branches('layout-print', 'layout-print', 'feat/print')
+        : branches('layout-site', 'layout-site'),
+    ),
+  );
+  git.getProjectWorktrees.mockImplementation((_port: number, _id: string, scope?: { folder?: string }) =>
+    Promise.resolve(
+      scope?.folder === '/src/layout-print'
+        ? [{ path: '/src/layout-print/.worktrees/wt-p', branch: 'refs/heads/wt/print' }]
+        : [{ path: '/src/layout-site/.worktrees/wt-s', branch: 'refs/heads/wt/site' }],
+    ),
+  );
+
+  const app = render(picker({ boundProjectPath: '/src/layout-site' }));
+  await act(async () => {});
+  expect(trigger()).toHaveTextContent('layout-site');
+
+  app.rerender(picker({ boundProjectPath: '/src/layout-print' }));
+  fireEvent.click(trigger());
+  expect(await screen.findByTestId('composer-branch-option-layout-print')).toBeInTheDocument();
+  expect(screen.queryByTestId('composer-branch-option-layout-site')).toBeNull();
+  expect(screen.getByTestId('composer-branch-worktree-wt/print')).toBeInTheDocument();
+  expect(screen.queryByTestId('composer-branch-worktree-wt/site')).toBeNull();
+  expect(trigger()).toHaveTextContent('layout-print');
+  expect(branchActionsArgs).toHaveBeenLastCalledWith({ port: 31415, projectId: 'p1', folder: '/src/layout-print' });
+  expect(popoverFolder).toHaveBeenLastCalledWith('/src/layout-print');
+  expect(useProjectBranches.getState().byProject[projectBranchKey('p1', '/src/layout-print')]).toBe('layout-print');
 });

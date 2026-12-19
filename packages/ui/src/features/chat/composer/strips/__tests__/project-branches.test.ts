@@ -6,10 +6,18 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 const getGitBranch = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/api/git', () => ({ getGitBranch }));
 
-import { setProjectBranch, useProjectBranch, useProjectBranches } from '../project-branches';
+import { projectBranchKey, setProjectBranch, useProjectBranch, useProjectBranches } from '../project-branches';
 
-const show = (projectId: string | null = 'p1') =>
-  renderHook(({ id }) => useProjectBranch(1, id), { initialProps: { id: projectId } });
+interface ShowProps {
+  id: string | null;
+  cache?: string | null;
+  req?: string;
+}
+
+const show = (projectId: string | null = 'p1', cacheFolder?: string | null, requestFolder?: string) =>
+  renderHook(({ id, cache, req }: ShowProps) => useProjectBranch(1, id, cache, req), {
+    initialProps: { id: projectId, cache: cacheFolder, req: requestFolder } as ShowProps,
+  });
 
 beforeEach(() => {
   getGitBranch.mockReset().mockResolvedValue({ branch: 'main' });
@@ -53,4 +61,20 @@ it('claims no branch after a failed read, and reads nothing without a project', 
   getGitBranch.mockRejectedValue(new Error('offline'));
   const shown = show();
   await waitFor(() => expect(shown.result.current.branch).toBeNull());
+});
+
+it('keys branches by the actual folder and passes the selected folder to the daemon', async () => {
+  getGitBranch.mockImplementation((_port: number, _id: string, scope?: { folder?: string }) =>
+    Promise.resolve({ branch: scope?.folder === '/src/layout-print' ? 'layout-print' : 'layout-site' }),
+  );
+  const shown = show('p1', '/src/layout-site', undefined);
+  await waitFor(() => expect(shown.result.current.branch).toBe('layout-site'));
+  expect(getGitBranch).toHaveBeenLastCalledWith(1, 'p1');
+
+  shown.rerender({ id: 'p1', cache: '/src/layout-print', req: '/src/layout-print' });
+  expect(shown.result.current.branch).toBeUndefined();
+  await waitFor(() => expect(shown.result.current.branch).toBe('layout-print'));
+  expect(getGitBranch).toHaveBeenLastCalledWith(1, 'p1', { folder: '/src/layout-print' });
+  expect(useProjectBranches.getState().byProject[projectBranchKey('p1', '/src/layout-site')]).toBe('layout-site');
+  expect(useProjectBranches.getState().byProject[projectBranchKey('p1', '/src/layout-print')]).toBe('layout-print');
 });

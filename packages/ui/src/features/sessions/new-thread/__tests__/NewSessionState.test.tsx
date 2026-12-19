@@ -11,7 +11,7 @@ const api = vi.hoisted(() => ({ listTodos: vi.fn(), getGitBranch: vi.fn() }));
 vi.mock('@/lib/api/todos', () => ({ listTodos: api.listTodos }));
 vi.mock('@/lib/api/git', () => ({ getGitBranch: api.getGitBranch }));
 vi.mock('../../runtime/daemon-port-context', () => ({ useDaemonPort: () => 1 }));
-const projects = vi.hoisted(() => ({ list: [] as { id: string; name: string }[] }));
+const projects = vi.hoisted(() => ({ list: [] as { id: string; name: string; path?: string }[] }));
 vi.mock('../../use-projects', () => ({ useProjects: () => ({ projects: projects.list }) }));
 const focus = vi.hoisted(() => vi.fn());
 vi.mock('@/features/chat/composer/focus-composer', () => ({ focusVisibleComposer: focus }));
@@ -129,6 +129,27 @@ it.each<[string, () => void, string]>([
   expect(where()).toBe(text);
 });
 
+it('updates the checkout branch immediately when the draft switches linked folders', async () => {
+  projects.list = [{ id: 'p1', name: 'Layout', path: '/src/layout-site' }];
+  api.getGitBranch.mockImplementation((_port: number, _id: string, scope?: { folder?: string }) => {
+    if (scope?.folder === '/src/layout-print') return Promise.resolve({ branch: 'layout-print' });
+    if (scope?.folder === '/src/layout-notes') return Promise.resolve({ branch: null });
+    return Promise.resolve({ branch: 'layout-site' });
+  });
+  draft();
+  await show();
+  expect(where()).toBe('Local checkout on layout-site');
+
+  act(() => patch({ boundProjectPath: '/src/layout-print' }));
+  await act(async () => {});
+  expect(api.getGitBranch).toHaveBeenLastCalledWith(1, 'p1', { folder: '/src/layout-print' });
+  expect(where()).toBe('Local checkout on layout-print');
+
+  act(() => patch({ boundProjectPath: '/src/layout-notes' }));
+  await act(async () => {});
+  expect(where()).toBe('Local checkout');
+});
+
 it.each<[string, () => void, string, string]>([
   ['the branch is not known yet', () => api.getGitBranch.mockReturnValue(new Promise(() => {})), ...UNNAMED],
   ['it could not be read', () => api.getGitBranch.mockRejectedValue(new Error('offline')), ...UNNAMED],
@@ -159,6 +180,27 @@ it.each<[string, () => void, string, string]>([
   await show();
   expect(heading()).toBe(title);
   expect(where()).toBe(text);
+});
+
+it('updates the checkout branch immediately when the draft switches linked folders', async () => {
+  projects.list = [{ id: 'p1', name: 'Layout', path: '/src/layout-site' }];
+  api.getGitBranch.mockImplementation((_port: number, _id: string, scope?: { folder?: string }) => {
+    if (scope?.folder === '/src/layout-print') return Promise.resolve({ branch: 'layout-print' });
+    if (scope?.folder === '/src/layout-notes') return Promise.resolve({ branch: null });
+    return Promise.resolve({ branch: 'layout-site' });
+  });
+  draft();
+  await show();
+  expect(where()).toBe('Local checkout on layout-site');
+
+  act(() => patch({ boundProjectPath: '/src/layout-print' }));
+  await act(async () => {});
+  expect(api.getGitBranch).toHaveBeenLastCalledWith(1, 'p1', { folder: '/src/layout-print' });
+  expect(where()).toBe('Local checkout on layout-print');
+
+  act(() => patch({ boundProjectPath: '/src/layout-notes' }));
+  await act(async () => {});
+  expect(where()).toBe('Local checkout');
 });
 
 it('asks for a project without one, and lists nothing', async () => {

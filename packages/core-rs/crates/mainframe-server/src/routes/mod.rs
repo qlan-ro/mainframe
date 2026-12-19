@@ -44,6 +44,7 @@ pub mod files;
 pub mod git;
 pub mod git_chat;
 pub mod git_remotes;
+pub(crate) mod git_scope;
 pub mod git_write;
 pub mod health;
 pub mod html_previews;

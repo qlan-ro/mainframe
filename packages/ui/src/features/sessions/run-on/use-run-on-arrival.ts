@@ -12,7 +12,7 @@ import { useDraftConfig } from '../runtime/draft-config';
 import { useSelectDraftProject } from '../new-thread/use-select-draft-project';
 import { useProjects } from '../use-projects';
 import { compareCheckouts, readCheckout, type CheckoutComparison, type CheckoutInfo } from './checkout';
-import { acceptRunOnProject, bindingKeyOf, useRunOnHandoff, type RunOnHandoff } from './run-on-handoff';
+import { acceptRunOnProject, bindingKeyOf, runOnTargetKey, useRunOnHandoff, type RunOnHandoff } from './run-on-handoff';
 import { bindWorkspaceProject } from '../../project-workers/workspace-project';
 import { confirmWorkerBinding, getWorkerBinding } from './worker-bindings';
 
@@ -21,8 +21,14 @@ export type RunOnArrival =
   | { kind: 'loading' }
   | { kind: 'choose'; projects: Project[]; missing: boolean; preselect?: string }
   | { kind: 'checking'; project: Project }
-  | { kind: 'confirm-checkout'; project: Project; checkout?: CheckoutInfo; comparison: CheckoutComparison }
-  | { kind: 'ready'; project: Project; checkout?: CheckoutInfo; comparison: CheckoutComparison };
+  | {
+      kind: 'confirm-checkout';
+      project: Project;
+      path?: string;
+      checkout?: CheckoutInfo;
+      comparison: CheckoutComparison;
+    }
+  | { kind: 'ready'; project: Project; path?: string; checkout?: CheckoutInfo; comparison: CheckoutComparison };
 
 export interface RunOnArrivalView {
   handoff: RunOnHandoff;
@@ -32,20 +38,29 @@ export interface RunOnArrivalView {
   acceptCheckout: () => void;
 }
 
-type CheckoutRead = { projectId: string; checkout?: CheckoutInfo };
+type CheckoutRead = { key: string; checkout?: CheckoutInfo };
 
-function useWorkerCheckout(projectId: string | undefined): CheckoutRead | undefined {
+function useWorkerCheckout(
+  projectId: string | undefined,
+  folder?: string,
+  worktreePath?: string,
+): CheckoutRead | undefined {
   const port = useDaemonPort();
+  const daemonId = getActiveDaemon().id;
+  const key =
+    projectId == null ? null : JSON.stringify([daemonId, port, projectId, folder ?? null, worktreePath ?? null]);
   const [read, setRead] = useState<CheckoutRead>();
   useEffect(() => {
-    if (projectId == null) return;
+    if (projectId == null || key == null) return;
     let live = true;
-    void readCheckout(port, projectId).then((checkout) => live && setRead({ projectId, checkout }));
+    void readCheckout(port, projectId, { folder, worktreePath }).then((checkout) => {
+      if (live && getActiveDaemon().id === daemonId) setRead({ key, checkout });
+    });
     return () => {
       live = false;
     };
-  }, [port, projectId]);
-  return read?.projectId === projectId ? read : undefined;
+  }, [port, daemonId, projectId, folder, worktreePath, key]);
+  return key != null && read?.key === key ? read : undefined;
 }
 
 /** Puts the draft where its origin says, once: the confirmed project, or none when it had none. */
@@ -71,8 +86,11 @@ export function useRunOnArrival(threadId: string | null): RunOnArrivalView | nul
   const boundId = key && getWorkerBinding(key);
   const bound = projects.find((p) => p.id === boundId && p.available !== false);
   const target = draft?.projectId ?? undefined;
+  const targetFolder = draft?.boundProjectPath;
+  const targetWorktree = draft?.worktreePath;
+  const targetKey = runOnTargetKey(draft);
   const onBound = bound != null && target === bound.id;
-  const checkout = useWorkerCheckout(onBound ? target : undefined);
+  const checkout = useWorkerCheckout(onBound ? target : undefined, targetFolder, targetWorktree);
 
   const origin = handoff?.origin;
   const applyTo = origin?.project ? bound?.id : origin?.setup?.projectId === null ? null : undefined;
@@ -86,10 +104,14 @@ export function useRunOnArrival(threadId: string | null): RunOnArrivalView | nul
           worker: workerLabel,
         })
       : undefined;
-  const autoAccept = onBound && comparison?.differences.length === 0 && handoff?.acceptedProjectId !== target;
+  const accepted =
+    handoff != null &&
+    handoff.acceptedProjectId === target &&
+    (handoff.acceptedTargetKey === undefined || handoff.acceptedTargetKey === targetKey);
+  const autoAccept = onBound && comparison?.differences.length === 0 && !accepted;
   useEffect(() => {
-    if (autoAccept && target) acceptRunOnProject(target);
-  }, [autoAccept, target]);
+    if (autoAccept && target) acceptRunOnProject(target, targetKey);
+  }, [autoAccept, target, targetKey]);
 
   if (handoff == null || origin == null) return null;
   const confirmProject = (projectId: string) => {
@@ -99,8 +121,20 @@ export function useRunOnArrival(threadId: string | null): RunOnArrivalView | nul
     rebound();
     if (target !== projectId) void selectProject(projectId);
   };
-  const acceptCheckout = () => target && acceptRunOnProject(target);
-  const state = arrivalState({ handoff, listed, projects, bound, boundId, target, checkout, comparison });
+  const acceptCheckout = () => target && acceptRunOnProject(target, targetKey);
+  const targetPath = targetWorktree ?? targetFolder ?? bound?.path;
+  const state = arrivalState({
+    handoff,
+    listed,
+    projects,
+    bound,
+    boundId,
+    target,
+    targetKey,
+    targetPath,
+    checkout,
+    comparison,
+  });
   return { handoff, workerLabel, state, confirmProject, acceptCheckout };
 }
 
@@ -111,11 +145,24 @@ export interface StateInputs {
   bound?: Project;
   boundId?: string;
   target?: string;
-  checkout?: CheckoutRead;
+  targetKey?: string;
+  targetPath?: string;
+  checkout?: { checkout?: CheckoutInfo };
   comparison?: CheckoutComparison;
 }
 
-export function arrivalState({ handoff, listed, projects, bound, boundId, target, checkout, comparison }: StateInputs) {
+export function arrivalState({
+  handoff,
+  listed,
+  projects,
+  bound,
+  boundId,
+  target,
+  targetKey,
+  targetPath,
+  checkout,
+  comparison,
+}: StateInputs) {
   if (handoff.origin.project == null) return { kind: 'no-project' } as const;
   if (!listed) return { kind: 'loading' } as const;
   if (bound == null || target !== bound.id) {
@@ -123,8 +170,11 @@ export function arrivalState({ handoff, listed, projects, bound, boundId, target
     return { kind: 'choose', projects: usable, missing: boundId != null && bound == null, preselect: target } as const;
   }
   if (checkout == null || comparison == null) return { kind: 'checking', project: bound } as const;
-  if (handoff.acceptedProjectId === bound.id)
-    return { kind: 'ready', project: bound, checkout: checkout.checkout, comparison } as const;
+  const accepted =
+    handoff.acceptedProjectId === bound.id &&
+    (handoff.acceptedTargetKey === undefined || handoff.acceptedTargetKey === targetKey);
+  const path = targetPath ?? bound.path;
+  if (accepted) return { kind: 'ready', project: bound, path, checkout: checkout.checkout, comparison } as const;
   if (comparison.differences.length === 0) return { kind: 'checking', project: bound } as const;
-  return { kind: 'confirm-checkout', project: bound, checkout: checkout.checkout, comparison } as const;
+  return { kind: 'confirm-checkout', project: bound, path, checkout: checkout.checkout, comparison } as const;
 }

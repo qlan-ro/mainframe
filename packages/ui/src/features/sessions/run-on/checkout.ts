@@ -22,14 +22,26 @@ export interface CheckoutComparison {
   differences: CheckoutDifference[];
 }
 
+export interface CheckoutReadOptions {
+  folder?: string;
+  worktreePath?: string;
+}
+
 /** undefined when the checkout could not be read. Never pass a foreign worker's path. */
 export async function readCheckout(
   port: number,
   projectId: string,
-  worktreePath?: string,
+  opts?: CheckoutReadOptions,
 ): Promise<CheckoutInfo | undefined> {
+  const query =
+    opts?.folder || opts?.worktreePath
+      ? {
+          ...(opts.folder ? { folder: opts.folder } : {}),
+          ...(opts.worktreePath ? { worktreePath: opts.worktreePath } : {}),
+        }
+      : undefined;
   try {
-    return await getGitCheckoutStatus(port, projectId, worktreePath ? { worktreePath } : undefined);
+    return await getGitCheckoutStatus(port, projectId, query);
   } catch (error) {
     console.warn('[run-on] checkout read failed', { error });
     return undefined;

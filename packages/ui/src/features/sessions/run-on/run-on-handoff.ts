@@ -26,6 +26,15 @@ export interface RunOnHandoff {
   workerId: string;
   /** The worker project the person accepted, binding and checkout both. */
   acceptedProjectId?: string;
+  /** The worker checkout target (project, folder, worktree) that was accepted. */
+  acceptedTargetKey?: string;
+}
+
+export function runOnTargetKey(
+  draft: Pick<DraftCfg, 'projectId' | 'boundProjectPath' | 'worktreePath'> | undefined,
+): string | undefined {
+  if (draft?.projectId == null) return undefined;
+  return JSON.stringify([draft.projectId, draft.boundProjectPath ?? null, draft.worktreePath ?? null]);
 }
 
 export const useRunOnStore = create<{ handoff: RunOnHandoff | null }>(() => ({ handoff: null }));
@@ -38,8 +47,16 @@ async function snapshotOrigin(port: number, setup: DraftCfg | undefined): Promis
   const projectId = setup?.projectId;
   if (projectId == null) return undefined;
   const project = useProjectsStore.getState().projects.find((p) => p.id === projectId);
-  const checkout = await readCheckout(port, projectId, setup?.worktreePath);
-  return { id: projectId, name: project?.name ?? projectId, path: project?.path ?? '', checkout };
+  const checkout = await readCheckout(port, projectId, {
+    folder: setup?.boundProjectPath,
+    worktreePath: setup?.worktreePath,
+  });
+  return {
+    id: projectId,
+    name: project?.name ?? projectId,
+    path: setup?.boundProjectPath ?? project?.path ?? '',
+    checkout,
+  };
 }
 
 export interface StartRunOnArgs {
@@ -82,8 +99,14 @@ export function cancelRunOn(switchTo: (t: DaemonTarget) => Promise<void>): void 
   returnToDaemonDraft({ prose: EMPTY_PROSE, bound: NO_BOUND, setup: handoff.origin.setup });
 }
 
-export function acceptRunOnProject(workerProjectId: string): void {
-  useRunOnStore.setState((s) => ({ handoff: s.handoff && { ...s.handoff, acceptedProjectId: workerProjectId } }));
+export function acceptRunOnProject(workerProjectId: string, targetKey?: string): void {
+  useRunOnStore.setState((s) => ({
+    handoff: s.handoff && {
+      ...s.handoff,
+      acceptedProjectId: workerProjectId,
+      acceptedTargetKey: targetKey,
+    },
+  }));
 }
 
 type ThreadId = string | null | undefined;
@@ -92,8 +115,13 @@ function appliesTo(handoff: RunOnHandoff | null, threadId: ThreadId): handoff is
   return handoff != null && threadId != null && isCarriedDraft(threadId) && getActiveDaemon().id === handoff.workerId;
 }
 
-const blocks = (handoff: RunOnHandoff, projectId: string | null | undefined) =>
-  handoff.origin.project != null && (projectId == null || handoff.acceptedProjectId !== projectId);
+const blocks = (handoff: RunOnHandoff, draft?: DraftCfg) => {
+  if (handoff.origin.project == null) return false;
+  if (draft?.projectId == null) return true;
+  if (handoff.acceptedProjectId !== draft.projectId) return true;
+  if (handoff.acceptedTargetKey !== undefined && handoff.acceptedTargetKey !== runOnTargetKey(draft)) return true;
+  return false;
+};
 
 /** The handoff the draft on screen arrived with, if it did. */
 export function useRunOnHandoff(threadId: ThreadId): RunOnHandoff | null {
@@ -105,13 +133,13 @@ export function useRunOnHandoff(threadId: ThreadId): RunOnHandoff | null {
 /** Send waits for a confirmed project, and for a checkout the person accepted. */
 export function useRunOnBlocks(threadId: ThreadId): boolean {
   const handoff = useRunOnHandoff(threadId);
-  const projectId = useDraftConfig(threadId ?? null)?.projectId;
-  return handoff != null && blocks(handoff, projectId);
+  const draft = useDraftConfig(threadId ?? null);
+  return handoff != null && blocks(handoff, draft);
 }
 
 export function runOnBlocks(threadId: string): boolean {
   const { handoff } = useRunOnStore.getState();
-  return appliesTo(handoff, threadId) && blocks(handoff, getDraftConfig(threadId)?.projectId);
+  return appliesTo(handoff, threadId) && blocks(handoff, getDraftConfig(threadId));
 }
 
 /** The draft was sent: the handoff is over. */

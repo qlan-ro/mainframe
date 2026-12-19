@@ -144,4 +144,33 @@ describe('RunOnPanel', () => {
     expect(screen.getByTestId('run-on-worker-revision').textContent).toContain('not a Git repo');
     expect(screen.getByTestId('run-on-worker-revision').textContent).toContain('unavailable');
   });
+
+  it('reads the destination draft folder on the worker and requires fresh confirmation if it changes', async () => {
+    seedHandoff({ isGitRepo: true, branch: 'layout-print', commit: SHA_A, ahead: 0, behind: 0, uncommitted: 0 });
+    setDraftConfig(THREAD, { projectId: 'w1', adapterId: 'claude', boundProjectPath: '/srv/layout-site' });
+    getGitCheckoutStatus.mockImplementation((_port: number, _id: string, opts?: { folder?: string }) =>
+      Promise.resolve(
+        opts?.folder === '/srv/layout-print'
+          ? { isGitRepo: true, branch: 'layout-print', commit: SHA_B, ahead: 0, behind: 0, uncommitted: 0 }
+          : { isGitRepo: true, branch: 'layout-site', commit: SHA_A, ahead: 0, behind: 0, uncommitted: 0 },
+      ),
+    );
+
+    renderPanel();
+
+    await waitFor(() => expect(screen.getByTestId('run-on-location').textContent).toContain('/srv/layout-site'));
+    expect(getGitCheckoutStatus).toHaveBeenLastCalledWith(2, 'w1', { folder: '/srv/layout-site' });
+
+    act(() => {
+      fireEvent.click(screen.getByTestId('run-on-accept-checkout'));
+    });
+    expect(screen.queryByTestId('run-on-accept-checkout')).toBeNull();
+
+    act(() => {
+      setDraftConfig(THREAD, { projectId: 'w1', adapterId: 'claude', boundProjectPath: '/srv/layout-print' });
+    });
+    await waitFor(() => expect(screen.getByTestId('run-on-location').textContent).toContain('/srv/layout-print'));
+    expect(getGitCheckoutStatus).toHaveBeenLastCalledWith(2, 'w1', { folder: '/srv/layout-print' });
+    expect(screen.getByTestId('run-on-accept-checkout')).toBeTruthy();
+  });
 });

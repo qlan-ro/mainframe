@@ -73,7 +73,12 @@ export function DraftStrip({ standalone = false }: { standalone?: boolean }) {
         />
       )}
       {threadId != null && draft?.projectId != null && (
-        <DraftBranchPicker key={draft.projectId} localId={threadId} projectId={draft.projectId} draft={draft} />
+        <DraftBranchPicker
+          key={`${draft.projectId}:${draft.boundProjectPath ?? ''}`}
+          localId={threadId}
+          projectId={draft.projectId}
+          draft={draft}
+        />
       )}
       {threadId != null && draft?.projectId === null && (
         <TemporaryToggle localId={threadId} on={draft.temporary === true} />
