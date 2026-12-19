@@ -7,6 +7,7 @@ import type { MessageSlice } from '@qlan-ro/mainframe-client-core/transcript/vie
 import { TraceCollapsible, TraceCollapsibleContent } from '@/components/ui/trace';
 import { cn } from '@/lib/utils';
 import { EventMarker } from '../../tools/markers/EventMarker';
+import { CoordinatorForkMarkers } from '../CoordinatorForks';
 import { MessageFooter } from '../MessageFooter';
 import { MessagePathContextMenu } from '../MessagePathContextMenu';
 import { toolKind } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-kind';
@@ -160,7 +161,12 @@ function SliceBody({ slice }: { slice: MessageSlice }) {
     >
       {name && slice.startsAnswer && <span className="mb-1 text-body font-medium">{name}</span>}
       <MessagePathContextMenu>{entries}</MessagePathContextMenu>
-      {slice.footer && <MessageFooter hideTime={running} />}
+      {slice.footer && (
+        <>
+          <MessageFooter hideTime={running} />
+          <CoordinatorForkMarkers />
+        </>
+      )}
     </MessagePrimitive.Root>
   );
 }

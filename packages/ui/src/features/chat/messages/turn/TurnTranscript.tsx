@@ -12,6 +12,7 @@ import type { TurnModel } from '@qlan-ro/mainframe-client-core/transcript/view-m
 import { isPlaceholder } from '@qlan-ro/mainframe-client-core/transcript/view-model/placeholder';
 import { boundedMessageComponents } from '../bounded-messages';
 import { MessageRenderBoundary } from '../MessageRenderBoundary';
+import { CoordinatorForks } from '../CoordinatorForks';
 import { AssistantMessage } from '../AssistantMessage';
 import { AgentWorldProvider } from './agent-world';
 import { ReplyPending } from './ReplyPending';
@@ -133,7 +134,9 @@ export function TurnTranscript() {
     <TurnProvider value={value}>
       <AgentWorldProvider value={world}>
         <div ref={root} data-testid="chat-transcript">
-          {owned ? <TurnProgressProvider>{list}</TurnProgressProvider> : list}
+          <CoordinatorForks chatId={chatId}>
+            {owned ? <TurnProgressProvider>{list}</TurnProgressProvider> : list}
+          </CoordinatorForks>
         </div>
       </AgentWorldProvider>
     </TurnProvider>

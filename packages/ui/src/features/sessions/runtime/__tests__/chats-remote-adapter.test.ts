@@ -7,6 +7,7 @@ import { renameAcpSession } from '@/lib/daemon/acp-sessions';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { stageArchiveChoice, stageDiscard, stageLocalOnlyRemoval } from '../archive-confirm-bridge';
 import { mfToast } from '@/lib/toast';
+import { recordCoordinatorFork, useCoordinatorForkIndex } from '@/features/chat/messages/coordinator-fork-index';
 import { makeChatsRemoteAdapter } from '../chats-remote-adapter';
 import { resetSessionListLoadState, useSessionListLoadState } from '../list-load-state';
 
@@ -34,6 +35,7 @@ const loadState = () => {
 beforeEach(() => {
   vi.resetAllMocks();
   resetSessionListLoadState();
+  useCoordinatorForkIndex.setState({ workers: {} });
 });
 
 it('lists recent chats, temporary ones included, and keeps the custom of one whose row did not change', async () => {
@@ -55,6 +57,14 @@ it('lists recent chats, temporary ones included, and keeps the custom of one who
   const second = await adapter.list();
   expect(second.threads[0]!.custom).toBe(first.threads[0]!.custom);
   expect(second.threads[1]!.custom).toMatchObject({ tags: ['backend', 'ui'] });
+});
+
+it('retains older coordinator forks on their own worker in the regular list request', async () => {
+  recordCoordinatorFork(getActiveDaemon().id, 'home', 'reply', 'old-fork');
+  recordCoordinatorFork('another-worker', 'home', 'reply', 'foreign-fork');
+  list.mockResolvedValueOnce([]);
+  await makeChatsRemoteAdapter(PORT).list();
+  expect(list).toHaveBeenCalledExactlyOnceWith(PORT, { includeTemporary: true, recent: 100, keep: ['old-fork'] });
 });
 
 it.each([

@@ -24,6 +24,7 @@
  * Imports ONLY RemoteThreadListAdapter and derives the rest — no other named
  * export exists at @assistant-ui/react@0.14.14.
  */
+import { keptCoordinatorForks } from '@/features/chat/messages/coordinator-fork-index';
 import { readPersisted } from '../../session-tabs/persisted-tabs';
 import { useLastSessionStore } from '@/store/last-session';
 import type { AssistantStreamChunk } from 'assistant-stream';
@@ -113,7 +114,7 @@ function makeLoadChats(port: number): (isCurrent: () => boolean) => Promise<Chat
       const { limit } = useSessionListLoadState.getState();
       const last = useLastSessionStore.getState().lastSessionId;
       const { ids, zones, preview } = readPersisted();
-      const keep = new Set([...ids, ...zones]);
+      const keep = new Set([...ids, ...zones, ...keptCoordinatorForks(getActiveDaemon().id)]);
       if (preview) keep.add(preview);
       if (last) keep.add(last);
       const chats = await listChats(port, { includeTemporary: true, recent: limit, keep: [...keep] });

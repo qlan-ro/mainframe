@@ -1,10 +1,14 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import type { AdapterInfo, Chat } from '@qlan-ro/mainframe-types';
 import { useAdaptersStore } from '@/store/adapters';
 import { NativeSessionNavigation } from '../../thread/native-session-navigation';
 import { AssistantForkAction } from '../AssistantForkAction';
+import { CoordinatorForkMarkers, CoordinatorForks } from '../CoordinatorForks';
+import { useCoordinatorForkIndex } from '../coordinator-fork-index';
+import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 import { MessageActionBar } from '../MessageActionBar';
 import { NativeMessageActions } from '../native-message-actions';
 
@@ -21,13 +25,38 @@ const initial = {
 };
 const state = vi.hoisted(() => ({ fork: vi.fn() })) as typeof initial & { fork: ReturnType<typeof vi.fn> };
 
+const coordinator = vi.hoisted(() => ({
+  fork: vi.fn(),
+  rename: vi.fn(),
+  open: vi.fn(),
+  reload: vi.fn(),
+  workerId: 'worker',
+  items: [] as { id: string; remoteId: string; title?: string; custom?: { parentChatId: string } }[],
+}));
+
+vi.mock('@/features/projects/bot-directory', () => ({
+  useDirectBot: (id?: string) => (id === 'chat-1' ? { coordinator: true } : undefined),
+}));
+vi.mock('@/lib/daemon/active-daemon', async (original) => {
+  const actual = await original<typeof import('@/lib/daemon/active-daemon')>();
+  return { ...actual, getActiveDaemon: () => ({ ...actual.getActiveDaemon(), id: coordinator.workerId }) };
+});
+vi.mock('@/lib/api/chats', () => ({ forkChat: coordinator.fork }));
+vi.mock('@/lib/daemon/acp-sessions', () => ({ renameAcpSession: coordinator.rename }));
+vi.mock('@/lib/session-nav', () => ({ openSessionById: coordinator.open }));
 vi.mock('@assistant-ui/react', () => ({
+  useAui: () => ({
+    threads: {
+      getState: () => ({ mainThreadId: 'chat-1', threadItems: coordinator.items }),
+      reload: coordinator.reload,
+    },
+  }),
   useAuiState: (selector: (s: unknown) => unknown) =>
     selector({
       message: { id: state.messageId, status: { type: state.messageStatus } },
       thread: { messages: state.messages, isRunning: state.threadRunning },
       threadListItem: { id: 'chat-1', remoteId: state.remoteId, custom: state.custom },
-      threads: { threadItems: [] },
+      threads: { threadItems: coordinator.items },
     }),
   ActionBarPrimitive: { Root: ({ children }: { children: ReactNode }) => <div>{children}</div> },
 }));
@@ -62,6 +91,13 @@ beforeEach(() => {
     ],
   });
   state.fork.mockReset();
+  coordinator.fork.mockReset().mockResolvedValue({ id: 'new-fork', adapterId: 'claude' });
+  coordinator.rename.mockReset().mockResolvedValue({});
+  coordinator.open.mockReset();
+  coordinator.reload.mockReset();
+  coordinator.workerId = 'worker';
+  coordinator.items = [{ id: 'chat-1', remoteId: 'chat-1' }];
+  useCoordinatorForkIndex.setState({ workers: {} });
   const adapter = { id: 'claude', name: 'Claude', models: [], capabilities: { planMode: true, fork: true } };
   useAdaptersStore.setState({ byId: { claude: adapter as unknown as AdapterInfo } });
 });
@@ -133,4 +169,94 @@ it('forks from the native message bar by the embedded chat', () => {
   expect(button()).toBeEnabled();
   fireEvent.click(button()!);
   expect(state.fork).toHaveBeenCalledWith('embedded-chat', { fromMessageId: 'msg-2' });
+});
+
+function home(chatId = 'chat-1') {
+  return (
+    <DaemonPortProvider key={coordinator.workerId} port={3000}>
+      <CoordinatorForks chatId={chatId}>
+        <AssistantForkAction />
+        <CoordinatorForkMarkers />
+      </CoordinatorForks>
+    </DaemonPortProvider>
+  );
+}
+
+it('cancels the naming dialog without creating a fork', async () => {
+  const user = userEvent.setup();
+  render(home());
+  await user.click(button()!);
+  expect(screen.getByRole('dialog')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Create fork' })).toBeDisabled();
+  await user.type(screen.getByLabelText('Session name'), 'Launch copy');
+  await user.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(button()).toHaveFocus();
+  expect(coordinator.fork).not.toHaveBeenCalled();
+  expect(state.fork).not.toHaveBeenCalled();
+  expect(coordinator.open).not.toHaveBeenCalled();
+});
+
+it('links the named branch to the originating reply across navigation and reload', async () => {
+  const user = userEvent.setup();
+  const view = render(home());
+  await user.click(button()!);
+  await user.type(screen.getByLabelText('Session name'), ' Launch copy ');
+  await user.keyboard('{Enter}');
+  await waitFor(() => expect(coordinator.open).toHaveBeenCalledWith('new-fork'));
+  expect(coordinator.fork).toHaveBeenCalledExactlyOnceWith(3000, 'chat-1', { fromMessageId: 'msg-2' });
+  expect(coordinator.rename).toHaveBeenCalledExactlyOnceWith(3000, 'new-fork', 'Launch copy', 'claude');
+
+  coordinator.items = [
+    ...coordinator.items,
+    {
+      id: 'new-fork',
+      remoteId: 'new-fork',
+      title: 'Launch copy',
+      custom: { parentChatId: 'chat-1' },
+    },
+  ];
+  view.rerender(home('new-fork'));
+  expect(screen.queryByRole('link')).toBeNull();
+  view.unmount();
+  const saved = localStorage.getItem('mf-coordinator-forks')!;
+  useCoordinatorForkIndex.setState({ workers: {} });
+  localStorage.setItem('mf-coordinator-forks', saved);
+  await useCoordinatorForkIndex.persist.rehydrate();
+  const returned = render(home());
+
+  state.messageId = 'reply-2';
+  returned.rerender(home());
+  expect(screen.queryByRole('link')).toBeNull();
+  state.messageId = 'reply-1';
+  returned.rerender(home());
+  screen.getByRole('link', { name: 'Forked into Launch copy' }).focus();
+  await user.keyboard('{Enter}');
+  expect(coordinator.open).toHaveBeenCalledTimes(2);
+  expect(coordinator.open).toHaveBeenLastCalledWith('new-fork');
+
+  coordinator.workerId = 'other-worker';
+  returned.rerender(home());
+  expect(screen.queryByRole('link')).toBeNull();
+  coordinator.workerId = 'worker';
+  returned.rerender(home());
+  expect(screen.getByRole('link', { name: 'Forked into Launch copy' })).toBeVisible();
+  coordinator.items = coordinator.items.filter((item) => item.remoteId !== 'new-fork');
+  returned.rerender(home());
+  expect(screen.queryByRole('link')).toBeNull();
+});
+
+it('retries naming an existing fork after the title write fails', async () => {
+  const user = userEvent.setup();
+  coordinator.rename.mockRejectedValueOnce(new Error('Connection lost'));
+  render(home());
+  await user.click(button()!);
+  await user.type(screen.getByLabelText('Session name'), 'Launch copy');
+  await user.click(screen.getByRole('button', { name: 'Create fork' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Connection lost');
+  expect(coordinator.open).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Save name' }));
+  await waitFor(() => expect(coordinator.open).toHaveBeenCalledWith('new-fork'));
+  expect(coordinator.fork).toHaveBeenCalledTimes(1);
+  expect(coordinator.rename).toHaveBeenCalledTimes(2);
 });

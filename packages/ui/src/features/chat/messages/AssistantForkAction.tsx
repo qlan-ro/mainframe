@@ -1,4 +1,4 @@
-import { useContext, useMemo } from 'react';
+import { useContext, useMemo, type ComponentProps } from 'react';
 import { NativeSessionNavigation } from '../thread/native-session-navigation';
 import { useChatExtrasSelector } from '../runtime/chat-extras';
 import { useAuiState } from '@assistant-ui/react';
@@ -9,6 +9,8 @@ import type { SessionCustom } from '@/features/sessions/view-model/chat-to-threa
 import type { ForkBaseInput } from '@/features/sessions/view-model/fork-availability';
 import { useForkChat } from '@/features/sessions/use-fork-chat';
 import { useAdaptersStore } from '@/store/adapters';
+import { CoordinatorForkDialog } from './CoordinatorForkDialog';
+import { useCoordinatorForks } from './CoordinatorForks';
 import { ActionIconButton } from './action-icon-button';
 import { assistantForkAvailability, assistantForkPoint, type AssistantForkPoint } from './assistant-fork-point';
 import { useTurnSelector } from './turn/turn-context';
@@ -33,6 +35,14 @@ function forkBaseInput(custom: SessionCustom, adapter?: AdapterInfo): ForkBaseIn
   };
 }
 
+function ForkIcon(props: ComponentProps<typeof ActionIconButton>) {
+  return (
+    <ActionIconButton aria-label="Fork from here" data-testid="chat-assistant-message-fork" {...props}>
+      <Split className="rotate-90" />
+    </ActionIconButton>
+  );
+}
+
 function ForkButton({
   chatId,
   point,
@@ -46,19 +56,15 @@ function ForkButton({
 }) {
   const fork = useForkChat();
   return (
-    <ActionIconButton
+    <ForkIcon
       tooltip={tooltip}
       disabled={disabled}
-      aria-label="Fork from here"
-      data-testid="chat-assistant-message-fork"
       onClick={() => void fork(chatId, point.kind === 'before' ? { fromMessageId: point.messageId } : undefined)}
-    >
-      <Split className="rotate-90" />
-    </ActionIconButton>
+    />
   );
 }
 
-export function AssistantForkAction() {
+function useAssistantForkAction() {
   const nested = useIsNestedTranscript();
   const ownId = useMessageId();
   // The footer can sit on an earlier message of the turn than its last: the fork keeps the whole turn.
@@ -101,7 +107,27 @@ export function AssistantForkAction() {
     hasPending: custom.hasPending,
     hasMoreHistory,
   });
-  const tooltip = reason.enabled ? 'Fork from here' : reason.reason;
+  return { chatId, ownId, point, reason };
+}
 
+export function AssistantForkAction() {
+  const coordinator = useCoordinatorForks();
+  const action = useAssistantForkAction();
+  if (!action) return null;
+  const { chatId, ownId, point, reason } = action;
+  const tooltip = reason.enabled ? 'Fork from here' : reason.reason;
+  if (coordinator?.chatId === chatId) {
+    return reason.enabled ? (
+      <CoordinatorForkDialog
+        trigger={<ForkIcon tooltip={tooltip} />}
+        workerId={coordinator.workerId}
+        chatId={chatId}
+        replyId={ownId}
+        fromMessageId={point.kind === 'before' ? point.messageId : undefined}
+      />
+    ) : (
+      <ForkIcon tooltip={tooltip} disabled />
+    );
+  }
   return <ForkButton chatId={chatId} point={point} tooltip={tooltip} disabled={!reason.enabled} />;
 }
