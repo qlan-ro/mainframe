@@ -1,5 +1,5 @@
 use rusqlite::{OptionalExtension, Row, Transaction, params};
-use serde::{Deserialize, Deserializer};
+use serde::Deserialize;
 
 use crate::access::{Access, is_live_membership};
 use crate::error::ApiError;
@@ -32,7 +32,7 @@ pub struct IssuePatch {
     #[serde(default)]
     pub status: Option<String>,
     /// Absent keeps the assignee; `null` clears it.
-    #[serde(default, deserialize_with = "present")]
+    #[serde(default, deserialize_with = "crate::validate::present")]
     pub assignee_id: Option<Option<String>>,
 }
 
@@ -41,10 +41,6 @@ pub struct IssuePatch {
 pub struct NewComment {
     pub body: String,
     pub request_id: String,
-}
-
-fn present<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Option<String>>, D::Error> {
-    Option::<String>::deserialize(deserializer).map(Some)
 }
 
 fn read(row: &Row<'_>) -> rusqlite::Result<Issue> {

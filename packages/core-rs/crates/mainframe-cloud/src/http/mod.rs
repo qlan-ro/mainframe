@@ -1,3 +1,4 @@
+mod artifacts;
 mod issues;
 mod membership;
 
@@ -10,6 +11,7 @@ use crate::store::CloudStore;
 /// routes that share the store. Every route requires a `VerifiedMember`.
 pub fn routes() -> Router<CloudStore> {
     Router::new()
+        .nest("/v1/projects/{id}", artifacts::routes())
         .route("/v1/me", get(membership::me))
         .route(
             "/v1/projects",
@@ -50,7 +52,7 @@ pub fn routes() -> Router<CloudStore> {
         )
 }
 
-/// The membership and shared issue API over `store`.
+/// The shared project API over `store`.
 pub fn router(store: CloudStore) -> Router {
     routes().with_state(store)
 }

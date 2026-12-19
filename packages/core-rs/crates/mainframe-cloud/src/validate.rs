@@ -1,3 +1,5 @@
+use serde::{Deserialize, Deserializer};
+
 use crate::error::ApiError;
 
 pub(crate) const NAME_MAX: usize = 200;
@@ -42,4 +44,10 @@ pub(crate) fn client_id(field: &str, value: &str) -> Result<String, ApiError> {
             format!("{field} is not a valid ID."),
         ))
     }
+}
+
+pub(crate) fn present<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Option<String>>, D::Error> {
+    Option::<String>::deserialize(deserializer).map(Some)
 }

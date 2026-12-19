@@ -1,9 +1,10 @@
-//! Mainframe Cloud membership and shared project issues: a SQLite store and
+//! Mainframe Cloud membership, issues and shared artifacts: a SQLite store and
 //! the `/v1` Axum routes. Identity comes only from a `VerifiedMember`
 //! request extension that the service's authentication middleware inserts.
 #![forbid(unsafe_code)]
 
 mod access;
+pub mod artifacts;
 mod error;
 mod http;
 mod identity;

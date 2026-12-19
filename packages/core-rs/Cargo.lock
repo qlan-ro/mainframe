@@ -1827,6 +1827,7 @@ name = "mainframe-cloud"
 version = "0.0.0"
 dependencies = [
  "axum",
+ "base64 0.23.1",
  "chrono",
  "nanoid",
  "reqwest",
