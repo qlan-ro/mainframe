@@ -60,6 +60,8 @@ A member can add a single line of up to 500 characters at `POST /v1/projects/{id
 
 ## Worker access
 
+[Connect a project worker](WORKERS.md) covers the route inventory, isolation, daemon settings and acceptance checks.
+
 A grant belongs to one membership on one worker. Cloud issues a short-lived access ticket for an isolated workspace. The gateway checks it at admission and every 15 seconds during a long connection. Losing access disconnects the client and invalidates affected branch shares. A running turn continues. A queued prompt needs a current grant from the same epoch. Restoring a grant never revives old tickets or shares.
 
 A shared bot runs in a separate environment with a copy of the template revision the owner reviewed. Every read or send checks a bot ticket against the current membership and worker grant. The public ingress for the dedicated worker must expose only the shared bot routes. A bot ticket never grants access to the private daemon. Keep transcripts on the worker. Use the membership ID to distinguish who can control a turn from who can follow it.
