@@ -3,6 +3,8 @@ import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import { ChevronRight, MessageSquare, Server } from 'lucide-react-native';
 import { useUniwind } from 'uniwind';
+import { CloudAccount } from '../components/shared-bots/CloudSignIn';
+import { SharedProjects } from '../components/shared-bots/SharedProjects';
 import { NavBar } from '../components/ui/nav-bar';
 import { Divider, Group } from '../components/ui/group';
 import { Text } from '../components/ui/text';
@@ -111,6 +113,7 @@ export default function BotListScreen() {
             <ProjectGroup key={JSON.stringify([worker.origin, project.id])} worker={worker} project={project} />
           )),
         )}
+        <SharedProjects />
         <Group header="Workers" testID="bot-workers">
           {workers.map((worker, index) => (
             <Fragment key={worker.origin}>
@@ -119,6 +122,7 @@ export default function BotListScreen() {
             </Fragment>
           ))}
         </Group>
+        <CloudAccount />
       </ScrollView>
     </View>
   );

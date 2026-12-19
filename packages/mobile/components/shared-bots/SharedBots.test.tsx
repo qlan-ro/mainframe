@@ -1,0 +1,200 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { AppState, Linking } from 'react-native';
+import BotListScreen from '../../app/bots';
+import SharedBotScreen from '../../app/shared-bot';
+import { signOutOfCloud } from '../../lib/cloud/account';
+import { useServersStore } from '../../store/servers';
+import { BOT_HOST, CLOUD, fakeCloud } from './fake-cloud';
+
+const route = vi.hoisted(() => ({ params: {} as Record<string, string> }));
+const stored = vi.hoisted(() => ({ writes: [] as unknown[][] }));
+vi.mock('expo-router', async () => ({
+  router: { push: ({ params }: typeof route) => (route.params = params), back() {} },
+  useIsFocused: () => true,
+  useFocusEffect: (await import('react')).useEffect,
+  useLocalSearchParams: () => route.params,
+}));
+vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
+vi.mock('expo-blur', () => ({ BlurView: ({ children }: React.PropsWithChildren) => children }));
+vi.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+vi.mock('react-native', async (original) => ({ ...(await original<object>()), RefreshControl: () => null }));
+vi.mock('lucide-react-native', async (original) => ({
+  ...(await original<object>()),
+  MessageSquare: () => null,
+  Server: () => null,
+  Users: () => null,
+}));
+vi.mock('react-native-reanimated', () => ({ default: {} }));
+vi.mock('expo-crypto', () => ({ randomUUID: () => `req-${Math.random().toString(36).slice(2, 10)}` }));
+vi.mock('expo/fetch', () => ({ fetch: (...args: Parameters<typeof fetch>) => globalThis.fetch(...args) }));
+vi.mock('expo-secure-store', () => ({
+  getItemAsync: async (key: string) => key,
+  setItemAsync: async (...args: unknown[]) => void stored.writes.push(args),
+}));
+vi.mock('@react-native-async-storage/async-storage', () => ({
+  default: { getItem: async () => null, setItem: async (...args: unknown[]) => void stored.writes.push(args) },
+}));
+vi.mock('../../lib/daemon-client', () => ({ daemonClient: { disconnect() {}, connectTo: async () => {} } }));
+vi.mock('../../lib/provider-info', () => ({ loadProviderInfo() {}, resetProviderInfo() {} }));
+
+const personal = (url: string) => {
+  const projects = new URL(url).pathname === '/api/projects';
+  const data = projects
+    ? [{ id: 'p', name: 'Private garden' }]
+    : { bots: [{ id: 'iris', name: 'Iris', chatId: 'ideas' }] };
+  const body = JSON.stringify({ success: true, data });
+  return { ok: true, status: 200, url, json: async () => JSON.parse(body), text: async () => body };
+};
+
+let cloud: ReturnType<typeof fakeCloud>;
+const Stack = () => (
+  <>
+    <BotListScreen />
+    <SharedBotScreen />
+  </>
+);
+
+beforeEach(() => {
+  vi.stubEnv('EXPO_PUBLIC_MAINFRAME_CLOUD_URL', CLOUD);
+  vi.stubEnv('EXPO_PUBLIC_MAINFRAME_WORKER_DOMAIN', 'bots.example');
+  cloud = fakeCloud();
+  route.params = {};
+  stored.writes = [];
+  useServersStore.setState({
+    servers: [{ id: 'north', label: 'north', host: 'https://north.example', pairedAt: 1 }],
+    activeId: 'north',
+    status: { north: 'connected' },
+  });
+  vi.stubGlobal('fetch', (url: string, init: RequestInit) =>
+    url.startsWith('https://north.example') ? personal(url) : cloud.fetch(url, init),
+  );
+});
+afterEach(() => {
+  act(() => signOutOfCloud());
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+async function signIn() {
+  const view = render(<Stack />);
+  fireEvent.click(await screen.findByText('Sign in for shared bots'));
+  expect(await screen.findByText('WXYZ-1234')).toBeVisible();
+  await screen.findByText('james@example.com', undefined, { timeout: 3000 });
+  return view;
+}
+
+async function openRow(name: RegExp) {
+  fireEvent.click(await screen.findByRole('button', { name }));
+}
+
+it('connects Cloud through device sign-in without touching personal workers, and clears it on sign-out', async () => {
+  const open = vi.spyOn(Linking, 'openURL');
+  const view = render(<Stack />);
+  expect(await screen.findByText('Private garden')).toBeVisible();
+  expect(cloud.state.calls).toHaveLength(0);
+  fireEvent.click(screen.getByText('Sign in for shared bots'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Open sign-in page' }));
+  expect(open).toHaveBeenCalledWith(`${CLOUD}/device`);
+  expect(
+    await screen.findByRole('button', { name: /^Atlas, Shared bot · Start your conversation/ }, { timeout: 3000 }),
+  ).toBeVisible();
+  expect(screen.getByText('Garden · Shared')).toBeVisible();
+  expect(JSON.stringify(stored.writes)).not.toMatch(/cloud-token|ticket-/);
+  fireEvent.click(screen.getByText('Sign out'));
+  expect(screen.queryByText('Garden · Shared')).toBeNull();
+  expect(screen.getByText('Sign in for shared bots')).toBeVisible();
+  expect(screen.getByText('Private garden')).toBeVisible();
+  route.params = { projectId: 'garden', membershipId: 'm-james', botId: 'atlas' };
+  view.rerender(<Stack />);
+  expect(screen.getByText('Sign in to Mainframe Cloud from Bots to open shared bots.')).toBeVisible();
+});
+
+it('sends in your own direct chat behind the audience notice and retries with the same request ID', async () => {
+  const view = await signIn();
+  await openRow(/^Atlas, Shared bot · Start your conversation/);
+  view.rerender(<Stack />);
+  expect(
+    await screen.findByText('Everyone with access to Studio worker: James, Olivia can read this conversation.'),
+  ).toBeVisible();
+  fireEvent.change(screen.getByLabelText('Message Atlas'), { target: { value: 'Check the build' } });
+  cloud.state.dropReplies = 2;
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  expect(await screen.findByTestId('shared-bot-send-error')).toBeVisible();
+  expect(screen.getByLabelText('Message Atlas')).toHaveValue('Check the build');
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  await waitFor(() => expect(screen.getByLabelText('Message Atlas')).toHaveValue(''));
+  const sends = cloud.state.calls.filter((c) => c.url === `${BOT_HOST}/shared-bot/messages`);
+  expect(sends).toHaveLength(3);
+  expect(new Set(sends.map((c) => c.body?.requestId)).size).toBe(1);
+  expect(sends.every((c) => c.body?.kind === 'direct' && c.auth?.startsWith('Bearer ticket-'))).toBe(true);
+  const transcript = await screen.findByTestId('shared-bot-transcript');
+  expect(within(transcript).getAllByText('Check the build')).toHaveLength(1);
+});
+
+it('shows a peer’s run read-only without send, stop or approval controls', async () => {
+  cloud.state.sessions.push({
+    id: 'olivia-1',
+    membershipId: 'm-olivia',
+    kind: 'direct',
+    updatedAt: '2026-12-19T09:00:00Z',
+    running: true,
+    waiting: true,
+    permission: { id: 'ask1', toolName: 'Bash' },
+    rows: [{ role: 'user', text: 'Deploy staging', complete: true }],
+  });
+  const view = await signIn();
+  await openRow(/Conversation · Started by Olivia · Read only/);
+  view.rerender(<Stack />);
+  expect(await screen.findByText('Deploy staging')).toBeVisible();
+  expect(screen.getByTestId('shared-bot-readonly')).toHaveTextContent('Started by Olivia · Read only');
+  expect(screen.getByText('Waiting for Olivia to answer a request from the bot.')).toBeVisible();
+  for (const name of ['Stop', 'Allow once', 'Deny', 'Send']) expect(screen.queryByRole('button', { name })).toBeNull();
+  expect(screen.queryByLabelText('Message Atlas')).toBeNull();
+  expect(cloud.state.calls.filter((c) => c.url.startsWith(BOT_HOST) && c.method === 'POST')).toHaveLength(0);
+});
+
+it('lets the initiator allow only after the exact tool input loads, and stop the run', async () => {
+  let release!: () => void;
+  cloud.state.hold = new Promise<void>((resolve) => (release = resolve));
+  cloud.state.sessions.push({
+    id: 'consult-1',
+    membershipId: 'm-james',
+    kind: 'consult',
+    updatedAt: '2026-12-19T09:00:00Z',
+    running: true,
+    waiting: true,
+    permission: { id: 'ask1', toolName: 'Bash' },
+    rows: [],
+  });
+  const view = await signIn();
+  await openRow(/Consult · Started by you/);
+  view.rerender(<Stack />);
+  expect(await screen.findByText('Loading tool input…')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Allow once' })).toBeDisabled();
+  release();
+  expect(await screen.findByText(/"command": "rm -rf build"/)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Allow once' }));
+  await waitFor(() => expect(screen.queryByText('Allow Bash to run once?')).toBeNull());
+  const decision = cloud.state.calls.find((c) => c.url.endsWith('/consult-1/permission') && c.method === 'POST');
+  expect(decision?.body).toEqual({ permissionId: 'ask1', decision: 'allow' });
+  expect(screen.queryByLabelText('Message Atlas')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull());
+});
+
+it('closes the conversation and drops its draft when access to the bot ends', async () => {
+  const view = await signIn();
+  await openRow(/^Atlas, Shared bot/);
+  view.rerender(<Stack />);
+  fireEvent.change(await screen.findByLabelText('Message Atlas'), { target: { value: 'secret plan' } });
+  cloud.state.botAccess = false;
+  await act(async () => (AppState as unknown as { emit: (s: string) => void }).emit('active'));
+  expect(await screen.findByText('You no longer have access to this shared bot. Go back to Bots.')).toBeVisible();
+  expect(screen.queryByLabelText('Message Atlas')).toBeNull();
+  cloud.state.botAccess = true;
+  await act(async () => (AppState as unknown as { emit: (s: string) => void }).emit('active'));
+  expect(await screen.findByLabelText('Message Atlas')).toHaveValue('');
+});

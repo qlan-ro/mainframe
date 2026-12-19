@@ -1,0 +1,133 @@
+import { useEffect } from 'react';
+import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { router } from 'expo-router';
+import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
+import { useSharedBotSession, type SessionState } from '../../hooks/useSharedBotSession';
+import type { Account } from '../../lib/cloud/account';
+import { audienceText, personName, refreshSharedDirectory, type SharedProject } from '../../lib/shared-bots/directory';
+import { draftKey, forgetDraft } from '../../lib/shared-bots/drafts';
+import type { BotRow } from '../../lib/shared-bots/types';
+import { NavBar } from '../ui/nav-bar';
+import { Text } from '../ui/text';
+import { BotComposer } from './BotComposer';
+import { RunControls } from './RunControls';
+
+type Props = { account: Account; entry: SharedProject; bot: SharedBot; sessionId?: string };
+
+const NOTICE: Record<'loading' | 'offline', string> = {
+  loading: 'Checking access…',
+  offline: 'Waiting for the bot’s worker. The conversation is hidden until it answers and access is checked again.',
+};
+
+function Notice({ state }: { state: Exclude<SessionState, { status: 'ready' }> }) {
+  const lost = state.status === 'lost';
+  return (
+    <Text
+      testID={`shared-bot-${state.status}`}
+      accessibilityRole={lost ? 'alert' : undefined}
+      className="px-5 py-6 text-center text-mv-15 text-mv-text-2"
+    >
+      {lost ? state.message : NOTICE[state.status]}
+    </Text>
+  );
+}
+
+function Transcript({
+  rows,
+  sender,
+  botName,
+  empty,
+}: {
+  rows: BotRow[];
+  sender: string;
+  botName: string;
+  empty: string;
+}) {
+  if (rows.length === 0)
+    return (
+      <Text testID="shared-bot-empty" className="text-mv-15 text-mv-text-2">
+        {empty}
+      </Text>
+    );
+  const labels = { user: sender, assistant: botName, tool: 'Tool' };
+  return (
+    <View accessibilityLabel="Conversation" testID="shared-bot-transcript" className="gap-2">
+      {rows.map((row) => (
+        <View
+          key={row.id}
+          testID={`shared-bot-row-${row.id}`}
+          className={`rounded-xl border-hairline border-mv-border p-3 ${row.role === 'assistant' ? 'bg-mv-content' : 'bg-mv-chip-bg'}`}
+        >
+          <View className="mb-1 flex-row justify-between gap-2">
+            <Text numberOfLines={1} className="flex-1 text-mv-13 font-semibold text-mv-text">
+              {labels[row.role]}
+            </Text>
+            {!row.complete && <Text className="text-mv-13 text-mv-accent">Writing…</Text>}
+          </View>
+          <Text selectable className="text-mv-15 text-mv-text">
+            {row.text}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function useForgetOnLoss(lost: boolean, draft: string) {
+  useEffect(() => {
+    if (!lost) return;
+    forgetDraft(draft);
+    void refreshSharedDirectory();
+  }, [lost, draft]);
+}
+
+export function SharedThread({ account, entry, bot, sessionId }: Props) {
+  const mine = entry.project.membershipId;
+  const scope = { account, projectId: entry.project.id, membershipId: mine };
+  const { state, send, ...actions } = useSharedBotSession(scope, bot, sessionId);
+  const draft = draftKey(account.profile.id, entry.project.id, mine, bot.id);
+  useForgetOnLoss(state.status === 'lost', draft);
+  const session = state.status === 'ready' ? state.session : undefined;
+  const owner = session?.membershipId ?? mine;
+  const initiator = owner === mine;
+  const starter = personName(entry, owner);
+  const writable = state.status === 'ready' && (!session || (session.kind === 'direct' && initiator));
+  return (
+    <KeyboardAvoidingView className="flex-1 bg-mv-window-bg" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <NavBar
+        back
+        title={bot.name}
+        sub={`${entry.project.name} · Shared`}
+        testID="shared-bot-nav"
+        onBackPress={() => router.back()}
+      />
+      {state.status !== 'ready' ? (
+        <Notice state={state} />
+      ) : (
+        <ScrollView className="flex-1" contentContainerStyle={{ padding: 16, gap: 12 }}>
+          {!initiator && (
+            <Text testID="shared-bot-readonly" className="text-mv-13 text-mv-text-3">
+              Started by {starter} · Read only. You can’t send messages, approve or stop this run.
+            </Text>
+          )}
+          <Transcript
+            rows={session?.rows ?? []}
+            sender={starter}
+            botName={bot.name}
+            empty={`Ask ${bot.name} something. This is your own conversation with the shared bot.`}
+          />
+        </ScrollView>
+      )}
+      {session && <RunControls session={session} initiator={initiator} starter={starter} {...actions} />}
+      {writable && (
+        <BotComposer
+          draft={draft}
+          botName={bot.name}
+          audience={audienceText(entry, bot.workerId)}
+          busy={Boolean(session?.running)}
+          send={send}
+        />
+      )}
+    </KeyboardAvoidingView>
+  );
+}

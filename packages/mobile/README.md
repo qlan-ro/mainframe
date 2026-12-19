@@ -185,6 +185,10 @@ The app talks to a Mainframe daemon over two channels:
 - The native shell uses REST for projects, chat creation, settings, attachments and launch configuration. Its daemon socket carries session-list updates, notifications and process events.
 - The WebView runs the desktop transcript, including history, search and permission gates. The native composer sends through the bridge in existing chats and uses the shared ACP client for a draft's first prompt. Find in chat has a native bar in the composer's place; the WebView searches the daemon's history, highlights matches and reports the count back through the bridge.
 
+## Shared bots
+
+Bots can sign in to Mainframe Cloud to open shared bots. Set `EXPO_PUBLIC_MAINFRAME_CLOUD_URL` to the Cloud's HTTPS address and `EXPO_PUBLIC_MAINFRAME_WORKER_DOMAIN` to the domain that serves shared bots at build time. Without either, or with a non-HTTPS Cloud address, Bots hides the Cloud section and keeps only personal workers. The Cloud token and bot access tickets stay in memory and end with sign-out.
+
 ## Shared transcript
 
 From `packages/mobile`, `pnpm start`, `pnpm android` and the `pnpm ios` launch
