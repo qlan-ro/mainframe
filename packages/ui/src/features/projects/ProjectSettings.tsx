@@ -103,7 +103,7 @@ export function ProjectSettings({
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   return (
-    <Dialog key={JSON.stringify([key, access?.project.membershipId])} open={open} onOpenChange={setOpen}>
+    <Dialog key={project.id} open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button variant="ghost" size="icon-sm" aria-label="Project settings" data-testid="project-settings">
           <Settings2 />
@@ -186,24 +186,31 @@ function SettingsBody({
   storageKey: string;
   close: () => void;
 }) {
+  const [tab, select] = useState('instructions');
+  const scope = JSON.stringify([storageKey, access?.project.membershipId]);
   return (
-    <Tabs defaultValue="instructions">
+    <Tabs value={tab === 'workers' && !access ? 'people' : tab} onValueChange={select}>
       <SettingsTabs shared={!!access} />
       {access && (
-        <TabsContent value="workers" className="max-h-[60vh] overflow-y-auto">
+        <TabsContent key={scope + 'workers'} value="workers" className="max-h-[60vh] overflow-y-auto">
           <Suspense fallback={<p role="status">Loading workers…</p>}>
             <Workers project={access.project} transport={access.account.transport} />
           </Suspense>
         </TabsContent>
       )}
-      <TabsContent value="memory">
+      <TabsContent key={scope + 'memory'} value="memory">
         <PrivateMemory storageKey={storageKey} close={close} />
       </TabsContent>
-      <BotPreferences project={project} directory={directory} close={close} />
+      <BotPreferences key={scope} project={project} directory={directory} close={close} />
       <TabsContent value="people" className="max-h-[60vh] overflow-y-auto">
-        <People local={project} />
+        <People key={storageKey} local={project} />
       </TabsContent>
-      <TabsContent forceMount className="data-[state=inactive]:hidden" value="instructions">
+      <TabsContent
+        forceMount
+        className="data-[state=inactive]:hidden"
+        key={scope + 'instructions'}
+        value="instructions"
+      >
         {access ? (
           access.value ? (
             <TeamInstructions access={{ ...access, value: access.value }} close={close} />
@@ -214,7 +221,7 @@ function SettingsBody({
           <LocalInstructions projectId={project.id} directory={directory} close={close} />
         )}
       </TabsContent>
-      <TabsContent forceMount className="data-[state=inactive]:hidden" value="folders">
+      <TabsContent forceMount className="data-[state=inactive]:hidden" key={scope + 'folders'} value="folders">
         {project.kind === 'named' ? (
           <Folders projectId={project.id} close={close} />
         ) : (

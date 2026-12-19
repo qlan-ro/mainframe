@@ -8,7 +8,14 @@ import { MyWork } from '../my-work/MyWork';
 import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { useOpenBot } from '../projects/bot-directory';
 import { TeamSettings, InvitationInbox, ProjectIssues } from '../cloud-team';
-import { dismissIssue, bindLocalProject, openSharedHome, refreshCloud, useSharedWork } from './workspace';
+import {
+  dismissIssue,
+  bindLocalProject,
+  hasLocalBinding,
+  openSharedHome,
+  refreshCloud,
+  useSharedWork,
+} from './workspace';
 import { CloudSignIn } from './CloudAccess';
 
 function SyncStatus({ failed }: { failed: boolean }) {
@@ -38,6 +45,12 @@ export function People({ local }: { local: Project }) {
       </div>
     );
   if (!work.snapshot) return <SyncStatus failed={work.failed} />;
+  if (!work.project && hasLocalBinding(local.id))
+    return (
+      <p role="status" className="py-2 text-sm text-muted-foreground">
+        You no longer have access to the shared project. Your local files and private sessions are still here.
+      </p>
+    );
   return (
     <TeamSettings
       key={work.account.profile.id}

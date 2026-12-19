@@ -20,6 +20,7 @@ export function TeamSettings({ api, local, project, onChanged, onPromoted }: Tea
   const scopeKey = `${local.id}:${project?.id ?? 'local'}:${project?.membershipId ?? 'none'}:${project?.role ?? 'none'}`;
   const [inviteOpen, setInviteOpen] = useState(false);
   const [promoted, setPromoted] = useState<CloudProject | null>(null);
+  if (project && promoted) setPromoted(null);
   const effectiveProject = project ?? (promoted?.id === local.id ? promoted : null);
 
   return (
@@ -111,7 +112,7 @@ function useProjectRoster(api: CloudApi, project: CloudProject) {
     return () => {
       active = false;
     };
-  }, [api, project.id, project.role, reloadTick]);
+  }, [api, project, reloadTick]);
 
   return { state, reload };
 }

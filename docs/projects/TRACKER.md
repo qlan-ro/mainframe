@@ -52,10 +52,11 @@
 | #636 | Freeze source turn admission during moves | Opus high | `task_X_mO50monKjFxnlp9uQv_` | `feat/projects-move-lock` | Integrated `91cc15f5e`. Idle and read-only gates covered on the branch |
 | #641 | Keep later prototype journeys separate from first release | — | — | — | Later |
 | #636 | Review and confirm a move | Opus high | `task_C9RdPdfPWEa4VN3vA5V4G` | `feat/projects-move-ui` | Integrated `e8b34fe22`. Recovery checks passed between isolated worker databases |
-| #636 | Open drafts on another personal worker | Opus high | `task_RbJ45Gc_MBHclF1EfKIRG` | `feat/projects-worker-drafts` | In progress |
+| #636 | Open drafts on another personal worker | Opus high | `task_RbJ45Gc_MBHclF1EfKIRG` | `feat/projects-worker-drafts` | Integrated `280c48245`. 99 checks on branch |
 | #636 | Resume shared conversations in Pocket | Opus high | `task_8Pp5G8oVAG4ti5lZP00-L` | `feat/projects-pocket-shared` | In progress |
 | #636 | Set up worker providers | Opus high | `task_Xx_l99iMLOj7oAeMBHeBG` | `feat/projects-worker-providers` | In progress |
 | #636 | Delegate an explicit build to a Mac specialist | Opus high | `task_cZrs34H-LNgBrKHZEZlJs` | `feat/projects-mac-build` | In progress |
+| #636 | Confirm additional folders on the chosen worker | Opus high | `task_pRbERiIwMrTCjbzcDQxGu` | `feat/projects-extra-folders` | In progress |
 
 ## Journey checks
 
@@ -79,16 +80,16 @@
 | J16 | S3 | Accept a project invitation | Live subset | Separate worker created a private Home after acceptance. No inherited Iris or drafts |
 | J17 | S3 | Assign and discuss an issue | Live subset | Assigned an issue to Olivia. She opened it from My Work, commented and James read it |
 | J18 | S3 | Remove and reinvite a member | Live subset | Removal closed the issue. Reinviting Olivia created a new private workspace and membership, leaving the old one local |
-| J19 | S3 | Transfer ownership and leave | In progress | Integrated membership and role tests. Two-account check pending |
+| J19 | S3 | Transfer ownership and leave | Live subset | James made Olivia the owner of Editorial and left. He kept private Home and saw access had ended. The open People list in Wayfinder refreshed when Olivia joined. |
 | J20 | S3 | Share a bot template | Live subset | James published Iris. Olivia had no publish controls and copied it privately as Finch. James still saw only Iris |
 | J21 | S4 | Publish into a shared folder | Live subset | James created Launch. Olivia saw an empty folder until James confirmed publication of Design brief |
 | J22 | S4 | Find and link a fixed version | Live subset | Opened v1 from History after v2 was current. Renderer check passed for current and fixed links. Live link open pending |
 | J23 | S4 | Edit, compare and restore | Live subset | Olivia imported v1, edited it and published v2. James restored v1 into a separate draft |
 | J24 | S4 | Request a review on a version | Live subset | Linked an issue, requested a review, commented, resolved and reviewed v2. A new publication left v3 unreviewed |
-| J25 | S4 | Preview a multi-file artifact | In progress | Component or service in development |
+| J25 | S4 | Preview a multi-file artifact | Live subset | Field notes loaded bundled CSS and suppressed the script. Both viewers saw binary file details. Version-specific permission controls remain open. |
 | J26 | S4 | Overwrite a newer version or keep the draft | Live subset | James saw both versions in a diff. Keep v2 preserved his draft and both versions. Offline and overwrite pending |
 | J27 | S5 | Connect a personal worker | Live subset | Opened and cancelled pairing while signed out. SSH setup and strict authentication integrated. Real Linux connection pending |
-| J28 | S5 | Edit a file on a remote worker | In progress | Remote draft library assigned |
+| J28 | S5 | Edit a file on a remote worker | In progress | Integrated `280c48245`. Worker file and disconnected checks still need live QA |
 | J29 | S5 | Resume a bot or approve a job in Pocket | In progress | Integrated UI. Live check pending |
 | J30 | S6 | Watch a reply arrive on another Mac | Live subset | James shared two rows with Olivia and sent a follow-up. Both new rows arrived live. Stop sharing cleared her view |
 | J31 | S7 | Create two files with the same name on one server | Live subset | James and Olivia opened notes.txt through separate gateways on Studio Server. James read Blue and Olivia read Green. Both ran a session with the mock provider. |
@@ -100,7 +101,7 @@
 | J37 | S8 | Plan the day from an issue | Later | — |
 | J38 | S5 | Check the remote revision | In progress | Exact Git comparison covered in tests. Live check on a folder outside Git |
 | J39 | S5 | Ask for a folder the session cannot see | Open | — |
-| J40 | S5 | Build from multiple sources | Open | — |
+| J40 | S5 | Build from multiple sources | In progress | Explicit additional linked folders assigned |
 | J41 | S7 | Delegate with one personal file | Open | — |
 | J42 | S5 | Run a Mac build from the server | In progress | Private Home to Mac path assigned |
 | J43 | S5 | Move a coding session | Live subset | Cancel created no import. Moved six messages to Studio Server. Verified v2 at HEAD, v3 staged, v4 unstaged, a new file and an excluded log. Following the source link reopened the same worktree. A later edit stayed on the server. See [recovery tests](MOVES.md) |
@@ -111,7 +112,7 @@
 | J48 | S6 | Fork during a reply | Open | — |
 | J49 | S7 | Share from a project worker | Live subset | James read two rows from Olivia’s Studio Server session. Revoking her worker grant ended the share. Restoring her access left his shared sessions list empty. |
 | J50 | S6 | What can Olivia reopen after she rejoins? | Live subset | Olivia forked four messages. After James stopped sharing, reloading her app reopened her own copy. Removal and rejoining with this fork still need a replay. |
-| J51 | S7 | Keep the outcome available tomorrow | Open | — |
+| J51 | S7 | Keep the outcome available tomorrow | Live subset | With James’s worker stopped, Olivia opened the published HTML bundle and inspected its binary file. Independent server streaming is still open. |
 | J52 | S3 | Add personal coordinator instructions | Live subset | Olivia kept her preference after James changed the team rules. His personal field stayed empty |
 | J53 | S2 | Navigate projects, bots and sessions | Live subset | Navigated from My Work to Layout, reopened Home and selected specialists and sessions in Northwind. Grouping and filtering still need a pass. |
 

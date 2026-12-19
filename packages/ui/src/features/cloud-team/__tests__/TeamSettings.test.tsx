@@ -217,3 +217,14 @@ describe('TeamSettings', () => {
     });
   });
 });
+
+it('refreshes the open roster when another member leaves between Cloud snapshots', async () => {
+  const api = createMockCloudApi();
+  const props = { api, local: ownerProject, onChanged: vi.fn(), onPromoted: vi.fn() };
+  const view = render(<TeamSettings {...props} project={ownerProject} />);
+  expect(await screen.findByTestId('cloud-team-member-mem-olivia')).toBeVisible();
+  vi.mocked(api.members).mockResolvedValue([jamesMember]);
+  view.rerender(<TeamSettings {...props} project={{ ...ownerProject }} />);
+  await waitFor(() => expect(screen.queryByTestId('cloud-team-member-mem-olivia')).toBeNull());
+  expect(screen.getByText('james@example.com')).toBeVisible();
+});
