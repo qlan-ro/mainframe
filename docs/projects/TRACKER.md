@@ -41,10 +41,12 @@
 | #640 | Enforce workspace access on the worker | Opus high | `task_5KgJHI2tTXF7yl9Ne0pvb` | `feat/projects-gateway` | Integrated `93fff1427`. All 11 gateway checks pass including ACP and health |
 | #634 | Review a bot's proposed handoff | Opus high | `task_9W5O6m5GXLohSWyYNbhxg` | `feat/projects-handoffs` | Integrated `f9fd53064` at schema 58. Decision and retry tests passed |
 | #636 | Set up a personal worker on a trusted SSH server | Opus high | `task_ZTHZfJpx726d9Avo9Ks6B` | `feat/projects-personal-install` | Native setup in progress |
-| #634 | Choose a project from My Work | Opus high | `task_nT7cULkk0GrGvRSK7UsiR` | `feat/projects-personal-handoffs` | In progress |
+| #634 | Choose a project from My Work | Opus high | `task_nT7cULkk0GrGvRSK7UsiR` | `feat/projects-personal-handoffs` | Branch `0c6707c3a` awaiting integration |
 | #640 | Restrict shared bots to worker members | Opus high | `task_UPDHGoqRQC7dx-j-v-WWr` | `feat/projects-shared-directory` | Integrated `30012715c`. Cloud schema 7 and 85 integration tests on branch |
-| #640 | Isolate the shared specialist from private workers | Opus high | `task_jzAJLxxj-i2b2O8BO0OXh` | `feat/projects-shared-runtime` | In progress |
-| #640 | Open a shared bot and follow teammates | Opus high | `task_0ASLlef2EW6chWKn3YpPP` | `feat/projects-shared-bot-ui` | In progress |
+| #640 | Isolate the shared specialist from private workers | Opus high | `task_jzAJLxxj-i2b2O8BO0OXh` | `feat/projects-shared-runtime` | Integrated `8038c2e36` at schema 59 |
+| #640 | Open a shared bot and follow teammates | Opus high | `task_0ASLlef2EW6chWKn3YpPP` | `feat/projects-shared-bot-ui` | Integrated `f6a68e2dd`. Created Shared Designer on Studio Server as James |
+| #640 | Control own shared bot runs | Opus high | `task_R9XTabEWPEWrgnyLTpHVY` | `feat/projects-shared-control` | In progress |
+| #636 | Use selected Git root before Send | Neon high | `task_dnaTcuQCG2uwd3UUnK67l` | `feat/projects-folder-git` | In progress |
 | #641 | Keep later prototype journeys separate from first release | — | — | — | Later |
 
 ## Journey checks
@@ -56,7 +58,7 @@
 | J03 | S2 | Mention a specialist in the coordinator conversation | Live subset | Selected Iris inline. Live provider and shared consult pending |
 | J04 | S1 | Turn a file into a private artifact | Live subset | Captured brief.md with the picker after alias fix. Source edit left first draft intact |
 | J05 | S2 | Continue a Home topic in a separate session | Open | — |
-| J06 | S2 | Choose between repositories | Open | — |
+| J06 | S2 | Choose between repositories | Live subset | Selected layout-print, the second Git folder. The sent session used its branch and reopened there after reload. The pre-send header showed layout-site, which needs correction. |
 | J07 | S2 | Chat with a bot from the sidebar | Live subset | Created and reopened Iris twice. No duplicate conversation |
 | J08 | S2 | Update instructions in the same Home chat | Live subset | James published v1 and v2. Olivia saw each revision read-only. Pending provider check |
 | J09 | S2 | Approve a bot handoff | In progress | Proposal and decision tests passed on branch |
@@ -94,8 +96,8 @@
 | J41 | S7 | Delegate with one personal file | Open | — |
 | J42 | S5 | Run a Mac build from the server | Open | — |
 | J43 | S5 | Move a coding session | Open | — |
-| J44 | S7 | Work with a shared Designer | Open | — |
-| J45 | S7 | Mention a shared bot from Home | Open | — |
+| J44 | S7 | Work with a shared Designer | In progress | Owner created a shared specialist and Olivia saw it in her sidebar |
+| J45 | S7 | Mention a shared bot from Home | In progress | Composer submitted once on double Enter and refused attachments |
 | J46 | S6 | View one branch without worker access | Live subset | Olivia viewed the selected branch from her own worker without pairing to James. No input controls |
 | J47 | S6 | When the source goes offline | Open | — |
 | J48 | S6 | Fork during a reply | Open | — |

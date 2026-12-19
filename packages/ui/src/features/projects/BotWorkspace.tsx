@@ -7,6 +7,7 @@ import { projectBots } from '@/lib/api/project-bots';
 import { Button } from '@/components/ui/button';
 import { ConsultReceipt, consultKey, type ConsultRow } from './ConsultReceipt';
 import { ConsultReturn } from './ConsultReturn';
+import { useSharedConsults } from './use-shared-consults';
 import { HandoffProposals } from './HandoffProposals';
 import { sendRemoteConsult } from './placement/remote-consult';
 import { remoteMentionId, useConsults, useRemoteSpecialists } from './use-home-consults';
@@ -67,16 +68,21 @@ function Coordinator({ children, ...props }: Coord) {
   const worker = getActiveDaemon();
   const port = useDaemonPort();
   const home = { workerId: worker.id, projectId: props.projectId, chatId: props.conversation };
-  const { history, add, failed, unavailable, retry } = useConsults(port, home);
+  const { history: privateHistory, add, failed, unavailable, retry } = useConsults(port, home);
   const remote = useRemoteSpecialists(home);
   const [selected, setSelected] = useState<string>();
+  const shared = useSharedConsults(home, setSelected);
+  const history = [...privateHistory, ...shared.history];
   const current = history.find((c) => consultKey(c) === selected) ?? history[0];
   const sent = (row: ConsultRow) => {
     add(row);
     setSelected(consultKey(row));
   };
   const local = useLocalConsult(props, sent);
-  const mentions = useMemo(() => [...props.bots, ...remote.mentions], [props.bots, remote.mentions]);
+  const mentions = useMemo(
+    () => [...props.bots, ...remote.mentions, ...shared.mentions],
+    [props.bots, remote.mentions, shared.mentions],
+  );
   async function consult(botId: string, question: string, draft?: ConsultDraft) {
     const placed = remote.bots.find((b) => remoteMentionId(b) === botId);
     if (!placed) return local.consult(botId, question, draft);
@@ -84,7 +90,7 @@ function Coordinator({ children, ...props }: Coord) {
     if (worker === getActiveDaemon()) sent(row);
   }
   return (
-    <BotMentionProvider bots={mentions} onConsult={consult} loadDrafts={local.loadDrafts}>
+    <BotMentionProvider bots={mentions} onConsult={consult} onSharedConsult={shared.send} loadDrafts={local.loadDrafts}>
       {failed && (
         <Button data-testid="consult-reload" variant="ghost" onClick={retry}>
           Couldn’t load consults. Try again

@@ -21,12 +21,15 @@ import { useSwitchToWorker } from './bot-directory';
 import type { ConsultLink } from './placement/consult-links';
 import { useRemoteAnswer } from './placement/remote-answer';
 import { openOn } from './placement/remote-consult';
+import { SharedReply, sharedKey, type SharedTarget } from './use-shared-consults';
+import { openSharedSession } from '../shared-bots/api';
 import { workerLabel } from './placement/worker-client';
 
 /** A consult of this Home; `link` when it ran on another worker. */
-export type ConsultRow = HomeConsult & { link?: ConsultLink };
+export type ConsultRow = HomeConsult & { link?: ConsultLink; shared?: SharedTarget };
 
-export const consultKey = ({ chatId, link }: ConsultRow) => (link ? JSON.stringify([link.workerId, chatId]) : chatId);
+export const consultKey = ({ chatId, link, shared, botId }: ConsultRow) =>
+  shared ? sharedKey(botId, chatId) : link ? JSON.stringify([link.workerId, chatId]) : chatId;
 const creditOf = ({ name, link }: ConsultRow) => (link ? `${name} on ${workerLabel(link.workerId)}` : name);
 
 function useConsultResult(chatId: string, controller: ReturnType<typeof useChatController>) {
@@ -116,7 +119,8 @@ function Result({ text }: { text: string }) {
 
 function useOpenConsult() {
   const switchToWorker = useSwitchToWorker();
-  return ({ chatId, link }: ConsultRow) => {
+  return ({ chatId, link, shared, botId }: ConsultRow) => {
+    if (shared) return openSharedSession(shared.localId, botId, chatId);
     if (!link) return void openSessionById(chatId);
     openOn(link.workerId, link.projectId, chatId, switchToWorker).catch((error: unknown) =>
       mfToast.error('Couldn’t open consult', { description: error instanceof Error ? error.message : undefined }),
@@ -143,7 +147,13 @@ export function ConsultReceipt(props: ReceiptProps) {
         </Button>
         <ConsultHistory {...props} />
       </div>
-      {consult.link ? <RemoteResult link={consult.link} /> : <LocalResult chatId={consult.chatId} />}
+      {consult.shared ? (
+        <SharedReply target={consult.shared} id={consult.chatId} />
+      ) : consult.link ? (
+        <RemoteResult link={consult.link} />
+      ) : (
+        <LocalResult chatId={consult.chatId} />
+      )}
     </section>
   );
 }

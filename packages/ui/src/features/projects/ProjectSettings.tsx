@@ -24,6 +24,7 @@ import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { FolderLinks } from './CreateProjectDialog';
 
 const Workers = lazy(async () => ({ default: (await import('../project-workers')).ProjectWorkers }));
+const SharedBotSettings = lazy(async () => ({ default: (await import('../shared-bots')).SharedBotSettings }));
 const Templates = lazy(async () => ({ default: (await import('../bot-templates')).BotTemplates }));
 
 function useFolders({ projectId, close }: { projectId: string; close: () => void }) {
@@ -157,6 +158,7 @@ function BotPreferences({
       <LocalInstructions projectId={project.id} directory={directory} close={close} personal />
       {work?.project && (
         <Suspense fallback={<p role="status">Loading templates…</p>}>
+          <SharedBotSettings key={'shared:' + work.project.membershipId} localId={project.id} />
           <Templates
             key={work.project.membershipId}
             project={work.project}

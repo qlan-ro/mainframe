@@ -1,4 +1,5 @@
 import { inProjectWorkspace } from '@/lib/daemon/workspace';
+import { SharedBotHost } from '@/features/shared-bots';
 import { SharedArtifactHost } from '@/features/cloud/SharedArtifactHost';
 import { BranchHost } from '@/features/branch-view/ShareBranch';
 import { CloudSync } from '@/features/cloud/workspace';
@@ -220,6 +221,7 @@ function RuntimeBody({ port }: { port: number }) {
       <CloudSync />
       <BranchHost port={port} />
       <SharedArtifactHost />
+      <SharedBotHost />
       <ShellRuntime port={port} />
     </SidebarProvider>
   );

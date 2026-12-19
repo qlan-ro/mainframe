@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils';
 import { useStartProjectSession } from '../sessions/new-thread/use-start-new-session';
 import { useBotDirectory, useOpenBot } from './bot-directory';
 import type { ProjectView, ProjectFilter } from './project-tree';
+import { SharedBotRows, SharedBotSessions } from '../shared-bots';
 import { RemoteBotRows } from './placement/RemoteBotRows';
 
 interface Props {
@@ -116,6 +117,7 @@ function ProjectBots({ project, active, create }: Props) {
           {bot.shared && <Users aria-label="Shared" className="size-3.5" />}
         </Button>
       ))}
+      <SharedBotRows localId={project.id} />
       <RemoteBotRows projectId={project.id} className={cn(row, 'w-full')} open={(bot) => void open(project.id, bot)} />
     </>
   );
@@ -164,7 +166,8 @@ export function ProjectHeader(props: Props) {
         <div className="ml-3 border-l border-sidebar-border pl-1">
           <ProjectBots {...props} />
           <SessionActions {...props} />
-          {empty && <p className="px-2 py-1 text-meta text-muted-foreground">No sessions here</p>}
+          <SharedBotSessions localId={project.id} />
+          {empty && <p className="px-2 py-1 text-meta text-muted-foreground">No private sessions here</p>}
         </div>
       )}
     </div>
