@@ -9,6 +9,7 @@ import {
   FileText,
   Globe,
   Layers,
+  Lock,
   Plug,
   Search,
   ShieldAlert,
@@ -64,6 +65,7 @@ export const KIND_ICONS: Record<ToolKind, RowIcon> = {
   workflow: Workflow,
   artifact: Layers,
   'html-preview': AppWindow,
+  'artifact-draft': Lock,
   mcp: Plug,
   unknown: Wrench,
 };

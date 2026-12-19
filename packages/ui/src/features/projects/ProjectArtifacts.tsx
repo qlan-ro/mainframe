@@ -1,57 +1,9 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Lock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { type ArtifactDraftSummary, listArtifactDrafts } from '@/lib/api/artifacts';
+import { ArtifactLibraryDialog } from '../artifact-library/ArtifactLibraryDialog';
 import { OverviewCard } from './OverviewCard';
-
-const Library = lazy(async () => ({ default: (await import('../artifact-library/ArtifactLibrary')).ArtifactLibrary }));
-
-function LibraryDialog({
-  projectId,
-  selected,
-  close,
-  refresh,
-}: {
-  projectId: string;
-  selected: string;
-  close: () => void;
-  refresh: () => void;
-}) {
-  const dismiss = useRef<null | (() => void)>(null);
-  return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) (dismiss.current ?? close)();
-      }}
-    >
-      <DialogContent
-        aria-describedby={undefined}
-        showCloseButton={false}
-        resizeKey="project-artifacts"
-        className="flex h-[80vh] min-h-0 flex-col overflow-hidden p-0 sm:max-w-5xl"
-      >
-        <DialogTitle className="sr-only">Private artifact library</DialogTitle>
-        <Suspense
-          fallback={
-            <div role="status" className="p-4">
-              Opening artifacts…
-            </div>
-          }
-        >
-          <Library
-            projectId={projectId}
-            initialDraftId={selected || undefined}
-            onClose={close}
-            onChanged={refresh}
-            dismiss={dismiss}
-          />
-        </Suspense>
-      </DialogContent>
-    </Dialog>
-  );
-}
 
 export function ProjectArtifacts({ projectId }: { projectId: string }) {
   const [selected, select] = useState<string>();
@@ -106,7 +58,12 @@ export function ProjectArtifacts({ projectId }: { projectId: string }) {
         </Button>
       ))}
       {selected !== undefined && (
-        <LibraryDialog projectId={projectId} selected={selected} close={() => select(undefined)} refresh={refresh} />
+        <ArtifactLibraryDialog
+          projectId={projectId}
+          draftId={selected || undefined}
+          close={() => select(undefined)}
+          onChanged={refresh}
+        />
       )}
     </OverviewCard>
   );

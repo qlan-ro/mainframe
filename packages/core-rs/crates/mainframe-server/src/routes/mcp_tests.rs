@@ -18,6 +18,9 @@ mod version_tests;
 #[path = "html_previews_tests.rs"]
 mod html_previews_tests;
 
+#[path = "artifact_drafts/mcp_capture_tests.rs"]
+mod artifact_capture_tests;
+
 struct Server {
     base: String,
     ctx: Arc<AppCtx>,

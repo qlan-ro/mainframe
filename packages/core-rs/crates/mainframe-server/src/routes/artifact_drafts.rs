@@ -14,11 +14,14 @@ use mainframe_types::base64_data;
 use serde::Serialize;
 use serde_json::json;
 
-use crate::ctx::AppCtx;
+use crate::ctx::{AppCtx, resolve_scope};
+use crate::db::Db;
 use crate::net::is_loopback_request;
 use crate::respond::{ApiError, fail, ok};
 
 mod input;
+
+pub(crate) use input::Capture;
 
 async fn authorize(
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -95,21 +98,29 @@ async fn read(
     document(draft).await
 }
 
+/// Snapshots files from the chat's directory, or the project root, into a new draft.
+pub(crate) async fn capture(
+    db: &Db,
+    project: String,
+    mut request: Capture,
+) -> Result<Draft, ApiError> {
+    let paths = request.validate()?;
+    let base = resolve_scope(db, &project, request.chat_id.as_deref())
+        .await?
+        .path;
+    let files = input::capture(&base, paths).await?;
+    Ok(db
+        .call(move |db| drafts::create(db, &project, &request.title, &request.entrypoint, files))
+        .await?)
+}
+
 async fn create(
     State(ctx): State<Arc<AppCtx>>,
     Path(project): Path<String>,
-    body: Result<Json<input::Capture>, JsonRejection>,
+    body: Result<Json<Capture>, JsonRejection>,
 ) -> Result<Response, ApiError> {
-    let Json(mut request) = body.map_err(invalid)?;
-    let paths = request.validate()?;
-    let base = super::files::resolve_base(&ctx, &project, request.chat_id.as_deref()).await?;
-    let files = input::capture(&base, paths).await?;
-    let draft = ctx
-        .core
-        .db
-        .call(move |db| drafts::create(db, &project, &request.title, &request.entrypoint, files))
-        .await?;
-    document(draft).await
+    let Json(request) = body.map_err(invalid)?;
+    document(capture(&ctx.core.db, project, request).await?).await
 }
 
 async fn edit(

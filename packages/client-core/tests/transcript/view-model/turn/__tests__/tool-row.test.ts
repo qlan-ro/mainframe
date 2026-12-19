@@ -83,6 +83,15 @@ describe('verb, target and receipt by tool', () => {
       { verb: 'Delegated', target: 'Check it', mono: false },
     ],
     ['workflow', call('Workflow', { name: 'review' }), { verb: 'Started workflow', target: 'review' }],
+    [
+      'private draft',
+      call(
+        'mcp__mainframe__artifact_create',
+        { title: 'Report', entrypoint: 'index.html' },
+        { result: '{"artifactId":"d1","title":"Report","revision":2}' },
+      ),
+      { verb: 'Saved draft', target: 'Report', mono: false, receipt: 'private · revision 2' },
+    ],
   ])('%s', (_name, part, expected) => expect(row(part)).toMatchObject(expected));
 
   it('says what Codex reported a command did', () => {

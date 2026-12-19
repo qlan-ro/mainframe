@@ -9,6 +9,7 @@ use crate::ports::ChatView;
 use crate::service::OrchestrationService;
 use crate::state::ChatState;
 
+mod artifact_create;
 mod capabilities;
 mod chat_interrupt;
 mod chat_launch;
@@ -65,10 +66,11 @@ pub(crate) enum Tool {
     TaskStatus,
     TaskCancel,
     HtmlRender,
+    ArtifactCreate,
 }
 
 impl Tool {
-    const ALL: [Self; 11] = [
+    const ALL: [Self; 12] = [
         Self::Capabilities,
         Self::ChatList,
         Self::ChatRead,
@@ -80,6 +82,7 @@ impl Tool {
         Self::TaskStatus,
         Self::TaskCancel,
         Self::HtmlRender,
+        Self::ArtifactCreate,
     ];
 
     pub(crate) fn name(self) -> &'static str {
@@ -95,6 +98,7 @@ impl Tool {
             Self::TaskStatus => "task_status",
             Self::TaskCancel => "task_cancel",
             Self::HtmlRender => "html_render",
+            Self::ArtifactCreate => "artifact_create",
         }
     }
 
@@ -115,6 +119,7 @@ impl Tool {
             Self::TaskStatus => task_status::status_definition(),
             Self::TaskCancel => task_status::cancel_definition(),
             Self::HtmlRender => html_render::definition(),
+            Self::ArtifactCreate => artifact_create::definition(),
         }
     }
 
@@ -136,6 +141,7 @@ impl Tool {
             Self::TaskStatus => task_status::run_status(svc, ctx, args).await,
             Self::TaskCancel => task_status::run_cancel(svc, ctx, args).await,
             Self::HtmlRender => html_render::run(svc, ctx, args).await,
+            Self::ArtifactCreate => artifact_create::run(svc, ctx, args).await,
         }
     }
 }

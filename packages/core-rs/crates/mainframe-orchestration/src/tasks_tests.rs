@@ -173,6 +173,7 @@ async fn owed_results_survive_a_restart_but_wake_the_parent_only_after_it_spawns
         Arc::new(port.clone()),
         Arc::new(f.tasks.clone()),
         Arc::new(crate::test_support::FakePreviews::default()),
+        Arc::new(crate::test_support::FakeDrafts::default()),
         "test",
         1,
     ));

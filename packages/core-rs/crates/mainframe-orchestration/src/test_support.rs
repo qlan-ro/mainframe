@@ -13,7 +13,7 @@ use crate::calls::CallCtx;
 use crate::ports::ChatView;
 use crate::service::OrchestrationService;
 pub(crate) use crate::test_port::FakePort;
-pub(crate) use crate::test_previews::FakePreviews;
+pub(crate) use crate::test_previews::{FakeDrafts, FakePreviews};
 use crate::test_tasks::FakeTasks;
 
 pub fn chat_view(id: &str) -> ChatView {
@@ -82,11 +82,22 @@ pub(crate) fn service_with_stores(
     previews: FakePreviews,
     caller_chat_id: &str,
 ) -> (Arc<OrchestrationService>, CallCtx) {
+    service_with_all(port, tasks, previews, FakeDrafts::default(), caller_chat_id)
+}
+
+pub(crate) fn service_with_all(
+    port: FakePort,
+    tasks: FakeTasks,
+    previews: FakePreviews,
+    drafts: FakeDrafts,
+    caller_chat_id: &str,
+) -> (Arc<OrchestrationService>, CallCtx) {
     port.lock().queued_tasks = Some(tasks.clone());
     let svc = Arc::new(OrchestrationService::new(
         Arc::new(port),
         Arc::new(tasks),
         Arc::new(previews),
+        Arc::new(drafts),
         "test",
         1,
     ));

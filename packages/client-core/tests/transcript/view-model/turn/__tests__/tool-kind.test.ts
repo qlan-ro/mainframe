@@ -12,6 +12,11 @@ describe('toolKind', () => {
     expect(toolKind('mcp__other__html_render')).toBe('mcp');
   });
 
+  it('draws only Mainframe’s own artifact_create as a private draft', () => {
+    expect(toolKind('mcp__mainframe__artifact_create')).toBe('artifact-draft');
+    expect(toolKind('mcp__other__artifact_create')).toBe('mcp');
+  });
+
   it('draws a Codex agent like a sub-agent and an unregistered tool like any other call', () => {
     expect(toolKind('CollabAgent')).toBe('subagent');
     expect(toolKind('docs__search')).toBe('unknown');

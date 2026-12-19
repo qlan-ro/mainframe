@@ -15,11 +15,11 @@ const MAX_FILES: usize = 128;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
-pub(super) struct Capture {
+pub(crate) struct Capture {
     pub title: String,
     pub entrypoint: String,
     pub chat_id: Option<String>,
-    paths: Option<Vec<String>>,
+    pub paths: Option<Vec<String>>,
 }
 
 #[derive(Deserialize, Serialize)]

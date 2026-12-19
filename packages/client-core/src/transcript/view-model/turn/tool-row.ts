@@ -17,6 +17,7 @@ import {
   lineCount,
   nonBlankLines,
   runsInBackground,
+  savedDraft,
   toolTarget,
   type ToolTarget,
 } from './tool-values';
@@ -52,6 +53,7 @@ const verbs: Record<ToolKind, Verb> = {
   workflow: ['Starting workflow', 'Started workflow', 'start'],
   artifact: ['Publishing', 'Published', 'publish'],
   'html-preview': ['Publishing', 'Published', 'publish'],
+  'artifact-draft': ['Saving draft', 'Saved draft', 'save the draft'],
   mcp: ['Calling', 'Called', 'call'],
   unknown: ['Calling', 'Called', 'call'],
 };
@@ -112,6 +114,10 @@ function doneReceipt(part: ToolPart, kind: ToolKind): string | undefined {
     case 'subagent': {
       const steps = agentSteps(part);
       return steps ? count(steps, 'step') : undefined;
+    }
+    case 'artifact-draft': {
+      const draft = savedDraft(part);
+      return draft ? `private · revision ${draft.revision}` : undefined;
     }
     default:
       return imagesReceipt(part);

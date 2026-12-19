@@ -1,12 +1,14 @@
-//! In-memory `PreviewStore` for the tool tests.
+//! In-memory `PreviewStore` and `DraftCapture` for the tool tests.
 
 use std::sync::{Arc, Mutex};
 
 use mainframe_types::html_preview::HtmlPreview;
 use mainframe_types::sync::LockExt as _;
 
-use crate::errors::PortError;
-use crate::ports::{BoxFuture, PreviewPublish, PreviewStore};
+use crate::errors::{PortError, ToolError};
+use crate::ports::{
+    BoxFuture, CapturedDraft, DraftCapture, DraftCaptureRequest, PreviewPublish, PreviewStore,
+};
 
 #[derive(Clone, Default)]
 pub struct FakePreviews {
@@ -42,6 +44,33 @@ impl PreviewStore for FakePreviews {
             }
             rows.push(preview.clone());
             Ok(PreviewPublish::Stored(preview))
+        })
+    }
+}
+
+/// Records every capture and answers with revision 1, or with `reject`.
+#[derive(Clone, Default)]
+pub struct FakeDrafts {
+    pub requests: Arc<Mutex<Vec<DraftCaptureRequest>>>,
+    pub reject: Option<String>,
+}
+
+impl DraftCapture for FakeDrafts {
+    fn capture(
+        &self,
+        request: DraftCaptureRequest,
+    ) -> BoxFuture<'_, Result<CapturedDraft, PortError>> {
+        Box::pin(async move {
+            if let Some(message) = &self.reject {
+                return Err(PortError::Public(ToolError::invalid(message.clone())));
+            }
+            let draft = CapturedDraft {
+                id: format!("draft-{}", self.requests.lock_recover().len() + 1),
+                title: request.title.trim().to_string(),
+                revision: 1,
+            };
+            self.requests.lock_recover().push(request);
+            Ok(draft)
         })
     }
 }

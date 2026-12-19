@@ -1,6 +1,7 @@
 export * from './acp/index.js';
 export * from './adapter.js';
 export * from './artifact.js';
+export * from './artifact-draft-tool.js';
 export * from './html-preview.js';
 export * from './cli-update.js';
 export * from './content.js';

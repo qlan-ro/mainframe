@@ -217,20 +217,7 @@ impl AppCtx {
         chat_id: Option<&str>,
     ) -> Result<mainframe_services::workspace::ScopePath, mainframe_services::workspace::ScopeError>
     {
-        let pid = project_id.to_owned();
-        let cid = chat_id.map(str::to_owned);
-        let scope = self
-            .core
-            .db
-            .call(move |db| {
-                Ok(mainframe_services::workspace::resolve_scope(
-                    db,
-                    &pid,
-                    cid.as_deref(),
-                ))
-            })
-            .await??;
-        mainframe_services::workspace::check_scope_presence(scope).await
+        resolve_scope(&self.core.db, project_id, chat_id).await
     }
 
     pub async fn effective_path(&self, project_id: &str, chat_id: Option<&str>) -> Option<String> {
@@ -242,6 +229,26 @@ impl AppCtx {
             }
         }
     }
+}
+
+/// The directory a project's file APIs read: the chat's worktree, or the project root.
+pub(crate) async fn resolve_scope(
+    db: &Db,
+    project_id: &str,
+    chat_id: Option<&str>,
+) -> Result<mainframe_services::workspace::ScopePath, mainframe_services::workspace::ScopeError> {
+    let pid = project_id.to_owned();
+    let cid = chat_id.map(str::to_owned);
+    let scope = db
+        .call(move |db| {
+            Ok(mainframe_services::workspace::resolve_scope(
+                db,
+                &pid,
+                cid.as_deref(),
+            ))
+        })
+        .await??;
+    mainframe_services::workspace::check_scope_presence(scope).await
 }
 
 #[cfg(test)]

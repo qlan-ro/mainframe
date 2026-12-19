@@ -16,6 +16,7 @@ use tokio::sync::broadcast;
 use crate::db::Db;
 
 mod chat_port;
+mod draft_capture;
 mod launch;
 mod preview_store;
 pub(crate) mod push;
@@ -43,6 +44,7 @@ mod effort_tests;
 mod interrupt_tests;
 
 pub use chat_port::DaemonOrchestrationPort;
+pub use draft_capture::DbDraftCapture;
 pub use preview_store::DbPreviewStore;
 pub use task_store::DbTaskStore;
 pub(crate) use workspace::branch_name_ok;
@@ -60,6 +62,7 @@ pub fn build_orchestration(
 ) -> Arc<OrchestrationService> {
     let tasks = Arc::new(DbTaskStore::new(db.clone()));
     let previews = Arc::new(DbPreviewStore::new(db.clone()));
+    let drafts = Arc::new(DbDraftCapture::new(db.clone()));
     let port = Arc::new(DaemonOrchestrationPort::new(
         Arc::clone(&chats),
         db,
@@ -70,6 +73,7 @@ pub fn build_orchestration(
         port,
         tasks,
         previews,
+        drafts,
         version,
         daemon_port,
     ));

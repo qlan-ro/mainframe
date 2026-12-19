@@ -1,5 +1,5 @@
 /** Which row, marker or card a tool call is drawn as (T1a, T1g). */
-import { HTML_RENDER_TOOL } from '@qlan-ro/mainframe-types';
+import { ARTIFACT_CREATE_TOOL, HTML_RENDER_TOOL } from '@qlan-ro/mainframe-types';
 
 export type ToolKind =
   | 'read'
@@ -16,6 +16,7 @@ export type ToolKind =
   | 'workflow'
   | 'artifact'
   | 'html-preview'
+  | 'artifact-draft'
   | 'mcp'
   | 'unknown';
 
@@ -36,6 +37,7 @@ const kinds = new Map<string, ToolKind>([
   ['RunWorkflow', 'workflow'],
   ['Artifact', 'artifact'],
   [HTML_RENDER_TOOL, 'html-preview'],
+  [ARTIFACT_CREATE_TOOL, 'artifact-draft'],
 ]);
 
 /** Event tools: pills on the spine, outside the folded work. */

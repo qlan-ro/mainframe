@@ -1,5 +1,10 @@
 /** A tool call's own words: its target, where it ran and what came back. Pure. */
-import { parseHtmlPreviewRef, type HtmlPreviewRef } from '@qlan-ro/mainframe-types';
+import {
+  parseArtifactCreateResult,
+  parseHtmlPreviewRef,
+  type ArtifactCreateResult,
+  type HtmlPreviewRef,
+} from '@qlan-ro/mainframe-types';
 import { resumedAgentId } from '../subagent-facts';
 import { describeArtifactCall } from '../../tools/cards/artifact-call';
 import { extractResultContent, isStructuredResult, resolveResultText } from '../../tools/shared/result';
@@ -74,6 +79,8 @@ export function toolTarget(part: ToolPart): ToolTarget {
       return prose(describeArtifactCall(args, resolveResultText(part.result).text).label ?? '');
     case 'html-preview':
       return prose(displayText(args.title) || 'HTML preview');
+    case 'artifact-draft':
+      return prose(displayText(args.title) || 'Private draft');
     case 'mcp': {
       const { server, tool } = mcpName(part.toolName);
       return mono(tool, `on ${server}`);
@@ -149,4 +156,10 @@ export function describedWords(part: ToolPart): { verb: string; target: string }
 export function publishedPreview(part: ToolPart): HtmlPreviewRef | null {
   if (part.isError || part.result === undefined) return null;
   return parseHtmlPreviewRef(resolveResultText(part.result).text);
+}
+
+/** The private draft an `artifact_create` call saved: read from its own result, and none for a failed call. */
+export function savedDraft(part: ToolPart): ArtifactCreateResult | null {
+  if (part.isError || part.result === undefined) return null;
+  return parseArtifactCreateResult(resolveResultText(part.result).text);
 }
