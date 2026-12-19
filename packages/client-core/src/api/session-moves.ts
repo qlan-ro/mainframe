@@ -1,0 +1,58 @@
+import type { Chat, PrivateForkRow } from '@qlan-ro/mainframe-types';
+import type { createHttpClient } from './http';
+
+type Listing<T> = { total: number; items: T[] };
+type Change = { kind: 'added' | 'modified' | 'deleted' | 'typeChanged'; path: string };
+export type DestinationAdvert = { objectFormat: string; tips: string[] };
+export type MoveLink = { moveId: string; workerId: string; projectId: string; fingerprint: string };
+type Manifest = {
+  version: number;
+  objectFormat: string;
+  base: string;
+  head: string;
+  indexTree: string;
+  worktreeTree: string;
+  indexCommit: string;
+  worktreeCommit: string;
+  fingerprint: string;
+};
+export interface MoveReview {
+  updatedAt: string;
+  git: {
+    manifest: Manifest;
+    branch: string | null;
+    commits: Listing<{ sha: string; subject: string }>;
+    staged: Listing<Change>;
+    unstaged: Listing<Change>;
+    ignored: Listing<string>;
+    payloadBytes: number;
+  };
+}
+export type MoveCheck = { advert: DestinationAdvert; fingerprint: string; updatedAt: string };
+type Export = { manifest: Manifest; bundle: string };
+type Stage = Export & { moveId: string; adapterId: string; title: string; rows: PrivateForkRow[] };
+type Receipt = Pick<MoveLink, 'moveId' | 'fingerprint'>;
+
+export function createSessionMovesApi(
+  http: Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'request'>,
+  port: number,
+) {
+  const root = http.apiBase(port) + '/api';
+  const origin = (chatId: string) => `${root}/chats/${encodeURIComponent(chatId)}/move`;
+  const target = (projectId: string) => `${root}/projects/${encodeURIComponent(projectId)}/continuations`;
+  return {
+    status: (chatId: string) => http.request<MoveLink | null>('GET', origin(chatId)),
+    advertise: (projectId: string) => http.request<DestinationAdvert>('GET', target(projectId)),
+    review: (chatId: string, advert: DestinationAdvert) =>
+      http.request<MoveReview>('POST', origin(chatId) + '/review', advert),
+    export: (chatId: string, check: MoveCheck) => http.request<Export>('POST', origin(chatId) + '/export', check),
+    stage: (projectId: string, body: Stage) => http.request<Receipt>('POST', target(projectId) + '/stage', body),
+    commit: (chatId: string, link: MoveLink, check: MoveCheck) =>
+      http.request<MoveLink>('POST', origin(chatId) + '/commit', { link, check }),
+    activate: (projectId: string, receipt: Receipt) =>
+      http.request<Chat>('POST', target(projectId) + '/activate', receipt),
+    discard: (projectId: string, receipt: Receipt) =>
+      http.request<boolean>('POST', target(projectId) + '/discard', receipt),
+  };
+}
+export type SessionMovesApi = ReturnType<typeof createSessionMovesApi>;
