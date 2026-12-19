@@ -13,6 +13,7 @@ import type { DaemonMeta, DaemonTarget } from '@qlan-ro/mainframe-types';
 import { getHost } from '@/lib/host';
 import { updateActiveDaemonToken } from '@/lib/daemon/active-daemon';
 import { clearAuthFailure } from '@/lib/daemon/auth-failure-store';
+import { disconnectPersonalWorker, isPersonalSsh, personalWorkerUrl } from './personal-worker';
 import { daemonOrigin, parseRemoteUrl } from './pair-daemon';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useActiveDaemon } from './active-daemon-context';
@@ -38,7 +39,10 @@ function buildLocalTarget(port: number): DaemonTarget {
 
 async function buildRemoteTarget(meta: DaemonMeta): Promise<DaemonTarget> {
   const token = await getHost().daemons.getToken(meta.id);
-  const { baseUrl } = parseRemoteUrl(daemonOrigin(meta));
+  if (isPersonalSsh(meta.id) && !token) throw new Error('Pair this worker again to use it.');
+  const baseUrl = isPersonalSsh(meta.id)
+    ? await personalWorkerUrl(meta.id)
+    : parseRemoteUrl(daemonOrigin(meta)).baseUrl;
   return { id: meta.id, kind: 'remote', label: meta.label, baseUrl, token };
 }
 
@@ -120,8 +124,8 @@ export function useDaemonRegistry(): UseDaemonRegistryResult {
 
   const add = useCallback(
     async (meta: DaemonMeta, token: string): Promise<void> => {
-      await getHost().daemons.upsert(meta);
       await getHost().daemons.setToken(meta.id, token);
+      await getHost().daemons.upsert(meta);
       await reload();
     },
     [reload],
@@ -142,6 +146,7 @@ export function useDaemonRegistry(): UseDaemonRegistryResult {
 
   const remove = useCallback(
     async (id: string): Promise<void> => {
+      if (isPersonalSsh(id)) await disconnectPersonalWorker(id);
       await getHost().daemons.remove(id);
       if (target.id === id) {
         await contextSwitchTo(buildLocalTarget(localPort));

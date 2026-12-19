@@ -267,3 +267,12 @@ export async function getPlatform(): Promise<'macos' | 'windows' | 'linux' | 'br
   if (os === 'macos' || os === 'windows' || os === 'linux') return os;
   return 'browser';
 }
+
+export const personalWorkers: NonNullable<import('@qlan-ro/mainframe-types').HostBridge['personalWorkers']> = {
+  setup: (target, label) => invoke('personal_worker_setup', { target, label }),
+  list: () => invoke('personal_worker_list'),
+  reconnect: (workerId) => invoke('personal_worker_reconnect', { workerId }),
+  disconnect: (workerId) => invoke('personal_worker_disconnect', { workerId }),
+  onDisconnected: (callback) =>
+    listen<{ workerId: string }>('personal-worker:disconnected', ({ payload }) => callback(payload.workerId)),
+};

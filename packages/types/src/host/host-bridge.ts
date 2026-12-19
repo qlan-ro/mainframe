@@ -125,7 +125,20 @@ export interface PreviewHandle {
   destroy(): void;
 }
 
+interface ForwardedWorker {
+  workerId: string;
+  label: string;
+  baseUrl: string;
+}
+
 export interface HostBridge {
+  personalWorkers?: {
+    setup(target: string, label?: string): Promise<ForwardedWorker & { pairingCode: string }>;
+    list(): Promise<Array<Omit<ForwardedWorker, 'baseUrl'> & { target: string; baseUrl: string | null }>>;
+    reconnect(workerId: string): Promise<ForwardedWorker>;
+    disconnect(workerId: string): Promise<void>;
+    onDisconnected(callback: (workerId: string) => void): Promise<Unsubscribe>;
+  };
   app: {
     getInfo(): Promise<AppInfo>;
     getHomedir(): Promise<string>;

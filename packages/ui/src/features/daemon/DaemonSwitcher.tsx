@@ -9,6 +9,11 @@
  */
 import { useCallback, useState, useSyncExternalStore, type ComponentProps } from 'react';
 import type { DaemonMeta, DaemonTarget } from '@qlan-ro/mainframe-types';
+import { useHost } from '@/lib/host';
+import { mfToast } from '@/lib/toast';
+import { PersonalWorkerDialog } from './PersonalWorkerDialog';
+import { isPersonalSsh } from './personal-worker';
+import { useWorkerDisconnect } from './use-worker-disconnect';
 import { CloudMenuItem, CloudSignIn } from '../cloud/CloudAccess';
 import { useCloudAccount } from '../cloud/account';
 import { CircleUserRound } from 'lucide-react';
@@ -88,10 +93,13 @@ function hintFor(meta: DaemonMeta): string {
 }
 
 export function DaemonSwitcher() {
+  const host = useHost();
+  const [ssh, setSsh] = useState<{ repair?: DaemonMeta }>();
   const [login, setLogin] = useState(false);
   const closeLogin = useCallback(() => setLogin(false), []);
   const registry = useDaemonRegistry();
   useRestoreLastDaemon(registry);
+  useWorkerDisconnect(registry);
   const { target } = useActiveDaemon();
   const { state: connState } = useConnectionStatus();
   const [dialog, setDialog] = useState<DialogState>(null);
@@ -115,7 +123,10 @@ export function DaemonSwitcher() {
     [registry.activeId, connState, authSnapshot],
   );
 
-  const handleSwitch = useCallback((d: DaemonMeta) => void registry.switchTo(d.id), [registry]);
+  const handleSwitch = useCallback(
+    (d: DaemonMeta) => void registry.switchTo(d.id).catch(() => mfToast.error('Couldn’t connect to ' + d.label)),
+    [registry],
+  );
   const handleSwitchLocal = useCallback(() => void registry.switchTo('local'), [registry]);
   const closeDialog = useCallback(() => setDialog(null), []);
 
@@ -150,13 +161,24 @@ export function DaemonSwitcher() {
             activeId={registry.activeId}
             onSwitch={handleSwitch}
             onRename={(d) => setDialog({ kind: 'rename', target: d })}
-            onRepair={(d) => setPairing({ mode: 'repair', target: d })}
+            onRepair={(d) => (isPersonalSsh(d.id) ? setSsh({ repair: d }) : setPairing({ mode: 'repair', target: d }))}
             onRemove={(d) => setDialog({ kind: 'remove', target: d })}
-            onAddRemote={() => setPairing({ mode: 'add' })}
+            onAddRemote={() => (host.personalWorkers ? setSsh({}) : setPairing({ mode: 'add' }))}
           />
         </DropdownMenuContent>
       </DropdownMenu>
 
+      {ssh && (
+        <PersonalWorkerDialog
+          registry={registry}
+          repair={ssh.repair}
+          close={() => setSsh(undefined)}
+          pairByUrl={() => {
+            setSsh(undefined);
+            setPairing({ mode: 'add' });
+          }}
+        />
+      )}
       {login && <CloudSignIn close={closeLogin} />}
       <WorkerProjectDialog />
       {dialog != null && (

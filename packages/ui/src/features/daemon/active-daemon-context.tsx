@@ -12,6 +12,7 @@
  * The daemon-scoped subtree is wrapped with `key={target.id}` in App.tsx so
  * React REMOUNTS it on every switch, ensuring no stale per-session state leaks.
  */
+import { takeDropped } from './use-worker-disconnect';
 import { isWorkspace, liveWorkspace } from '../project-workers/workspace-access';
 import { createContext, useContext, useEffect, useState, useCallback, type ReactNode } from 'react';
 import type { DaemonTarget } from '@qlan-ro/mainframe-types';
@@ -77,7 +78,7 @@ export function ActiveDaemonProvider({ children, initialTarget }: ActiveDaemonPr
     if (isWorkspace(t.id) && !liveWorkspace(t.id)) throw new Error('Open the project worker again to check access.');
     if (getActiveDaemon().id === t.id) return;
     const from = getActiveDaemon();
-    if (isWorkspace(from.id) && !liveWorkspace(from.id)) leaveDaemonDraft(false);
+    if (takeDropped(from.id) || (isWorkspace(from.id) && !liveWorkspace(from.id))) leaveDaemonDraft(false);
     else bringDraftAlong(switchTo);
     disposeDaemonSession();
     setActiveDaemon(t);

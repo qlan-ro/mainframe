@@ -5,6 +5,7 @@
  * (registry.switchTo → keyed remount + reconnect); an unreachable remote surfaces
  * the usual unreachable overlay + switch-to-local.
  */
+import { mfToast } from '@/lib/toast';
 import { useEffect } from 'react';
 import { getLastDaemonId } from '@/lib/daemon/last-daemon';
 import type { UseDaemonRegistryResult } from './use-daemon-registry';
@@ -33,6 +34,9 @@ export function useRestoreLastDaemon(registry: UseDaemonRegistryResult): void {
     // appears (removed), we simply never restore.
     if (!daemons.some((d) => d.id === lastId)) return;
     restoreAttempted = true;
-    if (activeId !== lastId) void switchTo(lastId);
+    if (activeId !== lastId)
+      void Promise.resolve(switchTo(lastId)).catch(() =>
+        mfToast.error('Couldn’t reconnect to the last worker. Choose a worker to try again.'),
+      );
   }, [daemons, activeId, switchTo]);
 }
