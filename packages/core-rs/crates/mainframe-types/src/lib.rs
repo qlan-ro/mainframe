@@ -45,6 +45,7 @@ pub mod model_choice;
 pub mod orchestration;
 pub mod paths;
 pub mod plugin;
+pub mod private_fork;
 pub mod project;
 pub mod project_bots;
 pub mod resume;

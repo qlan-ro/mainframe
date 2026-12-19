@@ -89,6 +89,7 @@ mod bridges;
 mod build;
 mod codex_home;
 mod external_sessions;
+mod imported_history;
 mod scan;
 #[path = "../chat_deps_segments.rs"]
 mod segments;

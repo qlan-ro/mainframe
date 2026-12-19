@@ -21,6 +21,7 @@ mod v53_project_bots;
 mod v54_chat_project_path;
 mod v55_artifact_draft_bases;
 mod v56_home_consults;
+mod v57_chat_imports;
 // Guard each column because legacy databases can have every column at version zero.
 const MIGRATIONS: &[Migration] = &[
     Migration::new(1, special::v1),
@@ -243,6 +244,7 @@ const MIGRATIONS: &[Migration] = &[
     Migration::new(54, v54_chat_project_path::up),
     Migration::new(55, v55_artifact_draft_bases::up),
     Migration::new(56, v56_home_consults::up),
+    Migration::new(57, v57_chat_imports::up),
 ];
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS

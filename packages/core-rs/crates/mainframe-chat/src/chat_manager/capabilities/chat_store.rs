@@ -3,6 +3,14 @@ use crate::config_transcripts::OwnedNativeSession;
 use mainframe_db::chats::{ResultTotals, TurnResult};
 
 pub trait ChatStore: Send + Sync {
+    fn chats_create_private_fork(
+        &self,
+        _new_chat: &NewChat,
+        _fork: &mainframe_types::private_fork::NewPrivateFork,
+    ) -> Result<mainframe_types::private_fork::PrivateForkOutcome, SeamError> {
+        Err(SeamError::msg("Private forks are unavailable"))
+    }
+
     /// What a turn opens with: a bot chat's instructions block, then the
     /// sender's private `context`.
     fn turn_instructions(

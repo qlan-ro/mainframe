@@ -1,5 +1,6 @@
 use super::*;
 use mainframe_services::settings::{normalize_saved_default_model, read_setting};
+use mainframe_types::private_fork::{NewPrivateFork, PrivateForkOutcome};
 use tracing::info;
 impl ChatLifecycleManager {
     pub async fn create_chat(
@@ -31,24 +32,75 @@ impl ChatLifecycleManager {
             worktree_path,
             "chat created"
         );
+        self.shared.messages.lock_recover().pin(&chat.id);
+        self.register_created(&chat);
+        Ok(chat)
+    }
+
+    fn register_created(&self, chat: &Chat) {
         self.shared.active_chats.insert(
             chat.id.clone(),
             Arc::new(Mutex::new(ActiveChat::new(chat.clone(), None))),
         );
-        self.shared.messages.lock_recover().pin(&chat.id);
         self.shared.emit(DaemonEvent::ChatCreated {
             chat: chat.clone(),
             source: None,
         });
-        Ok(chat)
     }
 
     pub async fn create_chat_with_defaults(
         &self,
-        mut new_chat: NewChat,
+        new_chat: NewChat,
         worktree_path: Option<&str>,
         branch_name: Option<&str>,
     ) -> Result<Chat, LifecycleError> {
+        let (new_chat, plan_mode) = self.with_defaults(new_chat).await;
+        let mut chat = self
+            .create_chat(new_chat, worktree_path, branch_name)
+            .await?;
+        if plan_mode {
+            self.start_in_plan_mode(&mut chat)?;
+        }
+        Ok(chat)
+    }
+
+    /// A private fork under the provider's defaults. Its history is the
+    /// imported snapshot, so its message cache is left to load it.
+    pub async fn create_private_fork(
+        &self,
+        new_chat: NewChat,
+        fork: &NewPrivateFork,
+    ) -> Result<PrivateForkOutcome, LifecycleError> {
+        let (new_chat, plan_mode) = self.with_defaults(new_chat).await;
+        let mut outcome = self
+            .shared
+            .deps
+            .chats_create_private_fork(&new_chat, fork)?;
+        if outcome.created {
+            if plan_mode {
+                self.start_in_plan_mode(&mut outcome.chat)?;
+            }
+            info!(chat_id = outcome.chat.id, "private fork created");
+            self.register_created(&outcome.chat);
+        }
+        Ok(outcome)
+    }
+
+    fn start_in_plan_mode(&self, chat: &mut Chat) -> Result<(), LifecycleError> {
+        chat.plan_mode = Some(true);
+        self.shared.deps.chats_update(
+            &chat.id,
+            &ChatPatch {
+                plan_mode: Some(true),
+                ..Default::default()
+            },
+        )?;
+        Ok(())
+    }
+
+    /// Fills unset model and mode from the provider's saved defaults; the
+    /// flag says whether new chats start in plan mode.
+    async fn with_defaults(&self, mut new_chat: NewChat) -> (NewChat, bool) {
         let adapter_id = new_chat.adapter_id.clone();
         let mut effective_plan_mode = false;
 
@@ -72,20 +124,7 @@ impl ChatLifecycleManager {
             }
         }
 
-        let mut chat = self
-            .create_chat(new_chat, worktree_path, branch_name)
-            .await?;
-        if effective_plan_mode {
-            chat.plan_mode = Some(true);
-            self.shared.deps.chats_update(
-                &chat.id,
-                &ChatPatch {
-                    plan_mode: Some(true),
-                    ..Default::default()
-                },
-            )?;
-        }
-        Ok(chat)
+        (new_chat, effective_plan_mode)
     }
 
     /// One `provider.<adapter>.<field>` setting; `None` when unset or unreadable.

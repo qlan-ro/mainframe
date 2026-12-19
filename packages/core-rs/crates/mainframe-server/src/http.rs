@@ -158,6 +158,7 @@ fn http_routes() -> Router<Arc<AppCtx>> {
         .merge(routes::device::router())
         .merge(routes::projects::router())
         .merge(routes::project_bots::router())
+        .merge(routes::private_forks::router())
         .merge(routes::tags::router())
         .merge(routes::turn_bookmarks::router())
         .merge(routes::settings::router())

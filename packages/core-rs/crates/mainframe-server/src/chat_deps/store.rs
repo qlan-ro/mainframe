@@ -173,6 +173,13 @@ impl ChatStore for DaemonChatDeps {
             ..new_chat.clone()
         })
     }
+    fn chats_create_private_fork(
+        &self,
+        new_chat: &NewChat,
+        fork: &mainframe_types::private_fork::NewPrivateFork,
+    ) -> Result<mainframe_types::private_fork::PrivateForkOutcome, SeamError> {
+        self.db.chats_create_private_fork(new_chat, fork)
+    }
     fn segment_store(&self) -> Option<&dyn mainframe_chat::segments::SegmentStore> {
         Some(self)
     }
@@ -286,15 +293,5 @@ impl ChatStore for DaemonChatDeps {
         project_id: &str,
     ) -> Result<Option<Chat>, SeamError> {
         self.db.find_by_external_session_id(session_id, project_id)
-    }
-}
-
-impl DaemonChatDeps {
-    pub(super) fn emit_storage_error(&self, chat_id: &str, error: SeamError) {
-        tracing::error!(%error, chat_id, "chat storage operation failed");
-        self.emit_event(DaemonEvent::Error {
-            chat_id: Some(chat_id.into()),
-            error: error.to_string(),
-        });
     }
 }

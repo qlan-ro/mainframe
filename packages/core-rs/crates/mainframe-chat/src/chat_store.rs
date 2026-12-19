@@ -7,6 +7,7 @@ use mainframe_types::{
     chat::{Chat, NewChat, TodoItem},
     chat_patch::ChatPatch,
     context::{SessionMention, SkillFileEntry},
+    private_fork::{NewPrivateFork, PrivateForkOutcome},
     seam_error::SeamError,
 };
 type Db = SqliteActor<DatabaseManager>;
@@ -29,6 +30,15 @@ impl ChatStore for Db {
     fn chats_create(&self, new_chat: &NewChat) -> Result<Chat, SeamError> {
         let new_chat = new_chat.clone();
         self.call_blocking(move |d| d.chats.create(&new_chat))
+            .map_err(store_error)
+    }
+    fn chats_create_private_fork(
+        &self,
+        new_chat: &NewChat,
+        fork: &NewPrivateFork,
+    ) -> Result<PrivateForkOutcome, SeamError> {
+        let (new_chat, fork) = (new_chat.clone(), fork.clone());
+        self.call_blocking(move |d| d.chats.create_private_fork(&new_chat, &fork))
             .map_err(store_error)
     }
     #[tracing::instrument(skip_all, fields(chat_id))]

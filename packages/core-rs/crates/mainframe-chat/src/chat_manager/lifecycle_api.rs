@@ -9,6 +9,14 @@ impl ChatManager {
         self.lifecycle.create_chat(new_chat, None, None).await
     }
 
+    pub async fn create_private_fork(
+        &self,
+        new_chat: NewChat,
+        fork: &mainframe_types::private_fork::NewPrivateFork,
+    ) -> Result<mainframe_types::private_fork::PrivateForkOutcome, LifecycleError> {
+        self.lifecycle.create_private_fork(new_chat, fork).await
+    }
+
     /// `createChatWithDefaults` — like `create_chat` but fills unset model/mode/
     /// plan-mode from the adapter's persisted provider defaults. Backs
     /// `POST /api/chats`.
