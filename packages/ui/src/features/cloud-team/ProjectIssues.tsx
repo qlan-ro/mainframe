@@ -13,6 +13,7 @@ export interface ProjectIssuesProps {
   issues: CloudIssue[];
   onChanged: () => void;
   openIssueId?: string;
+  onIssueClose?: () => void;
 }
 
 export function ProjectIssues(props: ProjectIssuesProps) {
@@ -26,7 +27,7 @@ interface FetchedResult {
   error: string;
 }
 
-function ProjectIssuesScoped({ api, project, issues, onChanged, openIssueId }: ProjectIssuesProps) {
+function ProjectIssuesScoped({ api, project, issues, onChanged, openIssueId, onIssueClose }: ProjectIssuesProps) {
   const [members, setMembers] = useState<CloudMember[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
   const [selection, setSelection] = useState<{ openProp?: string; id: string | null }>({
@@ -50,7 +51,7 @@ function ProjectIssuesScoped({ api, project, issues, onChanged, openIssueId }: P
     return () => {
       active = false;
     };
-  }, [api, project.id]);
+  }, [api, project.id, createOpen, selectedId]);
 
   const listedIssue = selectedId ? (issues.find((item) => item.id === selectedId) ?? null) : null;
   const fetchedForSelected = selectedId && fetched?.id === selectedId ? fetched : null;
@@ -137,6 +138,7 @@ function ProjectIssuesScoped({ api, project, issues, onChanged, openIssueId }: P
         open={selectedId !== null}
         onOpenChange={(next) => {
           if (!next) {
+            onIssueClose?.();
             setSelection({ openProp: openIssueId, id: null });
             setFetched(null);
           }

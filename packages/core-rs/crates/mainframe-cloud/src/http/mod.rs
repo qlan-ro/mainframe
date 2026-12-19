@@ -13,6 +13,7 @@ pub fn routes() -> Router<CloudStore> {
     Router::new()
         .nest("/v1/projects/{id}", artifacts::routes())
         .route("/v1/me", get(membership::me))
+        .route("/v1/workspace", get(membership::workspace))
         .route(
             "/v1/projects",
             get(membership::list_projects).post(membership::create_project),

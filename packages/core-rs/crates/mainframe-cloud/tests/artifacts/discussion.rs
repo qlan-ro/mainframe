@@ -111,9 +111,27 @@ async fn resolution_and_retries_keep_the_original_comment_and_resolver() {
         t.olivia.get(&format!("{path}/2")).await.data()["comments"],
         json!([])
     );
-    t.james.delete(NORTHWIND).await.data();
-    t.james.create_northwind().await.data();
-    assert!(t.james.list(LIBRARY).await.is_empty());
+    check_deleted_version(&harness, &t.james, &path).await;
+}
+
+async fn check_deleted_version(harness: &Harness, james: &crate::support::Client, path: &str) {
+    james.delete(NORTHWIND).await.data();
+    james
+        .create_northwind()
+        .await
+        .fails(StatusCode::CONFLICT, "project_retired");
+    james
+        .get(&format!("{path}/1"))
+        .await
+        .fails(StatusCode::NOT_FOUND, "project_not_found");
+    assert_eq!(
+        rusqlite::Connection::open(harness.db_path())
+            .unwrap()
+            .query_row("SELECT COUNT(*) FROM artifacts", [], |row| row
+                .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
 }
 
 #[tokio::test]

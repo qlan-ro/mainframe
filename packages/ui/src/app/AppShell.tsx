@@ -1,3 +1,4 @@
+import { CloudSync } from '@/features/cloud/workspace';
 import { lazy, Suspense, useEffect } from 'react';
 import { useSessionTabShortcuts } from '@/features/session-tabs/use-session-tab-shortcuts';
 import { useSessionTabsSync } from '@/features/session-tabs/use-session-tabs-sync';
@@ -213,6 +214,7 @@ function RuntimeBody({ port }: { port: number }) {
       <Suspense fallback={null}>
         <Dialogs port={port} />
       </Suspense>
+      <CloudSync />
       <ShellRuntime port={port} />
     </SidebarProvider>
   );

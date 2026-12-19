@@ -1,3 +1,4 @@
+import { People } from '../cloud/SharedWork';
 import { useEffect, useState } from 'react';
 import { Settings2 } from 'lucide-react';
 import { reloadProjects } from '@/store/projects';
@@ -157,7 +158,13 @@ export function ProjectSettings({ project, directory }: { project: Project; dire
             <TabsTrigger value="folders" data-testid="project-folders">
               Folders
             </TabsTrigger>
+            <TabsTrigger value="people" data-testid="project-people">
+              People
+            </TabsTrigger>
           </TabsList>
+          <TabsContent value="people" className="max-h-[60vh] overflow-y-auto">
+            <People local={project} />
+          </TabsContent>
           <TabsContent forceMount className="data-[state=inactive]:hidden" value="instructions">
             <Instructions projectId={project.id} directory={directory} close={close} />
           </TabsContent>

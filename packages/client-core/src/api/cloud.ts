@@ -27,6 +27,8 @@ export type CloudComment = { id: string; issueId: string; authorId: string; body
 type NewIssue = { title: string; description?: string; assigneeId?: string | null; requestId: string };
 type IssueUpdate = Partial<IssueFields> & { revision: number };
 
+export type CloudWorkspace = { projects: CloudProject[]; invitations: CloudInvitation[]; issues: CloudIssue[] };
+
 export class CloudError extends Error {
   constructor(
     public readonly status: number,
@@ -65,6 +67,7 @@ export function cloudRequester(transport: CloudTransport) {
 export function createCloudApi(transport: CloudTransport) {
   const request = cloudRequester(transport);
   return {
+    workspace: () => request<CloudWorkspace>('/v1/workspace'),
     me: () => request<CloudProfile>('/v1/me'),
     projects: () => request<CloudProject[]>('/v1/projects'),
     promote: ({ id, name }: { id: string; name: string }) =>

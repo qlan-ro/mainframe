@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CloudError, type CloudIssue } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { ProjectIssues } from '../index';
-import { createMockCloudApi, oliviaMember, ownerProject, sampleComment, sampleIssue } from './fixtures';
+import { createMockCloudApi, jamesMember, oliviaMember, ownerProject, sampleComment, sampleIssue } from './fixtures';
 
 afterEach(() => {
   cleanup();
@@ -17,12 +17,14 @@ describe('ProjectIssues', () => {
       .fn()
       .mockRejectedValueOnce(new CloudError(503, 'offline', 'Offline'))
       .mockResolvedValueOnce(sampleIssue);
-    const api = createMockCloudApi({ createIssue });
+    const members = vi.fn().mockResolvedValue([jamesMember]);
+    const api = createMockCloudApi({ createIssue, members });
     const onChanged = vi.fn();
 
     render(<ProjectIssues api={api} project={ownerProject} issues={[]} onChanged={onChanged} />);
     expect(screen.getByTestId('cloud-issues-empty')).toBeVisible();
 
+    members.mockResolvedValue([jamesMember, oliviaMember]);
     await user.click(screen.getByTestId('cloud-issues-new'));
     await user.type(screen.getByTestId('cloud-issues-create-title'), 'Ship launch checklist');
     await user.type(screen.getByTestId('cloud-issues-create-description'), 'Verify every link');

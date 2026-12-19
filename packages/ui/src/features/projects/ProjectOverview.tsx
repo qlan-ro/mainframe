@@ -1,3 +1,4 @@
+import { SharedIssues } from '../cloud/SharedWork';
 import { useNow } from '@/lib/use-now';
 import { ProjectArtifacts } from './ProjectArtifacts';
 import { useAui } from '@assistant-ui/react';
@@ -116,6 +117,7 @@ export function ProjectOverview({ project, directory }: Props) {
           <p className="p-1 text-sm text-muted-foreground">Nothing needs you right now.</p>
         )}
       </OverviewCard>
+      <SharedIssues localId={projectId} />
       <Tasks id={projectId} />
       <ProjectArtifacts projectId={projectId} />
       {!!recent.length && (

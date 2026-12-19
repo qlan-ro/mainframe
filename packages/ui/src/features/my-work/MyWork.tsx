@@ -15,6 +15,7 @@ export { readGlobalMemory } from './my-work-storage';
 
 interface MyWorkProps {
   children: ReactNode;
+  inbox?: ReactNode;
   accountId: string | null;
   assignments: readonly Assignment[];
   openAssignment: (id: string) => void;
@@ -67,7 +68,7 @@ function useToday(accountId: string | null) {
   return { items, failed, save };
 }
 
-function WorkPlan({ accountId, assignments, openAssignment }: PlanProps) {
+function WorkPlan({ inbox, accountId, assignments, openAssignment }: PlanProps) {
   const { projects } = useProjects();
   const { items, failed, save } = useToday(accountId);
   const links = new Map(assignments.map((assignment) => [assignment.id, assignment]));
@@ -85,6 +86,7 @@ function WorkPlan({ accountId, assignments, openAssignment }: PlanProps) {
           <span className="flex-1 text-meta text-muted-foreground">{openCount} open · Private to you</span>
           <MemoryEditor accountId={accountId} />
         </header>
+        {inbox}
         {failed && <TodaySaveError retry={() => save(items)} />}
         {items.length === 0 && <p className="mb-3 text-sm text-muted-foreground">Nothing planned for today.</p>}
         <ul aria-label="Today" className="mb-3">

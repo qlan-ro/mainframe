@@ -47,3 +47,7 @@ The separate Cloud process listens on loopback behind the managed HTTPS endpoint
 The identity provider must support standard device authorization and token introspection with confidential client authentication. The active token's issuer, audience and client ID must match this configuration. Require a subject, verified email and expiry on every protected request. Bind membership to the issuer and subject. A fixture issuer is only for local tests. No production service or identity registration is created by a build.
 
 A deleted project ID is retired. Old project URLs must never open unrelated content under a different owner. Only the opaque ID survives deletion.
+
+## Desktop refresh
+
+GET `/v1/workspace` reads the verified member’s projects, pending invitations and shared issues in one transaction. The desktop refreshes after a change, on focus, on reconnect and every 15 seconds while visible. A failed refresh hides shared content until access can be checked again. Sign-out aborts the account’s requests. No personal todo or session is sent to this endpoint.

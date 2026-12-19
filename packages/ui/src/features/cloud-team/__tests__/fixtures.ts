@@ -70,6 +70,7 @@ export const sampleComment: CloudComment = {
 export function createMockCloudApi(overrides: Partial<CloudApi> = {}): CloudApi {
   return {
     me: vi.fn(),
+    workspace: vi.fn(),
     projects: vi.fn().mockResolvedValue([ownerProject]),
     promote: vi.fn().mockResolvedValue(ownerProject),
     project: vi.fn().mockResolvedValue(ownerProject),

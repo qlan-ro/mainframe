@@ -176,3 +176,33 @@ pub(super) async fn decline(
         .await
         .map(Data)
 }
+
+#[derive(serde::Serialize)]
+pub(super) struct Workspace {
+    projects: Vec<Project>,
+    invitations: Vec<Invitation>,
+    issues: Vec<crate::model::Issue>,
+}
+
+pub(super) async fn workspace(
+    State(store): State<CloudStore>,
+    Caller(member): Caller,
+) -> ApiResult<Workspace> {
+    store
+        .transact(move |tx| {
+            let projects = projects::list(tx, &member)?;
+            let invitations = invitations::list_mine(tx, &member)?;
+            let mut issues = Vec::new();
+            for project in &projects {
+                let membership = access::require_member(tx, &member, &project.id)?;
+                issues.extend(crate::issues::list(tx, &membership)?);
+            }
+            Ok(Workspace {
+                projects,
+                invitations,
+                issues,
+            })
+        })
+        .await
+        .map(Data)
+}
