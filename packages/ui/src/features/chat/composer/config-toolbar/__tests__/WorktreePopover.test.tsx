@@ -188,3 +188,17 @@ it.each([true, false])('opens the folder only on the machine the daemon runs on 
   buttons.forEach((button) => fireEvent.click(button));
   expect(openPath.mock.calls).toEqual(local ? [['/wt/c1']] : []);
 });
+
+it('offers the bound folder’s branch and worktrees after reopening a session', async () => {
+  git.getGitBranches.mockImplementationOnce(async (_port, _project, scope) => {
+    const current = scope?.chatId === CHAT.id ? 'print' : 'site';
+    return { current, local: [{ name: current, current: true }], remote: [], worktrees: [] };
+  });
+  git.getProjectWorktrees.mockImplementationOnce(async (_port, _project, scope) =>
+    scope?.chatId === CHAT.id ? [{ path: '/print/review', branch: 'refs/heads/review' }] : [],
+  );
+  open({ chat: { ...CHAT, boundProjectPath: '/print' } });
+  expect(await find('base-branch')).toHaveTextContent('print');
+  fireEvent.mouseDown(await find('tab-existing'));
+  expect(await find('attach-/print/review')).toBeVisible();
+});

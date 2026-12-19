@@ -92,6 +92,8 @@ export class TauriAdapter implements HostBridge {
     reportActivity: (state: PresenceState): Promise<void> => bridge.reportActivity(state),
   };
 
+  personalWorkers = bridge.personalWorkers;
+
   daemons = {
     list: (): Promise<DaemonMeta[]> => bridge.daemonsList(),
     upsert: (meta: DaemonMeta): Promise<void> => bridge.daemonsUpsert(meta),

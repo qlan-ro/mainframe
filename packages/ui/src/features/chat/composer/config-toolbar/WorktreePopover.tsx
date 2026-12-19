@@ -157,8 +157,8 @@ export function WorktreePopover({
     setApiError(null);
 
     Promise.all([
-      chat.worktreePath ? Promise.resolve(null) : getGitBranches(port, chat.projectId),
-      getProjectWorktrees(port, chat.projectId),
+      chat.worktreePath ? Promise.resolve(null) : getGitBranches(port, chat.projectId, { chatId: chat.id }),
+      getProjectWorktrees(port, chat.projectId, { chatId: chat.id }),
     ])
       .then(([branchRes, wtRes]) => {
         if (cancelled) return;
@@ -179,7 +179,7 @@ export function WorktreePopover({
     return () => {
       cancelled = true;
     };
-  }, [open, chat.worktreePath, chat.projectId, port]);
+  }, [open, chat.worktreePath, chat.projectId, chat.id, port]);
 
   const handleEnable = useCallback(
     async (baseBranch: string, branchName: string) => {
