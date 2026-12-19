@@ -73,8 +73,8 @@ const { reconnect, connectTo } = vi.hoisted(() => ({
 }));
 vi.mock('../../../lib/daemon-client', () => ({ daemonClient: { reconnect, connectTo } }));
 
-const { pathname } = vi.hoisted(() => ({ pathname: { value: '/' } }));
-vi.mock('expo-router', () => ({ usePathname: () => pathname.value }));
+const { pathname, push } = vi.hoisted(() => ({ pathname: { value: '/' }, push: vi.fn() }));
+vi.mock('expo-router', () => ({ usePathname: () => pathname.value, router: { push } }));
 
 import { useServersStore } from '../../../store/servers';
 import { DaemonOverlays } from '../DaemonOverlays';
@@ -95,11 +95,22 @@ describe('DaemonOverlays', () => {
     expect(queryByTestId('daemon-overlays')).toBeNull();
   });
 
-  it.each(['/welcome', '/bots'])('keeps %s usable when the worker is offline', (path) => {
+  it.each(['/welcome', '/bots', '/bot'])('keeps %s usable when the worker is offline', (path) => {
     pathname.value = path;
     useServersStore.setState({ status: { s1: 'unreachable', s2: 'unreachable' } });
     const { queryByTestId } = render(<DaemonOverlays />);
     expect(queryByTestId('daemon-overlays')).toBeNull();
+  });
+
+  it('lets the user browse Bots when the active worker needs repair', () => {
+    useServersStore.setState({ status: { s1: 'needs-repair', s2: 'connected' } });
+    const { getByTestId, queryByTestId, rerender } = render(<DaemonOverlays />);
+    fireEvent.click(getByTestId('daemon-overlays-bots'));
+    expect(push).toHaveBeenCalledWith('/bots');
+    pathname.value = '/bots';
+    rerender(<DaemonOverlays />);
+    expect(queryByTestId('daemon-overlays')).toBeNull();
+    expect(useServersStore.getState().activeId).toBe('s1');
   });
 
   it('renders nothing on gallery routes even when unreachable', () => {

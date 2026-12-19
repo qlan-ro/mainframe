@@ -1,33 +1,27 @@
 import { Fragment } from 'react';
-import { Alert, Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import { ChevronRight, MessageSquare, Server } from 'lucide-react-native';
 import { useUniwind } from 'uniwind';
 import { NavBar } from '../components/ui/nav-bar';
 import { Divider, Group } from '../components/ui/group';
 import { Text } from '../components/ui/text';
-import { STATUS_COPY } from '../components/daemon/status';
 import { useBotList, type BotWorker } from '../hooks/useBotWorkers';
 import type { BotProject, Conversation } from '../lib/project-bots';
-import { switchServer } from '../lib/switch-server';
-import { useServersStore } from '../store/servers';
 import { MV_DARK, MV_LIGHT } from '../theme/tokens';
 
-function connect(worker: BotWorker) {
-  const { id, label } = worker.server;
-  void switchServer(id).catch(() => {
-    const store = useServersStore.getState();
-    if (store.activeId !== id) return;
-    store.setStatus(id, 'unreachable');
-    Alert.alert(`Could not connect to ${label}`, 'Check the worker and try again.');
-  });
-}
+const STATE_COPY = { loading: 'Checking…', reachable: 'Available', offline: 'Offline', 'needs-repair': 'Pair again' };
 
 function open(worker: BotWorker, project: BotProject, bot: Conversation) {
-  if (worker.state !== 'connected') connect(worker);
   router.push({
     pathname: '/bot',
-    params: { workerId: worker.server.id, projectId: project.id, botId: bot.botId, chatId: bot.chatId },
+    params: {
+      workerId: worker.server.id,
+      origin: worker.origin,
+      projectId: project.id,
+      botId: bot.botId,
+      chatId: bot.chatId,
+    },
   });
 }
 
@@ -41,21 +35,11 @@ function Row({ worker, thread }: RowProps) {
   const t = useUniwind().theme === 'dark' ? MV_DARK : MV_LIGHT;
   const Icon = thread ? MessageSquare : Server;
   const title = thread ? thread.bot.title : server.label;
-  const status = state ? STATUS_COPY[state] : 'Disconnected';
+  const status = STATE_COPY[state];
   const detail = thread ? [server.label, thread.bot.shared && 'Shared', status].filter(Boolean).join(' · ') : status;
-  const action = state === 'unreachable' ? 'Reconnect' : !state ? 'Connect' : null;
-  const enabled = !!action || (!!thread && state === 'connected');
-  const id = thread ? `bot-thread-${server.id}-${thread.project.id}-${thread.bot.botId}` : `bot-worker-${server.id}`;
-  return (
-    <Pressable
-      testID={id}
-      disabled={!enabled}
-      accessibilityRole="button"
-      accessibilityState={{ disabled: !enabled }}
-      accessibilityLabel={[thread?.project.name, title, detail, action].filter(Boolean).join(', ')}
-      onPress={() => (thread ? open(worker, thread.project, thread.bot) : connect(worker))}
-      className="min-h-11 flex-row items-center gap-3 px-4 py-3"
-    >
+  const layout = 'min-h-11 flex-row items-center gap-3 px-4 py-3';
+  const content = (
+    <>
       <Icon size={18} color={t.text3} />
       <View className="min-w-0 flex-1">
         <Text numberOfLines={2} className="text-mv-16 font-semibold text-mv-text">
@@ -65,11 +49,24 @@ function Row({ worker, thread }: RowProps) {
           {detail}
         </Text>
       </View>
-      {action ? (
-        <Text className="text-mv-15 text-mv-accent">{action}</Text>
-      ) : enabled ? (
-        <ChevronRight size={15} color={t.text4} />
-      ) : null}
+    </>
+  );
+  if (!thread)
+    return (
+      <View testID={`bot-worker-${server.id}`} className={layout}>
+        {content}
+      </View>
+    );
+  return (
+    <Pressable
+      testID={`bot-thread-${server.id}-${thread.project.id}-${thread.bot.botId}`}
+      accessibilityRole="button"
+      accessibilityLabel={[thread.project.name, title, detail].join(', ')}
+      onPress={() => open(worker, thread.project, thread.bot)}
+      className={layout}
+    >
+      {content}
+      <ChevronRight size={15} color={t.text4} />
     </Pressable>
   );
 }
@@ -88,23 +85,25 @@ function ProjectGroup({ worker, project }: { worker: BotWorker; project: BotProj
 }
 
 export default function BotListScreen() {
-  const { workers, progress, refresh } = useBotList();
-  const active = workers.find((worker) => worker.state === 'connected');
+  const { workers, loading, incomplete, refresh } = useBotList();
+  const empty = workers.every((worker) => worker.projects.length === 0);
   return (
     <View className="flex-1 bg-mv-window-bg">
       <NavBar back title="Bots" testID="bots-nav" onBackPress={() => router.back()} />
       <ScrollView
         contentContainerStyle={{ paddingTop: 16, paddingBottom: 44 }}
-        refreshControl={<RefreshControl refreshing={progress === 'loading'} onRefresh={refresh} />}
+        refreshControl={<RefreshControl refreshing={loading} onRefresh={refresh} />}
       >
-        {progress === 'error' && (
+        {incomplete && (
           <Pressable testID="bots-retry" accessibilityRole="button" onPress={refresh} className="min-h-11 px-5 pb-4">
             <Text className="text-mv-15 text-mv-text">Some conversations couldn’t load. Tap to retry.</Text>
           </Pressable>
         )}
-        {progress === 'done' && active && !active.projects.length && (
+        {!loading && !incomplete && empty && (
           <Text className="px-5 pb-4 text-mv-15 text-mv-text-2">
-            No bot conversations on {active.server.label} yet.
+            {workers.length
+              ? 'No bot conversations from paired workers.'
+              : 'Pair a worker to see its bot conversations.'}
           </Text>
         )}
         {workers.map((worker) =>
@@ -112,7 +111,7 @@ export default function BotListScreen() {
             <ProjectGroup key={JSON.stringify([worker.origin, project.id])} worker={worker} project={project} />
           )),
         )}
-        <Group header="Workers" footer="Pocket connects to one worker at a time." testID="bot-workers">
+        <Group header="Workers" testID="bot-workers">
           {workers.map((worker, index) => (
             <Fragment key={worker.origin}>
               {index > 0 && <Divider />}

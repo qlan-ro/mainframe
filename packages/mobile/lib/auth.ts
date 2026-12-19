@@ -23,7 +23,7 @@ function hostLabel(url: string): string {
   return url.replace(/^\w+:\/\//, '').replace(/[/:].*$/, '') || url;
 }
 
-function normalizeUrl(host: string): string {
+export function normalizeUrl(host: string): string {
   return /^https?:\/\//.test(host) ? host : `https://${host}`;
 }
 

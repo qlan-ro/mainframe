@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Keyboard, ScrollView, View } from 'react-native';
-import { usePathname } from 'expo-router';
+import { router, usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DaemonSheet } from './DaemonSheet';
 import { AddServerSheet } from './AddServerSheet';
@@ -9,8 +9,9 @@ import { RenameSheet } from './RenameSheet';
 import { RepairSheet } from './RepairSheet';
 import { confirmRemoveServer } from './RemoveConfirm';
 import { NeedsRepairPanel, UnreachablePanel } from './DaemonOverlayPanels';
+import { Btn } from '../ui/btn';
 import { daemonClient } from '../../lib/daemon-client';
-import { useServersStore, type Server as ServerModel } from '../../store/servers';
+import { useServersStore, type ServerStatus, type Server as ServerModel } from '../../store/servers';
 
 function Frame({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
@@ -39,6 +40,37 @@ function Frame({ children }: { children: ReactNode }) {
         {children}
       </ScrollView>
     </View>
+  );
+}
+
+function WorkerFallback({
+  server,
+  status,
+  onSwitch,
+  onRepair,
+  canBrowse,
+}: {
+  server: ServerModel;
+  status: Extract<ServerStatus, 'unreachable' | 'needs-repair'>;
+  onSwitch: () => void;
+  onRepair: () => void;
+  canBrowse: boolean;
+}) {
+  return (
+    <Frame>
+      {status === 'unreachable' ? (
+        <UnreachablePanel server={server} onRetry={() => daemonClient.reconnect()} onSwitch={onSwitch} />
+      ) : (
+        <NeedsRepairPanel server={server} onRepair={onRepair} onSwitch={onSwitch} />
+      )}
+      {canBrowse && (
+        <View className="mt-2.5 w-full max-w-[360px] self-center px-6">
+          <Btn kind="secondary" testID="daemon-overlays-bots" onPress={() => router.push('/bots')}>
+            Browse Bots
+          </Btn>
+        </View>
+      )}
+    </Frame>
   );
 }
 
@@ -87,30 +119,20 @@ export function DaemonOverlays({ force = false }: { force?: boolean } = {}) {
 
   const routeExempt =
     !force &&
-    (pathname === '/welcome' ||
-      (pathname === '/bots' && activeStatus === 'unreachable') ||
-      pathname.startsWith('/gallery'));
+    (pathname === '/welcome' || pathname === '/bots' || pathname === '/bot' || pathname.startsWith('/gallery'));
   if (routeExempt || !active || (activeStatus !== 'unreachable' && activeStatus !== 'needs-repair')) {
     return switcher;
   }
 
   return (
     <>
-      <Frame>
-        {activeStatus === 'unreachable' ? (
-          <UnreachablePanel
-            server={active}
-            onRetry={() => daemonClient.reconnect()}
-            onSwitch={() => setSwitcherOpen(true)}
-          />
-        ) : (
-          <NeedsRepairPanel
-            server={active}
-            onRepair={() => setRepairTarget(active)}
-            onSwitch={() => setSwitcherOpen(true)}
-          />
-        )}
-      </Frame>
+      <WorkerFallback
+        server={active}
+        status={activeStatus}
+        onSwitch={() => setSwitcherOpen(true)}
+        onRepair={() => setRepairTarget(active)}
+        canBrowse={!force && servers.length > 1}
+      />
       {switcher}
     </>
   );
