@@ -9,13 +9,16 @@ import {
 import type { CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { Button } from '@/components/ui/button';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { getArtifactDraft, importArtifactDraft, markArtifactPublished, type ArtifactDraft } from '@/lib/api/artifacts';
+import { getArtifactDraft, importArtifactDraft, type ArtifactDraft } from '@/lib/api/artifacts';
 import { mfToast } from '@/lib/toast';
 import type { Account } from '../cloud/account';
 import { useSharedWork } from '../cloud/workspace';
 import { PublishedLibrary, PublishDialog } from '../published-artifacts';
 import { ReadState } from '../published-artifacts/Fields';
 import { useRead } from '../published-artifacts/requests';
+import { readReceipt, saveReceipt, type PublicationReceipt } from '../published-artifacts/publication-receipt';
+import { errorMessage } from './draft-files';
+import { linkPublication } from './publication-link';
 
 const clients = new WeakMap<Account, Map<string, CloudArtifactsApi>>();
 
@@ -86,8 +89,16 @@ type PublishProps = { access: Access; draft: ArtifactDraft; disabled: boolean; o
 
 export function PublishDraft({ access, draft, disabled, onUpdate }: PublishProps) {
   const [review, setReview] = useState(false);
+  const [linking, setLinking] = useState(false);
   const { account, api, project } = access;
   const worker = getActiveDaemon().id;
+  const scope = {
+    accountId: account.profile.id,
+    worker,
+    membershipId: project.membershipId,
+    projectId: draft.projectId,
+    draftId: draft.id,
+  };
   async function check() {
     const latest = await getArtifactDraft(draft.projectId, draft.id);
     account.signal.throwIfAborted();
@@ -100,25 +111,38 @@ export function PublishDraft({ access, draft, disabled, onUpdate }: PublishProps
     )
       throw new Error('The draft changed. Reopen it to review the latest files.');
   }
+  async function link(receipt: PublicationReceipt) {
+    const updated = await linkPublication({ draft, scope, receipt, signal: account.signal });
+    if (account.signal.aborted || worker !== getActiveDaemon().id) return false;
+    onUpdate(updated);
+    const newer = updated.revision !== receipt.revision;
+    mfToast.success(`Published ${draft.title} · v${receipt.base.version}`, {
+      description: newer ? 'Your newer edits stay in the draft. Publish them after a fresh review.' : undefined,
+    });
+    return true;
+  }
   async function published({ artifactId, version }: CloudArtifactVersion) {
+    const receipt = { base: origin(project, artifactId, version), revision: draft.revision };
+    saveReceipt(scope, receipt);
     if (worker !== getActiveDaemon().id)
       throw new Error('Published. Return to the original worker to update your draft.');
+    if (await link(receipt)) setReview(false);
+  }
+  async function open() {
+    const receipt = readReceipt(scope);
+    if (!receipt) return setReview(true);
+    setLinking(true);
     try {
-      const updated = await markArtifactPublished(draft.projectId, draft.id, {
-        expectedRevision: draft.revision,
-        base: origin(project, artifactId, version),
-      });
-      if (account.signal.aborted || worker !== getActiveDaemon().id) return;
-      onUpdate(updated);
-      setReview(false);
-      mfToast.success(`Published ${draft.title} · v${version}`);
-    } catch {
-      throw new Error(`Version ${version} is published. Retry to link the draft on this worker.`);
+      await link(receipt);
+    } catch (error) {
+      mfToast.error('Could not link the published version', { description: errorMessage(error, 'Try again.') });
+    } finally {
+      setLinking(false);
     }
   }
   return (
     <>
-      <Button size="sm" data-testid="draft-publish" disabled={disabled} onClick={() => setReview(true)}>
+      <Button size="sm" data-testid="draft-publish" disabled={disabled || linking} onClick={() => void open()}>
         Publish…
       </Button>
       {review && (

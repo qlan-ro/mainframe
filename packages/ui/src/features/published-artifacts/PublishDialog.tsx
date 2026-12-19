@@ -60,12 +60,16 @@ function DestinationField({ publication, existing }: { publication: PublicationR
 }
 
 function ReviewBody({ publication, base }: { publication: PublicationReview; base: Props['base'] }) {
-  const { action, archived, bundle, conflict, note, pending, published, setNote } = publication;
+  const { action, archived, bundle, conflict, landed, note, pending, published, setNote } = publication;
   return (
     <div className="min-h-0 space-y-4 overflow-auto pr-1 text-sm">
       <InspectBundle bundle={bundle} />
       {pending && !action.busy && !published && (
-        <p role="status">Publication is unconfirmed. Retry sends the same reviewed bundle and destination.</p>
+        <p role="status">
+          {landed
+            ? `Version ${landed.version} is published. Retry links it to your draft without publishing again.`
+            : 'Publication is unconfirmed. Retry sends the same reviewed bundle and destination.'}
+        </p>
       )}
       <DestinationField publication={publication} existing={Boolean(base)} />
       {archived && <p role="status">Unarchive this artifact before publishing.</p>}
@@ -92,15 +96,17 @@ function ReviewBody({ publication, base }: { publication: PublicationReview; bas
 
 function PublishReview({ attemptKey, ...props }: Props & { attemptKey: string }) {
   const publication = usePublication(props, attemptKey);
-  const { action, archived, conflict, destination, pending, publish, published } = publication;
+  const { action, archived, conflict, destination, landed, pending, publish, published } = publication;
   const { base, onClose } = props;
   const button = published
     ? 'Published'
-    : pending
-      ? 'Retry publication'
-      : conflict
-        ? `Overwrite v${conflict.version.version}`
-        : 'Publish';
+    : landed
+      ? 'Retry link'
+      : pending
+        ? 'Retry publication'
+        : conflict
+          ? `Overwrite v${conflict.version.version}`
+          : 'Publish';
   return (
     <Dialog
       open

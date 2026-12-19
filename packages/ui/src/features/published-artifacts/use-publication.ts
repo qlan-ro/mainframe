@@ -77,6 +77,7 @@ export function usePublication({ api, draft, base, beforePublish, onPublished }:
   const [folder, setFolder] = useState(pending?.folderId ?? '');
   const [note, setNote] = useState(pending?.note ?? '');
   const [published, setPublished] = useState(false);
+  const [landed, setLanded] = useState<CloudArtifactVersion>();
   const action = useAction();
   const destination = useDestination(api, base?.artifactId);
   const { folders, latest } = destination.value ?? {};
@@ -84,20 +85,23 @@ export function usePublication({ api, draft, base, beforePublish, onPublished }:
   const conflict = !pending && base && latest && base.version !== latest.version.version ? latest : undefined;
   const bundle = pending?.bundle ?? { title: draft.title, entrypoint: draft.entrypoint, files: draft.files };
 
+  async function finish(version: CloudArtifactVersion) {
+    setLanded(version);
+    await onPublished(version);
+    rememberAttempt(api, attemptKey);
+    setPublished(true);
+  }
+
   function publish() {
     if (published || (!pending && (!destination.value || archived))) return;
     void action.run(async () => {
+      if (landed) return finish(landed);
       if (!pending) await beforePublish?.();
       const request =
         pending ?? buildRequest(bundle, folder, note, base, latest?.version.version ?? 0, Boolean(conflict));
       setPending(request);
       const result = await submit(api, attemptKey, request);
-      if (result.version) {
-        await onPublished(result.version);
-        rememberAttempt(api, attemptKey);
-        setPublished(true);
-        return;
-      }
+      if (result.version) return finish(result.version);
       setPending(undefined);
       if (result.error instanceof CloudError && ['version_conflict', 'artifact_archived'].includes(result.error.code)) {
         destination.refresh();
@@ -115,6 +119,7 @@ export function usePublication({ api, draft, base, beforePublish, onPublished }:
     destination,
     folder,
     folders,
+    landed,
     latest,
     note,
     pending,
