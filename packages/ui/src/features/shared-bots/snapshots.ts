@@ -1,0 +1,51 @@
+import type { BotRow, BotSession, BotSessionSummary } from './types';
+
+const KINDS = new Set(['direct', 'consult']);
+const ROLES = new Set(['user', 'assistant', 'tool']);
+
+function invalid(): never {
+  throw new Error('The shared bot sent an unreadable response.');
+}
+
+function record(value: unknown) {
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : invalid();
+}
+
+function text(value: unknown) {
+  return typeof value === 'string' ? value : invalid();
+}
+
+function summary(value: unknown): BotSessionSummary {
+  const item = record(value);
+  const kind = text(item.kind);
+  if (!KINDS.has(kind) || !text(item.id) || !text(item.membershipId)) invalid();
+  return {
+    id: item.id as string,
+    membershipId: item.membershipId as string,
+    kind: kind as BotSessionSummary['kind'],
+    updatedAt: text(item.updatedAt),
+  };
+}
+
+function row(value: unknown, index: number): BotRow {
+  const item = record(value);
+  const role = text(item.role);
+  if (!ROLES.has(role) || typeof item.complete !== 'boolean') invalid();
+  return { id: String(index), role: role as BotRow['role'], text: text(item.text), complete: item.complete };
+}
+
+export function parseSessions(value: unknown): BotSessionSummary[] {
+  if (!Array.isArray(value)) invalid();
+  return value.map(summary).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+export function parseSession(value: unknown): BotSession {
+  const item = record(value);
+  if (typeof item.running !== 'boolean' || !Array.isArray(item.rows)) invalid();
+  return { ...summary(item), running: item.running, rows: item.rows.map(row) };
+}
+
+export function parseSent(value: unknown) {
+  const id = text(record(value).id);
+  return id ? { id } : invalid();
+}

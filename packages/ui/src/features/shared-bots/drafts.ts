@@ -1,0 +1,37 @@
+import { create } from 'zustand';
+import { createRequestId } from './types';
+
+type Draft = { text: string; attempt?: { requestId: string; text: string } };
+
+const useDrafts = create<Record<string, Draft>>(() => ({}));
+
+export function draftKey(profileId: string, projectId: string, botId: string) {
+  return JSON.stringify([profileId, projectId, botId]);
+}
+
+export function useDraft(key: string) {
+  return useDrafts((all) => all[key]?.text ?? '');
+}
+
+export function setDraft(key: string, text: string) {
+  useDrafts.setState((all) => ({ ...all, [key]: { ...all[key], text } }));
+}
+
+export function attemptId(key: string) {
+  const draft = useDrafts.getState()[key] ?? { text: '' };
+  if (draft.attempt?.text === draft.text) return draft.attempt.requestId;
+  const attempt = { requestId: createRequestId(), text: draft.text };
+  useDrafts.setState((all) => ({ ...all, [key]: { ...draft, attempt } }));
+  return attempt.requestId;
+}
+
+export function clearDraft(key: string, sent: string) {
+  useDrafts.setState((all) => {
+    const draft = all[key];
+    if (!draft) return all;
+    const next = { ...all };
+    if (draft.text === sent) delete next[key];
+    else next[key] = { text: draft.text };
+    return next;
+  }, true);
+}
