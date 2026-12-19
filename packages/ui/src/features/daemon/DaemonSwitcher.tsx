@@ -11,6 +11,7 @@ import { useCallback, useState, useSyncExternalStore, type ComponentProps } from
 import type { DaemonMeta, DaemonTarget } from '@qlan-ro/mainframe-types';
 import { useHost } from '@/lib/host';
 import { mfToast } from '@/lib/toast';
+import { AddWorkerDialog, useOwnedProjects } from './AddWorkerDialog';
 import { PersonalWorkerDialog } from './PersonalWorkerDialog';
 import { WorkerProvidersDialog } from './WorkerProvidersDialog';
 import { isPersonalSsh } from './personal-worker';
@@ -99,6 +100,9 @@ export function DaemonSwitcher() {
   const [providersOf, setProvidersOf] = useState<string>();
   const [login, setLogin] = useState(false);
   const closeLogin = useCallback(() => setLogin(false), []);
+  const owned = useOwnedProjects();
+  const [choosing, setChoosing] = useState(false);
+  const closeChoice = useCallback(() => setChoosing(false), []);
   const registry = useDaemonRegistry();
   useRestoreLastDaemon(registry);
   useWorkerDisconnect(registry);
@@ -147,6 +151,8 @@ export function DaemonSwitcher() {
     [dialog, registry],
   );
 
+  const addPersonal = () => (host.personalWorkers ? setSsh({}) : setPairing({ mode: 'add' }));
+
   return (
     <>
       <DropdownMenu>
@@ -166,12 +172,22 @@ export function DaemonSwitcher() {
             onRename={(d) => setDialog({ kind: 'rename', target: d })}
             onRepair={(d) => (isPersonalSsh(d.id) ? setSsh({ repair: d }) : setPairing({ mode: 'repair', target: d }))}
             onRemove={(d) => setDialog({ kind: 'remove', target: d })}
-            onAddRemote={() => (host.personalWorkers ? setSsh({}) : setPairing({ mode: 'add' }))}
+            onAddRemote={() => (owned ? setChoosing(true) : addPersonal())}
+            addLabel={owned ? 'Add worker…' : undefined}
             onProviders={host.personalWorkers ? (d) => setProvidersOf(d.id) : undefined}
           />
         </DropdownMenuContent>
       </DropdownMenu>
 
+      {choosing && (
+        <AddWorkerDialog
+          close={closeChoice}
+          onPersonal={() => {
+            setChoosing(false);
+            addPersonal();
+          }}
+        />
+      )}
       {ssh && (
         <PersonalWorkerDialog
           registry={registry}

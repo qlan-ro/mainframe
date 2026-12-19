@@ -42,6 +42,7 @@ export interface DaemonMenuItemsProps {
   onRepair: (d: DaemonMeta) => void;
   onRemove: (d: DaemonMeta) => void;
   onAddRemote: () => void;
+  addLabel?: string;
   /** Present for personal SSH workers, whose AI providers this Mac can set up. */
   onProviders?: (d: DaemonMeta) => void;
 }
@@ -143,6 +144,7 @@ export function DaemonMenuItems({
   onRepair,
   onRemove,
   onAddRemote,
+  addLabel = 'Add personal worker…',
   onProviders,
 }: DaemonMenuItemsProps) {
   const local = daemons.find((d) => d.kind === 'local');
@@ -197,7 +199,7 @@ export function DaemonMenuItems({
 
       <DropdownMenuItem data-testid="daemon-picker-add" onSelect={onAddRemote}>
         <PlusIcon />
-        Add personal worker…
+        {addLabel}
       </DropdownMenuItem>
 
       <DropdownMenuSeparator />

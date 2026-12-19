@@ -23,6 +23,7 @@ const FAILURE: Record<WorkerFailure, string> = {
 
 interface RegistrationProps {
   api: CloudWorkersApi;
+  projectName?: string;
   onClose: () => void;
   onRegistered: () => void;
 }
@@ -84,7 +85,7 @@ function WorkerFields({ form }: { form: ReturnType<typeof useRegistration> }) {
 }
 
 export function RegisterWorker(props: RegistrationProps) {
-  const { onClose } = props;
+  const { onClose, projectName } = props;
   const form = useRegistration(props);
   const { busy, valid, failure, submit } = form;
   return (
@@ -96,9 +97,10 @@ export function RegisterWorker(props: RegistrationProps) {
     >
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Add project worker</DialogTitle>
+          <DialogTitle>{projectName ? `Add worker to ${projectName}` : 'Add project worker'}</DialogTitle>
           <DialogDescription>
-            Register a server already set up for Mainframe. Only you have access until you add teammates.
+            Register a server already set up for Mainframe by its public worker ID. This doesn’t install anything. Only
+            you have access until you add teammates.
           </DialogDescription>
         </DialogHeader>
         <form
