@@ -1,6 +1,5 @@
 //! What only a conversation's initiator may do: stop its run and answer an
-//! ordinary tool permission once. Everyone else reads. A request reaches
-//! callers as an opaque id and a tool name, never its input or provider ids.
+//! ordinary tool permission once. Only the initiator may review the input.
 
 use std::sync::Arc;
 
@@ -117,6 +116,36 @@ pub(super) async fn stop(
     Ok(ok(json!({ "stopped": true })))
 }
 
+fn current_request(
+    ctx: &AppCtx,
+    chat_id: &str,
+    permission_id: &str,
+) -> Result<ControlRequest, ApiError> {
+    let request = ctx
+        .chat
+        .chat_manager
+        .pending_permissions(chat_id)
+        .into_iter()
+        .find(|request| opaque(chat_id, &request.request_id) == permission_id)
+        .ok_or_else(|| ApiError::Conflict(GONE.into()))?;
+    if !ordinary(&request) {
+        return Err(ApiError::Conflict(
+            "This request can’t be answered from a shared conversation.".into(),
+        ));
+    }
+    Ok(request)
+}
+
+pub(super) async fn review(
+    State(ctx): State<Arc<AppCtx>>,
+    Extension(access): Extension<Arc<Access>>,
+    Path((id, permission_id)): Path<(String, String)>,
+) -> Result<Response, ApiError> {
+    let chat_id = own_chat(&ctx, &access, id).await?;
+    let request = current_request(&ctx, &chat_id, &permission_id)?;
+    Ok(ok(request.input))
+}
+
 pub(super) async fn answer(
     State(ctx): State<Arc<AppCtx>>,
     Extension(access): Extension<Arc<Access>>,
@@ -126,16 +155,7 @@ pub(super) async fn answer(
     let body = body.0?;
     let chat_id = own_chat(&ctx, &access, id).await?;
     let manager = &ctx.chat.chat_manager;
-    let request = manager
-        .pending_permissions(&chat_id)
-        .into_iter()
-        .find(|request| opaque(&chat_id, &request.request_id) == body.permission_id)
-        .ok_or_else(|| ApiError::Conflict(GONE.into()))?;
-    if !ordinary(&request) {
-        return Err(ApiError::Conflict(
-            "This request can’t be answered from a shared conversation.".into(),
-        ));
-    }
+    let request = current_request(&ctx, &chat_id, &body.permission_id)?;
     let wanted = match body.decision {
         Decision::Allow => PermissionOptionKind::AllowOnce,
         Decision::Deny => PermissionOptionKind::RejectOnce,

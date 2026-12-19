@@ -93,11 +93,22 @@ export function useBotSession(scope: Scope, bot: SharedBot, sessionId: string | 
       p.poll();
     }
   }, []);
+  const review = useCallback(async (permissionId: string) => {
+    const p = current.current;
+    if (!p?.id) throw new Error('This shared bot is unavailable.');
+    return p.link.review(p.id, permissionId);
+  }, []);
   const stop = useCallback(() => act((link, id) => link.stop(id)), [act]);
   const decide = useCallback(
     (permissionId: string, decision: BotDecision) => act((link, id) => link.decide(id, permissionId, decision)),
     [act],
   );
 
-  return { state: origin.error ? ({ status: 'lost', message: origin.error } as const) : state, send, stop, decide };
+  return {
+    state: origin.error ? ({ status: 'lost', message: origin.error } as const) : state,
+    send,
+    stop,
+    decide,
+    review,
+  };
 }

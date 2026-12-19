@@ -45,10 +45,11 @@
 | #640 | Restrict shared bots to worker members | Opus high | `task_UPDHGoqRQC7dx-j-v-WWr` | `feat/projects-shared-directory` | Integrated `30012715c`. Cloud schema 7 and 85 integration tests on branch |
 | #640 | Isolate the shared specialist from private workers | Opus high | `task_jzAJLxxj-i2b2O8BO0OXh` | `feat/projects-shared-runtime` | Integrated `8038c2e36` at schema 59 |
 | #640 | Open a shared bot and follow teammates | Opus high | `task_0ASLlef2EW6chWKn3YpPP` | `feat/projects-shared-bot-ui` | Integrated `f6a68e2dd`. Created Shared Designer on Studio Server as James |
-| #640 | Control own shared bot runs | Opus high | `task_R9XTabEWPEWrgnyLTpHVY` | `feat/projects-shared-control` | In progress |
+| #640 | Control own shared bot runs | Opus high | `task_R9XTabEWPEWrgnyLTpHVY` | `feat/projects-shared-control` | Integrated `9df407ac4`. 10 server and 23 UI checks with private tool review |
 | #636 | Use selected Git root before Send | Neon high | `task_dnaTcuQCG2uwd3UUnK67l` | `feat/projects-folder-git` | In progress |
 | #636 | Authenticate forwarded personal workers | Opus high | `task_sUfmP0Rg5aFR_IES2ijn-` | `feat/projects-ssh-auth` | In progress |
 | #636 | Prepare a reviewed Git transfer | Opus high | `task_9xo3v1sAw_1DhdTdzJ24V` | `feat/projects-move-git` | In progress |
+| #636 | Freeze source turn admission during moves | Opus high | `task_X_mO50monKjFxnlp9uQv_` | `feat/projects-move-lock` | In progress |
 | #641 | Keep later prototype journeys separate from first release | — | — | — | Later |
 
 ## Journey checks
@@ -97,7 +98,7 @@
 | J40 | S5 | Build from multiple sources | Open | — |
 | J41 | S7 | Delegate with one personal file | Open | — |
 | J42 | S5 | Run a Mac build from the server | Open | — |
-| J43 | S5 | Move a coding session | Open | — |
+| J43 | S5 | Move a coding session | In progress | See [move recovery](MOVES.md). Git transfer and source admission in progress |
 | J44 | S7 | Work with a shared Designer | Live subset | James and Olivia opened separate Shared Designer threads on Studio Server. James read Olivia’s thread without a composer or controls. |
 | J45 | S7 | Mention a shared bot from Home | Live subset | James saw the audience in the inline chip and sent once from Home. Olivia read the question and reply. The worker held two direct conversations and one consult. |
 | J46 | S6 | View one branch without worker access | Live subset | Olivia viewed the selected branch from her own worker without pairing to James. No input controls |

@@ -90,6 +90,11 @@ export function connectBot(
   return {
     sessions: async () => parseSessions(await request('/shared-bot/sessions')),
     session: async (id: string) => parseSession(await request(at(id))),
+    review: async (id: string, permissionId: string) => {
+      const input = await request<unknown>(at(id) + '/permission/' + encodeURIComponent(permissionId));
+      if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Invalid tool request.');
+      return JSON.stringify(input, null, 2);
+    },
     stop: async (id: string) => void (await request(`${at(id)}/stop`, 'POST')),
     decide: async (id: string, permissionId: string, decision: BotDecision) =>
       void (await request(`${at(id)}/permission`, 'POST', { permissionId, decision })),

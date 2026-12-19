@@ -69,3 +69,5 @@ A direct mention sends the selected question to a separate consult. Show the aud
 ## Live branch sharing
 
 Cloud stores the reviewed audience, a branch reference and the share revision. Signaling exchanges temporary connection information. The two desktops send plain transcript rows over a WebRTC data channel. The source desktop must stay connected and reachable for this implementation. A viewer can import completed turns as a private session on their own worker. Ending the share clears the live view and leaves the independent copy intact.
+
+Only the person who started a shared bot turn can stop it or approve an ordinary tool request once. The shared session view never carries the arguments. The initiating member’s app fetches them separately for the pending request, with the same membership checks. Allow once remains disabled until the input is visible. A stale decision cannot authorize a later request. Other members, including the project owner, can only read the published transcript and see that the bot is waiting.

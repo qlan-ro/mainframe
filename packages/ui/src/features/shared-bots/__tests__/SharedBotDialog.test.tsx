@@ -138,6 +138,7 @@ const WAITING = { kind: 'consult', running: true, waiting: true, permission: { i
 function controlled(answers: Record<string, () => Response>) {
   const posts: { url: string; body: unknown }[] = [];
   fetcher.mockImplementation(async (url, init) => {
+    if (String(url).endsWith('/permission/ask-1')) return reply(200, { data: { command: 'pnpm run build' } });
     if (init?.method !== 'POST')
       return reply(200, { data: session('james', [{ role: 'user', text: 'Tidy' }], WAITING) });
     posts.push({ url: String(url), body: init.body ? JSON.parse(String(init.body)) : undefined });
@@ -156,6 +157,7 @@ it('lets the initiator answer a tool request once and stop their consult', async
   expect(await screen.findByTestId('shared-bot-permission')).toHaveTextContent('Allow Bash to run once?');
   expect(screen.queryByTestId('shared-bot-readonly')).toBeNull();
   expect(screen.queryByRole('textbox')).toBeNull();
+  expect(await screen.findByText(/pnpm run build/)).toBeVisible();
   await user.click(screen.getByRole('button', { name: 'Allow once' }));
   await user.click(screen.getByRole('button', { name: 'Stop' }));
   await waitFor(() => expect(posts).toHaveLength(2));

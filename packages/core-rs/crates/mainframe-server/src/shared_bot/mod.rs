@@ -70,6 +70,10 @@ pub fn router(config: Option<SharedBotConfig>) -> Router<Arc<AppCtx>> {
             "/shared-bot/sessions/{id}/permission",
             post(control::answer),
         )
+        .route(
+            "/shared-bot/sessions/{id}/permission/{permission_id}",
+            get(control::review),
+        )
         .route("/shared-bot/messages", post(messages::send))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
         .layer(from_fn_with_state(gate, authorize))

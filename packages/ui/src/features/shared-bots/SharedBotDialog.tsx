@@ -98,7 +98,7 @@ type BodyProps = Omit<Props, 'onClose' | 'sessionId'> &
 
 export function SharedBotDialog({ scope, bot, sessionId, onClose }: Props) {
   const audience = useAudience(scope);
-  const { state, send, stop, decide } = useBotSession(scope, bot, sessionId);
+  const { state, send, stop, decide, review } = useBotSession(scope, bot, sessionId);
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
@@ -116,7 +116,16 @@ export function SharedBotDialog({ scope, bot, sessionId, onClose }: Props) {
           </div>
           <DialogDescription>{audienceText(audience, bot.workerId)} can read every conversation.</DialogDescription>
         </DialogHeader>
-        <Body scope={scope} bot={bot} audience={audience} state={state} send={send} stop={stop} decide={decide} />
+        <Body
+          scope={scope}
+          bot={bot}
+          audience={audience}
+          state={state}
+          send={send}
+          stop={stop}
+          decide={decide}
+          review={review}
+        />
         <DialogFooter>
           <Button size="sm" variant="outline" data-testid="shared-bot-close" onClick={onClose}>
             Close

@@ -47,6 +47,29 @@ impl Worker {
 }
 
 #[tokio::test]
+async fn review_is_private_to_the_initiator_and_expires_with_the_request() {
+    let worker = Worker::start("shared-bot-review").await;
+    worker.answer("t-a", 200, grant("m-a")).await;
+    worker.answer("t-b", 200, grant("m-b")).await;
+    let (session, chat) = worker.started("t-a", "direct").await;
+    worker.live.sink(&chat).on_permission(bash("review-1"));
+    worker
+        .read_until("t-a", &session, |d| d["waiting"] == true)
+        .await;
+    let ask = opaque(&chat, "review-1");
+    let path = format!("GET /shared-bot/sessions/{session}/permission/{ask}");
+    let review = |ticket| worker.call(Some(ticket), &path, Value::Null);
+    let (peer, hidden) = review("t-b").await;
+    assert_eq!(peer, StatusCode::FORBIDDEN);
+    assert!(!hidden.to_string().contains(SECRET));
+    let (status, shown) = review("t-a").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(shown["data"], json!({"command": SECRET}));
+    assert_eq!(worker.decide("t-a", &session, &ask, "deny").await, 200);
+    assert_eq!(review("t-a").await.0, StatusCode::CONFLICT);
+}
+
+#[tokio::test]
 async fn only_the_initiator_answers_a_tool_request_once_and_peers_never_see_its_details() {
     let worker = Worker::start("shared-bot-permission").await;
     worker.answer("t-a", 200, grant("m-a")).await;
