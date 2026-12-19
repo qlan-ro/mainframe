@@ -9,9 +9,10 @@ use axum::extract::{Path, Query, State};
 use axum::response::Response;
 use axum::routing::{get, post};
 use mainframe_db::{HandoffProposal, HandoffStatus, handoff_request_id};
+use mainframe_types::project_bots::BotDelegation;
 use serde::Deserialize;
 
-use super::{ConsultBody, Home, require_home, start_consult};
+use super::{ConsultBody, Home, require_bot, require_home, start_consult};
 use crate::ctx::AppCtx;
 use crate::respond::{ApiError, ok};
 use crate::routes::body::RequestJson;
@@ -72,6 +73,14 @@ async fn approve(
     let found = proposal(&ctx, &project, &id, &home).await?;
     if found.status == HandoffStatus::Declined {
         return Err(ApiError::Conflict("This handoff was declined.".into()));
+    }
+    let bot = require_bot(&ctx, &project, &found.bot_id).await?;
+    if found.status == HandoffStatus::Pending && bot.delegation == BotDelegation::Manual {
+        return Err(ApiError::Conflict(format!(
+            "{0} is set to Manual, so it takes no proposals. Nothing was sent. Decline this \
+             proposal or ask {0} directly.",
+            bot.name
+        )));
     }
     decide(&ctx, &id, HandoffStatus::Approved).await?;
     let consult = ConsultBody {

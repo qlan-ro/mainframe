@@ -184,3 +184,45 @@ async fn declined_refused_and_misaddressed_proposals_run_nothing() {
     assert_eq!(bots.handoffs(&home).await[0]["status"], "declined");
     assert_eq!(bots.live.sent().len(), 0);
 }
+
+#[tokio::test]
+async fn manual_blocks_a_pending_proposal_but_not_a_direct_request() {
+    let bots = Bots::start("handoff-manual-later").await;
+    let atlas = bots.directory().await["bots"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let finch = bots.finch().await;
+    let (home, token) = bots.working(&atlas).await;
+    let proposed = bots.propose(&token, "Finch", "Check the dates").await;
+    let id = proposed["structuredContent"]["proposalId"]
+        .as_str()
+        .unwrap();
+    let body = json!({
+        "previous": { "instructions": "Review designs.", "delegation": "ask" },
+        "instructions": "Review designs.", "delegation": "manual",
+    });
+    let route = format!("PUT {}/{finch}/settings", bots.base);
+    bots.client.data(&route, body).await;
+
+    let (status, refused) = bots.decide(&home, id, "approve").await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(
+        refused["error"],
+        "Finch is set to Manual, so it takes no proposals. Nothing was sent. Decline this \
+         proposal or ask Finch directly."
+    );
+    assert_eq!(bots.handoffs(&home).await[0]["status"], "pending");
+    assert_eq!(bots.live.sent().len(), 0);
+
+    let (status, asked) = bots
+        .consult(&finch, &home, "direct", "Check the dates")
+        .await;
+    assert_eq!(status, StatusCode::OK, "{asked}");
+    assert_eq!(bots.live.sent().len(), 1);
+    let (status, declined) = bots.decide(&home, id, "decline").await;
+    assert_eq!(
+        (status, &declined["data"]["status"]),
+        (StatusCode::OK, &json!("declined"))
+    );
+}

@@ -12,6 +12,7 @@ import type {
   ArtifactDraftSummary,
   EditArtifactDraftInput,
   BotDirectory,
+  BotSettingsUpdate,
   Chat,
   ChatHistoryPayload,
   ConsultRequest,
@@ -86,6 +87,7 @@ export interface WorkerApi {
   projects(): Promise<Project[]>;
   directory(projectId: string): Promise<BotDirectory>;
   create(projectId: string, input: NewProjectBot): Promise<ProjectBot>;
+  saveSettings(projectId: string, botId: string, input: BotSettingsUpdate): Promise<ProjectBot>;
   open(projectId: string, botId: string, adapterId?: string): Promise<Chat>;
   chat(chatId: string): Promise<Chat>;
   messages(chatId: string): Promise<ChatHistoryPayload>;
@@ -118,6 +120,7 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
     projects: () => call(http.request<Project[]>('GET', `${http.apiBase()}/api/projects`)),
     directory: (projectId) => call(bots.list(0, projectId)),
     create: (projectId, input) => call(bots.create(0, projectId, input)),
+    saveSettings: (projectId, botId, input) => call(bots.saveSettings(0, projectId, botId, input)),
     open: (projectId, botId, adapterId) => call(bots.open(0, projectId, botId, { adapterId })),
     chat: (chatId) => call(http.request<Chat>('GET', chatUrl(chatId))),
     messages: (chatId) => call(http.request<ChatHistoryPayload>('GET', `${chatUrl(chatId)}/messages`)),

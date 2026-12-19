@@ -59,6 +59,14 @@ pub struct BotDirectory {
     pub bots: Vec<ProjectBot>,
 }
 
+/// What a member edits on one private specialist.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct BotSettings {
+    pub instructions: String,
+    pub delegation: BotDelegation,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct NewProjectBot {
     pub name: String,

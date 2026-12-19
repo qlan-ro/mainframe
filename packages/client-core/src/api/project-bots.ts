@@ -1,5 +1,6 @@
 import type {
   BotDirectory,
+  BotSettingsUpdate,
   ConsultDraftChoice,
   ConsultRequest,
   HandoffProposal,
@@ -27,6 +28,8 @@ export function createProjectBotsApi(http: Pick<ReturnType<typeof createHttpClie
       http.request<ProjectBot>('POST', directory(port, project), input),
     save: (port: number, project: string, input: ProjectInstructions) =>
       http.request<BotDirectory>('PUT', `${directory(port, project)}/instructions`, input),
+    saveSettings: (port: number, project: string, bot: string, input: BotSettingsUpdate) =>
+      http.request<ProjectBot>('PUT', `${recipient(port, project, bot)}/settings`, input),
     open: (port: number, project: string, bot: string, options: { adapterId?: string; model?: string }) =>
       http.request<Chat>('POST', `${recipient(port, project, bot)}/conversation`, options),
     consults: (port: number, project: string, homeChatId: string) =>

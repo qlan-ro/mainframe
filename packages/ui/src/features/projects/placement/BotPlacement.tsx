@@ -2,7 +2,9 @@
  * Project settings → Bots: which of my workers my coordinator and private
  * specialists run on (D57). Only mine; a shared bot runs on its project worker.
  */
+import { useState } from 'react';
 import type { BotDirectory } from '@qlan-ro/mainframe-types';
+import { Button } from '@/components/ui/button';
 import {
   coordinatorSlot,
   defaultWorkerOf,
@@ -15,13 +17,30 @@ import { useStartedLock } from './use-started-lock';
 import { useRemoteBots } from './mac-bots';
 import { MacBotsLink } from './MacBotsLink';
 import { useActiveWorkerId } from './worker-client';
+import { SpecialistSettings, type SpecialistRef } from './SpecialistSettings';
 import { choiceLabel, useWorkerChoices, WorkerSelect, type WorkerChoice } from './WorkerSelect';
 
-function Row({ name, worker, testId }: { name: string; worker: string; testId: string }) {
+function Row({ target, worker }: { target: SpecialistRef; worker: string }) {
+  const [editing, edit] = useState(false);
   return (
-    <li className="flex items-center justify-between gap-3" data-testid={testId}>
-      <span className="min-w-0 truncate">{name}</span>
-      <span className="shrink-0 text-muted-foreground">{worker}</span>
+    <li className="grid gap-2">
+      <div className="flex items-center justify-between gap-3" data-testid={`placement-bot-${target.botId}`}>
+        <span className="min-w-0 truncate">{target.name}</span>
+        <span className="flex shrink-0 items-center gap-2">
+          <span className="text-muted-foreground">{worker}</span>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-expanded={editing}
+            aria-label={`${target.name} settings`}
+            data-testid={`specialist-edit-${target.botId}`}
+            onClick={() => edit(!editing)}
+          >
+            Settings
+          </Button>
+        </span>
+      </div>
+      {editing && <SpecialistSettings target={target} close={() => edit(false)} />}
     </li>
   );
 }
@@ -84,15 +103,10 @@ export function BotPlacement({
       {(specialists.length > 0 || remote.length > 0) && (
         <ul className="grid gap-1" aria-label="Private specialists">
           {specialists.map((b) => (
-            <Row key={b.id} name={b.name} worker={here} testId={`placement-bot-${b.id}`} />
+            <Row key={b.id} target={{ workerId: activeId, projectId, botId: b.id, name: b.name }} worker={here} />
           ))}
           {remote.map((b) => (
-            <Row
-              key={`${b.workerId}:${b.botId}`}
-              name={b.name}
-              worker={choiceLabel(choices, b.workerId)}
-              testId={`placement-bot-${b.botId}`}
-            />
+            <Row key={`${b.workerId}:${b.botId}`} target={b} worker={choiceLabel(choices, b.workerId)} />
           ))}
         </ul>
       )}
