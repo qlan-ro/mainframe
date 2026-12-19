@@ -32,6 +32,14 @@ pub trait ChatStore: Send + Sync {
         Ok(Vec::new())
     }
 
+    /// The destination this chat moved to; a moved chat accepts no input.
+    fn session_move(
+        &self,
+        _chat_id: &str,
+    ) -> Result<Option<mainframe_db::session_moves::SourceMove>, SeamError> {
+        Ok(None)
+    }
+
     fn idle_queue_pause(
         &self,
         _chat_id: &str,

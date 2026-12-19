@@ -1,0 +1,74 @@
+//! Freezing the source of a coding session that moves to another worker.
+use super::*;
+use mainframe_types::sync::LockExt as _;
+
+impl ChatManager {
+    /// Holds `chat_id`'s input lock while it is idle. Every send, queued input
+    /// and task result waits on the returned guard; once
+    /// `session_moves::commit` records the move, each refuses for good.
+    pub async fn lock_idle_for_move(
+        &self,
+        chat_id: &str,
+    ) -> Result<tokio::sync::OwnedMutexGuard<()>, SendError> {
+        let lock = self.handoff_locks.get(&format!("maintenance:{chat_id}"));
+        let guard = lock.clone().lock_owned().await;
+        self.shared.maintenance.begin_move(chat_id, &lock);
+        if let Some(reason) = self.move_blocker(chat_id)? {
+            let message = format!("This session is not idle ({reason}). Move it once it is.");
+            return Err(AdapterError::DeliveryRejected(message).into());
+        }
+        Ok(guard)
+    }
+
+    pub(super) fn refuse_if_moved(&self, chat_id: &str) -> Result<(), SendError> {
+        if self.shared.deps.session_move(chat_id)?.is_none() {
+            return Ok(());
+        }
+        let message = "This session moved to another worker. Continue it there.";
+        Err(AdapterError::DeliveryRejected(message.to_owned()).into())
+    }
+
+    fn move_blocker(&self, chat_id: &str) -> Result<Option<&'static str>, SendError> {
+        if let Some(flight) = self.lifecycle.move_flight(chat_id) {
+            return Ok(Some(flight));
+        }
+        if self.shared.maintenance.active(chat_id) {
+            return Ok(Some("compacting"));
+        }
+        let Some(chat) = self.try_get_chat(chat_id)? else {
+            let missing = format!("Chat {chat_id} not found");
+            return Err(AdapterError::DeliveryRejected(missing).into());
+        };
+        let running = self.get_active(chat_id).is_some_and(|cell| {
+            let active = cell.lock_recover();
+            active.turn_started_at.is_some() || active.running_since_ms.is_some()
+        });
+        if running || is_working(&chat) {
+            return Ok(Some("working"));
+        }
+        let shared = &self.shared;
+        let orchestration = &chat.orchestration;
+        if orchestration.has_running_delegated_task || !orchestration.active_child_ids.is_empty() {
+            return Ok(Some("delegated work"));
+        }
+        if !shared.orchestration.agent_outbox(chat_id).is_empty() {
+            return Ok(Some("undelivered results"));
+        }
+        if shared.permissions.lock_recover().has_pending(chat_id) {
+            return Ok(Some("pending request"));
+        }
+        if !shared.queued_for_chat(chat_id).is_empty()
+            || !shared.deps.idle_queue_list(chat_id)?.is_empty()
+        {
+            return Ok(Some("queued messages"));
+        }
+        if !shared.deps.tracker_list_live(chat_id).is_empty() {
+            return Ok(Some("background tasks"));
+        }
+        Ok(None)
+    }
+}
+
+#[cfg(test)]
+#[path = "source_move_tests.rs"]
+mod tests;

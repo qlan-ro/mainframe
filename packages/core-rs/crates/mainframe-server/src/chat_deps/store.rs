@@ -98,12 +98,11 @@ impl ChatStore for DaemonChatDeps {
     }
 
     fn idle_run_begin(&self, chat_id: &str, generation: &str) -> Result<(), SeamError> {
-        let (chat_id, generation) = (chat_id.to_owned(), generation.to_owned());
-        self.db
-            .call_blocking(move |d| {
-                mainframe_db::idle_compaction::begin(d.connection(), &chat_id, &generation)
-            })
-            .map_err(SeamError::new)
+        use mainframe_db::idle_compaction::begin;
+        let generation = generation.to_owned();
+        super::store_queue::on_chat(&self.db, chat_id, move |d, id| {
+            begin(d.connection(), id, &generation)
+        })
     }
     fn idle_run_complete(
         &self,
@@ -122,10 +121,15 @@ impl ChatStore for DaemonChatDeps {
         &self,
         chat_id: &str,
     ) -> Result<Option<mainframe_db::idle_compaction::RealRun>, SeamError> {
-        let chat_id = chat_id.to_owned();
-        self.db
-            .call_blocking(move |d| mainframe_db::idle_compaction::get(d.connection(), &chat_id))
-            .map_err(SeamError::new)
+        use mainframe_db::idle_compaction::get;
+        super::store_queue::on_chat(&self.db, chat_id, |d, id| get(d.connection(), id))
+    }
+    fn session_move(
+        &self,
+        chat_id: &str,
+    ) -> Result<Option<mainframe_db::session_moves::SourceMove>, SeamError> {
+        use mainframe_db::session_moves::get;
+        super::store_queue::on_chat(&self.db, chat_id, |d, id| get(d.connection(), id))
     }
     fn idle_run_claim(
         &self,
@@ -151,23 +155,18 @@ impl ChatStore for DaemonChatDeps {
         chat_id: &str,
         metadata: &mainframe_types::compaction::CompactionMetadata,
     ) -> Result<bool, SeamError> {
-        let (chat_id, metadata) = (chat_id.to_owned(), metadata.clone());
-        self.db
-            .call_blocking(move |d| {
-                mainframe_db::idle_compaction::record(d.connection(), &chat_id, &metadata)
-            })
-            .map_err(SeamError::new)
+        use mainframe_db::idle_compaction::record;
+        let metadata = metadata.clone();
+        super::store_queue::on_chat(&self.db, chat_id, move |d, id| {
+            record(d.connection(), id, &metadata)
+        })
     }
     fn idle_provenance(
         &self,
         chat_id: &str,
     ) -> Result<Vec<mainframe_types::compaction::CompactionMetadata>, SeamError> {
-        let chat_id = chat_id.to_owned();
-        self.db
-            .call_blocking(move |d| {
-                mainframe_db::idle_compaction::provenance(d.connection(), &chat_id)
-            })
-            .map_err(SeamError::new)
+        use mainframe_db::idle_compaction::provenance;
+        super::store_queue::on_chat(&self.db, chat_id, |d, id| provenance(d.connection(), id))
     }
 
     fn chats_create(&self, new_chat: &NewChat) -> Result<Chat, SeamError> {

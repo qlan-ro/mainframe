@@ -57,6 +57,14 @@ macro_rules! idle_store_methods {
                 mainframe_db::idle_compaction::commands(d.connection(), &chat_id)
             })
         }
+        fn session_move(
+            &self,
+            chat_id: &str,
+        ) -> Result<Option<mainframe_db::session_moves::SourceMove>, SeamError> {
+            crate::test_support::storage_call("session_move");
+            let chat_id = chat_id.to_owned();
+            self.idle_call(move |d| mainframe_db::session_moves::get(d.connection(), &chat_id))
+        }
         fn idle_queue_put(
             &self,
             chat_id: &str,

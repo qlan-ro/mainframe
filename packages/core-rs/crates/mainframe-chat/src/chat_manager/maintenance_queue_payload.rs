@@ -19,7 +19,7 @@ impl ChatManager {
             .handoff_locks
             .acquire(&format!("maintenance:{chat_id}"))
             .await;
-        self.refuse_if_closing(chat_id)?;
+        self.refuse_input(chat_id)?;
         self.shared.restore_queue_pause(chat_id)?;
         let outgoing = self
             .prepare_outgoing(chat_id, content, None, None, None)

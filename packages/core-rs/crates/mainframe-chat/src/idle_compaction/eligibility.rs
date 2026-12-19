@@ -22,6 +22,11 @@ impl IdleCompactor {
         Arc<dyn AdapterSession>,
         mainframe_db::idle_compaction::RealRun,
     )> {
+        if self.shared.maintenance.moving(chat_id)
+            || !matches!(self.shared.deps.session_move(chat_id), Ok(None))
+        {
+            return None;
+        }
         let run = self
             .shared
             .deps

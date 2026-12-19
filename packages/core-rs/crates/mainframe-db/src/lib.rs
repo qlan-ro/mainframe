@@ -53,6 +53,7 @@ mod project_handoffs;
 mod projects;
 mod relocation;
 pub mod schema;
+pub mod session_moves;
 mod settings;
 mod settings_kv;
 pub mod shared_bots;
