@@ -190,22 +190,16 @@ fn reviewed() -> Vec<ChatMessage> {
 }
 
 async fn until(what: &str, check: impl Fn() -> bool) {
-    tokio::time::timeout(Duration::from_secs(10), async {
-        while !check() {
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-    })
-    .await
-    .unwrap_or_else(|_| panic!("timed out waiting for {what}"));
+    use mainframe_runtime::test_support::poll_until;
+    let interval = Duration::from_millis(50);
+    poll_until(Duration::from_secs(10), interval, async || check())
+        .await
+        .unwrap_or_else(|_| panic!("timed out waiting for {what}"));
 }
 
 fn sharing(w: &Worker, cloud: Cloud, source: Source) -> tokio::task::JoinHandle<()> {
-    tokio::spawn(serve(
-        Arc::downgrade(&w.ctx),
-        cloud,
-        Arc::new(source),
-        false,
-    ))
+    let ctx = Arc::downgrade(&w.ctx);
+    tokio::spawn(serve(ctx, cloud, Arc::new(source), false))
 }
 
 #[tokio::test]
@@ -287,7 +281,10 @@ async fn an_unreadable_history_neither_ends_nor_offers_the_share() {
     let source = w.share(&cloud.endpoint, Some("rewritten")).await;
     w.history.fail.store(true, Ordering::SeqCst);
     let task = sharing(&w, cloud, source);
-    tokio::time::sleep(Duration::from_millis(2500)).await;
+    until("a second failed read", || {
+        w.history.loads.load(Ordering::SeqCst) >= 2
+    })
+    .await;
     assert!(stub.actions().is_empty());
     assert_eq!(w.rows().await, (1, 0));
     w.history.fail.store(false, Ordering::SeqCst);
