@@ -10,12 +10,14 @@
 mod attachments;
 pub(crate) mod input;
 pub(crate) mod repo;
-mod respond;
+pub(crate) mod respond;
 pub(crate) mod routes;
 pub(crate) mod types;
 
 #[cfg(test)]
 mod activation_tests;
+#[cfg(test)]
+mod lifecycle_tests;
 #[cfg(test)]
 mod number_tests;
 #[cfg(test)]

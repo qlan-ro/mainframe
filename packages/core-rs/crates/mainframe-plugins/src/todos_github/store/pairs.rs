@@ -3,12 +3,13 @@
 
 use std::collections::HashMap;
 
-use mainframe_db::sql_types::{FromRow, JsonCol, SqlEnum, query_all, query_opt};
-use rusqlite::{Connection, params};
+use mainframe_db::sql_types::{FromRow, SqlEnum, query_all, query_opt};
+use rusqlite::params;
 use serde::{Deserialize, Serialize};
 
 use crate::PluginError;
 use crate::context::PluginContext;
+use crate::github_port::IssueState;
 use crate::todos::types::stored_string_array;
 use crate::todos_github::reconcile::Baseline;
 
@@ -39,7 +40,7 @@ pub struct Pair {
     pub state_reason: Option<String>,
     pub base_title: String,
     pub base_body: String,
-    pub base_state: String,
+    pub base_state: IssueState,
     pub base_labels: Vec<String>,
     pub base_at: String,
     pub created_at: String,
@@ -48,8 +49,8 @@ pub struct Pair {
 impl FromRow for Pair {
     type Error = PluginError;
 
-    /// An unknown `pair_state` reads as `clean` and malformed `base_labels`
-    /// as empty; both are logged.
+    /// An unknown `pair_state` reads as `clean`, an unknown `base_state` as
+    /// `open` and malformed `base_labels` as empty; all are logged.
     fn from_row(row: &rusqlite::Row<'_>) -> Result<Self, PluginError> {
         let todo_id: String = row.get("todo_id")?;
         Ok(Self {
@@ -62,7 +63,7 @@ impl FromRow for Pair {
             state_reason: row.get("state_reason")?,
             base_title: row.get("base_title")?,
             base_body: row.get("base_body")?,
-            base_state: row.get("base_state")?,
+            base_state: SqlEnum::or_default(row.get("base_state")?, IssueState::Open),
             base_labels: stored_string_array(&todo_id, "base_labels", row.get("base_labels")?),
             base_at: row.get("base_at")?,
             created_at: row.get("created_at")?,
@@ -71,39 +72,16 @@ impl FromRow for Pair {
     }
 }
 
-/// Rejects a duplicate `(project_id, owner, repo, issue_number)` via the
-/// schema's `UNIQUE` index (AC4) — one issue pairs to at most one todo.
-pub(crate) fn insert_pair_in(db: &Connection, pair: &Pair) -> rusqlite::Result<()> {
-    db.execute(
-        "INSERT INTO github_pairs
-           (todo_id, project_id, owner, repo, issue_number, issue_url, pair_state, state_reason,
-            base_title, base_body, base_state, base_labels, base_at, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        params![
-            pair.todo_id,
-            pair.project_id,
-            pair.owner,
-            pair.repo,
-            pair.issue_number,
-            pair.issue_url,
-            SqlEnum(pair.pair_state),
-            pair.state_reason,
-            pair.base_title,
-            pair.base_body,
-            pair.base_state,
-            JsonCol(&pair.base_labels),
-            pair.base_at,
-            pair.created_at,
-        ],
-    )?;
-    Ok(())
-}
-
-pub(crate) async fn insert_pair(ctx: &PluginContext, pair: &Pair) -> Result<(), PluginError> {
-    let pair = pair.clone();
-    ctx.db()?
-        .call(move |db| Ok(insert_pair_in(db, &pair)?))
-        .await
+impl Pair {
+    /// The values both sides agreed on at the pair's last reconciliation.
+    pub(crate) fn baseline(&self) -> Baseline {
+        Baseline {
+            title: self.base_title.clone(),
+            body: self.base_body.clone(),
+            state: self.base_state,
+            labels: self.base_labels.clone(),
+        }
+    }
 }
 
 pub(crate) async fn read_pair_by_todo(
@@ -209,65 +187,6 @@ pub(crate) async fn pairs_with_todo_numbers(
                 out.push((Pair::from_row(row)?, row.get("todo_number")?));
             }
             Ok(out)
-        })
-        .await
-}
-
-/// Overwrites the 3-way-diff baseline after a run reconciles this pair.
-pub(crate) fn write_baseline_in(
-    db: &Connection,
-    todo_id: &str,
-    baseline: &Baseline,
-    at: &str,
-) -> rusqlite::Result<()> {
-    db.execute(
-        "UPDATE github_pairs SET base_title = ?, base_body = ?, base_state = ?, base_labels = ?, base_at = ?
-         WHERE todo_id = ?",
-        params![
-            baseline.title,
-            baseline.body,
-            baseline.state,
-            JsonCol(&baseline.labels),
-            at,
-            todo_id,
-        ],
-    )?;
-    Ok(())
-}
-
-pub(crate) fn set_pair_state_in(
-    db: &Connection,
-    todo_id: &str,
-    state: PairState,
-    reason: Option<&str>,
-) -> rusqlite::Result<()> {
-    db.execute(
-        "UPDATE github_pairs SET pair_state = ?, state_reason = ? WHERE todo_id = ?",
-        params![SqlEnum(state), reason, todo_id],
-    )?;
-    Ok(())
-}
-
-pub(crate) async fn set_pair_state(
-    ctx: &PluginContext,
-    todo_id: &str,
-    state: PairState,
-    reason: Option<&str>,
-) -> Result<(), PluginError> {
-    let todo_id = todo_id.to_string();
-    let reason = reason.map(str::to_string);
-    ctx.db()?
-        .call(move |db| Ok(set_pair_state_in(db, &todo_id, state, reason.as_deref())?))
-        .await
-}
-
-/// Unpairs one todo (AC26); the todo itself stays.
-pub(crate) async fn delete_pair(ctx: &PluginContext, todo_id: &str) -> Result<(), PluginError> {
-    let todo_id = todo_id.to_string();
-    ctx.db()?
-        .call(move |db| {
-            db.execute("DELETE FROM github_pairs WHERE todo_id = ?", [todo_id])?;
-            Ok(())
         })
         .await
 }

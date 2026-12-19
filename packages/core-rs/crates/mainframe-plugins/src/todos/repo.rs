@@ -137,39 +137,52 @@ pub(super) async fn update(
 
 type Assignments = (Vec<&'static str>, Vec<SqlValue>);
 
+fn json<T: serde::Serialize + ?Sized>(value: &T) -> Result<SqlValue, serde_json::Error> {
+    serde_json::to_string(value).map(SqlValue::Text)
+}
+
 fn assignments(patch: &PatchTodo, now: &str) -> Result<Assignments, PluginError> {
+    let text = |value: &str| SqlValue::Text(value.to_string());
     let mut sets = vec!["updated_at = ?"];
-    let mut values = vec![SqlValue::Text(now.to_string())];
-    let mut set = |column: &'static str, value: &str| {
+    let mut values = vec![text(now)];
+    let mut set = |column: &'static str, value: SqlValue| {
         sets.push(column);
-        values.push(SqlValue::Text(value.to_string()));
+        values.push(value);
     };
     if let Some(title) = &patch.title {
-        set("title = ?", title);
+        set("title = ?", text(title));
     }
     if let Some(body) = &patch.body {
-        set("body = ?", body);
+        set("body = ?", text(body));
     }
     if let Some(status) = &patch.status {
-        set("status = ?", status.as_str());
+        set("status = ?", text(status.as_str()));
     }
     if let Some(kind) = &patch.type_field {
-        set("type = ?", kind.as_str());
+        set("type = ?", text(kind.as_str()));
     }
     if let Some(priority) = &patch.priority {
-        set("priority = ?", priority.as_str());
+        set("priority = ?", text(priority.as_str()));
     }
     if let Some(labels) = &patch.labels {
-        set("labels = ?", &serde_json::to_string(labels)?);
+        set("labels = ?", json(labels)?);
     }
     if let Some(assignees) = &patch.assignees {
-        set("assignees = ?", &serde_json::to_string(assignees)?);
+        set("assignees = ?", json(assignees)?);
     }
     if let Some(milestone) = &patch.milestone {
-        set("milestone = ?", milestone);
+        let cleared = milestone.trim().is_empty();
+        set(
+            "milestone = ?",
+            if cleared {
+                SqlValue::Null
+            } else {
+                text(milestone)
+            },
+        );
     }
     if let Some(dependencies) = &patch.dependencies {
-        set("dependencies = ?", &serde_json::to_string(dependencies)?);
+        set("dependencies = ?", json(dependencies)?);
     }
     Ok((sets, values))
 }

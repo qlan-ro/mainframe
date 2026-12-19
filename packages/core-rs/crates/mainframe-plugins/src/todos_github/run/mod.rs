@@ -6,15 +6,15 @@
 mod apply;
 mod fetch;
 
-use std::sync::LazyLock;
-
-use dashmap::DashMap;
-use dashmap::mapref::entry::Entry;
 use mainframe_types::time::now_iso8601;
 
 use crate::PluginError;
 use crate::context::PluginContext;
-use crate::github_port::{GitHubPortError, RepoRef};
+use crate::github_port::{GitHubPortError, IssuePatch, RepoRef};
+use crate::todos::types::Todo;
+use crate::todos_github::in_flight::InFlight;
+use crate::todos_github::pairing;
+use crate::todos_github::reconcile::ReportRowDraft;
 use crate::todos_github::store::{self, PairState};
 use fetch::plan_pair;
 
@@ -58,35 +58,13 @@ impl From<PluginError> for StopReason {
 
 /// Projects with a run in flight. A second `run_sync` for one of them is
 /// refused rather than queued.
-static RUNNING: LazyLock<DashMap<String, ()>> = LazyLock::new(DashMap::new);
-
-/// Holds a project's entry in [`RUNNING`] and releases it on drop, so a run
-/// whose request is cancelled mid-flight does not lock the project out.
-struct RunSlot(String);
-
-impl RunSlot {
-    fn acquire(project_id: &str) -> Option<Self> {
-        match RUNNING.entry(project_id.to_string()) {
-            Entry::Occupied(_) => None,
-            Entry::Vacant(slot) => {
-                slot.insert(());
-                Some(Self(project_id.to_string()))
-            }
-        }
-    }
-}
-
-impl Drop for RunSlot {
-    fn drop(&mut self) {
-        RUNNING.remove(&self.0);
-    }
-}
+static RUNNING: InFlight = InFlight::new();
 
 pub(crate) async fn run_sync(
     ctx: &PluginContext,
     project_id: &str,
 ) -> Result<store::Run, RunError> {
-    let Some(_slot) = RunSlot::acquire(project_id) else {
+    let Some(_running) = RUNNING.acquire(project_id) else {
         return Err(RunError::AlreadyRunning);
     };
     run_sync_inner(ctx, project_id).await
@@ -94,14 +72,15 @@ pub(crate) async fn run_sync(
 
 /// Whether a run is in flight for the project (`GET /link`'s `running`).
 pub fn is_running(project_id: &str) -> bool {
-    RUNNING.contains_key(project_id)
+    RUNNING.is_held(project_id)
 }
 
 async fn run_sync_inner(ctx: &PluginContext, project_id: &str) -> Result<store::Run, RunError> {
     let link = store::read_link(ctx, project_id)
         .await?
         .ok_or(RunError::NotLinked)?;
-    let pairs = store::pairs_for_project(ctx, project_id).await?;
+    let mut pairs = store::pairs_for_project(ctx, project_id).await?;
+    pairs.retain(|pair| (&pair.owner, &pair.repo) == (&link.owner, &link.repo));
     let scope = RunScope {
         ctx,
         repo: RepoRef {
@@ -154,11 +133,12 @@ struct RunScope<'a> {
 }
 
 /// One pair's reconcile-and-apply. `Ok(true)` reconciled cleanly, `Ok(false)`
-/// was skipped (already unlinked, or newly marked errored/remotely-unlinked),
-/// `Err` stops the whole run.
+/// was skipped (the task is being published, the task or its pairing is gone,
+/// or the pair was newly marked errored/remotely-unlinked), `Err` stops the
+/// whole run.
 async fn reconcile_pair(
     scope: &RunScope<'_>,
-    pair: &store::Pair,
+    listed: &store::Pair,
     report_rows: &mut Vec<store::ReportRow>,
 ) -> Result<bool, StopReason> {
     let RunScope {
@@ -167,27 +147,69 @@ async fn reconcile_pair(
         credential_label,
         run_id,
     } = scope;
+    if pairing::is_publishing(&listed.project_id, &listed.todo_id) {
+        return Ok(false);
+    }
+    // The baseline as it is now: publishing or an earlier pair's wait may have moved it.
+    let current = store::read_pair_by_todo(ctx, &listed.todo_id).await?;
+    let Some(pair) = &current.filter(|current| apply::same_pairing(listed, current)) else {
+        return Ok(false);
+    };
     let Some((local, plan)) = plan_pair(ctx, repo, credential_label, pair).await? else {
         return Ok(false);
     };
-
     if let Some(patch) = apply::build_issue_patch(&plan.remote_writes)
-        && let Err(err) = ctx
-            .github
-            .update_issue(
-                repo,
-                pair.issue_number.unsigned_abs(),
-                patch,
-                credential_label,
-            )
-            .await
+        && !send_patch(scope, pair, patch).await?
     {
-        return handle_port_error(ctx, pair, err).await;
+        return Ok(false);
     }
 
-    apply::persist_pair(ctx, &pair.todo_id, &plan, &now_iso8601()).await?;
+    let persisted = apply::persist_pair(ctx, pair, &local, &plan, &now_iso8601()).await?;
+    let reconciled = persisted.is_some();
+    // Without the pairing nothing was written here, but GitHub's side was.
+    let rows = persisted.unwrap_or_else(|| {
+        let sent = plan.report_rows.into_iter();
+        sent.filter(|row| row.winner == "local").collect()
+    });
+    report_rows.extend(
+        rows.into_iter()
+            .map(|row| report_row(run_id, pair, &local, row)),
+    );
+    Ok(reconciled)
+}
 
-    report_rows.extend(plan.report_rows.into_iter().map(|row| store::ReportRow {
+/// Sends `patch` unless the pair was removed or replaced since the run read
+/// it. `Ok(false)` ends this pair's sync.
+async fn send_patch(
+    scope: &RunScope<'_>,
+    pair: &store::Pair,
+    patch: IssuePatch,
+) -> Result<bool, StopReason> {
+    let ctx = scope.ctx;
+    let still_paired = store::read_pair_by_todo(ctx, &pair.todo_id)
+        .await?
+        .is_some_and(|current| apply::same_pairing(pair, &current));
+    if !still_paired {
+        return Ok(false);
+    }
+    let number = pair.issue_number.unsigned_abs();
+    let sent = ctx
+        .github
+        .update_issue(&scope.repo, number, patch, &scope.credential_label)
+        .await;
+    match sent {
+        Ok(_) => Ok(true),
+        Err(err) => handle_port_error(ctx, pair, err).await,
+    }
+}
+
+fn report_row(
+    run_id: &str,
+    pair: &store::Pair,
+    local: &Todo,
+    row: ReportRowDraft,
+) -> store::ReportRow {
+    store::ReportRow {
         id: nanoid::nanoid!(),
         run_id: run_id.to_string(),
         todo_id: pair.todo_id.clone(),
@@ -202,8 +224,7 @@ async fn reconcile_pair(
         remote_coarse: row.remote_coarse,
         winning_value: row.winning_value,
         replaced_value: row.replaced_value,
-    }));
-    Ok(true)
+    }
 }
 
 /// `NotFound`/`Moved`, `Request` and `UnexpectedResponse` are per-pair
@@ -225,6 +246,6 @@ async fn handle_port_error(
         GitHubPortError::Network(_) => return Err(StopReason::new("network", err)),
         GitHubPortError::Unavailable(_) => return Err(StopReason::new("unavailable", err)),
     };
-    store::set_pair_state(ctx, &pair.todo_id, state, Some(&err.to_string())).await?;
+    store::set_pair_state(ctx, pair, state, Some(&err.to_string())).await?;
     Ok(false)
 }

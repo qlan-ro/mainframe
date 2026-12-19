@@ -50,9 +50,11 @@ pub(crate) struct CreateTodo {
 
 impl CreateTodo {
     /// `None` (→ 400) on any failure, including an empty `projectId` or
-    /// `title` and an enum value outside the known set.
+    /// `title` and an enum value outside the known set. A blank milestone is
+    /// no milestone.
     pub fn parse(value: Value) -> Option<Self> {
-        let input: Self = serde_json::from_value(value).ok()?;
+        let mut input: Self = serde_json::from_value(value).ok()?;
+        input.milestone = input.milestone.filter(|m| !m.trim().is_empty());
         let valid = !input.title.is_empty()
             && !input.project_id.is_empty()
             && input.status.is_known()
@@ -63,6 +65,7 @@ impl CreateTodo {
 }
 
 /// A partial update: every field is optional and `null` means "leave as is".
+/// A blank `milestone` clears it.
 #[derive(Clone, Default, Deserialize)]
 pub(crate) struct PatchTodo {
     pub title: Option<String>,

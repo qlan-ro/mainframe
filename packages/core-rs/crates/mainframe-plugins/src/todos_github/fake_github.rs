@@ -33,7 +33,28 @@ pub(crate) struct FakeGitHub {
     issues: Mutex<BTreeMap<u64, Result<IssueSnapshot, GitHubPortError>>>,
     renamed_at: Mutex<HashMap<u64, String>>,
     outage: Mutex<Option<GitHubPortError>>,
-    pause: Mutex<Option<(Sender<()>, Receiver<()>)>>,
+    update_failure: Mutex<Option<GitHubPortError>>,
+    pause: Pause,
+    create_pause: Pause,
+    update_pause: Pause,
+}
+
+type Pause = Mutex<Option<(Sender<()>, Receiver<()>)>>;
+
+/// Arms `slot`: the receiver resolves once the paused call is reached, and
+/// the call answers when the sender fires.
+fn arm(slot: &Pause) -> (Receiver<()>, Sender<()>) {
+    let (reached, waiting) = channel();
+    let (resume, resumed) = channel();
+    *slot.lock().unwrap() = Some((reached, resumed));
+    (waiting, resume)
+}
+
+async fn hold(pause: Option<(Sender<()>, Receiver<()>)>) {
+    if let Some((reached, resumed)) = pause {
+        reached.send(()).unwrap();
+        resumed.await.unwrap();
+    }
 }
 
 impl FakeGitHub {
@@ -72,13 +93,24 @@ impl FakeGitHub {
         *self.outage.lock().unwrap() = Some(error);
     }
 
-    /// Holds the next `get_issue` open: the receiver resolves once it is
-    /// reached, and it answers when the sender fires.
+    /// Holds the next `get_issue` open; see [`arm`].
     pub(crate) fn pause_next_get(&self) -> (Receiver<()>, Sender<()>) {
-        let (reached, waiting) = channel();
-        let (resume, resumed) = channel();
-        *self.pause.lock().unwrap() = Some((reached, resumed));
-        (waiting, resume)
+        arm(&self.pause)
+    }
+
+    /// Holds the next `create_issue` open; see [`arm`].
+    pub(crate) fn pause_next_create(&self) -> (Receiver<()>, Sender<()>) {
+        arm(&self.create_pause)
+    }
+
+    /// Holds the next `update_issue` open; see [`arm`].
+    pub(crate) fn pause_next_update(&self) -> (Receiver<()>, Sender<()>) {
+        arm(&self.update_pause)
+    }
+
+    /// Fails every `update_issue` with `error` until called with `None`.
+    pub(crate) fn fail_updates(&self, error: Option<GitHubPortError>) {
+        *self.update_failure.lock().unwrap() = error;
     }
 
     /// The calls since the last `take_calls`, as `[method, issue number, input]`.
@@ -116,10 +148,7 @@ impl GitHubIssues for FakeGitHub {
         self.record(repo, credential, json!(["get", number]));
         let pause = self.pause.lock().unwrap().take();
         Box::pin(async move {
-            if let Some((reached, resumed)) = pause {
-                reached.send(()).unwrap();
-                resumed.await.unwrap();
-            }
+            hold(pause).await;
             self.read(number)
         })
     }
@@ -155,7 +184,11 @@ impl GitHubIssues for FakeGitHub {
             }),
         );
         let outage = self.outage.lock().unwrap().clone();
-        Box::pin(async move { outage.map_or_else(|| self.read(number), Err) })
+        let pause = self.create_pause.lock().unwrap().take();
+        Box::pin(async move {
+            hold(pause).await;
+            outage.map_or_else(|| self.read(number), Err)
+        })
     }
 
     fn update_issue(
@@ -166,12 +199,20 @@ impl GitHubIssues for FakeGitHub {
         credential: &str,
     ) -> Answer<'_, IssueSnapshot> {
         self.record(repo, credential, json!(["update", number, patch]));
+        let failure = self.update_failure.lock().unwrap().clone();
+        let pause = self.update_pause.lock().unwrap().take();
+        if let Some(error) = failure {
+            return Box::pin(async { Err(error) });
+        }
         self.edit_issue(number, |issue| {
             issue.title = patch.title.unwrap_or_else(|| issue.title.clone());
             issue.body = patch.body.unwrap_or_else(|| issue.body.clone());
             issue.labels = patch.labels.unwrap_or_else(|| issue.labels.clone());
             issue.state = patch.state.unwrap_or(issue.state);
         });
-        Box::pin(async move { self.read(number) })
+        Box::pin(async move {
+            hold(pause).await;
+            self.read(number)
+        })
     }
 }

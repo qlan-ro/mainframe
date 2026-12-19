@@ -3,6 +3,7 @@
 //! pairing flows, the HTTP routes, and the per-field touch map that records
 //! local recency without disturbing `todos.updated_at`.
 
+mod in_flight;
 pub(crate) mod labels;
 pub(crate) mod pairing;
 pub(crate) mod reconcile;
@@ -16,6 +17,12 @@ pub(crate) mod fake_github;
 
 #[cfg(test)]
 mod pairing_tests;
+
+#[cfg(test)]
+mod publish_tests;
+
+#[cfg(test)]
+mod run_race_tests;
 
 #[cfg(test)]
 mod run_tests;

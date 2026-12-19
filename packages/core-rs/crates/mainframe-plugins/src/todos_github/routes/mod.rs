@@ -11,13 +11,13 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::http::StatusCode;
-use axum::response::{IntoResponse, Response};
+use axum::response::Response;
 use axum::routing::{delete, get, post};
 use serde_json::{Value, json};
 
 use crate::PluginContext;
-use crate::PluginError;
 use crate::github_port::GitHubPortError;
+use crate::todos::respond::error_response;
 use crate::todos_github::store::{self, PairState};
 
 pub fn router() -> Router<Arc<PluginContext>> {
@@ -39,28 +39,14 @@ pub fn router() -> Router<Arc<PluginContext>> {
 
 // ─── Response helpers ─────────────────────────────────────────────────────────
 
-pub(super) fn json_response(status: StatusCode, body: Value) -> Response {
-    (status, axum::Json(body)).into_response()
-}
-
-pub(super) fn bad_request(error: &str) -> Response {
-    json_response(StatusCode::BAD_REQUEST, json!({ "error": error }))
-}
+pub(super) use crate::todos::respond::{bad_request, json_response, server_error};
 
 pub(super) fn not_found(error: &str) -> Response {
-    json_response(StatusCode::NOT_FOUND, json!({ "error": error }))
+    error_response(StatusCode::NOT_FOUND, error)
 }
 
 pub(super) fn conflict(error: &str) -> Response {
-    json_response(StatusCode::CONFLICT, json!({ "error": error }))
-}
-
-pub(super) fn server_error(err: PluginError) -> Response {
-    tracing::error!(error = %err, "database error");
-    json_response(
-        StatusCode::INTERNAL_SERVER_ERROR,
-        json!({ "error": "Internal error" }),
-    )
+    error_response(StatusCode::CONFLICT, error)
 }
 
 /// The local integration isn't ready to talk to GitHub at all (no stored
@@ -69,10 +55,7 @@ pub(super) fn server_error(err: PluginError) -> Response {
 /// `GitHubPortError`, not a generic string.
 fn service_unavailable(err: &GitHubPortError) -> Response {
     tracing::warn!(error = %err, "GitHub integration unavailable");
-    json_response(
-        StatusCode::SERVICE_UNAVAILABLE,
-        json!({ "error": err.to_string() }),
-    )
+    error_response(StatusCode::SERVICE_UNAVAILABLE, &err.to_string())
 }
 
 /// A live call to GitHub itself failed (bad response, rate limit, network) —
@@ -80,7 +63,7 @@ fn service_unavailable(err: &GitHubPortError) -> Response {
 /// go through.
 fn bad_gateway(err: &GitHubPortError) -> Response {
     tracing::warn!(error = %err, "GitHub request failed");
-    json_response(StatusCode::BAD_GATEWAY, json!({ "error": err.to_string() }))
+    error_response(StatusCode::BAD_GATEWAY, &err.to_string())
 }
 
 // ─── Request parsing ─────────────────────────────────────────────────────────
@@ -107,6 +90,10 @@ pub(super) fn pairing_error_response(err: crate::todos_github::pairing::PairingE
         PairingError::NotLinked => not_found("GitHub sync is not linked for this project."),
         PairingError::TodoNotFound => not_found("Task not found."),
         PairingError::AlreadyPaired => conflict("This task is already paired with a GitHub issue."),
+        PairingError::Unrecorded => conflict(
+            "The issue was created, but the task or the project's link changed meanwhile, \
+             so it was not paired.",
+        ),
         PairingError::Port(err) => port_error_response(&err),
         PairingError::Failed(err) => server_error(err),
     }

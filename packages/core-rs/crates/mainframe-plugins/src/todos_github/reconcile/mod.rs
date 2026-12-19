@@ -7,7 +7,11 @@ mod fields;
 mod labels;
 mod state;
 
-pub(crate) use state::project_status;
+use crate::github_port::IssueState;
+use crate::todos::types::TodoStatus;
+
+pub(crate) use labels::merge_label_sets;
+use state::project_status;
 
 /// The local task's synced fields, read fresh for this run. `status` is the
 /// real three-value board status — `state.rs` needs it verbatim to detect the
@@ -17,7 +21,7 @@ pub(crate) use state::project_status;
 pub struct LocalTask {
     pub title: String,
     pub body: String,
-    pub status: String,
+    pub status: TodoStatus,
     pub labels: Vec<String>,
 }
 
@@ -29,7 +33,7 @@ pub struct LocalTask {
 pub struct RemoteIssueView {
     pub title: String,
     pub body: String,
-    pub state: String,
+    pub state: IssueState,
     pub labels: Vec<String>,
     pub updated_at: String,
     pub title_at: Option<String>,
@@ -37,13 +41,12 @@ pub struct RemoteIssueView {
 }
 
 /// The values both sides agreed on as of the last reconciliation (or pair
-/// creation). `state` and `labels` are already projected/filtered — see
-/// `store::Pair::base_state`/`base_labels`.
-#[derive(Debug, Clone, Default, PartialEq)]
+/// creation). `labels` are already filtered — see `store::Pair::base_labels`.
+#[derive(Debug, Clone, PartialEq)]
 pub struct Baseline {
     pub title: String,
     pub body: String,
-    pub state: String,
+    pub state: IssueState,
     pub labels: Vec<String>,
 }
 
@@ -61,7 +64,7 @@ pub struct TouchTimes {
 pub struct LocalWrites {
     pub title: Option<String>,
     pub body: Option<String>,
-    pub status: Option<String>,
+    pub status: Option<TodoStatus>,
     pub labels: Option<Vec<String>>,
 }
 
@@ -69,7 +72,7 @@ pub struct LocalWrites {
 pub struct RemoteWrites {
     pub title: Option<String>,
     pub body: Option<String>,
-    pub state: Option<String>,
+    pub state: Option<IssueState>,
     pub labels: Option<Vec<String>>,
 }
 
@@ -88,7 +91,7 @@ pub struct ReportRowDraft {
     pub replaced_value: String,
 }
 
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Reconciliation {
     pub local_writes: LocalWrites,
     pub remote_writes: RemoteWrites,
@@ -155,6 +158,17 @@ pub fn reconcile(
             labels: label_outcome.next_labels,
         },
     }
+}
+
+/// Whether both sides moved the title, or the state, since the baseline: the
+/// only disputes the per-field timeline can settle, so the only time the run
+/// spends a call on `issue_field_times`.
+pub fn needs_field_times(local: &LocalTask, remote: &RemoteIssueView, baseline: &Baseline) -> bool {
+    let title_dispute = local.title != baseline.title && remote.title != baseline.title;
+    let state_dispute = !state::is_in_progress_close(local, remote)
+        && project_status(&local.status) != baseline.state
+        && remote.state != baseline.state;
+    title_dispute || state_dispute
 }
 
 fn reconcile_title(

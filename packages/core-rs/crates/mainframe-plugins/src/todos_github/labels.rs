@@ -36,17 +36,17 @@ pub(crate) fn syncable_labels(local: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// The inbound merge for a local task's labels: the remote set (defensively
-/// stripped of anything workflow-shaped) plus whichever workflow labels the
-/// task already carries locally — remote never introduces one, and one
-/// removed locally never resurfaces.
-pub(crate) fn keep_workflow_labels(local: &[String], remote: &[String]) -> Vec<String> {
-    let mut merged: Vec<String> = remote
+/// The synced labels (defensively stripped of anything workflow-shaped) plus
+/// whichever workflow labels `holder` already carries. Each side keeps its
+/// own: a sync never introduces one on either side, and since GitHub's label
+/// PATCH replaces the whole set, an outbound write must carry the issue's own.
+pub(crate) fn keep_workflow_labels(holder: &[String], synced: &[String]) -> Vec<String> {
+    let mut merged: Vec<String> = synced
         .iter()
         .filter(|l| !is_workflow_label(l))
         .cloned()
         .collect();
-    for label in local {
+    for label in holder {
         if is_workflow_label(label) && !merged.contains(label) {
             merged.push(label.clone());
         }

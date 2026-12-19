@@ -67,7 +67,7 @@ export function useTaskForm({ port, projectId, todo, onClose }: Options) {
           .split(',')
           .map((a) => a.trim())
           .filter(Boolean),
-        milestone: milestone.trim() || undefined,
+        milestone: milestone.trim(),
         dependencies,
       };
       try {

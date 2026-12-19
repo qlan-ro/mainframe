@@ -129,6 +129,14 @@ async fn labels_merge_per_item_and_workflow_labels_never_cross() {
             ..Case::default()
         },
         Case {
+            name: "a label sent to GitHub keeps the issue's workflow labels",
+            local: json!({ "labels": ["ui"] }),
+            remote: json!({ "labels": ["wontfix", "bug"] }),
+            sent: json!({ "labels": ["ui", "bug", "wontfix"] }),
+            task: json!({ "labels": ["ui", "bug"] }),
+            ..Case::default()
+        },
+        Case {
             name: "a new GitHub label keeps the local workflow labels",
             local: json!({ "labels": ["needs-triage", "dispatched"] }),
             remote: json!({ "labels": ["bug"] }),
