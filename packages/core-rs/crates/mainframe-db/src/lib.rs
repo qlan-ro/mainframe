@@ -20,6 +20,7 @@ use mainframe_types::http_status::{HttpStatus, StatusKind};
 use rusqlite::Connection;
 
 pub mod actor;
+pub mod artifact_drafts;
 pub mod idle_compaction;
 pub mod idle_compaction_queue;
 pub mod sql_types;

@@ -1,4 +1,10 @@
-import type { ArtifactPreview } from '@qlan-ro/mainframe-types';
+import type {
+  ArtifactDraft,
+  ArtifactDraftSummary,
+  ArtifactPreview,
+  CreateArtifactDraftInput,
+  EditArtifactDraftInput,
+} from '@qlan-ro/mainframe-types';
 import type { createHttpClient } from './http';
 
 export function createArtifactsApi(http: Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'request'>) {
@@ -7,5 +13,24 @@ export function createArtifactsApi(http: Pick<ReturnType<typeof createHttpClient
     return http.request<ArtifactPreview>('POST', `${http.apiBase()}/api/artifacts/preview`, { url });
   }
 
-  return { prepareArtifactPreview };
+  function draftsUrl(projectId: string, draftId?: string) {
+    const base = `${http.apiBase()}/api/projects/${encodeURIComponent(projectId)}/artifact-drafts`;
+    return draftId === undefined ? base : `${base}/${encodeURIComponent(draftId)}`;
+  }
+
+  return {
+    prepareArtifactPreview,
+    listArtifactDrafts(projectId: string) {
+      return http.request<ArtifactDraftSummary[]>('GET', draftsUrl(projectId));
+    },
+    createArtifactDraft(projectId: string, input: CreateArtifactDraftInput) {
+      return http.request<ArtifactDraft>('POST', draftsUrl(projectId), input);
+    },
+    getArtifactDraft(projectId: string, draftId: string) {
+      return http.request<ArtifactDraft>('GET', draftsUrl(projectId, draftId));
+    },
+    editArtifactDraft(projectId: string, draftId: string, input: EditArtifactDraftInput) {
+      return http.request<ArtifactDraft>('PATCH', draftsUrl(projectId, draftId), input);
+    },
+  };
 }

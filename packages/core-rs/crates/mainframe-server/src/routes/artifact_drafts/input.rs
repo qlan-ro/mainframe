@@ -1,0 +1,139 @@
+use std::collections::HashSet;
+use std::path::Path;
+
+use axum::http::StatusCode;
+use base64::{Engine, engine::general_purpose::STANDARD};
+use mainframe_db::artifact_drafts::{DraftFile, MAX_BYTES};
+use mainframe_runtime::fs::resolve_and_validate_path;
+use serde::{Deserialize, Serialize};
+
+use crate::bounded_read::{self, ReadError};
+use crate::respond::ApiError;
+use crate::routes::files::document_error;
+
+const MAX_FILES: usize = 128;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(super) struct Capture {
+    pub title: String,
+    pub entrypoint: String,
+    pub chat_id: Option<String>,
+    paths: Option<Vec<String>>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(super) struct File {
+    pub path: String,
+    pub content_base64: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(super) struct Edit {
+    pub expected_revision: i64,
+    files: Vec<File>,
+}
+
+pub(super) fn too_large() -> ApiError {
+    ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, "Draft exceeds 10 MiB")
+}
+
+fn validate_paths<'a>(paths: impl ExactSizeIterator<Item = &'a str>) -> Result<(), ApiError> {
+    if !(1..=MAX_FILES).contains(&paths.len()) {
+        return Err(ApiError::BadRequest(
+            "Choose between 1 and 128 files".into(),
+        ));
+    }
+    let mut seen = HashSet::new();
+    for path in paths {
+        if path.len() > 1024
+            || path.contains(['\\', ':'])
+            || path.chars().any(char::is_control)
+            || path.split('/').any(|part| matches!(part, "" | "." | ".."))
+            || !seen.insert(path)
+        {
+            return Err(ApiError::BadRequest(
+                "Invalid or duplicate draft path".into(),
+            ));
+        }
+    }
+    Ok(())
+}
+
+impl Capture {
+    pub fn validate(&mut self) -> Result<Vec<String>, ApiError> {
+        self.title = self.title.trim().to_owned();
+        if self.title.is_empty()
+            || self.title.chars().count() > 200
+            || self.title.chars().any(char::is_control)
+        {
+            return Err(ApiError::BadRequest(
+                "Enter a title of 1 to 200 characters".into(),
+            ));
+        }
+        let mut paths = self
+            .paths
+            .take()
+            .unwrap_or_else(|| vec![self.entrypoint.clone()]);
+        validate_paths(paths.iter().map(String::as_str))?;
+        if !paths.contains(&self.entrypoint) {
+            return Err(ApiError::BadRequest(
+                "Include the entrypoint in the draft".into(),
+            ));
+        }
+        paths.sort();
+        Ok(paths)
+    }
+}
+
+pub(super) async fn capture(base: &str, paths: Vec<String>) -> Result<Vec<DraftFile>, ApiError> {
+    let mut remaining = MAX_BYTES;
+    let mut files = Vec::with_capacity(paths.len());
+    for path in paths {
+        let Some(full) = resolve_and_validate_path(base, &path).await else {
+            if crate::path_utils::missing_project_file(base, &path).await {
+                return Err(ApiError::NotFound("File not found".into()));
+            }
+            return Err(ApiError::new(StatusCode::FORBIDDEN, "Path outside project"));
+        };
+        let content = tokio::task::spawn_blocking(move || {
+            let file = bounded_read::open_canonical(Path::new(&full))?;
+            bounded_read::read_open(file, remaining)
+        })
+        .await
+        .map_err(|e| ApiError::internal("read draft source", e))?
+        .map_err(|e| match e {
+            ReadError::TooLarge => too_large(),
+            other => document_error(other, MAX_BYTES, false),
+        })?;
+        remaining -= content.len() as u64;
+        files.push(DraftFile { path, content });
+    }
+    Ok(files)
+}
+
+impl Edit {
+    pub fn replacements(self) -> Result<Vec<DraftFile>, ApiError> {
+        if self.expected_revision < 1 {
+            return Err(ApiError::BadRequest("Invalid draft revision".into()));
+        }
+        validate_paths(self.files.iter().map(|file| file.path.as_str()))?;
+        let mut remaining = MAX_BYTES;
+        let mut files = Vec::with_capacity(self.files.len());
+        for file in self.files {
+            let content = STANDARD
+                .decode(file.content_base64)
+                .map_err(|_| ApiError::BadRequest("Invalid base64 file content".into()))?;
+            remaining = remaining
+                .checked_sub(content.len() as u64)
+                .ok_or_else(too_large)?;
+            files.push(DraftFile {
+                path: file.path,
+                content,
+            });
+        }
+        Ok(files)
+    }
+}

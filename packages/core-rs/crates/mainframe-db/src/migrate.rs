@@ -9,6 +9,12 @@ pub struct Migration {
     pub up: MigrationFn,
 }
 
+impl Migration {
+    pub(crate) const fn new(version: i64, up: MigrationFn) -> Self {
+        Self { version, up }
+    }
+}
+
 pub fn has_column(db: &Connection, table: &str, column: &str) -> Result<bool, DbError> {
     Ok(db.query_row(
         "SELECT EXISTS(SELECT 1 FROM pragma_table_info(?) WHERE name = ?)",

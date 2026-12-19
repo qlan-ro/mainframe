@@ -154,6 +154,7 @@ fn http_routes() -> Router<Arc<AppCtx>> {
         .merge(routes::settings::router())
         .merge(crate::external_mcp::clients::router())
         .merge(routes::commands::router())
+        .merge(routes::artifact_drafts::router())
         .merge(routes::files::router())
         .merge(routes::search::router())
         .merge(routes::git::router())

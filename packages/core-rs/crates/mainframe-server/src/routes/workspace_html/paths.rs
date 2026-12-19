@@ -1,6 +1,6 @@
 use std::fs::File;
 use std::io;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 use mainframe_services::workspace::ScopePath;
 use serde::Serialize;
@@ -194,35 +194,13 @@ fn identity(metadata: &std::fs::Metadata) -> (u64, u64) {
     (metadata.dev(), metadata.ino())
 }
 
-#[cfg(unix)]
-pub(super) fn open_canonical(path: &Path) -> io::Result<File> {
-    use rustix::fs::{Mode, OFlags, open, openat};
-    #[cfg(test)]
-    super::tests::before_open(path)?;
-    let flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW;
-    let mut directory = open("/", flags | OFlags::DIRECTORY, Mode::empty())?;
-    let mut parts = path.components().peekable();
-    if parts.next() != Some(Component::RootDir) {
-        return Err(io::ErrorKind::InvalidInput.into());
-    }
-    while let Some(part) = parts.next() {
-        let Component::Normal(name) = part else {
-            return Err(io::ErrorKind::InvalidInput.into());
-        };
-        if parts.peek().is_none() {
-            return Ok(openat(directory, name, flags | OFlags::NONBLOCK, Mode::empty())?.into());
-        }
-        directory = openat(directory, name, flags | OFlags::DIRECTORY, Mode::empty())?;
-    }
-    Err(io::ErrorKind::InvalidInput.into())
-}
-
 #[cfg(not(unix))]
 fn identity(_: &std::fs::Metadata) -> (u64, u64) {
     (0, 0)
 }
 
-#[cfg(not(unix))]
-pub(super) fn open_canonical(_: &Path) -> io::Result<File> {
-    Err(io::ErrorKind::Unsupported.into())
+pub(super) fn open_canonical(path: &Path) -> io::Result<File> {
+    #[cfg(test)]
+    super::tests::before_open(path)?;
+    bounded_read::open_canonical(path)
 }

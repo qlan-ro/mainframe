@@ -131,6 +131,7 @@ mod image_wire_golden;
 mod live_vs_cold_reload_golden;
 #[path = "presentation_hidden_boundary.rs"]
 mod presentation_hidden_boundary;
+mod routes_artifact_drafts;
 #[path = "routes_attachments.rs"]
 mod routes_attachments;
 #[path = "routes_auth.rs"]

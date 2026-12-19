@@ -15,6 +15,7 @@ mod v42_fork_segments;
 mod v43_chat_children;
 mod v49_stores;
 mod v50_cleanup;
+mod v51_artifact_drafts;
 // Guard each column because legacy databases can have every column at version zero.
 const MIGRATIONS: &[Migration] = &[
     Migration {
@@ -280,14 +281,9 @@ const MIGRATIONS: &[Migration] = &[
         "deleted_at",
         "ALTER TABLE chats ADD COLUMN deleted_at TEXT"
     ),
-    Migration {
-        version: 49,
-        up: v49_stores::up,
-    },
-    Migration {
-        version: 50,
-        up: v50_cleanup::up,
-    },
+    Migration::new(49, v49_stores::up),
+    Migration::new(50, v50_cleanup::up),
+    Migration::new(51, v51_artifact_drafts::up),
 ];
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS
