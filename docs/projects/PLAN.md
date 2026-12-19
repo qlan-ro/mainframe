@@ -37,3 +37,5 @@ Track each journey in TRACKER.md. A code commit alone cannot pass a journey. Rec
 - Use the existing worker pairing and token storage from the bottom rail avatar. Opening an existing conversation in Pocket must never create a new chat. Require the exact worker and project, including when a different worker has the same chat ID.
 - [Cloud contract](CLOUD.md) covers the separate service and the verified identity boundary. Project access and worker access are separate grants.
 - Keep the first-run welcome if there are no projects. It supports creating a named project, opening an existing folder, and starting without a project.
+- Existing folder projects keep a single fixed folder. Show its path in Settings. Named projects allow editing the list. Keep a session in the same folder after its first turn even if the project changes later. Reserve migration 54 for this binding.
+- My Work uses a single private personal assistant on the selected personal worker. Its chat uses a scratch directory with no project attached. Show it through My Work and exclude it from the ordinary session list. A different worker must never receive the thread implicitly.

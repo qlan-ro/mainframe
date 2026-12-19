@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Settings2 } from 'lucide-react';
-import type { BotDirectory } from '@qlan-ro/mainframe-types';
+import { reloadProjects } from '@/store/projects';
+import type { Project, BotDirectory } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -101,6 +102,7 @@ function Folders({ projectId, close }: { projectId: string; close: () => void })
     setBusy(true);
     try {
       await setProjectFolders(port, projectId, paths);
+      await reloadProjects(port);
       close();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Couldn’t save folders.');
@@ -132,7 +134,7 @@ function Folders({ projectId, close }: { projectId: string; close: () => void })
   );
 }
 
-export function ProjectSettings(props: Props) {
+export function ProjectSettings({ project, directory }: { project: Project; directory: BotDirectory }) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   return (
@@ -157,10 +159,17 @@ export function ProjectSettings(props: Props) {
             </TabsTrigger>
           </TabsList>
           <TabsContent forceMount className="data-[state=inactive]:hidden" value="instructions">
-            <Instructions {...props} close={close} />
+            <Instructions projectId={project.id} directory={directory} close={close} />
           </TabsContent>
           <TabsContent forceMount className="data-[state=inactive]:hidden" value="folders">
-            <Folders projectId={props.projectId} close={close} />
+            {project.kind === 'named' ? (
+              <Folders projectId={project.id} close={close} />
+            ) : (
+              <div className="space-y-2 py-2">
+                <p className="text-sm font-medium">Project folder</p>
+                <p className="break-all font-mono text-sm text-muted-foreground">{project.path}</p>
+              </div>
+            )}
           </TabsContent>
         </Tabs>
       </DialogContent>

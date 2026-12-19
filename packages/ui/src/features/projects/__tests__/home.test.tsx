@@ -14,7 +14,9 @@ vi.mock('@/features/chat/runtime/chat-extras', () => ({
   useChatExtrasSelector: (select: (extras: unknown) => unknown) =>
     select({ state: { chatConfig: { id: fake.chat, projectId: 'p' } } }),
 }));
-vi.mock('../../sessions/use-projects', () => ({ useProjects: () => ({ projects: [{ id: 'p', name: 'Northwind' }] }) }));
+vi.mock('../../sessions/use-projects', () => ({
+  useProjects: () => ({ projects: [{ id: 'p', name: 'Northwind', path: '/studio/northwind', kind: 'path' }] }),
+}));
 vi.mock('../../sessions/new-thread/use-project-tasks', () => ({
   useProjectTasks: () => ({ state: 'ready', tasks: [] }),
 }));
@@ -121,4 +123,12 @@ it('retries the same request after a lost response and leaves the overview visib
   expect(fake.consult.mock.calls[0]).toEqual([42231, 'p', 'finch', expect.any(String), 'Which date?']);
   expect(fake.consult.mock.calls[1]).toEqual(fake.consult.mock.calls[0]);
   expect(screen.getByText('Needs attention')).toBeVisible();
+});
+it('shows the fixed folder for an existing path project instead of submitting an unsupported folder edit', async () => {
+  render(app());
+  fireEvent.click(await screen.findByLabelText('Project settings'));
+  fireEvent.mouseDown(screen.getByTestId('project-folders'), { button: 0 });
+  expect(await screen.findByText('/studio/northwind')).toBeVisible();
+  expect(screen.queryByText('Save folders')).toBeNull();
+  expect(fake.folders).not.toHaveBeenCalled();
 });

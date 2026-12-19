@@ -75,9 +75,7 @@ function ProjectConversation({ projectId, conversation, children }: Props & { pr
   if (!data || !bot || !project) return children;
   return (
     <div data-testid="bot-workspace" className="flex min-h-0 min-w-0 flex-1">
-      {bot.coordinator && (
-        <ProjectOverview key={projectId} projectId={projectId} name={project.name} directory={data} />
-      )}
+      {bot.coordinator && <ProjectOverview key={projectId} project={project} directory={data} />}
       <section
         aria-label={`Conversation with ${bot.name}`}
         data-bot-thread

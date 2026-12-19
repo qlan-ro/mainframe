@@ -2,7 +2,7 @@ import { useNow } from '@/lib/use-now';
 import { ProjectArtifacts } from './ProjectArtifacts';
 import { useAui } from '@assistant-ui/react';
 import { CircleDashed, MessageCircle, Plus } from 'lucide-react';
-import type { BotDirectory } from '@qlan-ro/mainframe-types';
+import type { Project, BotDirectory } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { OverviewCard } from './OverviewCard';
 import { useProjectTasks } from '../sessions/new-thread/use-project-tasks';
@@ -16,8 +16,7 @@ import { formatCompactTime } from '../sessions/compact-time';
 import { ProjectSettings } from './ProjectSettings';
 
 interface Props {
-  projectId: string;
-  name: string;
+  project: Project;
   directory: BotDirectory;
 }
 
@@ -85,7 +84,8 @@ function Activity({ sessions }: { sessions: SessionItem[] }) {
   ));
 }
 
-export function ProjectOverview({ projectId, name, directory }: Props) {
+export function ProjectOverview({ project, directory }: Props) {
+  const { id: projectId, name } = project;
   const items = useThreadItems();
   const sessions = listedThreadItemsToSessionItems(items).filter(
     (item) =>
@@ -107,7 +107,7 @@ export function ProjectOverview({ projectId, name, directory }: Props) {
           {Array.from(name)[0]?.toUpperCase()}
         </span>
         <h2 className="min-w-0 flex-1 truncate text-base font-semibold">{name}</h2>
-        <ProjectSettings projectId={projectId} directory={directory} />
+        <ProjectSettings project={project} directory={directory} />
       </div>
       <OverviewCard title="Needs attention">
         {waiting.length ? (

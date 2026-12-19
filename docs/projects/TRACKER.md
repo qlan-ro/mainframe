@@ -6,13 +6,14 @@
 
 | Ticket | Work | Provider and effort | Task | Branch | Progress and evidence |
 | --- | --- | --- | --- | --- | --- |
-| #630 | Create named projects with optional, reusable folders | Opus 5.5 high | `task_9w8Rxy6oWMyTGm2fekwnf` | `feat/projects-registry` | In progress |
-| #631 | Keep independent private artifact drafts on their worker | Astra 6.3 high | `task_OyY4RwAWMAwzMQlMdquFR` | `feat/projects-drafts` | `4b27addb0`. 114 DB and 1,214 server tests passed on branch |
+| #630 | Create named projects with optional, reusable folders | Opus 5.5 high | `task_9w8Rxy6oWMyTGm2fekwnf` | `feat/projects-registry` | Integrated `5692d64cc`. 119 DB and 1,223 server checks passed together with #631 |
+| #630 | Preserve the working directory after a project changes | Astra high | `task_BAi_JjRAJpnBFEjRYtlQg` | `feat/projects-roots` | In progress |
+| #631 | Keep independent private artifact drafts on their worker | Astra 6.3 high | `task_OyY4RwAWMAwzMQlMdquFR` | `feat/projects-drafts` | Integrated `d92132b90`. 114 DB and 1,214 server tests passed on branch |
 | #632 | Make global New session choose a project explicitly | Neon medium | `task_GjSNIusKANZnptt5AjEYQ` | `feat/projects-picker` | Integrated `3a5bb4f71`. 296 relevant tests passed on branch |
 | #633 | Address a project bot with an inline mention chip | Sol 6.2 medium | `task_POaVyERuxN0XRWOq96Pu0` | `feat/projects-mentions` | Integrated `c2159e0c4`. 628 tests passed on branch. Home test pending |
-| #634 | Integrate Project Home, sidebar, bot conversations and My Work | Coordinator, Opus 5.5 high and Sol medium | `task_0MoBxeZMUfuEnDQTLoOpq`, `task_WLcwpixduZSBgkgfpvV5-` | `feat/projects-bots`, `feat/projects-mywork` and integration | Six first-run checks and two navigation races passed with simulated HTTP |
+| #634 | Integrate Project Home, sidebar, bot conversations and My Work | Coordinator, Opus 5.5 high and Sol medium | `task_0MoBxeZMUfuEnDQTLoOpq`, `task_WLcwpixduZSBgkgfpvV5-` | `feat/projects-bots`, `feat/projects-mywork` and integration | Desktop `ab1cb6b38`. 9 project checks passed with simulated HTTP. Worker API pending |
 | #635 | Create and edit private artifacts from chats and files | Neon medium | `task_xpt9ioAkuWtrBEqx4lcDC` | `feat/projects-library` | Integrated `8fa29292e`. 28 branch checks passed. Live review pending |
-| #636 | Run sessions on personal workers and resume in Pocket | Astra high | `task_Yr3uUBfe1d_7araqyBw3f` | `feat/projects-pocket` | `0d83f21ca`. 704 mobile tests passed. Single active server only |
+| #636 | Run sessions on personal workers and resume in Pocket | Astra high | `task_Yr3uUBfe1d_7araqyBw3f` | `feat/projects-pocket` | Integrated `eb8035ba3`. 704 mobile tests passed. Single active server only |
 | #637 | Collaborate in a Cloud project through membership and issues | Opus high | `task_uJtQyCvwPJJ4xCq0AKUDP` | `feat/projects-membership` | Service in progress |
 | #638 | Publish and review immutable artifact versions | — | — | — | Open |
 | #639 | Follow, fork and revoke a single shared branch | — | — | — | Open |
@@ -23,14 +24,14 @@
 
 | ID | Stage | User outcome | State | Verified head and evidence |
 | --- | --- | --- | --- | --- |
-| J01 | S2 | Create a project and return to it | In progress | Foundation #630 |
+| J01 | S2 | Create a project and return to it | Integrated in part | Named projects and existing folders. Session binding pending |
 | J02 | S1 | Start a session and find it tomorrow | Integrated `3a5bb4f71`. 296 relevant tests passed on branch | Foundation #632 |
 | J03 | S2 | Mention a specialist in the coordinator conversation | In progress | Foundation #633 |
-| J04 | S1 | Turn a file into a private artifact | `4b27addb0`. 114 DB and 1,214 server tests passed on branch | Foundation #631 |
+| J04 | S1 | Turn a file into a private artifact | Integrated `d92132b90`. 114 DB and 1,214 server tests passed on branch | Foundation #631 |
 | J05 | S2 | Continue a Home topic in a separate session | Open | — |
 | J06 | S2 | Choose between repositories | Open | — |
-| J07 | S2 | Chat with a bot from the sidebar | Open | — |
-| J08 | S2 | Update instructions in the same Home chat | Open | — |
+| J07 | S2 | Chat with a bot from the sidebar | In progress | Integrated UI. Live check pending |
+| J08 | S2 | Update instructions in the same Home chat | In progress | Integrated UI. Live check pending |
 | J09 | S2 | Approve a bot handoff | Open | — |
 | J10 | S2 | Manage personal memory | Open | — |
 | J11 | S2 | Save a color choice for the project | Open | — |
@@ -49,9 +50,9 @@
 | J24 | S4 | Request a review on a version | Open | — |
 | J25 | S4 | Preview a multi-file artifact | Open | — |
 | J26 | S4 | Overwrite a newer version or keep the draft | Open | — |
-| J27 | S5 | Connect a personal worker | Open | — |
+| J27 | S5 | Connect a personal worker | In progress | Integrated UI. Live check pending |
 | J28 | S5 | Edit a file on a remote worker | Open | — |
-| J29 | S5 | Resume a bot or approve a job in Pocket | Open | — |
+| J29 | S5 | Resume a bot or approve a job in Pocket | In progress | Integrated UI. Live check pending |
 | J30 | S6 | Watch a reply arrive on another Mac | Open | — |
 | J31 | S7 | Create two files with the same name on one server | Open | — |
 | J32 | S7 | Revoke and restore worker access | Open | — |
@@ -75,4 +76,4 @@
 | J50 | S6 | What can Olivia reopen after she rejoins? | Open | — |
 | J51 | S7 | Keep the outcome available tomorrow | Open | — |
 | J52 | S3 | Add personal coordinator instructions | Open | — |
-| J53 | S2 | Navigate projects, bots and sessions | Open | — |
+| J53 | S2 | Navigate projects, bots and sessions | In progress | Integrated UI. Live check pending |
