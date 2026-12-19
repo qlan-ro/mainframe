@@ -1,0 +1,127 @@
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+use chrono::{SecondsFormat, Utc};
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
+
+use crate::error::ApiError;
+use crate::identity::VerifiedMember;
+
+const SCHEMA_VERSION: i64 = 1;
+
+#[derive(Debug, thiserror::Error)]
+pub enum CloudStoreError {
+    #[error("cloud store: {0}")]
+    Sqlite(#[from] rusqlite::Error),
+    #[error("cloud store schema {found} is newer than supported {supported}")]
+    NewerSchema { found: i64, supported: i64 },
+    #[error("cloud store could not enable foreign keys")]
+    ForeignKeysOff,
+}
+
+/// The membership database. Cloning shares one connection; every operation
+/// runs on Tokio's blocking pool inside one immediate transaction.
+#[derive(Clone)]
+pub struct CloudStore {
+    conn: Arc<Mutex<Connection>>,
+}
+
+impl std::fmt::Debug for CloudStore {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CloudStore").finish_non_exhaustive()
+    }
+}
+
+impl CloudStore {
+    /// Opens or creates the database at `path` and applies the schema.
+    pub fn open(path: &Path) -> Result<Self, CloudStoreError> {
+        let mut conn = Connection::open(path)?;
+        conn.execute_batch(
+            "PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;",
+        )?;
+        let foreign_keys: i64 = conn.query_row("PRAGMA foreign_keys", [], |row| row.get(0))?;
+        if foreign_keys != 1 {
+            return Err(CloudStoreError::ForeignKeysOff);
+        }
+        migrate(&mut conn)?;
+        Ok(Self {
+            conn: Arc::new(Mutex::new(conn)),
+        })
+    }
+
+    /// Runs `op` in a transaction off the async executor. An error rolls back.
+    pub async fn transact<T, F>(&self, op: F) -> Result<T, ApiError>
+    where
+        T: Send + 'static,
+        F: FnOnce(&Transaction<'_>) -> Result<T, ApiError> + Send + 'static,
+    {
+        let conn = Arc::clone(&self.conn);
+        let joined = tokio::task::spawn_blocking(move || {
+            let mut guard = conn.lock().map_err(|_| ApiError::internal())?;
+            let tx = guard.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let value = op(&tx)?;
+            tx.commit()?;
+            Ok(value)
+        })
+        .await;
+        joined.unwrap_or_else(|error| {
+            tracing::error!(%error, "cloud store task failed");
+            Err(ApiError::internal())
+        })
+    }
+}
+
+fn migrate(conn: &mut Connection) -> Result<(), CloudStoreError> {
+    let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version > SCHEMA_VERSION {
+        return Err(CloudStoreError::NewerSchema {
+            found: version,
+            supported: SCHEMA_VERSION,
+        });
+    }
+    if version == 0 {
+        let tx = conn.transaction()?;
+        tx.execute_batch(include_str!("schema.sql"))?;
+        tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+        tx.commit()?;
+    }
+    Ok(())
+}
+
+pub(crate) fn now() -> String {
+    Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true)
+}
+
+pub(crate) fn new_id() -> String {
+    nanoid::nanoid!()
+}
+
+/// Records the caller's current profile and returns their stable user ID.
+pub(crate) fn ensure_user(
+    tx: &Transaction<'_>,
+    member: &VerifiedMember,
+) -> Result<String, ApiError> {
+    let existing: Option<String> = tx
+        .query_row(
+            "SELECT id FROM users WHERE subject = ?1",
+            [&member.subject],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let name = member.name.trim();
+    let email = member.email.trim();
+    if let Some(id) = existing {
+        tx.execute(
+            "UPDATE users SET email = ?2, name = ?3, updated_at = ?4
+             WHERE id = ?1 AND (email != ?2 OR name != ?3)",
+            params![id, email, name, now()],
+        )?;
+        return Ok(id);
+    }
+    let id = new_id();
+    tx.execute(
+        "INSERT INTO users (id, subject, email, name, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![id, member.subject, email, name, now()],
+    )?;
+    Ok(id)
+}

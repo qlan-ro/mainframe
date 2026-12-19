@@ -1823,6 +1823,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "mainframe-cloud"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "nanoid",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tower",
+ "tracing",
+]
+
+[[package]]
 name = "mainframe-daemon"
 version = "0.0.0"
 dependencies = [

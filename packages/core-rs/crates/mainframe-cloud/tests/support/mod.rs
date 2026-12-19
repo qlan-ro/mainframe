@@ -1,0 +1,211 @@
+use std::path::PathBuf;
+
+use axum::body::{Body, to_bytes};
+use axum::http::{Method, Request, StatusCode};
+use axum::{Extension, Router};
+use mainframe_cloud::{CloudStore, VerifiedMember, router};
+use serde_json::{Value, json};
+use tempfile::TempDir;
+use tower::ServiceExt;
+
+pub struct Harness {
+    pub dir: TempDir,
+    pub store: CloudStore,
+}
+
+impl Harness {
+    pub fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let store = CloudStore::open(&dir.path().join("cloud.db")).unwrap();
+        Self { dir, store }
+    }
+
+    /// Closes the store and opens the same file again.
+    pub fn reopen(self) -> Self {
+        let Self { dir, store } = self;
+        drop(store);
+        let store = CloudStore::open(&dir.path().join("cloud.db")).unwrap();
+        Self { dir, store }
+    }
+
+    pub fn db_path(&self) -> PathBuf {
+        self.dir.path().join("cloud.db")
+    }
+
+    /// A client whose requests carry `member` as the verified identity, the way
+    /// the service's authentication middleware supplies it.
+    pub fn client(&self, member: &VerifiedMember) -> Client {
+        Client {
+            app: router(self.store.clone()).layer(Extension(member.clone())),
+        }
+    }
+
+    pub fn anonymous(&self) -> Client {
+        Client {
+            app: router(self.store.clone()),
+        }
+    }
+
+    /// Edits the database directly, to simulate the passage of time.
+    pub fn sql(&self, sql: &str, params: &[&str]) {
+        let conn = rusqlite::Connection::open(self.db_path()).unwrap();
+        conn.execute(sql, rusqlite::params_from_iter(params))
+            .unwrap();
+    }
+}
+
+pub fn person(name: &str) -> VerifiedMember {
+    let lower = name.to_lowercase();
+    VerifiedMember {
+        subject: format!("idp|{lower}"),
+        email: format!("{lower}@example.test"),
+        name: name.into(),
+    }
+}
+
+#[derive(Clone)]
+pub struct Client {
+    app: Router,
+}
+
+pub struct Reply {
+    pub status: StatusCode,
+    pub body: Value,
+}
+
+impl Reply {
+    /// The `data` of a successful reply.
+    pub fn data(&self) -> &Value {
+        assert_eq!(
+            self.status,
+            StatusCode::OK,
+            "unexpected reply: {}",
+            self.body
+        );
+        &self.body["data"]
+    }
+
+    pub fn str(&self, key: &str) -> String {
+        self.data()[key].as_str().unwrap().to_owned()
+    }
+
+    /// Asserts an error reply with this status and code.
+    pub fn fails(&self, status: StatusCode, code: &str) {
+        assert_eq!(
+            (self.status, self.body["code"].as_str()),
+            (status, Some(code)),
+            "reply: {}",
+            self.body
+        );
+        assert!(
+            self.body["error"].is_string(),
+            "missing error message: {}",
+            self.body
+        );
+    }
+}
+
+impl Client {
+    pub async fn send(
+        &self,
+        method: Method,
+        uri: &str,
+        body: Option<Value>,
+        headers: &[(&str, &str)],
+    ) -> Reply {
+        let mut request = Request::builder().method(method).uri(uri);
+        for (name, value) in headers {
+            request = request.header(*name, *value);
+        }
+        let body = match body {
+            Some(json) => {
+                request = request.header("content-type", "application/json");
+                Body::from(json.to_string())
+            }
+            None => Body::empty(),
+        };
+        let response = self
+            .app
+            .clone()
+            .oneshot(request.body(body).unwrap())
+            .await
+            .unwrap();
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), 1 << 20).await.unwrap();
+        let body = if bytes.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&bytes).unwrap()
+        };
+        Reply { status, body }
+    }
+
+    pub async fn get(&self, uri: &str) -> Reply {
+        self.send(Method::GET, uri, None, &[]).await
+    }
+
+    pub async fn post(&self, uri: &str, body: Value) -> Reply {
+        self.send(Method::POST, uri, Some(body), &[]).await
+    }
+
+    pub async fn patch(&self, uri: &str, body: Value) -> Reply {
+        self.send(Method::PATCH, uri, Some(body), &[]).await
+    }
+
+    pub async fn delete(&self, uri: &str) -> Reply {
+        self.send(Method::DELETE, uri, None, &[]).await
+    }
+}
+
+pub const NORTHWIND: &str = "/v1/projects/northwind";
+pub const ISSUES: &str = "/v1/projects/northwind/issues";
+
+impl Client {
+    pub async fn create_northwind(&self) -> Reply {
+        let body = json!({"id": "northwind", "name": "Northwind"});
+        self.post("/v1/projects", body).await
+    }
+
+    /// Invites `email` to Northwind and returns the invitation ID.
+    pub async fn invite(&self, email: &str) -> String {
+        let uri = format!("{NORTHWIND}/invitations");
+        self.post(&uri, json!({ "email": email })).await.str("id")
+    }
+
+    pub async fn accept(&self, invitation_id: &str) -> Reply {
+        let uri = format!("/v1/invitations/{invitation_id}/accept");
+        self.send(Method::POST, &uri, None, &[]).await
+    }
+
+    pub async fn decline(&self, invitation_id: &str) -> Reply {
+        let uri = format!("/v1/invitations/{invitation_id}/decline");
+        self.send(Method::POST, &uri, None, &[]).await
+    }
+
+    /// The `data` array of a successful GET.
+    pub async fn list(&self, uri: &str) -> Vec<Value> {
+        self.get(uri).await.data().as_array().unwrap().clone()
+    }
+}
+
+pub struct Team {
+    pub james: Client,
+    pub olivia: Client,
+    pub james_membership: String,
+    pub olivia_membership: String,
+}
+
+/// James owns Northwind; Olivia joined through an accepted invitation.
+pub async fn team(harness: &Harness) -> Team {
+    let james = harness.client(&person("James"));
+    let olivia = harness.client(&person("Olivia"));
+    let created = james.create_northwind().await;
+    let invitation = james.invite("Olivia@Example.test").await;
+    let accepted = olivia.accept(&invitation).await;
+    Team {
+        james_membership: created.str("membershipId"),
+        olivia_membership: accepted.str("membershipId"),
+        james,
+        olivia,
+    }
+}

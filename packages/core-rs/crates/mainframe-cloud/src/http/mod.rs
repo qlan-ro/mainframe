@@ -1,0 +1,56 @@
+mod issues;
+mod membership;
+
+use axum::Router;
+use axum::routing::{delete, get, post};
+
+use crate::store::CloudStore;
+
+/// The `/v1` routes before state is attached, so a service can merge more
+/// routes that share the store. Every route requires a `VerifiedMember`.
+pub fn routes() -> Router<CloudStore> {
+    Router::new()
+        .route("/v1/me", get(membership::me))
+        .route(
+            "/v1/projects",
+            get(membership::list_projects).post(membership::create_project),
+        )
+        .route(
+            "/v1/projects/{id}",
+            get(membership::get_project).delete(membership::delete_project),
+        )
+        .route("/v1/projects/{id}/members", get(membership::members))
+        .route(
+            "/v1/projects/{id}/members/{membership_id}",
+            delete(membership::remove_member),
+        )
+        .route("/v1/projects/{id}/transfer", post(membership::transfer))
+        .route(
+            "/v1/projects/{id}/invitations",
+            get(membership::project_invitations).post(membership::invite),
+        )
+        .route(
+            "/v1/projects/{id}/invitations/{invitation_id}",
+            delete(membership::revoke_invitation),
+        )
+        .route("/v1/invitations", get(membership::my_invitations))
+        .route("/v1/invitations/{id}/accept", post(membership::accept))
+        .route("/v1/invitations/{id}/decline", post(membership::decline))
+        .route(
+            "/v1/projects/{id}/issues",
+            get(issues::list).post(issues::create),
+        )
+        .route(
+            "/v1/projects/{id}/issues/{issue_id}",
+            get(issues::get).patch(issues::update),
+        )
+        .route(
+            "/v1/projects/{id}/issues/{issue_id}/comments",
+            get(issues::comments).post(issues::add_comment),
+        )
+}
+
+/// The membership and shared issue API over `store`.
+pub fn router(store: CloudStore) -> Router {
+    routes().with_state(store)
+}
