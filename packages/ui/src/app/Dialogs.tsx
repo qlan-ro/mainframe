@@ -1,3 +1,4 @@
+import { useProjectQuestion } from '@/features/projects/placement/choose-project';
 import { inProjectWorkspace } from '@/lib/daemon/workspace';
 import { DirectoryPickerModal } from '@/features/files/DirectoryPickerModal';
 import { FindInPathModal } from '@/features/files/FindInPathModal';
@@ -10,7 +11,8 @@ import { useFirstRunTour } from '../features/tour/use-first-run-tour';
 import { ShortcutsCheatSheet } from '../features/shortcuts/ShortcutsCheatSheet';
 
 function FirstRunTour() {
-  return useFirstRunTour() ? <TutorialOverlay /> : null;
+  const choosingProject = useProjectQuestion((state) => state.pending !== null);
+  return useFirstRunTour() && !choosingProject ? <TutorialOverlay /> : null;
 }
 
 export default function Dialogs({ port }: { port: number }) {

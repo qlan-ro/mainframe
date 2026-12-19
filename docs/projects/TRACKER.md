@@ -56,12 +56,13 @@
 | #636 | Resume shared conversations in Pocket | Opus high | `task_8Pp5G8oVAG4ti5lZP00-L` | `feat/projects-pocket-shared` | Integrated `c8d532064`. 719 mobile tests on branch. No device check |
 | #636 | Set up worker providers | Opus high | `task_Xx_l99iMLOj7oAeMBHeBG` | `feat/projects-worker-providers` | Integrated `ceac7be45`. 194 native and 103 desktop tests on branch |
 | #636 | Delegate an explicit build to a Mac specialist | Opus high | `task_cZrs34H-LNgBrKHZEZlJs` | `feat/projects-mac-build` | Integrated `d03ec89fe`. 722 branch checks |
-| #636 | Confirm additional folders on the chosen worker | Opus high | `task_pRbERiIwMrTCjbzcDQxGu` | `feat/projects-extra-folders` | In progress |
+| #636 | Confirm additional folders on the chosen worker | Opus high | `task_pRbERiIwMrTCjbzcDQxGu` | `feat/projects-extra-folders` | Integrated `043baf8cc` as worker schema 64 |
 | #636 | One Mac file in a worker job | Opus high | `task_AlrwRtIpD7mDnXCtfjPLd` | `feat/projects-file-ref` | In progress |
 | #636 | Share one bot protocol between Pocket and desktop | Opus medium | `task_IxzUojp2pYViBOlshg_Mn` | `feat/projects-bot-transport` | Integrated `b07d49730`. 1,250 client, 240 mobile and 86 UI tests on branch |
-| #639 | Worker sends a live branch view | Opus high | `task_yhGDEqgEDXd3IJ7jlyJzU` | `feat/projects-live-channel` | Integrated worker publisher locally with coordinator fixes. Eight channel tests. Delegated interop probe waiting for permission |
-| #634 | Control private specialist handoffs | Opus medium | `task_gRhfW9y5KN5_h_vOZbZ6g` | `feat/projects-specialist-settings` | Local `d0ebe227b`. Settings, stale saves and Manual approval tests passed on branch |
-| #636 | Discover newly installed SSH worker providers | Opus medium | `task_PQExR6J_bRpxOK3EARX-y` | `feat/projects-provider-path` | In progress |
+| #639 | Worker sends a live branch view | Opus high | `task_yhGDEqgEDXd3IJ7jlyJzU` | `feat/projects-live-channel` | Integrated `caa80947e` with coordinator fixes. Eight channel tests. Delegated interop probe waiting for permission |
+| #634 | Control private specialist handoffs | Opus medium | `task_gRhfW9y5KN5_h_vOZbZ6g` | `feat/projects-specialist-settings` | Integrated `4b5b80ee2`. Settings, stale saves and Manual approval tests passed on branch |
+| #636 | Discover newly installed SSH worker providers | Opus medium | `task_PQExR6J_bRpxOK3EARX-y` | `feat/projects-provider-path` | Local `4fca74ee2`. 85 runtime and 42 shell tests on branch |
+| #636 | Check Pocket on iOS with a separate worker | Opus high | `task_i0DPct4OU3bMFg2Sg2W8l` | `feat/projects-pocket-qa` | In progress |
 
 ## Journey checks
 
@@ -93,7 +94,7 @@
 | J24 | S4 | Request a review on a version | Live subset | Linked an issue, requested a review, commented, resolved and reviewed v2. A new publication left v3 unreviewed |
 | J25 | S4 | Preview a multi-file artifact | Live subset | Field notes loaded bundled CSS and suppressed the script. Both viewers saw binary file details. Version-specific permission controls remain open. |
 | J26 | S4 | Overwrite a newer version or keep the draft | Live subset | James saw both versions in a diff. Keep v2 preserved his draft and both versions. Offline and overwrite pending |
-| J27 | S5 | Connect a personal worker | Live subset | Opened and cancelled pairing while signed out. SSH setup and strict authentication integrated. Real Linux connection pending |
+| J27 | S5 | Connect a personal worker | Live subset | Signed out, paired a second strict daemon using the CLI and created Printing there. Anonymous projects request returned 401. Linux SSH install pending. |
 | J28 | S5 | Edit a file on a remote worker | In progress | Integrated `280c48245`. Worker file and disconnected checks still need live QA |
 | J29 | S5 | Resume a bot or approve a job in Pocket | In progress | Integrated UI. Live check pending |
 | J30 | S6 | Watch a reply arrive on another Mac | Live subset | James shared two rows with Olivia and sent a follow-up. Both new rows arrived live. Stop sharing cleared her view |
@@ -101,12 +102,12 @@
 | J32 | S7 | Revoke and restore worker access | Live subset | Revocation returned Olivia to This Mac. After a new grant she reopened her worker session and file. Revocation during a running turn still needs a check. |
 | J33 | S7 | Retire a worker | Live subset | Cancel kept Proof server registered. Retirement cleared the list and Olivia still opened the published Field notes bundle. No provider reauthentication check yet. |
 | J34 | S8 | Ask two specialists in one thread | Later | — |
-| J35 | S8 | Specialist delegation preferences | In progress | Ask first and Manual assigned. Automatic and limits stay later. |
+| J35 | S8 | Specialist delegation preferences | In progress | Ask first and Manual integrated in `4b5b80ee2`. Automatic and limits stay later. |
 | J36 | S8 | Connect a personal tracker | Later | — |
 | J37 | S8 | Plan the day from an issue | Later | — |
 | J38 | S5 | Check the remote revision | In progress | Exact Git comparison covered in tests. Live check on a folder outside Git |
 | J39 | S5 | Ask for a folder the session cannot see | In progress | Explicit file selection assigned |
-| J40 | S5 | Build from multiple sources | In progress | Explicit additional linked folders assigned |
+| J40 | S5 | Build from multiple sources | In progress | Integrated additional input choices. Live directory check pending |
 | J41 | S7 | Delegate with one personal file | In progress | Explicit file selection assigned |
 | J42 | S5 | Run a Mac build from the server | In progress | Home to Mac checkout checks integrated. Live build pending |
 | J43 | S5 | Move a coding session | Live subset | Cancel created no import. Moved six messages to Studio Server. Verified v2 at HEAD, v3 staged, v4 unstaged, a new file and an excluded log. Following the source link reopened the same worktree. A later edit stayed on the server. See [recovery tests](MOVES.md) |

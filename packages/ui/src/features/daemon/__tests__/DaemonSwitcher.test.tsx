@@ -215,7 +215,8 @@ describe('pairing a new daemon', () => {
 
     const baseUrl = `${scheme}://${address}`;
     await waitFor(() => expect(getActiveDaemon()).toMatchObject({ baseUrl, token: NEW_TOKEN }), { timeout: 3000 });
-    const { id } = getActiveDaemon();
+    const { id, label } = getActiveDaemon();
+    if (scheme === 'http') expect(label).toBe(address);
     expect(await host.daemons.list()).toContainEqual(expect.objectContaining({ id, host: address, scheme }));
     expect(await host.daemons.getToken(id)).toBe(NEW_TOKEN);
   });

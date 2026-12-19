@@ -33,7 +33,7 @@ export function Step0Body({ url, phase, version, onUrlChange, onVerify }: Step0B
             data-testid="daemon-add-url"
             type="url"
             value={url}
-            placeholder="https://your-tunnel.trycloudflare.com"
+            placeholder="https://worker.example.com"
             onChange={(e) => onUrlChange(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && url.trim()) onVerify();
@@ -46,8 +46,7 @@ export function Step0Body({ url, phase, version, onUrlChange, onVerify }: Step0B
           </div>
         </div>
         <p className="text-xs text-muted-foreground">
-          Use the <strong className="font-semibold text-foreground">named tunnel</strong> URL from the server's Remote
-          Access settings. Quick tunnels rotate their URL on restart.
+          Enter the worker’s HTTPS address. If you use a tunnel, choose its permanent URL in Remote Access.
         </p>
       </div>
 
@@ -182,11 +181,11 @@ export function Step1Body({
   );
 }
 
-function TunnelNote() {
+function PairingNote() {
   return (
     <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
       <ShieldIcon className="size-3 shrink-0" />
-      <span>Encrypted over your Cloudflare tunnel</span>
+      <span>Only pair with a server you trust.</span>
     </div>
   );
 }
@@ -204,7 +203,7 @@ export function FooterStep0({ phase, url, onCancel, onVerify, onContinue }: Foot
 
   return (
     <div className="flex w-full items-center justify-between">
-      <TunnelNote />
+      <PairingNote />
       <div className="flex items-center gap-1.5">
         <Button variant="ghost" size="sm" data-testid="daemon-add-cancel" onClick={onCancel}>
           Cancel
@@ -235,12 +234,12 @@ export interface FooterStep1Props {
 export function FooterStep1({ mode, phase, codeReady, onBack, onCancel, onConfirm }: FooterStep1Props) {
   const isConfirming = phase === 'confirming';
   const isDone = phase === 'done';
-  const label = mode === 'repair' ? 'Re-pair' : 'Pair daemon';
+  const label = mode === 'repair' ? 'Re-pair' : 'Pair worker';
   const loadingLabel = mode === 'repair' ? 'Re-pairing…' : 'Pairing…';
 
   return (
     <div className="flex w-full items-center justify-between">
-      <TunnelNote />
+      <PairingNote />
       <div className="flex items-center gap-1.5">
         {mode === 'add' ? (
           <Button variant="ghost" size="sm" data-testid="daemon-add-back" onClick={onBack}>

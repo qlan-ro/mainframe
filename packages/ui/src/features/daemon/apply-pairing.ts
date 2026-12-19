@@ -33,7 +33,7 @@ export async function applyPairing({
   if (mode === 'add') {
     const parts = parseRemoteUrl(targetUrl);
     const host = loopbackCanonicalHost(parts);
-    const label = host.split('.')[0] ?? 'New server';
+    const label = host.includes(':') || /^\d+\./.test(host) ? host : (host.split('.')[0] ?? host);
     const meta: DaemonMeta = {
       id: crypto.randomUUID(),
       kind: 'remote',
