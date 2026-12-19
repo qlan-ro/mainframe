@@ -9,6 +9,7 @@ mod log_sink;
 mod mcp_bridge;
 mod memory_logger;
 mod menu;
+mod personal_worker;
 mod presence;
 mod preview;
 mod preview_frame_policy;
@@ -152,6 +153,10 @@ fn ipc_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Syn
         daemons_remove,
         daemon_token_get,
         daemon_token_set,
+        personal_worker::commands::personal_worker_setup,
+        personal_worker::commands::personal_worker_reconnect,
+        personal_worker::commands::personal_worker_disconnect,
+        personal_worker::commands::personal_worker_list,
     ]
 }
 

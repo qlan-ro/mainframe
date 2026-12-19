@@ -12,6 +12,7 @@ pub(super) fn setup(
     app.manage(TerminalManager::new(env_boot.shared_env()));
     app.manage(DaemonPort(port));
     app.manage(PreviewManager::new());
+    app.manage(crate::personal_worker::init(app.handle()));
 
     // Start the daemon before creating the window so it boots in parallel with WKWebView.
     launch_daemon(app.handle().clone(), env_boot);
