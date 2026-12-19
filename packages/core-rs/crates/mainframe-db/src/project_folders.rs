@@ -2,7 +2,27 @@ use mainframe_types::chat::{Project, ProjectKind};
 use mainframe_types::time::now_iso8601;
 use rusqlite::{Connection, OptionalExtension};
 
-use crate::{DbError, ProjectsRepository};
+use crate::projects::EFFECTIVE_PATH_SQL;
+use crate::{ChatsRepository, DbError, ProjectsRepository};
+
+impl ChatsRepository {
+    pub fn bind_project_path(&self, chat_id: &str) -> Result<Option<String>, DbError> {
+        self.db.execute(
+            &format!(
+                "UPDATE chats SET bound_project_path = (
+                    SELECT {EFFECTIVE_PATH_SQL} FROM projects WHERE projects.id = chats.project_id
+                 ) WHERE id = ? AND bound_project_path IS NULL
+                   AND project_id IN (SELECT id FROM projects WHERE kind = 'named')"
+            ),
+            [chat_id],
+        )?;
+        Ok(self.db.query_row(
+            "SELECT bound_project_path FROM chats WHERE id = ?",
+            [chat_id],
+            |row| row.get(0),
+        )?)
+    }
+}
 
 /// A named project to insert. `managed_path` must be unique across projects.
 pub struct NewNamedProject<'a> {
@@ -62,6 +82,15 @@ impl ProjectsRepository {
                 |row| row.get(0),
             )
             .optional()?)
+    }
+
+    pub fn managed_path_in_use(&self, id: &str) -> Result<bool, DbError> {
+        Ok(self.db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM chats c JOIN projects p ON p.id = c.project_id
+               WHERE p.id = ? AND c.bound_project_path = p.path AND c.deleted_at IS NULL)",
+            [id],
+            |row| row.get(0),
+        )?)
     }
 
     /// Linked folders in order; empty for a path project.

@@ -157,6 +157,9 @@ impl ChatsRepository {
                 store.as_str(),
             ],
         )?;
+        if store == VendorStore::Owner {
+            self.bind_project_path(&id)?;
+        }
         chat_segments::ensure_seeded(&tx, &id)?;
 
         let chat = self.get_inserted(&id)?;

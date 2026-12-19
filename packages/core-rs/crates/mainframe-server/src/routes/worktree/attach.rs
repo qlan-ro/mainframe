@@ -76,7 +76,7 @@ async fn attach_project_root(
             Ok(db
                 .projects
                 .get(&chat.project_id)?
-                .map(|project| project.path))
+                .map(|project| chat.bound_project_path.unwrap_or(project.path)))
         })
         .await
 }

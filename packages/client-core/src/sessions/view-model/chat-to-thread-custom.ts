@@ -27,6 +27,7 @@ export function chatToThreadCustom(chat: Chat): ThreadCustomResult {
     hasPending: displayStatus === 'waiting',
     detectedPrs: chat.detectedPrs ?? [],
     worktreePath: chat.worktreePath,
+    boundProjectPath: chat.boundProjectPath,
     worktreeMissing: chat.worktreeMissing ?? false,
     transcriptMissing: chat.transcriptMissing ?? false,
     branchName: chat.branchName,

@@ -15,6 +15,7 @@ export interface SessionCustom {
   hasPending: boolean;
   detectedPrs: NonNullable<Chat['detectedPrs']>;
   worktreePath?: string;
+  boundProjectPath?: string;
   worktreeMissing: boolean;
   /** True when the CLI's transcript file for this session was deleted from disk. */
   transcriptMissing: boolean;

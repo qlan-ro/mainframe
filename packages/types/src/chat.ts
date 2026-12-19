@@ -80,6 +80,8 @@ export interface Chat {
    * names as `cwd`. A side chat shares its parent's. Absent for a project chat.
    */
   scratchPath?: string;
+  /** A named project's folder when this chat first started. An explicit worktree takes precedence. */
+  boundProjectPath?: string;
   processState?: 'working' | 'idle' | null;
   displayStatus?: 'idle' | 'working' | 'waiting';
   isRunning?: boolean;
@@ -88,7 +90,7 @@ export interface Chat {
   worktreeMissing?: boolean;
   /**
    * Derived per response over the chat's effective working directory
-   * (`worktreePath ?? project.path`); generalizes `worktreeMissing`, never persisted.
+   * (`worktreePath ?? boundProjectPath ?? project.path`); generalizes `worktreeMissing`, never persisted.
    */
   directoryMissing?: boolean;
   /** The absent directory. Set only when `directoryMissing` is true. */

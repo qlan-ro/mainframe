@@ -7,6 +7,7 @@ use super::render::{escape, strip_marker};
 use super::tool_items::{MapCtx, latest_todo_write, tool_item, tool_outcomes};
 use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent, MessageContentNode};
 use mainframe_types::content::{LeafContent, markdown_link};
+use mainframe_types::project_bots::strip_instructions;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ItemKind {
@@ -158,7 +159,9 @@ fn user_text(msg: &ChatMessage) -> Option<String> {
     for block in msg.content.iter().filter(|b| !is_subagent_block(b)) {
         match block {
             MessageContent::Leaf(LeafContent::Text { text, .. }) => {
-                parts.push(attachment_placeholders(strip_marker(text)));
+                parts.push(attachment_placeholders(strip_instructions(strip_marker(
+                    text,
+                ))));
             }
             MessageContent::Leaf(LeafContent::Image { .. }) => parts.push("[image]".to_string()),
             MessageContent::Leaf(LeafContent::ResourceLink {

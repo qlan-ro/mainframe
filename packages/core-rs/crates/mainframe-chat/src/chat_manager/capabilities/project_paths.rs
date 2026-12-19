@@ -3,6 +3,16 @@ use super::*;
 pub trait ProjectPaths: Send + Sync {
     fn projects_get_path(&self, project_id: &str) -> Option<String>;
 
+    fn bind_project_path(&self, _chat_id: &str) -> Result<Option<String>, SeamError> {
+        Ok(None)
+    }
+
+    fn chat_project_path(&self, chat: &Chat) -> Option<String> {
+        chat.bound_project_path
+            .clone()
+            .or_else(|| self.projects_get_path(&chat.project_id))
+    }
+
     fn projects_remove(&self, project_id: &str) -> Result<(), SeamError>;
 
     fn path_exists(&self, path: &str) -> bool;

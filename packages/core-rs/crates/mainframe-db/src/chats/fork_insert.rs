@@ -20,9 +20,11 @@ pub(super) fn insert_fork_row(
                 id, adapter_id, project_id, model, permission_mode, plan_mode,
                 effort, fast, ultracode, adaptive_thinking,
                 worktree_path, branch_name, base_branch, title,
-                parent_chat_id, pending_fork, vendor_store,
+                parent_chat_id, pending_fork, bound_project_path, vendor_store,
                 status, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT vendor_store FROM chats WHERE id = ?), 'active', ?, ?)",
+            ) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, id, ?,
+                bound_project_path, vendor_store, 'active', ?, ?
+              FROM chats WHERE id = ?",
         rusqlite::params![
             id,
             insert.adapter_id,
@@ -38,11 +40,10 @@ pub(super) fn insert_fork_row(
             insert.branch_name,
             insert.base_branch,
             insert.title,
-            insert.parent_chat_id,
             pending_fork_json,
+            now,
+            now,
             insert.parent_chat_id,
-            now,
-            now,
         ],
     )?;
     Ok(())

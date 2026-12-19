@@ -128,7 +128,7 @@ impl SessionSinkImpl {
         let Some(cell) = self.shared.active(&self.chat_id) else {
             return;
         };
-        let (project_id, adapter_id, worktree_path, scratch_path, session_process_id, fresh) = {
+        let (project_id, adapter_id, directory, session_process_id, fresh) = {
             let mut guard = cell.lock_recover();
             if !self.matches_session(&guard) {
                 return;
@@ -141,20 +141,14 @@ impl SessionSinkImpl {
             (
                 guard.chat.project_id.clone(),
                 guard.chat.adapter_id.clone(),
-                guard.chat.worktree_path.clone(),
-                guard.chat.scratch_path.clone(),
+                guard.chat.directory_override().map(str::to_owned),
                 guard.session.as_ref().map(|s| s.id().to_string()),
                 fresh,
             )
         };
         self.persist_init(session_id, fresh && adapter_id == "claude");
         self.sync_active_divider();
-        let project_path = self.shared.deps.projects_get_path(&project_id);
-        let cwd = crate::chat_cwd::chat_cwd(
-            worktree_path.as_deref(),
-            scratch_path.as_deref(),
-            project_path,
-        );
+        let cwd = directory.or_else(|| self.shared.deps.projects_get_path(&project_id));
         self.persist_initial_transcript(&cell, &adapter_id, session_id, cwd.as_deref());
         self.shared.emit(DaemonEvent::ProcessReady {
             process_id: session_process_id.unwrap_or_default(),

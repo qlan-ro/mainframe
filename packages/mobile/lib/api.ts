@@ -127,8 +127,8 @@ export const sendHeldQueueNow = (chatId: string, messageId: string) =>
 export const getToolImage = (uri: string) =>
   withDaemon((http) => createToolImagesApi(http, () => () => {}).getToolImage(uri));
 
-export const searchFiles = (projectId: string, query: string, limit = 20) =>
-  withDaemon((http) => createFilesApi(http, createQuery).searchFiles(0, projectId, query, undefined, limit)).then(
+export const searchFiles = (projectId: string, query: string, limit = 20, chatId?: string) =>
+  withDaemon((http) => createFilesApi(http, createQuery).searchFiles(0, projectId, query, chatId, limit)).then(
     (files) => files.map(({ name, path, type }) => ({ name, path, type })),
   );
 

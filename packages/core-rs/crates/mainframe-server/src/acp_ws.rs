@@ -29,6 +29,7 @@ use mainframe_acp::{DaemonInfo, heartbeat_notification};
 use serde::Deserialize;
 
 pub use hub::{FACADE_THROTTLE_INTERVAL_MS, FacadeHub, spawn_background_bridge};
+pub(crate) use prompts::keyed_message_id;
 pub use prompts::{PromptDesk, PromptPort};
 pub use session_commands::SessionCommands;
 

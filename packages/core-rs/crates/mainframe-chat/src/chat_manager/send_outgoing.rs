@@ -41,12 +41,26 @@ impl ChatManager {
         } else {
             format!("{prefix}\n\n{content}")
         };
+        let text = self.with_turn_instructions(chat_id, text);
         Outgoing {
             images,
             attachment_previews,
             message_content,
             text,
             prefix,
+        }
+    }
+
+    /// A bot chat's provider reads its instructions first; the stored user
+    /// message keeps only what was typed.
+    fn with_turn_instructions(&self, chat_id: &str, text: String) -> String {
+        match self.shared.deps.turn_instructions(chat_id) {
+            Ok(Some(block)) => mainframe_types::project_bots::prepend_instructions(&block, &text),
+            Ok(None) => text,
+            Err(error) => {
+                tracing::warn!(chat_id, %error, "bot instructions unavailable; sending without them");
+                text
+            }
         }
     }
 }

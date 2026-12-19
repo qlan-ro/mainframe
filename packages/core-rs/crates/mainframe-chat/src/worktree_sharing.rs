@@ -42,6 +42,7 @@ impl ChatShared {
             }
             let dir = chat
                 .worktree_path
+                .or(chat.bound_project_path)
                 .or_else(|| self.deps.projects_get_path(&chat.project_id));
             let Some(dir) = dir else {
                 continue;

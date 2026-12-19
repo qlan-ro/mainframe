@@ -17,12 +17,11 @@ mod v49_stores;
 mod v50_cleanup;
 mod v51_artifact_drafts;
 mod v52_project_folders;
+mod v53_project_bots;
+mod v54_chat_project_path;
 // Guard each column because legacy databases can have every column at version zero.
 const MIGRATIONS: &[Migration] = &[
-    Migration {
-        version: 1,
-        up: special::v1,
-    },
+    Migration::new(1, special::v1),
     column!(
         2,
         "chats",
@@ -125,20 +124,14 @@ const MIGRATIONS: &[Migration] = &[
         "detected_prs",
         "ALTER TABLE chats ADD COLUMN detected_prs TEXT DEFAULT '[]'"
     ),
-    Migration {
-        version: 19,
-        up: special::v19,
-    },
+    Migration::new(19, special::v19),
     column!(
         20,
         "chats",
         "session_file_path",
         "ALTER TABLE chats ADD COLUMN session_file_path TEXT"
     ),
-    Migration {
-        version: 21,
-        up: special::v21,
-    },
+    Migration::new(21, special::v21),
     column!(
         22,
         "projects",
@@ -151,14 +144,8 @@ const MIGRATIONS: &[Migration] = &[
         "auth_epoch",
         "ALTER TABLE devices ADD COLUMN auth_epoch INTEGER NOT NULL DEFAULT 0"
     ),
-    Migration {
-        version: 24,
-        up: special::v24,
-    },
-    Migration {
-        version: 25,
-        up: special::v25,
-    },
+    Migration::new(24, special::v24),
+    Migration::new(25, special::v25),
     // Marks a chat as automation-created (ask_agent step) so the sessions
     // sidebar can hide it from the default list.
     column!(
@@ -175,37 +162,19 @@ const MIGRATIONS: &[Migration] = &[
         "dismissed_worktrees",
         "ALTER TABLE chats ADD COLUMN dismissed_worktrees TEXT"
     ),
-    Migration {
-        version: 28,
-        up: special::v28,
-    },
-    Migration {
-        version: 29,
-        up: special::v29,
-    },
-    Migration {
-        version: 30,
-        up: special::v30,
-    },
+    Migration::new(28, special::v28),
+    Migration::new(29, special::v29),
+    Migration::new(30, special::v30),
     // Provider segments: one chat, many provider-native sessions.
-    Migration {
-        version: 31,
-        up: v31_segments::up,
-    },
+    Migration::new(31, v31_segments::up),
     // Agent orchestration (MCP server): agent provenance on chats and the
     // delegated-task table.
     Migration {
         version: orchestration::VERSION,
         up: orchestration::up,
     },
-    Migration {
-        version: 33,
-        up: v33_idle_compaction::up,
-    },
-    Migration {
-        version: 34,
-        up: v34_external_mcp::up,
-    },
+    Migration::new(33, v33_idle_compaction::up),
+    Migration::new(34, v34_external_mcp::up),
     column!(
         35,
         "external_mcp_clients",
@@ -232,26 +201,11 @@ const MIGRATIONS: &[Migration] = &[
         "steer_input_id",
         "ALTER TABLE delegated_tasks ADD COLUMN steer_input_id TEXT"
     ),
-    Migration {
-        version: 39,
-        up: v39_html_previews::up,
-    },
-    Migration {
-        version: 40,
-        up: v40_turn_bookmarks::up,
-    },
-    Migration {
-        version: 41,
-        up: v41_automation_delegates::up,
-    },
-    Migration {
-        version: 42,
-        up: v42_fork_segments::up,
-    },
-    Migration {
-        version: 43,
-        up: v43_chat_children::up,
-    },
+    Migration::new(39, v39_html_previews::up),
+    Migration::new(40, v40_turn_bookmarks::up),
+    Migration::new(41, v41_automation_delegates::up),
+    Migration::new(42, v42_fork_segments::up),
+    Migration::new(43, v43_chat_children::up),
     // What a delegated child ran at, kept after its session is gone.
     column!(
         44,
@@ -272,10 +226,7 @@ const MIGRATIONS: &[Migration] = &[
         "vendor_store",
         "ALTER TABLE chats ADD COLUMN vendor_store TEXT NOT NULL DEFAULT 'owner'"
     ),
-    Migration {
-        version: 47,
-        up: special::v47,
-    },
+    Migration::new(47, special::v47),
     column!(
         48,
         "chats",
@@ -286,6 +237,8 @@ const MIGRATIONS: &[Migration] = &[
     Migration::new(50, v50_cleanup::up),
     Migration::new(51, v51_artifact_drafts::up),
     Migration::new(52, v52_project_folders::up),
+    Migration::new(53, v53_project_bots::up),
+    Migration::new(54, v54_chat_project_path::up),
 ];
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS

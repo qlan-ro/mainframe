@@ -165,7 +165,7 @@ fn submission(
 
 /// The id a keyed prompt's message takes, so a retry finds the message after
 /// a restart. One-way, so the key never shows in the transcript.
-pub(super) fn keyed_message_id(session: &str, key: &str) -> String {
+pub(crate) fn keyed_message_id(session: &str, key: &str) -> String {
     let digest = Sha256::new()
         .chain_update(b"mainframe.acp.prompt\0")
         .chain_update(session.as_bytes())

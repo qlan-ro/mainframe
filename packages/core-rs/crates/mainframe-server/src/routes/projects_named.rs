@@ -104,7 +104,9 @@ async fn refuse_moving_running_chats(ctx: &AppCtx, project_id: &str) -> Result<(
     let manager = &ctx.chat.chat_manager;
     let running: Vec<String> = chats
         .into_iter()
-        .filter(|chat| chat.worktree_path.is_none() && manager.is_chat_running(&chat.id))
+        .filter(|chat| {
+            chat.worktree_path.is_none() && manager.is_chat_starting_or_running(&chat.id)
+        })
         .map(|chat| chat.id)
         .collect();
     if running.is_empty() {
@@ -135,6 +137,21 @@ async fn managed_path_of(ctx: &AppCtx, project_id: &str) -> Result<String, Respo
     }
 }
 
+async fn prepare_managed_folder(ctx: &AppCtx, id: &str, managed: &str) -> Result<(), Response> {
+    let id = id.to_owned();
+    let in_use = ctx
+        .core
+        .db
+        .call(move |db| db.projects.managed_path_in_use(&id))
+        .await
+        .map_err(|err| crate::async_err::internal_error("check session folders", &err))?;
+    // Recreating a lost session directory would hide the loss behind an empty folder.
+    if !in_use {
+        ensure_dir(managed).await?;
+    }
+    Ok(())
+}
+
 async fn put_folders(
     State(ctx): State<Arc<AppCtx>>,
     Path(id): Path<String>,
@@ -143,6 +160,7 @@ async fn put_folders(
     let Some(parsed): Option<FoldersBody> = parse_body(&body) else {
         return fail(StatusCode::BAD_REQUEST, "Expected a folders list");
     };
+    let _guard = ctx.chat.chat_manager.lock_project_folders(&id).await;
     let project = match ctx.require_project(&id).await {
         Ok(project) => project,
         Err(err) => return err.into_response(),
@@ -161,7 +179,7 @@ async fn put_folders(
         return response;
     }
     if folders.is_empty()
-        && let Err(response) = ensure_dir(&managed).await
+        && let Err(response) = prepare_managed_folder(&ctx, &id, &managed).await
     {
         return response;
     }

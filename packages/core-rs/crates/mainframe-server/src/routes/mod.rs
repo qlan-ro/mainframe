@@ -51,6 +51,8 @@ pub mod launch;
 pub mod lsp_routes;
 pub mod mcp;
 pub mod notifications;
+mod project_bot_chats;
+pub mod project_bots;
 mod project_folders;
 pub mod projects;
 mod projects_named;

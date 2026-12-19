@@ -126,7 +126,7 @@ pub(crate) async fn recreate_chat_worktree(
     };
     let project_path = shared
         .deps
-        .projects_get_path(&chat.project_id)
+        .chat_project_path(&chat)
         .ok_or_else(|| DegradedRecoveryError::ProjectNotFound(chat.project_id.clone()))?;
 
     if !shared.deps.branch_exists(&project_path, &branch_name).await {

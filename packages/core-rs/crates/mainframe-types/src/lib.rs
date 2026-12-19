@@ -46,6 +46,7 @@ pub mod orchestration;
 pub mod paths;
 pub mod plugin;
 pub mod project;
+pub mod project_bots;
 pub mod resume;
 pub mod seam_error;
 pub mod search;

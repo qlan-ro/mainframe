@@ -23,7 +23,7 @@ export function OwnFiles({ chatId, chat, children }: { chatId: string; chat?: Ch
   const custom = listed ?? chat;
   const { projects } = useProjects();
   const worktreePath = custom?.worktreePath;
-  const projectPath = projects.find((project) => project.id === custom?.projectId)?.path;
+  const projectPath = custom?.boundProjectPath ?? projects.find((project) => project.id === custom?.projectId)?.path;
   const bases = useMemo(
     () => (worktreePath == null && projectPath == null ? null : { worktreePath, projectPath }),
     [worktreePath, projectPath],

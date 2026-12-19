@@ -31,16 +31,15 @@ impl ChatConfigManager {
         base_branch: &str,
         branch_name: &str,
     ) -> Result<(), ConfigError> {
-        let project_id = self
+        let chat = self
             .require_active_chat(chat_id)?
             .lock_recover()
             .chat
-            .project_id
             .clone();
         let project = self
             .shared
             .deps
-            .projects_get_path(&project_id)
+            .chat_project_path(&chat)
             .ok_or_else(|| NotFound::unnamed("Project"))?;
         if let Some(worktree_path) = find_branch_worktree(&project, branch_name).await {
             return self
@@ -67,17 +66,15 @@ impl ChatConfigManager {
         if chat.worktree_path.is_some() {
             return Ok(());
         }
-        let project_id = chat.project_id;
-        let adapter = chat.adapter_id;
-        let vendor_session_id = chat.vendor_session_id;
-
         let project = self
             .shared
             .deps
-            .projects_get_path(&project_id)
+            .chat_project_path(&chat)
             .ok_or_else(|| NotFound::unnamed("Project"))?;
 
-        if let Some(session_id) = vendor_session_id {
+        let project_id = chat.project_id;
+        let adapter = chat.adapter_id;
+        if let Some(session_id) = chat.vendor_session_id {
             // Mid-session path. The worktree is created while the chat still runs,
             // so a failed `git worktree add` leaves it untouched.
             let info = self

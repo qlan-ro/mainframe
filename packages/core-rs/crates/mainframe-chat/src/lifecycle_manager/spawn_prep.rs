@@ -131,16 +131,19 @@ impl ChatLifecycleManager {
         chat: &Chat,
         project_path: Option<String>,
     ) -> Result<SpawnPlan, LifecycleError> {
-        let cwd = chat_cwd(
-            chat.worktree_path.as_deref(),
-            chat.scratch_path.as_deref(),
-            project_path,
-        )
-        .ok_or_else(|| NotFound::new("Project", chat.project_id.clone()))?;
+        let cwd = chat_cwd(chat, project_path)
+            .ok_or_else(|| NotFound::new("Project", chat.project_id.clone()))?;
         // A non-project chat has no project directory to check — its cwd is
         // its own scratch path, ensured to exist just below.
-        if chat.worktree_path.is_none() && !chat.no_project && !self.shared.deps.path_exists(&cwd) {
-            return Err(LifecycleError::ProjectDirMissing(cwd));
+        if chat.worktree_path.is_none() && !chat.no_project {
+            if chat.bound_project_path.is_some() {
+                if !mainframe_services::workspace::worktree::is_directory_present_async(&cwd).await
+                {
+                    return Err(mainframe_adapter_api::AdapterError::ProjectDirMissing(cwd).into());
+                }
+            } else if !self.shared.deps.path_exists(&cwd) {
+                return Err(LifecycleError::ProjectDirMissing(cwd));
+            }
         }
         if let Some(scratch) = chat.scratch_path.clone() {
             self.shared.deps.ensure_dir(&scratch).await;
@@ -181,6 +184,25 @@ impl ChatLifecycleManager {
 }
 
 impl ChatLifecycleManager {
+    async fn bind_start_directory(
+        &self,
+        cell: &Arc<Mutex<ActiveChat>>,
+        chat: &mut Chat,
+    ) -> Result<(), LifecycleError> {
+        if let Some(wt) = &chat.worktree_path
+            && !self.shared.deps.path_exists(wt)
+        {
+            return Err(LifecycleError::WorktreeMissing(wt.clone()));
+        }
+
+        if !chat.no_project && chat.worktree_path.is_none() && chat.bound_project_path.is_none() {
+            let _guard = self.folder_locks.acquire(&chat.project_id).await;
+            chat.bound_project_path = self.shared.deps.bind_project_path(&chat.id)?;
+            cell.lock_recover().chat.bound_project_path = chat.bound_project_path.clone();
+        }
+        Ok(())
+    }
+
     async fn do_start_chat(&self, chat_id: &str, opening: bool) -> Result<(), LifecycleError> {
         self.load_chat_for_start(chat_id).await?;
 
@@ -206,18 +228,11 @@ impl ChatLifecycleManager {
             return Ok(());
         }
 
-        if let Some(wt) = &chat.worktree_path
-            && !self.shared.deps.path_exists(wt)
-        {
-            return Err(LifecycleError::WorktreeMissing(wt.clone()));
-        }
-
-        let project_path = self.shared.deps.projects_get_path(&chat.project_id);
+        self.bind_start_directory(&cell, &mut chat).await?;
+        let project_path = self.shared.deps.chat_project_path(&chat);
         // Clear a dead resume target (and stamp the loss) before it is read
         // into `SessionOptions.chat_id` below.
         self.mark_context_lost_if_needed(chat_id, &mut chat);
-        // The effective cwd (ensuring a non-project chat's scratch directory
-        // along the way) and the no-persistence decision.
         let plan = self.resolve_spawn_plan(&chat, project_path).await?;
 
         self.shared
@@ -237,9 +252,6 @@ impl ChatLifecycleManager {
         cell.lock_recover().inherited_model =
             options.model.clone().filter(|_| chat.model.is_none());
 
-        // The no-persistence flag write: persisted and mirrored into the active
-        // chat before the spawn, so `on_init`'s stored provider id lands with
-        // the right ephemeral flag already in place.
         self.apply_no_persistence_flag(&chat.id, &cell, plan.no_persistence);
 
         options.orchestration_mcp = self.shared.orchestration.issue(chat_id, session.id());

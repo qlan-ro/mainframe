@@ -59,6 +59,8 @@ pub struct Chat {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub worktree_path: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub bound_project_path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub branch_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub base_branch: Option<String>,
@@ -79,7 +81,7 @@ pub struct Chat {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub worktree_missing: Option<bool>,
     /// Derived per response over the chat's effective working directory
-    /// (`worktree_path` when set, otherwise the owning project's path); generalizes
+    /// (`worktree_path` when set, otherwise the bound or current project path); generalizes
     /// `worktree_missing`, never persisted.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub directory_missing: Option<bool>,
@@ -155,4 +157,13 @@ pub struct Chat {
     /// Agent provenance and delegated-task state (orchestration MCP server).
     #[serde(flatten)]
     pub orchestration: ChatOrchestration,
+}
+
+impl Chat {
+    pub fn directory_override(&self) -> Option<&str> {
+        self.worktree_path
+            .as_deref()
+            .or(self.scratch_path.as_deref())
+            .or(self.bound_project_path.as_deref())
+    }
 }

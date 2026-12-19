@@ -68,7 +68,7 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
         queuedCount={current ? state.queuedCount : 0}
         chatId={chatId}
         projectId={chat?.projectId}
-        projectPath={project?.path}
+        projectPath={chat?.worktreePath ?? chat?.boundProjectPath ?? project?.path}
         adapterId={chat?.adapterId}
         sendDisabled={!current || !state.canSend}
         isWorking={current && (state.running || state.stopping)}

@@ -74,7 +74,7 @@ describe('quoted file mentions', () => {
 
   it('searches with the text inside an open quote', async () => {
     setup('see @"my dir/a b');
-    await waitFor(() => expect(searchFiles).toHaveBeenCalledWith('p1', 'my dir/a b', 20));
+    await waitFor(() => expect(searchFiles).toHaveBeenCalledWith('p1', 'my dir/a b', 20, 'current'));
   });
 });
 

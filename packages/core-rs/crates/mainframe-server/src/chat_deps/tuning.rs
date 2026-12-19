@@ -7,11 +7,9 @@ pub(super) fn tuning_inputs(chat: &Chat) -> impl PartialEq + '_ {
         model,
         tuning,
         project_id,
-        worktree_path,
-        scratch_path,
         ..
     } = chat;
-    let place = (project_id, worktree_path, scratch_path);
+    let place = (project_id, chat.directory_override());
     (adapter_id, model, tuning, place)
 }
 

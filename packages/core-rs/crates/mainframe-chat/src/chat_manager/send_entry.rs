@@ -91,6 +91,13 @@ impl ChatManager {
     ) -> Result<Option<(LiveSession, Option<String>)>, SendError> {
         let chat = self.get_chat(chat_id);
         if let Some(chat) = &chat
+            && chat.bound_project_path.is_some()
+            && chat.worktree_path.is_none()
+            && let Some(path) = &chat.missing_directory_path
+        {
+            return Err(AdapterError::ProjectDirMissing(path.clone()).into());
+        }
+        if let Some(chat) = &chat
             && chat.worktree_missing == Some(true)
         {
             let message = self.emit_worktree_missing_error(chat_id, chat).await;
@@ -140,6 +147,9 @@ impl ChatManager {
         let Err(error) = self.lifecycle.start_chat_result(chat_id).await else {
             return Ok(());
         };
+        if let LifecycleError::Adapter(err @ AdapterError::ProjectDirMissing(_)) = error {
+            return Err(err.into());
+        }
         if let LifecycleError::Closing(_) = &error {
             return Err(AdapterError::DeliveryRejected(error.to_string()).into());
         }
@@ -210,14 +220,7 @@ impl ChatManager {
     }
 
     pub(super) fn session_is_spawned(&self, chat_id: &str) -> bool {
-        self.get_active(chat_id)
-            .map(|c| {
-                c.lock_recover()
-                    .session
-                    .as_ref()
-                    .is_some_and(|s| s.is_spawned())
-            })
-            .unwrap_or(false)
+        self.is_chat_running(chat_id)
     }
 
     // Transcript gone + no live CLI: `--resume` would target a dead session id.
@@ -245,6 +248,10 @@ impl ChatManager {
                 _ => return Err(SendError::NotRunning(chat_id.to_string())),
             }
         };
+        let bound = post.lock_recover().chat.bound_project_path.is_some();
+        if bound && !is_directory_present(session.project_path()) {
+            return Err(AdapterError::ProjectDirMissing(session.project_path().into()).into());
+        }
         Ok((post, session))
     }
 

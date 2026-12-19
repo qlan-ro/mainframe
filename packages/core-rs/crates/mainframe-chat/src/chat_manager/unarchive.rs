@@ -44,7 +44,7 @@ impl ChatManager {
         let project_path = self
             .shared
             .deps
-            .projects_get_path(&chat.project_id)
+            .chat_project_path(&chat)
             .ok_or_else(not_found)?;
         let cwd = chat.worktree_path.clone().unwrap_or(project_path);
         self.shared

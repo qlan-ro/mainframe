@@ -45,6 +45,8 @@ pub mod html_previews;
 pub mod migrate;
 pub mod migrations;
 mod orchestration;
+mod project_bot_consults;
+mod project_bots;
 mod project_folders;
 mod projects;
 mod relocation;
@@ -67,6 +69,8 @@ pub use delegated_tasks::DelegatedTasksRepository;
 pub use devices::DevicesRepository;
 pub use external_mcp::ExternalMcpRepository;
 pub use html_previews::HtmlPreviewsRepository;
+pub use project_bot_consults::ConsultReservation;
+pub use project_bots::{InstructionsSave, ProjectBotsRepository};
 pub use project_folders::NewNamedProject;
 pub use projects::ProjectsRepository;
 pub use settings::SettingsRepository;
@@ -141,6 +145,7 @@ pub struct DatabaseManager {
     pub handoffs: HandoffsRepository,
     pub delegated_tasks: DelegatedTasksRepository,
     pub html_previews: HtmlPreviewsRepository,
+    pub project_bots: ProjectBotsRepository,
 }
 
 impl DatabaseManager {
@@ -196,6 +201,7 @@ impl DatabaseManager {
         let handoffs = HandoffsRepository::new(Rc::clone(&db));
         let delegated_tasks = DelegatedTasksRepository::new(Rc::clone(&db));
         let html_previews = HtmlPreviewsRepository::new(Rc::clone(&db));
+        let project_bots = ProjectBotsRepository::new(Rc::clone(&db));
 
         Ok(Self {
             db,
@@ -210,6 +216,7 @@ impl DatabaseManager {
             handoffs,
             delegated_tasks,
             html_previews,
+            project_bots,
         })
     }
 

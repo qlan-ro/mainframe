@@ -44,7 +44,11 @@ pub(super) fn enrich_chat(
     let missing_path = match chat.worktree_path.as_deref() {
         Some(path) if !is_worktree_present(path) => Some(path),
         Some(_) => None,
-        None => project_path.filter(|path| !is_directory_present(path)),
+        None => chat
+            .bound_project_path
+            .as_deref()
+            .or(project_path)
+            .filter(|path| !is_directory_present(path)),
     };
     chat.directory_missing = Some(missing_path.is_some());
     chat.missing_directory_path = missing_path.map(str::to_string);
@@ -130,11 +134,7 @@ pub(crate) fn build_history_session(
     if own_id.is_none() && fork_source.is_none() {
         return None;
     }
-    let cwd = crate::chat_cwd::chat_cwd(
-        chat.worktree_path.as_deref(),
-        chat.scratch_path.as_deref(),
-        deps.projects_get_path(&chat.project_id),
-    )?;
+    let cwd = crate::chat_cwd::chat_cwd(chat, deps.projects_get_path(&chat.project_id))?;
     deps.create_session(
         &chat.adapter_id,
         SessionOptions {

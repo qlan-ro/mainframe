@@ -156,6 +156,34 @@ fn a_v27_chat_row_survives_the_upgrade_with_new_columns_unset() {
 }
 
 #[test]
+fn a_v50_database_upgrades_with_its_projects_ready_for_a_coordinator() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("mainframe.db");
+    {
+        let db = Connection::open(&path).unwrap();
+        run_migrations(&db, 50).unwrap();
+        seed_project(&db);
+        db.execute(
+            "INSERT INTO chats (id, adapter_id, project_id, status, created_at, updated_at)
+             VALUES ('c1', 'claude', 'p1', 'active', ?, ?)",
+            [NOW, NOW],
+        )
+        .unwrap();
+    }
+
+    let db = mainframe_db::DatabaseManager::open(&path).unwrap();
+    assert_eq!(user_version(db.connection()), LATEST_VERSION);
+    let directory = db.project_bots.directory("p1").unwrap();
+    let names: Vec<_> = directory
+        .bots
+        .iter()
+        .map(|b| (b.name.as_str(), b.coordinator))
+        .collect();
+    assert_eq!(names, vec![("Atlas", true)]);
+    assert_eq!(strings(db.connection(), "SELECT id FROM chats"), vec!["c1"]);
+}
+
+#[test]
 fn failed_step_rolls_back_ddl_data_and_version_but_keeps_prior_steps() {
     let db = Connection::open_in_memory().unwrap();
     let migrations = [
@@ -198,4 +226,26 @@ fn a_v50_project_keeps_its_id_and_path_and_becomes_a_path_project() {
     assert_eq!(row, vec!["p1 /tmp/p1 path"]);
     let links = strings(&db, "SELECT path FROM project_folders");
     assert!(links.is_empty());
+}
+
+#[test]
+fn existing_named_sessions_keep_the_folder_available_at_upgrade() {
+    let db = Connection::open_in_memory().unwrap();
+    run_migrations(&db, 52).unwrap();
+    seed_project(&db);
+    db.execute_batch(&format!(
+        "UPDATE projects SET kind = 'named' WHERE id = 'p1';
+         INSERT INTO project_folders VALUES ('p1', 0, '/first');
+         INSERT INTO chats (id, adapter_id, project_id, status, created_at, updated_at, claude_session_id)
+         VALUES ('draft', 'claude', 'p1', 'active', '{NOW}', '{NOW}', NULL),
+                ('sent', 'claude', 'p1', 'archived', '{NOW}', '{NOW}', 'native');"
+    ))
+    .unwrap();
+    run_migrations(&db, LATEST_VERSION).unwrap();
+    db.execute("DELETE FROM project_folders", []).unwrap();
+    let rows = strings(
+        &db,
+        "SELECT id || ' ' || COALESCE(bound_project_path, 'unset') FROM chats ORDER BY id",
+    );
+    assert_eq!(rows, vec!["draft unset", "sent /first"]);
 }

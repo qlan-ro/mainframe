@@ -1,14 +1,16 @@
 import { expect, it } from 'vitest';
-import { newSessionRequest, sessionCwd, type SessionDraft } from '../../src/sessions/session-cwd';
+import { newSessionRequest, sessionCwd, type ChatHome, type SessionDraft } from '../../src/sessions/session-cwd';
 
 const ROOTS = { projectPath: '/garden', scratchRoot: '/data/scratch' };
-const chat = (overrides: { noProject?: boolean; worktreePath?: string; scratchPath?: string } = {}) => ({
+const chat = (overrides: Partial<ChatHome> = {}) => ({
   noProject: false,
   ...overrides,
 });
 
 it.each<[string, ReturnType<typeof chat>, string | undefined, string | null]>([
   ['a project chat runs in its project root', chat(), '/garden', '/garden'],
+  ['a sent chat keeps its original folder', chat({ boundProjectPath: '/first' }), '/garden', '/first'],
+  ['an explicit worktree wins', chat({ boundProjectPath: '/first', worktreePath: '/wt' }), '/garden', '/wt'],
   ['a worktree chat runs in its worktree', chat({ worktreePath: '/garden-wt/feat' }), '/garden', '/garden-wt/feat'],
   [
     'a scratch chat, or its side chat, runs in the directory its record names',

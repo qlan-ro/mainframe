@@ -118,6 +118,8 @@ pub struct ChatCtx {
     pub facade_heartbeat_interval_ms: u64,
     pub orchestration: Arc<OrchestrationService>,
     pub commands: Arc<crate::acp_ws::SessionCommands>,
+    /// Serializes opening each bot's conversation and each consult request.
+    pub bot_locks: mainframe_runtime::sync::KeyedMutex,
 }
 
 impl ChatCtx {
@@ -137,6 +139,7 @@ impl ChatCtx {
             facade_heartbeat_interval_ms,
             orchestration,
             commands: Arc::default(),
+            bot_locks: Default::default(),
         }
     }
 }

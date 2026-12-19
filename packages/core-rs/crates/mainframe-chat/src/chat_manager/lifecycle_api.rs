@@ -47,7 +47,7 @@ impl ChatManager {
         let project_path = self
             .shared
             .deps
-            .projects_get_path(&chat.project_id)
+            .chat_project_path(&chat)
             .ok_or_else(|| TrustWorkspaceError::ProjectNotFound(chat.project_id.clone()))?;
         let effective_path = chat.worktree_path.unwrap_or(project_path);
         self.shared

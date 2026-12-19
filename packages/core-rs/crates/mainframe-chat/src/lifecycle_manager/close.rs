@@ -72,7 +72,7 @@ impl ChatLifecycleManager {
 
         let project_path = chat
             .as_ref()
-            .and_then(|c| self.shared.deps.projects_get_path(&c.project_id));
+            .and_then(|c| self.shared.deps.chat_project_path(c));
         let effective_path = worktree_path.or_else(|| project_path.clone());
 
         self.release_archived_scope(chat_id, &chat, &project_path, &effective_path)
@@ -102,7 +102,7 @@ impl ChatLifecycleManager {
     /// frees what an archive frees, but removes no worktree or attachment.
     pub(crate) async fn finish_delete_chat(&self, chat_id: &str, chat: &Chat) {
         self.shared.orchestration.revoke(chat_id);
-        let project_path = self.shared.deps.projects_get_path(&chat.project_id);
+        let project_path = self.shared.deps.chat_project_path(chat);
         let effective_path = chat.worktree_path.clone().or_else(|| project_path.clone());
         let chat = Some(chat.clone());
         self.release_archived_scope(chat_id, &chat, &project_path, &effective_path)

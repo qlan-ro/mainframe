@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { getCommands, getSkills, getAgents, searchFiles, resolveSessionTranscripts } from '../lib/api';
 import type { CustomCommand, Skill, AgentConfig } from '@qlan-ro/mainframe-types';
+import { DRAFT_CHAT_ID } from '../store/draft-session';
 import { useChatsStore } from '../store/chats';
 import { useProjectsStore } from '../store/projects';
 import { useSessionCommandsStore } from '../store/session-commands';
@@ -121,14 +122,14 @@ export function useContextPicker({
       return;
     }
     debounceRef.current = setTimeout(() => {
-      searchFiles(projectId, triggerQuery, 20)
+      searchFiles(projectId, triggerQuery, 20, chatId === DRAFT_CHAT_ID ? undefined : chatId)
         .then(setFileResults)
         .catch(() => setFileResults([]));
     }, 200);
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
-  }, [filterMode, triggerQuery, projectId]);
+  }, [filterMode, triggerQuery, projectId, chatId]);
 
   // Other chats whose title matches the `@` query, current project first. Chats
   // need a vendor session before their transcript can be attached.

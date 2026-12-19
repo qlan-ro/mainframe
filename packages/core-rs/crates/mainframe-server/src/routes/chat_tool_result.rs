@@ -75,7 +75,7 @@ async fn resolve_tool_result_path(
         .await
         .map_err(|err| crate::respond::ApiError::internal("get project", &err))?
         .map(|project| project.path);
-    let Some(cwd) = chat.worktree_path.clone().or(project_path) else {
+    let Some(cwd) = mainframe_chat::chat_cwd::chat_cwd(chat, project_path) else {
         return Ok(None);
     };
     let location = crate::routes::session_transcripts::locate_chat_transcript(

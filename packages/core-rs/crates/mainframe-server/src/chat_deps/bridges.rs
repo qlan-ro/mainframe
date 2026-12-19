@@ -15,6 +15,12 @@ impl ProjectPaths for DaemonChatDeps {
             }
         }
     }
+    fn bind_project_path(&self, chat_id: &str) -> Result<Option<String>, SeamError> {
+        let id = chat_id.to_owned();
+        self.db
+            .call_blocking(move |db| db.chats.bind_project_path(&id))
+            .map_err(SeamError::new)
+    }
     fn projects_remove(&self, project_id: &str) -> Result<(), SeamError> {
         let pid = project_id.to_string();
         self.db

@@ -153,6 +153,7 @@ impl From<mainframe_services::workspace::ScopeError> for ApiError {
         match error {
             ScopeError::Database(error) => error.into(),
             ScopeError::ChatNotFound => Self::chat_not_found(),
+            ScopeError::FolderMissing(_) => Self::NotFound(error.to_string()),
             ScopeError::WorktreeMissing(_) => Self::NotFound("Worktree missing".into()),
             ScopeError::ProjectNotFound | ScopeError::CrossProject => Self::project_not_found(),
         }

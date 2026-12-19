@@ -20,13 +20,10 @@ async fn context(
     State(ctx): State<Arc<AppCtx>>,
     Path(id): Path<String>,
 ) -> Result<Response, ApiError> {
-    let lookup = id.clone();
-    let chat = ctx.require_chat(&lookup).await?;
-    let project_id = chat.project_id.clone();
-    let project = ctx.require_project(&project_id).await?;
+    let chat = ctx.require_chat(&id).await?;
+    let scope = ctx.resolve_scope(&chat.project_id, Some(&id)).await?;
     let cm = &ctx.chat.chat_manager;
-    let effective_path = chat.worktree_path.clone().unwrap_or(project.path);
-    Ok(ok(cm.get_session_context(&id, &effective_path).await?))
+    Ok(ok(cm.get_session_context(&id, &scope.path).await?))
 }
 
 /// The breakdown behind the composer's context card, fetched when the card
@@ -50,16 +47,13 @@ async fn session_file(
     Path(id): Path<String>,
     Query(q): Query<SessionFileQuery>,
 ) -> Result<Response, ApiError> {
-    let lookup = id.clone();
-    let chat = ctx.require_chat(&lookup).await?;
-    let project_id = chat.project_id.clone();
-    let project = ctx.require_project(&project_id).await?;
+    let chat = ctx.require_chat(&id).await?;
+    let scope = ctx.resolve_scope(&chat.project_id, Some(&id)).await?;
     let Some(file_path) = q.path.filter(|p| !p.is_empty()) else {
         return Err(ApiError::BadRequest("path query required".into()));
     };
 
-    let session_base = chat.worktree_path.clone().unwrap_or(project.path);
-    let Some((full_path, _)) = resolve_readable_path(&session_base, &file_path).await else {
+    let Some((full_path, _)) = resolve_readable_path(&scope.path, &file_path).await else {
         return Err(ApiError::new(StatusCode::FORBIDDEN, "Path outside project"));
     };
     match tokio::fs::read_to_string(&full_path).await {

@@ -11,6 +11,13 @@ use mainframe_types::{
 };
 
 impl ChatStore for DaemonChatDeps {
+    fn turn_instructions(&self, chat_id: &str) -> Result<Option<String>, SeamError> {
+        let turn = super::store_queue::on_chat(&self.db, chat_id, |d, id| {
+            d.project_bots.turn_instructions(id)
+        })?;
+        Ok(turn.and_then(|turn| turn.render()))
+    }
+
     fn idle_markers(&self, chat_id: &str) -> Result<Vec<ChatMessage>, SeamError> {
         use mainframe_db::idle_compaction::markers;
         super::store_queue::on_chat(&self.db, chat_id, |d, id| markers(d.connection(), id))

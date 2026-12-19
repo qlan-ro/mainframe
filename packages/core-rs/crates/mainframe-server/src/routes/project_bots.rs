@@ -1,0 +1,167 @@
+//! `/api/projects/{projectId}/bots`: the project's private bot directory,
+//! new specialists and the instructions their turns follow.
+
+use std::sync::Arc;
+
+use axum::Router;
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::response::Response;
+use axum::routing::{get, put};
+use serde::Deserialize;
+
+use mainframe_db::InstructionsSave;
+use mainframe_types::project_bots::{BotDelegation, NewProjectBot, ProjectBot};
+
+use crate::ctx::AppCtx;
+use crate::respond::{ApiError, ok};
+use crate::routes::body::RequestJson;
+
+const MAX_NAME: usize = 64;
+const MAX_TEXT: usize = 20_000;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CreateBotBody {
+    name: String,
+    instructions: String,
+    adapter_id: String,
+    model: Option<String>,
+    #[serde(default)]
+    skills: Vec<String>,
+    #[serde(default)]
+    delegation: BotDelegation,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct InstructionsBody {
+    revision: i64,
+    project_instructions: String,
+    my_instructions: String,
+}
+
+fn invalid(message: &str) -> ApiError {
+    ApiError::new(StatusCode::BAD_REQUEST, message)
+}
+
+pub(super) fn check_text(text: &str, field: &str) -> Result<(), ApiError> {
+    if text.chars().count() > MAX_TEXT {
+        return Err(invalid(&format!("{field} is too long")));
+    }
+    Ok(())
+}
+
+pub(super) fn require_adapter(ctx: &AppCtx, adapter_id: &str) -> Result<(), ApiError> {
+    match ctx.core.adapter_registry.get(adapter_id) {
+        Some(_) => Ok(()),
+        None => Err(invalid(&format!("Unknown provider: {adapter_id}"))),
+    }
+}
+
+/// The bot, after confirming the project exists.
+pub(super) async fn require_bot(
+    ctx: &AppCtx,
+    project_id: &str,
+    bot_id: &str,
+) -> Result<ProjectBot, ApiError> {
+    ctx.require_project(project_id).await?;
+    let (project, bot) = (project_id.to_owned(), bot_id.to_owned());
+    ctx.core
+        .db
+        .call(move |db| db.project_bots.get(&project, &bot))
+        .await?
+        .ok_or_else(|| ApiError::NotFound("Bot not found".into()))
+}
+
+async fn directory(
+    State(ctx): State<Arc<AppCtx>>,
+    Path(project_id): Path<String>,
+) -> Result<Response, ApiError> {
+    let id = ctx.require_project(&project_id).await?.id;
+    let directory = ctx
+        .core
+        .db
+        .call(move |db| db.project_bots.directory(&id))
+        .await?;
+    Ok(ok(directory))
+}
+
+fn new_bot(body: CreateBotBody) -> Result<NewProjectBot, ApiError> {
+    let name = body.name.trim();
+    if name.is_empty() || name.chars().count() > MAX_NAME {
+        return Err(invalid("A bot needs a name of 1 to 64 characters"));
+    }
+    check_text(&body.instructions, "instructions")?;
+    let model = body.model.filter(|model| !model.trim().is_empty());
+    Ok(NewProjectBot {
+        name: name.to_owned(),
+        instructions: body.instructions,
+        adapter_id: body.adapter_id,
+        model,
+        skills: body.skills,
+        delegation: body.delegation,
+    })
+}
+
+async fn create(
+    State(ctx): State<Arc<AppCtx>>,
+    Path(project_id): Path<String>,
+    body: RequestJson<CreateBotBody>,
+) -> Result<Response, ApiError> {
+    let bot = new_bot(body.0?)?;
+    let id = ctx.require_project(&project_id).await?.id;
+    require_adapter(&ctx, &bot.adapter_id)?;
+    let created = ctx
+        .core
+        .db
+        .call(move |db| db.project_bots.create(&id, &bot))
+        .await?;
+    Ok(ok(created))
+}
+
+async fn save_instructions(
+    State(ctx): State<Arc<AppCtx>>,
+    Path(project_id): Path<String>,
+    body: RequestJson<InstructionsBody>,
+) -> Result<Response, ApiError> {
+    let body = body.0?;
+    check_text(&body.project_instructions, "projectInstructions")?;
+    check_text(&body.my_instructions, "myInstructions")?;
+    let id = ctx.require_project(&project_id).await?.id;
+    let saved = ctx
+        .core
+        .db
+        .call(move |db| {
+            db.project_bots.save_instructions(
+                &id,
+                body.revision,
+                &body.project_instructions,
+                &body.my_instructions,
+            )
+        })
+        .await?;
+    match saved {
+        InstructionsSave::Saved(directory) => Ok(ok(directory)),
+        InstructionsSave::Stale => Err(ApiError::Conflict(
+            "These instructions changed since you opened them".into(),
+        )),
+    }
+}
+
+pub fn router() -> Router<Arc<AppCtx>> {
+    Router::new()
+        .route(
+            "/api/projects/{project_id}/bots",
+            get(directory).post(create),
+        )
+        .route(
+            "/api/projects/{project_id}/bots/instructions",
+            put(save_instructions),
+        )
+        .merge(super::project_bot_chats::router())
+}
+
+#[cfg(test)]
+#[path = "project_bots_tests.rs"]
+mod tests;

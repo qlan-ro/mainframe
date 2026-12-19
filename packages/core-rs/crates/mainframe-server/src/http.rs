@@ -143,12 +143,21 @@ fn chat_routes() -> Router<Arc<AppCtx>> {
         .merge(routes::chat_workflow_runs::router())
 }
 
+fn git_routes() -> Router<Arc<AppCtx>> {
+    Router::new()
+        .merge(routes::git::router())
+        .merge(routes::git_remotes::router())
+        .merge(routes::git_write::router())
+        .merge(routes::git_chat::router())
+}
+
 fn http_routes() -> Router<Arc<AppCtx>> {
     Router::new()
         .route("/health", get(routes::health::get_health))
         .merge(routes::auth::router())
         .merge(routes::device::router())
         .merge(routes::projects::router())
+        .merge(routes::project_bots::router())
         .merge(routes::tags::router())
         .merge(routes::turn_bookmarks::router())
         .merge(routes::settings::router())
@@ -157,10 +166,7 @@ fn http_routes() -> Router<Arc<AppCtx>> {
         .merge(routes::artifact_drafts::router())
         .merge(routes::files::router())
         .merge(routes::search::router())
-        .merge(routes::git::router())
-        .merge(routes::git_remotes::router())
-        .merge(routes::git_write::router())
-        .merge(routes::git_chat::router())
+        .merge(git_routes())
         .merge(routes::attachments::router())
         .merge(chat_routes())
         .merge(routes::tool_images::router())

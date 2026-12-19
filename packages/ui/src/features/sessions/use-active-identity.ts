@@ -89,7 +89,7 @@ export function useActiveIdentity(): ActiveIdentity {
   const projectName = project?.name ?? 'Mainframe';
   const projectId = noProject ? undefined : scope.projectId;
   const { branchName, adapterId, worktreePath } = scope;
-  const projectPath = project?.path;
+  const projectPath = custom?.boundProjectPath ?? project?.path;
   const isWorktree = scope.isWorktree ?? false;
   // Field-stable: consumers pass it on and key effects off it.
   return useMemo(
