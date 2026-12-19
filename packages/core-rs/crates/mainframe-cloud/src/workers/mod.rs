@@ -21,6 +21,8 @@ pub(crate) struct Registration {
     request_id: String,
     name: String,
     public_id: String,
+    #[serde(default)]
+    project_wide: bool,
 }
 
 #[derive(Deserialize)]
@@ -69,16 +71,25 @@ pub(crate) fn register(
     };
     if let Some(id) = change.previous(tx, access)? {
         let worker = get(tx, access, &id)?;
-        if worker.name != name || worker.public_id != input.public_id {
+        if worker.name != name
+            || worker.public_id != input.public_id
+            || worker.project_wide != input.project_wide
+        {
             return Err(reused());
         }
         return Ok(worker);
     }
     let id = new_id();
     let inserted = tx.execute(
-        "INSERT INTO project_workers (id, project_id, name, public_id) VALUES (?1, ?2, ?3, ?4)
-         ON CONFLICT(project_id, public_id) DO NOTHING",
-        params![id, access.project.id, name, input.public_id],
+        "INSERT INTO project_workers (id, project_id, name, public_id, project_wide)
+         VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(project_id, public_id) DO NOTHING",
+        params![
+            id,
+            access.project.id,
+            name,
+            input.public_id,
+            input.project_wide
+        ],
     )?;
     if inserted == 0 {
         return Err(ApiError::conflict(
@@ -86,9 +97,47 @@ pub(crate) fn register(
             "This worker ID is already registered.",
         ));
     }
-    grant(tx, &id, access.membership_id())?;
+    if input.project_wide {
+        for member in live_memberships(tx, &access.project.id)? {
+            grant(tx, &id, &member)?;
+        }
+    } else {
+        grant(tx, &id, access.membership_id())?;
+    }
     change.record(tx, access, &id)?;
     get(tx, access, &id)
+}
+
+/// Gives a new membership a fresh workspace on every active project-wide worker.
+pub(crate) fn join(tx: &Transaction<'_>, project: &str, member: &str) -> Result<(), ApiError> {
+    let ids = column(
+        tx,
+        "SELECT id FROM project_workers
+         WHERE project_id = ?1 AND project_wide = 1 AND retired_at IS NULL",
+        project,
+    )?;
+    for id in ids {
+        grant(tx, &id, member)?;
+        tx.execute(
+            "UPDATE project_workers SET revision = revision + 1 WHERE id = ?1",
+            [&id],
+        )?;
+    }
+    Ok(())
+}
+
+fn live_memberships(tx: &Transaction<'_>, project: &str) -> Result<Vec<String>, ApiError> {
+    column(
+        tx,
+        "SELECT id FROM memberships WHERE project_id = ?1 AND ended_at IS NULL",
+        project,
+    )
+}
+
+fn column(tx: &Transaction<'_>, sql: &str, arg: &str) -> Result<Vec<String>, ApiError> {
+    let mut stmt = tx.prepare(sql)?;
+    let rows = stmt.query_map([arg], |row| row.get(0))?;
+    Ok(rows.collect::<Result<_, _>>()?)
 }
 
 fn grant(tx: &Transaction<'_>, worker: &str, member: &str) -> Result<(), ApiError> {

@@ -243,6 +243,7 @@ it('shows the shared project and existing work to a new owner inviting from a se
   expect(dialog).not.toHaveTextContent(/my-local-copy|private folder|promotion/i);
   expect(dialog).toHaveTextContent(/published artifacts/i);
   expect(dialog).toHaveTextContent(/separate access/i);
+  expect(dialog).toHaveTextContent(/automatically.*project-wide workers.*shared bot conversations/i);
   await user.click(screen.getByTestId('cloud-team-invite-confirm'));
   await waitFor(() => expect(screen.queryByTestId('cloud-team-invite-dialog')).toBeNull());
   expect(api.invite).toHaveBeenCalledWith(ownerProject.id, 'reader@example.com');

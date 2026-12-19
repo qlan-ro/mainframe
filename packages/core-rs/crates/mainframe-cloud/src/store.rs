@@ -9,7 +9,7 @@ use crate::error::ApiError;
 use crate::identity::VerifiedMember;
 use crate::workers::tickets::Tickets;
 
-const SCHEMA_VERSION: i64 = 8;
+const SCHEMA_VERSION: i64 = 9;
 
 #[derive(Debug, thiserror::Error)]
 pub enum CloudStoreError {
@@ -114,6 +114,12 @@ fn migrate(conn: &mut Connection) -> Result<(), CloudStoreError> {
               share_id TEXT PRIMARY KEY REFERENCES shares(id) ON DELETE CASCADE,
               ticket_hash BLOB UNIQUE NOT NULL
             )",
+            )?;
+        }
+        if version < 9 {
+            tx.execute_batch(
+                "ALTER TABLE project_workers ADD COLUMN project_wide INTEGER NOT NULL DEFAULT 0
+                 CHECK (project_wide IN (0, 1))",
             )?;
         }
         tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;

@@ -101,6 +101,11 @@ function WorkerRow({ api, worker, members, membershipId, canManage, expanded, on
       </div>
       {canManage && expanded && (
         <div className="grid gap-2 pb-1">
+          <p className="text-meta text-muted-foreground">
+            {worker.projectWide
+              ? 'New members get a private workspace when they join.'
+              : 'New members need a grant from the owner.'}
+          </p>
           <ul aria-label={`Members of ${worker.name}`} className="grid gap-1">
             {members.map((member) => (
               <MemberRow

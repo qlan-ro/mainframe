@@ -9,7 +9,7 @@ it('sends only worker metadata and scoped, revision-checked access changes', asy
     if (request.method === 'PUT') return { status: 409, body: { error: 'Refresh', code: 'stale_revision' } };
     return { status: 200, body: { data: { id: 's/1' } } };
   }, 'north/wind');
-  const registration = { name: 'Studio', publicId: 'studio_01', requestId: 'register' };
+  const registration = { name: 'Studio', publicId: 'studio_01', projectWide: true, requestId: 'register' };
   const input = { ...registration, endpoint: 'private', path: 'local' };
   expect(() => api.register({ ...input, publicId: 'https://example.test' })).toThrow('public worker ID');
   expect(() => api.register({ ...input, name: '/private/work' })).toThrow('display name');

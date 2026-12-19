@@ -5,6 +5,7 @@ import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { connectWorkspace, workspaceOrigin } from '../workspace-access';
 const worker: CloudWorker = {
   id: 'a',
+  projectWide: false,
   publicId: 'studio',
   projectId: 'p',
   workspaceId: 'aB01',

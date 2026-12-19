@@ -12,7 +12,7 @@ const offline = async () => {
   throw new TypeError('Failed to fetch');
 };
 
-async function attempt(first: CloudTransport) {
+async function attempt(first: CloudTransport, restrict = false) {
   const registered = vi.fn();
   const transport = vi
     .fn<CloudTransport>()
@@ -26,10 +26,12 @@ async function attempt(first: CloudTransport) {
   await user.type(screen.getByLabelText('Public worker ID'), 'build-public');
   await user.click(screen.getByRole('button', { name: 'Register worker' }));
   const alert = (await screen.findByRole('alert')).textContent;
+  if (restrict)
+    await user.click(screen.getByRole('checkbox', { name: 'Give current and future project members access' }));
   await user.click(screen.getByRole('button', { name: 'Register worker' }));
   expect(registered).toHaveBeenCalledOnce();
   const ids = transport.mock.calls.map(([req]) => (req.body as { requestId: string }).requestId);
-  return { alert, sameRequest: ids[0] === ids[1] };
+  return { alert, sameRequest: ids[0] === ids[1], bodies: transport.mock.calls.map(([req]) => req.body) };
 }
 
 it.each([
@@ -48,4 +50,10 @@ it.each([
   expect(result.alert).toMatch(message);
   expect(result.alert).not.toMatch(/raw detail|Failed to fetch/);
   expect(result.sameRequest).toBe(sameRequest);
+});
+
+it('defaults to team access and starts a distinct owner-only request after correction', async () => {
+  const result = await attempt(refuse(422), true);
+  expect(result.bodies).toMatchObject([{ projectWide: true }, { projectWide: false }]);
+  expect(result.sameRequest).toBe(false);
 });

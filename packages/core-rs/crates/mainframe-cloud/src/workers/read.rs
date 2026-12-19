@@ -13,13 +13,15 @@ pub(crate) struct Worker {
     pub(super) public_id: String,
     pub(super) revision: i64,
     pub(super) retired_at: Option<String>,
+    pub(super) project_wide: bool,
     workspace_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     granted_membership_ids: Option<Vec<String>>,
 }
 
 const VISIBLE: &str = "
-    SELECT w.id, w.project_id, w.name, w.public_id, w.revision, w.retired_at, g.workspace_id
+    SELECT w.id, w.project_id, w.name, w.public_id, w.revision, w.retired_at, g.workspace_id,
+           w.project_wide
     FROM project_workers w
     LEFT JOIN live_worker_grants g ON g.worker_id = w.id AND g.membership_id = ?2
     WHERE w.project_id = ?1 AND (?3 OR g.workspace_id IS NOT NULL)";
@@ -43,6 +45,7 @@ fn read(tx: &Transaction<'_>, owner: bool, row: &Row<'_>) -> rusqlite::Result<Wo
         revision: row.get(4)?,
         retired_at: row.get(5)?,
         workspace_id: row.get(6)?,
+        project_wide: row.get(7)?,
         granted_membership_ids,
     })
 }

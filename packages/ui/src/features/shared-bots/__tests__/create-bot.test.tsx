@@ -19,6 +19,7 @@ const worker = (id: string, workspaceId: string | null) => ({
   id,
   projectId: 'northwind',
   name: id,
+  projectWide: false,
   publicId: id,
   retiredAt: null,
   workspaceId,

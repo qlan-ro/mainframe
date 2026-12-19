@@ -6,6 +6,7 @@ export type CloudWorker = {
   projectId: string;
   name: string;
   publicId: string;
+  projectWide: boolean;
   retiredAt: string | null;
   workspaceId: string | null;
   revision: number;
@@ -14,7 +15,7 @@ export type CloudWorker = {
 
 export type CloudWorkerAccess = { ticket: string; workspaceId: string; expiresAt: string };
 export type CloudWorkerShare = CloudShare & { workerId: string };
-type Registration = { name: string; publicId: string; requestId: string };
+type Registration = { name: string; publicId: string; projectWide: boolean; requestId: string };
 type WorkerEdit = { revision: number; requestId: string };
 type GrantEdit = WorkerEdit & { membershipId: string; granted: boolean };
 
@@ -37,11 +38,11 @@ export function createCloudWorkersApi(transport: CloudTransport, projectId: stri
     get: (id: string) => request<CloudWorker>(worker(id)),
     access: (id: string) => request<CloudWorkerAccess>(`${worker(id)}/access`, 'POST', {}),
     release: (id: string, ticket: string) => request<null>(`${worker(id)}/access/release`, 'POST', { ticket }),
-    register: ({ name, publicId, requestId }: Registration) => {
+    register: ({ name, publicId, projectWide, requestId }: Registration) => {
       if (!validWorkerId(publicId) || /[/\\]/.test(name)) {
         throw new Error('Use a display name and a public worker ID.');
       }
-      return request<CloudWorker>(base, 'POST', { name, publicId, requestId });
+      return request<CloudWorker>(base, 'POST', { name, publicId, projectWide, requestId });
     },
     setGrant: (id: string, { membershipId, granted, revision, requestId }: GrantEdit) =>
       request<CloudWorker>(`${worker(id)}/grants/${key(membershipId)}`, 'PUT', { granted, revision, requestId }),

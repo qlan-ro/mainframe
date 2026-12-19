@@ -32,7 +32,10 @@ export function InviteAccess({ project, first }: { first: boolean; project: { id
           </ul>
         </div>
       </div>
-      <p className="text-meta text-muted-foreground">Project workers and their shared bots require separate access.</p>
+      <p className="text-meta text-muted-foreground">
+        New members automatically get access to project-wide workers and their shared bot conversations. Other workers
+        require separate access.
+      </p>
     </>
   );
 }

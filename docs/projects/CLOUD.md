@@ -105,3 +105,11 @@ Set `MAINFRAME_CLOUD_QUEUE_PORT` on Cloud to start a second listener on loopback
 Use the same `MAINFRAME_WORKER_PROJECT_ID`, `MAINFRAME_WORKER_ID` and `MAINFRAME_WORKSPACE_ID` for a member’s daemon and gateway. Set `MAINFRAME_QUEUE_CLOUD_URL` on the daemon to the internal HTTPS base URL. Only a literal loopback IP may use HTTP in local tests. The gateway uses `MAINFRAME_CLOUD_URL` for public ticket checks. Do not configure `MAINFRAME_SHARED_BOT_ID` or `MAINFRAME_SHARED_PROJECT_ID` on either private process.
 
 A prompt gets its epoch when queued. Cloud must confirm that epoch before the worker starts the prompt. After an outage, the worker checks again every five seconds. A missing or replaced grant removes the prompt. The check leaves the current turn, approvals and results of existing delegated work alone.
+
+## Who gets a workspace
+
+Cloud schema 9 records `projectWide` on each worker. The desktop selects it by default and shows who can use the worker and whose provider accounts pay for runs. Clearing it limits initial access to the owner. The server requires an explicit true value to grant team access. Existing workers keep their grants and never enroll new members automatically.
+
+Registering with `projectWide: true` gives each current member a separate workspace in the registration transaction. Joining later creates one for that membership on each active project-wide worker. The worker revision changes on admission, so a pending shared bot mention needs a fresh audience check. Individual revocations stand for that membership. Rejoining gives the person a new workspace without the previous membership’s files, private sessions or individual shares.
+
+In Project settings, **Workers → Check setup** requests a ticket for the current member’s workspace, reads installed providers from that worker and releases the ticket. This confirms reachability and CLI installation only. Provider sign-in and billing remain separate.

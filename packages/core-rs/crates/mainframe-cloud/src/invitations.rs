@@ -208,6 +208,7 @@ pub(crate) fn accept(
         Some(project) => project,
         None => {
             let membership_id = insert_membership(tx, project_id, &user_id, "member")?;
+            crate::workers::join(tx, project_id, &membership_id)?;
             let name = stored.invitation.project_name.clone();
             Project {
                 id: project_id.to_owned(),

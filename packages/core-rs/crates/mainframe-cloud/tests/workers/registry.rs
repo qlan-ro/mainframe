@@ -16,7 +16,7 @@ async fn only_the_owner_can_manage_access_and_only_the_caller_sees_their_workspa
         worker.data(),
         &json!({
             "id":key, "projectId":"northwind", "name":"Studio Server", "publicId":"studio_01",
-            "retiredAt":null, "revision":1, "grantedMembershipIds":[t.james_membership],
+            "retiredAt":null, "revision":1, "projectWide":false, "grantedMembershipIds":[t.james_membership],
             "workspaceId":worker.str("workspaceId")
         })
     );

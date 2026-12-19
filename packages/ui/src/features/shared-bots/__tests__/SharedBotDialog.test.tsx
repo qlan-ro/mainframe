@@ -55,6 +55,7 @@ function scope() {
         retiredAt: null,
         workspaceId: 'w',
         revision: 1,
+        projectWide: false,
         publicId: 'p',
       },
     ]);

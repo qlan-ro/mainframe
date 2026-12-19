@@ -9,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { createRequestId } from '../cloud-team/cloud-errors';
@@ -30,16 +31,17 @@ interface RegistrationProps {
 
 function useRegistration({ api, onRegistered }: RegistrationProps) {
   const [name, rename] = useState('');
+  const [projectWide, setProjectWide] = useState(true);
   const [id, identify] = useState('');
   const [retry, setRetry] = useState<Parameters<CloudWorkersApi['register']>[0]>();
   const [failure, setFailure] = useState<WorkerFailure>();
   const [busy, setBusy] = useState(false);
-  const input = { name: name.trim(), publicId: id.trim() };
+  const input = { name: name.trim(), publicId: id.trim(), projectWide };
   const valid = !!input.name && !/[/\\]/.test(input.name) && /^[a-zA-Z0-9_-]{1,128}$/.test(input.publicId);
   async function submit() {
     if (!valid || busy) return;
     const attempt =
-      retry && retry.name === input.name && retry.publicId === input.publicId
+      retry && retry.name === input.name && retry.publicId === input.publicId && retry.projectWide === projectWide
         ? retry
         : { ...input, requestId: createRequestId() };
     setBusy(true);
@@ -53,7 +55,7 @@ function useRegistration({ api, onRegistered }: RegistrationProps) {
       setBusy(false);
     }
   }
-  return { name, rename, id, identify, failure, busy, valid, submit };
+  return { projectWide, setProjectWide, name, rename, id, identify, failure, busy, valid, submit };
 }
 
 function WorkerFields({ form }: { form: ReturnType<typeof useRegistration> }) {
@@ -80,6 +82,23 @@ function WorkerFields({ form }: { form: ReturnType<typeof useRegistration> }) {
         />
         <p className="text-sm text-muted-foreground">Use the ID from setup. Never enter a password or access token.</p>
       </div>
+      <div className="grid gap-1">
+        <Label className="flex items-center gap-2" htmlFor="worker-project-wide">
+          <Checkbox
+            id="worker-project-wide"
+            checked={form.projectWide}
+            disabled={form.busy}
+            onCheckedChange={(checked) => form.setProjectWide(checked === true)}
+            aria-describedby="worker-audience"
+          />
+          Give current and future project members access
+        </Label>
+        <p id="worker-audience" className="text-sm text-muted-foreground">
+          {form.projectWide
+            ? 'Each member gets a private workspace. Runs use the worker’s provider accounts.'
+            : 'Only you can run work here until you grant access in project settings.'}
+        </p>
+      </div>
     </>
   );
 }
@@ -99,8 +118,7 @@ export function RegisterWorker(props: RegistrationProps) {
         <DialogHeader>
           <DialogTitle>{projectName ? `Add worker to ${projectName}` : 'Add project worker'}</DialogTitle>
           <DialogDescription>
-            Register a server already set up for Mainframe by its public worker ID. This doesn’t install anything. Only
-            you have access until you add teammates.
+            Register a server already set up for Mainframe by its public worker ID. This doesn’t install anything.
           </DialogDescription>
         </DialogHeader>
         <form

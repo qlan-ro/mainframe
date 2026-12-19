@@ -16,6 +16,7 @@ const member: CloudMember = {
 const worker: CloudWorker = {
   id: 'build',
   projectId: project.id,
+  projectWide: false,
   publicId: 'build-public',
   name: 'Build server',
   workspaceId: 'private-workspace',

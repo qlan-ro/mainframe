@@ -1,7 +1,3 @@
-/**
- * First step of Add worker for owners of Cloud projects: a personal worker
- * (SSH or URL pairing) or a project worker registered by public ID.
- */
 import { useEffect, useState, type ReactNode } from 'react';
 import type { CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { createCloudWorkersApi, type CloudWorkersApi } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
@@ -24,7 +20,6 @@ type Owned = { account: Account; projects: CloudProject[] };
 type Choice = { account: Account; project: CloudProject; api: CloudWorkersApi };
 type Kind = 'personal' | 'project';
 
-/** Cloud projects the signed-in member owns right now; undefined while signed out, unverified or owning none. */
 export function useOwnedProjects(): Owned | undefined {
   const work = useSharedWork();
   const projects = work?.snapshot?.projects.filter((p) => p.role === 'owner') ?? [];
@@ -62,13 +57,24 @@ function ProjectChoice({
   picked: string;
   pick: (id: string) => void;
 }) {
+  const names = new Set<string>();
+  const repeated = new Set<string>();
+  for (const { name } of projects) {
+    if (names.has(name)) repeated.add(name);
+    names.add(name);
+  }
   return (
-    <RadioGroup value={picked} onValueChange={pick} aria-label="Cloud project" className="gap-2 pl-6.5">
+    <RadioGroup
+      value={picked}
+      onValueChange={pick}
+      aria-label="Cloud project"
+      className="max-h-48 gap-2 overflow-y-auto py-1 pl-6.5"
+    >
       {projects.map((p) => (
         <label key={p.id} className="flex min-w-0 items-center gap-2" data-testid={`add-worker-project-${p.id}`}>
           <RadioGroupItem value={p.id} />
           <span className="min-w-0 truncate">{p.name}</span>
-          <code className="min-w-0 truncate font-mono text-meta text-ink-secondary">{p.id}</code>
+          {repeated.has(p.name) && <code className="shrink-0 font-mono text-meta text-ink-secondary">{p.id}</code>}
         </label>
       ))}
     </RadioGroup>
@@ -114,7 +120,7 @@ function KindStep({ projects, lost, close, onPersonal, onProject }: KindStepProp
               disabled={!projects.length}
               hint={
                 projects.length
-                  ? 'Members of a Cloud project you own. Registers a server that’s already set up by its public ID. Nothing is installed.'
+                  ? 'For a Cloud project you own. You’ll need the public ID of a configured server.'
                   : 'Available to owners of Cloud projects'
               }
             />
@@ -141,7 +147,6 @@ function KindStep({ projects, lost, close, onPersonal, onProject }: KindStepProp
   );
 }
 
-/** A registration continues only for the same account, project and owner membership it started with. */
 function stillOwned(choice: Choice, owned: Owned | undefined) {
   return (
     owned?.account === choice.account &&

@@ -15,8 +15,8 @@
 | #634 | Fork a Home topic into a named session | Sol medium | `task_uIS1uBK1N8Hx3avryIjnh` | `feat/projects-fork` | Integrated `2ab1656a7`. 32 focused and 409 related checks on branch |
 | #635 | Create and edit private artifacts from chats and files | Neon medium | `task_xpt9ioAkuWtrBEqx4lcDC` | `feat/projects-library` | Integrated `8fa29292e`. 28 branch checks passed. Live alias fix `76756ff67`. 17 file route tests passed |
 | #635 | Let a project agent capture a draft and open it from its transcript | Opus high | `task_n0ygn-L6e3Nf44VEkFwqm` | `feat/projects-capture` | Integrated `c06c3073b`. 16 server MCP tests passed on branch |
-| #636 | Run sessions on personal workers and resume in Pocket | Astra high | `task_Yr3uUBfe1d_7araqyBw3f` | `feat/projects-pocket` | Integrated `eb8035ba3`. 704 mobile tests passed. Single active server only |
-| #636 | Choose a paired worker from New session | Opus high | `task_aWBuqdemDMFWoAJQsBZbd` | `feat/projects-run-on` | `87072e50b`. 7,263 tests on branch. Integrated picker, two-worker QA pending |
+| #636 | Run sessions on personal workers and resume in Pocket | Astra high | `task_Yr3uUBfe1d_7araqyBw3f` | `feat/projects-pocket` | Integrated `eb8035ba3`. 704 mobile tests passed. Two-worker directory and conversation switching below |
+| #636 | Choose a paired worker from New session | Opus high | `task_aWBuqdemDMFWoAJQsBZbd` | `feat/projects-run-on` | `87072e50b`. 7,263 tests on branch. Verified checkout review with two workers |
 | #637 | Collaborate in a Cloud project through membership and issues | Opus high | `task_uJtQyCvwPJJ4xCq0AKUDP` | `feat/projects-membership` | Service `8f2abe9aa`, device sign-in `b8514bd55`, retired IDs `ec6ccf1bd`. 18 Rust and 52 UI checks passed with a test identity service. Client `a43be5d7a` checks promotion privacy and revision conflicts |
 | #637 | Manage people and shared issues from desktop | Neon medium | `task_5tBaaPlG9M6xG505lq5m1` | `feat/projects-collab` | `36db941a1`. Two-worker invitation and issue walkthrough below |
 | #638 | Publish and review immutable artifact versions | Astra high | `task_jqQLM0QboHDYA2GYBnpFa` | `feat/projects-versions` | Integrated `7c483e2e2`. 29 Cloud and 1,215 client tests on branch |
@@ -73,9 +73,14 @@
 | #641 | Review draft editing and publication | Opus high | `task_WuSqSg8RyGDYIRh7xpBOT` | `a2aca7888` | Addressed in `285a37e49`, `b1c76f155` and `4c1cdc0c3`. Checked offline edits, interrupted linking and removal with two accounts. |
 | #638 | Recover an interrupted publication link | Opus high | `task_0fQDTFPop7cTYG18tKULo` | `feat/projects-publish-recovery` | Integrated `285a37e49`. Reopened and linked the original version after reload |
 | #638 | Distinguish original drafts from imports | Opus medium | `task_2BiXS5IpvADxeIZ1YrMpZ` | `feat/projects-draft-origin` | Integrated `b1c76f155` at worker schema 66. Tested both origins after removal |
-| #641 | Review worker failure handling | Opus high | `task_tPL-WJlkBRgYhZhcSNWN7` | `b1c76f155` | Reviewed. Timeouts and errors assigned to #640 |
-| #640 | Cancel queued prompts across grant loss | Opus high | `task_GO-Leq2mDtZIGhIaB4d28` | `feat/projects-queue-grants` | In progress |
-| #640 | Report worker availability and denied actions | Opus medium | `task_2FK_BXzkn6vhBcxZBobfZ` | `feat/projects-shared-availability` | In progress |
+| #641 | Review worker failure handling | Opus high | `task_tPL-WJlkBRgYhZhcSNWN7` | `b1c76f155` | Fixed in `844b4a780`. Checked offline list and recovery on Home |
+| #640 | Cancel queued prompts across grant loss | Opus high | `task_GO-Leq2mDtZIGhIaB4d28` | `feat/projects-queue-grants` | Integrated `3c9389775` and `ee3e293b5`. Verified J32 with two members and a held prompt. 818 chat, 782 server unit and 504 integration checks passed. |
+| #640 | Report worker availability and denied actions | Opus medium | `task_2FK_BXzkn6vhBcxZBobfZ` | `feat/projects-shared-availability` | Integrated `844b4a780`. 169 desktop checks passed. Verified sidebar status at normal width. |
+| #636 | Reconnect and switch between two workers in Pocket | Opus high | `task_IXqhgltAfeYbDjSV4Tp79` | `feat/projects-pocket-two` | Simulator run underway |
+| #640 | Choose who can use a worker from the avatar | Opus medium | `task_xv5JRWFd3OCPa-UmttN4D` | `feat/projects-worker-choice` | Integrated `aa217353c`. Checked personal and project choices from the avatar. |
+| #640 | Grant each current and future member their own workspace | Opus high and coordinator | `task_mSmZYh_5hbVShRvfK5iD9` | `feat/projects-worker-defaults` | Cloud v9 and registration option. 92 Cloud integration, 109 desktop and 3 client checks passed. Verified fresh grant on joining. |
+| #641 | Review coding session moves | Opus high | `task_B4-KlQFiSmEcmGakXvFrY` | `5a1a78b25` | Four findings on routing, recovery and unfinished turns. Rechecking |
+| #636 | Identify a moved session’s destination across desktops | Opus high | `task_v19ElQKRNEbZA2HAf711v` | `feat/projects-move-identity` | In progress |
 
 ## Journey checks
 
@@ -84,7 +89,7 @@
 | J01 | S2 | Create a project and return to it | Live subset | Created Northwind without signing in. Reload restored the same Home ID |
 | J02 | S1 | Start a session and find it tomorrow | Live subset | Global New session asked for a project. No project opened an unscoped composer |
 | J03 | S2 | Mention a specialist in the coordinator conversation | Live subset | James mentioned Designer privately in Home. A single worker reply appeared without confirmation. Shared request count stayed at one. |
-| J04 | S1 | Turn a file into a private artifact | Live subset | Captured brief.md with the picker after alias fix. Source edit left first draft intact |
+| J04 | S1 | Turn a file into a private artifact | Live subset | Captured brief.md with the picker after alias fix. Source edit left first draft intact. After `255988431` Home showed the MCP-created Show invitation in 838 ms. The draft opened with the expected text. A second draft from outside Home also appeared. |
 | J05 | S2 | Continue a Home topic in a separate session | Live subset | Cancelled once, then created Launch copy, returned to Home and opened the fork marker with Enter. Mock fork returned extra recorded rows. Provider history boundary still needs verification. |
 | J06 | S2 | Choose between repositories | Live subset | Selected layout-print, the second Git folder. The sent session used its branch and reopened there after reload. After fixing the pre-send header, choosing layout-print showed its branch in the header and composer. |
 | J07 | S2 | Chat with a bot from the sidebar | Live subset | Created and reopened Iris twice. No duplicate conversation |
@@ -111,8 +116,8 @@
 | J28 | S5 | Edit a file on a remote worker | Live subset | Opened Stock instructions on the Mac through a confirmed project link. Stopped the personal worker before saving. Retry kept the unsaved edit and saved revision 2 only on the worker. |
 | J29 | S5 | Resume a bot or approve a job in Pocket | Live subset | On iOS Simulator, Pocket paired to a strict worker, reopened two existing threads, sent in one and allowed a Write request once. A separate job approval was not tested. |
 | J30 | S6 | Watch a reply arrive on another Mac | Live subset | James shared two rows with Olivia and sent a follow-up. Both new rows arrived live. Stop sharing cleared her view |
-| J31 | S7 | Create two files with the same name on one server | Live subset | James and Olivia opened notes.txt through separate gateways on Studio Server. James read Blue and Olivia read Green. Both ran a session with the mock provider. |
-| J32 | S7 | Revoke and restore worker access | Live subset | Revocation returned Olivia to This Mac. After a new grant she reopened her worker session and file. Revocation during a running turn still needs a check. |
+| J31 | S7 | Create two files with the same name on one server | Live subset | James and Olivia opened notes.txt through separate gateways on Studio Server. James read Blue and Olivia read Green. Both ran a session with the mock provider. Check setup reported Mock CLI without switching workers. The v8 upgrade preserved both Studio Server grants. Olivia joined Wayfinder after Atlas compute registration. She saw Atlas compute, and the two members had distinct workspace IDs. |
+| J32 | S7 | Revoke and restore worker access | Live subset | Revocation returned Olivia to This Mac. After a new grant she reopened her worker session and file. Two 503s kept the unsent prompt. During revocation a 30-second turn finished, the queued follow-up was cancelled, and after restoration Olivia saw only the first turn. |
 | J33 | S7 | Retire a worker | Live subset | Cancel kept Proof server registered. Retirement cleared the list and Olivia still opened the published Field notes bundle. No provider reauthentication check yet. |
 | J34 | S8 | Ask two specialists in one thread | Later | — |
 | J35 | S8 | Specialist delegation preferences | Live subset | Manual blocked the next coordinator proposal. James could still send directly to Finch. Automatic limits remain outside this release. |
@@ -124,7 +129,7 @@
 | J41 | S7 | Delegate with one personal file | Live subset | Referenced paper.txt from the Mac for one message on Studio Server. The active worker received a new private session, the other workspace received none. The name disappeared after Send and the footer kept the worker label. Provider was a fixture. |
 | J42 | S5 | Run a Mac build from the server | Live subset | Linked Printing to Layout, selected Finch from the server coordinator and saw both commits. Cancel retained the draft. Retry recorded the chosen Mac commit in the receipt. Mock provider only. |
 | J43 | S5 | Move a coding session | Live subset | Cancel created no import. Moved six messages to Studio Server. Verified v2 at HEAD, v3 staged, v4 unstaged, a new file and an excluded log. Following the source link reopened the same worktree. A later edit stayed on the server. See [recovery tests](MOVES.md) |
-| J44 | S7 | Work with a shared Designer | Live subset | James and Olivia opened separate Shared Designer threads on Studio Server. James read Olivia’s thread without a composer or controls. |
+| J44 | S7 | Work with a shared Designer | Live subset | James and Olivia opened separate Shared Designer threads on Studio Server. James read Olivia’s thread without a composer or controls. A 503 hid all five rows and showed the bot’s name. The rows returned when the worker answered again. |
 | J45 | S7 | Mention a shared bot from Home | Live subset | James sent a question to Shared Designer. Olivia read both rows. Changing the worker audience after selection held the draft and created no chat. After restoring access, a fresh selection sent once. |
 | J46 | S6 | View one branch without worker access | Live subset | Olivia viewed the selected branch from her own worker without pairing to James. No input controls |
 | J47 | S6 | When the source goes offline | Live subset | With James’s desktop closed Olivia saw four rows. Stopping the worker hid them. Restart restored exactly four. James revoked from a separate profile while offline. After restart the grant was gone. Loopback passed. Direct LAN connection timed out. |
