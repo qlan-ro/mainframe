@@ -1,3 +1,4 @@
+import { buildLocalTarget, buildSyntheticLocal } from '@/lib/daemon/local-target';
 /**
  * useDaemonRegistry — lists all known daemons (local synthetic + persisted
  * remotes) and provides mutations: add, rename, remove, switchTo, retoken.
@@ -27,14 +28,6 @@ export interface UseDaemonRegistryResult {
   remove(id: string): Promise<void>;
   switchTo(id: string): Promise<void>;
   retoken(id: string): Promise<void>;
-}
-
-function buildSyntheticLocal(port: number): DaemonMeta {
-  return { id: 'local', kind: 'local', label: 'This Mac', host: `127.0.0.1:${port}` };
-}
-
-function buildLocalTarget(port: number): DaemonTarget {
-  return { id: 'local', kind: 'local', label: 'This Mac', baseUrl: `http://127.0.0.1:${port}`, token: null };
 }
 
 async function buildRemoteTarget(meta: DaemonMeta): Promise<DaemonTarget> {

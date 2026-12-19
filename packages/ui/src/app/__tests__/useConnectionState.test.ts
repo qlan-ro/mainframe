@@ -62,7 +62,7 @@ it('seeds the local target once, then prewarms once, and stays ready through a l
   await advance(POLL_MS * 3);
   expect(result.current).toMatchObject({ state: 'connected', ready: true });
   expect(vi.mocked(setActiveDaemon).mock.calls).toEqual([
-    [{ id: 'local', kind: 'local', label: 'Local', baseUrl: 'http://127.0.0.1:31415', token: null }],
+    [{ id: 'local', kind: 'local', label: 'This Mac', baseUrl: 'http://127.0.0.1:31415', token: null }],
   ]);
   expect(getActiveDaemon().baseUrl).toBe('http://127.0.0.1:31415');
   expect(vi.mocked(startBootChatPrewarm).mock.calls).toEqual([[31415]]);
