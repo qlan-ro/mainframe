@@ -5,6 +5,14 @@ export type ArtifactPreview =
   /** Its content isn't in files (Docs, Dashboard), so only claude.ai can show it. */
   | { status: 'unsupported' };
 
+/** The published Cloud version a private draft continues from. A reference, never an access grant. */
+export interface ArtifactDraftBase {
+  cloudProjectId: string;
+  membershipId: string;
+  artifactId: string;
+  version: number;
+}
+
 export interface ArtifactDraftSummary {
   id: string;
   projectId: string;
@@ -13,6 +21,8 @@ export interface ArtifactDraftSummary {
   revision: number;
   createdAt: string;
   updatedAt: string;
+  /** Absent until the draft is imported from, or first published as, a Cloud version. */
+  base?: ArtifactDraftBase;
 }
 
 export interface ArtifactDraftFile {
@@ -36,4 +46,19 @@ export interface EditArtifactDraftInput {
   expectedRevision: number;
   /** Only include files to replace. The revision covers the entire bundle. */
   files: ArtifactDraftFile[];
+}
+
+/** Starts a separate private draft from a published bundle. */
+export interface ImportArtifactDraftInput {
+  title: string;
+  entrypoint: string;
+  files: ArtifactDraftFile[];
+  /** The artifact's latest version, even when restoring an older one. */
+  base: ArtifactDraftBase;
+}
+
+/** Records the version a person just published from this draft revision. */
+export interface MarkArtifactPublishedInput {
+  expectedRevision: number;
+  base: ArtifactDraftBase;
 }

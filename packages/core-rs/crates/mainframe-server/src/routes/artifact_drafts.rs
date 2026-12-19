@@ -6,9 +6,9 @@ use axum::extract::{
 use axum::http::{StatusCode, header};
 use axum::middleware::{Next, from_fn};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Json, Router};
-use mainframe_db::artifact_drafts::{self as drafts, Draft, Save};
+use mainframe_db::artifact_drafts::{self as drafts, Draft, Publish, Save};
 use mainframe_runtime::auth::TokenPayload;
 use mainframe_types::base64_data;
 use serde::Serialize;
@@ -110,8 +110,81 @@ pub(crate) async fn capture(
         .path;
     let files = input::capture(&base, paths).await?;
     Ok(db
-        .call(move |db| drafts::create(db, &project, &request.title, &request.entrypoint, files))
+        .call(move |db| {
+            drafts::create(
+                db,
+                &project,
+                &request.title,
+                &request.entrypoint,
+                files,
+                None,
+            )
+        })
         .await?)
+}
+
+fn conflict(code: &str, error: &str) -> Response {
+    let body = json!({"success": false, "code": code, "error": error});
+    (StatusCode::CONFLICT, Json(body)).into_response()
+}
+
+fn stale() -> Response {
+    conflict(
+        "stale_draft_revision",
+        "This draft changed. Compare your edits with the latest revision before saving.",
+    )
+}
+
+/// Starts a separate private draft from a published version the caller already holds.
+async fn import(
+    State(ctx): State<Arc<AppCtx>>,
+    Path(project): Path<String>,
+    body: Result<Json<input::Import>, JsonRejection>,
+) -> Result<Response, ApiError> {
+    let Json(mut request) = body.map_err(invalid)?;
+    let files = tokio::task::spawn_blocking(move || request.bundle().map(|files| (request, files)))
+        .await
+        .map_err(|error| ApiError::internal("decode draft import", error))?;
+    let (request, files) = files?;
+    let draft = ctx
+        .core
+        .db
+        .call(move |db| {
+            drafts::create(
+                db,
+                &project,
+                &request.title,
+                &request.entrypoint,
+                files,
+                Some(&request.base),
+            )
+        })
+        .await?;
+    document(draft).await
+}
+
+async fn published(
+    State(ctx): State<Arc<AppCtx>>,
+    Path((project, id)): Path<(String, String)>,
+    body: Result<Json<input::Published>, JsonRejection>,
+) -> Result<Response, ApiError> {
+    let Json(request) = body.map_err(invalid)?;
+    input::validate_base(&request.base)?;
+    let marked = ctx
+        .core
+        .db
+        .call(move |db| {
+            drafts::mark_published(db, &project, &id, request.expected_revision, &request.base)
+        })
+        .await?;
+    match marked {
+        Publish::Marked(draft) => document(*draft).await,
+        Publish::Stale => Ok(stale()),
+        Publish::Retarget => Ok(conflict(
+            "artifact_draft_base_conflict",
+            "This draft continues a different published artifact or a newer version.",
+        )),
+    }
 }
 
 async fn create(
@@ -139,13 +212,9 @@ async fn edit(
         .call(move |db| drafts::edit(db, &project, &id, expected, files))
         .await?;
     match saved {
-        Save::Saved(draft) => document(draft).await,
+        Save::Saved(draft) => document(*draft).await,
         Save::TooLarge => Err(input::too_large()),
-        Save::Stale => Ok((StatusCode::CONFLICT, Json(json!({
-            "success": false,
-            "code": "stale_draft_revision",
-            "error": "This draft changed. Compare your edits with the latest revision before saving."
-        }))).into_response()),
+        Save::Stale => Ok(stale()),
     }
 }
 
@@ -162,6 +231,14 @@ pub fn router() -> Router<Arc<AppCtx>> {
             get(read)
                 .patch(edit)
                 .layer(DefaultBodyLimit::max(15 * 1024 * 1024)),
+        )
+        .route(
+            "/api/projects/{id}/artifact-drafts/import",
+            post(import).layer(DefaultBodyLimit::max(15 * 1024 * 1024)),
+        )
+        .route(
+            "/api/projects/{id}/artifact-drafts/{draft_id}/published",
+            post(published).layer(DefaultBodyLimit::max(16 * 1024)),
         )
         .layer(from_fn(authorize))
 }

@@ -3,7 +3,7 @@ use std::path::Path;
 
 use axum::http::StatusCode;
 use base64::{Engine, engine::general_purpose::STANDARD};
-use mainframe_db::artifact_drafts::{DraftFile, MAX_BYTES};
+use mainframe_db::artifact_drafts::{Base, DraftFile, MAX_BYTES};
 use mainframe_runtime::fs::resolve_and_validate_path;
 use serde::{Deserialize, Serialize};
 
@@ -36,6 +36,22 @@ pub(super) struct Edit {
     files: Vec<File>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(super) struct Import {
+    pub title: String,
+    pub entrypoint: String,
+    files: Vec<File>,
+    pub base: Base,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(super) struct Published {
+    pub expected_revision: i64,
+    pub base: Base,
+}
+
 pub(super) fn too_large() -> ApiError {
     ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, "Draft exceeds 10 MiB")
 }
@@ -62,17 +78,57 @@ fn validate_paths<'a>(paths: impl ExactSizeIterator<Item = &'a str>) -> Result<(
     Ok(())
 }
 
+fn validate_title(title: &str) -> Result<String, ApiError> {
+    let title = title.trim();
+    if title.is_empty() || title.chars().count() > 200 || title.chars().any(char::is_control) {
+        return Err(ApiError::BadRequest(
+            "Enter a title of 1 to 200 characters".into(),
+        ));
+    }
+    Ok(title.to_owned())
+}
+
+pub(super) fn validate_base(base: &Base) -> Result<(), ApiError> {
+    let ids = [
+        &base.cloud_project_id,
+        &base.membership_id,
+        &base.artifact_id,
+    ];
+    if base.version < 1
+        || ids.iter().any(|id| {
+            id.is_empty()
+                || id.len() > 256
+                || id.trim() != id.as_str()
+                || id.contains(char::is_control)
+        })
+    {
+        return Err(ApiError::BadRequest("Invalid published version".into()));
+    }
+    Ok(())
+}
+
+fn decode(files: Vec<File>) -> Result<Vec<DraftFile>, ApiError> {
+    validate_paths(files.iter().map(|file| file.path.as_str()))?;
+    let mut remaining = MAX_BYTES;
+    let mut decoded = Vec::with_capacity(files.len());
+    for file in files {
+        let content = STANDARD
+            .decode(file.content_base64)
+            .map_err(|_| ApiError::BadRequest("Invalid base64 file content".into()))?;
+        remaining = remaining
+            .checked_sub(content.len() as u64)
+            .ok_or_else(too_large)?;
+        decoded.push(DraftFile {
+            path: file.path,
+            content,
+        });
+    }
+    Ok(decoded)
+}
+
 impl Capture {
     pub fn validate(&mut self) -> Result<Vec<String>, ApiError> {
-        self.title = self.title.trim().to_owned();
-        if self.title.is_empty()
-            || self.title.chars().count() > 200
-            || self.title.chars().any(char::is_control)
-        {
-            return Err(ApiError::BadRequest(
-                "Enter a title of 1 to 200 characters".into(),
-            ));
-        }
+        self.title = validate_title(&self.title)?;
         let mut paths = self
             .paths
             .take()
@@ -119,20 +175,21 @@ impl Edit {
         if self.expected_revision < 1 {
             return Err(ApiError::BadRequest("Invalid draft revision".into()));
         }
-        validate_paths(self.files.iter().map(|file| file.path.as_str()))?;
-        let mut remaining = MAX_BYTES;
-        let mut files = Vec::with_capacity(self.files.len());
-        for file in self.files {
-            let content = STANDARD
-                .decode(file.content_base64)
-                .map_err(|_| ApiError::BadRequest("Invalid base64 file content".into()))?;
-            remaining = remaining
-                .checked_sub(content.len() as u64)
-                .ok_or_else(too_large)?;
-            files.push(DraftFile {
-                path: file.path,
-                content,
-            });
+        decode(self.files)
+    }
+}
+
+impl Import {
+    /// Checks a published bundle with the capture rules and decodes it without touching disk.
+    pub fn bundle(&mut self) -> Result<Vec<DraftFile>, ApiError> {
+        self.title = validate_title(&self.title)?;
+        validate_base(&self.base)?;
+        let mut files = decode(std::mem::take(&mut self.files))?;
+        files.sort_by(|a, b| a.path.cmp(&b.path));
+        if !files.iter().any(|file| file.path == self.entrypoint) {
+            return Err(ApiError::BadRequest(
+                "Include the entrypoint in the draft".into(),
+            ));
         }
         Ok(files)
     }

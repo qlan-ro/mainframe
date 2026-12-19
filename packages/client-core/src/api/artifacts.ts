@@ -4,6 +4,8 @@ import type {
   ArtifactPreview,
   CreateArtifactDraftInput,
   EditArtifactDraftInput,
+  ImportArtifactDraftInput,
+  MarkArtifactPublishedInput,
 } from '@qlan-ro/mainframe-types';
 import type { createHttpClient } from './http';
 
@@ -31,6 +33,12 @@ export function createArtifactsApi(http: Pick<ReturnType<typeof createHttpClient
     },
     editArtifactDraft(projectId: string, draftId: string, input: EditArtifactDraftInput) {
       return http.request<ArtifactDraft>('PATCH', draftsUrl(projectId, draftId), input);
+    },
+    importArtifactDraft(projectId: string, input: ImportArtifactDraftInput) {
+      return http.request<ArtifactDraft>('POST', `${draftsUrl(projectId)}/import`, input);
+    },
+    markArtifactPublished(projectId: string, draftId: string, input: MarkArtifactPublishedInput) {
+      return http.request<ArtifactDraft>('POST', `${draftsUrl(projectId, draftId)}/published`, input);
     },
   };
 }

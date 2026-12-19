@@ -26,7 +26,8 @@ fn upgrade_preserves_projects_and_reopening_restores_edited_bytes() {
         path: "image".into(),
         content,
     };
-    let draft = artifact_drafts::create(&db, "p", "Logo", "image", vec![file(vec![1])]).unwrap();
+    let draft =
+        artifact_drafts::create(&db, "p", "Logo", "image", vec![file(vec![1])], None).unwrap();
     let id = draft.summary.id;
     artifact_drafts::edit(&db, "p", &id, 1, vec![file(vec![0, 255])]).unwrap();
     drop(db);

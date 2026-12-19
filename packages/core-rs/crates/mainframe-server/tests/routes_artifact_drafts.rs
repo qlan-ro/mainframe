@@ -174,4 +174,5 @@ async fn edit_rolls_back_the_whole_revision_on_invalid_files_or_total_size() {
     assert_eq!(unchanged["files"][0]["contentBase64"], "eA==");
 }
 
+mod published;
 mod scope;

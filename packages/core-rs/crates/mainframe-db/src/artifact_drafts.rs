@@ -4,6 +4,10 @@ use serde::Serialize;
 
 use crate::{DatabaseManager, DbError};
 
+mod base;
+
+pub use base::{Base, Publish, mark_published};
+
 pub const MAX_BYTES: u64 = 10 * 1024 * 1024;
 
 #[derive(Serialize)]
@@ -16,6 +20,8 @@ pub struct Summary {
     pub revision: i64,
     pub created_at: String,
     pub updated_at: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base: Option<Base>,
 }
 
 pub struct DraftFile {
@@ -29,12 +35,14 @@ pub struct Draft {
 }
 
 pub enum Save {
-    Saved(Draft),
+    Saved(Box<Draft>),
     Stale,
     TooLarge,
 }
 
-const SELECT: &str = "SELECT id, project_id, title, entrypoint, revision, created_at, updated_at FROM artifact_drafts";
+const SELECT: &str = "SELECT d.id, d.project_id, d.title, d.entrypoint, d.revision,
+    d.created_at, d.updated_at, b.cloud_project_id, b.membership_id, b.artifact_id, b.version
+    FROM artifact_drafts d LEFT JOIN artifact_draft_bases b ON b.draft_id = d.id";
 
 fn summary(row: &Row<'_>) -> rusqlite::Result<Summary> {
     Ok(Summary {
@@ -45,6 +53,7 @@ fn summary(row: &Row<'_>) -> rusqlite::Result<Summary> {
         revision: row.get(4)?,
         created_at: row.get(5)?,
         updated_at: row.get(6)?,
+        base: base::from_row(row, 7)?,
     })
 }
 
@@ -56,7 +65,7 @@ pub fn list(db: &DatabaseManager, project: &str) -> Result<Vec<Summary>, DbError
         });
     }
     let mut statement = db.connection().prepare(&format!(
-        "{SELECT} WHERE project_id = ? ORDER BY updated_at DESC, id"
+        "{SELECT} WHERE d.project_id = ? ORDER BY d.updated_at DESC, d.id"
     ))?;
     Ok(statement
         .query_map([project], summary)?
@@ -65,7 +74,7 @@ pub fn list(db: &DatabaseManager, project: &str) -> Result<Vec<Summary>, DbError
 
 fn lookup(db: &Connection, project: &str, id: &str) -> Result<Summary, DbError> {
     db.query_row(
-        &format!("{SELECT} WHERE project_id = ? AND id = ?"),
+        &format!("{SELECT} WHERE d.project_id = ? AND d.id = ?"),
         [project, id],
         summary,
     )
@@ -105,6 +114,7 @@ pub fn create(
     title: &str,
     entrypoint: &str,
     files: Vec<DraftFile>,
+    base: Option<&Base>,
 ) -> Result<Draft, DbError> {
     let tx = db.connection().unchecked_transaction()?;
     let id = nanoid::nanoid!();
@@ -120,6 +130,9 @@ pub fn create(
             "INSERT INTO artifact_draft_files (draft_id, path, content) VALUES (?, ?, ?)",
             params![id, file.path, file.content],
         )?;
+    }
+    if let Some(base) = base {
+        base::store(&tx, &id, base)?;
     }
     let summary = lookup(&tx, project, &id)?;
     tx.commit()?;
@@ -164,5 +177,5 @@ pub fn edit(
     }
     let draft = load(&tx, project, id)?;
     tx.commit()?;
-    Ok(Save::Saved(draft))
+    Ok(Save::Saved(Box::new(draft)))
 }

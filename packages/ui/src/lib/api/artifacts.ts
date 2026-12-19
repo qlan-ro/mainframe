@@ -4,11 +4,14 @@ import * as http from './http';
 export { createArtifactsApi };
 export type {
   ArtifactDraft,
+  ArtifactDraftBase,
   ArtifactDraftFile,
   ArtifactDraftSummary,
   ArtifactPreview,
   CreateArtifactDraftInput,
   EditArtifactDraftInput,
+  ImportArtifactDraftInput,
+  MarkArtifactPublishedInput,
 } from '@qlan-ro/mainframe-types';
 
 export const {
@@ -17,4 +20,6 @@ export const {
   createArtifactDraft,
   getArtifactDraft,
   editArtifactDraft,
+  importArtifactDraft,
+  markArtifactPublished,
 } = createArtifactsApi(http);

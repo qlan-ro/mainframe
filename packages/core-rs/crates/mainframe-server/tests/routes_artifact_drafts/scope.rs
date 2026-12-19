@@ -46,6 +46,16 @@ async fn remote_access_requires_a_paired_device_and_disallows_caching() {
         let response = remote(destination).send().await.unwrap();
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     }
+    for path in ["import", "draft/published"] {
+        let response = Client::new()
+            .post(format!("{url}/{path}"))
+            .header("X-Forwarded-For", "203.0.113.1")
+            .json(&json!({}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{path}");
+    }
     let token = server.register_device_token(&secret, "paired").await;
     let response = remote(&url).bearer_auth(token).send().await.unwrap();
     assert_eq!(response.status(), StatusCode::OK);
