@@ -4,7 +4,16 @@ export type BotSessionSummary = { id: string; membershipId: string; kind: BotSes
 
 export type BotRow = { id: string; role: 'user' | 'assistant' | 'tool'; text: string; complete: boolean };
 
-export type BotSession = BotSessionSummary & { running: boolean; rows: BotRow[] };
+export type BotPermission = { id: string; toolName: string };
+
+export type BotDecision = 'allow' | 'deny';
+
+export type BotSession = BotSessionSummary & {
+  running: boolean;
+  waiting: boolean;
+  permission?: BotPermission;
+  rows: BotRow[];
+};
 
 export type BotMessage = { kind: BotSessionKind; requestId: string; question: string };
 

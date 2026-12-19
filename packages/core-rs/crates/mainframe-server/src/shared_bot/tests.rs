@@ -15,6 +15,9 @@ use crate::routes::route_test_support::{RouteClient, answer, create_project};
 #[path = "tests_sessions.rs"]
 mod sessions;
 
+#[path = "tests_control.rs"]
+mod control;
+
 const CHECK: &str = "/v1/bot-access/check";
 
 struct Worker {
@@ -155,9 +158,18 @@ async fn every_call_is_checked_with_cloud_and_anything_but_a_matching_grant_is_r
             let (status, _) = worker.call(ticket, route, Value::Null).await;
             assert_eq!(status.as_u16(), expected, "{ticket:?} {route}");
         }
-        let body = json!({"kind": "direct", "requestId": "r1", "question": "Hi"});
-        let (status, _) = worker.call(ticket, "POST /shared-bot/messages", body).await;
-        assert_eq!(status.as_u16(), expected, "{ticket:?} POST");
+        let answer = json!({"permissionId": "p", "decision": "allow"});
+        for (route, body) in [
+            (
+                "POST /shared-bot/messages",
+                json!({"kind": "direct", "requestId": "r1", "question": "Hi"}),
+            ),
+            ("POST /shared-bot/sessions/x/stop", Value::Null),
+            ("POST /shared-bot/sessions/x/permission", answer),
+        ] {
+            let (status, _) = worker.call(ticket, route, body).await;
+            assert_eq!(status.as_u16(), expected, "{ticket:?} {route}");
+        }
     }
     let (status, error) = worker.ask("other-provider", "direct", "r1", "Hi").await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{error}");

@@ -17,6 +17,11 @@ const VARS: [&str; 5] = [
     "MAINFRAME_SHARED_PROJECT_ID",
 ];
 
+/// Why the shared bot configuration was refused.
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{0}")]
+pub struct ConfigError(String);
+
 /// Which bot this daemon runs, for which Cloud project and worker, and the
 /// local project its conversations live in.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,7 +45,7 @@ impl SharedBotConfig {
     }
 
     /// `Ok(None)` when none of the variables is set.
-    pub fn from_vars(get: impl Fn(&str) -> Option<String>) -> Result<Option<Self>, String> {
+    pub fn from_vars(get: impl Fn(&str) -> Option<String>) -> Result<Option<Self>, ConfigError> {
         let found: Vec<(&str, Option<String>)> = VARS
             .iter()
             .map(|name| (*name, get(name).filter(|value| !value.trim().is_empty())))
@@ -50,15 +55,16 @@ impl SharedBotConfig {
         }
         let mut values = Vec::with_capacity(VARS.len());
         for (name, value) in found {
-            values.push(value.ok_or_else(|| format!("{name} is not set"))?);
+            values.push(value.ok_or_else(|| ConfigError(format!("{name} is not set")))?);
         }
         let [bot_id, cloud_project_id, worker_id, url, project_id] =
-            <[String; 5]>::try_from(values).map_err(|_| "incomplete configuration".to_owned())?;
+            <[String; 5]>::try_from(values)
+                .map_err(|_| ConfigError("incomplete configuration".to_owned()))?;
         Ok(Some(Self {
             bot_id,
             cloud_project_id,
             worker_id,
-            cloud_url: cloud_url(&url)?,
+            cloud_url: cloud_url(&url).map_err(ConfigError)?,
             project_id,
         }))
     }

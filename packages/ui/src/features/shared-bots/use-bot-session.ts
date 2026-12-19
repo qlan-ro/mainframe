@@ -3,7 +3,7 @@ import { createCloudBotsApi, type SharedBot } from '@qlan-ro/mainframe-client-co
 import type { Scope } from './audience';
 import { botOrigin } from './endpoint';
 import { accessLost, connectBot, type BotLink } from './gateway';
-import { errorText, type BotSession } from './types';
+import { errorText, type BotDecision, type BotSession } from './types';
 
 export type SessionState =
   | { status: 'loading' }
@@ -84,5 +84,20 @@ export function useBotSession(scope: Scope, bot: SharedBot, sessionId: string | 
     p.poll();
   }, []);
 
-  return { state: origin.error ? ({ status: 'lost', message: origin.error } as const) : state, send };
+  const act = useCallback(async (run: (link: BotLink, id: string) => Promise<void>) => {
+    const p = current.current;
+    if (!p?.id) throw new Error('This shared bot is unavailable.');
+    try {
+      await run(p.link, p.id);
+    } finally {
+      p.poll();
+    }
+  }, []);
+  const stop = useCallback(() => act((link, id) => link.stop(id)), [act]);
+  const decide = useCallback(
+    (permissionId: string, decision: BotDecision) => act((link, id) => link.decide(id, permissionId, decision)),
+    [act],
+  );
+
+  return { state: origin.error ? ({ status: 'lost', message: origin.error } as const) : state, send, stop, decide };
 }

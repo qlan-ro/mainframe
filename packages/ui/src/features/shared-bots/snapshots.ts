@@ -1,7 +1,8 @@
-import type { BotRow, BotSession, BotSessionSummary } from './types';
+import type { BotPermission, BotRow, BotSession, BotSessionSummary } from './types';
 
 const KINDS = new Set(['direct', 'consult']);
 const ROLES = new Set(['user', 'assistant', 'tool']);
+const ASK_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 function invalid(): never {
   throw new Error('The shared bot sent an unreadable response.');
@@ -34,6 +35,15 @@ function row(value: unknown, index: number): BotRow {
   return { id: String(index), role: role as BotRow['role'], text: text(item.text), complete: item.complete };
 }
 
+function permission(value: unknown): BotPermission | undefined {
+  if (value === undefined || value === null) return undefined;
+  const item = record(value);
+  const id = text(item.id);
+  const toolName = text(item.toolName);
+  if (!ASK_ID.test(id) || !toolName.trim()) invalid();
+  return { id, toolName };
+}
+
 export function parseSessions(value: unknown): BotSessionSummary[] {
   if (!Array.isArray(value)) invalid();
   return value.map(summary).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -42,7 +52,13 @@ export function parseSessions(value: unknown): BotSessionSummary[] {
 export function parseSession(value: unknown): BotSession {
   const item = record(value);
   if (typeof item.running !== 'boolean' || !Array.isArray(item.rows)) invalid();
-  return { ...summary(item), running: item.running, rows: item.rows.map(row) };
+  return {
+    ...summary(item),
+    running: item.running,
+    waiting: item.waiting === true,
+    permission: permission(item.permission),
+    rows: item.rows.map(row),
+  };
 }
 
 export function parseSent(value: unknown) {

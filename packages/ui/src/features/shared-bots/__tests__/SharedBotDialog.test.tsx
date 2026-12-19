@@ -23,7 +23,7 @@ const GATEWAY = 'https://bot-64657369676e6572.workers.example.test/shared-bot';
 const data = (body: unknown) => ({ status: 200, body: { data: body } });
 const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 
-function session(membershipId: string, rows: { role: string; text: string }[]) {
+function session(membershipId: string, rows: { role: string; text: string }[], extra: object = {}) {
   const shaped = rows.map((r) => ({ ...r, complete: true }));
   return {
     id: `s-${membershipId}`,
@@ -32,6 +32,7 @@ function session(membershipId: string, rows: { role: string; text: string }[]) {
     updatedAt: '2026-12-19T10:00:00Z',
     running: false,
     rows: shaped,
+    ...extra,
   };
 }
 
@@ -130,4 +131,57 @@ it('removes the conversation when the worker refuses a fresh ticket', async () =
   render(<SharedBotDialog scope={scope()} bot={bot} sessionId="s-olivia" onClose={() => undefined} />);
   expect(await screen.findByTestId('shared-bot-lost')).toHaveTextContent('You no longer have access');
   expect(screen.queryByTestId('shared-bot-transcript')).toBeNull();
+});
+
+const WAITING = { kind: 'consult', running: true, waiting: true, permission: { id: 'ask-1', toolName: 'Bash' } };
+
+function controlled(answers: Record<string, () => Response>) {
+  const posts: { url: string; body: unknown }[] = [];
+  fetcher.mockImplementation(async (url, init) => {
+    if (init?.method !== 'POST')
+      return reply(200, { data: session('james', [{ role: 'user', text: 'Tidy' }], WAITING) });
+    posts.push({ url: String(url), body: init.body ? JSON.parse(String(init.body)) : undefined });
+    return answers[String(url).split('/').pop()!]!();
+  });
+  return posts;
+}
+
+it('lets the initiator answer a tool request once and stop their consult', async () => {
+  const posts = controlled({
+    permission: () => reply(200, { data: { answered: true } }),
+    stop: () => reply(200, { data: { stopped: true } }),
+  });
+  const user = userEvent.setup();
+  render(<SharedBotDialog scope={scope()} bot={bot} sessionId="s-james" onClose={() => undefined} />);
+  expect(await screen.findByTestId('shared-bot-permission')).toHaveTextContent('Allow Bash to run once?');
+  expect(screen.queryByTestId('shared-bot-readonly')).toBeNull();
+  expect(screen.queryByRole('textbox')).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Allow once' }));
+  await user.click(screen.getByRole('button', { name: 'Stop' }));
+  await waitFor(() => expect(posts).toHaveLength(2));
+  expect(posts).toEqual([
+    { url: `${GATEWAY}/sessions/s-james/permission`, body: { permissionId: 'ask-1', decision: 'allow' } },
+    { url: `${GATEWAY}/sessions/s-james/stop`, body: undefined },
+  ]);
+  expect(screen.queryByTestId('shared-bot-control-error')).toBeNull();
+});
+
+it.each([
+  ['an expired request', 'Deny', 'permission', 409, 'This request is no longer waiting for an answer.'],
+  ['a stop the worker refuses', 'Stop', 'stop', 503, 'Couldn’t stop the run. Try again.'],
+])('shows the worker’s answer to %s', async (_name, button, route, status, message) => {
+  controlled({ [route]: () => reply(status, { code: 'refused', error: message }) });
+  const user = userEvent.setup();
+  render(<SharedBotDialog scope={scope()} bot={bot} sessionId="s-james" onClose={() => undefined} />);
+  await user.click(await screen.findByRole('button', { name: button }));
+  expect(await screen.findByTestId('shared-bot-control-error')).toHaveTextContent(message);
+});
+
+it('gives a teammate no way to approve or stop a run that waits on its initiator', async () => {
+  fetcher.mockResolvedValue(reply(200, { data: session('olivia', [{ role: 'user', text: 'Ship it' }], WAITING) }));
+  render(<SharedBotDialog scope={scope()} bot={bot} sessionId="s-olivia" onClose={() => undefined} />);
+  expect(await screen.findByTestId('shared-bot-waiting')).toHaveTextContent('Waiting for Olivia');
+  for (const name of ['Allow once', 'Deny', 'Stop']) expect(screen.queryByRole('button', { name })).toBeNull();
+  expect(screen.queryByText(/Bash/)).toBeNull();
+  expect(fetcher.mock.calls.every(([, init]) => init?.method !== 'POST')).toBe(true);
 });

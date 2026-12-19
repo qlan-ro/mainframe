@@ -15,10 +15,11 @@ use crate::ctx::AppCtx;
 use crate::respond::fail;
 
 mod access;
+mod control;
 mod messages;
 mod sessions;
 
-pub use access::SharedBotConfig;
+pub use access::{ConfigError, SharedBotConfig};
 use access::{Denied, Gate};
 
 const BODY_LIMIT: usize = 128 * 1024;
@@ -64,6 +65,11 @@ pub fn router(config: Option<SharedBotConfig>) -> Router<Arc<AppCtx>> {
     Router::new()
         .route("/shared-bot/sessions", get(sessions::list))
         .route("/shared-bot/sessions/{id}", get(sessions::read))
+        .route("/shared-bot/sessions/{id}/stop", post(control::stop))
+        .route(
+            "/shared-bot/sessions/{id}/permission",
+            post(control::answer),
+        )
         .route("/shared-bot/messages", post(messages::send))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
         .layer(from_fn_with_state(gate, authorize))

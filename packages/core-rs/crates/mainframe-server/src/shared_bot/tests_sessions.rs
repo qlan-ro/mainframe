@@ -1,39 +1,47 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
+use mainframe_runtime::test_support::poll_until;
 use mainframe_types::chat::{MessageContent, MessageContentNode};
 use mainframe_types::content::LeafContent;
 
 use super::*;
 
-fn id(reply: (StatusCode, Value)) -> String {
+const WAIT: Duration = Duration::from_secs(2);
+const STEP: Duration = Duration::from_millis(10);
+
+pub(super) fn id(reply: (StatusCode, Value)) -> String {
     assert_eq!(reply.0, StatusCode::OK, "{}", reply.1);
     reply.1["data"]["id"].as_str().unwrap().to_owned()
 }
 
 impl Worker {
-    async fn wait_for_sends(&self, count: usize) -> Vec<(String, String)> {
-        for _ in 0..200 {
-            let sent = self.live.sent();
-            if sent.len() >= count {
-                return sent;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
+    pub(super) async fn wait_for_sends(&self, count: usize) -> Vec<(String, String)> {
+        let enough = async || self.live.sent().len() >= count;
+        if poll_until(WAIT, STEP, enough).await.is_err() {
+            panic!("expected {count} sends, got {:?}", self.live.sent());
         }
-        panic!("expected {count} sends, got {:?}", self.live.sent());
+        self.live.sent()
     }
 
-    async fn read_until(&self, ticket: &str, id: &str, done: impl Fn(&Value) -> bool) -> Value {
+    pub(super) async fn read_until(
+        &self,
+        ticket: &str,
+        id: &str,
+        done: impl Fn(&Value) -> bool,
+    ) -> Value {
         let route = format!("GET /shared-bot/sessions/{id}");
-        for _ in 0..200 {
+        let mut last = Value::Null;
+        let settled = async || {
             let (status, body) = self.call(Some(ticket), &route, Value::Null).await;
             assert_eq!(status, StatusCode::OK, "{body}");
-            if done(&body["data"]) {
-                return body["data"].clone();
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
+            last = body["data"].clone();
+            done(&last)
+        };
+        if poll_until(WAIT, STEP, settled).await.is_err() {
+            panic!("session {id} never settled");
         }
-        panic!("session {id} never settled");
+        last
     }
 
     /// Each chat's questions, after checking every send carried the team

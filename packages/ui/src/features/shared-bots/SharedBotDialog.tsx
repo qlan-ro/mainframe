@@ -15,6 +15,7 @@ import { audienceText, personName, useAudience, type Audience, type Scope } from
 import { BotComposer } from './BotComposer';
 import { BotTranscript } from './BotTranscript';
 import { draftKey } from './drafts';
+import { RunControls, type RunActions } from './RunControls';
 import { useBotSession, type SessionState } from './use-bot-session';
 
 type Props = { scope: Scope; bot: SharedBot; sessionId?: string; onClose: () => void };
@@ -50,17 +51,18 @@ function Notice({ state }: { state: SessionState }) {
   );
 }
 
-function Body({ scope, bot, audience, state, send }: BodyProps) {
+function Body({ scope, bot, audience, state, send, ...actions }: BodyProps) {
   if (state.status !== 'ready') return <Notice state={state} />;
   const mine = scope.project.membershipId;
   const session = state.session;
   const owner = session?.membershipId ?? mine;
-  const writable = !session || (session.kind === 'direct' && session.membershipId === mine);
+  const initiator = owner === mine;
+  const writable = !session || (session.kind === 'direct' && initiator);
   const starter = personName(audience, owner, mine);
   return (
     <>
       <div className="min-h-0 space-y-3 overflow-auto pr-1">
-        {!writable && (
+        {!initiator && (
           <p className="flex items-center gap-1.5 text-meta text-muted-foreground" data-testid="shared-bot-readonly">
             <EyeIcon className="size-3.5 shrink-0" aria-hidden="true" />
             Started by {starter} · read-only and live. You can’t send messages, approve or stop this run.
@@ -73,6 +75,7 @@ function Body({ scope, bot, audience, state, send }: BodyProps) {
           empty={`Ask ${bot.name} something. This is your own conversation with the shared bot.`}
         />
       </div>
+      {session && <RunControls session={session} initiator={initiator} starter={starter} {...actions} />}
       {writable && (
         <BotComposer
           draft={draftKey(scope.account.profile.id, scope.project.id, bot.id)}
@@ -86,20 +89,21 @@ function Body({ scope, bot, audience, state, send }: BodyProps) {
   );
 }
 
-type BodyProps = Omit<Props, 'onClose' | 'sessionId'> & {
-  audience: Audience;
-  state: SessionState;
-  send: (question: string, requestId: string) => Promise<void>;
-};
+type BodyProps = Omit<Props, 'onClose' | 'sessionId'> &
+  RunActions & {
+    audience: Audience;
+    state: SessionState;
+    send: (question: string, requestId: string) => Promise<void>;
+  };
 
 export function SharedBotDialog({ scope, bot, sessionId, onClose }: Props) {
   const audience = useAudience(scope);
-  const { state, send } = useBotSession(scope, bot, sessionId);
+  const { state, send, stop, decide } = useBotSession(scope, bot, sessionId);
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         showCloseButton={false}
-        className="h-[85vh] max-h-[85vh] grid-rows-[auto_minmax(0,1fr)_auto_auto] gap-4 sm:max-w-3xl"
+        className="h-[85vh] max-h-[85vh] grid-rows-[auto_minmax(0,1fr)_auto_auto_auto] gap-4 sm:max-w-3xl"
         data-testid="shared-bot-dialog"
       >
         <DialogHeader>
@@ -112,7 +116,7 @@ export function SharedBotDialog({ scope, bot, sessionId, onClose }: Props) {
           </div>
           <DialogDescription>{audienceText(audience, bot.workerId)} can read every conversation.</DialogDescription>
         </DialogHeader>
-        <Body scope={scope} bot={bot} audience={audience} state={state} send={send} />
+        <Body scope={scope} bot={bot} audience={audience} state={state} send={send} stop={stop} decide={decide} />
         <DialogFooter>
           <Button size="sm" variant="outline" data-testid="shared-bot-close" onClick={onClose}>
             Close

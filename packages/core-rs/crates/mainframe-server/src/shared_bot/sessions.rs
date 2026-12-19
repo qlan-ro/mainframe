@@ -14,6 +14,7 @@ use mainframe_types::private_fork::ForkRole;
 use serde::Serialize;
 
 use super::access::Access;
+use super::control::{self, Ask};
 use crate::ctx::AppCtx;
 use crate::respond::{ApiError, ok};
 
@@ -29,6 +30,9 @@ struct Detail {
     #[serde(flatten)]
     session: SharedSession,
     running: bool,
+    waiting: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    permission: Option<Ask>,
     rows: Vec<Row>,
 }
 
@@ -61,9 +65,13 @@ pub(super) async fn read(
     let running =
         manager.is_chat_working(&chat_id) || !manager.get_queued_for_chat(&chat_id).is_empty();
     let messages = manager.get_messages(&chat_id).await;
+    let initiator = session.membership_id == access.membership_id;
+    let (waiting, permission) = control::pending(&ctx, &chat_id, initiator);
     Ok(ok(Detail {
         session,
         running,
+        waiting,
+        permission,
         rows: rows(&messages, running),
     }))
 }

@@ -1,7 +1,7 @@
 import { CloudError, cloudRequester, type CloudRequest } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { CloudBotsApi } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import { parseSession, parseSessions, parseSent } from './snapshots';
-import type { BotMessage } from './types';
+import type { BotDecision, BotMessage } from './types';
 
 type Ticket = { ticket: string; until: number };
 type Fetcher = typeof fetch;
@@ -86,9 +86,13 @@ export function connectBot(
       return attempt(req);
     }
   });
+  const at = (id: string) => `/shared-bot/sessions/${encodeURIComponent(id)}`;
   return {
     sessions: async () => parseSessions(await request('/shared-bot/sessions')),
-    session: async (id: string) => parseSession(await request(`/shared-bot/sessions/${encodeURIComponent(id)}`)),
+    session: async (id: string) => parseSession(await request(at(id))),
+    stop: async (id: string) => void (await request(`${at(id)}/stop`, 'POST')),
+    decide: async (id: string, permissionId: string, decision: BotDecision) =>
+      void (await request(`${at(id)}/permission`, 'POST', { permissionId, decision })),
     send: async (message: BotMessage) => {
       if (!REQUEST_ID.test(message.requestId)) throw new Error('Invalid request ID.');
       if (!message.question.trim()) throw new Error('Write a message first.');
