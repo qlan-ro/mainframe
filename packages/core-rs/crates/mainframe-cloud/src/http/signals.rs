@@ -16,7 +16,6 @@ pub(super) fn routes() -> Router<CloudStore> {
             get(check).put(answer).delete(close),
         )
         .layer(DefaultBodyLimit::max(32 * 1024))
-        .layer(Extension(Arc::new(Signals::default())))
 }
 
 impl<S: Send + Sync> FromRequest<S> for Description {

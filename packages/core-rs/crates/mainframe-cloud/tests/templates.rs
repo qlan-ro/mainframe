@@ -235,7 +235,7 @@ async fn upgrades_existing_v2_database_and_rejects_future_schema() {
     let version: i64 = conn
         .query_row("PRAGMA user_version", [], |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 7);
+    assert_eq!(version, 8);
     drop(store);
 
     conn.pragma_update(None, "user_version", 99_i64).unwrap();
@@ -244,7 +244,7 @@ async fn upgrades_existing_v2_database_and_rejects_future_schema() {
         err,
         CloudStoreError::NewerSchema {
             found: 99,
-            supported: 7
+            supported: 8
         }
     ));
 }

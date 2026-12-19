@@ -1,5 +1,6 @@
 mod read;
 pub(crate) mod signals;
+pub(crate) mod source;
 
 use std::collections::HashSet;
 
@@ -37,7 +38,7 @@ fn worker_id<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Option<String
     String::deserialize(input).map(Some)
 }
 
-fn unavailable() -> ApiError {
+pub(crate) fn unavailable() -> ApiError {
     ApiError::not_found("share_not_found", "This share is unavailable.")
 }
 

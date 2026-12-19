@@ -5,6 +5,7 @@ mod knowledge;
 mod membership;
 mod shares;
 mod signals;
+mod source;
 mod templates;
 mod worker_access;
 mod workers;
@@ -32,7 +33,7 @@ async fn project<T: Send + 'static>(
 
 /// The `/v1` routes before state is attached, so a service can merge more
 /// routes that share the store. Every route requires a `VerifiedMember`.
-pub fn routes() -> Router<CloudStore> {
+fn routes() -> Router<CloudStore> {
     Router::new()
         .nest("/v1/projects/{id}", artifacts::routes())
         .nest("/v1/projects/{id}", templates::routes())
@@ -82,22 +83,33 @@ pub fn routes() -> Router<CloudStore> {
 }
 
 /// The worker callbacks authenticate with a ticket instead of a member session.
-pub fn worker_callback(store: CloudStore) -> Router {
+fn worker_callback(store: CloudStore) -> Router {
     worker_access::callback()
         .merge(bots::callback())
+        .merge(source::callback())
         .with_state(store)
 }
 
-/// The shared project API and worker callback over `store`.
+/// Apply the identity middleware to the first router only.
+pub fn service_routes(store: CloudStore) -> (Router, Router) {
+    let signals = axum::Extension(std::sync::Arc::new(
+        crate::shares::signals::Signals::default(),
+    ));
+    (
+        routes().with_state(store.clone()).layer(signals.clone()),
+        worker_callback(store).layer(signals),
+    )
+}
+
 pub fn router(store: CloudStore) -> Router {
-    routes()
-        .with_state(store.clone())
-        .merge(worker_callback(store))
+    let (api, callbacks) = service_routes(store);
+    api.merge(callbacks)
 }
 
 fn share_routes() -> Router<CloudStore> {
     Router::new()
         .merge(signals::routes())
+        .route("/shares/{share_id}/source", post(source::issue))
         .route("/shares", get(shares::list).post(shares::create))
         .route(
             "/shares/{share_id}",

@@ -21,13 +21,11 @@ use std::path::Path;
 use tower_http::cors::CorsLayer;
 
 fn app(store: CloudStore, provider: Provider, origins: Vec<HeaderValue>) -> Router {
-    let protected =
-        mainframe_cloud::routes()
-            .with_state(store.clone())
-            .layer(middleware::from_fn_with_state(
-                provider.clone(),
-                identity::authenticate,
-            ));
+    let (api, callbacks) = mainframe_cloud::service_routes(store);
+    let protected = api.layer(middleware::from_fn_with_state(
+        provider.clone(),
+        identity::authenticate,
+    ));
     let login = Router::new()
         .route("/v1/auth/device", post(sign_in::start))
         .route("/v1/auth/token", post(sign_in::poll))
@@ -46,7 +44,7 @@ fn app(store: CloudStore, provider: Provider, origins: Vec<HeaderValue>) -> Rout
                 ])
                 .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE]),
         )
-        .merge(mainframe_cloud::worker_callback(store))
+        .merge(callbacks)
         .layer(middleware::map_response(
             |mut response: axum::response::Response| async move {
                 response
