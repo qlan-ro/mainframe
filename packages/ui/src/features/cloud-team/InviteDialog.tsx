@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CloudIcon, EyeIcon, LockIcon } from 'lucide-react';
+import { CloudIcon } from 'lucide-react';
 import type { CloudApi, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { InviteAccess } from './InviteAccess';
 import { formatCloudError } from './cloud-errors';
 
 interface InviteDialogProps {
@@ -84,11 +85,11 @@ export function InviteDialog({ open, onOpenChange, api, local, project, onPromot
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-lg" data-testid="cloud-team-invite-dialog">
         <DialogHeader>
-          <DialogTitle>Invite to {local.name}</DialogTitle>
+          <DialogTitle>Invite to {activeProject?.name ?? local.name}</DialogTitle>
           <DialogDescription>
             {step === 'form'
               ? 'Enter the email address of the person you want to invite.'
-              : 'Review what moves to Mainframe Cloud and what stays on this device.'}
+              : 'Check what this person can see when they join.'}
           </DialogDescription>
         </DialogHeader>
         {step === 'form' ? (
@@ -107,7 +108,7 @@ export function InviteDialog({ open, onOpenChange, api, local, project, onPromot
         ) : (
           <InviteReviewStep
             email={email.trim()}
-            local={local}
+            project={activeProject ?? local}
             needsPromotion={needsPromotion}
             promotedRetry={promoted !== null}
             busy={busy}
@@ -188,7 +189,7 @@ function InviteFormStep({
 
 function InviteReviewStep({
   email,
-  local,
+  project,
   needsPromotion,
   promotedRetry,
   busy,
@@ -198,7 +199,7 @@ function InviteReviewStep({
   onConfirm,
 }: {
   email: string;
-  local: { id: string; name: string };
+  project: { id: string; name: string };
   needsPromotion: boolean;
   promotedRetry: boolean;
   busy: boolean;
@@ -218,50 +219,21 @@ function InviteReviewStep({
       {needsPromotion && (
         <Alert>
           <CloudIcon />
-          <AlertDescription>
-            {local.name} moves to Mainframe Cloud in place and keeps its ID ({local.id}). Nothing is copied into a new
-            project.
-          </AlertDescription>
+          <AlertDescription>{project.name} keeps its project ID when you move it to Mainframe Cloud.</AlertDescription>
         </Alert>
       )}
       {promotedRetry && (
         <Alert>
           <CloudIcon />
           <AlertDescription>
-            {local.name} is already on Mainframe Cloud. Retry sends the invitation without promoting again.
+            {project.name} is already on Mainframe Cloud. You can retry the invitation.
           </AlertDescription>
         </Alert>
       )}
       <p className="text-sm text-muted-foreground">
         Sending invitation to <span className="font-medium text-foreground">{email}</span>.
       </p>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="rounded-lg border border-border p-3" data-testid="cloud-team-preview-shared">
-          <h3 className="mb-2 flex items-center gap-1.5 text-sm font-medium">
-            <EyeIcon className="size-3.5 text-muted-foreground" aria-hidden="true" />
-            Shared in Mainframe Cloud
-          </h3>
-          <ul className="list-disc space-y-1 pl-4 text-meta text-muted-foreground">
-            <li>Project name: {local.name}</li>
-            <li>
-              Project ID: <span className="font-mono">{local.id}</span>
-            </li>
-            <li>Future shared work created after promotion (shared issues, comments, membership)</li>
-          </ul>
-        </div>
-        <div className="rounded-lg border border-border p-3" data-testid="cloud-team-preview-local">
-          <h3 className="mb-2 flex items-center gap-1.5 text-sm font-medium">
-            <LockIcon className="size-3.5 text-muted-foreground" aria-hidden="true" />
-            Stays local on this device
-          </h3>
-          <ul className="list-disc space-y-1 pl-4 text-meta text-muted-foreground">
-            <li>All existing local files</li>
-            <li>Existing local tasks</li>
-            <li>Private drafts and instructions</li>
-            <li>Sessions and provider credentials</li>
-          </ul>
-        </div>
-      </div>
+      <InviteAccess project={project} first={needsPromotion} />
       {error && (
         <p role="alert" className="text-sm text-fail" data-testid="cloud-team-invite-error">
           {error}

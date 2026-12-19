@@ -228,3 +228,22 @@ it('refreshes the open roster when another member leaves between Cloud snapshots
   await waitFor(() => expect(screen.queryByTestId('cloud-team-member-mem-olivia')).toBeNull());
   expect(screen.getByText('james@example.com')).toBeVisible();
 });
+
+it('shows the shared project and existing work to a new owner inviting from a separate workspace', async () => {
+  const user = userEvent.setup();
+  const api = createMockCloudApi();
+  const local = { id: 'my-local-copy', name: 'Private folder' };
+  render(<TeamSettings api={api} local={local} project={ownerProject} onChanged={vi.fn()} onPromoted={vi.fn()} />);
+  await user.click(await screen.findByTestId('cloud-team-invite-open'));
+  await user.type(screen.getByTestId('cloud-team-invite-email'), 'reader@example.com');
+  await user.click(screen.getByTestId('cloud-team-invite-next'));
+  const dialog = screen.getByTestId('cloud-team-invite-dialog');
+  expect(dialog).toHaveTextContent(ownerProject.id);
+  expect(dialog).toHaveTextContent(ownerProject.name);
+  expect(dialog).not.toHaveTextContent(/my-local-copy|private folder|promotion/i);
+  expect(dialog).toHaveTextContent(/published artifacts/i);
+  expect(dialog).toHaveTextContent(/separate access/i);
+  await user.click(screen.getByTestId('cloud-team-invite-confirm'));
+  await waitFor(() => expect(screen.queryByTestId('cloud-team-invite-dialog')).toBeNull());
+  expect(api.invite).toHaveBeenCalledWith(ownerProject.id, 'reader@example.com');
+});
