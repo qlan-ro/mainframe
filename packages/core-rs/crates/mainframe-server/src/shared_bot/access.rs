@@ -44,17 +44,19 @@ impl SharedBotConfig {
         })
     }
 
-    /// `Ok(None)` when none of the variables is set.
     pub fn from_vars(get: impl Fn(&str) -> Option<String>) -> Result<Option<Self>, ConfigError> {
-        let found: Vec<(&str, Option<String>)> = VARS
-            .iter()
-            .map(|name| (*name, get(name).filter(|value| !value.trim().is_empty())))
-            .collect();
-        if found.iter().all(|(_, value)| value.is_none()) {
+        if get("MAINFRAME_SHARED_BOT_ID").is_none() && get("MAINFRAME_SHARED_PROJECT_ID").is_none()
+        {
             return Ok(None);
         }
+        if get("MAINFRAME_WORKSPACE_ID").is_some() || get("MAINFRAME_QUEUE_CLOUD_URL").is_some() {
+            return Err(ConfigError(
+                "A private workspace cannot host a shared bot.".into(),
+            ));
+        }
         let mut values = Vec::with_capacity(VARS.len());
-        for (name, value) in found {
+        for name in VARS {
+            let value = get(name).filter(|v| !v.trim().is_empty());
             values.push(value.ok_or_else(|| ConfigError(format!("{name} is not set")))?);
         }
         let [bot_id, cloud_project_id, worker_id, url, project_id] =

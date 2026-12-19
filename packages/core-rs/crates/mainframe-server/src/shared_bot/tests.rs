@@ -229,6 +229,14 @@ fn configuration_needs_every_variable_and_an_https_cloud() {
     };
     let none: Vec<(&str, Option<&str>)> = full.iter().map(|(key, _)| (*key, None)).collect();
     assert_eq!(parse(&none), Ok(None));
+    assert_eq!(
+        parse(&[
+            ("MAINFRAME_SHARED_BOT_ID", None),
+            ("MAINFRAME_SHARED_PROJECT_ID", None)
+        ]),
+        Ok(None)
+    );
+    assert!(parse(&[("MAINFRAME_WORKSPACE_ID", Some("private"))]).is_err());
     let config = parse(&[]).unwrap().unwrap();
     assert_eq!(
         (config.bot_id.as_str(), config.project_id.as_str()),

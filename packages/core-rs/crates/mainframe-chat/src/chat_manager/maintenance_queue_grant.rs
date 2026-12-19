@@ -35,7 +35,9 @@ impl ChatShared {
 impl ChatManager {
     /// Guards the prompt queue with the worker's project-workspace grant.
     pub fn with_queue_grant(self, port: Arc<dyn QueueGrantPort>) -> Self {
-        let _ = self.shared.queue_grant.port.set(port);
+        if self.shared.queue_grant.port.set(port).is_err() {
+            tracing::error!("A workspace grant check is already configured");
+        }
         self
     }
 

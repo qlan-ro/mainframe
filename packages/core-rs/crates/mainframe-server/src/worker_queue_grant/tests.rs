@@ -17,13 +17,28 @@ fn vars(changed: Option<Change>) -> impl Fn(&str) -> Option<String> {
             return value.map(str::to_owned);
         }
         match name {
-            "MAINFRAME_WORKER_WORKSPACE_ID" => Some("workspace_1".into()),
+            "MAINFRAME_WORKSPACE_ID" => Some("workspace_1".into()),
             "MAINFRAME_WORKER_PROJECT_ID" => Some("project_1".into()),
             "MAINFRAME_WORKER_ID" => Some("worker-1".into()),
-            "MAINFRAME_CLOUD_URL" => Some("https://cloud.example/base".into()),
+            "MAINFRAME_QUEUE_CLOUD_URL" => Some("https://cloud.example/base".into()),
             _ => None,
         }
     }
+}
+
+#[test]
+fn personal_and_shared_bot_daemons_have_no_workspace_queue() {
+    assert_eq!(QueueGrantConfig::from_vars(|_| None), Ok(None));
+    let bot = |name: &str| match name {
+        "MAINFRAME_SHARED_BOT_ID" | "MAINFRAME_WORKER_PROJECT_ID" | "MAINFRAME_WORKER_ID" => {
+            Some("id".to_string())
+        }
+        _ => None,
+    };
+    assert_eq!(QueueGrantConfig::from_vars(bot), Ok(None));
+    assert!(
+        QueueGrantConfig::from_vars(vars(Some(("MAINFRAME_SHARED_BOT_ID", Some("bot"))))).is_err()
+    );
 }
 
 #[test]
@@ -35,14 +50,14 @@ fn config_needs_every_id_and_a_safe_cloud_url() {
     );
     let rows: [Row; 9] = [
         (
-            "no workspace",
-            ("MAINFRAME_WORKER_WORKSPACE_ID", None),
-            Ok(false),
+            "missing workspace but queue configured",
+            ("MAINFRAME_WORKSPACE_ID", None),
+            Err("MAINFRAME_WORKSPACE_ID"),
         ),
         (
             "empty workspace",
-            ("MAINFRAME_WORKER_WORKSPACE_ID", Some("")),
-            Err("MAINFRAME_WORKER_WORKSPACE_ID"),
+            ("MAINFRAME_WORKSPACE_ID", Some("")),
+            Err("MAINFRAME_WORKSPACE_ID"),
         ),
         (
             "missing project",
@@ -56,27 +71,30 @@ fn config_needs_every_id_and_a_safe_cloud_url() {
         ),
         (
             "plain http",
-            ("MAINFRAME_CLOUD_URL", Some("http://cloud.example")),
-            Err("MAINFRAME_CLOUD_URL"),
+            ("MAINFRAME_QUEUE_CLOUD_URL", Some("http://cloud.example")),
+            Err("MAINFRAME_QUEUE_CLOUD_URL"),
         ),
         (
             "http to a name",
-            ("MAINFRAME_CLOUD_URL", Some("http://localhost:8080")),
-            Err("MAINFRAME_CLOUD_URL"),
+            ("MAINFRAME_QUEUE_CLOUD_URL", Some("http://localhost:8080")),
+            Err("MAINFRAME_QUEUE_CLOUD_URL"),
         ),
         (
             "credentials",
-            ("MAINFRAME_CLOUD_URL", Some("https://u:p@cloud.example")),
-            Err("MAINFRAME_CLOUD_URL"),
+            (
+                "MAINFRAME_QUEUE_CLOUD_URL",
+                Some("https://u:p@cloud.example"),
+            ),
+            Err("MAINFRAME_QUEUE_CLOUD_URL"),
         ),
         (
             "loopback v4",
-            ("MAINFRAME_CLOUD_URL", Some("http://127.0.0.1:8080")),
+            ("MAINFRAME_QUEUE_CLOUD_URL", Some("http://127.0.0.1:8080")),
             Ok(true),
         ),
         (
             "loopback v6",
-            ("MAINFRAME_CLOUD_URL", Some("http://[::1]:8080")),
+            ("MAINFRAME_QUEUE_CLOUD_URL", Some("http://[::1]:8080")),
             Ok(true),
         ),
     ];
@@ -98,7 +116,7 @@ async fn answer(response: ResponseTemplate) -> QueueGrant {
         .await;
     let uri = cloud.uri();
     let get = move |name: &str| match name {
-        "MAINFRAME_CLOUD_URL" => Some(uri.clone()),
+        "MAINFRAME_QUEUE_CLOUD_URL" => Some(uri.clone()),
         other => vars(None)(other),
     };
     let config = QueueGrantConfig::from_vars(get).unwrap();
@@ -163,7 +181,7 @@ async fn only_an_explicit_answer_confirms_or_ends_the_grant() {
 #[tokio::test]
 async fn an_unreachable_or_misconfigured_cloud_never_confirms() {
     let unreachable = |name: &str| match name {
-        "MAINFRAME_CLOUD_URL" => Some("http://127.0.0.1:9".into()),
+        "MAINFRAME_QUEUE_CLOUD_URL" => Some("http://127.0.0.1:9".into()),
         other => vars(None)(other),
     };
     let config = QueueGrantConfig::from_vars(unreachable).unwrap();

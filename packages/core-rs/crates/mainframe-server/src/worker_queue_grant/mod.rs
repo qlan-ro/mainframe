@@ -13,7 +13,8 @@ use serde::{Deserialize, Serialize};
 const CHECK_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_ANSWER_BYTES: usize = 16 * 1024;
 const MAX_ID: usize = 128;
-const WORKSPACE: &str = "MAINFRAME_WORKER_WORKSPACE_ID";
+const QUEUE_URL: &str = "MAINFRAME_QUEUE_CLOUD_URL";
+const WORKSPACE: &str = "MAINFRAME_WORKSPACE_ID";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QueueGrantConfig {
@@ -24,10 +25,20 @@ pub struct QueueGrantConfig {
 }
 
 impl QueueGrantConfig {
-    /// `Ok(None)` without a workspace id; `Err` names the missing or invalid variable.
     pub fn from_vars(get: impl Fn(&str) -> Option<String>) -> Result<Option<Self>, &'static str> {
-        if get(WORKSPACE).is_none() {
-            return Ok(None);
+        let shared = get("MAINFRAME_SHARED_BOT_ID").is_some()
+            || get("MAINFRAME_SHARED_PROJECT_ID").is_some();
+        if get(WORKSPACE).is_none() && get(QUEUE_URL).is_none() {
+            if shared
+                || (get("MAINFRAME_WORKER_PROJECT_ID").is_none()
+                    && get("MAINFRAME_WORKER_ID").is_none())
+            {
+                return Ok(None);
+            }
+            return Err(WORKSPACE);
+        }
+        if shared {
+            return Err("MAINFRAME_SHARED_BOT_ID");
         }
         Ok(Some(Self {
             workspace_id: id(&get, WORKSPACE)?,
@@ -52,8 +63,7 @@ fn id(get: &impl Fn(&str) -> Option<String>, name: &'static str) -> Result<Strin
 
 /// HTTPS, or plain HTTP to a literal loopback address for a local test service.
 fn queue_url(get: &impl Fn(&str) -> Option<String>) -> Result<Url, &'static str> {
-    const NAME: &str = "MAINFRAME_CLOUD_URL";
-    let mut base = get(NAME)
+    let mut base = get(QUEUE_URL)
         .and_then(|value| Url::parse(&value).ok())
         .filter(|url| {
             let loopback = url
@@ -68,12 +78,12 @@ fn queue_url(get: &impl Fn(&str) -> Option<String>) -> Result<Url, &'static str>
                 && url.query().is_none()
                 && url.fragment().is_none()
         })
-        .ok_or(NAME)?;
+        .ok_or(QUEUE_URL)?;
     if !base.path().ends_with('/') {
         let path = format!("{}/", base.path());
         base.set_path(&path);
     }
-    base.join("v1/worker-access/queue").map_err(|_| NAME)
+    base.join("v1/worker-access/queue").map_err(|_| QUEUE_URL)
 }
 
 /// The guard for this daemon: `None` off a project workspace. An invalid
