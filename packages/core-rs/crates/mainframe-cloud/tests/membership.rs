@@ -103,6 +103,11 @@ async fn only_the_owner_deletes_and_deletion_hides_the_project() {
         .fails(NOT_FOUND, "project_not_found");
     assert!(team.olivia.list("/v1/projects").await.is_empty());
     assert!(team.james.list("/v1/projects").await.is_empty());
+    let stranger = harness.client(&person("Erin"));
+    stranger
+        .create_northwind()
+        .await
+        .fails(StatusCode::CONFLICT, "project_retired");
 }
 
 #[tokio::test]

@@ -61,3 +61,5 @@ CREATE TABLE comments (
   created_at TEXT NOT NULL,
   UNIQUE (issue_id, author_id, request_id)
 );
+
+CREATE TABLE retired_projects (id TEXT PRIMARY KEY);

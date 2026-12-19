@@ -53,6 +53,17 @@ pub(crate) fn create(
     name: &str,
 ) -> Result<Project, ApiError> {
     let id = client_id("id", id)?;
+    let retired: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM retired_projects WHERE id=?1)",
+        [&id],
+        |row| row.get(0),
+    )?;
+    if retired {
+        return Err(ApiError::conflict(
+            "project_retired",
+            "This project was deleted. Create a new project to share it.",
+        ));
+    }
     let name = required_text("name", name, NAME_MAX)?;
     let user_id = ensure_user(tx, member)?;
     let exists = tx
@@ -218,6 +229,7 @@ pub(crate) fn delete(
     project_id: &str,
 ) -> Result<(), ApiError> {
     require_member(tx, member, project_id)?.require_owner()?;
+    tx.execute("INSERT INTO retired_projects(id) VALUES(?1)", [project_id])?;
     tx.execute("DELETE FROM projects WHERE id = ?1", [project_id])?;
     Ok(())
 }

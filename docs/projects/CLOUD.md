@@ -45,3 +45,5 @@ The separate Cloud process listens on loopback behind the managed HTTPS endpoint
 - `MAINFRAME_CLOUD_DEVICE_URL`, `MAINFRAME_CLOUD_TOKEN_URL` and `MAINFRAME_CLOUD_INTROSPECT_URL`
 
 The identity provider must support standard device authorization and token introspection with confidential client authentication. The active token's issuer, audience and client ID must match this configuration. Require a subject, verified email and expiry on every protected request. Bind membership to the issuer and subject. A fixture issuer is only for local tests. No production service or identity registration is created by a build.
+
+A deleted project ID is retired. Old project URLs must never open unrelated content under a different owner. Only the opaque ID survives deletion.
