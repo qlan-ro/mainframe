@@ -1,5 +1,5 @@
 /**
- * Projects REST wrapper — lists the daemon's known projects.
+ * Projects REST wrapper: the daemon's projects and a named project's folder links.
  */
 import type { Project } from '@qlan-ro/mainframe-types';
 
@@ -53,5 +53,23 @@ export function createProjectsApi(
     return { project: body.data, alreadyExists: false };
   }
 
-  return { getProjects, removeProject, createProject };
+  /** Creates a project from a name; `folders` are absolute directories linked in order. */
+  const createNamedProject = (port: number, name: string, folders?: string[]): Promise<Project> =>
+    http.request<Project>(
+      'POST',
+      `${http.apiBase(port)}/api/projects/named`,
+      folders !== undefined ? { name, folders } : { name },
+    );
+
+  const foldersUrl = (port: number, projectId: string) =>
+    `${http.apiBase(port)}/api/projects/${encodeURIComponent(projectId)}/folders`;
+
+  const getProjectFolders = (port: number, projectId: string): Promise<string[]> =>
+    http.request<string[]>('GET', foldersUrl(port, projectId));
+
+  /** Replaces the links and returns them as saved. Linked folders are never modified on disk. */
+  const setProjectFolders = (port: number, projectId: string, folders: string[]): Promise<string[]> =>
+    http.request<string[]>('PUT', foldersUrl(port, projectId), { folders });
+
+  return { getProjects, removeProject, createProject, createNamedProject, getProjectFolders, setProjectFolders };
 }

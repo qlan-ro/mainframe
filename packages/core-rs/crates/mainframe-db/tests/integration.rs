@@ -40,6 +40,8 @@ mod migrations;
 mod orchestration;
 #[path = "projects.rs"]
 mod projects;
+#[path = "projects_named.rs"]
+mod projects_named;
 #[path = "side_chats.rs"]
 mod side_chats;
 #[path = "tags.rs"]

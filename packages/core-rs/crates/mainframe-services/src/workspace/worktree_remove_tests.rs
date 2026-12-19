@@ -185,6 +185,7 @@ fn project(id: &str, path: &str, parent: Option<&str>) -> Project {
         id: id.to_string(),
         name: id.to_string(),
         path: path.to_string(),
+        kind: Default::default(),
         created_at: String::new(),
         last_opened_at: String::new(),
         parent_project_id: Some(parent.map(str::to_string)),

@@ -122,6 +122,7 @@ pub fn router() -> Router<Arc<AppCtx>> {
     Router::new()
         .route("/api/projects", get(list).post(create))
         .route("/api/projects/{id}", get(get_one).delete(remove))
+        .merge(super::projects_named::router())
 }
 
 #[cfg(test)]

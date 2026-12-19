@@ -168,10 +168,16 @@ export interface ForkChatRequest {
   fromMessageId?: string | null;
 }
 
+/** `path`: one registered directory. `named`: linked folders plus a managed working directory. */
+export type ProjectKind = 'path' | 'named';
+
 export interface Project {
   id: string;
   name: string;
+  /** Where sessions run. A named project's first linked folder, else its managed directory. */
   path: string;
+  /** Always sent by the daemon. */
+  kind?: ProjectKind;
   createdAt: string;
   lastOpenedAt: string;
   parentProjectId?: string | null;

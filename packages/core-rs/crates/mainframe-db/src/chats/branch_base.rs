@@ -1,5 +1,6 @@
 use super::ChatsRepository;
 use crate::DbError;
+use crate::projects::EFFECTIVE_PATH_SQL;
 
 pub struct ClearedWorktreeBase {
     pub chat_id: String,
@@ -14,11 +15,11 @@ impl ChatsRepository {
         branch: &str,
         other: Option<&str>,
     ) -> Result<Vec<(String, String)>, DbError> {
-        let mut stmt = self.db.prepare(
-            "SELECT DISTINCT projects.id, projects.path
+        let mut stmt = self.db.prepare(&format!(
+            "SELECT DISTINCT projects.id, {EFFECTIVE_PATH_SQL}
              FROM chats JOIN projects ON projects.id = chats.project_id
-             WHERE branch_name IN (?, ?) AND base_branch IS NOT NULL",
-        )?;
+             WHERE branch_name IN (?, ?) AND base_branch IS NOT NULL"
+        ))?;
         let rows = stmt.query_map(rusqlite::params![branch, other], |row| {
             Ok((row.get(0)?, row.get(1)?))
         })?;

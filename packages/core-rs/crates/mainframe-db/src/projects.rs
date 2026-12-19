@@ -1,24 +1,34 @@
 use std::path::Path;
 use std::rc::Rc;
 
-use mainframe_types::chat::{NO_PROJECT_ID, Project};
+use mainframe_types::chat::{NO_PROJECT_ID, Project, ProjectKind};
 use mainframe_types::time::now_iso8601;
 use rusqlite::{Connection, OptionalExtension};
 
 use crate::DbError;
 
-const PROJECT_SELECT: &str = "SELECT id, name, path, created_at as createdAt, last_opened_at as lastOpenedAt, \
-     parent_project_id as parentProjectId FROM projects";
+/// A project's working directory: its first linked folder, else `projects.path`.
+pub(crate) const EFFECTIVE_PATH_SQL: &str = "COALESCE((SELECT f.path FROM project_folders f \
+     WHERE f.project_id = projects.id ORDER BY f.position LIMIT 1), projects.path)";
+
+fn project_select() -> String {
+    format!(
+        "SELECT projects.id AS id, name, {EFFECTIVE_PATH_SQL} AS effectivePath, kind, \
+         created_at AS createdAt, last_opened_at AS lastOpenedAt, \
+         parent_project_id AS parentProjectId FROM projects"
+    )
+}
 
 pub struct ProjectsRepository {
-    db: Rc<Connection>,
+    pub(crate) db: Rc<Connection>,
 }
 
 fn row_to_project(row: &rusqlite::Row<'_>) -> rusqlite::Result<Project> {
     Ok(Project {
         id: row.get("id")?,
         name: row.get("name")?,
-        path: row.get("path")?,
+        path: row.get("effectivePath")?,
+        kind: ProjectKind::parse(&row.get::<_, String>("kind")?).unwrap_or_default(),
         created_at: row.get("createdAt")?,
         last_opened_at: row.get("lastOpenedAt")?,
         // parent_project_id is nullable but always present as a column → the
@@ -37,7 +47,8 @@ impl ProjectsRepository {
     /// chat's `project_id` points at it, but it never appears in a listing.
     pub fn list(&self) -> Result<Vec<Project>, DbError> {
         let mut stmt = self.db.prepare(&format!(
-            "{PROJECT_SELECT} WHERE id != ? ORDER BY last_opened_at DESC"
+            "{} WHERE projects.id != ? ORDER BY last_opened_at DESC",
+            project_select()
         ))?;
         let rows = stmt.query_map([NO_PROJECT_ID], row_to_project)?;
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
@@ -51,20 +62,20 @@ impl ProjectsRepository {
         Ok(self
             .db
             .query_row(
-                &format!("{PROJECT_SELECT} WHERE id = ?"),
+                &format!("{} WHERE projects.id = ?", project_select()),
                 [id],
                 row_to_project,
             )
             .optional()?)
     }
 
-    /// Returns `None` for the scratch sentinel path (rule 1), same as an
-    /// unmatched path.
+    /// Matches the registered path (a named project's managed directory), not
+    /// linked folders. Returns `None` for the scratch sentinel path (rule 1).
     pub fn get_by_path(&self, path: &str) -> Result<Option<Project>, DbError> {
         let project = self
             .db
             .query_row(
-                &format!("{PROJECT_SELECT} WHERE path = ?"),
+                &format!("{} WHERE projects.path = ?", project_select()),
                 [path],
                 row_to_project,
             )
@@ -92,6 +103,7 @@ impl ProjectsRepository {
             id,
             name: project_name,
             path: path.to_string(),
+            kind: ProjectKind::Path,
             created_at: now.clone(),
             last_opened_at: now,
             parent_project_id: Some(None),
@@ -113,6 +125,7 @@ impl ProjectsRepository {
             [id],
         )?;
         tx.execute("DELETE FROM chats WHERE project_id = ?", [id])?;
+        tx.execute("DELETE FROM project_folders WHERE project_id = ?", [id])?;
         tx.execute("DELETE FROM projects WHERE id = ?", [id])?;
         tx.commit()?;
         Ok(())

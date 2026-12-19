@@ -6,7 +6,14 @@ import * as launch from '../launch';
 import * as remote from '../remote-access';
 import * as settings from '../settings';
 import * as skillsCli from '../skills-cli';
-import { createProject, getProjects, removeProject } from '../projects';
+import {
+  createNamedProject,
+  createProject,
+  getProjectFolders,
+  getProjects,
+  removeProject,
+  setProjectFolders,
+} from '../projects';
 import { DELETE, GET, PORT, POST, reply, send, itSendsRoutes, withLocalDaemon } from './route-harness';
 
 withLocalDaemon();
@@ -200,6 +207,34 @@ describe('daemon service routes', () => {
       init: send('POST', { path: '/home/user/gamma', name: 'Gamma' }),
       data: PROJECT,
       result: { project: PROJECT, alreadyExists: false },
+    },
+    {
+      name: 'createNamedProject with only a name',
+      call: () => createNamedProject(PORT, 'Northwind'),
+      url: '/api/projects/named',
+      init: send('POST', { name: 'Northwind' }),
+      data: PROJECT,
+    },
+    {
+      name: 'createNamedProject with folders',
+      call: () => createNamedProject(PORT, 'Northwind', ['/a', '/b']),
+      url: '/api/projects/named',
+      init: send('POST', { name: 'Northwind', folders: ['/a', '/b'] }),
+      data: PROJECT,
+    },
+    {
+      name: 'getProjectFolders',
+      call: () => getProjectFolders(PORT, 'proj/one'),
+      url: '/api/projects/proj%2Fone/folders',
+      init: GET,
+      data: ['/a'],
+    },
+    {
+      name: 'setProjectFolders',
+      call: () => setProjectFolders(PORT, 'proj-1', ['/b', '/a']),
+      url: '/api/projects/proj-1/folders',
+      init: send('PUT', { folders: ['/b', '/a'] }),
+      data: ['/b', '/a'],
     },
     {
       name: 'getSkillsCliManifest for an adapter accepts null source fields',

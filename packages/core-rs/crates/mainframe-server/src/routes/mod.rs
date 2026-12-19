@@ -51,7 +51,9 @@ pub mod launch;
 pub mod lsp_routes;
 pub mod mcp;
 pub mod notifications;
+mod project_folders;
 pub mod projects;
+mod projects_named;
 pub mod quota;
 #[cfg(test)]
 mod refusals_tests;

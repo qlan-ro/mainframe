@@ -2,4 +2,5 @@ import { browserFetch } from './browser-fetch';
 import { createProjectsApi } from '@qlan-ro/mainframe-client-core/api/projects';
 import * as http from './http';
 
-export const { getProjects, removeProject, createProject } = createProjectsApi(http, browserFetch);
+export const { getProjects, removeProject, createProject, createNamedProject, getProjectFolders, setProjectFolders } =
+  createProjectsApi(http, browserFetch);

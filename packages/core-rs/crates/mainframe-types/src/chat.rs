@@ -130,25 +130,7 @@ pub enum DisplayStatus {
 pub use wire::Chat;
 mod wire;
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Project {
-    pub id: String,
-    pub name: String,
-    pub path: String,
-    pub created_at: String,
-    pub last_opened_at: String,
-    #[serde(
-        default,
-        deserialize_with = "crate::serde_util::double_option",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub parent_project_id: Option<Option<String>>,
-    /// Derived on read by stat-ing `path`; never persisted, absent on responses that
-    /// do not derive it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub available: Option<bool>,
-}
+pub use crate::project::{Project, ProjectKind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

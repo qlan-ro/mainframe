@@ -182,3 +182,20 @@ fn failed_step_rolls_back_ddl_data_and_version_but_keeps_prior_steps() {
     assert_eq!((kept, user_version(&db)), (7, 1));
     assert!(db.prepare("SELECT * FROM discarded").is_err());
 }
+
+#[test]
+fn a_v50_project_keeps_its_id_and_path_and_becomes_a_path_project() {
+    let db = Connection::open_in_memory().unwrap();
+    run_migrations(&db, 50).unwrap();
+    seed_project(&db);
+
+    run_migrations(&db, LATEST_VERSION).unwrap();
+
+    let row = strings(
+        &db,
+        "SELECT id || ' ' || path || ' ' || kind FROM projects WHERE id = 'p1'",
+    );
+    assert_eq!(row, vec!["p1 /tmp/p1 path"]);
+    let links = strings(&db, "SELECT path FROM project_folders");
+    assert!(links.is_empty());
+}

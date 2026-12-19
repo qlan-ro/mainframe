@@ -158,6 +158,8 @@ mod routes_git_remotes;
 mod routes_git_write;
 #[path = "routes_projects.rs"]
 mod routes_projects;
+#[path = "routes_projects_named.rs"]
+mod routes_projects_named;
 #[path = "routes_search.rs"]
 mod routes_search;
 #[path = "routes_settings.rs"]

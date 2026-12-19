@@ -45,6 +45,7 @@ pub mod model_choice;
 pub mod orchestration;
 pub mod paths;
 pub mod plugin;
+pub mod project;
 pub mod resume;
 pub mod seam_error;
 pub mod search;
