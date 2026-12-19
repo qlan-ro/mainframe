@@ -68,7 +68,7 @@ async fn tree(
     let Some(full) = resolve_and_validate_path(&base, dir_path).await else {
         return fail(StatusCode::FORBIDDEN, "Path outside project");
     };
-    match read_dir_entries(&full, &base, true).await {
+    match read_dir_entries(&full, &base).await {
         Some(entries) => ok(entries),
         None => fail(StatusCode::NOT_FOUND, "Directory not found"),
     }
@@ -76,12 +76,14 @@ async fn tree(
 
 /// Read one directory into sorted `FsEntry`s. `.git` is hidden; symlinks are
 /// resolved via `metadata` (broken ones skipped). Paths are project-relative.
-async fn read_dir_entries(full: &str, base: &str, hide_git: bool) -> Option<Vec<FsEntry>> {
+async fn read_dir_entries(full: &str, base: &str) -> Option<Vec<FsEntry>> {
+    let root = tokio::fs::canonicalize(base).await.ok()?;
+    let directory = Path::new(full).strip_prefix(root).ok()?;
     let mut read_dir = tokio::fs::read_dir(full).await.ok()?;
     let mut entries: Vec<FsEntry> = Vec::new();
     while let Ok(Some(entry)) = read_dir.next_entry().await {
         let name = entry.file_name().to_string_lossy().into_owned();
-        if hide_git && TREE_HIDDEN.contains(&name.as_str()) {
+        if TREE_HIDDEN.contains(&name.as_str()) {
             continue;
         }
         let entry_path = Path::new(full).join(&name);
@@ -89,9 +91,9 @@ async fn read_dir_entries(full: &str, base: &str, hide_git: bool) -> Option<Vec<
             continue; // broken symlink / race
         };
         entries.push(FsEntry {
+            path: directory.join(&name).to_string_lossy().into_owned(),
             name,
             entry_type,
-            path: relative(Path::new(base), &entry_path),
         });
     }
     sort_entries(&mut entries);
