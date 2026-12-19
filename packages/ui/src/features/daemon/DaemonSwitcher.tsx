@@ -1,5 +1,5 @@
 /**
- * The nav rail's daemon switcher (bottom group): a device glyph with the
+ * The nav rail's daemon switcher (bottom group): an account avatar with the
  * connection dot in its corner — name and address in the hint — that opens the
  * picker to the right. Owns the rename/remove dialog state.
  *
@@ -9,6 +9,7 @@
  */
 import { useCallback, useState, useSyncExternalStore, type ComponentProps } from 'react';
 import type { DaemonMeta, DaemonTarget } from '@qlan-ro/mainframe-types';
+import { CircleUserRound } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Hint } from '@/components/ui/hint';
 import { cn } from '@/lib/utils';
@@ -23,7 +24,7 @@ import { AddRemoteDialog, type DialogMode } from './AddRemoteDialog';
 import { DaemonUnreachableBody } from './DaemonUnreachableBody';
 import { useDaemonRegistry } from '@/features/daemon/use-daemon-registry';
 import { useRestoreLastDaemon } from '@/features/daemon/use-restore-last-daemon';
-import { ConnDot, DaemonGlyph, type DaemonStatus } from './daemon-status';
+import { ConnDot, type DaemonStatus } from './daemon-status';
 import { DaemonMenuItems } from './DaemonMenuItems';
 import { DaemonSmallDialog, type SmallDialogKind } from './DaemonSmallDialog';
 
@@ -50,6 +51,7 @@ function SwitcherTrigger({
       type="button"
       data-testid="shell-rail-daemon"
       data-tut="daemon"
+      aria-label={`Account and workers · ${meta.label}`}
       className={cn(
         'relative flex size-9.5 shrink-0 items-center justify-center rounded-[10px] text-muted-foreground transition-colors',
         'hover:bg-sidebar-accent hover:text-foreground focus-visible:focus-line data-[state=open]:bg-sidebar-accent',
@@ -57,7 +59,7 @@ function SwitcherTrigger({
       )}
       {...props}
     >
-      <DaemonGlyph kind={meta.kind} className="size-5 text-current" />
+      <CircleUserRound aria-hidden className="size-5 text-current" />
       <span className="absolute right-[7px] bottom-[7px] flex rounded-full ring-2 ring-sidebar">
         <ConnDot status={status} />
       </span>
@@ -120,7 +122,7 @@ export function DaemonSwitcher() {
     <>
       <DropdownMenu>
         {/* Hint outside the trigger (a Tooltip root forwards nothing to the DOM). */}
-        <Hint label={hintFor(activeMeta)} side="right">
+        <Hint label={`Account and workers · ${hintFor(activeMeta)}`} side="right">
           <DropdownMenuTrigger asChild>
             <SwitcherTrigger meta={activeMeta} status={statusOf(registry.activeId)} />
           </DropdownMenuTrigger>

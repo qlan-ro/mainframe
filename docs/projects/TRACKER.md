@@ -10,10 +10,10 @@
 | #631 | Keep independent private artifact drafts on their worker | Astra 6.3 high | `task_OyY4RwAWMAwzMQlMdquFR` | `feat/projects-drafts` | `4b27addb0`. 114 DB and 1,214 server tests passed on branch |
 | #632 | Make global New session choose a project explicitly | Neon medium | `task_GjSNIusKANZnptt5AjEYQ` | `feat/projects-picker` | Integrated `3a5bb4f71`. 296 relevant tests passed on branch |
 | #633 | Address a project bot with an inline mention chip | Sol 6.2 medium | `task_POaVyERuxN0XRWOq96Pu0` | `feat/projects-mentions` | Integrated `c2159e0c4`. 628 tests passed on branch. Home test pending |
-| #634 | Integrate Project Home, sidebar, bot conversations and My Work | Coordinator and Opus 5.5 high | `task_0MoBxeZMUfuEnDQTLoOpq` | `feat/projects-bots` and integration | Six first-run checks and two navigation races passed with simulated HTTP |
-| #635 | Create and edit private artifacts from chats and files | Neon medium | `task_xpt9ioAkuWtrBEqx4lcDC` | `feat/projects-library` | In progress |
-| #636 | Run sessions on personal workers and resume in Pocket | — | — | — | Open |
-| #637 | Collaborate in a Cloud project through membership and issues | — | — | — | Open |
+| #634 | Integrate Project Home, sidebar, bot conversations and My Work | Coordinator, Opus 5.5 high and Sol medium | `task_0MoBxeZMUfuEnDQTLoOpq`, `task_WLcwpixduZSBgkgfpvV5-` | `feat/projects-bots`, `feat/projects-mywork` and integration | Six first-run checks and two navigation races passed with simulated HTTP |
+| #635 | Create and edit private artifacts from chats and files | Neon medium | `task_xpt9ioAkuWtrBEqx4lcDC` | `feat/projects-library` | Integrated `8fa29292e`. 28 branch checks passed. Live review pending |
+| #636 | Run sessions on personal workers and resume in Pocket | Astra high | `task_Yr3uUBfe1d_7araqyBw3f` | `feat/projects-pocket` | `0d83f21ca`. 704 mobile tests passed. Single active server only |
+| #637 | Collaborate in a Cloud project through membership and issues | Opus high | `task_uJtQyCvwPJJ4xCq0AKUDP` | `feat/projects-membership` | Service in progress |
 | #638 | Publish and review immutable artifact versions | — | — | — | Open |
 | #639 | Follow, fork and revoke a single shared branch | — | — | — | Open |
 | #640 | Run isolated project workers and shared bots | — | — | — | Open |

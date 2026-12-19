@@ -20,8 +20,8 @@
  *                                   prints the host, and the local host is 127.0.0.1:<port>,
  *                                   so only the label separates local from a remote
  *   daemon-picker                — the menu body (DaemonMenuItems root)
- *   daemon-picker-empty          — "No remote daemons yet…" empty state
- *   daemon-picker-add            — "Add remote daemon…" item
+ *   daemon-picker-empty          — "Pair a server you control…" empty state
+ *   daemon-picker-add            — "Add personal worker…" item
  *   daemon-row-<id>              — one daemon item (id='local' for the synthetic local entry)
  *   daemon-row-<id>-active       — Check icon, only rendered when that row is active
  *   daemon-row-<id>-dot          — wrapper around ConnDot (aria-label carries the status word)

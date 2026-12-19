@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type Ref, useImperativeHandle, useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircleIcon, LockIcon, RefreshCwIcon, XIcon } from 'lucide-react';
 import {
   type ArtifactDraft,
@@ -19,6 +19,7 @@ export interface ArtifactLibraryProps {
   projectId: string;
   chatId?: string;
   initialDraftId?: string;
+  dismiss?: Ref<() => void>;
   onClose: () => void;
   onChanged: () => void;
 }
@@ -37,7 +38,14 @@ function toSummary(draft: ArtifactDraft): ArtifactDraftSummary {
   };
 }
 
-export function ArtifactLibrary({ projectId, chatId, initialDraftId, onClose, onChanged }: ArtifactLibraryProps) {
+export function ArtifactLibrary({
+  dismiss,
+  projectId,
+  chatId,
+  initialDraftId,
+  onClose,
+  onChanged,
+}: ArtifactLibraryProps) {
   const [drafts, setDrafts] = useState<ArtifactDraftSummary[]>([]);
   const [listLoading, setListLoading] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
@@ -160,6 +168,7 @@ export function ArtifactLibrary({ projectId, chatId, initialDraftId, onClose, on
     });
   };
 
+  useImperativeHandle(dismiss, () => () => requestNav({ kind: 'close' }));
   const handleCaptured = (created: ArtifactDraft) => {
     handleDraftUpdated(created);
     setSelectedId(created.id);
@@ -191,9 +200,7 @@ export function ArtifactLibrary({ projectId, chatId, initialDraftId, onClose, on
         </Button>
       </header>
 
-      {pendingNav && (
-        <DirtyGuardBanner onConfirm={() => executeNav(pendingNav)} onCancel={() => setPendingNav(null)} />
-      )}
+      {pendingNav && <DirtyGuardBanner onConfirm={() => executeNav(pendingNav)} onCancel={() => setPendingNav(null)} />}
 
       <div className="flex min-h-0 min-w-0 flex-1">
         <DraftListPane

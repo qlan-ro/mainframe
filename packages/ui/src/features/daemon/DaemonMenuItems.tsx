@@ -4,7 +4,7 @@
  *
  * The v1 picker this replaced was a hand-built 324px card; this is the stock
  * team-switcher shape, so a remote's manage actions live in a `DropdownMenuSub`
- * rather than a nested popover. "Add remote daemon…" and "Re-pair…" open the
+ * rather than a nested popover. "Add personal worker…" and "Re-pair…" open the
  * legacy pairing dialog until that flow is ported.
  */
 import {
@@ -152,7 +152,7 @@ export function DaemonMenuItems({
         </DropdownMenuItem>
       )}
 
-      <DropdownMenuLabel className="text-muted-foreground">Daemon</DropdownMenuLabel>
+      <DropdownMenuLabel className="text-muted-foreground">Account and workers</DropdownMenuLabel>
       {local != null && (
         <DropdownMenuItem data-testid={`daemon-row-${local.id}`} onSelect={() => onSwitch(local)}>
           <DaemonItemContent d={local} status={statusOf(local.id)} active={activeId === local.id} />
@@ -161,10 +161,10 @@ export function DaemonMenuItems({
 
       <DropdownMenuSeparator />
 
-      <DropdownMenuLabel className="text-muted-foreground">Remote servers</DropdownMenuLabel>
+      <DropdownMenuLabel className="text-muted-foreground">Personal workers</DropdownMenuLabel>
       {remotes.length === 0 ? (
         <p data-testid="daemon-picker-empty" className="px-2 pb-1.5 text-xs text-muted-foreground">
-          No remote daemons yet. Pair one to offload agents to a server you control.
+          Pair a server you control. You can use it without signing in to Mainframe Cloud.
         </p>
       ) : (
         remotes.map((d) => (
@@ -183,7 +183,7 @@ export function DaemonMenuItems({
 
       <DropdownMenuItem data-testid="daemon-picker-add" onSelect={onAddRemote}>
         <PlusIcon />
-        Add remote daemon…
+        Add personal worker…
       </DropdownMenuItem>
     </div>
   );

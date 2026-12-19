@@ -41,7 +41,6 @@ import { useStableList } from '@/lib/use-stable-list';
 import { useToday } from '@/lib/use-today';
 import { SidebarScrollRegion } from '../shared/SidebarScrollRegion';
 import { HEADER_STACK_DEPTH } from './SessionGroupHeader';
-import { SidebarScopeStrip } from './SidebarScopeStrip';
 import { SessionsSection } from './SessionsSection';
 import { FadeLabel } from '@/components/ui/fade-label';
 
@@ -138,9 +137,6 @@ export function SessionSidebar() {
 
   return (
     <>
-      {/* The scope strip lives here, not in the scrolling body: shadcn
-          documents the header as the home for a workspace switcher, and it is
-          the one thing a long session list must not scroll away. */}
       <SidebarHeader className="gap-0 pt-0 pb-1">
         <div className="flex justify-end">
           <Hint label="Hide sidebar">
@@ -148,12 +144,12 @@ export function SessionSidebar() {
           </Hint>
         </div>
         <NewSessionRow />
-        <SidebarScopeStrip />
       </SidebarHeader>
 
       <SidebarScrollRegion tut="sessions-list" memoryKey="chats" scrollPaddingTop={HEADER_STACK_DEPTH}>
         <SessionLineageProvider value={lineage}>
           <SessionsSection
+            projects={sortedProjects}
             groups={groups}
             projectNames={projectNames}
             draft={draft}

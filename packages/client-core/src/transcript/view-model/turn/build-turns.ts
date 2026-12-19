@@ -130,6 +130,7 @@ function slicesOf(draft: Draft, answer: ReadonlySet<TurnUnit>): MessageSlice[] {
       answer: units.filter((unit) => answer.has(unit)),
     };
   });
+  const answerStart = parts.findIndex((part) => part.answer.length > 0);
   const workHeader = parts.findIndex((part) => part.work.length > 0);
   let footer = parts.length - 1;
   while (footer >= 0 && !parts[footer]!.answer.length) footer--;
@@ -137,6 +138,7 @@ function slicesOf(draft: Draft, answer: ReadonlySet<TurnUnit>): MessageSlice[] {
     ...part,
     turnKey: draft.key,
     header: index === workHeader,
+    ...(index === answerStart && { startsAnswer: true }),
     footer: index === (footer < 0 ? parts.length - 1 : footer),
     follows: draft.follows[index] === true,
   }));

@@ -1,5 +1,6 @@
 import { useTraceExplored } from './use-trace-turn-state';
-import { memo, useMemo, useState, type ReactNode } from 'react';
+import { BotThreadName } from '../bot-thread-context';
+import { memo, useContext, useMemo, useState, type ReactNode } from 'react';
 import { MessagePrimitive } from '@assistant-ui/react';
 import { useMessageId, useThreadMessagesSelector } from '../../view-model/message-data';
 import type { MessageSlice } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
@@ -125,6 +126,7 @@ function useEntries(slice: MessageSlice): ReactNode[] {
 
 function SliceBody({ slice }: { slice: MessageSlice }) {
   const entries = useEntries(slice);
+  const name = useContext(BotThreadName);
   const running = useTurnSelector(({ model }) => model.runningKey === slice.turnKey, false);
   const final = useThreadMessagesSelector((messages) => messages[messages.length - 1]?.id === slice.messageId);
   const empty = entries.length === 0 && !slice.footer;
@@ -156,6 +158,7 @@ function SliceBody({ slice }: { slice: MessageSlice }) {
         final && slice.header && !running && 'pt-3',
       )}
     >
+      {name && slice.startsAnswer && <span className="mb-1 text-body font-medium">{name}</span>}
       <MessagePathContextMenu>{entries}</MessagePathContextMenu>
       {slice.footer && <MessageFooter hideTime={running} />}
     </MessagePrimitive.Root>

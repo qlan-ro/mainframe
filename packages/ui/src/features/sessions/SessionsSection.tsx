@@ -1,14 +1,5 @@
-/**
- * The sessions list, mounted straight into the sidebar.
- *
- * There is no "Sessions" section wrapping it: the group-by groups (Pinned /
- * Today / … , or one per project) ARE the sections, so the panel is one level
- * shallower. The first group's header is parked at the top of the scroll region
- * rather than drawn in the list — it carries filter / sort / more, and those have
- * to stay reachable from the bottom of a long list, the same way Tasks and Tags
- * stay reachable from the top.
- */
-import type { SYNTHETIC_TAGS } from '@qlan-ro/mainframe-types';
+import { ProjectTree, ProjectActions } from '../projects/ProjectTree';
+import type { Project, SYNTHETIC_TAGS } from '@qlan-ro/mainframe-types';
 import { SidebarMenu } from '@/components/ui/sidebar';
 import type { TagRegistry } from '@/features/sessions/tags/use-tag-registry';
 import { SidebarJumpSection } from '../shared/SidebarJumpSection';
@@ -22,6 +13,7 @@ import { SessionsMoreMenu } from './SessionsMoreMenu';
 import { SessionsFilterMenu } from './SessionsFilterMenu';
 
 interface SessionsSectionProps {
+  projects?: readonly Project[];
   groups: SessionGroupResult[];
   /** Project id → name, for the row letters, hover cards and the draft row. */
   projectNames: Record<string, string>;
@@ -36,6 +28,7 @@ interface SessionsSectionProps {
 
 export function SessionsSection({
   groups,
+  projects,
   projectNames,
   draft,
   hasFilters,
@@ -52,12 +45,13 @@ export function SessionsSection({
       <SessionsFilterMenu inUse={tagNames} synthetic={syntheticTags} registry={registry} />
       <SessionSortMenu mode={sortMode} onChange={setSortMode} />
       <SessionsMoreMenu />
+      {projects && <ProjectActions />}
     </>
   );
 
   return (
     <SidebarJumpSection
-      label={groups[0]?.label ?? 'Sessions'}
+      label={projects ? 'Projects' : (groups[0]?.label ?? 'Sessions')}
       testId="sessions-section"
       sticky="top-0"
       actions={actions}
@@ -79,7 +73,11 @@ export function SessionsSection({
           </SidebarMenu>
         )}
 
-        <SessionList groups={groups} projectNames={projectNames} colorOf={registry.colorOf} hasFilters={hasFilters} />
+        {projects?.length ? (
+          <ProjectTree groups={groups} projects={projects} colorOf={registry.colorOf} />
+        ) : (
+          <SessionList groups={groups} projectNames={projectNames} colorOf={registry.colorOf} hasFilters={hasFilters} />
+        )}
       </>
     </SidebarJumpSection>
   );

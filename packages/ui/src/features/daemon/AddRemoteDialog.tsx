@@ -78,7 +78,7 @@ export function AddRemoteBody({
   onDeviceChange,
   onConfirm,
 }: AddRemoteBodyProps) {
-  const title = mode === 'repair' && target != null ? `Re-pair ${target.label}` : 'Add remote daemon';
+  const title = mode === 'repair' && target != null ? `Re-pair ${target.label}` : 'Add personal worker';
   const codeReady = code.length === 6;
   const lockedUrl = mode === 'repair' && target != null ? daemonOrigin(target) : url;
 

@@ -1,0 +1,33 @@
+# Cloud contracts
+
+Mainframe Cloud is one separate service. The loopback instance is for integration tests. Do not mount these routes on worker daemons or expose a worker token to Cloud. The daemon continues to work without a Cloud account.
+
+## Identity
+
+The service accepts an access token validated by the configured identity provider. The service supplies the verified identity to the router as an Axum Extension. Never read the caller from the body, query or a forwarded header. Protect every record with a live membership check. An invite grants nothing before acceptance. The client uses its own Cloud session, separate from daemon pairing and provider accounts. Signing out clears all shared state, preserving local projects and personal worker pairings.
+
+The membership library in `packages/core-rs/crates/mainframe-cloud` exports `VerifiedMember { subject: String, email: String, name: String }` and `CloudStore::open(path: &std::path::Path)`. The entry point `router(store: CloudStore) -> axum::Router` serves paths starting with `/v1`. The service binary, login and client are separate changes. SQLite lives in the service data directory. No import from the desktop database.
+
+## Requests
+
+JSON uses camelCase. Success returns `{data: T}`. Errors return `{error: string, code: string}` with the corresponding HTTP status. Lists return arrays in data. Use opaque IDs. Dates are UTC ISO strings.
+
+- GET /v1/me returns a Member profile, without membershipId or role. GET /v1/projects lists joined projects. POST /v1/projects accepts `{id,name}` and returns Project. Preserve the local ID. Repeating the operation as owner returns the existing project. No file paths or account data in this request.
+- GET /v1/projects/{id} returns Project. GET /v1/projects/{id}/members returns Member[]. POST /v1/projects/{id}/invitations accepts `{email}` and returns Invitation. The owner can list pending invitations there or DELETE an invitation by appending its ID.
+- GET /v1/invitations lists pending invitations for the signed-in verified email. POST /v1/invitations/{id}/accept returns Project. POST /v1/invitations/{id}/decline dismisses the invite. A repeat acceptance for the same live membership is safe. An old invitation cannot resurrect revoked access.
+- DELETE /v1/projects/{id}/members/{membershipId} removes a member or allows them to leave. POST /v1/projects/{id}/transfer accepts `{membershipId}` and returns Project. Only the owner can DELETE /v1/projects/{id}. A removed or deleted project must disappear from the caller’s accessible set immediately.
+- GET and POST /v1/projects/{id}/issues list or create a project issue. Creation accepts `{title, description?, assigneeId?, requestId}`. GET and PATCH /v1/projects/{id}/issues/{issueId} read or update. PATCH accepts `{revision, title?, description?, status?, assigneeId?}`. Omission preserves an assignee, null clears it. GET and POST under /comments list or append `{body,requestId}`. Only active members may use issues. Reject stale edits with 409. Removing a member clears unfinished assignments in that transaction.
+
+## Response shapes
+
+```ts
+type Profile = {id:string, email:string, name:string}
+type Member = Profile & {membershipId:string,role:'owner'|'member'}
+type Project = {id:string,name:string,role:'owner'|'member',membershipId:string}
+type Invitation = {id:string,projectId:string,projectName:string,email:string,expiresAt:string}
+type Issue = {id:string,projectId:string,title:string,description:string,status:'open'|'in_progress'|'done',
+  authorId:string,assigneeId:string|null,revision:number,createdAt:string,updatedAt:string}
+type Comment = {id:string,issueId:string,authorId:string,body:string,createdAt:string}
+```
+
+Author and assignee IDs are membership IDs. Preserve historical attribution. Every admission gets a new membership ID. Bind individual grants to that ID. A reconnect grants no new access by itself. Use worker-local IDs independently for sessions. A membership grants no access to the owner's worker.

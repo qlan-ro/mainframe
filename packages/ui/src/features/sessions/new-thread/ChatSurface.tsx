@@ -42,6 +42,7 @@ import { emitSurfaceIntent } from '@/store/surface-intents';
 import { FindBar } from '@/features/chat/find/FindBar';
 import { DaemonFind } from '@/features/chat/find/DaemonFind';
 import { useFindInChatStore } from '@/features/chat/find/find-in-chat-store';
+import { BotWorkspace } from '../../projects/BotWorkspace';
 import { ChatThread } from '../../chat/thread/ChatThread';
 
 import { useSideChatTab } from '@/features/side-chat/use-side-chat-tab';
@@ -149,17 +150,19 @@ export function ChatSurface() {
       >
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <PanelColumnContext.Provider value="main">
-            <div className="flex min-h-0 flex-1 flex-col *:min-h-0 *:flex-1">
-              <ChatThread
-                emptyState={welcome}
-                header={
-                  <>
-                    <FindBar />
-                    <DaemonFind />
-                  </>
-                }
-              />
-            </div>
+            <BotWorkspace conversation={conversation}>
+              <div className="flex min-h-0 flex-1 flex-col *:min-h-0 *:flex-1">
+                <ChatThread
+                  emptyState={welcome}
+                  header={
+                    <>
+                      <FindBar />
+                      <DaemonFind />
+                    </>
+                  }
+                />
+              </div>
+            </BotWorkspace>
           </PanelColumnContext.Provider>
         </div>
         <SessionPanel state={panelState} />

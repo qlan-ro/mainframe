@@ -61,7 +61,8 @@
       "paths": [
         "packages/ui/src/layout/AppSidebar",
         "packages/ui/src/features/sessions/",
-        "packages/ui/src/features/project-scope/"
+        "packages/ui/src/features/project-scope/",
+        "packages/ui/src/features/projects/"
       ]
     },
     {

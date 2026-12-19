@@ -112,6 +112,7 @@ export interface MessageSlice {
   /** On a hidden prompt's reply that opens its turn: the work the hidden prompt says ended. */
   readonly opens?: readonly TurnCompletion[];
   readonly answer: readonly TurnUnit[];
+  readonly startsAnswer?: boolean;
   /** The message that carries the turn's work row. */
   readonly header: boolean;
   /** The message that carries the turn's footer. */

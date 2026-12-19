@@ -1,0 +1,124 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { BotDirectory, ProjectBot } from '@qlan-ro/mainframe-types';
+import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
+import { useBotMentions } from '@/features/chat/composer/bot-mentions';
+import { resetBotDirectories } from '../bot-directory';
+import { BotWorkspace } from '../BotWorkspace';
+
+const fake = vi.hoisted(() => ({ chat: 'home', list: vi.fn(), consult: vi.fn(), save: vi.fn(), folders: vi.fn() }));
+vi.mock('@/lib/api/project-bots', () => ({ projectBots: fake }));
+vi.mock('@/lib/api/artifacts', () => ({ listArtifactDrafts: async () => [{ id: 'draft', title: 'Private brief' }] }));
+vi.mock('@/lib/api/projects', () => ({ getProjectFolders: fake.folders }));
+vi.mock('@/features/chat/runtime/chat-extras', () => ({
+  useChatExtrasSelector: (select: (extras: unknown) => unknown) =>
+    select({ state: { chatConfig: { id: fake.chat, projectId: 'p' } } }),
+}));
+vi.mock('../../sessions/use-projects', () => ({ useProjects: () => ({ projects: [{ id: 'p', name: 'Northwind' }] }) }));
+vi.mock('../../sessions/new-thread/use-project-tasks', () => ({
+  useProjectTasks: () => ({ state: 'ready', tasks: [] }),
+}));
+vi.mock('../../sessions/runtime/use-thread-items', () => ({ useThreadItems: () => [] }));
+vi.mock('@assistant-ui/react', () => ({ useAui: () => ({ threads: {} }) }));
+vi.mock('../ConsultReceipt', () => ({
+  ConsultReceipt: ({ consult }: { consult: { name: string } }) => <span>Asked {consult.name}</span>,
+}));
+
+const bot: ProjectBot = {
+  id: 'finch',
+  chatId: 'specialist',
+  name: 'Finch',
+  coordinator: false,
+  instructions: '',
+  adapterId: 'codex',
+  model: null,
+  shared: false,
+  skills: [],
+  delegation: 'ask',
+};
+const directory: BotDirectory = {
+  revision: 3,
+  projectInstructions: 'Team',
+  myInstructions: 'Private',
+  bots: [{ ...bot, id: 'atlas', chatId: 'home', name: 'Atlas', coordinator: true }, bot],
+};
+function Child() {
+  const context = useBotMentions();
+  return context ? (
+    <button onClick={() => void context.onConsult('finch', 'Which date?').catch(() => undefined)}>
+      Ask {context.bots.map((b) => b.name).join(',')}
+    </button>
+  ) : (
+    <span>Ordinary chat</span>
+  );
+}
+function app() {
+  return (
+    <DaemonPortProvider port={42231}>
+      <BotWorkspace conversation={fake.chat}>
+        <Child />
+      </BotWorkspace>
+    </DaemonPortProvider>
+  );
+}
+beforeEach(() => {
+  fake.chat = 'home';
+  fake.list.mockResolvedValue(directory);
+  fake.folders.mockResolvedValue([]);
+});
+afterEach(() => {
+  vi.resetAllMocks();
+  resetBotDirectories();
+});
+
+it('keeps the overview alongside Home and leaves direct specialist sessions separate', async () => {
+  const { rerender } = render(app());
+  await screen.findByText('Ask Finch');
+  expect(await screen.findByText('Private brief')).toBeVisible();
+  expect(screen.getByText('Needs attention')).toBeVisible();
+  fake.chat = 'specialist';
+  rerender(app());
+  expect(screen.getByRole('region', { name: 'Conversation with Finch' })).toBeVisible();
+  expect(screen.queryByText('Needs attention')).not.toBeInTheDocument();
+  expect(screen.queryByText('Ask Finch')).not.toBeInTheDocument();
+  fake.chat = 'regular';
+  rerender(app());
+  expect(screen.queryByTestId('bot-workspace')).not.toBeInTheDocument();
+  expect(screen.getByText('Ordinary chat')).toBeVisible();
+});
+
+it('keeps a failed edit in place and saves both scopes using the original revision', async () => {
+  fake.save.mockRejectedValueOnce(new Error('Revision changed')).mockResolvedValueOnce(directory);
+  render(app());
+  fireEvent.click(await screen.findByLabelText('Project settings'));
+  const input = screen.getByLabelText('Project instructions');
+  fireEvent.change(input, { target: { value: 'Use British spelling' } });
+  fireEvent.click(screen.getByText('Save instructions'));
+  await screen.findByText('Revision changed');
+  expect(input).toHaveValue('Use British spelling');
+  expect(fake.save).toHaveBeenCalledWith(42231, 'p', {
+    revision: 3,
+    projectInstructions: 'Use British spelling',
+    myInstructions: 'Private',
+  });
+});
+it('does not send if a specialist became shared after selection', async () => {
+  render(app());
+  const ask = await screen.findByText('Ask Finch');
+  fake.list.mockResolvedValueOnce({ ...directory, bots: [{ ...bot, shared: true }] });
+  fireEvent.click(ask);
+  await waitFor(() => expect(fake.list).toHaveBeenCalledTimes(2));
+  expect(fake.consult).not.toHaveBeenCalled();
+});
+it('retries the same request after a lost response and leaves the overview visible', async () => {
+  fake.consult.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ chatId: 'child' });
+  render(app());
+  const ask = await screen.findByText('Ask Finch');
+  fireEvent.click(ask);
+  await waitFor(() => expect(fake.consult).toHaveBeenCalledTimes(1));
+  fireEvent.click(ask);
+  await screen.findByText('Asked Finch');
+  expect(fake.consult.mock.calls[0]).toEqual([42231, 'p', 'finch', expect.any(String), 'Which date?']);
+  expect(fake.consult.mock.calls[1]).toEqual(fake.consult.mock.calls[0]);
+  expect(screen.getByText('Needs attention')).toBeVisible();
+});

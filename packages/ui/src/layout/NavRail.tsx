@@ -7,7 +7,7 @@
  * view's list in the sidebar and its content in the body (D1). The bottom
  * cluster is the app's ambient chrome that ISN'T a view: the updater (app and
  * provider CLI updates; null while idle), the daemon switcher (device + connection dot, opens the picker),
- * and appearance — then Settings.
+ * appearance, Settings and the account menu.
  *
  * Not `SidebarRail`, which is the sidebar primitive's resize handle.
  */
@@ -97,8 +97,8 @@ export function NavRail() {
       <div className="flex-1" />
       <div className="flex flex-col items-center gap-1.5">
         <RailUpdateButton />
-        <DaemonSwitcher />
         <RailPreferences settings={view === 'settings'} openSettings={() => select('settings')} />
+        <DaemonSwitcher />
       </div>
     </nav>
   );

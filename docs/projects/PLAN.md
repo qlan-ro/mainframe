@@ -30,3 +30,10 @@ Use the real app and persisted data. James and Olivia represent two independent 
 ## Acceptance
 
 Track each journey in TRACKER.md. A code commit alone cannot pass a journey. Record a commit, observable result, independent review, test evidence and remaining gaps. Repeat affected journeys after integration. Check the real two-client flow, mobile reconnect, migrations and rollback before calling the implementation ready. Keep tickets open through review and until confirmed delivery on main.
+
+## Integration notes
+
+- Reserve migration 51 for private artifact snapshots, 52 for named projects and folder links, and 53 for bot directories and consults. Exercise that sequence from the last released schema, 50. Branch-local migration numbers are provisional.
+- Use the existing worker pairing and token storage from the bottom rail avatar. Opening an existing conversation in Pocket must never create a new chat. Require the exact worker and project, including when a different worker has the same chat ID.
+- [Cloud contract](CLOUD.md) covers the separate service and the verified identity boundary. Project access and worker access are separate grants.
+- Keep the first-run welcome if there are no projects. It supports creating a named project, opening an existing folder, and starting without a project.
