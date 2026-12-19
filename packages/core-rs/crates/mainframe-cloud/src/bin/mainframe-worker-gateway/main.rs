@@ -1,0 +1,112 @@
+#![forbid(unsafe_code)]
+#![cfg_attr(
+    test,
+    allow(clippy::unwrap_used, reason = "Test fixtures and assertions")
+)]
+mod access;
+mod config;
+mod policy;
+mod proxy;
+#[cfg(test)]
+mod tests;
+mod upgrade;
+
+use std::net::Ipv4Addr;
+use std::sync::Arc;
+
+use access::{Checker, Denied, Guard};
+use axum::Router;
+use axum::extract::{Request, State};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use config::Config;
+use policy::Kind;
+use proxy::fail;
+use tower_http::limit::RequestBodyLimitLayer;
+
+const BODY_LIMIT: usize = 30 * 1024 * 1024;
+
+fn cors(headers: &mut HeaderMap, origin: Option<HeaderValue>) {
+    if let Some(origin) = origin {
+        headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, origin);
+        headers.insert(header::VARY, HeaderValue::from_static("Origin"));
+    }
+    headers.insert(
+        header::ACCESS_CONTROL_ALLOW_METHODS,
+        HeaderValue::from_static("GET, POST, PUT, PATCH, DELETE, OPTIONS"),
+    );
+    headers.insert(
+        header::ACCESS_CONTROL_ALLOW_HEADERS,
+        HeaderValue::from_static("Content-Type, Authorization"),
+    );
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+}
+
+async fn admit(checker: Arc<Checker>, request: Request) -> Response {
+    let Some(kind) = policy::route(request.method(), request.uri().path(), request.headers())
+    else {
+        return fail(StatusCode::NOT_FOUND, "Not found");
+    };
+    let (query_ticket, query) = policy::split_query(request.uri().query());
+    let ticket = match kind {
+        Kind::Http => policy::bearer(request.headers()),
+        Kind::Socket => query_ticket,
+    };
+    let Some(ticket) = ticket else {
+        return fail(StatusCode::UNAUTHORIZED, "Unauthorized");
+    };
+    match checker.check(&ticket).await {
+        Ok(()) => {}
+        Err(Denied::Inactive) => return fail(StatusCode::UNAUTHORIZED, "Unauthorized"),
+        Err(Denied::Unavailable) => {
+            return fail(StatusCode::SERVICE_UNAVAILABLE, "Access check unavailable");
+        }
+    }
+    let target = match query {
+        Some(query) => format!("{}?{query}", request.uri().path()),
+        None => request.uri().path().to_owned(),
+    };
+    let port = checker.config().daemon_port;
+    let guard = Guard::new(checker, ticket);
+    match kind {
+        Kind::Http => proxy::forward(request, port, target, guard).await,
+        Kind::Socket => upgrade::forward(request, port, target, guard).await,
+    }
+}
+
+async fn handle(State(checker): State<Arc<Checker>>, request: Request) -> Response {
+    let origin = request.headers().get(header::ORIGIN).cloned();
+    let safe = origin
+        .as_ref()
+        .is_none_or(|value| value.to_str().is_ok_and(policy::safe_origin));
+    if !safe {
+        return fail(StatusCode::FORBIDDEN, "Origin not allowed");
+    }
+    let mut response = if request.method() == Method::OPTIONS {
+        StatusCode::NO_CONTENT.into_response()
+    } else {
+        admit(checker, request).await
+    };
+    cors(response.headers_mut(), origin);
+    response
+}
+
+fn app(checker: Arc<Checker>) -> Router {
+    Router::new()
+        .fallback(handle)
+        .with_state(checker)
+        .layer(RequestBodyLimitLayer::new(BODY_LIMIT))
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let config = Config::parse(|name| std::env::var(name).ok())?;
+    let port = config.gateway_port;
+    let checker = Arc::new(Checker::new(config)?);
+    let listener = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, port)).await?;
+    axum::serve(listener, app(checker)).await?;
+    Ok(())
+}
