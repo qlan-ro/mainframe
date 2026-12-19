@@ -41,6 +41,7 @@
  * the same status-flip inline; see its docstring for why this is safe
  * without an adapter round-trip.
  */
+import { isKnowledgeCommand, saveKnowledgeCommand } from '@/features/projects/knowledge-command';
 import { useAui, useAuiState } from '@assistant-ui/react';
 import { isDraftSessionId } from '@/store/layout-persist';
 import type { EnterWhileRunning } from '@/store/ui-prefs';
@@ -63,6 +64,50 @@ import { serializeComposition } from './serialize-composition';
 /** `steer` folds the message into the running turn; anything else sends or queues it (C9). */
 export type SubmitComposition = (mode?: EnterWhileRunning) => void;
 
+type Composer = ReturnType<typeof useAui>['composer'];
+
+function plainNote(threadId: string, composer: Composer) {
+  const segments = useComposerSegments.getState().byThread[threadId];
+  return (
+    !readLiveComposerState(composer).attachments.length &&
+    !draftItemsOf(threadId).length &&
+    !sessionReferencesFor(threadId).size &&
+    !segments?.liveQuote &&
+    !segments?.committed.length
+  );
+}
+
+function submitKnowledge(threadId: string, composer: Composer, text: string) {
+  const chat = chatControllerRegistry.get(threadId)?.getState().chatConfig;
+  const runtime = composer.__internal_getRuntime?.();
+  void saveKnowledgeCommand(chat?.noProject ? undefined : chat?.projectId, text, plainNote(threadId, composer), () => {
+    if (runtime !== composer.__internal_getRuntime?.()) return;
+    if (readLiveComposerState(composer).text === text && plainNote(threadId, composer)) composer.reset();
+  });
+}
+
+function keepUnsent(
+  threadId: string,
+  composer: Composer,
+  text: string,
+  attachments: Parameters<typeof holdUnsent>[0]['sent'],
+) {
+  return isDraftSessionId(threadId) && !chatControllerRegistry.get(threadId)?.hasRemoteId()
+    ? holdUnsent({
+        threadId,
+        draft: {
+          text,
+          composition: useComposerSegments.getState().byThread[threadId],
+          items: [...draftItemsOf(threadId)],
+          attachments: [...readLiveComposerState(composer).attachments],
+          references: Object.fromEntries(sessionReferencesFor(threadId)),
+        },
+        setup: getDraftConfig(threadId),
+        sent: attachments,
+      })
+    : undefined;
+}
+
 export function useSubmitComposition(): SubmitComposition {
   const aui = useAui();
   const threadId = useActiveThreadId();
@@ -82,6 +127,10 @@ export function useSubmitComposition(): SubmitComposition {
     if (text === '' && state.attachments.length === 0 && items.length === 0) return;
 
     const references = sessionReferencesFor(threadId);
+    if (isKnowledgeCommand(state.text)) {
+      submitKnowledge(threadId, composer, state.text);
+      return;
+    }
     const wireText = expandSessionMentions(text, [...references.keys()]);
     // Captures and code annotations go in last: their block must open the
     // message, and a label inside quoted code is not a session mention.
@@ -89,21 +138,7 @@ export function useSubmitComposition(): SubmitComposition {
     const attachments = [...content.attachments, ...state.attachments.map(toCompleteAttachment)];
     const runConfig = mode === 'steer' ? withSteer(state.runConfig) : state.runConfig;
     // A draft's first message is kept whole; in a session only its captures need keeping.
-    const unsentId =
-      isDraftSessionId(threadId) && !chatControllerRegistry.get(threadId)?.hasRemoteId()
-        ? holdUnsent({
-            threadId,
-            draft: {
-              text: state.text,
-              composition,
-              items: [...items],
-              attachments: [...state.attachments],
-              references: Object.fromEntries(references),
-            },
-            setup: getDraftConfig(threadId),
-            sent: attachments,
-          })
-        : undefined;
+    const unsentId = keepUnsent(threadId, composer, state.text, attachments);
     if (!unsentId) holdSentCaptures(threadId, content.captures);
     aui.thread.append({
       role: 'user',

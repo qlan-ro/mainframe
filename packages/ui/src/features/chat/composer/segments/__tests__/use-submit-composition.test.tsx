@@ -224,3 +224,12 @@ it('sends captures ahead of the files, and gives them back when the send fails',
   expect(restoreSentCapture(capture!.id)).toBe(true);
   expect(draftItemsOf(THREAD_ID)).toEqual([capture]);
 });
+
+it('never sends a project knowledge command with a private file or drops the draft', () => {
+  composer.text = 'Save to project knowledge: Use navy.';
+  composer.attachments = [FILE];
+  submit();
+  expect(append).not.toHaveBeenCalled();
+  expect(composer.text).toBe('Save to project knowledge: Use navy.');
+  expect(composer.attachments).toEqual([FILE]);
+});

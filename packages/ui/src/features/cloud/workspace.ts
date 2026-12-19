@@ -135,3 +135,12 @@ export function useSharedWork(localId?: string) {
     openIssue: project && project.membershipId === openIssue?.membershipId ? openIssue.id : undefined,
   };
 }
+
+export function projectAccess(localId: string) {
+  const account = useCloudAccount.getState().account;
+  if (!account) return null;
+  const current = useShared.getState();
+  if (current.account !== account || !current.snapshot) return undefined;
+  const project = current.snapshot.projects.find((p) => boundProject(account, p) === localId);
+  return project ? { account, project } : null;
+}

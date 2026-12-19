@@ -1,0 +1,90 @@
+import { createCloudKnowledgeApi } from '@qlan-ro/mainframe-client-core/api/cloud-knowledge';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { mfToast } from '@/lib/toast';
+import { projectAccess } from '../cloud/workspace';
+import { rememberKnowledge } from '../cloud/project-knowledge';
+import { useCloudAccount } from '../cloud/account';
+
+const prefix = /^save to project knowledge:/i;
+export function isKnowledgeCommand(text: string) {
+  return prefix.test(text);
+}
+const attempts = new Map<string, { text: string; id: string; busy: boolean }>();
+
+function localKey(id: string) {
+  return (
+    'mf:local-knowledge:' +
+    JSON.stringify([useCloudAccount.getState().account?.profile.id ?? null, getActiveDaemon().id, id])
+  );
+}
+
+export function readLocalKnowledge(id: string): string[] {
+  try {
+    const rows: unknown = JSON.parse(localStorage.getItem(localKey(id)) ?? '[]');
+    return Array.isArray(rows) ? rows.filter((row) => typeof row === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLocal(id: string, text: string) {
+  if (getActiveDaemon().kind !== 'local') throw new Error('Open the local project on its worker to save this note.');
+  const rows = readLocalKnowledge(id);
+  if (rows.includes(text)) return;
+  rows.push(text);
+  if (rows.length > 100 || rows.join('').length > 16000) throw new Error('Project knowledge is full.');
+  localStorage.setItem(localKey(id), JSON.stringify(rows));
+}
+
+async function save(id: string, text: string) {
+  const access = projectAccess(id);
+  if (access === undefined) throw new Error('Wait for Mainframe Cloud to reconnect before saving.');
+  if (!access) {
+    saveLocal(id, text);
+    return 'Saved to this project on this Mac';
+  }
+  const { account, project } = access;
+  const key = JSON.stringify([project.membershipId, id]);
+  const last = attempts.get(key);
+  if (last?.busy) return;
+  const attempt = { text, id: last?.text === text ? last.id : crypto.randomUUID(), busy: true };
+  attempts.set(key, attempt);
+  try {
+    const data = await createCloudKnowledgeApi(account.transport, project.id).add({ text, requestId: attempt.id });
+    attempts.delete(key);
+    if (projectAccess(id)?.project.membershipId !== project.membershipId) return;
+    rememberKnowledge(access, data);
+    return 'Saved to shared project knowledge';
+  } catch (e) {
+    attempt.busy = false;
+    if (account.signal.aborted) attempts.delete(key);
+    throw e;
+  }
+}
+
+export async function saveKnowledgeCommand(
+  projectId: string | undefined,
+  raw: string,
+  plain: boolean,
+  onSuccess: () => void,
+) {
+  const text = raw.replace(prefix, '').trim();
+  if (!plain || !text || /[\r\n]/.test(raw) || Array.from(text).length > 500) {
+    mfToast.error('Send one line of up to 500 characters without files, quotes or references.');
+    return;
+  }
+  if (!projectId) {
+    mfToast.error('Open a project chat to save project knowledge.');
+    return;
+  }
+  try {
+    const message = await save(projectId, text);
+    if (!message) return;
+    onSuccess();
+    mfToast.success(message);
+  } catch (error) {
+    mfToast.error('Couldn’t save project knowledge', {
+      description: error instanceof Error ? error.message : undefined,
+    });
+  }
+}

@@ -86,3 +86,27 @@ it('receives new instructions on sync and forgets them when membership ends', as
   await act(refreshCloud);
   expect(result.current).toBeNull();
 });
+
+it('a knowledge command publishes only the one requested line and deduplicates a retry', async () => {
+  const account = setup();
+  const { result } = renderHook(() => useSharedWork('p1'));
+  await waitFor(() => expect(result.current?.project).toEqual(ownerProject));
+  const transport = vi.mocked(account.transport);
+  const requests: unknown[] = [];
+  transport.mockImplementation(async (request) => {
+    if (request.method === 'POST') {
+      requests.push(request.body);
+      if (requests.length === 1) throw new Error('connection lost');
+    }
+    return { status: 200, body: { data: { entries: [], revision: 0, instructions: '' } } };
+  });
+  const { saveKnowledgeCommand } = await import('../../projects/knowledge-command');
+  const clear = vi.fn();
+  const submit = () => saveKnowledgeCommand('p1', 'Save to project knowledge: Use navy.', true, clear);
+  await submit();
+  expect(clear).not.toHaveBeenCalled();
+  await Promise.all([submit(), submit()]);
+  expect(requests).toEqual(Array(2).fill({ text: 'Use navy.', requestId: expect.any(String) }));
+  expect(requests[1]).toEqual(requests[0]);
+  expect(clear).toHaveBeenCalledOnce();
+});

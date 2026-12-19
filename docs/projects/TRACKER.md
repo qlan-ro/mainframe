@@ -27,11 +27,12 @@
 | #633 | Restore consults and include a selected draft | Astra high | `task_oWYkJ-wtppAt6Ur7oZnXV` | `feat/projects-consults` | Integrated `4f8eed6cc`. Both QA workers upgraded to v56 |
 | #636 | List bot conversations on multiple Pocket workers | Sol medium | `task_YKroiBYcgG1sbCOjHyENe` | `feat/projects-mobile-workers` | Integrated `3796e62fd`. 707 tests on branch. Device check pending |
 | #637 | Share owner instructions and explicit project knowledge | Opus high | `task_F9dLGICEs9iD7rxUouIgj` | `feat/projects-knowledge` | Integrated `7eea643e5`. 49 Cloud tests and binary test passed |
-| #636 | Compare exact revisions and handle folders without Git | Neon medium | `task_nTa-KT9Iho140NKXC5E0-` | `feat/projects-checkout` | `927220e89` ready for integration. 34 UI tests on branch |
+| #636 | Compare exact revisions and handle folders without Git | Neon medium | `task_nTa-KT9Iho140NKXC5E0-` | `feat/projects-checkout` | Integrated `0630131b9`. 34 UI tests on branch. Both Git endpoints returned 200 in a managed folder |
 | #636 | Pin private bot homes to personal workers | Opus high | `task_gVK839Icv4WvYnqBsHnV6` | `feat/projects-placement` | In progress |
 | #634 | Deliver private context for the current turn | Opus high | `task_BFPrDfWnIkrA1cxIzEp-p` | `feat/projects-turn-context` | In progress |
 | #639 | Follow a reviewed conversation read-only | Neon medium | `task_GWixjl2weEe1jcqBQ0GNc` | `feat/projects-share-ui` | In progress |
-| #640 | Manage project worker grants and revoke shares | Astra high | `task_p5JckkEP0SXdPNVYAQnUH` | `feat/projects-worker-grants` | In progress |
+| #639 | Authorize live view connections | Astra high | `task_vWkaIjxj1hK9xfz5wmIXf` | `feat/projects-share-signals` | In progress |
+| #640 | Manage project worker grants and revoke shares | Astra high | `task_p5JckkEP0SXdPNVYAQnUH` | `feat/projects-worker-grants` | Integrated `d44503b22`. 62 Cloud checks on branch. No worker provisioning yet |
 | #641 | Keep later prototype journeys separate from first release | — | — | — | Later |
 
 ## Journey checks
@@ -48,7 +49,7 @@
 | J08 | S2 | Update instructions in the same Home chat | Live subset | James published v1 and v2. Olivia saw each revision read-only. Pending provider check |
 | J09 | S2 | Approve a bot handoff | Open | — |
 | J10 | S2 | Manage personal memory | Live subset | Olivia saved a project preference. Reload and account isolation pending |
-| J11 | S2 | Save a color choice for the project | Open | — |
+| J11 | S2 | Save a color choice for the project | Live subset | Sent an explicit note in Home. Cloud held only the single sentence. Provider retrieval pending. |
 | J12 | S2 | Complete a personal todo | Live subset | Added, reopened and completed a private todo |
 | J13 | S2 | Ask the personal assistant | In progress | Assistant view integrated |
 | J14 | S3 | Switch Cloud accounts | Live subset | Device sign-in with two fictional accounts. Real identity provider untested |

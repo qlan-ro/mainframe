@@ -27,6 +27,7 @@ import { ComposerAddMenu } from './attachments/ComposerAddMenu';
 import { useLongTextPaste } from './attachments/use-long-text-paste';
 import { ComposerAttachments } from './attachments/ComposerAttachmentStrip';
 import { useActiveThreadId } from '../runtime/use-active-thread-id';
+import { KnowledgeAudience } from '@/features/projects/KnowledgeAudience';
 import { ComposerTriggers } from './triggers/ComposerTriggers';
 import { ComposerField, useChipFieldBridge } from './composer-field';
 import { QueuedRows } from './queue/QueuedRows';
@@ -162,6 +163,7 @@ function ComposerCard({
             >
               <QueuedRows />
               <UnsentNotices />
+              <KnowledgeAudience />
               <ComposerAttachments insertAsText={longTextPaste.insertAsText} />
               {threadId && <ComposerSegments threadId={threadId} />}
             </InputGroupAddon>
