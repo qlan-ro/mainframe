@@ -50,7 +50,7 @@ it.each([
   ['clears a filter that points elsewhere', ['proj-a'], 'proj-b', []],
   ['keeps a filter on the picked project', ['proj-b'], 'proj-b', ['proj-b']],
   ['keeps a filter that names it among others', ['proj-a', 'proj-b'], 'proj-b', ['proj-a', 'proj-b']],
-  ['clears any filter for "No project"', ['proj-a'], null, []],
+  ['keeps any filter for "No project"', ['proj-a'], null, ['proj-a']],
 ])('sets the draft up afresh and %s', async (_what, before, projectId, after) => {
   scopeTo(before);
   markDraftDiscarded(ID);

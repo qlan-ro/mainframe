@@ -6,12 +6,11 @@
  *   `listed` so neither a cold boot nor a failed request (after a daemon switch,
  *   say) takes a draft's composer away.
  * - A brand-new local thread (__LOCALID_* / status 'new' / no messages) whose
- *   draft already resolved a project (seeded by useNewThreadAutoConfig when a
- *   project pill is active, or by the ChatEmptyState welcome flow itself —
- *   Tasks 11-13) shows the ChatThread with the Welcome empty-state in its
- *   message column; the composer stays live so the first send still flows
- *   through onNew → coordinator → ONE `session/new` (no chat is created until the
- *   first send, D3).
+ *   draft already resolved a project (explicitly scoped by a project action or
+ *   picked in the welcome picker) shows the ChatThread with the Welcome
+ *   empty-state in its message column; the composer stays live so the first send
+ *   still flows through onNew → coordinator → ONE `session/new` (no chat is
+ *   created until the first send, D3).
  * - A new local thread with NO project resolved shows the same Welcome
  *   empty-state in its choose-project form: the welcome screen owns the
  *   project picker (the old anchored "NEW SESSION IN…" popover is gone), and
@@ -30,7 +29,6 @@
  */
 import { useEffect } from 'react';
 import { useAui, useAuiState } from '@assistant-ui/react';
-import { soleProjectId, useSessionFilters } from '@/store/session-filters';
 import { SessionPanel } from '@/features/session-panel/SessionPanel';
 import { useSessionPanelState } from '@/features/session-panel/use-session-panel-state';
 import { PanelColumnContext } from '@/features/session-panel/panel-control-store';
@@ -49,15 +47,12 @@ import { ChatThread } from '../../chat/thread/ChatThread';
 import { useSideChatTab } from '@/features/side-chat/use-side-chat-tab';
 import { useChatExtrasSelector } from '@/features/chat/runtime/chat-extras';
 import { ChatEmptyState } from './ChatEmptyState';
-import { useNewThreadAutoConfig } from './use-new-thread-auto-config';
 import { useProjects } from '../use-projects';
 import { useDraftConfigStore } from '../runtime/draft-config';
 import { IDLE_INITIALIZATION, useNewThreadReady } from '../runtime/new-thread-ready-store';
 import { useIsNewThreadSwitchPending } from './new-thread-switch-pending';
 
 function useChatBindings() {
-  // Seeds the draft + marks-ready when a project pill is active (skips the picker).
-  useNewThreadAutoConfig();
   const aui = useAui();
   useConversationShortcuts(aui);
   useShortcutAction('chat.find', () => {
@@ -76,23 +71,17 @@ function useDraftSurface(mainThreadId: string | null | undefined) {
   const messageCount = useAuiState((s) => s.thread.messages.length);
   const draftCfg = useDraftConfigStore((s) => (mainThreadId ? s.drafts.get(mainThreadId) : undefined));
   const { projects, listed } = useProjects();
-  // Paired with use-new-thread-auto-config's seed condition: both read the SOLE
-  // scoped project, so a multi-project scope can never show "Initializing…" for
-  // a seed that will not fire.
-  const filterProjectId = useSessionFilters((s) => soleProjectId(s.filterProjectIds));
   const switchPending = useIsNewThreadSwitchPending();
   const initialization = useNewThreadReady((s) =>
     mainThreadId ? s.getInitialization(mainThreadId) : IDLE_INITIALIZATION,
   );
-  const isReady = useNewThreadReady((s) => (mainThreadId ? s.readyIds.has(mainThreadId) : false));
 
   const isNewLocal =
     mainThreadId != null && mainThreadId.startsWith('__LOCALID_') && itemStatus === 'new' && messageCount === 0;
 
   const isInitializing = switchPending || initialization.status === 'initializing';
   const initializationFailed = initialization.status === 'error';
-  const waitingForProject = initialization.status === 'idle' && filterProjectId != null && draftCfg == null && !isReady;
-  const waiting = isNewLocal && (isInitializing || initializationFailed || waitingForProject);
+  const waiting = isNewLocal && (isInitializing || initializationFailed);
   const firstRun =
     isNewLocal &&
     listed &&

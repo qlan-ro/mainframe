@@ -104,6 +104,11 @@ it('releases the claim when the switch itself fails', async () => {
   await expect(open({}, { runtimeThreads: { getState: () => slot, switchToNewThread } })).rejects.toThrow('blew up');
 });
 
+it('opens an unpicked draft without clearing the filter or initializing', async () => {
+  await open({ projectId: undefined, prefill: 'ignored' }, { scope: ['proj-old'] });
+  expect(steps).toEqual(['return to chat-1', 'reset null', 'switch…']);
+});
+
 it('says why the draft could not be initialized, and does not prefill it', async () => {
   await open({ prefill: 'hello' }, { initializeDraft: () => Promise.reject(new Error('boom')) });
   expect(steps.slice(3)).toEqual(['error Couldn’t initialize session: boom']);

@@ -1,4 +1,4 @@
-/** Overlapping New Session triggers settle on one No project draft; only assistant-ui's threads and the daemon API are fakes. */
+/** Global New session opens an unpicked draft (Choose a project), supersedes pending project drafts, and leaves scoped project starts to useStartProjectSession. */
 import type { ReactNode } from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,12 +8,13 @@ import { getProviderSettings } from '@/lib/api/settings';
 import { seedAdapters } from '@/store/adapters';
 import { useSessionFilters } from '@/store/session-filters';
 import { DaemonPortProvider } from '../../runtime/daemon-port-context';
-import { getDraftConfig } from '../../runtime/draft-config';
+import { getDraftConfig, setDraftConfig } from '../../runtime/draft-config';
 import { useNewThreadReady } from '../../runtime/new-thread-ready-store';
+import { isDraftDiscarded } from '../discarded-drafts';
 import { resetNewThreadDraft } from '../reset-new-thread-draft';
 import { useDraftReturnTarget } from '../use-draft-return-target';
 import { useOpenNewThreadDraft } from '../use-open-new-thread-draft';
-import { useStartNewSession } from '../use-start-new-session';
+import { useStartNewSession, useStartProjectSession } from '../use-start-new-session';
 
 const aui = vi.hoisted(() => ({ threads: {} as object }));
 vi.mock('@assistant-ui/react', () => ({ useAui: () => aui }));
@@ -50,8 +51,19 @@ const wrapper = ({ children }: { children: ReactNode }) => (
   <DaemonPortProvider port={31415}>{children}</DaemonPortProvider>
 );
 function mount() {
-  const { result } = renderHook(() => ({ start: useStartNewSession(), open: useOpenNewThreadDraft() }), { wrapper });
-  return { start: () => act(() => result.current.start()), open: result.current.open };
+  const { result } = renderHook(
+    () => ({
+      start: useStartNewSession(),
+      startProject: useStartProjectSession(),
+      open: useOpenNewThreadDraft(),
+    }),
+    { wrapper },
+  );
+  return {
+    start: () => act(() => result.current.start()),
+    startProject: (projectId: string) => act(() => result.current.startProject(projectId)),
+    open: result.current.open,
+  };
 }
 const isReady = () => useNewThreadReady.getState().isReady(DRAFT);
 
@@ -73,49 +85,59 @@ beforeEach(() => {
 });
 
 describe.each(['boot', 'empty'] as const)('from a %s draft slot', (slot) => {
-  it('repeated triggers settle on one No project draft, in the scope and with the way back it had', async () => {
-    fakeThreads(slot);
-    const settings = deferred<Awaited<ReturnType<typeof getProviderSettings>>>();
-    const model = deferred<string>();
-    vi.mocked(getProviderSettings).mockReturnValue(settings.promise);
-    vi.mocked(getEffectiveModel).mockReturnValue(model.promise);
+  it('opens an unpicked draft without initializing or changing the sidebar filter, and dedupes repeat triggers', async () => {
+    const threads = fakeThreads(slot);
     const { start } = mount();
 
     start();
-    await waitFor(() => expect(getProviderSettings).toHaveBeenCalled());
     start();
-    settings.resolve({ claude: { defaultMode: 'acceptEdits' } });
-    await waitFor(() => expect(getEffectiveModel).toHaveBeenCalled());
+    await waitFor(() => expect(threads.getState().newThreadId).toBe(DRAFT));
+    await waitFor(() => expect(isDraftDiscarded(DRAFT)).toBe(true));
     start();
-    expect(getDraftConfig(DRAFT)).toBeUndefined();
-    model.resolve('claude-fable-5-1');
-    await waitFor(() => expect(isReady()).toBe(true));
 
-    expect(getDraftConfig(DRAFT)).toMatchObject({
-      projectId: null,
-      permissionMode: 'acceptEdits',
-      model: 'default',
-      cliModel: 'claude-fable-5-1',
-    });
-    expect(getProviderSettings).toHaveBeenCalledTimes(1);
-    expect(getEffectiveModel).toHaveBeenCalledExactlyOnceWith(31415, 'claude', undefined);
+    expect(threads.getState().mainThreadId).toBe(DRAFT);
+    expect(getDraftConfig(DRAFT)).toBeUndefined();
+    expect(isReady()).toBe(false);
+    expect(getProviderSettings).not.toHaveBeenCalled();
+    expect(getEffectiveModel).not.toHaveBeenCalled();
     expect(useSessionFilters.getState().filterProjectIds).toEqual(new Set(['proj-source']));
     expect(useDraftReturnTarget.getState().returnThreadId).toBe(SOURCE);
   });
 
-  it('opens a draft again after it was left during the model lookup', async () => {
+  it('reopens the unpicked draft after leaving it for an existing chat', async () => {
     const threads = fakeThreads(slot);
-    const model = deferred<string>();
-    vi.mocked(getEffectiveModel).mockReturnValueOnce(model.promise);
     const { start } = mount();
+
     start();
-    await waitFor(() => expect(getEffectiveModel).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(threads.getState().newThreadId).toBe(DRAFT));
     threads.switchToThread(SOURCE);
     start();
+
     expect(threads.getState().mainThreadId).toBe(DRAFT);
-    await waitFor(() => expect(isReady()).toBe(true));
-    model.resolve('sonnet');
+    expect(getDraftConfig(DRAFT)).toBeUndefined();
+    expect(getProviderSettings).not.toHaveBeenCalled();
   });
+});
+
+it.each([
+  ['a project draft', 'proj-source'],
+  ['a No project draft', null],
+])('resets %s back to unpicked and keeps its return target', async (_kind, existingProjectId) => {
+  const threads = fakeThreads('boot');
+  threads.switchToThread(DRAFT);
+  useDraftReturnTarget.setState({ returnThreadId: SOURCE });
+  setDraftConfig(DRAFT, { projectId: existingProjectId, adapterId: 'claude' });
+  useNewThreadReady.getState().markReady(DRAFT);
+  const { start } = mount();
+
+  start();
+  await waitFor(() => expect(isDraftDiscarded(DRAFT)).toBe(true));
+
+  expect(getDraftConfig(DRAFT)).toBeUndefined();
+  expect(isReady()).toBe(false);
+  expect(getProviderSettings).not.toHaveBeenCalled();
+  expect(useDraftReturnTarget.getState().returnThreadId).toBe(SOURCE);
+  expect(useSessionFilters.getState().filterProjectIds).toEqual(new Set(['proj-source']));
 });
 
 it('supersedes a project switch before its draft is observable', async () => {
@@ -126,8 +148,10 @@ it('supersedes a project switch before its draft is observable', async () => {
   start();
   start();
   await project;
-  await waitFor(() => expect(getDraftConfig(DRAFT)?.projectId).toBeNull());
-  expect(getProviderSettings).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(isDraftDiscarded(DRAFT)).toBe(true));
+  expect(getDraftConfig(DRAFT)).toBeUndefined();
+  expect(isReady()).toBe(false);
+  expect(getProviderSettings).not.toHaveBeenCalled();
   expect(setText).not.toHaveBeenCalled();
   expect(useDraftReturnTarget.getState().returnThreadId).toBe(SOURCE);
 });
@@ -140,9 +164,27 @@ it('replaces a project draft still loading, which then changes neither the draft
   const project = open({ projectId: 'proj-source', prefill: 'Project prompt' });
   await waitFor(() => expect(getEffectiveModel).toHaveBeenCalledTimes(1));
   start();
-  await waitFor(() => expect(getDraftConfig(DRAFT)?.projectId).toBeNull());
+  await waitFor(() => expect(isDraftDiscarded(DRAFT)).toBe(true));
   model.resolve('sonnet');
   await project;
-  expect(getDraftConfig(DRAFT)?.projectId).toBeNull();
+  expect(getDraftConfig(DRAFT)).toBeUndefined();
+  expect(isReady()).toBe(false);
   expect(setText).not.toHaveBeenCalled();
+});
+
+it('useStartProjectSession explicitly scopes a draft to the chosen project and dedupes repeat triggers', async () => {
+  fakeThreads('boot');
+  const settings = deferred<Awaited<ReturnType<typeof getProviderSettings>>>();
+  vi.mocked(getProviderSettings).mockReturnValue(settings.promise);
+  const { startProject } = mount();
+
+  startProject('proj-source');
+  await waitFor(() => expect(getProviderSettings).toHaveBeenCalledTimes(1));
+  startProject('proj-source');
+  settings.resolve({ claude: { defaultMode: 'acceptEdits' } });
+  await waitFor(() => expect(isReady()).toBe(true));
+
+  expect(getDraftConfig(DRAFT)).toMatchObject({ projectId: 'proj-source', permissionMode: 'acceptEdits' });
+  expect(getProviderSettings).toHaveBeenCalledTimes(1);
+  expect(useDraftReturnTarget.getState().returnThreadId).toBe(SOURCE);
 });

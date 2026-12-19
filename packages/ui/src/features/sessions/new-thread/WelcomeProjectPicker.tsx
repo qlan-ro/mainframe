@@ -70,7 +70,7 @@ export function WelcomeProjectPicker({
       >
         <DropdownMenuLabel className="text-muted-foreground">Project</DropdownMenuLabel>
         <DropdownMenuRadioGroup
-          value={projectId === null ? 'none' : projectId}
+          value={projectId === null ? 'none' : (projectId ?? '')}
           onValueChange={(id) => onSelect(id === 'none' ? null : id)}
         >
           {sortedProjects.map((project) => (

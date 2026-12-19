@@ -11,7 +11,8 @@
  * this switch instead of racing it and cancelling it out from under us.
  */
 import { isCreatePending } from '../runtime/new-thread-coordinator';
-import { beginNewThreadSwitch, isNewThreadSwitchPending } from './new-thread-switch-pending';
+import { markDraftDiscarded } from './discarded-drafts';
+import { beginNewThreadSwitch, isNewThreadSwitchPending, UNPICKED_PROJECT } from './new-thread-switch-pending';
 export interface OpenNewThreadDraftDeps {
   filterProjectIds: ReadonlySet<string>;
   clearProjectFilter: () => void;
@@ -32,7 +33,8 @@ export interface OpenNewThreadDraftDeps {
 }
 
 export interface OpenNewThreadDraftArgs {
-  projectId: string | null;
+  /** undefined = unpicked (Choose a project), null = No project, string = scoped project. */
+  projectId?: string | null;
   adapterId?: string;
   prefill?: string;
 }
@@ -90,7 +92,7 @@ export async function openNewThreadDraft(args: OpenNewThreadDraftArgs, deps: Ope
   }
 
   prepareDraftSwitch(deps);
-  const { isCurrent, release } = beginNewThreadSwitch(projectId);
+  const { isCurrent, release } = beginNewThreadSwitch(projectId === undefined ? UNPICKED_PROJECT : projectId);
   let newThreadId: string | null;
   try {
     await runtimeThreads.switchToNewThread();
@@ -103,6 +105,12 @@ export async function openNewThreadDraft(args: OpenNewThreadDraftArgs, deps: Ope
     mfToastError('Couldn’t open a new session', {
       description: 'The new session never became active. Try again.',
     });
+    return;
+  }
+
+  if (projectId === undefined) {
+    // Prevent useActiveIdentity from bridging a prior draft's project on the reused local id.
+    markDraftDiscarded(newThreadId);
     return;
   }
 

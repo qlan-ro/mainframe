@@ -23,7 +23,6 @@ vi.mock('@assistant-ui/react', () => ({
   useAui: () => ({ threads: { switchToThread: () => {} } }),
 }));
 vi.mock('../../use-projects', () => ({ useProjects: () => ({ projects: fake.projects, listed: fake.listed }) }));
-vi.mock('../use-new-thread-auto-config', () => ({ useNewThreadAutoConfig: () => undefined }));
 vi.mock('../../../chat/thread/ChatThread', () => ({
   ChatThread: ({ emptyState, header }: { emptyState?: ReactNode; header?: ReactNode }) => (
     <div data-testid="thread">
@@ -93,7 +92,7 @@ it.each<[string, string[], () => void]>([
   ['a draft with a project', NEW_SESSION, () => {}],
   ['a draft whose project nothing has chosen', NEW_SESSION, () => unseeded()],
   ['a scope of several projects, which chooses none', NEW_SESSION, () => unseeded('proj-a', 'proj-b')],
-  ['a scope of one project, whose draft is about to be seeded', INITIALIZING, () => unseeded('proj-a')],
+  ['a scope of one project, which still chooses none', NEW_SESSION, () => unseeded('proj-a')],
   ['a draft still initializing', INITIALIZING, () => initialization({ status: 'initializing' })],
   ['a draft that failed to', ['Couldn’t initialize session'], () => initialization({ status: 'error' })],
   ['no projects', ['first-run'], () => (fake.projects = [])],
