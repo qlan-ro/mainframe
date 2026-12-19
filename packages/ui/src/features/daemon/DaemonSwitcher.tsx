@@ -29,6 +29,7 @@ import { useRestoreLastDaemon } from '@/features/daemon/use-restore-last-daemon'
 import { ConnDot, type DaemonStatus } from './daemon-status';
 import { DaemonMenuItems } from './DaemonMenuItems';
 import { DaemonSmallDialog, type SmallDialogKind } from './DaemonSmallDialog';
+import { WorkerProjectDialog } from '@/features/projects/placement/WorkerProjectDialog';
 
 type DialogState = { kind: SmallDialogKind; target: DaemonMeta } | null;
 type PairingState = { mode: DialogMode; target?: DaemonMeta } | null;
@@ -157,6 +158,7 @@ export function DaemonSwitcher() {
       </DropdownMenu>
 
       {login && <CloudSignIn close={closeLogin} />}
+      <WorkerProjectDialog />
       {dialog != null && (
         <DaemonSmallDialog kind={dialog.kind} target={dialog.target} onClose={closeDialog} onConfirm={handleConfirm} />
       )}

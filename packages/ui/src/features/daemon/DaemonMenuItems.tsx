@@ -28,6 +28,7 @@ import {
   DropdownMenuSubTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
+import { WorkerPreferenceItems } from '@/features/projects/placement/WorkerPreferenceItems';
 import { ConnDot, DAEMON_STATUS, DaemonGlyph, type DaemonStatus } from './daemon-status';
 
 export interface DaemonMenuItemsProps {
@@ -185,6 +186,9 @@ export function DaemonMenuItems({
         <PlusIcon />
         Add personal worker…
       </DropdownMenuItem>
+
+      <DropdownMenuSeparator />
+      <WorkerPreferenceItems activeId={activeId} />
     </div>
   );
 }

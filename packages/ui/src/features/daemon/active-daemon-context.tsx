@@ -95,6 +95,11 @@ export function ActiveDaemonProvider({ children, initialTarget }: ActiveDaemonPr
   return <ActiveDaemonContext.Provider value={{ target, switchTo }}>{children}</ActiveDaemonContext.Provider>;
 }
 
+/** The switch, where a surface can render outside the provider. */
+export function useDaemonSwitch(): ActiveDaemonContextValue['switchTo'] | undefined {
+  return useContext(ActiveDaemonContext)?.switchTo;
+}
+
 export function useActiveDaemon(): ActiveDaemonContextValue {
   const ctx = useContext(ActiveDaemonContext);
   if (ctx === null) {

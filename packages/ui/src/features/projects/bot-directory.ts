@@ -3,11 +3,18 @@ import { create } from 'zustand';
 import type { BotDirectory, NewProjectBot, ProjectBot, ProjectInstructions } from '@qlan-ro/mainframe-types';
 import { projectBots } from '@/lib/api/project-bots';
 import { openSessionById } from '@/lib/session-nav';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useAdapters } from '@/store/adapters';
 import { useSettingsStore } from '@/store/settings';
+import { useProjectsStore } from '@/store/projects';
 import { mfToast } from '@/lib/toast';
 import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { resolveDefaultAdapterId } from '../sessions/new-thread/default-adapter';
+import { useDaemonSwitch } from '../daemon/active-daemon-context';
+import { daemonTarget } from '../daemon/use-daemon-registry';
+import { openHome, openRemoteBot } from './placement/open-placed';
+import type { RemoteBot } from './placement/placement-store';
+import { WorkerUnavailable } from './placement/worker-client';
 
 type Listing = { data?: BotDirectory; error?: string; loading: boolean };
 const useDirectory = create<{ entries: Map<string, Listing> }>(() => ({ entries: new Map() }));
@@ -73,6 +80,9 @@ export function useDirectBot(chatId?: string | null) {
   });
 }
 
+const projectName = (id: string) =>
+  useProjectsStore.getState().projects.find((p) => p.id === id)?.name ?? 'this project';
+
 function commitDirectory(id: string, data: BotDirectory) {
   pending.delete(id);
   update(id, { data, loading: false });
@@ -94,28 +104,55 @@ export async function addSpecialist(port: number, id: string, input: NewProjectB
   return result;
 }
 
+async function openHere(port: number, id: string, bot: ProjectBot, adapterId: string, turn: number) {
+  const chat = await projectBots.open(port, id, bot.id, { adapterId: bot.adapterId ?? adapterId });
+  if (turn !== navigation) return;
+  const current = useDirectory.getState().entries.get(id)?.data;
+  if (current)
+    commitDirectory(id, {
+      ...current,
+      bots: current.bots.map((b) => (b.id === bot.id ? { ...b, chatId: chat.id } : b)),
+    });
+  if (!openSessionById(chat.id)) throw new Error('Try opening the conversation again.');
+}
+
+function useSwitchToWorker() {
+  const switchTo = useDaemonSwitch();
+  return async (workerId: string) => {
+    const target = await daemonTarget(workerId);
+    if (!switchTo || !target) throw new WorkerUnavailable('That worker is no longer paired with this Mac.');
+    await switchTo(target);
+  };
+}
+
+/** Opens a bot where it lives: here, or on the worker its placement names (D57). */
 export function useOpenBot() {
   const port = useDaemonPort();
   const adapters = useAdapters();
   const defaultId = useSettingsStore((s) => s.general.defaultAdapterId);
-  return async (id: string, selected?: ProjectBot) => {
+  const switchToWorker = useSwitchToWorker();
+  return async (id: string, selected?: ProjectBot | RemoteBot) => {
     const turn = ++navigation;
+    const from = getActiveDaemon().id;
+    const adapterId = resolveDefaultAdapterId(defaultId, adapters);
     try {
+      if (selected && 'workerId' in selected) return void (await openRemoteBot(selected, switchToWorker));
       const list = await directory(port, id);
       if (turn !== navigation) return;
       const bot = list.bots.find((b) => (selected ? selected.id === b.id : b.coordinator));
       if (!bot) throw new Error('This bot is unavailable.');
-      const adapterId = bot.adapterId ?? resolveDefaultAdapterId(defaultId, adapters);
-      const chat = await projectBots.open(port, id, bot.id, { adapterId });
-      if (turn !== navigation) return;
-      const current = useDirectory.getState().entries.get(id)?.data ?? list;
-      commitDirectory(id, {
-        ...current,
-        bots: current.bots.map((b) => (b.id === bot.id ? { ...b, chatId: chat.id } : b)),
+      if (!bot.coordinator) return await openHere(port, id, bot, adapterId, turn);
+      await openHome({
+        projectId: id,
+        originName: projectName(id),
+        homeChatId: bot.chatId,
+        adapterId: bot.adapterId ?? adapterId,
+        openHere: () => openHere(port, id, bot, adapterId, turn),
+        switchToWorker,
       });
-      if (!openSessionById(chat.id)) throw new Error('Try opening the conversation again.');
     } catch (error) {
-      if (turn === navigation)
+      // A switch to another worker resets the directories; its failures still need saying.
+      if (turn === navigation || getActiveDaemon().id !== from || error instanceof WorkerUnavailable)
         mfToast.error('Couldn’t open conversation', {
           description: error instanceof Error ? error.message : undefined,
         });

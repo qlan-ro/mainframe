@@ -1,0 +1,67 @@
+import { useMemo } from 'react';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useRemoteDaemons } from '@/features/daemon/use-daemon-registry';
+import { LOCAL_WORKER } from './placement-store';
+
+export interface WorkerChoice {
+  id: string;
+  label: string;
+}
+
+const FOLLOW = 'default';
+
+/** This Mac and every paired personal worker. Signing in to Cloud adds nothing here. */
+export function useWorkerChoices(): WorkerChoice[] {
+  const remotes = useRemoteDaemons();
+  return useMemo(
+    () => [{ id: LOCAL_WORKER, label: 'This Mac' }, ...remotes.map((m) => ({ id: m.id, label: m.label }))],
+    [remotes],
+  );
+}
+
+export const choiceLabel = (choices: WorkerChoice[], id: string) =>
+  choices.find((c) => c.id === id)?.label ?? 'Unpaired worker';
+
+interface Props {
+  label: string;
+  testId: string;
+  choices: WorkerChoice[];
+  /** A worker id; absent follows the default. */
+  value?: string;
+  /** Offers "Default · …" when the setting can follow the default worker. */
+  defaultWorker?: string;
+  disabled?: boolean;
+  onChange: (workerId: string | undefined) => void;
+}
+
+export function WorkerSelect({ label, testId, choices, value, defaultWorker, disabled, onChange }: Props) {
+  const options = [...choices];
+  if (value && !choices.some((c) => c.id === value)) options.push({ id: value, label: 'Unpaired worker' });
+  return (
+    <Label className="flex items-center justify-between gap-3">
+      <span className="min-w-0 truncate">{label}</span>
+      <Select
+        value={value ?? FOLLOW}
+        disabled={disabled}
+        onValueChange={(next) => onChange(next === FOLLOW ? undefined : next)}
+      >
+        <SelectTrigger aria-label={label} data-testid={testId} className="w-56">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {defaultWorker != null && (
+            <SelectItem value={FOLLOW} data-testid={`${testId}-default`}>
+              Default · {choiceLabel(choices, defaultWorker)}
+            </SelectItem>
+          )}
+          {options.map((c) => (
+            <SelectItem key={c.id} value={c.id} data-testid={`${testId}-${c.id}`}>
+              {c.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </Label>
+  );
+}

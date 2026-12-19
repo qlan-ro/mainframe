@@ -1,0 +1,100 @@
+/**
+ * Requests to one of this person's workers without switching to it, through
+ * the pairing it already has. Nothing here pairs, signs in or falls back.
+ */
+import { ApiRequestError, createHttpClient } from '@qlan-ro/mainframe-client-core/api/http';
+import { createProjectBotsApi } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import type { ClientFetch } from '@qlan-ro/mainframe-client-core/api/http-port';
+import type { BotDirectory, Chat, NewProjectBot, Project, ProjectBot } from '@qlan-ro/mainframe-types';
+import { useSyncExternalStore } from 'react';
+import { getActiveDaemon, subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
+import { daemonTarget, peekRemoteDaemons } from '@/features/daemon/use-daemon-registry';
+import { LOCAL_WORKER } from './placement-store';
+
+const TIMEOUT_MS = 8000;
+
+export class WorkerUnavailable extends Error {
+  override name = 'WorkerUnavailable';
+}
+
+interface Target {
+  baseUrl: string;
+  token: string | null;
+  label: string;
+}
+
+export function workerLabel(workerId: string): string {
+  if (workerId === LOCAL_WORKER) return 'This Mac';
+  return peekRemoteDaemons().find((m) => m.id === workerId)?.label ?? 'Unpaired worker';
+}
+
+async function targetOf(workerId: string): Promise<Target> {
+  const active = getActiveDaemon();
+  const label = workerLabel(workerId);
+  const target = active.id === workerId ? active : await daemonTarget(workerId);
+  if (target == null) {
+    if (workerId === LOCAL_WORKER) throw new WorkerUnavailable('This Mac isn’t reachable from here.');
+    throw new WorkerUnavailable('That worker is no longer paired with this Mac.');
+  }
+  if (target.kind === 'remote' && !target.token) throw new WorkerUnavailable(`Pair ${label} again to use it.`);
+  return { baseUrl: target.baseUrl, token: target.token, label };
+}
+
+function timedFetch(label: string): ClientFetch {
+  return async (url, init) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+    try {
+      return await fetch(url, { ...(init as RequestInit), signal: controller.signal });
+    } catch {
+      throw new WorkerUnavailable(`${label} is offline or unreachable.`);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+}
+
+function explain(label: string, error: unknown): never {
+  if (error instanceof ApiRequestError && error.status === 401)
+    throw new WorkerUnavailable(`Pair ${label} again to use it.`);
+  throw error;
+}
+
+export interface WorkerApi {
+  workerId: string;
+  label: string;
+  projects(): Promise<Project[]>;
+  directory(projectId: string): Promise<BotDirectory>;
+  create(projectId: string, input: NewProjectBot): Promise<ProjectBot>;
+  open(projectId: string, botId: string, adapterId?: string): Promise<Chat>;
+  chat(chatId: string): Promise<Chat>;
+}
+
+export async function workerApi(workerId: string): Promise<WorkerApi> {
+  const target = await targetOf(workerId);
+  const http = createHttpClient(
+    { getBaseUrl: () => target.baseUrl, getToken: () => target.token },
+    timedFetch(target.label),
+  );
+  const bots = createProjectBotsApi(http);
+  const call = <T>(request: Promise<T>) => request.catch((e: unknown) => explain(target.label, e));
+  return {
+    workerId,
+    label: target.label,
+    projects: () => call(http.request<Project[]>('GET', `${http.apiBase()}/api/projects`)),
+    directory: (projectId) => call(bots.list(0, projectId)),
+    create: (projectId, input) => call(bots.create(0, projectId, input)),
+    open: (projectId, botId, adapterId) => call(bots.open(0, projectId, botId, { adapterId })),
+    chat: (chatId) => call(http.request<Chat>('GET', `${http.apiBase()}/api/chats/${encodeURIComponent(chatId)}`)),
+  };
+}
+
+/** A first user message started the provider turn; opening a conversation starts none. */
+export function conversationStarted(chat: Chat): boolean {
+  return !!chat.claudeSessionId || chat.totalTokensInput > 0 || !!chat.isRunning || chat.displayStatus === 'working';
+}
+
+/** The active worker's id, without needing the active-daemon provider. */
+export function useActiveWorkerId(): string {
+  return useSyncExternalStore(subscribeActiveDaemon, () => getActiveDaemon().id);
+}

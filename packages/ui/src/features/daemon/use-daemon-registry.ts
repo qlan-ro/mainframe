@@ -72,6 +72,11 @@ export function useRemoteDaemons(): DaemonMeta[] {
   return useSyncExternalStore(subscribeRemotes, () => remotesSnapshot);
 }
 
+/** The paired remotes as last loaded, read outside React. */
+export function peekRemoteDaemons(): DaemonMeta[] {
+  return remotesSnapshot;
+}
+
 // `useDaemonPort()` tracks the CURRENTLY ACTIVE daemon's port (App.tsx's
 // `DaemonGatedShell` derives it from `target.baseUrl`), not a fixed "local
 // sidecar" port — it equals the remote's port whenever a remote is active.
@@ -82,6 +87,17 @@ export function useRemoteDaemons(): DaemonMeta[] {
 // the synthetic "local" entry's host/baseUrl permanently (127.0.0.1:<remote's
 // port>), because `buildLocalTarget` had nothing else to read from.
 let cachedLocalPort: number | null = null;
+
+/**
+ * How to reach `id` through its stored pairing, without switching to it.
+ * Reads the live remote snapshot, not a render's closure: a caller may hold a
+ * callback from before an `add()` that just persisted the daemon.
+ */
+export async function daemonTarget(id: string, localPort = cachedLocalPort): Promise<DaemonTarget | undefined> {
+  if (id === 'local') return localPort == null ? undefined : buildLocalTarget(localPort);
+  const meta = remotesSnapshot.find((m) => m.id === id);
+  return meta && buildRemoteTarget(meta);
+}
 
 export function useDaemonRegistry(): UseDaemonRegistryResult {
   const port = useDaemonPort();
@@ -137,23 +153,10 @@ export function useDaemonRegistry(): UseDaemonRegistryResult {
 
   const switchTo = useCallback(
     async (id: string): Promise<void> => {
-      let resolved: DaemonTarget;
-      if (id === 'local') {
-        resolved = buildLocalTarget(localPort);
-      } else {
-        // Read the live module-level snapshot, NOT the `remotes` value closed
-        // over by this callback. A caller (e.g. AddRemoteDialog.handleConfirm)
-        // may hold a `switchTo` reference from a render that predates a
-        // just-finished `add()` — that callback's own remotes closure would
-        // never see the daemon add() just persisted. remotesSnapshot is
-        // updated synchronously by loadRemotes() before add()'s awaited
-        // reload() resolves, so it is always current at call time.
-        const meta = remotesSnapshot.find((m) => m.id === id);
-        if (meta == null) {
-          console.warn('[useDaemonRegistry] switchTo: unknown id', id);
-          return;
-        }
-        resolved = await buildRemoteTarget(meta);
+      const resolved = await daemonTarget(id, localPort);
+      if (resolved == null) {
+        console.warn('[useDaemonRegistry] switchTo: unknown id', id);
+        return;
       }
       await contextSwitchTo(resolved);
     },

@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils';
 import { useStartProjectSession } from '../sessions/new-thread/use-start-new-session';
 import { useBotDirectory, useOpenBot } from './bot-directory';
 import type { ProjectView, ProjectFilter } from './project-tree';
+import { RemoteBotRows } from './placement/RemoteBotRows';
 
 interface Props {
   project: Project;
@@ -115,6 +116,7 @@ function ProjectBots({ project, active, create }: Props) {
           {bot.shared && <Users aria-label="Shared" className="size-3.5" />}
         </Button>
       ))}
+      <RemoteBotRows projectId={project.id} className={cn(row, 'w-full')} open={(bot) => void open(project.id, bot)} />
     </>
   );
 }

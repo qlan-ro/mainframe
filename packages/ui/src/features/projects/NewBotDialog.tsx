@@ -17,6 +17,21 @@ import { useSettingsStore } from '@/store/settings';
 import { resolveDefaultAdapterId } from '../sessions/new-thread/default-adapter';
 import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { addSpecialist } from './bot-directory';
+import { createOnWorker } from './placement/open-placed';
+import { defaultWorkerOf, usePlacement } from './placement/placement-store';
+import { useWorkerChoices, WorkerSelect } from './placement/WorkerSelect';
+import { useActiveWorkerId } from './placement/worker-client';
+import { useProjectsStore } from '@/store/projects';
+
+/** Starts on the default personal worker while it is paired, otherwise here. */
+function useRunsOn() {
+  const activeId = useActiveWorkerId();
+  const choices = useWorkerChoices();
+  const preferred = usePlacement(defaultWorkerOf);
+  const [picked, setPicked] = useState<string>();
+  const worker = picked ?? (choices.some((c) => c.id === preferred) ? preferred : activeId);
+  return { here: activeId, choices, worker, setWorker: setPicked };
+}
 
 export function NewBotDialog({ id, close }: { id: string; close: () => void }) {
   const adapters = useAdapters().filter((a) => a.installed);
@@ -29,12 +44,21 @@ export function NewBotDialog({ id, close }: { id: string; close: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const port = useDaemonPort();
+  const runsOn = useRunsOn();
+  const projectName = useProjectsStore((s) => s.projects.find((p) => p.id === id)?.name ?? 'this project');
   const valid = !!name.trim() && adapters.some((a) => a.id === adapter);
+  async function create() {
+    const input = { name: name.trim(), instructions: instructions.trim(), adapterId: adapter };
+    if (runsOn.worker === runsOn.here) return !!(await addSpecialist(port, id, input));
+    const origin = { workerId: runsOn.here, projectId: id };
+    return !!(await createOnWorker(runsOn.worker, origin, projectName, input));
+  }
   async function submit() {
     if (!valid || busy) return;
     setBusy(true);
+    setError('');
     try {
-      await addSpecialist(port, id, { name: name.trim(), instructions: instructions.trim(), adapterId: adapter });
+      if (!(await create())) return setBusy(false);
       close();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Couldn’t create bot.');
@@ -84,6 +108,14 @@ export function NewBotDialog({ id, close }: { id: string; close: () => void }) {
               ))}
             </SelectContent>
           </Select>
+          <WorkerSelect
+            label="Runs on"
+            testId="bot-worker"
+            choices={runsOn.choices}
+            value={runsOn.worker}
+            onChange={(workerId) => workerId && runsOn.setWorker(workerId)}
+          />
+          <p className="text-meta text-muted-foreground">Its conversations and memory stay on that worker.</p>
           {!adapters.length && <p role="status">Install a provider to create a bot.</p>}
           {error && (
             <p role="alert" className="text-sm text-destructive">
