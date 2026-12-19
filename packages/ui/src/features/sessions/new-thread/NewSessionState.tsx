@@ -21,6 +21,7 @@ import { useDraftConfig, type DraftCfg } from '../runtime/draft-config';
 import { useProjects } from '../use-projects';
 import type { SessionItem } from '../view-model/chat-to-thread-custom';
 import { sessionStatus } from '../view-model/session-status';
+import { RunOnPanel } from '../run-on/RunOnPanel';
 import { useProjectTasks } from './use-project-tasks';
 import { useRecentSessions } from './use-recent-sessions';
 
@@ -263,10 +264,12 @@ function NoProjectState({ draft }: { draft: DraftCfg | undefined }) {
 }
 
 export function NewSessionState() {
-  const draft = useDraftConfig(useSideAwareThreadId());
+  const threadId = useSideAwareThreadId();
+  const draft = useDraftConfig(threadId);
   return (
     <div data-testid="sessions-welcome" className="flex min-h-full flex-col justify-end">
       <div className="flex flex-col gap-[22px] px-1 pb-3">
+        <RunOnPanel threadId={threadId} />
         {draft?.projectId != null ? (
           <ProjectState projectId={draft.projectId} draft={draft} />
         ) : (

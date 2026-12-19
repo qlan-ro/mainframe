@@ -1,67 +1,12 @@
 import { useMemo, useState } from 'react';
-import ReactMarkdown, { type Components } from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 import type { CloudArtifactBundle } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
-import { Button } from '@/components/ui/button';
 import { DraftPreview } from '@/features/artifact-library/DraftPreview';
 import { decodeDraftFile, formatByteSize } from '@/features/artifact-library/draft-files';
 import { Choice } from './Fields';
-import { sandboxDocument } from './sandbox-document';
-
-const markdownComponents: Components = {
-  a: ({ children }) => <span className="underline">{children}</span>,
-  img: ({ alt }) => <span>{alt}</span>,
-};
-
-function MarkdownPreview({ text }: { text: string }) {
-  return (
-    <div className="aui-md overflow-auto rounded-md border border-border bg-card p-4">
-      <ReactMarkdown skipHtml remarkPlugins={[remarkGfm]} components={markdownComponents}>
-        {text}
-      </ReactMarkdown>
-    </div>
-  );
-}
 
 function BundleFile({ bundle, file }: { bundle: CloudArtifactBundle; file: CloudArtifactBundle['files'][number] }) {
-  const [source, setSource] = useState(false);
   const decoded = useMemo(() => decodeDraftFile(file.path, file.contentBase64), [file]);
-  const html = decoded.previewKind === 'html' ? decoded.text : null;
-  const document = useMemo(
-    () => (html === null ? undefined : sandboxDocument(bundle, file.path, html)),
-    [bundle, file.path, html],
-  );
-  if (decoded.previewKind === 'markdown' && decoded.text !== null) return <MarkdownPreview text={decoded.text} />;
-  return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2">
-      {document !== undefined && (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-          <span>Scripts and network access disabled</span>
-          <Button size="xs" variant="outline" data-testid="published-toggle-source" onClick={() => setSource(!source)}>
-            {source ? 'Preview' : 'Source'}
-          </Button>
-        </div>
-      )}
-      {document !== undefined && !source ? (
-        <iframe
-          title={`Preview of ${file.path}`}
-          sandbox=""
-          referrerPolicy="no-referrer"
-          srcDoc={document}
-          data-testid="published-html-preview"
-          className="min-h-64 w-full flex-1 rounded-md border border-border bg-background"
-        />
-      ) : (
-        <DraftPreview
-          file={file}
-          decoded={{
-            ...decoded,
-            previewKind: decoded.previewKind === 'html' ? 'text' : decoded.previewKind,
-          }}
-        />
-      )}
-    </div>
-  );
+  return <DraftPreview bundle={bundle} file={file} decoded={decoded} />;
 }
 
 export function BundlePreview({ bundle }: { bundle: CloudArtifactBundle }) {

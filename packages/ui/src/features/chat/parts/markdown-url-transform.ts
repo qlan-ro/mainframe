@@ -12,6 +12,7 @@
  * `remarkAppLinks` converts bare app-protocol URLs in plain text into clickable
  * links — remark-gfm only autolinks http(s) URLs.
  */
+import { parseArtifactLink } from '../../published-artifacts/artifact-link';
 import { defaultUrlTransform } from 'react-markdown';
 import type { Root, Text, Link } from 'mdast';
 import type { Plugin } from 'unified';
@@ -28,7 +29,7 @@ const EXTRA_SAFE_PROTOCOLS =
 
 /** Bare app-protocol URL pattern for text scanning. */
 const APP_URL_RE =
-  /\b((?:slack|vscode|vscode-insiders|cursor|jetbrains|idea|zed|figma|linear|notion|discord|tel):\/\/[^\s<>)\]]*)/gi;
+  /\b((?:mainframe|slack|vscode|vscode-insiders|cursor|jetbrains|idea|zed|figma|linear|notion|discord|tel):\/\/[^\s<>)\]]*)/gi;
 
 export function urlTransform(url: string, key?: string): string {
   const colon = url.indexOf(':');
@@ -42,7 +43,7 @@ export function urlTransform(url: string, key?: string): string {
       return url;
     }
   }
-  if (key === 'href' && parseFileHref(url) !== null) {
+  if (key === 'href' && (parseFileHref(url) !== null || parseArtifactLink(url))) {
     return url;
   }
   if (key === 'src' && localImagePath(url) !== null) {
@@ -65,7 +66,9 @@ export const remarkAppLinks: Plugin<[], Root> = () => {
 
       for (const match of matches) {
         const start = match.index!;
-        const url = match[0]!;
+        const raw = match[0]!;
+        const url = raw.startsWith('mainframe://') ? raw.replace(/[.,!?;:]+$/, '') : raw;
+        if (raw.startsWith('mainframe://') && !parseArtifactLink(url)) continue;
         if (start > lastEnd) {
           children.push({ type: 'text', value: node.value.slice(lastEnd, start) });
         }

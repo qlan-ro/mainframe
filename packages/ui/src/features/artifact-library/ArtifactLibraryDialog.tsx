@@ -1,4 +1,4 @@
-/** The private artifact library of one project, in a dialog, optionally opened on one draft. */
+/** The artifact library of one project, in a dialog, optionally opened on one draft. */
 import { lazy, Suspense, useRef } from 'react';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 
@@ -8,11 +8,18 @@ export interface ArtifactLibraryDialogProps {
   projectId: string;
   /** The draft to open; the whole library when absent. */
   draftId?: string;
+  initialVersion?: { artifactId: string; version?: number };
   close: () => void;
   onChanged?: () => void;
 }
 
-export function ArtifactLibraryDialog({ projectId, draftId, close, onChanged }: ArtifactLibraryDialogProps) {
+export function ArtifactLibraryDialog({
+  projectId,
+  draftId,
+  initialVersion,
+  close,
+  onChanged,
+}: ArtifactLibraryDialogProps) {
   const dismiss = useRef<null | (() => void)>(null);
   return (
     <Dialog
@@ -27,7 +34,7 @@ export function ArtifactLibraryDialog({ projectId, draftId, close, onChanged }: 
         resizeKey="project-artifacts"
         className="flex h-[80vh] min-h-0 flex-col overflow-hidden p-0 sm:max-w-5xl"
       >
-        <DialogTitle className="sr-only">Private artifact library</DialogTitle>
+        <DialogTitle className="sr-only">Artifact library</DialogTitle>
         <Suspense
           fallback={
             <div role="status" className="p-4">
@@ -38,6 +45,7 @@ export function ArtifactLibraryDialog({ projectId, draftId, close, onChanged }: 
           <Library
             projectId={projectId}
             initialDraftId={draftId}
+            initialVersion={initialVersion}
             onClose={close}
             onChanged={onChanged ?? (() => undefined)}
             dismiss={dismiss}

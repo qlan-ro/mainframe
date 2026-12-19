@@ -12,7 +12,7 @@ import { Choice, ActionError, ReadState } from './Fields';
 import { ArtifactDetail } from './ArtifactDetail';
 import { useAction, useRead } from './requests';
 
-type VersionRef = { artifactId: string; version: number };
+type VersionRef = { artifactId: string; version?: number };
 export type PublishedLibraryProps = {
   api: CloudArtifactsApi;
   members: CloudMember[];
@@ -80,7 +80,10 @@ function ReviewInbox({
   membershipId,
   onOpen,
 }: Pick<PublishedLibraryProps, 'api' | 'members' | 'membershipId'> & { onOpen: (ref: Selection) => void }) {
-  const reviews = useRead(useCallback(() => api.reviews(), [api]));
+  const reviews = useRead(
+    useCallback(() => api.reviews(), [api]),
+    true,
+  );
   const pending = reviews.value?.filter((review) => review.reviewerId === membershipId && !review.reviewedAt);
   return (
     <section className="space-y-2">
@@ -134,6 +137,7 @@ function ShelfResults({
       const [folders, artifacts] = await Promise.all([api.folders(), api.list({ q, archived })]);
       return { folders, artifacts, revision };
     }, [api, archived, q, revision]),
+    true,
   );
   if (!result.value) return <ReadState {...result} />;
   const { folders, artifacts } = result.value;

@@ -1,0 +1,115 @@
+/**
+ * Run on (J27, J38): a draft goes to another of the person's workers. The
+ * switch itself and the prose that goes along are the daemon switch's
+ * (`draft-carry.ts`); this module keeps what the destination needs to know
+ * about where the draft came from, and holds Send until the person has
+ * confirmed which project there stands for the one here.
+ */
+import { create } from 'zustand';
+import type { DaemonTarget } from '@qlan-ro/mainframe-types';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { useProjectsStore } from '@/store/projects';
+import { getDraftConfig, useDraftConfig, type DraftCfg } from '../runtime/draft-config';
+import { holdDraftOpen, isCarriedDraft, returnToDaemonDraft } from '../new-thread/draft-carry';
+import { readCheckout, type CheckoutInfo } from './checkout';
+import type { BindingKey } from './worker-bindings';
+
+export interface RunOnOrigin {
+  /** Memory only: a remote origin's target carries its token. */
+  worker: DaemonTarget;
+  setup?: DraftCfg;
+  project?: { id: string; name: string; path: string; checkout?: CheckoutInfo };
+}
+
+export interface RunOnHandoff {
+  origin: RunOnOrigin;
+  workerId: string;
+  /** The worker project the person accepted, binding and checkout both. */
+  acceptedProjectId?: string;
+}
+
+export const useRunOnStore = create<{ handoff: RunOnHandoff | null }>(() => ({ handoff: null }));
+
+export function bindingKeyOf({ origin, workerId }: RunOnHandoff): BindingKey | undefined {
+  return origin.project && { originWorkerId: origin.worker.id, originProjectId: origin.project.id, workerId };
+}
+
+async function snapshotOrigin(port: number, setup: DraftCfg | undefined): Promise<RunOnOrigin['project']> {
+  const projectId = setup?.projectId;
+  if (projectId == null) return undefined;
+  const project = useProjectsStore.getState().projects.find((p) => p.id === projectId);
+  const checkout = await readCheckout(port, projectId);
+  return { id: projectId, name: project?.name ?? projectId, path: project?.path ?? '', checkout };
+}
+
+export interface StartRunOnArgs {
+  threadId: string;
+  port: number;
+  workerId: string;
+  /** The registry's switch: the draft's prose goes along with it. */
+  switchToWorker: (id: string) => Promise<void>;
+}
+
+/** Opens the draft on `workerId`. Existing chats never move; only the open draft does. */
+export async function startRunOn({ threadId, port, workerId, switchToWorker }: StartRunOnArgs): Promise<void> {
+  const from = getActiveDaemon();
+  if (from.id === workerId) return;
+  const setup = getDraftConfig(threadId);
+  const project = await snapshotOrigin(port, setup);
+  if (getActiveDaemon().id !== from.id) return;
+  useRunOnStore.setState({ handoff: { origin: { worker: from, setup, project }, workerId } });
+  holdDraftOpen(true);
+  try {
+    await switchToWorker(workerId);
+  } finally {
+    holdDraftOpen(false);
+  }
+}
+
+const EMPTY_PROSE = { text: '', items: [], attachments: [], references: {} };
+const NO_BOUND = { items: [], references: {}, waiting: [] };
+
+/** Back to the origin with what is in the draft now, in the project it had there. */
+export function cancelRunOn(switchTo: (t: DaemonTarget) => Promise<void>): void {
+  const handoff = useRunOnStore.getState().handoff;
+  if (handoff == null) return;
+  useRunOnStore.setState({ handoff: null });
+  void switchTo(handoff.origin.worker);
+  returnToDaemonDraft({ prose: EMPTY_PROSE, bound: NO_BOUND, setup: handoff.origin.setup });
+}
+
+export function acceptRunOnProject(workerProjectId: string): void {
+  useRunOnStore.setState((s) => ({ handoff: s.handoff && { ...s.handoff, acceptedProjectId: workerProjectId } }));
+}
+
+type ThreadId = string | null | undefined;
+
+function appliesTo(handoff: RunOnHandoff | null, threadId: ThreadId): handoff is RunOnHandoff {
+  return handoff != null && threadId != null && isCarriedDraft(threadId) && getActiveDaemon().id === handoff.workerId;
+}
+
+const blocks = (handoff: RunOnHandoff, projectId: string | null | undefined) =>
+  handoff.origin.project != null && (projectId == null || handoff.acceptedProjectId !== projectId);
+
+/** The handoff the draft on screen arrived with, if it did. */
+export function useRunOnHandoff(threadId: ThreadId): RunOnHandoff | null {
+  const handoff = useRunOnStore((s) => s.handoff);
+  return appliesTo(handoff, threadId) ? handoff : null;
+}
+
+/** Send waits for a confirmed project, and for a checkout the person accepted. */
+export function useRunOnBlocks(threadId: ThreadId): boolean {
+  const handoff = useRunOnHandoff(threadId);
+  const projectId = useDraftConfig(threadId ?? null)?.projectId;
+  return handoff != null && blocks(handoff, projectId);
+}
+
+export function runOnBlocks(threadId: string): boolean {
+  const { handoff } = useRunOnStore.getState();
+  return appliesTo(handoff, threadId) && blocks(handoff, getDraftConfig(threadId)?.projectId);
+}
+
+/** The draft was sent: the handoff is over. */
+export function endRunOn(threadId: string): void {
+  if (appliesTo(useRunOnStore.getState().handoff, threadId)) useRunOnStore.setState({ handoff: null });
+}

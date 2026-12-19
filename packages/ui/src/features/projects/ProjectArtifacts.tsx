@@ -1,3 +1,5 @@
+import { useSharedWork } from '../cloud/workspace';
+import { available } from '../artifact-library/availability';
 import { useEffect, useState } from 'react';
 import { Lock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -8,7 +10,9 @@ import { OverviewCard } from './OverviewCard';
 export function ProjectArtifacts({ projectId }: { projectId: string }) {
   const [selected, select] = useState<string>();
   const [revision, setRevision] = useState(0);
-  const [drafts, setDrafts] = useState<ArtifactDraftSummary[] | null>();
+  const [rows, setDrafts] = useState<ArtifactDraftSummary[] | null>();
+  const work = useSharedWork(projectId);
+  const drafts = rows?.filter((d) => available(d, work)) ?? rows;
   function refresh() {
     setRevision((n) => n + 1);
   }

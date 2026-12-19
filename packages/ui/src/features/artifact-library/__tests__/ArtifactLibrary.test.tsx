@@ -112,7 +112,9 @@ describe('ArtifactLibrary', () => {
     expect(onChanged).not.toHaveBeenCalled();
 
     await user.click(screen.getByTestId('artifact-library-capture-submit'));
-    await waitFor(() => expect(screen.getByTestId('artifact-library-draft-title')).toHaveTextContent('Captured bundle'));
+    await waitFor(() =>
+      expect(screen.getByTestId('artifact-library-draft-title')).toHaveTextContent('Captured bundle'),
+    );
 
     expect(createArtifactDraftMock).toHaveBeenLastCalledWith(PROJECT_ID, {
       title: 'Captured bundle',
@@ -129,12 +131,12 @@ describe('ArtifactLibrary', () => {
     listArtifactDraftsMock.mockResolvedValue([makeSummary(draft)]);
     getArtifactDraftMock.mockResolvedValue(draft);
 
-    render(
-      <ArtifactLibrary projectId={PROJECT_ID} initialDraftId={draft.id} onClose={vi.fn()} onChanged={vi.fn()} />,
-    );
+    render(<ArtifactLibrary projectId={PROJECT_ID} initialDraftId={draft.id} onClose={vi.fn()} onChanged={vi.fn()} />);
 
     const iframe = await screen.findByTestId('artifact-library-html-iframe');
     expect(iframe).toHaveAttribute('sandbox', '');
+    expect(iframe.getAttribute('srcdoc')).toContain("default-src 'none'");
+    expect(iframe.getAttribute('srcdoc')).not.toContain('window.x');
     expect(iframe).toHaveAttribute('referrerpolicy', 'no-referrer');
     expect(iframe).toHaveAttribute('srcdoc', expect.stringContaining('<h1>Hello</h1>'));
 
@@ -226,9 +228,7 @@ describe('ArtifactLibrary', () => {
       .mockRejectedValueOnce(new ApiRequestError('This draft changed.', [], 409, 'stale_draft_revision'))
       .mockResolvedValueOnce(rev3);
 
-    render(
-      <ArtifactLibrary projectId={PROJECT_ID} initialDraftId={rev1.id} onClose={vi.fn()} onChanged={onChanged} />,
-    );
+    render(<ArtifactLibrary projectId={PROJECT_ID} initialDraftId={rev1.id} onClose={vi.fn()} onChanged={onChanged} />);
 
     await screen.findByTestId('artifact-library-detail-pane');
     await user.click(screen.getByTestId('artifact-library-tab-edit'));

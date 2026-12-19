@@ -1,23 +1,44 @@
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '@/features/artifact-library/draft-files';
 
-export function useRead<T>(load: () => Promise<T>) {
+export function useRead<T>(load: () => Promise<T>, live = false) {
   const [result, setResult] = useState<{ load: typeof load; value?: T; error?: string }>();
   const [attempt, retry] = useState(0);
   useEffect(() => {
     let current = true;
-    void load().then(
-      (value) => {
-        if (current) setResult({ load, value });
-      },
-      (error: unknown) => {
-        if (current) setResult({ load, error: errorMessage(error, 'Could not load from Cloud.') });
-      },
-    );
+    let running = false;
+    function fetchLatest() {
+      if (running) return;
+      running = true;
+      void load()
+        .then(
+          (value) => {
+            if (current) setResult({ load, value });
+          },
+          (error: unknown) => {
+            if (current) setResult({ load, error: errorMessage(error, 'Could not load from Cloud.') });
+          },
+        )
+        .finally(() => {
+          running = false;
+        });
+    }
+    function refresh() {
+      if (!document.hidden) fetchLatest();
+    }
+    fetchLatest();
+    const timer = live ? window.setInterval(refresh, 15000) : undefined;
+    if (live) {
+      window.addEventListener('focus', refresh);
+      document.addEventListener('visibilitychange', refresh);
+    }
     return () => {
       current = false;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
     };
-  }, [load, attempt]);
+  }, [load, attempt, live]);
   return { ...(result?.load === load ? result : {}), retry: () => retry((n) => n + 1) };
 }
 

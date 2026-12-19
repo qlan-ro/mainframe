@@ -64,6 +64,14 @@ async function loadRemotes(): Promise<void> {
   }
 }
 
+/** The paired remotes alone, for a surface that may render outside the active-daemon provider. */
+export function useRemoteDaemons(): DaemonMeta[] {
+  useEffect(() => {
+    void loadRemotes();
+  }, []);
+  return useSyncExternalStore(subscribeRemotes, () => remotesSnapshot);
+}
+
 // `useDaemonPort()` tracks the CURRENTLY ACTIVE daemon's port (App.tsx's
 // `DaemonGatedShell` derives it from `target.baseUrl`), not a fixed "local
 // sidecar" port — it equals the remote's port whenever a remote is active.

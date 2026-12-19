@@ -1,5 +1,6 @@
+import { useSharedWork } from '../cloud/workspace';
 import { People } from '../cloud/SharedWork';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Settings2 } from 'lucide-react';
 import { reloadProjects } from '@/store/projects';
 import type { Project, BotDirectory } from '@qlan-ro/mainframe-types';
@@ -19,6 +20,8 @@ import { getProjectFolders, setProjectFolders } from '@/lib/api/projects';
 import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { saveInstructions } from './bot-directory';
 import { FolderLinks } from './CreateProjectDialog';
+
+const Templates = lazy(async () => ({ default: (await import('../bot-templates')).BotTemplates }));
 
 interface Props {
   projectId: string;
@@ -136,6 +139,8 @@ function Folders({ projectId, close }: { projectId: string; close: () => void })
 }
 
 export function ProjectSettings({ project, directory }: { project: Project; directory: BotDirectory }) {
+  const work = useSharedWork(project.id);
+  const port = useDaemonPort();
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   return (
@@ -161,7 +166,26 @@ export function ProjectSettings({ project, directory }: { project: Project; dire
             <TabsTrigger value="people" data-testid="project-people">
               People
             </TabsTrigger>
+            {work?.project && (
+              <TabsTrigger value="bots" data-testid="project-templates">
+                Bots
+              </TabsTrigger>
+            )}
           </TabsList>
+          {work?.project && (
+            <TabsContent value="bots" className="max-h-[60vh] overflow-y-auto">
+              <Suspense fallback={<p role="status">Loading templates…</p>}>
+                <Templates
+                  key={work.project.membershipId}
+                  project={work.project}
+                  transport={work.account.transport}
+                  directory={directory}
+                  localId={project.id}
+                  port={port}
+                />
+              </Suspense>
+            </TabsContent>
+          )}
           <TabsContent value="people" className="max-h-[60vh] overflow-y-auto">
             <People local={project} />
           </TabsContent>

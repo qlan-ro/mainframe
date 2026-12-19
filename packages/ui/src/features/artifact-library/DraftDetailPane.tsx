@@ -18,13 +18,7 @@ interface DraftDetailPaneProps {
   onDirtyChange: (dirty: boolean) => void;
 }
 
-export function DraftDetailPane({
-  projectId,
-  draft,
-  onDraftUpdated,
-  onChanged,
-  onDirtyChange,
-}: DraftDetailPaneProps) {
+export function DraftDetailPane({ projectId, draft, onDraftUpdated, onChanged, onDirtyChange }: DraftDetailPaneProps) {
   const [activePath, setActivePath] = useState<string | null>(draft.entrypoint || draft.files[0]?.path || null);
   const [tab, setTab] = useState<'preview' | 'edit'>('preview');
   const [unsavedEdits, setUnsavedEdits] = useState<Record<string, string>>({});
@@ -114,7 +108,10 @@ export function DraftDetailPane({
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <h3 data-testid="artifact-library-draft-title" className="truncate text-title font-semibold text-foreground">
+            <h3
+              data-testid="artifact-library-draft-title"
+              className="truncate text-title font-semibold text-foreground"
+            >
               {draft.title}
             </h3>
             <Badge variant="secondary">
@@ -204,7 +201,12 @@ export function DraftDetailPane({
             </TabsList>
 
             <TabsContent value="preview" className="flex min-h-0 flex-1 flex-col">
-              <DraftPreview file={activeFile} decoded={decoded} editedText={unsavedEdits[activeFile.path]} />
+              <DraftPreview
+                bundle={draft}
+                file={activeFile}
+                decoded={decoded}
+                editedText={unsavedEdits[activeFile.path]}
+              />
             </TabsContent>
 
             <TabsContent value="edit" className="flex min-h-0 flex-1 flex-col">

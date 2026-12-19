@@ -1,4 +1,5 @@
-import { Bot, ChevronDown, ChevronRight, ListFilter, Plus, Sparkles, Users } from 'lucide-react';
+import { useSharedWork } from '../cloud/workspace';
+import { Bot, Cloud, ChevronDown, ChevronRight, ListFilter, Plus, Sparkles, Users } from 'lucide-react';
 import type { Project } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { FadeLabel } from '@/components/ui/fade-label';
@@ -118,6 +119,11 @@ function ProjectBots({ project, active, create }: Props) {
   );
 }
 
+function ProjectAudience({ id }: { id: string }) {
+  const work = useSharedWork(id);
+  return work?.project ? <Cloud aria-label="Shared project" className="size-3.5 text-ink-secondary" /> : null;
+}
+
 export function ProjectHeader(props: Props) {
   const { project, view, update, empty } = props;
   const open = useOpenBot();
@@ -139,6 +145,7 @@ export function ProjectHeader(props: Props) {
             {Array.from(project.name)[0]?.toUpperCase()}
           </span>
           <FadeLabel className="flex-1 text-left">{project.name}</FadeLabel>
+          <ProjectAudience id={project.id} />
         </Button>
         <Button
           size="icon-xs"

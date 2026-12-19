@@ -1,0 +1,137 @@
+/**
+ * What a draft that arrived through Run on still needs at its destination:
+ * a confirmed project there, then a look at that checkout next to the one it
+ * came from. A remembered binding is rechecked against the worker's own
+ * project list every time.
+ */
+import { useEffect, useReducer, useRef, useState } from 'react';
+import type { Project } from '@qlan-ro/mainframe-types';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { useDaemonPort } from '../runtime/daemon-port-context';
+import { useDraftConfig } from '../runtime/draft-config';
+import { useSelectDraftProject } from '../new-thread/use-select-draft-project';
+import { useProjects } from '../use-projects';
+import { checkoutDifferences, readCheckout, type CheckoutInfo } from './checkout';
+import { acceptRunOnProject, bindingKeyOf, useRunOnHandoff, type RunOnHandoff } from './run-on-handoff';
+import { confirmWorkerBinding, getWorkerBinding } from './worker-bindings';
+
+export type RunOnArrival =
+  | { kind: 'no-project' }
+  | { kind: 'loading' }
+  | { kind: 'choose'; projects: Project[]; missing: boolean; preselect?: string }
+  | { kind: 'checking'; project: Project }
+  | { kind: 'confirm-checkout'; project: Project; checkout?: CheckoutInfo; differences: string[] }
+  | { kind: 'ready'; project: Project; checkout?: CheckoutInfo };
+
+export interface RunOnArrivalView {
+  handoff: RunOnHandoff;
+  workerLabel: string;
+  state: RunOnArrival;
+  confirmProject: (projectId: string) => void;
+  acceptCheckout: () => void;
+}
+
+type CheckoutRead = { projectId: string; checkout?: CheckoutInfo };
+
+function useWorkerCheckout(projectId: string | undefined): CheckoutRead | undefined {
+  const port = useDaemonPort();
+  const [read, setRead] = useState<CheckoutRead>();
+  useEffect(() => {
+    if (projectId == null) return;
+    let live = true;
+    void readCheckout(port, projectId).then((checkout) => live && setRead({ projectId, checkout }));
+    return () => {
+      live = false;
+    };
+  }, [port, projectId]);
+  return read?.projectId === projectId ? read : undefined;
+}
+
+/** Puts the draft where its origin says, once: the confirmed project, or none when it had none. */
+function useApplyOnce(handoff: RunOnHandoff | null, threadId: string | null, projectId: string | null | undefined) {
+  const draft = useDraftConfig(threadId);
+  const selectProject = useSelectDraftProject();
+  const applied = useRef<RunOnHandoff | null>(null);
+  useEffect(() => {
+    if (handoff == null || draft != null || projectId === undefined || applied.current === handoff) return;
+    applied.current = handoff;
+    void selectProject(projectId);
+  }, [handoff, draft, projectId, selectProject]);
+}
+
+export function useRunOnArrival(threadId: string | null): RunOnArrivalView | null {
+  const handoff = useRunOnHandoff(threadId);
+  const draft = useDraftConfig(threadId);
+  const { projects, listed } = useProjects();
+  const selectProject = useSelectDraftProject();
+  const [, rebound] = useReducer((n: number) => n + 1, 0);
+
+  const key = handoff ? bindingKeyOf(handoff) : undefined;
+  const boundId = key && getWorkerBinding(key);
+  const bound = projects.find((p) => p.id === boundId && p.available !== false);
+  const target = draft?.projectId ?? undefined;
+  const onBound = bound != null && target === bound.id;
+  const checkout = useWorkerCheckout(onBound ? target : undefined);
+
+  const origin = handoff?.origin;
+  const applyTo = origin?.project ? bound?.id : origin?.setup?.projectId === null ? null : undefined;
+  useApplyOnce(handoff, threadId, applyTo);
+
+  const workerLabel = getActiveDaemon().label;
+  const differences =
+    onBound && checkout && origin?.project
+      ? checkoutDifferences(origin.project.checkout, checkout.checkout, {
+          origin: origin.worker.label,
+          worker: workerLabel,
+        })
+      : undefined;
+  const autoAccept = onBound && differences?.length === 0 && handoff?.acceptedProjectId !== target;
+  useEffect(() => {
+    if (autoAccept && target) acceptRunOnProject(target);
+  }, [autoAccept, target]);
+
+  if (handoff == null || origin == null) return null;
+  const confirmProject = (projectId: string) => {
+    if (key == null) return;
+    confirmWorkerBinding(key, projectId);
+    rebound();
+    if (target !== projectId) void selectProject(projectId);
+  };
+  const acceptCheckout = () => target && acceptRunOnProject(target);
+  const state = arrivalState({ handoff, listed, projects, bound, boundId, target, checkout, differences });
+  return { handoff, workerLabel, state, confirmProject, acceptCheckout };
+}
+
+export interface StateInputs {
+  handoff: RunOnHandoff;
+  listed: boolean;
+  projects: Project[];
+  bound?: Project;
+  boundId?: string;
+  target?: string;
+  checkout?: CheckoutRead;
+  differences?: string[];
+}
+
+export function arrivalState({
+  handoff,
+  listed,
+  projects,
+  bound,
+  boundId,
+  target,
+  checkout,
+  differences,
+}: StateInputs) {
+  if (handoff.origin.project == null) return { kind: 'no-project' } as const;
+  if (!listed) return { kind: 'loading' } as const;
+  if (bound == null || target !== bound.id) {
+    const usable = projects.filter((p) => p.available !== false);
+    return { kind: 'choose', projects: usable, missing: boundId != null && bound == null, preselect: target } as const;
+  }
+  if (checkout == null || differences == null) return { kind: 'checking', project: bound } as const;
+  if (handoff.acceptedProjectId === bound.id)
+    return { kind: 'ready', project: bound, checkout: checkout.checkout } as const;
+  if (differences.length === 0) return { kind: 'checking', project: bound } as const;
+  return { kind: 'confirm-checkout', project: bound, checkout: checkout.checkout, differences } as const;
+}

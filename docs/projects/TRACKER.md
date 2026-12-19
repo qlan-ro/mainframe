@@ -12,18 +12,22 @@
 | #632 | Make global New session choose a project explicitly | Neon medium | `task_GjSNIusKANZnptt5AjEYQ` | `feat/projects-picker` | Integrated `3a5bb4f71`. 296 relevant tests passed on branch |
 | #633 | Address a project bot with an inline mention chip | Sol 6.2 medium | `task_POaVyERuxN0XRWOq96Pu0` | `feat/projects-mentions` | Integrated `c2159e0c4`. 628 tests passed on branch. Inline chip verified in Home |
 | #634 | Integrate Project Home, sidebar, bot conversations and My Work | Coordinator, Opus 5.5 high and Sol medium | `task_0MoBxeZMUfuEnDQTLoOpq`, `task_WLcwpixduZSBgkgfpvV5-` | `feat/projects-bots`, `feat/projects-mywork` and integration | Desktop `ab1cb6b38`, Today `84168cd3e`. 285 integrated desktop tests passed. API and session folder bindings `3e5634396`. 127 database and five bot route tests passed |
-| #634 | Fork a Home topic into a named session | Sol medium | `task_uIS1uBK1N8Hx3avryIjnh` | `feat/projects-fork` | `710c42eb2`. Awaiting integration |
+| #634 | Fork a Home topic into a named session | Sol medium | `task_uIS1uBK1N8Hx3avryIjnh` | `feat/projects-fork` | Integrated `2ab1656a7`. 32 focused and 409 related checks on branch |
 | #635 | Create and edit private artifacts from chats and files | Neon medium | `task_xpt9ioAkuWtrBEqx4lcDC` | `feat/projects-library` | Integrated `8fa29292e`. 28 branch checks passed. Live alias fix `76756ff67`. 17 file route tests passed |
 | #635 | Let a project agent capture a draft and open it from its transcript | Opus high | `task_n0ygn-L6e3Nf44VEkFwqm` | `feat/projects-capture` | Integrated `c06c3073b`. 16 server MCP tests passed on branch |
 | #636 | Run sessions on personal workers and resume in Pocket | Astra high | `task_Yr3uUBfe1d_7araqyBw3f` | `feat/projects-pocket` | Integrated `eb8035ba3`. 704 mobile tests passed. Single active server only |
-| #636 | Choose a paired worker from New session | Opus high | `task_aWBuqdemDMFWoAJQsBZbd` | `feat/projects-run-on` | In progress |
+| #636 | Choose a paired worker from New session | Opus high | `task_aWBuqdemDMFWoAJQsBZbd` | `feat/projects-run-on` | `87072e50b`. 7,263 tests on branch. Integrated picker, two-worker QA pending |
 | #637 | Collaborate in a Cloud project through membership and issues | Opus high | `task_uJtQyCvwPJJ4xCq0AKUDP` | `feat/projects-membership` | Service `8f2abe9aa`, device sign-in `b8514bd55`, retired IDs `ec6ccf1bd`. 18 Rust and 52 UI checks passed with a test identity service. Client `a43be5d7a` checks promotion privacy and revision conflicts |
 | #637 | Manage people and shared issues from desktop | Neon medium | `task_5tBaaPlG9M6xG505lq5m1` | `feat/projects-collab` | `36db941a1`. Two-worker invitation and issue walkthrough below |
 | #638 | Publish and review immutable artifact versions | Astra high | `task_jqQLM0QboHDYA2GYBnpFa` | `feat/projects-versions` | Integrated `7c483e2e2`. 29 Cloud and 1,215 client tests on branch |
-| #637 | Share reviewed templates | Neon medium | `task_ss6upFw5VvT8mq9Ah3Oce` | `feat/projects-templates` | In progress |
-| #638 | Publish and review in the desktop app | Sol medium | `task_ZLP1n-qFzoy-PDixHWSf-` | `feat/projects-published` | `319012b33`. 21 tests on branch |
-| #638 | Import a shared version into a worker draft | Opus high | `task_O2fBQFwNmkakVqLi5SCTC` | `feat/projects-import` | In progress |
-| #639 | Follow, fork and revoke a single shared branch | Astra high | `task_YePRO00g8YoLuGU5_CEGL` | `feat/projects-grants` | Access checks in progress |
+| #637 | Share reviewed templates | Neon medium | `task_ss6upFw5VvT8mq9Ah3Oce` | `feat/projects-templates` | `b36bc2cc2`. Owner published and member copied in the real renderer |
+| #638 | Publish and review in the desktop app | Sol medium | `task_ZLP1n-qFzoy-PDixHWSf-` | `feat/projects-published` | Integrated `552f874e8`. 21 tests on branch |
+| #638 | Import a shared version into a worker draft | Opus high | `task_O2fBQFwNmkakVqLi5SCTC` | `feat/projects-import` | Integrated `2d92f71a5`. Real imports and publication tested on two workers |
+| #639 | Follow, fork and revoke a single shared branch | Astra high | `task_YePRO00g8YoLuGU5_CEGL` | `feat/projects-grants` | `8294f4169`. Cloud grants only, 44 Cloud integration tests passed |
+| #633 | Restore consults and include a selected draft | Astra high | `task_oWYkJ-wtppAt6Ur7oZnXV` | `feat/projects-consults` | In progress |
+| #636 | List bot conversations on multiple Pocket workers | Sol medium | `task_YKroiBYcgG1sbCOjHyENe` | `feat/projects-mobile-workers` | In progress |
+| #637 | Share owner instructions and explicit project knowledge | Opus high | `task_F9dLGICEs9iD7rxUouIgj` | `feat/projects-knowledge` | In progress |
+| #636 | Compare exact revisions and handle folders without Git | Neon medium | `task_nTa-KT9Iho140NKXC5E0-` | `feat/projects-checkout` | In progress |
 | #640 | Run isolated project workers and shared bots | — | — | — | Open |
 | #641 | Keep later prototype journeys separate from first release | — | — | — | Later |
 
@@ -48,15 +52,15 @@
 | J15 | S3 | Invite Olivia to a local project | Live subset | Cancelled migration review then promoted Northwind and invited Olivia |
 | J16 | S3 | Accept a project invitation | Live subset | Separate worker created a private Home after acceptance. No inherited Iris or drafts |
 | J17 | S3 | Assign and discuss an issue | Live subset | Assigned an issue to Olivia. She opened it from My Work, commented and James read it |
-| J18 | S3 | Remove and reinvite a member | Live subset | Removal closed the open issue. API test covers a fresh membership on rejoin |
+| J18 | S3 | Remove and reinvite a member | Live subset | Removal closed the issue. Reinviting Olivia created a new private workspace and membership, leaving the old one local |
 | J19 | S3 | Transfer ownership and leave | In progress | Component or service in development |
-| J20 | S3 | Share a bot template | Open | — |
-| J21 | S4 | Publish into a shared folder | In progress | Component or service in development |
-| J22 | S4 | Find and link a fixed version | In progress | Component or service in development |
-| J23 | S4 | Edit, compare and restore | In progress | Component or service in development |
-| J24 | S4 | Request a review on a version | In progress | Component or service in development |
+| J20 | S3 | Share a bot template | Live subset | James published Iris. Olivia had no publish controls and copied it privately as Finch. James still saw only Iris |
+| J21 | S4 | Publish into a shared folder | Live subset | James created Launch. Olivia saw an empty folder until James confirmed publication of Design brief |
+| J22 | S4 | Find and link a fixed version | Live subset | Opened v1 from History after v2 was current. Renderer check passed for current and fixed links. Live link open pending |
+| J23 | S4 | Edit, compare and restore | Live subset | Olivia imported v1, edited it and published v2. James restored v1 into a separate draft |
+| J24 | S4 | Request a review on a version | Live subset | Linked an issue, requested a review, commented, resolved and reviewed v2. A new publication left v3 unreviewed |
 | J25 | S4 | Preview a multi-file artifact | In progress | Component or service in development |
-| J26 | S4 | Overwrite a newer version or keep the draft | In progress | Component or service in development |
+| J26 | S4 | Overwrite a newer version or keep the draft | Live subset | James saw both versions in a diff. Keep v2 preserved his draft and both versions. Offline and overwrite pending |
 | J27 | S5 | Connect a personal worker | Live subset | Opened and cancelled pairing while signed out. Remote registration pending |
 | J28 | S5 | Edit a file on a remote worker | Open | — |
 | J29 | S5 | Resume a bot or approve a job in Pocket | In progress | Integrated UI. Live check pending |

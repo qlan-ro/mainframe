@@ -12,7 +12,8 @@ export type PublishInput = {
   api: CloudArtifactsApi;
   draft: ArtifactDraft;
   base?: { artifactId: string; version: number };
-  onPublished: (version: CloudArtifactVersion) => void;
+  beforePublish?: () => Promise<void>;
+  onPublished: (version: CloudArtifactVersion) => void | Promise<void>;
 };
 
 function useDestination(api: CloudArtifactsApi, artifactId: string | undefined) {
@@ -49,7 +50,6 @@ async function submit(api: CloudArtifactsApi, key: string, request: CloudPublica
   rememberAttempt(api, key, request);
   try {
     const version = await api.publish(request);
-    rememberAttempt(api, key);
     return { version } as const;
   } catch (error) {
     if (!rejected(error)) throw error;
@@ -72,7 +72,7 @@ function buildRequest(
     : { ...common, expectedVersion: 0, folderId: folder || null };
 }
 
-export function usePublication({ api, draft, base, onPublished }: PublishInput, attemptKey: string) {
+export function usePublication({ api, draft, base, beforePublish, onPublished }: PublishInput, attemptKey: string) {
   const [pending, setPending] = useState(() => pendingByApi.get(api)?.get(attemptKey));
   const [folder, setFolder] = useState(pending?.folderId ?? '');
   const [note, setNote] = useState(pending?.note ?? '');
@@ -87,13 +87,15 @@ export function usePublication({ api, draft, base, onPublished }: PublishInput, 
   function publish() {
     if (published || (!pending && (!destination.value || archived))) return;
     void action.run(async () => {
+      if (!pending) await beforePublish?.();
       const request =
         pending ?? buildRequest(bundle, folder, note, base, latest?.version.version ?? 0, Boolean(conflict));
       setPending(request);
       const result = await submit(api, attemptKey, request);
       if (result.version) {
+        await onPublished(result.version);
+        rememberAttempt(api, attemptKey);
         setPublished(true);
-        onPublished(result.version);
         return;
       }
       setPending(undefined);

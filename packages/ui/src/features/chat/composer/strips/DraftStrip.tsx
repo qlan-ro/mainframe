@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils';
 import { patchDraftConfig, useDraftConfig } from '@/features/sessions/runtime/draft-config';
 import { useSelectDraftProject } from '@/features/sessions/new-thread/use-select-draft-project';
 import { WelcomeProjectPicker } from '@/features/sessions/new-thread/WelcomeProjectPicker';
+import { RunOnPicker } from '@/features/sessions/run-on/RunOnPicker';
 import { useSideAwareThreadId } from '@/features/side-chat/side-chat-scope';
 import { useShortcutAction } from '@/features/shortcuts/action-store';
 import { DraftBranchPicker } from './DraftBranchPicker';
@@ -61,6 +62,7 @@ export function DraftStrip({ standalone = false }: { standalone?: boolean }) {
         onOpenChange={setOpen}
         className="h-7 rounded-lg px-2 hover:bg-sidebar-accent"
       />
+      {threadId != null && <RunOnPicker threadId={threadId} />}
       {threadId != null && draft?.projectId != null && (
         <DraftBranchPicker key={draft.projectId} localId={threadId} projectId={draft.projectId} draft={draft} />
       )}

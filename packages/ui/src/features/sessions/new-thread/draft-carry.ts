@@ -45,6 +45,12 @@ type CarriedDraft = { prose: SubmittedDraft; restore?: LeftDraft; move?: LeftDra
 let readOpenDraft: (() => OpenDraft | undefined) | null = null;
 let carried: CarriedDraft | null = null;
 let carriedInto: string | null = null;
+let holdOpen = false;
+
+/** Run on opens the draft on the other worker even when nothing is written in it yet. */
+export function holdDraftOpen(on: boolean): void {
+  holdOpen = on;
+}
 
 const isEmpty = ({ text, attachments, composition }: SubmittedDraft) =>
   text === '' && attachments.length === 0 && !composition?.committed.length && !composition?.liveQuote;
@@ -64,7 +70,9 @@ export function leaveDaemonDraft(): LeftDraft | undefined {
     setup: getDraftConfig(open.threadId),
   };
   carried =
-    left && (!isEmpty(left.prose) || boundSummary(left.bound) !== '') ? { prose: left.prose, move: left } : null;
+    left && (holdOpen || !isEmpty(left.prose) || boundSummary(left.bound) !== '')
+      ? { prose: left.prose, move: left }
+      : null;
   closeUnsentDrafts();
   endDraftGenerations();
   return left;

@@ -1,3 +1,4 @@
+import { SharedArtifactHost } from '@/features/cloud/SharedArtifactHost';
 import { CloudSync } from '@/features/cloud/workspace';
 import { lazy, Suspense, useEffect } from 'react';
 import { useSessionTabShortcuts } from '@/features/session-tabs/use-session-tab-shortcuts';
@@ -215,6 +216,7 @@ function RuntimeBody({ port }: { port: number }) {
         <Dialogs port={port} />
       </Suspense>
       <CloudSync />
+      <SharedArtifactHost />
       <ShellRuntime port={port} />
     </SidebarProvider>
   );

@@ -4,7 +4,10 @@ mod artifacts;
 mod invitations;
 mod issues;
 mod membership;
+mod shares;
 mod support;
+mod templates;
+
 #[tokio::test]
 async fn workspace_excludes_ended_memberships_and_pre_join_assignments() {
     use serde_json::json;

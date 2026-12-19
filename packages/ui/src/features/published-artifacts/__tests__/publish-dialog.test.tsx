@@ -79,3 +79,27 @@ it('retries the reviewed bundle, folder and request ID after a lost response and
   );
   expect(posts[1]).toEqual(posts[0]);
 });
+
+it('stops when the worker draft changes during publication review', async () => {
+  const user = userEvent.setup();
+  const posts: CloudRequest[] = [];
+  const api = createCloudArtifactsApi(async (request) => {
+    if (request.method !== 'GET') posts.push(request);
+    return { status: 200, body: { data: [] } };
+  }, 'project');
+  render(
+    <PublishDialog
+      api={api}
+      draft={draft}
+      onClose={vi.fn()}
+      onPublished={vi.fn()}
+      beforePublish={async () => {
+        throw new Error('Review the changed draft.');
+      }}
+    />,
+  );
+  await screen.findByLabelText('Destination');
+  await user.click(screen.getByTestId('published-submit'));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Review the changed draft.');
+  expect(posts).toHaveLength(0);
+});

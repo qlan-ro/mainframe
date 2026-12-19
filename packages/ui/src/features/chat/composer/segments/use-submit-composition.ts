@@ -47,6 +47,7 @@ import type { EnterWhileRunning } from '@/store/ui-prefs';
 import { withSteer } from '../../controller/steer';
 import { getDraftConfig } from '@/features/sessions/runtime/draft-config';
 import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
+import { endRunOn, runOnBlocks, useRunOnBlocks } from '@/features/sessions/run-on/run-on-handoff';
 import { useActiveThreadId } from '../../runtime/use-active-thread-id';
 import { readLiveComposerState } from '../read-live-composer-state';
 import { isAttachmentUnready, toCompleteAttachment } from '../attachment-adapter';
@@ -67,7 +68,7 @@ export function useSubmitComposition(): SubmitComposition {
   const threadId = useActiveThreadId();
 
   return (mode) => {
-    if (threadId == null) return;
+    if (threadId == null || runOnBlocks(threadId)) return;
     const composer = aui.composer;
     const state = readLiveComposerState(composer);
     if (state.attachments.some(isAttachmentUnready)) return;
@@ -111,6 +112,7 @@ export function useSubmitComposition(): SubmitComposition {
       runConfig,
       ...(unsentId ? { metadata: unsentMetadata(unsentId) } : {}),
     });
+    endRunOn(threadId);
     composer.reset();
     useComposerSegments.getState().clear(threadId);
     useDraftContent.getState().clear(threadId);
@@ -126,10 +128,11 @@ export function useCanSubmit(): boolean {
   const itemCount = useDraftItems(threadId).length;
   const blocked = useAuiState((s) => s.composer?.attachments?.some(isAttachmentUnready) ?? false);
   const liveAttachmentCount = useAuiState((s) => s.composer?.attachments?.length ?? 0);
+  const runOnBlocked = useRunOnBlocks(threadId);
 
   const quoted = composition?.liveQuote != null;
   const committed = composition?.committed.some((segment) => segment.quote != null || /\S/.test(segment.text)) ?? false;
-  return !blocked && (typed || quoted || committed || liveAttachmentCount > 0 || itemCount > 0);
+  return !blocked && !runOnBlocked && (typed || quoted || committed || liveAttachmentCount > 0 || itemCount > 0);
 }
 
 /**

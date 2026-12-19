@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { CodeIcon, EyeIcon, FileIcon, ShieldAlertIcon } from 'lucide-react';
 import type { ArtifactDraftFile } from '@/lib/api/artifacts';
 import { Button } from '@/components/ui/button';
@@ -10,17 +10,27 @@ import {
   CodeBlockHeader,
   CodeBlockTitle,
 } from '@/components/ui/code-block';
-import { Prose } from '@/features/chat/messages/turn/Prose';
+import ReactMarkdown, { type Components } from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import type { CloudArtifactBundle } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
+import { sandboxDocument } from '../published-artifacts/sandbox-document';
 import { type DecodedDraftFile, formatByteSize } from './draft-files';
 
+const markdownComponents: Components = {
+  a: ({ children }) => <span className="underline">{children}</span>,
+  img: ({ alt }) => <span>{alt}</span>,
+};
+
 interface DraftPreviewProps {
+  bundle: CloudArtifactBundle;
   file: ArtifactDraftFile;
   decoded: DecodedDraftFile;
   /** Unsaved text override when the user has edited this file locally. */
   editedText?: string;
 }
 
-function HtmlSandboxedPreview({ path, html }: { path: string; html: string }) {
+function HtmlSandboxedPreview({ bundle, path, html }: { bundle: CloudArtifactBundle; path: string; html: string }) {
+  const preview = useMemo(() => sandboxDocument(bundle, path, html), [bundle, path, html]);
   const [showSource, setShowSource] = useState(false);
 
   return (
@@ -28,7 +38,7 @@ function HtmlSandboxedPreview({ path, html }: { path: string; html: string }) {
       <div className="flex min-w-0 items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground">
         <span className="flex min-w-0 items-center gap-1.5 truncate">
           <ShieldAlertIcon className="size-3.5 shrink-0" aria-hidden />
-          <span className="truncate">Sandboxed preview · scripts disabled</span>
+          <span className="truncate">Scripts and network access disabled</span>
         </span>
         <Button
           size="xs"
@@ -54,10 +64,10 @@ function HtmlSandboxedPreview({ path, html }: { path: string; html: string }) {
         <div className="min-h-64 flex-1 overflow-hidden rounded-md border border-border bg-card">
           <iframe
             data-testid="artifact-library-html-iframe"
-            title={`Sandboxed preview of ${path}`}
+            title={`Preview of ${path}`}
             sandbox=""
             referrerPolicy="no-referrer"
-            srcDoc={html}
+            srcDoc={preview}
             className="block h-full min-h-64 w-full border-0 bg-background"
           />
         </div>
@@ -66,7 +76,7 @@ function HtmlSandboxedPreview({ path, html }: { path: string; html: string }) {
   );
 }
 
-export function DraftPreview({ file, decoded, editedText }: DraftPreviewProps) {
+export function DraftPreview({ bundle, file, decoded, editedText }: DraftPreviewProps) {
   if (decoded.previewKind === 'image' && decoded.imageMime) {
     return (
       <div
@@ -107,15 +117,17 @@ export function DraftPreview({ file, decoded, editedText }: DraftPreviewProps) {
     return (
       <div
         data-testid="artifact-library-markdown-preview"
-        className="min-h-0 flex-1 overflow-auto rounded-md border border-border bg-card p-5"
+        className="aui-md min-h-0 flex-1 overflow-auto rounded-md border border-border bg-card p-5"
       >
-        <Prose text={text} />
+        <ReactMarkdown skipHtml remarkPlugins={[remarkGfm]} components={markdownComponents}>
+          {text}
+        </ReactMarkdown>
       </div>
     );
   }
 
   if (decoded.previewKind === 'html') {
-    return <HtmlSandboxedPreview path={file.path} html={text} />;
+    return <HtmlSandboxedPreview bundle={bundle} path={file.path} html={text} />;
   }
 
   return (

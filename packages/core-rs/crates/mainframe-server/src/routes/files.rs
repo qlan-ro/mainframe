@@ -62,7 +62,6 @@ async fn tree(
         Ok(b) => b,
         Err(resp) => return resp.into_response(),
     };
-    // `req.query.path || '.'` — an empty string is falsy → '.'.
     let dir_path = qget(&q, "path").filter(|p| !p.is_empty()).unwrap_or(".");
 
     let Some(full) = resolve_and_validate_path(&base, dir_path).await else {
@@ -74,9 +73,8 @@ async fn tree(
     }
 }
 
-/// Read one directory into sorted `FsEntry`s. `.git` is hidden; symlinks are
-/// resolved via `metadata` (broken ones skipped). Paths are project-relative.
 async fn read_dir_entries(full: &str, base: &str) -> Option<Vec<FsEntry>> {
+    // The resolved directory uses the physical path even if the project root is a symlink.
     let root = tokio::fs::canonicalize(base).await.ok()?;
     let directory = Path::new(full).strip_prefix(root).ok()?;
     let mut read_dir = tokio::fs::read_dir(full).await.ok()?;

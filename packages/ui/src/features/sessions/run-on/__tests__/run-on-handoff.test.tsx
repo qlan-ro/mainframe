@@ -1,0 +1,178 @@
+// @vitest-environment jsdom
+/** Run on across a real daemon switch: the draft opens on the worker, Send waits for a confirmed project, Back keeps the prompt. */
+import { act, render } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { AssistantRuntimeProvider, useAui, type AssistantClient } from '@assistant-ui/react';
+import type { Chat, DaemonTarget } from '@qlan-ro/mainframe-types';
+
+const listChats = vi.hoisted(() => vi.fn(async (): Promise<Chat[]> => []));
+vi.mock('@/lib/daemon/acp-sessions', () => ({ createAcpSession: vi.fn(), resolveChatCwd: async () => '/p' }));
+vi.mock('@/lib/api/chats', () => ({
+  getChat: vi.fn(async (_port: number, id: string) => ({ id, projectId: 'p1' }) as Chat),
+  listChats,
+  getChatWorkflowRuns: vi.fn(async () => []),
+  resumeChat: vi.fn(async () => undefined),
+  chatExists: vi.fn(async () => true),
+}));
+vi.mock('@/lib/api/git', () => ({
+  getGitBranches: vi.fn(async () => ({
+    current: 'main',
+    local: [{ name: 'main', current: true, ahead: 2, behind: 0 }],
+    remote: [],
+    worktrees: [],
+  })),
+  getGitStatus: vi.fn(async () => [{ path: 'a.ts' }]),
+}));
+vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn(), info: vi.fn(), success: vi.fn(), warning: vi.fn() } }));
+vi.mock('@/lib/daemon/acp-clients', () => ({
+  getAcpFacadeClient: vi.fn(() => ({
+    ensureConnected: vi.fn(async () => undefined),
+    onSessionUpdate: vi.fn(() => () => {}),
+    onPermissionRequest: vi.fn(() => () => {}),
+    onElicitationRequest: vi.fn(() => () => {}),
+    onRequestCancelled: vi.fn(() => () => {}),
+    onGap: vi.fn(() => () => {}),
+    resume: vi.fn(async () => ({})),
+  })),
+  resetAcpFacadeClients: vi.fn(),
+}));
+const network = vi.hoisted(() => vi.fn(() => Promise.reject(new TypeError('no network in this test'))));
+vi.stubGlobal('fetch', network);
+vi.stubGlobal('WebSocket', network);
+vi.mock('@/lib/lsp', () => ({ rebindLspToActiveDaemon: vi.fn(async () => undefined) }));
+vi.mock('@/lib/daemon/dispose-daemon-session', () => ({ disposeDaemonSession: vi.fn() }));
+vi.mock('@/lib/daemon/ws-client', () => {
+  const [call, listen] = [vi.fn(), vi.fn(() => () => {})];
+  const daemonWs = { connected: true, setPort: call, connect: call, disconnect: call, send: call };
+  return {
+    daemonWs: { ...daemonWs, subscribe: call, unsubscribe: call, onEvent: listen, subscribeConnection: listen },
+    DaemonWsClient: class {},
+  };
+});
+
+import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
+import { ActiveDaemonProvider, useActiveDaemon } from '@/features/daemon/active-daemon-context';
+import { useProjectsStore } from '@/store/projects';
+import { DaemonPortProvider } from '../../runtime/daemon-port-context';
+import { getDraftConfig, setDraftConfig, type DraftCfg } from '../../runtime/draft-config';
+import { useSessionsThreadList } from '../../runtime/use-sessions-thread-list';
+import { useSessionListRouter } from '../../ws/use-session-list-router';
+import { acceptRunOnProject, cancelRunOn, runOnBlocks, startRunOn, useRunOnStore } from '../run-on-handoff';
+
+const LOCAL: DaemonTarget = {
+  id: 'local',
+  kind: 'local',
+  label: 'This Mac',
+  baseUrl: 'http://127.0.0.1:1',
+  token: null,
+};
+const SERVER: DaemonTarget = { ...LOCAL, id: 'srv', kind: 'remote', label: 'build-01', baseUrl: 'http://127.0.0.1:2' };
+const SETUP: DraftCfg = { projectId: 'p1', adapterId: 'claude', model: 'opus' };
+
+let client: AssistantClient;
+let switchTo: (target: DaemonTarget) => Promise<void>;
+
+function Body() {
+  client = useAui();
+  useSessionListRouter();
+  return null;
+}
+function Session() {
+  return (
+    <AssistantRuntimeProvider runtime={useSessionsThreadList()}>
+      <Body />
+    </AssistantRuntimeProvider>
+  );
+}
+function Shell() {
+  const daemon = useActiveDaemon();
+  switchTo = daemon.switchTo;
+  return <Session key={daemon.target.id} />;
+}
+
+const flush = () => act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+const main = () => client.threads.getState().mainThreadId;
+const text = () => client.composer.getState().text;
+
+async function openDraft(setup: DraftCfg): Promise<string> {
+  render(
+    <DaemonPortProvider port={1}>
+      <ActiveDaemonProvider initialTarget={LOCAL}>
+        <Shell />
+      </ActiveDaemonProvider>
+    </DaemonPortProvider>,
+  );
+  await flush();
+  await act(async () => void (await client.threads.switchToNewThread()));
+  await flush();
+  act(() => setDraftConfig(main(), setup));
+  return main();
+}
+
+async function runOnServer(threadId: string) {
+  await act(async () => startRunOn({ threadId, port: 1, workerId: SERVER.id, switchToWorker: () => switchTo(SERVER) }));
+  await flush();
+}
+
+beforeEach(() => {
+  // The server has a last session, which it would open for a draft it was not handed.
+  listChats.mockResolvedValue([{ id: 'chat-9', title: 'Other', projectId: 'w9' } as Chat]);
+  setActiveDaemon(LOCAL);
+  useRunOnStore.setState({ handoff: null });
+  useProjectsStore.setState({ projects: [{ id: 'p1', name: 'Website', path: '/src/web' } as never] });
+});
+afterEach(() => {
+  setActiveDaemon(LOCAL);
+  expect(network).not.toHaveBeenCalled();
+});
+
+it('opens even an empty draft on the worker and holds Send until that project is accepted', async () => {
+  const before = await openDraft(SETUP);
+  await runOnServer(before);
+
+  expect(getActiveDaemon().id).toBe(SERVER.id);
+  expect(main()).toMatch(/^__LOCALID_/);
+  expect(getDraftConfig(main())).toBeUndefined();
+  expect(useRunOnStore.getState().handoff?.origin.project).toEqual({
+    id: 'p1',
+    name: 'Website',
+    path: '/src/web',
+    checkout: { branch: 'main', ahead: 2, behind: 0, uncommitted: 1 },
+  });
+  expect(runOnBlocks(main())).toBe(true);
+
+  act(() => setDraftConfig(main(), { ...SETUP, projectId: 'w1' }));
+  expect(runOnBlocks(main())).toBe(true);
+  act(() => acceptRunOnProject('w1'));
+  expect(runOnBlocks(main())).toBe(false);
+  act(() => setDraftConfig(main(), { ...SETUP, projectId: 'w2' }));
+  expect(runOnBlocks(main())).toBe(true);
+});
+
+it('goes back with what was typed on the worker, in the project it had', async () => {
+  const before = await openDraft(SETUP);
+  await runOnServer(before);
+  await act(async () => client.composer.setText('typed on the server'));
+
+  act(() => cancelRunOn(switchTo));
+  await flush();
+
+  expect(getActiveDaemon().id).toBe(LOCAL.id);
+  expect(text()).toBe('typed on the server');
+  expect(getDraftConfig(main())).toMatchObject({ projectId: 'p1' });
+  expect(useRunOnStore.getState().handoff).toBeNull();
+});
+
+it('asks nothing of a draft that had no project', async () => {
+  const before = await openDraft({ ...SETUP, projectId: null });
+  await runOnServer(before);
+  expect(useRunOnStore.getState().handoff?.origin.project).toBeUndefined();
+  expect(runOnBlocks(main())).toBe(false);
+});
+
+it('leaves an ordinary switch to open the last session', async () => {
+  await openDraft(SETUP);
+  await act(async () => switchTo(SERVER));
+  await flush();
+  expect(main()).toBe('chat-9');
+});

@@ -1,6 +1,8 @@
 mod artifacts;
 mod issues;
 mod membership;
+mod shares;
+mod templates;
 
 use axum::Router;
 use axum::routing::{delete, get, post};
@@ -12,6 +14,8 @@ use crate::store::CloudStore;
 pub fn routes() -> Router<CloudStore> {
     Router::new()
         .nest("/v1/projects/{id}", artifacts::routes())
+        .nest("/v1/projects/{id}", templates::routes())
+        .nest("/v1/projects/{id}", share_routes())
         .route("/v1/me", get(membership::me))
         .route("/v1/workspace", get(membership::workspace))
         .route(
@@ -56,4 +60,15 @@ pub fn routes() -> Router<CloudStore> {
 /// The shared project API over `store`.
 pub fn router(store: CloudStore) -> Router {
     routes().with_state(store)
+}
+
+fn share_routes() -> Router<CloudStore> {
+    Router::new()
+        .route("/shares", get(shares::list).post(shares::create))
+        .route(
+            "/shares/{share_id}",
+            get(shares::get)
+                .patch(shares::update)
+                .delete(shares::revoke),
+        )
 }
