@@ -206,7 +206,7 @@ impl ProjectBotsRepository {
     }
 
     /// What a turn of `chat_id` is told, when it is a bot's direct
-    /// conversation or one of its consults.
+    /// conversation, one of its consults or a handoff to its coordinator.
     pub fn turn_instructions(&self, chat_id: &str) -> Result<Option<TurnInstructions>, DbError> {
         Ok(self
             .db
@@ -216,7 +216,9 @@ impl ProjectBotsRepository {
                  COALESCE(b.chat_id = ?1, 0) \
                  FROM project_bots b LEFT JOIN project_bot_settings s ON s.project_id = b.project_id \
                  WHERE b.chat_id = ?1 OR b.id = (SELECT bot_id FROM project_bot_consults \
-                 WHERE chat_id = ?1) LIMIT 1",
+                 WHERE chat_id = ?1) OR b.id = (SELECT x.id FROM assistant_handoffs h \
+                 JOIN project_bots x ON x.project_id = h.project_id AND x.coordinator = 1 \
+                 WHERE h.chat_id = ?1) LIMIT 1",
                 [chat_id],
                 |row| {
                     let personal: bool = row.get(2)?;

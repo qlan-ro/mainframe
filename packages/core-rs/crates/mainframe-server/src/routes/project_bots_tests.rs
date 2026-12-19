@@ -268,7 +268,9 @@ async fn my_work_uses_a_private_scratch_conversation_and_rejects_project_bot_ids
 
 #[path = "project_bot_consults_tests.rs"]
 mod consults;
-#[path = "project_bot_handoffs_tests.rs"]
+#[path = "assistant_handoffs_tests.rs"]
 mod handoffs;
+#[path = "project_bot_handoffs_tests.rs"]
+mod proposals;
 #[path = "project_bots_turn_context_tests.rs"]
 mod turn_context;

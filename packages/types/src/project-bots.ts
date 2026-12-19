@@ -66,3 +66,23 @@ export interface HandoffProposal {
   /** The consult an approval started. */
   chatId: string | null;
 }
+
+/** How My Work hands its text to a project coordinator. */
+export type HandoffMode = 'ask' | 'continue' | 'delegate';
+
+export interface HandoffRequest {
+  requestId: string;
+  homeChatId: string;
+  projectId: string;
+  mode: HandoffMode;
+  text: string;
+}
+
+export interface AssistantHandoff {
+  projectId: string;
+  projectName: string;
+  botName: string;
+  chatId: string;
+  mode: HandoffMode;
+  text: string;
+}

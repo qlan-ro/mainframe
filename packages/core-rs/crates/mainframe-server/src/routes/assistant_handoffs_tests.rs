@@ -1,0 +1,100 @@
+//! My Work hands one explicit text to a project coordinator: only that text
+//! and the project's own instructions reach the new project chat, once.
+
+use reqwest::StatusCode;
+use serde_json::json;
+
+use super::Bots;
+
+const ROUTE: &str = "POST /api/my-work/handoffs";
+
+impl Bots {
+    async fn assistant(&self) -> String {
+        let directory = self.client.data("GET /api/my-work", "").await;
+        let id = directory["bots"][0]["id"].as_str().unwrap().to_owned();
+        let route = format!("POST /api/my-work/{id}/conversation");
+        let chat = self.client.data(&route, json!({})).await;
+        chat["id"].as_str().unwrap().to_owned()
+    }
+}
+
+#[tokio::test]
+async fn only_the_explicit_text_reaches_one_coordinator_chat() {
+    let bots = Bots::start("handoff-narrow").await;
+    let assistant = bots.assistant().await;
+    let route = format!("PUT {}/instructions", bots.base);
+    let rules = json!({ "revision": 0, "projectInstructions": "Use British English.", "myInstructions": "Be brief." });
+    bots.client.data(&route, &rules).await;
+    let manager = &bots.client.ctx.chat.chat_manager;
+    manager
+        .send_message(&assistant, "Dentist on Friday", None, None)
+        .await
+        .unwrap();
+    let body = json!({ "requestId": "h1", "homeChatId": assistant, "projectId": bots.project,
+        "mode": "delegate", "text": "Find the brand assets" });
+    let response = bots.client.data(ROUTE, &body).await;
+    let child = response["chatId"].as_str().unwrap();
+    assert_eq!(bots.client.data(ROUTE, &body).await, response);
+    let mut changed = body.clone();
+    changed["text"] = json!("Something else");
+    assert_eq!(
+        bots.client.send(ROUTE, &changed).await.0,
+        StatusCode::CONFLICT
+    );
+
+    let [sent] = bots.sent_to(child).try_into().unwrap();
+    assert!(
+        sent.starts_with("<mainframe-bot-instructions bot=\"Atlas\">"),
+        "{sent}"
+    );
+    assert!(sent.contains("Use British English."), "{sent}");
+    assert!(sent.ends_with("\n\nFind the brand assets"), "{sent}");
+    for private in ["Dentist", "Be brief", "Personal assistant"] {
+        assert!(!sent.contains(private), "{sent}");
+    }
+    let chat = bots
+        .client
+        .data(&format!("GET /api/chats/{child}"), "")
+        .await;
+    assert_eq!(chat["projectId"], json!(bots.project));
+
+    let list = format!("GET /api/my-work/handoffs?homeChatId={assistant}");
+    let rows = bots.client.data(&list, "").await;
+    assert_eq!(
+        rows,
+        json!([{ "projectId": bots.project, "projectName": "mf-route-project-handoff-narrow", "botName": "Atlas",
+            "chatId": child, "mode": "delegate", "text": "Find the brand assets" }])
+    );
+}
+
+#[tokio::test]
+async fn refuses_a_stale_target_or_assistant_before_creating_a_chat() {
+    let bots = Bots::start("handoff-refused").await;
+    let assistant = bots.assistant().await;
+    let home = bots.home().await;
+    let before = bots.chat_count().await;
+    let request = |home: &str, project: &str, text: &str| json!({ "requestId": "r", "homeChatId": home, "projectId": project, "mode": "ask", "text": text });
+    for (body, code) in [
+        (request(&assistant, "missing", "Hi"), StatusCode::NOT_FOUND),
+        (
+            request(&assistant, "mainframe-no-project", "Hi"),
+            StatusCode::NOT_FOUND,
+        ),
+        (request(&home, &bots.project, "Hi"), StatusCode::CONFLICT),
+        (request("gone", &bots.project, "Hi"), StatusCode::CONFLICT),
+        (
+            request(&assistant, &bots.project, "  "),
+            StatusCode::BAD_REQUEST,
+        ),
+    ] {
+        let (status, error) = bots.client.send(ROUTE, &body).await;
+        assert_eq!(status, code, "{body} {error}");
+    }
+    let mut unknown = request(&assistant, &bots.project, "Hi");
+    unknown["mode"] = json!("forward");
+    assert!(bots.client.send(ROUTE, &unknown).await.0.is_client_error());
+    assert_eq!(
+        (bots.chat_count().await, bots.live.sent().len()),
+        (before, 0)
+    );
+}

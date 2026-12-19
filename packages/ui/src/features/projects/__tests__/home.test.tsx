@@ -1,129 +1,6 @@
-import { stamp, stamped } from '@qlan-ro/mainframe-client-core/test/turn-fixtures';
-import { createChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { BotDirectory, ProjectBot } from '@qlan-ro/mainframe-types';
-import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
-import { useBotMentions } from '@/features/chat/composer/bot-mentions';
-import { resetBotDirectories } from '../bot-directory';
-import { BotWorkspace } from '../BotWorkspace';
-
-const fake = vi.hoisted(() => ({
-  chat: 'home',
-  attached: new Set<string>(),
-  open: vi.fn(),
-  consults: vi.fn(),
-  list: vi.fn(),
-  consult: vi.fn(),
-  save: vi.fn(),
-  folders: vi.fn(),
-  handoffs: vi.fn(),
-  decideHandoff: vi.fn(),
-  cancel: vi.fn(),
-  running: new Set<string>(),
-}));
-vi.mock('@/lib/api/project-bots', () => ({ projectBots: fake }));
-vi.mock('@/lib/api/artifacts', () => ({ listArtifactDrafts: async () => [{ id: 'draft', title: 'Private brief' }] }));
-vi.mock('@/lib/api/projects', () => ({ getProjectFolders: fake.folders }));
-vi.mock('@/features/chat/runtime/chat-extras', () => ({
-  isRunningFromState: (state: { chatId: string }) => fake.running.has(state.chatId),
-  useChatExtrasSelector: (select: (extras: unknown) => unknown) =>
-    select({ state: { chatConfig: { id: fake.chat, projectId: 'p', noProject: fake.chat.startsWith('scratch') } } }),
-}));
-vi.mock('../../sessions/use-projects', () => ({
-  useProjects: () => ({ projects: [{ id: 'p', name: 'Northwind', path: '/studio/northwind', kind: 'path' }] }),
-}));
-vi.mock('../../sessions/new-thread/use-project-tasks', () => ({
-  useProjectTasks: () => ({ state: 'ready', tasks: [] }),
-}));
-vi.mock('../../sessions/runtime/use-thread-items', () => ({ useThreadItems: () => [] }));
-vi.mock('@assistant-ui/react', async (original) => ({
-  ...(await original<typeof import('@assistant-ui/react')>()),
-  useAui: () => ({ threads: {} }),
-}));
-vi.mock('@/lib/session-nav', () => ({ openSessionById: fake.open }));
-vi.mock('@/features/sessions/runtime/use-chat-controller', () => ({
-  useChatController: (id: string) => {
-    const state = {
-      ...createChatThreadState(id),
-      messages: [
-        {
-          id: 'q',
-          role: 'user',
-          content: 'Internal prompt with attached content',
-          metadata: { custom: { mainframe: stamped([stamp(id, 'prompt')]) } },
-        },
-        {
-          id: 'a',
-          role: 'assistant',
-          content: `Answer in ${id}`,
-          metadata: { custom: { mainframe: stamped([stamp(id, 'answer')]) } },
-        },
-      ],
-    };
-    return {
-      getState: () => state,
-      subscribeState: () => () => {},
-      subscribeLive: () => () => {},
-      load: async () => {},
-      cancel: async () => fake.cancel(id),
-      holdActive: () => {
-        fake.attached.add(id);
-        return () => fake.attached.delete(id);
-      },
-    };
-  },
-}));
-
-const bot: ProjectBot = {
-  id: 'finch',
-  chatId: 'specialist',
-  name: 'Finch',
-  coordinator: false,
-  instructions: '',
-  adapterId: 'codex',
-  model: null,
-  shared: false,
-  skills: [],
-  delegation: 'ask',
-};
-const directory: BotDirectory = {
-  revision: 3,
-  projectInstructions: 'Team',
-  myInstructions: 'Private',
-  bots: [{ ...bot, id: 'atlas', chatId: 'home', name: 'Atlas', coordinator: true }, bot],
-};
-function Child() {
-  const context = useBotMentions();
-  return context ? (
-    <button onClick={() => void context.onConsult('finch', 'Which date?').catch(() => undefined)}>
-      Ask {context.bots.map((b) => b.name).join(',')}
-    </button>
-  ) : (
-    <span>Ordinary chat</span>
-  );
-}
-function app() {
-  return (
-    <DaemonPortProvider port={42231}>
-      <BotWorkspace conversation={fake.chat}>
-        <Child />
-      </BotWorkspace>
-    </DaemonPortProvider>
-  );
-}
-beforeEach(() => {
-  fake.chat = 'home';
-  fake.consults.mockResolvedValue([]);
-  fake.handoffs.mockResolvedValue([]);
-  fake.list.mockResolvedValue(directory);
-  fake.folders.mockResolvedValue([]);
-});
-afterEach(() => {
-  vi.resetAllMocks();
-  fake.running.clear();
-  resetBotDirectories();
-});
+import { expect, it } from 'vitest';
+import { app, bot, directory, fake } from './home-harness';
 
 it('keeps the overview alongside Home and leaves direct specialist sessions separate', async () => {
   const { rerender } = render(app());
@@ -198,7 +75,7 @@ it('keeps Today with the personal assistant when reopening and out of ordinary s
   });
   const { rerender } = render(app());
   expect(await screen.findByTestId('my-work')).toBeVisible();
-  expect(screen.getByText('Ordinary chat')).toBeVisible();
+  expect(await screen.findByText('Ask Northwind')).toBeVisible();
   expect(screen.queryByLabelText('Project overview')).toBeNull();
   fake.chat = 'scratch-unrelated';
   rerender(app());
@@ -280,4 +157,46 @@ it('shows a declined handoff as declined and offers only a retry for an approval
   expect(await screen.findByTestId('handoff-approve-h2')).toHaveTextContent('Try again');
   expect(screen.queryByTestId('handoff-decline-h2')).toBeNull();
   expect(fake.consult).not.toHaveBeenCalled();
+});
+
+function openMyWork() {
+  fake.chat = 'scratch-assistant';
+  fake.list.mockResolvedValue({
+    ...directory,
+    bots: [{ ...bot, coordinator: true, chatId: fake.chat, name: 'Personal assistant' }],
+  });
+  return render(app());
+}
+
+it('hands only the typed text to the chosen project once and reopens the result in My Work', async () => {
+  fake.personalHandoffs.send.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ chatId: 'child' });
+  const { unmount } = openMyWork();
+  const ask = await screen.findByText('Ask Northwind');
+  fireEvent.click(screen.getByTestId('handoff-continue'));
+  fireEvent.click(ask);
+  await waitFor(() => expect(fake.personalHandoffs.send).toHaveBeenCalledTimes(1));
+  fireEvent.click(ask);
+  await waitFor(() => expect(fake.open).toHaveBeenCalledWith('child'));
+  const request = { requestId: expect.any(String), homeChatId: 'scratch-assistant', projectId: 'p' };
+  expect(fake.personalHandoffs.send.mock.calls[0]).toEqual([42231, { ...request, mode: 'continue', text: 'Which date?' }]);
+  expect(fake.personalHandoffs.send.mock.calls[1]).toEqual(fake.personalHandoffs.send.mock.calls[0]);
+  unmount();
+  fake.personalHandoffs.list.mockResolvedValue([
+    { projectId: 'p', projectName: 'Northwind', botName: 'Atlas', chatId: 'child', mode: 'ask', text: 'Which date?' },
+  ]);
+  openMyWork();
+  expect(await screen.findByLabelText('Reply from Atlas in Northwind')).toHaveTextContent('Answer in child');
+  expect(fake.personalHandoffs.list).toHaveBeenLastCalledWith(42231, 'scratch-assistant');
+});
+
+it.each([
+  ['access was revoked', null],
+  ['access is still being checked', undefined],
+])('forwards nothing to a Cloud project when %s', async (_, access) => {
+  fake.bound.mockReturnValue(true);
+  fake.access.mockReturnValue(access);
+  openMyWork();
+  fireEvent.click(await screen.findByText('Ask Northwind'));
+  await waitFor(() => expect(fake.access).toHaveBeenCalledWith('p'));
+  expect(fake.personalHandoffs.send).not.toHaveBeenCalled();
 });

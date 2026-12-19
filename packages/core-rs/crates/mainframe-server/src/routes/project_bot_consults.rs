@@ -91,15 +91,15 @@ fn check_consult(body: &ConsultBody, bot: &ProjectBot) -> Result<(), ApiError> {
     check_text(&body.question, "question")
 }
 
-/// Sends the question as the chat's keyed message unless it already went.
-async fn ask_once(
+/// Sends `prompt` as the chat's message keyed by `key` unless it already went.
+pub(super) async fn ask_once(
     ctx: &AppCtx,
     chat_id: &str,
-    request_id: &str,
+    key: &str,
     prompt: String,
 ) -> Result<(), ApiError> {
     let manager = &ctx.chat.chat_manager;
-    let message_id = crate::acp_ws::keyed_message_id(chat_id, &format!("bot-consult:{request_id}"));
+    let message_id = crate::acp_ws::keyed_message_id(chat_id, key);
     let unavailable = |error: &dyn std::fmt::Display| {
         ApiError::new(StatusCode::SERVICE_UNAVAILABLE, error.to_string())
     };
@@ -197,7 +197,8 @@ async fn start_consult(
         }
     };
     require_home(ctx, project, &body.home_chat_id).await?;
-    ask_once(ctx, &chat_id, &body.request_id, text).await?;
+    let key = format!("bot-consult:{}", body.request_id);
+    ask_once(ctx, &chat_id, &key, text).await?;
     let accepted = chat_id.clone();
     ctx.core
         .db
@@ -206,7 +207,7 @@ async fn start_consult(
     Ok(chat_id)
 }
 
-async fn private(
+pub(super) async fn private(
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     request: Request,
     next: Next,

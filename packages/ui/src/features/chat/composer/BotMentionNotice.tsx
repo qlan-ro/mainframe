@@ -90,15 +90,19 @@ export function BotMentionNotice({
   failure: { draft: BotMentionDraft; message: string } | null;
 }) {
   const draft = useBotMentionDraft(bridge);
+  const mentions = useBotMentions();
   if (!draft) return null;
   const [target] = draft.targets;
   return (
     <div className="space-y-0.5 px-1 pb-1 text-xs text-muted-foreground" aria-live="polite">
       {draft.targets.some(({ shared }) => shared) && <p>Project members can read this question.</p>}
       {target && !target.shared && draft.targets.length === 1 && (
-        <DraftPicker key={target.key} chip={target.key} pending={pending} />
+        <>
+          {mentions?.choice}
+          <DraftPicker key={target.key} chip={target.key} pending={pending} />
+        </>
       )}
-      {pending && <p>Sending bot consult…</p>}
+      {pending && <p>{mentions?.sending ?? 'Sending bot consult…'}</p>}
       {failure?.draft === draft && (
         <p className="text-fail" role="alert">
           {failure.message}

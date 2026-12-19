@@ -9,6 +9,8 @@ export interface BotMention {
   shared: boolean;
   /** Where a private bot on another worker runs. */
   worker?: string;
+  /** Replaces the picker's default audience line. */
+  description?: string;
 }
 
 /** A consult kept unsent, with the reason the person can act on. */
@@ -21,6 +23,9 @@ export interface BotMentionProviderProps {
   onSharedConsult?: (botId: string, question: string) => Promise<void>;
   onConsult: (botId: string, question: string, draft?: ConsultDraft) => Promise<void>;
   loadDrafts?: () => Promise<ConsultDraftChoice[]>;
+  /** Shown under a single private mention, before Send. */
+  choice?: ReactNode;
+  sending?: string;
   children: ReactNode;
 }
 

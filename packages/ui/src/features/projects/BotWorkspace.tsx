@@ -17,6 +17,7 @@ import { useProjects } from '../sessions/use-projects';
 import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { useBotDirectory } from './bot-directory';
 import { PersonalWork } from '../cloud/SharedWork';
+import { PersonalHandoffs } from '../my-work/handoffs/PersonalHandoffs';
 import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { ProjectOverview } from './ProjectOverview';
 
@@ -132,11 +133,13 @@ function ProjectConversation({ projectId, conversation, children }: Props & { pr
   if (projectId === MY_WORK && bot?.coordinator)
     return (
       <PersonalWork>
-        <BotThreadName value={bot.name}>
-          <div data-bot-thread className="flex min-h-0 flex-1 flex-col">
-            {children}
-          </div>
-        </BotThreadName>
+        <PersonalHandoffs key={JSON.stringify([getActiveDaemon().id, conversation])} conversation={conversation}>
+          <BotThreadName value={bot.name}>
+            <div data-bot-thread className="flex min-h-0 flex-1 flex-col">
+              {children}
+            </div>
+          </BotThreadName>
+        </PersonalHandoffs>
       </PersonalWork>
     );
   if (!data || !bot || !project) return children;
