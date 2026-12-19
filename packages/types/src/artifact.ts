@@ -21,6 +21,8 @@ export interface ArtifactDraftSummary {
   revision: number;
   createdAt: string;
   updatedAt: string;
+  /** Captured on this worker, not imported from Cloud. Publishing never changes it. Older workers omit it. */
+  locallyCreated?: boolean;
   /** Absent until the draft is imported from, or first published as, a Cloud version. */
   base?: ArtifactDraftBase;
 }

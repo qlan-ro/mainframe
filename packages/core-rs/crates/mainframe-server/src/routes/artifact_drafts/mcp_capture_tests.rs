@@ -112,6 +112,7 @@ async fn a_working_chat_saves_a_private_draft_of_its_own_files() {
         .await
         .unwrap();
     assert_eq!(draft.files[0].content, b"<p>mine</p>");
+    assert!(draft.summary.locally_created);
     assert!(stored(&server, &caller.other_project).await.is_empty());
 }
 

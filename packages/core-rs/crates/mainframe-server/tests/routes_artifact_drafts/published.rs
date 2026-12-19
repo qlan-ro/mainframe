@@ -30,6 +30,7 @@ async fn each_import_is_a_separate_private_draft_whose_edits_keep_the_base() {
     )
     .await;
     assert_eq!(first["base"], base("a", 2));
+    assert_eq!(first["locallyCreated"], false);
     assert_eq!(first["revision"], 1);
     assert_eq!(first["files"][0]["path"], "assets/logo.png");
     assert_eq!(first["files"][0]["contentBase64"], "/wD+");
@@ -45,13 +46,16 @@ async fn each_import_is_a_separate_private_draft_whose_edits_keep_the_base() {
     let saved = data(client.patch(&item).json(&edit("index.html", "eQ=="))).await;
     assert_eq!(saved["revision"], 2);
     assert_eq!(saved["base"], base("a", 2));
+    let id = first["id"].as_str().unwrap();
+    let republished = data(mark(&url, id, 2, base("a", 3))).await;
+    assert_eq!(republished["locallyCreated"], false);
     let list = data(client.get(&url)).await;
     assert_eq!(list.as_array().unwrap().len(), 2);
     assert!(
         list.as_array()
             .unwrap()
             .iter()
-            .all(|d| d["base"] == base("a", 2))
+            .all(|d| d["locallyCreated"] == false)
     );
 }
 
@@ -61,6 +65,7 @@ async fn local_draft(server: &TestServer) -> (tempfile::TempDir, String, String)
     let body = json!({"title":"Note","entrypoint":"note"});
     let draft = data(Client::new().post(&url).json(&body)).await;
     assert!(draft.get("base").is_none());
+    assert_eq!(draft["locallyCreated"], true);
     let id = draft["id"].as_str().unwrap().to_owned();
     (dir, url, id)
 }
@@ -91,7 +96,19 @@ async fn publishing_a_current_revision_sets_then_advances_the_base() {
         let advanced = data(mark(&url, &id, 1, base("a", 3))).await;
         assert_eq!(advanced["base"], base("a", 3));
         assert_eq!(advanced["revision"], 1);
+        assert_eq!(advanced["locallyCreated"], true);
     }
+    let saved = data(
+        Client::new()
+            .patch(format!("{url}/{id}"))
+            .json(&edit("note", "Yg==")),
+    )
+    .await;
+    assert_eq!(saved["locallyCreated"], true);
+    assert_eq!(
+        data(Client::new().get(&url)).await[0]["locallyCreated"],
+        true
+    );
 }
 
 #[tokio::test]
@@ -144,6 +161,9 @@ async fn invalid_imports_and_bases_create_or_change_nothing() {
     let mut extra = bundle(base("a", 1));
     extra["base"]["access"] = json!("grant");
     cases.push(("unknown base field", extra, 400));
+    let mut claimed = bundle(base("a", 1));
+    claimed["locallyCreated"] = json!(true);
+    cases.push(("client-set origin", claimed, 400));
     let mut huge = bundle(base("a", 1));
     huge["files"][1]["contentBase64"] = json!(STANDARD.encode(vec![0u8; 10 * 1024 * 1024]));
     cases.push(("oversize", huge, 413));

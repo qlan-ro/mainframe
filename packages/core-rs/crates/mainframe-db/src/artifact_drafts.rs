@@ -20,6 +20,8 @@ pub struct Summary {
     pub revision: i64,
     pub created_at: String,
     pub updated_at: String,
+    /// Captured on this worker rather than imported from Cloud; publishing never changes it.
+    pub locally_created: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub base: Option<Base>,
 }
@@ -41,7 +43,7 @@ pub enum Save {
 }
 
 const SELECT: &str = "SELECT d.id, d.project_id, d.title, d.entrypoint, d.revision,
-    d.created_at, d.updated_at, b.cloud_project_id, b.membership_id, b.artifact_id, b.version
+    d.created_at, d.updated_at, d.locally_created, b.cloud_project_id, b.membership_id, b.artifact_id, b.version
     FROM artifact_drafts d LEFT JOIN artifact_draft_bases b ON b.draft_id = d.id";
 
 fn summary(row: &Row<'_>) -> rusqlite::Result<Summary> {
@@ -53,7 +55,8 @@ fn summary(row: &Row<'_>) -> rusqlite::Result<Summary> {
         revision: row.get(4)?,
         created_at: row.get(5)?,
         updated_at: row.get(6)?,
-        base: base::from_row(row, 7)?,
+        locally_created: row.get(7)?,
+        base: base::from_row(row, 8)?,
     })
 }
 
@@ -121,9 +124,9 @@ pub fn create(
     let now = now_iso8601();
     tx.execute(
         "INSERT INTO artifact_drafts
-         (id, project_id, title, entrypoint, revision, created_at, updated_at)
-         VALUES (?, ?, ?, ?, 1, ?, ?)",
-        params![id, project, title, entrypoint, now, now],
+         (id, project_id, title, entrypoint, revision, created_at, updated_at, locally_created)
+         VALUES (?, ?, ?, ?, 1, ?, ?, ?)",
+        params![id, project, title, entrypoint, now, now, base.is_none()],
     )?;
     for file in &files {
         tx.execute(

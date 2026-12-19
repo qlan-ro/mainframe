@@ -39,3 +39,34 @@ fn upgrade_preserves_projects_and_reopening_restores_edited_bytes() {
     reopened.projects.remove("p").unwrap();
     assert!(artifact_drafts::get(&reopened, "p", &id).is_err());
 }
+
+#[test]
+fn upgrade_marks_only_drafts_without_a_base_as_local() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("worker.db");
+    let legacy = Connection::open(&path).unwrap();
+    run_migrations(&legacy, 65).unwrap();
+    legacy
+        .execute_batch(
+            "INSERT INTO projects (id, name, path, created_at, last_opened_at)
+                VALUES ('p', 'Demo', '/demo', '2026-01-01', '2026-01-01');
+             INSERT INTO artifact_drafts (id, project_id, title, entrypoint, revision, created_at, updated_at)
+                VALUES ('local', 'p', 'L', 'a', 1, '2026-01-01', '2026-01-01'),
+                       ('based', 'p', 'B', 'a', 1, '2026-01-01', '2026-01-02');
+             INSERT INTO artifact_draft_bases (draft_id, cloud_project_id, membership_id, artifact_id, version)
+                VALUES ('based', 'cp', 'm', 'x', 1);",
+        )
+        .unwrap();
+    drop(legacy);
+
+    let db = DatabaseManager::open(&path).unwrap();
+    let origins: Vec<_> = artifact_drafts::list(&db, "p")
+        .unwrap()
+        .into_iter()
+        .map(|d| (d.id, d.locally_created))
+        .collect();
+    assert_eq!(
+        origins,
+        [("based".to_owned(), false), ("local".to_owned(), true)]
+    );
+}
