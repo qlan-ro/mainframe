@@ -36,6 +36,14 @@ pub const BODY_LIMIT_BYTES: usize = 30 * 1024 * 1024;
 /// the auth middleware; the WS upgrade at `/` authenticates itself; CORS and the
 /// body limit wrap everything.
 pub fn build_app(ctx: Arc<AppCtx>) -> Router {
+    build_app_with(ctx, crate::shared_bot::SharedBotConfig::from_env())
+}
+
+/// [`build_app`] with `/shared-bot` mounted when `shared_bot` configures it.
+pub fn build_app_with(
+    ctx: Arc<AppCtx>,
+    shared_bot: Option<crate::shared_bot::SharedBotConfig>,
+) -> Router {
     let mut http = http_routes().merge(routes::artifact_preview::router());
 
     // Plugin routes — the PluginManager owns a parent router (listing + per-plugin
@@ -72,6 +80,8 @@ pub fn build_app(ctx: Arc<AppCtx>) -> Router {
         .merge(routes::mcp::router())
         .merge(routes::html_previews::document_router())
         .merge(crate::external_mcp::router())
+        // Authorized per call by Cloud, never by the daemon token or loopback.
+        .merge(crate::shared_bot::router(shared_bot))
         // axum's built-in 2 MB extractor limit shadows the layer below unless
         // disabled — without this, any body over ~2 MB (a ~1.5 MB attachment,
         // base64-inflated) gets an empty-bodied 413 before the handler runs.

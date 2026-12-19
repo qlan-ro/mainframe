@@ -227,6 +227,7 @@ impl ProjectBotsRepository {
                         project: row.get(3)?,
                         personal: personal.then(|| row.get(4)).transpose()?,
                         consult: !direct,
+                        knowledge: Vec::new(),
                     })
                 },
             )

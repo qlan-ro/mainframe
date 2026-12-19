@@ -54,6 +54,7 @@ mod relocation;
 pub mod schema;
 mod settings;
 mod settings_kv;
+pub mod shared_bots;
 mod side_chats;
 mod tag_color;
 mod tags;

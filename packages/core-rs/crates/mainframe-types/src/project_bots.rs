@@ -79,6 +79,8 @@ pub struct TurnInstructions {
     pub personal: Option<String>,
     /// A one-off consult's chat rather than the bot's direct conversation.
     pub consult: bool,
+    /// Shared project knowledge, for a shared bot's turns.
+    pub knowledge: Vec<String>,
 }
 
 const OPEN: &str = "<mainframe-bot-instructions";
@@ -88,8 +90,10 @@ impl TurnInstructions {
     /// The block, or `None` when every section is empty.
     #[must_use]
     pub fn render(&self) -> Option<String> {
+        let knowledge = bullets(&self.knowledge);
         let sections = [
             ("Project instructions", self.project.as_str()),
+            ("Project knowledge", knowledge.as_str()),
             ("Bot instructions", self.bot.as_str()),
             ("My instructions", self.personal.as_deref().unwrap_or("")),
         ];
@@ -109,6 +113,17 @@ impl TurnInstructions {
             body.join("\n\n")
         ))
     }
+}
+
+/// The non-blank items as a Markdown list.
+pub(crate) fn bullets(items: &[String]) -> String {
+    items
+        .iter()
+        .map(|item| item.trim())
+        .filter(|item| !item.is_empty())
+        .map(|item| format!("- {item}"))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// `text` with `close` defused, so it cannot end its block early.

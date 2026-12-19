@@ -18,7 +18,10 @@ impl ChatStore for DaemonChatDeps {
         context: Option<&TurnContext>,
     ) -> Result<Option<String>, SeamError> {
         let turn = super::store_queue::on_chat(&self.db, chat_id, |d, id| {
-            d.project_bots.turn_instructions(id)
+            match d.project_bots.turn_instructions(id)? {
+                Some(turn) => Ok(Some(turn)),
+                None => mainframe_db::shared_bots::turn_instructions(d.connection(), id),
+            }
         })?;
         Ok(mainframe_types::turn_context::turn_preamble(turn, context))
     }

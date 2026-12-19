@@ -6,7 +6,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::project_bots::{TurnInstructions, escape_block};
+use crate::project_bots::{TurnInstructions, bullets, escape_block};
 
 /// The most text one prompt's context may carry, in bytes across all fields.
 pub const TURN_CONTEXT_MAX_BYTES: usize = 32 * 1024;
@@ -64,15 +64,7 @@ impl TurnContext {
             .project_instructions
             .as_deref()
             .filter(|_| with_instructions);
-        let knowledge = self
-            .project_knowledge
-            .iter()
-            .flatten()
-            .map(|item| item.trim())
-            .filter(|item| !item.is_empty())
-            .map(|item| format!("- {item}"))
-            .collect::<Vec<_>>()
-            .join("\n");
+        let knowledge = bullets(self.project_knowledge.as_deref().unwrap_or_default());
         let sections = [
             ("Project instructions", instructions.unwrap_or("")),
             ("Project knowledge", knowledge.as_str()),

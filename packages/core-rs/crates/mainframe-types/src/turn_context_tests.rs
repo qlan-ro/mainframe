@@ -8,6 +8,7 @@ fn bot(consult: bool) -> TurnInstructions {
         bot: "Review designs.".into(),
         personal: Some("Be brief.".into()),
         consult,
+        knowledge: Vec::new(),
     }
 }
 

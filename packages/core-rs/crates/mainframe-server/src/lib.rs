@@ -40,6 +40,7 @@ pub mod routes;
 pub mod session_edits;
 mod session_kill_bridge;
 pub mod setup_advisor;
+pub mod shared_bot;
 pub mod skills_cli;
 pub mod suggestions;
 pub mod websocket;
