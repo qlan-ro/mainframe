@@ -15,6 +15,7 @@ const fake = vi.hoisted(() => ({
   list: vi.fn(),
   drafts: vi.fn(),
   consult: vi.fn(),
+  create: vi.fn(),
   save: vi.fn(),
   folders: vi.fn(),
   handoffs: vi.fn(),

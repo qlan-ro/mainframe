@@ -14,6 +14,7 @@ export interface SpecialistRef {
   workerId: string;
   projectId: string;
   botId: string;
+  personal?: boolean;
   name: string;
 }
 

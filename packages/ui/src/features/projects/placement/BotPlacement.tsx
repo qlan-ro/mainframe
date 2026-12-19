@@ -25,7 +25,10 @@ function Row({ target, worker }: { target: SpecialistRef; worker: string }) {
   return (
     <li className="grid gap-2">
       <div className="flex items-center justify-between gap-3" data-testid={`placement-bot-${target.botId}`}>
-        <span className="min-w-0 truncate">{target.name}</span>
+        <span className="min-w-0 truncate">
+          {target.name}
+          {target.personal && <span className="text-muted-foreground"> · All my projects</span>}
+        </span>
         <span className="flex shrink-0 items-center gap-2">
           <span className="text-muted-foreground">{worker}</span>
           <Button
@@ -103,7 +106,11 @@ export function BotPlacement({
       {(specialists.length > 0 || remote.length > 0) && (
         <ul className="grid gap-1" aria-label="Private specialists">
           {specialists.map((b) => (
-            <Row key={b.id} target={{ workerId: activeId, projectId, botId: b.id, name: b.name }} worker={here} />
+            <Row
+              key={b.id}
+              target={{ workerId: activeId, projectId, botId: b.id, name: b.name, personal: b.personal }}
+              worker={here}
+            />
           ))}
           {remote.map((b) => (
             <Row key={`${b.workerId}:${b.botId}`} target={b} worker={choiceLabel(choices, b.workerId)} />

@@ -142,7 +142,9 @@ export async function openHome(args: HomeArgs): Promise<void> {
   recordOpened(slot, await openOnWorker({ workerId, projectId, adapterId: args.adapterId }, args.switchToWorker));
 }
 
-export function openRemoteBot(bot: RemoteBot, switchToWorker: SwitchToWorker): Promise<Placed> {
+export async function openRemoteBot(bot: RemoteBot, origin: Origin, switchToWorker: SwitchToWorker): Promise<Placed> {
+  if (boundProject(bot.workerId, origin) !== bot.projectId)
+    throw new WorkerUnavailable('This project link changed. Confirm the project on that worker again.');
   return openOnWorker({ workerId: bot.workerId, projectId: bot.projectId, botId: bot.botId }, switchToWorker);
 }
 
@@ -156,6 +158,12 @@ export async function createOnWorker(
   const projectId = await workerProject(workerId, origin, originName);
   if (!projectId) return;
   const bot = await (await workerApi(workerId)).create(projectId, input);
-  addRemoteBot(origin, { workerId, projectId, botId: bot.id, name: bot.name });
+  addRemoteBot(origin, {
+    workerId,
+    projectId,
+    botId: bot.id,
+    name: bot.name,
+    ...(bot.personal ? { personal: true } : {}),
+  });
   return bot;
 }

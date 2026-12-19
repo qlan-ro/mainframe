@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { FolderPlus, Sparkles, X } from 'lucide-react';
 import {
   Dialog,
@@ -14,7 +14,8 @@ import { Label } from '@/components/ui/label';
 import { useDirectoryPicker } from '@/features/files/use-directory-picker';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { createNamedProject } from '@/lib/api/projects';
-import { getActiveDaemon, subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
+import { useCreationWorker } from './use-creation-worker';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { reloadProjects } from '@/store/projects';
 import { useOpenBot } from './bot-directory';
 
@@ -72,16 +73,9 @@ export function CreateProjectDialog({ close }: { close: () => void }) {
   const [folders, setFolders] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [daemon] = useState(() => getActiveDaemon().id);
+  const daemon = useCreationWorker(close);
   const port = useDaemonPort();
   const openHome = useOpenBot();
-  useEffect(
-    () =>
-      subscribeActiveDaemon((target) => {
-        if (target.id !== daemon) close();
-      }),
-    [daemon, close],
-  );
   async function submit() {
     if (!name.trim() || busy) return;
     setBusy(true);

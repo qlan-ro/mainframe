@@ -19,18 +19,42 @@ import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { addSpecialist } from './bot-directory';
 import { createOnWorker } from './placement/open-placed';
 import { defaultWorkerOf, usePlacement } from './placement/placement-store';
-import { useWorkerChoices, WorkerSelect } from './placement/WorkerSelect';
-import { useActiveWorkerId } from './placement/worker-client';
+import { choiceLabel, useWorkerChoices, WorkerSelect } from './placement/WorkerSelect';
+import { useCreationWorker } from './use-creation-worker';
+import { isWorkspace } from '@/lib/daemon/workspace';
+import { useSharedWork } from '../cloud/workspace';
+import { listKey, refreshSharedBots } from '../shared-bots/bots';
+import { CreateSharedBotDialog } from '../shared-bots/CreateSharedBotDialog';
+import { BotScope } from './BotScope';
 import { useProjectsStore } from '@/store/projects';
 
 /** Starts on the default personal worker while it is paired, otherwise here. */
-function useRunsOn() {
-  const activeId = useActiveWorkerId();
+function useRunsOn(activeId: string) {
   const choices = useWorkerChoices();
   const preferred = usePlacement(defaultWorkerOf);
   const [picked, setPicked] = useState<string>();
   const worker = picked ?? (choices.some((c) => c.id === preferred) ? preferred : activeId);
   return { here: activeId, choices, worker, setWorker: setPicked };
+}
+
+function useVisibility(id: string, close: () => void) {
+  const work = useSharedWork(id);
+  const scope = work?.project?.role === 'owner' ? { account: work.account, project: work.project } : undefined;
+  const key = scope && listKey(scope.account, scope.project);
+  const [shared, setShared] = useState<string>();
+  const choose = key ? () => setShared(key) : undefined;
+  const review =
+    scope && key === shared ? (
+      <CreateSharedBotDialog
+        scope={scope}
+        onClose={() => setShared(undefined)}
+        onCreated={() => {
+          void refreshSharedBots(id);
+          close();
+        }}
+      />
+    ) : null;
+  return { choose, review };
 }
 
 export function NewBotDialog({ id, close }: { id: string; close: () => void }) {
@@ -41,14 +65,22 @@ export function NewBotDialog({ id, close }: { id: string; close: () => void }) {
   );
   const [name, setName] = useState('');
   const [instructions, setInstructions] = useState('');
+  const visibility = useVisibility(id, close);
+  const [personal, setPersonal] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const port = useDaemonPort();
-  const runsOn = useRunsOn();
+  const runsOn = useRunsOn(useCreationWorker(close));
   const projectName = useProjectsStore((s) => s.projects.find((p) => p.id === id)?.name ?? 'this project');
+  const canReuse = !isWorkspace(runsOn.worker) && !isWorkspace(runsOn.here);
   const valid = !!name.trim() && adapters.some((a) => a.id === adapter);
   async function create() {
-    const input = { name: name.trim(), instructions: instructions.trim(), adapterId: adapter };
+    const input = {
+      name: name.trim(),
+      instructions: instructions.trim(),
+      adapterId: adapter,
+      ...(personal && canReuse ? { personal: true } : {}),
+    };
     if (runsOn.worker === runsOn.here) return !!(await addSpecialist(port, id, input));
     const origin = { workerId: runsOn.here, projectId: id };
     return !!(await createOnWorker(runsOn.worker, origin, projectName, input));
@@ -65,6 +97,7 @@ export function NewBotDialog({ id, close }: { id: string; close: () => void }) {
       setBusy(false);
     }
   }
+  if (visibility.review) return visibility.review;
   return (
     <Dialog
       open
@@ -72,13 +105,13 @@ export function NewBotDialog({ id, close }: { id: string; close: () => void }) {
         if (!open && !busy) close();
       }}
     >
-      <DialogContent showCloseButton={!busy}>
+      <DialogContent showCloseButton={!busy} className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>New bot</DialogTitle>
-          <DialogDescription>Only you can use this bot in this project.</DialogDescription>
+          <DialogDescription>Only you can see this bot and its conversations.</DialogDescription>
         </DialogHeader>
         <form
-          className="grid gap-4"
+          className="grid gap-3"
           onSubmit={(e) => {
             e.preventDefault();
             void submit();
@@ -96,26 +129,37 @@ export function NewBotDialog({ id, close }: { id: string; close: () => void }) {
               onChange={(e) => setInstructions(e.target.value)}
             />
           </Label>
-          <Select value={adapter} onValueChange={setAdapter} disabled={!adapters.length}>
-            <SelectTrigger aria-label="Provider" data-testid="bot-provider">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {adapters.map((a) => (
-                <SelectItem data-testid={`bot-provider-${a.id}`} key={a.id} value={a.id}>
-                  {a.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Label className="flex items-center justify-between gap-3">
+            Provider
+            <Select value={adapter} onValueChange={setAdapter} disabled={busy || !adapters.length}>
+              <SelectTrigger className="w-56" aria-label="Provider" data-testid="bot-provider">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {adapters.map((a) => (
+                  <SelectItem data-testid={`bot-provider-${a.id}`} key={a.id} value={a.id}>
+                    {a.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Label>
           <WorkerSelect
             label="Runs on"
+            disabled={busy}
             testId="bot-worker"
             choices={runsOn.choices}
             value={runsOn.worker}
             onChange={(workerId) => workerId && runsOn.setWorker(workerId)}
           />
-          <p className="text-meta text-muted-foreground">Its conversations and memory stay on that worker.</p>
+          {canReuse && (
+            <BotScope
+              personal={personal}
+              change={setPersonal}
+              disabled={busy}
+              worker={choiceLabel(runsOn.choices, runsOn.worker)}
+            />
+          )}
           {!adapters.length && <p role="status">Install a provider to create a bot.</p>}
           {error && (
             <p role="alert" className="text-sm text-destructive">
@@ -123,6 +167,11 @@ export function NewBotDialog({ id, close }: { id: string; close: () => void }) {
             </p>
           )}
           <DialogFooter>
+            {visibility.choose && (
+              <Button variant="ghost" className="mr-auto" type="button" disabled={busy} onClick={visibility.choose}>
+                Create shared bot…
+              </Button>
+            )}
             <Button data-testid="bot-cancel" type="button" variant="secondary" onClick={close} disabled={busy}>
               Cancel
             </Button>

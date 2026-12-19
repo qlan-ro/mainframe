@@ -96,12 +96,19 @@ These test counts come from successive integration checkpoints. The last full de
 | #641 | Review coding session moves | Opus high | `task_B4-KlQFiSmEcmGakXvFrY` | `5a1a78b25` | Four findings on routing, recovery and unfinished turns. Fixed in `a10952edb` and independently rechecked. |
 | #636 | Identify a moved session’s destination across desktops | Opus high | `task_v19ElQKRNEbZA2HAf711v` | `feat/projects-move-identity` | Integrated `481032ebe` with recovery changes. Re-pairing reopened the same chat. Six server route tests and 71 focused UI tests passed |
 | #641 | Recheck session moves | Opus high | `task_FmHW3RfrKd2lKB7Y6U-lz` | `883f080e2..a10952edb` | Normal desktop flow approved by source review. Follow-up `a1f528f7f` removed the transfer limit on local reviews, refreshed stale reviews and clarified old links. Seven route tests, 111 Git tests and 40 desktop checks passed. |
+| #641 | Compare the project tree, first run and New bot to the prototype | Opus high | `task_X74Qs9idfYwfNS70D-z4m` | `7efdeb16d` | Source review found two Add project paths, missing skills and a missing My Work shortcut. Check the empty tree and worker switch in the app. |
+| #634 | Select and apply specialist skills on their worker | Opus high | `task_nXm8itXzLP8NIiKmgMFaB` | `feat/projects-bot-skills` | In progress |
+| #632 | Unify project creation and make the empty tree usable | Opus medium | `task_Zf6gPlw1l1LxDuM2AhoZ0` | `feat/projects-sidebar-create` | Integrated `6f7497f87`. 1,264 focused tests passed. Switching workers had left creation stuck. |
+| #634 | Open My Work from the rail | Opus medium | `task_coCavua2xCI8joucMNzt9` | `feat/projects-my-work-rail` | Integrated `9a03f1342`. 13 focused tests passed. |
+| #634 | Reuse private specialists across projects with separate conversations | Opus high and coordinator | `task_-O94oZcSW0dW7U4U1dE-d` | `feat/projects-personal-scope` | Integrated `26da0f196`. Private specialists use separate chat IDs for existing and future projects. 791 server library tests passed on branch. |
+| #632 | Align the desktop acceptance tests with the name-first dialog and project filters | Opus medium | `task_8EWhZyGB_sl0w03D8HgUg` | `feat/projects-project-specs` | In progress |
+| #641 | Review delivery of private memory, files and project context | Opus high | `task_dFk43eiqdErWYQ93xLTQ5` | `6f7497f87` | In progress |
 
 ## Journey checks
 
 | ID | Stage | User outcome | State | Verified head and evidence |
 | --- | --- | --- | --- | --- |
-| J01 | S2 | Create a project and return to it | Live subset | Created Northwind without signing in. Reload restored the same Home ID |
+| J01 | S2 | Create a project and return to it | Live subset | After choosing Start with no project, opened the first-project row, cancelled and created Northwind without a folder from Filter → Add project. Reload restored the same Home ID while signed out. |
 | J02 | S1 | Start a session and find it tomorrow | Live subset | Global New session asked for a project. No project opened an unscoped composer |
 | J03 | S2 | Mention a specialist in the coordinator conversation | Live subset | James mentioned Designer privately in Home. A single worker reply appeared without confirmation. Shared request count stayed at one. |
 | J04 | S1 | Turn a file into a private artifact | Live subset | Captured brief.md with the picker after alias fix. Source edit left first draft intact. After `255988431` Home showed the MCP-created Show invitation in 838 ms. The draft opened with the expected text. A second draft from outside Home also appeared. |
@@ -112,7 +119,7 @@ These test counts come from successive integration checkpoints. The last full de
 | J09 | S2 | Approve a bot handoff | Live subset | James approved one Finch handoff and declined the other. The mock provider received one request and Home credited Finch. |
 | J10 | S2 | Manage personal memory | Live subset | Olivia saved a project preference and reopened it after reload. Signing out showed an empty field in that project. Signing back in restored her text. |
 | J11 | S2 | Save a color choice for the project | Live subset | Cloud received one explicit note. Both mock providers received the map pin preference on the first turn. |
-| J12 | S2 | Complete a personal todo | Live subset | Added, reopened and completed a private todo |
+| J12 | S2 | Complete a personal todo | Live subset | With the sidebar collapsed, the rail opened Today and the personal assistant side by side. Added, reopened and completed a private todo |
 | J13 | S2 | Ask the personal assistant | Live subset | My Work sent the same question to Layout using Ask, Delegate and Continue. The worker saved one chat per mode. Continue opened its chat and all three links survived reload. |
 | J14 | S3 | Switch Cloud accounts | Live subset | Device sign-in with two fictional accounts. Real identity provider untested |
 | J15 | S3 | Invite Olivia to a local project | Live subset | Cancelled migration review then promoted Northwind and invited Olivia |
@@ -147,7 +154,7 @@ These test counts come from successive integration checkpoints. The last full de
 | J44 | S7 | Work with a shared Designer | Live subset | James and Olivia opened separate Shared Designer threads on Studio Server. James read Olivia’s thread without a composer or controls. A 503 hid all five rows and showed the bot’s name. The rows returned when the worker answered again. |
 | J45 | S7 | Mention a shared bot from Home | Live subset | James sent a question to Shared Designer. Olivia read both rows. Changing the worker audience after selection held the draft and created no chat. After restoring access, a fresh selection sent once. |
 | J46 | S6 | View one branch without worker access | Live subset | Olivia viewed the selected branch from her own worker without pairing to James. No input controls |
-| J47 | S6 | When the source goes offline | Live subset | With James’s desktop closed Olivia saw four rows. Stopping the worker hid them. Restart restored exactly four. James revoked from a separate profile while offline. After restart the grant was gone. Loopback passed. Direct LAN connection timed out. |
+| J47 | S6 | When the source goes offline | Live subset | With James’s desktop closed Olivia saw four rows. Stopping the worker hid them. Restart restored exactly four. James revoked from a separate profile while offline. After restart the grant was gone. The worker delivered five of five loopback reloads, each in under two seconds. Revocation closed the open stream at the next check. Two of five reloads worked over the Mac’s network address. A separate local UDP check timed out five times on that address. Cross-machine viewing remains unverified. |
 | J48 | S6 | Fork during a reply | Live subset | During a delayed second response Olivia saw four rows. Her worker saved only the completed first two, and opened that copy. An interrupted fork cannot save after reconnect in the regression test. |
 | J49 | S7 | Share from a project worker | Live subset | James read two rows from Olivia’s Studio Server session. Revoking her worker grant ended the share. Restoring her access left his shared sessions list empty. |
 | J50 | S6 | What can Olivia reopen after she rejoins? | Live subset | Rejoining restored only the whole-project branch. The selected share stayed closed and the private fork remained readable. Archiving the source with no viewers ended the share. Removal hid an imported draft but kept Olivia’s own edited original without Publish. |

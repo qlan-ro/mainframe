@@ -92,7 +92,11 @@ export async function addSpecialist(port: number, id: string, input: NewProjectB
   if (version !== generation) return;
   const data = useDirectory.getState().entries.get(id)?.data;
   if (data) commitDirectory(id, { ...data, bots: [...data.bots.filter((b) => b.id !== result.id), result] });
-  void directory(port, id, true).catch(() => undefined);
+  const projects = result.personal ? new Set([id, ...useDirectory.getState().entries.keys()]) : [id];
+  for (const project of projects) {
+    pending.delete(project);
+    void directory(port, project, true).catch(() => undefined);
+  }
   return result;
 }
 
@@ -128,7 +132,8 @@ export function useOpenBot() {
     const from = getActiveDaemon().id;
     const adapterId = resolveDefaultAdapterId(defaultId, adapters);
     try {
-      if (selected && 'workerId' in selected) return void (await openRemoteBot(selected, switchToWorker));
+      if (selected && 'workerId' in selected)
+        return void (await openRemoteBot(selected, { workerId: from, projectId: id }, switchToWorker));
       const list = await directory(port, id);
       if (turn !== navigation) return;
       const bot = list.bots.find((b) => (selected ? selected.id === b.id : b.coordinator));

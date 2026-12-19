@@ -83,7 +83,7 @@ export function SessionsSection({
           </SidebarMenu>
         )}
 
-        {projects?.length ? (
+        {projects ? (
           <ProjectTree groups={groups} projects={projects} colorOf={registry.colorOf} />
         ) : (
           <SessionList groups={groups} projectNames={projectNames} colorOf={registry.colorOf} hasFilters={hasFilters} />

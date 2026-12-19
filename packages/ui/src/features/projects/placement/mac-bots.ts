@@ -4,29 +4,27 @@
  * project to a project on This Mac; read live there, ids and names only.
  */
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { create } from 'zustand';
+import { subscribeWorkerBindings } from '@/features/sessions/run-on/worker-bindings';
 import { askWorkerProject, boundProject } from './choose-project';
 import { LOCAL_WORKER, originKey, usePlacement, type Origin, type RemoteBot } from './placement-store';
+import { useLinkedPersonalBots } from './personal-bots';
 import { workerApi } from './worker-client';
 
 const NONE: RemoteBot[] = [];
 /** Last list read per Home project, so a sleeping Mac's bots stay addressable. In memory only. */
 const lastRead = new Map<string, RemoteBot[]>();
-const useLinkVersion = create<{ version: number }>(() => ({ version: 0 }));
 
 export const macProjectOf = (origin: Origin) =>
   origin.workerId === LOCAL_WORKER ? undefined : boundProject(LOCAL_WORKER, origin);
 
 /** Asks which project on This Mac stands for `origin`; the person confirms it. */
 export async function linkMacProject(origin: Origin, originName: string): Promise<string | undefined> {
-  const projectId = await askWorkerProject({
+  return askWorkerProject({
     workerId: LOCAL_WORKER,
     origin,
     originName,
     missing: false,
   });
-  if (projectId) useLinkVersion.setState(({ version }) => ({ version: version + 1 }));
-  return projectId;
 }
 
 /** The private specialists in the linked This Mac project, read there now. */
@@ -36,11 +34,17 @@ export async function macSpecialists(origin: Origin): Promise<RemoteBot[]> {
   const { bots } = await (await workerApi(LOCAL_WORKER)).directory(projectId);
   return bots
     .filter((b) => !b.coordinator && !b.shared)
-    .map((b) => ({ workerId: LOCAL_WORKER, projectId, botId: b.id, name: b.name }));
+    .map((b) => ({
+      workerId: LOCAL_WORKER,
+      projectId,
+      botId: b.id,
+      name: b.name,
+      ...(b.personal ? { personal: true } : {}),
+    }));
 }
 
 export function useMacProject(origin: Origin) {
-  return useSyncExternalStore(useLinkVersion.subscribe, () => macProjectOf(origin));
+  return useSyncExternalStore(subscribeWorkerBindings, () => macProjectOf(origin));
 }
 
 export function useMacSpecialists({ workerId, projectId }: Origin): RemoteBot[] {
@@ -71,8 +75,14 @@ export function useMacSpecialists({ workerId, projectId }: Origin): RemoteBot[] 
 export function useRemoteBots(origin: Origin): RemoteBot[] {
   const placed = usePlacement((p) => p.remoteBots[originKey(origin)] ?? NONE);
   const onMac = useMacSpecialists(origin);
-  return useMemo(
-    () => [...placed, ...onMac.filter((m) => !placed.some((p) => p.workerId === m.workerId && p.botId === m.botId))],
-    [placed, onMac],
-  );
+  const personal = useLinkedPersonalBots(origin);
+  const { workerId, projectId } = origin;
+  return useMemo(() => {
+    const all = new Map<string, RemoteBot>();
+    for (const bot of [...placed, ...onMac, ...personal]) {
+      if (bot.personal && boundProject(bot.workerId, { workerId, projectId }) !== bot.projectId) continue;
+      all.set(JSON.stringify([bot.workerId, bot.botId]), bot);
+    }
+    return [...all.values()];
+  }, [placed, onMac, personal, workerId, projectId]);
 }

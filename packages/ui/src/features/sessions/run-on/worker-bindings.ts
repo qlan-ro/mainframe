@@ -6,6 +6,19 @@
 import { isWorkspace } from '@/lib/daemon/workspace';
 
 const KEY = 'mf:worker-bindings';
+const listeners = new Set<() => void>();
+
+export function subscribeWorkerBindings(changed: () => void) {
+  listeners.add(changed);
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === KEY || event.key === null) changed();
+  };
+  window.addEventListener('storage', onStorage);
+  return () => {
+    listeners.delete(changed);
+    window.removeEventListener('storage', onStorage);
+  };
+}
 
 export interface BindingKey {
   originWorkerId: string;
@@ -31,8 +44,9 @@ function write(bindings: Bindings): void {
   try {
     localStorage.setItem(KEY, JSON.stringify(bindings));
   } catch {
-    /* storage unavailable: the person confirms again next time */
+    return;
   }
+  for (const changed of listeners) changed();
 }
 
 /** The worker project confirmed for this origin project, if any. */

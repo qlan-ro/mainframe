@@ -6,8 +6,9 @@ import { openSessionOn } from '@/lib/session-nav';
 import { daemonTarget, useRemoteDaemons } from '@/features/daemon/use-daemon-registry';
 import { confirmWorkerBinding } from '@/features/sessions/run-on/worker-bindings';
 import { answerWorkerProject, useProjectQuestion } from '../choose-project';
-import { createOnWorker, openHome, type HomeArgs } from '../open-placed';
+import { createOnWorker, openHome, openRemoteBot, type HomeArgs } from '../open-placed';
 import { coordinatorSlot, readPlacement, recordOpened, setDefaultWorker, usePlacement } from '../placement-store';
+import { linkedPersonalBots } from '../personal-bots';
 import { WorkerUnavailable } from '../worker-client';
 
 vi.mock('@/lib/host', () => ({
@@ -41,6 +42,21 @@ function reply(data: unknown, status = 200) {
 }
 
 function route(method: string, path: string, body?: string): Response {
+  if (path === '/api/projects/other/bots')
+    return reply({
+      bots: [
+        {
+          ...coordinator,
+          coordinator: false,
+          personal: true,
+          name: 'Finch',
+          id: 'other-finch',
+          instructions: 'private',
+        },
+        { ...coordinator, coordinator: false, name: 'Project only', id: 'other-reviewer' },
+        { ...coordinator, coordinator: false, name: 'Shared', id: 'other-shared', shared: true, personal: true },
+      ],
+    });
   if (path === '/api/projects') return reply(worker.projects);
   if (path === '/api/projects/sp/bots' && method === 'GET') return reply({ bots: [coordinator] });
   if (path === '/api/projects/sp/bots' && method === 'POST')
@@ -155,5 +171,27 @@ it('creates a specialist on another worker and keeps only its reference on this 
     { workerId: 'studio', projectId: 'sp', botId: 'finch', name: 'Finch' },
   ]);
   expect(localStorage.getItem('mf:bot-placement')).not.toContain('Private plan');
+  expect(getActiveDaemon().id).toBe('local');
+});
+
+it('uses the project-specific identity of a personal specialist only through a confirmed link', async () => {
+  const origin = { workerId: 'local', projectId: 'second' };
+  expect(await linkedPersonalBots(origin, 'studio')).toEqual([]);
+  confirmWorkerBinding({ originWorkerId: 'local', originProjectId: 'second', workerId: 'studio' }, 'other');
+  expect(await linkedPersonalBots(origin, 'studio')).toEqual([
+    { workerId: 'studio', projectId: 'other', botId: 'other-finch', name: 'Finch', personal: true },
+  ]);
+  const workspace = { workerId: 'workspace:private', projectId: 'second' };
+  confirmWorkerBinding({ originWorkerId: workspace.workerId, originProjectId: 'second', workerId: 'studio' }, 'other');
+  expect(await linkedPersonalBots(workspace, 'studio')).toEqual([]);
+});
+
+it('does not open a stale row after the worker project changed', async () => {
+  const prior = { workerId: 'studio', projectId: 'sp', botId: 'atlas', name: 'Atlas', personal: true };
+  confirmWorkerBinding({ originWorkerId: 'local', originProjectId: 'p', workerId: 'studio' }, 'other');
+  await expect(openRemoteBot(prior, { workerId: 'local', projectId: 'p' }, home().switchToWorker)).rejects.toThrow(
+    'link changed',
+  );
+  expect(worker.calls.some((c) => c.includes('/conversation'))).toBe(false);
   expect(getActiveDaemon().id).toBe('local');
 });

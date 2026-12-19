@@ -23,6 +23,8 @@ Keep the virtualised list scannable by project and status. The Chats header is 4
 
 ## Projects and My Work
 
-Place My Work just below New session. The global action always opens the project picker with No project as an explicit choice. The plus beside a project’s sessions starts there. Keep loose sessions visible by title.
+Place My Work just below New session. Its rail shortcut stays available with the sidebar collapsed. Keep the assistant out of the session list even before the first project exists. The global action always opens the project picker with No project as an explicit choice. The plus beside a project’s sessions starts there. Keep loose sessions visible by title. The header, filter and empty project list all open the same dialog. A name is enough.
 
 Open a project to see its overview beside the coordinator. Keep the cards in place while the conversation grows. List the coordinator and specialists under Bots. Each opens one existing conversation when available. Mark shared bots with the people icon and Shared. Keep requests in their own sessions.
+
+New bot starts private in this project. Align Provider, Runs on and Available in. A personal specialist reuses its settings across projects on one worker. Keep each project’s conversation separate. For owners, Create shared bot opens a fresh template and audience review. Cancelling returns to the private form.
