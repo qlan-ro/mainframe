@@ -1,7 +1,11 @@
-use crate::{ctx::AppCtx, respond::ApiError};
+use crate::{
+    ctx::AppCtx,
+    respond::{ApiError, ok},
+};
 use axum::Router;
-use axum::extract::DefaultBodyLimit;
+use axum::extract::{DefaultBodyLimit, State};
 use axum::http::StatusCode;
+use axum::response::Response;
 use axum::routing::{get, post};
 use mainframe_git::ContinuationError;
 use serde::{Deserialize, Serialize};
@@ -50,12 +54,29 @@ fn git_error(error: ContinuationError) -> ApiError {
     }
 }
 
+/// A stable, nonsecret id for this worker's database, so a move link names its
+/// destination the same way on every desktop and across re-pairing.
+async fn worker_id(State(ctx): State<Arc<AppCtx>>) -> Result<Response, ApiError> {
+    let id = ctx
+        .core
+        .db
+        .call(|db| db.project_bots.consult_origin())
+        .await?;
+    Ok(ok(serde_json::json!({ "id": id })))
+}
+
 pub(crate) fn router() -> Router<Arc<AppCtx>> {
     Router::new()
+        .route("/api/projects/continuation-worker-id", get(worker_id))
         .route("/api/chats/{chat}/move", get(source::status))
         .route("/api/chats/{chat}/move/review", post(source::review))
         .route("/api/chats/{chat}/move/export", post(source::export))
         .route("/api/chats/{chat}/move/commit", post(source::commit))
+        .route("/api/chats/{chat}/move/resolve", post(source::resolve))
+        .route(
+            "/api/projects/{project}/continuations/review",
+            post(destination::review),
+        )
         .route(
             "/api/projects/{project}/continuations",
             get(destination::advertise),

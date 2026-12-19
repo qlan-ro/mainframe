@@ -3,22 +3,44 @@
  * returns the same chat, so this is also how an interrupted move is finished.
  */
 import type { Chat, DaemonTarget } from '@qlan-ro/mainframe-types';
-import type { MoveLink } from '@qlan-ro/mainframe-client-core/api/session-moves';
+import type { MoveLink, CheckoutReview } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { openSessionOn } from '@/lib/session-nav';
 import { connectWorkspace } from '../project-workers/workspace-access';
 import { connectDestination, linkDestination, type MoveDestination } from './destinations';
-import { workerLabel } from '../projects/placement/worker-client';
-import { activate } from './move-flow';
+import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
+
+export class ChangedCheckout extends Error {
+  constructor(
+    readonly review: CheckoutReview,
+    readonly label: string,
+    readonly changedAgain: boolean,
+  ) {
+    super('The files changed after the move. Choose Open continuation on the original session to review them.');
+  }
+}
 
 type Switch = (target: DaemonTarget) => Promise<void>;
 
-async function activateOn(dest: MoveDestination, link: MoveLink): Promise<{ chat: Chat; target: DaemonTarget }> {
+async function activateOn(
+  dest: MoveDestination,
+  link: MoveLink,
+  reviewed?: string,
+): Promise<{ chat: Chat; target: DaemonTarget }> {
   const client = await connectDestination(dest);
   try {
-    const outcome = await activate(client.moves, link);
-    if (outcome.kind !== 'moved') throw new Error(`${dest.label} didn’t open the continuation. Try again.`);
-    return { chat: outcome.chat, target: client.target };
+    if (client.linkId !== link.workerId) throw new Error('The destination worker changed. Check its pairing.');
+    const { moveId, fingerprint } = link;
+    const receipt = { moveId, fingerprint };
+    try {
+      const chat = await client.moves.activate(link.projectId, { ...receipt, reviewedFingerprint: reviewed });
+      return { chat, target: client.target };
+    } catch (error) {
+      if (!(error instanceof ApiRequestError) || error.status !== 409) throw error;
+      const snapshot = await client.moves.reviewCheckout(link.projectId, receipt);
+      if (snapshot.git.manifest.fingerprint === fingerprint) throw error;
+      throw new ChangedCheckout(snapshot, dest.label, !!reviewed);
+    }
   } finally {
     client.close();
   }
@@ -32,9 +54,9 @@ async function switchTo(dest: MoveDestination, target: DaemonTarget, change: Swi
 }
 
 /** The original stays read-only whatever happens here. */
-export async function openContinuation(link: MoveLink, localId: string, change: Switch) {
-  const dest = await linkDestination(link.workerId, localId, workerLabel(link.workerId));
-  const { chat, target } = await activateOn(dest, link);
+export async function openContinuation(link: MoveLink, localId: string, change: Switch, reviewed?: string) {
+  const dest = await linkDestination(link.workerId, localId);
+  const { chat, target } = await activateOn(dest, link, reviewed);
   await switchTo(dest, target, change);
   openSessionOn(dest.id, chat.id);
 }

@@ -1,0 +1,66 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const THIS_MAC = 'a'.repeat(32);
+const SERVER = 'b'.repeat(32);
+const remotes = [
+  { id: 'old-pairing', label: 'Server (old)' },
+  { id: 'new-pairing', label: 'Server' },
+];
+const answers: Record<string, string | number> = {
+  'http://local': THIS_MAC,
+  'http://old-pairing': 401,
+  'http://new-pairing': SERVER,
+};
+
+vi.mock('../../daemon/use-daemon-registry', () => ({
+  peekRemoteDaemons: () => remotes,
+  daemonTarget: async (id: string) => ({
+    id,
+    kind: id === 'local' ? 'local' : 'remote',
+    label: id,
+    baseUrl: `http://${id}`,
+    token: id === 'local' ? undefined : 'token',
+  }),
+}));
+
+const { connectDestination, linkDestination } = await import('../destinations');
+const fetch = vi.fn(async (url: string) => {
+  const answer = answers[new URL(url).origin];
+  if (typeof answer === 'number') return Response.json({ success: false, error: 'Unauthorized' }, { status: answer });
+  return Response.json({ success: true, data: { id: answer } });
+});
+
+describe('move link destinations', () => {
+  beforeEach(() => vi.stubGlobal('fetch', fetch));
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    fetch.mockClear();
+  });
+
+  it('stores a personal destination by its own id, not this desktop’s pairing id', async () => {
+    const client = await connectDestination({ id: 'local', label: 'This Mac' });
+    expect(client.linkId).toBe(`worker:${THIS_MAC}`);
+    expect(fetch).toHaveBeenCalledWith('http://local/api/projects/continuation-worker-id', expect.anything());
+  });
+
+  it('finds the worker on another desktop or after re-pairing, never This Mac by default', async () => {
+    await expect(linkDestination(`worker:${SERVER}`, 'p1')).resolves.toEqual({ id: 'new-pairing', label: 'Server' });
+  });
+
+  it.each([
+    [
+      'a worker no live pairing answers for',
+      `worker:${'c'.repeat(32)}`,
+      /Pair the worker that holds this continuation/,
+    ],
+    ['a legacy This Mac link', 'local', /saved before Mainframe could tell which worker holds it/],
+    ['a legacy pairing id link', 'new-pairing', /saved before Mainframe could tell which worker holds it/],
+  ])('refuses %s instead of guessing', async (_case, workerId, refusal) => {
+    await expect(linkDestination(workerId, 'p1')).rejects.toThrow(refusal);
+  });
+
+  it('refuses a legacy link without asking any worker', async () => {
+    await expect(linkDestination('local', 'p1')).rejects.toThrow();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});

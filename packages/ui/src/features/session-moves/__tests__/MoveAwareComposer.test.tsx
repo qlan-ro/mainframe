@@ -30,10 +30,13 @@ describe('MoveAwareComposer', () => {
     expect(screen.queryByTestId('session-moved-note')).toBeNull();
   });
 
-  it('replaces the composer with a read-only marker once the source confirms the move', async () => {
-    request.mockResolvedValue(link);
+  it.each([
+    ['a personal worker this desktop has not seen', `worker:${'c'.repeat(32)}`],
+    ['a legacy link that cannot say which Mac', 'local'],
+  ])('replaces the composer with a read-only marker for %s', async (_case, workerId) => {
+    request.mockResolvedValue({ ...link, workerId });
     render(<MoveAwareComposer variant="main" readOnly={false} />);
-    expect(await screen.findByText(/This Mac · this original is read-only/)).toBeTruthy();
+    expect(await screen.findByText(/Continued on another worker · this original is read-only/)).toBeTruthy();
     expect(screen.getByRole('button', { name: /Open continuation/ })).toBeTruthy();
     expect(screen.queryByTestId('composer')).toBeNull();
   });
@@ -50,4 +53,21 @@ it('a project worker continuation never looks like an unpaired personal worker',
   request.mockResolvedValue({ ...link, workerId: 'workspace:example' });
   render(<MoveAwareComposer variant="main" readOnly={false} />);
   expect((await screen.findByTestId('session-moved-note')).textContent).toMatch(/project worker/i);
+});
+
+it('settles a missed confirmation without requiring the user to reopen the session', async () => {
+  chatId = crypto.randomUUID();
+  request.mockReset();
+  const { moveRecords } = await import('../recovery');
+  const { getActiveDaemon } = await import('@/lib/daemon/active-daemon');
+  request.mockImplementation(async (method: string, url: string) =>
+    method === 'POST' && url.endsWith('/resolve') ? link : null,
+  );
+  render(<MoveAwareComposer variant="main" readOnly={false} />);
+  await vi.waitFor(() => expect(request).toHaveBeenCalled());
+  const sourceId = getActiveDaemon().id;
+  moveRecords.save({ ...link, chatId, sourceId, phase: 'committing' });
+  expect(await screen.findByTestId('session-moved-note')).toBeTruthy();
+  expect(screen.queryByTestId('composer')).toBeNull();
+  expect(moveRecords.of(sourceId, chatId)).toHaveLength(0);
 });

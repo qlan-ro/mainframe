@@ -6,6 +6,22 @@ import type { MoveLink } from '@qlan-ro/mainframe-client-core/api/session-moves'
 
 export type MoveRecord = MoveLink & { sourceId: string; chatId: string; phase: 'staging' | 'committing' };
 
+const active = new Set<string>();
+const listeners = new Set<() => void>();
+function notify() {
+  for (const listener of listeners) listener();
+}
+
+export async function duringMove<T>(id: string, task: () => Promise<T>) {
+  active.add(id);
+  try {
+    return await task();
+  } finally {
+    active.delete(id);
+    notify();
+  }
+}
+
 const KEY = 'mf:session-moves';
 const ID = /^[\w:.+/=-]{1,200}$/;
 
@@ -36,17 +52,24 @@ function write(records: MoveRecord[]) {
 }
 
 export const moveRecords = {
+  subscribe(listener: () => void) {
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  },
   save(record: MoveRecord) {
     const { moveId, workerId, projectId, fingerprint, sourceId, chatId, phase } = record;
     write([
       ...read().filter((r) => r.moveId !== moveId),
       { moveId, workerId, projectId, fingerprint, sourceId, chatId, phase },
     ]);
+    if (!active.has(moveId)) notify();
   },
   drop(moveId: string) {
     write(read().filter((r) => r.moveId !== moveId));
   },
   of(sourceId: string, chatId: string) {
-    return read().filter((r) => r.sourceId === sourceId && r.chatId === chatId);
+    return read().filter((r) => r.sourceId === sourceId && r.chatId === chatId && !active.has(r.moveId));
   },
 };

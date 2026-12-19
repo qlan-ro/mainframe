@@ -138,35 +138,33 @@ async fn check_files(
         .map_err(git_error)
 }
 
-async fn ready(record: &Staging, contents: &Contents) -> Result<String, ApiError> {
-    let state = continuation_status(&target(record), &record.fingerprint)
-        .await
-        .map_err(git_error)?;
-    let ContinuationStatus::Ready(imported) = state else {
-        return Err(conflict(
-            "The prepared worktree is unavailable. Check the destination.",
-        ));
-    };
-    check_files(
-        &imported.worktree_path,
-        &contents.base,
-        &contents.format,
-        &record.fingerprint,
-    )
-    .await?;
-    imported
-        .worktree_path
-        .into_os_string()
-        .into_string()
-        .map_err(|_| invalid("Unsupported folder name."))
+#[path = "activation.rs"]
+mod activation;
+use activation::ready;
+pub(super) use activation::review;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct Activate {
+    move_id: String,
+    fingerprint: String,
+    reviewed_fingerprint: Option<String>,
 }
 
 pub(super) async fn activate(
     State(ctx): State<Arc<AppCtx>>,
     Path(project): Path<String>,
-    body: RequestJson<Receipt>,
+    body: RequestJson<Activate>,
 ) -> Result<Response, ApiError> {
-    let receipt = body.0?;
+    let Activate {
+        move_id,
+        fingerprint,
+        reviewed_fingerprint,
+    } = body.0?;
+    let receipt = Receipt {
+        move_id,
+        fingerprint,
+    };
     let manager = &ctx.chat.chat_manager;
     let _guard = manager.lock_project_folders(&project).await;
     let record = read(&ctx, &project, &receipt)
@@ -182,7 +180,7 @@ pub(super) async fn activate(
         .as_ref()
         .ok_or_else(|| conflict("Missing conversation."))?;
     require_adapter(&ctx, &data.adapter_id)?;
-    let path = ready(&record, data).await?;
+    let path = ready(&record, data, reviewed_fingerprint.as_deref()).await?;
     let new_chat = NewChat {
         project_id: project,
         adapter_id: data.adapter_id.clone(),

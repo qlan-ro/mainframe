@@ -12,7 +12,7 @@ import type {
   MoveReview,
   SessionMovesApi,
 } from '@qlan-ro/mainframe-client-core/api/session-moves';
-import type { MoveRecord } from './recovery';
+import { duringMove, type MoveRecord } from './recovery';
 
 export type SourcePort = Pick<SessionMovesApi, 'status' | 'review' | 'export' | 'commit'>;
 export type DestinationPort = Pick<SessionMovesApi, 'advertise' | 'stage' | 'activate' | 'discard'>;
@@ -138,6 +138,11 @@ export async function runMove(run: RunMove): Promise<MoveOutcome> {
     projectId: plan.projectId,
     fingerprint: plan.check.fingerprint,
   };
+  return duringMove(link.moveId, () => transfer(run, link));
+}
+
+async function transfer(run: RunMove, link: MoveLink): Promise<MoveOutcome> {
+  const { plan } = run;
   if (!(await stage(run, link))) return { kind: 'cancelled' };
   run.recovery.save(recordOf(plan, link, 'committing'));
   run.onPhase?.('commit');
@@ -190,17 +195,21 @@ export async function activate(
 /** Settles a move left behind by a closed window, from the source's own record. */
 export async function recoverMove(
   record: MoveRecord,
-  source: Pick<SourcePort, 'status'>,
+  source: Pick<SourcePort, 'status'> & Partial<Pick<SessionMovesApi, 'resolve'>>,
   destination: () => Promise<Pick<DestinationPort, 'discard'>>,
   recovery: RecoveryPort,
 ): Promise<MoveLink | null> {
-  const status = await source.status(record.chatId);
+  let status = await source.status(record.chatId);
+  if (!status && source.resolve) {
+    status = await source.resolve(record.chatId, receiptOf(record));
+    if (status === undefined) throw new MoveRefused('Couldn’t confirm the move.');
+  } else if (!status && record.phase === 'committing') return null;
   if (sameLink(status, record)) {
     recovery.drop(record.moveId);
     return status;
   }
-  // A commit that may still land is never cleaned up; another link means ours never can.
-  if (record.phase === 'committing' && !status) return null;
+  if (status && (!status.moveId || status.moveId === record.moveId))
+    throw new MoveRefused('Check the move on its original worker.');
   await (await destination()).discard(record.projectId, receiptOf(record));
   recovery.drop(record.moveId);
   return status;

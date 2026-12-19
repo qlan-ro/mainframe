@@ -31,6 +31,21 @@ pub fn get(conn: &Connection, chat_id: &str) -> Result<Option<SourceMove>, DbErr
     Ok(found.optional()?)
 }
 
+// Both writes test the other table in the INSERT, so a late commit can never undo cancellation.
+pub fn resolve(
+    conn: &Connection,
+    chat_id: &str,
+    move_id: &str,
+) -> Result<Option<SourceMove>, DbError> {
+    conn.execute(
+        "INSERT INTO cancelled_session_moves(chat_id, move_id)
+         SELECT ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM session_moves WHERE chat_id=?1)
+         ON CONFLICT DO NOTHING",
+        params![chat_id, move_id],
+    )?;
+    get(conn, chat_id)
+}
+
 /// Records the move once. Repeating the same record succeeds; any other
 /// record for an already moved chat is refused and the first one stays.
 pub fn commit(conn: &Connection, chat_id: &str, record: &SourceMove) -> Result<(), DbError> {
@@ -57,7 +72,8 @@ pub fn commit(conn: &Connection, chat_id: &str, record: &SourceMove) -> Result<(
     let changed = conn.execute(
         "INSERT INTO session_moves
              (chat_id, move_id, worker_id, project_id, fingerprint, committed_at)
-         SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE NOT EXISTS (SELECT 1 FROM branch_sources WHERE chat_id=?1)",
+         SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE NOT EXISTS (SELECT 1 FROM branch_sources WHERE chat_id=?1)
+             AND NOT EXISTS (SELECT 1 FROM cancelled_session_moves WHERE chat_id=?1 AND move_id=?2)",
         params![
             chat_id,
             record.move_id,
@@ -69,7 +85,7 @@ pub fn commit(conn: &Connection, chat_id: &str, record: &SourceMove) -> Result<(
     )?;
     if changed == 0 {
         return Err(DbError::Invalid(
-            "Stop sharing before moving this session.".into(),
+            "This move was cancelled or the session is being shared. Review it again.".into(),
         ));
     }
     Ok(())

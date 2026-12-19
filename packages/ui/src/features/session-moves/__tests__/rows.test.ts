@@ -54,3 +54,26 @@ describe('moveSource', () => {
     expect(() => moveSource(s, 'c1')).toThrow(reason);
   });
 });
+
+it.each(['error', 'cancelled'])('does not present a partial %s as a finished answer', (reason) => {
+  const partial = { ...messages[1], status: { type: 'incomplete', reason } };
+  expect(() => moveSource(state({ messages: [messages[0], partial] }), 'c1')).toThrow(/didn’t finish/);
+});
+
+it('can move an idle turn whose entire completed answer is a tool result', () => {
+  const output = {
+    role: 'assistant',
+    content: [{ type: 'tool-call', toolName: 'Read', result: 'story' }],
+    status: { type: 'complete', reason: 'stop' },
+  };
+  expect(moveSource(state({ messages: [messages[0], output] }), 'c1').rows[1]).toEqual({
+    role: 'tool',
+    text: 'Read\nstory',
+    complete: true,
+  });
+});
+
+it('keeps the session list title when a new chat has no title in its controller yet', () => {
+  const view = state({ chatConfig: { ...chat, title: undefined } });
+  expect(moveSource(view, 'c1', 'Proof the print invitation').title).toBe('Proof the print invitation');
+});

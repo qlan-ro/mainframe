@@ -165,3 +165,19 @@ it('stops before export if there are files the user cannot inspect in the review
   expect(p.saved.size).toBe(0);
   expect(p.links.size).toBe(0);
 });
+
+it('only discards after the source has durably ruled out a late commit', async () => {
+  const record: MoveRecord = { ...target, moveId: 'm1', fingerprint: 'fp-1', phase: 'committing' };
+  const discard = vi.fn(async () => true);
+  const recovery = { save: vi.fn(), drop: vi.fn() };
+  const source = {
+    status: async () => null,
+    resolve: vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(null),
+  };
+  const retry = () => recoverMove(record, source, async () => ({ discard }), recovery);
+  await expect(retry()).rejects.toThrow('offline');
+  expect(discard).not.toHaveBeenCalled();
+  await retry();
+  expect(discard).toHaveBeenCalledTimes(1);
+  expect(recovery.drop).toHaveBeenCalledWith('m1');
+});

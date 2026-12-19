@@ -10,11 +10,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { useMoveStatus } from './status';
 import { MoveChoose } from './MoveChoose';
 import { MoveReview } from './MoveReview';
 import { useMoveDialog, type MoveStep } from './use-move-dialog';
 
-export type MoveRequest = { chatId: string; localId: string; adapterId?: string };
+export type MoveRequest = { chatId: string; localId: string; title?: string; adapterId?: string };
 const events = new EventTarget();
 
 export function MoveSessionItem(request: MoveRequest) {
@@ -31,13 +32,14 @@ export function MoveSessionItem(request: MoveRequest) {
 
 function Done({ step, ...actions }: { step: MoveStep & { kind: 'done' } } & ReturnType<typeof useMoveDialog>) {
   const { outcome } = step;
-  const committed = outcome.kind === 'committed';
+  const confirmed = useMoveStatus(step.plan.chatId);
+  const committed = outcome.kind === 'committed' || confirmed?.moveId === outcome.link.moveId;
   return (
     <>
       <p className="text-sm" data-testid="session-move-done">
         {committed
           ? 'The session moved. The continuation didn’t open yet. You can open it from the original at any time.'
-          : 'The reply was lost, so the move isn’t confirmed. Nothing was cleaned up. Check again before doing anything else.'}
+          : 'We lost the connection during the move. Check the original worker before continuing.'}
       </p>
       <DialogFooter>
         <Button variant="outline" onClick={actions.cancel} data-testid="session-move-close">
@@ -55,7 +57,7 @@ function Done({ step, ...actions }: { step: MoveStep & { kind: 'done' } } & Retu
 }
 
 function MoveDialog({ request, close }: { request: MoveRequest; close: () => void }) {
-  const dialog = useMoveDialog(request.chatId, request.localId, close);
+  const dialog = useMoveDialog(request.chatId, request.localId, close, request.title);
   const { step, error, client } = dialog;
   const label = client?.label ?? 'another worker';
   return (

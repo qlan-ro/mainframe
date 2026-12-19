@@ -117,7 +117,7 @@ function SessionRowInner({ item, colorOf, projectName, depth }: SessionRowInnerP
   const row = (
     <SessionContextMenu
       branch={branch}
-      move={branch && { ...branch, adapterId: custom.adapterId }}
+      move={branch && { ...branch, title, adapterId: custom.adapterId }}
       pinned={custom.pinned}
       temporary={custom.temporary}
       onOpenChange={meta.onMenuOpenChange}

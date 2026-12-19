@@ -31,6 +31,7 @@ export interface MoveReview {
 export type MoveCheck = { advert: DestinationAdvert; fingerprint: string; updatedAt: string };
 type Export = { manifest: Manifest; bundle: string };
 type Stage = Export & { moveId: string; adapterId: string; title: string; rows: PrivateForkRow[] };
+export type CheckoutReview = { git: MoveReview['git']; path: string };
 type Receipt = Pick<MoveLink, 'moveId' | 'fingerprint'>;
 
 export function createSessionMovesApi(
@@ -41,7 +42,11 @@ export function createSessionMovesApi(
   const origin = (chatId: string) => `${root}/chats/${encodeURIComponent(chatId)}/move`;
   const target = (projectId: string) => `${root}/projects/${encodeURIComponent(projectId)}/continuations`;
   return {
+    /** This worker's stable, nonsecret id; a personal move link stores it as `worker:<id>`. */
+    identity: () => http.request<{ id: string }>('GET', `${root}/projects/continuation-worker-id`),
     status: (chatId: string) => http.request<MoveLink | null>('GET', origin(chatId)),
+    resolve: (chatId: string, receipt: Receipt) =>
+      http.request<MoveLink | null>('POST', origin(chatId) + '/resolve', receipt),
     advertise: (projectId: string) => http.request<DestinationAdvert>('GET', target(projectId)),
     review: (chatId: string, advert: DestinationAdvert) =>
       http.request<MoveReview>('POST', origin(chatId) + '/review', advert),
@@ -49,7 +54,9 @@ export function createSessionMovesApi(
     stage: (projectId: string, body: Stage) => http.request<Receipt>('POST', target(projectId) + '/stage', body),
     commit: (chatId: string, link: MoveLink, check: MoveCheck) =>
       http.request<MoveLink>('POST', origin(chatId) + '/commit', { link, check }),
-    activate: (projectId: string, receipt: Receipt) =>
+    reviewCheckout: (projectId: string, receipt: Receipt) =>
+      http.request<CheckoutReview>('POST', target(projectId) + '/review', receipt),
+    activate: (projectId: string, receipt: Receipt & { reviewedFingerprint?: string }) =>
       http.request<Chat>('POST', target(projectId) + '/activate', receipt),
     discard: (projectId: string, receipt: Receipt) =>
       http.request<boolean>('POST', target(projectId) + '/discard', receipt),

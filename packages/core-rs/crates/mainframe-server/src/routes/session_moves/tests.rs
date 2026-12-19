@@ -274,3 +274,21 @@ async fn a_second_desktop_cannot_prepare_or_commit_a_live_session() {
     let body = json!({"check":pair.check,"link":pair.link()});
     assert_eq!(pair.source.send(&commit, body).await.0, 409);
 }
+
+#[path = "recovery_tests.rs"]
+mod recovery;
+
+#[tokio::test]
+async fn each_worker_names_itself_the_same_way_across_restarts() {
+    const ROUTE: &str = "GET /api/projects/continuation-worker-id";
+    let dir = tempfile::tempdir().unwrap();
+    let (mac, server) = repos(&dir);
+    let id = |v: Value| v["id"].as_str().unwrap().to_owned();
+    let first = id(worker(&mac).await.0.data(ROUTE, "").await);
+    let (again, _) = worker(&mac).await;
+    let response = again.request(ROUTE).send().await.unwrap();
+    assert_eq!(response.headers()["cache-control"], "no-store");
+    let other = id(worker(&server).await.0.data(ROUTE, "").await);
+    assert_eq!(id(again.data(ROUTE, "").await), first);
+    assert_ne!(first, other);
+}

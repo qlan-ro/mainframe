@@ -35,11 +35,19 @@ function eligible(state: ChatThreadState, chatId: string) {
 }
 
 /** The whole completed conversation as text rows; refuses rather than shortens. */
-export function moveSource(state: ChatThreadState, chatId: string): MoveSource {
+export function moveSource(state: ChatThreadState, chatId: string, title?: string): MoveSource {
   const chat = eligible(state, chatId);
   const rows = visibleRows(state.messages, false).map(({ role, text, complete }) => ({ role, text, complete }));
   if (!rows.length) throw new MoveRefused('Send a message before moving this session.');
-  if (rows.some((row) => !row.complete)) throw new MoveRefused('Wait for the last reply to finish.');
+  const last = [...state.messages].reverse().find((message) => message.role !== 'system');
+  const failed = last?.role === 'assistant' && last.status?.type === 'incomplete';
+  const toolsOnly = rows[rows.length - 1]?.role === 'tool' && last?.status?.type === 'complete';
+  if (failed || (!toolsOnly && rows.some((row) => !row.complete))) {
+    throw new MoveRefused(
+      'The last reply didn’t finish. Send a follow-up and get a complete reply before moving this session.',
+    );
+  }
+  if (toolsOnly) for (const row of rows) row.complete = true;
   if (rows.length > MAX_ROWS) throw new MoveRefused('This conversation is too long to move.');
-  return { chatId, localId: chat.projectId, adapterId: chat.adapterId, title: chat.title || 'Session', rows };
+  return { chatId, localId: chat.projectId, adapterId: chat.adapterId, title: chat.title || title || 'Session', rows };
 }

@@ -13,6 +13,7 @@ import type { Account } from '../cloud/account';
 import { projectAccess } from '../cloud/workspace';
 import { isWorkspace, obtain, release, workspaceOrigin } from '../project-workers/workspace-access';
 import type { DestinationPort } from './move-flow';
+import { isWorkerLink, resolveWorker, workerLink } from './worker-identity';
 
 export interface MoveDestination {
   /** Opaque link id: a paired worker's id, `local`, or `workspace:<workspaceId>`. */
@@ -23,17 +24,22 @@ export interface MoveDestination {
 
 export interface DestinationClient {
   id: string;
+  /** What a move link stores: `worker:<id>` for a personal worker, else the workspace id. */
+  linkId: string;
   label: string;
   target: DaemonTarget;
-  moves: DestinationPort;
+  moves: DestinationPort & Pick<ReturnType<typeof createSessionMovesApi>, 'reviewCheckout'>;
   projects(): Promise<Project[]>;
   adapters(): Promise<AdapterInfo[]>;
   close(): void;
 }
 
 const TIMEOUT_MS = 120_000;
+const PROBE_MS = 10_000;
+const LEGACY =
+  'This move was saved before Mainframe could tell which worker holds it. Switch to that worker to open the continuation.';
 
-function fetcher(label: string): ClientFetch {
+function fetcher(label: string, timeout = TIMEOUT_MS): ClientFetch {
   return async (url, init) => {
     try {
       return await fetch(url, {
@@ -41,7 +47,7 @@ function fetcher(label: string): ClientFetch {
         credentials: 'omit',
         cache: 'no-store',
         redirect: 'error',
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeout),
       });
     } catch {
       throw new Error(`${label} is offline or unreachable.`);
@@ -79,11 +85,13 @@ export async function connectDestination(dest: MoveDestination): Promise<Destina
     fetcher(dest.label),
   );
   const base = http.apiBase();
+  const moves = createSessionMovesApi(http, 0);
   return {
     id: dest.id,
+    linkId: isWorkspace(dest.id) ? dest.id : await workerLink(moves, dest.label),
     label: dest.label,
     target,
-    moves: createSessionMovesApi(http, 0),
+    moves,
     projects: () => http.request<Project[]>('GET', `${base}/api/projects`),
     adapters: () => http.request<AdapterInfo[]>('GET', `${base}/api/adapters`),
     close,
@@ -91,8 +99,9 @@ export async function connectDestination(dest: MoveDestination): Promise<Destina
 }
 
 /** The destination a committed link names, with the grant a workspace needs. */
-export async function linkDestination(workerId: string, localId: string, label: string): Promise<MoveDestination> {
-  if (!isWorkspace(workerId)) return { id: workerId, label };
+export async function linkDestination(workerId: string, localId: string): Promise<MoveDestination> {
+  if (isWorkerLink(workerId)) return resolveWorker(workerId, (label) => fetcher(label, PROBE_MS));
+  if (!isWorkspace(workerId)) throw new Error(LEGACY);
   const access = projectAccess(localId);
   if (!access) throw new Error('Sign in to this project to open its workspace.');
   const workers = await createCloudWorkersApi(access.account.transport, access.project.id).list();

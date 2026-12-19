@@ -13,7 +13,15 @@ const PHASE: Record<MovePhase | 'check', string> = {
   activate: 'Opening the continuation…',
 };
 
-function Section<T>({ title, list, render }: { title: string; list: Listing<T>; render: (item: T) => ReactNode }) {
+export function Section<T>({
+  title,
+  list,
+  render,
+}: {
+  title: string;
+  list: Listing<T>;
+  render: (item: T) => ReactNode;
+}) {
   if (!list.total) return null;
   const more = list.total - list.items.length;
   return (
@@ -66,6 +74,7 @@ export function MoveReview({ plan, label, phase, confirm, cancel }: MoveReviewPr
   return (
     <>
       <div className="flex min-h-0 min-w-0 flex-col gap-3 overflow-auto" data-testid="session-move-review-body">
+        <h3 className="text-sm font-medium">{plan.title}</h3>
         <p className="text-sm">
           {git.branch ? `Branch ${git.branch}` : 'Detached checkout'} · {kb} KB of Git changes go to a fresh worktree on{' '}
           {label}. Your existing checkout stays as it is. Replies will use the {plan.adapterId} account on {label}.

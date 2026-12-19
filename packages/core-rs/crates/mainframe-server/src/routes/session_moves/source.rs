@@ -46,6 +46,25 @@ pub(super) async fn status(
     Ok(ok(load(&ctx, &id).await?))
 }
 
+pub(super) async fn resolve(
+    State(ctx): State<Arc<AppCtx>>,
+    Path(id): Path<String>,
+    body: RequestJson<Receipt>,
+) -> Result<Response, ApiError> {
+    let receipt = body.0?;
+    receipt.check()?;
+    ctx.chat
+        .chat_manager
+        .get_chat(&id)
+        .ok_or_else(ApiError::chat_not_found)?;
+    let link = ctx
+        .core
+        .db
+        .call(move |db| session_moves::resolve(db.connection(), &id, &receipt.move_id))
+        .await?;
+    Ok(ok(link))
+}
+
 async fn check_source_links(ctx: &AppCtx, id: &str) -> Result<(), ApiError> {
     let chat_id = id.to_owned();
     if ctx
@@ -193,7 +212,11 @@ pub(super) async fn commit(
     ctx.core
         .db
         .call(move |db| session_moves::commit(db.connection(), &chat, &record))
-        .await?;
+        .await
+        .map_err(|e| match e {
+            mainframe_db::DbError::Invalid(reason) => conflict(&reason),
+            other => ApiError::from(other),
+        })?;
     drop(_guard);
     ctx.chat.chat_manager.emit_chat_updated(&id);
     Ok(ok(link))
