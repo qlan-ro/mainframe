@@ -3,7 +3,7 @@ import { AcpHistory } from './acp-history';
 import { isHeldHistoryItem } from '@qlan-ro/mainframe-client-core/controller/acp-history-items';
 import { planeWindowHost } from './acp-plane-window-host';
 import { promptRequest, type TurnRowInfo, type WithTurnRows } from '@qlan-ro/mainframe-client-core';
-import type { ControlResponse, HistoryPageResult, PromptSendMeta, SessionUpdate } from '@qlan-ro/mainframe-types';
+import type { Chat, ControlResponse, HistoryPageResult, PromptSendMeta, SessionUpdate } from '@qlan-ro/mainframe-types';
 import { MAINFRAME_META_NAMESPACE, UsageMetaSchema } from '@qlan-ro/mainframe-types';
 import {
   PromptSubmissions,
@@ -28,7 +28,7 @@ import { getTurnContext } from '../../projects/turn-context';
 
 export interface AcpSessionPlaneHost {
   getChatId: () => string;
-  /** The session's absolute working directory on the daemon's machine. */
+  getChat?: () => Chat | null;
   resolveSessionCwd: () => Promise<string>;
   dispatch: (event: ChatStateEvent) => void;
   isDisposed: () => boolean;
@@ -143,11 +143,11 @@ export class AcpSessionPlane {
     assertLive(live);
     const { extensions } = this.attachment.requireClient().prompts;
     const chatId = this.host.getChatId();
-    const turnContext = getTurnContext(chatId);
+    const turnContext = await getTurnContext(chatId, this.host.getChat?.());
+    assertLive(live);
     return this.submissions.submit(promptRequest(chatId, text, { ...meta, turnContext }, extensions, key));
   }
 
-  /** What the connected daemon honors in a prompt. */
   get promptExtensions() {
     return this.attachment.requireClient().prompts.extensions;
   }

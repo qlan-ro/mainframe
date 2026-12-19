@@ -59,6 +59,7 @@ export class AcpChatController {
     this.threadId = chatId;
     this.state = createChatThreadState(chatId);
     this.plane = new AcpSessionPlane({
+      getChat: () => this.state.chatConfig,
       getChatId: () => this.daemonId,
       resolveSessionCwd: () => this.resolveCwd(this.port, this.state.chatConfig),
       dispatch: (event) => this.dispatch(event),

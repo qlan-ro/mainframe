@@ -110,3 +110,43 @@ it('a knowledge command publishes only the one requested line and deduplicates a
   expect(requests[1]).toEqual(requests[0]);
   expect(clear).toHaveBeenCalledOnce();
 });
+
+it('uses only this member’s current rules and private notes and drops a late response on sign-out', async () => {
+  const { getTurnContext } = await import('../../projects/turn-context');
+  const { memoryKey } = await import('../../projects/PrivateMemory');
+  const { writeGlobalMemory } = await import('../../my-work/my-work-storage');
+  const account = setup();
+  const { result } = renderHook(() => useSharedWork('p1'));
+  await waitFor(() => expect(result.current?.project).toEqual(ownerProject));
+  writeGlobalMemory(jamesMember.id, 'Metric');
+  localStorage.setItem(memoryKey(jamesMember.id, 'p1'), 'One paragraph');
+  localStorage.setItem(memoryKey(jamesMember.id, 'p2'), 'Unrelated');
+  const rule = { instructions: 'Use titles', revision: 1, entries: [{ text: 'Blue' }] };
+  const response = { status: 200, body: { data: rule } };
+  vi.mocked(account.transport).mockResolvedValue(response);
+  const chat = { id: 'a', projectId: 'p1', noProject: false, temporary: false };
+  expect(await getTurnContext('a', chat)).toEqual({
+    projectInstructions: 'Use titles',
+    projectKnowledge: ['Blue'],
+    globalMemory: 'Metric',
+    projectMemory: 'One paragraph',
+  });
+  expect(await getTurnContext('b', chat)).toBeUndefined();
+  expect(await getTurnContext('a', { ...chat, automationRunId: 'run' })).toBeUndefined();
+  vi.mocked(account.transport).mockImplementationOnce(async () => {
+    act(() => useCloudAccount.setState({ account: null }));
+    return response;
+  });
+  await expect(getTurnContext('a', chat)).rejects.toThrow(/changed/);
+  expect(await getTurnContext('a', chat)).toBeUndefined();
+});
+
+it('a Cloud outage cannot block an unrelated local project or send stale team instructions', async () => {
+  const { getTurnContext } = await import('../../projects/turn-context');
+  const account = setup();
+  vi.mocked(account.api.workspace).mockRejectedValue(new Error('offline'));
+  await act(refreshCloud);
+  const chat = { id: 'a', projectId: 'local-only', noProject: false, temporary: false };
+  expect(await getTurnContext('a', chat)).toBeUndefined();
+  await expect(getTurnContext('a', { ...chat, projectId: 'p1' })).rejects.toThrow(/project access/);
+});

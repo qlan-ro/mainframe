@@ -144,3 +144,14 @@ export function projectAccess(localId: string) {
   const project = current.snapshot.projects.find((p) => boundProject(account, p) === localId);
   return project ? { account, project } : null;
 }
+
+export function hasLocalBinding(localId: string) {
+  const account = useCloudAccount.getState().account;
+  if (!account) return false;
+  const prefix = 'mf:project-link:' + JSON.stringify([getActiveDaemon().id, account.profile.id]).slice(0, -1) + ',';
+  for (let i = 0; i < localStorage.length; i++) {
+    const name = localStorage.key(i);
+    if (name?.startsWith(prefix) && localStorage.getItem(name) === localId) return true;
+  }
+  return false;
+}

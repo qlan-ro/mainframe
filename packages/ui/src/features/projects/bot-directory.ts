@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { create } from 'zustand';
+import { useDirectory, directBot, type Listing } from './bot-listings';
 import type { BotDirectory, NewProjectBot, ProjectBot, ProjectInstructions } from '@qlan-ro/mainframe-types';
 import { projectBots } from '@/lib/api/project-bots';
 import { openSessionById } from '@/lib/session-nav';
@@ -16,8 +16,6 @@ import { openHome, openRemoteBot } from './placement/open-placed';
 import type { RemoteBot } from './placement/placement-store';
 import { WorkerUnavailable } from './placement/worker-client';
 
-type Listing = { data?: BotDirectory; error?: string; loading: boolean };
-const useDirectory = create<{ entries: Map<string, Listing> }>(() => ({ entries: new Map() }));
 const pending = new Map<string, Promise<BotDirectory>>();
 let generation = 0;
 let navigation = 0;
@@ -71,13 +69,7 @@ export function useBotDirectory(id?: string) {
 }
 
 export function useDirectBot(chatId?: string | null) {
-  return useDirectory((s) => {
-    if (!chatId) return;
-    for (const entry of s.entries.values()) {
-      const match = entry.data?.bots.find((bot) => bot.chatId === chatId);
-      if (match) return match;
-    }
-  });
+  return useDirectory((s) => directBot(s.entries, chatId));
 }
 
 const projectName = (id: string) =>
