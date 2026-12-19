@@ -13,6 +13,7 @@ const fake = vi.hoisted(() => ({
   open: vi.fn(),
   consults: vi.fn(),
   list: vi.fn(),
+  drafts: vi.fn(),
   consult: vi.fn(),
   save: vi.fn(),
   folders: vi.fn(),
@@ -32,13 +33,18 @@ vi.mock('../../cloud/workspace', async (original) => ({
   projectAccess: fake.access,
 }));
 vi.mock('@/lib/api/artifacts', () => ({
-  listArtifactDrafts: async () => [{ id: 'draft', projectId: 'p', title: 'Private brief' }],
+  listArtifactDrafts: fake.drafts,
 }));
 vi.mock('@/lib/api/projects', () => ({ getProjectFolders: fake.folders }));
 vi.mock('@/features/chat/runtime/chat-extras', () => ({
   isRunningFromState: (state: { chatId: string }) => fake.running.has(state.chatId),
   useChatExtrasSelector: (select: (extras: unknown) => unknown) =>
-    select({ state: { chatConfig: { id: fake.chat, projectId: 'p', noProject: fake.chat.startsWith('scratch') } } }),
+    select({
+      state: {
+        chatId: fake.chat,
+        chatConfig: { id: fake.chat, projectId: 'p', noProject: fake.chat.startsWith('scratch') },
+      },
+    }),
 }));
 vi.mock('../../sessions/use-projects', () => ({
   useProjects: () => ({ projects: [{ id: 'p', name: 'Northwind', path: '/studio/northwind', kind: 'path' }] }),
@@ -128,6 +134,7 @@ function app() {
 }
 beforeEach(() => {
   fake.chat = 'home';
+  fake.drafts.mockResolvedValue([{ id: 'draft', projectId: 'p', title: 'Private brief' }]);
   fake.consults.mockResolvedValue([]);
   fake.handoffs.mockResolvedValue([]);
   fake.list.mockResolvedValue(directory);

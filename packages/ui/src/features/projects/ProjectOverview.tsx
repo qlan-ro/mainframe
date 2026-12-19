@@ -1,3 +1,4 @@
+import { isRunningFromState, useChatExtrasSelector } from '../chat/runtime/chat-extras';
 import { inProjectWorkspace } from '@/lib/daemon/workspace';
 import { BranchList } from '../branch-view/BranchList';
 import { useSharedWork } from '../cloud/workspace';
@@ -111,6 +112,7 @@ function OverviewTitle({ project, directory, access }: Props & { access: ReturnT
 export function ProjectOverview({ project, directory }: Props) {
   const access = useProjectKnowledge(useSharedWork(project.id));
   const { id: projectId } = project;
+  const running = useChatExtrasSelector((extras) => !!extras && isRunningFromState(extras.state));
   const items = useThreadItems();
   const sessions = listedThreadItemsToSessionItems(items).filter(
     (item) =>
@@ -141,7 +143,7 @@ export function ProjectOverview({ project, directory }: Props) {
       <SharedIssues localId={projectId} />
       <BranchList localId={projectId} />
       {!inProjectWorkspace() && <Tasks id={projectId} />}
-      <ProjectArtifacts projectId={projectId} />
+      <ProjectArtifacts projectId={projectId} running={running} />
       {!!recent.length && (
         <OverviewCard title="Activity">
           <Activity sessions={recent} />

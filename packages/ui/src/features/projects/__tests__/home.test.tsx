@@ -218,3 +218,14 @@ it('distinguishes handoff modes with the same project and message after reopenin
   fireEvent.click(await screen.findByRole('menuitem', { name: /Delegate · Atlas in Northwind · Which date/ }));
   expect(await screen.findByLabelText('Reply from Atlas in Northwind')).toHaveTextContent('Answer in delegate');
 });
+
+it('shows a worker-captured draft when the Home turn finishes without reopening the project', async () => {
+  fake.running.add('home');
+  fake.drafts.mockResolvedValue([]);
+  const { rerender } = render(app());
+  expect(await screen.findByText('No private drafts')).toBeVisible();
+  fake.drafts.mockResolvedValue([{ id: 'invitation', projectId: 'p', title: 'Show invitation' }]);
+  fake.running.delete('home');
+  rerender(app());
+  expect(await screen.findByRole('button', { name: /Show invitation/ })).toBeVisible();
+});

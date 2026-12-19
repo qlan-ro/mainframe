@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FileText, Lock, Server } from 'lucide-react';
 import { createCloudArtifactsApi } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
 import { Button } from '@/components/ui/button';
@@ -46,10 +46,15 @@ function Publications({ projectId, open }: Props) {
     ));
 }
 
-function PrivateDrafts({ projectId, open }: Props) {
+function PrivateDrafts({ projectId, open, running }: Props & { running: boolean }) {
   const visible = useDraftVisibility(projectId);
   const load = useCallback(() => listArtifactDrafts(projectId), [projectId]);
-  const { value, error, retry } = useRead(load);
+  const { value, error, retry } = useRead(load, true);
+  const wasRunning = useRef(running);
+  useEffect(() => {
+    if (wasRunning.current && !running) retry();
+    wasRunning.current = running;
+  }, [running, retry]);
   if (error)
     return (
       <Button variant="link" data-testid="draft-list-retry" onClick={retry}>
@@ -79,7 +84,7 @@ function PrivateDrafts({ projectId, open }: Props) {
   );
 }
 
-export function ProjectArtifacts({ projectId }: { projectId: string }) {
+export function ProjectArtifacts({ projectId, running = false }: { projectId: string; running?: boolean }) {
   const [selected, select] = useState<Selection>();
   const [revision, setRevision] = useState(0);
   const links = useDraftLinks(projectId);
@@ -91,7 +96,7 @@ export function ProjectArtifacts({ projectId }: { projectId: string }) {
   return (
     <OverviewCard title="Artifacts" action={all}>
       <Publications key={'published-' + revision} projectId={projectId} open={select} />
-      <PrivateDrafts key={'private-' + revision} projectId={projectId} open={select} />
+      <PrivateDrafts running={running} key={'private-' + revision} projectId={projectId} open={select} />
       {links.map(({ workerId }) => (
         <Button
           key={workerId}
