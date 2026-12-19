@@ -57,10 +57,10 @@ function Issues({ issues }: { issues: BotListIssue[] }) {
           className="flex min-w-0 items-center gap-2 px-1 py-1 text-meta text-muted-foreground"
         >
           <WifiOffIcon className="size-3.5 shrink-0 text-warning" aria-hidden="true" />
-          <span className="min-w-0 truncate">
+          <span className="min-w-0 whitespace-normal wrap-anywhere">
             {status === 'offline'
-              ? `${bot.name} sessions unavailable · waiting for its worker`
-              : `${bot.name} sessions unavailable in this build`}
+              ? `Waiting for ${bot.name} to reconnect`
+              : `This build can’t show sessions for ${bot.name}`}
           </span>
         </li>
       ))}

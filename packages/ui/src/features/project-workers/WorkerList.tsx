@@ -3,6 +3,7 @@ import type { CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { CloudWorker, CloudWorkersApi } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
 import { Button } from '@/components/ui/button';
 import { createRequestId } from '../cloud-team/cloud-errors';
+import { WorkerSetup } from './WorkerSetup';
 import { WorkerChangeDialog } from './WorkerChangeDialog';
 import type { WorkerChange, WorkerRoster, WorkerView } from './worker-state';
 
@@ -26,7 +27,8 @@ export function WorkerList({ api, view, owner, membershipId, onUpdate, focusRefr
       <ul className="divide-y divide-border border-y border-border">
         {view.workers.map((worker) => (
           <WorkerRow
-            key={worker.id}
+            key={JSON.stringify([worker.id, worker.workspaceId, worker.revision])}
+            api={api}
             worker={worker}
             members={view.members}
             membershipId={membershipId}
@@ -67,6 +69,7 @@ function makeChange(worker: CloudWorker, member?: CloudMember): WorkerChange {
 }
 
 interface WorkerRowProps {
+  api: CloudWorkersApi;
   worker: CloudWorker;
   members: CloudMember[];
   membershipId: string;
@@ -76,7 +79,7 @@ interface WorkerRowProps {
   onChange: (trigger: HTMLButtonElement, member?: CloudMember) => void;
 }
 
-function WorkerRow({ worker, members, membershipId, canManage, expanded, onToggle, onChange }: WorkerRowProps) {
+function WorkerRow({ api, worker, members, membershipId, canManage, expanded, onToggle, onChange }: WorkerRowProps) {
   return (
     <li className="grid gap-2 py-2" data-testid={`project-workers-row-${worker.id}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -94,6 +97,7 @@ function WorkerRow({ worker, members, membershipId, canManage, expanded, onToggl
             Manage access
           </Button>
         )}
+        {worker.workspaceId && <WorkerSetup worker={worker} api={api} />}
       </div>
       {canManage && expanded && (
         <div className="grid gap-2 pb-1">

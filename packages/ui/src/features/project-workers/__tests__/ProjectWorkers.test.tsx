@@ -127,3 +127,60 @@ it('drops cached owner controls on denial and retries the list', async () => {
   await user.click(screen.getByRole('button', { name: 'Retry' }));
   expect(await screen.findByRole('alert')).toHaveTextContent(/no longer have access/);
 });
+
+it('checks only the current member’s workspace and releases the ticket even when the worker goes offline', async () => {
+  vi.stubEnv('VITE_MAINFRAME_WORKER_DOMAIN', 'workers.example');
+  let held = false;
+  const transport: CloudTransport = async (req) => {
+    if (req.path === path) return data([worker, { ...second, workspaceId: null }]);
+    if (req.path === path + '/build/access') {
+      held = true;
+      return data({
+        workspaceId: worker.workspaceId,
+        ticket: 'temporary',
+        expiresAt: new Date(Date.now() + 300000).toISOString(),
+      });
+    }
+    if (req.path === path + '/build/access/release') {
+      held = false;
+      return data(null);
+    }
+    return error(403, 'denied');
+  };
+  const fetcher = vi
+    .fn()
+    .mockResolvedValueOnce(
+      Response.json({
+        data: [
+          { name: 'Codex', installed: true },
+          { name: 'Claude Code', installed: false },
+        ],
+      }),
+    )
+    .mockResolvedValueOnce(new Response(null, { status: 503 }));
+  vi.stubGlobal('fetch', fetcher);
+  try {
+    render(<ProjectWorkers project={{ ...project, role: 'member' }} transport={transport} />);
+    const user = userEvent.setup();
+    const check = await screen.findByRole('button', { name: 'Check setup on Build server' });
+    expect(screen.queryByRole('button', { name: 'Check setup on Test server' })).toBeNull();
+    await user.click(check);
+    expect(await screen.findByText('Installed on your workspace · Codex')).toBeVisible();
+    expect(held).toBe(false);
+    expect(fetcher).toHaveBeenCalledWith(
+      'https://707269766174652d776f726b7370616365.workers.example/api/adapters',
+      expect.objectContaining({
+        headers: { Authorization: 'Bearer temporary' },
+        redirect: 'error',
+        credentials: 'omit',
+      }),
+    );
+    await user.click(check);
+    expect(await screen.findByText('Couldn’t reach this worker. Check its setup and try again.')).toBeVisible();
+    expect(screen.queryByText(/Installed on your workspace/)).toBeNull();
+    expect(held).toBe(false);
+  } finally {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  }
+});
