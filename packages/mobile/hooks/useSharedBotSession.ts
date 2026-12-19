@@ -3,7 +3,7 @@ import { createCloudBotsApi, type SharedBot } from '@qlan-ro/mainframe-client-co
 import type { Account } from '../lib/cloud/account';
 import { botOrigin } from '../lib/shared-bots/endpoint';
 import { accessLost, connectBot, type BotLink } from '../lib/shared-bots/gateway';
-import { errorText, type BotDecision, type BotSession } from '../lib/shared-bots/types';
+import { errorText, type BotDecision, type BotSession } from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
 
 export type SessionState =
   | { status: 'loading' }

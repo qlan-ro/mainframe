@@ -1,5 +1,5 @@
 import { cn } from '@/lib/utils';
-import type { BotRow } from './types';
+import type { BotRow } from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
 
 type Props = { rows: readonly BotRow[]; sender: string; botName: string; empty: string };
 

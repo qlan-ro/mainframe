@@ -1,4 +1,4 @@
-import type { BotPermission, BotRow, BotSession, BotSessionSummary } from './types';
+import type { BotPermission, BotRow, BotSession, BotSessionSummary } from './shared-bot-types';
 
 const KINDS = new Set(['direct', 'consult']);
 const ROLES = new Set(['user', 'assistant', 'tool']);

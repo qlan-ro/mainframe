@@ -5,7 +5,7 @@ import { useCloudAccount } from '../lib/cloud/account';
 import { refreshSharedDirectory, useSharedDirectory, type SharedProject } from '../lib/shared-bots/directory';
 import { botOrigin } from '../lib/shared-bots/endpoint';
 import { accessLost, connectBot, type BotLink } from '../lib/shared-bots/gateway';
-import type { BotSessionSummary } from '../lib/shared-bots/types';
+import type { BotSessionSummary } from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
 
 const POLL = 15_000;
 

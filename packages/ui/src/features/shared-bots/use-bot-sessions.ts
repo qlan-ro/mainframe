@@ -3,7 +3,7 @@ import { createCloudBotsApi, type SharedBot } from '@qlan-ro/mainframe-client-co
 import type { Scope } from './audience';
 import { botOrigin } from './endpoint';
 import { accessLost, connectBot, type BotLink } from './gateway';
-import type { BotSessionSummary } from './types';
+import type { BotSessionSummary } from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
 
 export type BotSessionEntry = BotSessionSummary & { bot: SharedBot };
 

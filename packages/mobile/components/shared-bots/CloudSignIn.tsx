@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Linking, View } from 'react-native';
 import { beginCloudSignIn, cloudOrigin, signOutOfCloud, useCloudAccount } from '../../lib/cloud/account';
-import { errorText } from '../../lib/shared-bots/types';
+import { errorText } from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
 import { Btn } from '../ui/btn';
 import { Group, GroupRow } from '../ui/group';
 import { Text } from '../ui/text';

@@ -4,7 +4,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { attemptId, clearDraft, setDraft, useDraft } from './drafts';
-import { errorText } from './types';
+import { errorText } from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
 
 type Props = {
   draft: string;

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { attemptId, clearDraft, setDraft, useDraft } from '../../lib/shared-bots/drafts';
-import { errorText } from '../../lib/shared-bots/types';
+import { errorText } from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
 import { Btn } from '../ui/btn';
 import { Divider } from '../ui/group';
 import { Text, TextInput } from '../ui/text';

@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
-import { errorText, type BotDecision, type BotPermission, type BotSession } from '../../lib/shared-bots/types';
+import {
+  errorText,
+  type BotDecision,
+  type BotPermission,
+  type BotSession,
+} from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
 import { Btn } from '../ui/btn';
 import { Text } from '../ui/text';
 import { MV_MONO } from '../../theme/tokens';

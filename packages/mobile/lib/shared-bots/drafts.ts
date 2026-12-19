@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { useCloudAccount } from '../cloud/account';
-import { createRequestId } from './types';
+import { createRequestId } from './request-id';
 
 type Draft = { text: string; attempt?: { requestId: string; text: string } };
 

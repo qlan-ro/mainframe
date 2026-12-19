@@ -2,7 +2,12 @@ import { useState, useEffect } from 'react';
 import { ShieldQuestionIcon, SquareIcon } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { errorText, type BotDecision, type BotPermission, type BotSession } from './types';
+import {
+  errorText,
+  type BotDecision,
+  type BotPermission,
+  type BotSession,
+} from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
 
 export type RunActions = {
   review: (permissionId: string) => Promise<string>;

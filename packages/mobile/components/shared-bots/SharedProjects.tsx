@@ -6,7 +6,7 @@ import { useUniwind } from 'uniwind';
 import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import { useSharedDirectoryPolling, useSharedSessions } from '../../hooks/useSharedBots';
 import { refreshSharedDirectory, personName, type SharedProject } from '../../lib/shared-bots/directory';
-import type { BotSessionSummary } from '../../lib/shared-bots/types';
+import type { BotSessionSummary } from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
 import { Divider, Group } from '../ui/group';
 import { Text } from '../ui/text';
 import { MV_DARK, MV_LIGHT } from '../../theme/tokens';

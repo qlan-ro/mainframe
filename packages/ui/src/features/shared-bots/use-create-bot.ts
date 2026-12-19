@@ -4,7 +4,8 @@ import { createCloudBotsApi, type SharedBot } from '@qlan-ro/mainframe-client-co
 import { createCloudTemplatesApi, type CloudBotTemplate } from '@qlan-ro/mainframe-client-core/api/cloud-templates';
 import { createCloudWorkersApi, type CloudWorker } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
 import type { Scope } from './audience';
-import { createRequestId, errorText } from './types';
+import { errorText } from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
+import { createRequestId } from './request-id';
 
 type Options = { status: 'loading' | 'ready' | 'error'; templates: CloudBotTemplate[]; workers: CloudWorker[] };
 export type Choice = { templateId: string; workerId: string; name: string };

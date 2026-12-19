@@ -4,14 +4,11 @@ const TIMEOUT = 15_000;
 
 type Request = { method: string; token?: string; body?: unknown };
 
-export function cancelled() {
+export function ensureLive(signal: AbortSignal) {
+  if (!signal.aborted) return;
   const error = new Error('Cancelled');
   error.name = 'AbortError';
-  return error;
-}
-
-export function ensureLive(signal: AbortSignal) {
-  if (signal.aborted) throw cancelled();
+  throw error;
 }
 
 export function httpsOrigin(value: string | undefined) {

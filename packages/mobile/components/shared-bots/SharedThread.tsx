@@ -6,7 +6,7 @@ import { useSharedBotSession, type SessionState } from '../../hooks/useSharedBot
 import type { Account } from '../../lib/cloud/account';
 import { audienceText, personName, refreshSharedDirectory, type SharedProject } from '../../lib/shared-bots/directory';
 import { draftKey, forgetDraft } from '../../lib/shared-bots/drafts';
-import type { BotRow } from '../../lib/shared-bots/types';
+import type { BotRow } from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
 import { NavBar } from '../ui/nav-bar';
 import { Text } from '../ui/text';
 import { BotComposer } from './BotComposer';
