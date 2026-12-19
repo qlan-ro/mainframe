@@ -1896,9 +1896,11 @@ dependencies = [
 name = "mainframe-git"
 version = "0.0.0"
 dependencies = [
+ "hex",
  "mainframe-runtime",
  "mainframe-types",
  "serde",
+ "sha2",
  "tempfile",
  "thiserror",
  "tokio",

@@ -1,5 +1,6 @@
 //! `mainframe-git` — the git subprocess primitive, porcelain parsers, the
-//! `GitService` command surface, and the per-project async lock.
+//! `GitService` command surface, the per-project async lock, and the
+//! one-time session continuation transport.
 
 #![forbid(unsafe_code)]
 #![cfg_attr(
@@ -12,11 +13,20 @@
     )
 )]
 
+mod continuation;
 mod git_exec;
 mod git_parse;
 mod git_service;
 mod project_lock;
 
+pub use continuation::{
+    ChangeKind, CommitSummary, ContinuationError, ContinuationManifest, ContinuationPayload,
+    ContinuationResult, ContinuationReview, ContinuationStatus, ContinuationTarget,
+    DestinationAdvert, FORMAT_VERSION, FileChange, ImportedContinuation, Listing,
+    MAX_ADVERTISED_TIPS, MAX_CAPTURE_BYTES, MAX_PAYLOAD_BYTES, MAX_REVIEW_ITEMS,
+    PreparedContinuation, advertise_destination, continuation_status, discard_continuation,
+    import_continuation, prepare_continuation, recheck_source,
+};
 pub use git_exec::{GitExecError, GitTimeout, exec_git};
 pub use git_parse::{
     DiffEntry, GitHubRepoRef, RemoteUrl, StatusBuckets, WorktreeEntry, github_repo_from_url,
