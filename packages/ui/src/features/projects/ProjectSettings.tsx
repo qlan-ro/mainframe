@@ -154,7 +154,7 @@ function BotPreferences({
   const port = useDaemonPort();
   return (
     <TabsContent value="bots" className="max-h-[60vh] space-y-4 overflow-y-auto">
-      <BotPlacement projectId={project.id} directory={directory} />
+      <BotPlacement projectId={project.id} projectName={project.name} directory={directory} />
       <LocalInstructions projectId={project.id} directory={directory} close={close} personal />
       {work?.project && (
         <Suspense fallback={<p role="status">Loading templates…</p>}>

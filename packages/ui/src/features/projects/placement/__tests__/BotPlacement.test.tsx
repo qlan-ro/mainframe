@@ -1,8 +1,9 @@
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { BotDirectory, ProjectBot } from '@qlan-ro/mainframe-types';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { BotPlacement } from '../BotPlacement';
+import { answerWorkerProject, useProjectQuestion } from '../choose-project';
 import { addRemoteBot, readPlacement, setDefaultWorker, usePlacement } from '../placement-store';
 
 vi.mock('@/lib/host', () => ({
@@ -56,7 +57,7 @@ it('lets the person place an empty coordinator, and lists only their private spe
     { workerId: 'local', projectId: 'p' },
     { workerId: 'studio', projectId: 'sp', botId: 'finch', name: 'Finch' },
   );
-  render(<BotPlacement projectId="p" directory={directory('home')} />);
+  render(<BotPlacement projectId="p" projectName="Northwind" directory={directory('home')} />);
 
   expect(screen.getByRole('combobox', { name: 'Coordinator' })).toBeEnabled();
   expect(await screen.findByTestId('placement-bot-finch')).toHaveTextContent('FinchStudio');
@@ -68,10 +69,23 @@ it('lets the person place an empty coordinator, and lists only their private spe
 it('locks the coordinator to the worker where its conversation already has a message', async () => {
   homeStarted = true;
   setDefaultWorker('studio');
-  render(<BotPlacement projectId="p" directory={directory('home')} />);
+  render(<BotPlacement projectId="p" projectName="Northwind" directory={directory('home')} />);
 
   expect(await screen.findByTestId('placement-coordinator-pinned')).toHaveTextContent(
     'Your conversation started on This Mac and stays there.',
   );
   expect(screen.getByRole('combobox', { name: 'Coordinator' })).toBeDisabled();
+});
+
+it('on a Home elsewhere, asks which This Mac project to link before listing its bots', async () => {
+  setActiveDaemon({ id: 'studio', kind: 'remote', label: 'Studio', baseUrl: 'https://studio.example', token: 't' });
+  render(<BotPlacement projectId="sp" projectName="Northwind" directory={directory('home')} />);
+
+  fireEvent.click(screen.getByTestId('placement-mac-link-choose'));
+  expect(useProjectQuestion.getState().pending).toMatchObject({
+    workerId: 'local',
+    origin: { workerId: 'studio', projectId: 'sp' },
+  });
+  act(() => answerWorkerProject(undefined));
+  expect(screen.getByTestId('placement-mac-link')).toHaveTextContent('Link a project on This Mac');
 });

@@ -12,6 +12,8 @@ import {
   type Origin,
 } from './placement-store';
 import { useStartedLock } from './use-started-lock';
+import { useRemoteBots } from './mac-bots';
+import { MacBotsLink } from './MacBotsLink';
 import { useActiveWorkerId } from './worker-client';
 import { choiceLabel, useWorkerChoices, WorkerSelect, type WorkerChoice } from './WorkerSelect';
 
@@ -56,11 +58,19 @@ function Coordinator({
   );
 }
 
-export function BotPlacement({ projectId, directory }: { projectId: string; directory: BotDirectory }) {
+export function BotPlacement({
+  projectId,
+  projectName,
+  directory,
+}: {
+  projectId: string;
+  projectName: string;
+  directory: BotDirectory;
+}) {
   const activeId = useActiveWorkerId();
   const choices = useWorkerChoices();
   const origin = { workerId: activeId, projectId };
-  const remote = usePlacement((p) => p.remoteBots[originKey(origin)]) ?? [];
+  const remote = useRemoteBots(origin);
   const here = choiceLabel(choices, activeId);
   const specialists = directory.bots.filter((b) => !b.coordinator && !b.shared);
   const home = directory.bots.find((b) => b.coordinator);
@@ -70,6 +80,7 @@ export function BotPlacement({ projectId, directory }: { projectId: string; dire
         My bot workers
       </h3>
       <Coordinator origin={origin} homeChatId={home?.chatId} choices={choices} />
+      <MacBotsLink origin={origin} projectName={projectName} />
       {(specialists.length > 0 || remote.length > 0) && (
         <ul className="grid gap-1" aria-label="Private specialists">
           {specialists.map((b) => (

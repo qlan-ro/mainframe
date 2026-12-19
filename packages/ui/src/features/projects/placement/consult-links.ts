@@ -21,14 +21,33 @@ export interface ConsultLink {
   homeChatId: string;
   botId: string;
   chatId: string;
+  /** For a build: the checkout it was sent against. */
+  build?: BuildProvenance;
+}
+
+/** The exact checkout a build was sent against on its worker. */
+export interface BuildProvenance {
+  commit: string;
+  branch: string | null;
+  uncommitted: number;
+  /** The asking Home's revision when it differed and the person chose this one. */
+  instead?: string;
 }
 
 export const homeKey = ({ workerId, projectId, chatId }: HomeRef) => JSON.stringify([workerId, projectId, chatId]);
 
 const isText = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
 const isRecord = (v: unknown): v is Record<string, unknown> => v != null && typeof v === 'object';
+const isBuild = (v: unknown): v is BuildProvenance =>
+  isRecord(v) &&
+  isText(v.commit) &&
+  (v.branch === null || isText(v.branch)) &&
+  Number.isInteger(v.uncommitted) &&
+  (v.instead === undefined || isText(v.instead));
 const isLink = (v: unknown): v is ConsultLink =>
-  isRecord(v) && [v.workerId, v.projectId, v.homeChatId, v.botId, v.chatId].every(isText);
+  isRecord(v) &&
+  [v.workerId, v.projectId, v.homeChatId, v.botId, v.chatId].every(isText) &&
+  (v.build === undefined || isBuild(v.build));
 
 function read(): Record<string, ConsultLink[]> {
   try {

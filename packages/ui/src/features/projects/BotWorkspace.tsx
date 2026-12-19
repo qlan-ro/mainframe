@@ -10,6 +10,8 @@ import { ConsultReturn } from './ConsultReturn';
 import { useSharedConsults } from './use-shared-consults';
 import { HandoffProposals } from './HandoffProposals';
 import { sendRemoteConsult } from './placement/remote-consult';
+import { isMacBuild } from './placement/mac-build';
+import { useMacBuild } from './placement/use-mac-build';
 import { remoteMentionId, useConsults, useRemoteSpecialists } from './use-home-consults';
 import { BotMentionProvider } from '@/features/chat/composer/bot-mentions';
 import { useChatExtrasSelector } from '@/features/chat/runtime/chat-extras';
@@ -84,14 +86,25 @@ function Coordinator({ children, ...props }: Coord) {
     () => [...props.bots, ...remote.mentions, ...shared.mentions],
     [props.bots, remote.mentions, shared.mentions],
   );
+  const build = useMacBuild(home);
   async function consult(botId: string, question: string, draft?: ConsultDraft) {
     const placed = remote.bots.find((b) => remoteMentionId(b) === botId);
     if (!placed) return local.consult(botId, question, draft);
-    const row = await sendRemoteConsult(home, placed, question, draft);
+    const row =
+      !draft && isMacBuild(home, placed, question)
+        ? await build.send(placed, question)
+        : await sendRemoteConsult(home, placed, question, draft);
     if (worker === getActiveDaemon()) sent(row);
   }
   return (
-    <BotMentionProvider bots={mentions} onConsult={consult} onSharedConsult={shared.send} loadDrafts={local.loadDrafts}>
+    <BotMentionProvider
+      bots={mentions}
+      onConsult={consult}
+      onSharedConsult={shared.send}
+      loadDrafts={local.loadDrafts}
+      choice={build.panel}
+      sending={build.sending}
+    >
       {failed && (
         <Button data-testid="consult-reload" variant="ghost" onClick={retry}>
           Couldn’t load consults. Try again

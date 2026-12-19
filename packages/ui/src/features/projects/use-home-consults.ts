@@ -5,10 +5,9 @@ import type { BotMention } from '@/features/chat/composer/bot-mentions';
 import { consultKey, type ConsultRow } from './ConsultReceipt';
 import type { HomeRef } from './placement/consult-links';
 import { loadRemoteConsults } from './placement/remote-consult';
-import { originKey, usePlacement, type RemoteBot } from './placement/placement-store';
+import type { RemoteBot } from './placement/placement-store';
 import { workerLabel } from './placement/worker-client';
-
-const NONE: RemoteBot[] = [];
+import { useRemoteBots } from './placement/mac-bots';
 
 function merge(current: ConsultRow[], rows: ConsultRow[]) {
   const keys = new Set(rows.map(consultKey));
@@ -55,7 +54,7 @@ export const remoteMentionId = ({ workerId, projectId, botId }: RemoteBot) =>
 
 /** Private specialists this project placed on other workers, as @mention choices. */
 export function useRemoteSpecialists(home: HomeRef) {
-  const bots = usePlacement((p) => p.remoteBots[originKey(home)] ?? NONE);
+  const bots = useRemoteBots(home);
   const mentions = useMemo<BotMention[]>(
     () =>
       bots.map((bot) => ({

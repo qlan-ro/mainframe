@@ -5,6 +5,7 @@
 import { ApiRequestError, createHttpClient } from '@qlan-ro/mainframe-client-core/api/http';
 import { createProjectBotsApi } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { createArtifactsApi } from '@qlan-ro/mainframe-client-core/api/artifacts';
+import { createGitApi } from '@qlan-ro/mainframe-client-core/api/git';
 import type { ClientFetch } from '@qlan-ro/mainframe-client-core/api/http-port';
 import type {
   ArtifactDraft,
@@ -14,12 +15,14 @@ import type {
   Chat,
   ChatHistoryPayload,
   ConsultRequest,
+  GitCheckoutStatus,
   HomeConsult,
   NewProjectBot,
   Project,
   ProjectBot,
 } from '@qlan-ro/mainframe-types';
 import { useSyncExternalStore } from 'react';
+import { browserQuery } from '@/lib/api/browser-query';
 import { getActiveDaemon, subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
 import { daemonTarget, peekRemoteDaemons } from '@/features/daemon/use-daemon-registry';
 import { LOCAL_WORKER } from './placement-store';
@@ -93,6 +96,8 @@ export interface WorkerApi {
     get(projectId: string, draftId: string): Promise<ArtifactDraft>;
     edit(projectId: string, draftId: string, input: EditArtifactDraftInput): Promise<ArtifactDraft>;
   };
+  /** The project's checkout on that worker: exact revision and dirty-file count. */
+  checkout(projectId: string): Promise<GitCheckoutStatus>;
 }
 
 export async function workerApi(workerId: string): Promise<WorkerApi> {
@@ -103,6 +108,7 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
   );
   const bots = createProjectBotsApi(http);
   const artifacts = createArtifactsApi(http);
+  const git = createGitApi(http, browserQuery);
   const call = <T>(request: Promise<T>) => request.catch((e: unknown) => explain(target.label, e));
   const chatUrl = (chatId: string) => `${http.apiBase()}/api/chats/${encodeURIComponent(chatId)}`;
   return {
@@ -122,6 +128,7 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
       get: (projectId, draftId) => call(artifacts.getArtifactDraft(projectId, draftId)),
       edit: (projectId, draftId, input) => call(artifacts.editArtifactDraft(projectId, draftId, input)),
     },
+    checkout: (projectId) => call(git.getGitCheckoutStatus(0, projectId)),
   };
 }
 

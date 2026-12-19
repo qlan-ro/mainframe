@@ -8,12 +8,30 @@ import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { openSessionOn } from '@/lib/session-nav';
 import { ConsultRefused } from '@/features/chat/composer/bot-mentions';
 import { boundProject } from './choose-project';
-import { addConsultLink, homeKey, linksOf, type ConsultLink, type HomeRef } from './consult-links';
+import {
+  addConsultLink,
+  homeKey,
+  linksOf,
+  type BuildProvenance,
+  type ConsultLink,
+  type HomeRef,
+} from './consult-links';
 import { isPaired, type SwitchToWorker } from './open-placed';
 import type { RemoteBot } from './placement-store';
 import { WorkerUnavailable, workerApi, workerLabel, type WorkerApi } from './worker-client';
 
 export type RemoteConsult = HomeConsult & { link: ConsultLink };
+
+/** Refused because the worker can't be reached now; nothing was sent. */
+export class ConsultUnreachable extends ConsultRefused {
+  override name = 'ConsultUnreachable';
+}
+
+/** The worker running the bot, and the Home there its consults belong to. */
+export interface ConsultHome {
+  api: WorkerApi;
+  remoteHome: string;
+}
 
 /** Sends not yet confirmed, by Home, bot and question. In memory only. */
 const unconfirmed = new Map<string, { requestId: string; pairing: string; remoteHome: string }>();
@@ -27,7 +45,7 @@ async function refusing<T>(request: () => Promise<T>): Promise<T> {
   try {
     return await request();
   } catch (error) {
-    if (error instanceof WorkerUnavailable) throw new ConsultRefused(`${error.message} Nothing ran anywhere else.`);
+    if (error instanceof WorkerUnavailable) throw new ConsultUnreachable(`${error.message} Nothing ran anywhere else.`);
     throw error;
   }
 }
@@ -48,6 +66,9 @@ async function remoteHomeFor(api: WorkerApi, home: HomeRef, bot: RemoteBot): Pro
   return (await api.open(bot.projectId, coordinator.id)).id;
 }
 
+const sendKey = (home: HomeRef, bot: RemoteBot, question: string) =>
+  JSON.stringify([homeKey(home), bot.workerId, bot.projectId, bot.botId, question]);
+
 function requestFor(key: string, pairing: string, remoteHome: string): string {
   const sent = unconfirmed.get(key);
   if (sent && (sent.pairing !== pairing || sent.remoteHome !== remoteHome)) {
@@ -59,6 +80,56 @@ function requestFor(key: string, pairing: string, remoteHome: string): string {
   return requestId;
 }
 
+/** The next send of this question starts a new request instead of retrying the unconfirmed one. */
+export function forgetUnconfirmed(home: HomeRef, bot: RemoteBot, question: string): void {
+  unconfirmed.delete(sendKey(home, bot, question));
+}
+
+/** Checks the pairing, the linked project and the bot on its worker, and opens that worker's Home. */
+export async function reachConsultHome(home: HomeRef, bot: RemoteBot): Promise<ConsultHome> {
+  if (bot.workerId === home.workerId) throw new ConsultRefused('Choose the bot again.');
+  const api = await reach(bot.workerId);
+  return { api, remoteHome: await refusing(() => remoteHomeFor(api, home, bot)) };
+}
+
+/** Keeps the ids of a consult that runs on `bot`'s worker under the Home here. */
+export function linkConsult(
+  home: HomeRef,
+  bot: RemoteBot,
+  question: string,
+  { remoteHome, chatId, build }: { remoteHome: string; chatId: string; build?: BuildProvenance },
+): RemoteConsult {
+  forgetUnconfirmed(home, bot, question);
+  const link: ConsultLink = {
+    workerId: bot.workerId,
+    projectId: bot.projectId,
+    homeChatId: remoteHome,
+    botId: bot.botId,
+    chatId,
+  };
+  if (build) link.build = build;
+  addConsultLink(home, link);
+  return { botId: bot.botId, name: bot.name, question, chatId, link };
+}
+
+/** Posts only the question; an unconfirmed send is retried with the same request. */
+export async function dispatchConsult(
+  home: HomeRef,
+  bot: RemoteBot,
+  question: string,
+  { api, remoteHome }: ConsultHome,
+  build?: BuildProvenance,
+): Promise<RemoteConsult> {
+  const requestId = requestFor(sendKey(home, bot, question), api.pairing, remoteHome);
+  const { chatId } = await api
+    .consult(bot.projectId, bot.botId, { requestId, homeChatId: remoteHome, question })
+    .catch((error: unknown) => {
+      if (!(error instanceof WorkerUnavailable)) throw error;
+      throw new ConsultRefused(`${api.label} didn’t confirm the consult. Send again: it won’t be asked twice.`);
+    });
+  return linkConsult(home, bot, question, { remoteHome, chatId, build });
+}
+
 export async function sendRemoteConsult(
   home: HomeRef,
   bot: RemoteBot,
@@ -67,21 +138,7 @@ export async function sendRemoteConsult(
 ): Promise<RemoteConsult> {
   const label = workerLabel(bot.workerId);
   if (draft) throw new ConsultRefused(`Drafts can’t go to ${label} yet. Remove the draft to ask ${bot.name}.`);
-  if (bot.workerId === home.workerId) throw new ConsultRefused('Choose the bot again.');
-  const api = await reach(bot.workerId);
-  const remoteHome = await refusing(() => remoteHomeFor(api, home, bot));
-  const key = JSON.stringify([homeKey(home), bot.workerId, bot.projectId, bot.botId, question]);
-  const requestId = requestFor(key, api.pairing, remoteHome);
-  const { chatId } = await api
-    .consult(bot.projectId, bot.botId, { requestId, homeChatId: remoteHome, question })
-    .catch((error: unknown) => {
-      if (!(error instanceof WorkerUnavailable)) throw error;
-      throw new ConsultRefused(`${label} didn’t confirm the consult. Send again: it won’t be asked twice.`);
-    });
-  unconfirmed.delete(key);
-  const link = { workerId: bot.workerId, projectId: bot.projectId, homeChatId: remoteHome, botId: bot.botId, chatId };
-  addConsultLink(home, link);
-  return { botId: bot.botId, name: bot.name, question, chatId, link };
+  return dispatchConsult(home, bot, question, await reachConsultHome(home, bot));
 }
 
 type Listed = { rows: RemoteConsult[]; down?: string };

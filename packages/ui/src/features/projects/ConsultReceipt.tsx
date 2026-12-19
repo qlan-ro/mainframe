@@ -110,8 +110,27 @@ function LocalResult({ chatId }: { chatId: string }) {
   );
 }
 
+const files = (n: number) => (n === 0 ? 'no uncommitted files' : `${n} uncommitted file${n === 1 ? '' : 's'}`);
+
+/** The checkout a build was sent against, exactly as read on its worker. */
+function BuildRevision({ link: { build, workerId } }: { link: ConsultLink }) {
+  if (!build) return null;
+  return (
+    <p data-testid="consult-build-revision" className="text-meta text-muted-foreground">
+      Sent to build {workerLabel(workerId)} at <code className="font-mono">{build.commit.slice(0, 12)}</code>
+      {build.branch && ` on ${build.branch}`}, {files(build.uncommitted)}
+      {build.instead && `, chosen instead of ${build.instead.slice(0, 12)}`}
+    </p>
+  );
+}
+
 function RemoteResult({ link }: { link: ConsultLink }) {
-  return <Result text={useRemoteAnswer(link)} />;
+  return (
+    <>
+      <BuildRevision link={link} />
+      <Result text={useRemoteAnswer(link)} />
+    </>
+  );
 }
 
 function Result({ text }: { text: string }) {
