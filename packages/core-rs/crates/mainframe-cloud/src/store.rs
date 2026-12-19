@@ -6,6 +6,7 @@ use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, 
 
 use crate::error::ApiError;
 use crate::identity::VerifiedMember;
+use crate::workers::tickets::Tickets;
 
 const SCHEMA_VERSION: i64 = 6;
 
@@ -24,6 +25,7 @@ pub enum CloudStoreError {
 #[derive(Clone)]
 pub struct CloudStore {
     conn: Arc<Mutex<Connection>>,
+    pub(crate) tickets: Arc<Tickets>,
 }
 
 impl std::fmt::Debug for CloudStore {
@@ -46,6 +48,7 @@ impl CloudStore {
         migrate(&mut conn)?;
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
+            tickets: Arc::default(),
         })
     }
 

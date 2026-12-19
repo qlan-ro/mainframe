@@ -1,3 +1,4 @@
+mod access;
 mod registry;
 
 use axum::http::StatusCode;

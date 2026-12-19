@@ -1830,6 +1830,7 @@ dependencies = [
  "base64 0.23.1",
  "chrono",
  "nanoid",
+ "rand 0.10.4",
  "reqwest",
  "rusqlite",
  "serde",

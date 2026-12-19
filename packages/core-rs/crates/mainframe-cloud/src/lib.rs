@@ -18,7 +18,7 @@ mod validate;
 mod workers;
 
 pub use error::{ApiError, ApiResult, Body, Data};
-pub use http::{router, routes};
+pub use http::{router, routes, worker_callback};
 pub use identity::{Caller, VerifiedMember};
 pub use issues::{IssuePatch, NewComment, NewIssue};
 pub use knowledge::{

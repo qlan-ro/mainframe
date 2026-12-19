@@ -1,6 +1,7 @@
 mod read;
 mod requests;
 mod revoke;
+pub(crate) mod tickets;
 
 pub(crate) use revoke::end_membership;
 

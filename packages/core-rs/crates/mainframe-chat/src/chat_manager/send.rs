@@ -7,13 +7,7 @@ use super::*;
 use mainframe_types::sync::LockExt as _;
 
 impl ChatManager {
-    /// First-message titling: the deterministic fallback, then LLM summarization.
-    /// No-op once the chat has a title — EXCEPT a fork's provisional title, which
-    /// still triggers generation on the first send even though it is non-empty:
-    /// without this, a fork's `<title> (fork)` title would never be replaced. A
-    /// user rename before that first message (the title no longer equals the
-    /// stored provisional title) still wins, and so does disabled generation
-    /// (`do_generate_title`'s own no-op).
+    /// Only an untouched provisional fork title may be replaced on first send.
     pub(super) fn assign_initial_title(
         &self,
         cell: &Arc<Mutex<ActiveChat>>,

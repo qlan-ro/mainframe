@@ -8,6 +8,7 @@ use crate::{ApiResult, Body, Caller, CloudStore};
 
 pub(super) fn routes() -> Router<CloudStore> {
     Router::new()
+        .merge(super::worker_access::routes())
         .route("/workers", get(list).post(register))
         .route("/workers/{worker}", get(detail))
         .route("/workers/{worker}/grants/{member}", put(set_grant))

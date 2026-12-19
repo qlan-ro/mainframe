@@ -51,3 +51,21 @@ it('binds a branch to its worker and keeps private session fields off the wire',
     { path: '/v1/projects/northwind/shares', method: 'POST', body: { ...branch, workerId: 'w' } },
   ]);
 });
+
+it('requests its own workspace and releases only the supplied ticket in the body', async () => {
+  const calls: CloudRequest[] = [];
+  const access = { ticket: 'opaque', workspaceId: 'private', expiresAt: '2026-12-19T13:05:00Z' };
+  const api = createCloudWorkersApi(async (request) => {
+    calls.push(request);
+    return { status: 200, body: { data: request.path.endsWith('/release') ? null : access } };
+  }, 'north/wind');
+
+  const issued = await api.access('s/1');
+  expect(issued).toEqual(access);
+  expect(await api.release('s/1', issued.ticket)).toBeNull();
+  const path = '/v1/projects/north%2Fwind/workers/s%2F1/access';
+  expect(calls).toEqual([
+    { path, method: 'POST', body: {} },
+    { path: `${path}/release`, method: 'POST', body: { ticket: 'opaque' } },
+  ]);
+});

@@ -5,6 +5,7 @@ mod membership;
 mod shares;
 mod signals;
 mod templates;
+mod worker_access;
 mod workers;
 
 use axum::Router;
@@ -78,9 +79,16 @@ pub fn routes() -> Router<CloudStore> {
         )
 }
 
-/// The shared project API over `store`.
+/// The worker callback authenticates with the ticket instead of a member session.
+pub fn worker_callback(store: CloudStore) -> Router {
+    worker_access::callback().with_state(store)
+}
+
+/// The shared project API and worker callback over `store`.
 pub fn router(store: CloudStore) -> Router {
-    routes().with_state(store)
+    routes()
+        .with_state(store.clone())
+        .merge(worker_callback(store))
 }
 
 fn share_routes() -> Router<CloudStore> {
