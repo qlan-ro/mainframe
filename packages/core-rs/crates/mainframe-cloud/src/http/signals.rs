@@ -80,7 +80,7 @@ async fn check(
     Path((id, share, link)): Path<(String, String, String)>,
 ) -> ApiResult<Status> {
     project(store, caller, id, move |tx, access| {
-        signals.with_share(tx, access, &share, |session| session.check(&link))
+        signals.with_share(tx, access, &share, |session| session.check(&link, false))
     })
     .await
 }

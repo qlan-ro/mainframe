@@ -49,3 +49,27 @@ async fn only_the_current_source_can_answer_and_heartbeat_for_its_share() {
         .await
         .fails(StatusCode::NOT_FOUND, "share_not_found");
 }
+
+#[tokio::test]
+async fn the_author_can_follow_a_worker_hosted_share_from_another_device() {
+    let h = Harness::new();
+    let app = h.anonymous();
+    let team = team_on(&app).await;
+    let base = share(&team).await;
+    let issue = format!("{}/source", base.trim_end_matches("/signals"));
+    let ticket = team.james.post(&issue, json!({})).await.str("ticket");
+    let id = team
+        .james
+        .post(&base, json!({"sdp":sdp("actpass")}))
+        .await
+        .str("connectionId");
+    let answer = json!({"ticket":ticket,"sourceId":SOURCE,"action":"answer",
+        "connectionId":id,"description":{"sdp":sdp("active")}});
+    app.post("/v1/branch-source", answer).await.data();
+    let link = format!("{base}/{id}");
+    assert_eq!(team.james.get(&link).await.str("answer"), sdp("active"));
+    team.olivia
+        .get(&link)
+        .await
+        .fails(StatusCode::NOT_FOUND, "connection_not_found");
+}

@@ -6,7 +6,7 @@ import { projectAccess } from '../cloud/workspace';
 import type { SharedSessionPort, SharedStreamEvent } from '../shared-sessions';
 import { follow } from './connection';
 import type { Frame } from './frames';
-import { apiBase, request } from '@/lib/api/http';
+import { ApiRequestError, apiBase, request } from '@/lib/api/http';
 
 type Context = { account: Account; api: CloudSharesApi; localId: string; member: string; port: number };
 
@@ -52,6 +52,7 @@ function subscribe(ctx: Context, share: CloudShareDetail, receive: (data: Shared
 function observeOwn(ctx: Context, share: CloudShareDetail, receive: (event: SharedStreamEvent) => void) {
   let stopped = false;
   let timer: ReturnType<typeof setTimeout>;
+  let detach: (() => void) | undefined;
   const workerUrl = `${apiBase(ctx.port)}/api/projects/${encodeURIComponent(ctx.localId)}/shared-views/${encodeURIComponent(share.sourceId)}`;
   async function refresh() {
     try {
@@ -68,6 +69,10 @@ function observeOwn(ctx: Context, share: CloudShareDetail, receive: (event: Shar
     } catch (error) {
       if (stopped) return;
       if (error instanceof CloudError && [401, 403, 404, 410].includes(error.status)) return receive('revoked');
+      if (error instanceof ApiRequestError && error.status === 404) {
+        detach = subscribe(ctx, share, receive);
+        return;
+      }
       receive('offline');
     }
     if (!stopped) timer = setTimeout(() => void refresh(), 1500);
@@ -76,6 +81,7 @@ function observeOwn(ctx: Context, share: CloudShareDetail, receive: (event: Shar
   return () => {
     stopped = true;
     clearTimeout(timer);
+    detach?.();
   };
 }
 
@@ -84,7 +90,6 @@ export function viewer(
   save: (frame: Frame, requestId: string) => Promise<void>,
 ): Pick<SharedSessionPort, 'subscribe' | 'fork'> {
   const sessions = new Map<string, Frame>();
-  const requests = new Map<string, string>();
   return {
     subscribe(share, receive) {
       const watch = ctx.member === share.ownerId ? observeOwn : subscribe;
@@ -112,9 +117,7 @@ export function viewer(
         live.sourceId !== share.sourceId
       )
         throw new Error('Access to this session changed.');
-      const key = JSON.stringify([share.id, revision]);
-      const requestId = requests.get(key) ?? crypto.randomUUID();
-      requests.set(key, requestId);
+      const requestId = ['fork', ctx.member, share.id, revision].join(':');
       await save({ ...frame, rows: frame.rows.filter((row) => row.complete) }, requestId);
     },
   };

@@ -74,7 +74,7 @@ impl Action {
                 session.answer(&connection_id, description)?;
                 Ok(Value::Null)
             }
-            Self::Check { connection_id } => json(session.check(&connection_id)?),
+            Self::Check { connection_id } => json(session.check(&connection_id, true)?),
             Self::Close { connection_id } => {
                 session.close(&connection_id)?;
                 Ok(Value::Null)

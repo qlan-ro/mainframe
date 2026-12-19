@@ -145,7 +145,13 @@ impl Session<'_> {
     }
 
     pub(crate) fn offer(&mut self, input: Description) -> Result<Created, ApiError> {
-        if self.actor == self.share.owner_id {
+        if self.actor == self.share.owner_id
+            && !self.tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM branch_sources WHERE share_id = ?1)",
+                [&self.share.id],
+                |row| row.get::<_, bool>(0),
+            )?
+        {
             return Err(unavailable());
         }
         let offer = input.offer()?;
@@ -209,17 +215,17 @@ impl Session<'_> {
         Ok(())
     }
 
-    pub(crate) fn check(&mut self, id: &str) -> Result<Status, ApiError> {
+    pub(crate) fn check(&mut self, id: &str, from_source: bool) -> Result<Status, ApiError> {
         let actor = self.actor;
         let link = self.link(id)?;
         let now = Instant::now();
-        if actor == link.viewer {
+        if actor == link.viewer && !from_source {
             link.viewer_seen = now;
         }
         let answer = match &link.exchange {
             Exchange::Offer(_) => None,
             Exchange::Answer(sdp) => {
-                if actor == link.owner {
+                if actor == link.owner && (from_source || actor != link.viewer) {
                     link.owner_seen = now;
                 }
                 Some(sdp.clone())

@@ -54,3 +54,27 @@ it('never saves a private fork when the worker disconnects during the access che
   expect(copies.map((c) => c.revision)).toEqual(['rev-2']);
   closeNext();
 });
+
+it('retries the same private fork after a lost response and reopening the view', async () => {
+  const share = makeDetail();
+  const api = createCloudSharesApi(async () => {
+    throw new Error('unexpected network');
+  }, share.projectId);
+  vi.spyOn(api, 'get').mockResolvedValue(share);
+  const scope = { account: boundary.account, api, member: OLIVIA.membershipId, port: 0, localId: 'local' };
+  const chats = new Set<string>();
+  for (const attempt of [1, 2]) {
+    const port = viewer(scope, async (_, requestId) => {
+      chats.add(requestId);
+      if (attempt === 1) throw new Error('lost response');
+    });
+    const close = port.subscribe(share, () => {});
+    await vi.waitFor(() => expect(boundary.open).toBeDefined());
+    boundary.open!(makeFrame());
+    const result = port.fork(share, 'rev-1');
+    if (attempt === 1) await expect(result).rejects.toThrow('lost response');
+    else await result;
+    close();
+  }
+  expect(chats.size).toBe(1);
+});

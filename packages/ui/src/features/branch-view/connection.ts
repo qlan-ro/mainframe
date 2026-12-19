@@ -58,7 +58,8 @@ function connection(api: CloudSignalsApi, viewer: string, onEnd: () => void) {
       if (!peer.remoteDescription && status.answer)
         await peer.setRemoteDescription({ type: 'answer', sdp: status.answer });
       until = stamp + 4500;
-      if (!ended) tick = setTimeout(() => void authorize(link), status.answer ? 1500 : 450);
+      const delay = Math.max(0, (status.answer ? 1500 : 450) - (Date.now() - stamp));
+      if (!ended) tick = setTimeout(() => void authorize(link), delay);
     } catch {
       stop();
     }
