@@ -18,6 +18,7 @@ use std::sync::Arc;
 
 mod cloud;
 mod frame;
+mod health;
 mod sender;
 
 use cloud::Cloud;

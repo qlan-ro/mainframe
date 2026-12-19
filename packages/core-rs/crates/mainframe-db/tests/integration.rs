@@ -5,6 +5,8 @@ mod support;
 #[path = "actor.rs"]
 mod actor;
 mod artifact_drafts;
+#[path = "branch_sources.rs"]
+mod branch_sources;
 #[path = "chat_children.rs"]
 mod chat_children;
 #[path = "chat_create_round_trip.rs"]

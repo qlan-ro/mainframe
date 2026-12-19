@@ -222,10 +222,14 @@ pub(crate) fn update(
 }
 
 pub(crate) fn revoke(tx: &Transaction<'_>, access: &Access, id: &str) -> Result<(), ApiError> {
+    end(tx, &access.project.id, access.membership_id(), id)
+}
+
+fn end(tx: &Transaction<'_>, project: &str, owner: &str, id: &str) -> Result<(), ApiError> {
     let changed = tx.execute(
         "UPDATE shares SET revoked_at = ?4
          WHERE id = ?1 AND project_id = ?2 AND owner_id = ?3 AND revoked_at IS NULL",
-        params![id, access.project.id, access.membership_id(), now()],
+        params![id, project, owner, now()],
     )?;
     if changed == 0 {
         return Err(unavailable());

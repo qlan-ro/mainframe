@@ -1,6 +1,7 @@
 use crate::{DbError, session_moves};
 use rusqlite::{Connection, params};
 
+#[derive(Clone)]
 pub struct Source {
     pub chat_id: String,
     pub source_id: String,
@@ -21,7 +22,8 @@ pub fn register(conn: &Connection, s: &Source) -> Result<(), DbError> {
         VALUES (?1,?2,?3,?4,?5,?6,?7)
         ON CONFLICT(source_id) DO UPDATE SET ticket=excluded.ticket
         WHERE branch_sources.chat_id=excluded.chat_id AND branch_sources.endpoint=excluded.endpoint
-        AND branch_sources.prefix=excluded.prefix AND branch_sources.row_count=excluded.row_count",
+        AND branch_sources.prefix=excluded.prefix AND branch_sources.row_count=excluded.row_count
+        AND branch_sources.ended=0",
         params![
             s.source_id,
             s.chat_id,
@@ -42,10 +44,20 @@ pub fn register(conn: &Connection, s: &Source) -> Result<(), DbError> {
 }
 
 pub fn list(conn: &Connection) -> Result<Vec<Source>, DbError> {
+    select(conn, false)
+}
+
+/// Sources whose share must end, kept until Cloud confirms the end.
+pub fn ending(conn: &Connection) -> Result<Vec<Source>, DbError> {
+    select(conn, true)
+}
+
+fn select(conn: &Connection, ended: bool) -> Result<Vec<Source>, DbError> {
     let mut statement = conn.prepare(
-        "SELECT source_id,chat_id,title,endpoint,ticket,prefix,row_count FROM branch_sources",
+        "SELECT source_id,chat_id,title,endpoint,ticket,prefix,row_count FROM branch_sources
+        WHERE ended=?1",
     )?;
-    let rows = statement.query_map([], |r| {
+    let rows = statement.query_map([ended], |r| {
         Ok(Source {
             source_id: r.get(0)?,
             chat_id: r.get(1)?,
@@ -70,6 +82,14 @@ pub fn active(conn: &Connection, chat: &str) -> Result<bool, DbError> {
 pub fn remove(conn: &Connection, source: &str, ticket: &str) -> Result<(), DbError> {
     conn.execute(
         "DELETE FROM branch_sources WHERE source_id=?1 AND ticket=?2",
+        params![source, ticket],
+    )?;
+    Ok(())
+}
+
+pub fn end(conn: &Connection, source: &str, ticket: &str) -> Result<(), DbError> {
+    conn.execute(
+        "UPDATE branch_sources SET ended=1 WHERE source_id=?1 AND ticket=?2",
         params![source, ticket],
     )?;
     Ok(())

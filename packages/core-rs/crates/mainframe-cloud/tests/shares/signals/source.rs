@@ -1,5 +1,5 @@
 use super::{offer, sdp, share};
-use crate::shares::SOURCE;
+use crate::shares::{SHARES, SOURCE};
 use crate::support::{Harness, team_on};
 use axum::http::StatusCode;
 use serde_json::json;
@@ -72,4 +72,46 @@ async fn the_author_can_follow_a_worker_hosted_share_from_another_device() {
         .get(&link)
         .await
         .fails(StatusCode::NOT_FOUND, "connection_not_found");
+}
+
+#[tokio::test]
+async fn a_source_ends_only_the_share_its_ticket_was_issued_for() {
+    let h = Harness::new();
+    let app = h.anonymous();
+    let t = team_on(&app).await;
+    let base = share(&t).await;
+    let id = offer(&t, &base).await;
+    let other_source = "branch_another_selected_chat";
+    let other = json!({"requestId":"second", "sourceId":other_source, "audience":"project"});
+    let other_id = t.james.post(SHARES, other).await.str("id");
+    let ticket = |grant: String| {
+        let james = &t.james;
+        async move {
+            james
+                .post(&format!("{grant}/source"), json!({}))
+                .await
+                .str("ticket")
+        }
+    };
+    let first = ticket(base.trim_end_matches("/signals").to_owned()).await;
+    let second = ticket(format!("{SHARES}/{other_id}")).await;
+    let route = "/v1/branch-source";
+    let end =
+        |ticket: &str, source: &str| json!({"ticket":ticket,"sourceId":source,"action":"end"});
+    app.post(route, end(&second, SOURCE))
+        .await
+        .fails(StatusCode::NOT_FOUND, "share_not_found");
+    assert_eq!(
+        app.post(route, end(&first, SOURCE)).await.data(),
+        &json!(null)
+    );
+    t.olivia
+        .get(&format!("{base}/{id}"))
+        .await
+        .fails(StatusCode::NOT_FOUND, "share_not_found");
+    app.post(route, end(&first, SOURCE))
+        .await
+        .fails(StatusCode::NOT_FOUND, "share_not_found");
+    let poll = json!({"ticket":second,"sourceId":other_source,"action":"pending"});
+    assert_eq!(app.post(route, poll).await.data(), &json!([]));
 }

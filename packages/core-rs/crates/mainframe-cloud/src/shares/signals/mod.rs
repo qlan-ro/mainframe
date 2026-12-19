@@ -237,6 +237,22 @@ impl Session<'_> {
         })
     }
 
+    /// The worker's own end of its share, as when its owner revokes it.
+    pub(crate) fn end(&mut self) -> Result<(), ApiError> {
+        if self.actor != self.share.owner_id {
+            return Err(unavailable());
+        }
+        super::end(
+            self.tx,
+            &self.share.project_id,
+            &self.share.owner_id,
+            &self.share.id,
+        )?;
+        let share = &self.share.id;
+        self.links.retain(|_, link| &link.share != share);
+        Ok(())
+    }
+
     pub(crate) fn close(&mut self, id: &str) -> Result<(), ApiError> {
         self.link(id)?;
         self.links.remove(id);

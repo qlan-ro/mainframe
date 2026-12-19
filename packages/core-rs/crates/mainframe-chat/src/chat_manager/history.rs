@@ -12,7 +12,7 @@ impl ChatManager {
             .unwrap_or_default()
     }
 
-    pub(super) async fn try_get_messages(
+    pub async fn try_get_messages(
         &self,
         chat_id: &str,
         explicit_retry: bool,

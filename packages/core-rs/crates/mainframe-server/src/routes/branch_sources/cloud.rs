@@ -113,6 +113,11 @@ impl Cloud {
         Ok(())
     }
 
+    pub async fn end(&self, s: &Source) -> Result<(), Failure> {
+        self.call(s, json!({"action":"end"})).await?;
+        Ok(())
+    }
+
     pub async fn close(&self, s: &Source, id: &str) {
         /* expected */
         let _ = self

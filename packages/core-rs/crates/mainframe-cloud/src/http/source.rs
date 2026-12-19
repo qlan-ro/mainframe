@@ -48,6 +48,7 @@ enum Action {
     Close {
         connection_id: String,
     },
+    End {},
 }
 
 #[derive(Deserialize)]
@@ -77,6 +78,10 @@ impl Action {
             Self::Check { connection_id } => json(session.check(&connection_id, true)?),
             Self::Close { connection_id } => {
                 session.close(&connection_id)?;
+                Ok(Value::Null)
+            }
+            Self::End {} => {
+                session.end()?;
                 Ok(Value::Null)
             }
         }

@@ -29,6 +29,7 @@ mod v61_session_moves;
 mod v62_continuations;
 mod v63_branch_sources;
 mod v64_chat_input_folders;
+mod v65_branch_source_endings;
 // Guard each column because legacy databases can have every column at version zero.
 const MIGRATIONS: &[Migration] = &[
     Migration::new(1, special::v1),
@@ -259,6 +260,7 @@ const MIGRATIONS: &[Migration] = &[
     Migration::new(62, v62_continuations::up),
     Migration::new(63, v63_branch_sources::up),
     Migration::new(64, v64_chat_input_folders::up),
+    Migration::new(65, v65_branch_source_endings::up),
 ];
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS

@@ -116,3 +116,70 @@ fn sharing_during_streaming_tracks_the_question_when_its_answer_grows() {
     assert!(history("Only the headline.", false).reviewed(&source));
     assert!(!frame(&[question("one", "Different")], true).reviewed(&source));
 }
+
+fn reply(id: &str, text: &str, state: Option<&str>, nested: bool) -> ChatMessage {
+    let mut m = message(id, "assistant", json!([{"type":"text","text":text}]));
+    if let Some(state) = state {
+        let mut context = json!({"version":1,"provider":"claude","turnId":"t","state":state,"finalEligible":false});
+        if nested {
+            context["parentToolUseId"] = json!("task");
+        }
+        m.metadata = Some(HashMap::from([(PRESENTATION_CONTEXT_KEY.into(), context)]));
+    }
+    m
+}
+
+fn failure() -> ChatMessage {
+    message(
+        "error",
+        "error",
+        json!([{"type":"error","message":"Session ended unexpectedly"}]),
+    )
+}
+
+#[test]
+fn a_stopped_or_failed_last_reply_is_never_offered_to_a_fork_as_complete() {
+    let asked = || question("ask", "Summarize");
+    let cases = [
+        (
+            "stopped",
+            vec![asked(), reply("r", "Half", Some("cancelled"), false)],
+            false,
+        ),
+        (
+            "failed",
+            vec![asked(), reply("r", "Half", Some("failed"), false)],
+            false,
+        ),
+        (
+            "errored",
+            vec![asked(), reply("r", "Half", None, false), failure()],
+            false,
+        ),
+        (
+            "stopped helper",
+            vec![asked(), reply("r", "Done", Some("cancelled"), true)],
+            true,
+        ),
+        (
+            "finished",
+            vec![asked(), reply("r", "Done", Some("completed"), false)],
+            true,
+        ),
+        (
+            "answered after a stop",
+            vec![
+                asked(),
+                reply("r", "Half", Some("cancelled"), false),
+                question("again", "Go on"),
+                reply("s", "Done", None, false),
+            ],
+            true,
+        ),
+    ];
+    for (case, messages, complete) in cases {
+        let rows = project_rows(&messages, false);
+        let last = rows.last().unwrap();
+        assert_eq!(last.complete, complete, "{case}");
+    }
+}
