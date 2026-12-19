@@ -22,11 +22,11 @@ export function LibraryTitle({ tabs, mode, onTab }: Props) {
       onValueChange={(v) => onTab(v === 'shared' ? 'shared' : 'browse')}
     >
       <TabsList aria-label="Artifact library">
-        <TabsTrigger value="browse">
+        <TabsTrigger className="flex-none" value="browse">
           <LockIcon />
           Private drafts
         </TabsTrigger>
-        <TabsTrigger value="shared" data-testid="library-shared">
+        <TabsTrigger className="flex-none" value="shared" data-testid="library-shared">
           Shared
         </TabsTrigger>
       </TabsList>

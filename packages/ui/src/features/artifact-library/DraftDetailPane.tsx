@@ -216,11 +216,11 @@ export function DraftDetailPane({
             className="flex min-h-0 flex-1 flex-col gap-3"
           >
             <TabsList>
-              <TabsTrigger value="preview" data-testid="artifact-library-tab-preview">
+              <TabsTrigger className="flex-none" value="preview" data-testid="artifact-library-tab-preview">
                 <EyeIcon className="size-3.5" />
                 Preview
               </TabsTrigger>
-              <TabsTrigger value="edit" data-testid="artifact-library-tab-edit">
+              <TabsTrigger className="flex-none" value="edit" data-testid="artifact-library-tab-edit">
                 <PencilIcon className="size-3.5" />
                 Edit
               </TabsTrigger>

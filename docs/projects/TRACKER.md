@@ -53,10 +53,13 @@
 | #641 | Keep later prototype journeys separate from first release | — | — | — | Later |
 | #636 | Review and confirm a move | Opus high | `task_C9RdPdfPWEa4VN3vA5V4G` | `feat/projects-move-ui` | Integrated `e8b34fe22`. Recovery checks passed between isolated worker databases |
 | #636 | Open drafts on another personal worker | Opus high | `task_RbJ45Gc_MBHclF1EfKIRG` | `feat/projects-worker-drafts` | Integrated `280c48245`. 99 checks on branch |
-| #636 | Resume shared conversations in Pocket | Opus high | `task_8Pp5G8oVAG4ti5lZP00-L` | `feat/projects-pocket-shared` | In progress |
-| #636 | Set up worker providers | Opus high | `task_Xx_l99iMLOj7oAeMBHeBG` | `feat/projects-worker-providers` | In progress |
-| #636 | Delegate an explicit build to a Mac specialist | Opus high | `task_cZrs34H-LNgBrKHZEZlJs` | `feat/projects-mac-build` | In progress |
+| #636 | Resume shared conversations in Pocket | Opus high | `task_8Pp5G8oVAG4ti5lZP00-L` | `feat/projects-pocket-shared` | Integrated `c8d532064`. 719 mobile tests on branch. No device check |
+| #636 | Set up worker providers | Opus high | `task_Xx_l99iMLOj7oAeMBHeBG` | `feat/projects-worker-providers` | Ready `7618fecc1`. 194 native and 103 desktop tests on branch |
+| #636 | Delegate an explicit build to a Mac specialist | Opus high | `task_cZrs34H-LNgBrKHZEZlJs` | `feat/projects-mac-build` | Integrated `d03ec89fe`. 722 branch checks |
 | #636 | Confirm additional folders on the chosen worker | Opus high | `task_pRbERiIwMrTCjbzcDQxGu` | `feat/projects-extra-folders` | In progress |
+| #636 | One Mac file in a worker job | Opus high | `task_AlrwRtIpD7mDnXCtfjPLd` | `feat/projects-file-ref` | In progress |
+| #636 | Share one bot protocol between Pocket and desktop | Opus medium | `task_IxzUojp2pYViBOlshg_Mn` | `feat/projects-bot-transport` | In progress |
+| #639 | Worker sends a live branch view | Opus high | `task_yhGDEqgEDXd3IJ7jlyJzU` | `feat/projects-live-channel` | Data channel in progress |
 
 ## Journey checks
 
@@ -100,16 +103,16 @@
 | J36 | S8 | Connect a personal tracker | Later | — |
 | J37 | S8 | Plan the day from an issue | Later | — |
 | J38 | S5 | Check the remote revision | In progress | Exact Git comparison covered in tests. Live check on a folder outside Git |
-| J39 | S5 | Ask for a folder the session cannot see | Open | — |
+| J39 | S5 | Ask for a folder the session cannot see | In progress | Explicit file selection assigned |
 | J40 | S5 | Build from multiple sources | In progress | Explicit additional linked folders assigned |
-| J41 | S7 | Delegate with one personal file | Open | — |
-| J42 | S5 | Run a Mac build from the server | In progress | Private Home to Mac path assigned |
+| J41 | S7 | Delegate with one personal file | In progress | Explicit file selection assigned |
+| J42 | S5 | Run a Mac build from the server | In progress | Home to Mac checkout checks integrated. Live build pending |
 | J43 | S5 | Move a coding session | Live subset | Cancel created no import. Moved six messages to Studio Server. Verified v2 at HEAD, v3 staged, v4 unstaged, a new file and an excluded log. Following the source link reopened the same worktree. A later edit stayed on the server. See [recovery tests](MOVES.md) |
 | J44 | S7 | Work with a shared Designer | Live subset | James and Olivia opened separate Shared Designer threads on Studio Server. James read Olivia’s thread without a composer or controls. |
 | J45 | S7 | Mention a shared bot from Home | Live subset | James saw the audience in the inline chip and sent once from Home. Olivia read the question and reply. The worker held two direct conversations and one consult. |
 | J46 | S6 | View one branch without worker access | Live subset | Olivia viewed the selected branch from her own worker without pairing to James. No input controls |
-| J47 | S6 | When the source goes offline | Open | — |
-| J48 | S6 | Fork during a reply | Open | — |
+| J47 | S6 | When the source goes offline | In progress | Stopping the source cleared the transcript. Reloaded history did not resume reliably. Move the sender to the worker. |
+| J48 | S6 | Fork during a reply | Live subset | During a delayed second response Olivia saw four rows. Her worker saved only the completed first two, and opened that copy. Revocation during save still needs a check. |
 | J49 | S7 | Share from a project worker | Live subset | James read two rows from Olivia’s Studio Server session. Revoking her worker grant ended the share. Restoring her access left his shared sessions list empty. |
 | J50 | S6 | What can Olivia reopen after she rejoins? | Live subset | Olivia forked four messages. After James stopped sharing, reloading her app reopened her own copy. Removal and rejoining with this fork still need a replay. |
 | J51 | S7 | Keep the outcome available tomorrow | Live subset | With James’s worker stopped, Olivia opened the published HTML bundle and inspected its binary file. Independent server streaming is still open. |

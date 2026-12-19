@@ -122,7 +122,7 @@ export function ProjectSettings({
 
 function SettingsTabs({ shared }: { shared: boolean }) {
   return (
-    <TabsList className="max-w-full overflow-x-auto">
+    <TabsList className="max-w-full justify-start overflow-x-auto">
       {(
         [
           ['instructions', 'project-instructions', 'Instructions'],
@@ -133,7 +133,7 @@ function SettingsTabs({ shared }: { shared: boolean }) {
           ['memory', 'project-private-memory', 'Private memory'],
         ] as const
       ).map(([value, testId, label]) => (
-        <TabsTrigger key={value} value={value} data-testid={testId}>
+        <TabsTrigger className="flex-none" key={value} value={value} data-testid={testId}>
           {label}
         </TabsTrigger>
       ))}
