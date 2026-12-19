@@ -17,12 +17,16 @@ const fake = vi.hoisted(() => ({
   consult: vi.fn(),
   save: vi.fn(),
   folders: vi.fn(),
+  handoffs: vi.fn(),
+  decideHandoff: vi.fn(),
+  cancel: vi.fn(),
+  running: new Set<string>(),
 }));
 vi.mock('@/lib/api/project-bots', () => ({ projectBots: fake }));
 vi.mock('@/lib/api/artifacts', () => ({ listArtifactDrafts: async () => [{ id: 'draft', title: 'Private brief' }] }));
 vi.mock('@/lib/api/projects', () => ({ getProjectFolders: fake.folders }));
 vi.mock('@/features/chat/runtime/chat-extras', () => ({
-  isRunningFromState: () => false,
+  isRunningFromState: (state: { chatId: string }) => fake.running.has(state.chatId),
   useChatExtrasSelector: (select: (extras: unknown) => unknown) =>
     select({ state: { chatConfig: { id: fake.chat, projectId: 'p', noProject: fake.chat.startsWith('scratch') } } }),
 }));
@@ -62,6 +66,7 @@ vi.mock('@/features/sessions/runtime/use-chat-controller', () => ({
       subscribeState: () => () => {},
       subscribeLive: () => () => {},
       load: async () => {},
+      cancel: async () => fake.cancel(id),
       holdActive: () => {
         fake.attached.add(id);
         return () => fake.attached.delete(id);
@@ -110,11 +115,13 @@ function app() {
 beforeEach(() => {
   fake.chat = 'home';
   fake.consults.mockResolvedValue([]);
+  fake.handoffs.mockResolvedValue([]);
   fake.list.mockResolvedValue(directory);
   fake.folders.mockResolvedValue([]);
 });
 afterEach(() => {
   vi.resetAllMocks();
+  fake.running.clear();
   resetBotDirectories();
 });
 
@@ -237,4 +244,40 @@ it('separates personal instructions from team settings and keeps private memory 
   fireEvent.mouseDown(screen.getByRole('tab', { name: 'Private memory' }), { button: 0 });
   expect(await screen.findByLabelText('Memory for this project')).toHaveValue('My own notes');
   expect(fake.save).not.toHaveBeenCalled();
+});
+
+const proposal = { id: 'h1', botId: 'finch', name: 'Finch', question: 'Check the launch dates', chatId: null } as const;
+it('reviews a coordinator handoff inline, approves it once and stops the child from its receipt', async () => {
+  fake.handoffs.mockResolvedValue([{ ...proposal, status: 'pending' }]);
+  fake.decideHandoff.mockResolvedValue({ ...proposal, status: 'approved', chatId: 'child' });
+  fake.running.add('child');
+  render(app());
+  const card = await screen.findByLabelText('Proposed handoff to Finch');
+  expect(card).toHaveTextContent('Atlas proposes asking Finch');
+  expect(card).toHaveTextContent('Check the launch dates');
+  fireEvent.click(screen.getByTestId('handoff-approve-h1'));
+  fireEvent.click(screen.getByTestId('handoff-approve-h1'));
+  expect(await screen.findByLabelText('Reply from Finch')).toHaveTextContent('Answer in child');
+  expect(fake.decideHandoff.mock.calls).toEqual([[42231, 'p', 'h1', 'approve', 'home']]);
+  expect(screen.queryByLabelText('Proposed handoff to Finch')).toBeNull();
+  fireEvent.click(screen.getByTestId('consult-stop-child'));
+  expect(fake.cancel).toHaveBeenCalledWith('child');
+  expect(fake.consult).not.toHaveBeenCalled();
+});
+
+it('shows a declined handoff as declined and offers only a retry for an approval that never started', async () => {
+  fake.handoffs.mockResolvedValue([{ ...proposal, status: 'pending' }]);
+  fake.decideHandoff.mockResolvedValue({ ...proposal, status: 'declined' });
+  const { unmount } = render(app());
+  fireEvent.click(await screen.findByTestId('handoff-decline-h1'));
+  expect(await screen.findByTestId('handoff-declined')).toHaveTextContent(
+    'You declined asking Finch: Check the launch dates',
+  );
+  expect(screen.queryByTestId('handoff-approve-h1')).toBeNull();
+  unmount();
+  fake.handoffs.mockResolvedValue([{ ...proposal, id: 'h2', status: 'approved' }]);
+  render(app());
+  expect(await screen.findByTestId('handoff-approve-h2')).toHaveTextContent('Try again');
+  expect(screen.queryByTestId('handoff-decline-h2')).toBeNull();
+  expect(fake.consult).not.toHaveBeenCalled();
 });

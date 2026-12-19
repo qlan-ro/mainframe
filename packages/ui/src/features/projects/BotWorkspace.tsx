@@ -7,6 +7,7 @@ import { projectBots } from '@/lib/api/project-bots';
 import { Button } from '@/components/ui/button';
 import { ConsultReceipt, consultKey, type ConsultRow } from './ConsultReceipt';
 import { ConsultReturn } from './ConsultReturn';
+import { HandoffProposals } from './HandoffProposals';
 import { sendRemoteConsult } from './placement/remote-consult';
 import { remoteMentionId, useConsults, useRemoteSpecialists } from './use-home-consults';
 import { BotMentionProvider } from '@/features/chat/composer/bot-mentions';
@@ -23,9 +24,12 @@ interface Props {
   conversation: string;
 }
 
-type Coord = Props & { projectId: string; bots: ProjectBot[] };
+type Coord = Props & { projectId: string; bots: ProjectBot[]; coordinator: string };
 
-function useLocalConsult({ projectId, bots, conversation }: Omit<Coord, 'children'>, sent: (row: ConsultRow) => void) {
+function useLocalConsult(
+  { projectId, bots, conversation }: Omit<Coord, 'children' | 'coordinator'>,
+  sent: (row: ConsultRow) => void,
+) {
   const port = useDaemonPort();
   const worker = getActiveDaemon();
   const pending = useRef<{ id: string; key: string } | null>(null);
@@ -61,8 +65,9 @@ function useLocalConsult({ projectId, bots, conversation }: Omit<Coord, 'childre
 
 function Coordinator({ children, ...props }: Coord) {
   const worker = getActiveDaemon();
+  const port = useDaemonPort();
   const home = { workerId: worker.id, projectId: props.projectId, chatId: props.conversation };
-  const { history, add, failed, unavailable, retry } = useConsults(useDaemonPort(), home);
+  const { history, add, failed, unavailable, retry } = useConsults(port, home);
   const remote = useRemoteSpecialists(home);
   const [selected, setSelected] = useState<string>();
   const current = history.find((c) => consultKey(c) === selected) ?? history[0];
@@ -90,6 +95,7 @@ function Coordinator({ children, ...props }: Coord) {
           Consults on {unavailable.join(', ')} are unavailable. Try again
         </Button>
       )}
+      <HandoffProposals port={port} home={home} coordinator={props.coordinator} started={sent} />
       {current && <ConsultReceipt key={consultKey(current)} consult={current} history={history} select={setSelected} />}
       {children}
     </BotMentionProvider>
@@ -143,6 +149,7 @@ function ProjectConversation({ projectId, conversation, children }: Props & { pr
               key={JSON.stringify([getActiveDaemon().id, projectId, conversation])}
               conversation={conversation}
               projectId={projectId}
+              coordinator={bot.name}
               bots={data.bots.filter((b) => !b.coordinator)}
             >
               {children}

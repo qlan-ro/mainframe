@@ -16,9 +16,12 @@ use crate::policy::Privileges;
 
 mod catalog;
 mod drafts;
+mod handoffs;
 
 pub use catalog::{AdapterView, LaunchDefaults};
 pub use drafts::{CapturedDraft, DraftCapture, DraftCaptureRequest};
+pub(crate) use handoffs::NoHandoffs;
+pub use handoffs::{HandoffProposals, HandoffRequest, ProposedHandoff};
 pub use mainframe_types::BoxFuture;
 
 /// A pending permission or question gate, as `chat_wait` reports it.

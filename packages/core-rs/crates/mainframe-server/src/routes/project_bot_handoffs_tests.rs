@@ -1,0 +1,186 @@
+//! J09 over `/mcp` and REST: Home's coordinator proposes, nothing runs until
+//! the member approves once, and a decline or a Manual specialist runs nothing.
+
+use mainframe_types::chat::{NewChat, ProcessState};
+use mainframe_types::chat_patch::ChatPatch;
+
+use super::*;
+
+impl Bots {
+    async fn specialist(&self, name: &str, delegation: &str) -> String {
+        let body = json!({ "name": name, "instructions": "", "adapterId": "claude", "delegation": delegation });
+        let bot = self.client.data(&format!("POST {}", self.base), body).await;
+        bot["id"].as_str().unwrap().to_owned()
+    }
+
+    /// `bot`'s conversation in a running turn, and its credential. Made in
+    /// the store, so no in-memory chat masks the running state.
+    async fn working(&self, bot: &str) -> (String, String) {
+        let (bot, project) = (bot.to_owned(), self.project.clone());
+        let chat = self.client.ctx.core.db.call(move |db| {
+            let chat = db.chats.create(&NewChat {
+                project_id: project,
+                adapter_id: "claude".into(),
+                ..Default::default()
+            })?;
+            let working = ChatPatch {
+                process_state: Some(Some(ProcessState::Working)),
+                ..Default::default()
+            };
+            db.chats.update(&chat.id, &working)?;
+            db.project_bots.bind_conversation(&bot, &chat.id)
+        });
+        let chat = chat.await.unwrap();
+        let token = self
+            .client
+            .ctx
+            .chat
+            .orchestration
+            .issue_launch(&chat, "sess")
+            .token;
+        (chat, token.expose().to_string())
+    }
+
+    async fn mcp(&self, token: &str, method: &str, params: Value) -> Value {
+        let body = json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params });
+        let request = self.client.request("POST /mcp");
+        let response = request
+            .header("Authorization", format!("Bearer {token}"))
+            .header("Content-Type", "application/json")
+            .body(body.to_string())
+            .send()
+            .await
+            .unwrap();
+        response.json::<Value>().await.unwrap()["result"].take()
+    }
+
+    async fn propose(&self, token: &str, specialist: &str, question: &str) -> Value {
+        let args = json!({ "specialist": specialist, "question": question });
+        let params = json!({ "name": "handoff_propose", "arguments": args });
+        self.mcp(token, "tools/call", params).await
+    }
+
+    async fn decide(&self, home: &str, id: &str, decision: &str) -> (StatusCode, Value) {
+        let route = format!("POST {}/handoffs/{id}/{decision}", self.base);
+        self.client
+            .send(&route, json!({ "homeChatId": home }))
+            .await
+    }
+
+    async fn handoffs(&self, home: &str) -> Value {
+        let route = format!("GET {}/handoffs?homeChatId={home}", self.base);
+        self.client.data(&route, "").await
+    }
+}
+
+fn refused(result: &Value, reason: &str) {
+    assert_eq!(result["isError"], true, "{result}");
+    let text = result["content"][0]["text"].as_str().unwrap();
+    assert!(text.contains(reason), "{text}");
+}
+
+fn listed(tools: &Value) -> bool {
+    let names = tools["tools"].as_array().unwrap();
+    names.iter().any(|t| t["name"] == "handoff_propose")
+}
+
+#[tokio::test]
+async fn a_proposal_runs_only_after_one_approval_and_retries_reuse_it() {
+    let bots = Bots::start("handoff-approve").await;
+    let atlas = bots.directory().await["bots"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let finch = bots.finch().await;
+    let (home, token) = bots.working(&atlas).await;
+    let (direct, direct_token) = bots.working(&finch).await;
+    let chats = bots.chat_count().await;
+    assert!(listed(&bots.mcp(&token, "tools/list", json!({})).await));
+    assert!(!listed(
+        &bots.mcp(&direct_token, "tools/list", json!({})).await
+    ));
+
+    let first = bots
+        .propose(&token, "finch", "Check the launch dates")
+        .await;
+    let again = bots
+        .propose(&token, "Finch", "Check the launch dates")
+        .await;
+    let id = first["structuredContent"]["proposalId"].as_str().unwrap();
+    assert_eq!(again["structuredContent"]["proposalId"], id);
+    let pending = json!([{ "id": id, "botId": finch, "name": "Finch",
+        "question": "Check the launch dates", "status": "pending", "chatId": null }]);
+    assert_eq!(bots.handoffs(&home).await, pending);
+    assert_eq!(
+        (bots.chat_count().await, bots.live.sent().len()),
+        (chats, 0)
+    );
+
+    let approved = bots
+        .client
+        .data(
+            &format!("POST {}/handoffs/{id}/approve", bots.base),
+            json!({ "homeChatId": home }),
+        )
+        .await;
+    let retried = bots.decide(&home, id, "approve").await.1["data"].take();
+    let child = approved["chatId"].as_str().unwrap();
+    assert_eq!(
+        (approved["status"].as_str(), &retried),
+        (Some("approved"), &approved)
+    );
+    assert_ne!(child, direct);
+    assert_eq!(bots.live.sent().len(), 1);
+    let consults = bots
+        .client
+        .data(&format!("GET {}/consults?homeChatId={home}", bots.base), "")
+        .await;
+    assert_eq!(consults[0]["chatId"], child);
+    assert_eq!(consults[0]["question"], "Check the launch dates");
+    assert_eq!(
+        bots.decide(&home, id, "decline").await.0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        bots.decide(&direct, id, "approve").await.0,
+        StatusCode::CONFLICT
+    );
+}
+
+#[tokio::test]
+async fn declined_refused_and_misaddressed_proposals_run_nothing() {
+    let bots = Bots::start("handoff-decline").await;
+    let atlas = bots.directory().await["bots"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let finch = bots.finch().await;
+    bots.specialist("Kite", "manual").await;
+    let (home, token) = bots.working(&atlas).await;
+    let (_, direct_token) = bots.working(&finch).await;
+
+    let manual = bots.propose(&token, "Kite", "Draft the copy").await;
+    refused(&manual, "Kite is set to Manual");
+    let unknown = bots.propose(&token, "Wren", "Q").await;
+    refused(&unknown, "Choose one of: Finch, Kite.");
+    let outsider = bots.propose(&direct_token, "Finch", "Q").await;
+    refused(&outsider, "Only the coordinator");
+
+    let proposed = bots.propose(&token, "Finch", "Check the dates").await;
+    let id = proposed["structuredContent"]["proposalId"]
+        .as_str()
+        .unwrap();
+    for _ in 0..2 {
+        let (status, body) = bots.decide(&home, id, "decline").await;
+        assert_eq!(
+            (status, &body["data"]["status"]),
+            (StatusCode::OK, &json!("declined"))
+        );
+    }
+    assert_eq!(
+        bots.decide(&home, id, "approve").await.0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(bots.handoffs(&home).await[0]["status"], "declined");
+    assert_eq!(bots.live.sent().len(), 0);
+}

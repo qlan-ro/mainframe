@@ -41,7 +41,14 @@ impl OrchestrationService {
         match method {
             "initialize" => rpc_result(id, initialize_result(&params, self.version())),
             "ping" => rpc_result(id, json!({})),
-            "tools/list" => rpc_result(id, json!({ "tools": tools::list() })),
+            "tools/list" => {
+                let home = self
+                    .handoffs
+                    .is_home(&caller.chat_id)
+                    .await
+                    .unwrap_or(false);
+                rpc_result(id, json!({ "tools": tools::list(home) }))
+            }
             "tools/call" => self.on_tools_call(caller, id, params).await,
             _ => rpc_error(id, error_codes::METHOD_NOT_FOUND, "Method not found"),
         }

@@ -2,6 +2,7 @@ import type {
   BotDirectory,
   ConsultDraftChoice,
   ConsultRequest,
+  HandoffProposal,
   HomeConsult,
   Chat,
   NewProjectBot,
@@ -40,5 +41,16 @@ export function createProjectBotsApi(http: Pick<ReturnType<typeof createHttpClie
       ),
     consult: (port: number, project: string, bot: string, input: ConsultRequest) =>
       http.request<{ chatId: string }>('POST', `${recipient(port, project, bot)}/consult`, input),
+    handoffs: (port: number, project: string, homeChatId: string) =>
+      http.request<HandoffProposal[]>(
+        'GET',
+        `${directory(port, project)}/handoffs?homeChatId=${encodeURIComponent(homeChatId)}`,
+      ),
+    decideHandoff: (port: number, project: string, id: string, decision: 'approve' | 'decline', homeChatId: string) =>
+      http.request<HandoffProposal>(
+        'POST',
+        `${directory(port, project)}/handoffs/${encodeURIComponent(id)}/${decision}`,
+        { homeChatId },
+      ),
   };
 }

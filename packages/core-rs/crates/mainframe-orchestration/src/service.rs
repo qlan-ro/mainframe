@@ -13,7 +13,10 @@ use crate::credentials::CredentialRegistry;
 use crate::errors::{ErrorCode, PortError, ToolError};
 use crate::outbox::Outbox;
 use crate::policy::{CreationLimiter, MAX_DEPTH, SystemClock};
-use crate::ports::{ChatView, DraftCapture, OrchestrationPort, PreviewStore, TaskStore};
+use crate::ports::{
+    ChatView, DraftCapture, HandoffProposals, NoHandoffs, OrchestrationPort, PreviewStore,
+    TaskStore,
+};
 use crate::state::{ChatState, derive_state};
 use crate::turn_flags::Hold;
 
@@ -22,6 +25,7 @@ pub struct OrchestrationService {
     pub(crate) tasks: Arc<dyn TaskStore>,
     pub(crate) previews: Arc<dyn PreviewStore>,
     pub(crate) drafts: Arc<dyn DraftCapture>,
+    pub(crate) handoffs: Arc<dyn HandoffProposals>,
     credentials: CredentialRegistry,
     pub(crate) limiter: CreationLimiter,
     pub(crate) outbox: Outbox,
@@ -73,6 +77,7 @@ impl OrchestrationService {
             tasks,
             previews,
             drafts,
+            handoffs: Arc::new(NoHandoffs),
             credentials: CredentialRegistry::default(),
             limiter: CreationLimiter::new(Box::new(SystemClock)),
             outbox,
@@ -88,6 +93,13 @@ impl OrchestrationService {
             // The daemon binds 127.0.0.1 only, so loopback is always right.
             endpoint_url: format!("http://127.0.0.1:{daemon_port}/mcp"),
         }
+    }
+
+    /// Lets a project's Home propose handoffs through `handoffs`.
+    #[must_use]
+    pub fn with_handoffs(mut self, handoffs: Arc<dyn HandoffProposals>) -> Self {
+        self.handoffs = handoffs;
+        self
     }
 
     #[must_use]

@@ -32,6 +32,8 @@ struct Home {
 #[path = "project_consult_drafts.rs"]
 mod context;
 use context::{DraftRef, drafts, prompt};
+#[path = "project_bot_handoffs.rs"]
+mod handoffs;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -153,13 +155,25 @@ async fn consult(
     body: RequestJson<ConsultBody>,
 ) -> Result<Response, ApiError> {
     let body = body.0?;
+    let chat_id = start_consult(&ctx, &project, &bot_id, &body).await?;
+    Ok(ok(json!({ "chatId": chat_id })))
+}
+
+/// Starts `body`'s consult once, in its own chat, and returns that chat.
+/// A repeated request id returns the same chat without asking again.
+async fn start_consult(
+    ctx: &AppCtx,
+    project: &str,
+    bot_id: &str,
+    body: &ConsultBody,
+) -> Result<String, ApiError> {
     let key = format!("consult:{bot_id}:{}", body.request_id);
     let _consulting = ctx.chat.bot_locks.acquire(&key).await;
-    let bot = require_bot(&ctx, &project, &bot_id).await?;
-    check_consult(&body, &bot)?;
-    require_home(&ctx, &project, &body.home_chat_id).await?;
-    let text = prompt(&ctx, &project, &body).await?;
-    let chat_id = match reserve(&ctx, &bot, &body).await? {
+    let bot = require_bot(ctx, project, bot_id).await?;
+    check_consult(body, &bot)?;
+    require_home(ctx, project, &body.home_chat_id).await?;
+    let text = prompt(ctx, project, body).await?;
+    let chat_id = match reserve(ctx, &bot, body).await? {
         ConsultReservation::Conflict => {
             return Err(ApiError::Conflict(
                 "This requestId was already used for a different consult".into(),
@@ -168,28 +182,28 @@ async fn consult(
         ConsultReservation::Closed => {
             return Err(ApiError::Conflict("This consult's chat was closed".into()));
         }
-        ConsultReservation::Accepted { chat_id } => return Ok(ok(json!({"chatId":chat_id}))),
+        ConsultReservation::Accepted { chat_id } => return Ok(chat_id),
         ConsultReservation::Reserved { chat_id: Some(id) } => id,
         ConsultReservation::Reserved { chat_id: None } => {
-            let provider = provider(&ctx, &bot, None, None).await?;
+            let provider = provider(ctx, &bot, None, None).await?;
             let title = format!("{} consult", bot.name);
-            let chat_id = create_chat(&ctx, &project, provider, &title).await?.id;
-            let (request, chat) = (body.request_id.clone(), chat_id.clone());
+            let chat_id = create_chat(ctx, project, provider, &title).await?.id;
+            let (bot, request, chat) = (bot.id, body.request_id.clone(), chat_id.clone());
             ctx.core
                 .db
-                .call(move |db| db.project_bots.bind_consult(&bot_id, &request, &chat))
+                .call(move |db| db.project_bots.bind_consult(&bot, &request, &chat))
                 .await?;
             chat_id
         }
     };
-    require_home(&ctx, &project, &body.home_chat_id).await?;
-    ask_once(&ctx, &chat_id, &body.request_id, text).await?;
+    require_home(ctx, project, &body.home_chat_id).await?;
+    ask_once(ctx, &chat_id, &body.request_id, text).await?;
     let accepted = chat_id.clone();
     ctx.core
         .db
         .call(move |db| db.project_bots.accept_consult(&accepted))
         .await?;
-    Ok(ok(json!({ "chatId": chat_id })))
+    Ok(chat_id)
 }
 
 async fn private(
@@ -221,5 +235,6 @@ pub(super) fn router() -> Router<Arc<AppCtx>> {
             "/api/projects/{project_id}/bots/{bot_id}/consult",
             post(consult),
         )
+        .merge(handoffs::router())
         .layer(from_fn(private))
 }

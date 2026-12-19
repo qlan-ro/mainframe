@@ -6,7 +6,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { MessageCircle } from 'lucide-react';
+import { MessageCircle, Square } from 'lucide-react';
 import { mfToast } from '@/lib/toast';
 import { buildTurns } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/build-turns';
 import { Button } from '@/components/ui/button';
@@ -29,9 +29,7 @@ export type ConsultRow = HomeConsult & { link?: ConsultLink };
 export const consultKey = ({ chatId, link }: ConsultRow) => (link ? JSON.stringify([link.workerId, chatId]) : chatId);
 const creditOf = ({ name, link }: ConsultRow) => (link ? `${name} on ${workerLabel(link.workerId)}` : name);
 
-function useConsultResult(chatId: string) {
-  const controller = useChatController(chatId, useDaemonPort());
-  useKeepAttached(controller);
+function useConsultResult(chatId: string, controller: ReturnType<typeof useChatController>) {
   const state = useControllerState(controller);
   const messages = useNativeThreadMessages(state);
   const running = isRunningFromState(state);
@@ -85,7 +83,27 @@ function ConsultHistory({ history, select, consult }: ReceiptProps) {
 }
 
 function LocalResult({ chatId }: { chatId: string }) {
-  return <Result text={useConsultResult(chatId)} />;
+  const controller = useChatController(chatId, useDaemonPort());
+  useKeepAttached(controller);
+  const running = isRunningFromState(useControllerState(controller));
+  return (
+    <div className="flex min-w-0 items-start gap-2">
+      <div className="min-w-0 flex-1">
+        <Result text={useConsultResult(chatId, controller)} />
+      </div>
+      {running && (
+        <Button
+          variant="ghost"
+          size="xs"
+          data-testid={`consult-stop-${chatId}`}
+          onClick={() => void controller.cancel()}
+        >
+          <Square data-icon="inline-start" className="fill-current text-crit" />
+          Stop
+        </Button>
+      )}
+    </div>
+  );
 }
 
 function RemoteResult({ link }: { link: ConsultLink }) {

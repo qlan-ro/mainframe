@@ -20,6 +20,7 @@ mod chat_send;
 mod chat_wait;
 mod delegate_task;
 mod effort;
+mod handoff_propose;
 mod html_render;
 mod launch_common;
 mod task_status;
@@ -67,10 +68,11 @@ pub(crate) enum Tool {
     TaskCancel,
     HtmlRender,
     ArtifactCreate,
+    HandoffPropose,
 }
 
 impl Tool {
-    const ALL: [Self; 12] = [
+    const ALL: [Self; 13] = [
         Self::Capabilities,
         Self::ChatList,
         Self::ChatRead,
@@ -83,6 +85,7 @@ impl Tool {
         Self::TaskCancel,
         Self::HtmlRender,
         Self::ArtifactCreate,
+        Self::HandoffPropose,
     ];
 
     pub(crate) fn name(self) -> &'static str {
@@ -99,6 +102,7 @@ impl Tool {
             Self::TaskCancel => "task_cancel",
             Self::HtmlRender => "html_render",
             Self::ArtifactCreate => "artifact_create",
+            Self::HandoffPropose => "handoff_propose",
         }
     }
 
@@ -120,6 +124,7 @@ impl Tool {
             Self::TaskCancel => task_status::cancel_definition(),
             Self::HtmlRender => html_render::definition(),
             Self::ArtifactCreate => artifact_create::definition(),
+            Self::HandoffPropose => handoff_propose::definition(),
         }
     }
 
@@ -142,14 +147,17 @@ impl Tool {
             Self::TaskCancel => task_status::run_cancel(svc, ctx, args).await,
             Self::HtmlRender => html_render::run(svc, ctx, args).await,
             Self::ArtifactCreate => artifact_create::run(svc, ctx, args).await,
+            Self::HandoffPropose => handoff_propose::run(svc, ctx, args).await,
         }
     }
 }
 
+/// The catalogue a caller sees: `handoff_propose` only in a project's Home.
 #[must_use]
-pub(crate) fn list() -> Vec<Value> {
+pub(crate) fn list(home: bool) -> Vec<Value> {
     Tool::ALL
         .into_iter()
+        .filter(|tool| home || *tool != Tool::HandoffPropose)
         .map(|tool| tool.definition().to_json(tool.name()))
         .collect()
 }
@@ -202,7 +210,7 @@ mod tests {
 
     #[test]
     fn every_tool_is_listed_once_with_closed_schemas_and_annotations() {
-        let tools = list();
+        let tools = list(true);
         let names: HashSet<_> = tools.iter().map(|t| t["name"].as_str()).collect();
         assert_eq!(names.len(), tools.len());
         for tool in &tools {

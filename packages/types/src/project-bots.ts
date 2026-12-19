@@ -55,3 +55,14 @@ export interface HomeConsult {
   chatId: string;
   question: string;
 }
+
+/** A question Home's coordinator proposed for a private specialist. */
+export interface HandoffProposal {
+  id: string;
+  botId: string;
+  name: string;
+  question: string;
+  status: 'pending' | 'approved' | 'declined';
+  /** The consult an approval started. */
+  chatId: string | null;
+}

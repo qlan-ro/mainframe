@@ -1,0 +1,110 @@
+import { ArrowRightLeft, Lock } from 'lucide-react';
+import type { HandoffProposal } from '@qlan-ro/mainframe-types';
+import { Button } from '@/components/ui/button';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { mfToast } from '@/lib/toast';
+import type { ConsultRow } from './ConsultReceipt';
+import type { HomeRef } from './placement/consult-links';
+import { useHandoffs } from './use-handoffs';
+
+interface Props {
+  port: number;
+  home: HomeRef;
+  coordinator: string;
+  started: (row: ConsultRow) => void;
+}
+
+function workerName() {
+  const worker = getActiveDaemon();
+  return worker.kind === 'local' ? 'This Mac' : worker.label;
+}
+
+function Proposal({ row, coordinator, busy, decide }: ProposalProps) {
+  const retry = row.status === 'approved';
+  return (
+    <section
+      aria-label={`Proposed handoff to ${row.name}`}
+      data-testid={`handoff-${row.id}`}
+      className="flex min-w-0 flex-col gap-2 border-b border-border px-4 py-3"
+    >
+      <p className="flex min-w-0 items-center gap-1.5 text-meta text-muted-foreground">
+        <ArrowRightLeft className="size-3 shrink-0" />
+        <span className="truncate">
+          {coordinator} proposes asking {row.name}
+        </span>
+        <Lock className="size-3 shrink-0" />
+        <span className="shrink-0">Private · {workerName()}</span>
+      </p>
+      <blockquote className="border-l-2 border-border pl-3 text-body whitespace-pre-wrap wrap-anywhere">
+        {row.question}
+      </blockquote>
+      <p className="text-meta text-muted-foreground">
+        {retry
+          ? `Approved, but ${row.name} didn’t start. Try again to send the same question once.`
+          : `Only this question goes to ${row.name}, in a new session. Nothing runs until you approve.`}
+      </p>
+      <div className="flex gap-2">
+        <Button
+          size="sm"
+          data-testid={`handoff-approve-${row.id}`}
+          disabled={busy}
+          onClick={() => decide(row, 'approve')}
+        >
+          {retry ? 'Try again' : 'Approve once'}
+        </Button>
+        {!retry && (
+          <Button
+            size="sm"
+            variant="ghost"
+            data-testid={`handoff-decline-${row.id}`}
+            disabled={busy}
+            onClick={() => decide(row, 'decline')}
+          >
+            Decline
+          </Button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+interface ProposalProps {
+  row: HandoffProposal;
+  coordinator: string;
+  busy: boolean;
+  decide: (row: HandoffProposal, decision: 'approve' | 'decline') => void;
+}
+
+/** Handoffs Home's coordinator proposed, each waiting for one decision. */
+export function HandoffProposals({ port, home, coordinator, started }: Props) {
+  const { rows, busy, decide } = useHandoffs(port, home);
+  function choose(row: HandoffProposal, decision: 'approve' | 'decline') {
+    decide(row.id, decision).then(
+      (done) => {
+        if (done?.chatId) started({ botId: done.botId, name: done.name, question: done.question, chatId: done.chatId });
+      },
+      (error: unknown) =>
+        mfToast.error(decision === 'approve' ? 'Couldn’t start the handoff' : 'Couldn’t decline the handoff', {
+          description: error instanceof Error ? error.message : undefined,
+        }),
+    );
+  }
+  const declined = rows.filter((r) => r.status === 'declined').pop();
+  return (
+    <>
+      {rows
+        .filter((r) => r.status === 'pending' || (r.status === 'approved' && !r.chatId))
+        .map((row) => (
+          <Proposal key={row.id} row={row} coordinator={coordinator} busy={busy !== undefined} decide={choose} />
+        ))}
+      {declined && (
+        <p
+          data-testid="handoff-declined"
+          className="truncate border-b border-border px-4 py-1.5 text-meta text-muted-foreground"
+        >
+          You declined asking {declined.name}: {declined.question}
+        </p>
+      )}
+    </>
+  );
+}
