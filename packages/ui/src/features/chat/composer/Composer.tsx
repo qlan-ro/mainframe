@@ -32,6 +32,8 @@ import { ComposerField, useChipFieldBridge } from './composer-field';
 import { QueuedRows } from './queue/QueuedRows';
 import { ComposerSegments } from './segments/ComposerSegments';
 import { useComposerSegments } from './segments/segment-store';
+import { BotMentionNotice } from './BotMentionNotice';
+import { useSubmitBotMention } from './use-submit-bot-mention';
 import { useSubmitComposition } from './segments/use-submit-composition';
 import { SendControls } from './send/SendControls';
 import { runningHint } from './send/delivery-hint';
@@ -81,7 +83,7 @@ function ComposerCard({
   const hasLiveQuote = useComposerSegments((s) =>
     threadId ? (s.byThread[threadId]?.liveQuote ?? null) !== null : false,
   );
-  const submit = useSubmitComposition();
+  const send = useSubmitComposition();
   const longTextPaste = useLongTextPaste(threadId);
   const enterWhileRunning = useEnterMode();
   const canSteer = useCanSteer();
@@ -89,6 +91,7 @@ function ComposerCard({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const toolbarRef = useRef<ComposerToolbarHandle>(null);
   const chipField = useChipFieldBridge();
+  const { submit, pending, failure } = useSubmitBotMention(chipField, send);
   const cyclePermission = useCallback(() => toolbarRef.current?.cyclePermission(), []);
 
   // Mid-run Enter. The native ComposerPrimitive.Input gates Enter off while
@@ -175,6 +178,7 @@ function ComposerCard({
               />
             </div>
 
+            <BotMentionNotice bridge={chipField} pending={pending} failure={failure} />
             <InputGroupAddon
               align="block-end"
               data-testid="chat-composer-toolbar"
@@ -186,7 +190,7 @@ function ComposerCard({
                 ref={toolbarRef}
                 variant={variant}
                 context={<ComposerContext />}
-                actions={<SendControls submit={submit} />}
+                actions={<SendControls submit={submit} pending={pending} bridge={chipField} />}
               />
             </InputGroupAddon>
           </InputGroup>

@@ -1,0 +1,183 @@
+import { beforeEach, expect, it, vi } from 'vitest';
+import { Harness, settle } from './composer-field-harness';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { AssistantRuntime } from '@assistant-ui/react';
+import { $createNodeSelection, $getRoot, $setSelection } from 'lexical';
+import { searchFiles } from '@/lib/api/files';
+import { BotMentionProvider } from '../bot-mentions';
+import { editorOf, fieldText, findField, pressKey, setFieldMode, typeInto } from './composer-field-driver';
+
+const FINCH = { id: 'finch-id', name: 'Finch', shared: false };
+
+beforeEach(() => {
+  setFieldMode('textarea');
+  vi.mocked(searchFiles).mockResolvedValue([{ path: 'Finch', name: 'Finch', type: 'file', exact: true }]);
+});
+
+async function selectFinch(field: HTMLElement, by: 'keyboard' | 'click') {
+  act(() => field.focus());
+  typeInto(field, '@Finch');
+  const bot = await screen.findByTestId('composer-bot-item-finch-id');
+  if (by === 'click') fireEvent.click(bot);
+  else pressKey(field, 'Enter');
+  await waitFor(() => expect(screen.queryByTestId('composer-bot-item-finch-id')).toBeNull());
+}
+
+it('picks a private bot with Enter and sends one consult while a send is pending', async () => {
+  let finishConsult!: () => void;
+  const request = new Promise<void>((resolve) => {
+    finishConsult = resolve;
+  });
+  const onConsult = vi.fn(() => request);
+  const onNew = vi.fn();
+  render(
+    <BotMentionProvider bots={[FINCH]} onConsult={onConsult}>
+      <Harness running onNew={onNew} />
+    </BotMentionProvider>,
+  );
+  const field = await findField();
+  await selectFinch(field, 'keyboard');
+  expect(screen.getByTestId('composer-chip-private-bot')).toHaveTextContent('@Finch');
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Add a question');
+  expect(onConsult).not.toHaveBeenCalled();
+
+  typeInto(field, 'What is missing?');
+  pressKey(field, 'Enter');
+  pressKey(field, 'Enter');
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  expect(onConsult).toHaveBeenCalledExactlyOnceWith(FINCH.id, 'What is missing?');
+  expect(onNew).not.toHaveBeenCalled();
+
+  await act(async () => finishConsult());
+  await waitFor(() => expect(fieldText(field)).toBe(''));
+  expect(screen.queryByTestId('composer-chip-private-bot')).toBeNull();
+});
+
+it('shows the shared audience and rejects an attached file while preserving the draft', async () => {
+  const onConsult = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(undefined);
+  const onNew = vi.fn();
+  let runtime!: AssistantRuntime;
+  render(
+    <BotMentionProvider bots={[{ ...FINCH, name: 'Finch Design', shared: true }]} onConsult={onConsult}>
+      <Harness
+        onNew={onNew}
+        onRuntime={(value) => {
+          runtime = value;
+        }}
+      />
+    </BotMentionProvider>,
+  );
+  const field = await findField();
+  act(() => field.focus());
+  typeInto(field, '@Finch');
+  const bot = await screen.findByTestId('composer-bot-item-finch-id');
+  expect(bot).toHaveAccessibleName(/Shared bot.*Visible to the project/);
+  expect(await screen.findByTestId('composer-file-item-Finch')).toBeInTheDocument();
+  fireEvent.click(bot);
+  expect(await screen.findByTestId('composer-chip-shared-bot')).toHaveTextContent('Shared with project');
+  expect(screen.getByText('Project members can read this question.')).toBeVisible();
+
+  typeInto(field, 'Review this brief');
+  await act(async () => runtime.thread.composer.addAttachment(new File(['text'], 'brief.txt', { type: 'text/plain' })));
+  const send = screen.getByRole('button', { name: 'Send' });
+  fireEvent.click(send);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Remove attachments');
+  expect(onConsult).not.toHaveBeenCalled();
+  expect(screen.getByTestId('composer-attachment-tile')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByTestId('composer-attachment-remove'));
+  await waitFor(() => expect(screen.queryByTestId('composer-attachment-tile')).toBeNull());
+  fireEvent.click(send);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not send');
+  expect(fieldText(field)).toBe('@Finch Design Review this brief');
+  fireEvent.click(send);
+  await waitFor(() => expect(fieldText(field)).toBe(''));
+  expect(onConsult.mock.calls).toEqual([
+    [FINCH.id, 'Review this brief'],
+    [FINCH.id, 'Review this brief'],
+  ]);
+  expect(onNew).not.toHaveBeenCalled();
+});
+
+it('blocks a stale audience and excludes more bot picks until the chip is removed', async () => {
+  const onConsult = vi.fn();
+  const onNew = vi.fn();
+  const tree = (shared: boolean) => (
+    <BotMentionProvider bots={[{ ...FINCH, shared }]} onConsult={onConsult}>
+      <Harness onNew={onNew} />
+    </BotMentionProvider>
+  );
+  const { rerender } = render(tree(false));
+  const field = await findField();
+  await selectFinch(field, 'click');
+  typeInto(field, '@Finch');
+  expect(await screen.findByTestId('composer-file-item-Finch')).toBeInTheDocument();
+  expect(screen.queryByTestId('composer-bot-item-finch-id')).toBeNull();
+  pressKey(field, 'Escape');
+
+  rerender(tree(true));
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('choose an available bot again');
+  expect(onConsult).not.toHaveBeenCalled();
+  expect(onNew).not.toHaveBeenCalled();
+});
+
+it('removes the selected bot with one Delete and sends the remaining question to the coordinator', async () => {
+  const onConsult = vi.fn();
+  const onNew = vi.fn();
+  render(
+    <BotMentionProvider bots={[FINCH]} onConsult={onConsult}>
+      <Harness onNew={onNew} />
+    </BotMentionProvider>,
+  );
+  const field = await findField();
+  await selectFinch(field, 'click');
+  typeInto(field, 'Read the brief');
+  act(() =>
+    editorOf(field)!.update(
+      () => {
+        const chip = $getRoot().getFirstDescendant()!;
+        const selection = $createNodeSelection();
+        selection.add(chip.getKey());
+        $setSelection(selection);
+      },
+      { discrete: true },
+    ),
+  );
+
+  await act(async () => {
+    pressKey(field, 'Delete');
+  });
+  expect(screen.queryByTestId('composer-chip-private-bot')).toBeNull();
+  pressKey(field, 'Enter');
+  await waitFor(() => expect(onNew).toHaveBeenCalledTimes(1));
+  expect(onNew.mock.calls[0]![0].content[0].text.trim()).toBe('Read the brief');
+  expect(onConsult).not.toHaveBeenCalled();
+});
+
+it('sends a typed bot name as an ordinary message', async () => {
+  const onConsult = vi.fn();
+  const onNew = vi.fn();
+  render(
+    <BotMentionProvider bots={[FINCH]} onConsult={onConsult}>
+      <Harness onNew={onNew} />
+    </BotMentionProvider>,
+  );
+  const field = await findField();
+  act(() => field.focus());
+  typeInto(field, '@Finch what is missing?');
+  pressKey(field, 'Enter');
+  await settle();
+  expect(onNew).toHaveBeenCalledTimes(1);
+  expect(onConsult).not.toHaveBeenCalled();
+});
+
+it('offers existing file choices outside coordinator Home', async () => {
+  render(<Harness />);
+  const field = await findField();
+  act(() => field.focus());
+  typeInto(field, '@Finch');
+  expect(await screen.findByTestId('composer-file-item-Finch')).toBeInTheDocument();
+  expect(screen.queryByTestId('composer-bot-item-finch-id')).toBeNull();
+});

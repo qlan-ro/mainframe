@@ -58,7 +58,7 @@ describe.each(FIELD_MODES)('composer field (%s)', (mode) => {
     expect(field).toHaveAttribute('role', 'combobox');
     expect(field).toHaveAttribute('aria-expanded', 'false');
     expect(field).toHaveAttribute('aria-haspopup', 'listbox');
-    expect(screen.getByTestId('chat-composer')).toContainElement(screen.getByTestId('send-controls-stub'));
+    expect(screen.getByTestId('chat-composer')).toContainElement(screen.getByRole('button', { name: 'Send' }));
     expect(screen.getByTestId('top-strip-stub')).toBeInTheDocument();
 
     const toolbar = screen.getByTestId('chat-composer-toolbar');

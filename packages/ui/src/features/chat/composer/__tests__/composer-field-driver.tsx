@@ -29,7 +29,7 @@ export function findField(testId = 'chat-composer-input'): Promise<HTMLElement> 
   return screen.findByTestId(testId, undefined, { timeout: 5000 });
 }
 
-function editorOf(field: HTMLElement): LexicalEditor | null {
+export function editorOf(field: HTMLElement): LexicalEditor | null {
   return (field as HTMLElement & { __lexicalEditor?: LexicalEditor }).__lexicalEditor ?? null;
 }
 

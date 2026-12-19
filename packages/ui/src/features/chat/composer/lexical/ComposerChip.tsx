@@ -14,7 +14,8 @@
  * A long path truncates; its full text is the chip's title and accessible name.
  */
 import type { DirectiveChipProps } from '@assistant-ui/react-lexical';
-import { AtSignIcon, FileIcon, FolderIcon, MessageSquare, Wrench } from 'lucide-react';
+import { Bot, Users, AtSignIcon, FileIcon, FolderIcon, MessageSquare, Wrench } from 'lucide-react';
+import { PRIVATE_BOT, SHARED_BOT } from '../bot-mention-items';
 import { cn } from '@/lib/utils';
 
 const ICONS: Record<string, typeof FileIcon> = {
@@ -24,6 +25,8 @@ const ICONS: Record<string, typeof FileIcon> = {
   mention: FileIcon,
   directory: FolderIcon,
   session: MessageSquare,
+  [PRIVATE_BOT]: Bot,
+  [SHARED_BOT]: Users,
 };
 
 const TINT: Record<string, string> = {
@@ -45,6 +48,7 @@ export function ComposerChip({ directiveType, label }: DirectiveChipProps) {
     >
       <Icon size={12} className="shrink-0" aria-hidden />
       <span className="truncate">{label}</span>
+      {directiveType === SHARED_BOT && <span className="shrink-0 text-muted-foreground">Shared with project</span>}
     </span>
   );
 }

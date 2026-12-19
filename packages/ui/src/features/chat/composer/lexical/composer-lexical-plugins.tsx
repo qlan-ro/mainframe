@@ -27,6 +27,7 @@ import type { TriggerFieldAriaProps } from '@/components/trigger-engine/use-trig
 import { focusOwningTranscript } from '../focus-composer';
 import { AUI_SYNC_TAG } from './aui-sync-tag';
 import type { LexicalComposerBridge } from './lexical-bridge';
+import { $readBotMentionDraft } from './bot-mention-draft';
 import { $readMaskedText, insertTriggerPick, openMentionInEditor } from './lexical-edits';
 
 const isComposing = (event: KeyboardEvent) => event.isComposing || event.keyCode === 229;
@@ -121,8 +122,11 @@ export function ComposerBridgePlugin({ bridge, aria }: { bridge: LexicalComposer
       focus: () => editor.focus(undefined, { defaultSelection: 'rootEnd' }),
     });
     const unregister = mergeRegister(
-      editor.registerUpdateListener(({ editorState, tags }) => {
+      editor.registerUpdateListener(({ editorState, tags, dirtyElements, dirtyLeaves }) => {
         const masked = editorState.read($readMaskedText);
+        if (bridge.botMentions && (dirtyElements.size || dirtyLeaves.size)) {
+          bridge.setBotDraft(editorState.read($readBotMentionDraft));
+        }
         bridge.setMaskedText(masked);
         // The runtime emptied the field (a send, a quote taking the text):
         // without this, ⌘Z would bring the sent text back.
@@ -139,6 +143,7 @@ export function ComposerBridgePlugin({ bridge, aria }: { bridge: LexicalComposer
     return () => {
       unregister();
       detach();
+      if (bridge.botMentions) bridge.setBotDraft(null);
     };
   }, [editor, bridge]);
 

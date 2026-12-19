@@ -15,6 +15,7 @@ import { ArrowUpIcon, Loader2Icon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { InputGroupButton } from '@/components/ui/input-group';
 import { isMacPlatform } from '@/features/shortcuts/platform';
+import { useHasBotMention, type LexicalComposerBridge } from '../lexical/lexical-bridge';
 import { ComposerHint } from '../composer-card-context';
 import { useCanSubmit, useHasDraft, type SubmitComposition } from '../segments/use-submit-composition';
 import { alternateEnterLabel, otherDelivery } from './delivery-hint';
@@ -110,7 +111,16 @@ export function StopShortcut({ stop }: { stop: ComposerStop }) {
   return <span ref={anchor} hidden />;
 }
 
-export function SendControls({ submit }: { submit: SubmitComposition }) {
+export function SendControls({
+  submit,
+  pending = false,
+  bridge = null,
+}: {
+  submit: SubmitComposition;
+  pending?: boolean;
+  bridge?: LexicalComposerBridge | null;
+}) {
+  const hasBotMention = useHasBotMention(bridge);
   const isRunning = useAuiState((s) => s.thread.isRunning);
   const hasDraft = useHasDraft();
   const canSubmit = useCanSubmit();
@@ -122,11 +132,11 @@ export function SendControls({ submit }: { submit: SubmitComposition }) {
       {stop.stopping || (stop.available && !hasDraft) ? (
         // Stopping shows until the turn ends, draft or not; Stop itself needs an empty draft.
         <StopButton stop={stop} />
-      ) : isRunning ? (
-        <DeliverButton submit={submit} ready={canSubmit} />
+      ) : isRunning && !hasBotMention ? (
+        <DeliverButton submit={submit} ready={canSubmit && !pending} />
       ) : (
         // With sub-agents alone, a new message starts a turn: plain Send.
-        <SendButton ready={canSubmit} />
+        <SendButton ready={canSubmit && !pending} />
       )}
     </div>
   );

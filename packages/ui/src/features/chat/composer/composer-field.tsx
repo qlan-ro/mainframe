@@ -8,6 +8,7 @@
  */
 import { Suspense, useCallback, useContext, useMemo, type RefObject, type KeyboardEvent } from 'react';
 import { ComposerPrimitive } from '@assistant-ui/react';
+import { useBotMentions } from './bot-mentions';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { ComposerAutofocus } from './composer-autofocus';
 import { useTriggerFieldAria } from './triggers/trigger-field-aria-context';
@@ -96,10 +97,11 @@ function ComposerInputField({
   );
 }
 
-/** The card's chip-field bridge while the setting is on; null for the textarea. A new one per switch. */
 export function useChipFieldBridge(): LexicalComposerBridge | null {
   const chips = useUiPrefs((s) => s.chipComposer);
-  return useMemo(() => (chips ? createLexicalComposerBridge() : null), [chips]);
+  const coordinator = useBotMentions() !== null;
+  const enabled = chips || coordinator;
+  return useMemo(() => (enabled ? createLexicalComposerBridge(coordinator) : null), [enabled, coordinator]);
 }
 
 /** Holds the field's first line while the chip field loads, so the card does not jump. */
