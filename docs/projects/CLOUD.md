@@ -31,3 +31,17 @@ type Comment = {id:string,issueId:string,authorId:string,body:string,createdAt:s
 ```
 
 Author and assignee IDs are membership IDs. Preserve historical attribution. Every admission gets a new membership ID. Bind individual grants to that ID. A reconnect grants no new access by itself. Use worker-local IDs independently for sessions. A membership grants no access to the owner's worker.
+
+## Desktop sign-in
+
+Use a device code in the system browser. The desktop only contacts the Cloud address configured at build time with `VITE_MAINFRAME_CLOUD_URL`. Require HTTPS except for a loopback test service. Keep the Cloud access token in memory for the session. Cancellation, sign-out and expiry invalidate that account's pending requests. Never use a worker authorization header for this client.
+
+The separate Cloud process listens on loopback behind the managed HTTPS endpoint. It needs a registered identity client and a database path. Configure the service process with these environment variables. Keep the client secret in the hosting service's secrets store.
+
+- `MAINFRAME_CLOUD_PORT` and `MAINFRAME_CLOUD_DATABASE`
+- `MAINFRAME_CLOUD_ORIGINS`, the comma-separated desktop origins allowed by CORS
+- `MAINFRAME_CLOUD_ISSUER` and `MAINFRAME_CLOUD_AUDIENCE`
+- `MAINFRAME_CLOUD_CLIENT_ID` and `MAINFRAME_CLOUD_CLIENT_SECRET`
+- `MAINFRAME_CLOUD_DEVICE_URL`, `MAINFRAME_CLOUD_TOKEN_URL` and `MAINFRAME_CLOUD_INTROSPECT_URL`
+
+The identity provider must support standard device authorization and token introspection with confidential client authentication. The active token's issuer, audience and client ID must match this configuration. Require a subject, verified email and expiry on every protected request. Bind membership to the issuer and subject. A fixture issuer is only for local tests. No production service or identity registration is created by a build.

@@ -10,6 +10,7 @@ import { useChatExtrasSelector } from '@/features/chat/runtime/chat-extras';
 import { useProjects } from '../sessions/use-projects';
 import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { useBotDirectory } from './bot-directory';
+import { useCloudAccount } from '../cloud/account';
 import { MyWork } from '../my-work/MyWork';
 import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { ProjectOverview } from './ProjectOverview';
@@ -70,13 +71,14 @@ function BotTitle({ bot }: { bot: ProjectBot }) {
 }
 
 function ProjectConversation({ projectId, conversation, children }: Props & { projectId: string }) {
+  const accountId = useCloudAccount((s) => s.account?.profile.id ?? null);
   const { data } = useBotDirectory(projectId);
   const { projects } = useProjects();
   const bot = data?.bots.find((b) => b.chatId === conversation);
   const project = projects.find((p) => p.id === projectId);
   if (projectId === MY_WORK && bot?.coordinator)
     return (
-      <MyWork accountId={null} assignments={[]} openAssignment={() => undefined}>
+      <MyWork accountId={accountId} assignments={[]} openAssignment={() => undefined}>
         <BotThreadName value={bot.name}>
           <div data-bot-thread className="flex min-h-0 flex-1 flex-col">
             {children}

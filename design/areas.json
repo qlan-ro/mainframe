@@ -62,7 +62,8 @@
         "packages/ui/src/layout/AppSidebar",
         "packages/ui/src/features/sessions/",
         "packages/ui/src/features/project-scope/",
-        "packages/ui/src/features/projects/"
+        "packages/ui/src/features/projects/",
+        "packages/ui/src/features/my-work/"
       ]
     },
     {
@@ -134,6 +135,7 @@
         "packages/ui/src/features/palette/",
         "packages/ui/src/features/setup-advisor/",
         "packages/ui/src/features/daemon/",
+        "packages/ui/src/features/cloud/",
         "packages/ui/src/features/skills/"
       ]
     },

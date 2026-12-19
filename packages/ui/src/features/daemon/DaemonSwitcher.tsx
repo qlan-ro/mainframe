@@ -9,6 +9,8 @@
  */
 import { useCallback, useState, useSyncExternalStore, type ComponentProps } from 'react';
 import type { DaemonMeta, DaemonTarget } from '@qlan-ro/mainframe-types';
+import { CloudMenuItem, CloudSignIn } from '../cloud/CloudAccess';
+import { useCloudAccount } from '../cloud/account';
 import { CircleUserRound } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Hint } from '@/components/ui/hint';
@@ -44,6 +46,7 @@ function SwitcherTrigger({
   className,
   ...props
 }: { meta: DaemonMeta; status: DaemonStatus } & ComponentProps<'button'>) {
+  const profile = useCloudAccount((s) => s.account?.profile);
   return (
     // Same 38px / 10px-radius button as NavRailButton. The ConnDot stays INSIDE
     // the trigger: every e2e readiness wait looks for its aria-label there.
@@ -59,7 +62,16 @@ function SwitcherTrigger({
       )}
       {...props}
     >
-      <CircleUserRound aria-hidden className="size-5 text-current" />
+      {profile ? (
+        <span
+          className="flex size-6 items-center justify-center rounded-full bg-primary text-sm font-medium text-primary-foreground"
+          aria-label={profile.email}
+        >
+          {Array.from(profile.name || profile.email)[0]?.toUpperCase()}
+        </span>
+      ) : (
+        <CircleUserRound aria-hidden className="size-5 text-current" />
+      )}
       <span className="absolute right-[7px] bottom-[7px] flex rounded-full ring-2 ring-sidebar">
         <ConnDot status={status} />
       </span>
@@ -75,6 +87,8 @@ function hintFor(meta: DaemonMeta): string {
 }
 
 export function DaemonSwitcher() {
+  const [login, setLogin] = useState(false);
+  const closeLogin = useCallback(() => setLogin(false), []);
   const registry = useDaemonRegistry();
   useRestoreLastDaemon(registry);
   const { target } = useActiveDaemon();
@@ -128,6 +142,7 @@ export function DaemonSwitcher() {
           </DropdownMenuTrigger>
         </Hint>
         <DropdownMenuContent side="right" align="end" className="w-80">
+          <CloudMenuItem onSignIn={() => setLogin(true)} />
           <DaemonMenuItems
             daemons={registry.daemons}
             statusOf={statusOf}
@@ -141,6 +156,7 @@ export function DaemonSwitcher() {
         </DropdownMenuContent>
       </DropdownMenu>
 
+      {login && <CloudSignIn close={closeLogin} />}
       {dialog != null && (
         <DaemonSmallDialog kind={dialog.kind} target={dialog.target} onClose={closeDialog} onConfirm={handleConfirm} />
       )}

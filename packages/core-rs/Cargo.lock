@@ -1829,6 +1829,7 @@ dependencies = [
  "axum",
  "chrono",
  "nanoid",
+ "reqwest",
  "rusqlite",
  "serde",
  "serde_json",
@@ -1836,6 +1837,7 @@ dependencies = [
  "thiserror",
  "tokio",
  "tower",
+ "tower-http 0.7.1",
  "tracing",
 ]
 

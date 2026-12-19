@@ -14,6 +14,8 @@ path = "tests/integration.rs"
 workspace = true
 
 [dependencies]
+reqwest = { workspace = true }
+tower-http = { workspace = true }
 axum = { workspace = true }
 chrono = { workspace = true }
 nanoid = { workspace = true }
