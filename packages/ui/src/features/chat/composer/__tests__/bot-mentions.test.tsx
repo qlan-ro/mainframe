@@ -5,7 +5,7 @@ import type { AssistantRuntime } from '@assistant-ui/react';
 import { $createNodeSelection, $getRoot, $setSelection } from 'lexical';
 import { searchFiles } from '@/lib/api/files';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
-import { BotMentionProvider } from '../bot-mentions';
+import { BotMentionProvider, type BotMentionProviderProps } from '../bot-mentions';
 import { useFileReferences } from '../../file-reference/file-reference-store';
 import { editorOf, fieldText, findField, pressKey, setFieldMode, typeInto } from './composer-field-driver';
 
@@ -32,19 +32,32 @@ async function selectFinch(field: HTMLElement, by: 'keyboard' | 'click') {
   await waitFor(() => expect(screen.queryByTestId('composer-bot-item-finch-id')).toBeNull());
 }
 
+async function privateComposer(
+  onConsult: BotMentionProviderProps['onConsult'],
+  { running, drafts, cancelReview }: { running?: boolean; drafts?: boolean; cancelReview?: () => void } = {},
+) {
+  const onNew = vi.fn();
+  render(
+    <BotMentionProvider
+      scope={SCOPE}
+      bots={[FINCH]}
+      onConsult={onConsult}
+      loadDrafts={drafts ? loadDrafts : undefined}
+      cancelReview={cancelReview}
+    >
+      <Harness running={running} onNew={onNew} />
+    </BotMentionProvider>,
+  );
+  return { field: await findField(), onNew };
+}
+
 it('picks a private bot with Enter and sends one consult while a send is pending', async () => {
   let finishConsult!: () => void;
   const request = new Promise<void>((resolve) => {
     finishConsult = resolve;
   });
   const onConsult = vi.fn(() => request);
-  const onNew = vi.fn();
-  render(
-    <BotMentionProvider scope={SCOPE} bots={[FINCH]} onConsult={onConsult}>
-      <Harness running onNew={onNew} />
-    </BotMentionProvider>,
-  );
-  const field = await findField();
+  const { field, onNew } = await privateComposer(onConsult, { running: true });
   await selectFinch(field, 'keyboard');
   expect(screen.getByTestId('composer-chip-private-bot')).toHaveTextContent('@Finch');
   fireEvent.click(screen.getByRole('button', { name: 'Send' }));
@@ -133,13 +146,7 @@ it('blocks a stale audience and excludes more bot picks until the chip is remove
 
 it('removes the selected bot with one Delete and sends the remaining question to the coordinator', async () => {
   const onConsult = vi.fn();
-  const onNew = vi.fn();
-  render(
-    <BotMentionProvider scope={SCOPE} bots={[FINCH]} onConsult={onConsult} loadDrafts={loadDrafts}>
-      <Harness onNew={onNew} />
-    </BotMentionProvider>,
-  );
-  const field = await findField();
+  const { field, onNew } = await privateComposer(onConsult, { drafts: true });
   await selectFinch(field, 'click');
   typeInto(field, 'Read the brief');
   fireEvent.keyDown(screen.getByTestId('consult-draft'), { key: 'Enter' });
@@ -170,13 +177,7 @@ it('removes the selected bot with one Delete and sends the remaining question to
 
 it('sends a typed bot name as an ordinary message', async () => {
   const onConsult = vi.fn();
-  const onNew = vi.fn();
-  render(
-    <BotMentionProvider scope={SCOPE} bots={[FINCH]} onConsult={onConsult}>
-      <Harness onNew={onNew} />
-    </BotMentionProvider>,
-  );
-  const field = await findField();
+  const { field, onNew } = await privateComposer(onConsult);
   act(() => field.focus());
   typeInto(field, '@Finch what is missing?');
   pressKey(field, 'Enter');
@@ -197,12 +198,7 @@ it('offers existing file choices outside coordinator Home', async () => {
 it('attaches only the selected revision, keeping it and the question through an explicit retry', async () => {
   const onConsult = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(undefined);
 
-  render(
-    <BotMentionProvider scope={SCOPE} bots={[FINCH]} onConsult={onConsult} loadDrafts={loadDrafts}>
-      <Harness />
-    </BotMentionProvider>,
-  );
-  const field = await findField();
+  const { field } = await privateComposer(onConsult, { drafts: true });
   await selectFinch(field, 'click');
   typeInto(field, 'Review this brief');
   fireEvent.keyDown(screen.getByTestId('consult-draft'), { key: 'Enter' });
@@ -290,13 +286,7 @@ it('cancels a pending checkout review when the question changes and keeps the ne
   const request = new Promise<void>((_, reject) => {
     cancel = () => reject(new Error('cancelled'));
   });
-  const onNew = vi.fn();
-  render(
-    <BotMentionProvider scope={SCOPE} bots={[FINCH]} onConsult={() => request} cancelReview={() => cancel()}>
-      <Harness onNew={onNew} />
-    </BotMentionProvider>,
-  );
-  const field = await findField();
+  const { field, onNew } = await privateComposer(() => request, { cancelReview: () => cancel() });
   await selectFinch(field, 'keyboard');
   typeInto(field, 'Build the app');
   pressKey(field, 'Enter');
