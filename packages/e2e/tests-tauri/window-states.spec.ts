@@ -12,12 +12,11 @@
  * packages/ui/src/features/shared/ErrorState.tsx.
  *
  * Testid reference (verified against source):
- *   sessions-scope-add                   — the scope strip's "+" action
- *                                         (features/sessions/ScopeStrip.tsx, shell redesign D14).
- *                                         The dropdown-era "Add project" row and its
- *                                         `sidebar-projects-add` id died with
- *                                         `ProjectScopeSelector`.
- *   directory-picker / -path-input / -row-<path> / -confirm  — DirectoryPickerModal (add-project UI flow)
+ *   sessions-firstrun / -register-folder — FirstRunState and its "Open an existing folder"
+ *                                         link, the one UI path that registers a folder at
+ *                                         once and toasts (features/sessions/use-add-project.ts)
+ *   directory-picker / -path-input / -row-<path> / -confirm  — DirectoryPickerModal
+ *   project-add                          — Projects header "+", the tour's first anchor
  *   TOAST.* (helpers/tauri/testids.ts)  — sonner's own attribute contract; WsToastCard's
  *                                         toast-root/status-chip/countdown-rail/dismiss are gone
  *   tour-overlay / tour-spotlight / tour-label-card / tour-step-dot-<i> /
@@ -41,6 +40,7 @@ import { homedir } from 'os';
 import path from 'path';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { createTauriProject, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
+import { listTauriProjects } from '../helpers/tauri/projects.js';
 import { TOAST } from '../helpers/tauri/testids.js';
 import { waitConnected } from '../helpers/tauri/wait.js';
 
@@ -52,13 +52,13 @@ function makeTempProjectDir(prefix: string): string {
 }
 
 /**
- * Add a project via the real UI flow (sessions-scope-add → DirectoryPickerModal),
- * not REST — this is the only path that produces an mfToast (see use-add-project.ts).
- * Navigates the picker to the directory's parent via the path-crumb input, then
- * selects the directory row and confirms.
+ * Register a folder through the first-run hero's "Open an existing folder": the one
+ * UI path that posts `POST /api/projects` straight from the picker and toasts.
+ * It only renders while the workspace has no projects.
  */
-async function addProjectViaUi(page: Page, projectPath: string): Promise<void> {
-  await page.getByTestId('sessions-scope-add').click();
+async function registerFolderFromFirstRun(page: Page, projectPath: string): Promise<void> {
+  await expect(page.getByTestId('sessions-firstrun')).toBeVisible({ timeout: 15_000 });
+  await page.getByTestId('sessions-firstrun-register-folder').click();
   await expect(page.getByTestId('directory-picker')).toBeVisible({ timeout: 10_000 });
 
   const pathInput = page.getByTestId('directory-picker-path-input');
@@ -91,49 +91,24 @@ test.describe('§window-states Toasts', () => {
     await closeTauriApp(app);
   });
 
-  test('a real add-project success flow raises a success-typed toast with the path', async () => {
+  // One registration per describe: the first-run hero, and with it the only
+  // toasting add path, is gone once a project exists.
+  test('registering an existing folder from first run raises a self-dismissing success toast', async () => {
     const { page } = app;
     const projectPath = makeTempProjectDir('mf-e2e-toast-success-');
     createdDirs.push(projectPath);
 
-    await addProjectViaUi(page, projectPath);
+    await registerFolderFromFirstRun(page, projectPath);
 
     const toast = page.locator(TOAST.root).filter({ hasText: 'Project added' });
     await expect(toast).toBeVisible({ timeout: 10_000 });
-    await expect(toast).toContainText(projectPath);
-    // The type is sonner's own attribute now; the old status chip (and its
-    // mf-success-tint classes) went with WsToastCard.
     await expect(toast).toHaveAttribute('data-type', 'success');
     await expect(toast.locator(TOAST.description)).toContainText(projectPath);
-  });
-
-  test('a success toast auto-dismisses on its own', async () => {
-    const { page } = app;
-    const projectPath = makeTempProjectDir('mf-e2e-toast-autodismiss-');
-    createdDirs.push(projectPath);
-
-    await addProjectViaUi(page, projectPath);
-
-    const toast = page.locator(TOAST.root).filter({ hasText: projectPath });
-    await expect(toast).toBeVisible({ timeout: 10_000 });
-    // mfToast's policy table: non-persistent types carry AUTO_DISMISS_MS (~4.2s).
-    // The countdown rail that used to visualise it is gone with WsToastCard, so the
-    // expiry itself is the assertion.
-    await expect(toast).toHaveCount(0, { timeout: 15_000 });
-  });
-
-  test('a success toast carries no close button — only persistent types get one', async () => {
-    const { page } = app;
-    const projectPath = makeTempProjectDir('mf-e2e-toast-close-');
-    createdDirs.push(projectPath);
-
-    await addProjectViaUi(page, projectPath);
-
-    const toast = page.locator(TOAST.root).filter({ hasText: projectPath });
-    await expect(toast).toBeVisible({ timeout: 10_000 });
-    // `closeButton: persistent` in lib/toast.ts — error and permission toasts get an
-    // exit that isn't an action; a self-dismissing success toast does not.
+    // `closeButton: persistent` in lib/toast.ts — only error and permission toasts get one.
     await expect(toast.locator(TOAST.close)).toHaveCount(0);
+    expect((await listTauriProjects()).map((p) => p.path)).toEqual([projectPath]);
+    // mfToast's policy table: non-persistent types carry AUTO_DISMISS_MS (~4.2s).
+    await expect(toast).toHaveCount(0, { timeout: 15_000 });
   });
 
   test('error toast does not auto-dismiss', async () => {
@@ -221,6 +196,15 @@ test.describe('§window-states First-run tour', () => {
     await expect(page.getByTestId('tour-back-btn')).toHaveCount(0);
     await expect(spotlight).toBeVisible({ timeout: 5_000 });
     await expect(page.getByTestId('tour-next-btn')).toHaveText('Next');
+    // Step 1 rings the always-visible Projects header "+", not the filter popover's.
+    await expect(async () => {
+      const ring = (await spotlight.boundingBox())!;
+      const add = (await page.getByTestId('project-add').boundingBox())!;
+      expect(add.x).toBeGreaterThanOrEqual(ring.x);
+      expect(add.y).toBeGreaterThanOrEqual(ring.y);
+      expect(add.x + add.width).toBeLessThanOrEqual(ring.x + ring.width);
+      expect(add.y + add.height).toBeLessThanOrEqual(ring.y + ring.height);
+    }).toPass({ timeout: 5_000 });
 
     // Forward through every remaining step; each one must land on its own
     // title AND have a measured spotlight — no silent hops, no card pointing

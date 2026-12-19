@@ -18,8 +18,8 @@
  * Automations rows are gone.
  *
  * D7: the project scope is the one shared `ScopeStrip` (sessions-scope-*
- * testids) in every project-scoped view's sidebar header — Chats, Tasks,
- * Automations, Setup Advisor. An empty scope shows a project pick list in
+ * testids) in the sidebar header of Tasks, Automations and Setup Advisor, and
+ * in the Chats Projects filter popover (`project-filter`). An empty scope shows a project pick list in
  * both the sidebar and the body for Tasks/Automations/Advisor; picking one
  * calls `soloFilterProject`, narrowing the SHARED scope (so every other
  * project-scoped view follows).

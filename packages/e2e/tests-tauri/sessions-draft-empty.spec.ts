@@ -2,6 +2,8 @@ import { test, expect } from '@playwright/test';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
 import { composer } from '../helpers/tauri/page-objects.js';
+import { waitForDialogScrimsGone } from '../helpers/tauri/menus.js';
+import { cancelCreateProjectDialog } from '../helpers/tauri/projects.js';
 import { daemonFetch } from '../fixtures/daemon.js';
 import { pickProjectFromWelcome, openProjectlessDraft, baseName } from './sessions-draft-helpers.js';
 
@@ -94,12 +96,17 @@ test.describe('§sessions-draft — FirstRunState (zero projects)', () => {
     await expect(page.getByTestId('welcome-project')).toHaveCount(0);
   });
 
-  test('the "Add project…" CTA opens the directory picker', async () => {
+  test('the "Add project…" CTA opens the name-first create dialog, and the sidebar offers the same', async () => {
     const { page } = app;
     await page.getByTestId('sessions-firstrun-add-project').click();
-    await expect(page.getByTestId('directory-picker')).toBeVisible({ timeout: 10_000 });
-    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('project-name')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('directory-picker')).toHaveCount(0);
+    await cancelCreateProjectDialog(page);
+
+    await waitForDialogScrimsGone(page);
+    await page.getByTestId('project-create-first').click();
+    await expect(page.getByTestId('project-name')).toBeVisible({ timeout: 10_000 });
+    await cancelCreateProjectDialog(page);
   });
 });
 

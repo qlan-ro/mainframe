@@ -4,10 +4,26 @@ import { createTauriProject, createTauriChat } from '../helpers/tauri/setup.js';
 import { sessionsSidebar } from '../helpers/tauri/page-objects.js';
 import { daemonFetch } from '../fixtures/daemon.js';
 import { TOAST } from '../helpers/tauri/testids.js';
+import { closeMenus } from '../helpers/tauri/menus.js';
+import { openProjectFilter } from '../helpers/tauri/projects.js';
 
-/** A project's avatar in the (always-mounted) scope strip. */
-export function scopeAvatar(page: Page, projectId: string): Locator {
+function scopeAvatar(page: Page, projectId: string): Locator {
   return page.getByTestId(`sessions-scope-avatar-${projectId}`);
+}
+
+/** Scope the Chats sidebar to one project through the Projects filter popover. */
+export async function scopeToProject(page: Page, projectId: string): Promise<void> {
+  await openProjectFilter(page);
+  await scopeAvatar(page, projectId).click();
+  await expect(scopeAvatar(page, projectId)).toHaveAttribute('aria-pressed', 'true', { timeout: 5_000 });
+  await closeMenus(page);
+}
+
+/** Reopen the filter to read whether a project is still in scope. */
+export async function expectProjectScoped(page: Page, projectId: string): Promise<void> {
+  await openProjectFilter(page);
+  await expect(scopeAvatar(page, projectId)).toHaveAttribute('aria-pressed', 'true');
+  await closeMenus(page);
 }
 
 /**

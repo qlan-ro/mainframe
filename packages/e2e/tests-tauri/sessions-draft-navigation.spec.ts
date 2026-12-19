@@ -2,8 +2,11 @@ import { test, expect } from '@playwright/test';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { createTauriProject, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
 import { sessionsSidebar, composer } from '../helpers/tauri/page-objects.js';
+import { closeMenus } from '../helpers/tauri/menus.js';
+import { openProjectFilter } from '../helpers/tauri/projects.js';
 import {
-  scopeAvatar,
+  scopeToProject,
+  expectProjectScoped,
   pickProjectFromWelcome,
   openProjectlessDraft,
   fetchProjectChatIds,
@@ -39,16 +42,13 @@ test.describe('§sessions-draft — selected-project skip + no leak across New c
     const { page } = app;
     const sidebar = sessionsSidebar(page);
 
-    await scopeAvatar(page, projectA.projectId).click();
-    await expect(scopeAvatar(page, projectA.projectId)).toHaveAttribute('aria-pressed', 'true', {
-      timeout: 5_000,
-    });
+    await scopeToProject(page, projectA.projectId);
 
     await sidebar.newButton().click();
 
     const draftRow = page.getByTestId('sessions-draft-row');
     await expect(draftRow).toBeVisible({ timeout: 10_000 });
-    await expect(scopeAvatar(page, projectA.projectId)).toHaveAttribute('aria-pressed', 'true');
+    await expectProjectScoped(page, projectA.projectId);
     await expect(page.getByTestId('welcome-project')).toContainText('No project');
     await expect(composer(page).input()).toBeVisible({ timeout: 10_000 });
     await expect(draftRow.getByTestId('sessions-row-project-tile')).toHaveText('–');
@@ -56,7 +56,7 @@ test.describe('§sessions-draft — selected-project skip + no leak across New c
     await draftRow.hover();
     await page.getByTestId('sessions-draft-row-discard').click();
     await expect(page.getByTestId('sessions-draft-row')).toHaveCount(0, { timeout: 10_000 });
-    await expect(scopeAvatar(page, projectA.projectId)).toHaveAttribute('aria-pressed', 'true');
+    await expectProjectScoped(page, projectA.projectId);
   });
 
   test('abandoning a draft in project A does not leak into a second New picking project B', async () => {
@@ -118,7 +118,9 @@ test.describe('§sessions-draft — ⌘N takes the same one-click path as "+"', 
     const rowsBefore = await page.getByTestId('sessions-row').count();
     // Guarantee "All" view (no project selected) — the scope strip's own
     // summary reads "All projects" when the scope is empty.
+    await openProjectFilter(page);
     await expect(sessionsSidebar(page).scopeLabel()).toHaveText('All projects');
+    await closeMenus(page);
 
     await page.keyboard.press('ControlOrMeta+n');
 
@@ -151,21 +153,18 @@ test.describe('§sessions-draft — ⌘N takes the same one-click path as "+"', 
   test('⌘N preserves a selected project scope and opens No project', async () => {
     const { page } = app;
 
-    await scopeAvatar(page, project.projectId).click();
-    await expect(scopeAvatar(page, project.projectId)).toHaveAttribute('aria-pressed', 'true', {
-      timeout: 5_000,
-    });
+    await scopeToProject(page, project.projectId);
 
     await page.keyboard.press('ControlOrMeta+n');
 
     const draftRow = page.getByTestId('sessions-draft-row');
     await expect(draftRow).toBeVisible({ timeout: 10_000 });
-    await expect(scopeAvatar(page, project.projectId)).toHaveAttribute('aria-pressed', 'true');
+    await expectProjectScoped(page, project.projectId);
     await expect(page.getByTestId('welcome-project')).toContainText('No project');
 
     await draftRow.hover();
     await page.getByTestId('sessions-draft-row-discard').click();
     await expect(page.getByTestId('sessions-draft-row')).toHaveCount(0, { timeout: 10_000 });
-    await expect(scopeAvatar(page, project.projectId)).toHaveAttribute('aria-pressed', 'true');
+    await expectProjectScoped(page, project.projectId);
   });
 });

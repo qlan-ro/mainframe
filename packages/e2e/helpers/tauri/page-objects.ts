@@ -19,17 +19,11 @@ export function sessionsSidebar(page: Page) {
       await page.getByTestId('sessions-more-archived').click();
     },
     importProjectOption: (projectId: string) => page.getByTestId(`sessions-import-project-${projectId}`),
-    /** A project's avatar in the scope strip (`ScopeStrip.tsx`, shell redesign D14) —
-     *  always mounted, no menu to open first. Click toggles it in/out of scope;
-     *  toggling never switches the active session (scope, not switcher). This
-     *  replaced the `ProjectScopeSelector` dropdown and its `sidebar-project-<id>`
-     *  checkbox items. */
+    /** A project's avatar in the scope strip (`ScopeStrip.tsx`). In Chats the strip
+     *  lives in the Projects filter popover (`openProjectFilter`). Click toggles it
+     *  in/out of scope; toggling never switches the active session. */
     scopeAvatar: (projectId: string) => page.getByTestId(`sessions-scope-avatar-${projectId}`),
-    /** ⌥-click a scope avatar: scope to that project alone. */
-    async soloScope(projectId: string) {
-      await this.scopeAvatar(projectId).click({ modifiers: ['Alt'] });
-    },
-    /** The strip's own summary — "All projects" (empty scope) or "N of M". */
+    /** The strip's own summary — "All projects" (empty scope) or "N project(s)". */
     scopeLabel: () => page.getByTestId('sessions-scope-label'),
   };
 }

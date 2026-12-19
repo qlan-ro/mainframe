@@ -17,7 +17,9 @@
  *
  * Testid reference (verified against packages/ui/src/features/sessions/{ScopeStrip,
  * SessionsFilterMenu}.tsx):
- *   sessions-scope-strip              — the strip root (always mounted, in the sidebar header)
+ *   project-filter                    — Projects header filter button; its popover holds the
+ *                                       Chats sidebar's only scope strip
+ *   sessions-scope-strip              — the strip root, mounted while that popover is open
  *   sessions-scope-avatar-<projectId> — one project's `ToggleGroupItem`; `aria-pressed`
  *                                       reports "true"/"false" (its `data-state` is the Hint
  *                                       tooltip's "closed"/"delayed-open" — never assert on it). Click toggles it in/out
@@ -27,7 +29,8 @@
  *   sessions-scope-more                — "+N" once past four avatars at rest
  *   sessions-scope-label                — the title line: "All projects" (empty scope) or "N project(s)";
  *                                       the faded scoped names sit under it in `sessions-scope-names`
- *   sessions-scope-add                  — the strip's trailing "+" add-project button
+ *   sessions-scope-add                  — the strip's trailing "+": closes the popover and opens
+ *                                       the name-first CreateProjectDialog (`project-name`)
  *   sidebar-project-remove-<id>        — the avatar's context-menu "Remove project" item (id survives)
  *   sessions-remove-project-dialog / -confirm / -cancel — in-app confirm dialog
  *                                       (ConfirmDialogHost → ConfirmDialog, testid from
@@ -58,8 +61,7 @@
  *                                       `sessions-group-header-<label>` exists only for the
  *                                       SECOND group onward, and the sort-mode label has to
  *                                       be read off the parked header.
- *   sidebar-sessions-empty             — empty-list message (unchanged)
- *   directory-picker / directory-picker-cancel — DirectoryPickerModal (add-project flow)
+ *   project-home-<projectId>           — a project's header in the sidebar's project tree
  *   TOAST.root (helpers/tauri/testids.ts) — native sonner toast; WsToastCard is gone
  *
  * DROPPED, no successor (D14 — capability intentionally removed, not moved):
@@ -86,12 +88,13 @@ import { test, expect, type Locator, type Page } from '@playwright/test';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
 import { closeMenus } from '../helpers/tauri/menus.js';
+import { listTauriProjects, openProjectFilter } from '../helpers/tauri/projects.js';
 import { sessionsSidebar } from '../helpers/tauri/page-objects.js';
 import { TOAST } from '../helpers/tauri/testids.js';
 
 const TAG_NAME = 'e2e-filter';
 
-/** A project's avatar inside the (always-mounted) scope strip. */
+/** A project's avatar inside the Projects filter popover's scope strip. */
 function scopeAvatar(page: Page, projectId: string): Locator {
   return page.getByTestId(`sessions-scope-avatar-${projectId}`);
 }
@@ -117,29 +120,6 @@ async function expectScopeLabel(page: Page, text: string): Promise<void> {
 async function openTagFilter(page: Page): Promise<void> {
   await page.getByTestId('sessions-filter-button').click();
   await expect(page.getByTestId('sessions-tag-filter-bar')).toBeVisible({ timeout: 5_000 });
-}
-
-/**
- * Select a session row, first clearing whatever hover card the PREVIOUS row opened.
- *
- * `SessionRow` wraps itself in a HoverCard (SessionMetaCard, 500ms openDelay) that
- * pops out to the right and hangs DOWN over its own siblings, so moving from one row
- * to the next lands the click on the card instead of the row: measured live as row B
- * staying inactive with A's card covering it. Parking the pointer at 0,0 dismisses
- * the card; the same workaround is in sessions-tags.spec.ts.
- */
-async function selectRow(page: Page, row: Locator): Promise<void> {
-  // Retried as a whole: the card has a 500ms openDelay, so it can appear BETWEEN the
-  // dismissal and the click and eat it — leaving the click "successful" (Playwright's
-  // hit test saw the row) with the row never activating. The budget is generous
-  // because the list is recency-sorted, so a row can also be MOVING while the other
-  // chat streams. Bounded, and every wait inside is on state.
-  await expect(async () => {
-    await page.mouse.move(0, 0);
-    await expect(page.locator('[data-slot="hover-card-content"]')).toHaveCount(0, { timeout: 2_000 });
-    await row.click({ timeout: 5_000 });
-    await expect(row).toHaveAttribute('data-active', 'true', { timeout: 5_000 });
-  }).toPass({ timeout: 45_000, intervals: [500, 1_000, 2_000] });
 }
 
 /** The parked header of the first session group — it carries the active grouping's label. */
@@ -174,16 +154,19 @@ test.describe('§sessions-filters Project scope + tag filter menu', () => {
 
   test('an empty scope ("All projects") shows every session', async () => {
     const { page } = app;
+    await openProjectFilter(page);
 
     await expect(scopeAvatar(page, projectA.projectId)).toHaveAttribute('aria-pressed', 'false');
     await expect(scopeAvatar(page, projectB.projectId)).toHaveAttribute('aria-pressed', 'false');
     await expectScopeLabel(page, 'All projects');
 
     await expect(page.getByTestId('sessions-row')).toHaveCount(2, { timeout: 10_000 });
+    await closeMenus(page);
   });
 
   test('toggling a project avatar narrows the list without switching the active session', async () => {
     const { page } = app;
+    await openProjectFilter(page);
     const sidebar = sessionsSidebar(page);
 
     // `createTauriChat` selects each chat it creates, so B — created last — is the
@@ -203,10 +186,12 @@ test.describe('§sessions-filters Project scope + tag filter menu', () => {
     // main thread; an inactive row carries no `data-active` attribute at all
     // (never `"false"`), so a not-true check is the correct negative here.
     await expect(rows.first()).not.toHaveAttribute('data-active', 'true');
+    await closeMenus(page);
   });
 
   test('toggling a scoped project again clears it back to "All projects" (never a no-op)', async () => {
     const { page } = app;
+    await openProjectFilter(page);
     const sidebar = sessionsSidebar(page);
 
     // Continuing from the previous test: the scope is {A}, one row visible.
@@ -221,10 +206,12 @@ test.describe('§sessions-filters Project scope + tag filter menu', () => {
     // the whole time its row was hidden, and clearing A's scope (widening back
     // to "All") never had to switch anything to reveal it as active again.
     await expect(sidebar.row(chatIdB)).toHaveAttribute('data-active', 'true', { timeout: 5_000 });
+    await closeMenus(page);
   });
 
   test('toggling a second project adds it to the scope — a union, not a switch', async () => {
     const { page } = app;
+    await openProjectFilter(page);
     const sidebar = sessionsSidebar(page);
 
     // Continuing from the previous test: scope is empty, and B has been the
@@ -252,10 +239,12 @@ test.describe('§sessions-filters Project scope + tag filter menu', () => {
     await scopeAvatar(page, projectB.projectId).click();
     await expectScopeLabel(page, 'All projects');
     await expect(rows).toHaveCount(2, { timeout: 10_000 });
+    await closeMenus(page);
   });
 
   test('⌥-click solos a project — every other avatar toggles off', async () => {
     const { page } = app;
+    await openProjectFilter(page);
 
     // Start from a multi-project scope so the solo has something to clear.
     await scopeAvatar(page, projectA.projectId).click();
@@ -275,12 +264,13 @@ test.describe('§sessions-filters Project scope + tag filter menu', () => {
     await scopeAvatar(page, projectB.projectId).click();
     await expectScopeLabel(page, 'All projects');
     await expect(rows).toHaveCount(2, { timeout: 10_000 });
+    await closeMenus(page);
   });
 
   test('the filter add-project action opens the name-first create dialog', async () => {
     const { page } = app;
 
-    await page.getByTestId('project-filter').click();
+    await openProjectFilter(page);
     await page.getByTestId('sessions-scope-add').click();
     await expect(page.getByTestId('project-name')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('sessions-scope-strip')).toHaveCount(0);
@@ -355,7 +345,8 @@ test.describe('§sessions-filters Project scope + tag filter menu', () => {
     await page.getByTestId('sessions-status-filter-needs-you').click();
     await closeMenus(page);
     await expect(rows).toHaveCount(0, { timeout: 10_000 });
-    await expect(page.getByTestId('sidebar-sessions-empty')).toHaveText('No sessions match these filters.');
+    // Each project header in the tree reports its own empty line (see §Empty state).
+    await expect(page.getByText('No private sessions here')).toHaveCount(2);
 
     await openTagFilter(page);
     await page.getByTestId('sessions-status-filter-all').click();
@@ -411,6 +402,7 @@ test.describe('§sessions-filters Project scope + tag filter menu', () => {
 
   test('right-clicking an avatar and removing the project asks for confirmation, then toasts', async () => {
     const { page } = app;
+    await openProjectFilter(page);
 
     await scopeAvatar(page, projectB.projectId).click({ button: 'right' });
     await page.getByTestId(`sidebar-project-remove-${projectB.projectId}`).click();
@@ -418,7 +410,9 @@ test.describe('§sessions-filters Project scope + tag filter menu', () => {
     await expect(page.getByTestId('sessions-remove-project-dialog')).toBeVisible();
     await page.getByTestId('sessions-remove-project-dialog-confirm').click();
 
-    await expect(scopeAvatar(page, projectB.projectId)).toHaveCount(0, { timeout: 10_000 });
+    // The confirm dialog can dismiss the filter popover, so a missing avatar proves nothing.
+    await expect(page.getByTestId(`project-home-${projectB.projectId}`)).toHaveCount(0, { timeout: 10_000 });
+    expect((await listTauriProjects()).map((p) => p.id)).not.toContain(projectB.projectId);
     await expect(page.locator(TOAST.root).filter({ hasText: 'Project removed' })).toBeVisible({
       timeout: 10_000,
     });
@@ -426,36 +420,44 @@ test.describe('§sessions-filters Project scope + tag filter menu', () => {
 });
 
 // ─── §sessions-filters Empty state ────────────────────────────────────────────
+//
+// With projects registered the sidebar is the project tree (ProjectTree.tsx), so an
+// empty project says so under its own header (ProjectHeader `emptySessions`, no
+// testid) instead of the flat list's `sidebar-sessions-empty`.
 
 test.describe('§sessions-filters Empty state', () => {
   let app: TauriAppFixture;
-  let project: TauriProject;
+  let empty: TauriProject;
+  let busy: TauriProject;
 
   test.beforeAll(async () => {
     app = await launchTauriApp();
-    // No chat created — this project has zero sessions.
-    project = await createTauriProject(app.page);
+    empty = await createTauriProject(app.page);
+    busy = await createTauriProject(app.page);
+    await createTauriChat(app.page, busy.projectId, 'default');
   });
 
   test.afterAll(async () => {
-    cleanupTauriProject(project);
+    cleanupTauriProject(empty);
+    cleanupTauriProject(busy);
     await closeTauriApp(app);
   });
 
-  test('shows "No sessions yet." when there are no filters and no sessions', async () => {
+  test('a project with no sessions says so under its header', async () => {
     const { page } = app;
-    const empty = page.getByTestId('sidebar-sessions-empty');
-    await expect(empty).toBeVisible({ timeout: 15_000 });
-    await expect(empty).toHaveText('No sessions yet.');
+    await expect(page.getByTestId(`project-home-${empty.projectId}`)).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('No private sessions here')).toHaveCount(1);
   });
 
-  test('shows "No sessions match these filters." once a filter is active', async () => {
+  test('scoping to the empty project hides the others and keeps its empty line', async () => {
     const { page } = app;
+    await openProjectFilter(page);
+    await scopeAvatar(page, empty.projectId).click();
+    await closeMenus(page);
 
-    await scopeAvatar(page, project.projectId).click();
-
-    const empty = page.getByTestId('sidebar-sessions-empty');
-    await expect(empty).toBeVisible({ timeout: 10_000 });
-    await expect(empty).toHaveText('No sessions match these filters.');
+    await expect(page.getByTestId(`project-home-${busy.projectId}`)).toHaveCount(0, { timeout: 10_000 });
+    await expect(page.getByTestId('sessions-row')).toHaveCount(0);
+    await expect(page.getByTestId(`project-home-${empty.projectId}`)).toBeVisible();
+    await expect(page.getByText('No private sessions here')).toHaveCount(1);
   });
 });
