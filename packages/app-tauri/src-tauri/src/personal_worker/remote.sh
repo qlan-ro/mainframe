@@ -86,6 +86,7 @@ launch() {
   nohup env -i HOME="$HOME" USER="${USER:-}" LOGNAME="${LOGNAME:-}" SHELL="${SHELL:-/bin/sh}" \
     LANG="${LANG:-C.UTF-8}" PATH=/usr/local/bin:/usr/bin:/bin \
     MAINFRAME_DATA_DIR="$ROOT/data" DAEMON_PORT="$2" MAINFRAME_STRICT_AUTH=1 \
+    MAINFRAME_PROVIDER_BIN_DIRS="$HOME/.local/bin" \
     "$bin" >>"$ROOT/logs/daemon.out" 2>&1 </dev/null &
   say "$!"
 }
