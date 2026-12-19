@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { poller, type SessionState } from '@qlan-ro/mainframe-client-core/api/shared-bot-poller';
 import { botOrigin } from '../endpoint';
 import { connectBot } from '../gateway';
 
@@ -62,5 +63,45 @@ describe('connectBot', () => {
     const [url, init] = fetcher.mock.calls[0]!;
     expect(url).toBe(`${ORIGIN}/shared-bot/sessions`);
     expect(init).toMatchObject({ credentials: 'omit', redirect: 'error', headers: { Authorization: 'Bearer t1' } });
+  });
+});
+
+describe('connectBot timeouts', () => {
+  afterEach(() => vi.useRealTimers());
+
+  function hanging(signal: AbortSignal) {
+    return new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+  }
+
+  it('gives up on a reply body that never finishes and shows the session offline', async () => {
+    vi.useFakeTimers();
+    const fetcher = vi.fn<typeof fetch>(
+      async (_url, init) => ({ status: 200, json: () => hanging(init!.signal!) }) as unknown as Response,
+    );
+    const states: SessionState[] = [];
+    const p = poller(connectBot(cloud('t1', 't2'), 'bot_1', ORIGIN, fetcher), 'me', 's1', (s) => states.push(s));
+    p.state.poll();
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(states).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(states).toEqual([{ status: 'offline' }]);
+    p.stop();
+  });
+
+  it('replays a timed-out message with the same request ID', async () => {
+    vi.useFakeTimers();
+    let calls = 0;
+    const fetcher = vi.fn<typeof fetch>(async (_url, init) =>
+      ++calls === 1 ? hanging(init!.signal!) : json(200, { data: { id: 's1' } }),
+    );
+    const link = connectBot(cloud('t1'), 'bot_1', ORIGIN, fetcher);
+    const sent = link.send({ kind: 'direct', audienceRevision: 1, requestId: 'r-1', question: 'Hi' });
+    await vi.advanceTimersByTimeAsync(15_000);
+    await expect(sent).resolves.toEqual({ id: 's1' });
+    const bodies = fetcher.mock.calls.map(([, init]) => JSON.parse(String(init!.body)));
+    expect(bodies).toEqual([
+      expect.objectContaining({ requestId: 'r-1' }),
+      expect.objectContaining({ requestId: 'r-1' }),
+    ]);
   });
 });

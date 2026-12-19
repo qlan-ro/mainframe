@@ -12,6 +12,14 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { createRequestId } from '../cloud-team/cloud-errors';
+import { workerFailure, type WorkerFailure } from './worker-state';
+
+const FAILURE: Record<WorkerFailure, string> = {
+  denied: 'You no longer have permission to add workers to this project.',
+  changed: 'This worker ID is already registered or the project changed. Check the ID and try again.',
+  rejected: 'Cloud didn’t accept this registration. Check the name and ID.',
+  uncertain: 'Couldn’t confirm registration. Try again to finish it.',
+};
 
 interface RegistrationProps {
   api: CloudWorkersApi;
@@ -23,9 +31,10 @@ function useRegistration({ api, onRegistered }: RegistrationProps) {
   const [name, rename] = useState('');
   const [id, identify] = useState('');
   const [retry, setRetry] = useState<Parameters<CloudWorkersApi['register']>[0]>();
+  const [failure, setFailure] = useState<WorkerFailure>();
   const [busy, setBusy] = useState(false);
   const input = { name: name.trim(), publicId: id.trim() };
-  const valid = !!input.name && /^[a-zA-Z0-9_-]{1,128}$/.test(input.publicId);
+  const valid = !!input.name && !/[/\\]/.test(input.name) && /^[a-zA-Z0-9_-]{1,128}$/.test(input.publicId);
   async function submit() {
     if (!valid || busy) return;
     const attempt =
@@ -36,12 +45,14 @@ function useRegistration({ api, onRegistered }: RegistrationProps) {
     try {
       await api.register(attempt);
       onRegistered();
-    } catch {
-      setRetry(attempt);
+    } catch (error) {
+      const kind = workerFailure(error);
+      setFailure(kind);
+      setRetry(kind === 'uncertain' ? attempt : undefined);
       setBusy(false);
     }
   }
-  return { name, rename, id, identify, retry, busy, valid, submit };
+  return { name, rename, id, identify, failure, busy, valid, submit };
 }
 
 function WorkerFields({ form }: { form: ReturnType<typeof useRegistration> }) {
@@ -75,7 +86,7 @@ function WorkerFields({ form }: { form: ReturnType<typeof useRegistration> }) {
 export function RegisterWorker(props: RegistrationProps) {
   const { onClose } = props;
   const form = useRegistration(props);
-  const { busy, valid, retry, submit } = form;
+  const { busy, valid, failure, submit } = form;
   return (
     <Dialog
       open
@@ -98,9 +109,9 @@ export function RegisterWorker(props: RegistrationProps) {
           }}
         >
           <WorkerFields form={form} />
-          {retry && (
+          {failure && (
             <p role="alert" className="text-sm text-fail">
-              Couldn’t confirm registration. Check the ID and try again.
+              {FAILURE[failure]}
             </p>
           )}
           <DialogFooter>

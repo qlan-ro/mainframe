@@ -7,6 +7,7 @@ import {
   type CloudWorkersApi,
 } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
 import { transientCloudFailure } from '../cloud/transient';
+import { WorkerChanged, workerFailure, type WorkerFailure } from './worker-state';
 import { getActiveDaemon, subscribeActiveDaemon, updateActiveDaemonToken } from '@/lib/daemon/active-daemon';
 import type { Account } from '../cloud/account';
 
@@ -68,7 +69,7 @@ export async function obtain(api: CloudWorkersApi, worker: CloudWorker) {
   const remaining = Date.parse(access.expiresAt) - Date.now();
   if (access.workspaceId !== worker.workspaceId || !access.ticket || !Number.isFinite(remaining) || remaining < 10000) {
     release(api, worker, access);
-    throw new Error('Workspace access changed. Refresh and retry.');
+    throw new WorkerChanged('Workspace access changed.');
   }
   return access;
 }
@@ -135,13 +136,24 @@ function monitor(lease: Lease) {
   return stop;
 }
 
+const OPEN_FAILURE: Record<WorkerFailure, string> = {
+  denied: 'You no longer have access to this project worker.',
+  changed: 'This project worker changed. Refresh the project and choose it again.',
+  rejected: 'Couldn’t open your workspace on this project worker. Try again.',
+  uncertain: 'Couldn’t reach this project worker. Check your connection and try again.',
+};
+
+const openFailed = (error: unknown) => new Error(OPEN_FAILURE[workerFailure(error)]);
+
 export async function connectWorkspace(worker: CloudWorker, account: Auth, change: Switch) {
   const previous = getActiveDaemon();
   if (!worker.workspaceId || worker.retiredAt || isWorkspace(previous.id))
     throw new Error('Choose a project worker from your personal workspace.');
   const baseUrl = workspaceOrigin(worker.workspaceId);
   const api = createCloudWorkersApi(account.transport, worker.projectId);
-  const access = await obtain(api, worker);
+  const access = await obtain(api, worker).catch((error: unknown) => {
+    throw openFailed(error);
+  });
   const id = 'workspace:' + access.workspaceId;
   let stop: (() => void) | undefined;
   try {
@@ -152,6 +164,7 @@ export async function connectWorkspace(worker: CloudWorker, account: Auth, chang
       redirect: 'error',
       signal: AbortSignal.any([account.signal, AbortSignal.timeout(8000)]),
     });
+    if (health.status === 401 || health.status === 403) throw new WorkerChanged('Workspace refused access.');
     if (!health.ok || ((await health.json()) as { status: string }).status !== 'ok')
       throw new Error('Worker unavailable');
     if (previous !== getActiveDaemon() || account.signal.aborted || current)
@@ -160,9 +173,9 @@ export async function connectWorkspace(worker: CloudWorker, account: Auth, chang
     stop = monitor(current);
     await change({ id, kind: 'remote', baseUrl, label: worker.name, token: access.ticket });
     if (getActiveDaemon().id !== id) throw new Error('Worker changed');
-  } catch {
+  } catch (error) {
     if (stop) stop();
     else release(api, worker, access);
-    throw new Error('Couldn’t open your workspace. Check access and try again.');
+    throw openFailed(error);
   }
 }

@@ -1,0 +1,95 @@
+import { act, renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { CloudApi, CloudTransport } from '@qlan-ro/mainframe-client-core/api/cloud';
+import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
+import type { Scope } from '../audience';
+import { useBotSessions } from '../use-bot-sessions';
+
+const base: Omit<SharedBot, 'id' | 'name'> = {
+  projectId: 'northwind',
+  workerId: 'studio',
+  workerName: 'Studio Server',
+  audienceRevision: 1,
+  templateId: 'tpl',
+  templateRevision: 1,
+  adapterId: null,
+  model: null,
+  createdBy: 'owner',
+  createdAt: '2026-12-19T09:00:00Z',
+};
+const designer: SharedBot = { ...base, id: 'designer', name: 'Designer' };
+const misconfigured: SharedBot = { ...base, id: 'x'.repeat(40), name: 'Broken' };
+const summary = { id: 's1', membershipId: 'olivia', kind: 'direct', updatedAt: '2026-12-19T10:00:00Z', running: false };
+const ok = () => new Response(JSON.stringify({ data: [summary] }), { status: 200 });
+
+const transport = vi.fn<CloudTransport>(async ({ path }) => ({
+  status: 200,
+  body: {
+    data: path.endsWith('/release') ? null : { botId: 'designer', ticket: 't', expiresAt: '2999-01-01T00:00:00Z' },
+  },
+}));
+const scope: Scope = {
+  project: { id: 'northwind', name: 'Northwind', membershipId: 'james', role: 'member' },
+  account: {
+    profile: { id: 'u1', email: 'james@example.test', name: 'James' },
+    api: {} as CloudApi,
+    signal: new AbortController().signal,
+    transport,
+  },
+};
+const fetcher = vi.fn<typeof fetch>();
+let visibility: DocumentVisibilityState = 'visible';
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubEnv('VITE_MAINFRAME_WORKER_DOMAIN', 'workers.example.test');
+  vi.stubGlobal('fetch', fetcher);
+  vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
+});
+afterEach(() => {
+  fetcher.mockReset();
+  visibility = 'visible';
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+function show(state: DocumentVisibilityState) {
+  visibility = state;
+  document.dispatchEvent(new Event('visibilitychange'));
+}
+
+it('reports a misconfigured bot and hides a failed list until its worker answers again', async () => {
+  fetcher.mockImplementation(async () => ok());
+  const bots = [designer, misconfigured];
+  const { result } = renderHook(() => useBotSessions(scope, bots));
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(result.current.entries.map((e) => e.id)).toEqual(['s1']);
+  expect(result.current.issues).toEqual([{ bot: misconfigured, status: 'unavailable' }]);
+
+  fetcher.mockRejectedValue(new TypeError('Failed to fetch'));
+  await act(() => vi.advanceTimersByTimeAsync(10_000));
+  expect(result.current.entries).toEqual([]);
+  expect(result.current.issues).toContainEqual({ bot: designer, status: 'offline' });
+
+  fetcher.mockImplementation(async () => ok());
+  await act(() => vi.advanceTimersByTimeAsync(10_000));
+  expect(result.current.entries.map((e) => e.id)).toEqual(['s1']);
+  expect(result.current.issues).toEqual([{ bot: misconfigured, status: 'unavailable' }]);
+});
+
+it('stops reading while the window is hidden and refreshes when it returns', async () => {
+  fetcher.mockImplementation(async () => ok());
+  const bots = [designer];
+  renderHook(() => useBotSessions(scope, bots));
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  const reads = () => fetcher.mock.calls.length;
+  expect(reads()).toBe(1);
+  show('hidden');
+  await act(() => vi.advanceTimersByTimeAsync(60_000));
+  expect(reads()).toBe(1);
+  await act(async () => show('visible'));
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(reads()).toBe(2);
+});

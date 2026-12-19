@@ -13,6 +13,7 @@ const worker: CloudWorker = {
   revision: 1,
 };
 type Outage = 'offline' | 'unavailable' | 'hung';
+type Rig = ReturnType<typeof rig>;
 const local = getActiveDaemon();
 afterEach(() => {
   setActiveDaemon(local);
@@ -27,12 +28,14 @@ function rig() {
   let workspaceId = worker.workspaceId;
   let granted = true;
   let outage: Outage | undefined;
+  let refusal: number | undefined;
   const transport: CloudTransport = vi.fn(async ({ path }) => {
     if (outage && !path.endsWith('/release')) {
       if (outage === 'offline') throw new TypeError('Failed to fetch');
       if (outage === 'hung') return new Promise<never>(() => undefined);
       return { status: 503, body: { error: 'Unavailable', code: 'unavailable' } };
     }
+    if (path.endsWith('/access') && refusal) return { status: refusal, body: { error: 'raw detail', code: 'x' } };
     if (path.endsWith('/access'))
       return {
         status: 200,
@@ -58,6 +61,9 @@ function rig() {
     },
     fail(mode?: Outage) {
       outage = mode;
+    },
+    refuse(status: number) {
+      refusal = status;
     },
     renewals: () => vi.mocked(transport).mock.calls.filter(([r]) => r.path.endsWith('/access')).length,
   };
@@ -121,5 +127,29 @@ it('leaves when renewed access names another workspace', async () => {
   await test.connect();
   test.mismatch();
   await vi.advanceTimersByTimeAsync(260000);
+  expect(getActiveDaemon()).toEqual(local);
+});
+
+it.each([
+  ['a revoked grant', (t: Rig) => t.refuse(403), /no longer have access/],
+  ['a retired worker', (t: Rig) => t.refuse(404), /worker changed/],
+  ['a worker that moved to another workspace', (t: Rig) => t.mismatch(), /worker changed/],
+  [
+    'the worker refusing the ticket',
+    (t: Rig) => t.health.mockResolvedValue(new Response(null, { status: 403 })),
+    /worker changed/,
+  ],
+  ['Cloud being offline', (t: Rig) => t.fail('offline'), /Couldn’t reach/],
+  [
+    'an unhealthy worker',
+    (t: Rig) => t.health.mockResolvedValue(new Response(null, { status: 503 })),
+    /Couldn’t reach/,
+  ],
+])('explains %s without raw service text and stays on the personal workspace', async (_name, setup, message) => {
+  const test = rig();
+  setup(test);
+  const failure = await test.connect().catch((error: Error) => error.message);
+  expect(failure).toMatch(message);
+  expect(failure).not.toMatch(/raw detail|Failed to fetch/);
   expect(getActiveDaemon()).toEqual(local);
 });

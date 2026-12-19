@@ -1,11 +1,11 @@
 import { useNow } from '@/lib/use-now';
 import { formatCompactTime } from '../sessions/compact-time';
-import { AtSignIcon, EyeIcon, MessageSquareIcon } from 'lucide-react';
+import { AtSignIcon, EyeIcon, MessageSquareIcon, WifiOffIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { openSharedSession } from './api';
 import { personName, useAudience, type Scope } from './audience';
 import { useSharedBotList } from './bots';
-import { useBotSessions, type BotSessionEntry } from './use-bot-sessions';
+import { useBotSessions, type BotListIssue, type BotSessionEntry } from './use-bot-sessions';
 
 function Rows({ localId, scope, entries }: { localId: string; scope: Scope; entries: BotSessionEntry[] }) {
   const now = useNow();
@@ -46,9 +46,36 @@ function Rows({ localId, scope, entries }: { localId: string; scope: Scope; entr
   );
 }
 
+function Issues({ issues }: { issues: BotListIssue[] }) {
+  return (
+    <ul aria-label="Unavailable shared bot sessions" className="flex flex-col">
+      {issues.map(({ bot, status }) => (
+        <li
+          key={bot.id}
+          role="status"
+          data-testid={`shared-bot-sessions-${status}-${bot.id}`}
+          className="flex min-w-0 items-center gap-2 px-1 py-1 text-meta text-muted-foreground"
+        >
+          <WifiOffIcon className="size-3.5 shrink-0 text-warning" aria-hidden="true" />
+          <span className="min-w-0 truncate">
+            {status === 'offline'
+              ? `${bot.name} sessions unavailable · waiting for its worker`
+              : `${bot.name} sessions unavailable in this build`}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function SharedBotSessions({ localId }: { localId: string }) {
   const { scope, list } = useSharedBotList(localId);
-  const entries = useBotSessions(scope, list?.bots ?? []);
-  if (!scope || entries.length === 0) return null;
-  return <Rows localId={localId} scope={scope} entries={entries} />;
+  const { entries, issues } = useBotSessions(scope, list?.bots ?? []);
+  if (!scope) return null;
+  return (
+    <>
+      {entries.length > 0 && <Rows localId={localId} scope={scope} entries={entries} />}
+      {issues.length > 0 && <Issues issues={issues} />}
+    </>
+  );
 }
