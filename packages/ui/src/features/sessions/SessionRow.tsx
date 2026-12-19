@@ -110,13 +110,14 @@ function SessionRowInner({ item, colorOf, projectName, depth }: SessionRowInnerP
     }, 0);
   }
 
+  const branch =
+    canOpenSideChat && !custom.temporary && !custom.noProject && custom.projectId
+      ? { localId: custom.projectId, chatId: item.remoteId ?? item.id }
+      : undefined;
   const row = (
     <SessionContextMenu
-      branch={
-        canOpenSideChat && !custom.temporary && !custom.noProject && custom.projectId
-          ? { localId: custom.projectId, chatId: item.remoteId ?? item.id }
-          : undefined
-      }
+      branch={branch}
+      move={branch && { ...branch, adapterId: custom.adapterId }}
       pinned={custom.pinned}
       temporary={custom.temporary}
       onOpenChange={meta.onMenuOpenChange}

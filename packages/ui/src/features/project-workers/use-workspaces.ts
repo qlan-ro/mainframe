@@ -10,7 +10,7 @@ import { useDraftConfig } from '../sessions/runtime/draft-config';
 import type { Account } from '../cloud/account';
 
 type Listing = { member: string; account: Account; workers: CloudWorker[] };
-function useGranted(localId?: string) {
+export function useGranted(localId?: string) {
   const work = useSharedWork(localId);
   const [listing, show] = useState<Listing>();
   const account = work?.account;

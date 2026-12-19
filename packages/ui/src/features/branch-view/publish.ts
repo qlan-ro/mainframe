@@ -12,6 +12,7 @@ import type { SharedSessionPort } from '../shared-sessions';
 import { review, view, type Origin } from './projection';
 import { encode } from './frames';
 import { serveView } from './connection';
+import { isMoved } from '../session-moves/status';
 
 type Grant = Origin & { shareId: string; member: string; project: string; worker: string };
 const updates = new EventTarget();
@@ -35,6 +36,29 @@ function save(account: Account, grant: Grant, remove = false) {
   updates.dispatchEvent(new Event('change'));
 }
 
+/** Any account's live share of this chat on the active worker. */
+export function isLiveShared(chatId: string) {
+  const prefix = 'mf:branch-views:' + JSON.stringify([getActiveDaemon().id]).slice(0, -1) + ',';
+  for (let i = 0; i < localStorage.length; i++) {
+    const name = localStorage.key(i);
+    if (!name?.startsWith(prefix)) continue;
+    try {
+      const rows: unknown = JSON.parse(localStorage.getItem(name) ?? '[]');
+      if (Array.isArray(rows) && rows.some((g: Partial<Grant> | null) => g?.chatId === chatId)) return true;
+    } catch {
+      return true;
+    }
+  }
+  return false;
+}
+
+async function notMoved(chatId: string) {
+  const moved = await isMoved(chatId).catch(() => {
+    throw new Error('Couldn’t check whether this session moved. Try again.');
+  });
+  if (moved) throw new Error('This session continues on another worker and can’t be shared.');
+}
+
 function snapshot(chatId: string, localId: string) {
   const controller = chatControllerRegistry.get(chatId);
   if (!controller) throw new Error('Reopen the session before sharing.');
@@ -50,6 +74,7 @@ export function publisher(
   const worker = getActiveDaemon().id;
   return {
     async preview(chatId) {
+      await notMoved(chatId);
       reviewed = snapshot(chatId, localId);
       return reviewed.frame;
     },
@@ -57,6 +82,7 @@ export function publisher(
       const access = projectAccess(localId);
       if (access?.account !== account || access.project.membershipId !== member || getActiveDaemon().id !== worker)
         throw new Error('Project access changed. Reopen this session.');
+      await notMoved(chatId);
       const { origin, frame } = snapshot(chatId, localId);
       if (
         !reviewed ||

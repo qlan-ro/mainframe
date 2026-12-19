@@ -27,8 +27,12 @@ import { Hint } from '@/components/ui/hint';
 import type { ForkAvailability } from './view-model/fork-availability';
 
 import { ShareBranchItem } from '../branch-view/ShareBranch';
+import { MoveSessionItem, type MoveRequest } from '../session-moves/MoveDialog';
+
 interface SessionContextMenuProps {
   branch?: { localId: string; chatId: string };
+  /** An ordinary project session that can continue on another worker (J43). */
+  move?: MoveRequest;
   pinned: boolean;
   /** Hides Pin/Tags (the daemon 409s them) and relabels Archive as Discard (todo #346). */
   temporary: boolean;
@@ -60,6 +64,7 @@ interface SessionContextMenuProps {
 
 export function SessionContextMenu({
   branch,
+  move,
   pinned,
   temporary,
   onOpenChange,
@@ -107,6 +112,7 @@ export function SessionContextMenu({
           </ContextMenuItem>
         )}
         {branch && <ShareBranchItem {...branch} />}
+        {move && <MoveSessionItem {...move} />}
         <ContextMenuItem data-testid="sessions-ctx-open-workspace" onSelect={onOpenBeside}>
           <PanelRight />
           Open in Workspace

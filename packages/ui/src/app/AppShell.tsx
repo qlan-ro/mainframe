@@ -2,6 +2,7 @@ import { inProjectWorkspace } from '@/lib/daemon/workspace';
 import { SharedBotHost } from '@/features/shared-bots';
 import { SharedArtifactHost } from '@/features/cloud/SharedArtifactHost';
 import { BranchHost } from '@/features/branch-view/ShareBranch';
+import { MoveHost } from '@/features/session-moves/MoveDialog';
 import { CloudSync } from '@/features/cloud/workspace';
 import { lazy, Suspense, useEffect } from 'react';
 import { useSessionTabShortcuts } from '@/features/session-tabs/use-session-tab-shortcuts';
@@ -220,6 +221,7 @@ function RuntimeBody({ port }: { port: number }) {
       </Suspense>
       <CloudSync />
       <BranchHost port={port} />
+      <MoveHost />
       <SharedArtifactHost />
       <SharedBotHost />
       <ShellRuntime port={port} />

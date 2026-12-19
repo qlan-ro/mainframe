@@ -42,11 +42,11 @@ export function workspaceOrigin(id: string) {
   return 'https://' + label + '.' + domain;
 }
 
-function release(api: CloudWorkersApi, worker: CloudWorker, access: CloudWorkerAccess) {
+export function release(api: CloudWorkersApi, worker: CloudWorker, access: CloudWorkerAccess) {
   void api.release(worker.id, access.ticket).catch(() => undefined);
 }
 
-async function obtain(api: CloudWorkersApi, worker: CloudWorker) {
+export async function obtain(api: CloudWorkersApi, worker: CloudWorker) {
   const access = await api.access(worker.id);
   const remaining = Date.parse(access.expiresAt) - Date.now();
   if (access.workspaceId !== worker.workspaceId || !access.ticket || !Number.isFinite(remaining) || remaining < 10000) {
