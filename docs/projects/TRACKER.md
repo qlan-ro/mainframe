@@ -2,6 +2,19 @@
 
 [Plan and decisions](PLAN.md) · Integration branch `feat/projects-integration` · base `1bf6756bc`
 
+## December 19 validation
+
+Of 53 [journeys](#journey-checks), 50 have at least one result from a running app or service. “Live subset” covers only the steps described in each row. J34, J36 and J37 belong to the prototype’s later release. The delegation settings in J35 cover Manual and Ask first.
+
+| Surface | Evidence | Limits |
+| --- | --- | --- |
+| Desktop | Browser renderer with two accounts, three personal workers and two isolated project workspaces. Native macOS project creation, bot setup, consult restore and child navigation. | Browser checks covered typing mentions. Native automation could not type in the rich-text editor. |
+| Cloud and provider | Local Cloud service, device sign-in, membership, invitations, grants, bot audience changes and artifact versions. Inspected turn inputs using synthetic data. | Test identity service and mock AI provider. No production sign-in, hosted routing or provider billing checks. |
+| Workers | Strict personal pairing, separate private files, running and queued turns during revocation, fresh grants and offline recovery. [Operator instructions](WORKERS.md) checked against four private workspace routes and one bot route. | One machine with isolated data directories. Real Linux SSH installation, host isolation and public ingress are unverified. Live branch viewing passed on loopback. The LAN attempt timed out. |
+| Pocket | Release builds on iOS Simulator. See J29 for the worker switching checks. | No physical device, production Cloud bot or separate job approval check. |
+
+These test counts come from successive integration checkpoints. The last full desktop suite passed 7,561 tests at `4c1cdc0c3`. Later changes ran affected suites, including 40 move checks and 75 Home and mention checks. Pocket passed 724 tests with the React compiler after `66e21131b`. The last full Rust workspace run passed 5,131 tests with three ignored. Later checks passed all 786 server library tests, 111 Git tests and 105 Cloud tests. The Tauri shell passed 203 tests. The schema upgrade and backup restore are recorded below.
+
 ## Work assignments
 
 | Ticket | Work | Provider and effort | Task | Branch | Progress and evidence |
@@ -77,12 +90,12 @@
 | #640 | Cancel queued prompts across grant loss | Opus high | `task_GO-Leq2mDtZIGhIaB4d28` | `feat/projects-queue-grants` | Integrated `3c9389775` and `ee3e293b5`. Verified J32 with two members and a held prompt. 818 chat, 782 server unit and 504 integration checks passed. |
 | #640 | Report worker availability and denied actions | Opus medium | `task_2FK_BXzkn6vhBcxZBobfZ` | `feat/projects-shared-availability` | Integrated `844b4a780`. 169 desktop checks passed. Verified sidebar status at normal width. |
 | #636 | Reconnect and switch between two workers in Pocket | Opus high | `task_IXqhgltAfeYbDjSV4Tp79` | `feat/projects-pocket-two` | First tap failed on all five switches. Draft isolation, same-worker reconnect and offline handling passed. |
-| #636 | Open the exact Pocket conversation on the first attempt | Opus high | `task_sr-aOAC6KXsZtJAx7BfTu` | `feat/projects-pocket-first` | Fix and fresh two-worker simulator check underway |
+| #636 | Open the exact Pocket conversation on the first attempt | Opus high | `task_sr-aOAC6KXsZtJAx7BfTu` | `feat/projects-pocket-first` | Integrated `66e21131b`. Mobile suite and typecheck passed. Fresh simulator run passed in both directions. Offline Retry restored the correct draft. |
 | #640 | Choose who can use a worker from the avatar | Opus medium | `task_xv5JRWFd3OCPa-UmttN4D` | `feat/projects-worker-choice` | Integrated `aa217353c`. Checked personal and project choices from the avatar. |
 | #640 | Grant each current and future member their own workspace | Opus high and coordinator | `task_mSmZYh_5hbVShRvfK5iD9` | `feat/projects-worker-defaults` | Integrated `883f080e2`, Cloud v9 and registration option. 92 Cloud integration, 109 desktop and 3 client checks passed. Verified fresh grant on joining. |
 | #641 | Review coding session moves | Opus high | `task_B4-KlQFiSmEcmGakXvFrY` | `5a1a78b25` | Four findings on routing, recovery and unfinished turns. Fixed in `a10952edb` and independently rechecked. |
 | #636 | Identify a moved session’s destination across desktops | Opus high | `task_v19ElQKRNEbZA2HAf711v` | `feat/projects-move-identity` | Integrated `481032ebe` with recovery changes. Re-pairing reopened the same chat. Six server route tests and 71 focused UI tests passed |
-| #641 | Recheck session moves | Opus high | `task_FmHW3RfrKd2lKB7Y6U-lz` | `883f080e2..a10952edb` | Normal desktop flow approved by source review. Fixed destination-only size checks, stale review after reverting files and legacy link copy. Seven route tests, 111 Git tests and 40 desktop checks passed. |
+| #641 | Recheck session moves | Opus high | `task_FmHW3RfrKd2lKB7Y6U-lz` | `883f080e2..a10952edb` | Normal desktop flow approved by source review. Follow-up `a1f528f7f` removed the transfer limit on local reviews, refreshed stale reviews and clarified old links. Seven route tests, 111 Git tests and 40 desktop checks passed. |
 
 ## Journey checks
 
@@ -116,7 +129,7 @@
 | J26 | S4 | Overwrite a newer version or keep the draft | Live subset | Olivia saved offline. Keep v4 left her changes private. A concurrent v5 required another decision. Overwrite created v6 and preserved all five earlier versions. |
 | J27 | S5 | Connect a personal worker | Live subset | Signed out, paired a second strict daemon using the CLI and created Printing there. Anonymous projects request returned 401. Linux SSH install pending. |
 | J28 | S5 | Edit a file on a remote worker | Live subset | Opened Stock instructions on the Mac through a confirmed project link. Stopped the personal worker before saving. Retry kept the unsaved edit and saved revision 2 only on the worker. |
-| J29 | S5 | Resume a bot or approve a job in Pocket | Live subset | On iOS Simulator, Pocket paired to a strict worker, reopened two existing threads, sent in one and allowed a Write request once. A second test with two workers found a first-tap failure switching between workers. A separate job approval was not tested. |
+| J29 | S5 | Resume a bot or approve a job in Pocket | Live subset | On iOS Simulator, Pocket paired to a strict worker, reopened two existing threads, sent in one and allowed a Write request once. Switching to a bot on another worker failed on the first tap five times in five attempts. After the fix, both directions opened within one second. Retry restored the right draft after an outage. Chat IDs stayed unchanged on both workers. A separate job approval was not tested. |
 | J30 | S6 | Watch a reply arrive on another Mac | Live subset | James shared two rows with Olivia and sent a follow-up. Both new rows arrived live. Stop sharing cleared her view |
 | J31 | S7 | Create two files with the same name on one server | Live subset | James and Olivia opened notes.txt through separate gateways on Studio Server. James read Blue and Olivia read Green. Both ran a session with the mock provider. Check setup reported Mock CLI without switching workers. The v8 upgrade preserved both Studio Server grants. Olivia joined Wayfinder after Atlas compute registration. She saw Atlas compute, and the two members had distinct workspace IDs. |
 | J32 | S7 | Revoke and restore worker access | Live subset | Revocation returned Olivia to This Mac. After a new grant she reopened her worker session and file. Two 503s kept the unsent prompt. During revocation a 30-second turn finished, the queued follow-up was cancelled, and after restoration Olivia saw only the first turn. |
