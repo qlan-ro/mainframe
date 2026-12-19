@@ -130,6 +130,18 @@ async fn only_the_selected_draft_and_question_reach_the_child_once() {
 }
 
 #[tokio::test]
+async fn private_consult_picker_omits_cloud_draft_metadata() {
+    let bots = Bots::start("bots-private-picker").await;
+    let home = bots.home().await;
+    let private = bots.draft(vec![b"Original".to_vec()], false).await;
+    bots.draft(vec![b"Team draft".to_vec()], true).await;
+    let route = format!("GET {}/consult-drafts?homeChatId={home}", bots.base);
+    let rows = bots.client.data(&route, "").await;
+    assert_eq!(rows.as_array().unwrap().len(), 1);
+    assert_eq!(rows[0]["id"], private);
+}
+
+#[tokio::test]
 async fn refuses_ineligible_references_before_creating_a_child() {
     let bots = Bots::start("bots-invalid-drafts").await;
     let home = bots.home().await;

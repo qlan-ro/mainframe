@@ -37,6 +37,7 @@ pub(super) async fn drafts(
         .await?;
     Ok(ok(rows
         .into_iter()
+        .filter(|draft| draft.base.is_none())
         .map(|d| {
             json!({
                 "origin": origin, "id": d.id, "projectId": d.project_id, "revision": d.revision,
