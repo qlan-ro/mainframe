@@ -60,14 +60,14 @@ impl ChatStore for FakeDeps {
             self.store.created.lock_recover().push(new_chat.clone());
             // The repository persists before returning: offload-of-a-just-created
             // chat tests need `chats_get("new")` to find it afterward.
-            let chat = test_chat("new");
+            let mut chat = test_chat("new");
+            chat.bound_project_path = new_chat.bound_project_path.clone();
             self.store.insert(chat.clone());
             chat
         })
     }
     fn chats_delete(&self, chat_id: &str) -> Result<(), SeamError> {
         self.store.chats.lock_recover().remove(chat_id);
-
         Ok(())
     }
     /// Reads skip a deleted row, so the fake drops it.

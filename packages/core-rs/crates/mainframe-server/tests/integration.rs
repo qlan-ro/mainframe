@@ -72,6 +72,8 @@ mod acp_ws_session_config_refusal;
 mod acp_ws_session_delete;
 #[path = "acp_ws_session_detach.rs"]
 mod acp_ws_session_detach;
+#[path = "acp_ws_session_folders.rs"]
+mod acp_ws_session_folders;
 #[path = "acp_ws_session_lifecycle.rs"]
 mod acp_ws_session_lifecycle;
 #[path = "acp_ws_session_setup.rs"]

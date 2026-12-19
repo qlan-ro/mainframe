@@ -1,0 +1,113 @@
+/** Working-folder picker in the draft strip (#636): only shown for multi-folder named projects, defaults to first. */
+import { beforeEach, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
+import type { DraftCfg } from '@/features/sessions/runtime/draft-config';
+import type { Project } from '@qlan-ro/mainframe-types';
+
+const { getProjectFolders, patch } = vi.hoisted(() => ({
+  getProjectFolders: vi.fn(),
+  patch: vi.fn(),
+}));
+vi.mock('@/lib/api/projects', () => ({ getProjectFolders, getProjects: vi.fn(async () => [NAMED, PATH_PROJECT]) }));
+vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
+vi.mock('@/features/sessions/runtime/draft-config', () => ({ patchDraftConfig: (...a: unknown[]) => patch(...a) }));
+vi.mock('@/lib/toast', () => ({ mfToast: { info: vi.fn(), error: vi.fn() } }));
+
+import { useProjectsStore } from '@/store/projects';
+import { draftItemsOf, useDraftContent } from '../../draft-content/draft-content-store';
+import { DraftFolderPicker, folderLabel } from '../DraftFolderPicker';
+
+const NOTE = { kind: 'code', filePath: 'a', startLine: 1, endLine: 1, lineContent: 'a', note: 'n' } as const;
+const NAMED: Project = {
+  id: 'nw',
+  name: 'Northwind',
+  path: '/src/website',
+  kind: 'named',
+  createdAt: '',
+  lastOpenedAt: '',
+};
+const PATH_PROJECT: Project = {
+  id: 'single',
+  name: 'Single',
+  path: '/src/single',
+  kind: 'path',
+  createdAt: '',
+  lastOpenedAt: '',
+};
+
+const picker = (draft: Partial<DraftCfg> = {}, projectId = 'nw') => (
+  <DraftFolderPicker localId="local-1" projectId={projectId} draft={{ projectId, adapterId: 'claude', ...draft }} />
+);
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  useProjectsStore.setState({ projects: [NAMED, PATH_PROJECT], listed: true });
+  useDraftContent.setState({ byThread: {} });
+  useDraftContent.getState().add('local-1', [NOTE]);
+  getProjectFolders.mockResolvedValue(['/src/website', '/src/brochures']);
+});
+
+it('stays hidden and skips fetching for path projects', () => {
+  render(picker({}, PATH_PROJECT.id));
+  expect(screen.queryByTestId('composer-folder-picker')).toBeNull();
+  expect(getProjectFolders).not.toHaveBeenCalled();
+});
+
+it.each<[string, string[]]>([
+  ['no linked folders', []],
+  ['one linked folder', ['/src/website']],
+])('stays hidden for a named project with %s', async (_label, folders) => {
+  getProjectFolders.mockResolvedValue(folders);
+  render(picker());
+  await waitFor(() => expect(getProjectFolders).toHaveBeenCalledWith(31415, 'nw'));
+  expect(screen.queryByTestId('composer-folder-picker')).toBeNull();
+});
+
+it('defaults to the first linked folder, selects another exact folder, and clears worktree overrides', async () => {
+  render(picker({ worktreePath: '/src/website/.worktrees/old', branchName: 'feat/old' }));
+  const trigger = await screen.findByTestId('composer-folder-picker');
+  expect(trigger).toHaveTextContent('website');
+
+  fireEvent.pointerDown(trigger, { button: 0 });
+  const items = await screen.findAllByRole('menuitemradio');
+  expect(items.map((item) => item.getAttribute('aria-checked'))).toEqual(['true', 'false']);
+
+  fireEvent.click(screen.getByTestId('composer-folder-option-1'));
+  expect(patch).toHaveBeenCalledExactlyOnceWith('local-1', {
+    boundProjectPath: '/src/brochures',
+    worktreePath: undefined,
+    branchName: undefined,
+    pendingWorktree: undefined,
+  });
+  expect(draftItemsOf('local-1')).toHaveLength(0);
+});
+
+it('clears a stale selection when that folder is no longer linked', async () => {
+  getProjectFolders.mockResolvedValue(['/src/website', '/src/docs']);
+  render(picker({ boundProjectPath: '/src/brochures' }));
+  const trigger = await screen.findByTestId('composer-folder-picker');
+  expect(trigger).toHaveTextContent('website');
+  expect(patch).toHaveBeenCalledWith('local-1', { boundProjectPath: undefined });
+});
+
+it('ignores a folder list response from the previous daemon', async () => {
+  const original = getActiveDaemon();
+  let resolve!: (folders: string[]) => void;
+  getProjectFolders.mockReturnValueOnce(new Promise((r) => (resolve = r)));
+  render(picker());
+  try {
+    setActiveDaemon({ ...original, id: 'other-daemon' });
+    await act(async () => resolve(['/src/website', '/src/brochures']));
+    expect(screen.queryByTestId('composer-folder-picker')).toBeNull();
+  } finally {
+    setActiveDaemon(original);
+  }
+});
+
+it('disambiguates duplicate folder basenames with their parent directory', () => {
+  const all = ['/work/app/web', '/work/client/web', '/work/brochures'];
+  expect(folderLabel('/work/app/web', all)).toBe('app/web');
+  expect(folderLabel('/work/client/web', all)).toBe('client/web');
+  expect(folderLabel('/work/brochures', all)).toBe('brochures');
+});

@@ -22,7 +22,8 @@ pub struct SessionCapabilitiesMeta {
 #[serde(rename_all = "camelCase")]
 pub struct NewSessionMeta {
     /// Picks one of several projects registered at `cwd`; `cwd` must still
-    /// be that project's root, or `worktree_path` when one is given.
+    /// be that project's root, one of its linked folders, or `worktree_path`
+    /// when one is given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_id: Option<String>,
     /// A non-project chat: `cwd` must be the advertised scratch root.

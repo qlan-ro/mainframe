@@ -17,7 +17,10 @@ export async function createAcpSession(port: number, adapterId: string, draft: S
   const client = getAcpFacadeClient(adapterId);
   await client.ensureConnected();
   const roots = {
-    projectPath: draft.projectId === undefined || draft.worktree ? undefined : await projectPath(port, draft.projectId),
+    projectPath:
+      draft.projectId === undefined || draft.worktree || draft.boundProjectPath
+        ? undefined
+        : await projectPath(port, draft.projectId),
     scratchRoot: client.sessionCapabilities?.scratchRoot,
   };
   const reply = await client.newSession(newSessionRequest(draft, roots));

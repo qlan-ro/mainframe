@@ -68,11 +68,15 @@ export async function createSession(
   projectId: string,
   adapterId: string,
   assertActiveServer: () => void,
+  boundProjectPath?: string,
 ): Promise<Chat> {
-  const path = await projectPath(projectId, assertActiveServer);
+  const path = boundProjectPath ? undefined : await projectPath(projectId, assertActiveServer);
   const client = await connectFacade(serverId, adapterId, assertActiveServer);
   try {
-    const request = newSessionRequest({ projectId }, { projectPath: path, scratchRoot: undefined });
+    const request = newSessionRequest(
+      { projectId, ...(boundProjectPath ? { boundProjectPath } : {}) },
+      { projectPath: path, scratchRoot: undefined },
+    );
     const { sessionId } = await client.newSession(request);
     assertActiveServer();
     return await getChat(sessionId, assertActiveServer);

@@ -76,6 +76,7 @@ export async function reinitializeDraftAdapter(
       ...resolved,
       ...(current.worktreePath !== undefined ? { worktreePath: current.worktreePath } : {}),
       ...(current.branchName !== undefined ? { branchName: current.branchName } : {}),
+      ...(current.boundProjectPath !== undefined ? { boundProjectPath: current.boundProjectPath } : {}),
       ...(current.pendingWorktree !== undefined ? { pendingWorktree: current.pendingWorktree } : {}),
       // Switching adapters must not silently drop the user's temporary choice (todo #346).
       ...(current.temporary !== undefined ? { temporary: current.temporary } : {}),

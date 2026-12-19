@@ -80,6 +80,7 @@ impl AgentChatPort for ChatManagerPort {
                         // default listing by `automation_run_id`.
                         temporary: false,
                         scratch_root: None,
+                        bound_project_path: None,
                     },
                     None,
                     branch_name,

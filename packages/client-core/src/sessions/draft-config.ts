@@ -18,6 +18,8 @@ export interface DraftCfg {
   adaptiveThinking?: boolean | null;
   worktreePath?: string;
   branchName?: string;
+  /** Selected linked folder of a named project; defaults to the project's first folder when unset. */
+  boundProjectPath?: string;
   /**
    * A "New" worktree chosen pre-send. It cannot be created yet (enable-worktree
    * is chat-scoped and no daemon chat exists), so the coordinator runs

@@ -2,7 +2,60 @@
 
 use std::path::{Component, Path, PathBuf};
 
+use mainframe_acp::session_setup::same_path;
+use mainframe_types::chat::{Project, ProjectKind};
+
+use crate::ctx::AppCtx;
+
 const MAX_FOLDERS: usize = 64;
+
+/// Why a requested working folder could not be bound to a project.
+pub(crate) enum FolderSelectionError {
+    Project(crate::respond::ApiError),
+    Invalid(String),
+    Internal(String),
+}
+
+/// Validates `requested` against `project_id`'s exact registered folders (for
+/// named projects with links) or root path. Callers must hold
+/// `lock_project_folders(project_id)` across this call and chat creation.
+pub(crate) async fn resolve_working_folder(
+    ctx: &AppCtx,
+    project_id: &str,
+    requested: &str,
+) -> Result<(Project, Option<String>), FolderSelectionError> {
+    let project = ctx
+        .require_project(project_id)
+        .await
+        .map_err(FolderSelectionError::Project)?;
+    if project.kind == ProjectKind::Named {
+        let pid = project.id.clone();
+        let folders = ctx
+            .core
+            .db
+            .call(move |db| db.projects.folders(&pid))
+            .await
+            .map_err(|err| FolderSelectionError::Internal(err.to_string()))?;
+        if !folders.is_empty() {
+            return folders
+                .into_iter()
+                .find(|folder| same_path(requested, folder))
+                .map(|folder| (project, Some(folder)))
+                .ok_or_else(|| {
+                    FolderSelectionError::Invalid(
+                        "working folder is not linked to this project".to_string(),
+                    )
+                });
+        }
+    }
+    if same_path(requested, &project.path) {
+        Ok((project, None))
+    } else {
+        Err(FolderSelectionError::Invalid(
+            "cwd is not the project's root or worktree".to_string(),
+        ))
+    }
+}
 
 /// Why a folder list was refused; its text is the 400 response body.
 #[derive(Debug, thiserror::Error)]

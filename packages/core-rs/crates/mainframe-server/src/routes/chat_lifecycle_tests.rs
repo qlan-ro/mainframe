@@ -21,6 +21,9 @@ async fn a_create_without_one_valid_home_is_refused_and_writes_no_row() {
         POST /api/chats | {"projectId":"p","noProject":true,"adapterId":"claude"} | exactly one of projectId or noProject is required
         POST /api/chats | {"projectId":"p","adapterId":"claude","worktreePath":"/wt"} | worktreePath and branchName must be provided together
         POST /api/chats | {"noProject":true,"adapterId":"claude","worktreePath":"/wt","branchName":"b"} | a non-project chat cannot have a worktree
+        POST /api/chats | {"projectId":"p","adapterId":"claude","boundProjectPath":""} | boundProjectPath must not be empty
+        POST /api/chats | {"noProject":true,"adapterId":"claude","boundProjectPath":"/a"} | a non-project chat cannot bind a project folder
+        POST /api/chats | {"projectId":"p","adapterId":"claude","worktreePath":"/wt","branchName":"b","boundProjectPath":"/a"} | boundProjectPath and worktreePath cannot be combined
     "#;
     client.assert_refused(400, shape).await;
     let unknown = r#"
@@ -159,4 +162,45 @@ async fn an_archived_chat_cannot_open_a_side_chat() {
         chat.id
     );
     client.assert_refused(409, &refused).await;
+}
+
+#[tokio::test]
+async fn create_chat_validates_and_persists_bound_project_path() {
+    let client = RouteClient::start(AppCtx::test_ctx()).await;
+    client
+        .ctx
+        .core
+        .adapter_registry
+        .register(StubAdapter::new("claude", false));
+    let (a, b, other) = (
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+    );
+    let (first, second, unlinked) = (
+        a.path().to_string_lossy().into_owned(),
+        b.path().to_string_lossy().into_owned(),
+        other.path().to_string_lossy().into_owned(),
+    );
+    let project = client
+        .data(
+            "POST /api/projects/named",
+            json!({ "name": "Northwind", "folders": [first, second] }),
+        )
+        .await;
+    let project_id = project["id"].as_str().unwrap();
+
+    let created = client
+        .data(
+            "POST /api/chats",
+            json!({ "projectId": project_id, "adapterId": "claude", "boundProjectPath": second }),
+        )
+        .await;
+    assert_eq!(created["boundProjectPath"], json!(second));
+
+    let refused = format!(
+        "POST /api/chats | {} | working folder is not linked to this project",
+        json!({ "projectId": project_id, "adapterId": "claude", "boundProjectPath": unlinked })
+    );
+    client.assert_refused(400, &refused).await;
 }

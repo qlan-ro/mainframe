@@ -76,7 +76,10 @@ async fn worktree_missing_error_keeps_the_loaded_history() {
         Some(vec![history_message("m1"), history_message("m2")]);
     let mgr = ChatManager::new(deps.clone());
 
-    let error = mgr.send_message("c1", "hello", None, None).await.unwrap_err();
+    let error = mgr
+        .send_message("c1", "hello", None, None)
+        .await
+        .unwrap_err();
     assert!(error.never_delivered());
 
     let messages = mgr.get_messages("c1").await;
@@ -126,6 +129,7 @@ fn minimal_new_chat() -> NewChat {
         automation_run_id: None,
         temporary: false,
         scratch_root: None,
+        bound_project_path: None,
     }
 }
 

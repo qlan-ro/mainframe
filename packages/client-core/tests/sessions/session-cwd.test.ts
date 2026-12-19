@@ -29,9 +29,15 @@ const meta = (request: ReturnType<typeof newSessionRequest>) => request._meta?.[
 it.each<[string, SessionDraft, { cwd: string; meta: object }]>([
   ['a project root', { projectId: 'garden' }, { cwd: '/garden', meta: { projectId: 'garden' } }],
   [
+    'a selected linked folder of a named project',
+    { projectId: 'garden', boundProjectPath: '/brochures' },
+    { cwd: '/brochures', meta: { projectId: 'garden' } },
+  ],
+  [
     'a worktree, with its branch and the chat settings',
     {
       projectId: 'garden',
+      boundProjectPath: '/brochures',
       worktree: { path: '/garden-wt/feat', branchName: 'feat' },
       model: 'opus',
       permissionMode: 'plan',
@@ -53,8 +59,8 @@ it.each<[string, SessionDraft, { cwd: string; meta: object }]>([
     { cwd: '/data/scratch', meta: { noProject: true, temporary: true } },
   ],
   [
-    'a scratch chat, never with a worktree',
-    { worktree: { path: '/wt', branchName: 'b' } },
+    'a scratch chat, never with a worktree or bound folder',
+    { boundProjectPath: '/brochures', worktree: { path: '/wt', branchName: 'b' } },
     { cwd: '/data/scratch', meta: { noProject: true } },
   ],
 ])('creates in %s', (_name, draft, expected) => {

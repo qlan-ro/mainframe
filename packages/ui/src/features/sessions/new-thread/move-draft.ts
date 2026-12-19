@@ -57,8 +57,8 @@ export function announceRemoved(bound: BoundContent, place: string | undefined, 
 /** Puts a draft back where it was; in the same project, everything else chosen since stays. */
 export function applySetup(threadId: string, setup: DraftCfg): void {
   if (getDraftConfig(threadId)?.projectId === setup.projectId) {
-    const { worktreePath, branchName, pendingWorktree, temporary } = setup;
-    patchDraftConfig(threadId, { worktreePath, branchName, pendingWorktree, temporary });
+    const { boundProjectPath, worktreePath, branchName, pendingWorktree, temporary } = setup;
+    patchDraftConfig(threadId, { boundProjectPath, worktreePath, branchName, pendingWorktree, temporary });
     return;
   }
   rescopeNewThreadDraft(threadId);

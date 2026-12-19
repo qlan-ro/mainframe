@@ -18,7 +18,7 @@ export type SessionCapabilitiesMeta = z.infer<typeof SessionCapabilitiesMetaSche
 /** `session/new`'s `_meta["_mainframe.dev"]`. Every field is optional. */
 export const NewSessionMetaSchema = z
   .object({
-    /** Picks one of several projects registered at `cwd`; `cwd` must be its root, or `worktreePath`. */
+    /** Picks one of several projects registered at `cwd`; `cwd` must be its root, one of its linked folders, or `worktreePath`. */
     projectId: z.string().optional(),
     /** A non-project chat: `cwd` must be the advertised `scratchRoot`. */
     noProject: z.boolean().optional(),

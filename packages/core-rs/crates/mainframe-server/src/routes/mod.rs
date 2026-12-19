@@ -54,7 +54,7 @@ pub mod notifications;
 pub(crate) mod private_forks;
 mod project_bot_chats;
 pub mod project_bots;
-mod project_folders;
+pub(crate) mod project_folders;
 pub mod projects;
 mod projects_named;
 pub mod quota;

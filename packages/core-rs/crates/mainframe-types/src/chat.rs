@@ -56,6 +56,9 @@ pub struct NewChat {
     /// id under. Only meaningful when `project_id == NO_PROJECT_ID`; ignored
     /// otherwise.
     pub scratch_root: Option<String>,
+    /// Selected linked working folder for a named project, validated at
+    /// creation against `project_folders` and persisted into `bound_project_path`.
+    pub bound_project_path: Option<String>,
 }
 
 /// Per-chat / per-session tuning override. Tri-state per field:

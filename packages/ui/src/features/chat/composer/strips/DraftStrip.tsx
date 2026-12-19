@@ -16,6 +16,7 @@ import { RunOnPicker } from '@/features/sessions/run-on/RunOnPicker';
 import { useSideAwareThreadId } from '@/features/side-chat/side-chat-scope';
 import { useShortcutAction } from '@/features/shortcuts/action-store';
 import { DraftBranchPicker } from './DraftBranchPicker';
+import { DraftFolderPicker } from './DraftFolderPicker';
 import { TOP_STRIP } from './strip-chrome';
 
 function ProjectShortcut({ open }: { open: () => void }) {
@@ -63,6 +64,14 @@ export function DraftStrip({ standalone = false }: { standalone?: boolean }) {
         className="h-7 rounded-lg px-2 hover:bg-sidebar-accent"
       />
       {threadId != null && <RunOnPicker threadId={threadId} />}
+      {threadId != null && draft?.projectId != null && (
+        <DraftFolderPicker
+          key={`folder:${draft.projectId}`}
+          localId={threadId}
+          projectId={draft.projectId}
+          draft={draft}
+        />
+      )}
       {threadId != null && draft?.projectId != null && (
         <DraftBranchPicker key={draft.projectId} localId={threadId} projectId={draft.projectId} draft={draft} />
       )}

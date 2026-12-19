@@ -19,9 +19,10 @@ export function sessionCwd(chat: ChatHome, projectPath: string | undefined): str
   return chat.boundProjectPath ?? projectPath ?? null;
 }
 
-/** A chat to create: in `projectId` (its root, or `worktree`), or with no project when `projectId` is absent. */
+/** A chat to create: in `projectId` (its root, a linked folder, or `worktree`), or with no project when `projectId` is absent. */
 export interface SessionDraft {
   projectId?: string;
+  boundProjectPath?: string;
   worktree?: { path: string; branchName: string };
   model?: string;
   permissionMode?: PermissionMode;
@@ -34,7 +35,10 @@ export interface SessionRoots {
 }
 
 function draftCwd(draft: SessionDraft, roots: SessionRoots): string {
-  const cwd = draft.projectId === undefined ? roots.scratchRoot : (draft.worktree?.path ?? roots.projectPath);
+  const cwd =
+    draft.projectId === undefined
+      ? roots.scratchRoot
+      : (draft.worktree?.path ?? draft.boundProjectPath ?? roots.projectPath);
   if (cwd) return cwd;
   throw new Error(
     draft.projectId === undefined
