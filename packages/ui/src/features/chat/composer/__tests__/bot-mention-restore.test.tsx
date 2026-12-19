@@ -22,14 +22,16 @@ interface HomeProps {
   scope?: BotScope;
   provider?: boolean;
   draft?: string;
+  onRuntime?: (runtime: AssistantRuntime) => void;
   onConsult?: () => Promise<void>;
   onNew?: () => void;
 }
 
 /** Home's composer. A remount gets the thread's draft text back, as the chat runtime keeps it. */
-function mountHome({ bots = [FINCH], scope = SCOPE, provider = true, draft, onConsult, onNew }: HomeProps) {
+function mountHome({ bots = [FINCH], scope = SCOPE, provider = true, draft, onRuntime, onConsult, onNew }: HomeProps) {
   let restored = false;
   const restore = (runtime: AssistantRuntime) => {
+    onRuntime?.(runtime);
     if (restored || draft === undefined) return;
     restored = true;
     runtime.thread.composer.setText(draft);
@@ -47,7 +49,12 @@ function mountHome({ bots = [FINCH], scope = SCOPE, provider = true, draft, onCo
 }
 
 async function selectFinchAndAsk() {
-  const view = mountHome({});
+  let home!: AssistantRuntime;
+  const view = mountHome({
+    onRuntime: (runtime) => {
+      home = runtime;
+    },
+  });
   const field = await findField();
   act(() => field.focus());
   typeInto(field, '@Finch');
@@ -55,6 +62,9 @@ async function selectFinchAndAsk() {
   await screen.findByTestId('composer-chip-private-bot');
   typeInto(field, QUESTION);
   const draft = fieldText(field);
+  // Switching threads clears the outgoing runtime before unmount.
+  act(() => home.thread.composer.setText(''));
+  await waitFor(() => expect(fieldText(field)).toBe(''));
   view.unmount();
   return draft;
 }

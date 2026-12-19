@@ -250,7 +250,13 @@ it('sends one chosen file with a private consult only, never to a shared bot', a
   useFileReferences.getState().choose('thread-1', { reference: brief, workerId: 'studio' });
   const onConsult = vi.fn(async () => {});
   const tree = (shared: boolean) => (
-    <BotMentionProvider bots={[{ ...FINCH, shared }]} onConsult={onConsult} onSharedConsult={onConsult} fileReferences>
+    <BotMentionProvider
+      scope={SCOPE}
+      bots={[{ ...FINCH, shared }]}
+      onConsult={onConsult}
+      onSharedConsult={onConsult}
+      fileReferences
+    >
       <Harness />
     </BotMentionProvider>
   );
@@ -282,7 +288,7 @@ it('cancels a pending checkout review when the question changes and keeps the ne
   });
   const onNew = vi.fn();
   render(
-    <BotMentionProvider bots={[FINCH]} onConsult={() => request} cancelReview={() => cancel()}>
+    <BotMentionProvider scope={SCOPE} bots={[FINCH]} onConsult={() => request} cancelReview={() => cancel()}>
       <Harness onNew={onNew} />
     </BotMentionProvider>,
   );

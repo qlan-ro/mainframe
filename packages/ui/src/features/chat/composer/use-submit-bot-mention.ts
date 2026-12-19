@@ -117,8 +117,10 @@ export function useSubmitBotMention(bridge: LexicalComposerBridge | null, send: 
         if (sharedSend) await sharedSend(bot.id, draft.question);
         else await sendQuestion(mentions, bot.id, draft.question, choice, chosen?.reference);
         if (chosen) useFileReferences.getState().clear(threadId, chosen);
-        if (bridge?.getBotDraft() === draft && readLiveComposerState(composer).text === state.text)
+        if (bridge?.getBotDraft() === draft && readLiveComposerState(composer).text === state.text) {
+          forgetBot(threadId);
           composer.setText('');
+        }
       } catch (error) {
         reject(failureMessage(error));
       } finally {

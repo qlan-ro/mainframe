@@ -112,18 +112,22 @@ function Coordinator({ children, ...props }: Coord) {
       cancelReview={build.cancel}
       sending={build.sending}
     >
-      {failed && (
-        <Button data-testid="consult-reload" variant="ghost" onClick={retry}>
-          Couldn’t load consults. Try again
-        </Button>
-      )}
-      {unavailable.length > 0 && (
-        <Button data-testid="remote-consult-reload" variant="ghost" onClick={retry}>
-          Consults on {unavailable.join(', ')} are unavailable. Try again
-        </Button>
-      )}
-      <HandoffProposals port={port} home={home} coordinator={props.coordinator} started={sent} />
-      {current && <ConsultReceipt key={consultKey(current)} consult={current} history={history} select={setSelected} />}
+      <div className="max-h-[40%] shrink-0 overflow-y-auto">
+        {failed && (
+          <Button data-testid="consult-reload" variant="ghost" onClick={retry}>
+            Couldn’t load consults. Try again
+          </Button>
+        )}
+        {unavailable.length > 0 && (
+          <Button data-testid="remote-consult-reload" variant="ghost" onClick={retry}>
+            Consults on {unavailable.join(', ')} are unavailable. Try again
+          </Button>
+        )}
+        <HandoffProposals port={port} home={home} coordinator={props.coordinator} started={sent} />
+        {current && (
+          <ConsultReceipt key={consultKey(current)} consult={current} history={history} select={setSelected} />
+        )}
+      </div>
       {children}
     </BotMentionProvider>
   );

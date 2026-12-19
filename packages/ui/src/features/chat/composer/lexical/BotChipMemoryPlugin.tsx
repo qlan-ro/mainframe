@@ -1,13 +1,5 @@
 'use client';
 
-/**
- * Keeps a selected bot chip through a remount. While the chip is in the field
- * its identity is remembered for the thread (`bot-mention-memory.ts`). A
- * remounted field, which reads the draft back as plain text, gets the same
- * chip again only when the directory confirms that bot. Otherwise the label
- * stays text and the send path holds it until the person picks the bot again
- * or deletes the name.
- */
 import { useEffect } from 'react';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import { $getRoot, $isElementNode, $isTextNode, type ElementNode, type LexicalNode } from 'lexical';
@@ -82,7 +74,13 @@ export function BotChipMemoryPlugin() {
         if (bot) rememberBot(threadId, { botId: bot.id, shared, label, start, workerId, projectId });
         return;
       }
-      const remembered = recallBot(threadId, state.read($readEditorText));
+      const text = state.read($readEditorText);
+      // Thread switches clear the outgoing editor before restoring its saved draft.
+      if (synced && text === '') {
+        hadChip = false;
+        return;
+      }
+      const remembered = recallBot(threadId, text);
       const removed = hadChip && !(synced && remembered);
       hadChip = false;
       if (removed) return forgetBot(threadId);

@@ -1,8 +1,3 @@
-/**
- * The selected bot chip of each thread's draft, kept in memory so a remounted
- * field can put the same chip back. It holds the bot's identity and where its
- * label sits, never the draft's text.
- */
 import type { BotMention, BotScope } from './bot-mentions';
 
 export interface RememberedBot {
