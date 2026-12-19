@@ -87,10 +87,10 @@ export function SharedLibrary({ projectId, access, onDraft, onChanged, initialVe
 
 type PublishProps = { access: Access; draft: ArtifactDraft; disabled: boolean; onUpdate: (d: ArtifactDraft) => void };
 
-export function PublishDraft({ access, draft, disabled, onUpdate }: PublishProps) {
+function usePublisher({ access, draft, onUpdate }: PublishProps) {
   const [review, setReview] = useState(false);
   const [linking, setLinking] = useState(false);
-  const { account, api, project } = access;
+  const { account, project } = access;
   const worker = getActiveDaemon().id;
   const scope = {
     accountId: account.profile.id,
@@ -140,6 +140,16 @@ export function PublishDraft({ access, draft, disabled, onUpdate }: PublishProps
       setLinking(false);
     }
   }
+  return { linking, review, setReview, open, check, published };
+}
+
+export function PublishDraft(props: PublishProps) {
+  const { linking, review, setReview, open, check, published } = usePublisher(props);
+  const {
+    disabled,
+    draft,
+    access: { api },
+  } = props;
   return (
     <>
       <Button size="sm" data-testid="draft-publish" disabled={disabled || linking} onClick={() => void open()}>

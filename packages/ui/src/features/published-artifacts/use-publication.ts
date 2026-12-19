@@ -87,8 +87,8 @@ export function usePublication({ api, draft, base, beforePublish, onPublished }:
 
   async function finish(version: CloudArtifactVersion) {
     setLanded(version);
-    await onPublished(version);
     rememberAttempt(api, attemptKey);
+    await onPublished(version);
     setPublished(true);
   }
 

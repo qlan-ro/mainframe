@@ -1,3 +1,4 @@
+import { transientCloudFailure } from './transient';
 import { forgetKnowledge } from './project-knowledge';
 import { useEffect } from 'react';
 import { create } from 'zustand';
@@ -7,7 +8,10 @@ import { createNamedProject } from '@/lib/api/projects';
 import { reloadProjects, useProjectsStore } from '@/store/projects';
 import { useCloudAccount, type Account } from './account';
 
+type Binding = Pick<CloudProject, 'id' | 'membershipId'>;
+
 type Shared = {
+  draftMemberships?: Binding[];
   account: Account | null;
   snapshot?: CloudWorkspace;
   failed: boolean;
@@ -27,11 +31,15 @@ export async function refreshCloud() {
     const snapshot = await account.api.workspace();
     if (revision !== request || account.signal.aborted) return;
     forgetKnowledge(account, snapshot.projects);
-    useShared.setState({ account, snapshot, failed: false });
-  } catch {
+    const draftMemberships = snapshot.projects.map(({ id, membershipId }) => ({ id, membershipId }));
+    useShared.setState({ account, snapshot, draftMemberships, failed: false });
+  } catch (error) {
     if (revision === request && !account.signal.aborted) {
       forgetKnowledge(account, []);
-      useShared.setState({ account, snapshot: undefined, failed: true, openIssue: undefined });
+      const current = useShared.getState();
+      const draftMemberships =
+        current.account === account && transientCloudFailure(error) ? current.draftMemberships : undefined;
+      useShared.setState({ account, snapshot: undefined, draftMemberships, failed: true, openIssue: undefined });
     }
   } finally {
     if (revision === request) loading = false;
@@ -65,13 +73,13 @@ export function CloudSync() {
   return null;
 }
 
-function bindingKey(account: Account, project: CloudProject) {
+function bindingKey(account: Account, project: Binding) {
   return (
     'mf:project-link:' + JSON.stringify([getActiveDaemon().id, account.profile.id, project.id, project.membershipId])
   );
 }
 
-export function boundProject(account: Account, project: CloudProject) {
+export function boundProject(account: Account, project: Binding) {
   return localStorage.getItem(bindingKey(account, project));
 }
 
@@ -154,4 +162,10 @@ export function hasLocalBinding(localId: string) {
     if (name?.startsWith(prefix) && localStorage.getItem(name) === localId) return true;
   }
   return false;
+}
+
+export function useDraftMemberships() {
+  const account = useCloudAccount((state) => state.account);
+  const memberships = useShared((state) => (state.account === account ? state.draftMemberships : undefined));
+  return { account, memberships };
 }

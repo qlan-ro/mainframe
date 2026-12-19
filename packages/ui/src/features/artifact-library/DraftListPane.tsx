@@ -135,7 +135,8 @@ export function DraftListPane({
                     </span>
                     <span className="truncate pl-4.5 font-mono text-xs text-muted-foreground">{draft.entrypoint}</span>
                     <span className="pl-4.5 text-xs text-muted-foreground">
-                      rev {draft.revision} · {formatUpdatedAt(draft.updatedAt)}
+                      {draft.base ? `From v${draft.base.version} · ` : null}rev {draft.revision} ·{' '}
+                      {formatUpdatedAt(draft.updatedAt)}
                     </span>
                   </button>
                 </li>

@@ -31,7 +31,9 @@ vi.mock('../../cloud/workspace', async (original) => ({
   hasLocalBinding: fake.bound,
   projectAccess: fake.access,
 }));
-vi.mock('@/lib/api/artifacts', () => ({ listArtifactDrafts: async () => [{ id: 'draft', title: 'Private brief' }] }));
+vi.mock('@/lib/api/artifacts', () => ({
+  listArtifactDrafts: async () => [{ id: 'draft', projectId: 'p', title: 'Private brief' }],
+}));
 vi.mock('@/lib/api/projects', () => ({ getProjectFolders: fake.folders }));
 vi.mock('@/features/chat/runtime/chat-extras', () => ({
   isRunningFromState: (state: { chatId: string }) => fake.running.has(state.chatId),

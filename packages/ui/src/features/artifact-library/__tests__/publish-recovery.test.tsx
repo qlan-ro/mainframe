@@ -68,6 +68,7 @@ describe('PublishDraft link recovery', () => {
   it('retries the link against the current revision without publishing again', async () => {
     const user = userEvent.setup();
     const { posts, onUpdate } = await publishThenLoseLink(user);
+    expect(screen.getAllByText(/Version 1 is published/)).toHaveLength(1);
     getArtifactDraftMock.mockResolvedValue(edited);
     markArtifactPublishedMock.mockResolvedValueOnce({ ...edited, base: landed });
 

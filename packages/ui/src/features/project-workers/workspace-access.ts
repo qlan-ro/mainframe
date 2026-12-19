@@ -6,7 +6,7 @@ import {
   type CloudWorkerAccess,
   type CloudWorkersApi,
 } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
-import { CloudError } from '@qlan-ro/mainframe-client-core/api/cloud';
+import { transientCloudFailure } from '../cloud/transient';
 import { getActiveDaemon, subscribeActiveDaemon, updateActiveDaemonToken } from '@/lib/daemon/active-daemon';
 import type { Account } from '../cloud/account';
 
@@ -78,11 +78,6 @@ const LEAVE_BEFORE = 5000;
 const left = (access: CloudWorkerAccess) => Date.parse(access.expiresAt) - Date.now();
 
 /** Cloud could not answer: the current ticket still holds until it expires. */
-function transient(error: unknown) {
-  if (error instanceof CloudError) return error.status >= 500 || error.status === 408 || error.status === 429;
-  return error instanceof TypeError;
-}
-
 const changed = (fresh: CloudWorker, worker: CloudWorker) =>
   Boolean(fresh.retiredAt) ||
   fresh.id !== worker.id ||
@@ -131,7 +126,7 @@ function monitor(lease: Lease) {
       timer = setTimeout(() => void check(), 10000);
     } catch (error) {
       if (current !== lease) return;
-      if (!transient(error)) return stop();
+      if (!transientCloudFailure(error)) return stop();
       timer = setTimeout(() => void check(), RETRY[Math.min(failures++, RETRY.length - 1)]);
     }
   }

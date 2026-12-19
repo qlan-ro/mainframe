@@ -16,13 +16,16 @@ function moved(version: number) {
   );
 }
 
-/** Records a landed Cloud version on the current revision; newer local edits stay unpublished until reviewed. */
 export async function linkPublication({ draft, scope, receipt, signal }: Link): Promise<ArtifactDraft> {
   const { version } = receipt.base;
-  const latest = await getArtifactDraft(draft.projectId, draft.id);
+  const retry = new Error(
+    `Version ${version} is published. Retry the link on the original worker to update your draft.`,
+  );
+  const latest = await getArtifactDraft(draft.projectId, draft.id).catch(() => {
+    throw retry;
+  });
   signal.throwIfAborted();
-  if (scope.worker !== getActiveDaemon().id)
-    throw new Error(`Version ${version} is published. Return to the original worker to link your draft.`);
+  if (scope.worker !== getActiveDaemon().id) throw retry;
   const state = receiptState(latest, receipt);
   if (state !== 'missing') {
     clearReceipt(scope);
@@ -41,6 +44,6 @@ export async function linkPublication({ draft, scope, receipt, signal }: Link): 
       clearReceipt(scope);
       throw moved(version);
     }
-    throw new Error(`Version ${version} is published. Retry to link the draft on this worker.`);
+    throw retry;
   }
 }

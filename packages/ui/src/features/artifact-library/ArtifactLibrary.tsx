@@ -7,7 +7,7 @@ import {
   listArtifactDrafts,
 } from '@/lib/api/artifacts';
 import { Button } from '@/components/ui/button';
-import { available } from './availability';
+import { available, useDraftVisibility } from './availability';
 import { useLibraryAccess, SharedLibrary, PublishDraft } from './SharedLibrary';
 import { Spinner } from '@/components/ui/spinner';
 import { CaptureDraftView } from './CaptureDraftView';
@@ -61,11 +61,13 @@ export function ArtifactLibrary({
   const [search, setSearch] = useState('');
 
   const access = useLibraryAccess(projectId);
+  const visible = useDraftVisibility(projectId);
   const [mode, setMode] = useState<'browse' | 'capture' | 'shared'>(initialVersion ? 'shared' : 'browse');
   const [selectedId, setSelectedId] = useState<string | null>(initialDraftId ?? null);
   const [activeDraft, setActiveDraft] = useState<ArtifactDraft | null>(null);
   const [draftLoading, setDraftLoading] = useState(Boolean(initialDraftId));
   const [draftError, setDraftError] = useState<string | null>(null);
+  const blocked = activeDraft && !visible(activeDraft);
   const [dirty, setDirty] = useState(false);
   const [pendingNav, setPendingNav] = useState<PendingNavigation | null>(null);
 
@@ -144,7 +146,7 @@ export function ArtifactLibrary({
   };
 
   const requestNav = (nav: PendingNavigation) => {
-    if (dirty) {
+    if (dirty && !blocked) {
       setPendingNav(nav);
       return;
     }
@@ -153,8 +155,8 @@ export function ArtifactLibrary({
 
   const handleDraftUpdated = (updated: ArtifactDraft) => {
     setActiveDraft(updated);
-    const { id, projectId, title, entrypoint, revision, createdAt, updatedAt, base } = updated;
-    const summary = { id, projectId, title, entrypoint, revision, createdAt, updatedAt, base };
+    const { id, projectId, title, entrypoint, revision, createdAt, updatedAt, base, locallyCreated } = updated;
+    const summary = { id, projectId, title, entrypoint, revision, createdAt, updatedAt, base, locallyCreated };
     setDrafts((prev) => {
       const exists = prev.some((d) => d.id === updated.id);
       return exists ? prev.map((d) => (d.id === updated.id ? summary : d)) : [summary, ...prev];
@@ -209,7 +211,9 @@ export function ArtifactLibrary({
         </div>
       </header>
 
-      {pendingNav && <DirtyGuardBanner onConfirm={() => executeNav(pendingNav)} onCancel={() => setPendingNav(null)} />}
+      {pendingNav && !blocked && (
+        <DirtyGuardBanner onConfirm={() => executeNav(pendingNav)} onCancel={() => setPendingNav(null)} />
+      )}
 
       {mode === 'shared' && access ? (
         <SharedLibrary
@@ -232,7 +236,7 @@ export function ArtifactLibrary({
       ) : (
         <div className="flex min-h-0 min-w-0 flex-1">
           <DraftListPane
-            drafts={drafts.filter((row) => available(row, access))}
+            drafts={drafts.filter(visible)}
             loading={listLoading}
             error={listError}
             search={search}
@@ -264,7 +268,7 @@ export function ArtifactLibrary({
               </div>
             ) : draftError ? (
               <DraftLoadError error={draftError} onRetry={selectedId ? () => loadDraft(selectedId) : undefined} />
-            ) : activeDraft && !available(activeDraft, access) ? (
+            ) : blocked ? (
               <p className="p-4 text-sm text-muted-foreground" role="status">
                 Project access is required to open this draft.
               </p>

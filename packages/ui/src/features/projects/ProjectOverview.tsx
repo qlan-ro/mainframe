@@ -90,9 +90,27 @@ function Activity({ sessions }: { sessions: SessionItem[] }) {
   ));
 }
 
+function OverviewTitle({ project, directory, access }: Props & { access: ReturnType<typeof useProjectKnowledge> }) {
+  const subtitle = access
+    ? 'Shared project · ' + (access.project.role === 'owner' ? 'Owner' : 'Member')
+    : 'Private workspace';
+  return (
+    <div className="flex items-center gap-2">
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border bg-muted text-sm font-medium">
+        {Array.from(project.name)[0]?.toUpperCase()}
+      </span>
+      <div className="min-w-0 flex-1">
+        <h2 className="truncate text-base font-semibold">{project.name}</h2>
+        <p className="text-meta text-muted-foreground">{subtitle}</p>
+      </div>
+      <ProjectSettings project={project} directory={directory} access={access} />
+    </div>
+  );
+}
+
 export function ProjectOverview({ project, directory }: Props) {
   const access = useProjectKnowledge(useSharedWork(project.id));
-  const { id: projectId, name } = project;
+  const { id: projectId } = project;
   const items = useThreadItems();
   const sessions = listedThreadItemsToSessionItems(items).filter(
     (item) =>
@@ -109,13 +127,7 @@ export function ProjectOverview({ project, directory }: Props) {
       data-testid="project-overview"
       className="flex w-2/5 min-w-0 max-w-md shrink-0 flex-col gap-3 overflow-y-auto border-r border-border p-4"
     >
-      <div className="flex items-center gap-2">
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border bg-muted text-sm font-medium">
-          {Array.from(name)[0]?.toUpperCase()}
-        </span>
-        <h2 className="min-w-0 flex-1 truncate text-base font-semibold">{name}</h2>
-        <ProjectSettings project={project} directory={directory} access={access} />
-      </div>
+      <OverviewTitle project={project} directory={directory} access={access} />
       {access?.value && (
         <InstructionNotice key={access.project.membershipId} access={{ ...access, value: access.value }} />
       )}

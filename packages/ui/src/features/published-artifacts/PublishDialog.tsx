@@ -64,12 +64,8 @@ function ReviewBody({ publication, base }: { publication: PublicationReview; bas
   return (
     <div className="min-h-0 space-y-4 overflow-auto pr-1 text-sm">
       <InspectBundle bundle={bundle} />
-      {pending && !action.busy && !published && (
-        <p role="status">
-          {landed
-            ? `Version ${landed.version} is published. Retry links it to your draft without publishing again.`
-            : 'Publication is unconfirmed. Retry sends the same reviewed bundle and destination.'}
-        </p>
+      {pending && !landed && !action.busy && !published && (
+        <p role="status">Publication is unconfirmed. Retry sends the same reviewed bundle and destination.</p>
       )}
       <DestinationField publication={publication} existing={Boolean(base)} />
       {archived && <p role="status">Unarchive this artifact before publishing.</p>}
