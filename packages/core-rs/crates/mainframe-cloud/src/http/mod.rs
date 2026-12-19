@@ -4,6 +4,7 @@ mod knowledge;
 mod membership;
 mod shares;
 mod templates;
+mod workers;
 
 use axum::Router;
 use axum::routing::{delete, get, post};
@@ -33,6 +34,7 @@ pub fn routes() -> Router<CloudStore> {
         .nest("/v1/projects/{id}", artifacts::routes())
         .nest("/v1/projects/{id}", templates::routes())
         .nest("/v1/projects/{id}", share_routes())
+        .nest("/v1/projects/{id}", workers::routes())
         .nest("/v1/projects/{id}/knowledge", knowledge::routes())
         .route("/v1/me", get(membership::me))
         .route("/v1/workspace", get(membership::workspace))

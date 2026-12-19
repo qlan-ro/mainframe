@@ -15,6 +15,7 @@ mod shares;
 mod store;
 pub mod templates;
 mod validate;
+mod workers;
 
 pub use error::{ApiError, ApiResult, Body, Data};
 pub use http::{router, routes};

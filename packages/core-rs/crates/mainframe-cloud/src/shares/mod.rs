@@ -16,6 +16,8 @@ pub(crate) use read::{Share, ShareDetail, detail, list};
 pub(crate) struct NewShare {
     request_id: String,
     source_id: String,
+    #[serde(default, deserialize_with = "worker_id")]
+    worker_id: Option<String>,
     audience: String,
     #[serde(default)]
     membership_ids: Vec<String>,
@@ -28,6 +30,10 @@ pub(crate) struct SharePatch {
     audience: String,
     #[serde(default)]
     membership_ids: Vec<String>,
+}
+
+fn worker_id<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Option<String>, D::Error> {
+    String::deserialize(input).map(Some)
 }
 
 fn unavailable() -> ApiError {
@@ -78,10 +84,32 @@ fn replace_recipients(
                 "Select each teammate once and check that they still belong to the project.",
             ));
         }
+        require_recipient_access(tx, id, recipient)?;
         tx.execute(
             "INSERT INTO share_recipients (share_id, membership_id) VALUES (?1, ?2)",
             [id, recipient],
         )?;
+    }
+    Ok(())
+}
+
+fn require_recipient_access(
+    tx: &Transaction<'_>,
+    id: &str,
+    recipient: &str,
+) -> Result<(), ApiError> {
+    let allowed: bool = tx.query_row(
+        "SELECT s.worker_id IS NULL OR EXISTS (
+             SELECT 1 FROM eligible_worker_viewers WHERE share_id = s.id AND membership_id = ?2)
+         FROM shares s WHERE s.id = ?1",
+        [id, recipient],
+        |row| row.get(0),
+    )?;
+    if !allowed {
+        return Err(ApiError::bad_request(
+            "worker_access_required",
+            "Check each recipient's worker access. If access was restored, create a new share.",
+        ));
     }
     Ok(())
 }
@@ -93,7 +121,7 @@ fn retry(
 ) -> Result<Option<Share>, ApiError> {
     let previous = tx
         .query_row(
-            "SELECT id, source_id, revoked_at IS NOT NULL FROM shares
+            "SELECT id, source_id, revoked_at IS NOT NULL, worker_id FROM shares
              WHERE owner_id = ?1 AND request_id = ?2",
             [access.membership_id(), &input.request_id],
             |row| {
@@ -101,14 +129,15 @@ fn retry(
                     row.get::<_, String>(0)?,
                     row.get::<_, String>(1)?,
                     row.get::<_, bool>(2)?,
+                    row.get::<_, Option<String>>(3)?,
                 ))
             },
         )
         .optional()?;
-    let Some((id, source, revoked)) = previous else {
+    let Some((id, source, revoked, worker)) = previous else {
         return Ok(None);
     };
-    if input.source_id != source {
+    if input.source_id != source || input.worker_id != worker {
         return Err(ApiError::conflict(
             "request_id_reused",
             "This requestId belongs to another branch.",
@@ -131,10 +160,13 @@ pub(crate) fn create(
     if let Some(share) = retry(tx, access, &input)? {
         return Ok(share);
     }
+    if let Some(worker) = &input.worker_id {
+        crate::workers::require_grant(tx, access, worker)?;
+    }
     let id = new_id();
     let inserted = tx.execute(
-        "INSERT INTO shares (id, project_id, source_id, owner_id, request_id, audience, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+        "INSERT INTO shares (id, project_id, source_id, owner_id, request_id, audience, created_at, worker_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
          ON CONFLICT(owner_id, source_id) WHERE revoked_at IS NULL DO NOTHING",
         params![
             id,
@@ -143,7 +175,8 @@ pub(crate) fn create(
             access.membership_id(),
             input.request_id,
             input.audience,
-            now()
+            now(),
+            input.worker_id
         ],
     )?;
     if inserted == 0 {

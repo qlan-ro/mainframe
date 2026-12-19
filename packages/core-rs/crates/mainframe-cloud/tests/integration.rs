@@ -8,6 +8,7 @@ mod membership;
 mod shares;
 mod support;
 mod templates;
+mod workers;
 
 #[tokio::test]
 async fn workspace_excludes_ended_memberships_and_pre_join_assignments() {

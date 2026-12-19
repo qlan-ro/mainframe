@@ -23,7 +23,7 @@ async fn reject_private_identifiers_unexpected_content_and_invalid_selections() 
             .await
             .fails(StatusCode::BAD_REQUEST, "invalid_source");
     }
-    for field in ["title", "transcript", "workerId", "ownerId"] {
+    for field in ["title", "transcript", "workspaceId", "ownerId"] {
         let mut input = grant();
         input[field] = json!("unexpected");
         t.james
@@ -51,4 +51,22 @@ async fn reject_private_identifiers_unexpected_content_and_invalid_selections() 
             .fails(StatusCode::BAD_REQUEST, "invalid_recipient");
     }
     assert!(t.james.list(SHARES).await.is_empty());
+}
+
+#[tokio::test]
+async fn malformed_or_unknown_worker_ids_never_fall_back_to_personal_sharing() {
+    let h = Harness::new();
+    let t = team(&h).await;
+    let mut input = grant();
+    input["workerId"] = json!(null);
+    t.james
+        .post(SHARES, input.clone())
+        .await
+        .fails(StatusCode::UNPROCESSABLE_ENTITY, "invalid_body");
+    input["workerId"] = json!("unexpected");
+    t.james
+        .post(SHARES, input)
+        .await
+        .fails(StatusCode::NOT_FOUND, "worker_not_found");
+    assert!(t.olivia.list(SHARES).await.is_empty());
 }

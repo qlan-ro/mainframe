@@ -159,6 +159,7 @@ pub(crate) fn remove_member(
             "This member is not in the project.",
         ));
     }
+    crate::workers::end_membership(tx, membership_id)?;
     let ended = now();
     tx.execute(
         "UPDATE memberships SET ended_at = ?2 WHERE id = ?1 AND ended_at IS NULL",
