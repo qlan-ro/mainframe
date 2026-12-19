@@ -54,10 +54,10 @@ pub fn commit(conn: &Connection, chat_id: &str, record: &SourceMove) -> Result<(
             id: chat_id.to_owned(),
         });
     }
-    conn.execute(
+    let changed = conn.execute(
         "INSERT INTO session_moves
              (chat_id, move_id, worker_id, project_id, fingerprint, committed_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+         SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE NOT EXISTS (SELECT 1 FROM branch_sources WHERE chat_id=?1)",
         params![
             chat_id,
             record.move_id,
@@ -67,6 +67,11 @@ pub fn commit(conn: &Connection, chat_id: &str, record: &SourceMove) -> Result<(
             now_iso8601()
         ],
     )?;
+    if changed == 0 {
+        return Err(DbError::Invalid(
+            "Stop sharing before moving this session.".into(),
+        ));
+    }
     Ok(())
 }
 

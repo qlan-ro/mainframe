@@ -27,6 +27,7 @@ mod v59_shared_bots;
 mod v60_assistant_handoffs;
 mod v61_session_moves;
 mod v62_continuations;
+mod v63_branch_sources;
 // Guard each column because legacy databases can have every column at version zero.
 const MIGRATIONS: &[Migration] = &[
     Migration::new(1, special::v1),
@@ -255,6 +256,7 @@ const MIGRATIONS: &[Migration] = &[
     Migration::new(60, v60_assistant_handoffs::up),
     Migration::new(61, v61_session_moves::up),
     Migration::new(62, v62_continuations::up),
+    Migration::new(63, v63_branch_sources::up),
 ];
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS

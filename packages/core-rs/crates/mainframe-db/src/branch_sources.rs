@@ -1,0 +1,76 @@
+use crate::{DbError, session_moves};
+use rusqlite::{Connection, params};
+
+pub struct Source {
+    pub chat_id: String,
+    pub source_id: String,
+    pub title: String,
+    pub endpoint: String,
+    pub ticket: String,
+    pub prefix: String,
+    pub count: usize,
+}
+
+pub fn register(conn: &Connection, s: &Source) -> Result<(), DbError> {
+    let tx = conn.unchecked_transaction()?;
+    if session_moves::get(&tx, &s.chat_id)?.is_some() {
+        return Err(DbError::Invalid("This session has moved.".into()));
+    }
+    let affected = tx.execute(
+        "INSERT INTO branch_sources(source_id,chat_id,title,endpoint,ticket,prefix,row_count)
+        VALUES (?1,?2,?3,?4,?5,?6,?7)
+        ON CONFLICT(source_id) DO UPDATE SET ticket=excluded.ticket
+        WHERE branch_sources.chat_id=excluded.chat_id AND branch_sources.endpoint=excluded.endpoint
+        AND branch_sources.prefix=excluded.prefix AND branch_sources.row_count=excluded.row_count",
+        params![
+            s.source_id,
+            s.chat_id,
+            s.title,
+            s.endpoint,
+            s.ticket,
+            s.prefix,
+            s.count
+        ],
+    )?;
+    if affected == 0 {
+        return Err(DbError::Invalid(
+            "This share belongs to another review.".into(),
+        ));
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+pub fn list(conn: &Connection) -> Result<Vec<Source>, DbError> {
+    let mut statement = conn.prepare(
+        "SELECT source_id,chat_id,title,endpoint,ticket,prefix,row_count FROM branch_sources",
+    )?;
+    let rows = statement.query_map([], |r| {
+        Ok(Source {
+            source_id: r.get(0)?,
+            chat_id: r.get(1)?,
+            title: r.get(2)?,
+            endpoint: r.get(3)?,
+            ticket: r.get(4)?,
+            prefix: r.get(5)?,
+            count: r.get(6)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+pub fn active(conn: &Connection, chat: &str) -> Result<bool, DbError> {
+    Ok(conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM branch_sources WHERE chat_id=?1)",
+        [chat],
+        |r| r.get(0),
+    )?)
+}
+
+pub fn remove(conn: &Connection, source: &str, ticket: &str) -> Result<(), DbError> {
+    conn.execute(
+        "DELETE FROM branch_sources WHERE source_id=?1 AND ticket=?2",
+        params![source, ticket],
+    )?;
+    Ok(())
+}

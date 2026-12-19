@@ -27,6 +27,7 @@ pub mod idle_compaction_queue;
 pub mod sql_types;
 mod sqlite;
 pub use sqlite::{OpenOptions, open_sqlite};
+pub mod branch_sources;
 mod chat_assignments;
 mod chat_handoffs;
 mod chat_native_sessions;

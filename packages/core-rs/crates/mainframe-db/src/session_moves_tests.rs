@@ -68,3 +68,36 @@ fn an_unknown_chat_is_not_found() {
     let missing = commit(db.connection(), "nope", &record("m1"));
     assert!(matches!(missing, Err(DbError::NotFound { .. })));
 }
+
+#[test]
+fn active_share_survives_reopen_and_blocks_moves_until_access_ends() {
+    use crate::branch_sources::{self, Source};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("live.db");
+    let db = open(&path);
+    add_chat(&db);
+    let binding = Source {
+        chat_id: "c".into(),
+        source_id: "branch_a".into(),
+        title: "Launch".into(),
+        endpoint: "https://cloud.example".into(),
+        ticket: "test credential".into(),
+        prefix: "reviewed".into(),
+        count: 2,
+    };
+    branch_sources::register(db.connection(), &binding).unwrap();
+    drop(db);
+    let db = open(&path);
+    let conn = db.connection();
+    let saved = branch_sources::list(conn).unwrap();
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].chat_id, "c");
+    branch_sources::remove(conn, "branch_a", "expired").unwrap();
+    assert!(matches!(
+        commit(conn, "c", &record("m1")),
+        Err(DbError::Invalid(_))
+    ));
+    branch_sources::remove(conn, "branch_a", &binding.ticket).unwrap();
+    commit(conn, "c", &record("m1")).unwrap();
+    assert!(branch_sources::register(conn, &binding).is_err());
+}
