@@ -92,6 +92,7 @@ export function useMacBuild(home: HomeRef) {
     setPending({ kind: 'checking' });
     try {
       return await sendMacBuild(home, bot, question, {
+        signal: controller.signal,
         decide: (review) =>
           new Promise<boolean>((resolve) => {
             answer = (build) => (setPending({ kind: 'checking' }), resolve(build));
@@ -114,5 +115,5 @@ export function useMacBuild(home: HomeRef) {
     ) : pending?.kind === 'waiting' ? (
       <Waiting pending={pending} />
     ) : null;
-  return { send, panel, sending: pending && SENDING[pending.kind] };
+  return { send, panel, cancel: () => stop.current?.(), sending: pending && SENDING[pending.kind] };
 }

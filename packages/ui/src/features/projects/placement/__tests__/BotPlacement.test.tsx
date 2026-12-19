@@ -88,4 +88,7 @@ it('on a Home elsewhere, asks which This Mac project to link before listing its 
   });
   act(() => answerWorkerProject(undefined));
   expect(screen.getByTestId('placement-mac-link')).toHaveTextContent('Link a project on This Mac');
+  fireEvent.click(screen.getByTestId('placement-mac-link-choose'));
+  await act(async () => answerWorkerProject('p'));
+  expect(screen.getByTestId('placement-mac-link')).toHaveTextContent('Home here can ask your private bots');
 });

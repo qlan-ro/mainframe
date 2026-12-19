@@ -28,6 +28,7 @@ export interface BotMentionProviderProps {
   /** Shown under a single private mention, before Send. */
   choice?: ReactNode;
   sending?: string;
+  cancelReview?: () => void;
   children: ReactNode;
 }
 

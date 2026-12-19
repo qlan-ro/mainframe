@@ -122,6 +122,8 @@ function prompts(decisions: boolean[] = [], onWait: () => void = () => {}) {
 }
 
 it.each([
+  ['a diagnostic question', HOME, FINCH, 'why does the build script fail?', false],
+  ['a polite request', HOME, FINCH, 'Could you please rebuild the iOS app?', true],
   ['a build of a Mac specialist from the server Home', HOME, FINCH, '@Finch build the iOS app', true],
   ['an ordinary question to the same specialist', HOME, FINCH, 'Is the release date right?', false],
   ['a build asked from a Home on This Mac', { ...HOME, workerId: 'local' }, FINCH, 'Build it', false],
@@ -255,6 +257,14 @@ it('lets the person cancel while waiting for This Mac', async () => {
   fireEvent.click(screen.getByTestId('mac-build-cancel'));
   await waitFor(async () => expect(await sent).toBeInstanceOf(ConsultRefused));
   expect(screen.queryByTestId('mac-build-waiting')).toBeNull();
+  expect(mac.bodies).toEqual([]);
+});
+
+it('cancels the build if the draft changes before dispatch', async () => {
+  const controller = new AbortController();
+  const result = sendMacBuild(HOME, FINCH, question, { ...prompts(), signal: controller.signal });
+  controller.abort();
+  await expect(result).rejects.toThrow(/cancelled/);
   expect(mac.bodies).toEqual([]);
 });
 

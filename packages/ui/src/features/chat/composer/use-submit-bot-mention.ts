@@ -100,6 +100,11 @@ export function useSubmitBotMention(bridge: LexicalComposerBridge | null, send: 
     pendingRef.current = true;
     setPending(true);
     setFailure(null);
+    const unsubscribe =
+      mentions.cancelReview &&
+      bridge?.subscribe(() => {
+        if (bridge.getBotDraft() !== draft) mentions.cancelReview?.();
+      });
     void (async () => {
       try {
         if (sharedSend) await sharedSend(bot.id, draft.question);
@@ -110,6 +115,7 @@ export function useSubmitBotMention(bridge: LexicalComposerBridge | null, send: 
       } catch (error) {
         reject(failureMessage(error));
       } finally {
+        unsubscribe?.();
         pendingRef.current = false;
         setPending(false);
       }

@@ -69,6 +69,12 @@ afterEach(() => resetNewThreadDraft(ID));
 it.each<[string, Partial<DraftCfg>, unknown[], unknown[][]]>([
   ['a project draft', {}, ['claude', DRAFT], []],
   [
+    'a mapped input on the worker’s default checkout',
+    { inputFolders: ['/srv/stock'] },
+    ['claude', { ...DRAFT, inputFolders: ['/srv/stock'] }],
+    [],
+  ],
+  [
     'an existing worktree',
     { projectId: 'p2', adapterId: 'codex', model: 'gpt-5', permissionMode: 'plan', ...WORKTREE },
     [

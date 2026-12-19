@@ -1,11 +1,11 @@
 import { Button } from '@/components/ui/button';
-import { linkMacProject, macProjectOf } from './mac-bots';
+import { linkMacProject, useMacProject } from './mac-bots';
 import { LOCAL_WORKER, type Origin } from './placement-store';
 
 /** On a Home elsewhere: which This Mac project's private bots it may ask. Only a person links them. */
 export function MacBotsLink({ origin, projectName }: { origin: Origin; projectName: string }) {
+  const linked = useMacProject(origin) != null;
   if (origin.workerId === LOCAL_WORKER) return null;
-  const linked = macProjectOf(origin) != null;
   return (
     <div data-testid="placement-mac-link" className="flex items-center justify-between gap-3">
       <span className="min-w-0 text-meta text-muted-foreground">

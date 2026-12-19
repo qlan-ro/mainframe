@@ -108,6 +108,7 @@ function Coordinator({ children, ...props }: Coord) {
       fileReferences
       loadDrafts={local.loadDrafts}
       choice={build.panel}
+      cancelReview={build.cancel}
       sending={build.sending}
     >
       {failed && (

@@ -128,6 +128,12 @@ function ProjectAudience({ id }: { id: string }) {
   return work?.project ? <Cloud aria-label="Shared project" className="size-3.5 text-ink-secondary" /> : null;
 }
 
+function emptySessions(filter?: ProjectFilter) {
+  if (filter === 'running') return 'No sessions running';
+  if (filter === 'needs-you') return 'No sessions need you';
+  return 'No private sessions here';
+}
+
 export function ProjectHeader(props: Props) {
   const { project, view, update, empty } = props;
   const open = useOpenBot();
@@ -167,7 +173,7 @@ export function ProjectHeader(props: Props) {
           <ProjectBots {...props} />
           <SessionActions {...props} />
           <SharedBotSessions localId={project.id} />
-          {empty && <p className="px-2 py-1 text-meta text-muted-foreground">No private sessions here</p>}
+          {empty && <p className="px-2 py-1 text-meta text-muted-foreground">{emptySessions(view?.filter)}</p>}
         </div>
       )}
     </div>

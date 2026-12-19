@@ -37,7 +37,7 @@ export interface ConsultHome {
 const unconfirmed = new Map<string, { requestId: string; pairing: string; remoteHome: string }>();
 
 async function reach(workerId: string): Promise<WorkerApi> {
-  if (!isPaired(workerId)) throw new ConsultRefused(`${workerLabel(workerId)} isn’t paired. Nothing was sent.`);
+  if (!isPaired(workerId)) throw new ConsultRefused('This bot’s worker isn’t paired. Nothing was sent.');
   return refusing(() => workerApi(workerId));
 }
 

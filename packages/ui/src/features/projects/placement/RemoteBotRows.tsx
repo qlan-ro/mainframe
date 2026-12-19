@@ -1,10 +1,9 @@
 import { Bot } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { FadeLabel } from '@/components/ui/fade-label';
-import { originKey, usePlacement, type RemoteBot } from './placement-store';
+import type { RemoteBot } from './placement-store';
+import { useRemoteBots } from './mac-bots';
 import { useActiveWorkerId, workerLabel } from './worker-client';
-
-const NONE: RemoteBot[] = [];
 
 /** Private specialists created on another worker: a click opens them there. */
 export function RemoteBotRows({
@@ -17,7 +16,7 @@ export function RemoteBotRows({
   open: (bot: RemoteBot) => void;
 }) {
   const workerId = useActiveWorkerId();
-  const bots = usePlacement((p) => p.remoteBots[originKey({ workerId, projectId })] ?? NONE);
+  const bots = useRemoteBots({ workerId, projectId });
   return bots.map((bot) => (
     <Button
       variant="ghost"

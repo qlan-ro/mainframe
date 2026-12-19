@@ -37,6 +37,8 @@ function detachedFolder(path: string): string {
 /** Where the session will run, as the branch picker has it. */
 function Where({ draft, branch }: { draft: DraftCfg; branch: string | null | undefined }) {
   const env = draftEnvironment(draft);
+  const worker = getActiveDaemon();
+  const checkout = worker.kind === 'remote' ? worker.label : 'Local checkout';
   switch (env.kind) {
     case 'temporary':
       return 'Temporary session, deleted when closed';
@@ -55,10 +57,10 @@ function Where({ draft, branch }: { draft: DraftCfg; branch: string | null | und
     case 'local':
       return branch ? (
         <>
-          Local checkout on <Code>{branch}</Code>
+          {checkout} on <Code>{branch}</Code>
         </>
       ) : (
-        'Local checkout'
+        checkout
       );
   }
 }

@@ -24,7 +24,7 @@ import {
   type Placed,
   type RemoteBot,
 } from './placement-store';
-import { WorkerUnavailable, conversationStarted, workerApi, workerLabel } from './worker-client';
+import { WorkerUnavailable, conversationStarted, workerApi } from './worker-client';
 
 export type SwitchToWorker = (workerId: string) => Promise<void>;
 
@@ -102,7 +102,10 @@ async function chatOn(workerId: string, chatId: string): Promise<Chat | undefine
 async function startedElsewhere(slot: string, args: HomeArgs): Promise<boolean> {
   const opened = usePlacement.getState().opened[slot];
   if (!opened || opened.workerId === getActiveDaemon().id) return false;
-  const chat = isPaired(opened.workerId) ? await chatOn(opened.workerId, opened.chatId) : undefined;
+  if (!isPaired(opened.workerId)) {
+    throw new WorkerUnavailable('Pair the original worker again to check where this conversation started.');
+  }
+  const chat = await chatOn(opened.workerId, opened.chatId);
   if (!chat || !conversationStarted(chat)) {
     if (!chat) forgetOpened(slot);
     return false;
@@ -131,7 +134,8 @@ export async function openHome(args: HomeArgs): Promise<void> {
   if (await startedElsewhere(slot, args)) return;
   const workerId = preferredWorker(placement, myWork ? undefined : origin);
   if (workerId === origin.workerId) return args.openHere();
-  if (!isPaired(workerId)) throw new WorkerUnavailable(`${workerLabel(workerId)} isn’t paired. Choose another worker.`);
+  if (!isPaired(workerId))
+    throw new WorkerUnavailable('The selected worker is no longer paired. Choose another in Account and workers.');
   if (await startedHere(slot, origin, args)) return;
   const projectId = myWork ? MY_WORK : await workerProject(workerId, origin, args.originName);
   if (!projectId) return;

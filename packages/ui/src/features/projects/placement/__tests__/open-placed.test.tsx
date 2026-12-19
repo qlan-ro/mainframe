@@ -104,6 +104,15 @@ it('starts an empty coordinator on the default worker, in the project the person
   expect(usePlacement.getState().opened[slot]).toEqual({ workerId: 'studio', projectId: 'sp', chatId: 'c-studio' });
 });
 
+it('does not silently restart on this Mac after the original worker was unpaired', async () => {
+  recordOpened(slot, { workerId: 'unpaired', projectId: 'sp', chatId: 'c-studio' });
+  setDefaultWorker('local');
+  const args = home();
+  await expect(openHome(args)).rejects.toBeInstanceOf(WorkerUnavailable);
+  expect(args.openHere).not.toHaveBeenCalled();
+  expect(usePlacement.getState().opened[slot]?.chatId).toBe('c-studio');
+});
+
 it('keeps a started conversation on its worker after the default changes, and opens nothing while it is offline', async () => {
   recordOpened(slot, { workerId: 'studio', projectId: 'sp', chatId: 'c-studio' });
   worker.started = true;

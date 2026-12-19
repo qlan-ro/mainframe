@@ -99,7 +99,9 @@ export function BotMentionNotice({
       {target && !target.shared && draft.targets.length === 1 && (
         <>
           {mentions?.choice}
-          <DraftPicker key={target.key} chip={target.key} pending={pending} />
+          {!mentions?.bots.find((bot) => bot.id === target.id)?.worker && (
+            <DraftPicker key={target.key} chip={target.key} pending={pending} />
+          )}
         </>
       )}
       {pending && <p>{mentions?.sending ?? 'Sending bot consult…'}</p>}

@@ -83,3 +83,21 @@ it('reads the changes of a session it only knows from the list', () => {
   renderStrip();
   expect(changesOptions).toHaveBeenLastCalledWith(expect.objectContaining({ projectId: 'p1', chatId: 'chat-1' }));
 });
+
+it('identifies the remote worker after the first message', async () => {
+  const { getActiveDaemon, setActiveDaemon } = await import('@/lib/daemon/active-daemon');
+  const original = getActiveDaemon();
+  try {
+    setActiveDaemon({
+      id: 'studio',
+      kind: 'remote',
+      label: 'Studio Server',
+      baseUrl: 'https://worker.example',
+      token: 'test',
+    });
+    renderStrip();
+    expect(screen.getByTestId('composer-worktree-trigger')).toHaveTextContent('Studio Server');
+  } finally {
+    setActiveDaemon(original);
+  }
+});

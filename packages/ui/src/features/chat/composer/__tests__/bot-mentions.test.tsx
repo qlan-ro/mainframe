@@ -272,3 +272,25 @@ it('sends one chosen file with a private consult only, never to a shared bot', a
   expect(screen.queryByTestId('composer-file-reference')).toBeNull();
   setActiveDaemon({ id: 'local', kind: 'local', label: 'Local', baseUrl: 'http://127.0.0.1:0', token: null });
 });
+
+it('cancels a pending checkout review when the question changes and keeps the new draft', async () => {
+  let cancel!: () => void;
+  const request = new Promise<void>((_, reject) => {
+    cancel = () => reject(new Error('cancelled'));
+  });
+  const onNew = vi.fn();
+  render(
+    <BotMentionProvider bots={[FINCH]} onConsult={() => request} cancelReview={() => cancel()}>
+      <Harness onNew={onNew} />
+    </BotMentionProvider>,
+  );
+  const field = await findField();
+  await selectFinch(field, 'keyboard');
+  typeInto(field, 'Build the app');
+  pressKey(field, 'Enter');
+  await screen.findByText('Sending bot consult…');
+  typeInto(field, ' tomorrow');
+  await waitFor(() => expect(screen.queryByText('Sending bot consult…')).toBeNull());
+  expect(fieldText(field)).toContain('tomorrow');
+  expect(onNew).not.toHaveBeenCalled();
+});

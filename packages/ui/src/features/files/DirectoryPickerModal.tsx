@@ -7,6 +7,8 @@
  * scroll region, not the stock form padding — the one deviation from the v2
  * dialog recipe here.
  */
+import { useSyncExternalStore } from 'react';
+import { getActiveDaemon, subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useDirectoryPicker } from '@/features/files/use-directory-picker';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useRecentDirectories } from '@/store/recent-directories';
@@ -22,7 +24,8 @@ export function DirectoryPickerModal() {
   const resolve = useDirectoryPicker((s) => s.resolve);
   const port = useDaemonPort();
 
-  const recents = useRecentDirectories((s) => s.paths);
+  const worker = useSyncExternalStore(subscribeActiveDaemon, getActiveDaemon);
+  const recents = useRecentDirectories((s) => (worker.kind === 'local' ? s.paths : s.workers[worker.id])) ?? [];
   const addRecent = useRecentDirectories((s) => s.addRecent);
 
   const { tree, rootPath, selectedPath, selectedType, rootError, loading, navigate, toggle, select } = usePickerTree(
@@ -31,11 +34,17 @@ export function DirectoryPickerModal() {
   );
 
   const isDirectoryMode = pending?.mode !== 'file';
-  const canConfirm =
-    selectedPath !== null && (isDirectoryMode ? selectedType === 'directory' : selectedType === 'file');
+  const currentFolder = isDirectoryMode && rootPath.startsWith('/') && !loading && !rootError ? rootPath : null;
+  const target =
+    selectedPath === null
+      ? currentFolder
+      : selectedType === (isDirectoryMode ? 'directory' : 'file')
+        ? selectedPath
+        : null;
 
   function confirm(path: string) {
-    if (isDirectoryMode) addRecent(path);
+    if (getActiveDaemon().id !== worker.id) return;
+    if (isDirectoryMode) addRecent(path, worker.id);
     resolve(path);
   }
 
@@ -92,8 +101,8 @@ export function DirectoryPickerModal() {
             <Button
               size="sm"
               data-testid="directory-picker-confirm"
-              disabled={!canConfirm}
-              onClick={() => canConfirm && selectedPath && confirm(selectedPath)}
+              disabled={!target}
+              onClick={() => target && confirm(target)}
             >
               Select
             </Button>

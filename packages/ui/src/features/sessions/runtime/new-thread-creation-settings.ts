@@ -45,7 +45,7 @@ export function createDraftChat(port: number, cfg: InitializedDraft): Promise<Ch
   return createAcpSession(port, cfg.adapterId, {
     ...(cfg.projectId != null && { projectId: cfg.projectId }),
     ...(cfg.projectId != null && boundProjectPath !== undefined && { boundProjectPath }),
-    ...(cfg.projectId != null && boundProjectPath !== undefined && inputFolders?.length && { inputFolders }),
+    ...(cfg.projectId != null && inputFolders?.length && { inputFolders }),
     ...(useWorktree && path !== undefined && branchName !== undefined && { worktree: { path, branchName } }),
     model: cfg.model,
     permissionMode: cfg.permissionMode,

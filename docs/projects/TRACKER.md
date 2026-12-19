@@ -50,6 +50,10 @@
 | #636 | Authenticate forwarded personal workers | Opus high | `task_sUfmP0Rg5aFR_IES2ijn-` | `feat/projects-ssh-auth` | Integrated `496b15ece`. Three strict authentication tests passed. Desktop bridge enabled in `285bebdbc` |
 | #636 | Prepare a reviewed Git transfer | Opus high | `task_9xo3v1sAw_1DhdTdzJ24V` | `feat/projects-move-git` | Integrated `842a4101e`. Eleven tests passed including cancellation after an edit |
 | #636 | Freeze source turn admission during moves | Opus high | `task_X_mO50monKjFxnlp9uQv_` | `feat/projects-move-lock` | Integrated `91cc15f5e`. Idle and read-only gates covered on the branch |
+| #639 | Review worker shares and forks | Opus high | `task_tiuD_OXJR5RrdlNcn9Iv7` | `c96b8ab66` | Reviewed. Fixes in progress |
+| #633 | Review personal placement and mentions | Opus high | `task_WaB_gk_nKMRHa5rJc6Sve` | `c96b8ab66` | Reviewed. Fixes in progress |
+| #633 | Restore the intended bot through remounts | Opus high | `task_olYUKJ881Jjug0vsf8B9n` | `feat/projects-chip-restore` | In progress |
+| #639 | End permanently unavailable shares | Opus high | `task_FeXJjgwgiYyXRn05mVquv` | `feat/projects-branch-end` | In progress |
 | #641 | Keep later prototype journeys separate from first release | — | — | — | Later |
 | #636 | Review and confirm a move | Opus high | `task_C9RdPdfPWEa4VN3vA5V4G` | `feat/projects-move-ui` | Integrated `e8b34fe22`. Recovery checks passed between isolated worker databases |
 | #636 | Open drafts on another personal worker | Opus high | `task_RbJ45Gc_MBHclF1EfKIRG` | `feat/projects-worker-drafts` | Integrated `280c48245`. 99 checks on branch |
@@ -57,11 +61,11 @@
 | #636 | Set up worker providers | Opus high | `task_Xx_l99iMLOj7oAeMBHeBG` | `feat/projects-worker-providers` | Integrated `ceac7be45`. 194 native and 103 desktop tests on branch |
 | #636 | Delegate an explicit build to a Mac specialist | Opus high | `task_cZrs34H-LNgBrKHZEZlJs` | `feat/projects-mac-build` | Integrated `d03ec89fe`. 722 branch checks |
 | #636 | Confirm additional folders on the chosen worker | Opus high | `task_pRbERiIwMrTCjbzcDQxGu` | `feat/projects-extra-folders` | Integrated `043baf8cc` as worker schema 64 |
-| #636 | One Mac file in a worker job | Opus high | `task_AlrwRtIpD7mDnXCtfjPLd` | `feat/projects-file-ref` | In progress |
+| #636 | One Mac file in a worker job | Opus high | `task_AlrwRtIpD7mDnXCtfjPLd` | `feat/projects-file-ref` | Integrated `6ced045cf`. Verified private context removal with simultaneous extra folders |
 | #636 | Share one bot protocol between Pocket and desktop | Opus medium | `task_IxzUojp2pYViBOlshg_Mn` | `feat/projects-bot-transport` | Integrated `b07d49730`. 1,250 client, 240 mobile and 86 UI tests on branch |
 | #639 | Worker sends a live branch view | Opus high | `task_yhGDEqgEDXd3IJ7jlyJzU` | `feat/projects-live-channel` | Integrated `caa80947e` with coordinator fixes. Eight channel tests. Delegated interop probe waiting for permission |
 | #634 | Control private specialist handoffs | Opus medium | `task_gRhfW9y5KN5_h_vOZbZ6g` | `feat/projects-specialist-settings` | Integrated `4b5b80ee2`. Settings, stale saves and Manual approval tests passed on branch |
-| #636 | Discover newly installed SSH worker providers | Opus medium | `task_PQExR6J_bRpxOK3EARX-y` | `feat/projects-provider-path` | Local `4fca74ee2`. 85 runtime and 42 shell tests on branch |
+| #636 | Discover newly installed SSH worker providers | Opus medium | `task_PQExR6J_bRpxOK3EARX-y` | `feat/projects-provider-path` | Integrated `c96b8ab66`. 85 runtime and 42 shell tests on branch |
 | #636 | Check Pocket on iOS with a separate worker | Opus high | `task_i0DPct4OU3bMFg2Sg2W8l` | `feat/projects-pocket-qa` | In progress |
 
 ## Journey checks
@@ -95,7 +99,7 @@
 | J25 | S4 | Preview a multi-file artifact | Live subset | Field notes loaded bundled CSS and suppressed the script. Both viewers saw binary file details. Version-specific permission controls remain open. |
 | J26 | S4 | Overwrite a newer version or keep the draft | Live subset | James saw both versions in a diff. Keep v2 preserved his draft and both versions. Offline and overwrite pending |
 | J27 | S5 | Connect a personal worker | Live subset | Signed out, paired a second strict daemon using the CLI and created Printing there. Anonymous projects request returned 401. Linux SSH install pending. |
-| J28 | S5 | Edit a file on a remote worker | In progress | Integrated `280c48245`. Worker file and disconnected checks still need live QA |
+| J28 | S5 | Edit a file on a remote worker | Live subset | Opened Stock instructions on the Mac through a confirmed project link. Stopped the personal worker before saving. Retry kept the unsaved edit and saved revision 2 only on the worker. |
 | J29 | S5 | Resume a bot or approve a job in Pocket | In progress | Integrated UI. Live check pending |
 | J30 | S6 | Watch a reply arrive on another Mac | Live subset | James shared two rows with Olivia and sent a follow-up. Both new rows arrived live. Stop sharing cleared her view |
 | J31 | S7 | Create two files with the same name on one server | Live subset | James and Olivia opened notes.txt through separate gateways on Studio Server. James read Blue and Olivia read Green. Both ran a session with the mock provider. |
@@ -105,11 +109,11 @@
 | J35 | S8 | Specialist delegation preferences | In progress | Ask first and Manual integrated in `4b5b80ee2`. Automatic and limits stay later. |
 | J36 | S8 | Connect a personal tracker | Later | — |
 | J37 | S8 | Plan the day from an issue | Later | — |
-| J38 | S5 | Check the remote revision | In progress | Exact Git comparison covered in tests. Live check on a folder outside Git |
-| J39 | S5 | Ask for a folder the session cannot see | In progress | Explicit file selection assigned |
-| J40 | S5 | Build from multiple sources | In progress | Integrated additional input choices. Live directory check pending |
-| J41 | S7 | Delegate with one personal file | In progress | Explicit file selection assigned |
-| J42 | S5 | Run a Mac build from the server | In progress | Home to Mac checkout checks integrated. Live build pending |
+| J38 | S5 | Check the remote revision | Live subset | Run on compared 68165c9 on the Mac with 28a2e7e on the worker and identified one uncommitted file. Back kept the prompt and folder choices. Send stayed blocked until the checkout decision. |
+| J39 | S5 | Ask for a folder the session cannot see | Live subset | Selected paper.txt in a paired worker draft. The tile named the destination and disappeared after Send. The rendered history contained only the question and mock reply. |
+| J40 | S5 | Build from multiple sources | Live subset | Send and Enter stayed blocked without the second folder. Back kept both inputs. Mapped layout-print to stock and verified the worker saved its own path. Removing stock blocked the next message and Retry succeeded after restoration. |
+| J41 | S7 | Delegate with one personal file | Live subset | Referenced paper.txt from the Mac for one message on Studio Server. The active worker received a new private session, the other workspace received none. The name disappeared after Send and the footer kept the worker label. Provider was a fixture. |
+| J42 | S5 | Run a Mac build from the server | Live subset | Linked Printing to Layout, selected Finch from the server coordinator and saw both commits. Cancel retained the draft. Retry recorded the chosen Mac commit in the receipt. Mock provider only. |
 | J43 | S5 | Move a coding session | Live subset | Cancel created no import. Moved six messages to Studio Server. Verified v2 at HEAD, v3 staged, v4 unstaged, a new file and an excluded log. Following the source link reopened the same worktree. A later edit stayed on the server. See [recovery tests](MOVES.md) |
 | J44 | S7 | Work with a shared Designer | Live subset | James and Olivia opened separate Shared Designer threads on Studio Server. James read Olivia’s thread without a composer or controls. |
 | J45 | S7 | Mention a shared bot from Home | Live subset | James saw the audience in the inline chip and sent once from Home. Olivia read the question and reply. The worker held two direct conversations and one consult. |
@@ -120,6 +124,6 @@
 | J50 | S6 | What can Olivia reopen after she rejoins? | Live subset | Olivia forked four messages. After James stopped sharing, reloading her app reopened her own copy. Removal and rejoining with this fork still need a replay. |
 | J51 | S7 | Keep the outcome available tomorrow | Live subset | With James’s worker stopped, Olivia opened the published HTML bundle and inspected its binary file. Independent server streaming is still open. |
 | J52 | S3 | Add personal coordinator instructions | Live subset | Olivia kept her preference after James changed the team rules. His personal field stayed empty |
-| J53 | S2 | Navigate projects, bots and sessions | Live subset | Navigated from My Work to Layout, reopened Home and selected specialists and sessions in Northwind. Grouping and filtering still need a pass. |
+| J53 | S2 | Navigate projects, bots and sessions | Live subset | Grouped Layout sessions by status. Running and Needs you hid its four idle rows while Wayfinder and Finch stayed visible. All sessions restored the four rows. |
 
 Live subset checks used the isolated desktop renderer and Rust workers on December 19, starting with `36db941a1` and the integration changes for account sync. James and Olivia used different browser profiles, worker databases and a real Cloud router with a local test identity provider. No native build, real provider turn or device is implied.

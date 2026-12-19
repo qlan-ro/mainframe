@@ -185,3 +185,36 @@ it('a second request resolves the first with null and ignores its late listing',
   await click(get('confirm'));
   await expect(second).resolves.toBe('/Users/me/second');
 });
+
+it('accepts a pasted absolute folder after a successful browse even when empty', async () => {
+  const { picked } = await open();
+  typePath('/srv/artwork');
+  await press('Enter');
+  expect(get('empty')).toBeVisible();
+  expect(get('confirm')).toBeEnabled();
+  await click(get('confirm'));
+  await expect(picked).resolves.toBe('/srv/artwork');
+});
+
+it('keeps recent folders on the worker where they were picked', async () => {
+  const { getActiveDaemon, setActiveDaemon } = await import('@/lib/daemon/active-daemon');
+  const previous = getActiveDaemon();
+  try {
+    useRecentDirectories.getState().addRecent('/Users/me/local-only');
+    setActiveDaemon({
+      id: 'remote-1',
+      label: 'Server',
+      kind: 'remote',
+      baseUrl: 'https://worker.example',
+      token: 'test',
+    });
+    const { picked } = await open([folder('/srv/on-worker')]);
+    expect(query('recent')).toBeNull();
+    await click(get('row-/srv/on-worker'));
+    await click(get('confirm'));
+    await expect(picked).resolves.toBe('/srv/on-worker');
+    expect(useRecentDirectories.getState().paths).toEqual(['/Users/me/local-only']);
+  } finally {
+    act(() => setActiveDaemon(previous));
+  }
+});

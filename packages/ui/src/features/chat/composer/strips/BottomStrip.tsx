@@ -10,9 +10,10 @@
  * column's.
  */
 import { useContext, useState } from 'react';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { PanelColumnContext } from '@/features/session-panel/panel-control-store';
 import { useAuiState } from '@assistant-ui/react';
-import { FolderGit2, Lock, Monitor, Timer } from 'lucide-react';
+import { FolderGit2, Lock, Monitor, Server, Timer } from 'lucide-react';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { cn } from '@/lib/utils';
 import { BranchPopover } from '@/features/git/BranchPopover';
@@ -80,12 +81,20 @@ function WherePart({
   const isolated = session.worktreePath != null;
   const path = session.worktreePath ?? projectPath;
   const directory = path && directoryName(path);
-  const Icon = isolated ? FolderGit2 : Monitor;
-  const runsIn = [isolated ? 'Runs in a worktree' : 'Runs in the local checkout', directory].filter(Boolean).join(', ');
+  const worker = getActiveDaemon();
+  const remote = worker.kind === 'remote';
+  const Icon = isolated ? FolderGit2 : remote ? Server : Monitor;
+  const place = isolated ? 'Worktree' : remote ? worker.label : 'Local';
+  const location = isolated ? 'Runs in a worktree' : 'Runs in the local checkout';
+  const runsIn = [remote ? `Runs on ${worker.label}${isolated ? ' in a worktree' : ''}` : location, directory]
+    .filter(Boolean)
+    .join(', ');
   const content = (
     <>
       <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-      <span className="font-medium @max-[400px]/composer:hidden">{isolated ? 'Worktree' : 'Local'}</span>
+      <span className="max-w-40 truncate font-medium @max-[400px]/composer:hidden">
+        {remote && isolated ? `${worker.label} · Worktree` : place}
+      </span>
     </>
   );
   if (!chat) {

@@ -3,7 +3,7 @@
  * Listed only through a Run on binding a person confirmed from that Home's
  * project to a project on This Mac; read live there, ids and names only.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import { askWorkerProject, boundProject } from './choose-project';
 import { LOCAL_WORKER, originKey, usePlacement, type Origin, type RemoteBot } from './placement-store';
@@ -39,9 +39,12 @@ export async function macSpecialists(origin: Origin): Promise<RemoteBot[]> {
     .map((b) => ({ workerId: LOCAL_WORKER, projectId, botId: b.id, name: b.name }));
 }
 
+export function useMacProject(origin: Origin) {
+  return useSyncExternalStore(useLinkVersion.subscribe, () => macProjectOf(origin));
+}
+
 export function useMacSpecialists({ workerId, projectId }: Origin): RemoteBot[] {
-  const version = useLinkVersion((s) => s.version);
-  const linked = macProjectOf({ workerId, projectId });
+  const linked = useMacProject({ workerId, projectId });
   const key = JSON.stringify([originKey({ workerId, projectId }), linked]);
   const [read, setRead] = useState<{ key: string; bots: RemoteBot[] }>();
   useEffect(() => {
@@ -59,7 +62,7 @@ export function useMacSpecialists({ workerId, projectId }: Origin): RemoteBot[] 
     return () => {
       live = false;
     };
-  }, [workerId, projectId, linked, key, version]);
+  }, [workerId, projectId, linked, key]);
   if (!linked) return NONE;
   return read?.key === key ? read.bots : (lastRead.get(key) ?? NONE);
 }

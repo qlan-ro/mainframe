@@ -23,7 +23,7 @@ import { WorkerUnavailable, workerApi, workerLabel, type WorkerApi } from './wor
 
 type Checkout = GitCheckoutStatus;
 
-const BUILD = /\b(re)?build(s|ing)?\b/i;
+const BUILD = /^\s*(?:@\S+\s+)?(?:(?:can|could|would) you\s+)?(?:please\s+)?(?:re)?build\b/i;
 
 /** Only a build the person asked a This Mac specialist for, from a Home elsewhere. */
 export function isMacBuild(home: HomeRef, bot: RemoteBot, question: string): boolean {
@@ -45,6 +45,7 @@ export interface BuildReview extends Inputs {
 }
 
 export interface BuildPrompts {
+  signal?: AbortSignal;
   /** Resolves true to build the Mac's current checkout, false to cancel. */
   decide(review: BuildReview): Promise<boolean>;
   /** Resolves when it's time to try the Mac again; rejects when the person cancels. */
@@ -74,6 +75,7 @@ interface Sent {
 const unconfirmed = new Map<string, Sent>();
 
 interface Attempt {
+  signal?: AbortSignal;
   home: HomeRef;
   bot: RemoteBot;
   question: string;
@@ -129,9 +131,11 @@ async function send(a: Attempt, target: ConsultHome, now: Inputs): Promise<Remot
   if (now.home.commit !== mac.commit && now.home.commit) build.instead = now.home.commit;
   if (!unconfirmed.has(a.key)) {
     const before = await onMac(target.api, () => target.api.consults(a.bot.projectId, target.remoteHome));
+    if (a.signal?.aborted) throw cancelled();
     const sent = { inputs: now, decided: a.decided != null, before: new Set(before.map((r) => r.chatId)), build };
     unconfirmed.set(a.key, sent);
   }
+  if (a.signal?.aborted) throw cancelled();
   const row = await dispatchConsult(a.home, a.bot, a.question, target, unconfirmed.get(a.key)?.build ?? build);
   unconfirmed.delete(a.key);
   return row;
@@ -185,12 +189,19 @@ export async function sendMacBuild(
     question,
   ]);
   const sent = unconfirmed.get(key);
-  const a: Attempt = { home, bot, question, key, requested: sent?.inputs.home ?? (await readHome(home)) };
+  const a: Attempt = {
+    signal: prompts.signal,
+    home,
+    bot,
+    question,
+    key,
+    requested: sent?.inputs.home ?? (await readHome(home)),
+  };
   if (sent?.decided) a.decided = sent.inputs;
   for (;;) {
     const result = await untilReachable(() => attempt(a), prompts);
     if ('link' in result) return result;
-    if (!(await prompts.decide(result))) throw cancelled();
+    if (prompts.signal?.aborted || !(await prompts.decide(result))) throw cancelled();
     // A new choice is a new request: the unconfirmed one never started a child.
     if (unconfirmed.delete(key)) forgetUnconfirmed(home, bot, question);
     a.decided = { home: result.home, mac: result.mac };
