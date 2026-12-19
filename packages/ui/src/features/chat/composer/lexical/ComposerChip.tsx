@@ -42,7 +42,8 @@ export function ComposerChip({ directiveType, label }: DirectiveChipProps) {
       data-directive-type={directiveType}
       title={label}
       className={cn(
-        'mx-px inline-flex h-5 max-w-[230px] min-w-0 items-center gap-1 rounded-4xl border border-border bg-muted px-1.5 align-[-3px] font-mono text-xs leading-none font-normal select-none',
+        'mx-px inline-flex h-5 min-w-0 items-center gap-1 rounded-4xl border border-border bg-muted px-1.5 align-[-3px] font-mono text-xs leading-none font-normal select-none',
+        directiveType === SHARED_BOT ? 'max-w-full' : 'max-w-[230px]',
         TINT[directiveType] ?? 'text-accent-ink',
       )}
     >

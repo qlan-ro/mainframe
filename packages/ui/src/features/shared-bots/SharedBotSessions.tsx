@@ -1,17 +1,14 @@
-import { EyeIcon, MessageSquareIcon } from 'lucide-react';
+import { useNow } from '@/lib/use-now';
+import { formatCompactTime } from '../sessions/compact-time';
+import { AtSignIcon, EyeIcon, MessageSquareIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { openSharedSession } from './api';
 import { personName, useAudience, type Scope } from './audience';
 import { useSharedBotList } from './bots';
 import { useBotSessions, type BotSessionEntry } from './use-bot-sessions';
 
-function when(iso: string) {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-}
-
 function Rows({ localId, scope, entries }: { localId: string; scope: Scope; entries: BotSessionEntry[] }) {
+  const now = useNow();
   const audience = useAudience(scope);
   const mine = scope.project.membershipId;
   return (
@@ -19,10 +16,14 @@ function Rows({ localId, scope, entries }: { localId: string; scope: Scope; entr
       {entries.map((entry) => {
         const own = entry.membershipId === mine;
         const who = personName(audience, entry.membershipId, mine);
-        const Icon = own ? MessageSquareIcon : EyeIcon;
+        const updated = Date.parse(entry.updatedAt);
+        const label = [entry.bot.name, who, entry.kind === 'consult' ? 'request' : ''].filter(Boolean).join(' · ');
+        const Icon = entry.kind === 'consult' ? AtSignIcon : own ? MessageSquareIcon : EyeIcon;
         return (
           <li key={`${entry.bot.id}:${entry.id}`} className="min-w-0">
             <Button
+              title={label}
+              aria-label={label}
               variant="ghost"
               size="sm"
               className="w-full min-w-0 justify-start gap-2 px-1 font-normal focus-visible:focus-line-inset"
@@ -30,11 +31,13 @@ function Rows({ localId, scope, entries }: { localId: string; scope: Scope; entr
               onClick={() => openSharedSession(localId, entry.bot.id, entry.id)}
             >
               <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-              <span className="min-w-0 flex-1 truncate text-left">
-                {entry.bot.name} · {who}
-                {entry.kind === 'consult' ? ' · request' : ''}
-              </span>
-              <span className="shrink-0 text-meta text-muted-foreground">{when(entry.updatedAt)}</span>
+              <span className="min-w-0 truncate text-left">{entry.bot.name}</span>
+              <span className="max-w-[40%] shrink-0 truncate text-meta text-muted-foreground">{who}</span>
+              {Number.isFinite(updated) && (
+                <span className="ml-auto shrink-0 text-meta text-muted-foreground">
+                  {formatCompactTime(updated, now)}
+                </span>
+              )}
             </Button>
           </li>
         );

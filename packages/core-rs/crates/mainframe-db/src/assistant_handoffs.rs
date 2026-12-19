@@ -48,7 +48,7 @@ pub struct AssistantHandoff {
 
 impl ProjectBotsRepository {
     /// Accepted handoffs of the assistant conversation `home`, newest first.
-    pub fn handoffs(&self, home: &str) -> Result<Vec<AssistantHandoff>, DbError> {
+    pub fn assistant_handoffs(&self, home: &str) -> Result<Vec<AssistantHandoff>, DbError> {
         let mut stmt = self.connection().prepare(
             "SELECT h.project_id, p.name, h.bot_name, h.chat_id, h.mode, h.text
              FROM assistant_handoffs h JOIN projects p ON p.id = h.project_id

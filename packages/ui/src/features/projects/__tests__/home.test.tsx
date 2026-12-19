@@ -178,7 +178,10 @@ it('hands only the typed text to the chosen project once and reopens the result 
   fireEvent.click(ask);
   await waitFor(() => expect(fake.open).toHaveBeenCalledWith('child'));
   const request = { requestId: expect.any(String), homeChatId: 'scratch-assistant', projectId: 'p' };
-  expect(fake.personalHandoffs.send.mock.calls[0]).toEqual([42231, { ...request, mode: 'continue', text: 'Which date?' }]);
+  expect(fake.personalHandoffs.send.mock.calls[0]).toEqual([
+    42231,
+    { ...request, mode: 'continue', text: 'Which date?' },
+  ]);
   expect(fake.personalHandoffs.send.mock.calls[1]).toEqual(fake.personalHandoffs.send.mock.calls[0]);
   unmount();
   fake.personalHandoffs.list.mockResolvedValue([
@@ -199,4 +202,19 @@ it.each([
   fireEvent.click(await screen.findByText('Ask Northwind'));
   await waitFor(() => expect(fake.access).toHaveBeenCalledWith('p'));
   expect(fake.personalHandoffs.send).not.toHaveBeenCalled();
+});
+
+it('distinguishes handoff modes with the same project and message after reopening My Work', async () => {
+  const request = { projectId: 'p', projectName: 'Northwind', botName: 'Atlas', text: 'Which date?' };
+  fake.personalHandoffs.list.mockResolvedValue(
+    ['ask', 'continue', 'delegate'].map((mode) => ({
+      ...request,
+      mode,
+      chatId: mode,
+    })),
+  );
+  openMyWork();
+  fireEvent.keyDown(await screen.findByText('3 handoffs'), { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('menuitem', { name: /Delegate · Atlas in Northwind · Which date/ }));
+  expect(await screen.findByLabelText('Reply from Atlas in Northwind')).toHaveTextContent('Answer in delegate');
 });

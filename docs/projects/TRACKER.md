@@ -40,13 +40,15 @@
 | #640 | Recheck access for each workspace | Astra high | `task_uhQsB8wXCuuBHouhlAPbe` | `feat/projects-worker-access` | Staged patch integrated as `334d1c947`. 78 Cloud checks on branch |
 | #640 | Enforce workspace access on the worker | Opus high | `task_5KgJHI2tTXF7yl9Ne0pvb` | `feat/projects-gateway` | Integrated `93fff1427`. All 11 gateway checks pass including ACP and health |
 | #634 | Review a bot's proposed handoff | Opus high | `task_9W5O6m5GXLohSWyYNbhxg` | `feat/projects-handoffs` | Integrated `f9fd53064` at schema 58. Decision and retry tests passed |
-| #636 | Set up a personal worker on a trusted SSH server | Opus high | `task_ZTHZfJpx726d9Avo9Ks6B` | `feat/projects-personal-install` | Native setup in progress |
-| #634 | Choose a project from My Work | Opus high | `task_nT7cULkk0GrGvRSK7UsiR` | `feat/projects-personal-handoffs` | Branch `0c6707c3a` awaiting integration |
+| #636 | Set up a personal worker on a trusted SSH server | Opus high | `task_ZTHZfJpx726d9Avo9Ks6B` | `feat/projects-personal-install` | Native commands in `a6e27d2b1`. UI waits for loopback authentication |
+| #634 | Choose a project from My Work | Opus high | `task_nT7cULkk0GrGvRSK7UsiR` | `feat/projects-personal-handoffs` | Integrated `e150344f9` at schema 60. All three modes exercised on one worker |
 | #640 | Restrict shared bots to worker members | Opus high | `task_UPDHGoqRQC7dx-j-v-WWr` | `feat/projects-shared-directory` | Integrated `30012715c`. Cloud schema 7 and 85 integration tests on branch |
 | #640 | Isolate the shared specialist from private workers | Opus high | `task_jzAJLxxj-i2b2O8BO0OXh` | `feat/projects-shared-runtime` | Integrated `8038c2e36` at schema 59 |
 | #640 | Open a shared bot and follow teammates | Opus high | `task_0ASLlef2EW6chWKn3YpPP` | `feat/projects-shared-bot-ui` | Integrated `f6a68e2dd`. Created Shared Designer on Studio Server as James |
 | #640 | Control own shared bot runs | Opus high | `task_R9XTabEWPEWrgnyLTpHVY` | `feat/projects-shared-control` | In progress |
 | #636 | Use selected Git root before Send | Neon high | `task_dnaTcuQCG2uwd3UUnK67l` | `feat/projects-folder-git` | In progress |
+| #636 | Authenticate forwarded personal workers | Opus high | `task_sUfmP0Rg5aFR_IES2ijn-` | `feat/projects-ssh-auth` | In progress |
+| #636 | Prepare a reviewed Git transfer | Opus high | `task_9xo3v1sAw_1DhdTdzJ24V` | `feat/projects-move-git` | In progress |
 | #641 | Keep later prototype journeys separate from first release | — | — | — | Later |
 
 ## Journey checks
@@ -55,9 +57,9 @@
 | --- | --- | --- | --- | --- |
 | J01 | S2 | Create a project and return to it | Live subset | Created Northwind without signing in. Reload restored the same Home ID |
 | J02 | S1 | Start a session and find it tomorrow | Live subset | Global New session asked for a project. No project opened an unscoped composer |
-| J03 | S2 | Mention a specialist in the coordinator conversation | Live subset | Selected Iris inline. Live provider and shared consult pending |
+| J03 | S2 | Mention a specialist in the coordinator conversation | Live subset | James mentioned Designer privately in Home. A single worker reply appeared without confirmation. Shared request count stayed at one. |
 | J04 | S1 | Turn a file into a private artifact | Live subset | Captured brief.md with the picker after alias fix. Source edit left first draft intact |
-| J05 | S2 | Continue a Home topic in a separate session | Open | — |
+| J05 | S2 | Continue a Home topic in a separate session | Live subset | Cancelled once, then created Launch copy, returned to Home and opened the fork marker with Enter. Mock fork returned extra recorded rows. Provider history boundary still needs verification. |
 | J06 | S2 | Choose between repositories | Live subset | Selected layout-print, the second Git folder. The sent session used its branch and reopened there after reload. The pre-send header showed layout-site, which needs correction. |
 | J07 | S2 | Chat with a bot from the sidebar | Live subset | Created and reopened Iris twice. No duplicate conversation |
 | J08 | S2 | Update instructions in the same Home chat | Live subset | James published v1 and v2. Olivia saw each revision read-only. Pending provider check |
@@ -65,7 +67,7 @@
 | J10 | S2 | Manage personal memory | Live subset | Olivia saved a project preference. Reload and account isolation pending |
 | J11 | S2 | Save a color choice for the project | Live subset | Sent an explicit note in Home. Cloud held only the single sentence. Provider retrieval pending. |
 | J12 | S2 | Complete a personal todo | Live subset | Added, reopened and completed a private todo |
-| J13 | S2 | Ask the personal assistant | In progress | Assistant view integrated |
+| J13 | S2 | Ask the personal assistant | Live subset | My Work sent the same question to Layout using Ask, Delegate and Continue. The worker saved one chat per mode. Continue opened its chat and all three links survived reload. |
 | J14 | S3 | Switch Cloud accounts | Live subset | Device sign-in with two fictional accounts. Real identity provider untested |
 | J15 | S3 | Invite Olivia to a local project | Live subset | Cancelled migration review then promoted Northwind and invited Olivia |
 | J16 | S3 | Accept a project invitation | Live subset | Separate worker created a private Home after acceptance. No inherited Iris or drafts |
@@ -96,8 +98,8 @@
 | J41 | S7 | Delegate with one personal file | Open | — |
 | J42 | S5 | Run a Mac build from the server | Open | — |
 | J43 | S5 | Move a coding session | Open | — |
-| J44 | S7 | Work with a shared Designer | In progress | Owner created a shared specialist and Olivia saw it in her sidebar |
-| J45 | S7 | Mention a shared bot from Home | In progress | Composer submitted once on double Enter and refused attachments |
+| J44 | S7 | Work with a shared Designer | Live subset | James and Olivia opened separate Shared Designer threads on Studio Server. James read Olivia’s thread without a composer or controls. |
+| J45 | S7 | Mention a shared bot from Home | Live subset | James saw the audience in the inline chip and sent once from Home. Olivia read the question and reply. The worker held two direct conversations and one consult. |
 | J46 | S6 | View one branch without worker access | Live subset | Olivia viewed the selected branch from her own worker without pairing to James. No input controls |
 | J47 | S6 | When the source goes offline | Open | — |
 | J48 | S6 | Fork during a reply | Open | — |
@@ -105,6 +107,6 @@
 | J50 | S6 | What can Olivia reopen after she rejoins? | Live subset | Olivia forked four messages. After James stopped sharing, reloading her app reopened her own copy. Removal and rejoining with this fork still need a replay. |
 | J51 | S7 | Keep the outcome available tomorrow | Open | — |
 | J52 | S3 | Add personal coordinator instructions | Live subset | Olivia kept her preference after James changed the team rules. His personal field stayed empty |
-| J53 | S2 | Navigate projects, bots and sessions | In progress | Integrated UI. Live check pending |
+| J53 | S2 | Navigate projects, bots and sessions | Live subset | Navigated from My Work to Layout, reopened Home and selected specialists and sessions in Northwind. Grouping and filtering still need a pass. |
 
 Live subset checks used the isolated desktop renderer and Rust workers on December 19, starting with `36db941a1` and the integration changes for account sync. James and Olivia used different browser profiles, worker databases and a real Cloud router with a local test identity provider. No native build, real provider turn or device is implied.

@@ -16,6 +16,7 @@ const MODES: { value: HandoffMode; label: string; sending: string }[] = [
 
 const toRow = (h: AssistantHandoff): ConsultRow => ({
   botId: h.projectId,
+  handoff: MODES.find(({ value }) => value === h.mode)?.label,
   name: `${h.botName} in ${h.projectName}`,
   chatId: h.chatId,
   question: h.text,

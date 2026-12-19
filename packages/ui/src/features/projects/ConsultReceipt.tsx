@@ -26,7 +26,7 @@ import { openSharedSession } from '../shared-bots/api';
 import { workerLabel } from './placement/worker-client';
 
 /** A consult of this Home; `link` when it ran on another worker. */
-export type ConsultRow = HomeConsult & { link?: ConsultLink; shared?: SharedTarget };
+export type ConsultRow = HomeConsult & { link?: ConsultLink; shared?: SharedTarget; handoff?: string };
 
 export const consultKey = ({ chatId, link, shared, botId }: ConsultRow) =>
   shared ? sharedKey(botId, chatId) : link ? JSON.stringify([link.workerId, chatId]) : chatId;
@@ -64,7 +64,7 @@ function ConsultHistory({ history, select, consult }: ReceiptProps) {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button data-testid="consult-history" variant="ghost" size="xs">
-          {history.length} consults
+          {history.length} {consult.handoff ? 'handoffs' : 'consults'}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-72">
@@ -76,6 +76,7 @@ function ConsultHistory({ history, select, consult }: ReceiptProps) {
             onSelect={() => select(consultKey(row))}
           >
             <span className="truncate">
+              {row.handoff && row.handoff + ' · '}
               {creditOf(row)} · {row.question}
             </span>
           </DropdownMenuItem>
@@ -142,6 +143,7 @@ export function ConsultReceipt(props: ReceiptProps) {
         >
           <MessageCircle />
           <span className="truncate">
+            {consult.handoff && consult.handoff + ' · '}
             {creditOf(consult)} · {consult.question}
           </span>
         </Button>

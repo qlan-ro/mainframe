@@ -19,6 +19,18 @@ afterEach(() => vi.useRealTimers());
 
 describe('botOrigin', () => {
   const domain = 'workers.example.test';
+  it('uses the loopback fixture in the localhost renderer even with production React', () => {
+    const env = { DEV: false, MODE: 'development', VITE_MAINFRAME_TEST_BOTS: '{"bot_1":4100}' };
+    try {
+      vi.stubGlobal('location', { hostname: 'localhost' });
+      expect(botOrigin('bot_1', env)).toBe('http://127.0.0.1:4100');
+      vi.stubGlobal('location', { hostname: 'other.example' });
+      expect(() => botOrigin('bot_1', env)).toThrow();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it.each([
     ['production host from the UTF-8 hex of the ID', 'bot_1', { VITE_MAINFRAME_WORKER_DOMAIN: domain }, ORIGIN],
     ['non-ASCII IDs stay lowercase hex', 'é', { VITE_MAINFRAME_WORKER_DOMAIN: domain }, `https://bot-c3a9.${domain}`],

@@ -66,3 +66,5 @@ Track each journey in TRACKER.md. A code commit alone cannot pass a journey. Rec
 - A direct mention never spends an automatic allowance or requires an extra approval. A proposed handoff from the coordinator waits for the member. Manual mode permits only explicit requests.
 - Confirming a project worker folder also links it back to the original project for Home. Relinking clears the old return link. Personal workers keep their existing independent choices.
 - Personal server setup starts with an existing trusted SSH login and uses that person's own environment. Keep URL pairing available for servers already running Mainframe. Neither path requires Cloud.
+- A personal worker reached through SSH requires device authentication even for loopback traffic. Refuse an older listener that cannot enforce this. Retain the SSH connection only while the desktop needs it. Disconnecting leaves the remote job running.
+- My Work hands off only the typed question. Ask and Delegate show the reply in My Work, while Continue also opens the project session. A background handoff stays in its own project and does not inject a second message into the personal assistant.

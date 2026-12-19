@@ -65,7 +65,7 @@ async fn list(
     let rows = ctx
         .core
         .db
-        .call(move |db| db.project_bots.handoffs(&home.home_chat_id))
+        .call(move |db| db.project_bots.assistant_handoffs(&home.home_chat_id))
         .await?;
     Ok(ok(rows))
 }

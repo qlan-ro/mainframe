@@ -25,7 +25,8 @@ function testPort(botId: string, mapping: unknown) {
 
 export function botOrigin(botId: string, env: Env = import.meta.env as Env) {
   const label = hostLabel(botId);
-  const port = env.DEV === true ? testPort(botId, env.VITE_MAINFRAME_TEST_BOTS) : undefined;
+  const fixture = env.DEV === true || (env.MODE === 'development' && globalThis.location?.hostname === 'localhost');
+  const port = fixture ? testPort(botId, env.VITE_MAINFRAME_TEST_BOTS) : undefined;
   if (port) return `http://127.0.0.1:${port}`;
   const domain = typeof env.VITE_MAINFRAME_WORKER_DOMAIN === 'string' ? env.VITE_MAINFRAME_WORKER_DOMAIN : '';
   if (!DOMAIN.test(domain)) throw new Error('Shared bots are unavailable in this build.');
