@@ -125,6 +125,7 @@ it('lists both paired workers without switching and opens only the selected work
   }
   await act(async () => useServersStore.getState().setActive('north'));
   expect(screen.queryByText('Transcript home')).toBeNull();
+  expect(await screen.findByText(/conversation is unavailable on south/)).toBeVisible();
 });
 
 it('resumes the same specialist after disconnect and drops the directory after new pairing', async () => {
@@ -211,7 +212,28 @@ it('opens an offline conversation when the active worker reconnects, without goi
   expect(useChatsStore.getState().focusedChatId).toBe('ideas');
 });
 
-it('revalidates an offline non-active worker on retry and stays put when its conversation changed', async () => {
+it.each([
+  {
+    name: 'opens it on that worker when its conversation is unchanged',
+    change: () => {},
+    expectResult: async () => {
+      await waitFor(() => expect(useServersStore.getState().activeId).toBe('south'));
+      await status('south', 'connected');
+      expect(await screen.findByText('Garden south · south')).toBeVisible();
+      expect(screen.getByText('Transcript home')).toBeVisible();
+    },
+  },
+  {
+    name: 'stays put when its conversation changed',
+    change: () => (home = 'replacement'),
+    expectResult: async () => {
+      expect(await screen.findByText(/conversation is unavailable on south/)).toBeVisible();
+      expect(screen.queryByText('Retry')).toBeNull();
+      expect(useServersStore.getState().activeId).toBe('north');
+      expect(fetchWorker.mock.calls.some(([url]) => url.includes('/chats/'))).toBe(false);
+    },
+  },
+])('revalidates an offline non-active worker on retry and $name', async ({ change, expectResult }) => {
   const view = render(<BotListScreen />);
   const row = await screen.findByRole('button', { name: /Garden south, Home .*south .*Available/ });
   offline = 'south';
@@ -220,12 +242,9 @@ it('revalidates an offline non-active worker on retry and stays put when its con
   fireEvent.click(await screen.findByText('Retry'));
   expect(await screen.findByText('south is offline. Retry when it is back online.')).toBeVisible();
   offline = null;
-  home = 'replacement';
+  change();
   fireEvent.click(screen.getByText('Retry'));
-  expect(await screen.findByText(/conversation is unavailable on south/)).toBeVisible();
-  expect(screen.queryByText('Retry')).toBeNull();
-  expect(useServersStore.getState().activeId).toBe('north');
-  expect(fetchWorker.mock.calls.some(([url]) => url.includes('/chats/'))).toBe(false);
+  await expectResult();
 });
 
 it.each([

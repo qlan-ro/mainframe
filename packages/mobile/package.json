@@ -61,6 +61,7 @@
   },
   "devDependencies": {
     "@babel/core": "^7.29.17",
+    "@rolldown/plugin-babel": "^0.3.2",
     "@testing-library/jest-dom": "*",
     "@testing-library/react": "*",
     "@types/react": "~19.3.3",

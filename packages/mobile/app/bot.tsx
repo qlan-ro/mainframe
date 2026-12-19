@@ -71,16 +71,36 @@ function Thread({
   );
 }
 
+function useForeignSwitch() {
+  const [initialEpoch] = useState(getActiveServerEpoch);
+  const [stale, setStale] = useState(false);
+  const ownSwitch = useRef(false);
+  useEffect(() => {
+    if (getActiveServerEpoch() !== initialEpoch) setStale(true);
+    return useServersStore.subscribe((state, previous) => {
+      if (state.activeId !== previous.activeId && !ownSwitch.current) setStale(true);
+    });
+  }, [initialEpoch]);
+  const switchTo = useCallback((id: string) => {
+    ownSwitch.current = true;
+    try {
+      return switchServer(id);
+    } finally {
+      ownSwitch.current = false;
+    }
+  }, []);
+  return { stale, switchTo };
+}
+
 function useOpening({ worker: { server, origin }, project, bot }: Selection) {
   const [failure, setFailure] = useState<OpenFailure | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [openingEpoch, setOpeningEpoch] = useState(getActiveServerEpoch);
+  const { stale, switchTo } = useForeignSwitch();
   const active = useServersStore((s) => s.activeId === server.id);
   const status = useServersStore((s) => s.status[server.id]);
   const connected = active && status === 'connected';
   const retry = useCallback(() => {
     setFailure(null);
-    setOpeningEpoch(getActiveServerEpoch());
     setAttempt((n) => n + 1);
   }, []);
 
@@ -101,17 +121,14 @@ function useOpening({ worker: { server, origin }, project, bot }: Selection) {
         if (controller.signal.aborted) return;
         if (epoch !== getActiveServerEpoch()) throw new Error('Active worker changed');
         assertWorker(server, origin);
-        const switching = switchServer(server.id);
-        setOpeningEpoch(getActiveServerEpoch());
-        return switching;
+        return switchTo(server.id);
       })
       .catch((error) => {
         if (!controller.signal.aborted) setFailure(openFailure(error));
       });
     return () => controller.abort();
-  }, [server, origin, project, bot, attempt]);
+  }, [server, origin, project, bot, attempt, switchTo]);
 
-  const stale = openingEpoch !== getActiveServerEpoch();
   return { failure, setFailure, retry, active, status, connected, stale };
 }
 

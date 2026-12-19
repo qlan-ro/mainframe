@@ -1,7 +1,16 @@
 import { defineConfig } from 'vitest/config';
+import { reactCompilerPreset } from '@vitejs/plugin-react';
+import babel from '@rolldown/plugin-babel';
 import path from 'node:path';
 
 export default defineConfig({
+  // Same compiler as the Expo build (app.json reactCompiler) on app code; test harnesses stay uncompiled.
+  plugins: [
+    babel({
+      presets: [reactCompilerPreset()],
+      exclude: [/[\\/]node_modules[\\/]/, /[\\/]__tests__[\\/]/, /\.test\.tsx?$/, /[\\/]vitest\.[^\\/]+$/],
+    }),
+  ],
   test: {
     globals: true,
     env: { NODE_ENV: 'development' },
