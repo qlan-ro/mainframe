@@ -12,6 +12,7 @@ const worker: CloudWorker = {
   retiredAt: null,
   revision: 1,
 };
+type Outage = 'offline' | 'unavailable' | 'hung';
 const local = getActiveDaemon();
 afterEach(() => {
   setActiveDaemon(local);
@@ -25,7 +26,13 @@ function rig() {
   const stop = new AbortController();
   let workspaceId = worker.workspaceId;
   let granted = true;
+  let outage: Outage | undefined;
   const transport: CloudTransport = vi.fn(async ({ path }) => {
+    if (outage && !path.endsWith('/release')) {
+      if (outage === 'offline') throw new TypeError('Failed to fetch');
+      if (outage === 'hung') return new Promise<never>(() => undefined);
+      return { status: 503, body: { error: 'Unavailable', code: 'unavailable' } };
+    }
     if (path.endsWith('/access'))
       return {
         status: 200,
@@ -49,6 +56,10 @@ function rig() {
     mismatch() {
       workspaceId = 'other';
     },
+    fail(mode?: Outage) {
+      outage = mode;
+    },
+    renewals: () => vi.mocked(transport).mock.calls.filter(([r]) => r.path.endsWith('/access')).length,
   };
 }
 
@@ -76,5 +87,39 @@ it('discards the active workspace on sign-out without disturbing personal pairin
   const test = rig();
   await test.connect();
   test.stop.abort();
+  expect(getActiveDaemon()).toEqual(local);
+});
+
+it.each<Outage>(['offline', 'unavailable', 'hung'])(
+  'stays on the workspace while Cloud is %s and the ticket is valid, then leaves at expiry',
+  async (mode) => {
+    const test = rig();
+    await test.connect();
+    const workspace = getActiveDaemon();
+    test.fail(mode);
+    await vi.advanceTimersByTimeAsync(290000);
+    expect(getActiveDaemon()).toBe(workspace);
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(getActiveDaemon()).toEqual(local);
+  },
+);
+
+it('recovers from a brief outage and keeps renewing the ticket', async () => {
+  const test = rig();
+  await test.connect();
+  const id = getActiveDaemon().id;
+  test.fail('unavailable');
+  await vi.advanceTimersByTimeAsync(30000);
+  test.fail();
+  await vi.advanceTimersByTimeAsync(600000);
+  expect(getActiveDaemon().id).toBe(id);
+  expect(test.renewals()).toBeGreaterThan(2);
+});
+
+it('leaves when renewed access names another workspace', async () => {
+  const test = rig();
+  await test.connect();
+  test.mismatch();
+  await vi.advanceTimersByTimeAsync(260000);
   expect(getActiveDaemon()).toEqual(local);
 });

@@ -10,7 +10,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { useActiveDaemon } from '@/features/daemon/active-daemon-context';
 import { DaemonGlyph } from '@/features/daemon/daemon-status';
 import type { CheckoutComparison, CheckoutInfo, CheckoutSummaryStatus } from './checkout';
-import { cancelRunOn, useRunOnHandoff } from './run-on-handoff';
+import { canReturnFrom, cancelRunOn, useRunOnHandoff } from './run-on-handoff';
 import { RunOnInputs } from './RunOnInputs';
 import { useRunOnArrival, type RunOnArrival, type RunOnArrivalView } from './use-run-on-arrival';
 
@@ -211,9 +211,16 @@ function ArrivalPanel({ threadId }: { threadId: string | null }) {
         {heading(view)}
       </h2>
       <Body view={view} threadId={threadId} />
-      <Button variant="ghost" size="sm" data-testid="run-on-back" onClick={() => cancelRunOn(switchTo)}>
-        Back to {view.handoff.origin.worker.label}
-      </Button>
+      {canReturnFrom(view.handoff) ? (
+        <Button variant="ghost" size="sm" data-testid="run-on-back" onClick={() => cancelRunOn(switchTo)}>
+          Back to {view.handoff.origin.worker.label}
+        </Button>
+      ) : (
+        <p data-testid="run-on-no-back" className="text-muted-foreground">
+          Your access to {view.handoff.origin.worker.label} ended when this draft left it. Open{' '}
+          {view.handoff.origin.worker.label} again to check access.
+        </p>
+      )}
     </section>
   );
 }

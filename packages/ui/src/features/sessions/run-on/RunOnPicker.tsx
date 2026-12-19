@@ -31,10 +31,6 @@ function RunOnMenu({ threadId, workspaces }: { threadId: string; workspaces: Ret
 
   const choose = (workerId: string) => {
     if (workerId === activeId) return;
-    if (isWorkspace(activeId)) {
-      void switchTo(workerId);
-      return;
-    }
     void startRunOn({
       threadId,
       port,

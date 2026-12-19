@@ -8,6 +8,7 @@
 import { create } from 'zustand';
 import type { DaemonTarget } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { isWorkspace } from '@/lib/daemon/workspace';
 import { useProjectsStore } from '@/store/projects';
 import { getDraftConfig, patchDraftConfig, useDraftConfig, type DraftCfg } from '../runtime/draft-config';
 import { useCarriedThread, holdDraftOpen, isCarriedDraft, returnToDaemonDraft } from '../new-thread/draft-carry';
@@ -76,7 +77,9 @@ export async function startRunOn({ threadId, port, workerId, switchToWorker }: S
   const setup = getDraftConfig(threadId);
   const project = await snapshotOrigin(port, setup);
   if (getActiveDaemon().id !== from.id) return;
-  useRunOnStore.setState({ handoff: { origin: { worker: from, setup, project }, workerId } });
+  // Leaving a project workspace releases its ticket; Back never reuses it.
+  const worker = isWorkspace(from.id) ? { ...from, token: null } : from;
+  useRunOnStore.setState({ handoff: { origin: { worker, setup, project }, workerId } });
   holdDraftOpen(true);
   try {
     await switchToWorker(workerId);
@@ -92,10 +95,13 @@ export async function startRunOn({ threadId, port, workerId, switchToWorker }: S
 const EMPTY_PROSE = { text: '', items: [], attachments: [], references: {} };
 const NO_BOUND = { items: [], references: {}, waiting: [] };
 
+/** A project workspace's access ended when the draft left it, so there is nothing safe to go back to. */
+export const canReturnFrom = (handoff: RunOnHandoff): boolean => !isWorkspace(handoff.origin.worker.id);
+
 /** Back to the origin with what is in the draft now, in the project it had there. */
 export function cancelRunOn(switchTo: (t: DaemonTarget) => Promise<void>): void {
   const handoff = useRunOnStore.getState().handoff;
-  if (handoff == null) return;
+  if (handoff == null || !canReturnFrom(handoff)) return;
   useRunOnStore.setState({ handoff: null });
   void switchTo(handoff.origin.worker);
   returnToDaemonDraft({ prose: EMPTY_PROSE, bound: NO_BOUND, setup: handoff.origin.setup });

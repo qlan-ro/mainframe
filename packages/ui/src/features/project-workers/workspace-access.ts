@@ -6,6 +6,7 @@ import {
   type CloudWorkerAccess,
   type CloudWorkersApi,
 } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
+import { CloudError } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { getActiveDaemon, subscribeActiveDaemon, updateActiveDaemonToken } from '@/lib/daemon/active-daemon';
 import type { Account } from '../cloud/account';
 
@@ -72,46 +73,69 @@ export async function obtain(api: CloudWorkersApi, worker: CloudWorker) {
   return access;
 }
 
+const RETRY = [2000, 5000, 10000];
+const LEAVE_BEFORE = 5000;
+const left = (access: CloudWorkerAccess) => Date.parse(access.expiresAt) - Date.now();
+
+/** Cloud could not answer: the current ticket still holds until it expires. */
+function transient(error: unknown) {
+  if (error instanceof CloudError) return error.status >= 500 || error.status === 408 || error.status === 429;
+  return error instanceof TypeError;
+}
+
+const changed = (fresh: CloudWorker, worker: CloudWorker) =>
+  Boolean(fresh.retiredAt) ||
+  fresh.id !== worker.id ||
+  fresh.projectId !== worker.projectId ||
+  fresh.workspaceId !== worker.workspaceId;
+
 function monitor(lease: Lease) {
   const { id, worker, api, account, previous, change } = lease;
   let timer: ReturnType<typeof setTimeout>;
+  let deadline: ReturnType<typeof setTimeout>;
+  let failures = 0;
   function stop() {
     if (current !== lease) return;
     current = undefined;
     clearTimeout(timer);
+    clearTimeout(deadline);
     unsubscribe();
     account.signal.removeEventListener('abort', stop);
     release(api, worker, lease.access);
     if (getActiveDaemon().id === id) void change(previous);
   }
+  const arm = () => {
+    clearTimeout(deadline);
+    deadline = setTimeout(stop, Math.max(0, left(lease.access) - LEAVE_BEFORE));
+  };
   const unsubscribe = subscribeActiveDaemon((active) => {
     if (active.id !== id) stop();
   });
   account.signal.addEventListener('abort', stop, { once: true });
+  async function renew() {
+    const access = await obtain(api, worker);
+    if (current !== lease) return release(api, worker, access);
+    const old = lease.access;
+    lease.access = access;
+    arm();
+    updateActiveDaemonToken(id, access.ticket);
+    release(api, worker, old);
+  }
   async function check() {
     try {
       const fresh = await api.get(worker.id);
       if (current !== lease) return;
-      if (
-        fresh.retiredAt ||
-        fresh.id !== worker.id ||
-        fresh.projectId !== worker.projectId ||
-        fresh.workspaceId !== worker.workspaceId
-      )
-        return stop();
-      if (Date.parse(lease.access.expiresAt) - Date.now() < 60000) {
-        const access = await obtain(api, worker);
-        if (current !== lease) return release(api, worker, access);
-        const old = lease.access;
-        lease.access = access;
-        updateActiveDaemonToken(id, access.ticket);
-        release(api, worker, old);
-      }
+      if (changed(fresh, worker)) return stop();
+      if (left(lease.access) < 60000) await renew();
+      failures = 0;
       timer = setTimeout(() => void check(), 10000);
-    } catch {
-      stop();
+    } catch (error) {
+      if (current !== lease) return;
+      if (!transient(error)) return stop();
+      timer = setTimeout(() => void check(), RETRY[Math.min(failures++, RETRY.length - 1)]);
     }
   }
+  arm();
   timer = setTimeout(() => void check(), 10000);
   return stop;
 }

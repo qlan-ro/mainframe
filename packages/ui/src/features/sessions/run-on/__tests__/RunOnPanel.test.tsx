@@ -28,7 +28,7 @@ import { setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { DaemonPortProvider } from '../../runtime/daemon-port-context';
 import { clearDraftConfig, getDraftConfig, setDraftConfig } from '../../runtime/draft-config';
 import { RunOnPanel } from '../RunOnPanel';
-import { runOnBlocks, useRunOnStore } from '../run-on-handoff';
+import { cancelRunOn, runOnBlocks, useRunOnStore } from '../run-on-handoff';
 import { confirmWorkerBinding } from '../worker-bindings';
 
 const LOCAL: DaemonTarget = {
@@ -106,6 +106,34 @@ describe('RunOnPanel', () => {
       fireEvent.click(screen.getByTestId('run-on-accept-checkout'));
     });
     expect(useRunOnStore.getState().handoff?.acceptedProjectId).toBe('w1');
+  });
+
+  it('reviews the project from a project worker and refuses Back once its access has ended', async () => {
+    const studio: DaemonTarget = { ...SERVER, id: 'workspace:aB01', label: 'Studio', token: null };
+    setDraftConfig(THREAD, { projectId: null, adapterId: 'claude' });
+    useRunOnStore.setState({
+      handoff: {
+        workerId: 'srv',
+        origin: {
+          worker: studio,
+          setup: { projectId: 'p1', adapterId: 'claude' },
+          project: { id: 'p1', name: 'Website', path: '/w' },
+        },
+      },
+    });
+
+    renderPanel();
+
+    await screen.findByTestId('run-on-project-w1');
+    expect(runOnBlocks(THREAD)).toBe(true);
+    expect(screen.queryByTestId('run-on-back')).toBeNull();
+    expect(screen.getByTestId('run-on-no-back').textContent).toBe(
+      'Your access to Studio ended when this draft left it. Open Studio again to check access.',
+    );
+    const switchTo = vi.fn(async () => undefined);
+    cancelRunOn(switchTo);
+    expect(switchTo).not.toHaveBeenCalled();
+    expect(useRunOnStore.getState().handoff?.origin.worker.id).toBe(studio.id);
   });
 
   it('shows uncommitted status when commits match but origin has dirty files', async () => {
