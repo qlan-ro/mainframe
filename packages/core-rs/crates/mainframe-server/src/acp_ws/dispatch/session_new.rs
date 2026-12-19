@@ -17,7 +17,9 @@ use serde_json::{Value, json};
 use tokio::sync::OwnedMutexGuard;
 
 use crate::ctx::AppCtx;
-use crate::routes::project_folders::{FolderSelectionError, resolve_working_folder};
+use crate::routes::project_folders::{
+    FolderSelectionError, SessionFolders, resolve_session_folders,
+};
 
 use super::super::facade_conn::FacadeConnection;
 use super::super::session_commands::{self, CommandsGuard, setup_commands};
@@ -44,6 +46,7 @@ pub(super) fn start_new(
 struct Home {
     project_id: String,
     bound_project_path: Option<String>,
+    input_folders: Vec<String>,
     worktree: Option<(String, String)>,
 }
 
@@ -72,6 +75,7 @@ async fn create(
         temporary: meta.temporary.unwrap_or(false),
         scratch_root: None,
         bound_project_path: home.bound_project_path,
+        input_folders: home.input_folders,
     };
     let chat = ctx
         .chat
@@ -118,11 +122,14 @@ async fn resolve_home(
         (None, None) => None,
         _ => return Err(invalid("worktreePath and branchName go together")),
     };
+    if !meta.input_folders.is_empty() && (meta.project_id.is_none() || worktree.is_some()) {
+        return Err(invalid("inputFolders need a projectId and no worktree"));
+    }
     if meta.no_project == Some(true) {
         return Ok((scratch_home(ctx, cwd, meta, worktree.is_some())?, None));
     }
     match &meta.project_id {
-        Some(id) => project_at(ctx, id, cwd, worktree).await,
+        Some(id) => project_at(ctx, id, cwd, worktree, &meta.input_folders).await,
         None if worktree.is_some() => Err(invalid("a worktree needs its projectId")),
         None => project_rooted_at(ctx, cwd).await,
     }
@@ -146,6 +153,7 @@ fn scratch_home(
     Ok(Home {
         project_id: NO_PROJECT_ID.to_string(),
         bound_project_path: None,
+        input_folders: Vec::new(),
         worktree: None,
     })
 }
@@ -157,6 +165,7 @@ async fn project_at(
     project_id: &str,
     cwd: &str,
     worktree: Option<(String, String)>,
+    inputs: &[String],
 ) -> Result<(Home, Option<OwnedMutexGuard<()>>), JsonRpcErrorObject> {
     if let Some((wt_path, _)) = &worktree {
         let project = ctx
@@ -170,19 +179,25 @@ async fn project_at(
             Home {
                 project_id: project.id,
                 bound_project_path: None,
+                input_folders: Vec::new(),
                 worktree,
             },
             None,
         ));
     }
     let guard = ctx.chat.chat_manager.lock_project_folders(project_id).await;
-    let (project, bound_project_path) = resolve_working_folder(ctx, project_id, cwd)
+    let SessionFolders {
+        project,
+        bound,
+        inputs,
+    } = resolve_session_folders(ctx, project_id, cwd, inputs)
         .await
         .map_err(folder_selection_rpc_error)?;
     Ok((
         Home {
             project_id: project.id,
-            bound_project_path,
+            bound_project_path: bound,
+            input_folders: inputs,
             worktree: None,
         },
         Some(guard),
@@ -213,12 +228,13 @@ async fn project_rooted_at(
         }
     };
     if project.kind == ProjectKind::Named {
-        return project_at(ctx, &project.id, cwd, None).await;
+        return project_at(ctx, &project.id, cwd, None, &[]).await;
     }
     Ok((
         Home {
             project_id: project.id,
             bound_project_path: None,
+            input_folders: Vec::new(),
             worktree: None,
         },
         None,

@@ -18,6 +18,7 @@ const TEMPORARY = [
 const branch = (label: string) => [label, `Branch ${label}. Manage branches`, label];
 const QUOTA = branch('feat/quota');
 const CHANGES = ['+1−0', 'Changes: 1 changed file'];
+const INPUTS = ['+2', 'Also uses: /w/briefs, /w/art (missing on this worker)'];
 
 /** Each part of the strip, left to right: what it shows, its accessible name, its tooltip, what it is marked as. */
 const parts = () =>
@@ -39,6 +40,11 @@ const listed = (over: object = {}) => ({
 
 it.each<[string, Partial<typeof state>, string[][], Parameters<typeof renderStrip>[0]?]>([
   ['the local checkout', chat({ ...RECORDED, worktreePath: undefined }), [LOCAL, DOT, QUOTA, CHANGES]],
+  [
+    'the additional folders a session was created with, marking a missing one',
+    chat({ inputFolders: ['/w/briefs', '/w/art'], missingInputFolders: ['/w/art'] }),
+    [LOCAL, DOT, QUOTA, INPUTS, CHANGES],
+  ],
   ['a checkout with no branch', { mockBranch: undefined }, [LOCAL, CHANGES]],
   ['a worktree with no recorded base', chat(WORKTREE), [MOVABLE, DOT, QUOTA, CHANGES]],
   [

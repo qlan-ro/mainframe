@@ -9,7 +9,7 @@ import { create } from 'zustand';
 import type { DaemonTarget } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useProjectsStore } from '@/store/projects';
-import { getDraftConfig, useDraftConfig, type DraftCfg } from '../runtime/draft-config';
+import { getDraftConfig, patchDraftConfig, useDraftConfig, type DraftCfg } from '../runtime/draft-config';
 import { useCarriedThread, holdDraftOpen, isCarriedDraft, returnToDaemonDraft } from '../new-thread/draft-carry';
 import { readCheckout, type CheckoutInfo } from './checkout';
 import type { BindingKey } from './worker-bindings';
@@ -28,6 +28,8 @@ export interface RunOnHandoff {
   acceptedProjectId?: string;
   /** The worker checkout target (project, folder, worktree) that was accepted. */
   acceptedTargetKey?: string;
+  /** This worker's folder the person picked for each of the origin's additional folders, by index. */
+  inputPicks?: { projectId: string; folders: (string | undefined)[] };
 }
 
 export function runOnTargetKey(
@@ -109,6 +111,33 @@ export function acceptRunOnProject(workerProjectId: string, targetKey?: string):
   }));
 }
 
+/** Each of the origin's additional folders needs an explicit pick here; names never match them. */
+export function pickRunOnInput(threadId: string, projectId: string, index: number, folder: string): void {
+  const { handoff } = useRunOnStore.getState();
+  if (handoff == null) return;
+  const kept = handoff.inputPicks?.projectId === projectId ? handoff.inputPicks.folders : [];
+  const folders = [...kept];
+  folders[index] = folder;
+  useRunOnStore.setState({ handoff: { ...handoff, inputPicks: { projectId, folders } } });
+  const picked = folders.filter((f): f is string => f !== undefined);
+  patchDraftConfig(threadId, { inputFolders: picked.length ? picked : undefined });
+}
+
+/** The picks for `projectId`, one per origin input, `undefined` where none is made yet. */
+export function runOnInputPicks(handoff: RunOnHandoff, projectId: string | null | undefined): (string | undefined)[] {
+  const count = handoff.origin.setup?.inputFolders?.length ?? 0;
+  const { inputPicks } = handoff;
+  const picks = inputPicks != null && inputPicks.projectId === projectId ? inputPicks.folders : [];
+  return Array.from({ length: count }, (_, i) => picks[i]);
+}
+
+function inputsPending(handoff: RunOnHandoff, draft?: DraftCfg): boolean {
+  const picks = runOnInputPicks(handoff, draft?.projectId);
+  if (picks.length === 0) return false;
+  if (picks.some((pick) => pick === undefined || pick === draft?.boundProjectPath)) return true;
+  return JSON.stringify(picks) !== JSON.stringify(draft?.inputFolders ?? []);
+}
+
 type ThreadId = string | null | undefined;
 
 function appliesTo(handoff: RunOnHandoff | null, threadId: ThreadId): handoff is RunOnHandoff {
@@ -120,7 +149,7 @@ const blocks = (handoff: RunOnHandoff, draft?: DraftCfg) => {
   if (draft?.projectId == null) return true;
   if (handoff.acceptedProjectId !== draft.projectId) return true;
   if (handoff.acceptedTargetKey !== undefined && handoff.acceptedTargetKey !== runOnTargetKey(draft)) return true;
-  return false;
+  return inputsPending(handoff, draft);
 };
 
 /** The handoff the draft on screen arrived with, if it did. */
@@ -130,7 +159,7 @@ export function useRunOnHandoff(threadId: ThreadId): RunOnHandoff | null {
   return carried && appliesTo(handoff, threadId) ? handoff : null;
 }
 
-/** Send waits for a confirmed project, and for a checkout the person accepted. */
+/** Send waits for a confirmed project, a checkout the person accepted and a pick for each additional folder. */
 export function useRunOnBlocks(threadId: ThreadId): boolean {
   const handoff = useRunOnHandoff(threadId);
   const draft = useDraftConfig(threadId ?? null);

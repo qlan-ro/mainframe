@@ -46,5 +46,6 @@ export function synthesizeDraftChat(id: string, d: DraftCfg): Chat {
     worktreePath: d.worktreePath,
     branchName: d.branchName,
     boundProjectPath: d.boundProjectPath,
+    inputFolders: d.inputFolders,
   };
 }

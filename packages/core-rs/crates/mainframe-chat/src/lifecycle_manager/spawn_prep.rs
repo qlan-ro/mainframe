@@ -145,6 +145,9 @@ impl ChatLifecycleManager {
                 return Err(LifecycleError::ProjectDirMissing(cwd));
             }
         }
+        if let Some(error) = crate::chat_cwd::missing_inputs_error(chat) {
+            return Err(error.into());
+        }
         if let Some(scratch) = chat.scratch_path.clone() {
             self.shared.deps.ensure_dir(&scratch).await;
         }

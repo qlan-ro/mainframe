@@ -54,6 +54,7 @@ pub mod search;
 pub mod segment;
 mod segment_records;
 pub mod serde_util;
+pub mod session_folders;
 pub mod settings;
 pub mod settings_kv;
 pub mod setup_advisor;

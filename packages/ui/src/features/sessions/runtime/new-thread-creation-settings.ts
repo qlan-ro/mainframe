@@ -41,10 +41,11 @@ export async function applyPendingWorktree(port: number, chatId: string, cfg: Dr
 
 export function createDraftChat(port: number, cfg: InitializedDraft): Promise<Chat> {
   const useWorktree = cfg.projectId != null && cfg.temporary !== true;
-  const { worktreePath: path, branchName, boundProjectPath } = cfg;
+  const { worktreePath: path, branchName, boundProjectPath, inputFolders } = cfg;
   return createAcpSession(port, cfg.adapterId, {
     ...(cfg.projectId != null && { projectId: cfg.projectId }),
     ...(cfg.projectId != null && boundProjectPath !== undefined && { boundProjectPath }),
+    ...(cfg.projectId != null && boundProjectPath !== undefined && inputFolders?.length && { inputFolders }),
     ...(useWorktree && path !== undefined && branchName !== undefined && { worktree: { path, branchName } }),
     model: cfg.model,
     permissionMode: cfg.permissionMode,

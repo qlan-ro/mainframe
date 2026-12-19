@@ -1,4 +1,5 @@
 use super::*;
+use mainframe_types::sync::LockExt as _;
 use mainframe_types::turn_context::TurnContext;
 
 /// Everything the plain-text tail needs from attachment processing, with the
@@ -53,21 +54,33 @@ impl ChatManager {
         }
     }
 
-    /// The provider reads a bot chat's instructions and the sender's private
-    /// context first; the stored user message keeps only what was typed.
+    /// The provider reads a bot chat's instructions, the sender's private
+    /// context and the session's additional folders first; the stored user
+    /// message keeps only what was typed.
     fn with_turn_instructions(
         &self,
         chat_id: &str,
         text: String,
         context: Option<&TurnContext>,
     ) -> String {
-        match self.shared.deps.turn_instructions(chat_id, context) {
-            Ok(Some(block)) => mainframe_types::project_bots::prepend_instructions(&block, &text),
-            Ok(None) => text,
-            Err(error) => {
+        let preamble = self
+            .shared
+            .deps
+            .turn_instructions(chat_id, context)
+            .unwrap_or_else(|error| {
                 tracing::warn!(chat_id, %error, "turn instructions unavailable; sending without them");
-                text
-            }
+                None
+            });
+        let folders = self.get_active(chat_id).and_then(|cell| {
+            let chat = &cell.lock_recover().chat;
+            Some((
+                chat.bound_project_path.clone()?,
+                chat.input_folders.clone()?,
+            ))
+        });
+        match mainframe_types::session_folders::after(preamble, folders) {
+            Some(block) => mainframe_types::project_bots::prepend_instructions(&block, &text),
+            None => text,
         }
     }
 }

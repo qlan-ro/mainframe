@@ -15,7 +15,9 @@ use mainframe_types::chat::{NO_PROJECT_ID, NewChat};
 use crate::ctx::AppCtx;
 use crate::respond::ok;
 use crate::routes::body::RequestJson;
-use crate::routes::project_folders::{FolderSelectionError, resolve_working_folder};
+use crate::routes::project_folders::{
+    FolderSelectionError, SessionFolders, resolve_session_folders,
+};
 
 #[derive(Deserialize)]
 struct CreateChatBody {
@@ -34,6 +36,8 @@ struct CreateChatBody {
     branch_name: Option<String>,
     #[serde(rename = "boundProjectPath")]
     bound_project_path: Option<String>,
+    #[serde(rename = "inputFolders", default)]
+    input_folders: Vec<String>,
     temporary: Option<bool>,
 }
 
@@ -92,7 +96,13 @@ fn validate_bound_folder(
     home: &ChatHome,
 ) -> Result<(), crate::respond::ApiError> {
     let Some(folder) = b.bound_project_path.as_deref() else {
-        return Ok(());
+        if b.input_folders.is_empty() {
+            return Ok(());
+        }
+        return Err(crate::respond::ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "inputFolders need a boundProjectPath",
+        ));
     };
     if folder.is_empty() {
         return Err(crate::respond::ApiError::new(
@@ -115,39 +125,42 @@ fn validate_bound_folder(
     Ok(())
 }
 
+type Home = (String, Option<String>, Vec<String>);
+
 async fn resolve_home(
     ctx: &Arc<AppCtx>,
     home: ChatHome,
-    requested_folder: Option<&str>,
-) -> Result<
-    (
-        String,
-        Option<String>,
-        Option<tokio::sync::OwnedMutexGuard<()>>,
-    ),
-    crate::respond::ApiError,
-> {
+    b: &CreateChatBody,
+) -> Result<(Home, Option<tokio::sync::OwnedMutexGuard<()>>), crate::respond::ApiError> {
     let pid = match home {
-        ChatHome::NoProject => return Ok((NO_PROJECT_ID.to_string(), None, None)),
+        ChatHome::NoProject => return Ok(((NO_PROJECT_ID.to_string(), None, Vec::new()), None)),
         ChatHome::Project(pid) => pid,
     };
-    let Some(folder) = requested_folder else {
+    let Some(folder) = b.bound_project_path.as_deref() else {
         let project = ctx.require_project(&pid).await?;
-        return Ok((project.id, None, None));
+        return Ok(((project.id, None, Vec::new()), None));
     };
     let guard = ctx.chat.chat_manager.lock_project_folders(&pid).await;
-    let (project, bound) = resolve_working_folder(ctx, &pid, folder)
+    let SessionFolders {
+        project,
+        bound,
+        inputs,
+    } = resolve_session_folders(ctx, &pid, folder, &b.input_folders)
         .await
-        .map_err(|error| match error {
-            FolderSelectionError::Project(err) => err,
-            FolderSelectionError::Invalid(msg) => {
-                crate::respond::ApiError::new(StatusCode::BAD_REQUEST, msg)
-            }
-            FolderSelectionError::Internal(msg) => {
-                crate::respond::ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, msg)
-            }
-        })?;
-    Ok((project.id, bound, Some(guard)))
+        .map_err(folder_api_error)?;
+    Ok(((project.id, bound, inputs), Some(guard)))
+}
+
+fn folder_api_error(error: FolderSelectionError) -> crate::respond::ApiError {
+    match error {
+        FolderSelectionError::Project(err) => err,
+        FolderSelectionError::Invalid(msg) => {
+            crate::respond::ApiError::new(StatusCode::BAD_REQUEST, msg)
+        }
+        FolderSelectionError::Internal(msg) => {
+            crate::respond::ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, msg)
+        }
+    }
 }
 
 async fn create(
@@ -156,8 +169,8 @@ async fn create(
 ) -> Result<Response, crate::respond::ApiError> {
     let b = body.0?;
     let (adapter_id, home) = validate_shape(&b)?;
-    let (resolved_project_id, bound_project_path, _folder_guard) =
-        resolve_home(&ctx, home, b.bound_project_path.as_deref()).await?;
+    let ((resolved_project_id, bound_project_path, input_folders), _folder_guard) =
+        resolve_home(&ctx, home, &b).await?;
 
     let cm = &ctx.chat.chat_manager;
     let chat = cm
@@ -171,6 +184,7 @@ async fn create(
                 temporary: b.temporary.unwrap_or(false),
                 scratch_root: None,
                 bound_project_path,
+                input_folders,
             },
             b.worktree_path.as_deref(),
             b.branch_name.as_deref(),

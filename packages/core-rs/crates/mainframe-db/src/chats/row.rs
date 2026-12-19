@@ -31,6 +31,7 @@ pub(crate) struct ChatRow {
     mentions: Option<String>,
     modified_files: Option<String>,
     bound_project_path: Option<String>,
+    input_folders: Option<String>,
     worktree_path: Option<String>,
     branch_name: Option<String>,
     base_branch: Option<String>,
@@ -76,6 +77,7 @@ impl FromRow for ChatRow {
             mentions: row.get("mentions")?,
             modified_files: row.get("modified_files")?,
             bound_project_path: row.get("bound_project_path")?,
+            input_folders: row.get("input_folders")?,
             worktree_path: row.get("worktree_path")?,
             branch_name: row.get("branch_name")?,
             base_branch: row.get("base_branch")?,
@@ -123,6 +125,7 @@ impl ChatRow {
             mentions: Some(parse_json_array("mentions", self.mentions)),
             modified_files: Some(parse_json_array("modified_files", self.modified_files)),
             bound_project_path: self.bound_project_path,
+            input_folders: non_empty(parse_json_array("input_folders", self.input_folders)),
             worktree_path: self.worktree_path.filter(|s| !s.is_empty()),
             branch_name: self.branch_name.filter(|s| !s.is_empty()),
             base_branch: self.base_branch,
@@ -169,6 +172,10 @@ fn parse_process_state(value: Option<String>) -> Option<ProcessState> {
 
 fn parse_chat_status(value: String) -> ChatStatus {
     SqlEnum::or_default(Some(value), ChatStatus::Active)
+}
+
+fn non_empty(list: Vec<String>) -> Option<Vec<String>> {
+    (!list.is_empty()).then_some(list)
 }
 
 pub(super) fn parse_json_array<T: DeserializeOwned>(

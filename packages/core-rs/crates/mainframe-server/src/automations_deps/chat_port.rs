@@ -81,6 +81,7 @@ impl AgentChatPort for ChatManagerPort {
                         temporary: false,
                         scratch_root: None,
                         bound_project_path: None,
+                        input_folders: Vec::new(),
                     },
                     None,
                     branch_name,

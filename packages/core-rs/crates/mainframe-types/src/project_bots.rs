@@ -153,6 +153,7 @@ pub fn strip_instructions(text: &str) -> &str {
     let blocks = [
         (OPEN, CLOSE),
         (crate::turn_context::OPEN, crate::turn_context::CLOSE),
+        (crate::session_folders::OPEN, crate::session_folders::CLOSE),
     ];
     let mut rest = text;
     for (open, close) in blocks {

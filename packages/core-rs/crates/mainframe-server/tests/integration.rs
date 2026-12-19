@@ -74,6 +74,8 @@ mod acp_ws_session_delete;
 mod acp_ws_session_detach;
 #[path = "acp_ws_session_folders.rs"]
 mod acp_ws_session_folders;
+#[path = "acp_ws_session_inputs.rs"]
+mod acp_ws_session_inputs;
 #[path = "acp_ws_session_lifecycle.rs"]
 mod acp_ws_session_lifecycle;
 #[path = "acp_ws_session_setup.rs"]

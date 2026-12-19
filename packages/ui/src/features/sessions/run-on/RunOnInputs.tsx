@@ -1,0 +1,68 @@
+/**
+ * The origin draft's additional folders, each matched by an explicit pick
+ * among this worker's linked folders of the destination project (J40). Only
+ * the origin folder's name is shown; nothing is copied, matched or sent.
+ */
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { folderLabel, useNamedProjectFolders } from '@/features/chat/composer/strips/DraftFolderPicker';
+import { useDaemonPort } from '../runtime/daemon-port-context';
+import { useDraftConfig } from '../runtime/draft-config';
+import { pickRunOnInput, runOnInputPicks } from './run-on-handoff';
+import type { RunOnArrivalView } from './use-run-on-arrival';
+
+const baseName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+
+export function RunOnInputs({ view, threadId }: { view: RunOnArrivalView; threadId: string }) {
+  const port = useDaemonPort();
+  const draft = useDraftConfig(threadId);
+  const origins = view.handoff.origin.setup?.inputFolders ?? [];
+  const projectId = draft?.projectId ?? '';
+  const folders = useNamedProjectFolders(port, projectId, projectId !== '' && origins.length > 0, projectId);
+  if (origins.length === 0 || projectId === '') return null;
+  if (folders == null) return <p className="text-muted-foreground">Loading folders on {view.workerLabel}…</p>;
+
+  const primary = draft?.boundProjectPath ?? folders[0];
+  const candidates = folders.filter((folder) => folder !== primary);
+  const picks = runOnInputPicks(view.handoff, projectId);
+  const originNames = origins.map(baseName);
+  return (
+    <div data-testid="run-on-inputs" className="flex min-w-0 flex-col gap-1.5">
+      <p className="text-muted-foreground">
+        Choose the folder on {view.workerLabel} for each additional folder. Nothing is copied from{' '}
+        {view.handoff.origin.worker.label}.
+      </p>
+      {candidates.length < origins.length && (
+        <p role="alert" className="text-warning">
+          This project links too few folders on {view.workerLabel}. Link them in project settings, or go back.
+        </p>
+      )}
+      {originNames.map((name, index) => {
+        const taken = picks.filter((pick, other) => other !== index && pick !== undefined);
+        const pick = picks[index] !== primary ? picks[index] : undefined;
+        return (
+          <div key={index} className="flex min-w-0 items-center gap-2">
+            <span className="min-w-0 truncate">{name}</span>
+            <Select value={pick ?? ''} onValueChange={(folder) => pickRunOnInput(threadId, projectId, index, folder)}>
+              <SelectTrigger
+                size="sm"
+                data-testid={`run-on-input-${index}`}
+                aria-label={`Folder on ${view.workerLabel} for ${name}`}
+              >
+                <SelectValue placeholder="Choose a folder" />
+              </SelectTrigger>
+              <SelectContent>
+                {candidates
+                  .filter((folder) => folder === pick || !taken.includes(folder))
+                  .map((folder) => (
+                    <SelectItem key={folder} value={folder} title={folder}>
+                      {folderLabel(folder, folders)}
+                    </SelectItem>
+                  ))}
+              </SelectContent>
+            </Select>
+          </div>
+        );
+      })}
+    </div>
+  );
+}

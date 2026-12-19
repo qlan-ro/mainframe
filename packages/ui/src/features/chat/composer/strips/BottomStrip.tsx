@@ -25,6 +25,7 @@ import { useChatExtrasSelector } from '../../runtime/chat-extras';
 import { WorktreePopover } from '../config-toolbar/WorktreePopover';
 import { ComposerCardProvider, ComposerHint } from '../composer-card-context';
 import { ChangesButton } from './ChangesButton';
+import { SessionInputs } from './SessionInputs';
 
 export const BOTTOM_STRIP_BUTTON =
   'inline-flex h-6 min-w-0 items-center gap-1.5 rounded-sm px-1.5 text-small whitespace-nowrap text-ink-secondary hover:bg-sidebar-accent focus-visible:focus-line';
@@ -245,6 +246,7 @@ export function BottomStrip({ fixed = false }: { fixed?: boolean }) {
         className="@container/composer flex min-h-7.5 min-w-0 shrink-0 items-center gap-0.5 px-1.5 pt-1.5"
       >
         <SessionLocation session={session} chat={fixed ? null : chat} port={port} />
+        <SessionInputs chat={chat} />
         {!session.noProject && inColumn && (
           <ChangesButton port={port} projectId={session.projectId} chatId={session.id} />
         )}

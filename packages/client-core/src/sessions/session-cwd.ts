@@ -23,6 +23,8 @@ export function sessionCwd(chat: ChatHome, projectPath: string | undefined): str
 export interface SessionDraft {
   projectId?: string;
   boundProjectPath?: string;
+  /** Further linked folders beside `boundProjectPath`; refused with a worktree. */
+  inputFolders?: string[];
   worktree?: { path: string; branchName: string };
   model?: string;
   permissionMode?: PermissionMode;
@@ -53,6 +55,7 @@ export function newSessionRequest(draft: SessionDraft, roots: SessionRoots): New
     meta.worktreePath = draft.worktree.path;
     meta.branchName = draft.worktree.branchName;
   }
+  if (draft.projectId !== undefined && draft.inputFolders?.length) meta.inputFolders = draft.inputFolders;
   if (draft.model !== undefined) meta.model = draft.model;
   if (draft.permissionMode !== undefined) meta.permissionMode = draft.permissionMode;
   if (draft.temporary === true) meta.temporary = true;

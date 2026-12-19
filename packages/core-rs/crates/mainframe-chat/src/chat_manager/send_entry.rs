@@ -253,6 +253,9 @@ impl ChatManager {
         if bound && !is_directory_present(session.project_path()) {
             return Err(AdapterError::ProjectDirMissing(session.project_path().into()).into());
         }
+        if let Some(error) = crate::chat_cwd::missing_inputs_error(&post.lock_recover().chat) {
+            return Err(error.into());
+        }
         Ok((post, session))
     }
 

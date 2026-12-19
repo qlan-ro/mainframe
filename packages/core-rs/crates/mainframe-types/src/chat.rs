@@ -59,6 +59,8 @@ pub struct NewChat {
     /// Selected linked working folder for a named project, validated at
     /// creation against `project_folders` and persisted into `bound_project_path`.
     pub bound_project_path: Option<String>,
+    /// Additional linked folders, validated with `bound_project_path`.
+    pub input_folders: Vec<String>,
 }
 
 /// Per-chat / per-session tuning override. Tri-state per field:

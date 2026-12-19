@@ -20,6 +20,8 @@ export interface DraftCfg {
   branchName?: string;
   /** Selected linked folder of a named project; defaults to the project's first folder when unset. */
   boundProjectPath?: string;
+  /** Further linked folders picked on this worker beside `boundProjectPath`; none unless picked. */
+  inputFolders?: string[];
   /**
    * A "New" worktree chosen pre-send. It cannot be created yet (enable-worktree
    * is chat-scoped and no daemon chat exists), so the coordinator runs

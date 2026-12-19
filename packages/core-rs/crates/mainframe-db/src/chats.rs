@@ -154,18 +154,10 @@ impl ChatsRepository {
         } else {
             None
         };
-        let bound_project_path = if new_chat.project_id == NO_PROJECT_ID {
-            None
-        } else {
-            new_chat
-                .bound_project_path
-                .as_deref()
-                .filter(|s| !s.is_empty())
-        };
-
+        let (bound_project_path, input_folders) = crate::project_folders::bound_folders(new_chat)?;
         tx.execute(
-            "INSERT INTO chats (id, adapter_id, project_id, model, permission_mode, status, created_at, updated_at, automation_run_id, temporary, scratch_path, bound_project_path, vendor_store) \
-             VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO chats (id, adapter_id, project_id, model, permission_mode, status, created_at, updated_at, automation_run_id, temporary, scratch_path, bound_project_path, input_folders, vendor_store) \
+             VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?)",
             rusqlite::params![
                 id,
                 new_chat.adapter_id,
@@ -178,6 +170,7 @@ impl ChatsRepository {
                 i64::from(new_chat.temporary),
                 scratch_path,
                 bound_project_path,
+                input_folders,
                 store.as_str(),
             ],
         )?;

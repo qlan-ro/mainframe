@@ -11,6 +11,7 @@ import { useActiveDaemon } from '@/features/daemon/active-daemon-context';
 import { DaemonGlyph } from '@/features/daemon/daemon-status';
 import type { CheckoutComparison, CheckoutInfo, CheckoutSummaryStatus } from './checkout';
 import { cancelRunOn, useRunOnHandoff } from './run-on-handoff';
+import { RunOnInputs } from './RunOnInputs';
 import { useRunOnArrival, type RunOnArrival, type RunOnArrivalView } from './use-run-on-arrival';
 
 const Mono = ({ children, title }: { children: ReactNode; title?: string }) => (
@@ -145,7 +146,7 @@ function ChooseProject({ view, state }: { view: RunOnArrivalView; state: Extract
   );
 }
 
-function Body({ view }: { view: RunOnArrivalView }) {
+function Body({ view, threadId }: { view: RunOnArrivalView; threadId: string | null }) {
   const { state, workerLabel } = view;
   switch (state.kind) {
     case 'no-project':
@@ -178,6 +179,7 @@ function Body({ view }: { view: RunOnArrivalView }) {
         <>
           <Location project={state.project} path={state.path} checkout={state.checkout} />
           <RevisionSummary view={view} workerCheckout={state.checkout} comparison={state.comparison} />
+          {threadId != null && <RunOnInputs view={view} threadId={threadId} />}
         </>
       );
   }
@@ -208,7 +210,7 @@ function ArrivalPanel({ threadId }: { threadId: string | null }) {
         <DaemonGlyph kind={target.kind} />
         {heading(view)}
       </h2>
-      <Body view={view} />
+      <Body view={view} threadId={threadId} />
       <Button variant="ghost" size="sm" data-testid="run-on-back" onClick={() => cancelRunOn(switchTo)}>
         Back to {view.handoff.origin.worker.label}
       </Button>

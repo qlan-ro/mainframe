@@ -76,11 +76,38 @@ it('defaults to the first linked folder, selects another exact folder, and clear
   fireEvent.click(screen.getByTestId('composer-folder-option-1'));
   expect(patch).toHaveBeenCalledExactlyOnceWith('local-1', {
     boundProjectPath: '/src/brochures',
+    inputFolders: undefined,
     worktreePath: undefined,
     branchName: undefined,
     pendingWorktree: undefined,
   });
   expect(draftItemsOf('local-1')).toHaveLength(0);
+});
+
+it('selects no additional folder until picked, binds the shown working folder with it, and drops a promoted one', async () => {
+  getProjectFolders.mockResolvedValue(['/src/website', '/src/brochures', '/src/images']);
+  const { rerender } = render(picker());
+  fireEvent.pointerDown(await screen.findByTestId('composer-folder-picker'), { button: 0 });
+  const extras = await screen.findAllByTestId('composer-input-folder-option');
+  expect(extras.map((item) => [item.dataset.folder, item.getAttribute('aria-checked')])).toEqual([
+    ['/src/brochures', 'false'],
+    ['/src/images', 'false'],
+  ]);
+  fireEvent.click(extras[1]!);
+  expect(patch).toHaveBeenLastCalledWith('local-1', {
+    boundProjectPath: '/src/website',
+    inputFolders: ['/src/images'],
+    worktreePath: undefined,
+    branchName: undefined,
+    pendingWorktree: undefined,
+  });
+
+  rerender(picker({ boundProjectPath: '/src/website', inputFolders: ['/src/images', '/src/brochures'] }));
+  expect(screen.getByTestId('composer-folder-picker')).toHaveAccessibleName(
+    'Working folder: website, 2 additional folders',
+  );
+  fireEvent.click(screen.getByTestId('composer-folder-option-1'));
+  expect(patch).toHaveBeenLastCalledWith('local-1', expect.objectContaining({ inputFolders: ['/src/images'] }));
 });
 
 it('clears a stale selection when that folder is no longer linked', async () => {
@@ -90,6 +117,7 @@ it('clears a stale selection when that folder is no longer linked', async () => 
   expect(trigger).toHaveTextContent('website');
   expect(patch).toHaveBeenCalledWith('local-1', {
     boundProjectPath: undefined,
+    inputFolders: undefined,
     worktreePath: undefined,
     branchName: undefined,
     pendingWorktree: undefined,

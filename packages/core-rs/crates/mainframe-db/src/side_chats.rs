@@ -33,9 +33,9 @@ impl ChatsRepository {
             "INSERT INTO chats (
                 id, adapter_id, project_id, model, permission_mode, plan_mode,
                 worktree_path, branch_name, base_branch, scratch_path, bound_project_path,
-                parent_chat_id, temporary, vendor_store,
+                input_folders, parent_chat_id, temporary, vendor_store,
                 status, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'pending', 'active', ?, ?)",
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'pending', 'active', ?, ?)",
             rusqlite::params![
                 id,
                 parent.adapter_id,
@@ -48,6 +48,11 @@ impl ChatsRepository {
                 parent.base_branch,
                 parent.scratch_path,
                 parent.bound_project_path,
+                parent
+                    .input_folders
+                    .as_ref()
+                    .map(serde_json::to_string)
+                    .transpose()?,
                 parent.id,
                 now,
                 now,

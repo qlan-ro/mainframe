@@ -5,6 +5,8 @@ import type { DaemonTarget, GitCheckoutStatus, Project } from '@qlan-ro/mainfram
 
 const getGitCheckoutStatus = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/api/git', () => ({ getGitCheckoutStatus }));
+const getProjectFolders = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/api/projects', () => ({ getProjectFolders }));
 vi.mock('../../new-thread/draft-carry', () => ({
   holdDraftOpen: vi.fn(),
   useCarriedThread: () => true,
@@ -24,9 +26,9 @@ vi.mock('../../use-projects', () => ({
 import { ActiveDaemonProvider } from '@/features/daemon/active-daemon-context';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { DaemonPortProvider } from '../../runtime/daemon-port-context';
-import { clearDraftConfig, setDraftConfig } from '../../runtime/draft-config';
+import { clearDraftConfig, getDraftConfig, setDraftConfig } from '../../runtime/draft-config';
 import { RunOnPanel } from '../RunOnPanel';
-import { useRunOnStore } from '../run-on-handoff';
+import { runOnBlocks, useRunOnStore } from '../run-on-handoff';
 import { confirmWorkerBinding } from '../worker-bindings';
 
 const LOCAL: DaemonTarget = {
@@ -172,5 +174,57 @@ describe('RunOnPanel', () => {
     await waitFor(() => expect(screen.getByTestId('run-on-location').textContent).toContain('/srv/layout-print'));
     expect(getGitCheckoutStatus).toHaveBeenLastCalledWith(2, 'w1', { folder: '/srv/layout-print' });
     expect(screen.getByTestId('run-on-accept-checkout')).toBeTruthy();
+  });
+
+  it('waits for an explicit pick per additional folder and never matches one by name', async () => {
+    const clean = { isGitRepo: true, branch: 'main', commit: SHA_A, ahead: 0, behind: 0, uncommitted: 0 };
+    seedHandoff(clean);
+    useRunOnStore.setState((s) => ({
+      handoff: s.handoff && {
+        ...s.handoff,
+        origin: {
+          ...s.handoff.origin,
+          setup: { projectId: 'p1', adapterId: 'claude', inputFolders: ['/Users/j/brochures'] },
+        },
+      },
+    }));
+    getGitCheckoutStatus.mockResolvedValue(clean);
+    getProjectFolders.mockResolvedValue(['/srv/web', '/srv/brochures-old', '/srv/brochures']);
+
+    renderPanel();
+
+    const trigger = await screen.findByTestId('run-on-input-0');
+    expect(trigger.textContent).toBe('Choose a folder');
+    expect(getProjectFolders).toHaveBeenCalledWith(2, 'w1');
+    expect(getDraftConfig(THREAD)?.inputFolders).toBeUndefined();
+    expect(runOnBlocks(THREAD)).toBe(true);
+
+    fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' });
+    const options = await screen.findAllByRole('option');
+    expect(options.map((o) => o.textContent)).toEqual(['brochures-old', 'brochures']);
+    act(() => fireEvent.click(options[1]!));
+    expect(getDraftConfig(THREAD)?.inputFolders).toEqual(['/srv/brochures']);
+    expect(runOnBlocks(THREAD)).toBe(false);
+
+    act(() => setDraftConfig(THREAD, { projectId: 'w1', adapterId: 'claude', boundProjectPath: '/srv/brochures' }));
+    expect(runOnBlocks(THREAD)).toBe(true);
+  });
+
+  it('keeps Send waiting when the destination links too few folders', async () => {
+    const clean = { isGitRepo: true, branch: 'main', commit: SHA_A, ahead: 0, behind: 0, uncommitted: 0 };
+    seedHandoff(clean);
+    useRunOnStore.setState((s) => ({
+      handoff: s.handoff && {
+        ...s.handoff,
+        origin: { ...s.handoff.origin, setup: { projectId: 'p1', adapterId: 'claude', inputFolders: ['/a', '/b'] } },
+      },
+    }));
+    getGitCheckoutStatus.mockResolvedValue(clean);
+    getProjectFolders.mockResolvedValue(['/srv/web', '/srv/briefs']);
+
+    renderPanel();
+
+    expect((await screen.findByRole('alert')).textContent).toContain('links too few folders');
+    expect(runOnBlocks(THREAD)).toBe(true);
   });
 });

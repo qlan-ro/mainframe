@@ -57,6 +57,80 @@ pub(crate) async fn resolve_working_folder(
     }
 }
 
+/// The bound working folder and validated additional inputs of a new chat.
+pub(crate) struct SessionFolders {
+    pub(crate) project: Project,
+    pub(crate) bound: Option<String>,
+    pub(crate) inputs: Vec<String>,
+}
+
+/// [`resolve_working_folder`] then [`resolve_input_folders`], under the same lock.
+pub(crate) async fn resolve_session_folders(
+    ctx: &AppCtx,
+    project_id: &str,
+    primary: &str,
+    inputs: &[String],
+) -> Result<SessionFolders, FolderSelectionError> {
+    let (project, bound) = resolve_working_folder(ctx, project_id, primary).await?;
+    let inputs = resolve_input_folders(ctx, &project.id, bound.as_deref(), inputs).await?;
+    Ok(SessionFolders {
+        project,
+        bound,
+        inputs,
+    })
+}
+
+/// Validates `requested` additional inputs for a chat bound to `primary`:
+/// each must be another of `project_id`'s exact linked folders, listed once and
+/// present on this worker. Returns the registered paths in request order.
+/// Callers hold `lock_project_folders(project_id)` as for the primary folder.
+pub(crate) async fn resolve_input_folders(
+    ctx: &AppCtx,
+    project_id: &str,
+    primary: Option<&str>,
+    requested: &[String],
+) -> Result<Vec<String>, FolderSelectionError> {
+    if requested.is_empty() {
+        return Ok(Vec::new());
+    }
+    let Some(primary) = primary else {
+        return Err(FolderSelectionError::Invalid(
+            "additional folders need a linked working folder".to_string(),
+        ));
+    };
+    let pid = project_id.to_string();
+    let linked = ctx
+        .core
+        .db
+        .call(move |db| db.projects.folders(&pid))
+        .await
+        .map_err(|err| FolderSelectionError::Internal(err.to_string()))?;
+    let mut inputs: Vec<String> = Vec::with_capacity(requested.len());
+    for raw in requested {
+        let folder = linked
+            .iter()
+            .find(|folder| same_path(raw, folder))
+            .ok_or_else(|| {
+                FolderSelectionError::Invalid(format!("{raw} is not linked to this project"))
+            })?;
+        if same_path(folder, primary) || inputs.contains(folder) {
+            return Err(FolderSelectionError::Invalid(format!(
+                "{folder} is selected more than once"
+            )));
+        }
+        if !tokio::fs::metadata(folder)
+            .await
+            .is_ok_and(|meta| meta.is_dir())
+        {
+            return Err(FolderSelectionError::Invalid(format!(
+                "{folder} is missing on this worker"
+            )));
+        }
+        inputs.push(folder.clone());
+    }
+    Ok(inputs)
+}
+
 /// Why a folder list was refused; its text is the 400 response body.
 #[derive(Debug, thiserror::Error)]
 #[error("{0}")]

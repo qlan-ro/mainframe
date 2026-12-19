@@ -130,6 +130,7 @@ fn minimal_new_chat() -> NewChat {
         temporary: false,
         scratch_root: None,
         bound_project_path: None,
+        input_folders: Vec::new(),
     }
 }
 

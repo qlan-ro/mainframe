@@ -3,16 +3,19 @@
 /**
  * Working-folder picker for a new session in a named project with more than one
  * linked folder (#636). Defaults to the first linked folder and binds only an
- * exact registered folder on the active daemon.
+ * exact registered folder on the active daemon. Additional folders stay
+ * unselected until picked (J40).
  */
 import { useEffect, useState } from 'react';
 import { ChevronDown, Folder } from 'lucide-react';
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { getProjectFolders } from '@/lib/api/projects';
@@ -21,6 +24,8 @@ import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { patchDraftConfig, type DraftCfg } from '@/features/sessions/runtime/draft-config';
 import { moveDraft } from '@/features/sessions/new-thread/move-draft';
 import { useProjects } from '@/features/sessions/use-projects';
+
+const listOrNone = (folders: string[]) => (folders.length ? folders : undefined);
 
 function segmentsOf(path: string): string[] {
   return path.split(/[\\/]/).filter(Boolean);
@@ -38,7 +43,7 @@ export function folderLabel(path: string, all: readonly string[]): string {
   return name;
 }
 
-function useNamedProjectFolders(
+export function useNamedProjectFolders(
   port: number,
   projectId: string,
   enabled: boolean,
@@ -67,14 +72,29 @@ function useNamedProjectFolders(
   return enabled && state?.key === key ? state.folders : null;
 }
 
+function FolderPath({ folder, folders }: { folder: string; folders: readonly string[] }) {
+  return (
+    <span className="flex min-w-0 flex-1 flex-col">
+      <span className="truncate">{folderLabel(folder, folders)}</span>
+      <span className="truncate font-mono text-caption text-muted-foreground" title={folder}>
+        {folder}
+      </span>
+    </span>
+  );
+}
+
 function FolderMenu({
   folders,
   active,
+  inputs,
   onSelect,
+  onToggleInput,
 }: {
   folders: readonly string[];
   active: string;
+  inputs: readonly string[];
   onSelect: (folder: string) => void;
+  onToggleInput: (folder: string) => void;
 }) {
   return (
     <DropdownMenuContent data-testid="composer-folder-menu" align="start" sideOffset={6} className="w-72">
@@ -87,15 +107,26 @@ function FolderMenu({
             data-testid={`composer-folder-option-${index}`}
             data-folder={folder}
           >
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate">{folderLabel(folder, folders)}</span>
-              <span className="truncate font-mono text-caption text-muted-foreground" title={folder}>
-                {folder}
-              </span>
-            </span>
+            <FolderPath folder={folder} folders={folders} />
           </DropdownMenuRadioItem>
         ))}
       </DropdownMenuRadioGroup>
+      <DropdownMenuSeparator />
+      <DropdownMenuLabel className="text-muted-foreground">Additional folders</DropdownMenuLabel>
+      {folders
+        .filter((folder) => folder !== active)
+        .map((folder) => (
+          <DropdownMenuCheckboxItem
+            key={folder}
+            checked={inputs.includes(folder)}
+            onCheckedChange={() => onToggleInput(folder)}
+            onSelect={(event) => event.preventDefault()}
+            data-testid="composer-input-folder-option"
+            data-folder={folder}
+          >
+            <FolderPath folder={folder} folders={folders} />
+          </DropdownMenuCheckboxItem>
+        ))}
     </DropdownMenuContent>
   );
 }
@@ -121,12 +152,15 @@ export function DraftFolderPicker({
     if (folders != null && draft.boundProjectPath !== undefined && !folders.includes(draft.boundProjectPath)) {
       patchDraftConfig(localId, {
         boundProjectPath: undefined,
+        inputFolders: undefined,
         worktreePath: undefined,
         branchName: undefined,
         pendingWorktree: undefined,
       });
+    } else if (folders != null && draft.inputFolders?.some((folder) => !folders.includes(folder))) {
+      patchDraftConfig(localId, { inputFolders: listOrNone(draft.inputFolders.filter((f) => folders.includes(f))) });
     }
-  }, [folders, draft.boundProjectPath, localId]);
+  }, [folders, draft.boundProjectPath, draft.inputFolders, localId]);
 
   if (!isNamed || folders == null || folders.length <= 1) return null;
 
@@ -134,17 +168,21 @@ export function DraftFolderPicker({
     draft.boundProjectPath !== undefined && folders.includes(draft.boundProjectPath)
       ? draft.boundProjectPath
       : folders[0]!;
-  const activeLabel = folderLabel(active, folders);
+  const inputs = draft.inputFolders ?? [];
+  const activeLabel = folderLabel(active, folders) + (inputs.length ? ` +${inputs.length}` : '');
+  const extra =
+    inputs.length === 1 ? ', 1 additional folder' : inputs.length ? `, ${inputs.length} additional folders` : '';
 
+  const apply = (patch: Partial<DraftCfg>) =>
+    moveDraft(localId, draft, { ...draft, ...patch }, () => patchDraftConfig(localId, patch));
+  const local = { worktreePath: undefined, branchName: undefined, pendingWorktree: undefined };
   const choose = (folder: string) => {
     if (folder === active && draft.worktreePath == null && draft.pendingWorktree == null) return;
-    const patch: Partial<DraftCfg> = {
-      boundProjectPath: folder,
-      worktreePath: undefined,
-      branchName: undefined,
-      pendingWorktree: undefined,
-    };
-    moveDraft(localId, draft, { ...draft, ...patch }, () => patchDraftConfig(localId, patch));
+    apply({ ...local, boundProjectPath: folder, inputFolders: listOrNone(inputs.filter((f) => f !== folder)) });
+  };
+  const toggleInput = (folder: string) => {
+    const next = inputs.includes(folder) ? inputs.filter((f) => f !== folder) : [...inputs, folder];
+    apply({ ...local, boundProjectPath: active, inputFolders: listOrNone(next) });
   };
 
   return (
@@ -153,7 +191,7 @@ export function DraftFolderPicker({
         <button
           type="button"
           data-testid="composer-folder-picker"
-          aria-label={`Working folder: ${activeLabel}`}
+          aria-label={`Working folder: ${folderLabel(active, folders)}${extra}`}
           className="inline-flex h-7 min-w-0 items-center gap-1.5 rounded-lg px-2 text-body text-ink-secondary hover:bg-sidebar-accent focus-visible:focus-line"
         >
           <Folder className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
@@ -163,7 +201,7 @@ export function DraftFolderPicker({
           <ChevronDown className="size-3 shrink-0 text-muted-foreground" aria-hidden />
         </button>
       </DropdownMenuTrigger>
-      <FolderMenu folders={folders} active={active} onSelect={choose} />
+      <FolderMenu folders={folders} active={active} inputs={inputs} onSelect={choose} onToggleInput={toggleInput} />
     </DropdownMenu>
   );
 }

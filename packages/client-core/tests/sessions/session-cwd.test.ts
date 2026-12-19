@@ -34,6 +34,11 @@ it.each<[string, SessionDraft, { cwd: string; meta: object }]>([
     { cwd: '/brochures', meta: { projectId: 'garden' } },
   ],
   [
+    'a linked folder with the additional folders picked beside it',
+    { projectId: 'garden', boundProjectPath: '/site', inputFolders: ['/brochures'] },
+    { cwd: '/site', meta: { projectId: 'garden', inputFolders: ['/brochures'] } },
+  ],
+  [
     'a worktree, with its branch and the chat settings',
     {
       projectId: 'garden',

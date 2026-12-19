@@ -82,6 +82,8 @@ export interface Chat {
   scratchPath?: string;
   /** A named project's folder when this chat first started. An explicit worktree takes precedence. */
   boundProjectPath?: string;
+  /** Further linked folders on this worker the session reads beside `boundProjectPath`; fixed at creation. */
+  inputFolders?: string[];
   processState?: 'working' | 'idle' | null;
   displayStatus?: 'idle' | 'working' | 'waiting';
   isRunning?: boolean;
@@ -95,6 +97,8 @@ export interface Chat {
   directoryMissing?: boolean;
   /** The absent directory. Set only when `directoryMissing` is true. */
   missingDirectoryPath?: string;
+  /** `inputFolders` absent on this worker, derived per response; a send is refused while any is missing. */
+  missingInputFolders?: string[];
   /** True when the CLI's transcript file for this session was deleted from disk (persisted flag). */
   transcriptMissing?: boolean;
   todos?: TodoItem[];

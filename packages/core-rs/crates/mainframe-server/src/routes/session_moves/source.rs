@@ -63,6 +63,15 @@ async fn source(
     {
         return Err(conflict("Only a private coding session can move."));
     }
+    if chat
+        .input_folders
+        .as_ref()
+        .is_some_and(|inputs| !inputs.is_empty())
+    {
+        return Err(conflict(
+            "Sessions with additional folders cannot move yet. Start a new session on the other worker instead.",
+        ));
+    }
     if expected.is_some_and(|stamp| stamp != chat.updated_at) {
         return Err(conflict("The conversation changed. Review it again."));
     }

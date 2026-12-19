@@ -52,6 +52,8 @@ pub(super) fn enrich_chat(
     };
     chat.directory_missing = Some(missing_path.is_some());
     chat.missing_directory_path = missing_path.map(str::to_string);
+    chat.missing_input_folders =
+        Some(crate::chat_cwd::missing_input_folders(chat)).filter(|missing| !missing.is_empty());
     chat.side_chat_waiting = side_chat_waiting;
 }
 

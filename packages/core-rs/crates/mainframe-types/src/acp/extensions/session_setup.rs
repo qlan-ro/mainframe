@@ -40,6 +40,10 @@ pub struct NewSessionMeta {
     pub permission_mode: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub temporary: Option<bool>,
+    /// Further linked folders of `project_id` the session reads alongside
+    /// `cwd`, which must then be one of its linked folders.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub input_folders: Vec<String>,
 }
 
 /// `_meta["_mainframe.dev"]` on a `session/new` response and on each

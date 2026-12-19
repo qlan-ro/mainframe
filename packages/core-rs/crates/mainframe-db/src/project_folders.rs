@@ -1,9 +1,23 @@
-use mainframe_types::chat::{Project, ProjectKind};
+use mainframe_types::chat::{NO_PROJECT_ID, NewChat, Project, ProjectKind};
 use mainframe_types::time::now_iso8601;
 use rusqlite::{Connection, OptionalExtension};
 
 use crate::projects::EFFECTIVE_PATH_SQL;
 use crate::{ChatsRepository, DbError, ProjectsRepository};
+
+/// A project chat's bound folder and, beside it, its additional inputs as JSON.
+pub(crate) fn bound_folders(new_chat: &NewChat) -> Result<(Option<&str>, Option<String>), DbError> {
+    let bound = new_chat
+        .bound_project_path
+        .as_deref()
+        .filter(|s| !s.is_empty() && new_chat.project_id != NO_PROJECT_ID);
+    let inputs = bound
+        .and(Some(&new_chat.input_folders))
+        .filter(|inputs| !inputs.is_empty())
+        .map(serde_json::to_string)
+        .transpose()?;
+    Ok((bound, inputs))
+}
 
 impl ChatsRepository {
     pub fn bind_project_path(&self, chat_id: &str) -> Result<Option<String>, DbError> {

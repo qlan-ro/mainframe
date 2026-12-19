@@ -60,6 +60,10 @@ pub struct Chat {
     pub worktree_path: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bound_project_path: Option<String>,
+    /// Additional linked folders on this worker the session reads alongside
+    /// `bound_project_path`; fixed at creation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub input_folders: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub branch_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -88,6 +92,9 @@ pub struct Chat {
     /// The absent directory. Set only when `directory_missing` is true.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub missing_directory_path: Option<String>,
+    /// `input_folders` absent on this worker, derived per response.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub missing_input_folders: Option<Vec<String>>,
     /// True when the CLI's transcript file for this session was deleted from disk
     /// (persisted flag).
     #[serde(skip_serializing_if = "Option::is_none")]

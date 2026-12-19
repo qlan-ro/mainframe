@@ -28,6 +28,8 @@ export const NewSessionMetaSchema = z
     model: z.string().optional(),
     permissionMode: z.string().optional(),
     temporary: z.boolean().optional(),
+    /** Further linked folders of `projectId` read beside `cwd`, which must then be one of its linked folders. */
+    inputFolders: z.array(z.string()).optional(),
   })
   .loose();
 export type NewSessionMeta = z.infer<typeof NewSessionMetaSchema>;

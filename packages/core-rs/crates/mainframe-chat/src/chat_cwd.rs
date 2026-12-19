@@ -1,5 +1,30 @@
 use mainframe_types::chat::Chat;
 
+use mainframe_services::workspace::worktree::is_directory_present;
+
+/// `chat`'s additional input folders absent on this worker, in order.
+#[must_use]
+pub fn missing_input_folders(chat: &Chat) -> Vec<String> {
+    chat.input_folders
+        .iter()
+        .flatten()
+        .filter(|folder| !is_directory_present(folder))
+        .cloned()
+        .collect()
+}
+
+/// The refusal for a turn whose additional folders are missing; never falls back.
+#[must_use]
+pub fn missing_inputs_error(chat: &Chat) -> Option<mainframe_adapter_api::AdapterError> {
+    let missing = missing_input_folders(chat);
+    (!missing.is_empty()).then(|| {
+        mainframe_adapter_api::AdapterError::DeliveryRejected(format!(
+            "This session's additional folders are missing on this worker: {}. Reconnect them or start a new session without them.",
+            missing.join(", ")
+        ))
+    })
+}
+
 pub fn chat_cwd(chat: &Chat, project_path: Option<String>) -> Option<String> {
     chat.directory_override()
         .map(str::to_owned)
