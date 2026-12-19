@@ -28,7 +28,7 @@ const TOUR_STEPS: readonly TourStep[] = [
     target: 'add-project',
     side: 'right',
     title: 'Add a project',
-    body: 'Point Mainframe at a repo on disk and it lands in this list. Add as many as you like — every session belongs to one of them.',
+    body: 'Give a project a name and it lands in this list. Connect folders now or later, or start a session without a project.',
   },
   {
     target: 'new-session',

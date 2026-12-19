@@ -1,6 +1,11 @@
+import { useState } from 'react';
+import { FolderPlus } from 'lucide-react';
 import { ProjectTree, ProjectActions } from '../projects/ProjectTree';
+import { CreateProjectDialog } from '../projects/CreateProjectDialog';
 import type { Project, SYNTHETIC_TAGS } from '@qlan-ro/mainframe-types';
-import { SidebarMenu } from '@/components/ui/sidebar';
+import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { useProjectsStore } from '@/store/projects';
 import type { TagRegistry } from '@/features/sessions/tags/use-tag-registry';
 import { SidebarJumpSection } from '../shared/SidebarJumpSection';
 import type { SessionGroupResult } from '@/features/sessions/view-model/group-sessions';
@@ -38,14 +43,17 @@ export function SessionsSection({
 }: SessionsSectionProps) {
   const sortMode = useSessionFilters((s) => s.sortMode);
   const setSortMode = useSessionFilters((s) => s.setSortMode);
+  const listed = useProjectsStore((s) => s.listed);
+  const [creating, setCreating] = useState(false);
+  const create = () => setCreating(true);
 
-  // The first group header's controls; hidden until hover or keyboard focus.
+  // The session controls reveal on hover or focus; the project controls never hide.
   const actions = (
     <>
       <SessionsFilterMenu inUse={tagNames} synthetic={syntheticTags} registry={registry} />
       <SessionSortMenu mode={sortMode} onChange={setSortMode} />
       <SessionsMoreMenu />
-      {projects && <ProjectActions />}
+      {projects && <ProjectActions create={create} />}
     </>
   );
 
@@ -57,6 +65,8 @@ export function SessionsSection({
       actions={actions}
     >
       <>
+        {creating && <CreateProjectDialog close={() => setCreating(false)} />}
+        {projects?.length === 0 && listed && <FirstProjectRow create={create} />}
         {draft.visible && draft.model != null && (
           <SidebarMenu>
             <DraftSessionRow
@@ -80,5 +90,18 @@ export function SessionsSection({
         )}
       </>
     </SidebarJumpSection>
+  );
+}
+
+function FirstProjectRow({ create }: { create: () => void }) {
+  return (
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <SidebarMenuButton className="gap-2.5 pr-1.5 text-body" data-testid="project-create-first" onClick={create}>
+          <FolderPlus className="text-ink-secondary" />
+          <FadeLabel className="flex-1">Create your first project</FadeLabel>
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+    </SidebarMenu>
   );
 }

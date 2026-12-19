@@ -1,0 +1,114 @@
+/** Every sidebar "Add project" opens the one name-first dialog, which never outlives the worker it was opened on. */
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { Project } from '@qlan-ro/mainframe-types';
+import { SidebarProvider } from '@/components/ui/sidebar';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
+import { createNamedProject, getProjects } from '@/lib/api/projects';
+import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
+import { useDirectoryPicker } from '@/features/files/use-directory-picker';
+import { useProjectsStore } from '@/store/projects';
+import { useSessionFilters } from '@/store/session-filters';
+import type { DraftRowState } from '@/features/sessions/sidebar/use-draft-row';
+
+const openHome = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/api/projects', () => ({ createNamedProject: vi.fn(), getProjects: vi.fn() }));
+vi.mock('../bot-directory', () => ({ useOpenBot: () => openHome, useDirectoryEntries: () => new Map() }));
+vi.mock('@assistant-ui/react', () => ({
+  useAui: () => ({}),
+  useAuiState: (select: (s: unknown) => unknown) => select({ threads: { threadItems: [] } }),
+}));
+
+import { SessionsSection } from '@/features/sessions/SessionsSection';
+
+const northwind: Project = { id: 'nw', name: 'Northwind', path: '/nw', createdAt: '', lastOpenedAt: '' };
+const local = getActiveDaemon();
+const draft = { visible: false, model: null } as unknown as DraftRowState;
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => (resolve = done));
+  return { promise, resolve };
+}
+
+function show(projects: Project[]) {
+  useProjectsStore.setState({ projects, listed: true, loading: false });
+  render(
+    <DaemonPortProvider port={42000}>
+      <TooltipProvider>
+        <SidebarProvider>
+          <SessionsSection
+            projects={projects}
+            groups={[]}
+            projectNames={{}}
+            draft={draft}
+            hasFilters={false}
+            tagNames={[]}
+            syntheticTags={[]}
+            registry={{ colorOf: () => 'gray' } as never}
+          />
+        </SidebarProvider>
+      </TooltipProvider>
+    </DaemonPortProvider>,
+  );
+}
+
+async function createNorthwind() {
+  fireEvent.change(screen.getByTestId('project-name'), { target: { value: 'Northwind' } });
+  fireEvent.click(screen.getByTestId('project-create'));
+  await waitFor(() => expect(createNamedProject).toHaveBeenCalledWith(42000, 'Northwind', []));
+}
+
+beforeEach(() => {
+  vi.mocked(getProjects).mockResolvedValue([northwind]);
+  useSessionFilters.setState({ filterProjectIds: new Set() });
+});
+afterEach(() => {
+  act(() => setActiveDaemon(local));
+  vi.clearAllMocks();
+});
+
+it('offers the header controls without hover, and "Create your first project" once the list is known to be empty', () => {
+  show([]);
+  for (const id of ['project-filter', 'project-add']) expect(screen.getByTestId(id)).not.toHaveClass('opacity-0');
+  fireEvent.click(screen.getByTestId('project-create-first'));
+  expect(screen.getByRole('dialog', { name: 'Add project' })).toBeInTheDocument();
+});
+
+it('creates from the filter "+" in the same name-first dialog, without asking for a folder', async () => {
+  const pick = vi.fn();
+  useDirectoryPicker.setState({ pickDirectory: pick } as never);
+  vi.mocked(createNamedProject).mockResolvedValue(northwind);
+  show([northwind]);
+  expect(screen.queryByTestId('project-create-first')).toBeNull();
+
+  fireEvent.click(screen.getByTestId('project-filter'));
+  fireEvent.click(screen.getByTestId('sessions-scope-add'));
+  expect(screen.queryByTestId('sessions-scope-strip')).toBeNull();
+  await createNorthwind();
+
+  await waitFor(() => expect(openHome).toHaveBeenCalledExactlyOnceWith('nw'));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(pick).not.toHaveBeenCalled();
+});
+
+it('closes, and opens nothing, when the worker changes while a project is being created', async () => {
+  const slow = deferred<Project>();
+  vi.mocked(createNamedProject).mockReturnValue(slow.promise);
+  show([northwind]);
+  fireEvent.click(screen.getByTestId('project-add'));
+  await createNorthwind();
+
+  act(() => setActiveDaemon({ ...local, id: 'studio-server' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await act(async () => slow.resolve(northwind));
+  expect(openHome).not.toHaveBeenCalled();
+});
+
+it('stays open when the same worker only refreshes its token', () => {
+  show([northwind]);
+  fireEvent.click(screen.getByTestId('project-add'));
+  act(() => setActiveDaemon({ ...local, token: 'repaired' }));
+  expect(screen.getByRole('dialog', { name: 'Add project' })).toBeInTheDocument();
+});

@@ -16,14 +16,14 @@ import { useDirectoryEntries } from './bot-directory';
 import { ProjectHeader } from './ProjectHeader';
 import { projectTree, type ProjectView } from './project-tree';
 import { NewBotDialog } from './NewBotDialog';
-import { CreateProjectDialog } from './CreateProjectDialog';
 
-export function ProjectActions() {
-  const [creating, setCreating] = useState(false);
+/** The Projects header's filter and add, always shown; every add opens the host's CreateProjectDialog. */
+export function ProjectActions({ create }: { create: () => void }) {
+  const [filtering, setFiltering] = useState(false);
   const count = useSessionFilters((s) => s.filterProjectIds.size);
   return (
     <>
-      <Popover>
+      <Popover open={filtering} onOpenChange={setFiltering}>
         <PopoverTrigger asChild>
           <Button
             type="button"
@@ -37,7 +37,12 @@ export function ProjectActions() {
           </Button>
         </PopoverTrigger>
         <PopoverContent align="end" className="p-2">
-          <SidebarScopeStrip />
+          <SidebarScopeStrip
+            onAddProject={() => {
+              setFiltering(false);
+              create();
+            }}
+          />
         </PopoverContent>
       </Popover>
       <Button
@@ -46,11 +51,11 @@ export function ProjectActions() {
         variant="ghost"
         aria-label="Add project"
         data-testid="project-add"
-        onClick={() => setCreating(true)}
+        data-tut="add-project"
+        onClick={create}
       >
         <Plus />
       </Button>
-      {creating && <CreateProjectDialog close={() => setCreating(false)} />}
     </>
   );
 }

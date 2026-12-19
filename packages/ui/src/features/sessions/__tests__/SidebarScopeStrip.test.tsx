@@ -5,15 +5,15 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Project } from '@qlan-ro/mainframe-types';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useSessionFilters } from '@/store/session-filters';
+import { DaemonPortProvider } from '../runtime/daemon-port-context';
 
 const fake = vi.hoisted(() => ({
   projects: [] as Project[],
   threadItems: [] as { id: string; status: string; custom: { projectId: string; updatedAt: number } }[],
-  add: vi.fn(),
   remove: vi.fn(),
 }));
 vi.mock('../use-projects', () => ({ useProjects: () => ({ projects: fake.projects }) }));
-vi.mock('../use-add-project', () => ({ useAddProject: () => fake.add }));
+vi.mock('@/features/projects/bot-directory', () => ({ useOpenBot: () => vi.fn() }));
 vi.mock('../use-remove-project', () => ({ useRemoveProject: () => fake.remove }));
 vi.mock('@assistant-ui/react', () => ({
   useAuiState: (select: (s: unknown) => unknown) => select({ threads: { threadItems: fake.threadItems } }),
@@ -40,9 +40,11 @@ function show(count: number, scoped: string[] = []) {
   fake.projects = projects(count);
   useSessionFilters.setState({ filterProjectIds: new Set(scoped) });
   return render(
-    <TooltipProvider>
-      <SidebarScopeStrip />
-    </TooltipProvider>,
+    <DaemonPortProvider port={42000}>
+      <TooltipProvider>
+        <SidebarScopeStrip />
+      </TooltipProvider>
+    </DaemonPortProvider>,
   );
 }
 
@@ -117,11 +119,12 @@ it('collapses past four avatars, and unstacks only while the avatars are hovered
   expect(screen.queryByTestId('sessions-scope-label')).toBeNull();
 });
 
-it('adds a project from "+", and removes one from its context menu', () => {
+it('opens the name-first create dialog from "+", and removes a project from its context menu', () => {
   show(2);
   expect(screen.getByTestId('sessions-scope-add')).toHaveAttribute('data-tut', 'add-project');
   fireEvent.click(screen.getByTestId('sessions-scope-add'));
-  expect(fake.add).toHaveBeenCalledOnce();
+  expect(screen.getByRole('dialog', { name: 'Add project' })).toBeInTheDocument();
+  fireEvent.click(screen.getByTestId('project-cancel'));
 
   fireEvent.contextMenu(avatar('p1'));
   fireEvent.click(screen.getByTestId('sidebar-project-remove-p1'));

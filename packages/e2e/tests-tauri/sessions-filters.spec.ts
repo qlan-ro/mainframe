@@ -277,17 +277,16 @@ test.describe('§sessions-filters Project scope + tag filter menu', () => {
     await expect(rows).toHaveCount(2, { timeout: 10_000 });
   });
 
-  test('the add-project action opens the directory picker', async () => {
+  test('the filter add-project action opens the name-first create dialog', async () => {
     const { page } = app;
 
-    // The dashed "Add project" pill and the dropdown's own "Add project" menu
-    // item are both gone with ProjectScopeSelector; the affordance is the scope
-    // strip's own trailing "+" (ScopeStrip.tsx).
+    await page.getByTestId('project-filter').click();
     await page.getByTestId('sessions-scope-add').click();
-    await expect(page.getByTestId('directory-picker')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('project-name')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('sessions-scope-strip')).toHaveCount(0);
 
-    await page.getByTestId('directory-picker-cancel').click();
-    await expect(page.getByTestId('directory-picker')).toHaveCount(0, { timeout: 5_000 });
+    await page.getByTestId('project-cancel').click();
+    await expect(page.getByTestId('project-name')).toHaveCount(0, { timeout: 5_000 });
   });
 
   // The old footer `TagFilterBar` mounted only once a tag was in use. Its
