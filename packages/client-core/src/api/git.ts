@@ -11,6 +11,7 @@
 import type {
   BranchListResult,
   FetchResult,
+  GitCheckoutStatus,
   PullResult,
   PushResult,
   MergeResult,
@@ -124,7 +125,20 @@ function workingTree(http: Http, createQuery: CreateQuery, projGit: (port: numbe
   const gitCommit = (port: number, projectId: string, message: string, chatId?: string): Promise<{ commit: string }> =>
     http.request('POST', `${projGit(port, projectId)}/commit${chatQs(chatId)}`, { message });
 
-  return { getGitStatus, getWorkingDiff, getWorkingStat, gitCommit };
+  /** Exact revision, branch, upstream counts and dirty-file count for a project or linked worktree. */
+  async function getGitCheckoutStatus(
+    port: number,
+    projectId: string,
+    opts?: { chatId?: string; worktreePath?: string },
+  ): Promise<GitCheckoutStatus> {
+    const qs = createQuery();
+    if (opts?.chatId) qs.set('chatId', opts.chatId);
+    if (opts?.worktreePath) qs.set('worktreePath', opts.worktreePath);
+    const suffix = qs.toString() ? `?${qs}` : '';
+    return http.request<GitCheckoutStatus>('GET', `${projGit(port, projectId)}/checkout${suffix}`);
+  }
+
+  return { getGitStatus, getGitCheckoutStatus, getWorkingDiff, getWorkingStat, gitCommit };
 }
 
 function branches(http: Http, projGit: (port: number, projectId: string) => string) {

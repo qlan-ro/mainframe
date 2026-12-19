@@ -38,7 +38,7 @@ async function snapshotOrigin(port: number, setup: DraftCfg | undefined): Promis
   const projectId = setup?.projectId;
   if (projectId == null) return undefined;
   const project = useProjectsStore.getState().projects.find((p) => p.id === projectId);
-  const checkout = await readCheckout(port, projectId);
+  const checkout = await readCheckout(port, projectId, setup?.worktreePath);
   return { id: projectId, name: project?.name ?? projectId, path: project?.path ?? '', checkout };
 }
 

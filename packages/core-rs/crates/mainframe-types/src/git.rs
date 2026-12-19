@@ -53,6 +53,18 @@ pub struct WorkingStat {
     pub total_deletions: i64,
 }
 
+/// Read-only snapshot of a checkout's exact revision and dirty state.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitCheckoutStatus {
+    pub is_git_repo: bool,
+    pub branch: Option<String>,
+    pub commit: Option<String>,
+    pub ahead: i64,
+    pub behind: i64,
+    pub uncommitted: i64,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "status")]
 pub enum FetchResult {

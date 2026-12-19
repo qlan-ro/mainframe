@@ -14,15 +14,17 @@ vi.mock('@/lib/api/chats', () => ({
   resumeChat: vi.fn(async () => undefined),
   chatExists: vi.fn(async () => true),
 }));
-vi.mock('@/lib/api/git', () => ({
-  getGitBranches: vi.fn(async () => ({
-    current: 'main',
-    local: [{ name: 'main', current: true, ahead: 2, behind: 0 }],
-    remote: [],
-    worktrees: [],
+const getGitCheckoutStatus = vi.hoisted(() =>
+  vi.fn(async () => ({
+    isGitRepo: true,
+    branch: 'main',
+    commit: '1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    ahead: 2,
+    behind: 0,
+    uncommitted: 1,
   })),
-  getGitStatus: vi.fn(async () => [{ path: 'a.ts' }]),
-}));
+);
+vi.mock('@/lib/api/git', () => ({ getGitCheckoutStatus }));
 vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn(), info: vi.fn(), success: vi.fn(), warning: vi.fn() } }));
 vi.mock('@/lib/daemon/acp-clients', () => ({
   getAcpFacadeClient: vi.fn(() => ({
@@ -117,6 +119,7 @@ async function runOnServer(threadId: string) {
 beforeEach(() => {
   // The server has a last session, which it would open for a draft it was not handed.
   listChats.mockResolvedValue([{ id: 'chat-9', title: 'Other', projectId: 'w9' } as Chat]);
+  getGitCheckoutStatus.mockClear();
   setActiveDaemon(LOCAL);
   useRunOnStore.setState({ handoff: null });
   useProjectsStore.setState({ projects: [{ id: 'p1', name: 'Website', path: '/src/web' } as never] });
@@ -137,7 +140,14 @@ it('opens even an empty draft on the worker and holds Send until that project is
     id: 'p1',
     name: 'Website',
     path: '/src/web',
-    checkout: { branch: 'main', ahead: 2, behind: 0, uncommitted: 1 },
+    checkout: {
+      isGitRepo: true,
+      branch: 'main',
+      commit: '1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      ahead: 2,
+      behind: 0,
+      uncommitted: 1,
+    },
   });
   expect(runOnBlocks(main())).toBe(true);
 
@@ -168,6 +178,12 @@ it('asks nothing of a draft that had no project', async () => {
   await runOnServer(before);
   expect(useRunOnStore.getState().handoff?.origin.project).toBeUndefined();
   expect(runOnBlocks(main())).toBe(false);
+});
+
+it('reads the selected source worktree on the origin worker without leaking it to remote calls', async () => {
+  const before = await openDraft({ ...SETUP, worktreePath: '/src/web/.worktrees/feat-x', branchName: 'feat/x' });
+  await runOnServer(before);
+  expect(getGitCheckoutStatus).toHaveBeenCalledWith(1, 'p1', { worktreePath: '/src/web/.worktrees/feat-x' });
 });
 
 it('leaves an ordinary switch to open the last session', async () => {

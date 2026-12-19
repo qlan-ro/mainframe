@@ -9,12 +9,14 @@ import { Button } from '@/components/ui/button';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { useActiveDaemon } from '@/features/daemon/active-daemon-context';
 import { DaemonGlyph } from '@/features/daemon/daemon-status';
-import type { CheckoutInfo } from './checkout';
+import type { CheckoutComparison, CheckoutInfo, CheckoutSummaryStatus } from './checkout';
 import { cancelRunOn, useRunOnHandoff } from './run-on-handoff';
 import { useRunOnArrival, type RunOnArrival, type RunOnArrivalView } from './use-run-on-arrival';
 
-const Mono = ({ children }: { children: ReactNode }) => (
-  <code className="font-mono text-meta/4.5 text-ink-secondary wrap-anywhere">{children}</code>
+const Mono = ({ children, title }: { children: ReactNode; title?: string }) => (
+  <code title={title} className="font-mono text-meta/4.5 text-ink-secondary wrap-anywhere">
+    {children}
+  </code>
 );
 
 function Location({ project, checkout }: { project: Project; checkout?: CheckoutInfo }) {
@@ -28,6 +30,83 @@ function Location({ project, checkout }: { project: Project; checkout?: Checkout
         </>
       )}
     </p>
+  );
+}
+
+const STATUS_META: Record<CheckoutSummaryStatus, { label: string; className: string }> = {
+  match: { label: 'Commits match', className: 'text-success' },
+  mismatch: { label: 'Commit mismatch', className: 'text-warning' },
+  uncommitted: { label: 'Same commit · uncommitted changes', className: 'text-warning' },
+  unavailable: { label: 'Revision unavailable', className: 'text-warning' },
+};
+
+function describeRef(checkout: CheckoutInfo | undefined): string {
+  if (checkout == null) return 'unavailable';
+  if (!checkout.isGitRepo) return 'not a Git repo';
+  return checkout.branch ?? 'detached HEAD';
+}
+
+function RevisionRow({
+  testId,
+  label,
+  checkout,
+  commit,
+}: {
+  testId: string;
+  label: string;
+  checkout?: CheckoutInfo;
+  commit: string | null;
+}) {
+  const refLabel = describeRef(checkout);
+  const commitLabel = commit ?? (checkout?.isGitRepo ? 'no commits' : 'unavailable');
+  return (
+    <div data-testid={testId} className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-muted-foreground">
+      <dt className="font-medium text-foreground">{label}</dt>
+      <dd className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
+        <span>{refLabel}</span>
+        <Mono title={checkout?.commit ?? undefined}>{commitLabel}</Mono>
+        {checkout && checkout.uncommitted > 0 && (
+          <span className="text-warning">({checkout.uncommitted} uncommitted)</span>
+        )}
+      </dd>
+    </div>
+  );
+}
+
+function RevisionSummary({
+  view,
+  workerCheckout,
+  comparison,
+}: {
+  view: RunOnArrivalView;
+  workerCheckout?: CheckoutInfo;
+  comparison: CheckoutComparison;
+}) {
+  const meta = STATUS_META[comparison.status];
+  return (
+    <div data-testid="run-on-revisions" className="flex min-w-0 flex-col gap-1">
+      <p
+        data-testid="run-on-revision-status"
+        data-status={comparison.status}
+        className={`font-medium ${meta.className}`}
+      >
+        {meta.label}
+      </p>
+      <dl className="flex min-w-0 flex-col gap-0.5">
+        <RevisionRow
+          testId="run-on-origin-revision"
+          label={view.handoff.origin.worker.label}
+          checkout={view.handoff.origin.project?.checkout}
+          commit={comparison.originCommit}
+        />
+        <RevisionRow
+          testId="run-on-worker-revision"
+          label={view.workerLabel}
+          checkout={workerCheckout}
+          commit={comparison.workerCommit}
+        />
+      </dl>
+    </div>
   );
 }
 
@@ -81,9 +160,12 @@ function Body({ view }: { view: RunOnArrivalView }) {
       return (
         <>
           <Location project={state.project} checkout={state.checkout} />
+          <RevisionSummary view={view} workerCheckout={state.checkout} comparison={state.comparison} />
           <ul data-testid="run-on-differences" className="list-disc pl-5 text-warning">
-            {state.differences.map((d) => (
-              <li key={d}>{d}</li>
+            {state.comparison.differences.map((d) => (
+              <li key={d.message} data-diff-kind={d.kind}>
+                {d.message}
+              </li>
             ))}
           </ul>
           <Button size="sm" data-testid="run-on-accept-checkout" onClick={view.acceptCheckout}>
@@ -92,7 +174,12 @@ function Body({ view }: { view: RunOnArrivalView }) {
         </>
       );
     case 'ready':
-      return <Location project={state.project} checkout={state.checkout} />;
+      return (
+        <>
+          <Location project={state.project} checkout={state.checkout} />
+          <RevisionSummary view={view} workerCheckout={state.checkout} comparison={state.comparison} />
+        </>
+      );
   }
 }
 

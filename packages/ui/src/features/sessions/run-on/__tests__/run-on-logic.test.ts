@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Project } from '@qlan-ro/mainframe-types';
-import { checkoutDifferences, type CheckoutInfo } from '../checkout';
+import { compareCheckouts, type CheckoutComparison, type CheckoutInfo, type CheckoutSummaryStatus } from '../checkout';
 import type { RunOnHandoff } from '../run-on-handoff';
 import { arrivalState, type StateInputs } from '../use-run-on-arrival';
 import { confirmWorkerBinding, forgetWorkerBinding, getWorkerBinding } from '../worker-bindings';
@@ -29,19 +29,80 @@ describe('worker bindings', () => {
   });
 });
 
-describe('checkout differences', () => {
-  const same: CheckoutInfo = { branch: 'main', ahead: 0, behind: 0, uncommitted: 0 };
+describe('checkout comparison', () => {
+  const COMMIT_A = '1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+  const COMMIT_B = '2222222bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+  const COMMIT_A_COLLIDE = '1111111bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+  const same: CheckoutInfo = { isGitRepo: true, branch: 'main', commit: COMMIT_A, ahead: 0, behind: 0, uncommitted: 0 };
   const names = { origin: 'This Mac', worker: 'build-01' };
-  it.each<[string, CheckoutInfo | undefined, CheckoutInfo | undefined, string[]]>([
-    ['nothing known differs', same, same, []],
-    ['worker unreadable', same, undefined, ['Couldn’t read the checkout on build-01.']],
-    ['origin unreadable', undefined, same, ['Couldn’t read the checkout on This Mac to compare.']],
-    ['other branch', same, { ...same, branch: 'dev' }, ['This Mac is on main; build-01 is on dev.']],
-    ['unpushed commits', { ...same, ahead: 1 }, same, ['This Mac has 1 commit not pushed.']],
-    ['uncommitted files', { ...same, uncommitted: 3 }, same, ['3 uncommitted files stay on This Mac.']],
-    ['worker behind', same, { ...same, behind: 2 }, ['build-01 is 2 commits behind its upstream.']],
-  ])('%s', (_what, origin, worker, expected) => {
-    expect(checkoutDifferences(origin, worker, names)).toEqual(expected);
+
+  it.each<[string, CheckoutInfo | undefined, CheckoutInfo | undefined, CheckoutSummaryStatus, string[]]>([
+    ['same branch and full commit with clean trees', same, same, 'match', []],
+    [
+      'same branch, different commit triggers review',
+      same,
+      { ...same, commit: COMMIT_B },
+      'mismatch',
+      ['This Mac is at 1111111; build-01 is at 2222222.'],
+    ],
+    [
+      'full hash equality catches 7-char prefix collision',
+      same,
+      { ...same, commit: COMMIT_A_COLLIDE },
+      'mismatch',
+      ['This Mac is at 1111111aaaa; build-01 is at 1111111bbbb.'],
+    ],
+    [
+      'same commit with uncommitted files on origin does not assume same files',
+      { ...same, uncommitted: 2 },
+      same,
+      'uncommitted',
+      ['2 uncommitted files stay on This Mac.'],
+    ],
+    [
+      'same commit with uncommitted files on worker does not assume same files',
+      same,
+      { ...same, uncommitted: 1 },
+      'uncommitted',
+      ['build-01 has 1 uncommitted file.'],
+    ],
+    [
+      'different branch on same commit',
+      same,
+      { ...same, branch: 'dev' },
+      'mismatch',
+      ['This Mac is on main; build-01 is on dev.'],
+    ],
+    [
+      'detached HEAD vs named branch',
+      { ...same, branch: null },
+      same,
+      'mismatch',
+      ['This Mac is on detached HEAD; build-01 is on main.'],
+    ],
+    ['both detached HEAD on same commit', { ...same, branch: null }, { ...same, branch: null }, 'match', []],
+    ['unpushed commits', { ...same, ahead: 1 }, same, 'mismatch', ['This Mac has 1 commit not pushed.']],
+    ['worker behind', same, { ...same, behind: 2 }, 'mismatch', ['build-01 is 2 commits behind its upstream.']],
+    ['worker unreadable', same, undefined, 'unavailable', ['Couldn’t read the checkout on build-01.']],
+    ['origin unreadable', undefined, same, 'unavailable', ['Couldn’t read the checkout on This Mac to compare.']],
+    [
+      'worker is not a git repo',
+      same,
+      { ...same, isGitRepo: false, branch: null, commit: null },
+      'unavailable',
+      ['build-01 is not a Git repository, so revisions can’t be compared.'],
+    ],
+    [
+      'unborn repo has no commits yet',
+      { ...same, commit: null },
+      same,
+      'unavailable',
+      ['This Mac has no commits yet.'],
+    ],
+  ])('%s', (_what, origin, worker, status, messages) => {
+    const result = compareCheckouts(origin, worker, names);
+    expect(result.status).toBe(status);
+    expect(result.differences.map((d) => d.message)).toEqual(messages);
   });
 });
 
@@ -54,7 +115,23 @@ describe('arrival state', () => {
     acceptedProjectId,
   });
   const base: StateInputs = { handoff: handoff(), listed: true, projects: [w1, gone] };
-  const read = { projectId: 'w1', checkout: { branch: 'main', ahead: 0, behind: 0, uncommitted: 0 } };
+  const read = {
+    projectId: 'w1',
+    checkout: {
+      isGitRepo: true,
+      branch: 'main',
+      commit: '1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      ahead: 0,
+      behind: 0,
+      uncommitted: 0,
+    },
+  };
+  const diff: CheckoutComparison = {
+    status: 'mismatch',
+    originCommit: '1111111',
+    workerCommit: '2222222',
+    differences: [{ kind: 'mismatch', message: 'x' }],
+  };
 
   it.each<[string, StateInputs, string, object?]>([
     ['no origin project', { ...base, handoff: { ...handoff(), origin: { worker: {} as never } } }, 'no-project'],
@@ -65,12 +142,12 @@ describe('arrival state', () => {
     ['bound, checkout not read', { ...base, bound: w1, boundId: 'w1', target: 'w1' }, 'checking'],
     [
       'differences to accept',
-      { ...base, bound: w1, boundId: 'w1', target: 'w1', checkout: read, differences: ['x'] },
+      { ...base, bound: w1, boundId: 'w1', target: 'w1', checkout: read, comparison: diff },
       'confirm-checkout',
     ],
     [
       'accepted',
-      { ...base, handoff: handoff('w1'), bound: w1, boundId: 'w1', target: 'w1', checkout: read, differences: ['x'] },
+      { ...base, handoff: handoff('w1'), bound: w1, boundId: 'w1', target: 'w1', checkout: read, comparison: diff },
       'ready',
     ],
   ])('%s', (_what, inputs, kind, more) => {

@@ -14,12 +14,15 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use mainframe_db::DbError;
 use mainframe_git::{GitServiceError, is_not_git_repo, parse_status_lines};
+use mainframe_types::git::WorkingStat;
 use serde::Deserialize;
 use serde_json::json;
 
 use crate::async_err::internal_error;
 use crate::ctx::AppCtx;
 use crate::respond::ok;
+#[path = "git_checkout.rs"]
+mod git_checkout;
 #[path = "git_diff.rs"]
 mod git_diff;
 
@@ -155,6 +158,11 @@ async fn working_stat(
         .await
     {
         Ok(stat) => ok(stat),
+        Err(e) if is_not_git_repo_err(&e) => ok(WorkingStat {
+            files: Vec::new(),
+            total_additions: 0,
+            total_deletions: 0,
+        }),
         Err(e) => crate::respond::fail_internal(
             format!("Failed to compute working stat base_path={}", base_path),
             &e,
@@ -242,6 +250,10 @@ async fn compute_branch_diffs(
 pub fn router() -> Router<Arc<AppCtx>> {
     Router::new()
         .route("/api/projects/{id}/git/branch-diffs", get(branch_diffs))
+        .route(
+            "/api/projects/{id}/git/checkout",
+            get(git_checkout::checkout),
+        )
         .route("/api/projects/{id}/git/status", get(status))
         .route("/api/projects/{id}/git/working-stat", get(working_stat))
         .route("/api/projects/{id}/git/branch", get(branch))

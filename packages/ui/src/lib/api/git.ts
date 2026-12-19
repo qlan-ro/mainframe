@@ -11,6 +11,7 @@ export type {
 
 export const {
   getGitStatus,
+  getGitCheckoutStatus,
   getWorkingDiff,
   getWorkingStat,
   gitCommit,

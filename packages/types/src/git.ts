@@ -31,6 +31,18 @@ export interface WorkingStat {
   totalDeletions: number;
 }
 
+/** Read-only snapshot of a checkout's exact revision and dirty state. */
+export interface GitCheckoutStatus {
+  isGitRepo: boolean;
+  /** null when not a git repo or HEAD is detached. */
+  branch: string | null;
+  /** Full HEAD commit hash, or null when not a git repo or unborn. */
+  commit: string | null;
+  ahead: number;
+  behind: number;
+  uncommitted: number;
+}
+
 export type FetchResult = {
   status: 'success';
   remote: string;

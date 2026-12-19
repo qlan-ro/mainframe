@@ -1,30 +1,35 @@
 /**
- * What a worker's checkout of a project looks like, as far as the daemon's git
- * routes tell, and how it differs from the checkout the draft came from.
- * There is no commit id in those routes yet, so branch, ahead/behind and
- * uncommitted files are what can be compared.
+ * Exact checkout snapshot for a project (or linked worktree) on a worker, and
+ * comparison between origin and destination revisions. Full commit hashes are
+ * used for equality; same commit never assumes identical working-tree files.
  */
-import { getGitBranches, getGitStatus } from '@/lib/api/git';
+import type { GitCheckoutStatus } from '@qlan-ro/mainframe-types';
+import { getGitCheckoutStatus } from '@/lib/api/git';
 
-export interface CheckoutInfo {
-  /** null: not a repository or detached. */
-  branch: string | null;
-  ahead: number;
-  behind: number;
-  uncommitted: number;
+export type CheckoutInfo = GitCheckoutStatus;
+export type CheckoutDiffKind = 'mismatch' | 'uncommitted' | 'unavailable';
+export type CheckoutSummaryStatus = 'match' | CheckoutDiffKind;
+
+export interface CheckoutDifference {
+  kind: CheckoutDiffKind;
+  message: string;
 }
 
-/** undefined when the checkout could not be read. */
-export async function readCheckout(port: number, projectId: string): Promise<CheckoutInfo | undefined> {
+export interface CheckoutComparison {
+  status: CheckoutSummaryStatus;
+  originCommit: string | null;
+  workerCommit: string | null;
+  differences: CheckoutDifference[];
+}
+
+/** undefined when the checkout could not be read. Never pass a foreign worker's path. */
+export async function readCheckout(
+  port: number,
+  projectId: string,
+  worktreePath?: string,
+): Promise<CheckoutInfo | undefined> {
   try {
-    const [branches, status] = await Promise.all([getGitBranches(port, projectId), getGitStatus(port, projectId)]);
-    const current = branches.local.find((b) => b.current) ?? branches.local.find((b) => b.name === branches.current);
-    return {
-      branch: branches.current || null,
-      ahead: current?.ahead ?? 0,
-      behind: current?.behind ?? 0,
-      uncommitted: status.length,
-    };
+    return await getGitCheckoutStatus(port, projectId, worktreePath ? { worktreePath } : undefined);
   } catch (error) {
     console.warn('[run-on] checkout read failed', { error });
     return undefined;
@@ -33,24 +38,112 @@ export async function readCheckout(port: number, projectId: string): Promise<Che
 
 const plural = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
 
-/** Every known way the worker's checkout may not hold what the origin has. Empty: nothing known differs. */
-export function checkoutDifferences(
+export function formatCommitPair(a: string, b: string): [string, string] {
+  if (a === b) return [a.slice(0, 7), b.slice(0, 7)];
+  let len = 7;
+  while (len < Math.min(a.length, b.length) && a.slice(0, len) === b.slice(0, len)) len += 4;
+  return [a.slice(0, len), b.slice(0, len)];
+}
+
+function displayCommits(
+  origin: CheckoutInfo | undefined,
+  worker: CheckoutInfo | undefined,
+): [string | null, string | null] {
+  if (origin?.commit && worker?.commit) return formatCommitPair(origin.commit, worker.commit);
+  return [origin?.commit?.slice(0, 7) ?? null, worker?.commit?.slice(0, 7) ?? null];
+}
+
+function summarizeStatus(differences: CheckoutDifference[]): CheckoutSummaryStatus {
+  if (differences.length === 0) return 'match';
+  if (differences.some((d) => d.kind === 'unavailable')) return 'unavailable';
+  if (differences.some((d) => d.kind === 'mismatch')) return 'mismatch';
+  return 'uncommitted';
+}
+
+function compareGitRepos(
+  origin: CheckoutInfo,
+  worker: CheckoutInfo,
+  names: { origin: string; worker: string },
+  commits: [string | null, string | null],
+): CheckoutDifference[] {
+  const out: CheckoutDifference[] = [];
+  if (origin.branch !== worker.branch) {
+    out.push({
+      kind: 'mismatch',
+      message: `${names.origin} is on ${origin.branch ?? 'detached HEAD'}; ${names.worker} is on ${worker.branch ?? 'detached HEAD'}.`,
+    });
+  }
+  if (origin.commit == null && worker.commit == null) {
+    out.push({
+      kind: 'unavailable',
+      message: `Neither ${names.origin} nor ${names.worker} has a commit yet, so revisions can’t be compared.`,
+    });
+  } else if (origin.commit == null) {
+    out.push({ kind: 'unavailable', message: `${names.origin} has no commits yet.` });
+  } else if (worker.commit == null) {
+    out.push({ kind: 'unavailable', message: `${names.worker} has no commits yet.` });
+  } else if (origin.commit !== worker.commit) {
+    out.push({
+      kind: 'mismatch',
+      message: `${names.origin} is at ${commits[0]}; ${names.worker} is at ${commits[1]}.`,
+    });
+  }
+  if (origin.ahead > 0)
+    out.push({ kind: 'mismatch', message: `${names.origin} has ${plural(origin.ahead, 'commit')} not pushed.` });
+  if (worker.behind > 0)
+    out.push({
+      kind: 'mismatch',
+      message: `${names.worker} is ${plural(worker.behind, 'commit')} behind its upstream.`,
+    });
+  if (origin.uncommitted > 0) {
+    out.push({
+      kind: 'uncommitted',
+      message: `${plural(origin.uncommitted, 'uncommitted file')} ${origin.uncommitted === 1 ? 'stays' : 'stay'} on ${names.origin}.`,
+    });
+  }
+  if (worker.uncommitted > 0) {
+    out.push({
+      kind: 'uncommitted',
+      message: `${names.worker} has ${plural(worker.uncommitted, 'uncommitted file')}.`,
+    });
+  }
+  return out;
+}
+
+/** Compares origin and worker checkouts using full commit hashes and working-tree state. */
+export function compareCheckouts(
   origin: CheckoutInfo | undefined,
   worker: CheckoutInfo | undefined,
   names: { origin: string; worker: string },
-): string[] {
-  if (worker == null) return [`Couldn’t read the checkout on ${names.worker}.`];
-  const out: string[] = [];
-  if (origin == null) out.push(`Couldn’t read the checkout on ${names.origin} to compare.`);
-  else {
-    if (origin.branch !== worker.branch) {
-      out.push(
-        `${names.origin} is on ${origin.branch ?? 'no branch'}; ${names.worker} is on ${worker.branch ?? 'no branch'}.`,
-      );
+): CheckoutComparison {
+  const [originCommit, workerCommit] = displayCommits(origin, worker);
+  const differences: CheckoutDifference[] = [];
+  if (worker == null) {
+    differences.push({ kind: 'unavailable', message: `Couldn’t read the checkout on ${names.worker}.` });
+  } else if (origin == null) {
+    differences.push({ kind: 'unavailable', message: `Couldn’t read the checkout on ${names.origin} to compare.` });
+    if (!worker.isGitRepo)
+      differences.push({ kind: 'unavailable', message: `${names.worker} is not a Git repository.` });
+    else {
+      if (worker.behind > 0)
+        differences.push({
+          kind: 'mismatch',
+          message: `${names.worker} is ${plural(worker.behind, 'commit')} behind its upstream.`,
+        });
+      if (worker.uncommitted > 0)
+        differences.push({
+          kind: 'uncommitted',
+          message: `${names.worker} has ${plural(worker.uncommitted, 'uncommitted file')}.`,
+        });
     }
-    if (origin.ahead > 0) out.push(`${names.origin} has ${plural(origin.ahead, 'commit')} not pushed.`);
-    if (origin.uncommitted > 0) out.push(`${plural(origin.uncommitted, 'uncommitted file')} stay on ${names.origin}.`);
+  } else if (!origin.isGitRepo || !worker.isGitRepo) {
+    const message =
+      !origin.isGitRepo && !worker.isGitRepo
+        ? `Neither ${names.origin} nor ${names.worker} is a Git repository, so revisions can’t be compared.`
+        : `${!origin.isGitRepo ? names.origin : names.worker} is not a Git repository, so revisions can’t be compared.`;
+    differences.push({ kind: 'unavailable', message });
+  } else {
+    differences.push(...compareGitRepos(origin, worker, names, [originCommit, workerCommit]));
   }
-  if (worker.behind > 0) out.push(`${names.worker} is ${plural(worker.behind, 'commit')} behind its upstream.`);
-  return out;
+  return { status: summarizeStatus(differences), originCommit, workerCommit, differences };
 }

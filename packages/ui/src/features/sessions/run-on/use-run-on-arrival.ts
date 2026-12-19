@@ -11,7 +11,7 @@ import { useDaemonPort } from '../runtime/daemon-port-context';
 import { useDraftConfig } from '../runtime/draft-config';
 import { useSelectDraftProject } from '../new-thread/use-select-draft-project';
 import { useProjects } from '../use-projects';
-import { checkoutDifferences, readCheckout, type CheckoutInfo } from './checkout';
+import { compareCheckouts, readCheckout, type CheckoutComparison, type CheckoutInfo } from './checkout';
 import { acceptRunOnProject, bindingKeyOf, useRunOnHandoff, type RunOnHandoff } from './run-on-handoff';
 import { confirmWorkerBinding, getWorkerBinding } from './worker-bindings';
 
@@ -20,8 +20,8 @@ export type RunOnArrival =
   | { kind: 'loading' }
   | { kind: 'choose'; projects: Project[]; missing: boolean; preselect?: string }
   | { kind: 'checking'; project: Project }
-  | { kind: 'confirm-checkout'; project: Project; checkout?: CheckoutInfo; differences: string[] }
-  | { kind: 'ready'; project: Project; checkout?: CheckoutInfo };
+  | { kind: 'confirm-checkout'; project: Project; checkout?: CheckoutInfo; comparison: CheckoutComparison }
+  | { kind: 'ready'; project: Project; checkout?: CheckoutInfo; comparison: CheckoutComparison };
 
 export interface RunOnArrivalView {
   handoff: RunOnHandoff;
@@ -78,14 +78,14 @@ export function useRunOnArrival(threadId: string | null): RunOnArrivalView | nul
   useApplyOnce(handoff, threadId, applyTo);
 
   const workerLabel = getActiveDaemon().label;
-  const differences =
+  const comparison =
     onBound && checkout && origin?.project
-      ? checkoutDifferences(origin.project.checkout, checkout.checkout, {
+      ? compareCheckouts(origin.project.checkout, checkout.checkout, {
           origin: origin.worker.label,
           worker: workerLabel,
         })
       : undefined;
-  const autoAccept = onBound && differences?.length === 0 && handoff?.acceptedProjectId !== target;
+  const autoAccept = onBound && comparison?.differences.length === 0 && handoff?.acceptedProjectId !== target;
   useEffect(() => {
     if (autoAccept && target) acceptRunOnProject(target);
   }, [autoAccept, target]);
@@ -98,7 +98,7 @@ export function useRunOnArrival(threadId: string | null): RunOnArrivalView | nul
     if (target !== projectId) void selectProject(projectId);
   };
   const acceptCheckout = () => target && acceptRunOnProject(target);
-  const state = arrivalState({ handoff, listed, projects, bound, boundId, target, checkout, differences });
+  const state = arrivalState({ handoff, listed, projects, bound, boundId, target, checkout, comparison });
   return { handoff, workerLabel, state, confirmProject, acceptCheckout };
 }
 
@@ -110,28 +110,19 @@ export interface StateInputs {
   boundId?: string;
   target?: string;
   checkout?: CheckoutRead;
-  differences?: string[];
+  comparison?: CheckoutComparison;
 }
 
-export function arrivalState({
-  handoff,
-  listed,
-  projects,
-  bound,
-  boundId,
-  target,
-  checkout,
-  differences,
-}: StateInputs) {
+export function arrivalState({ handoff, listed, projects, bound, boundId, target, checkout, comparison }: StateInputs) {
   if (handoff.origin.project == null) return { kind: 'no-project' } as const;
   if (!listed) return { kind: 'loading' } as const;
   if (bound == null || target !== bound.id) {
     const usable = projects.filter((p) => p.available !== false);
     return { kind: 'choose', projects: usable, missing: boundId != null && bound == null, preselect: target } as const;
   }
-  if (checkout == null || differences == null) return { kind: 'checking', project: bound } as const;
+  if (checkout == null || comparison == null) return { kind: 'checking', project: bound } as const;
   if (handoff.acceptedProjectId === bound.id)
-    return { kind: 'ready', project: bound, checkout: checkout.checkout } as const;
-  if (differences.length === 0) return { kind: 'checking', project: bound } as const;
-  return { kind: 'confirm-checkout', project: bound, checkout: checkout.checkout, differences } as const;
+    return { kind: 'ready', project: bound, checkout: checkout.checkout, comparison } as const;
+  if (comparison.differences.length === 0) return { kind: 'checking', project: bound } as const;
+  return { kind: 'confirm-checkout', project: bound, checkout: checkout.checkout, comparison } as const;
 }
