@@ -95,8 +95,8 @@ describe('DaemonOverlays', () => {
     expect(queryByTestId('daemon-overlays')).toBeNull();
   });
 
-  it('renders nothing on the welcome screen even when unreachable', () => {
-    pathname.value = '/welcome';
+  it.each(['/welcome', '/bots'])('keeps %s usable when the worker is offline', (path) => {
+    pathname.value = path;
     useServersStore.setState({ status: { s1: 'unreachable', s2: 'unreachable' } });
     const { queryByTestId } = render(<DaemonOverlays />);
     expect(queryByTestId('daemon-overlays')).toBeNull();

@@ -3,7 +3,7 @@ import { View, ScrollView, RefreshControl } from 'react-native';
 import { Text } from '../../../components/ui/text';
 import { router } from 'expo-router';
 import { NavBar } from '../../../components/ui/nav-bar';
-import { Group } from '../../../components/ui/group';
+import { Group, GroupRow } from '../../../components/ui/group';
 import { ProjectCard } from '../../../components/ProjectCard';
 import { useProjectsStore } from '../../../store/projects';
 import { useChatsStore } from '../../../store/chats';
@@ -50,6 +50,15 @@ export default function ProjectsScreen() {
         contentContainerStyle={{ paddingTop: 16, paddingBottom: MV_TAB_BAR_CLEARANCE }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
+        <Group testID="projects-bots">
+          <GroupRow
+            label="Bot conversations"
+            chevron
+            last
+            testID="projects-open-bots"
+            onPress={() => router.push('/bots')}
+          />
+        </Group>
         {projects.length === 0 ? (
           <View testID="projects-empty" className="items-center justify-center py-20">
             <Text className="text-mv-15 text-mv-text-3">No projects found</Text>

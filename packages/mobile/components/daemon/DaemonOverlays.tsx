@@ -85,7 +85,11 @@ export function DaemonOverlays({ force = false }: { force?: boolean } = {}) {
     </>
   );
 
-  const routeExempt = !force && (pathname === '/welcome' || pathname.startsWith('/gallery'));
+  const routeExempt =
+    !force &&
+    (pathname === '/welcome' ||
+      (pathname === '/bots' && activeStatus === 'unreachable') ||
+      pathname.startsWith('/gallery'));
   if (routeExempt || !active || (activeStatus !== 'unreachable' && activeStatus !== 'needs-repair')) {
     return switcher;
   }

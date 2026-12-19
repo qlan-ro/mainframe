@@ -9,8 +9,7 @@ vi.mock('expo-haptics', () => ({ selectionAsync: vi.fn().mockResolvedValue(undef
 vi.mock('expo-router', () => ({ router: { push: vi.fn() } }));
 vi.mock('../../../lib/copy', () => ({ copyText: vi.fn() }));
 vi.mock('../../../lib/auth', () => ({
-  getActiveBaseUrl: async () => 'https://daemon.example',
-  getActiveToken: async () => 'fixture-token',
+  getActiveDaemonTarget: async () => ({ baseUrl: 'https://daemon.example', token: 'fixture-token' }),
 }));
 
 it('pushes only a distinct destination from the acknowledged active chat', async () => {

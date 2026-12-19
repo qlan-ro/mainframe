@@ -1,3 +1,4 @@
+import { useReplyText } from '../bots/BotThread';
 import { useComposerImages } from './composer/useComposerImages';
 import { ApiRequestError } from '../../lib/api';
 import { UnconfirmedSend } from '../../lib/unconfirmed-send';
@@ -92,7 +93,7 @@ export const Composer = memo(function Composer({
   const shadow = MV_SHADOWS[t.name];
 
   const [focused, setFocused] = useState(false);
-  const [text, setText] = useState('');
+  const [text, setText] = useReplyText(Boolean(isEditing));
   const { images, setImages, handlePaste, pickFromLibrary, openCamera, removeImage } = useComposerImages();
   const [sheetVisible, setSheetVisible] = useState(false);
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);

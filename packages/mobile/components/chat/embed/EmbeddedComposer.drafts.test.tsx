@@ -1,3 +1,4 @@
+import { BotThread } from '../../bots/BotThread';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Alert } from 'react-native';
 import type { ComponentProps } from 'react';
@@ -238,4 +239,26 @@ it('closes the edit when the reply arrives for an untouched save', async () => {
     'garden',
     expect.objectContaining({ type: 'edit-queued', messageId: 'queued-2' }),
   );
+});
+
+it('restores unsent text only on its worker and clears it after delivery', async () => {
+  const open = (draftKey: string) =>
+    render(
+      <BotThread.Provider value={{ draftKey, title: 'Iris', subtitle: 'Garden' }}>
+        <EmbeddedComposer chatId="garden" />
+      </BotThread.Provider>,
+    );
+  const first = open('north');
+  fireEvent.change(draftField(), { target: { value: 'Save the seeds' } });
+  first.unmount();
+  const second = open('south');
+  expect(draftField()).toHaveValue('');
+  second.unmount();
+  const restored = open('north');
+  expect(draftField()).toHaveValue('Save the seeds');
+  click('Send');
+  await waitFor(() => expect(draftField()).toHaveValue(''));
+  restored.unmount();
+  open('north');
+  expect(draftField()).toHaveValue('');
 });

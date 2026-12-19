@@ -20,8 +20,10 @@ vi.mock('expo-secure-store', () => {
 });
 
 vi.mock('../../../lib/auth', () => ({
-  getActiveBaseUrl: async () => 'https://daemon.example',
-  getActiveToken: async () => (await getToken('paired-daemon')) ?? 'fixture-token',
+  getActiveDaemonTarget: async () => ({
+    baseUrl: 'https://daemon.example',
+    token: (await getToken('paired-daemon')) ?? 'fixture-token',
+  }),
 }));
 
 it('replays the same send after an ACK timeout and accepts a late result', async () => {

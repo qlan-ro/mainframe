@@ -17,7 +17,7 @@ const TranscriptWebView = lazy(() =>
   })),
 );
 
-type Target = { chatId: string; activatedAt: number; hostName: string };
+type Target = { connectionKey: string; chatId: string; activatedAt: number; hostName: string };
 type Host = {
   activate: (chatId: string, hostName: string) => () => void;
   state: ReturnType<typeof useTranscriptBridge>['state'];
@@ -65,12 +65,16 @@ function TranscriptHost({
   connectionKey: string;
 }) {
   const [attempt, setAttempt] = useState(0);
-  const [target, setTarget] = useState<Target | null>(null);
-  const activate = useCallback<Host['activate']>((chatId, hostName) => {
-    const current = { chatId, hostName, activatedAt: Date.now() };
-    setTarget(current);
-    return () => setTarget((active) => (active === current ? null : active));
-  }, []);
+  const [selection, setTarget] = useState<Target | null>(null);
+  const activate = useCallback<Host['activate']>(
+    (chatId, hostName) => {
+      const current = { connectionKey, chatId, hostName, activatedAt: Date.now() };
+      setTarget(current);
+      return () => setTarget((active) => (active === current ? null : active));
+    },
+    [connectionKey],
+  );
+  const target = selection?.connectionKey === connectionKey ? selection : null;
 
   const reload = useCallback(() => setAttempt((value) => value + 1), []);
   const retry = useCallback(() => {

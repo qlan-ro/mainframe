@@ -1,4 +1,5 @@
-import { memo } from 'react';
+import { BotThread } from '../bots/BotThread';
+import { memo, useContext } from 'react';
 import { View, Pressable, StyleSheet } from 'react-native';
 import { Text } from '../ui/text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -26,6 +27,7 @@ const BUTTON_SIZE = 44;
 const SIDE_PADDING = 8;
 
 export const ChatHeader = memo(function ChatHeader({ chat, isWorking, title, onSearch, openedTask }: ChatHeaderProps) {
+  const bot = useContext(BotThread);
   const insets = useSafeAreaInsets();
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
@@ -46,7 +48,7 @@ export const ChatHeader = memo(function ChatHeader({ chat, isWorking, title, onS
           <Pressable
             testID="chat-header-back"
             onPress={() => {
-              if (openedTask && router.canGoBack()) router.back();
+              if ((openedTask || bot) && router.canGoBack()) router.back();
               else router.dismissTo(back);
             }}
             accessibilityRole="button"
@@ -69,10 +71,16 @@ export const ChatHeader = memo(function ChatHeader({ chat, isWorking, title, onS
               <Spin size={14} color={t.live} />
             ) : null}
             <Text numberOfLines={1} style={{ color: t.text, fontSize: 17, fontWeight: '600', flexShrink: 1 }}>
-              {title ?? chat?.title ?? (openedTask ? 'Delegated task' : 'Untitled session')}
+              {bot?.title ?? title ?? chat?.title ?? (openedTask ? 'Delegated task' : 'Untitled session')}
             </Text>
           </View>
-          <ChatWorktreeLine chat={chat} />
+          {bot ? (
+            <Text numberOfLines={2} className="text-center text-mv-13 text-mv-text-2">
+              {bot.subtitle}
+            </Text>
+          ) : (
+            <ChatWorktreeLine chat={chat} />
+          )}
         </View>
 
         <View style={{ width: BUTTON_SIZE }}>

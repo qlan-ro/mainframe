@@ -4,7 +4,7 @@ import { receiveSessionLists } from './session-lists';
 import { useEffect, useRef, useState } from 'react';
 import { router } from 'expo-router';
 import { Linking } from 'react-native';
-import { getActiveBaseUrl, getActiveToken } from '../../../lib/auth';
+import { getActiveDaemonTarget } from '../../../lib/auth';
 import {
   decodeEmbedEvent,
   embedExternalLink,
@@ -228,7 +228,7 @@ function initFailure(outcome: CommandOutcome): BridgeFailure {
 }
 
 async function daemonConnection() {
-  const [baseUrl, token] = await Promise.all([getActiveBaseUrl(), getActiveToken()]);
+  const { baseUrl, token } = await getActiveDaemonTarget();
   if (!baseUrl || !token) throw new Error('Pairing required');
   const url = new URL(baseUrl);
   if (!['http:', 'https:'].includes(url.protocol) || url.href !== url.origin + '/') {
