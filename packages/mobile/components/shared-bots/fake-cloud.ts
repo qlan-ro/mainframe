@@ -22,7 +22,16 @@ const denied = (url: string) => reply(403, { code: 'forbidden', error: 'No acces
 const missing = (url: string) => reply(404, { code: 'not_found', error: 'Not found.' }, url);
 
 const PROJECT = { id: 'garden', name: 'Garden', membershipId: 'm-james', role: 'member' };
-const BOT = { id: 'atlas', projectId: 'garden', workerId: 'w1', name: 'Atlas', templateId: 't', templateRevision: 1 };
+const BOT = {
+  id: 'atlas',
+  projectId: 'garden',
+  workerId: 'w1',
+  workerName: 'Studio Server',
+  audienceRevision: 3,
+  name: 'Atlas',
+  templateId: 't',
+  templateRevision: 1,
+};
 const STATIC: Record<string, unknown> = {
   '/v1/auth/device': {
     userCode: 'WXYZ-1234',

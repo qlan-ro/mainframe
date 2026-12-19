@@ -1,48 +1,43 @@
-import { cn } from '@/lib/utils';
+import { UserBubble } from '../chat/messages/UserBubble';
 import type { BotRow } from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
 
 type Props = { rows: readonly BotRow[]; sender: string; botName: string; empty: string };
 
+function Message({ row, label }: { row: BotRow; label: string }) {
+  const author = (
+    <div className="mb-1 flex min-w-0 items-center gap-2 text-meta">
+      <span className="truncate font-medium">{label}</span>
+      {!row.complete && (
+        <span className="shrink-0 text-live" role="status">
+          Writing…
+        </span>
+      )}
+    </div>
+  );
+  const body = <div className="text-body whitespace-pre-wrap wrap-anywhere select-text">{row.text}</div>;
+  if (row.role === 'user') return <UserBubble attribution={author}>{body}</UserBubble>;
+  if (row.role === 'tool') return <p className="text-meta wrap-anywhere text-muted-foreground">Tool · {row.text}</p>;
+  return (
+    <div className="min-w-0">
+      {author}
+      {body}
+    </div>
+  );
+}
+
 export function BotTranscript({ rows, sender, botName, empty }: Props) {
   if (rows.length === 0) {
     return (
-      <p
-        className="rounded-md border border-border bg-muted/30 p-3 text-sm text-muted-foreground"
-        data-testid="shared-bot-empty"
-      >
+      <p className="text-sm text-muted-foreground" data-testid="shared-bot-empty">
         {empty}
       </p>
     );
   }
-  const labels = { user: sender, assistant: botName, tool: 'Tool' };
   return (
-    <ol aria-label="Conversation" data-testid="shared-bot-transcript" className="flex flex-col gap-2">
+    <ol aria-label="Conversation" data-testid="shared-bot-transcript" className="flex flex-col gap-5">
       {rows.map((row) => (
-        <li
-          key={row.id}
-          data-testid={`shared-bot-row-${row.id}`}
-          className={cn(
-            'rounded-md border border-border p-2.5 text-sm',
-            row.role === 'tool' ? 'bg-code-surface' : row.role === 'user' ? 'bg-muted/40' : 'bg-card',
-          )}
-        >
-          <div className="mb-1 flex items-center justify-between gap-2 text-meta text-muted-foreground">
-            <span className="min-w-0 truncate font-medium text-foreground">{labels[row.role]}</span>
-            {!row.complete && (
-              <span className="inline-flex shrink-0 items-center gap-1.5 text-live" role="status">
-                <span className="size-1.5 rounded-full bg-live" aria-hidden="true" />
-                Writing…
-              </span>
-            )}
-          </div>
-          <div
-            className={cn(
-              'min-w-0 whitespace-pre-wrap break-words text-foreground select-text',
-              row.role === 'tool' ? 'font-mono text-mono' : 'text-body',
-            )}
-          >
-            {row.text}
-          </div>
+        <li key={row.id} data-testid={`shared-bot-row-${row.id}`} className="flex min-w-0 flex-col">
+          <Message row={row} label={row.role === 'user' ? sender : botName} />
         </li>
       ))}
     </ol>

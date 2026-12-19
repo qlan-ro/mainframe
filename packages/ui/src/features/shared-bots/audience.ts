@@ -8,7 +8,7 @@ export type Audience = { members: CloudMember[]; workers: CloudWorker[] };
 
 const NONE: Audience = { members: [], workers: [] };
 
-export function useAudience({ account, project }: Scope) {
+export function useAudience({ account, project }: Scope, revision?: number) {
   const [audience, setAudience] = useState<Audience>(NONE);
   useEffect(() => {
     let live = true;
@@ -22,7 +22,7 @@ export function useAudience({ account, project }: Scope) {
       live = false;
       setAudience(NONE);
     };
-  }, [account, project.id, project.membershipId]);
+  }, [account, project.id, project.membershipId, revision]);
   return audience;
 }
 

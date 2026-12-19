@@ -15,8 +15,7 @@ export function botMentionItem(bot: BotMention): TriggerItem {
     type: bot.shared ? SHARED_BOT : PRIVATE_BOT,
     label: bot.name,
     description:
-      bot.description ??
-      (bot.shared ? 'Shared bot · Visible to the project' : `Private bot${bot.worker ? ` · ${bot.worker}` : ''}`),
+      bot.description ?? `${bot.shared ? 'Shared bot' : 'Private bot'}${bot.worker ? ` · ${bot.worker}` : ''}`,
   };
 }
 

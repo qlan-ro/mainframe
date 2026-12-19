@@ -83,3 +83,6 @@ Track each journey in TRACKER.md. A code commit alone cannot pass a journey. Rec
 - Ask for checkout review only on a build request. Questions about build scripts remain ordinary consults. Changing the draft cancels an outstanding review or reconnect wait.
 - A saved bot mention must retain its destination when reopened. If that cannot be verified, keep the draft unsent until the person removes or replaces the chip. Never send it to the coordinator by default.
 - End a share if the reviewed history no longer matches, the source is permanently gone, or the transcript grows beyond the supported size. Network failures hide the transcript until access is verified again.
+- Restore a selected mention only when the worker, project, bot and audience still match. A temporary blank editor during a session switch does not mean the user deleted the chip. Clear the selection after delivery.
+- A shared request is readable by everyone with access to that bot’s worker. Name the worker in the picker and above Send. If a grant changes, retain the question and require a new selection. Check the revision again when the worker accepts a message.
+- Desktop and Pocket stop reading a shared session when the view closes. A delayed response must never start another poll or acquire another ticket. Keep shared drafts separate across memberships and clear them on sign-out.

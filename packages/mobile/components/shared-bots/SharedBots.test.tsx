@@ -128,6 +128,7 @@ it('sends in your own direct chat behind the audience notice and retries with th
   await waitFor(() => expect(screen.getByLabelText('Message Atlas')).toHaveValue(''));
   const sends = cloud.state.calls.filter((c) => c.url === `${BOT_HOST}/shared-bot/messages`);
   expect(sends).toHaveLength(3);
+  expect(sends[0]?.body?.audienceRevision).toBe(3);
   expect(new Set(sends.map((c) => c.body?.requestId)).size).toBe(1);
   expect(sends.every((c) => c.body?.kind === 'direct' && c.auth?.startsWith('Bearer ticket-'))).toBe(true);
   const transcript = await screen.findByTestId('shared-bot-transcript');

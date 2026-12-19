@@ -2,52 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createCloudBotsApi, type SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import type { Scope } from './audience';
 import { botOrigin } from './endpoint';
-import { accessLost, connectBot, type BotLink } from './gateway';
-import { errorText, type BotDecision, type BotSession } from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
+import { connectBot, type BotLink } from './gateway';
+import { errorText, type BotDecision } from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
 
-export type SessionState =
-  | { status: 'loading' }
-  | { status: 'ready'; session?: BotSession }
-  | { status: 'offline' }
-  | { status: 'lost'; message: string };
-
-const FAST = 1500;
-const SLOW = 5000;
-const LOST = 'You no longer have access to this shared bot.';
-
-type Poller = { link: BotLink; id?: string; poll: () => void };
-
-function poller(link: BotLink, mine: string, first: string | undefined, apply: (s: SessionState) => void) {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let running = false;
-  let again = false;
-  const state: Poller = { link, id: first, poll: () => void tick() };
-  async function read() {
-    state.id ??= (await link.sessions()).find((s) => s.kind === 'direct' && s.membershipId === mine)?.id;
-    return state.id ? link.session(state.id) : undefined;
-  }
-  async function tick() {
-    if (running) return void (again = true);
-    running = true;
-    clearTimeout(timer);
-    let delay: number | undefined = SLOW;
-    try {
-      const session = await read();
-      apply({ status: 'ready', session });
-      delay = session?.running ? FAST : SLOW;
-    } catch (error) {
-      if (accessLost(error)) delay = undefined;
-      apply(accessLost(error) ? { status: 'lost', message: LOST } : { status: 'offline' });
-    }
-    running = false;
-    if (again) {
-      again = false;
-      return tick();
-    }
-    if (delay) timer = setTimeout(() => void tick(), delay);
-  }
-  return { state, stop: () => clearTimeout(timer) };
-}
+import { poller, LOST, type Poller, type SessionState } from '@qlan-ro/mainframe-client-core/api/shared-bot-poller';
+export type { SessionState };
 
 export function useBotSession(scope: Scope, bot: SharedBot, sessionId: string | undefined) {
   const mine = scope.project.membershipId;
@@ -62,27 +21,27 @@ export function useBotSession(scope: Scope, bot: SharedBot, sessionId: string | 
   }, [bot.id]);
   useEffect(() => {
     if (!origin.url) return;
-    let live = true;
     const link = connectBot(createCloudBotsApi(scope.account.transport, scope.project.id), bot.id, origin.url);
-    const p = poller(link, mine, sessionId, (next) => live && setState(next));
+    const p = poller(link, mine, sessionId, setState);
     current.current = p.state;
     p.state.poll();
     return () => {
-      live = false;
       p.stop();
-      link.close();
       current.current = undefined;
       setState({ status: 'loading' });
     };
   }, [scope.account, scope.project.id, mine, bot.id, sessionId, origin.url]);
 
-  const send = useCallback(async (question: string, requestId: string) => {
-    const p = current.current;
-    if (!p) throw new Error('This shared bot is unavailable.');
-    const { id } = await p.link.send({ kind: 'direct', requestId, question });
-    p.id ??= id;
-    p.poll();
-  }, []);
+  const send = useCallback(
+    async (question: string, requestId: string) => {
+      const p = current.current;
+      if (!p) throw new Error('This shared bot is unavailable.');
+      const { id } = await p.link.send({ kind: 'direct', audienceRevision: bot.audienceRevision, requestId, question });
+      p.id ??= id;
+      p.poll();
+    },
+    [bot.audienceRevision],
+  );
 
   const act = useCallback(async (run: (link: BotLink, id: string) => Promise<void>) => {
     const p = current.current;

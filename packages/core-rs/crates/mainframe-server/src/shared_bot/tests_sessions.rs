@@ -195,3 +195,18 @@ async fn every_member_reads_each_conversation_as_text_without_chat_ids_or_tool_i
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn changed_audience_keeps_the_request_unsent() {
+    let worker = Worker::start("audience-changed").await;
+    let mut granted = grant("m-a");
+    granted["data"]["bot"]["audienceRevision"] = json!(2);
+    worker.answer("t-a", 200, granted).await;
+    let body = json!({"kind":"consult","requestId":"check","question":"Check the logo","audienceRevision":1});
+    let (status, _) = worker
+        .call(Some("t-a"), "POST /shared-bot/messages", body)
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(worker.chat_count().await, 0);
+    assert!(worker.live.sent().is_empty());
+}

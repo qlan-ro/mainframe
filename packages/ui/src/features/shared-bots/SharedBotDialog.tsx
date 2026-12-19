@@ -78,9 +78,9 @@ function Body({ scope, bot, audience, state, send, ...actions }: BodyProps) {
       {session && <RunControls session={session} initiator={initiator} starter={starter} {...actions} />}
       {writable && (
         <BotComposer
-          draft={draftKey(scope.account.profile.id, scope.project.id, bot.id)}
+          draft={draftKey(scope.account.profile.id, scope.project.id, scope.project.membershipId, bot.id)}
           botName={bot.name}
-          audience={audienceText(audience, bot.workerId)}
+          audience={`Everyone with access to ${bot.workerName}`}
           busy={Boolean(session?.running)}
           send={send}
         />
@@ -97,7 +97,7 @@ type BodyProps = Omit<Props, 'onClose' | 'sessionId'> &
   };
 
 export function SharedBotDialog({ scope, bot, sessionId, onClose }: Props) {
-  const audience = useAudience(scope);
+  const audience = useAudience(scope, bot.audienceRevision);
   const { state, send, stop, decide, review } = useBotSession(scope, bot, sessionId);
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -114,7 +114,7 @@ export function SharedBotDialog({ scope, bot, sessionId, onClose }: Props) {
               Shared
             </Badge>
           </div>
-          <DialogDescription>{audienceText(audience, bot.workerId)} can read every conversation.</DialogDescription>
+          <DialogDescription>{audienceText(audience, bot.workerId)}</DialogDescription>
         </DialogHeader>
         <Body
           scope={scope}

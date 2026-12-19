@@ -49,7 +49,7 @@ export function ComposerChip({ directiveType, label }: DirectiveChipProps) {
     >
       <Icon size={12} className="shrink-0" aria-hidden />
       <span className="truncate">{label}</span>
-      {directiveType === SHARED_BOT && <span className="shrink-0 text-muted-foreground">Shared with project</span>}
+      {directiveType === SHARED_BOT && <span className="shrink-0 text-muted-foreground">Shared</span>}
     </span>
   );
 }

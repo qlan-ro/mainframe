@@ -15,7 +15,7 @@ export type BotSession = BotSessionSummary & {
   rows: BotRow[];
 };
 
-export type BotMessage = { kind: BotSessionKind; requestId: string; question: string };
+export type BotMessage = { kind: BotSessionKind; audienceRevision: number; requestId: string; question: string };
 
 export function errorText(error: unknown, fallback: string) {
   return error instanceof Error && error.message && error.name !== 'AbortError' ? error.message : fallback;

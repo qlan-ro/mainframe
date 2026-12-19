@@ -23,11 +23,7 @@ import { useCanSteer, useEnterMode } from './use-enter-mode';
 import { useComposerStop, type ComposerStop } from './use-stop';
 import { useStopShortcut } from './use-stop-shortcut';
 
-const ROUND =
-  'grid size-7 shrink-0 place-items-center rounded-full p-0 transition-[background-color,border-color,color,opacity] active:not-aria-[haspopup]:translate-y-0 disabled:opacity-100';
-/** The action the composer offers: a foreground disc, so it inverts with the theme (#626). */
-const FILLED = 'border-foreground bg-foreground text-card hover:bg-foreground hover:text-card hover:opacity-85';
-const IDLE = 'border-input text-faint';
+import { SendButton, ROUND, FILLED, IDLE } from './SendButton';
 
 function StopButton({ stop }: { stop: ComposerStop }) {
   const label = stop.stopping ? 'Stopping' : `Stop ${stop.target}`;
@@ -50,23 +46,6 @@ function StopButton({ stop }: { stop: ComposerStop }) {
             <rect x="3.5" y="3.5" width="9" height="9" rx="2" />
           </svg>
         )}
-      </InputGroupButton>
-    </ComposerHint>
-  );
-}
-
-function SendButton({ ready }: { ready: boolean }) {
-  return (
-    <ComposerHint label="Send ↵">
-      <InputGroupButton
-        size="sm"
-        type="submit"
-        data-testid="chat-composer-send"
-        aria-label="Send"
-        disabled={!ready}
-        className={cn(ROUND, ready ? FILLED : IDLE)}
-      >
-        <ArrowUpIcon className="size-4" />
       </InputGroupButton>
     </ComposerHint>
   );

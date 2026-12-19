@@ -31,8 +31,10 @@ export function connectSharedBot(api: SharedBotTickets, botId: string, origin: s
     return reply;
   }
   async function attempt(request: CloudRequest) {
+    live();
     const reply = await send(await held.current(false), request);
     if (reply.status !== 401 && reply.status !== 403) return reply;
+    live();
     return send(await held.current(true), request);
   }
   const request = cloudRequester(async (req) => {

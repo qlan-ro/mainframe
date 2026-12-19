@@ -29,7 +29,7 @@ function receipt(target: SharedTarget, id: string): ConsultRow {
 }
 
 function address(scope: Scope, bot: SharedBot) {
-  return 'team:' + JSON.stringify([scope.project.membershipId, bot.workerId, bot.id]);
+  return 'team:' + JSON.stringify([scope.project.membershipId, bot.workerId, bot.id, bot.audienceRevision]);
 }
 
 export function useSharedConsults(home: HomeRef, select: (key: string) => void) {
@@ -50,6 +50,7 @@ export function useSharedConsults(home: HomeRef, select: (key: string) => void) 
             id: address(scope, bot),
             name: bot.name,
             shared: true,
+            worker: bot.workerName,
           }))
         : [],
     [scope, list],
@@ -62,7 +63,7 @@ export function useSharedConsults(home: HomeRef, select: (key: string) => void) 
     if (!scope || !bot || !current()) throw new ConsultRefused('Choose a shared bot you can still access.');
     const attempt = JSON.stringify([key, id, question]);
     if (pending.current?.key !== attempt) pending.current = { key: attempt, requestId: crypto.randomUUID() };
-    const sent = await sendSharedConsult(localId, bot.id, question, pending.current.requestId);
+    const sent = await sendSharedConsult(localId, bot, question, pending.current.requestId);
     pending.current = null;
     if (!current()) return;
     const rows = [

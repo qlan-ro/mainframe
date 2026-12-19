@@ -129,7 +129,11 @@ async fn only_live_grantees_of_the_bot_worker_see_it() {
     assert!(t.olivia.list(BOTS).await.is_empty());
     let olivia = &t.olivia_membership;
     grant(&t.james, &s.worker, olivia, 1, true).await.data();
-    assert_eq!(t.olivia.list(BOTS).await, vec![bot.clone()]);
+    assert_eq!(bot["workerName"], "Studio Server");
+    assert_eq!(bot["audienceRevision"], 1);
+    let mut updated = bot.clone();
+    updated["audienceRevision"] = json!(2);
+    assert_eq!(t.olivia.list(BOTS).await, vec![updated]);
     grant(&t.james, &s.worker, olivia, 2, false).await.data();
     assert!(t.olivia.list(BOTS).await.is_empty());
     let sam = h.client(&person("Sam"));

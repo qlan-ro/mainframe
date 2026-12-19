@@ -32,7 +32,7 @@ fn grant(member: &str) -> Value {
         "membershipId": member,
         "bot": {"id": "bot-1", "projectId": "cloud-1", "workerId": "worker-1",
             "name": "Shared Designer", "instructions": "Design landing pages.",
-            "adapterId": "claude", "model": null, "skills": []},
+            "audienceRevision": 1, "adapterId": "claude", "model": null, "skills": []},
         "projectInstructions": "Use the Northwind palette.",
         "projectKnowledge": ["Launch buttons are navy."]
     }})
@@ -90,7 +90,7 @@ impl Worker {
         request: &str,
         question: &str,
     ) -> (StatusCode, Value) {
-        let body = json!({ "kind": kind, "requestId": request, "question": question });
+        let body = json!({ "kind": kind, "requestId": request, "question": question, "audienceRevision": 1 });
         self.call(Some(ticket), "POST /shared-bot/messages", body)
             .await
     }
@@ -162,7 +162,7 @@ async fn every_call_is_checked_with_cloud_and_anything_but_a_matching_grant_is_r
         for (route, body) in [
             (
                 "POST /shared-bot/messages",
-                json!({"kind": "direct", "requestId": "r1", "question": "Hi"}),
+                json!({"kind": "direct", "requestId": "r1", "question": "Hi", "audienceRevision": 1}),
             ),
             ("POST /shared-bot/sessions/x/stop", Value::Null),
             ("POST /shared-bot/sessions/x/permission", answer),

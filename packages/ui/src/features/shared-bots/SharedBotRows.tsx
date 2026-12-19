@@ -14,7 +14,7 @@ export function SharedBotRows({ localId }: { localId: string }) {
             variant="ghost"
             size="sm"
             className="w-full min-w-0 justify-start gap-2 px-1 font-normal focus-visible:focus-line-inset"
-            aria-label={`${bot.name}, shared with the project`}
+            aria-label={`${bot.name}, shared on ${bot.workerName}`}
             data-testid={`shared-bot-open-${bot.id}`}
             onClick={() => openDirectConversation(localId, bot.id)}
           >

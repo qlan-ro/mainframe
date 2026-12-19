@@ -4,6 +4,8 @@ export type SharedBot = {
   id: string;
   projectId: string;
   workerId: string;
+  workerName: string;
+  audienceRevision: number;
   templateId: string;
   templateRevision: number;
   name: string;

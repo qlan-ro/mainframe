@@ -18,7 +18,7 @@ function follow(link: BotLink, bot: SharedBot, apply: (entries: BotSessionEntry[
       if (!stopped) apply(sessions.map((s) => ({ ...s, bot })));
     } catch (error) {
       if (stopped) return;
-      if (accessLost(error)) return apply([]);
+      if (accessLost(error)) apply([]);
     }
     if (!stopped) timer = setTimeout(() => void tick(), POLL);
   }

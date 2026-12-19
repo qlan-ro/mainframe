@@ -68,7 +68,7 @@ async fn a_grantee_gets_only_the_bot_snapshot_and_project_knowledge() {
     assert_eq!(
         reply.body,
         json!({"data":{"active":true, "membershipId":olivia,
-            "bot":{"id":bot, "projectId":"northwind", "workerId":s.worker, "sandboxId":sandbox,
+            "bot":{"id":bot, "projectId":"northwind", "workerId":s.worker, "sandboxId":sandbox, "audienceRevision":2,
                 "name":"Shared Designer", "instructions":"Review contrast.",
                 "adapterId":"claude", "model":"sonnet", "skills":["accessibility"]},
             "projectInstructions":"Use the brand palette.", "projectKnowledge":["Navy buttons."]}})

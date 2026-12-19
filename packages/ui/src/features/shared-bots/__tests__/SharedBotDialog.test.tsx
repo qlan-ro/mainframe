@@ -1,4 +1,5 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { cleanup, render as mount, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { CloudApi, CloudProject, CloudTransport } from '@qlan-ro/mainframe-client-core/api/cloud';
@@ -6,11 +7,17 @@ import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import type { Account } from '../../cloud/account';
 import { SharedBotDialog } from '../SharedBotDialog';
 
+function render(node: React.ReactElement) {
+  return mount(node, { wrapper: TooltipProvider });
+}
+
 const project: CloudProject = { id: 'northwind', name: 'Northwind', membershipId: 'james', role: 'member' };
 const bot: SharedBot = {
   id: 'designer',
   projectId: 'northwind',
   workerId: 'studio',
+  workerName: 'Studio Server',
+  audienceRevision: 1,
   templateId: 'tpl',
   templateRevision: 2,
   name: 'Shared Designer',
@@ -123,7 +130,7 @@ it('keeps an unsent message across a failure and reopening, then replays it with
   const ids = new Set(posts.map((p) => (p as { requestId: string }).requestId));
   expect(posts).toHaveLength(3);
   expect(ids.size).toBe(1);
-  expect(posts[0]).toMatchObject({ kind: 'direct', question: 'Hero copy?' });
+  expect(posts[0]).toMatchObject({ kind: 'direct', audienceRevision: 1, question: 'Hero copy?' });
 });
 
 it('removes the conversation when the worker refuses a fresh ticket', async () => {
@@ -186,4 +193,27 @@ it('gives a teammate no way to approve or stop a run that waits on its initiator
   for (const name of ['Allow once', 'Deny', 'Stop']) expect(screen.queryByRole('button', { name })).toBeNull();
   expect(screen.queryByText(/Bash/)).toBeNull();
   expect(fetcher.mock.calls.every(([, init]) => init?.method !== 'POST')).toBe(true);
+});
+
+it('stops asking for tickets if the dialog closes during a session read', async () => {
+  let finish!: (response: Response) => void;
+  const context = scope();
+  fetcher.mockReturnValue(
+    new Promise<Response>((resolve) => {
+      finish = resolve;
+    }),
+  );
+  const view = render(<SharedBotDialog scope={context} bot={bot} sessionId="s-olivia" onClose={() => undefined} />);
+  await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+  vi.useFakeTimers();
+  try {
+    view.unmount();
+    finish(reply(200, { data: session('olivia', []) }));
+    await vi.advanceTimersByTimeAsync(15_000);
+    const calls = vi.mocked(context.account.transport).mock.calls;
+    expect(calls.filter(([r]) => r.path.endsWith('/access'))).toHaveLength(1);
+    expect(calls.filter(([r]) => r.path.endsWith('/release'))).toHaveLength(1);
+  } finally {
+    vi.useRealTimers();
+  }
 });

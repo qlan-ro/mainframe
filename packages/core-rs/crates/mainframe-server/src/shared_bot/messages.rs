@@ -30,6 +30,7 @@ pub(super) struct MessageBody {
     kind: SharedKind,
     request_id: String,
     question: String,
+    audience_revision: i64,
 }
 
 fn check(body: &MessageBody) -> Result<(), ApiError> {
@@ -180,6 +181,11 @@ pub(super) async fn send(
 ) -> Result<Response, ApiError> {
     let body = body.0?;
     check(&body)?;
+    if body.audience_revision != access.bot.audience_revision {
+        return Err(ApiError::Conflict(
+            "Worker access changed. Check who can read this message before sending again.".into(),
+        ));
+    }
     let key = format!("shared-bot:{}:{}", access.bot.id, access.membership_id);
     let _sending = ctx.chat.bot_locks.acquire(&key).await;
     ctx.require_project(&access.project_id)

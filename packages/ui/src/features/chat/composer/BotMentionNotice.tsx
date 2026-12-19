@@ -99,15 +99,20 @@ export function BotMentionNotice({
     ) : null;
   }
   const [target] = draft.targets;
+  const selected = mentions?.bots.find((bot) => bot.id === target?.id);
   return (
     <div className="space-y-0.5 px-1 pb-1 text-xs text-muted-foreground" aria-live="polite">
-      {draft.targets.some(({ shared }) => shared) && <p>Project members can read this question.</p>}
+      {target?.shared && (
+        <p>
+          {selected?.shared
+            ? `Everyone with access to ${selected.worker ?? 'this bot’s worker'} can read this question and the reply.`
+            : 'Choose the shared bot again to check who can read your question.'}
+        </p>
+      )}
       {target && !target.shared && draft.targets.length === 1 && (
         <>
           {mentions?.choice}
-          {!mentions?.bots.find((bot) => bot.id === target.id)?.worker && (
-            <DraftPicker key={target.key} chip={target.key} pending={pending} />
-          )}
+          {!selected?.worker && <DraftPicker key={target.key} chip={target.key} pending={pending} />}
         </>
       )}
       {pending && <p>{mentions?.sending ?? 'Sending bot consult…'}</p>}

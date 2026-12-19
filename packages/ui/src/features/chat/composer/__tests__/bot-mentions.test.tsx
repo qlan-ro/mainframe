@@ -68,7 +68,11 @@ it('shows the shared audience and rejects an attached file while preserving the 
   const onNew = vi.fn();
   let runtime!: AssistantRuntime;
   render(
-    <BotMentionProvider scope={SCOPE} bots={[{ ...FINCH, name: 'Finch Design', shared: true }]} onConsult={onConsult}>
+    <BotMentionProvider
+      scope={SCOPE}
+      bots={[{ ...FINCH, name: 'Finch Design', shared: true, worker: 'Studio Server' }]}
+      onConsult={onConsult}
+    >
       <Harness
         onNew={onNew}
         onRuntime={(value) => {
@@ -81,11 +85,11 @@ it('shows the shared audience and rejects an attached file while preserving the 
   act(() => field.focus());
   typeInto(field, '@Finch');
   const bot = await screen.findByTestId('composer-bot-item-finch-id');
-  expect(bot).toHaveAccessibleName(/Shared bot.*Visible to the project/);
+  expect(bot).toHaveAccessibleName(/Shared bot.*Studio Server/);
   expect(await screen.findByTestId('composer-file-item-Finch')).toBeInTheDocument();
   fireEvent.click(bot);
-  expect(await screen.findByTestId('composer-chip-shared-bot')).toHaveTextContent('Shared with project');
-  expect(screen.getByText('Project members can read this question.')).toBeVisible();
+  expect(await screen.findByTestId('composer-chip-shared-bot')).toHaveTextContent('Shared');
+  expect(screen.getByText('Everyone with access to Studio Server can read this question and the reply.')).toBeVisible();
 
   typeInto(field, 'Review this brief');
   await act(async () => runtime.thread.composer.addAttachment(new File(['text'], 'brief.txt', { type: 'text/plain' })));
@@ -224,7 +228,7 @@ it('sends only the visible question to a shared specialist once without another 
   render(
     <BotMentionProvider
       scope={SCOPE}
-      bots={[{ ...FINCH, shared: true }]}
+      bots={[{ ...FINCH, shared: true, worker: 'Studio Server' }]}
       onConsult={privateSend}
       onSharedConsult={onSharedConsult}
       loadDrafts={loadDrafts}
@@ -234,7 +238,7 @@ it('sends only the visible question to a shared specialist once without another 
   );
   const field = await findField();
   await selectFinch(field, 'keyboard');
-  expect(screen.getByText('Project members can read this question.')).toBeVisible();
+  expect(screen.getByText('Everyone with access to Studio Server can read this question and the reply.')).toBeVisible();
   expect(screen.queryByTestId('consult-draft')).toBeNull();
   typeInto(field, 'Check this palette');
   pressKey(field, 'Enter');

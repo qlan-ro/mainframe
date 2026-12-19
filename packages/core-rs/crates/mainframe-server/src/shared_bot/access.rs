@@ -89,6 +89,7 @@ pub(super) struct CloudBot {
     pub project_id: String,
     pub worker_id: String,
     pub name: String,
+    pub audience_revision: i64,
     pub instructions: String,
     pub adapter_id: String,
     #[serde(default)]

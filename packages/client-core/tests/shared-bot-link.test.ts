@@ -86,7 +86,7 @@ describe('connectSharedBot', () => {
       .fn<SharedBotSend>()
       .mockRejectedValueOnce(new TypeError('Network down'))
       .mockResolvedValueOnce(reply(200, { data: { id: 's9' } }));
-    const message = { kind: 'consult' as const, requestId: 'req-1', question: 'Hero copy?' };
+    const message = { kind: 'consult' as const, audienceRevision: 7, requestId: 'req-1', question: 'Hero copy?' };
     await expect(connectSharedBot(cloud('t1'), 'bot_1', ORIGIN, send).send(message)).resolves.toEqual({ id: 's9' });
     expect(send.mock.calls.map(([, call]) => call.body)).toEqual([message, message]);
   });

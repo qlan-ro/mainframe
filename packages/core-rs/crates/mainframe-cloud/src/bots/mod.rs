@@ -16,6 +16,8 @@ pub(crate) struct SharedBot {
     id: String,
     project_id: String,
     pub(crate) worker_id: String,
+    worker_name: String,
+    audience_revision: i64,
     template_id: String,
     template_revision: i64,
     name: String,
@@ -36,7 +38,8 @@ pub(crate) struct NewBot {
 }
 
 const SELECT: &str = "SELECT b.id, b.project_id, b.worker_id, b.template_id, b.template_revision,
-    b.name, b.adapter_id, b.model, b.created_by, b.created_at FROM shared_bots b";
+    b.name, b.adapter_id, b.model, b.created_by, b.created_at, w.name, w.revision FROM shared_bots b
+    JOIN project_workers w ON w.id = b.worker_id";
 
 /// Only bots on a worker where the caller holds a live grant are visible.
 const VISIBLE: &str = "JOIN live_worker_grants g ON g.worker_id = b.worker_id
@@ -54,6 +57,8 @@ fn read(row: &Row<'_>) -> rusqlite::Result<SharedBot> {
         model: row.get(7)?,
         created_by: row.get(8)?,
         created_at: row.get(9)?,
+        worker_name: row.get(10)?,
+        audience_revision: row.get(11)?,
     })
 }
 

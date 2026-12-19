@@ -7,7 +7,7 @@ export interface BotMention {
   id: string;
   name: string;
   shared: boolean;
-  /** Where a private bot on another worker runs. */
+  /** The worker shown in the picker and shared audience notice. */
   worker?: string;
   /** Replaces the picker's default audience line. */
   description?: string;

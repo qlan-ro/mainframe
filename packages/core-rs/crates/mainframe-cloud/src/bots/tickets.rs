@@ -59,6 +59,7 @@ struct Definition {
     project_id: String,
     worker_id: String,
     sandbox_id: String,
+    audience_revision: i64,
     name: String,
     instructions: String,
     adapter_id: Option<String>,
@@ -90,15 +91,20 @@ impl Session {
     }
 
     /// A revocation after issue ends the ticket even if access was restored since.
-    fn authorized(&self, tx: &Transaction<'_>) -> Result<bool, ApiError> {
+    fn audience_revision(&self, tx: &Transaction<'_>) -> Result<Option<i64>, ApiError> {
         let Some((_, revision)) = live_grant(tx, &self.project, &self.worker, &self.member)? else {
-            return Ok(false);
+            return Ok(None);
         };
-        Ok(revision == self.revision
+        Ok((revision == self.revision
             || last_revocation(tx, &self.worker, &self.member)? < self.revision)
+            .then_some(revision))
     }
 
-    fn definition(&self, tx: &Transaction<'_>) -> Result<Option<Definition>, ApiError> {
+    fn definition(
+        &self,
+        tx: &Transaction<'_>,
+        audience_revision: i64,
+    ) -> Result<Option<Definition>, ApiError> {
         let found = tx
             .query_row(
                 "SELECT sandbox_id, name, instructions, adapter_id, model, skills FROM shared_bots
@@ -124,6 +130,7 @@ impl Session {
             project_id: self.project.clone(),
             worker_id: self.worker.clone(),
             sandbox_id,
+            audience_revision,
             name,
             instructions,
             adapter_id,
@@ -133,10 +140,10 @@ impl Session {
     }
 
     fn grant(&self, tx: &Transaction<'_>) -> Result<Option<Grant>, ApiError> {
-        if !self.authorized(tx)? {
+        let Some(revision) = self.audience_revision(tx)? else {
             return Ok(None);
-        }
-        let Some(bot) = self.definition(tx)? else {
+        };
+        let Some(bot) = self.definition(tx, revision)? else {
             return Ok(None);
         };
         let knowledge = knowledge::for_project(tx, &self.project)?;

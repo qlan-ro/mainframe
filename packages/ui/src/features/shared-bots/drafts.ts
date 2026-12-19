@@ -1,12 +1,17 @@
 import { create } from 'zustand';
+import { useCloudAccount } from '../cloud/account';
 import { createRequestId } from './request-id';
 
 type Draft = { text: string; attempt?: { requestId: string; text: string } };
 
 const useDrafts = create<Record<string, Draft>>(() => ({}));
 
-export function draftKey(profileId: string, projectId: string, botId: string) {
-  return JSON.stringify([profileId, projectId, botId]);
+useCloudAccount.subscribe((next, previous) => {
+  if (next.account !== previous.account) useDrafts.setState({}, true);
+});
+
+export function draftKey(profileId: string, projectId: string, membershipId: string, botId: string) {
+  return JSON.stringify([profileId, projectId, membershipId, botId]);
 }
 
 export function useDraft(key: string) {
