@@ -18,6 +18,7 @@ export class ConsultRefused extends Error {
 
 export interface BotMentionProviderProps {
   bots: readonly BotMention[];
+  onSharedConsult?: (botId: string, question: string) => Promise<void>;
   onConsult: (botId: string, question: string, draft?: ConsultDraft) => Promise<void>;
   loadDrafts?: () => Promise<ConsultDraftChoice[]>;
   children: ReactNode;

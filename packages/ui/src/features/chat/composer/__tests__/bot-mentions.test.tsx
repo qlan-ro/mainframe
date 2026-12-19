@@ -214,3 +214,28 @@ it('attaches only the selected revision, keeping it and the question through an 
     [FINCH.id, 'Review this brief', reference],
   ]);
 });
+
+it('sends only the visible question to a shared specialist once without another approval', async () => {
+  const onSharedConsult = vi.fn(async () => {});
+  const privateSend = vi.fn();
+  render(
+    <BotMentionProvider
+      bots={[{ ...FINCH, shared: true }]}
+      onConsult={privateSend}
+      onSharedConsult={onSharedConsult}
+      loadDrafts={loadDrafts}
+    >
+      <Harness onNew={privateSend} />
+    </BotMentionProvider>,
+  );
+  const field = await findField();
+  await selectFinch(field, 'keyboard');
+  expect(screen.getByText('Project members can read this question.')).toBeVisible();
+  expect(screen.queryByTestId('consult-draft')).toBeNull();
+  typeInto(field, 'Check this palette');
+  pressKey(field, 'Enter');
+  pressKey(field, 'Enter');
+  expect(onSharedConsult).toHaveBeenCalledExactlyOnceWith(FINCH.id, 'Check this palette');
+  expect(privateSend).not.toHaveBeenCalled();
+  await waitFor(() => expect(fieldText(field)).toBe(''));
+});

@@ -78,15 +78,18 @@ export function useSubmitBotMention(bridge: LexicalComposerBridge | null, send: 
     }
     if (!draft.question) return reject('Add a question for the bot.');
 
-    if (bot.shared) return reject('Choose a private bot for a consult.');
+    const sharedSend = bot.shared ? mentions.onSharedConsult : undefined;
+    if (bot.shared && !sharedSend) return reject('Choose a private bot for a consult.');
     const choice = selected?.key === target.key ? selected.choice : undefined;
+    if (bot.shared && choice) return reject('Remove private drafts before asking a shared bot.');
     if (choice?.cloud) return reject('Cloud drafts cannot be sent to a private bot.');
     pendingRef.current = true;
     setPending(true);
     setFailure(null);
     void (async () => {
       try {
-        await sendQuestion(mentions, bot.id, draft.question, choice);
+        if (sharedSend) await sharedSend(bot.id, draft.question);
+        else await sendQuestion(mentions, bot.id, draft.question, choice);
         if (bridge?.getBotDraft() === draft && readLiveComposerState(composer).text === state.text)
           composer.setText('');
       } catch (error) {

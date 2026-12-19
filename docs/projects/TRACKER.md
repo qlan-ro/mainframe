@@ -36,10 +36,10 @@
 | #639 | Import completed turns as an independent private chat | Opus high | `task_T_tnTxNCN8VmIu0I5n8hQ` | `feat/projects-shared-fork` | Integrated `dc84f28a2`. Live fork survived revocation and reload |
 | #640 | Grant, revoke and retire in project settings | Sol medium | `task_HwCs_RuuFZ2Qo7bXRykRh` | `feat/projects-worker-ui` | Integrated `060926116`. Owner saw the empty worker list in Settings |
 | #633 | Mention a private specialist on a paired worker | Opus high | `task_qsZkay73yHG0xnIubQZ39` | `feat/projects-remote-consult` | Integrated `4025f4819`. 646 branch checks |
-| #636 | Choose a working folder from linked folders | Neon high | `task_-o1Gjmbwj-nJFl9WE8jxT` | `feat/projects-folder-choice` | Branch `9f8de9b2b` pending integration |
+| #636 | Choose a working folder from linked folders | Neon high | `task_-o1Gjmbwj-nJFl9WE8jxT` | `feat/projects-folder-choice` | Integrated `bac1a7865`. Folder binding, setup and named project integration tests passed |
 | #640 | Recheck access for each workspace | Astra high | `task_uhQsB8wXCuuBHouhlAPbe` | `feat/projects-worker-access` | Staged patch integrated as `334d1c947`. 78 Cloud checks on branch |
 | #640 | Enforce workspace access on the worker | Opus high | `task_5KgJHI2tTXF7yl9Ne0pvb` | `feat/projects-gateway` | Integrated `93fff1427`. All 11 gateway checks pass including ACP and health |
-| #634 | Review a bot's proposed handoff | Opus high | `task_9W5O6m5GXLohSWyYNbhxg` | `feat/projects-handoffs` | Branch `d81f251f2` pending integration |
+| #634 | Review a bot's proposed handoff | Opus high | `task_9W5O6m5GXLohSWyYNbhxg` | `feat/projects-handoffs` | Integrated `f9fd53064` at schema 58. Decision and retry tests passed |
 | #636 | Set up a personal worker on a trusted SSH server | Opus high | `task_ZTHZfJpx726d9Avo9Ks6B` | `feat/projects-personal-install` | Native setup in progress |
 | #634 | Choose a project from My Work | Opus high | `task_nT7cULkk0GrGvRSK7UsiR` | `feat/projects-personal-handoffs` | In progress |
 | #640 | Restrict shared bots to worker members | Opus high | `task_UPDHGoqRQC7dx-j-v-WWr` | `feat/projects-shared-directory` | Integrated `30012715c`. Cloud schema 7 and 85 integration tests on branch |

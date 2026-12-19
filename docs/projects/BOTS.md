@@ -6,7 +6,7 @@ These routes use the existing daemon authentication and success envelope. The pa
 - POST on the prefix accepts `{name, instructions, adapterId, model?, skills?, delegation?}` and returns the created private `ProjectBot`. A specialist starts without a conversation.
 - PUT on `/instructions` accepts `{revision, projectInstructions, myInstructions}` and returns the updated directory. Reject a stale revision with 409. This is the single-user worker. Cloud project ownership checks are required before exposing writes outside that scope.
 - POST on `/{botId}/conversation` accepts `{adapterId?, model?}` for first use and returns the standard `Chat`. Concurrent requests must resolve to one chat. Opening never submits a prompt. Respect the configured provider and permission defaults. The user's ordinary send goes through the normal ACP runtime.
-- POST on `/{botId}/consult` accepts `{requestId, question}` for a specialist. Return `{chatId}` after initiating one normal provider turn in a separate chat. Retries with the same request ID must not run twice. A different question under the same ID conflicts. No private Home history is passed. The coordinator client follows this chat for results. Ordinary tool permission requests still apply.
+- POST on `/{botId}/consult` accepts `{homeChatId, requestId, question, draft?}` for a private specialist. A draft belongs to this project and worker. Its exact revision must still exist. Return `{chatId}` after initiating one normal provider turn in a separate chat. Retries with the same request ID must not run twice. A different question under the same ID conflicts. No private Home history is passed. The coordinator client follows this chat for results. Ordinary tool permission requests still apply.
 
 ```ts
 interface BotDirectory {
@@ -34,3 +34,9 @@ Project instructions and the bot's own instructions apply to actual turns. My in
 ## Personal assistant
 
 GET /api/my-work returns the private assistant directory on a personal worker. POST /api/my-work/{id}/conversation returns the sole live assistant chat, scoped to a scratch directory. A project bot cannot be used on this route. Ordinary scratch chats never display Today. The account on this computer owns Today and personal memory. A Cloud project has no access to either.
+
+## Asking a specialist
+
+An explicit mention in Home sends the typed question once. A shared bot chip identifies the audience before Send. Give the worker only the question and a request ID for this consult. Exclude attachments, quotes, private drafts, memories and earlier messages. A grant change or unavailable worker leaves the text unsent. Save only IDs on this device to reopen the request from the same Home and membership.
+
+A coordinator proposing work uses `handoff_propose` with a specialist and question. A proposal runs nothing. Manual specialists reject proposals. An approved request uses the existing consult route with a stable request ID. A declined request stays declined. A member can still explicitly approve a pending request after switching the bot to Manual. Provider permission checks apply to every path.
