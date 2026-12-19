@@ -51,3 +51,9 @@ A deleted project ID is retired. Old project URLs must never open unrelated cont
 ## Desktop refresh
 
 GET `/v1/workspace` reads the verified member’s projects, pending invitations and shared issues in one transaction. The desktop refreshes after a change, on focus, on reconnect and every 15 seconds while visible. A failed refresh hides shared content until access can be checked again. Sign-out aborts the account’s requests. No personal todo or session is sent to this endpoint.
+
+## Instructions and knowledge
+
+Cloud schema 5 adds project knowledge. The owner saves team instructions at `PUT /v1/projects/{id}/knowledge/instructions` with the revision they edited. A conflict keeps their text for review. Members read the latest instructions and entries at `GET /v1/projects/{id}/knowledge` and see edit history at `GET /v1/projects/{id}/knowledge/revisions`. Private coordinator preferences stay on the worker. Promoting a project does not publish its local instructions.
+
+A member can add a single line of up to 500 characters at `POST /v1/projects/{id}/knowledge/entries`. The author or owner may delete it. Author identity and retry IDs belong to one membership. Rejoining creates a fresh membership and does not restore author privileges. The owner can still remove older entries. Keep private prompts, memory and draft contents out of this API.

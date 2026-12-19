@@ -1,3 +1,4 @@
+import { useProjectKnowledge } from '../project-knowledge';
 import { act, render, renderHook, waitFor, cleanup } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { CloudWorkspace } from '@qlan-ro/mainframe-client-core/api/cloud';
@@ -66,5 +67,22 @@ it('opening an assignment targets only its membership and does not attach a simi
   expect(result.current?.project).toEqual(other);
   expect(result.current?.openIssue).toBeUndefined();
   act(() => useCloudAccount.setState({ account: null }));
+  expect(result.current).toBeNull();
+});
+
+it('receives new instructions on sync and forgets them when membership ends', async () => {
+  const account = setup();
+  const rule = { instructions: 'Use titles', revision: 1, entries: [] };
+  vi.mocked(account.transport).mockResolvedValue({ status: 200, body: { data: rule } });
+  const { result } = renderHook(() => useProjectKnowledge(useSharedWork('p1')));
+  await waitFor(() => expect(result.current?.value).toEqual(rule));
+  const latest = { ...rule, instructions: 'Use issue numbers', revision: 2 };
+  vi.mocked(account.transport).mockResolvedValue({ status: 200, body: { data: latest } });
+  vi.mocked(account.api.workspace)
+    .mockResolvedValueOnce({ ...initial, projects: [{ ...ownerProject }] })
+    .mockResolvedValueOnce({ ...initial, projects: [] });
+  await act(refreshCloud);
+  await waitFor(() => expect(result.current?.value).toEqual(latest));
+  await act(refreshCloud);
   expect(result.current).toBeNull();
 });

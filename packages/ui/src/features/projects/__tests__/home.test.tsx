@@ -222,3 +222,19 @@ it('restores credited answers after reopening Home and attaches only the selecte
   expect(fake.open).toHaveBeenCalledWith('older');
   expect(fake.consult).not.toHaveBeenCalled();
 });
+
+it('separates personal instructions from team settings and keeps private memory out of both', async () => {
+  render(app());
+  fireEvent.click(await screen.findByLabelText('Project settings'));
+  expect(screen.queryByLabelText('My instructions')).not.toBeInTheDocument();
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Bots' }), { button: 0 });
+  expect(await screen.findByLabelText('My instructions')).toHaveValue('Private');
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Private memory' }), { button: 0 });
+  fireEvent.change(await screen.findByLabelText('Memory for this project'), { target: { value: 'My own notes' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save memory' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  fireEvent.click(screen.getByLabelText('Project settings'));
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Private memory' }), { button: 0 });
+  expect(await screen.findByLabelText('Memory for this project')).toHaveValue('My own notes');
+  expect(fake.save).not.toHaveBeenCalled();
+});

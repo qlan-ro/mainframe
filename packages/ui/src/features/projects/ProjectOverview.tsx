@@ -1,3 +1,6 @@
+import { useSharedWork } from '../cloud/workspace';
+import { InstructionNotice } from '../cloud/TeamInstructions';
+import { useProjectKnowledge } from '../cloud/project-knowledge';
 import { SharedIssues } from '../cloud/SharedWork';
 import { useNow } from '@/lib/use-now';
 import { ProjectArtifacts } from './ProjectArtifacts';
@@ -86,6 +89,7 @@ function Activity({ sessions }: { sessions: SessionItem[] }) {
 }
 
 export function ProjectOverview({ project, directory }: Props) {
+  const access = useProjectKnowledge(useSharedWork(project.id));
   const { id: projectId, name } = project;
   const items = useThreadItems();
   const sessions = listedThreadItemsToSessionItems(items).filter(
@@ -108,8 +112,11 @@ export function ProjectOverview({ project, directory }: Props) {
           {Array.from(name)[0]?.toUpperCase()}
         </span>
         <h2 className="min-w-0 flex-1 truncate text-base font-semibold">{name}</h2>
-        <ProjectSettings project={project} directory={directory} />
+        <ProjectSettings project={project} directory={directory} access={access} />
       </div>
+      {access?.value && (
+        <InstructionNotice key={access.project.membershipId} access={{ ...access, value: access.value }} />
+      )}
       <OverviewCard title="Needs attention">
         {waiting.length ? (
           <Activity sessions={waiting} />

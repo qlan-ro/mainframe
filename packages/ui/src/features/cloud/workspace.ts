@@ -1,3 +1,4 @@
+import { forgetKnowledge } from './project-knowledge';
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import type { CloudWorkspace, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
@@ -25,10 +26,13 @@ export async function refreshCloud() {
   try {
     const snapshot = await account.api.workspace();
     if (revision !== request || account.signal.aborted) return;
+    forgetKnowledge(account, snapshot.projects);
     useShared.setState({ account, snapshot, failed: false });
   } catch {
-    if (revision === request && !account.signal.aborted)
+    if (revision === request && !account.signal.aborted) {
+      forgetKnowledge(account, []);
       useShared.setState({ account, snapshot: undefined, failed: true, openIssue: undefined });
+    }
   } finally {
     if (revision === request) loading = false;
   }
@@ -48,6 +52,7 @@ export function CloudSync() {
     window.addEventListener('online', refresh);
     document.addEventListener('visibilitychange', refresh);
     return () => {
+      forgetKnowledge(account, []);
       request++;
       loading = false;
       clearInterval(timer);

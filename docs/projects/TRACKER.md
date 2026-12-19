@@ -24,11 +24,14 @@
 | #638 | Publish and review in the desktop app | Sol medium | `task_ZLP1n-qFzoy-PDixHWSf-` | `feat/projects-published` | Integrated `552f874e8`. 21 tests on branch |
 | #638 | Import a shared version into a worker draft | Opus high | `task_O2fBQFwNmkakVqLi5SCTC` | `feat/projects-import` | Integrated `2d92f71a5`. Real imports and publication tested on two workers |
 | #639 | Follow, fork and revoke a single shared branch | Astra high | `task_YePRO00g8YoLuGU5_CEGL` | `feat/projects-grants` | `8294f4169`. Cloud grants only, 44 Cloud integration tests passed |
-| #633 | Restore consults and include a selected draft | Astra high | `task_oWYkJ-wtppAt6Ur7oZnXV` | `feat/projects-consults` | In progress |
-| #636 | List bot conversations on multiple Pocket workers | Sol medium | `task_YKroiBYcgG1sbCOjHyENe` | `feat/projects-mobile-workers` | In progress |
-| #637 | Share owner instructions and explicit project knowledge | Opus high | `task_F9dLGICEs9iD7rxUouIgj` | `feat/projects-knowledge` | In progress |
-| #636 | Compare exact revisions and handle folders without Git | Neon medium | `task_nTa-KT9Iho140NKXC5E0-` | `feat/projects-checkout` | In progress |
-| #640 | Run isolated project workers and shared bots | — | — | — | Open |
+| #633 | Restore consults and include a selected draft | Astra high | `task_oWYkJ-wtppAt6Ur7oZnXV` | `feat/projects-consults` | Integrated `4f8eed6cc`. Both QA workers upgraded to v56 |
+| #636 | List bot conversations on multiple Pocket workers | Sol medium | `task_YKroiBYcgG1sbCOjHyENe` | `feat/projects-mobile-workers` | Integrated `3796e62fd`. 707 tests on branch. Device check pending |
+| #637 | Share owner instructions and explicit project knowledge | Opus high | `task_F9dLGICEs9iD7rxUouIgj` | `feat/projects-knowledge` | Integrated `7eea643e5`. 49 Cloud tests and binary test passed |
+| #636 | Compare exact revisions and handle folders without Git | Neon medium | `task_nTa-KT9Iho140NKXC5E0-` | `feat/projects-checkout` | `927220e89` ready for integration. 34 UI tests on branch |
+| #636 | Pin private bot homes to personal workers | Opus high | `task_gVK839Icv4WvYnqBsHnV6` | `feat/projects-placement` | In progress |
+| #634 | Deliver private context for the current turn | Opus high | `task_BFPrDfWnIkrA1cxIzEp-p` | `feat/projects-turn-context` | In progress |
+| #639 | Follow a reviewed conversation read-only | Neon medium | `task_GWixjl2weEe1jcqBQ0GNc` | `feat/projects-share-ui` | In progress |
+| #640 | Manage project worker grants and revoke shares | Astra high | `task_p5JckkEP0SXdPNVYAQnUH` | `feat/projects-worker-grants` | In progress |
 | #641 | Keep later prototype journeys separate from first release | — | — | — | Later |
 
 ## Journey checks
@@ -42,9 +45,9 @@
 | J05 | S2 | Continue a Home topic in a separate session | Open | — |
 | J06 | S2 | Choose between repositories | Open | — |
 | J07 | S2 | Chat with a bot from the sidebar | Live subset | Created and reopened Iris twice. No duplicate conversation |
-| J08 | S2 | Update instructions in the same Home chat | Live subset | Saved project instructions to the daemon. Cross-member propagation pending |
+| J08 | S2 | Update instructions in the same Home chat | Live subset | James published v1 and v2. Olivia saw each revision read-only. Pending provider check |
 | J09 | S2 | Approve a bot handoff | Open | — |
-| J10 | S2 | Manage personal memory | Open | — |
+| J10 | S2 | Manage personal memory | Live subset | Olivia saved a project preference. Reload and account isolation pending |
 | J11 | S2 | Save a color choice for the project | Open | — |
 | J12 | S2 | Complete a personal todo | Live subset | Added, reopened and completed a private todo |
 | J13 | S2 | Ask the personal assistant | In progress | Assistant view integrated |
@@ -86,7 +89,7 @@
 | J49 | S7 | Share from a project worker | Open | — |
 | J50 | S6 | What can Olivia reopen after she rejoins? | Open | — |
 | J51 | S7 | Keep the outcome available tomorrow | Open | — |
-| J52 | S3 | Add personal coordinator instructions | Open | — |
+| J52 | S3 | Add personal coordinator instructions | Live subset | Olivia kept her preference after James changed the team rules. His personal field stayed empty |
 | J53 | S2 | Navigate projects, bots and sessions | In progress | Integrated UI. Live check pending |
 
 Live subset checks used the isolated desktop renderer and Rust workers on December 19, starting with `36db941a1` and the integration changes for account sync. James and Olivia used different browser profiles, worker databases and a real Cloud router with a local test identity provider. No native build, real provider turn or device is implied.
