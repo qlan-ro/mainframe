@@ -1,7 +1,7 @@
 use crate::{ctx::AppCtx, respond::ApiError};
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
-use axum::http::{HeaderValue, StatusCode, header};
+use axum::http::StatusCode;
 use axum::routing::{get, post};
 use mainframe_git::ContinuationError;
 use serde::{Deserialize, Serialize};
@@ -72,14 +72,7 @@ pub(crate) fn router() -> Router<Arc<AppCtx>> {
             "/api/projects/{project}/continuations/discard",
             post(destination::discard),
         )
-        .layer(axum::middleware::map_response(
-            |mut response: axum::response::Response| async move {
-                response
-                    .headers_mut()
-                    .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-                response
-            },
-        ))
+        .layer(axum::middleware::from_fn(crate::middleware::private))
 }
 
 #[cfg(test)]

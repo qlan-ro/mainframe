@@ -7,8 +7,7 @@ import { useSharedWork } from '../cloud/workspace';
 import { useCloudAccount, type Account } from '../cloud/account';
 import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { ShareDialog } from '../shared-sessions';
-import { manageShares, publisher } from './publish';
-import { useChatController } from '../sessions/runtime/use-chat-controller';
+import { publisher } from './publish';
 
 type Target = { localId: string; chatId: string };
 type Request = Target & { member: string; project: string; account: Account };
@@ -35,26 +34,9 @@ export function ShareBranchItem({ localId, chatId }: Target) {
 
 function Preview({ request, close }: { request: Request; close: () => void }) {
   const { project, account, localId, member, chatId } = request;
-  const ctrl = useChatController(chatId, useDaemonPort());
+  const daemon = useDaemonPort();
   const api = useMemo(() => createCloudSharesApi(account.transport, project), [account, project]);
-  const port = useMemo(() => {
-    const source = publisher(account, localId, member);
-    return {
-      ...source,
-      preview: async (id: string) => {
-        await ctrl.load();
-        return source.preview(id);
-      },
-    };
-  }, [account, localId, member, ctrl]);
-  useEffect(() => {
-    const release = ctrl.holdActive();
-    const live = ctrl.subscribeLive();
-    return () => {
-      live();
-      release();
-    };
-  }, [ctrl]);
+  const port = useMemo(() => publisher(account, localId, member, daemon), [account, localId, member, daemon]);
   return (
     <ShareDialog
       api={api}
@@ -67,22 +49,20 @@ function Preview({ request, close }: { request: Request; close: () => void }) {
   );
 }
 
-export function BranchHost({ port }: { port: number }) {
+export function BranchHost() {
   const account = useCloudAccount((s) => s.account);
   const [request, setRequest] = useState<Request>();
   const work = useSharedWork(request?.localId);
   useEffect(() => {
     if (!account) return;
-    const stop = manageShares(account, port);
     function open(e: Event) {
       if (e instanceof CustomEvent) setRequest(e.detail as Request);
     }
     events.addEventListener('share', open);
     return () => {
       events.removeEventListener('share', open);
-      stop();
     };
-  }, [account, port]);
+  }, [account]);
   if (!request || request.account !== account || work?.project?.membershipId !== request.member) return null;
   return <Preview key={request.chatId} request={request} close={() => setRequest(undefined)} />;
 }

@@ -220,7 +220,7 @@ function RuntimeBody({ port }: { port: number }) {
         <Dialogs port={port} />
       </Suspense>
       <CloudSync />
-      <BranchHost port={port} />
+      <BranchHost />
       <MoveHost />
       <SharedArtifactHost />
       <SharedBotHost />

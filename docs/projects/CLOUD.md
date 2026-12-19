@@ -68,10 +68,18 @@ A direct mention sends the selected question to a separate consult. Show the aud
 
 ## Live branch sharing
 
-Cloud stores the reviewed audience, a branch reference and the share revision. Signaling exchanges temporary connection information. The two desktops send plain transcript rows over a WebRTC data channel. The source desktop must stay connected and reachable for this implementation. A viewer can import completed turns as a private session on their own worker. Ending the share clears the live view and leaves the independent copy intact.
+Cloud stores the reviewed audience, a branch reference and the share revision. Signaling exchanges temporary connection information. The source worker sends plain transcript rows to the viewer over a WebRTC data channel. The publishing desktop can close. The worker and viewer need a direct network path because the channel uses host candidates only. A viewer can import completed turns as a private session on their own worker. Ending the share clears the live view and leaves the independent copy intact.
 
 Only the person who started a shared bot turn can stop it or approve an ordinary tool request once. The shared session view never carries the arguments. The initiating member’s app fetches them separately for the pending request, with the same membership checks. Allow once remains disabled until the input is visible. A stale decision cannot authorize a later request. Other members, including the project owner, can only read the published transcript and see that the bot is waiting.
 
 ### Worker connection for one share
 
 The author requests a credential with POST `/v1/projects/{id}/shares/{share_id}/source`. It belongs to one source. A new credential invalidates the old one. Cloud schema 8 stores only its digest. The worker uses POST `/v1/branch-source` to poll offers, send an answer, check access and close a connection. Each call checks the original membership and the current share, including worker access. The credential cannot read the project, create shares or act as a member. The member API and worker callbacks share one set of temporary connections per service instance.
+
+### Running a shared session
+
+Set `MAINFRAME_BRANCH_CLOUD_URL` on a worker to the same trusted Cloud service used by the desktop. The worker can also use a build-time `VITE_MAINFRAME_CLOUD_URL`. Require HTTPS outside loopback tests. When the Cloud service is on loopback the sender binds only to loopback. An unconfigured worker refuses to start sharing.
+
+The owner reviews the worker's projection and chooses the audience. After creating the grant the desktop requests a credential from `POST /v1/projects/{id}/shares/{share}/source` and passes it to the worker with the reviewed revision. Cloud keeps only a digest. The worker verifies the grant and the revision before recording the binding. While the grant is active the worker refuses to move the session.
+
+After a restart the worker reads its bindings and contacts `POST /v1/branch-source` to answer viewers. Each credential is limited to one share. Both parties check access during the connection. Network failure hides the transcript. A definitive revocation removes the worker binding. The worker checks the reviewed history against the current conversation and refuses to stream a different history under an old grant.

@@ -66,6 +66,15 @@ async fn source(
     if expected.is_some_and(|stamp| stamp != chat.updated_at) {
         return Err(conflict("The conversation changed. Review it again."));
     }
+    let chat_id = id.to_owned();
+    if ctx
+        .core
+        .db
+        .call(move |db| mainframe_db::branch_sources::active(db.connection(), &chat_id))
+        .await?
+    {
+        return Err(conflict("Stop sharing before moving this session."));
+    }
     if load(ctx, id).await?.is_some() {
         return Err(conflict("This session already moved."));
     }

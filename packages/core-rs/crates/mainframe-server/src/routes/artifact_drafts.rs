@@ -1,45 +1,24 @@
-use std::{net::SocketAddr, sync::Arc};
+use crate::middleware::private;
+use std::sync::Arc;
 
-use axum::extract::{
-    ConnectInfo, DefaultBodyLimit, Path, Request, State, rejection::JsonRejection,
-};
-use axum::http::{StatusCode, header};
-use axum::middleware::{Next, from_fn};
+use axum::extract::{DefaultBodyLimit, Path, State, rejection::JsonRejection};
+use axum::http::StatusCode;
+use axum::middleware::from_fn;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use mainframe_db::artifact_drafts::{self as drafts, Draft, Publish, Save};
-use mainframe_runtime::auth::TokenPayload;
 use mainframe_types::base64_data;
 use serde::Serialize;
 use serde_json::json;
 
 use crate::ctx::{AppCtx, resolve_scope};
 use crate::db::Db;
-use crate::net::is_loopback_request;
-use crate::respond::{ApiError, fail, ok};
+use crate::respond::{ApiError, ok};
 
 mod input;
 
 pub(crate) use input::Capture;
-
-async fn authorize(
-    ConnectInfo(peer): ConnectInfo<SocketAddr>,
-    request: Request,
-    next: Next,
-) -> Response {
-    if !is_loopback_request(peer, request.headers())
-        && request.extensions().get::<TokenPayload>().is_none()
-    {
-        return fail(StatusCode::UNAUTHORIZED, "Unauthorized");
-    }
-    let mut response = next.run(request).await;
-    response.headers_mut().insert(
-        header::CACHE_CONTROL,
-        header::HeaderValue::from_static("no-store"),
-    );
-    response
-}
 
 fn invalid(error: JsonRejection) -> ApiError {
     if error.status() == StatusCode::PAYLOAD_TOO_LARGE {
@@ -240,5 +219,5 @@ pub fn router() -> Router<Arc<AppCtx>> {
             "/api/projects/{id}/artifact-drafts/{draft_id}/published",
             post(published).layer(DefaultBodyLimit::max(16 * 1024)),
         )
-        .layer(from_fn(authorize))
+        .layer(from_fn(private))
 }

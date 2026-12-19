@@ -44,7 +44,9 @@ pub fn build_app_with(
     ctx: Arc<AppCtx>,
     shared_bot: Option<crate::shared_bot::SharedBotConfig>,
 ) -> Router {
-    let mut http = http_routes().merge(routes::artifact_preview::router());
+    let mut http = http_routes()
+        .merge(routes::artifact_preview::router())
+        .merge(routes::branch_sources::router(&ctx));
 
     // Plugin routes — the PluginManager owns a parent router (listing + per-plugin
     // sub-routers) mounted under `/api/plugins`, behind the auth layer. Its state

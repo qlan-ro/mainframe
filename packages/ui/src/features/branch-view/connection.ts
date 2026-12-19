@@ -1,10 +1,8 @@
 import type { CloudSignalsApi } from '@qlan-ro/mainframe-client-core/api/cloud-signals';
-import { decoder, sender, type Frame } from './frames';
+import { decoder, type Frame } from './frames';
 
-type Offer = Awaited<ReturnType<CloudSignalsApi['pending']>>[number];
-
-async function gather(peer: RTCPeerConnection, kind: 'offer' | 'answer') {
-  const description = kind === 'offer' ? await peer.createOffer() : await peer.createAnswer();
+async function gather(peer: RTCPeerConnection) {
+  const description = await peer.createOffer();
   await peer.setLocalDescription(description);
   if (peer.iceGatheringState !== 'complete') {
     await new Promise<void>((resolve, reject) => {
@@ -91,37 +89,8 @@ export function follow(api: CloudSignalsApi, viewer: string, receive: (frame: Fr
     }
   };
   void (async () => {
-    const sdp = await gather(c.peer, 'offer');
+    const sdp = await gather(c.peer);
     if (c.alive()) await c.authorize((await api.offer(sdp)).connectionId);
   })().catch(c.stop);
   return c.stop;
-}
-
-export function serveView(
-  api: CloudSignalsApi,
-  offer: Offer,
-  initial: () => Uint8Array | undefined,
-  onEnd: () => void,
-) {
-  const c = connection(api, offer.viewerMembershipId, onEnd);
-  const send = sender(c.channel, c.allowed);
-  c.channel.onmessage = c.stop;
-  let started = false;
-  function start() {
-    if (started || !c.allowed() || c.channel.readyState !== 'open') return;
-    started = true;
-    c.ready();
-    const snapshot = initial();
-    if (snapshot) send(snapshot);
-  }
-  c.channel.onopen = start;
-  void (async () => {
-    await c.peer.setRemoteDescription({ type: 'offer', sdp: offer.sdp });
-    const answer = await gather(c.peer, 'answer');
-    if (!c.alive()) return;
-    await api.answer(offer.connectionId, answer);
-    await c.authorize(offer.connectionId);
-    start();
-  })().catch(c.stop);
-  return { send, stop: c.stop };
 }

@@ -16,9 +16,10 @@ use mainframe_types::project_bots::ProjectBot;
 use serde::Deserialize;
 use serde_json::json;
 
-use super::consults::{ask_once, private};
+use super::consults::ask_once;
 use super::{create_chat, provider};
 use crate::ctx::AppCtx;
+use crate::middleware::private;
 use crate::respond::{ApiError, ok};
 use crate::routes::body::RequestJson;
 use crate::routes::project_bots::check_text;

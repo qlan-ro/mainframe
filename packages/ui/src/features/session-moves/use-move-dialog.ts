@@ -3,7 +3,6 @@ import type { MoveLink } from '@qlan-ro/mainframe-client-core/api/session-moves'
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
 import { useDaemonSwitch } from '../daemon/active-daemon-context';
-import { isLiveShared } from '../branch-view/publish';
 import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { useChatController } from '../sessions/runtime/use-chat-controller';
 import { connectDestination, type DestinationClient, type MoveDestination } from './destinations';
@@ -33,7 +32,7 @@ function useSourceSession(chatId: string) {
       release();
     };
   }, [ctrl]);
-  return () => moveSource(ctrl.getState(), chatId, isLiveShared(chatId));
+  return () => moveSource(ctrl.getState(), chatId);
 }
 
 export function useMoveDialog(chatId: string, localId: string, onClose: () => void) {

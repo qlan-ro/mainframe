@@ -19,6 +19,7 @@ pub mod automations;
 #[cfg(test)]
 pub(crate) mod automations_test_support;
 pub mod background_tasks;
+pub(crate) mod branch_sources;
 #[cfg(test)]
 mod chat_actions_tests;
 pub mod chat_commands;

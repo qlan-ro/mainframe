@@ -6,9 +6,7 @@ import { projectAccess } from '../cloud/workspace';
 import type { SharedSessionPort, SharedStreamEvent } from '../shared-sessions';
 import { follow } from './connection';
 import type { Frame } from './frames';
-import { ownedOrigin } from './publish';
-import { view } from './projection';
-import { chatControllerRegistry } from '../sessions/runtime/chat-controller-registry';
+import { apiBase, request } from '@/lib/api/http';
 
 type Context = { account: Account; api: CloudSharesApi; localId: string; member: string; port: number };
 
@@ -52,30 +50,32 @@ function subscribe(ctx: Context, share: CloudShareDetail, receive: (data: Shared
 }
 
 function observeOwn(ctx: Context, share: CloudShareDetail, receive: (event: SharedStreamEvent) => void) {
-  const origin = ownedOrigin(ctx.account, share);
-  if (!origin) {
-    receive('offline');
-    return () => {};
-  }
-  const ctrl = chatControllerRegistry.getOrCreate(origin.chatId, ctx.port);
-  const hold = ctrl.holdActive();
-  const live = ctrl.subscribeLive();
   let stopped = false;
-  function change() {
-    if (stopped || !origin) return;
+  let timer: ReturnType<typeof setTimeout>;
+  const workerUrl = `${apiBase(ctx.port)}/api/projects/${encodeURIComponent(ctx.localId)}/shared-views/${encodeURIComponent(share.sourceId)}`;
+  async function refresh() {
     try {
-      receive({ ...view(ctrl.getState(), origin), revision: crypto.randomUUID() });
-    } catch {
+      const latest = await ctx.api.get(share.id);
+      if (stopped) return;
+      if (
+        latest.ownerId !== ctx.member ||
+        latest.sourceId !== share.sourceId ||
+        projectAccess(ctx.localId)?.account !== ctx.account
+      )
+        return receive('revoked');
+      const frame = await request<Frame>('GET', workerUrl);
+      if (!stopped) receive(frame);
+    } catch (error) {
+      if (stopped) return;
+      if (error instanceof CloudError && [401, 403, 404, 410].includes(error.status)) return receive('revoked');
       receive('offline');
     }
+    if (!stopped) timer = setTimeout(() => void refresh(), 1500);
   }
-  const unlisten = ctrl.subscribeState(change);
-  void ctrl.load().then(change, change);
+  void refresh();
   return () => {
     stopped = true;
-    unlisten();
-    live();
-    hold();
+    clearTimeout(timer);
   };
 }
 
@@ -90,7 +90,7 @@ export function viewer(
       const watch = ctx.member === share.ownerId ? observeOwn : subscribe;
       const detach = watch(ctx, share, (data) => {
         if (typeof data === 'string') sessions.delete(share.id);
-        else sessions.set(share.id, data);
+        else if (sessions.get(share.id)?.revision !== data.revision) sessions.set(share.id, data);
         receive(data);
       });
       return () => {
@@ -104,15 +104,17 @@ export function viewer(
       const live = await ctx.api.get(share.id);
       const access = projectAccess(ctx.localId);
       if (
-        !sessions.has(share.id) ||
+        sessions.get(share.id) !== frame ||
+        live.ownerId !== share.ownerId ||
         live.viewerMembershipId !== ctx.member ||
         access?.account !== ctx.account ||
         access.project.membershipId !== ctx.member ||
         live.sourceId !== share.sourceId
       )
         throw new Error('Access to this session changed.');
-      const requestId = requests.get(revision) ?? crypto.randomUUID();
-      requests.set(revision, requestId);
+      const key = JSON.stringify([share.id, revision]);
+      const requestId = requests.get(key) ?? crypto.randomUUID();
+      requests.set(key, requestId);
       await save({ ...frame, rows: frame.rows.filter((row) => row.complete) }, requestId);
     },
   };

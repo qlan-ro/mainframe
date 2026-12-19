@@ -1,14 +1,14 @@
-use std::{net::SocketAddr, sync::Arc};
+use crate::middleware::private;
+use std::sync::Arc;
 
 use axum::Router;
-use axum::extract::{ConnectInfo, Path, Query, Request, State};
-use axum::http::{StatusCode, header};
-use axum::middleware::{Next, from_fn};
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use axum::middleware::from_fn;
 use axum::response::Response;
 use axum::routing::{get, post};
 use mainframe_chat::chat_manager::{PromptRoute, PromptSubmission};
 use mainframe_db::ConsultReservation;
-use mainframe_runtime::auth::TokenPayload;
 use mainframe_types::content::LeafContent;
 use mainframe_types::project_bots::ProjectBot;
 use serde::Deserialize;
@@ -16,8 +16,7 @@ use serde_json::json;
 
 use super::{create_chat, provider, require_bot};
 use crate::ctx::AppCtx;
-use crate::net::is_loopback_request;
-use crate::respond::{ApiError, fail, ok};
+use crate::respond::{ApiError, ok};
 use crate::routes::body::RequestJson;
 use crate::routes::project_bots::check_text;
 
@@ -205,24 +204,6 @@ async fn start_consult(
         .call(move |db| db.project_bots.accept_consult(&accepted))
         .await?;
     Ok(chat_id)
-}
-
-pub(super) async fn private(
-    ConnectInfo(peer): ConnectInfo<SocketAddr>,
-    request: Request,
-    next: Next,
-) -> Response {
-    if !is_loopback_request(peer, request.headers())
-        && request.extensions().get::<TokenPayload>().is_none()
-    {
-        return fail(StatusCode::UNAUTHORIZED, "Unauthorized");
-    }
-    let mut response = next.run(request).await;
-    response.headers_mut().insert(
-        header::CACHE_CONTROL,
-        header::HeaderValue::from_static("no-store"),
-    );
-    response
 }
 
 pub(super) fn router() -> Router<Arc<AppCtx>> {

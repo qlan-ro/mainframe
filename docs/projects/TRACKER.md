@@ -54,12 +54,14 @@
 | #636 | Review and confirm a move | Opus high | `task_C9RdPdfPWEa4VN3vA5V4G` | `feat/projects-move-ui` | Integrated `e8b34fe22`. Recovery checks passed between isolated worker databases |
 | #636 | Open drafts on another personal worker | Opus high | `task_RbJ45Gc_MBHclF1EfKIRG` | `feat/projects-worker-drafts` | Integrated `280c48245`. 99 checks on branch |
 | #636 | Resume shared conversations in Pocket | Opus high | `task_8Pp5G8oVAG4ti5lZP00-L` | `feat/projects-pocket-shared` | Integrated `c8d532064`. 719 mobile tests on branch. No device check |
-| #636 | Set up worker providers | Opus high | `task_Xx_l99iMLOj7oAeMBHeBG` | `feat/projects-worker-providers` | Ready `7618fecc1`. 194 native and 103 desktop tests on branch |
+| #636 | Set up worker providers | Opus high | `task_Xx_l99iMLOj7oAeMBHeBG` | `feat/projects-worker-providers` | Integrated `ceac7be45`. 194 native and 103 desktop tests on branch |
 | #636 | Delegate an explicit build to a Mac specialist | Opus high | `task_cZrs34H-LNgBrKHZEZlJs` | `feat/projects-mac-build` | Integrated `d03ec89fe`. 722 branch checks |
 | #636 | Confirm additional folders on the chosen worker | Opus high | `task_pRbERiIwMrTCjbzcDQxGu` | `feat/projects-extra-folders` | In progress |
 | #636 | One Mac file in a worker job | Opus high | `task_AlrwRtIpD7mDnXCtfjPLd` | `feat/projects-file-ref` | In progress |
-| #636 | Share one bot protocol between Pocket and desktop | Opus medium | `task_IxzUojp2pYViBOlshg_Mn` | `feat/projects-bot-transport` | In progress |
-| #639 | Worker sends a live branch view | Opus high | `task_yhGDEqgEDXd3IJ7jlyJzU` | `feat/projects-live-channel` | Data channel in progress |
+| #636 | Share one bot protocol between Pocket and desktop | Opus medium | `task_IxzUojp2pYViBOlshg_Mn` | `feat/projects-bot-transport` | Integrated `b07d49730`. 1,250 client, 240 mobile and 86 UI tests on branch |
+| #639 | Worker sends a live branch view | Opus high | `task_yhGDEqgEDXd3IJ7jlyJzU` | `feat/projects-live-channel` | Integrated worker publisher locally with coordinator fixes. Eight channel tests. Delegated interop probe waiting for permission |
+| #634 | Control private specialist handoffs | Opus medium | `task_gRhfW9y5KN5_h_vOZbZ6g` | `feat/projects-specialist-settings` | Local `d0ebe227b`. Settings, stale saves and Manual approval tests passed on branch |
+| #636 | Discover newly installed SSH worker providers | Opus medium | `task_PQExR6J_bRpxOK3EARX-y` | `feat/projects-provider-path` | In progress |
 
 ## Journey checks
 
@@ -97,9 +99,9 @@
 | J30 | S6 | Watch a reply arrive on another Mac | Live subset | James shared two rows with Olivia and sent a follow-up. Both new rows arrived live. Stop sharing cleared her view |
 | J31 | S7 | Create two files with the same name on one server | Live subset | James and Olivia opened notes.txt through separate gateways on Studio Server. James read Blue and Olivia read Green. Both ran a session with the mock provider. |
 | J32 | S7 | Revoke and restore worker access | Live subset | Revocation returned Olivia to This Mac. After a new grant she reopened her worker session and file. Revocation during a running turn still needs a check. |
-| J33 | S7 | Retire a worker | Open | — |
+| J33 | S7 | Retire a worker | Live subset | Cancel kept Proof server registered. Retirement cleared the list and Olivia still opened the published Field notes bundle. No provider reauthentication check yet. |
 | J34 | S8 | Ask two specialists in one thread | Later | — |
-| J35 | S8 | Defer delegation limits | Later | — |
+| J35 | S8 | Specialist delegation preferences | In progress | Ask first and Manual assigned. Automatic and limits stay later. |
 | J36 | S8 | Connect a personal tracker | Later | — |
 | J37 | S8 | Plan the day from an issue | Later | — |
 | J38 | S5 | Check the remote revision | In progress | Exact Git comparison covered in tests. Live check on a folder outside Git |
@@ -111,8 +113,8 @@
 | J44 | S7 | Work with a shared Designer | Live subset | James and Olivia opened separate Shared Designer threads on Studio Server. James read Olivia’s thread without a composer or controls. |
 | J45 | S7 | Mention a shared bot from Home | Live subset | James saw the audience in the inline chip and sent once from Home. Olivia read the question and reply. The worker held two direct conversations and one consult. |
 | J46 | S6 | View one branch without worker access | Live subset | Olivia viewed the selected branch from her own worker without pairing to James. No input controls |
-| J47 | S6 | When the source goes offline | In progress | Stopping the source cleared the transcript. Reloaded history did not resume reliably. Move the sender to the worker. |
-| J48 | S6 | Fork during a reply | Live subset | During a delayed second response Olivia saw four rows. Her worker saved only the completed first two, and opened that copy. Revocation during save still needs a check. |
+| J47 | S6 | When the source goes offline | Live subset | With James’s desktop closed Olivia saw four rows. Stopping the worker hid them. Restart restored exactly four. James revoked from a separate profile while offline. After restart the grant was gone. Loopback passed. Direct LAN connection timed out. |
+| J48 | S6 | Fork during a reply | Live subset | During a delayed second response Olivia saw four rows. Her worker saved only the completed first two, and opened that copy. An interrupted fork cannot save after reconnect in the regression test. |
 | J49 | S7 | Share from a project worker | Live subset | James read two rows from Olivia’s Studio Server session. Revoking her worker grant ended the share. Restoring her access left his shared sessions list empty. |
 | J50 | S6 | What can Olivia reopen after she rejoins? | Live subset | Olivia forked four messages. After James stopped sharing, reloading her app reopened her own copy. Removal and rejoining with this fork still need a replay. |
 | J51 | S7 | Keep the outcome available tomorrow | Live subset | With James’s worker stopped, Olivia opened the published HTML bundle and inspected its binary file. Independent server streaming is still open. |

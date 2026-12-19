@@ -13,7 +13,7 @@ export interface MoveSource {
   rows: PrivateForkRow[];
 }
 
-function eligible(state: ChatThreadState, chatId: string, shared: boolean) {
+function eligible(state: ChatThreadState, chatId: string) {
   const chat = state.chatConfig;
   if (
     !chat ||
@@ -25,7 +25,6 @@ function eligible(state: ChatThreadState, chatId: string, shared: boolean) {
     chat.parentChatId
   )
     throw new MoveRefused('Only an ordinary project session can continue on another worker.');
-  if (shared) throw new MoveRefused('Stop sharing this session before moving it.');
   if (state.runState.type !== 'idle' || chat.isRunning || (chat.displayStatus && chat.displayStatus !== 'idle'))
     throw new MoveRefused('Wait until the session is idle.');
   if (state.loadState.type !== 'ready' || state.windowMessages)
@@ -36,8 +35,8 @@ function eligible(state: ChatThreadState, chatId: string, shared: boolean) {
 }
 
 /** The whole completed conversation as text rows; refuses rather than shortens. */
-export function moveSource(state: ChatThreadState, chatId: string, shared: boolean): MoveSource {
-  const chat = eligible(state, chatId, shared);
+export function moveSource(state: ChatThreadState, chatId: string): MoveSource {
+  const chat = eligible(state, chatId);
   const rows = visibleRows(state.messages, false).map(({ role, text, complete }) => ({ role, text, complete }));
   if (!rows.length) throw new MoveRefused('Send a message before moving this session.');
   if (rows.some((row) => !row.complete)) throw new MoveRefused('Wait for the last reply to finish.');

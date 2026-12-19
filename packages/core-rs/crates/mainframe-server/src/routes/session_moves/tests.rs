@@ -232,3 +232,45 @@ async fn assert_no_chat(dest: &RouteClient) {
         .unwrap();
     assert_eq!(count, 0);
 }
+
+#[tokio::test]
+async fn a_second_desktop_cannot_prepare_or_commit_a_live_session() {
+    let pair = Pair::start().await;
+    let chat_id = pair.id.clone();
+    pair.source
+        .ctx
+        .core
+        .db
+        .call(move |db| {
+            use mainframe_db::branch_sources::{Source, register};
+            register(
+                db.connection(),
+                &Source {
+                    chat_id,
+                    source_id: "branch_for_review".into(),
+                    title: "Launch".into(),
+                    endpoint: "https://cloud.example".into(),
+                    ticket: "test credential".into(),
+                    prefix: "reviewed".into(),
+                    count: 2,
+                },
+            )
+        })
+        .await
+        .unwrap();
+    let review = format!("POST {}/review", pair.origin);
+    let response = pair
+        .source
+        .send(&review, pair.check["advert"].clone())
+        .await;
+    assert_eq!(response.0, 409);
+    assert!(
+        response.1["error"]
+            .as_str()
+            .unwrap()
+            .contains("Stop sharing")
+    );
+    let commit = format!("POST {}/commit", pair.origin);
+    let body = json!({"check":pair.check,"link":pair.link()});
+    assert_eq!(pair.source.send(&commit, body).await.0, 409);
+}
