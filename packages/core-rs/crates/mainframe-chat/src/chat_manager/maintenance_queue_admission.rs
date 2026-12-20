@@ -56,6 +56,7 @@ impl ChatManager {
             return Ok(None);
         }
         if message.references_file() {
+            self.turn_preamble(chat_id, message.context)?;
             return Err(SendError::ReferenceNotHeld);
         }
         let grant_epoch = self.queue_admission().await?;

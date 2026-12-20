@@ -89,7 +89,8 @@ describe('QueuedRows — queued rows', () => {
     mockChat.queued = queue(ref('m1', 1, { delivery: 'rejected', pauseReason: 'Stopped' }));
     renderRows();
 
-    expect(rows()[0]).toHaveTextContent('Not sent: the agent refused it. The queue is paused.');
+    expect(rows()[0]).toHaveTextContent('The message was not sent. The queue is paused.');
+    expect(rows()[0]).not.toHaveTextContent('Waiting on the message above');
     expect(screen.queryByTestId('chat-queued-edit')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
     fireEvent.click(screen.getByTestId('chat-queued-retry'));

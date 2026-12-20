@@ -152,26 +152,66 @@ async fn a_prompt_with_context_is_refused_when_the_instructions_cannot_be_read()
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_shared_session_refuses_a_file_reference() {
-    let (manager, deps, session) = fixture(IdleTestSession::new()).await;
+    for (name, running) in [("idle", false), ("busy", true)] {
+        let (manager, deps, session) = if running {
+            busy().await
+        } else {
+            fixture(IdleTestSession::new()).await
+        };
+        let before = session.sent.lock_recover().len();
+        *deps.store.bot.lock_recover() = Some(Ok(TurnInstructions {
+            bot_name: "Finch".into(),
+            bot: "Review designs.".into(),
+            shared: true,
+            ..TurnInstructions::default()
+        }));
+        let context = TurnContext {
+            file_reference: Some(FileReference {
+                name: "brief.md".into(),
+                text: "Launch on 20 January.".into(),
+            }),
+            ..TurnContext::default()
+        };
+        let mut submission = prompt("Where is the typo?", PromptRoute::Hold, Some("m1"));
+        submission.turn_context = Some(context);
+        let Err(error) = manager.submit_prompt("c", submission).await else {
+            panic!("a shared session took a referenced file");
+        };
+        assert!(
+            matches!(error, SendError::ReferenceNotShared) && error.never_delivered(),
+            "{name}"
+        );
+        assert_eq!(session.sent.lock_recover().len(), before, "{name}");
+        assert!(manager.prompt_status("c", "m1").await.unwrap().is_none());
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_queued_turn_cannot_drop_its_private_instructions_when_the_audience_changes() {
+    let (manager, deps, session) = busy().await;
+    let (_id, _watch) = held(
+        manager
+            .submit_prompt("c", with_context(PromptRoute::Hold, private()))
+            .await
+            .unwrap(),
+    );
     *deps.store.bot.lock_recover() = Some(Ok(TurnInstructions {
-        bot_name: "Finch".into(),
-        bot: "Review designs.".into(),
         shared: true,
         ..TurnInstructions::default()
     }));
-    let context = TurnContext {
-        file_reference: Some(FileReference {
-            name: "brief.md".into(),
-            text: "Launch on 20 January.".into(),
-        }),
-        ..TurnContext::default()
-    };
-    let mut submission = prompt("Where is the typo?", PromptRoute::Hold, Some("m1"));
-    submission.turn_context = Some(context);
-    let Err(error) = manager.submit_prompt("c", submission).await else {
-        panic!("a shared session took a referenced file");
-    };
-    assert!(matches!(error, SendError::ReferenceNotShared) && error.never_delivered());
-    assert!(session.sent.lock_recover().is_empty());
-    assert!(manager.prompt_status("c", "m1").await.unwrap().is_none());
+    finish_turn(&session, false);
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while session.sent.lock_recover().len() == 1
+            && !manager
+                .get_queued_for_chat("c")
+                .iter()
+                .any(|row| row.delivery.is_some())
+        {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("dispatch settled");
+    assert_eq!(session.sent.lock_recover().len(), 1);
+    assert_eq!(queued(&manager).delivery, DeliveryState::Rejected);
 }

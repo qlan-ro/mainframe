@@ -79,6 +79,11 @@ impl ChatManager {
         let preamble = self
             .turn_preamble(chat_id, Some(&context))
             .map_err(|error| AdapterError::DeliveryRejected(error.to_string()))?;
+        if !preamble.private {
+            return Err(AdapterError::DeliveryRejected(
+                "This chat can no longer use the queued message’s private instructions.".into(),
+            ));
+        }
         Ok(Some(preamble.apply(input.prepared_text.clone())))
     }
 }

@@ -32,8 +32,7 @@ pub struct PromptSubmission {
     pub route: PromptRoute,
     /// The id the message takes; minted when absent.
     pub message_id: Option<String>,
-    /// The sender's private context: the provider reads it on this turn
-    /// only. A prompt Mainframe's own queue holds goes out without it.
+    /// The worker holds this turn’s private context in memory while it waits.
     pub turn_context: Option<mainframe_types::turn_context::TurnContext>,
 }
 

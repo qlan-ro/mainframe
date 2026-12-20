@@ -39,7 +39,7 @@ interface QueueRow {
 const DELIVERY_FAILURE: Record<string, string> = {
   'context-lost':
     'The worker restarted and lost the private instructions. Copy the message, then remove the queued original before sending.',
-  rejected: 'Not sent: the agent refused it. The queue is paused.',
+  rejected: 'The message was not sent. The queue is paused.',
   unconfirmed: 'Not confirmed by the agent. It may have been received.',
 };
 
@@ -165,9 +165,11 @@ function useQueuedRows(): QueueRow[] {
       content,
       attachments: attachmentIds?.length ?? 0,
       detail: sendNow ? SEND_NOW_DETAIL : undefined,
-      note:
-        DELIVERY_NOTE[delivery ?? ''] ??
-        (blockedHead ? 'Waiting on the message above' : pauseReason && `Paused · ${pauseReason}`),
+      note: delivery
+        ? DELIVERY_NOTE[delivery]
+        : blockedHead
+          ? 'Waiting on the message above'
+          : pauseReason && `Paused · ${pauseReason}`,
       failure: delivery ? DELIVERY_FAILURE[delivery] : undefined,
       onMarkSent:
         delivery === 'unconfirmed' && extras
