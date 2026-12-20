@@ -1,5 +1,10 @@
 const PROVIDERS = { claude: 'Claude Code', codex: 'Codex' };
 
+function canAddProjectWorker(s, who) {
+  const me = s.people[who], pj = s.projects[me.pid];
+  return pj.cloud && pj.owner === who && access(s, who).live;
+}
+
 function setupSteps(s, d) {
   const server = s.servers.find((x) => x.id === d.server);
   const host = server ? server.host : d.host.trim();
@@ -7,7 +12,7 @@ function setupSteps(s, d) {
   return [
     { id: 'connect', label: 'Connect to ' + host, state: 'run' },
     { id: 'daemon', label: server && server.daemon ? 'Mainframe daemon already running · reused' : 'Install and start the Mainframe daemon', state: 'todo' },
-    { id: 'pair', label: 'Register ' + d.name.trim() + ' with Mainframe Cloud', state: 'todo' },
+    { id: 'pair', label: d.access === 'personal' ? 'Pair ' + d.name.trim() + ' with this Mac' : 'Register ' + d.name.trim() + ' with Mainframe Cloud', state: 'todo' },
     { id: 'cli', label: 'Install the ' + names + ' CLI', state: 'todo' },
     { id: 'auth', label: 'Sign in to each provider', state: 'todo' },
     { id: 'verify', label: 'Check that each provider responds', state: 'todo' },
@@ -27,7 +32,7 @@ function registerWorker(s, who, d) {
   server.daemon = true;
   d.wid = nextId(s, 'w');
   s.workers.push({
-    id: d.wid, name: d.name.trim(), kind: d.access, owner: who, server: server.host, online: true, status: 'setup', sessions: [],
+    id: d.wid, pid: s.people[who].pid, name: d.name.trim(), kind: d.access, owner: who, server: server.host, online: true, status: 'setup', sessions: [],
     providers: Object.keys(d.providers).filter((k) => d.providers[k]).map((k) => ({ id: k, label: PROVIDERS[k], state: 'pending' })),
   });
   logCloud(s, (d.access === 'project' ? 'Project worker ' : 'Personal worker ') + d.name.trim() + ' registered once on ' + server.host);
@@ -48,20 +53,22 @@ function finishAuthIfSettled(s, who, d) {
 Object.assign(ACTIONS, {
   workerOpen(s, p) {
     const me = s.people[p.who];
-    if (me.account !== 'in') { ACTIONS.signinOpen(s, { who: p.who, then: 'worker' }); me.dialog.kind2 = p.kind; return; }
-    const project = p.kind === 'project' && s.projects[FN].cloud && isMember(s, p.who);
+    const project = p.kind === 'project';
+    const canShare = canAddProjectWorker(s, p.who);
+    if (project && !canShare) return;
     const mine = s.servers.filter((x) => x.owner === p.who);
     me.dialog = {
-      kind: 'worker', step: 'access', access: project ? 'project' : 'personal', server: mine.length ? mine[0].id : 'new',
-      host: p.who === 'james' ? 'build-01.fieldnotes.example' : 'olivia-mini.local', name: project ? 'fieldnotes-build' : p.who + '-studio',
+      kind: 'worker', step: canShare ? 'access' : 'server', access: project ? 'project' : 'personal', server: mine.length ? mine[0].id : 'new',
+      host: p.who === 'james' ? 'build-01.fieldnotes.example' : 'olivia-mini.local', name: project ? 'Studio Server' : p.who + '-studio',
       authOk: false, providers: { claude: true, codex: true }, auth: {}, progress: [], error: '', token: 0, wid: '',
     };
   },
   wzSet(s, p) {
     const d = wizard(s, p.who);
+    if (p.field === 'access' && p.value === 'project' && !canAddProjectWorker(s, p.who)) return;
     d[p.field] = p.value;
     d.error = '';
-    if (p.field === 'access') d.name = p.value === 'project' ? 'fieldnotes-build' : p.who + '-studio';
+    if (p.field === 'access') d.name = p.value === 'project' ? 'Studio Server' : p.who + '-studio';
   },
   wzToggle(s, p) { const d = wizard(s, p.who); if (p.field === 'authOk') d.authOk = !d.authOk; else d.providers[p.field] = !d.providers[p.field]; d.error = ''; },
   wzBack(s, p) { const d = wizard(s, p.who); d.step = { server: 'access', providers: 'server' }[d.step] || d.step; d.error = ''; },
@@ -70,6 +77,7 @@ Object.assign(ACTIONS, {
     if (d.step === 'access') { d.step = 'server'; return; }
     if (d.step === 'server') {
       if (!d.name.trim()) { d.error = 'Name the worker.'; return; }
+      if (s.workers.some(w => !w.retired && w.name === d.name.trim() && canUse(s, p.who, w))) { d.error = 'Choose a different worker name.'; return; }
       if (d.server === 'new' && (!d.host.trim() || !d.authOk)) { d.error = 'Enter the server address and allow Mainframe to set it up.'; return; }
       d.step = 'providers';
       return;
@@ -89,6 +97,7 @@ Object.assign(ACTIONS, {
     if (!d || d.token !== p.token || d.step !== 'setup') return;
     const step = d.progress.find((x) => x.state === 'run');
     if (!step) return;
+    if (step.id === 'pair' && d.access === 'project' && !canAddProjectWorker(s, p.who)) { d.error = 'Reconnect to the project and try again.'; step.state = 'fail'; return; }
     if (step.id === 'pair' && s.failPairing) {
       step.state = 'fail';
       s.failPairing = false;
@@ -129,14 +138,18 @@ Object.assign(ACTIONS, {
     const d = wizard(s, p.who);
     me.dialog = null;
     const w = d && d.wid ? s.workers.find((x) => x.id === d.wid) : null;
-    if (w && w.status === 'setup') { w.status = 'incomplete'; toast(s, p.who, w.name + ' is registered but not finished. Resume it from Workers.'); return; }
+    if (w && w.status === 'setup') { w.setup = clone(d); w.status = 'incomplete'; toast(s, p.who, w.name + ' is registered but not finished. Resume it from Workers.'); return; }
     toast(s, p.who, 'Setup cancelled. No worker was registered.');
   },
   workerResumeSetup(s, p) {
     const w = s.workers.find((x) => x.id === p.wid);
-    w.status = 'ready';
-    w.providers.forEach((x) => { if (x.state === 'pending') x.state = 'ready'; });
-    logCloud(s, w.name + ' setup resumed and finished · same registration');
+    if (!w?.setup || w.owner !== p.who) return;
+    const d = s.people[p.who].dialog = w.setup;
+    w.status = 'setup';
+    d.token = ++s.seq;
+    for (const id of Object.keys(d.auth)) if (d.auth[id] === 'waiting') d.auth[id] = 'todo';
+    if (d.progress.some(step => step.state === 'run')) later(s, 700, 'wzTick', { who: p.who, token: d.token });
+    logCloud(s, w.name + ' setup resumed · same registration');
   },
   workerSignin(s, p) {
     const w = s.workers.find((x) => x.id === p.wid);
@@ -156,7 +169,11 @@ Object.assign(ACTIONS, {
     if (!w || w.online === p.on) return;
     w.online = p.on;
     logCloud(s, w.name + (p.on ? ' is back online' : ' went offline · its sessions are unavailable'));
-    if (p.on) resumeRuns(s);
+    if (p.on) {
+      for (const item of w.heldReplies || []) later(s, 0, item.type, item.payload);
+      w.heldReplies = [];
+      resumeRuns(s);
+    }
   },
 });
 
@@ -164,8 +181,9 @@ function completeWorker(s, who, d) {
   const w = s.workers.find((x) => x.id === d.wid);
   w.status = 'ready';
   w.providers.forEach((x) => { x.state = d.auth[x.id] === 'ready' ? 'ready' : 'signin'; });
+  delete w.setup;
   d.step = 'done';
   logCloud(s, w.name + ' is ready on ' + w.server);
   const peer = other(who);
-  if (w.kind === 'project' && isMember(s, peer) && s.people[peer].online) toast(s, peer, nameOf(who) + ' added the project worker ' + w.name);
+  if (w.kind === 'project' && isMember(s, peer, s.projects[w.pid]) && s.people[peer].online) toast(s, peer, nameOf(who) + ' added the project worker ' + w.name);
 }

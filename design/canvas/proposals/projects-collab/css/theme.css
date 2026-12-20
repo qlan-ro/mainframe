@@ -46,3 +46,5 @@ body { margin: 0 }
 @keyframes pc-rise { from { opacity: 0; transform: translateY(4px) } }
 .pc .spin { width: 14px; height: 14px; flex: none; border: 1.5px solid var(--meta); border-right-color: transparent; border-radius: 50%; animation: pc-spin .8s linear infinite }
 @media (prefers-reduced-motion: reduce) { .pc .spin, .pc .toast, .pc .dialog { animation: none } }
+.pc { --effort:#8674df; --selection:color-mix(in srgb,var(--accent) 10%,transparent) }
+.pc[data-mode=dark] { --effort:#b8afff; color-scheme:dark }

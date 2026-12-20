@@ -18,7 +18,11 @@
 .msg-who { margin: 0; display: flex; gap: 8px; align-items: baseline; font-size: 12px; color: var(--meta) }
 .msg-who b { color: var(--ink); font-weight: 600; font-size: 12.5px }
 .msg-text { margin: 0; font-size: 14px; line-height: 22px; color: var(--ink) }
-.msg-acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px }
+.pc .ic.turn-fork { width: 12px; height: 12px; stroke-width: 2; transform: rotate(90deg) }
+.fork-marker { display: inline-flex; align-self: flex-start; align-items: baseline; gap: 6px; margin-left: 6px; font-size: 12px; line-height: 20px; color: var(--meta); text-decoration: none; overflow-wrap: anywhere }
+.fork-marker strong { color: var(--ink2); font-weight: 500 }
+.fork-marker:is(:hover, :focus-visible) strong { color: var(--ink); text-decoration: underline }
+.msg-acts { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 2px }
 .msg-receipt { margin: 0; display: flex; gap: 6px; align-items: center; color: var(--meta); font-size: 12px }
 .msg-note { margin: 0; display: flex; gap: 8px; align-items: flex-start; color: var(--meta); font-size: 12px; padding: 0 4px }
 .msg-note .ic { margin-top: 2px }
@@ -28,15 +32,6 @@
 .chip-btn { height: 26px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--hair2); background: var(--card); color: var(--ink2); font-size: 12px }
 .chip-btn:hover { background: var(--hover) }
 .chip-btn:disabled { opacity: .5 }
-.composer-card { border-radius: 16px; background: var(--card); box-shadow: var(--lift); padding: 10px 10px 8px }
-.composer-card:focus-within { box-shadow: 0 0 0 2px var(--focus), 0 1px 2px rgba(0,0,0,.04), 0 3px 10px rgba(0,0,0,.05) }
-.composer-card textarea { display: block; width: 100%; resize: none; border: 0; outline: 0; background: transparent; color: var(--ink); font-size: 14px; line-height: 21px; padding: 2px 4px 8px; height: 50px }
-.composer-card textarea::placeholder, .fresh-card textarea::placeholder { color: var(--meta) }
-.composer-bar { display: flex; align-items: center; justify-content: space-between }
-.composer-foot { color: var(--meta); font-size: 12px }
-.send { width: 28px; height: 28px; border-radius: 50%; border: 0; background: var(--ink); color: var(--card); display: grid; place-items: center }
-.send .ic { color: inherit }
-.send:disabled { background: transparent; box-shadow: inset 0 0 0 1px var(--hair2); color: var(--faint) }
 .todo-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px }
 .todo { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 6px; border-radius: 7px }
 .todo:hover { background: var(--hover) }
@@ -84,18 +79,8 @@
 .compare-head { display: flex; align-items: center; gap: 8px; margin-top: 12px }
 .compare-head h3 { margin: 0 8px 0 0; font-size: 13px; font-weight: 600 }
 .editor { width: 100%; max-width: 760px; height: 260px; resize: vertical; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--hair2); background: var(--card); color: var(--ink); font: 12.5px/19px var(--mono) }
-.sess-head { display: flex; align-items: center; gap: 10px; padding: 0 20px 12px; border-bottom: 1px solid var(--hair); margin-bottom: 8px; flex-wrap: wrap }
-.sess-head h2 { margin: 0; font-size: 15px; font-weight: 600 }
-.sess-head .meta { margin: 2px 0 0; display: flex; align-items: center; gap: 4px }
 .pane-session > .banner, .pane-session > .steps { margin-left: 20px; margin-right: 20px }
 .pane-session > .steps { padding: 8px 12px; border: 1px solid var(--hair); border-radius: 12px; background: var(--card) }
-.fresh { max-width: 760px; margin: 0 auto; width: 100% }
-.fresh-title { margin: 24px 0 14px; font-size: 19px; font-weight: 600; letter-spacing: -.01em }
-.fresh-card { border-radius: 16px; background: var(--card); box-shadow: var(--lift); padding: 12px; display: flex; flex-direction: column; gap: 10px }
-.fresh-card textarea { width: 100%; resize: none; border: 0; outline: 0; background: transparent; color: var(--ink); font-size: 14px; line-height: 21px; height: 64px }
-.fresh-card:focus-within { box-shadow: 0 0 0 2px var(--focus), var(--lift) }
-.composer-card textarea:focus-visible, .fresh-card textarea:focus-visible { outline: 0 }
-.fresh .muted { margin-top: 10px }
 .worker { gap: 8px }
 .worker-head { display: flex; align-items: center; gap: 10px }
 .worker-head .meta { margin: 2px 0 0 }

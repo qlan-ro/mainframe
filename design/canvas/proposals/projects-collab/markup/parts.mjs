@@ -1,3 +1,4 @@
+import { botChip } from './mention.mjs';
 import { icon } from './icons.mjs';
 
 export function thread(list, { label, busy, busyText }) {
@@ -6,16 +7,21 @@ export function thread(list, { label, busy, busyText }) {
 ${list === 'P.sess.messages' ? '<p class="chat-start">Beginning of conversation</p><p class="day-rule">{{P.sess.day}}</p>' : ''}
 <sc-for list="{{${list}}}" as="mg" hint-placeholder-count="2">
 <sc-if value="{{mg.note}}" hint-placeholder-val="{{false}}"><p class="msg-note">${icon('lock', 'ic-s')}<span>{{mg.text}}</span></p></sc-if>
-<sc-if value="{{mg.me}}" hint-placeholder-val="{{false}}"><div class="msg-me"><span class="sr">You: </span>{{mg.text}}</div></sc-if>
+<sc-if value="{{mg.me}}" hint-placeholder-val="{{false}}"><div class="msg-me"><span class="sr">You: </span><sc-if value="{{mg.plain}}" hint-placeholder-val="{{true}}">{{mg.text}}</sc-if><sc-if value="{{mg.mention}}" hint-placeholder-val="{{false}}">{{mg.mention.prefix}}${botChip('{{mg.mention.name}}')}{{mg.mention.suffix}}</sc-if></div></sc-if>
 <sc-if value="{{mg.quoted}}" hint-placeholder-val="{{false}}"><div class="msg-me msg-quoted"><small>{{mg.name}}</small>{{mg.text}}</div></sc-if>
 <sc-if value="{{mg.agent}}" hint-placeholder-val="{{true}}"><div class="msg-agent">
-<p class="msg-who"><b>{{mg.name}}</b><span>{{mg.time}}</span></p>
+<p class="{{mg.whoCls}}"><b>{{mg.name}}</b><span>{{mg.time}}</span></p>
 <sc-if value="{{mg.showTools}}" hint-placeholder-val="{{false}}">
 <details class="tool-group"><summary>{{mg.summary}}${icon('down','ic-s')}</summary>
 <sc-for list="{{mg.tools}}" as="tool" hint-placeholder-count="1"><div class="tool-step">{{tool}}</div></sc-for></details></sc-if>
 <p class="msg-text">{{mg.text}}</p>
 <sc-if value="{{mg.hasNote}}" hint-placeholder-val="{{false}}"><p class="msg-receipt">${icon('check', 'ic-s')}{{mg.noteText}}</p></sc-if>
-<sc-if value="{{mg.hasActs}}" hint-placeholder-val="{{false}}"><div class="msg-acts"><sc-for list="{{mg.acts}}" as="ac" hint-placeholder-count="1"><button type="button" class="{{ac.cls}}" onClick="{{ac.run}}">{{ac.label}}</button></sc-for></div></sc-if>
+<sc-if value="{{mg.hasActs}}" hint-placeholder-val="{{false}}"><div class="msg-acts">
+<sc-if value="{{mg.canFork}}" hint-placeholder-val="{{false}}"><button type="button" class="icon-btn" title="Fork from here" aria-label="Fork from here" onClick="{{mg.fork}}">${icon('split', 'turn-fork')}</button></sc-if>
+<sc-for list="{{mg.acts}}" as="ac" hint-placeholder-count="1"><button type="button" class="{{ac.cls}}" onClick="{{ac.run}}">{{ac.label}}</button></sc-for></div></sc-if>
+<sc-for list="{{mg.forks}}" as="fk" hint-placeholder-count="0">
+<a class="fork-marker" href="{{fk.href}}" onClick="{{fk.open}}">${icon('forkMarker', 'ic-s')}<span>Forked into <strong>{{fk.title}}</strong></span></a>
+</sc-for>
 </div></sc-if>
 </sc-for>
 ${busy ? `<sc-if value="{{${busy}}}" hint-placeholder-val="{{false}}"><p class="msg-typing" role="status"><span class="spin" aria-hidden="true"></span>${busyText}</p></sc-if>` : ''}
@@ -23,19 +29,7 @@ ${busy ? `<sc-if value="{{${busy}}}" hint-placeholder-val="{{false}}"><p class="
 </div>`;
 }
 
-export function composer({ id, label, value, input, key, send, cant, placeholder, off, chips, foot }) {
-  const chipRow = chips
-    ? `<div class="chips" aria-label="Suggestions"><sc-for list="{{${chips}}}" as="ch" hint-placeholder-count="2"><button type="button" class="chip-btn" onClick="{{ch.run}}" disabled="{{${off}}}">{{ch.label}}</button></sc-for></div>`
-    : '';
-  return `<div class="composer">
-${chipRow}
-<div class="composer-card">
-<label class="sr" for="{{P.side}}-${id}">${label}</label>
-<textarea id="{{P.side}}-${id}" rows="2" placeholder="{{${placeholder}}}" value="{{${value}}}" onChange="{{${input}}}" onKeyDown="{{${key}}}" disabled="{{${off}}}"></textarea>
-<div class="composer-bar"><span class="composer-foot">${foot || ''}</span><button type="button" class="send" aria-label="Send" onClick="{{${send}}}" disabled="{{${cant}}}">${icon('send')}</button></div>
-</div>
-</div>`;
-}
+export { composer } from './composer.mjs';
 
 export function field({ id, label, value, input, placeholder = '', type = 'text', hint = '' }) {
   return `<div class="field"><label for="{{P.side}}-${id}">${label}</label><input id="{{P.side}}-${id}" type="${type}" value="{{${value}}}" onChange="{{${input}}}" placeholder="${placeholder}">${hint ? `<p class="hint">${hint}</p>` : ''}</div>`;

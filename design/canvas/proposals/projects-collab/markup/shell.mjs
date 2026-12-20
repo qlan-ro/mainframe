@@ -1,3 +1,5 @@
+import { pocket } from './pocket.mjs';
+import { panel } from './extra.mjs';
 import { sidebar, tabs } from './desktop.mjs';
 import { icon } from './icons.mjs';
 
@@ -29,7 +31,7 @@ function toasts() {
 }
 
 export function windowMarkup(screens, dialogs) {
-  return `<div class="mac {{P.desktop.compact}}" role="group" aria-label="{{P.person}}’s Mainframe window">
+  return `<sc-if value="{{P.phone.desktop}}" hint-placeholder-val="{{true}}"><div class="mac {{P.desktop.compact}}" role="group" tabIndex="-1" onClick="{{P.activate}}" onKeyDown="{{P.escape}}" aria-label="{{P.person}}’s Mainframe window">
 ${sidebar()}
 <div class="mac-main">
 ${header()}
@@ -38,7 +40,8 @@ ${header()}
 ${screens}
 </div>
 ${toasts()}
-<sc-if value="{{P.dlg.open}}" hint-placeholder-val="{{false}}"><div class="scrim">${dialogs}</div></sc-if>
 </div>
-</div>`;
+${panel()}
+<sc-if value="{{P.dlg.open}}" hint-placeholder-val="{{false}}"><div class="scrim">${dialogs}</div></sc-if>
+</div></sc-if>${pocket()}`;
 }

@@ -1,16 +1,18 @@
+import { actions } from './extra.mjs';
 import { icon } from './icons.mjs';
 import { diff } from './parts.mjs';
 
 export function library() {
   return `<sc-if value="{{P.r.artifacts}}" hint-placeholder-val="{{false}}">
-<section class="pane pane-scroll pane-full" aria-label="Artifacts">
-<div class="pane-head"><h2>Shared folders</h2><span class="meta">{{P.lib.sharedNote}}</span></div>
+<section class="pane pane-scroll pane-full library" aria-label="Artifacts">
+<div class="pane-head"><h2 class="grow">Artifacts</h2><div class="row-actions"><input class="select" aria-label="Search artifacts" placeholder="Search artifacts…" value="{{P.lib.search}}" onChange="{{P.lib.find}}">${actions('P.lib.tools')}</div></div>
+<div class="pane-head pane-head-gap"><h2>Shared folders</h2><span class="meta">{{P.lib.sharedNote}}</span></div>
 <div class="folders">
 <sc-for list="{{P.lib.folders}}" as="fo" hint-placeholder-count="3">
-<div class="card"><h3>${icon('folder')}{{fo.name}}</h3>
+<details class="directory" open><summary>${icon('down','ic-s')}${icon('folder')}{{fo.name}}</summary>
 <sc-for list="{{fo.items}}" as="it" hint-placeholder-count="1"><button type="button" class="list-row list-btn" onClick="{{it.on}}">${icon('file')}<span class="grow">{{it.title}}<small class="meta block">{{it.kind}}</small></span><span class="meta">{{it.meta}}</span><sc-if value="{{it.hasDraft}}" hint-placeholder-val="{{false}}"><span class="chip">Your draft</span></sc-if></button></sc-for>
 <sc-if value="{{fo.empty}}" hint-placeholder-val="{{false}}"><p class="empty">Nothing published here yet.</p></sc-if>
-</div>
+</details>
 </sc-for>
 </div>
 <div class="pane-head pane-head-gap"><h2>Private</h2><span class="meta">${icon('lock', 'ic-s')}Only you · drafts agents made for you</span></div>
@@ -46,12 +48,11 @@ function preview() {
 
 function edit() {
   return `<sc-if value="{{P.art.t.edit}}" hint-placeholder-val="{{false}}">
-<sc-if value="{{P.art.edit.removed}}" hint-placeholder-val="{{false}}"><div class="card card-warn"><p class="card-title">{{P.art.edit.removedTitle}}</p><p class="muted">This draft is still on your Mac, but it can’t be published to Fieldnotes. Keep it as a personal artifact if you want to reuse it.</p><div class="row-actions"><button type="button" class="btn" onClick="{{P.art.edit.keepPersonal}}">Keep as a personal artifact</button></div></div></sc-if>
 <sc-if value="{{P.art.edit.needsDraft}}" hint-placeholder-val="{{false}}"><div class="card"><p class="card-title">Edit privately, then publish</p><p class="muted">Readers keep seeing the published version until you publish an update.</p><div class="row-actions"><button type="button" class="btn btn-primary" onClick="{{P.art.edit.startDraft}}">{{P.art.edit.startLabel}}</button></div></div></sc-if>
 <sc-if value="{{P.art.edit.conflict}}" hint-placeholder-val="{{false}}">
 <div class="card card-warn" role="alert"><p class="card-title">${icon('alert')}Published version changed</p><p class="muted">{{P.art.edit.conflictText}}</p>
 <p class="meta">Changes from {{P.art.edit.latestLabel}} to your draft</p>${diff('P.art.edit.diff')}
-<div class="row-actions"><button type="button" class="btn" onClick="{{P.art.edit.theirs}}">Replace my draft with {{P.art.edit.latestLabel}}</button><button type="button" class="btn btn-primary" onClick="{{P.art.edit.mine}}">Keep my text on top of {{P.art.edit.latestLabel}}</button></div>
+
 </div>
 </sc-if>
 <sc-if value="{{P.art.edit.canEdit}}" hint-placeholder-val="{{false}}">
@@ -98,13 +99,13 @@ const tabBtn = (k, label, ic) => `<button type="button" role="tab" class="tab {{
 export function artifact() {
   return `<sc-if value="{{P.r.artifact}}" hint-placeholder-val="{{false}}">
 <sc-if value="{{P.art.ok}}" hint-placeholder-val="{{true}}">
-<section class="pane pane-scroll pane-full" aria-label="Artifact">
+<section class="pane pane-scroll pane-full document" aria-label="Artifact">
 <div class="art-head">
 <button type="button" class="icon-btn" aria-label="Back to artifacts" onClick="{{P.art.back}}">${icon('folder')}</button>
 <div class="grow"><h2>{{P.art.title}}</h2><p class="meta">{{P.art.kind}} · {{P.art.status}}</p></div>
 <sc-if value="{{P.art.hasChip}}" hint-placeholder-val="{{false}}"><span class="{{P.art.chipCls}}">{{P.art.chip}}</span></sc-if>
 </div>
-<sc-if value="{{P.art.isShared}}" hint-placeholder-val="{{true}}"><p class="stable-link">${icon('link', 'ic-s')}<span class="mono">{{P.art.link}}</span><span class="meta">Stable link · always opens the latest published version</span></p></sc-if>
+<sc-if value="{{P.art.isShared}}" hint-placeholder-val="{{true}}"><p class="stable-link">${icon('link', 'ic-s')}<span class="mono">{{P.art.link}}</span><span class="meta">Stable link · always opens the latest published version</span></p>${actions('P.art.tools')}</sc-if>
 <sc-if value="{{P.art.isPrivate}}" hint-placeholder-val="{{false}}"><p class="stable-link">${icon('lock', 'ic-s')}<span class="meta">No link yet. Publishing gives it a stable link that members can open.</span></p></sc-if>
 <div class="tabs" role="tablist" aria-label="Artifact views">
 ${tabBtn('preview', 'Preview', 'eye')}${tabBtn('edit', 'Edit', 'pencil')}
@@ -115,6 +116,6 @@ ${preview()}${edit()}${history()}${comments()}
 </div>
 </section>
 </sc-if>
-<sc-if value="{{P.art.missing}}" hint-placeholder-val="{{false}}"><div class="empty-state"><h2>This artifact isn’t available</h2><p class="muted">It may be private to someone else, or your access changed.</p></div></sc-if>
+<sc-if value="{{P.art.missing}}" hint-placeholder-val="{{false}}"><div class="empty-state"><h2>This artifact isn’t available</h2><p class="muted">{{P.art.reason}}</p></div></sc-if>
 </sc-if>`;
 }

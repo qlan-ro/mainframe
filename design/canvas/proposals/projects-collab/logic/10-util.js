@@ -17,14 +17,15 @@ function toast(s, who, text) {
   const p = s.people[who];
   const id = nextId(s, 'n');
   p.toasts = p.toasts.concat([{ id, text }]).slice(-2);
-  later(s, 4200, 'toastDone', { who, id });
+  later(s, 2700, 'toastDone', { who, id });
 }
 
 const hubOf = (s, id) => s.projects[id];
-const allProjects = (s) => PROJECT_IDS.map((id) => s.projects[id]);
+const allProjects = (s) => Object.values(s.projects);
 
 function isMember(s, who, proj) {
   const pj = proj || s.projects[FN];
+  if (!pj || pj.deleted || pj.id === NONE) return false;
   if (who === pj.owner && !pj.cloud) return true;
   return pj.cloud && pj.members.includes(who) && s.people[who].account === 'in';
 }
@@ -33,6 +34,7 @@ function access(s, who, pid) {
   const p = s.people[who];
   const id = pid || p.pid;
   const pj = hubOf(s, id);
+  if (id === NONE || (pj.deleted && p.online)) return { proj: null, member: false, live: false };
   if (who === pj.owner && !pj.cloud) return { proj: pj, member: true, live: true, local: true };
   if (!p.online) {
     const cached = p.caches[id] || null;
@@ -42,13 +44,10 @@ function access(s, who, pid) {
   return { proj: member ? pj : null, member, live: member, local: false, signedOut: p.account !== 'in' };
 }
 
-function projOfArt(s, id) { return allProjects(s).find((pj) => findShared(pj, id)) || s.projects[FN]; }
-function sharedById(s, id) { return findShared(projOfArt(s, id), id); }
-
 function currentProjectName(s, who) {
   const me = s.people[who];
   const open = access(s, who).proj ? hubOf(s, me.pid) : allProjects(s).find((pj) => access(s, who, pj.id).proj);
-  return open.name;
+  return me.pid === NONE ? 'No project' : open?.name || 'No project';
 }
 
 function latest(a) { return a.versions[a.versions.length - 1]; }
@@ -69,7 +68,7 @@ function hostReachable(s, who, loc) {
 }
 
 function shareFor(s, sid, who) {
-  return s.projects[FN].shares.find((x) => x.sid === sid && !x.revoked && (x.scope === 'project' || x.scope === who)) || null;
+  return allProjects(s).flatMap(pj => pj.shares).find((x) => x.sid === sid && !x.revoked && (x.scope === 'project' || x.scope === who)) || null;
 }
 
 function diffLines(a, b) {

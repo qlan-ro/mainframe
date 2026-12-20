@@ -1,13 +1,13 @@
 import { icon } from './icons.mjs';
 import { errorLine, field } from './parts.mjs';
 
-const option = (path, title, hint) => `<button type="button" class="target" aria-pressed="{{${path}.sel}}" onClick="{{${path}.on}}" disabled="{{${path}.disabled}}"><span class="grow"><b>${title}</b><small class="meta block">${hint}</small></span></button>`;
+const option = (path, title, hint) => `<label class="target"><input type="radio" name="{{P.side}}-worker-kind" checked="{{${path}.sel}}" onChange="{{${path}.on}}" disabled="{{${path}.disabled}}"><span class="grow"><b>${title}</b><small class="meta block">${hint}</small></span></label>`;
 
 function access() {
   return `<sc-if value="{{P.dlg.wz.access}}" hint-placeholder-val="{{true}}">
 <div class="targets" role="group" aria-label="Who can use it">
 ${option('P.dlg.wz.personal', 'Personal worker', 'Only you, in any project. Uses your provider accounts.')}
-${option('P.dlg.wz.project', 'Project worker for Fieldnotes', '{{P.dlg.wz.projectHint}}')}
+${option('P.dlg.wz.project', 'Project worker', '{{P.dlg.wz.projectHint}}')}
 </div>
 </sc-if>`;
 }
@@ -15,7 +15,7 @@ ${option('P.dlg.wz.project', 'Project worker for Fieldnotes', '{{P.dlg.wz.projec
 function server() {
   return `<sc-if value="{{P.dlg.wz.server}}" hint-placeholder-val="{{false}}">
 <div class="targets" role="group" aria-label="Server">
-<sc-for list="{{P.dlg.wz.servers}}" as="sv" hint-placeholder-count="2"><button type="button" class="target" aria-pressed="{{sv.sel}}" onClick="{{sv.on}}">${icon('server')}<span class="grow"><b>{{sv.label}}</b><small class="meta block">{{sv.hint}}</small></span></button></sc-for>
+<sc-for list="{{P.dlg.wz.servers}}" as="sv" hint-placeholder-count="2"><label class="target"><input type="radio" name="{{P.side}}-server" checked="{{sv.sel}}" onChange="{{sv.on}}">${icon('server')}<span class="grow"><b>{{sv.label}}</b><small class="meta block">{{sv.hint}}</small></span></label></sc-for>
 </div>
 <sc-if value="{{P.dlg.wz.isNew}}" hint-placeholder-val="{{false}}">
 ${field({ id: 'wz-host', label: 'Server address', value: 'P.dlg.wz.host', input: 'P.dlg.wz.hostInput', hint: 'Fictional host. No connection is made.' })}
@@ -55,7 +55,7 @@ function setup() {
 
 export function wizard() {
   return `<sc-if value="{{P.dlg.worker}}" hint-placeholder-val="{{false}}">
-<div class="dialog dialog-wide" role="dialog" aria-modal="true" aria-label="Add worker">
+<div class="dialog worker-setup" role="dialog" aria-modal="true" aria-label="Add worker">
 <div class="dialog-head"><div><h2>Add worker</h2><p class="meta">{{P.dlg.wz.stepText}}</p></div><button type="button" class="icon-btn" aria-label="Cancel setup" onClick="{{P.dlg.wz.cancel}}">${icon('close')}</button></div>
 ${access()}${server()}${providers()}${setup()}
 ${errorLine('P.dlg.wz.hasError', 'P.dlg.wz.error')}

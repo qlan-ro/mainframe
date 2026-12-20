@@ -4,42 +4,38 @@ const cls = (on, name) => (on ? name || 'is-active' : '');
 
 function msgView(m, b, readOnly, agent) {
   const acts = readOnly ? [] : m.acts;
+  const canFork = !readOnly && !!m.canFork;
   return {
-    id: m.id, me: m.who === 'me', agent: m.who === 'agent', note: m.who === 'note', quoted: m.who === 'quoted',
+    mention: m.mention, plain: !m.mention,
+    whoCls: m.name ? 'msg-who credited' : 'msg-who', id: m.id, me: m.who === 'me', agent: m.who === 'agent', note: m.who === 'note', quoted: m.who === 'quoted',
     name: m.who === 'agent' ? m.name || agent : m.name || '', text: m.text, time: hhmm(m.t),
-    tools: m.tools || [], showTools: !!m.summary, summary: m.summary, hasNote: !!m.note, noteText: m.note || '', hasActs: acts.length > 0,
+    tools: m.tools || [], showTools: !!m.summary, summary: m.summary, hasNote: !!m.note, noteText: m.note || '', hasActs: canFork || acts.length > 0,
+    forks: readOnly ? [] : (m.forks || []).map(({ sid, title }) => ({
+      title, href: '#session-' + sid, open: e => { e.preventDefault(); b.on('nav', { route: 'session', sid })(); },
+    })),
+    canFork, fork: canFork ? b.on('branch', { mid: m.id }) : null,
     acts: acts.map((a) => ({ label: a.label, cls: a.kind === 'primary' ? 'btn btn-primary' : 'btn', run: a.type === 'nav' ? b.on('nav', a.arg) : b.on(a.type, Object.assign({ mid: m.id }, a.arg)) })),
   };
 }
 
-function projectRows(s, who, b) {
-  return allProjects(s).filter((pj) => access(s, who, pj.id).proj || (pj.cloud && pj.members.includes(who))).map((pj) => ({
-    id: pj.id, name: pj.name, letter: pj.letter, subtitle: 'Project Home · ' + ((access(s, who, pj.id).proj || pj).cloud ? 'Cloud' : 'Local'),
-    on: b.on('nav', { route: 'project', pid: pj.id }),
-  }));
-}
-
 function sideProjects(s, who, b) {
-  const me = s.people[who];
-  const rows = projectRows(s, who, b);
-  const active = rows.find((r) => r.id === me.pid) || rows[0];
-  const sub = {};
-  ['project', 'tasks', 'artifacts', 'settings'].forEach((r) => {
-    sub[r] = { cls: cls(me.route === r || (r === 'artifacts' && me.route === 'artifact')), on: b.on('nav', { route: r, pid: active.id }) };
-  });
-  const list = rows.filter((r) => r !== active);
-  return { list, active, both: list.length > 0, sub };
+  const me = s.people[who], sub = {};
+  for (const route of ['project', 'tasks', 'artifacts', 'settings']) {
+    sub[route] = { cls: cls(me.route === route || (route === 'artifacts' && me.route === 'artifact')), on: b.on('nav', { route }) };
+  }
+  return { sub };
 }
 
 function headerView(s, who, b) {
   const me = s.people[who];
+  const draftBot = me.route === 'new' && me.fresh.botId ? visibleBots(s, who, me.pid).find(v => v.id === me.fresh.botId) : null;
   const acc = access(s, who);
   const inProj = PROJECT_ROUTES.includes(me.route) || me.route === 'artifact';
   const proj = acc.proj;
   const name = hubOf(s, me.pid).name;
   const members = proj ? proj.members.map((m) => ({ initial: nameOf(m)[0], title: nameOf(m) + (m === proj.owner ? ' · owner' : '') })) : [];
   return {
-    title: inProj && !proj ? name : ROUTE_TITLES[me.route] || '',
+    title: inProj && !proj ? name : draftBot?.name || ROUTE_TITLES[me.route] || '',
     crumb: inProj ? name : '',
     hasCrumb: inProj && !!proj,
     inProject: inProj && !!proj, showMembers: inProj && !!proj && proj.cloud,
@@ -54,7 +50,7 @@ function headerView(s, who, b) {
 function footerView(s, who, b) {
   const me = s.people[who];
   return {
-    label: me.account === 'in' ? PEOPLE[who].email : 'Not signed in',
+    label: 'Account and workers · ' + (me.account === 'in' ? nameOf(who) + ' · ' + PEOPLE[who].email : 'Signed out'),
     on: b.on('nav', { route: 'account' }),
     cls: cls(me.route === 'account'),
     netCls: me.online ? 'net-on' : 'net-off',
@@ -67,7 +63,7 @@ function offlineView(s, who) {
   const acc = access(s, who);
   const when = acc.proj && acc.proj.cachedAt ? ' as of ' + hhmm(acc.proj.cachedAt) : '';
   const name = acc.proj ? acc.proj.name : 'cached projects';
-  return { show: true, text: 'Offline. Showing ' + name + when + '. Drafts stay on this Mac. Publishing, comments and agents wait for a connection.' };
+  return { show: true, text: 'Offline. Showing ' + name + when + '. Remote drafts need a connection. Publishing, comments and agents wait for a connection.' };
 }
 
 function routeFlags(s, who) {
@@ -88,7 +84,7 @@ function noProjectView(s, who, b) {
   if (!removed && pj.cloud && pj.members.includes(who)) return cloudGate(s, who, pj, b);
   return {
     title: removed ? 'You no longer have access to ' + pj.name : pj.name + ' isn’t available',
-    text: removed ? 'Shared tasks, artifacts and sessions are hidden. Your private drafts and forks stay on this Mac.' : 'Accept an invitation to see this project.',
+    text: removed ? 'Shared tasks, artifacts and sessions are hidden. Drafts from shared versions are locked. Your private forks stay yours.' : 'Accept an invitation to see this project.',
     home: b.on('nav', { route: 'mywork' }), canSignIn: false,
   };
 }
@@ -106,9 +102,20 @@ function cloudGate(s, who, pj, b) {
 function viewFor(s, who, b) {
   const me = s.people[who];
   return {
-    side: who, person: nameOf(who), mac: PEOPLE[who].mac, initial: nameOf(who)[0],
+    activate: e => {
+      const root = e.currentTarget;
+      if ((me.menu || me.dialog || me.panel) && !root.contains(root.ownerDocument.activeElement)) root.focus({ preventScroll: true });
+    },
+    escape: e => {
+      if (e.key !== 'Escape') return;
+      if (me.menu) b.on('composerMenu', { kind: '' })();
+      else if (me.panel) b.on('cancelForm')();
+      else if (me.dialog) b.on(me.dialog.kind === 'worker' ? 'wzCancel' : 'closeDialog')();
+      else if (me.info) b.on('desktopToggle', { field: 'info' })();
+    },
+    compose: composerOptions(s, who, b), phone: pocketView(s, who, b), panel: formView(me, b), tree: treeView(s, who, b), side: who, person: nameOf(who), mac: PEOPLE[who].mac, initial: nameOf(who)[0],
     navMyWork: { cls: cls(me.route === 'mywork'), on: b.on('nav', { route: 'mywork' }) },
-    navNew: { cls: cls(me.route === 'new'), on: b.on('nav', { route: 'new' }) },
+    navNew: { cls: cls(me.route === 'new' && !me.fresh.botId), on: b.on('newChat') },
     projects: sideProjects(s, who, b),
     sessions: sessionRows(s, who, b), desktop: desktopView(s, who, b),
     foot: footerView(s, who, b),

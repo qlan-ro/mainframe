@@ -15,20 +15,17 @@
 .connection::after { content: ''; position: absolute; width: 7px; height: 7px; border: 1px solid var(--side); border-radius: 50%; left: 21px; top: 21px; background: var(--ok) }
 .connection.net-off::after { background: var(--faint) }
 .history { flex: 1 }
-.side-tools { height: 48px; flex: none; padding: 0 14px }
+.side-tools { flex: none }
 .is-compact { grid-template-columns: 55px minmax(0, 1fr) }
-.mac:not(.is-compact) .side-tools { display: none }
-.is-compact .side-nav, .is-compact .account-row, .is-compact .usage, .is-compact .desktop-title { display: none }
+.is-compact .side-nav, .is-compact .usage, .is-compact .desktop-title { display: none }
 .is-compact .desktop-center { flex-direction: column-reverse }
 .is-compact .desktop-rail { flex: 1 }
 .is-compact .history { flex: none }
 .session-query { width: 100%; padding: 6px 8px; border: 1px solid var(--hair2); border-radius: 8px; background: var(--sheet); margin: 6px 0 }
 .project-switch { height: 44px; margin-top: 2px; color: var(--ink); font-weight: 500 }
 .project-switch small { display: block; font-size: 11px; color: var(--meta); font-weight: 400; margin-top: 1px }
-.project-mark { display: grid; place-items: center; background: #6544d8; width: 22px; height: 22px; border-radius: 50%; color: white; font-size: 11px; font-weight: 600 }
-.side[data-side="olivia"] .project-mark { background: #086c83 }
-.account-row { border-top: 1px solid var(--hair); padding: 6px 8px }
-.account-row .acct { color: var(--ink2); font-size: 13px; height: 28px }
+.account-avatar { display: grid; place-items: center; background: #6544d8; width: 22px; height: 22px; border-radius: 50%; color: white; font-size: 11px; font-weight: 600 }
+.side[data-side="olivia"] .account-avatar { background: #086c83 }
 .usage { border-top: 1px solid var(--hair); padding: 2px 16px 10px }
 .usage button { padding: 0; gap: 4px; font-weight: 500; width: 100% }
 .usage button span { margin-left: auto; font-size: 12px }
@@ -50,15 +47,14 @@
 .project-sections button { gap: 5px; height: 30px }
 .main-head:has(.session-tabs) { padding: 0 10px }
 .mac .pane-session { position: relative; padding-top: 0 }
-.pane-session .sess-head { min-height: 38px; margin: 0; border: 0; padding: 4px 12px }
-.pane-session .sess-head .grow { font-size: 12px; color: var(--meta) }
-.pane-session .thread-inner, .pane-session .composer, .location-strip { width: min(100%, 800px); margin: 0 auto }
-.pane-session .thread-inner { flex: none; margin-bottom: auto; padding: 16px 12px; gap: 32px }
-.pane-session .msg-who { display: none }
+.pane-session .thread-inner { flex: none; margin-bottom: auto; padding-block: 16px; gap: 24px }
+.agent-chat .msg-who { display: none }
+.simple-chat :is(.day-rule,.chat-start) { display:none }
+.simple-chat .thread-inner { gap:16px; margin-bottom:0 }
 .pane-session .msg-agent { gap: 10px; max-width: 100% }
 .pane-session .msg-me { background: var(--bubble); padding: 8px 14px }
-.chat-start { text-align: center; color: var(--meta); font-size: 11px; margin: 0 0 -12px }
-.day-rule { display: flex; align-items: center; color: var(--meta); font-size: 12px; gap: 12px; margin: 0 0 -24px }
+.chat-start { text-align: center; color: var(--meta); font-size: 11px; margin: 0 0 -6px }
+.day-rule { display: flex; align-items: center; color: var(--meta); font-size: 12px; gap: 12px; margin: 0 0 -16px }
 .day-rule::before, .day-rule::after { content: ''; height: 1px; background: var(--hair); flex: 1 }
 .tool-group { color: var(--meta); font-size: 12.5px; line-height: 21px }
 .tool-group summary { display: flex; align-items: center; gap: 6px; cursor: pointer; width: fit-content }
@@ -66,13 +62,3 @@
 .tool-group summary .ic { transform: rotate(-90deg) }
 .tool-group[open] summary .ic { transform: none }
 .tool-step { margin: 6px 8px; border-left: 1px solid var(--hair2); padding-left: 12px; color: var(--ink2); font: 12px/21px var(--mono) }
-.pane-session .composer { padding: 8px 12px 0 }
-.pane-session .composer-card textarea { height: 34px }
-.pane-session .composer-foot, .location-strip { display: flex; gap: 8px; align-items: center; font-size: 12.5px; color: var(--ink2) }
-.pane-session .composer-foot .dot { background: var(--meta); margin-left: 6px }
-.location-strip { padding: 8px 24px 16px }
-.pane-session .send:disabled { background: transparent; color: var(--faint); border: 1px solid var(--hair2) }
-.session-detail { position: absolute; top: 42px; right: 12px; width: 300px; padding: 14px 16px; border: 1px solid var(--hair); border-radius: 16px; background: var(--card); box-shadow: var(--lift); z-index: 3 }
-.session-detail h2 { font-size: 13px; margin: 0 }
-.session-detail p { color: var(--ink2); font-size: 12.5px; padding: 12px 0; margin: 0; border-bottom: 1px solid var(--hair) }
-.session-detail p:last-child { padding-bottom: 0; border-bottom: none }

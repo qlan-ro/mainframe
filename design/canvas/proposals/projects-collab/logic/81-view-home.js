@@ -1,10 +1,12 @@
 function homeView(s, who, b) {
   const me = s.people[who];
+  const worker = botHome(me), available = workerAvailable(s, who, worker);
   const invites = me.account === 'in' && me.online ? allProjects(s).flatMap((pj) => pj.invites.filter((i) => i.who === who && i.status === 'pending').map((i) => ({ i, pj }))) : [];
-  const assigned = PROJECT_IDS.map((id) => access(s, who, id).proj).filter((pj) => pj && pj.cloud)
+  const assigned = Object.keys(s.projects).map((id) => access(s, who, id).proj).filter((pj) => pj && pj.cloud)
     .flatMap((pj) => pj.tasks.filter((t) => t.assignee === who && t.status !== 'Done'));
   const onToday = (t) => me.todos.some((x) => x.ref === t.id);
   return {
+    extras: b.ops(workOptions(s, who)),
     todos: me.todos.map((t) => ({ text: t.text, done: t.done, doneCls: t.done ? 'is-done' : '', project: t.project, hasProject: !!t.project, toggle: b.on('todoToggle', { id: t.id }) })),
     openCount: plural(me.todos.filter((t) => !t.done).length, 'open item', 'open items'),
     newTodo: me.newTodo, todoInput: b.val('todoInput'), todoAdd: b.on('todoAdd'), todoKey: b.key('todoAdd'), cantAdd: !me.newTodo.trim(),
@@ -16,23 +18,36 @@ function homeView(s, who, b) {
     assigned: assigned.map((t) => ({ id: t.id, title: t.title, status: t.status, added: onToday(t), canAdd: !onToday(t), add: b.on('todoAddRef', { id: t.id }) })),
     hasAssigned: assigned.length > 0, noAssigned: assigned.length === 0,
     assignedEmpty: me.account === 'in' ? 'Nothing assigned to you in your projects.' : 'Sign in to see work assigned to you in shared projects.',
-    asst: me.asst.map((m) => msgView(m, b, false, 'Assistant')),
-    asstDraft: me.asstDraft, asstInput: b.val('asstInput'), asstSend: b.on('asstSend'), asstKey: b.key('asstSend'), asstBusy: !!me.asstBusy,
-    asstOff: !me.online, asstCant: !me.online || !me.asstDraft.trim(),
-    asstPlaceholder: me.online ? 'Ask your assistant' : 'Offline. Your assistant needs a connection.',
+    asstHost: homeLabel(s, worker), asst: available ? me.asst.map((m) => msgView(m, b, false, 'Assistant')) : [],
+    asstDraft: me.asstDraft, asstInput: b.val('asstInput'), asstSend: b.on('asstSend'), asstKey: b.key('asstSend'), asstBusy: available && !!me.asstBusy,
+    asstOff: !available || !me.online, asstCant: !available || !!me.asstBusy || !me.online || !me.asstDraft.trim(),
+    asstPlaceholder: !available ? 'Reconnect to ' + homeLabel(s, worker) + ' to continue.' : me.online ? 'Ask your assistant' : 'Offline. Your assistant needs a connection.',
     chips: [
       { label: 'Plan my day', run: b.on('asstSend', { text: 'Plan my day' }) },
-      { label: 'Ask Fieldnotes when we launch', run: b.on('asstSend', { text: 'Ask Fieldnotes when we launch' }) },
+      ...projectOptions(s, who).map(pj => ({ label: 'Ask ' + pj.name, run: b.on('asstSend', { text: pj.name + ' status' }) })),
     ],
   };
 }
 
+ACTIONS.homeIssue = (s, { who, id }) => {
+  const me = s.people[who];
+  go(s, who, 'tasks', me.pid);
+  me.taskOpen = id;
+  me.taskDraft = '';
+};
+
 function attentionList(s, who, proj, b) {
   const me = s.people[who];
   const out = [];
-  proj.tasks.filter((t) => t.assignee === who && t.status !== 'Done').slice(0, 2).forEach((t) => out.push({ text: t.id + ' ' + t.title + ' is assigned to you', on: b.on('nav', { route: 'tasks' }) }));
-  allSessions(s).filter((l) => l.sess.owner === who && l.sess.status === 'approval').forEach((l) => out.push({ text: l.sess.title + ' needs your approval', on: b.on('nav', { route: 'session', sid: l.sess.id }) }));
-  Object.keys(me.drafts).forEach((id) => { if (me.drafts[id].conflict) out.push({ text: me.drafts[id].title + ' changed since your draft', on: b.on('nav', { route: 'artifact', art: id, tab: 'edit' }) }); });
+  for (const art of proj.artifacts) {
+    for (const r of art.reviews || []) {
+      if (r.peer !== who || r.done) continue;
+      out.push({ text: 'Review ' + art.title + ' v' + r.n + ' · ' + r.note, on: b.on('nav', { route: 'artifact', art: art.id, ver: r.n }) });
+    }
+  }
+  proj.tasks.filter((t) => t.assignee === who && t.status !== 'Done').slice(0, 2).forEach((t) => out.push({ text: t.id + ' ' + t.title + ' is assigned to you', on: b.on('homeIssue', { id: t.id }) }));
+  allSessions(s).filter((l) => l.sess.pid === proj.id && l.sess.owner === who && l.sess.status === 'approval').forEach((l) => out.push({ text: l.sess.title + ' needs your approval', on: b.on('nav', { route: 'session', sid: l.sess.id }) }));
+  Object.keys(me.drafts).forEach((id) => { if (hasConflict(findShared(proj, id), me.drafts[id])) out.push({ text: me.drafts[id].title + ' changed since your draft', on: b.on('nav', { route: 'artifact', art: id, tab: 'edit' }) }); });
   if (who === proj.owner) proj.invites.filter((i) => i.status === 'pending').forEach((i) => out.push({ text: 'Invitation for ' + i.email + ' is pending', on: b.on('nav', { route: 'settings', setTab: 'members' }) }));
   return out;
 }
@@ -46,12 +61,14 @@ function projectView(s, who, b) {
   const open = proj.tasks.filter((t) => t.status !== 'Done');
   const bot = proj.bot.name;
   const thread = botState(s, who, proj.id);
+  const worker = botHome(me, thread), available = workerAvailable(s, who, worker);
   const priv = privFor(me);
+  const editor = mentionEditor(s, who, proj.id, b, available && me.online);
   return {
     ok: true, name: proj.name, letter: proj.letter, bot, botLabel: bot + ', your private project conversation', botBusy: bot + ' is replying…', botAsk: 'Message ' + bot,
     subtitle: proj.cloud ? 'Cloud project · ' + plural(proj.members.length, 'member', 'members') : 'Local project on this Mac · only you',
     attention: att, hasAttention: att.length > 0, noAttention: att.length === 0,
-    tasks: open.slice(0, 4).map((t) => ({ id: t.id, title: t.title, status: t.status, who: t.assignee ? nameOf(t.assignee) : 'Unassigned' })),
+    tasks: open.slice(0, 4).map((t) => ({ id: t.id, title: t.title, open: b.on('homeIssue', { id: t.id }), status: t.status, who: t.assignee ? nameOf(t.assignee) : 'Unassigned' })),
     taskCount: plural(open.length, 'open', 'open'),
     activity: proj.activity.slice(0, 5).map((a) => ({ time: hhmm(a.t), who: nameOf(a.who), text: a.text })),
     assets: proj.artifacts.map((a) => ({ title: a.title, meta: a.folder + ' · v' + latest(a).n + ' · ' + nameOf(latest(a).by), on: b.on('nav', { route: 'artifact', art: a.id }) })),
@@ -59,14 +76,16 @@ function projectView(s, who, b) {
     privNote: priv.length ? plural(priv.length, 'private draft', 'private drafts') + ' only you can see' : '',
     hasPriv: priv.length > 0,
     privOn: b.on('nav', { route: 'artifacts' }),
-    decisions: proj.decisions,
+    hasActivity: !!proj.activity.length,
     allTasks: b.on('nav', { route: 'tasks' }),
     allAssets: b.on('nav', { route: 'artifacts' }),
-    coord: thread.coord.map((m) => msgView(m, b, false, bot)),
-    coordDraft: thread.coordDraft, coordInput: b.val('coordInput'), coordSend: b.on('coordSend'), coordKey: b.key('coordSend'), coordBusy: !!thread.coordBusy,
-    coordOff: !me.online, coordCant: !me.online || !thread.coordDraft.trim(),
-    coordPlaceholder: me.online ? 'Ask ' + bot + ' about ' + proj.name : 'Offline. ' + bot + ' needs a connection to reply.',
-    chips: proj.bot.chips.map(([label, text]) => ({ label, run: b.on('coordSend', { text: text || label }) })),
+    coordHost: homeLabel(s, worker), actions: available ? b.ops(coordActions(s, who, proj.id, editor.start).map(a => ({
+      ...a, mention: a.label === '@ Mention', attach: a.label === 'Attach artifact', text: !['@ Mention','Attach artifact'].includes(a.label),
+    }))) : [],
+    coord: available ? thread.coord.map((m) => msgView(m, b, false, bot)) : [],
+    editor, coordSend: b.on('coordSend'), coordBusy: available && !!thread.coordBusy,
+    coordCant: !available || thread.coordBusy || !me.online || !consultText(thread),
+    coordPlaceholder: !available ? 'Reconnect to ' + homeLabel(s, worker) + ' to continue.' : me.online ? 'Ask ' + bot + ' about ' + proj.name : 'Offline. ' + bot + ' needs a connection to reply.',
     chipsOff: !me.online,
   };
 }
@@ -77,7 +96,7 @@ function tasksView(s, who, b) {
   if (!acc.proj) return { rows: [] };
   const people = [{ value: '', label: 'Unassigned' }].concat(acc.proj.members.map((m) => ({ value: m, label: nameOf(m) })));
   return {
-    readOnly: !acc.live,
+    create: b.on('addTask'), readOnly: !acc.live,
     note: acc.local ? 'Local tasks. Invite someone to share them.' : acc.live ? 'Shared with every member of ' + acc.proj.name + '.' : 'Offline. Showing cached tasks. Changes wait for a connection.',
     people,
     rows: acc.proj.tasks.map((t) => ({

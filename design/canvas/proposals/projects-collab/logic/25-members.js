@@ -22,6 +22,7 @@ Object.assign(ACTIONS, {
     const pj = hubOf(s, d.pid);
     const email = d.email.trim();
     const target = SIDES.find((x) => PEOPLE[x].email === email) || '';
+    if (!target) { d.error = 'Use ' + PEOPLE[other(p.who)].email + ' for this simulation.'; d.step = 'form'; return; }
     if (!me.online) { d.error = 'You are offline. Nothing was upgraded or sent.'; return; }
     if (target && pj.members.includes(target)) { d.error = nameOf(target) + ' is already a member of ' + pj.name + '.'; return; }
     if (!pj.cloud) {
@@ -40,7 +41,7 @@ Object.assign(ACTIONS, {
     const me = s.people[p.who];
     const pj = projOfInvite(s, p.id);
     const inv = pj && pj.invites.find((i) => i.id === p.id);
-    if (!inv || inv.status !== 'pending' || !me.online) return;
+    if (inv?.who !== p.who || me.account !== 'in' || !inv || inv.status !== 'pending' || !me.online) return;
     inv.status = p.accept ? 'accepted' : 'declined';
     if (!p.accept) { logCloud(s, nameOf(p.who) + ' declined the invitation'); toast(s, pj.owner, nameOf(p.who) + ' declined the invitation'); return; }
     if (!pj.members.includes(p.who)) pj.members.push(p.who);
@@ -57,7 +58,7 @@ Object.assign(ACTIONS, {
   inviteRevoke(s, p) {
     const pj = projOfInvite(s, p.id);
     const inv = pj && pj.invites.find((i) => i.id === p.id);
-    if (!inv || inv.status !== 'pending') return;
+    if (pj?.owner !== p.who || !s.people[p.who].online || !inv || inv.status !== 'pending') return;
     inv.status = 'cancelled';
     logCloud(s, 'Invitation for ' + inv.email + ' cancelled');
   },
@@ -68,11 +69,10 @@ Object.assign(ACTIONS, {
     const pj = hubOf(s, pid);
     me.dialog = null;
     if (!me.online) { toast(s, p.who, 'You are offline. Membership was not changed.'); return; }
-    pj.members = pj.members.filter((m) => m !== target);
-    pj.shares.forEach((x) => { if (x.scope === target) x.revoked = true; });
+    leaveProject(s, target, pj);
     logCloud(s, nameOf(target) + ' was removed from ' + pj.name + ' · access revoked');
     activity(s, p.who, 'removed ' + nameOf(target), pj);
     toast(s, p.who, nameOf(target) + ' no longer has access to ' + pj.name);
-    if (s.people[target].online) toast(s, target, nameOf(p.who) + ' removed you from ' + pj.name + '. Your drafts and forks stay on this Mac.');
+    if (s.people[target].online) toast(s, target, nameOf(p.who) + ' removed you from ' + pj.name + '. Private forks stay yours.');
   },
 });

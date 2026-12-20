@@ -1,10 +1,13 @@
 Object.assign(ACTIONS, {
   nav(s, p) {
     const me = s.people[p.who];
+    me.info = false;
     me.route = p.route;
-    if (p.art !== undefined) { me.art = p.art; me.ver = p.ver || null; me.artTab = p.tab || 'preview'; }
+    if (p.art !== undefined) { me.commentDraft = ''; me.cmpA = me.cmpB = null; me.art = p.art; me.ver = p.ver || null; me.artTab = p.tab || 'preview'; }
     if (p.sid !== undefined) me.sid = p.sid;
     if (p.pid) me.pid = p.pid;
+    if (p.sid) me.pid = findSession(s, p.sid)?.sess.pid || me.pid;
+    if (p.route === 'project') me.folded[me.pid] = false;
     if (p.setTab) me.setTab = p.setTab;
   },
   toastDone(s, p) { const me = s.people[p.who]; me.toasts = me.toasts.filter((t) => t.id !== p.id); },
@@ -18,6 +21,7 @@ Object.assign(ACTIONS, {
   signinStart(s, p) {
     const d = s.people[p.who].dialog;
     if (!s.people[p.who].online) { d.error = 'You are offline. Connect to sign in.'; return; }
+    if (d.email.trim() !== PEOPLE[p.who].email) { d.error = 'Use ' + PEOPLE[p.who].email + ' for this demo account.'; return; }
     d.step = 'waiting';
     d.error = '';
     d.token = s.seq + 1;
@@ -34,10 +38,10 @@ Object.assign(ACTIONS, {
     const me = s.people[p.who];
     const d = me.dialog;
     if (!d || d.kind !== 'signin' || d.token !== p.token) return;
+    if (!me.online) { d.step = 'form'; d.error = 'Reconnect and try again.'; return; }
     me.account = 'in';
     logCloud(s, nameOf(p.who) + ' signed in to Mainframe Cloud');
     if (d.then === 'invite') ACTIONS.inviteOpen(s, p);
-    else if (d.then === 'worker') ACTIONS.workerOpen(s, { who: p.who, kind: d.kind2 || 'personal' });
     else me.dialog = null;
     toast(s, p.who, 'Signed in as ' + d.email);
   },
@@ -67,7 +71,7 @@ Object.assign(ACTIONS, {
   },
   todoAddRef(s, p) {
     const me = s.people[p.who];
-    const pj = PROJECT_IDS.map((id) => access(s, p.who, id).proj).find((x) => x && x.tasks.some((y) => y.id === p.id));
+    const pj = Object.keys(s.projects).map((id) => access(s, p.who, id).proj).find((x) => x && x.tasks.some((y) => y.id === p.id));
     const t = pj && pj.tasks.find((x) => x.id === p.id);
     if (!t || me.todos.some((x) => x.ref === t.id)) return;
     me.todos.push({ id: nextId(s, 'td'), text: t.id + ' ' + t.title, done: false, project: pj.name, ref: t.id });
@@ -78,14 +82,19 @@ Object.assign(ACTIONS, {
 function reconnect(s, who) {
   const me = s.people[who];
   const lost = Object.keys(me.caches).map((id) => hubOf(s, id)).filter((pj) => !isMember(s, who, pj));
+  for (const pj of allProjects(s).filter(x => isMember(s, who, x))) {
+    const thread = botState(s, who, pj.id);
+    thread.coord.push(...(thread.notices || []));
+    thread.notices = [];
+  }
+  lost.forEach(pj => quarantine(me, pj));
   me.caches = {};
   me.removedFrom = me.removedFrom.concat(lost.map((pj) => pj.id));
   lost.forEach((pj) => toast(s, who, 'Your access to ' + pj.name + ' was removed while you were offline. Drafts stay on this Mac.'));
   Object.keys(me.drafts).forEach((id) => {
-    const a = sharedById(s, id);
     const d = me.drafts[id];
-    if (a && latest(a).n > d.base && isMember(s, who, projOfArt(s, id))) {
-      d.conflict = true;
+    const a = findShared(access(s, who, d.project).proj, id);
+    if (hasConflict(a, d)) {
       toast(s, who, a.title + ' changed while you were offline (v' + latest(a).n + ' by ' + nameOf(latest(a).by) + '). Your draft is kept.');
     }
   });

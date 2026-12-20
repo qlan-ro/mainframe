@@ -1,12 +1,12 @@
 const KIND_LABEL = { md: 'Markdown', html: 'HTML prototype · 3 files' };
-const privFor = (me) => me.priv.filter((a) => a.personal || (a.project || FN) === me.pid);
+const privFor = (me) => me.priv.filter((a) => a.project === me.pid);
 
 function libraryView(s, who, b) {
   const me = s.people[who];
   const acc = access(s, who);
   const proj = acc.proj;
-  const folders = FOLDERS.map((name) => {
-    const items = proj ? proj.artifacts.filter((a) => a.folder === name) : [];
+  const folders = (proj?.folders || FOLDERS).map((name) => {
+    const items = proj ? proj.artifacts.filter((a) => a.folder === name && (!me.searchArt || a.title.toLowerCase().includes(me.searchArt.toLowerCase()))) : [];
     return {
       name, empty: items.length === 0,
       items: items.map((a) => ({
@@ -15,11 +15,11 @@ function libraryView(s, who, b) {
       })),
     };
   });
-  const priv = privFor(me);
+  const priv = privFor(me).filter(a => !me.searchArt || a.title.toLowerCase().includes(me.searchArt.toLowerCase()));
   const hub = hubOf(s, me.pid);
   return {
-    folders,
-    priv: priv.map((a) => ({ title: a.title, kind: KIND_LABEL[a.kind], on: b.on('nav', { route: 'artifact', art: a.id }) })),
+    folders, tools: b.ops(libraryTools(s, who)), search: me.searchArt || '', find: b.val('findArt'),
+    priv: priv.map((a) => ({ title: a.title, kind: workerAvailable(s, who, a.worker) ? KIND_LABEL[a.kind] : 'Worker unavailable', on: b.on('nav', { route: 'artifact', art: a.id }) })),
     hasPriv: priv.length > 0, noPriv: priv.length === 0,
     emptyPriv: 'No private drafts. Ask ' + hub.bot.name + ' to draft something.',
     sharedNote: acc.local ? 'Only you can open these until you invite someone.' : 'Every member of ' + hub.name + ' can open these and publish updates.',
@@ -48,26 +48,21 @@ function artEdit(s, who, f, b) {
   const id = me.art;
   const draft = me.drafts[id];
   const a = f.shared;
-  const live = sharedById(s, id);
   const out = { isPriv: !!f.priv, hasDraft: !!draft, needsDraft: !!(a && !draft), removed: !!(draft && !a) };
   out.body = f.priv ? f.priv.body : draft ? draft.body : '';
   out.input = b.val('draftInput', { id });
   out.startDraft = b.on('draftStart', { id });
   out.startLabel = a ? 'Start a private draft from v' + latest(a).n : '';
-  out.baseText = draft ? (draft.restoredFrom ? 'Restoring v' + draft.restoredFrom + ' as a private draft on top of v' : 'Private draft from v') + draft.base + ' · saved on this Mac at ' + hhmm(draft.t) : f.priv ? 'Private draft · saved on this Mac · only you can see it' : '';
+  out.baseText = draft ? (draft.restoredFrom ? 'Restoring v' + draft.restoredFrom + ' as a private draft on top of v' : 'Private draft from v') + draft.base + ' · saved on this Mac at ' + hhmm(draft.t) : f.priv ? 'Private draft · saved on ' + (s.workers.find(w => w.id === f.priv.worker)?.name || 'this Mac') : '';
   out.discard = b.on('draftDiscard', { id });
-  out.publish = b.on('publishOpen', { id });
-  out.blocked = f.priv || draft ? publishCheck(s, who, id) : '';
+  out.publish = b.on('publishOpen', { id, reviewed: a ? latest(a).n : 0 });
+  out.blocked = f.priv || draft ? publishTarget(s, who, id).error || '' : '';
   out.cantPublish = !!out.blocked;
-  out.conflict = !!(draft && live && me.online && isMember(s, who) && latest(live).n > draft.base);
-  out.conflictText = out.conflict ? 'v' + latest(live).n + ' was published by ' + nameOf(latest(live).by) + ' at ' + hhmm(latest(live).t) + ' after you started from v' + draft.base + '. Your draft is kept. Nothing publishes until you decide.' : '';
-  out.diff = out.conflict ? diffView(latest(live).body, draft.body) : [];
-  out.mine = b.on('reconcile', { id, mode: 'mine' });
-  out.theirs = b.on('reconcile', { id, mode: 'theirs' });
-  out.latestLabel = out.conflict ? 'v' + latest(live).n : '';
-  out.keepPersonal = b.on('keepPersonal', { id });
-  out.removedTitle = 'You no longer have access to ' + projOfArt(s, id).name;
-  out.canEdit = (out.isPriv || out.hasDraft) && !out.removed;
+  out.conflict = hasConflict(a, draft);
+  out.conflictText = out.conflict ? 'v' + latest(a).n + ' was published by ' + nameOf(latest(a).by) + ' at ' + hhmm(latest(a).t) + ' after you started from v' + draft.base + '. Your draft is kept. Nothing publishes until you decide.' : '';
+  out.diff = out.conflict ? diffView(latest(a).body, draft.body) : [];
+  out.latestLabel = out.conflict ? 'v' + latest(a).n : '';
+  out.canEdit = out.isPriv || out.hasDraft;
   return out;
 }
 
@@ -118,18 +113,18 @@ function artifactView(s, who, b) {
   if (me.route !== 'artifact' || !me.art) return { ok: false };
   const f = artifactFor(s, who, me.art);
   const draft = me.drafts[me.art];
-  if (!f.priv && !f.shared && !draft) return { ok: false, missing: true };
-  const item = f.priv || f.shared || { title: draft.title, kind: draft.kind };
+  if (!f.priv && !f.shared) return { ok: false, missing: true, reason: f.offline ? 'Reconnect to the worker to open this draft.' : 'Check your project access.' };
+  const item = f.priv || f.shared;
   f.kind = item.kind;
-  if (!f.priv && !f.shared) f.priv = { body: draft.body, kind: draft.kind };
   const a = f.shared;
+  const conflict = hasConflict(a, draft);
   const tab = (k) => ({ cls: cls(me.artTab === k), on: b.on('artTab', { tab: k }), sel: me.artTab === k ? 'true' : 'false' });
   const status = a ? 'Published v' + latest(a).n + ' by ' + nameOf(latest(a).by) + ' at ' + hhmm(latest(a).t) + ' · Shared › ' + a.folder : item.personal ? 'Personal artifact · not in any project' : 'Private draft · only you can see it';
   return {
-    ok: true, title: item.title, kind: KIND_LABEL[item.kind], status, isShared: !!a, isPrivate: !a,
+    ok: true, tools: b.ops(a ? versionTools(s, who, a) : []), title: item.title, kind: KIND_LABEL[item.kind], status, isShared: !!a, isPrivate: !a,
     link: 'mainframe://' + hubOf(s, me.pid).slug + '/artifacts/' + me.art,
-    chip: draft ? (draft.conflict ? 'Draft needs reconciling' : 'Your draft from v' + draft.base) : '',
-    hasChip: !!draft, chipCls: draft && draft.conflict ? 'chip chip-warn' : 'chip',
+    chip: draft ? (conflict ? 'Newer version available' : 'Your draft from v' + draft.base) : '',
+    hasChip: !!draft, chipCls: conflict ? 'chip chip-warn' : 'chip',
     tabs: { preview: tab('preview'), edit: tab('edit'), history: tab('history'), comments: tab('comments') },
     t: { preview: me.artTab === 'preview', edit: me.artTab === 'edit', history: me.artTab === 'history' && !!a, comments: me.artTab === 'comments' && !!a },
     preview: artPreview(s, who, f, b), edit: artEdit(s, who, f, b), history: artHistory(s, who, f, b), comments: artComments(s, who, f, b),

@@ -26,11 +26,8 @@ function sessionRows(s, who, b) {
   const me = s.people[who];
   const rows = allSessions(s).filter((loc) => sessionAccess(s, who, loc).allowed)
     .sort((a, z) => z.sess.t - a.sess.t).map((loc) => listEntry(s, who, b, loc));
-  const visible = rows.filter((x) => x.title.toLowerCase().includes(me.query.trim().toLowerCase()));
-  const sections = ['Pinned', 'Shared with you', 'Today', 'Yesterday', 'Earlier']
-    .map((name) => ({ name, rows: visible.filter((x) => x.section === name) })).filter((g) => g.rows.length);
   const tabs = me.tabs.map((id) => rows.find((x) => x.id === id)).filter(Boolean);
-  return { sections, tabs, none: !sections.length, query: me.query, filter: b.val('filterSessions') };
+  return { tabs, query: me.query, filter: b.val('filterSessions') };
 }
 
 function desktopView(s, who, b) {
@@ -39,11 +36,11 @@ function desktopView(s, who, b) {
   const session = me.route === 'session';
   const target = session || me.route === 'new';
   return {
-    session, other: !session, chatCls: cls(target), workspaceCls: cls(me.route === 'artifacts' || me.route === 'artifact'),
+    theme: b.on('changeTheme'), refresh: b.on('refreshUsage'), session, other: !session,
+    chatCls: cls(target || me.route === 'project'), workspaceCls: cls(me.route === 'artifacts' || me.route === 'artifact'),
     chat: b.on('returnChat'), workspace: b.on('nav', { route: 'artifacts' }),
     detail: me.info, info: toggle('info'), searching: me.searching, search: toggle('searching'),
     compactUsage: !!me.hideUsage, usage: !me.hideUsage, usageToggle: toggle('hideUsage'), compact: cls(me.compact, 'is-compact'), expanded: !me.compact, collapse: toggle('compact'),
-    account: me.account === 'in' ? nameOf(who) : 'Sign in to Mainframe Cloud',
   };
 }
 
@@ -63,8 +60,9 @@ Object.assign(ACTIONS, {
   returnChat(s, p) {
     const me = s.people[p.who];
     const current = findSession(s, me.sid);
-    if (!current || !sessionAccess(s, p.who, current).allowed) me.sid = me.sessions[0].id;
-    me.route = 'session';
+    if (!current || !sessionAccess(s, p.who, current).allowed) me.sid = me.sessions.find(x => sessionAccess(s, p.who, findSession(s, x.id)).allowed)?.id;
+    if (me.sid) go(s, p.who, 'session', null, { sid: me.sid });
+    else newChat(s, p.who, me.pid);
   },
   closeTab(s, p) {
     const me = s.people[p.who];
@@ -74,6 +72,7 @@ Object.assign(ACTIONS, {
     });
     if (p.sid !== me.sid) return;
     me.sid = me.tabs[me.tabs.length - 1];
-    me.route = me.sid ? 'session' : 'new';
+    if (me.sid) go(s, p.who, 'session', null, { sid: me.sid });
+    else newChat(s, p.who, me.pid);
   },
 });

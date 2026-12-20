@@ -1,5 +1,5 @@
 function botHello(pj, who) {
-  return { id: 'h-' + pj.id, who: 'agent', t: 530, text: 'Hi ' + nameOf(who) + '. I’m ' + pj.bot.name + ', the ' + pj.name + ' coordinator. This conversation is private to you. Ask about tasks, decisions or assets.', acts: [] };
+  return { id: 'h-' + pj.id, who: 'agent', t: 530, text: 'Hi ' + nameOf(who) + '. I’m ' + pj.bot.name + ', the ' + pj.name + ' coordinator. This conversation is private to you. Ask about tasks or assets.', acts: [] };
 }
 
 function seedPerson(s, id) {
@@ -14,7 +14,7 @@ function seedPerson(s, id) {
     route: 'session', tabs: [sessions[1].id, sessions[0].id], query: '', art: null, artTab: 'preview', ver: null, cmpA: 0, cmpB: 0, sid: sessions[0].id, setTab: 'members',
     dialog: null, toasts: [], drafts: {}, priv: [], sessions, todos: [], asst: [], coord: [],
     coordDraft: '', asstDraft: '', newTodo: '', commentDraft: '', taskOpen: null, taskDraft: '',
-    delegation: 'ask', fresh: { prompt: '', worker: 'mac', mode: 'direct' }, pid: FN, bots,
+    delegation: 'ask', fresh: { prompt: '', worker: 'mac' }, pid: FN, bots,
   };
 }
 
@@ -25,8 +25,8 @@ function seedJames(s) {
     { id: 'td2', text: 'Dentist at 16:30', done: false, project: '' },
     { id: 'td3', text: 'Check palette contrast', done: false, project: 'Fieldnotes' },
   ];
-  p.priv = [{ id: 'interview-notes', title: 'Interview notes', kind: 'md', body: TEXT.interview, t: 548 }];
-  p.coord = [{ id: 'c0', who: 'agent', t: 550, text: 'Hi James. I keep track of Fieldnotes for you. Ask about tasks, decisions or assets.', acts: [] }];
+  p.priv = [{ id: 'interview-notes', project: FN, title: 'Interview notes', kind: 'md', body: TEXT.interview, t: 548 }];
+  p.coord = [{ id: 'c0', who: 'agent', t: 550, text: 'Hi James. I keep track of Fieldnotes for you. Ask about tasks or assets.', acts: [] }];
   p.asst = [{ id: 'a0', who: 'agent', t: 550, text: 'Good morning. You have 3 items today and nothing overdue.', acts: [] }];
   return p;
 }
@@ -51,5 +51,5 @@ function seed() {
     log: [{ t: 600, text: 'Both Macs are running locally. No one is signed in to Mainframe Cloud.' }],
   };
   s.people = { james: seedJames(s), olivia: seedOlivia(s) };
-  return s;
+  return prepare(s);
 }

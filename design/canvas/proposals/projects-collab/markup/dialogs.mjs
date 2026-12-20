@@ -39,7 +39,7 @@ ${errorLine('P.dlg.inv.hasError', 'P.dlg.inv.error')}
 }
 
 function remove() {
-  return frame('remove', 'Remove {{P.dlg.rm.name}}?', `<p class="muted">{{P.dlg.rm.name}} loses access to {{P.dlg.rm.project}} right away, including sessions shared with them. Forks and drafts they already made stay on their Mac. If they’re offline, the change applies when they reconnect.</p>
+  return frame('remove', 'Remove {{P.dlg.rm.name}}?', `<p class="muted">{{P.dlg.rm.name}} loses access to {{P.dlg.rm.project}} right away, including sessions shared with them. Their private forks stay available. Drafts from shared versions are locked. If they’re offline, the change applies when they reconnect.</p>
 <div class="dialog-actions"><button type="button" class="btn" onClick="{{P.dlg.rm.cancel}}">Cancel</button><button type="button" class="btn btn-danger" onClick="{{P.dlg.rm.confirm}}">Remove</button></div>`);
 }
 
@@ -53,15 +53,15 @@ function publish() {
 <sc-if value="{{P.dlg.pub.later}}" hint-placeholder-val="{{false}}"><p class="meta">Folder: Shared › {{P.dlg.pub.folder}}</p></sc-if>
 <sc-if value="{{P.dlg.pub.hasDiff}}" hint-placeholder-val="{{false}}">${diff('P.dlg.pub.diff')}</sc-if>
 ${field({ id: 'pub-note', label: 'What changed (optional)', value: 'P.dlg.pub.note', input: 'P.dlg.pub.noteInput', placeholder: 'Shown in the version history' })}
-${errorLine('P.dlg.pub.hasError', 'P.dlg.pub.error')}
-<div class="dialog-actions"><button type="button" class="btn" onClick="{{P.dlg.pub.cancel}}">Cancel</button><button type="button" class="btn btn-primary" onClick="{{P.dlg.pub.confirm}}">Publish</button></div>`, 'dialog-wide');
+<div class="dialog-actions"><button type="button" class="btn" onClick="{{P.dlg.pub.cancel}}">Cancel</button><button type="button" class="btn btn-primary" onClick="{{P.dlg.pub.confirm}}">{{P.dlg.pub.label}}</button></div>`, 'dialog-wide');
 }
 
 function share() {
-  return frame('share', 'Share {{P.dlg.sh.title}}', `<div class="card card-warn"><p class="card-title">${icon('alert')}Viewers see the whole transcript</p><p class="muted">That includes all {{P.dlg.sh.count}} so far and anything private already quoted in them. They follow new messages live, read-only, while {{P.dlg.sh.where}} is reachable. They can’t send, approve or stop. They can keep a private fork, even after you stop sharing.</p></div>
+  return frame('share', 'Share {{P.dlg.sh.title}}', `<div class="card card-warn"><p class="card-title">${icon('alert')}Viewers see the whole transcript</p><p class="muted">That includes all {{P.dlg.sh.count}} so far and anything private already quoted in them. They see replies as they arrive while {{P.dlg.sh.where}} is reachable. They can’t send, approve or stop. They can keep a private fork, even after you stop sharing.</p></div>
+<details><summary>Review transcript</summary><p class="description">{{P.dlg.sh.preview}}</p></details>
 <p class="field-label">Share with</p>
 <div class="seg" role="group" aria-label="Share with">
-<button type="button" class="seg-btn" aria-pressed="{{P.dlg.sh.project.sel}}" onClick="{{P.dlg.sh.project.on}}">Everyone in Fieldnotes</button>
+<button type="button" class="seg-btn" aria-pressed="{{P.dlg.sh.project.sel}}" onClick="{{P.dlg.sh.project.on}}">Whole project</button>
 <button type="button" class="seg-btn" aria-pressed="{{P.dlg.sh.person.sel}}" onClick="{{P.dlg.sh.person.on}}">{{P.dlg.sh.person.label}}</button>
 </div>
 <label class="check"><input type="checkbox" checked="{{P.dlg.sh.ack}}" onChange="{{P.dlg.sh.toggleAck}}">I checked the transcript and it’s fine to share</label>
