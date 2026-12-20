@@ -22,9 +22,13 @@ jobs:
         with:
           fetch-depth: 0
 
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+          cache: pnpm
+
+      - run: pnpm --filter mainframe install --frozen-lockfile --ignore-scripts
 
       - name: Checker tests
         run: node --test design/tools/check.test.mjs design/tools/instances.test.mjs

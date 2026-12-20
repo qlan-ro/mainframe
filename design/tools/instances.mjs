@@ -1,3 +1,4 @@
+import { desktopDependencies } from './desktop-dependencies.mjs';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -23,6 +24,7 @@ export function isDesktopInput(file) {
 }
 
 function inputHash(path) {
+  if (path.endsWith('/pnpm-lock.yaml')) return digest(desktopDependencies(read(path)));
   if (!path.endsWith('/package.json')) return digest(readFileSync(path));
   const manifest = JSON.parse(read(path));
   delete manifest.version;

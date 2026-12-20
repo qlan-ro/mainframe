@@ -42,6 +42,7 @@ function fixtureRepo(context) {
     'design/tools/drift.mjs',
     'design/tools/check.mjs',
     'design/tools/instances.mjs',
+    'design/tools/desktop-dependencies.mjs',
     'design/canvas/lib/local-paths.json',
     'design/areas.json',
   ];
@@ -53,6 +54,8 @@ function fixtureRepo(context) {
     fileURLToPath(new URL('../../packages/ui/node_modules', import.meta.url)),
     join(root, 'packages/ui/node_modules'),
   );
+  mkdirSync(join(root, 'node_modules'));
+  symlinkSync(fileURLToPath(new URL('../../node_modules/yaml', import.meta.url)), join(root, 'node_modules/yaml'));
   return root;
 }
 
@@ -112,3 +115,33 @@ function initRepo(root) {
   commit('base');
   return { git, commit };
 }
+
+test('area selection skips a lockfile change confined to Pocket', (context) => {
+  const root = fixtureRepo(context);
+  const { git, commit } = initRepo(root);
+  const recipes = join(root, 'design/canvas/capture/areas');
+  mkdirSync(recipes, { recursive: true });
+  writeFileSync(join(recipes, 'workspace.mts'), '');
+  function update(ui, mobile) {
+    const lock = {
+      importers: {
+        'packages/ui': { dependencies: { widget: { version: ui } } },
+        'packages/mobile': { version: mobile },
+      },
+      snapshots: { 'widget@1': {}, 'widget@2': {} },
+      packages: { 'widget@1': {}, 'widget@2': {} },
+    };
+    writeFileSync(join(root, 'pnpm-lock.yaml'), JSON.stringify(lock));
+    git('add', 'pnpm-lock.yaml');
+    commit('update');
+  }
+  const areas = () =>
+    execFileSync(process.execPath, [join(root, 'design/tools/drift.mjs'), '--areas', 'HEAD^'], {
+      encoding: 'utf8',
+    }).trim();
+  update('1', '1');
+  update('1', '2');
+  assert.equal(areas(), '');
+  update('2', '2');
+  assert.equal(areas(), 'workspace');
+});

@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { desktopDependencies } from './desktop-dependencies.mjs';
 import { isDesktopInput } from './instances.mjs';
 import { JSDOM } from '../../packages/ui/node_modules/jsdom/lib/api.js';
 import { areaForBoard, areaForPath, loadAreas, REPO } from './check.mjs';
@@ -146,6 +147,16 @@ function report(fresh, selected) {
   return changed.length ? 1 : 0;
 }
 
+function lockChanged(base) {
+  const options = { cwd: REPO, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 };
+  const common = execFileSync('git', ['merge-base', '--end-of-options', base, 'HEAD'], options).trim();
+  const lock = (rev) => spawnSync('git', ['show', rev + ':pnpm-lock.yaml'], options);
+  const old = lock(common);
+  const current = lock('HEAD');
+  if (old.status !== 0 || current.status !== 0) return true;
+  return desktopDependencies(old.stdout) !== desktopDependencies(current.stdout);
+}
+
 function changedAreas(base) {
   const files = execFileSync(
     'git',
@@ -157,7 +168,8 @@ function changedAreas(base) {
   ).split('\0');
   const config = loadAreas();
   const selected = new Set(files.map((file) => areaForPath(config, file)?.id).filter(Boolean));
-  if (selected.size || files.some(isDesktopInput)) {
+  const changed = (file) => (file === 'pnpm-lock.yaml' ? lockChanged(base) : isDesktopInput(file));
+  if (selected.size || files.some(changed)) {
     return new Set(
       config.areas
         .filter(({ id }) => existsSync(join(REPO, 'design/canvas/capture/areas', id + '.mts')))

@@ -116,7 +116,6 @@ test('transcript renderers and capture recipes invalidate the set but test files
     ['packages/ui/index.html', true],
     ['packages/ui/vite.config.ts', true],
     ['packages/ui/build-stubs/streamdown-unused.js', true],
-    ['pnpm-lock.yaml', true],
     ['packages/ui/src/feature.test.tsx', false],
     ['packages/ui/src/global.d.ts', false],
   ]) {
@@ -163,4 +162,31 @@ test('switching review scope keeps the same checkout', () => {
     view = target;
   }
   assert.equal(view, 'wtBranch');
+});
+
+test('desktop captures follow transitive versions and ignore mobile-only lockfile changes', (t) => {
+  const { root } = example(t);
+  const file = 'pnpm-lock.yaml';
+  const put = (child, mobile) => {
+    const ref = (version) => ({ version });
+    const data = {
+      importers: {
+        'packages/ui': { dependencies: { widget: ref('1') } },
+        'packages/mobile': { dependencies: { phone: ref(mobile) } },
+      },
+      packages: { 'widget@1': {}, 'theme@1': {}, 'theme@2': {}, ['phone@' + mobile]: {} },
+      snapshots: {
+        'widget@1': { optionalDependencies: { theme: child } },
+        'theme@1': {},
+        'theme@2': {},
+        ['phone@' + mobile]: {},
+      },
+    };
+    writeFileSync(join(root, file), '---\nimporters: {}\n---\n' + JSON.stringify(data));
+    execFileSync('git', ['add', file], { cwd: root });
+    return sourceDigest(root);
+  };
+  const initial = put('1', '1');
+  assert.equal(put('1', '2'), initial);
+  assert.notEqual(put('2', '2'), initial);
 });

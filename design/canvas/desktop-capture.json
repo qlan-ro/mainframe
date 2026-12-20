@@ -48,7 +48,7 @@
     "packages/ui/src/features/workspace-chat": "93ee5661cb20113ca1b2bf66e76abb94f985e73823a5d07c5689f1f0f8800204",
     "packages/ui/tsconfig.json": "f762b2d9c027d7510a528b208eb55d6a8d8b282e50dc221de63be9d034adc644",
     "packages/ui/vite.config.ts": "aace5ace3f16268da00f6d018e8b7a85ff25d64ad3aef2ffe587231c0ee83c98",
-    "pnpm-lock.yaml": "634c5a3f5ef430fa6905a6c0c2a18d8adbf22c6b9ecbc906c81e0d97a5d73424",
+    "pnpm-lock.yaml": "8c3771955ae028e3363acc316064506616e3b194ba6d62f9959fefa02785d76b",
     "tsconfig.base.json": "33269e239ff938a2edc5d4a77fe79a099d8bb78f17325b7cc7dcb6347895665c"
   },
   "boards": {
