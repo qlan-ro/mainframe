@@ -10,6 +10,7 @@ it('keeps the overview alongside Home and leaves direct specialist sessions sepa
   fake.chat = 'specialist';
   rerender(app());
   expect(screen.getByRole('region', { name: 'Conversation with Finch' })).toBeVisible();
+  expect(screen.getByRole('heading', { name: 'Finch · Northwind' })).toBeVisible();
   expect(screen.queryByText('Needs attention')).not.toBeInTheDocument();
   expect(screen.queryByText('Ask Finch')).not.toBeInTheDocument();
   fake.chat = 'regular';

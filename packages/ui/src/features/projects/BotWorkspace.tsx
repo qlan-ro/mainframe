@@ -133,15 +133,17 @@ function Coordinator({ children, ...props }: Coord) {
   );
 }
 
-function BotTitle({ bot }: { bot: ProjectBot }) {
+function BotTitle({ bot, projectName }: { bot: ProjectBot; projectName: string }) {
   const Icon = bot.coordinator ? Sparkles : Bot;
   const Audience = bot.shared ? Users : Lock;
   const worker = getActiveDaemon();
   return (
     <header className="flex items-center gap-2 border-b border-border px-4 py-3">
       <Icon className="size-4" />
-      <h2 className="truncate text-sm font-medium">{bot.name}</h2>
-      <span className="flex items-center gap-1 text-meta text-muted-foreground">
+      <h2 className="truncate text-sm font-medium">
+        {bot.name} {!bot.coordinator && <span className="font-normal text-muted-foreground">· {projectName}</span>}
+      </h2>
+      <span className="flex shrink-0 items-center gap-1 text-meta text-muted-foreground">
         <Audience className="size-3" />
         {bot.shared ? 'Shared' : 'Private'} · {worker.kind === 'local' ? 'This Mac' : worker.label}
       </span>
@@ -175,7 +177,7 @@ function ProjectConversation({ projectId, conversation, children }: Props & { pr
         data-bot-thread
         className="flex min-h-0 min-w-0 flex-1 flex-col"
       >
-        <BotTitle bot={bot} />
+        <BotTitle bot={bot} projectName={project.name} />
         <BotThreadName value={bot.name}>
           {bot.coordinator ? (
             <Coordinator
