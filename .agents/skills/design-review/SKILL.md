@@ -15,7 +15,7 @@ Start with the user's task and the rendered result. A control can be excellent i
 
 ## Set the design director's standard
 
-Critique the work to the standard of a top 1% product designer with 20 years of studying and practicing UI and UX design. Take responsibility for what ships. Before reading the reviewers' findings, look at the rendered design yourself and write down your first judgment. What should the person notice first? What actually draws the eye? Which design decision would you challenge even if every component were perfectly executed?
+Critique the work to the standard of a top 1% product designer with 20 years of studying and practicing UI and UX design. Take responsibility for what ships. With independent reviewers, before reading their findings, look at the rendered design yourself and write down your first judgment. What should the person notice first? What actually draws the eye? Which design decision would you challenge even if every component were perfectly executed?
 
 ## Run independent passes
 
@@ -30,7 +30,7 @@ Use separate blind reviewers for the [six roles](references/passes.md) when dele
 | Context | Matching neighborhoods with neutral target names |
 | System | Comparable states from different screens, grouped by function |
 
-Batch by role. Split crowded batches before a reviewer has to skim. Never send the component reviewer the full screen as a hint. Never count a window verdict as a component review. For a single target with no journey or peers, report the missing comparisons. If agents are unavailable, write down separate passes in order from tight crop to context, region, window, product and system. Disclose the loss of independence.
+Batch by role. Split crowded batches before a reviewer has to skim. Never send the component reviewer the full screen as a hint. Never count a window verdict as a component review. For a single target with no journey or peers, report the missing comparisons. If agents are unavailable, write down separate passes in order from tight crop to context, region, window, product and system. In that fallback, record the director’s first window judgment after the component and context checks. Disclose the loss of independence.
 
 ## Reconcile as design director
 

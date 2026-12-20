@@ -5,7 +5,7 @@
     "state": "chat-window",
     "targets": [
       { "id": "1", "component": [346, 238, 412, 118], "context": [323, 143, 799, 359], "region": [316, 48, 816, 852] },
-      { "id": "2", "component": [0, 748, 316, 152], "context": [0, 655, 532, 245], "region": [0, 0, 316, 900] }
+      { "id": "2", "component": [0, 764, 316, 136], "context": [0, 627, 532, 273], "region": [0, 0, 316, 900] }
     ]
   },
   {
@@ -22,7 +22,7 @@
     "board": "Settings-Controls",
     "state": "window",
     "targets": [
-      { "id": "1", "component": [1022, 138, 220, 128], "context": [482, 70, 791, 231], "region": [495, 48, 768, 808] },
+      { "id": "1", "component": [1022, 138, 220, 128], "context": [482, 70, 791, 231], "region": [495, 48, 768, 852] },
       { "id": "2", "component": [914, 652, 328, 40], "context": [482, 513, 791, 229] }
     ]
   },

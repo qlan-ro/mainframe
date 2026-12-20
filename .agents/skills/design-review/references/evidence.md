@@ -13,7 +13,7 @@ printf '%s\n' '[{"id":"A","board":"Workspace-Run","state":"run-console"}]' > "$T
 node "$S/evidence.mjs" "$T/plan.json" "$T/overview"
 ```
 
-Find exact names in `design/canvas/project/<board>.dc.html`. Use the `data-state` of a `.dcb-crop`, or a full-window `data-mf-frag` on older boards. Inspect the render. Captured markup can differ from a fresh build. Discard invalid renders. For a PNG replace both `board` and `state` with `"png":"/absolute/path/to/file.png"`.
+Find exact names in `design/canvas/project/<board>.dc.html`. Use the `data-state` of a `.dcb-crop`, or a full-window `data-mf-frag` on older boards. The renderer expands a clipped desktop frame to its original viewport. Verify that it contains the whole window. A standalone example may still omit its surrounding screen. Captured markup can differ from a fresh build. Discard invalid renders. For a PNG replace both `board` and `state` with `"png":"/absolute/path/to/file.png"`.
 
 Use the full image to select targets. Replace the example plan with your own JSON array. Use unique short alphanumeric IDs. Each box is [left, top, width, height] in original image pixels. A context must contain the complete component, plus adjacent material. A region can include many targets. Specify a shared region just once, with its first target.
 
@@ -44,7 +44,7 @@ Always choose a new output directory. Failed runs may leave partial images. Only
 
 ## Coverage
 
-Give reviewers only their assigned images. Record the returned evidence in the generated ledger. Map every full window to product, window and system. Map each cut to its role. A cross-screen observation can cover several windows only if it addresses them. A clean component verdict still needs an observed strength. For example, `keep B-1 The label stays readable beside both controls`. Use `finding <specific evidence>` for an issue or `gap <missing evidence>` for anything unverified.
+Give reviewers only their assigned images. Fill the verdict field in each generated entry. Preserve the image hash. A recut requires a new verdict. Overview images without targets cannot count as completed reviews. Map every full window to product, window and system. Map each cut to its role. A cross-screen observation can cover several windows only if it addresses them. A clean component verdict still needs an observed strength. For example, `keep B-1 The label stays readable beside both controls`. Use `finding <specific evidence>` for an issue or `gap <missing evidence>` for anything unverified.
 
 ```sh
 node "$S/coverage.mjs" "$T/views/index.json" "$T/verdicts.json"
