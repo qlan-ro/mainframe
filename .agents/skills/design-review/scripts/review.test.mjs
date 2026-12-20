@@ -62,7 +62,7 @@ test('missing states and misleading crops cannot create a complete evidence inde
 test('a clipped sidebar row is expanded to its source viewport', () => {
   const input = write('row.json', [{ id: 'W', board: 'Shell-SidebarRows', state: 'row-idle' }]);
   const out = join(dir, 'row');
-  const result = run('evidence.mjs', input, out);
+  const result = run('../../../../.claude/skills/design-review/scripts/evidence.mjs', input, out);
   assert.equal(result.status, 0, result.stderr);
   const png = readFileSync(join(out, 'W.png'));
   assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1440, 900]);
