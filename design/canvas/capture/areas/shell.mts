@@ -1,5 +1,6 @@
+import { addNotices } from '../components/boards.mts';
+import { addShellFlow } from './groups/navigation.mts';
 import { graphiteBoard, graphiteGroup } from './groups/shell-graphite.mts';
-// Shell & title bar: Shell-Window, Shell-States, Shell-TitleBar. Shell-Flow is interactive (README, Known limits).
 import { sendMessage, waitForIdle } from '../../../../packages/e2e/helpers/tauri/wait.js';
 import {
   escape,
@@ -285,4 +286,6 @@ const area: CaptureArea = {
   ],
 };
 
+addShellFlow(area);
+addNotices(area);
 export default area;

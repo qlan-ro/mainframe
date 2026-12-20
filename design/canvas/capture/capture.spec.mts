@@ -60,7 +60,10 @@ async function captureFrame(
   // Beside the boards' input, what the app itself drew: compare with a shot.cjs render of the board.
   await page.screenshot({ path: path.join(WORK_DIR, `${board}.${state.id}.png`) });
   const crop = await cropOf(page, state, viewport);
-  const { html, runtimeCss } = await page.evaluate(serialise, [...PATH_ALIASES, ...captureAliases()]);
+  const { html, runtimeCss } = await page.evaluate(serialise, {
+    aliases: [...PATH_ALIASES, ...captureAliases()],
+    links: state.links,
+  });
   for (const sheet of runtimeCss) css.add(sheet);
   return {
     board,
@@ -121,5 +124,8 @@ test(`capture ${AREA}`, async () => {
     frames.push(...(await withCaptureSeed(options.dataDir, () => runGroup(group, index, css, options))));
   }
   const boards = area.boards.filter((board) => wanted(board.file));
-  writeFileSync(path.join(WORK_DIR, `${AREA}.json`), JSON.stringify({ boards, frames, runtimeCss: [...css] }));
+  writeFileSync(
+    path.join(WORK_DIR, `${AREA}.json`),
+    JSON.stringify({ source: process.env.CAPTURE_SOURCE, boards, frames, runtimeCss: [...css] }),
+  );
 });

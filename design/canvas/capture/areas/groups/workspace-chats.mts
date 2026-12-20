@@ -189,14 +189,15 @@ export const groups: CaptureArea['groups'] = [
     states: [
       {
         id: 'task-done',
-        caption:
-          '**A delegated task, done.** Its own chat: the prompt it was given is the brief, its last message the result.',
+        caption: '**A delegated task, done.** Open the child chat beside the completed step in the parent.',
         setup: async ({ page }) => {
           await openWork(page, 0);
           await page.locator('[data-testid^="chat-tool-delegate-task-open-"]').first().click();
+          await page.getByTestId('chat-finished-opener').waitFor();
           await page
-            .locator('[data-testid^="workspace-chat-status-"][data-status="completed"]')
-            .waitFor({ timeout: 15_000 });
+            .getByText('Review the diff for data races. Reply with your findings.', { exact: false })
+            .last()
+            .waitFor();
           await parkPointer(page);
         },
         wait: 900,

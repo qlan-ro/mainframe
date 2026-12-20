@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDesktopInput } from './instances.mjs';
 import { JSDOM } from '../../packages/ui/node_modules/jsdom/lib/api.js';
 import { areaForBoard, areaForPath, loadAreas, REPO } from './check.mjs';
 
@@ -105,6 +106,7 @@ function report(fresh, selected) {
   const changed = [];
   const unchecked = [];
   for (const board of boards) {
+    if (board.startsWith(config.proposalBoardPrefix)) continue;
     const file = join(fresh, board + boardSuffix);
     const outside = selected && !selected.has(areaForBoard(config, board)?.id);
     const reason = exclusions[board] ?? (outside ? 'area outside this run' : null);
@@ -153,7 +155,7 @@ function changedAreas(base) {
   ).split('\0');
   const config = loadAreas();
   const selected = new Set(files.map((file) => areaForPath(config, file)?.id).filter(Boolean));
-  if (selected.has('foundations')) {
+  if (selected.size || files.some(isDesktopInput)) {
     return new Set(
       config.areas
         .filter(({ id }) => existsSync(join(REPO, 'design/canvas/capture/areas', id + '.mts')))

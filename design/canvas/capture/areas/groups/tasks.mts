@@ -1,0 +1,104 @@
+import { escape, parkPointer, seedWorkbench, stubUsage } from '../../seed.mts';
+import type { CaptureArea, CaptureContext, CaptureState } from '../../types.mts';
+type Page = CaptureContext['page'];
+const click = (p: Page, id: string) => p.getByTestId('tasks-' + id).click();
+
+async function open({ page }: CaptureContext) {
+  const { atlas } = await seedWorkbench(page);
+  await page.getByTestId('sessions-scope-avatar-' + atlas).click({ modifiers: ['Alt'] });
+  await page.getByTestId('shell-rail-tasks').click();
+  await page.getByTestId('tasks-board').waitFor();
+}
+async function create(page: Page, title: string) {
+  await click(page, 'sidebar-new');
+  await page.getByTestId('tasks-edit-title').fill(title);
+}
+async function populated(ctx: CaptureContext) {
+  await open(ctx);
+  const { page } = ctx;
+  await create(page, 'Fix the login redirect');
+  await page.getByTestId('tasks-label-input').fill('authentication');
+  await page.keyboard.press('Enter');
+  await click(page, 'edit-save');
+  await page.getByTestId('tasks-card-1').waitFor();
+  await create(page, 'Document the callback URL');
+  await click(page, 'edit-status');
+  await page.getByRole('option', { name: 'in progress', exact: true }).click();
+  await click(page, 'edit-save');
+  await page.getByTestId('tasks-card-2').waitFor();
+  await parkPointer(page);
+}
+function shot(id: string, caption: string, setup: (p: Page) => Promise<void>, crop?: string): CaptureState {
+  return { id, caption, setup: ({ page }) => setup(page), crop, pad: crop ? 12 : 0 };
+}
+const details = [
+  shot('edit-modal', 'New task', (p) => create(p, 'Check for duplicate callbacks')),
+  ...['type', 'priority', 'status'].map((key, i) =>
+    shot('edit-' + key, 'Choose ' + key, async (p) => {
+      if (i) await p.keyboard.press('Escape');
+      await click(p, 'edit-' + key);
+    }),
+  ),
+  shot('label-autocomplete', 'Complete a label', async (p) => {
+    await p.keyboard.press('Escape');
+    await p.getByTestId('tasks-label-input').fill('auth');
+  }),
+  shot('dependency-picker', 'Choose a dependency', async (p) => {
+    await click(p, 'dep-input');
+    await p.getByTestId('tasks-dep-opt-1').waitFor();
+  }),
+  shot('filter-priority', 'Filter by priority', async (p) => {
+    await click(p, 'edit-title');
+    await p.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await click(p, 'filter-priority');
+  }),
+  shot('sort-menu', 'Sort tasks', async (p) => {
+    await p.keyboard.press('Escape');
+    await click(p, 'sort-menu');
+  }),
+  shot('quick-dialog', 'Quick task', async (p) => {
+    await p.keyboard.press('Escape');
+    await p.keyboard.press('ControlOrMeta+Shift+T');
+    await p.getByTestId('tasks-quick-dialog').waitFor();
+  }),
+  shot('no-matches', 'No matching tasks', async (p) => {
+    await escape(p);
+    await p.getByTestId('tasks-filter-search').fill('deployment');
+  }),
+];
+const types = ['bug', 'feature', 'enhancement', 'documentation', 'question', 'wont_fix', 'duplicate', 'invalid'];
+export function addTasks(area: CaptureArea) {
+  area.boards.push({ file: 'Tasks-Board', title: 'Tasks board', width: 1440, bare: true });
+  for (const name of ['Details', 'Cards', 'Types'])
+    area.boards.push({ file: 'Tasks-' + name, title: 'Tasks · ' + name, width: 3072 });
+  const group = (board: string, seed: (ctx: CaptureContext) => Promise<void>, states: CaptureState[]) => {
+    area.groups.push({ board: 'Tasks-' + board, before: stubUsage, seed, states });
+  };
+  group('Board', populated, [{ id: 'board' }]);
+  group('Cards', populated, [
+    { id: 'cards-window', caption: 'Task cards' },
+    shot('cards-window-hover', 'Card actions', (p) => p.getByTestId('tasks-card-1').hover()),
+  ]);
+  group('Details', open, [
+    { id: 'empty-columns', caption: 'Before the first task' },
+    { id: 'empty-column', caption: 'Empty column', crop: 'tasks-column-open', pad: 8 },
+  ]);
+  group('Details', populated, details);
+  group(
+    'Types',
+    open,
+    types.map((type, i) =>
+      shot(
+        'type-' + type,
+        type.replace('_', ' '),
+        async (p) => {
+          if (!i) await create(p, 'Update the release notes');
+          await click(p, 'edit-type');
+          await p.getByRole('option', { name: type.replace('_', ' '), exact: true }).click();
+          await parkPointer(p);
+        },
+        'tasks-edit-type',
+      ),
+    ),
+  );
+}

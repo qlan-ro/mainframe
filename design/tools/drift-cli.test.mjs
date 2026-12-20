@@ -20,9 +20,11 @@ test('partial capture fails and accounts for boards it could not compare', (cont
     assert.match(section, /Shell-TitleBar[\s\S]*fresh board has no capture states/);
     assert.match(section, /Shell-Window.*missing fresh board/);
   }
-  assert.match(unchecked, /Settings-Surface.*lacks a matching capture baseline/);
-  assert.match(unchecked, /Shell-Flow.*Interactive board/);
-  assert.doesNotMatch(changed, /Settings-Surface|Shell-Flow/);
+  for (const section of [changed, unchecked]) {
+    assert.match(section, /Settings-Surface.*missing fresh board/);
+    assert.match(section, /Shell-Flow.*missing fresh board/);
+  }
+  assert.doesNotMatch(changed, /Proposal-/);
 });
 
 test('an invalid base fails area selection', () => {
@@ -39,6 +41,7 @@ function fixtureRepo(context) {
   const files = [
     'design/tools/drift.mjs',
     'design/tools/check.mjs',
+    'design/tools/instances.mjs',
     'design/canvas/lib/local-paths.json',
     'design/areas.json',
   ];
@@ -83,10 +86,13 @@ test('the CLI selects a changed palette and reports empty captures on both sides
   writeFileSync(join(root, 'design/tools/drift-unchecked.json'), '{}');
   writeFileSync(join(root, 'design/canvas/project/canvas.json'), JSON.stringify({ boards: { [board]: {} } }));
   for (const dir of ['design/canvas/project', 'fresh']) writeFileSync(join(root, dir, board), '<p>Empty</p>');
+  const recipes = join(root, 'design/canvas/capture/areas');
+  mkdirSync(recipes, { recursive: true });
+  for (const id of ['sidebar', 'workspace']) writeFileSync(join(recipes, id + '.mts'), '');
   const command = join(root, 'design/tools/drift.mjs');
   const areas = spawnSync(process.execPath, [command, '--areas', 'HEAD^'], { encoding: 'utf8' });
   assert.equal(areas.status, 0, areas.stderr);
-  assert.equal(areas.stdout.trim(), 'sidebar');
+  assert.deepEqual(areas.stdout.trim().split('\n'), ['sidebar', 'workspace']);
   const result = spawnSync(process.execPath, [command, join(root, 'fresh'), '--base', 'HEAD^'], { encoding: 'utf8' });
   assert.equal(result.status, 1, result.stderr);
   const [changed, unchecked] = result.stdout.split('## Not checked');
