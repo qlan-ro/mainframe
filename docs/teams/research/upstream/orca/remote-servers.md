@@ -145,7 +145,7 @@ Install Orca and its bundled CLI on the server, then run:
   `/usr/bin/orca`. A packaged `orca serve` does write a bare `orca` into `~/.local/bin`, but only
   while it is starting, so that shim can never be the command that starts the server. Read `orca
   serve` as `orca-ide serve` throughout this page when the host is Linux. See [Install →
-  Linux](/docs/install#linux).
+  Linux](https://github.com/stablyai/orca/blob/afa73d84078a6add5dcaf0c4c1d8465ba51dbbaf/docs/site/content/docs/install.mdx#linux).
 </Callout>
 
 ```bash

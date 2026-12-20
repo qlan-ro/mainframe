@@ -122,10 +122,10 @@ here.
     plus a local override. **Default:** use three layers (project in the Cloud, a committed repo file, a personal
     override) with an inspector.
 
-17. **Restricted content inside a project.** In the overview every member sees all shared content. Paperclip and
+17. **Restricted content inside a project.** A session can be shared with selected members. Paperclip and
     Multica support private tasks or projects with grants, CodeLayer has a private flag, and Multica has
-    project-scoped guests. Omnara's operator role can run agents and approve without editing config. **Default:** all
-    members equal, as decided. List guests and private tasks as later options.
+    project-scoped guests. Omnara's operator role can run agents and approve without editing config. **Default:** keep
+    selected-member session sharing. Keep project-wide work visible to every member. List guests and private tasks as later options.
 
 ## Artifacts
 

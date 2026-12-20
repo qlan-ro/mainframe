@@ -1071,7 +1071,7 @@ over a link is verified on the far machine only when this machine vouched for
 the process that sent it: one outside every pane here. The far daemon hears
 that from the link itself, not from the request, and an agent in a pane here
 that attaches or sends through the link cannot be verified there. See [Who
-can act as the person](AGENT_STATE.md#who-can-act-as-the-person).
+can act as the person](https://github.com/Gaurav-Gosain/tuios/blob/e8a0be3aad4453159df4f88891b137e31623af66/docs/AGENT_STATE.md#who-can-act-as-the-person).
 
 ### What crosses, and what does not
 
@@ -1108,7 +1108,7 @@ sessions, windows and panes, write into panes, and answer prompts. By default
 it may do everything but answer prompts for you. Opening a window on a host
 needs `open` there; what is typed into that window travels on the pane's own
 connection and needs nothing more. See [What another machine
-may do here](CONFIGURATION.md#what-another-machine-may-do-here) for the table,
+may do here](https://github.com/Gaurav-Gosain/tuios/blob/e8a0be3aad4453159df4f88891b137e31623af66/docs/CONFIGURATION.md#what-another-machine-may-do-here) for the table,
 `hold_mail`, and pinning the name with a forced command.
 
 ### Limits
@@ -1116,7 +1116,7 @@ may do here](CONFIGURATION.md#what-another-machine-may-do-here) for the table,
 - **The window outlives a dropped link for a while.** When the link drops, the
   other machine keeps the process running for its `hosted_grace` (ten minutes
   unless its `[hosts]` table says otherwise, see [What another machine may do
-  here](CONFIGURATION.md#what-another-machine-may-do-here)) and keeps its last
+  here](https://github.com/Gaurav-Gosain/tuios/blob/e8a0be3aad4453159df4f88891b137e31623af66/docs/CONFIGURATION.md#what-another-machine-may-do-here)) and keeps its last
   64 KB of output. The window stays, its title bar reads
   `[reconnecting] build:name`, the rail row reads `build reconnecting`, and
   keystrokes are refused rather than queued. When the link comes back the pane

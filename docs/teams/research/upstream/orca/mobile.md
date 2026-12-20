@@ -204,6 +204,6 @@ For a direct LAN or Tailscale connection, allow the paired desktop's listening p
 <Callout title="Next steps">
   Pair mobile notifications with [desktop notifications](https://github.com/stablyai/orca/blob/afa73d84078a6add5dcaf0c4c1d8465ba51dbbaf/docs/site/content/docs/notifications.mdx) so agent-finished
   alerts reach the right device. For headless machines, use [Remote Orca
-  Server](/docs/remote-servers) mobile pairing. Track provider usage on desktop and mobile under
+  Server](https://github.com/stablyai/orca/blob/afa73d84078a6add5dcaf0c4c1d8465ba51dbbaf/docs/site/content/docs/remote-servers.mdx) mobile pairing. Track provider usage on desktop and mobile under
   [Usage & rate-limit tracking](https://github.com/stablyai/orca/blob/afa73d84078a6add5dcaf0c4c1d8465ba51dbbaf/docs/site/content/docs/agents/usage-tracking.mdx).
 </Callout>

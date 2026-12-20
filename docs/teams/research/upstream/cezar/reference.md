@@ -487,7 +487,7 @@ can fix and each of which would otherwise cost a full agent attempt per retry.
 naming the code. A check killed at its `timeoutMs` counts as exit -1, which no
 list names: with `retryOn` a timeout fails the run, without it a timeout loops
 back like any other failure. See [browser and mobile e2e as a verification
-step](e2e-verification.md) for the worked chains, including an independent QA
+step](https://github.com/open-mercato/cezar/blob/5712d9f2d71254af668a0449f05fac098185f588/docs/e2e-verification.md) for the worked chains, including an independent QA
 exploration as the gate.
 
 Prefer skills over steps? A workflow can also be written in the portable

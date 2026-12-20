@@ -96,6 +96,8 @@ for Paseo and Omnara, to the docs site. A few links stay broken because they are
 - Some Apache-2.0 repos (Omnara, Herdr, Vibe Kanban) name no copyright holder in LICENSE or NOTICE, and their headers
   say so.
 
+[Upstream licences and notices](licences/README.md) lists the source revision for each repository.
+
 ### Copied vs written, per product
 
 246 files were copied for 34 products. Each product file lists its copies with source path and line count.
