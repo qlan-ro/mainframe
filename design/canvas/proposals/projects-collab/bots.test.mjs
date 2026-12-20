@@ -37,17 +37,30 @@ test('a stale Pocket attachment blocks sending to a shared bot and preserves the
   assert.equal(view('james').sess.messages.at(-1).text, 'Check this');
 });
 
-test('Shared Designer saves a launch button instruction before answering colour questions in another session', () => {
-  const { s, act, view, settle } = simulation('team');
-  view().sess.input(change('Remember to use red for launch buttons'));
-  view().sess.send();
-  settle();
-  act('openBot', { who: 'james', pid: FN, bot: s.specialists.find(b => b.shared) });
-  view('james').fresh.input(change('Which colour for launch buttons?'));
-  view('james').fresh.start();
-  settle();
-  assert.match(view('james').sess.messages.at(-1).text, /use red/i);
-});
+for (const source of ['direct session', 'Home']) {
+  test('Shared Designer remembers a launch button instruction from ' + source + ' for James', () => {
+    const { s, me, act, view, settle } = simulation('team');
+    const bot = s.specialists.find(b => b.shared);
+    const instruction = 'Remember to use red for launch buttons';
+    if (source === 'Home') {
+      act('nav', { route: 'project', pid: FN });
+      me.mention = bot;
+      me.coordDraft = '\uFFFC ' + instruction;
+      view().proj.coordSend();
+      assert.match(view().panel.intro, /Remember to use red/);
+      view().panel.ok();
+    } else {
+      view().sess.input(change(instruction));
+      view().sess.send();
+    }
+    settle();
+    act('openBot', { who: 'james', pid: FN, bot });
+    view('james').fresh.input(change('Which colour for launch buttons?'));
+    view('james').fresh.start();
+    settle();
+    assert.match(view('james').sess.messages.at(-1).text, /use red/i);
+  });
+}
 
 function home(start = 'joined') {
   const sim = simulation(start, 'james');

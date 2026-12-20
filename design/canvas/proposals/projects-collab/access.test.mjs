@@ -116,3 +116,26 @@ test('an offline coordinator reply uses only the last synced knowledge', () => {
   settle();
   assert.match(view().proj.coord.at(-1).text, /Moss green/);
 });
+
+test('Plan Today drops a revoked task and saves each remaining note on its own item', () => {
+  const { act, view } = simulation('later');
+  view('james').proj.tasks.find(t => t.id === 'FN-15').open();
+  view('james').tasks.rows.find(t => t.id === 'FN-15').assign(change('olivia'));
+  view().home.assigned.find(t => t.id === 'FN-15').add();
+  view().home.todoInput(change('Buy envelopes'));
+  view().home.todoAdd();
+  const plan = () => view().home.extras.find(a => a.label.startsWith('Plan Today')).run();
+  plan();
+  const field = label => view().panel.fields.find(f => f.label === label);
+  const revoked = view().panel.fields.find(f => f.label.startsWith('FN-15 '));
+  revoked.set(change('Review plans'));
+  field('Buy envelopes').set(change('A4'));
+  removeOlivia(act);
+  revoked.set(change('Late edit'));
+  assert.equal(field(revoked.label), undefined);
+  assert.equal(field('Buy envelopes').value, 'A4');
+  view().panel.ok();
+  plan();
+  assert.equal(field('Buy envelopes').value, 'A4');
+  assert.ok(!view().home.todos.some(t => t.text === revoked.label));
+});

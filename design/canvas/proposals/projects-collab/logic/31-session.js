@@ -71,12 +71,12 @@ function answer(s, x, q) {
   if (/typo/i.test(q) && x.attachment?.body.includes('Lauch')) return msg(s, 'agent', 'In ' + x.attachment.name + ', change “Lauch” to “Launch”.');
   if (/brochure|convert.*folder|every.*pdf/i.test(q)) return msg(s, 'agent', (x.attachment ? 'I can see ' + x.attachment.name + '. ' : '') + 'I need the other brochures to convert them.');
   if (x.parent) return msg(s, 'agent', 'Build completed on This Mac in ' + x.folder + '. The simulator tests passed.');
-  if (x.handoff) return consultReply(s, x, q);
   const bot = s.specialists.find(v => v.id === x.botId);
   if (bot && /^remember +/i.test(q)) {
     bot.memory = q.replace(/^remember (?:to )?/i, '');
     return msg(s, 'agent', 'I’ll remember to ' + bot.memory);
   }
+  if (x.handoff) return consultReply(s, x, q);
   if (x.pid !== NONE && /\.txt|\.md|\.csv|\.html|create.*file|write.*file|draft.*brief/i.test(q)) return fileReply(s, x, q);
   if (/^remember /i.test(q) && !x.botId) {
     me.memory[x.pid] = q.slice(9);

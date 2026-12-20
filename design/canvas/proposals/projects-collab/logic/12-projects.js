@@ -29,8 +29,8 @@ function formView(me, b) {
   if (!panel) return { open: false };
   return {
     ...panel, open: true, cancel: b.on('cancelForm'), ok: b.on('applyForm'), hasError: !!panel.error,
-    fields: panel.fields.map((f, index) => ({
-      ...f, set: b.val('editForm', { index }), pick: !!f.options, plain: !f.options && !f.multiline,
+    fields: panel.fields.map(f => ({
+      ...f, set: b.val('editForm', { field: f }), pick: !!f.options, plain: !f.options && !f.multiline,
       options: f.options?.map(v => typeof v === 'string' ? { label: v, value: v } : v),
     })),
   };
@@ -71,7 +71,9 @@ function newChat(s, who, pid, bot) {
 }
 
 Object.assign(ACTIONS, {
-  editForm(s, { who, index, value }) { s.people[who].panel.fields[index].value = value; },
+  editForm(s, { who, field, value }) {
+    if (s.people[who].panel?.fields.includes(field)) field.value = value;
+  },
   cancelForm(s, { who }) { s.people[who].panel = null; },
   applyForm(s, { who }) {
     const me = s.people[who], panel = me.panel;

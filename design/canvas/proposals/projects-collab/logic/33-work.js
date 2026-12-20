@@ -12,6 +12,25 @@ ACTIONS.projectMemory = (s, { who }) => {
   if (project) privateMemory(s.people[who], project);
 };
 
+function removeTodos(me, matches) {
+  const removed = new Set(me.todos.filter(matches).map(t => t.id));
+  me.todos = me.todos.filter(t => !removed.has(t.id));
+  const panel = me.panel;
+  if (!panel?.fields.some(f => removed.has(f.todoId))) return;
+  panel.fields = panel.fields.filter(f => !removed.has(f.todoId));
+  if (!panel.fields.length) me.panel = null;
+}
+
+function planToday(me) {
+  const fields = me.todos.map(t => ({ ...fieldDef(t.text, t.plan, null, true), todoId: t.id }));
+  form(me, 'Today', 'Your notes and subtasks stay private.', fields, 'Save', () => {
+    const notes = new Map(me.panel.fields.map(f => [f.todoId, f.value.trim()]));
+    for (const todo of me.todos) {
+      if (notes.has(todo.id)) todo.plan = notes.get(todo.id);
+    }
+  });
+}
+
 function workOptions(s, who) {
   const me = s.people[who];
   const items = [button('Memory', () => privateMemory(me))];
@@ -19,7 +38,7 @@ function workOptions(s, who) {
   items.push(button(me.tracker ? 'Disconnect ' + me.tracker : 'Connect tracker · after first release', () => {
     if (me.tracker) {
       me.tracker = '';
-      me.todos = me.todos.filter(t => !t.external);
+      removeTodos(me, t => t.external);
     } else form(me, 'Personal tracker', 'A simulated read-only connection for this account.', [
       fieldDef('Source', 'Linear', ['Linear', 'Jira', 'Azure DevOps']),
     ], 'Connect', source => { me.tracker = source; });
@@ -28,8 +47,7 @@ function workOptions(s, who) {
     [], 'Add to Today', () => {
       if (!me.todos.some(t => t.external)) me.todos.push({ external: true, id: nextId(s, 'todo'), text: 'WEB-45 · Update launch page', project: me.tracker });
     })));
-  if (me.todos.length) items.push(button('Plan Today · after first release', () => form(me, 'Today', 'Your notes and subtasks stay private.',
-    me.todos.map(t => fieldDef(t.text, t.plan, null, true)), 'Save', (...answers) => me.todos.forEach((t, i) => { t.plan = answers[i]; }))));
+  if (me.todos.length) items.push(button('Plan Today · after first release', () => planToday(me)));
   return items;
 }
 

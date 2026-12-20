@@ -22,7 +22,7 @@ function quarantine(me, pj) {
     delete me.drafts[id];
   }
   me.removedFrom.push(pj.id);
-  me.todos = me.todos.filter(t => !pj.tasks.some(task => task.id === t.ref));
+  removeTodos(me, t => pj.tasks.some(task => task.id === t.ref));
 }
 
 function filePanel(s, { who, sid, name }, draft) {

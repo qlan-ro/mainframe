@@ -2915,8 +2915,8 @@ function formView(me, b) {
   if (!panel) return { open: false };
   return {
     ...panel, open: true, cancel: b.on('cancelForm'), ok: b.on('applyForm'), hasError: !!panel.error,
-    fields: panel.fields.map((f, index) => ({
-      ...f, set: b.val('editForm', { index }), pick: !!f.options, plain: !f.options && !f.multiline,
+    fields: panel.fields.map(f => ({
+      ...f, set: b.val('editForm', { field: f }), pick: !!f.options, plain: !f.options && !f.multiline,
       options: f.options?.map(v => typeof v === 'string' ? { label: v, value: v } : v),
     })),
   };
@@ -2957,7 +2957,9 @@ function newChat(s, who, pid, bot) {
 }
 
 Object.assign(ACTIONS, {
-  editForm(s, { who, index, value }) { s.people[who].panel.fields[index].value = value; },
+  editForm(s, { who, field, value }) {
+    if (s.people[who].panel?.fields.includes(field)) field.value = value;
+  },
   cancelForm(s, { who }) { s.people[who].panel = null; },
   applyForm(s, { who }) {
     const me = s.people[who], panel = me.panel;
@@ -3741,12 +3743,12 @@ function answer(s, x, q) {
   if (/typo/i.test(q) && x.attachment?.body.includes('Lauch')) return msg(s, 'agent', 'In ' + x.attachment.name + ', change “Lauch” to “Launch”.');
   if (/brochure|convert.*folder|every.*pdf/i.test(q)) return msg(s, 'agent', (x.attachment ? 'I can see ' + x.attachment.name + '. ' : '') + 'I need the other brochures to convert them.');
   if (x.parent) return msg(s, 'agent', 'Build completed on This Mac in ' + x.folder + '. The simulator tests passed.');
-  if (x.handoff) return consultReply(s, x, q);
   const bot = s.specialists.find(v => v.id === x.botId);
   if (bot && /^remember +/i.test(q)) {
     bot.memory = q.replace(/^remember (?:to )?/i, '');
     return msg(s, 'agent', 'I’ll remember to ' + bot.memory);
   }
+  if (x.handoff) return consultReply(s, x, q);
   if (x.pid !== NONE && /\.txt|\.md|\.csv|\.html|create.*file|write.*file|draft.*brief/i.test(q)) return fileReply(s, x, q);
   if (/^remember /i.test(q) && !x.botId) {
     me.memory[x.pid] = q.slice(9);
@@ -3939,6 +3941,25 @@ ACTIONS.projectMemory = (s, { who }) => {
   if (project) privateMemory(s.people[who], project);
 };
 
+function removeTodos(me, matches) {
+  const removed = new Set(me.todos.filter(matches).map(t => t.id));
+  me.todos = me.todos.filter(t => !removed.has(t.id));
+  const panel = me.panel;
+  if (!panel?.fields.some(f => removed.has(f.todoId))) return;
+  panel.fields = panel.fields.filter(f => !removed.has(f.todoId));
+  if (!panel.fields.length) me.panel = null;
+}
+
+function planToday(me) {
+  const fields = me.todos.map(t => ({ ...fieldDef(t.text, t.plan, null, true), todoId: t.id }));
+  form(me, 'Today', 'Your notes and subtasks stay private.', fields, 'Save', () => {
+    const notes = new Map(me.panel.fields.map(f => [f.todoId, f.value.trim()]));
+    for (const todo of me.todos) {
+      if (notes.has(todo.id)) todo.plan = notes.get(todo.id);
+    }
+  });
+}
+
 function workOptions(s, who) {
   const me = s.people[who];
   const items = [button('Memory', () => privateMemory(me))];
@@ -3946,7 +3967,7 @@ function workOptions(s, who) {
   items.push(button(me.tracker ? 'Disconnect ' + me.tracker : 'Connect tracker · after first release', () => {
     if (me.tracker) {
       me.tracker = '';
-      me.todos = me.todos.filter(t => !t.external);
+      removeTodos(me, t => t.external);
     } else form(me, 'Personal tracker', 'A simulated read-only connection for this account.', [
       fieldDef('Source', 'Linear', ['Linear', 'Jira', 'Azure DevOps']),
     ], 'Connect', source => { me.tracker = source; });
@@ -3955,8 +3976,7 @@ function workOptions(s, who) {
     [], 'Add to Today', () => {
       if (!me.todos.some(t => t.external)) me.todos.push({ external: true, id: nextId(s, 'todo'), text: 'WEB-45 · Update launch page', project: me.tracker });
     })));
-  if (me.todos.length) items.push(button('Plan Today · after first release', () => form(me, 'Today', 'Your notes and subtasks stay private.',
-    me.todos.map(t => fieldDef(t.text, t.plan, null, true)), 'Save', (...answers) => me.todos.forEach((t, i) => { t.plan = answers[i]; }))));
+  if (me.todos.length) items.push(button('Plan Today · after first release', () => planToday(me)));
   return items;
 }
 
@@ -4363,7 +4383,7 @@ function quarantine(me, pj) {
     delete me.drafts[id];
   }
   me.removedFrom.push(pj.id);
-  me.todos = me.todos.filter(t => !pj.tasks.some(task => task.id === t.ref));
+  removeTodos(me, t => pj.tasks.some(task => task.id === t.ref));
 }
 
 function filePanel(s, { who, sid, name }, draft) {
