@@ -13,6 +13,10 @@ Start with the user's task and the rendered result. A control can be excellent i
 2. Inventory the visible regions and controls **before** assigning reviews. Group identical instances only when state, size and neighbors agree. Include quiet controls, apparently good examples and visible failures. For a sample, record which parts are excluded. For a full audit, paginate until every in-scope unit has a verdict or an explicit gap.
 3. [Prepare evidence](references/evidence.md). Assign stable IDs. Include the whole window, each selected region, and a tight crop plus a wider crop of each target in the exact same state. Keep nearby affordances intact. Inspect the crops for accidental cutoffs. Compare narrow, populated, empty and active states when available. Never invent them.
 
+## Set the design director's standard
+
+Critique the work to the standard of a top 1% product designer with 20 years of studying and practicing UI and UX design. Take responsibility for what ships. Before reading the reviewers' findings, look at the rendered design yourself and write down your first judgment. What should the person notice first? What actually draws the eye? Which design decision would you challenge even if every component were perfectly executed?
+
 ## Run independent passes
 
 Use separate blind reviewers for the [six roles](references/passes.md) when delegation is authorized and available. Follow the host's orchestration rules and budget. Give each a fresh context, no parent history, just the common brief, one role and its assigned images. With Mainframe use bounded review tasks, wait for their evidence and do the synthesis yourself. No nested delegation. Keep suspicions, examples of defects, implementation notes, other findings and benchmarks out of their inputs.
@@ -30,6 +34,7 @@ Batch by role. Split crowded batches before a reviewer has to skim. Never send t
 
 ## Reconcile as design director
 
+- Revisit your first judgment. Look for evidence that could overturn it, including details the reviewers caught in isolation. Decide what you would ship, what you would change first and why. Defend a successful choice even when the user or most reviewers dislike it.
 - Record each verdict against its evidence ID before combining. Fill omissions or mark them unreviewed. Preserve a well-supported finding from one reviewer even if five missed it. Collapse duplicate causes and keep distinct local and contextual failures separate.
 - Compare each pair. A label supplied by the surrounding row may resolve ambiguity in a crop. A clear control may acquire a misleading neighbor. Preserve a control that actually needs a boundary. Reject crop artifacts and unsupported claims.
 - Run the [director's countercheck](references/passes.md#directors-countercheck). Now check the [design system](../mainframe-design-system/SKILL.md), relevant brief, implementation and user constraints. Verify behavior separately. A documented pattern is open to challenge. If it consistently harms the task, state which decision should change and what capability a replacement must preserve.
