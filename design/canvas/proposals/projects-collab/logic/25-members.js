@@ -1,5 +1,10 @@
 const projOfInvite = (s, id) => allProjects(s).find((pj) => pj.invites.some((i) => i.id === id));
 
+function workerAccessHint(s, who, pj) {
+  const denied = s.workers.some(w => w.kind === 'project' && w.pid === pj.id && !w.retired && w.denied?.includes(who));
+  return denied ? 'Ask ' + nameOf(pj.owner) + ' to restore worker access.' : '';
+}
+
 Object.assign(ACTIONS, {
   inviteOpen(s, p) {
     const me = s.people[p.who];
@@ -51,7 +56,7 @@ Object.assign(ACTIONS, {
     logCloud(s, nameOf(p.who) + ' accepted and joined ' + pj.name);
     activity(s, p.who, 'joined ' + pj.name, pj);
     toast(s, pj.owner, nameOf(p.who) + ' joined ' + pj.name);
-    toast(s, p.who, 'You joined ' + pj.name);
+    toast(s, p.who, ('You joined ' + pj.name + '. ' + workerAccessHint(s, p.who, pj)).trim());
     me.route = 'project';
     me.pid = pj.id;
   },

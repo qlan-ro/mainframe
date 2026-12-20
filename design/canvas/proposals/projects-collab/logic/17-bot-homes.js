@@ -43,12 +43,12 @@ ACTIONS.setBotHome = (s, { who, kind, pid, botId, value }) => {
   }
 };
 
-function startCoordTurn(s, who, pid, text) {
+function startCoordTurn(s, who, pid, text, ref) {
   const me = s.people[who], bot = botState(s, who, pid);
   bot.coordWorker = botHome(me, bot);
-  bot.coord.push(msg(s, 'me', text));
+  bot.coord.push(msg(s, 'me', text + (ref ? '\n' + ref.label : '')));
   bot.coordBusy = true;
-  later(s, 900, 'coordReply', { who, q: text, pid, instructions: s.projects[pid].bot.instructions, preference: me.personal[pid] });
+  later(s, 900, 'coordReply', { who, q: text, pid, ref, instructions: s.projects[pid].bot.instructions, preference: me.personal[pid] });
 }
 
 function startAssistantTurn(s, who, text) {

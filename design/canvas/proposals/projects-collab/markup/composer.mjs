@@ -37,7 +37,8 @@ function menus() {
 }
 
 function toolbar(id, foot) {
-  const add = id === 'coord' ? foot : `<button type="button" class="quiet attach" title="Attach file" aria-label="Attach file" onClick="{{P.compose.${id === 'pocket' ? 'toggleFile' : 'add'}}}">${icon('plus')}</button>`;
+  const attach = `<button type="button" class="quiet attach" title="Attach file" aria-label="Attach file" onClick="{{P.compose.${id === 'pocket' ? 'toggleFile' : 'add'}}}">${icon('plus')}</button>`;
+  const add = id === 'coord' ? foot : id === 'pocket' ? when('canAttach', attach) : attach;
   return `${add}
 <button class="{{P.compose.permissionCls}}" aria-label="{{P.compose.permission}}" type="button" onClick="{{P.compose.togglePermissions}}"><span>{{P.compose.permission}}</span>${icon('shield')}</button>
 <span class="grow"></span>

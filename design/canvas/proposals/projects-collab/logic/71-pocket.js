@@ -95,6 +95,7 @@ Object.assign(ACTIONS, {
     const text = phone.drafts[phone.key]?.trim();
     if (!phone.open || !text || !current?.host?.connected || current.readOnly || current.busy) return;
     const file = phone.files?.[phone.key];
+    if (file && current.shared) return;
     if (file) {
       current.messages.push(msg(s, 'note', file.name + ' · ' + file.body));
       delete phone.files[phone.key];

@@ -3,10 +3,8 @@ function leaveProject(s, who, pj) {
   pj.tasks.forEach(t => { if (t.assignee === who) t.assignee = ''; });
   endShares(s, who, pj);
   const me = s.people[who];
-  if (me.online) {
-    quarantine(me, pj);
-    me.removedFrom.push(pj.id);
-  }
+  if (me.online) quarantine(me, pj);
+  else (me.pendingRemovals ||= []).push(pj.id);
   for (const worker of s.workers.filter(w => w.pid === pj.id && w.kind === 'project')) {
     if (!worker.denied?.includes(who)) (worker.denied ||= []).push(who);
   }

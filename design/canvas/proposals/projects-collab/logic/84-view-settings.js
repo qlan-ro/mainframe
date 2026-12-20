@@ -23,6 +23,7 @@ function settingsView(s, who, b) {
   const owner = who === pj.owner;
   const tab = (k) => ({ cls: cls(me.setTab === k), on: b.on('nav', { route: 'settings', setTab: k }), sel: me.setTab === k ? 'true' : 'false' });
   const invites = owner ? pj.invites.filter((i) => i.status === 'pending') : [];
+  const restore = workerAccessHint(s, who, pj);
   const workers = s.workers.filter(w => w.kind === 'project' && w.pid === pj.id && (owner || canUse(s, who, w)) && !w.retired);
   return {
     ok: true, tabs: { members: tab('members'), workers: tab('workers'), bots: tab('bots') },
@@ -37,10 +38,10 @@ function settingsView(s, who, b) {
     ownerNote: nameOf(pj.owner) + ' owns ' + pj.name + ' and manages its members.', hasOwnerNote: !owner,
     localNote: pj.name + ' is a local project. Inviting someone moves it to Mainframe Cloud. You review what is shared first.',
     isLocal: !pj.cloud,
-    workers: workers.map((w) => workerRow(s, who, w, b)), hasWorkers: workers.length > 0, noWorkers: workers.length === 0,
+    workers: workers.map((w) => workerRow(s, who, w, b)), hasWorkers: workers.length > 0, noWorkers: !restore && workers.length === 0,
     addWorker: b.on('workerOpen', { kind: 'project' }), cantAddWorker: !canAddProjectWorker(s, who),
     workerNote: !pj.cloud ? 'Move ' + pj.name + ' to Mainframe Cloud by inviting someone before adding a project worker.'
-      : 'Each member gets a private workspace on the project worker.',
+      : restore || 'Each member gets a private workspace on the project worker.',
     coordinatorHome: homeSetting(s, who, b, 'coord', pj.id),
     privateBots: visibleBots(s, who, pj.id).filter(v => !v.shared).map(v => ({
       label: v.name, home: homeSetting(s, who, b, 'specialist', null, v),

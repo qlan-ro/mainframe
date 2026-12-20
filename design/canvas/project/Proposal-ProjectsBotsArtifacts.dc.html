@@ -1615,7 +1615,7 @@ onKeyUp="{{d.proj.editor.cursor}}" onClick="{{d.proj.editor.blur}}" onBlur="{{d.
 </div>
 </div>
 <sc-if value="{{d.phone.readOnly}}" hint-placeholder-val="{{false}}"><p class="phone-note">Read only · Shared with the project</p></sc-if>
-<sc-if value="{{d.phone.shared}}" hint-placeholder-val="{{false}}"><p class="phone-note">Shared with the project</p></sc-if>
+<sc-if value="{{d.phone.shared}}" hint-placeholder-val="{{false}}"><p class="phone-note">{{d.phone.audience}}</p></sc-if>
 <sc-if value="{{d.phone.writable}}" hint-placeholder-val="{{true}}">
 <div class="composer">
 
@@ -1646,7 +1646,7 @@ onKeyUp="{{d.proj.editor.cursor}}" onClick="{{d.proj.editor.blur}}" onBlur="{{d.
 <progress max="100" value="{{d.compose.percent}}"></progress></div></sc-if><sc-if value="{{d.compose.hasFile}}" hint-placeholder-val="{{false}}"><button type="button" class="file-tag" title="Remove attachment" onClick="{{d.compose.remove}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Zm0 0v5h5M9 13h6m-6 4h6"></path></svg>{{d.compose.attached}}<svg class="ic ic-s" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"></path></svg></button></sc-if>
 <label class="sr" for="{{d.side}}-pocket">Reply</label>
 <textarea id="{{d.side}}-pocket" rows="2" placeholder="{{d.phone.placeholder}}" value="{{d.phone.draft}}" onChange="{{d.phone.input}}" onKeyDown="{{d.phone.key}}" disabled="{{d.phone.off}}"></textarea>
-<div class="composer-bar"><button type="button" class="quiet attach" title="Attach file" aria-label="Attach file" onClick="{{d.compose.toggleFile}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"></path></svg></button>
+<div class="composer-bar"><sc-if value="{{d.compose.canAttach}}" hint-placeholder-val="{{false}}"><button type="button" class="quiet attach" title="Attach file" aria-label="Attach file" onClick="{{d.compose.toggleFile}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"></path></svg></button></sc-if>
 <button class="{{d.compose.permissionCls}}" aria-label="{{d.compose.permission}}" type="button" onClick="{{d.compose.togglePermissions}}"><span>{{d.compose.permission}}</span><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2c-2 2-6 3-9 3v6c0 5 5 9 9 11 4-2 9-6 9-11V5c-3 0-7-1-9-3Z"></path></svg></button>
 <span class="grow"></span>
 <button class="quiet context-ctrl" type="button" title="{{d.compose.contextLabel}}" aria-label="{{d.compose.contextLabel}}" onClick="{{d.compose.toggleContext}}">
@@ -2499,7 +2499,7 @@ onKeyUp="{{m.proj.editor.cursor}}" onClick="{{m.proj.editor.blur}}" onBlur="{{m.
 </div>
 </div>
 <sc-if value="{{m.phone.readOnly}}" hint-placeholder-val="{{false}}"><p class="phone-note">Read only · Shared with the project</p></sc-if>
-<sc-if value="{{m.phone.shared}}" hint-placeholder-val="{{false}}"><p class="phone-note">Shared with the project</p></sc-if>
+<sc-if value="{{m.phone.shared}}" hint-placeholder-val="{{false}}"><p class="phone-note">{{m.phone.audience}}</p></sc-if>
 <sc-if value="{{m.phone.writable}}" hint-placeholder-val="{{true}}">
 <div class="composer">
 
@@ -2530,7 +2530,7 @@ onKeyUp="{{m.proj.editor.cursor}}" onClick="{{m.proj.editor.blur}}" onBlur="{{m.
 <progress max="100" value="{{m.compose.percent}}"></progress></div></sc-if><sc-if value="{{m.compose.hasFile}}" hint-placeholder-val="{{false}}"><button type="button" class="file-tag" title="Remove attachment" onClick="{{m.compose.remove}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Zm0 0v5h5M9 13h6m-6 4h6"></path></svg>{{m.compose.attached}}<svg class="ic ic-s" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"></path></svg></button></sc-if>
 <label class="sr" for="{{m.side}}-pocket">Reply</label>
 <textarea id="{{m.side}}-pocket" rows="2" placeholder="{{m.phone.placeholder}}" value="{{m.phone.draft}}" onChange="{{m.phone.input}}" onKeyDown="{{m.phone.key}}" disabled="{{m.phone.off}}"></textarea>
-<div class="composer-bar"><button type="button" class="quiet attach" title="Attach file" aria-label="Attach file" onClick="{{m.compose.toggleFile}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"></path></svg></button>
+<div class="composer-bar"><sc-if value="{{m.compose.canAttach}}" hint-placeholder-val="{{false}}"><button type="button" class="quiet attach" title="Attach file" aria-label="Attach file" onClick="{{m.compose.toggleFile}}"><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"></path></svg></button></sc-if>
 <button class="{{m.compose.permissionCls}}" aria-label="{{m.compose.permission}}" type="button" onClick="{{m.compose.togglePermissions}}"><span>{{m.compose.permission}}</span><svg class="ic " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2c-2 2-6 3-9 3v6c0 5 5 9 9 11 4-2 9-6 9-11V5c-3 0-7-1-9-3Z"></path></svg></button>
 <span class="grow"></span>
 <button class="quiet context-ctrl" type="button" title="{{m.compose.contextLabel}}" aria-label="{{m.compose.contextLabel}}" onClick="{{m.compose.toggleContext}}">
@@ -2901,9 +2901,9 @@ function prepare(s, empty = false) {
   return s;
 }
 
-function form(me, title, intro, fields, submit, apply) {
+function form(me, title, intro, fields, submit, apply, scope = ['account', 'mywork'].includes(me.route) ? [] : [me.pid]) {
   me.dialog = null;
-  me.panel = { title, intro, fields, submit, apply, error: '' };
+  me.panel = { projects: scope, title, intro, fields, submit, apply, error: '' };
 }
 
 function fieldDef(label, value = '', options, multiline = false) {
@@ -2968,7 +2968,7 @@ Object.assign(ACTIONS, {
   },
   addProject(s, { who }) {
     form(s.people[who], 'Add project', 'Start locally with Atlas as your coordinator. You can invite people later.',
-      [fieldDef('Project name'), fieldDef('Folder or repository (optional)')], 'Create', (name, folder) => createProject(s, who, name, folder));
+      [fieldDef('Project name'), fieldDef('Folder or repository (optional)')], 'Create', (name, folder) => createProject(s, who, name, folder), []);
   },
   newChat(s, { who, pid }) {
     if (pid) return newChat(s, who, pid);
@@ -2984,14 +2984,14 @@ Object.assign(ACTIONS, {
     form(me, 'Show projects', 'Hidden projects keep their open tabs and drafts.',
       projects.map(x => fieldDef(x.name, me.hidden.includes(x.id) ? 'Hide' : 'Show', ['Show', 'Hide'])), 'Apply', (...choices) => {
         me.hidden = projects.filter((x, i) => choices[i] === 'Hide').map(x => x.id);
-      });
+      }, projects.map(x => x.id));
   },
   sessionFilter(s, { who, pid }) {
     const me = s.people[who];
     form(me, 'Sessions in ' + s.projects[pid].name, 'These settings apply only to this project.', [
       fieldDef('Group by', me.groups[pid] || 'Recent', ['Recent', 'Status']),
       fieldDef('Show', me.filters[pid] || 'All', ['All', 'Running', 'Needs you', 'Shared with me'])], 'Apply',
-    (group, filter) => { me.groups[pid] = group; me.filters[pid] = filter; });
+    (group, filter) => { me.groups[pid] = group; me.filters[pid] = filter; }, [pid]);
   },
   fold(s, { who, id }) { const m = s.people[who]; m.folded[id] = !m.folded[id]; },
   folders(s, { who }) {
@@ -3047,7 +3047,7 @@ function makeBot(s, who, pid, template = {}) {
     s.specialists.push({ id: nextId(s, 'bot'), owner: who, pid, name, shared, personal, worker, instructions, skills });
     go(s, who, 'project', pid);
     toast(s, who, name + ' is ready under Bots.');
-  });
+  }, [pid]);
 }
 
 function botOptions(s, who, pj) {
@@ -3063,10 +3063,30 @@ function botOptions(s, who, pj) {
         (pj.templates ||= {})[bot.id] = { name: bot.name, instructions: bot.instructions, skills: bot.skills };
       });
   }));
-  if (s.later) actions.push(button('Automatic jobs left · ' + (me.left || 0), () => form(me, 'Automatic delegation · after first release',
-    'How many private requests can run before asking you again?', [fieldDef('Jobs', '2', ['0','1','2','3'])], 'Apply', v => { me.left = Number(v); me.delegation = 'auto'; })));
+  if (s.later) actions.push(button('Automatic jobs left · ' + (me.left || 0), () => configureAllowance(me)));
   return actions;
 }
+
+function configureAllowance(me) {
+  const account = nameOf(me.id), limits = ['1', '2', '3'];
+  form(me, 'Automatic delegation · after first release',
+    'Choose how many private jobs the coordinator can start across your workers before asking again.', [
+      fieldDef('Jobs', '2', limits),
+      fieldDef('Who pays', '', [{ label: 'Choose an account', value: '' }, { label: account + ' · personal provider account', value: account }]),
+    ], 'Apply', (jobs, payer) => {
+      if (payer !== account) return 'Choose who pays for these jobs.';
+      if (!limits.includes(jobs)) return 'Choose a limit of 1 to 3 jobs.';
+      me.left = Number(jobs);
+      me.payer = payer;
+      me.delegation = 'auto';
+    });
+}
+
+ACTIONS.setDelegation = (s, { who, value }) => {
+  const me = s.people[who];
+  if (value === 'auto' && s.later) configureAllowance(me);
+  if (value === 'ask' || value === 'manual') me.delegation = value;
+};
 
 Object.assign(ACTIONS, {
   projectInstructions(s, { who, pid }) {
@@ -3254,12 +3274,12 @@ ACTIONS.setBotHome = (s, { who, kind, pid, botId, value }) => {
   }
 };
 
-function startCoordTurn(s, who, pid, text) {
+function startCoordTurn(s, who, pid, text, ref) {
   const me = s.people[who], bot = botState(s, who, pid);
   bot.coordWorker = botHome(me, bot);
-  bot.coord.push(msg(s, 'me', text));
+  bot.coord.push(msg(s, 'me', text + (ref ? '\n' + ref.label : '')));
   bot.coordBusy = true;
-  later(s, 900, 'coordReply', { who, q: text, pid, instructions: s.projects[pid].bot.instructions, preference: me.personal[pid] });
+  later(s, 900, 'coordReply', { who, q: text, pid, ref, instructions: s.projects[pid].bot.instructions, preference: me.personal[pid] });
 }
 
 function startAssistantTurn(s, who, text) {
@@ -3326,6 +3346,7 @@ Object.assign(ACTIONS, {
     if (!d || d.kind !== 'signin' || d.token !== p.token) return;
     if (!me.online) { d.step = 'form'; d.error = 'Reconnect and try again.'; return; }
     me.account = 'in';
+    syncRemovals(s, p.who);
     logCloud(s, nameOf(p.who) + ' signed in to Mainframe Cloud');
     if (d.then === 'invite') ACTIONS.inviteOpen(s, p);
     else me.dialog = null;
@@ -3365,18 +3386,26 @@ Object.assign(ACTIONS, {
   },
 });
 
+function syncRemovals(s, who) {
+  const me = s.people[who];
+  if (me.account !== 'in') return;
+  for (const id of me.pendingRemovals || []) {
+    const pj = hubOf(s, id);
+    quarantine(me, pj);
+    toast(s, who, 'You lost access to ' + pj.name + ' while offline. Drafts from shared versions are locked.');
+  }
+  me.pendingRemovals = [];
+}
+
 function reconnect(s, who) {
   const me = s.people[who];
-  const lost = Object.keys(me.caches).map((id) => hubOf(s, id)).filter((pj) => !isMember(s, who, pj));
+  syncRemovals(s, who);
   for (const pj of allProjects(s).filter(x => isMember(s, who, x))) {
     const thread = botState(s, who, pj.id);
     thread.coord.push(...(thread.notices || []));
     thread.notices = [];
   }
-  lost.forEach(pj => quarantine(me, pj));
   me.caches = {};
-  me.removedFrom = me.removedFrom.concat(lost.map((pj) => pj.id));
-  lost.forEach((pj) => toast(s, who, 'Your access to ' + pj.name + ' was removed while you were offline. Drafts stay on this Mac.'));
   Object.keys(me.drafts).forEach((id) => {
     const d = me.drafts[id];
     const a = findShared(access(s, who, d.project).proj, id);
@@ -3389,6 +3418,11 @@ function reconnect(s, who) {
 }
 
 const projOfInvite = (s, id) => allProjects(s).find((pj) => pj.invites.some((i) => i.id === id));
+
+function workerAccessHint(s, who, pj) {
+  const denied = s.workers.some(w => w.kind === 'project' && w.pid === pj.id && !w.retired && w.denied?.includes(who));
+  return denied ? 'Ask ' + nameOf(pj.owner) + ' to restore worker access.' : '';
+}
 
 Object.assign(ACTIONS, {
   inviteOpen(s, p) {
@@ -3441,7 +3475,7 @@ Object.assign(ACTIONS, {
     logCloud(s, nameOf(p.who) + ' accepted and joined ' + pj.name);
     activity(s, p.who, 'joined ' + pj.name, pj);
     toast(s, pj.owner, nameOf(p.who) + ' joined ' + pj.name);
-    toast(s, p.who, 'You joined ' + pj.name);
+    toast(s, p.who, ('You joined ' + pj.name + '. ' + workerAccessHint(s, p.who, pj)).trim());
     me.route = 'project';
     me.pid = pj.id;
   },
@@ -3472,10 +3506,8 @@ function leaveProject(s, who, pj) {
   pj.tasks.forEach(t => { if (t.assignee === who) t.assignee = ''; });
   endShares(s, who, pj);
   const me = s.people[who];
-  if (me.online) {
-    quarantine(me, pj);
-    me.removedFrom.push(pj.id);
-  }
+  if (me.online) quarantine(me, pj);
+  else (me.pendingRemovals ||= []).push(pj.id);
   for (const worker of s.workers.filter(w => w.pid === pj.id && w.kind === 'project')) {
     if (!worker.denied?.includes(who)) (worker.denied ||= []).push(who);
   }
@@ -3559,10 +3591,13 @@ function saveKnowledge(s, who, pid, q) {
   return msg(s, 'agent', 'Saved to project knowledge.');
 }
 
-function coordAnswer(s, who, q, pid) {
+function coordAnswer(s, who, q, pid, ref) {
   const saved = saveKnowledge(s, who, pid, q);
   if (saved) return saved;
-  const pj = s.projects[pid];
+  const pj = access(s, who, pid).proj;
+  if (!pj) return msg(s, 'agent', 'This project is unavailable.');
+  const proposal = proposeConsult(s, who, pid, q, ref);
+  if (proposal) return proposal;
   if (/publish/i.test(q)) return msg(s, 'agent', 'Choose the draft and review it before publishing.', [
     { label: 'Open drafts', type: 'nav', arg: { route: 'artifacts', pid } }]);
   if (/prototype|plans page|html/i.test(q)) return createArtifact(s, who, 'html', pid, q, botHome(s.people[who], botState(s, who, pid)));
@@ -3581,7 +3616,7 @@ Object.assign(ACTIONS, {
     bot.triggerAt = null;
     if (!text || !me.online || !workerAvailable(s, p.who, botHome(me, bot)) || bot.coordBusy) return;
     if (bot.mention) return requestConsult(s, p.who, pid, bot.mention, text);
-    startCoordTurn(s, p.who, pid, text + (bot.ref ? '\n' + bot.ref.label : ''));
+    startCoordTurn(s, p.who, pid, text, bot.ref);
     bot.ref = null;
     bot.coordDraft = '';
   },
@@ -3591,14 +3626,13 @@ Object.assign(ACTIONS, {
     if (holdBotReply(s, bot.coordWorker, 'coordReply', p)) return;
     bot.coordBusy = false;
     if (!access(s, p.who, pid).proj) return;
-    const reply = coordAnswer(s, p.who, p.q, pid);
+    const reply = coordAnswer(s, p.who, p.q, pid, p.ref);
     if (/issue number/i.test(p.instructions)) reply.text = (s.projects[pid].tasks[0]?.id || 'No issue assigned') + ' · ' + reply.text;
     if (/bullet/i.test(p.preference)) reply.text = '• ' + reply.text;
     reply.canFork = true;
     bot.coord.push(reply);
   },
   sessionInput(s, p) { const loc = findSession(s, p.sid); if (loc && loc.sess.owner === p.who) loc.sess.draft = p.value; },
-  setDelegation(s, p) { s.people[p.who].delegation = p.value; },
 
   asstInput(s, p) { s.people[p.who].asstDraft = p.value; },
   asstSend(s, p) {
@@ -3683,8 +3717,16 @@ function fileReply(s, x, text) {
   ]);
 }
 
+function consultReply(s, x, q) {
+  const ref = x.ref ? 'I used ' + x.ref + '. ' : '';
+  if (/palette/i.test(q)) return msg(s, 'agent', ref + 'Check the contrast of small text against each background. Keep warning colours distinct from action buttons.');
+  const dated = x.ref && x.messages.some(m => m.text.includes('20 January'));
+  return msg(s, 'agent', x.agent + ' reviewed “' + q + '”. ' + ref +
+    (dated ? 'The brief says 20 January. Use that date in the headline.' : 'I would confirm the release date and add a link to the launch page.'));
+}
+
 function answer(s, x, q) {
-  const pj = s.projects[x.pid], me = s.people[x.owner];
+  const me = s.people[x.owner];
   const saved = saveKnowledge(s, x.owner, x.pid, q);
   if (saved) return saved;
   const pending = x.buildRequest;
@@ -3699,8 +3741,12 @@ function answer(s, x, q) {
   if (/typo/i.test(q) && x.attachment?.body.includes('Lauch')) return msg(s, 'agent', 'In ' + x.attachment.name + ', change “Lauch” to “Launch”.');
   if (/brochure|convert.*folder|every.*pdf/i.test(q)) return msg(s, 'agent', (x.attachment ? 'I can see ' + x.attachment.name + '. ' : '') + 'I need the other brochures to convert them.');
   if (x.parent) return msg(s, 'agent', 'Build completed on This Mac in ' + x.folder + '. The simulator tests passed.');
-  if (x.handoff) return msg(s, 'agent', x.agent + ' reviewed “' + q + '”. ' + (x.ref ? 'I used ' + x.ref + '. ' : '') +
-    (x.ref && x.messages.some(m => m.text.includes('20 January')) ? 'The brief says 20 January. Use that date in the headline.' : 'I would confirm the release date and add a link to the launch page.'));
+  if (x.handoff) return consultReply(s, x, q);
+  const bot = s.specialists.find(v => v.id === x.botId);
+  if (bot && /^remember +/i.test(q)) {
+    bot.memory = q.replace(/^remember (?:to )?/i, '');
+    return msg(s, 'agent', 'I’ll remember to ' + bot.memory);
+  }
   if (x.pid !== NONE && /\.txt|\.md|\.csv|\.html|create.*file|write.*file|draft.*brief/i.test(q)) return fileReply(s, x, q);
   if (/^remember /i.test(q) && !x.botId) {
     me.memory[x.pid] = q.slice(9);
@@ -3709,16 +3755,14 @@ function answer(s, x, q) {
   if (/preference|remember/i.test(q) && !x.botId) return msg(s, 'agent', [me.globalMemory, me.memory[x.pid]].filter(Boolean).join('\n') || 'No preferences saved.');
   if (/shorter/i.test(q)) return msg(s, 'agent', x.project + ' launches on 20 January. Join us!');
   if (/three headlines/i.test(q)) return msg(s, 'agent', '1. Meet ' + x.project + '.\n2. Plan your next launch together.\n3. Your team, ready for launch day.');
-  if (x.sharedBot && /button|colou?r|landing page/i.test(q)) {
-    const memory = s.specialists.find(v => v.id === x.botId)?.memory;
-    if (memory) return msg(s, 'agent', memory + '\nI’ll use that choice on the landing page.');
+  if (x.sharedBot && bot?.memory && /button|colou?r|landing page/i.test(q)) {
+    return msg(s, 'agent', bot.memory + '\nI’ll use that choice on the landing page.');
   }
-  if (pj.knowledge.length && /^(what|which).*?(button|colou?r)/i.test(q)) return msg(s, 'agent', pj.knowledge.at(-1));
+  const knowledge = access(s, x.owner, x.pid).proj?.knowledge;
+  if (knowledge?.length && /^(what|which).*?(button|colou?r)/i.test(q)) return msg(s, 'agent', knowledge.at(-1));
   if (/^use .*buttons/i.test(q)) return msg(s, 'agent', 'I’ll use that color for the buttons in this session.');
   if (/headline|announce|launch/i.test(q)) return msg(s, 'agent', 'Meet ' + x.project + '.\nA new way to plan your next launch.\nJoin us on 20 January.');
-  if (x.botId) {
-    const bot = s.specialists.find(v => v.id === x.botId);
-    if (/^remember/i.test(q)) bot.memory = q;
+  if (bot) {
     return msg(s, 'agent', (bot.memory || bot.instructions || 'Let’s check the brief.') + '\nI’d check the date, audience and call to action.');
   }
   return msg(s, 'agent', x.suggestion || me.memory[x.pid] || 'I can draft a launch announcement or create a brief.md file. What should it cover?');
@@ -3792,24 +3836,37 @@ function coordActions(s, who, pid, mention) {
   return buttons;
 }
 
+function startConsult(s, who, { pid, bot, text, ref }) {
+  const me = s.people[who], thread = botState(s, who, pid);
+  const w = s.workers.find(v => v.id === bot.worker);
+  if (!access(s, who, pid).live || !workerAvailable(s, who, botHome(me, thread)) ||
+      !visibleBots(s, who, pid).includes(bot) || !workerAvailable(s, who, bot.worker)) {
+    return { error: 'Bot unavailable. Nothing was sent.' };
+  }
+  if (ref && !attachmentOptions(s, who, pid).some(a => a.id === ref.id && a.body === ref.body && a.label === ref.label)) {
+    return { error: 'The attachment changed. Attach it again and send a new request.' };
+  }
+  const x = { id: nextId(s, 's'), owner: who, pid, project: s.projects[pid].name, kind: 'specialist', agent: bot.name, botId: bot.id,
+    sharedBot: !!bot.shared, title: bot.name + ' · ' + text.slice(0, 30), t: s.clock, worker: bot.worker, draft: '', status: 'idle',
+    handoff: true, ref: ref?.label, messages: [msg(s, 'me', text)], steps: [] };
+  if (ref) x.messages.push(msg(s, 'note', ref.label + '\n' + ref.body));
+  (w || me).sessions.unshift(x);
+  thread.coordWorker = botHome(me, thread);
+  startReply(s, x, text);
+  return { session: x };
+}
+
 function requestConsult(s, who, pid, bot, text) {
   const me = s.people[who], thread = botState(s, who, pid), ref = thread.ref;
   if (bot.shared && ref && !ref.shared) return toast(s, who, 'Remove the private draft before asking a shared bot.');
   const w = s.workers.find(v => v.id === bot.worker);
   const start = () => {
-    if (!access(s, who, pid).live || !workerAvailable(s, who, botHome(me, thread)) || !visibleBots(s, who, pid).includes(bot) || !workerAvailable(s, who, bot.worker)) return 'Bot unavailable. Nothing was sent.';
-    if (ref && !attachmentOptions(s, who, pid).some(a => a.id === ref.id && a.body === ref.body && a.label === ref.label)) return 'The attachment changed. Cancel and attach it again.';
-    const x = { id: nextId(s, 's'), owner: who, pid, project: s.projects[pid].name, kind: 'specialist', agent: bot.name, botId: bot.id,
-      sharedBot: !!bot.shared, title: bot.name + ' · ' + text.slice(0, 30), t: s.clock, worker: bot.worker, draft: '', status: 'idle',
-      handoff: true, ref: ref?.label, messages: [msg(s, 'me', text)], steps: [] };
-    if (ref) x.messages.push(msg(s, 'note', ref.label + '\n' + ref.body));
-    (w || me).sessions.unshift(x);
-    thread.coordWorker = botHome(me, thread);
+    const { error, session } = startConsult(s, who, { pid, bot, text, ref });
+    if (error) return error;
     const [prefix, suffix] = thread.coordDraft.split(BOT_TOKEN);
     const mention = { prefix, suffix, name: bot.name };
-    thread.coord.push(msg(s, 'me', prefix + '@' + bot.name + suffix, [], { mention }), msg(s, 'agent', 'Sent to ' + bot.name + '.', [sessionLink(x)]));
+    thread.coord.push(msg(s, 'me', prefix + '@' + bot.name + suffix, [], { mention }), msg(s, 'agent', 'Sent to ' + bot.name + '.', [sessionLink(session)]));
     thread.coordDraft = ''; thread.mention = null; thread.ref = null;
-    startReply(s, x, text);
   };
   if (bot.shared) {
     const preview = ['Everyone with project and worker access can read this new session.',
@@ -3820,6 +3877,53 @@ function requestConsult(s, who, pid, bot, text) {
   const error = start();
   if (error) toast(s, who, error);
 }
+
+function proposeConsult(s, who, pid, question, ref) {
+  const me = s.people[who];
+  const request = question.replace(/^(?:please )?(?:have|ask) /i, '');
+  if (request === question) return;
+  const matches = visibleBots(s, who, pid).filter(b => request.toLowerCase().startsWith(b.name.toLowerCase() + ' '));
+  if (matches.length !== 1 || matches[0].shared) return;
+  const [bot] = matches;
+  const text = request.slice(bot.name.length).trim().replace(/^to /i, '');
+  if (!text) return;
+  const task = { pid, bot, text, ref, worker: bot.worker };
+  const automatic = s.later && me.delegation === 'auto' && me.payer === nameOf(who);
+  if (automatic && me.left > 0) {
+    const { session, error } = startConsult(s, who, task);
+    if (error) return msg(s, 'agent', error);
+    me.left -= 1;
+    return msg(s, 'agent', 'Sent to ' + bot.name + '. ' + me.payer + ' pays. ' + plural(me.left, 'automatic job', 'automatic jobs') + ' left.', [sessionLink(session)]);
+  }
+  const offer = bot.name + ' on ' + homeLabel(s, bot.worker) + ' can ' + text + (ref ? '\nAttachment · ' + ref.label : '');
+  const action = { type: 'specialistRun', arg: { pid }, kind: 'primary' };
+  if (me.delegation === 'manual') return msg(s, 'agent', 'Manual · ' + offer,
+    [{ ...action, label: 'Hand off to ' + bot.name }], { task });
+  const reason = automatic ? 'Automatic allowance used up. Approve this job to continue.\n' : 'Ask first · ';
+  return msg(s, 'agent', reason + offer, [
+    { ...action, label: 'Approve' }, { type: 'specialistDecline', label: 'Decline', arg: { pid } },
+  ], { task });
+}
+
+function resolveProposal(s, { who, pid, mid }, approve) {
+  const me = s.people[who];
+  const offer = botState(s, who, pid).coord.find(m => m.id === mid);
+  if (me.pid !== pid || !offer?.task) return;
+  if (approve) {
+    if (offer.task.worker !== offer.task.bot.worker) return toast(s, who, 'The bot changed workers. Ask again to review the new destination.');
+    const { session, error } = startConsult(s, who, offer.task);
+    if (error) return toast(s, who, error);
+    offer.acts = [sessionLink(session)];
+    offer.note = 'Sent to ' + session.agent + '.';
+  } else {
+    offer.acts = [];
+    offer.note = 'Declined. No work started.';
+  }
+  delete offer.task;
+}
+
+ACTIONS.specialistRun = (s, p) => resolveProposal(s, p, true);
+ACTIONS.specialistDecline = (s, p) => resolveProposal(s, p, false);
 
 function privateMemory(me, project) {
   const value = project ? me.memory[project.id] : me.globalMemory;
@@ -4015,12 +4119,18 @@ function mentionEvents(opts, input, ref) {
 }
 
 Object.assign(ACTIONS, {
-  shareOpen(s, p) { s.people[p.who].info = false; s.people[p.who].dialog = { kind: 'share', sid: p.sid, scope: 'project', ack: false, error: '' }; },
+  shareOpen(s, { who, sid }) {
+    const loc = findSession(s, sid);
+    if (!loc || loc.sess.owner !== who || !access(s, who, loc.sess.pid).live || !sessionAccess(s, who, loc).reach) return;
+    s.people[who].info = false;
+    s.people[who].dialog = { kind: 'share', pid: loc.sess.pid, sid, scope: 'project', ack: false, error: '' };
+  },
   shareScope(s, p) { s.people[p.who].dialog.scope = p.value; },
   shareAck(s, p) { const d = s.people[p.who].dialog; d.ack = !d.ack; },
   shareConfirm(s, p) {
     const me = s.people[p.who];
     const d = me.dialog;
+    if (d?.kind !== 'share') return;
     const loc = findSession(s, d.sid);
     const pj = loc && s.projects[loc.sess.pid];
     if (!pj?.cloud || loc.sess.owner !== p.who || !isMember(s, p.who, pj) || !sessionAccess(s, p.who, loc).allowed) return;
@@ -4237,11 +4347,22 @@ function sessionFiles(s, x) {
 }
 
 function quarantine(me, pj) {
-  me.dialog = me.panel = null;
-  for (const art of pj.artifacts) {
-    if (me.drafts[art.id]) (me.quarantined ||= {})[art.id] = me.drafts[art.id];
-    delete me.drafts[art.id];
+  if (me.dialog?.pid === pj.id) me.dialog = null;
+  if (me.panel?.projects.includes(pj.id)) me.panel = null;
+  const thread = pj.id === FN ? me : me.bots[pj.id];
+  if (thread?.ref?.shared) thread.ref = null;
+  for (const offer of thread?.coord || []) {
+    if (!offer.task) continue;
+    delete offer.task;
+    offer.acts = [];
+    offer.note = 'Access ended. No work started.';
   }
+  for (const [id, draft] of Object.entries(me.drafts)) {
+    if (draft.project !== pj.id) continue;
+    (me.quarantined ||= {})[id] = draft;
+    delete me.drafts[id];
+  }
+  me.removedFrom.push(pj.id);
   me.todos = me.todos.filter(t => !pj.tasks.some(task => task.id === t.ref));
 }
 
@@ -4366,7 +4487,7 @@ Object.assign(ACTIONS, {
     if (project && !canShare) return;
     const mine = s.servers.filter((x) => x.owner === p.who);
     me.dialog = {
-      kind: 'worker', step: canShare ? 'access' : 'server', access: project ? 'project' : 'personal', server: mine.length ? mine[0].id : 'new',
+      kind: 'worker', pid: project ? me.pid : null, step: canShare ? 'access' : 'server', access: project ? 'project' : 'personal', server: mine.length ? mine[0].id : 'new',
       host: p.who === 'james' ? 'build-01.fieldnotes.example' : 'olivia-mini.local', name: project ? 'Studio Server' : p.who + '-studio',
       authOk: false, providers: { claude: true, codex: true }, auth: {}, progress: [], error: '', token: 0, wid: '',
     };
@@ -4376,7 +4497,10 @@ Object.assign(ACTIONS, {
     if (p.field === 'access' && p.value === 'project' && !canAddProjectWorker(s, p.who)) return;
     d[p.field] = p.value;
     d.error = '';
-    if (p.field === 'access') d.name = p.value === 'project' ? 'Studio Server' : p.who + '-studio';
+    if (p.field === 'access') {
+      d.pid = p.value === 'project' ? s.people[p.who].pid : null;
+      d.name = p.value === 'project' ? 'Studio Server' : p.who + '-studio';
+    }
   },
   wzToggle(s, p) { const d = wizard(s, p.who); if (p.field === 'authOk') d.authOk = !d.authOk; else d.providers[p.field] = !d.providers[p.field]; d.error = ''; },
   wzBack(s, p) { const d = wizard(s, p.who); d.step = { server: 'access', providers: 'server' }[d.step] || d.step; d.error = ''; },
@@ -4866,6 +4990,7 @@ Object.assign(ACTIONS, {
     const text = phone.drafts[phone.key]?.trim();
     if (!phone.open || !text || !current?.host?.connected || current.readOnly || current.busy) return;
     const file = phone.files?.[phone.key];
+    if (file && current.shared) return;
     if (file) {
       current.messages.push(msg(s, 'note', file.name + ' · ' + file.body));
       delete phone.files[phone.key];
@@ -4881,6 +5006,7 @@ function pocketView(s, who, b) {
   const host = current?.host;
   const available = !!host?.connected;
   const draft = phone.drafts[phone.key] || '';
+  const blockedFile = current?.shared && !!phone.files?.[phone.key];
   const pickWorkers = phone.key === 'workers';
   const subtitle = host ? current.project + ' · ' + host.name : '';
   return {
@@ -4898,8 +5024,9 @@ function pocketView(s, who, b) {
       : 'Connect to ' + host.name + ' to resume this conversation.',
     messages: available ? current.messages.map(m => msgView(m, b, true, current.agent || current.label)) : [],
     busy: !!current?.busy, writable: available && !current.readOnly, readOnly: available && current.readOnly,
+    audience: blockedFile ? 'Remove the private file before sending to a shared bot.' : 'Shared with the project',
     shared: available && current.shared && !current.readOnly, draft: available ? draft : '', input: b.val('phoneInput'),
-    key: b.key('phoneSend'), send: b.on('phoneSend'), cant: !draft.trim() || !!current?.busy,
+    key: b.key('phoneSend'), send: b.on('phoneSend'), cant: !draft.trim() || !!current?.busy || !!blockedFile,
     placeholder: 'Message ' + (current?.agent || current?.label || ''), off: !available,
   };
 }
@@ -4931,7 +5058,7 @@ function composerOptions(s, who, b) {
   const choose = (field, value) => b.on('choice', { field, value });
   const models = MODELS.filter(m => query ? m.name.toLowerCase().includes(query.toLowerCase()) : m.provider === shown);
   return {
-    fileMenu: menu === 'file', toggleFile: open('file'),
+    canAttach: !x.sharedBot, fileMenu: menu === 'file' && !x.sharedBot, toggleFile: open('file'),
     examples: ['brief.md', 'palette.txt'].map(name => ({ name, choose: b.on('phoneAttach', { name }) })),
     percent, arc: percent + ' 100', name, permission, effort, query, shown, attached: file?.name, hasFile: !!file,
     host: provider, context: percent + '%', contextLabel: 'Context ' + percent + '% used',
@@ -4951,6 +5078,7 @@ function composerOptions(s, who, b) {
 Object.assign(ACTIONS, {
   composerMenu(s, { who, kind }) {
     const me = s.people[who];
+    if (kind === 'file' && me.pocket.open && phoneState(s, who).current?.shared) return;
     me.menu = me.menu === kind ? '' : kind;
     me.providerTab = ''; me.modelQuery = '';
   },
@@ -4983,7 +5111,7 @@ Object.assign(ACTIONS, {
   },
   phoneAttach(s, { who, name }) {
     const { current, phone } = phoneState(s, who);
-    if (!phone.open || !current?.host?.connected || current.readOnly) return;
+    if (!phone.open || !current?.host?.connected || current.readOnly || current.shared) return;
     phone.files ||= {};
     phone.files[phone.key] = { name, body: name === 'brief.md' ? 'Launch on 20 January.' : 'Moss, navy and white.' };
     s.people[who].menu = '';
@@ -5532,8 +5660,9 @@ function sessionAccess(s, who, loc, pocket = false) {
   const share = owner ? null : shareFor(s, x.id, who);
   const revoked = !owner && !share && !x.sharedBot;
   const hasWorker = !loc.worker || (loc.worker.kind === 'personal' && !owner) || canUse(s, who, loc.worker);
-  const member = pj && isMember(s, who, pj);
-  const allowed = !pj?.deleted && hasWorker && (!x.sharedBot || !!member) && (owner || (!!(share || x.sharedBot) && member && (pocket || s.people[who].online)));
+  const member = pocket ? isMember(s, who, pj) : access(s, who, x.pid).member;
+  const viewer = member && (pocket || s.people[who].online) && !!(share || x.sharedBot);
+  const allowed = !pj?.deleted && hasWorker && (owner ? !x.sharedBot || member : viewer);
   return { owner, share, revoked, allowed, reach: allowed && hostReachable(s, who, loc) };
 }
 
@@ -5564,7 +5693,7 @@ function sessionView(s, who, b) {
   const pj = s.projects[x.pid];
   const shares = pj.shares.filter((y) => y.sid === x.id && !y.revoked);
   const status = sessionStatus(x, ac.reach);
-  const canShare = pj.cloud && ac.owner && !x.sharedBot && !x.moved && ac.reach && isMember(s, who, pj);
+  const canShare = pj.cloud && ac.owner && !x.sharedBot && !x.moved && ac.reach && access(s, who, x.pid).live;
   const start = x.messages[0]?.t ?? s.clock;
   return {
     transcriptClass: x.botId ? 'simple-chat' : 'agent-chat', ok: true, title: x.title, actions: b.ops(sessionOptions(s, who, loc, ac, shares)), provider: x.modelName || x.model || 'Claude Code', location: loc.worker ? loc.worker.name : 'Local',
@@ -5642,6 +5771,7 @@ function settingsView(s, who, b) {
   const owner = who === pj.owner;
   const tab = (k) => ({ cls: cls(me.setTab === k), on: b.on('nav', { route: 'settings', setTab: k }), sel: me.setTab === k ? 'true' : 'false' });
   const invites = owner ? pj.invites.filter((i) => i.status === 'pending') : [];
+  const restore = workerAccessHint(s, who, pj);
   const workers = s.workers.filter(w => w.kind === 'project' && w.pid === pj.id && (owner || canUse(s, who, w)) && !w.retired);
   return {
     ok: true, tabs: { members: tab('members'), workers: tab('workers'), bots: tab('bots') },
@@ -5656,10 +5786,10 @@ function settingsView(s, who, b) {
     ownerNote: nameOf(pj.owner) + ' owns ' + pj.name + ' and manages its members.', hasOwnerNote: !owner,
     localNote: pj.name + ' is a local project. Inviting someone moves it to Mainframe Cloud. You review what is shared first.',
     isLocal: !pj.cloud,
-    workers: workers.map((w) => workerRow(s, who, w, b)), hasWorkers: workers.length > 0, noWorkers: workers.length === 0,
+    workers: workers.map((w) => workerRow(s, who, w, b)), hasWorkers: workers.length > 0, noWorkers: !restore && workers.length === 0,
     addWorker: b.on('workerOpen', { kind: 'project' }), cantAddWorker: !canAddProjectWorker(s, who),
     workerNote: !pj.cloud ? 'Move ' + pj.name + ' to Mainframe Cloud by inviting someone before adding a project worker.'
-      : 'Each member gets a private workspace on the project worker.',
+      : restore || 'Each member gets a private workspace on the project worker.',
     coordinatorHome: homeSetting(s, who, b, 'coord', pj.id),
     privateBots: visibleBots(s, who, pj.id).filter(v => !v.shared).map(v => ({
       label: v.name, home: homeSetting(s, who, b, 'specialist', null, v),

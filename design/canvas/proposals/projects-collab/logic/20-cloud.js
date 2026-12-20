@@ -40,6 +40,7 @@ Object.assign(ACTIONS, {
     if (!d || d.kind !== 'signin' || d.token !== p.token) return;
     if (!me.online) { d.step = 'form'; d.error = 'Reconnect and try again.'; return; }
     me.account = 'in';
+    syncRemovals(s, p.who);
     logCloud(s, nameOf(p.who) + ' signed in to Mainframe Cloud');
     if (d.then === 'invite') ACTIONS.inviteOpen(s, p);
     else me.dialog = null;
@@ -79,18 +80,26 @@ Object.assign(ACTIONS, {
   },
 });
 
+function syncRemovals(s, who) {
+  const me = s.people[who];
+  if (me.account !== 'in') return;
+  for (const id of me.pendingRemovals || []) {
+    const pj = hubOf(s, id);
+    quarantine(me, pj);
+    toast(s, who, 'You lost access to ' + pj.name + ' while offline. Drafts from shared versions are locked.');
+  }
+  me.pendingRemovals = [];
+}
+
 function reconnect(s, who) {
   const me = s.people[who];
-  const lost = Object.keys(me.caches).map((id) => hubOf(s, id)).filter((pj) => !isMember(s, who, pj));
+  syncRemovals(s, who);
   for (const pj of allProjects(s).filter(x => isMember(s, who, x))) {
     const thread = botState(s, who, pj.id);
     thread.coord.push(...(thread.notices || []));
     thread.notices = [];
   }
-  lost.forEach(pj => quarantine(me, pj));
   me.caches = {};
-  me.removedFrom = me.removedFrom.concat(lost.map((pj) => pj.id));
-  lost.forEach((pj) => toast(s, who, 'Your access to ' + pj.name + ' was removed while you were offline. Drafts stay on this Mac.'));
   Object.keys(me.drafts).forEach((id) => {
     const d = me.drafts[id];
     const a = findShared(access(s, who, d.project).proj, id);

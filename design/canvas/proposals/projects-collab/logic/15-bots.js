@@ -32,7 +32,7 @@ function makeBot(s, who, pid, template = {}) {
     s.specialists.push({ id: nextId(s, 'bot'), owner: who, pid, name, shared, personal, worker, instructions, skills });
     go(s, who, 'project', pid);
     toast(s, who, name + ' is ready under Bots.');
-  });
+  }, [pid]);
 }
 
 function botOptions(s, who, pj) {
@@ -48,10 +48,30 @@ function botOptions(s, who, pj) {
         (pj.templates ||= {})[bot.id] = { name: bot.name, instructions: bot.instructions, skills: bot.skills };
       });
   }));
-  if (s.later) actions.push(button('Automatic jobs left · ' + (me.left || 0), () => form(me, 'Automatic delegation · after first release',
-    'How many private requests can run before asking you again?', [fieldDef('Jobs', '2', ['0','1','2','3'])], 'Apply', v => { me.left = Number(v); me.delegation = 'auto'; })));
+  if (s.later) actions.push(button('Automatic jobs left · ' + (me.left || 0), () => configureAllowance(me)));
   return actions;
 }
+
+function configureAllowance(me) {
+  const account = nameOf(me.id), limits = ['1', '2', '3'];
+  form(me, 'Automatic delegation · after first release',
+    'Choose how many private jobs the coordinator can start across your workers before asking again.', [
+      fieldDef('Jobs', '2', limits),
+      fieldDef('Who pays', '', [{ label: 'Choose an account', value: '' }, { label: account + ' · personal provider account', value: account }]),
+    ], 'Apply', (jobs, payer) => {
+      if (payer !== account) return 'Choose who pays for these jobs.';
+      if (!limits.includes(jobs)) return 'Choose a limit of 1 to 3 jobs.';
+      me.left = Number(jobs);
+      me.payer = payer;
+      me.delegation = 'auto';
+    });
+}
+
+ACTIONS.setDelegation = (s, { who, value }) => {
+  const me = s.people[who];
+  if (value === 'auto' && s.later) configureAllowance(me);
+  if (value === 'ask' || value === 'manual') me.delegation = value;
+};
 
 Object.assign(ACTIONS, {
   projectInstructions(s, { who, pid }) {

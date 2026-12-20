@@ -47,8 +47,16 @@ function fileReply(s, x, text) {
   ]);
 }
 
+function consultReply(s, x, q) {
+  const ref = x.ref ? 'I used ' + x.ref + '. ' : '';
+  if (/palette/i.test(q)) return msg(s, 'agent', ref + 'Check the contrast of small text against each background. Keep warning colours distinct from action buttons.');
+  const dated = x.ref && x.messages.some(m => m.text.includes('20 January'));
+  return msg(s, 'agent', x.agent + ' reviewed “' + q + '”. ' + ref +
+    (dated ? 'The brief says 20 January. Use that date in the headline.' : 'I would confirm the release date and add a link to the launch page.'));
+}
+
 function answer(s, x, q) {
-  const pj = s.projects[x.pid], me = s.people[x.owner];
+  const me = s.people[x.owner];
   const saved = saveKnowledge(s, x.owner, x.pid, q);
   if (saved) return saved;
   const pending = x.buildRequest;
@@ -63,8 +71,12 @@ function answer(s, x, q) {
   if (/typo/i.test(q) && x.attachment?.body.includes('Lauch')) return msg(s, 'agent', 'In ' + x.attachment.name + ', change “Lauch” to “Launch”.');
   if (/brochure|convert.*folder|every.*pdf/i.test(q)) return msg(s, 'agent', (x.attachment ? 'I can see ' + x.attachment.name + '. ' : '') + 'I need the other brochures to convert them.');
   if (x.parent) return msg(s, 'agent', 'Build completed on This Mac in ' + x.folder + '. The simulator tests passed.');
-  if (x.handoff) return msg(s, 'agent', x.agent + ' reviewed “' + q + '”. ' + (x.ref ? 'I used ' + x.ref + '. ' : '') +
-    (x.ref && x.messages.some(m => m.text.includes('20 January')) ? 'The brief says 20 January. Use that date in the headline.' : 'I would confirm the release date and add a link to the launch page.'));
+  if (x.handoff) return consultReply(s, x, q);
+  const bot = s.specialists.find(v => v.id === x.botId);
+  if (bot && /^remember +/i.test(q)) {
+    bot.memory = q.replace(/^remember (?:to )?/i, '');
+    return msg(s, 'agent', 'I’ll remember to ' + bot.memory);
+  }
   if (x.pid !== NONE && /\.txt|\.md|\.csv|\.html|create.*file|write.*file|draft.*brief/i.test(q)) return fileReply(s, x, q);
   if (/^remember /i.test(q) && !x.botId) {
     me.memory[x.pid] = q.slice(9);
@@ -73,16 +85,14 @@ function answer(s, x, q) {
   if (/preference|remember/i.test(q) && !x.botId) return msg(s, 'agent', [me.globalMemory, me.memory[x.pid]].filter(Boolean).join('\n') || 'No preferences saved.');
   if (/shorter/i.test(q)) return msg(s, 'agent', x.project + ' launches on 20 January. Join us!');
   if (/three headlines/i.test(q)) return msg(s, 'agent', '1. Meet ' + x.project + '.\n2. Plan your next launch together.\n3. Your team, ready for launch day.');
-  if (x.sharedBot && /button|colou?r|landing page/i.test(q)) {
-    const memory = s.specialists.find(v => v.id === x.botId)?.memory;
-    if (memory) return msg(s, 'agent', memory + '\nI’ll use that choice on the landing page.');
+  if (x.sharedBot && bot?.memory && /button|colou?r|landing page/i.test(q)) {
+    return msg(s, 'agent', bot.memory + '\nI’ll use that choice on the landing page.');
   }
-  if (pj.knowledge.length && /^(what|which).*?(button|colou?r)/i.test(q)) return msg(s, 'agent', pj.knowledge.at(-1));
+  const knowledge = access(s, x.owner, x.pid).proj?.knowledge;
+  if (knowledge?.length && /^(what|which).*?(button|colou?r)/i.test(q)) return msg(s, 'agent', knowledge.at(-1));
   if (/^use .*buttons/i.test(q)) return msg(s, 'agent', 'I’ll use that color for the buttons in this session.');
   if (/headline|announce|launch/i.test(q)) return msg(s, 'agent', 'Meet ' + x.project + '.\nA new way to plan your next launch.\nJoin us on 20 January.');
-  if (x.botId) {
-    const bot = s.specialists.find(v => v.id === x.botId);
-    if (/^remember/i.test(q)) bot.memory = q;
+  if (bot) {
     return msg(s, 'agent', (bot.memory || bot.instructions || 'Let’s check the brief.') + '\nI’d check the date, audience and call to action.');
   }
   return msg(s, 'agent', x.suggestion || me.memory[x.pid] || 'I can draft a launch announcement or create a brief.md file. What should it cover?');

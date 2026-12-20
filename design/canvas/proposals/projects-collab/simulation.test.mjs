@@ -1,34 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
-import { runInNewContext } from 'node:vm';
-
-const dir = new URL('./logic/', import.meta.url);
-const script = readdirSync(dir)
-  .filter((name) => name.endsWith('.js'))
-  .sort()
-  .map((name) => readFileSync(new URL(name, dir), 'utf8'))
-  .join('\n');
-const { Component, FN, PB, WM, coordAnswer, fileReply, msPublish, msSignIn, runTargets } = runInNewContext(
-  script + '\n({ Component, FN, PB, WM, coordAnswer, fileReply, msPublish, msSignIn, runTargets })',
-  { DCLogic: class { props = { mode: 'light' }; setState() {} }, setTimeout() {} },
-);
-
-function simulation(start = 'joined') {
-  const app = new Component();
-  app.jumpTo(start);
-  const s = app.world;
-  const me = s.people.olivia;
-  const act = (type, args) => app.act(type, { who: 'olivia', ...args });
-  const view = () => app.renderVals().m;
-  return { s, me, act, view };
-}
-
-function removeOlivia(act) {
-  act('removeOpen', { who: 'james', target: 'olivia' });
-  act('removeConfirm', { who: 'james' });
-  act('nav', { route: 'project', pid: PB });
-}
+import { FN, PB, WM, coordAnswer, fileReply, msPublish, msSignIn, removeOlivia, runTargets, simulation } from './simulation.mjs';
 
 test('removal drops the Fieldnotes worker without running its pending job on the Mac', () => {
   const { s, me, act } = simulation('workers');
@@ -36,6 +8,7 @@ test('removal drops the Fieldnotes worker without running its pending job on the
   const count = me.sessions.length;
   me.fresh = { worker: server.id, prompt: 'Check the build', mode: 'job' };
   removeOlivia(act);
+  act('nav', { route: 'project', pid: PB });
   act('freshStart');
   assert.ok(!runTargets(s, 'olivia').some((w) => w.id === server.id));
   assert.equal(server.sessions.length, 0);
@@ -49,6 +22,7 @@ test('a removed member cannot reopen a Fieldnotes draft for publication in Press
   act(link.type, link.arg);
   const open = view().art.edit.publish;
   removeOlivia(act);
+  act('nav', { route: 'project', pid: PB });
   open();
   assert.equal(view().dlg.open, false);
   assert.equal(me.priv.length, 1);
@@ -96,6 +70,7 @@ test('a confirmation queued before removal cannot revive a quarantined edit', ()
   view().art.edit.publish();
   const confirm = view().dlg.pub.confirm;
   removeOlivia(act);
+  act('nav', { route: 'project', pid: PB });
   confirm();
   assert.equal(s.projects[FN].artifacts[0].versions.length, 1);
   assert.equal(view().dlg.open, false);

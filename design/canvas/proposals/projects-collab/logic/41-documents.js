@@ -6,11 +6,22 @@ function sessionFiles(s, x) {
 }
 
 function quarantine(me, pj) {
-  me.dialog = me.panel = null;
-  for (const art of pj.artifacts) {
-    if (me.drafts[art.id]) (me.quarantined ||= {})[art.id] = me.drafts[art.id];
-    delete me.drafts[art.id];
+  if (me.dialog?.pid === pj.id) me.dialog = null;
+  if (me.panel?.projects.includes(pj.id)) me.panel = null;
+  const thread = pj.id === FN ? me : me.bots[pj.id];
+  if (thread?.ref?.shared) thread.ref = null;
+  for (const offer of thread?.coord || []) {
+    if (!offer.task) continue;
+    delete offer.task;
+    offer.acts = [];
+    offer.note = 'Access ended. No work started.';
   }
+  for (const [id, draft] of Object.entries(me.drafts)) {
+    if (draft.project !== pj.id) continue;
+    (me.quarantined ||= {})[id] = draft;
+    delete me.drafts[id];
+  }
+  me.removedFrom.push(pj.id);
   me.todos = me.todos.filter(t => !pj.tasks.some(task => task.id === t.ref));
 }
 

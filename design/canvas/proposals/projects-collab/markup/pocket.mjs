@@ -36,7 +36,7 @@ function phoneThread() {
 <sc-if value="{{P.phone.available}}" hint-placeholder-val="{{false}}">
 ${thread('P.phone.messages', { label: 'Conversation', busy: 'P.phone.busy', busyText: 'Replying…' })}
 <sc-if value="{{P.phone.readOnly}}" hint-placeholder-val="{{false}}"><p class="phone-note">Read only · Shared with the project</p></sc-if>
-<sc-if value="{{P.phone.shared}}" hint-placeholder-val="{{false}}"><p class="phone-note">Shared with the project</p></sc-if>
+<sc-if value="{{P.phone.shared}}" hint-placeholder-val="{{false}}"><p class="phone-note">{{P.phone.audience}}</p></sc-if>
 <sc-if value="{{P.phone.writable}}" hint-placeholder-val="{{true}}">
 ${composer({ id: 'pocket', label: 'Reply', value: 'P.phone.draft', input: 'P.phone.input', key: 'P.phone.key', send: 'P.phone.send',
     cant: 'P.phone.cant', placeholder: 'P.phone.placeholder', off: 'P.phone.off' })}

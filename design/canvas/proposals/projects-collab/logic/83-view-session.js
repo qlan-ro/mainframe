@@ -9,8 +9,9 @@ function sessionAccess(s, who, loc, pocket = false) {
   const share = owner ? null : shareFor(s, x.id, who);
   const revoked = !owner && !share && !x.sharedBot;
   const hasWorker = !loc.worker || (loc.worker.kind === 'personal' && !owner) || canUse(s, who, loc.worker);
-  const member = pj && isMember(s, who, pj);
-  const allowed = !pj?.deleted && hasWorker && (!x.sharedBot || !!member) && (owner || (!!(share || x.sharedBot) && member && (pocket || s.people[who].online)));
+  const member = pocket ? isMember(s, who, pj) : access(s, who, x.pid).member;
+  const viewer = member && (pocket || s.people[who].online) && !!(share || x.sharedBot);
+  const allowed = !pj?.deleted && hasWorker && (owner ? !x.sharedBot || member : viewer);
   return { owner, share, revoked, allowed, reach: allowed && hostReachable(s, who, loc) };
 }
 
@@ -41,7 +42,7 @@ function sessionView(s, who, b) {
   const pj = s.projects[x.pid];
   const shares = pj.shares.filter((y) => y.sid === x.id && !y.revoked);
   const status = sessionStatus(x, ac.reach);
-  const canShare = pj.cloud && ac.owner && !x.sharedBot && !x.moved && ac.reach && isMember(s, who, pj);
+  const canShare = pj.cloud && ac.owner && !x.sharedBot && !x.moved && ac.reach && access(s, who, x.pid).live;
   const start = x.messages[0]?.t ?? s.clock;
   return {
     transcriptClass: x.botId ? 'simple-chat' : 'agent-chat', ok: true, title: x.title, actions: b.ops(sessionOptions(s, who, loc, ac, shares)), provider: x.modelName || x.model || 'Claude Code', location: loc.worker ? loc.worker.name : 'Local',

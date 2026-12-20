@@ -58,7 +58,7 @@ Object.assign(ACTIONS, {
     if (project && !canShare) return;
     const mine = s.servers.filter((x) => x.owner === p.who);
     me.dialog = {
-      kind: 'worker', step: canShare ? 'access' : 'server', access: project ? 'project' : 'personal', server: mine.length ? mine[0].id : 'new',
+      kind: 'worker', pid: project ? me.pid : null, step: canShare ? 'access' : 'server', access: project ? 'project' : 'personal', server: mine.length ? mine[0].id : 'new',
       host: p.who === 'james' ? 'build-01.fieldnotes.example' : 'olivia-mini.local', name: project ? 'Studio Server' : p.who + '-studio',
       authOk: false, providers: { claude: true, codex: true }, auth: {}, progress: [], error: '', token: 0, wid: '',
     };
@@ -68,7 +68,10 @@ Object.assign(ACTIONS, {
     if (p.field === 'access' && p.value === 'project' && !canAddProjectWorker(s, p.who)) return;
     d[p.field] = p.value;
     d.error = '';
-    if (p.field === 'access') d.name = p.value === 'project' ? 'Studio Server' : p.who + '-studio';
+    if (p.field === 'access') {
+      d.pid = p.value === 'project' ? s.people[p.who].pid : null;
+      d.name = p.value === 'project' ? 'Studio Server' : p.who + '-studio';
+    }
   },
   wzToggle(s, p) { const d = wizard(s, p.who); if (p.field === 'authOk') d.authOk = !d.authOk; else d.providers[p.field] = !d.providers[p.field]; d.error = ''; },
   wzBack(s, p) { const d = wizard(s, p.who); d.step = { server: 'access', providers: 'server' }[d.step] || d.step; d.error = ''; },

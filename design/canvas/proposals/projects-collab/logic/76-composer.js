@@ -25,7 +25,7 @@ function composerOptions(s, who, b) {
   const choose = (field, value) => b.on('choice', { field, value });
   const models = MODELS.filter(m => query ? m.name.toLowerCase().includes(query.toLowerCase()) : m.provider === shown);
   return {
-    fileMenu: menu === 'file', toggleFile: open('file'),
+    canAttach: !x.sharedBot, fileMenu: menu === 'file' && !x.sharedBot, toggleFile: open('file'),
     examples: ['brief.md', 'palette.txt'].map(name => ({ name, choose: b.on('phoneAttach', { name }) })),
     percent, arc: percent + ' 100', name, permission, effort, query, shown, attached: file?.name, hasFile: !!file,
     host: provider, context: percent + '%', contextLabel: 'Context ' + percent + '% used',
@@ -45,6 +45,7 @@ function composerOptions(s, who, b) {
 Object.assign(ACTIONS, {
   composerMenu(s, { who, kind }) {
     const me = s.people[who];
+    if (kind === 'file' && me.pocket.open && phoneState(s, who).current?.shared) return;
     me.menu = me.menu === kind ? '' : kind;
     me.providerTab = ''; me.modelQuery = '';
   },
@@ -77,7 +78,7 @@ Object.assign(ACTIONS, {
   },
   phoneAttach(s, { who, name }) {
     const { current, phone } = phoneState(s, who);
-    if (!phone.open || !current?.host?.connected || current.readOnly) return;
+    if (!phone.open || !current?.host?.connected || current.readOnly || current.shared) return;
     phone.files ||= {};
     phone.files[phone.key] = { name, body: name === 'brief.md' ? 'Launch on 20 January.' : 'Moss, navy and white.' };
     s.people[who].menu = '';

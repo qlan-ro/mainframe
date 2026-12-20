@@ -44,10 +44,13 @@ function saveKnowledge(s, who, pid, q) {
   return msg(s, 'agent', 'Saved to project knowledge.');
 }
 
-function coordAnswer(s, who, q, pid) {
+function coordAnswer(s, who, q, pid, ref) {
   const saved = saveKnowledge(s, who, pid, q);
   if (saved) return saved;
-  const pj = s.projects[pid];
+  const pj = access(s, who, pid).proj;
+  if (!pj) return msg(s, 'agent', 'This project is unavailable.');
+  const proposal = proposeConsult(s, who, pid, q, ref);
+  if (proposal) return proposal;
   if (/publish/i.test(q)) return msg(s, 'agent', 'Choose the draft and review it before publishing.', [
     { label: 'Open drafts', type: 'nav', arg: { route: 'artifacts', pid } }]);
   if (/prototype|plans page|html/i.test(q)) return createArtifact(s, who, 'html', pid, q, botHome(s.people[who], botState(s, who, pid)));
@@ -66,7 +69,7 @@ Object.assign(ACTIONS, {
     bot.triggerAt = null;
     if (!text || !me.online || !workerAvailable(s, p.who, botHome(me, bot)) || bot.coordBusy) return;
     if (bot.mention) return requestConsult(s, p.who, pid, bot.mention, text);
-    startCoordTurn(s, p.who, pid, text + (bot.ref ? '\n' + bot.ref.label : ''));
+    startCoordTurn(s, p.who, pid, text, bot.ref);
     bot.ref = null;
     bot.coordDraft = '';
   },
@@ -76,14 +79,13 @@ Object.assign(ACTIONS, {
     if (holdBotReply(s, bot.coordWorker, 'coordReply', p)) return;
     bot.coordBusy = false;
     if (!access(s, p.who, pid).proj) return;
-    const reply = coordAnswer(s, p.who, p.q, pid);
+    const reply = coordAnswer(s, p.who, p.q, pid, p.ref);
     if (/issue number/i.test(p.instructions)) reply.text = (s.projects[pid].tasks[0]?.id || 'No issue assigned') + ' · ' + reply.text;
     if (/bullet/i.test(p.preference)) reply.text = '• ' + reply.text;
     reply.canFork = true;
     bot.coord.push(reply);
   },
   sessionInput(s, p) { const loc = findSession(s, p.sid); if (loc && loc.sess.owner === p.who) loc.sess.draft = p.value; },
-  setDelegation(s, p) { s.people[p.who].delegation = p.value; },
 
   asstInput(s, p) { s.people[p.who].asstDraft = p.value; },
   asstSend(s, p) {

@@ -4,6 +4,7 @@ function pocketView(s, who, b) {
   const host = current?.host;
   const available = !!host?.connected;
   const draft = phone.drafts[phone.key] || '';
+  const blockedFile = current?.shared && !!phone.files?.[phone.key];
   const pickWorkers = phone.key === 'workers';
   const subtitle = host ? current.project + ' · ' + host.name : '';
   return {
@@ -21,8 +22,9 @@ function pocketView(s, who, b) {
       : 'Connect to ' + host.name + ' to resume this conversation.',
     messages: available ? current.messages.map(m => msgView(m, b, true, current.agent || current.label)) : [],
     busy: !!current?.busy, writable: available && !current.readOnly, readOnly: available && current.readOnly,
+    audience: blockedFile ? 'Remove the private file before sending to a shared bot.' : 'Shared with the project',
     shared: available && current.shared && !current.readOnly, draft: available ? draft : '', input: b.val('phoneInput'),
-    key: b.key('phoneSend'), send: b.on('phoneSend'), cant: !draft.trim() || !!current?.busy,
+    key: b.key('phoneSend'), send: b.on('phoneSend'), cant: !draft.trim() || !!current?.busy || !!blockedFile,
     placeholder: 'Message ' + (current?.agent || current?.label || ''), off: !available,
   };
 }

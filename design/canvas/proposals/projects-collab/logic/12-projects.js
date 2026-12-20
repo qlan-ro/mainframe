@@ -15,9 +15,9 @@ function prepare(s, empty = false) {
   return s;
 }
 
-function form(me, title, intro, fields, submit, apply) {
+function form(me, title, intro, fields, submit, apply, scope = ['account', 'mywork'].includes(me.route) ? [] : [me.pid]) {
   me.dialog = null;
-  me.panel = { title, intro, fields, submit, apply, error: '' };
+  me.panel = { projects: scope, title, intro, fields, submit, apply, error: '' };
 }
 
 function fieldDef(label, value = '', options, multiline = false) {
@@ -82,7 +82,7 @@ Object.assign(ACTIONS, {
   },
   addProject(s, { who }) {
     form(s.people[who], 'Add project', 'Start locally with Atlas as your coordinator. You can invite people later.',
-      [fieldDef('Project name'), fieldDef('Folder or repository (optional)')], 'Create', (name, folder) => createProject(s, who, name, folder));
+      [fieldDef('Project name'), fieldDef('Folder or repository (optional)')], 'Create', (name, folder) => createProject(s, who, name, folder), []);
   },
   newChat(s, { who, pid }) {
     if (pid) return newChat(s, who, pid);
@@ -98,14 +98,14 @@ Object.assign(ACTIONS, {
     form(me, 'Show projects', 'Hidden projects keep their open tabs and drafts.',
       projects.map(x => fieldDef(x.name, me.hidden.includes(x.id) ? 'Hide' : 'Show', ['Show', 'Hide'])), 'Apply', (...choices) => {
         me.hidden = projects.filter((x, i) => choices[i] === 'Hide').map(x => x.id);
-      });
+      }, projects.map(x => x.id));
   },
   sessionFilter(s, { who, pid }) {
     const me = s.people[who];
     form(me, 'Sessions in ' + s.projects[pid].name, 'These settings apply only to this project.', [
       fieldDef('Group by', me.groups[pid] || 'Recent', ['Recent', 'Status']),
       fieldDef('Show', me.filters[pid] || 'All', ['All', 'Running', 'Needs you', 'Shared with me'])], 'Apply',
-    (group, filter) => { me.groups[pid] = group; me.filters[pid] = filter; });
+    (group, filter) => { me.groups[pid] = group; me.filters[pid] = filter; }, [pid]);
   },
   fold(s, { who, id }) { const m = s.people[who]; m.folded[id] = !m.folded[id]; },
   folders(s, { who }) {
