@@ -52,7 +52,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libdbus-1-dev pkg-config imagemagick
           pnpm --filter @qlan-ro/mainframe-e2e exec playwright install --with-deps chromium
-          pnpm --filter @qlan-ro/mainframe-types build
       - name: Refresh desktop boards on this revision
         if: inputs.refresh
         run: |

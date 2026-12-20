@@ -48,6 +48,7 @@ if [ "${CAPTURE_SKIP_BUILD:-0}" = 1 ]; then
   export MF_E2E_SKIP_BUILD=1
 else
   unset MF_E2E_SKIP_BUILD
+  pnpm --dir ../../.. run build:types
 fi
 
 rm -rf .work

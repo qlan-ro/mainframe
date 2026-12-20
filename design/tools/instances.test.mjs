@@ -110,6 +110,13 @@ test('transcript renderers and capture recipes invalidate the set but test files
     ['packages/client-core/src/transcript/view-model/turn/tool-row.ts', true],
     ['design/canvas/capture/areas/shell.mts', true],
     ['design/canvas/lib/boards.py', true],
+    ['packages/e2e/fixtures/recordings/ask-question.0.ndjson', true],
+    ['packages/e2e/helpers/tauri/wait.ts', true],
+    ['packages/e2e/fixtures/app-tauri.ts', true],
+    ['packages/ui/index.html', true],
+    ['packages/ui/vite.config.ts', true],
+    ['packages/ui/build-stubs/streamdown-unused.js', true],
+    ['pnpm-lock.yaml', true],
     ['packages/ui/src/feature.test.tsx', false],
     ['packages/ui/src/global.d.ts', false],
   ]) {
@@ -119,7 +126,41 @@ test('transcript renderers and capture recipes invalidate the set but test files
     git('add', file);
     assert.equal(sourceDigest(root) !== before, affected, file);
   }
+  const manifest = join(root, 'packages/ui/package.json');
+  const change = (version, sonner) => {
+    writeFileSync(manifest, JSON.stringify({ version, dependencies: { sonner } }));
+    git('add', manifest);
+    return sourceDigest(root);
+  };
+  const initial = change('1', '1');
+  assert.equal(change('2', '1'), initial);
+  assert.notEqual(change('2', '2'), initial);
   const before = sourceDigest(root);
   writeFileSync(join(root, 'packages/ui/src/scratch.tsx'), 'local only');
   assert.equal(sourceDigest(root), before);
+});
+
+test('switching review scope keeps the same checkout', () => {
+  const board = readFileSync(join(REPO, 'design/canvas/project/Workspace-ReviewStates.dc.html'), 'utf8');
+  const views = new Map(
+    board
+      .split('<sc-if value="{{show.')
+      .slice(1)
+      .map((part) => [part.split('}}')[0], part]),
+  );
+  let view = 'wtBranch';
+  for (const scope of ['Session', 'Branch', 'Uncommitted', 'Branch']) {
+    const button = views
+      .get(view)
+      .split('</button>')
+      .find((part) => part.endsWith('>' + scope));
+    const target = button
+      ?.split('<button')
+      .at(-1)
+      .match(/data-dcb-link="(\w+)"/)?.[1];
+    assert.ok(target, view + ' needs a link to ' + scope);
+    assert.ok(views.get(target)?.includes('feature/quota'), scope + ' must stay on feature/quota');
+    view = target;
+  }
+  assert.equal(view, 'wtBranch');
 });

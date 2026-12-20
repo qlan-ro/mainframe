@@ -136,7 +136,7 @@ export function addWorkspaceFlows(area: CaptureArea) {
   addFlow(area, 'Workspace-Flow', 'Workspace navigation', seed, views);
   addFlow(area, 'Workspace-ReviewStates', 'Review changes', changes, reviews);
   const compare = {
-    ...scopes,
+    '[data-testid=review-scope-session]': 'wtSession',
     '[data-testid=review-scope-branch]': 'wtBranch',
     '[data-testid=review-scope-uncommitted]': 'wtUncommitted',
   };
@@ -147,6 +147,7 @@ export function addWorkspaceFlows(area: CaptureArea) {
     states: [
       state('wtBranch', async (p) => p.getByTestId('review-scope-branch').click(), compare),
       state('wtUncommitted', async (p) => p.getByTestId('review-scope-uncommitted').click(), compare),
+      state('wtSession', async (p) => p.getByTestId('review-scope-session').click(), compare),
     ],
   });
 }

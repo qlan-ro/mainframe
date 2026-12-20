@@ -9,7 +9,7 @@ bash design/canvas/capture/run.sh shell Shell-TitleBar  # only these boards
 CAPTURE_SKIP_BUILD=1 bash design/canvas/capture/run.sh shell  # reuse the UI bundle of the last run
 ```
 
-Stage new source files before capture. Use individual areas and boards with `CAPTURE_OUTPUT` to preview a recipe. Only a full capture writes the input and output hashes in `../desktop-capture.json`. The full command builds the UI once, collects all areas before writing the canvas and checks the result. A partial refresh after a shared UI change fails the final check. The bundle can only be reused while the UI fingerprint matches.
+Stage new source files before capture. Use individual areas and boards with `CAPTURE_OUTPUT` to preview a recipe. Only a full capture writes the input and output hashes in `../desktop-capture.json`. The full command rebuilds the shared types before building the UI once, collects all areas before writing the canvas and checks the result. A partial refresh after a shared UI change fails the final check. The bundle can only be reused while the UI fingerprint matches.
 
 Each state's DOM is written into `design/canvas/project/<Board>.dc.html` with the app's built CSS in the board's helmet. The board's entry in `canvas.json` keeps its place and page; only its size and title follow the capture, and a new board lands below the others on its page. The script warns when a board has grown into a neighbour.
 

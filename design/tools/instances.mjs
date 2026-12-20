@@ -11,6 +11,10 @@ const receipt = 'design/canvas/desktop-capture.json';
 
 export function isDesktopInput(file) {
   if (/\/(?:__tests__|test-utils|__mocks__)\/|\.(?:test|stories|spec|d)\.tsx?$/.test(file)) return false;
+  if (file === 'pnpm-lock.yaml' || file === 'tsconfig.base.json') return true;
+  if (/^packages\/(ui|types|client-core)\/(package|tsconfig)\.json$/.test(file)) return true;
+  if (/^packages\/ui\/(index\.html$|vite\.config\.ts$|build-stubs\/)/.test(file)) return true;
+  if (/^packages\/e2e\/(fixtures|helpers\/tauri)\//.test(file)) return /\.(?:[mc]?[tj]s|ndjson|json)$/.test(file);
   if (/^design\/canvas\/(capture|lib)\//.test(file)) return /\.(?:[mc]?ts|tsx|mjs|py|sh|json|css)$/.test(file);
   return (
     /^packages\/(ui\/(src|public)|client-core\/src|types\/(src|fixtures))\//.test(file) &&
@@ -18,12 +22,23 @@ export function isDesktopInput(file) {
   );
 }
 
+function inputHash(path) {
+  if (!path.endsWith('/package.json')) return digest(readFileSync(path));
+  const manifest = JSON.parse(read(path));
+  delete manifest.version;
+  return digest(JSON.stringify(manifest));
+}
+
 function inputs(root) {
-  const files = execFileSync('git', ['ls-files', '-z', '--', 'design/canvas', 'packages'], {
-    cwd: root,
-    encoding: 'utf8',
-    maxBuffer: 8 * 1024 * 1024,
-  });
+  const files = execFileSync(
+    'git',
+    ['ls-files', '-z', '--', 'design/canvas', 'packages', 'pnpm-lock.yaml', 'tsconfig.base.json'],
+    {
+      cwd: root,
+      encoding: 'utf8',
+      maxBuffer: 8 * 1024 * 1024,
+    },
+  );
   const groups = new Map();
   for (const file of files.split('\0').filter(isDesktopInput).sort()) {
     const path = join(root, file);
@@ -33,7 +48,7 @@ function inputs(root) {
       .slice(0, file.startsWith('packages/ui/src/features/') ? 5 : 3)
       .join('/');
     if (!groups.has(group)) groups.set(group, createHash('sha256'));
-    groups.get(group).update(file + '\0' + digest(readFileSync(path)) + '\n');
+    groups.get(group).update(file + '\0' + inputHash(path) + '\n');
   }
   return Object.fromEntries([...groups].map(([group, hash]) => [group, hash.digest('hex')]));
 }
