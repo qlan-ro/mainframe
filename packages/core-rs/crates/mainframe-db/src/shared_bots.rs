@@ -41,6 +41,8 @@ pub struct SharedBotDefinition {
     pub instructions: String,
     pub project_instructions: String,
     pub knowledge: Vec<String>,
+    /// Skill names only, never paths or contents.
+    pub skills: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

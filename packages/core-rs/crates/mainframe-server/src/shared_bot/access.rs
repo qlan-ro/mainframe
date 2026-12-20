@@ -6,6 +6,8 @@ use std::time::Duration;
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
 
+use crate::routes::project_bot_skills::normalize;
+
 const CHECK_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_ANSWER_BYTES: usize = 512 * 1024;
 const MAX_TICKET: usize = 1024;
@@ -96,6 +98,9 @@ pub(super) struct CloudBot {
     pub adapter_id: String,
     #[serde(default)]
     pub model: Option<String>,
+    /// Omitted only by grants issued before Cloud named a bot's skills.
+    #[serde(default)]
+    pub skills: Vec<String>,
 }
 
 /// One caller's checked access, valid for the request that carried it.
@@ -205,13 +210,19 @@ impl Gate {
         }
         let config = &self.config;
         let membership_id = found.membership_id.filter(|id| !id.trim().is_empty());
-        let bot = found.bot.filter(|bot| {
-            bot.id == config.bot_id
-                && bot.project_id == config.cloud_project_id
-                && bot.worker_id == config.worker_id
-                && !bot.name.trim().is_empty()
-                && !bot.adapter_id.trim().is_empty()
-        });
+        let bot = found
+            .bot
+            .filter(|bot| {
+                bot.id == config.bot_id
+                    && bot.project_id == config.cloud_project_id
+                    && bot.worker_id == config.worker_id
+                    && !bot.name.trim().is_empty()
+                    && !bot.adapter_id.trim().is_empty()
+            })
+            .and_then(|mut bot| {
+                bot.skills = normalize(std::mem::take(&mut bot.skills)).ok()?;
+                Some(bot)
+            });
         match (
             membership_id,
             bot,

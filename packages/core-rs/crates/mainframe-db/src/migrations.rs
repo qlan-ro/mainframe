@@ -267,6 +267,12 @@ const MIGRATIONS: &[Migration] = &[
     Migration::new(66, v66_artifact_draft_origins::up),
     Migration::new(67, v67_cancelled_moves::up),
     Migration::new(68, v68_personal_bots::up),
+    column!(
+        69,
+        "shared_bot_definitions",
+        "skills",
+        "ALTER TABLE shared_bot_definitions ADD COLUMN skills TEXT NOT NULL DEFAULT '[]'"
+    ),
 ];
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS

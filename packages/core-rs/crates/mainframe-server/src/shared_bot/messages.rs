@@ -124,6 +124,7 @@ fn definition(access: &Access) -> SharedBotDefinition {
         instructions: access.bot.instructions.clone(),
         project_instructions: access.project_instructions.clone(),
         knowledge: access.knowledge.clone(),
+        skills: access.bot.skills.clone(),
     }
 }
 

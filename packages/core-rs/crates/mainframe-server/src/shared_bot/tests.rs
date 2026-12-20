@@ -32,7 +32,8 @@ fn grant(member: &str) -> Value {
         "membershipId": member,
         "bot": {"id": "bot-1", "projectId": "cloud-1", "workerId": "worker-1",
             "name": "Shared Designer", "instructions": "Design landing pages.",
-            "audienceRevision": 1, "adapterId": "claude", "model": null, "skills": []},
+            "audienceRevision": 1, "adapterId": "claude", "model": null,
+            "skills": ["brand-review", "copy-edit"]},
         "projectInstructions": "Use the Northwind palette.",
         "projectKnowledge": ["Launch buttons are navy."]
     }})
@@ -128,6 +129,12 @@ fn refusals() -> Vec<(&'static str, u16, Value)> {
             changed("/data/bot/workerId", json!("worker-2")),
         ),
         ("no-knowledge", 200, no_knowledge),
+        ("null-skills", 200, changed("/data/bot/skills", json!(null))),
+        (
+            "bad-skill",
+            200,
+            changed("/data/bot/skills", json!(["one\nline"])),
+        ),
         ("no-member", 200, changed("/data/membershipId", json!(""))),
         (
             "other-provider",
@@ -152,6 +159,8 @@ async fn every_call_is_checked_with_cloud_and_anything_but_a_matching_grant_is_r
         (Some("other-bot"), 503),
         (Some("other-worker"), 503),
         (Some("no-knowledge"), 503),
+        (Some("null-skills"), 503),
+        (Some("bad-skill"), 503),
         (Some("no-member"), 503),
     ] {
         for route in ["GET /shared-bot/sessions", "GET /shared-bot/sessions/x"] {
@@ -171,6 +180,16 @@ async fn every_call_is_checked_with_cloud_and_anything_but_a_matching_grant_is_r
             assert_eq!(status.as_u16(), expected, "{ticket:?} {route}");
         }
     }
+    let mut no_skills = grant("m-a");
+    no_skills["data"]["bot"]
+        .as_object_mut()
+        .unwrap()
+        .remove("skills");
+    worker.answer("no-skills", 200, no_skills).await;
+    let (status, _) = worker
+        .call(Some("no-skills"), "GET /shared-bot/sessions", Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::OK, "a grant from before skills");
     let (status, error) = worker.ask("other-provider", "direct", "r1", "Hi").await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{error}");
     assert!(error["error"].as_str().unwrap().contains("provider"));

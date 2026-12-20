@@ -55,15 +55,17 @@ pub fn session(
 pub fn save_definition(db: &Connection, definition: &SharedBotDefinition) -> Result<(), DbError> {
     db.execute(
         "INSERT INTO shared_bot_definitions
-         (bot_id, name, instructions, project_instructions, knowledge, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT(bot_id) DO UPDATE SET
-         name = ?2, instructions = ?3, project_instructions = ?4, knowledge = ?5, updated_at = ?6",
+         (bot_id, name, instructions, project_instructions, knowledge, skills, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT(bot_id) DO UPDATE SET
+         name = ?2, instructions = ?3, project_instructions = ?4, knowledge = ?5, skills = ?6,
+         updated_at = ?7",
         params![
             definition.bot_id,
             definition.name,
             definition.instructions,
             definition.project_instructions,
             serde_json::to_string(&definition.knowledge)?,
+            serde_json::to_string(&definition.skills)?,
             now_iso8601()
         ],
     )?;
@@ -77,13 +79,14 @@ pub fn turn_instructions(
 ) -> Result<Option<TurnInstructions>, DbError> {
     Ok(db
         .query_row(
-            "SELECT d.name, d.instructions, d.project_instructions, d.knowledge, s.kind
+            "SELECT d.name, d.instructions, d.project_instructions, d.knowledge, s.kind, d.skills
              FROM shared_bot_sessions s JOIN shared_bot_definitions d ON d.bot_id = s.bot_id
              WHERE s.chat_id = ?",
             [chat_id],
             |row| {
                 let knowledge: String = row.get(3)?;
                 let kind: String = row.get(4)?;
+                let skills: String = row.get(5)?;
                 Ok(TurnInstructions {
                     bot_name: row.get(0)?,
                     bot: row.get(1)?,
@@ -92,7 +95,7 @@ pub fn turn_instructions(
                     consult: SharedKind::parse(&kind) == SharedKind::Consult,
                     knowledge: serde_json::from_str(&knowledge).unwrap_or_default(),
                     shared: true,
-                    skills: Vec::new(),
+                    skills: serde_json::from_str(&skills).unwrap_or_default(),
                 })
             },
         )

@@ -30,7 +30,7 @@ struct SkillsQuery {
 }
 
 /// Trimmed, deduplicated skill names, or why they cannot be saved.
-pub(super) fn normalize(requested: Vec<String>) -> Result<Vec<String>, ApiError> {
+pub(crate) fn normalize(requested: Vec<String>) -> Result<Vec<String>, ApiError> {
     let mut names: Vec<String> = Vec::new();
     for name in requested.iter().map(|name| name.trim()) {
         if name.is_empty() || names.iter().any(|kept| kept == name) {

@@ -53,6 +53,7 @@ impl Worker {
                 "Design landing pages.",
                 "Use the Northwind palette.",
                 "- Launch buttons are navy.",
+                "Skills to use when they help:\n- brand-review\n- copy-edit",
             ] {
                 assert!(text.contains(context), "{text}");
             }
