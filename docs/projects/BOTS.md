@@ -4,9 +4,11 @@ These routes use the existing daemon authentication and success envelope. The pa
 
 - GET on the prefix returns `BotDirectory`. Every existing project starts with a coordinator named Atlas. Looking up the directory starts no model call and creates no chat.
 - POST on the prefix accepts `{name, instructions, adapterId, model?, skills?, delegation?, personal?}` and returns the created private `ProjectBot`. A specialist starts without a conversation. On a personal worker, `personal: true` shares the definition and delegation setting across the owner’s projects. Each project has a distinct bot ID, private chat and consult history. Resolve that ID in the linked project on the selected worker.
+- GET on `/skills?adapterId=…` returns the skill names and descriptions the chosen provider offers in this project. Creation validates the names on the selected worker. The specialist receives the names in its instructions. Selecting a skill grants no extra permissions.
+- PUT on `/{botId}/settings` accepts `{previous: {instructions, delegation}, instructions, delegation}`. A concurrent edit returns 409. Editing a personal specialist updates the definition for all its projects on that worker. The next turn uses the new settings in the existing conversation.
 - PUT on `/instructions` accepts `{revision, projectInstructions, myInstructions}` and returns the updated directory. Reject a stale revision with 409. This is the single-user worker. Cloud project ownership checks are required before exposing writes outside that scope.
 - POST on `/{botId}/conversation` accepts `{adapterId?, model?}` for first use and returns the standard `Chat`. Concurrent requests must resolve to one chat. Opening never submits a prompt. Respect the configured provider and permission defaults. The user's ordinary send goes through the normal ACP runtime.
-- POST on `/{botId}/consult` accepts `{homeChatId, requestId, question, draft?}` for a private specialist. A draft belongs to this project and worker. Its exact revision must still exist. Return `{chatId}` after initiating one normal provider turn in a separate chat. Retries with the same request ID must not run twice. A different question under the same ID conflicts. No private Home history is passed. The coordinator client follows this chat for results. Ordinary tool permission requests still apply.
+- POST on `/{botId}/consult` accepts `{homeChatId, requestId, question, draft?, fileReference?}` for a private specialist. A draft belongs to this project and worker. Its exact revision must still exist. Return `{chatId}` after initiating one normal provider turn in a separate chat. Retries with the same request ID must not run twice. A different question under the same ID conflicts. No private Home history is passed. The coordinator client follows this chat for results. Ordinary tool permission requests still apply.
 
 ```ts
 interface BotDirectory {
@@ -39,4 +41,10 @@ GET /api/my-work returns the private assistant directory on a personal worker. P
 
 An explicit mention in Home sends the typed question once. A shared bot chip identifies the audience before Send. Give the worker only the question and a request ID for this consult. Exclude attachments, quotes, private drafts, memories and earlier messages. A grant change or unavailable worker leaves the text unsent. Save only IDs on this device to reopen the request from the same Home and membership.
 
-A coordinator proposing work uses `handoff_propose` with a specialist and question. A proposal runs nothing. Manual specialists reject proposals. An approved request uses the existing consult route with a stable request ID. A declined request stays declined. A member can still explicitly approve a pending request after switching the bot to Manual. Provider permission checks apply to every path.
+A coordinator proposing work uses `handoff_propose` with a specialist and question. A proposal runs nothing. Manual specialists reject proposals. An approved request uses the existing consult route with a stable request ID. A declined request stays declined. Switching to Manual blocks approval of pending requests. Decline the proposal or ask directly. A retry of an already approved request keeps its original approval. Provider permission checks apply to every path.
+
+## Queued prompts
+
+The worker holds private turn instructions in memory until delivery. A restart can leave the queued text and attachments without those instructions. Desktop and Pocket show `delivery: "context-lost"` and offer Copy and Remove. Copy leaves the original in place. Review the copy and remove the original before sending again. If the provider might already have received the message, `unconfirmed` takes precedence.
+
+A one-use file cannot wait in the queue or go to a shared conversation. If a prompt needs private context or a file and the worker cannot read its instructions, the prompt stays unsent.

@@ -2,7 +2,7 @@
 
 [Plan and decisions](PLAN.md) · Integration branch `feat/projects-integration` · base `1bf6756bc`
 
-## December 19 validation
+## December 19–20 validation
 
 Of 53 [journeys](#journey-checks), 50 have at least one result from a running app or service. “Live subset” covers only the steps described in each row. J34, J36 and J37 belong to the prototype’s later release. The delegation settings in J35 cover Manual and Ask first.
 
@@ -10,10 +10,12 @@ Of 53 [journeys](#journey-checks), 50 have at least one result from a running ap
 | --- | --- | --- |
 | Desktop | Browser renderer with two accounts, three personal workers and two isolated project workspaces. Native macOS project creation, bot setup, consult restore and child navigation. | Browser checks covered typing mentions. Native automation could not type in the rich-text editor. |
 | Cloud and provider | Local Cloud service, device sign-in, membership, invitations, grants, bot audience changes and artifact versions. Inspected turn inputs using synthetic data. | Test identity service and mock AI provider. No production sign-in, hosted routing or provider billing checks. |
-| Workers | Strict personal pairing, separate private files, running and queued turns during revocation, fresh grants and offline recovery. [Operator instructions](WORKERS.md) checked against four private workspace routes and one bot route. | One machine with isolated data directories. Real Linux SSH installation, host isolation and public ingress are unverified. Live branch viewing passed on loopback. The LAN attempt timed out. |
+| Workers | Strict personal pairing, separate private files, running and queued turns during revocation, fresh grants and offline recovery. [Operator instructions](WORKERS.md) checked against four private workspace routes and one bot route. | One machine with isolated data directories. Real Linux SSH installation, host isolation and public ingress are unverified. Live branch viewing passed on loopback. Two of five attempts using the Mac’s network address worked. See J47. |
 | Pocket | Release builds on iOS Simulator. See J29 for the worker switching checks. | No physical device, production Cloud bot or separate job approval check. |
 
-These test counts come from successive integration checkpoints. The last full desktop suite passed 7,561 tests at `4c1cdc0c3`. Later changes ran affected suites, including 40 move checks and 75 Home and mention checks. Pocket passed 724 tests with the React compiler after `66e21131b`. The last full Rust workspace run passed 5,131 tests with three ignored. Later checks passed all 786 server library tests, 111 Git tests and 105 Cloud tests. The Tauri shell passed 203 tests. The schema upgrade and backup restore are recorded below.
+These test counts come from successive integration checkpoints. The last full desktop suite passed 7,561 tests at `4c1cdc0c3`. Later changes ran affected suites, including 40 move checks and 75 Home and mention checks. Pocket passed 725 tests with the React compiler after `1bf53b1d1`. The last full Rust workspace run passed 5,131 tests with three ignored. Later checks passed 111 Git tests and 105 Cloud tests. The Tauri shell passed 203 tests. The schema upgrade and backup restore are recorded below.
+
+On December 20, the five affected Rust crates passed 2,470 checks together, including all 794 server unit tests and 504 integration tests. A canonical temporary path avoided the macOS path alias failure. Another 78 fork checks in the chat and provider crates passed, with one ignored. The desktop passed 858 focused tests before the queue recovery changes and 458 across the controller, queue, embedding and fork controls after them. All 739 types and 1,251 client-core tests passed. The final review fixes passed all 823 chat tests and 26 desktop queue and refusal checks. Client type checks passed across desktop, Pocket and client-core.
 
 ## Work assignments
 
@@ -97,12 +99,15 @@ These test counts come from successive integration checkpoints. The last full de
 | #636 | Identify a moved session’s destination across desktops | Opus high | `task_v19ElQKRNEbZA2HAf711v` | `feat/projects-move-identity` | Integrated `481032ebe` with recovery changes. Re-pairing reopened the same chat. Six server route tests and 71 focused UI tests passed |
 | #641 | Recheck session moves | Opus high | `task_FmHW3RfrKd2lKB7Y6U-lz` | `883f080e2..a10952edb` | Normal desktop flow approved by source review. Follow-up `a1f528f7f` removed the transfer limit on local reviews, refreshed stale reviews and clarified old links. Seven route tests, 111 Git tests and 40 desktop checks passed. |
 | #641 | Compare the project tree, first run and New bot to the prototype | Opus high | `task_X74Qs9idfYwfNS70D-z4m` | `7efdeb16d` | Source review found two Add project paths, missing skills and a missing My Work shortcut. Check the empty tree and worker switch in the app. |
-| #634 | Select and apply specialist skills on their worker | Opus high | `task_nXm8itXzLP8NIiKmgMFaB` | `feat/projects-bot-skills` | In progress |
+| #634 | Select and apply specialist skills on their worker | Opus high | `task_nXm8itXzLP8NIiKmgMFaB` | `feat/projects-bot-skills` | Integrated `e80a551a5`. 93 combined desktop and 26 server tests passed. |
 | #632 | Unify project creation and make the empty tree usable | Opus medium | `task_Zf6gPlw1l1LxDuM2AhoZ0` | `feat/projects-sidebar-create` | Integrated `6f7497f87`. 1,264 focused tests passed. Switching workers had left creation stuck. |
 | #634 | Open My Work from the rail | Opus medium | `task_coCavua2xCI8joucMNzt9` | `feat/projects-my-work-rail` | Integrated `9a03f1342`. 13 focused tests passed. |
 | #634 | Reuse private specialists across projects with separate conversations | Opus high and coordinator | `task_-O94oZcSW0dW7U4U1dE-d` | `feat/projects-personal-scope` | Integrated `26da0f196`. Private specialists use separate chat IDs for existing and future projects. 791 server library tests passed on branch. |
-| #632 | Align the desktop acceptance tests with the name-first dialog and project filters | Opus medium | `task_8EWhZyGB_sl0w03D8HgUg` | `feat/projects-project-specs` | In progress |
-| #641 | Review delivery of private memory, files and project context | Opus high | `task_dFk43eiqdErWYQ93xLTQ5` | `6f7497f87` | In progress |
+| #632 | Align the desktop acceptance tests with the name-first dialog and project filters | Opus medium | `task_8EWhZyGB_sl0w03D8HgUg` | `feat/projects-project-specs` | Integrated `035c74dce`. Updated the test ID inventory. Desktop e2e execution belongs to CI. |
+| #641 | Review delivery of private memory, files and project context | Opus high | `task_dFk43eiqdErWYQ93xLTQ5` | `6f7497f87` | The queue lost private context. A failed instruction read could silently drop a file. |
+| #634 | Preserve queued turn context and refuse silent file loss | Opus high | `task_u2OB-5Tnbu2vDypJktHnm` | `feat/projects-queue-context` | Integrated `aea915628` and `1bf53b1d1`. Rechecked the held prompt, steer fallback, shared file refusal and recovery after losing the in-memory instructions. |
+| #640 | Deliver reviewed template skill names to a shared bot | Opus high | `task_k2OnmT7j6xiB53EIIGBQG` | `feat/projects-skill-runtime` | Integrated `ebb9343be`. Verified the skill names in provider inputs and rejection of invalid lists. |
+| #641 | Recheck private context and recovery | Opus high | `task_GLzNy8qrkV960HWsfYRyh` | `1bf53b1d1` | No blockers. Fixed the busy shared file error, queue refusal copy and context change guard in `26d84d576`. |
 
 ## Journey checks
 
@@ -112,9 +117,9 @@ These test counts come from successive integration checkpoints. The last full de
 | J02 | S1 | Start a session and find it tomorrow | Live subset | Global New session asked for a project. No project opened an unscoped composer |
 | J03 | S2 | Mention a specialist in the coordinator conversation | Live subset | James mentioned Designer privately in Home. A single worker reply appeared without confirmation. Shared request count stayed at one. |
 | J04 | S1 | Turn a file into a private artifact | Live subset | Captured brief.md with the picker after alias fix. Source edit left first draft intact. After `255988431` Home showed the MCP-created Show invitation in 838 ms. The draft opened with the expected text. A second draft from outside Home also appeared. |
-| J05 | S2 | Continue a Home topic in a separate session | Live subset | Cancelled once, then created Launch copy, returned to Home and opened the fork marker with Enter. Mock fork returned extra recorded rows. Provider history boundary still needs verification. |
+| J05 | S2 | Continue a Home topic in a separate session | Live subset | Cancelled once, then created Launch copy, returned to Home and opened the fork marker with Enter. Mock playback returned extra fixture rows. Separate Claude and Codex adapter tests verified the cut using saved transcripts. No live provider fork was run. |
 | J06 | S2 | Choose between repositories | Live subset | Selected layout-print, the second Git folder. The sent session used its branch and reopened there after reload. After fixing the pre-send header, choosing layout-print showed its branch in the header and composer. |
-| J07 | S2 | Chat with a bot from the sidebar | Live subset | Created and reopened Iris twice. No duplicate conversation |
+| J07 | S2 | Chat with a bot from the sidebar | Live subset | Created and reopened Iris twice. Finch was available in Northwind and in Studio, created later. After restart and reload the two chats had distinct IDs, separate replies and the right project in the header with the sidebar closed. |
 | J08 | S2 | Update instructions in the same Home chat | Live subset | In the same two Home chats, the mock provider received v1 on the first turn and v2 on the next. The earlier team rule was absent on both second turns. |
 | J09 | S2 | Approve a bot handoff | Live subset | James approved one Finch handoff and declined the other. The mock provider received one request and Home credited Finch. |
 | J10 | S2 | Manage personal memory | Live subset | Olivia saved a project preference and reopened it after reload. Signing out showed an empty field in that project. Signing back in restored her text. |
@@ -159,11 +164,13 @@ These test counts come from successive integration checkpoints. The last full de
 | J49 | S7 | Share from a project worker | Live subset | James read two rows from Olivia’s Studio Server session. Revoking her worker grant ended the share. Restoring her access left his shared sessions list empty. |
 | J50 | S6 | What can Olivia reopen after she rejoins? | Live subset | Rejoining restored only the whole-project branch. The selected share stayed closed and the private fork remained readable. Archiving the source with no viewers ended the share. Removal hid an imported draft but kept Olivia’s own edited original without Publish. |
 | J51 | S7 | Keep the outcome available tomorrow | Live subset | With James’s worker stopped, Olivia opened the published HTML bundle and inspected its binary file. Independent server streaming is still open. |
-| J52 | S3 | Add personal coordinator instructions | Live subset | Only Olivia’s mock provider received her private preference. It remained present after the team instructions changed. |
+| J52 | S3 | Add personal coordinator instructions | Live subset | Only Olivia’s mock provider received her private preference. It remained present after the team instructions changed. A queued question that lost private context after restart stayed unsent. Copy and Remove kept the text in the composer. After Send the transcript contained that question once. |
 | J53 | S2 | Navigate projects, bots and sessions | Live subset | Checked session filters with four idle sessions. Home showed Design brief v6 separately from four private drafts, and clicking v6 opened the published text. |
 
 Live subset checks used the isolated desktop renderer and Rust workers on December 19, starting with `36db941a1` and the integration changes for account sync. James and Olivia used different browser profiles, worker databases and a real Cloud router with a local test identity provider. Provider turns used a mock adapter. The Pocket checks used iOS Simulator. No physical device or production service was used.
 
 On macOS, the Tauri build at `a10952edb` created North star without a folder and added a private specialist, Finch. The global new session opened with no project selected. Personal worker setup offered SSH and URL pairing. The native driver could enter form fields but could not type in the rich-text composer. With New session open, the test called the isolated worker’s consult API. Returning to Home showed the credited answer and opening it showed the question and answer in the same child chat. The desktop browser checks covered the typed mention flows.
 
-A disposable schema 50 database upgraded to 67 and reopened. Restoring the backup returned schema 50. Both checks preserved the original project and chat and passed integrity and foreign key checks.
+On December 20, the restart check at `cac056525` used a synthetic pending row on a worker with an existing mock provider conversation. No private context was present on disk. A separate artificial row on a chat that had never started a provider session did not appear on reopen. The normal busy queue check used a running first turn. Pocket recovery was checked by component tests.
+
+A disposable schema 50 database upgraded to 69 and reopened. Restoring the backup returned schema 50. Both checks preserved the original project and chat and passed integrity and foreign key checks.
