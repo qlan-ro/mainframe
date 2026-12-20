@@ -8,7 +8,7 @@ use mainframe_types::chat::ChatMessage;
 use mainframe_types::tool_call_timing::ToolCallTiming;
 
 use super::harness::{
-    assistant, set_tool_use_timing, text, tool_result, tool_result_msg, tool_use, user,
+    appended, assistant, set_tool_use_timing, text, tool_result, tool_result_msg, tool_use, user,
 };
 use crate::incremental::IncrementalProjector;
 
@@ -22,12 +22,6 @@ fn settled_history(count: usize) -> Vec<ChatMessage> {
             }
         })
         .collect()
-}
-
-fn appended() -> RawChanges {
-    let mut c = RawChanges::new();
-    c.push(RawChange::Appended);
-    c
 }
 
 fn project(

@@ -26,58 +26,39 @@ pub fn truncate_tool_content(content: &str) -> TruncateResult {
     // Round to whole KB, half away from zero (byte counts are non-negative, so
     // this is the same as rounding half up).
     let kb = ((full_bytes as f64) / 1024.0).round() as i64;
+    let half = TRUNCATE_THRESHOLD_BYTES / 2;
 
-    if lines.len() <= HEAD_LINES + TAIL_LINES {
-        // Very long single/few-line content: keep the first and last `half`
-        // UTF-16 code units.
-        let half = TRUNCATE_THRESHOLD_BYTES / 2;
-        let head = slice_utf16_prefix(content, half);
-        let tail = slice_utf16_suffix(content, half);
-        return TruncateResult {
-            content: format!("{head}\n…[truncated · {kb} KB — expand]…\n{tail}"),
-            truncated: true,
-            full_bytes: Some(full_bytes as i64),
-        };
+    if lines.len() > HEAD_LINES + TAIL_LINES {
+        let head = lines[..HEAD_LINES].join("\n");
+        let tail = lines[lines.len() - TAIL_LINES..].join("\n");
+        // A line too long for the budget makes the line count meaningless.
+        if head.len() <= half && tail.len() <= half {
+            let omitted = lines.len() - HEAD_LINES - TAIL_LINES;
+            return TruncateResult {
+                content: format!(
+                    "{head}\n…[truncated {omitted} lines · {kb} KB — expand]…\n{tail}"
+                ),
+                truncated: true,
+                full_bytes: Some(full_bytes as i64),
+            };
+        }
     }
-
-    let head = lines[..HEAD_LINES].join("\n");
-    let tail = lines[lines.len() - TAIL_LINES..].join("\n");
-    let omitted = lines.len() - HEAD_LINES - TAIL_LINES;
+    let (head, tail) = (prefix(content, half), suffix(content, half));
     TruncateResult {
-        content: format!("{head}\n…[truncated {omitted} lines · {kb} KB — expand]…\n{tail}"),
+        content: format!("{head}\n…[truncated · {kb} KB — expand]…\n{tail}"),
         truncated: true,
         full_bytes: Some(full_bytes as i64),
     }
 }
 
-/// The first `n` UTF-16 code units of `content`; a surrogate pair split at the
-/// boundary decodes to U+FFFD.
-fn slice_utf16_prefix(content: &str, n: usize) -> String {
-    let end = n.min(content.len());
-    if content.as_bytes()[..end].is_ascii() {
-        return content[..end].to_string();
-    }
-    let units: Vec<u16> = content.encode_utf16().take(n).collect();
-    String::from_utf16_lossy(&units)
+/// At most `max` leading bytes, cut at a char boundary.
+fn prefix(text: &str, max: usize) -> &str {
+    &text[..text.floor_char_boundary(max)]
 }
 
-/// The last `n` UTF-16 code units, preserving a split surrogate as U+FFFD.
-fn slice_utf16_suffix(content: &str, n: usize) -> String {
-    let start = content.len().saturating_sub(n);
-    if content.as_bytes()[start..].is_ascii() {
-        return content[start..].to_string();
-    }
-    let mut units = 0;
-    for (offset, character) in content.char_indices().rev() {
-        units += character.len_utf16();
-        if units > n {
-            return format!("\u{fffd}{}", &content[offset + character.len_utf8()..]);
-        }
-        if units == n {
-            return content[offset..].to_string();
-        }
-    }
-    content.to_string()
+/// At most `max` trailing bytes, cut at a char boundary.
+fn suffix(text: &str, max: usize) -> &str {
+    &text[text.ceil_char_boundary(text.len().saturating_sub(max))..]
 }
 
 #[cfg(test)]
@@ -111,48 +92,27 @@ mod tests {
     }
 
     #[test]
-    fn edge_slices_match_utf16_at_every_unicode_boundary() {
-        for text in ["", "ascii", "é中", "a🦀b😀c", "🦀🦀", "éascii😀", "asciié"] {
-            let units: Vec<_> = text.encode_utf16().collect();
-            for n in 0..=units.len() + 2 {
-                assert_eq!(
-                    slice_utf16_prefix(text, n),
-                    String::from_utf16_lossy(&units[..n.min(units.len())]),
-                    "prefix {text:?} at {n}"
-                );
-                assert_eq!(
-                    slice_utf16_suffix(text, n),
-                    String::from_utf16_lossy(&units[units.len().saturating_sub(n)..]),
-                    "suffix {text:?} at {n}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn truncation_preserves_split_surrogates_and_ascii_edges_around_unicode() {
-        let half = TRUNCATE_THRESHOLD_BYTES / 2;
-        for text in [
-            format!(
-                "{}🦀{}😀{}",
-                "a".repeat(half - 1),
-                "中".repeat(half),
-                "z".repeat(half - 1)
+    fn the_preview_stays_within_the_threshold_for_multibyte_and_long_lines() {
+        let cases = [
+            ("one line of three-byte chars", "中".repeat(12_000)),
+            (
+                "a huge first line among many",
+                format!("{}{}", "x".repeat(100_000), "\nrow".repeat(300)),
             ),
-            format!("{}😀{}", "a".repeat(half), "z".repeat(half)),
-        ] {
-            let units: Vec<_> = text.encode_utf16().collect();
-            let head = String::from_utf16_lossy(&units[..half]);
-            let tail = String::from_utf16_lossy(&units[units.len() - half..]);
-            let kb = (text.len() as f64 / 1024.0).round() as i64;
-            assert_eq!(
-                truncate_tool_content(&text),
-                TruncateResult {
-                    content: format!("{head}\n…[truncated · {kb} KB — expand]…\n{tail}"),
-                    truncated: true,
-                    full_bytes: Some(text.len() as i64),
-                }
+            (
+                "emoji across both cut points",
+                format!("{}🦀{}", "a".repeat(16_383), "😀".repeat(9_000)),
+            ),
+        ];
+        for (name, text) in cases {
+            let r = truncate_tool_content(&text);
+            assert!(r.truncated, "{name}");
+            assert!(
+                r.content.len() <= TRUNCATE_THRESHOLD_BYTES + 64,
+                "{name}: {} bytes",
+                r.content.len()
             );
+            assert!(!r.content.contains(" lines ·"), "{name}: {}", r.content);
         }
     }
 }
