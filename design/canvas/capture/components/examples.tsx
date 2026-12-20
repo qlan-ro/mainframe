@@ -6,9 +6,8 @@ import {
   type ThreadMessage,
 } from '@assistant-ui/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { Toaster } from '@/components/ui/sonner';
-import { mfToast } from '@/lib/toast';
-import { RequestGroupBody, RequestToastBody, type RequestToast } from '@/features/request-toasts/RequestToastBody';
+import AppToaster from '@/app/AppToaster';
+import { permissionToasts, useRequestToastSync, worktreeToasts } from '@/features/request-toasts/RequestToasts';
 import { AgentMessageCard } from '@/features/chat/messages/AgentMessageCard';
 import { SystemMessage } from '@/features/chat/messages/SystemMessage';
 
@@ -75,53 +74,56 @@ function Transcript() {
   );
 }
 
-function request(
-  title: string,
-  description: string,
-  buttons: string[],
-  kind: RequestToast['kind'] = 'gate',
-): RequestToast {
-  return {
-    kind,
-    key: title,
-    title,
-    description,
-    chatId: 'example',
-    session: 'Release notes',
-    time: time.valueOf(),
-    actions: buttons.map((label) => ({ id: label.toLowerCase().replaceAll(' ', '-'), label, run: () => {} })),
-  };
-}
-function notifications() {
-  const requests = [
-    request(
-      'New worktree',
-      'Switch to audit/imports? History carries over.',
-      ['Switch session', 'Stay here'],
-      'worktree',
-    ),
-    request('User Question', 'Which format should I use?', ['CSV', 'JSON', 'Open session']),
-    request('Tool Request', 'Bash · pnpm test', ['Allow once', 'Deny', 'Open session']),
+function requests(grouped: boolean) {
+  const chatId = 'release';
+  const session = 'Release notes';
+  const detectedAt = time.valueOf();
+  const worktreePath = 'audit/imports';
+  const offers = worktreeToasts(
+    { [worktreePath]: { chatId, branchName: worktreePath, worktreePath, detectedAt } },
+    {
+      chatId,
+      session,
+      busy: false,
+      restarting: null,
+      controller: { acceptWorktreeOffer: async () => {}, dismissWorktreeOffer: async () => {} },
+    },
+  );
+  const gates: { toolName: string; input: Record<string, unknown> }[] = [
+    {
+      toolName: 'AskUserQuestion',
+      input: {
+        questions: [{ question: 'Which format should I use?', options: [{ label: 'CSV' }, { label: 'JSON' }] }],
+      },
+    },
+    { toolName: 'Bash', input: { command: 'pnpm test' } },
   ];
-  if (variant === 'group') {
-    mfToast.request({
-      id: 'group',
-      title: 'Release notes',
-      tone: 'warning',
-      body: <RequestGroupBody requests={requests} claimFocus={() => false} />,
-    });
-  } else {
-    for (const row of requests)
-      mfToast.request({
-        id: row.key,
-        tone: row.kind === 'gate' ? 'warning' : 'info',
-        title: row.title + ' · ' + row.session,
-        body: <RequestToastBody request={row} />,
-      });
-  }
+  if (grouped) gates.push({ toolName: 'ExitPlanMode', input: {} });
+  const permissions = permissionToasts(
+    gates.map(({ toolName, input }, index) => {
+      const requestId = 'request-' + index;
+      return {
+        requestId,
+        askedAt: detectedAt + index + 1,
+        request: { requestId, toolUseId: requestId, toolName, input, suggestions: [] },
+        options: [
+          { optionId: 'allow', name: 'Allow once', kind: 'allow_once' },
+          { optionId: 'deny', name: 'Deny', kind: 'reject_once' },
+        ],
+      };
+    }),
+    chatId,
+    session,
+    { tool: true, question: true, plan: true },
+    async () => {},
+  );
+  return [...offers, ...permissions];
 }
+
+function Notifications() {
+  useRequestToastSync(requests(variant === 'group'));
+  return <AppToaster />;
+}
+
 const root = createRoot(document.getElementById('root')!);
-if (variant === 'group' || variant === 'toasts') {
-  root.render(<Toaster expand />);
-  window.setTimeout(notifications, 250);
-} else root.render(<Transcript />);
+root.render(variant === 'group' || variant === 'toasts' ? <Notifications /> : <Transcript />);

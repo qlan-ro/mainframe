@@ -1,7 +1,4 @@
 {
   "Main": "Canvas map",
-  "Foundations-Tokens": "Generated from DESIGN.md",
-  "Shell-SidebarMobile": "Native phone reference",
-  "Chat-ComposerMobile": "Native phone reference",
-  "Chat-TranscriptEmbed": "Native phone reference"
+  "Foundations-Tokens": "Generated from DESIGN.md"
 }

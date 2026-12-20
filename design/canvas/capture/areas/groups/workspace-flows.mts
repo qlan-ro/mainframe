@@ -95,8 +95,8 @@ const files = {
   '[data-testid="review-file-row-index.ts"]': 'modified',
   '[data-testid="review-file-row-quota.rs"]': 'deleted',
   '[data-testid="review-file-row-notes.md"]': 'added',
-  '[data-testid=editor-diff] .cm-line': 'comment',
 };
+const commentLine = '[data-testid=editor-diff] .cm-merge-b .cm-content > .cm-changedLine:nth-child(2 of .cm-line)';
 async function changes({ page }: CaptureContext, branch = false) {
   const { chats } = await seedWorkbench(page, VIEWER_FILES);
   if (branch) {
@@ -116,14 +116,15 @@ async function changes({ page }: CaptureContext, branch = false) {
   await review(page);
 }
 const reviews = [
-  state('modified', async (p) => p.getByTestId('editor-diff').waitFor(), files),
+  state('modified', async (p) => p.locator(commentLine).waitFor(), { ...files, [commentLine]: 'comment' }),
   state('deleted', async (p) => p.getByTestId('review-file-row-quota.rs').click(), files),
   state('added', async (p) => p.getByTestId('review-file-row-notes.md').click(), files),
   state(
     'comment',
     async (p) => {
       await p.getByTestId('review-file-row-index.ts').click();
-      await p.getByTestId('editor-diff').locator('.cm-content').nth(1).locator('.cm-line').nth(1).click();
+      await p.locator(commentLine).click();
+      await p.getByTestId('review-comment-selected-line').getByText('Line 2', { exact: true }).waitFor();
       await p.getByTestId('review-comment-input').fill('Should we use a template literal here?');
     },
     files,

@@ -99,6 +99,8 @@ function pixelDifferences(board, baseline, fresh) {
 function report(fresh, selected) {
   const baseline = join(REPO, 'design/canvas/project');
   const exclusions = JSON.parse(read(join(REPO, 'design/tools/drift-unchecked.json')));
+  const references = JSON.parse(read(join(REPO, 'design/tools/reference-boards.json')));
+  for (const board of Object.keys(references)) exclusions[board] = 'Native phone reference';
   const config = loadAreas();
   const boards = Object.keys(JSON.parse(read(join(baseline, 'canvas.json'))).boards)
     .map((file) => file.slice(0, -boardSuffix.length))

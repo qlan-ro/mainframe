@@ -3,6 +3,10 @@ name: Design drift
 on:
   workflow_dispatch:
     inputs:
+      refresh:
+        description: Generate a reviewed-branch patch instead of comparing renders
+        default: false
+        type: boolean
       base:
         description: Git ref used to select changed UI areas
         default: origin/main
@@ -25,6 +29,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -35,20 +40,36 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Select areas
+        if: ${{ !inputs.refresh }}
         id: areas
         shell: bash
         run: |
           areas=$(node design/tools/drift.mjs --areas "$BASE" | paste -sd ' ' -)
           echo "list=$areas" >> "$GITHUB_OUTPUT"
       - name: Install capture dependencies
-        if: steps.areas.outputs.list != ''
+        if: inputs.refresh || steps.areas.outputs.list != ''
         run: |
           sudo apt-get update
           sudo apt-get install -y libdbus-1-dev pkg-config imagemagick
           pnpm --filter @qlan-ro/mainframe-e2e exec playwright install --with-deps chromium
           pnpm --filter @qlan-ro/mainframe-types build
+      - name: Refresh desktop boards on this revision
+        if: inputs.refresh
+        run: |
+          bash design/canvas/capture/run.sh all
+          git add -N design/canvas/project design/canvas/desktop-capture.json
+          git diff --binary HEAD -- design/canvas/project design/canvas/desktop-capture.json > "$RUNNER_TEMP/desktop.patch"
+          git rev-parse HEAD > "$RUNNER_TEMP/revision.txt"
+      - uses: actions/upload-artifact@v7
+        if: inputs.refresh
+        with:
+          name: desktop-refresh
+          path: |
+            ${{ runner.temp }}/desktop.patch
+            ${{ runner.temp }}/revision.txt
       - run: echo "CAPTURE_OUTPUT=$RUNNER_TEMP/design-capture" >> "$GITHUB_ENV"
       - name: Capture changed areas
+        if: ${{ !inputs.refresh }}
         env:
           AREAS: ${{ steps.areas.outputs.list }}
         run: |
@@ -63,6 +84,7 @@ jobs:
           echo "DESIGN_DRIFT_BASELINE_PNGS=$RUNNER_TEMP/design-baseline" >> "$GITHUB_ENV"
           node design/tools/render-drift-pngs.mjs design/canvas/project "$CAPTURE_OUTPUT" "$RUNNER_TEMP/design-baseline"
       - name: Compare with committed boards
+        if: ${{ !inputs.refresh }}
         shell: bash
         run: node design/tools/drift.mjs "$CAPTURE_OUTPUT" --base "$BASE" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { runInNewContext } from 'node:vm';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -6,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { REPO } from './check.mjs';
-import { checkInstances, sourceDigest } from './instances.mjs';
+import { checkInstances, saveReceipt, sourceDigest } from './instances.mjs';
 
 function example(t) {
   const root = mkdtempSync(join(tmpdir(), 'design-instance-'));
@@ -25,34 +26,38 @@ function example(t) {
   writeFileSync(join(project, 'canvas.json'), JSON.stringify({ boards }));
   const put = (name, text) => writeFileSync(join(project, name + '.dc.html'), text);
   put('Proposal-Footer', 'experiment');
-  const build = (name) => {
-    const body = execFileSync(
-      'python3',
-      [
-        '-B',
-        '-c',
-        'import sys; sys.path.insert(0,"design/canvas/capture"); from build import instance; print(instance(sys.argv[1], sys.argv[2], "<p>Example</p>"),end="")',
-        name,
-        sourceDigest(root),
-      ],
-      { cwd: REPO },
-    );
+  mkdirSync(join(root, 'design/tools'));
+  writeFileSync(join(root, 'design/tools/reference-boards.json'), '{}');
+  writeFileSync(
+    join(root, 'design/areas.json'),
+    JSON.stringify({ proposalsPage: 'proposals', proposalBoardPrefix: 'Proposal-' }),
+  );
+  execFileSync('git', ['init', '-q'], { cwd: root });
+  execFileSync('git', ['add', '.'], { cwd: root });
+  const build = (name, value = 'Example') => {
+    const body = '<p>' + value + '</p>';
     put(name, body);
+    const hash = createHash('sha256')
+      .update(name + '\0' + body)
+      .digest('hex');
+    return { source: sourceDigest(root), exports: { [name]: hash } };
   };
-  build('Shell-Window');
-  build('Workspace-Run');
+  saveReceipt(root, [build('Shell-Window'), build('Workspace-Run', 'Workspace')]);
   return { root, put, build, source, project };
 }
 
 test('a shared change needs a fresh instance on every product page', (t) => {
   const { root, put, build, source } = example(t);
-  for (const file of ['Sidebar.tsx', 'UsageFooter.tsx', 'theme.css']) {
-    writeFileSync(join(source, file), 'changed');
-    build('Shell-Window');
-    assert.match(checkInstances(root).join(' '), /Workspace-Run/);
-    build('Workspace-Run');
-    assert.deepEqual(checkInstances(root), []);
-  }
+  const old = build('Workspace-Run', 'Workspace');
+  assert.deepEqual(checkInstances(root), []);
+  writeFileSync(join(source, 'Sidebar.tsx'), 'changed');
+  const current = build('Shell-Window', 'Updated');
+  assert.match(checkInstances(root).join(' '), /inputs changed/);
+  assert.throws(() => saveReceipt(root, [current, old]), /changed during capture/);
+  saveReceipt(root, [current]);
+  assert.match(checkInstances(root).join(' '), /Workspace-Run/);
+  saveReceipt(root, [current, build('Workspace-Run', 'Workspace')]);
+  assert.deepEqual(checkInstances(root), []);
   put('Proposal-Footer', 'A different experiment');
   assert.deepEqual(checkInstances(root), []);
 });
@@ -94,4 +99,27 @@ print(page("Flow", "", body, w, h, states=ids))
   assert.deepEqual(visible(), ['review']);
   component.props.view = 'files';
   assert.deepEqual(visible(), ['files']);
+  component.props.view = 'chat';
+  assert.deepEqual(visible(), ['chat']);
+});
+
+test('transcript renderers and capture recipes invalidate the set but test files do not', (t) => {
+  const { root } = example(t);
+  const git = (...args) => execFileSync('git', args, { cwd: root });
+  for (const [file, affected] of [
+    ['packages/client-core/src/transcript/view-model/turn/tool-row.ts', true],
+    ['design/canvas/capture/areas/shell.mts', true],
+    ['design/canvas/lib/boards.py', true],
+    ['packages/ui/src/feature.test.tsx', false],
+    ['packages/ui/src/global.d.ts', false],
+  ]) {
+    const before = sourceDigest(root);
+    mkdirSync(join(root, file, '..'), { recursive: true });
+    writeFileSync(join(root, file), 'changed');
+    git('add', file);
+    assert.equal(sourceDigest(root) !== before, affected, file);
+  }
+  const before = sourceDigest(root);
+  writeFileSync(join(root, 'packages/ui/src/scratch.tsx'), 'local only');
+  assert.equal(sourceDigest(root), before);
 });

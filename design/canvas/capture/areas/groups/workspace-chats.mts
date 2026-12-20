@@ -1,5 +1,5 @@
 import { sendMessage, waitForIdle } from '../../../../../packages/e2e/helpers/tauri/wait.js';
-import { openWork } from '../../../../../packages/e2e/helpers/tauri/transcript.js';
+import { openRow, openWork } from '../../../../../packages/e2e/helpers/tauri/transcript.js';
 import {
   createCaptureChat,
   openTab,
@@ -176,13 +176,18 @@ export const groups: CaptureArea['groups'] = [
   {
     board: 'Workspace-Chats',
     launch: { recordingKey: 'mcp-delegate' },
-    before: stubUsage,
+    before: async (page) => {
+      await stubUsage(page);
+      await page.addInitScript(() =>
+        localStorage.setItem('mf:ui-prefs', JSON.stringify({ state: { finishedWork: 'open' }, version: 10 })),
+      );
+    },
     seed: async (ctx) => {
       const { page } = ctx;
       const { atlas } = await seedWorkbench(page, WORKSPACE_FILES);
       const id = await createCaptureChat(page, atlas, 'task-done', 'acceptEdits');
       await sendMessage(page, 'Delegate a race review of the diff to a child chat');
-      await page.getByTestId('chat-absorbed-message').waitFor({ state: 'attached', timeout: 60_000 });
+      await page.getByText('The child chat found no data races in the diff.').waitFor({ timeout: 60_000 });
       await waitForIdle(page, 60_000);
       await renameChat(page, id, 'Race review of the diff');
     },
@@ -192,12 +197,12 @@ export const groups: CaptureArea['groups'] = [
         caption: '**A delegated task, done.** Open the child chat beside the completed step in the parent.',
         setup: async ({ page }) => {
           await openWork(page, 0);
-          await page.locator('[data-testid^="chat-tool-delegate-task-open-"]').first().click();
-          await page.getByTestId('chat-finished-opener').waitFor();
-          await page
-            .getByText('Review the diff for data races. Reply with your findings.', { exact: false })
-            .last()
-            .waitFor();
+          const card = page.getByTestId('chat-tool-delegate-task-card');
+          await openRow(card);
+          await card.getByTestId('chat-agent-result').filter({ hasText: 'No data races found' }).waitFor();
+          await card.locator('[data-testid^="chat-tool-delegate-task-open-"]').click();
+          const child = page.locator('[data-testid^="workspace-conversation-chat-"]');
+          await child.getByText('No data races found: every shared write is behind the session mutex.').waitFor();
           await parkPointer(page);
         },
         wait: 900,

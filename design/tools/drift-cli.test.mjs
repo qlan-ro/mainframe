@@ -58,6 +58,40 @@ function fixtureRepo(context) {
 
 test('the CLI selects a changed palette and reports empty captures on both sides', (context) => {
   const root = fixtureRepo(context);
+  const { git, commit } = initRepo(root);
+  const palette = 'packages/ui/src/features/sessions/sidebar/project-color.ts';
+  mkdirSync(join(root, palette, '..'), { recursive: true });
+  writeFileSync(join(root, palette), 'export const color = "blue";\n');
+  git('add', palette);
+  commit('palette');
+
+  const board = 'Shell-Sidebar.dc.html';
+  writeFileSync(join(root, 'design/tools/drift-unchecked.json'), '{}');
+  writeFileSync(join(root, 'design/tools/reference-boards.json'), JSON.stringify({ 'Shell-TestPhone': 'hash' }));
+  writeFileSync(
+    join(root, 'design/canvas/project/canvas.json'),
+    JSON.stringify({ boards: { [board]: {}, 'Shell-TestPhone.dc.html': {} } }),
+  );
+  for (const dir of ['design/canvas/project', 'fresh']) writeFileSync(join(root, dir, board), '<p>Empty</p>');
+  const recipes = join(root, 'design/canvas/capture/areas');
+  mkdirSync(recipes, { recursive: true });
+  for (const id of ['sidebar', 'workspace']) writeFileSync(join(recipes, id + '.mts'), '');
+  const command = join(root, 'design/tools/drift.mjs');
+  const areas = spawnSync(process.execPath, [command, '--areas', 'HEAD^'], { encoding: 'utf8' });
+  assert.equal(areas.status, 0, areas.stderr);
+  assert.deepEqual(areas.stdout.trim().split('\n'), ['sidebar', 'workspace']);
+  const result = spawnSync(process.execPath, [command, join(root, 'fresh'), '--base', 'HEAD^'], { encoding: 'utf8' });
+  assert.equal(result.status, 1, result.stderr);
+  const [changed, unchecked] = result.stdout.split('## Not checked');
+  assert.doesNotMatch(changed, /Shell-TestPhone/);
+  assert.match(unchecked, /Shell-TestPhone.*Native phone reference/);
+  for (const section of [changed, unchecked]) {
+    assert.match(section, /Shell-Sidebar[\s\S]*committed board has no capture states/);
+    assert.match(section, /Shell-Sidebar[\s\S]*fresh board has no capture states/);
+  }
+});
+
+function initRepo(root) {
   const git = (...args) => execFileSync('git', args, { cwd: root, stdio: 'pipe' });
   git('init', '-q');
   const commit = (subject) =>
@@ -76,28 +110,5 @@ test('the CLI selects a changed palette and reports empty captures on both sides
     );
   git('add', 'design/areas.json');
   commit('base');
-  const palette = 'packages/ui/src/features/sessions/sidebar/project-color.ts';
-  mkdirSync(join(root, palette, '..'), { recursive: true });
-  writeFileSync(join(root, palette), 'export const color = "blue";\n');
-  git('add', palette);
-  commit('palette');
-
-  const board = 'Shell-Sidebar.dc.html';
-  writeFileSync(join(root, 'design/tools/drift-unchecked.json'), '{}');
-  writeFileSync(join(root, 'design/canvas/project/canvas.json'), JSON.stringify({ boards: { [board]: {} } }));
-  for (const dir of ['design/canvas/project', 'fresh']) writeFileSync(join(root, dir, board), '<p>Empty</p>');
-  const recipes = join(root, 'design/canvas/capture/areas');
-  mkdirSync(recipes, { recursive: true });
-  for (const id of ['sidebar', 'workspace']) writeFileSync(join(recipes, id + '.mts'), '');
-  const command = join(root, 'design/tools/drift.mjs');
-  const areas = spawnSync(process.execPath, [command, '--areas', 'HEAD^'], { encoding: 'utf8' });
-  assert.equal(areas.status, 0, areas.stderr);
-  assert.deepEqual(areas.stdout.trim().split('\n'), ['sidebar', 'workspace']);
-  const result = spawnSync(process.execPath, [command, join(root, 'fresh'), '--base', 'HEAD^'], { encoding: 'utf8' });
-  assert.equal(result.status, 1, result.stderr);
-  const [changed, unchecked] = result.stdout.split('## Not checked');
-  for (const section of [changed, unchecked]) {
-    assert.match(section, /Shell-Sidebar[\s\S]*committed board has no capture states/);
-    assert.match(section, /Shell-Sidebar[\s\S]*fresh board has no capture states/);
-  }
-});
+  return { git, commit };
+}

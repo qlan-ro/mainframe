@@ -1,81 +1,109 @@
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ownFile = fileURLToPath(import.meta.url);
 const read = (file) => readFileSync(file, 'utf8');
 const digest = (text) => createHash('sha256').update(text).digest('hex');
+const receipt = 'design/canvas/desktop-capture.json';
 
 export function isDesktopInput(file) {
+  if (/\/(?:__tests__|test-utils|__mocks__)\/|\.(?:test|stories|spec|d)\.tsx?$/.test(file)) return false;
+  if (/^design\/canvas\/(capture|lib)\//.test(file)) return /\.(?:[mc]?ts|tsx|mjs|py|sh|json|css)$/.test(file);
   return (
-    /^packages\/ui\/(src|public)\//.test(file) &&
-    !/\/(?:__tests__|test-utils|__mocks__)\/|\.(?:test|stories|spec|d)\.tsx?$/.test(file) &&
-    /\.(?:tsx?|jsx?|css|svg|woff2?|png|webp|json)$/.test(file)
+    /^packages\/(ui\/(src|public)|client-core\/src|types\/(src|fixtures))\//.test(file) &&
+    /\.(?:[mc]?tsx?|[mc]?jsx?|css|svg|woff2?|png|webp|json)$/.test(file)
   );
 }
 
-export function sourceDigest(root) {
-  const hash = createHash('sha256');
-  for (const dir of ['packages/ui/src', 'packages/ui/public']) {
-    const path = join(root, dir);
+function inputs(root) {
+  const files = execFileSync('git', ['ls-files', '-z', '--', 'design/canvas', 'packages'], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 8 * 1024 * 1024,
+  });
+  const groups = new Map();
+  for (const file of files.split('\0').filter(isDesktopInput).sort()) {
+    const path = join(root, file);
     if (!existsSync(path)) continue;
-    const files = readdirSync(path, { recursive: true, withFileTypes: true })
-      .filter((f) => f.isFile())
-      .map((f) => join(f.parentPath, f.name).slice(root.length + 1))
-      .sort();
-    for (const file of files) {
-      if (!isDesktopInput(file)) continue;
-      hash.update(file + '\0' + digest(readFileSync(join(root, file))) + '\n');
+    const group = file
+      .split('/')
+      .slice(0, file.startsWith('packages/ui/src/features/') ? 5 : 3)
+      .join('/');
+    if (!groups.has(group)) groups.set(group, createHash('sha256'));
+    groups.get(group).update(file + '\0' + digest(readFileSync(path)) + '\n');
+  }
+  return Object.fromEntries([...groups].map(([group, hash]) => [group, hash.digest('hex')]));
+}
+
+export function sourceDigest(root) {
+  return digest(JSON.stringify(inputs(root)));
+}
+
+export function saveReceipt(root, captures) {
+  const sources = inputs(root);
+  const expected = digest(JSON.stringify(sources));
+  const boards = {};
+  for (const { source, exports } of captures) {
+    if (source !== expected) throw Error('Inputs changed during capture');
+    for (const [name, hash] of Object.entries(exports)) {
+      if (Object.hasOwn(boards, name)) throw Error('Duplicate capture for ' + name);
+      boards[name] = hash;
     }
   }
-  return hash.digest('hex');
+  const sorted = Object.fromEntries(Object.entries(boards).sort(([a], [b]) => (a < b ? -1 : 1)));
+  writeFileSync(join(root, receipt), JSON.stringify({ sources, boards: sorted }, null, 2) + '\n');
+}
+
+function checkTokens(root, body) {
+  const tokens = read(join(root, 'DESIGN.md')).split('---\n')[1];
+  const prefix = body.slice(0, body.lastIndexOf('\n<!-- mainframe-tokens '));
+  return body.endsWith('\n<!-- mainframe-tokens ' + digest(tokens + '\0' + prefix) + ' -->\n');
 }
 
 export function checkInstances(root) {
   const directory = join(root, 'design/canvas/project');
   const { boards } = JSON.parse(read(join(directory, 'canvas.json')));
-  const file = join(root, 'design/tools/reference-boards.json');
-  const references = existsSync(file) ? JSON.parse(read(file)) : {};
-  const source = sourceDigest(root);
+  const { proposalBoardPrefix, proposalsPage } = JSON.parse(read(join(root, 'design/areas.json')));
+  const references = JSON.parse(read(join(root, 'design/tools/reference-boards.json')));
+  const path = join(root, receipt);
+  const previous = existsSync(path) ? JSON.parse(read(path)) : { sources: {}, boards: {} };
   const problems = [];
+  if (digest(JSON.stringify(previous.sources)) !== sourceDigest(root)) problems.push('Desktop capture inputs changed.');
   for (const [name, board] of Object.entries(boards)) {
-    if (board.page === 'proposals' && name.startsWith('Proposal-')) continue;
-    const path = join(directory, name);
-    if (!existsSync(path)) continue;
-    const body = read(path);
+    if (board.page === proposalsPage && name.startsWith(proposalBoardPrefix)) continue;
+    const file = join(directory, name);
+    if (!existsSync(file)) continue;
+    const body = read(file);
     const stem = name.replace(/\.dc\.html$/, '');
     if (stem === 'Main') continue;
     if (stem === 'Foundations-Tokens') {
-      const tokens = read(join(root, 'DESIGN.md')).split('---\n')[1];
-      if (
-        !body.endsWith(
-          '\n<!-- mainframe-tokens ' +
-            digest(tokens + '\0' + body.slice(0, body.lastIndexOf('\n<!-- mainframe-tokens '))) +
-            ' -->\n',
-        )
-      )
-        problems.push('Regenerate Foundations-Tokens from DESIGN.md.');
-      continue;
-    }
-    if (
-      Object.hasOwn(references, stem) &&
-      ['Shell-SidebarMobile', 'Chat-ComposerMobile', 'Chat-TranscriptEmbed'].includes(stem)
-    ) {
+      if (!checkTokens(root, body))
+        problems.push('Regenerate Foundations-Tokens with python3 design/canvas/foundations/build.py.');
+    } else if (Object.hasOwn(references, stem)) {
       if (digest(body) !== references[stem])
         problems.push(name + ' changed. Migrate the reference to an app capture first.');
-      continue;
+    } else if (previous.boards[stem] !== digest(stem + '\0' + body)) {
+      problems.push(name + ' differs from the last desktop capture.');
     }
-    const stamp = body.match(/\n<!-- mainframe-instance ([a-f0-9]{64}) ([a-f0-9]{64}) -->\n$/);
-    if (!stamp || stamp[1] !== source) problems.push(name + ' needs a current app capture.');
-    else if (stamp[2] !== digest(stem + '\0' + source + '\0' + body.slice(0, stamp.index)))
-      problems.push(name + ' was edited outside capture.');
   }
-  for (const stem of Object.keys(references))
-    if (!boards[stem + '.dc.html']) problems.push(stem + ' still listed in reference-boards.json');
-  if (problems.length)
-    problems.push('Run bash design/canvas/capture/run.sh all. Independent designs belong on Proposals.');
+  for (const stem of [...Object.keys(references), ...Object.keys(previous.boards)])
+    if (!boards[stem + '.dc.html']) problems.push(stem + ' has no board on the canvas.');
+  if (problems.some((p) => p.includes('desktop capture') || p.includes('inputs changed')))
+    problems.push(
+      'Run bash design/canvas/capture/run.sh all or request a desktop-refresh artifact from Design drift. Forks belong on Proposals.',
+    );
   return problems;
 }
 
-if (process.argv[1] === ownFile) process.stdout.write(sourceDigest(resolve(ownFile, '../../..')) + '\n');
+if (process.argv[1] === ownFile) {
+  const root = resolve(ownFile, '../../..');
+  if (process.argv[2] === '--save')
+    saveReceipt(
+      root,
+      process.argv.slice(3).map((file) => JSON.parse(read(file))),
+    );
+  else process.stdout.write(sourceDigest(root) + '\n');
+}

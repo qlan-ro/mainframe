@@ -55,14 +55,18 @@ def flow_logic(states):
   renderVals() {
     const ids = %s;
     const view = this.props.view ?? ids[0];
-    const current = this.state?.from === view ? this.state.selected : view;
+    if (this.lastView !== view) {
+      this.lastView = view;
+      this.epoch = (this.epoch ?? 0) + 1;
+    }
+    const current = this.state?.epoch === this.epoch ? this.state.selected : view;
     const show = {}, go = {};
     for (const id of ids) {
       show[id] = id === current;
       go[id] = event => {
         event.preventDefault();
         event.stopPropagation();
-        this.setState({from: view, selected: id});
+        this.setState({epoch: this.epoch, selected: id});
       };
     }
     return {mode: this.props.mode ?? 'light', show, go};

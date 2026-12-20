@@ -133,16 +133,10 @@ def layout(board, frames):
     return "\n".join(parts), right, y - ROW_GAP + PAD
 
 
-def instance(stem, source, body):
-    payload = "\0".join([stem, source, body])
-    signature = hashlib.sha256(payload.encode()).hexdigest()
-    return f"{body}\n<!-- mainframe-instance {source} {signature} -->\n"
-
-
 def main():
     area = sys.argv[1]
     data = json.load(open(os.path.join(HERE, ".work", area + ".json")))
-    source = data["source"]
+    exports = {}
     areas = json.load(open(os.path.join(REPO, "design", "areas.json")))["areas"]
     page_id = next(a["page"] for a in areas if a["id"] == area)
     css = app_css(data["runtimeCss"]) + FRAME_CSS + CHROME_CSS
@@ -152,13 +146,16 @@ def main():
         body = f'<div class="dcb-board" data-mode="{{{{mode}}}}" style="width:{w}px;height:{h}px">\n{body}\n</div>'
         states = [f["id"] for f in frames] if board.get("interactive") else None
         text = page(board["title"], css, body, w, h, states=states)
-        text = instance(board["file"], source, text)
+        exports[board["file"]] = hashlib.sha256((board["file"] + "\0" + text).encode()).hexdigest()
         if len(sys.argv) > 2:
             write_board(board["file"], text, sys.argv[2])
         else:
             write_board(board["file"], text)
             place_board(board["file"], board["title"], w, h, page_id, interactive=bool(states))
         print(f'{board["file"]}: {len(frames)} state(s), {w}x{h}, {len(text) / 1e6:.2f} MB')
+
+    with open(os.path.join(HERE, ".work", area + ".receipt.json"), "w") as file:
+        json.dump({"source": data["source"], "exports": exports}, file)
 
 
 if __name__ == "__main__":

@@ -25,6 +25,7 @@ if [ "$AREA" = all ]; then
   if [ -z "${CAPTURE_OUTPUT:-}" ]; then
     cp "$STAGE"/*.json .work/
     for recipe in areas/*.mts; do python3 build.py "$(basename "$recipe" .mts)"; done
+    node ../../tools/instances.mjs --save .work/*.receipt.json
     node ../../tools/check.mjs
   fi
   exit
