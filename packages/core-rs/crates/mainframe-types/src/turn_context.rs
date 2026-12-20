@@ -58,6 +58,11 @@ impl TurnContext {
     }
 
     #[must_use]
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    #[must_use]
     pub fn is_too_large(&self) -> bool {
         self.byte_len() > TURN_CONTEXT_MAX_BYTES
     }
@@ -109,11 +114,7 @@ pub fn turn_preamble(
     let reference = context
         .and_then(|c| c.file_reference.as_ref())
         .filter(|_| instructions.as_ref().is_none_or(|turn| !turn.shared));
-    let context = context.filter(|_| {
-        instructions
-            .as_ref()
-            .is_none_or(|turn| !turn.consult && !turn.shared)
-    });
+    let context = context.filter(|_| takes_private_context(instructions.as_ref()));
     let bot = instructions.map(|mut turn| {
         if let Some(project) = context.and_then(|c| c.project_instructions.as_ref()) {
             turn.project.clone_from(project);
@@ -129,6 +130,13 @@ pub fn turn_preamble(
     .flatten()
     .collect();
     (!blocks.is_empty()).then(|| blocks.join("\n\n"))
+}
+
+/// Whether a turn of this chat reads the sender's private context: never a
+/// consult's or a shared bot's.
+#[must_use]
+pub fn takes_private_context(instructions: Option<&TurnInstructions>) -> bool {
+    instructions.is_none_or(|turn| !turn.consult && !turn.shared)
 }
 
 #[cfg(test)]

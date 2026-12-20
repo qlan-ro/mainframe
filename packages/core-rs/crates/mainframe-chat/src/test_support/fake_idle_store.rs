@@ -1,5 +1,12 @@
 macro_rules! idle_store_methods {
     () => {
+        fn turn_instructions(
+            &self,
+            _chat_id: &str,
+        ) -> Result<Option<mainframe_types::project_bots::TurnInstructions>, SeamError> {
+            let bot = self.store.bot.lock_recover().clone();
+            bot.transpose().map_err(SeamError::msg)
+        }
         fn idle_queue_pause(
             &self,
             chat_id: &str,

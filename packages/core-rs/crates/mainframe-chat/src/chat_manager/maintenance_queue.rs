@@ -148,7 +148,14 @@ impl ChatManager {
         if waits_for_echo && input.task_result_title().is_some() {
             self.emit_chat_updated(chat_id);
         }
-        let result = super::maintenance_queue_payload::dispatch(session, &input).await;
+        let text = match self.queued_turn_text(chat_id, &input) {
+            Ok(text) => text,
+            Err(error) => {
+                return self
+                    .handle_failed_queue_write(chat_id, post, session, &mut input, prior, error);
+            }
+        };
+        let result = super::maintenance_queue_payload::dispatch(session, &input, text).await;
         if let Err(error) = result {
             return self
                 .handle_failed_queue_write(chat_id, post, session, &mut input, prior, error);
@@ -168,6 +175,7 @@ impl ChatManager {
         held_queue: bool,
     ) -> Result<(), SendError> {
         self.shared.deps.idle_queue_remove(chat_id, &input.uuid)?;
+        self.shared.queued_contexts.forget(chat_id, &input.uuid);
         self.remove_queued_ref(chat_id, &input.uuid);
         if input.task_result_title().is_some() {
             self.refresh_agent_lineage(chat_id);

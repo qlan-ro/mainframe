@@ -166,3 +166,7 @@ mod exit_tests;
 #[cfg(test)]
 #[path = "prompt_submit_reference_tests.rs"]
 mod reference_tests;
+
+#[cfg(test)]
+#[path = "prompt_submit_context_tests.rs"]
+mod context_tests;

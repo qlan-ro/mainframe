@@ -51,6 +51,17 @@ pub enum SendError {
         "A message with a file reference can’t wait in the queue. Send it again once the session is idle."
     )]
     ReferenceNotHeld,
+    /// Teammates read a shared session, so a referenced file never reaches it.
+    #[error(
+        "A file reference can’t be sent to a shared session, where teammates can read it. Remove the file and send again."
+    )]
+    ReferenceNotShared,
+    /// The session's instructions could not be read, and a prompt that carries
+    /// the sender's context or a file is refused rather than sent without them.
+    #[error(
+        "This session’s instructions couldn’t be read, so the message was not sent. Try again."
+    )]
+    ContextUnavailable,
     /// A project workspace queues a prompt only under a confirmed worker grant.
     #[error("Access to this project worker could not be confirmed, so the message was not queued.")]
     QueueAccessUnconfirmed,
@@ -77,6 +88,8 @@ impl SendError {
             | Self::CommandNotSteerable
             | Self::HandoffTooLarge(_)
             | Self::ReferenceNotHeld
+            | Self::ReferenceNotShared
+            | Self::ContextUnavailable
             | Self::QueueAccessUnconfirmed => true,
             Self::Adapter(error) => matches!(
                 error,

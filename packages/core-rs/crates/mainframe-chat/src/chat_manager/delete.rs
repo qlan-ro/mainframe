@@ -67,6 +67,7 @@ impl ChatManager {
         }
         self.lifecycle.finish_delete_chat(chat_id, chat).await;
         self.settle_closed_queue(chat_id, written).await;
+        self.shared.queued_contexts.forget_chat(chat_id);
         self.forget_live_chat(chat);
     }
 }

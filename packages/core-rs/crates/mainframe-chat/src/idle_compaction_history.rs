@@ -126,6 +126,7 @@ impl ChatShared {
                             "Queue acknowledgement persistence failed".into(),
                         )
                     })?;
+                self.queued_contexts.forget(chat_id, &input.uuid);
                 self.handle_queued_processed(chat_id, &input.uuid);
                 continue;
             }

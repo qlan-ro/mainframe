@@ -35,6 +35,10 @@ pub struct QueuedInput {
     /// The project-workspace grant epoch the prompt was admitted under.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grant_epoch: Option<u64>,
+    /// The sender's private context goes with the turn. The daemon holds it
+    /// in memory only, so a row that outlived it is refused, never sent bare.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub private_context: bool,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

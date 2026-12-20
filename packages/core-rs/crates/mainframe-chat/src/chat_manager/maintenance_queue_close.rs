@@ -95,6 +95,7 @@ impl ChatManager {
         } else {
             self.shared.deps.idle_queue_discard(chat_id, &input.uuid)?;
         }
+        self.shared.queued_contexts.forget(chat_id, &input.uuid);
         self.remove_queued_ref(chat_id, &input.uuid);
         self.shared
             .messages

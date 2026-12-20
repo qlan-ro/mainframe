@@ -8,22 +8,17 @@ use mainframe_types::{
     chat::TodoItem,
     chat_patch::ChatPatch,
     context::{SessionMention, SkillFileEntry},
-    turn_context::TurnContext,
+    project_bots::TurnInstructions,
 };
 
 impl ChatStore for DaemonChatDeps {
-    fn turn_instructions(
-        &self,
-        chat_id: &str,
-        context: Option<&TurnContext>,
-    ) -> Result<Option<String>, SeamError> {
-        let turn = super::store_queue::on_chat(&self.db, chat_id, |d, id| {
+    fn turn_instructions(&self, chat_id: &str) -> Result<Option<TurnInstructions>, SeamError> {
+        super::store_queue::on_chat(&self.db, chat_id, |d, id| {
             match d.project_bots.turn_instructions(id)? {
                 Some(turn) => Ok(Some(turn)),
                 None => mainframe_db::shared_bots::turn_instructions(d.connection(), id),
             }
-        })?;
-        Ok(mainframe_types::turn_context::turn_preamble(turn, context))
+        })
     }
 
     fn idle_markers(&self, chat_id: &str) -> Result<Vec<ChatMessage>, SeamError> {

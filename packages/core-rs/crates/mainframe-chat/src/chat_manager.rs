@@ -96,6 +96,7 @@ pub(crate) mod notifications;
 mod plan_host;
 mod prompt_submit;
 pub use prompt_submit::{PromptAdmission, PromptRoute, PromptSubmission};
+mod queued_context;
 mod queued_message_actions;
 mod reads;
 mod resume_history;

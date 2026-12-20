@@ -26,7 +26,7 @@ impl ChatManager {
                 typed.message.blocks,
                 None,
             )
-            .await;
+            .await?;
         let message = self.store_user_message(
             chat_id,
             outgoing.message_content,

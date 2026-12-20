@@ -11,14 +11,12 @@ pub trait ChatStore: Send + Sync {
         Err(SeamError::msg("Private forks are unavailable"))
     }
 
-    /// What a turn opens with: a bot chat's instructions block, then the
-    /// sender's private `context`.
+    /// A bot chat's instructions for each turn; `None` for any other chat.
     fn turn_instructions(
         &self,
         _chat_id: &str,
-        context: Option<&mainframe_types::turn_context::TurnContext>,
-    ) -> Result<Option<String>, SeamError> {
-        Ok(mainframe_types::turn_context::turn_preamble(None, context))
+    ) -> Result<Option<mainframe_types::project_bots::TurnInstructions>, SeamError> {
+        Ok(None)
     }
 
     fn idle_markers(&self, _chat_id: &str) -> Result<Vec<ChatMessage>, SeamError> {

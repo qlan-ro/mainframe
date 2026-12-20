@@ -30,7 +30,7 @@ impl SessionSinkImpl {
         let held = !steered && self.holds_turn_queue();
         if held {
             match self.shared.deps.idle_queue_remove(&self.chat_id, uuid) {
-                Ok(true) => {}
+                Ok(true) => self.shared.queued_contexts.forget(&self.chat_id, uuid),
                 Ok(false) => return,
                 Err(_) => {
                     warn!(

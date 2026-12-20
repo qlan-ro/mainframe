@@ -1,5 +1,6 @@
 use super::*;
 use mainframe_types::sync::LockExt as _;
+use mainframe_types::turn_context::TurnContext;
 
 impl ChatManager {
     pub(super) fn held_queue_turn_running(&self, chat_id: &str) -> bool {
@@ -102,9 +103,18 @@ impl ChatManager {
         typed: NewMessage<'_>,
         grant_epoch: Option<u64>,
     ) -> Result<String, SendError> {
-        let outgoing = self
-            .prepare_outgoing(chat_id, content, attachment_ids, typed.blocks, None)
+        // A built-in never reads the sender's context, queued or not.
+        let context = typed
+            .context
+            .filter(|_| !matches!(invocation, Some(Invocation::Builtin(_))));
+        let preamble = self.turn_preamble(chat_id, context)?;
+        let mut outgoing = self
+            .prepare_typed(chat_id, content, attachment_ids, typed.blocks)
             .await;
+        // The row stores no context: one that needs it is prefaced when it goes out.
+        if !preamble.private {
+            outgoing.text = preamble.apply(outgoing.text);
+        }
         let mut input = self.build_maintenance_input(
             chat_id,
             content,
@@ -114,9 +124,14 @@ impl ChatManager {
             typed.id,
         );
         input.grant_epoch = grant_epoch;
+        input.private_context = preamble.private;
         let message = input.message.clone();
         let uuid = input.uuid.clone();
-        self.shared.deps.idle_queue_put(chat_id, &input)?;
+        self.hold_queued_context(chat_id, &uuid, context.filter(|_| preamble.private));
+        if let Err(error) = self.shared.deps.idle_queue_put(chat_id, &input) {
+            self.shared.queued_contexts.forget(chat_id, &uuid);
+            return Err(error.into());
+        }
         self.shared
             .messages
             .lock_recover()
@@ -124,5 +139,19 @@ impl ChatManager {
         self.record_queued_ref(chat_id, &message, uuid, content, attachment_ids);
         self.event_handler.emit_display(chat_id);
         Ok(message.id)
+    }
+
+    /// Binds `context` to the queue row `uuid`, replacing whatever an earlier
+    /// row under that uuid held, and drops contexts of rows gone meanwhile.
+    fn hold_queued_context(&self, chat_id: &str, uuid: &str, context: Option<&TurnContext>) {
+        let contexts = &self.shared.queued_contexts;
+        let Some(context) = context else {
+            contexts.forget(chat_id, uuid);
+            return;
+        };
+        if let Ok(rows) = self.shared.deps.idle_queue_list(chat_id) {
+            contexts.keep_rows(chat_id, &rows);
+        }
+        contexts.hold(chat_id, uuid, context.clone());
     }
 }
