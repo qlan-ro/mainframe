@@ -79,7 +79,7 @@ const data={
 {"id":"J09","legend":"A **handoff** gives a specialist one task in a separate session. The **coordinator** brings the answer back to your chat.","group":"Local projects, sessions and bots","title":"Approve a bot handoff","slice":"S2","stage":"Home and bots","action":"Coordinator suggests a handoff, inspect context and approve","result":"Open the working session and return to its report","fail":"Decline, stop or retry once after a lost reply","status":"Partial","evidence":"Fixed Iris job without general stop","walk":[]},
 {"id":"J10","legend":"**Personal memory** holds preferences only you use. A global preference applies across projects. A project preference applies in one.","group":"Local projects, sessions and bots","title":"Manage personal memory","slice":"S2","stage":"Home and bots","action":"Save a global preference in **My Work → Memory**. In **Northwind → Settings → Private memory**, save a separate preference. Return to My Work.","result":"Only the global preference appears in My Work. Edit or clear it and reopen Northwind. Its private memory stays intact. Check a new session in each project.","fail":"Cancel an edit. Verify nothing changed and Olivia sees neither of James's preferences.","status":"Missing","evidence":"No memory editor","walk":[]},
 {"id":"J11","legend":"**Northwind** is the project James shares with Olivia. **Project knowledge** is information its members and their agents can reuse.","group":"Local projects, sessions and bots","title":"Save a color choice for the project","slice":"S2","stage":"Home and bots","action":"In a private Northwind chat, tell the agent \"Save this to project knowledge. Use navy for all launch buttons.\"","result":"In another session ask \"What color should the launch buttons be?\" After J16 Olivia asks the same question. Both get navy. Only the saved sentence is shared. Home shows no Decisions card or numbered decision log.","fail":"Repeat in a fresh project without asking the agent to share the choice. Selecting text should do nothing beyond selecting it. Check that the exchange stays private.","status":"Missing","evidence":"Preset decisions only","walk":[]},
-{"id":"J12","legend":"**My Work** is your private view across projects. **Today** is the list you choose for the day.","group":"Local projects, sessions and bots","title":"Complete a personal todo","slice":"S2","stage":"Home and bots","action":"Open **My Work** just below **New session**. Add a personal todo, switch projects, return and complete it.","result":"Reopen Today and check it remains private","fail":"Try empty input and repeat offline","status":"Present","evidence":"`20-cloud.js` todo actions","walk":[]},
+{"id":"J12","legend":"**My Work** is your private view across projects. **Today** is the list you choose for the day.","group":"Local projects, sessions and bots","title":"Complete a personal todo","slice":"S2","stage":"Home and bots","action":"Open **My Work** just below **New session**. Add a personal todo, switch projects, return and complete it.","result":"Reopen Today and check it remains private","fail":"Try empty input and repeat offline","status":"Partial","evidence":"`20-cloud.js` handles todos. `desktop.mjs` puts My Work at the bottom of the sidebar","walk":[]},
 {"id":"J13","legend":"The **personal assistant** works across your projects. A **coordinator** works inside one project. Each has its own conversation.","group":"Local projects, sessions and bots","title":"Ask the personal assistant","slice":"S2","stage":"Home and bots","action":"Personal assistant, choose a project and ask, continue or delegate","result":"Return to the personal thread for an answer or report and reopen the dedicated session","fail":"Refuse an inaccessible target without forwarding context","status":"Partial","evidence":"Fixed Fieldnotes answer and Home link","walk":[]},
 {"id":"J14","legend":"A **Cloud account** identifies you to shared projects. **Local projects** can work on your Mac while you are signed out.","group":"Cloud, membership and team work","title":"Switch Cloud accounts","slice":"S3","stage":"Cloud membership","action":"Open the monochrome avatar below Settings on the left rail. Sign in, collapse the sidebar, sign out and switch accounts.","result":"The avatar shows the signed-in member in colour and returns to monochrome on sign-out. It remains visible when collapsed. Return to local work and verify private data stays separate.","fail":"Cancel sign-in without linking projects","status":"Partial","evidence":"Sign-in only in `20-cloud.js`","walk":[]},
 {"id":"J15","legend":"**James** owns **Northwind**, a project on his Mac. **Olivia** is the person he wants to invite. **Cloud** hosts the records members share.","group":"Cloud, membership and team work","title":"Invite Olivia to a local project","slice":"S3","stage":"Cloud membership","action":"Northwind settings, invite Olivia and confirm the exact migration list","result":"Reopen the same project and pending invite with old links intact","fail":"Cancel, interrupt transfer or retry delivery only","status":"Partial","evidence":"`25-members.js` combines transfer and delivery","walk":[]},
@@ -123,7 +123,7 @@ const data={
 {"id":"J53","legend":"**James** has two projects, **Northwind** and **Studio**. **Finch**, **Designer** and **Editor** are bots. **Get ready for launch** is a session with two delegated tasks. **Olivia** is a teammate.","group":"Project sidebar","title":"Navigate projects, bots and sessions","slice":"S2","stage":"Home and bots","action":"**Projects → Filter**. Select Northwind and Studio. Click **Northwind** to open its Home. Verify the first row under **Bots** reads only **Coordinator** and opens the same Home. Choose **Bots → Finch** to talk to Finch. Under **Sessions**, open **Get ready for launch**. Search for that session from the title bar. Check that the left rail has no duplicate search icon.","result":"**Proposed.** Group Northwind sessions by recent activity and filter to **Running**. Keep Studio and both bot lists unchanged. Expand the running session, open **Check every link**, then return to its parent.","fail":"Hide Northwind with the project filter while a draft is open. Keep the tab and draft. Show Northwind again, clear its session filter and reopen the same transcript. James shares only a reviewed parent branch with Olivia. Her window shows no private child names or counts.","status":"Partial","evidence":"`desktop.mjs` has project switching and a session list. Bots appear in settings. The proposed project tree is missing","walk":[]}
 ],
 "guide":["[Overview](OVERVIEW.md) · [Bots](bots.md) · [Workers](workers.md) · [Interactions](INTERACTIONS.md)","Use two Mainframe windows with fictional accounts for James and Olivia. Start with empty accounts for the [first walkthrough](#first-walkthrough). Keep what each person made for the return visit. The [four examples](#four-examples-in-two-windows) show how to try J30, J31, J39 and J50. The [glossary](#names-and-terms-by-journey) explains the names in each example.","The last column describes the [Projects, bots and artifacts simulation](https://github.com/qlan-ro/mainframe/pull/1340) at [revision `135069c72`](https://github.com/qlan-ro/mainframe/tree/135069c72545ce84f957d9e6805a7eac26a75ab0/design/canvas/proposals/projects-collab). **Missing** means that revision has no route for the action. **Partial** names a gap. **Present** means the controls and handlers cover the example in source. These observations do not verify the running prototype or backend.","The simulation can use fictional replies. It must respond to the selected user, project, worker, files and version. The [experiments](INTERACTIONS.md#experiments) check the actual data boundaries.","The proposed stages cover local drafts (S1), Home and bots (S2), Cloud membership (S3), shared versions (S4), personal workers (S5), live sharing (S6), project workers (S7) and later features (S8). Repeat a journey when its dependencies become available. X refers to an interaction check, E to an experiment, A to a draft scenario and W to a worker check."],
-"replay":["From empty state, follow J01, J02, J04, J07 and J03. Use new names and a unique phrase in the draft. Close the child tab, find it again, and check its question and reference. Switch to Studio. Nothing private from Northwind should appear there. Give Studio its own bot and session. Run J53 with both projects visible.","Continue without a reset. Use J15, J16 and J17 to invite Olivia and assign the real issue created in this run. Create both private Designers via J20. Publish the draft as **Launch brief** through J21. Copy the v1 link in J22. Have Olivia publish v2 through J23. James requests review through J24. Verify the v1 link and check the review after restoring v1 as v3. Repeat with a second brief for J26. Check that sharing a result exposed neither private conversation.","Add a worker using J27, repeat J02 remotely with J38 to J40 and open the file through J28. Delegate a Mac build through J42. Move a separate idle coding session through J43. Branch the topic through J05, change the coordinator through J08 and share the reviewed **Launch copy** branch through J30. Olivia keeps her private fork when James stops sharing. Repeat with J46 to J48. Run J50 on a separate test project so removing Olivia leaves this walkthrough intact. Try J52 with both members. Set up a project worker with J31 and J41. Test J49 and J51, then restore both members' access. Use the ownership transfer in J19 to make Olivia the owner and keep James as a member. Run J44 and J45 as Olivia and James before revocation. James starts a private session on the project worker and shares a branch of that session. Olivia forks it to her Mac, then revokes James's access to that worker through J32. She keeps the fork and the live share ends.","Repeat from a returning user's saved state. Record the board revision, journey ID, steps actually replayed, observations in both windows and any blocked step. A milestone jump can set up a failure test. It cannot demonstrate how the preceding object was created.","After the individual paths, [combine them](INTERACTIONS.md#connected-replay) to test changes of revision, access and audience while a job runs. E1 to E14 remain separate feasibility checks."],
+"replay":["From empty state, follow J01, J02, J04, J07 and J03. Use new names and a unique phrase in the draft. Close the child tab, find it again, and check its question and reference. Switch to Studio. Nothing private from Northwind should appear there. Give Studio its own bot, **Editor**, and a session called **Review the cover**. Leave Studio's coordinator greeting unanswered.","In Northwind, invite Olivia through J15. Have her accept through J16. Create an issue and assign it to her through J17. Create both private Designers through J20.","Start **Get ready for launch** in Northwind. Delegate **Check every link** and **Update the docs** as child sessions. Keep the parent running while you try J53 with both projects visible. Share only a reviewed branch of the parent with Olivia. Check that she sees no child names or counts.","Publish the draft as **Launch brief** through J21. Copy the v1 link in J22. Have Olivia publish v2 through J23. James requests review through J24. Verify the v1 link and check the review after restoring v1 as v3. Repeat with a second brief for J26. Check that sharing a result exposed neither private conversation.","Sign out of Cloud and pair a personal server through J27. Sign back in, repeat J02 remotely with J38 to J40 and open the file through J28.","Northwind's Atlas stays on **This Mac** after J03. In **Studio → Settings → Bots**, choose the personal server for Studio's Atlas before sending its first message (D57). Create a private Finch in Studio on **This Mac**. From Studio Home, ask Atlas to delegate the Mac build to that Finch through J42.","Move a separate idle coding session through J43. Return to Northwind. Fork **Launch copy** through J05, edit the coordinator instructions through J08 and share the reviewed **Launch copy** branch through J30. Olivia keeps her private fork when James stops sharing. Repeat with J46 to J48. Run J50 on a separate test project so removing Olivia leaves this walkthrough intact. Try J52 with both members.","Set up a project worker with J31 and J41. Test J49 and J51, then restore both members' access. Use the ownership transfer in J19 to make Olivia the owner and keep James as a member. Run J44 and J45 as Olivia and James before revocation. James starts a private session on the project worker and shares a branch of that session. Olivia forks it to her Mac, then revokes James's access to that worker through J32. She keeps the fork and the live share ends.","Repeat from a returning user's saved state. Record the board revision, journey ID, steps actually replayed, observations in both windows and any blocked step. A milestone jump can set up a failure test. It cannot demonstrate how the preceding object was created.","After the individual paths, [combine them](INTERACTIONS.md#connected-replay) to test changes of revision, access and audience while a job runs. E1 to E14 remain separate feasibility checks."],
 "files":"Apply [R9](workers.md#which-files-a-remote-session-uses) when J02 changes workers. The [current launch path](../../packages/core-rs/crates/mainframe-chat/src/lifecycle_manager/spawn_prep.rs) resolves a directory on the daemon host. The prototype's `60-runs.js` displays a fixed checkout of main. Neither establishes how the selected files get there."
 };
 const $=q=>document.querySelector(q), rows=data.rows, main=$('main'),nav=$('nav'),article=$('article'),key="mainframe-project-journeys-v1";
@@ -138,14 +138,38 @@ const p=s=>'<p>'+fmt(s)+'</p>', list=steps=>'<ol>'+steps.map(s=>'<li>'+fmt(s)+'<
 const status=s=>'<span class="status '+s.split(' ')[0]+'">'+s+'</span>', byId=id=>rows.find(r=>r.id===id);
 const examples=new Set('J30 J31 J39 J50'.split(' '));
 const added=new Set(rows.slice(45).map(r=>r.id)),sharing=new Set(['J30',...rows.slice(45,51).map(r=>r.id)]);
-let state={notes:{},done:{},last:'J01'},persist=true,current,filtered=[];
-try{Object.assign(state,JSON.parse(localStorage.getItem(key)||'{}'))}catch{persist=false}
-if(!byId(state.last))state.last='J01';
-function save(){
- try{localStorage.setItem(key,JSON.stringify(state));persist=true}catch{persist=false}
- if($('#saved'))$('#saved').textContent=persist?'Saved in this browser':'Temporary only. Export before closing.';
+const state={notes:{},done:{},last:'J01'};
+let persist=true,current,filtered=[];
+function loadReview(){
+ let legacy;
+ try{legacy=JSON.parse(localStorage.getItem(key))}catch{legacy=null}
+ try{
+  const last=localStorage.getItem(key+':last')??legacy?.last;
+  if(byId(last))state.last=last;
+  for(const {id} of rows){
+   const note=localStorage.getItem(key+':notes:'+id)??legacy?.notes?.[id];
+   state.notes[id]=typeof note==='string'?note:'';
+   state.done[id]=(localStorage.getItem(key+':done:'+id)??String(legacy?.done?.[id]))==='true';
+  }
+ }catch{persist=false}
+}
+function save(field,value){
+ try{localStorage.setItem(key+':'+field,value)}catch{persist=false}
+ $('#saved').textContent=persist?'Saved in this browser':'Temporary only. Export before closing.';
+}
+function syncReview(e){
+ if(!e.key?.startsWith(key+':'))return;
+ const [,field,id]=e.key.split(':');
+ if(!byId(id)||!['notes','done'].includes(field))return;
+ const value=localStorage.getItem(e.key);
+ state[field][id]=field==='notes'?value||'':value==='true';
+ if(field==='notes'&&id===current)$('#notes').value=state.notes[id];
+ if(current==='guide')renderOverview();
+ index();
 }
 function init(){
+ loadReview();
+ window.onstorage=syncReview;
  $('#brand').insertAdjacentHTML('afterbegin',icon('book'));$('.search').insertAdjacentHTML('afterbegin',icon('search'));
  $('#toggle').innerHTML=icon('menu');$('#export').innerHTML=icon('download')+' Export';
  $('.foot a').insertAdjacentHTML('afterbegin',icon('book'));$('.foot a:last-child').insertAdjacentHTML('afterbegin',icon('replay'));
@@ -203,7 +227,10 @@ function step(n){const r=neighbor(n);if(r)location.hash=r.id}
 function review(advance){
  const next=neighbor(1);
  if(advance&&state.done[current]&&!next){location.hash='guide';return}
- state.done[current]=advance||!state.done[current];save();index();
+ if(!advance||!state.done[current]){
+  state.done[current]=!state.done[current];
+  save('done:'+current,state.done[current]);index();
+ }
  if(advance&&next)location.hash=next.id;
  else reveal();
 }
@@ -221,7 +248,7 @@ function journey(r){
  const legend='<p class="legend" aria-label="In this example">'+fmt(r.legend)+'</p>';
  article.innerHTML=title+legend+(r.walk.length?'<p class="lead">'+fmt(r.action)+'</p>':'')+'<div class="cols"><div>'+left+'</div><div class="rail">'+right+'</div></div><div class="bottom row"><a class="wide push" href="#replay">Connected replay</a><button class="primary" id="advance"></button></div>';
  $('#notes').value=state.notes[r.id]||'';
- $('#notes').oninput=e=>{state.notes[r.id]=e.target.value;save();index()};
+ $('#notes').oninput=e=>{state.notes[r.id]=e.target.value;save('notes:'+r.id,e.target.value);index()};
  $('#advance').onclick=()=>review(true);
 }
 function guide(){
@@ -230,14 +257,17 @@ function guide(){
  const summary='<h2>Your review</h2><p>'+pending.length+' remaining · '+noted.length+' with notes</p>'+noted.map(r=>'<p>'+jump(r.id)+' '+esc(r.title)+'<br>'+esc(state.notes[r.id]).replaceAll('\n','<br>')+'</p>').join('');
  return '<h1>User journeys</h1>'+p(data.guide[1].replace(/\[([^\]]+)\]\(#[^)]+\)/g,'$1'))+p(data.guide[4])+'<p>Choose <strong>Examples (4)</strong> to read the walkthroughs for '+['J30','J31','J39','J50'].map(jump).join(', ')+'. Choose <strong>Sharing (7)</strong> for the sharing cases. Each journey explains the names and terms it uses. Use <kbd>←</kbd> and <kbd>→</kbd> to move between journeys. Press <kbd>/</kbd> to search. Review marks and notes stay in this browser when storage is available. Export saves a Markdown copy.</p>'+summary+'<h2>Evidence and limits</h2><div>'+totals+'</div>'+p(data.guide[2].replace('The last column','The coverage label'))+p(data.guide[3])+'<h2>Related files</h2>'+p(data.guide[0]);
 }
+function renderOverview(){
+ const content=current==='guide'?guide():'<div class="kicker">James &amp; Olivia · Two windows</div><h1>Connected replay</h1>'+list(data.replay.slice(0,-1))+p(data.replay.at(-1));
+ article.innerHTML=content+'Back to '+jump(state.last);
+}
 function show(){
  const id=location.hash.slice(1)||state.last;
  current=byId(id)||['guide','replay'].includes(id)?id:'J01';
  const r=byId(current);document.title=(r?r.id+' · '+r.title:current==='guide'?'User journeys':'Connected replay')+' | Mainframe';
  article.className=r?'':'read';
- if(r){state.last=current;journey(r);save()}
- else article.innerHTML=current==='guide'?guide():'<div class="kicker">James &amp; Olivia · Two windows</div><h1>Connected replay</h1>'+list(data.replay.slice(0,-1))+p(data.replay.at(-1));
- if(!r)article.insertAdjacentHTML('beforeend','Back to '+jump(state.last));
+ if(r){state.last=current;journey(r);save('last',current)}
+ else renderOverview();
  index();main.scrollTop=0;reveal();main.focus({preventScroll:true});
 }
 function shortcut(e){
