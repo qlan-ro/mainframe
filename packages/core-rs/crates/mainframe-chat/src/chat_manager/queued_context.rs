@@ -19,7 +19,7 @@ pub(crate) struct QueuedContexts(Mutex<HashMap<(String, String), TurnContext>>);
 
 impl QueuedContexts {
     pub(super) fn delivery_label(&self, chat_id: &str, input: &QueuedInput) -> Option<String> {
-        if input.delivery == DeliveryState::Rejected
+        if input.delivery != DeliveryState::Unconfirmed
             && input.private_context
             && input.command.is_none()
             && self.get(chat_id, &input.uuid).is_none()

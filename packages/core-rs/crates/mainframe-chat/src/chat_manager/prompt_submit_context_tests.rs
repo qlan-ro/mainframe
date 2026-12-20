@@ -83,6 +83,24 @@ async fn a_queued_prompt_whose_context_is_gone_is_refused_and_kept() {
     );
     // What a daemon restart leaves: the row, without the context it needs.
     manager.shared.queued_contexts.forget_chat("c");
+    let mut pending = queued(&manager);
+    assert_eq!(
+        manager
+            .shared
+            .restored_ref("c", &pending)
+            .delivery
+            .as_deref(),
+        Some("context-lost")
+    );
+    pending.set_delivery(DeliveryState::Unconfirmed);
+    assert_eq!(
+        manager
+            .shared
+            .restored_ref("c", &pending)
+            .delivery
+            .as_deref(),
+        Some("unconfirmed")
+    );
     finish_turn(&session, false);
     tokio::time::timeout(Duration::from_secs(2), async {
         while manager.get_queued_for_chat("c")[0].delivery.is_none() {
