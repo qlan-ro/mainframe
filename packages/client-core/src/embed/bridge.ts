@@ -67,6 +67,7 @@ export const embedQueueRows = z.array(
     attachmentIds: z.array(z.string()).optional(),
     pauseReason: z.string().optional(),
     heldByWork: z.boolean().optional(),
+    delivery: z.string().optional(),
   }),
 );
 

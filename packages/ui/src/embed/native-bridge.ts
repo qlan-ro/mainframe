@@ -81,6 +81,7 @@ function observe(controller: Controller): () => void {
           messageId,
           content,
           attachmentIds,
+          delivery,
           pauseReason: delivery ? undefined : pauseReason,
           heldByWork,
         })),

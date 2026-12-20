@@ -6,20 +6,29 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
 use mainframe_adapter_api::AdapterError;
-use mainframe_db::idle_compaction_queue::QueuedInput;
+use mainframe_db::idle_compaction_queue::{DeliveryState, QueuedInput};
 use mainframe_types::sync::LockExt as _;
 use mainframe_types::turn_context::TurnContext;
 
 use super::ChatManager;
 
-const LOST: &str = "Mainframe restarted while this message waited, so the private context it was \
-                    sent with is gone. It was not sent. Take it back and send it again.";
+const LOST: &str = "The worker restarted and lost the private instructions. Copy the message, then remove the queued original before sending.";
 
-/// Held contexts by chat id and queue row uuid.
 #[derive(Default)]
 pub(crate) struct QueuedContexts(Mutex<HashMap<(String, String), TurnContext>>);
 
 impl QueuedContexts {
+    pub(super) fn delivery_label(&self, chat_id: &str, input: &QueuedInput) -> Option<String> {
+        if input.delivery == DeliveryState::Rejected
+            && input.private_context
+            && input.command.is_none()
+            && self.get(chat_id, &input.uuid).is_none()
+        {
+            return Some("context-lost".to_owned());
+        }
+        input.delivery.recovery_label()
+    }
+
     pub(crate) fn hold(&self, chat_id: &str, uuid: &str, context: TurnContext) {
         let key = (chat_id.to_owned(), uuid.to_owned());
         self.0.lock_recover().insert(key, context);
@@ -54,8 +63,6 @@ impl QueuedContexts {
 }
 
 impl ChatManager {
-    /// What a queued row that needs its sender's context sends, its context
-    /// read in; `None` for any other row, which sends what it stored.
     pub(super) fn queued_turn_text(
         &self,
         chat_id: &str,

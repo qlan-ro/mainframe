@@ -44,7 +44,7 @@ export function QueueTray({ chatId, rows: queued, heldRows = [], editingId, edit
   const head = rows[0];
   if (!head) return null;
   const holding = heldRows.length > 0;
-  const count = holding ? heldSummary(heldRows) : queueCount(queued);
+  const count = holding ? heldSummary(heldRows) : lostContext(head) ? 'Not sent' : queueCount(queued);
   const icon = holding ? (
     <CircleAlert size={14} color={t.amber} />
   ) : 'pauseReason' in head && head.pauseReason ? (
@@ -117,6 +117,10 @@ interface QueuedMessageProps {
   onRemove: (row: TrayRow) => void;
 }
 
+function lostContext(row: TrayRow) {
+  return 'delivery' in row && row.delivery === 'context-lost';
+}
+
 function QueuedMessage({ row, index, queueHead, editing, editLocked, onEdit, onCopy, onRemove }: QueuedMessageProps) {
   const t = useTrayTheme();
   const images = row.attachmentIds?.length ?? 0;
@@ -125,6 +129,12 @@ function QueuedMessage({ row, index, queueHead, editing, editLocked, onEdit, onC
   const pause = queueHead && 'pauseReason' in row && row.pauseReason ? row : null;
   const notes = [
     held ? { text: held, color: t.amber } : null,
+    lostContext(row)
+      ? {
+          text: 'The worker restarted and lost the private instructions. Copy the message, then remove the queued original before sending.',
+          color: t.amber,
+        }
+      : null,
     editing ? { text: 'Editing in the composer', color: t.amber } : null,
     pause ? { text: `Paused · ${pause.pauseReason}`, color: t.text3 } : null,
     pause?.heldByWork ? { text: SEND_NOW_DETAIL, color: t.text3 } : null,
@@ -147,13 +157,15 @@ function QueuedMessage({ row, index, queueHead, editing, editLocked, onEdit, onC
         ))}
       </View>
       <View className="flex-row justify-end">
-        <RowAction
-          icon={Pencil}
-          label="Edit"
-          name={`Edit queued message ${n}`}
-          disabled={editLocked}
-          onPress={() => onEdit(row)}
-        />
+        {!lostContext(row) && (
+          <RowAction
+            icon={Pencil}
+            label="Edit"
+            name={`Edit queued message ${n}`}
+            disabled={editLocked}
+            onPress={() => onEdit(row)}
+          />
+        )}
         <RowAction icon={Copy} label="Copy" name={`Copy queued message ${n} to composer`} onPress={() => onCopy(row)} />
         <RowAction icon={X} label="Remove" name={`Remove queued message ${n}`} onPress={() => onRemove(row)} />
       </View>
