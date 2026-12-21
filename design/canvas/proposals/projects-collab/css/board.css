@@ -1,0 +1,33 @@
+.pc { box-sizing: border-box; width: 2720px; height: 1240px; padding: 28px 32px; background: var(--desk); color: var(--ink); font: 13px/1.45 var(--ui); -webkit-font-smoothing: antialiased; display: flex; flex-direction: column; gap: 18px; overflow: hidden }
+.lab { display: flex; align-items: center; gap: 28px; padding: 14px 18px; background: var(--lab-bg); color: var(--lab-ink); border: 1px solid var(--lab-line); border-radius: 12px; min-height: 84px }
+.lab-title { flex: 0 0 540px }
+.lab-title h1 { margin: 0; font-size: 20px; line-height: 1.3; font-weight: 600; letter-spacing: -.01em }
+.lab-title p { margin: 4px 0 0; color: var(--lab-meta); font-size: 12.5px }
+.lab-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; flex: 1; min-width: 0 }
+.lab-group { display: flex; align-items: center; gap: 8px }
+.lab-label { color: var(--lab-meta); font-size: 12px; font-weight: 500 }
+.lab-meta { color: var(--lab-meta); font-size: 12px }
+.lab-select { height: 30px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--lab-line); background: var(--lab-card); color: var(--lab-ink); max-width: 300px }
+.lab-btn, .lab-seg { height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--lab-line); background: var(--lab-card); color: var(--lab-ink); font-weight: 500; display: inline-flex; align-items: center; gap: 6px }
+.lab-btn:hover, .lab-seg:hover { border-color: var(--lab-meta) }
+.lab-dot { width: 8px; height: 8px; border-radius: 50% }
+.seg-on .lab-dot { background: var(--ok) }
+.seg-off .lab-dot { background: transparent; border: 1.5px solid var(--lab-meta) }
+.seg-off { color: var(--lab-meta) }
+.lab-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--lab-ink) }
+.stage { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 48px; flex: none }
+.side { display: flex; flex-direction: column; gap: 8px; min-width: 0 }
+.persona { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--lab-ink); font-size: 13px; height: 26px }
+.persona b { font-size: 14px }
+.persona span { color: var(--lab-meta) }
+.persona-face { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--lab-ink); color: var(--lab-bg) !important; font-size: 11px; font-weight: 600 }
+.persona-net { margin-left: auto; font-size: 12px; font-weight: 500 }
+.persona-net.seg-on { color: var(--ok) !important }
+.cloud { flex: 1; min-height: 0; padding: 12px 18px; background: var(--lab-bg); color: var(--lab-ink); border: 1px solid var(--lab-line); border-radius: 12px; display: flex; flex-direction: column; gap: 6px; overflow: hidden }
+.cloud-head { display: flex; gap: 16px; margin: 0; font-size: 13px; align-items: baseline }
+.cloud-head span { color: var(--lab-meta) }
+.cloud-clock { margin-left: auto; font-variant-numeric: tabular-nums }
+.cloud-log { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(3, auto); grid-auto-flow: column; gap: 2px 32px; font-size: 12.5px }
+.cloud-log li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.cloud-time { color: var(--lab-meta); font-variant-numeric: tabular-nums; margin-right: 10px }
+.cloud-log li:first-child { font-weight: 500 }
