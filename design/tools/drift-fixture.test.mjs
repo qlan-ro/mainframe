@@ -13,7 +13,7 @@ async function renderFixture() {
     button.setAttribute('title', window.crypto.randomUUID());
     const task = LIVE_TASKS()[0];
     button.textContent = task.description + ' ' + (CAPTURE_TIME - task.startedAt) / 60_000;
-    return await window.eval('(' + serialise.toString() + ')([])');
+    return await window.eval('(' + serialise.toString() + ')({aliases: []})');
   } finally {
     window.close();
   }
@@ -31,13 +31,26 @@ test('serialisation preserves the live select value', async () => {
   });
   try {
     window.document.querySelector('select').value = 'Second';
-    const { html } = await window.eval('(' + serialise.toString() + ')([])');
+    const { html } = await window.eval('(' + serialise.toString() + ')({aliases: []})');
     const capture = new JSDOM(html);
     try {
       assert.equal(capture.window.document.querySelector('select').value, 'Second');
     } finally {
       capture.window.close();
     }
+  } finally {
+    window.close();
+  }
+});
+
+test('interactive captures bind navigation only to the cloned controls', async () => {
+  const { window } = new JSDOM('<button data-testid="files">Files</button>', { runScripts: 'outside-only' });
+  try {
+    const capture = window.eval('(' + serialise.toString() + ')');
+    const { html } = await capture({ aliases: [], links: { '[data-testid=files]': 'tree' } });
+    assert.match(html, /data-dcb-link="tree"/);
+    assert.doesNotMatch(html, /data-testid/);
+    assert.equal(window.document.querySelector('[data-dcb-link]'), null);
   } finally {
     window.close();
   }
