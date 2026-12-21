@@ -58,24 +58,33 @@ fn other_field(field: &str) -> String {
     format!("{field}_other")
 }
 
-/// The provider's `id` when neither it nor its free-text field is taken yet,
-/// else `q{index}`, lengthened until both are free.
-fn unique_field(index: usize, id: Option<&str>, taken: &mut HashSet<String>) -> String {
+/// The provider's `id` when neither it nor the free-text field it needs is
+/// taken yet, else `q{index}`, lengthened until both are free.
+fn unique_fields(
+    index: usize,
+    id: Option<&str>,
+    takes_text: bool,
+    taken: &mut HashSet<String>,
+) -> (String, Option<String>) {
+    let other = |field: &str| takes_text.then(|| other_field(field));
+    let is_taken = |field: &String| {
+        taken.contains(field) || other(field).is_some_and(|other| taken.contains(&other))
+    };
     let mut field = id.map_or_else(|| format!("q{index}"), str::to_string);
-    if taken.contains(&field) || taken.contains(&other_field(&field)) {
+    if is_taken(&field) {
         field = format!("q{index}");
     }
-    while taken.contains(&field) || taken.contains(&other_field(&field)) {
+    while is_taken(&field) {
         field.push('_');
     }
+    let other = other(&field);
     taken.insert(field.clone());
-    taken.insert(other_field(&field));
-    field
+    taken.extend(other.clone());
+    (field, other)
 }
 
 fn question(index: usize, raw: &Value, taken: &mut HashSet<String>) -> Question {
     let id = text_at(raw, "id");
-    let field = unique_field(index, id, taken);
     let text = raw
         .as_str()
         .or(text_at(raw, "question"))
@@ -92,10 +101,11 @@ fn question(index: usize, raw: &Value, taken: &mut HashSet<String>) -> Question 
     let takes_text = schema.is_none()
         && !choices.is_empty()
         && raw.get("isOther").and_then(Value::as_bool) != Some(false);
+    let (field, other) = unique_fields(index, id, takes_text, taken);
     Question {
         key: id.unwrap_or(text).to_string(),
-        other: takes_text.then(|| other_field(&field)),
         field,
+        other,
         text: text.to_string(),
         header: text_at(raw, "header").map(str::to_string),
         choices,

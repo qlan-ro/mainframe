@@ -24,7 +24,7 @@ impl RevisionLog {
     }
 
     /// Record one display revision: one bump, only when an item changed,
-    /// appeared or vanished. A changed or new item is stamped with the new
+    /// appeared, vanished or moved to another container. A changed or new item is stamped with the new
     /// revision; an unchanged one keeps its old one, so [`Self::plan`] can
     /// tell "not yet seen past the cursor" apart from "touched since". Only
     /// the changed containers' items are compared. `full` is called only when
@@ -58,13 +58,13 @@ impl RevisionLog {
             .items()
             .filter(|item| !matches!(self.items.get(item.id()), Some((_, prev)) if prev == *item))
             .collect();
-        let outcome = if vanished.is_empty() && changed.is_empty() {
+        let moved = self.containers.positions_changed(delta);
+        let outcome = if vanished.is_empty() && changed.is_empty() && !moved {
             RecordOutcome::Unchanged
         } else {
             RecordOutcome::Recorded(self.advance(vanished, changed))
         };
-        // Items can move between containers with nothing else about them changed.
-        if self.containers.positions_changed(delta) {
+        if moved {
             self.structure_revision = self.revision;
         }
         self.containers.update(delta);

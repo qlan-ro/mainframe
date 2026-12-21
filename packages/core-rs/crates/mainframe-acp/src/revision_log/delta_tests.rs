@@ -158,25 +158,25 @@ fn an_unseeded_log_records_full_for_an_incremental_delta() {
 
     assert_eq!(actual_outcome, ref_outcome);
     assert_eq!(reference.boundary(), actual.boundary());
+    assert_eq!(
+        actual.record(&flatten(&containers)),
+        RecordOutcome::Unchanged,
+        "both containers were recorded"
+    );
 }
 
-/// A tombstone keeps the position its item had, so a window resumed across a
-/// move cannot tell whether a cleared item was inside it.
+/// The client is not sent the move, so its window may lack what moved in.
 #[test]
 fn a_container_that_only_moved_makes_an_older_window_replay_in_full() {
-    let steps = [
-        vec![vec![msg("a", "hi")], vec![], vec![msg("b", "x")]],
-        vec![vec![msg("a", "hi there")], vec![], vec![msg("b", "x")]],
-        vec![vec![msg("a", "hi there")], vec![msg("b", "x")]],
-    ];
+    let before = vec![vec![msg("a", "hi")], vec![msg("b", "x")]];
+    let after = vec![vec![msg("b", "x")], vec![msg("a", "hi")]];
     let mut log = log();
-    log.record_delta(&EncodedDelta::full(steps[0].clone()), Vec::new);
+    log.record_delta(&EncodedDelta::full(before.clone()), Vec::new);
     let cursor = log.boundary();
-    log.record_delta(&delta_between(&steps[0], &steps[1]), Vec::new);
-    let moved = log.record_delta(&delta_between(&steps[1], &steps[2]), Vec::new);
-    assert_eq!(moved, RecordOutcome::Unchanged);
+    let moved = log.record_delta(&delta_between(&before, &after), Vec::new);
+    assert_eq!(moved, RecordOutcome::Recorded(cursor.revision + 1));
     assert_eq!(
-        log.plan_window(&cursor, &[msg("b", "x")], 1, "b"),
+        log.plan_window(&cursor, &flatten(&after), 0, "b"),
         ReplayPlan::Full
     );
 }

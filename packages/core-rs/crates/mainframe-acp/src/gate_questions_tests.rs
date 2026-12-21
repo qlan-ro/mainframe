@@ -112,14 +112,14 @@ fn every_question_gets_form_fields_of_its_own() {
     }
 }
 
-/// A provider's own schema goes out as given, and typed values come back as
-/// the labels its adapter converts.
+/// A provider's own schema and field names go out as given, and typed values
+/// come back as the labels its adapter converts.
 #[test]
 fn a_provider_schema_round_trips_typed_values_through_labels() {
     let request = asking(json!([
         {"id": "ok", "question": "Proceed?", "schema": {"type": "boolean"}, "required": true,
          "options": [{"label": "Yes", "value": true}, {"label": "No", "value": false}]},
-        {"id": "n", "question": "How many?", "schema": {"type": "integer", "minimum": 1}},
+        {"id": "mode_other", "question": "How many?", "schema": {"type": "integer", "minimum": 1}},
         {"id": "mode", "question": "Mode?", "schema": {"type": "string", "oneOf": [
             {"const": "f", "title": "Fast"}]},
          "options": [{"label": "Fast", "value": "f"}]},
@@ -130,8 +130,12 @@ fn a_provider_schema_round_trips_typed_values_through_labels() {
         json!({"type": "integer", "minimum": 1})
     );
     assert!(questions[0].required && questions.iter().all(|q| q.other.is_none()));
-    let (answers, _) = answered(&request, json!({"ok": false, "n": 3, "mode": "f"})).unwrap();
-    assert_eq!(answers, json!({"ok": "No", "n": "3", "mode": "Fast"}));
+    let (answers, _) =
+        answered(&request, json!({"ok": false, "mode_other": 3, "mode": "f"})).unwrap();
+    assert_eq!(
+        answers,
+        json!({"ok": "No", "mode_other": "3", "mode": "Fast"})
+    );
 }
 
 #[test]
