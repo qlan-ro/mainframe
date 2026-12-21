@@ -1,26 +1,12 @@
 //! What the turn stamp reads of an encoded item, and how it is written.
 
-use mainframe_types::acp::extensions::{MAINFRAME_META_NAMESPACE, TurnItemMeta};
+use mainframe_types::acp::extensions::TurnItemMeta;
 use serde_json::Value;
 
 use super::super::{EncodedItem, ItemRole};
 
-pub(crate) fn ns(item: &EncodedItem) -> Option<&serde_json::Map<String, Value>> {
-    match item {
-        EncodedItem::Message { meta, .. }
-        | EncodedItem::Thought { meta, .. }
-        | EncodedItem::ToolCall { meta, .. } => {
-            meta.as_ref()?.get(MAINFRAME_META_NAMESPACE)?.as_object()
-        }
-    }
-}
-
-fn is_child(item: &EncodedItem) -> bool {
-    ns(item).is_some_and(|ns| ns.contains_key("parentToolCallId"))
-}
-
 fn is_marker(item: &EncodedItem) -> bool {
-    ns(item).is_some_and(|ns| {
+    item.namespace().is_some_and(|ns| {
         [
             "kind",
             "skillLoaded",
@@ -75,7 +61,7 @@ pub(crate) fn is_marker_tool(title: &str) -> bool {
 }
 
 pub(crate) fn fact(item: &EncodedItem) -> Fact {
-    if is_child(item) && !matches!(scope_fact(item), Fact::Prompt | Fact::Marker) {
+    if item.parent().is_some() && !matches!(scope_fact(item), Fact::Prompt | Fact::Marker) {
         return Fact::Child;
     }
     scope_fact(item)
@@ -107,31 +93,18 @@ pub(crate) fn budget_fact(item: &EncodedItem) -> Fact {
     }
 }
 
+fn turn_value(item: &EncodedItem) -> Option<&Value> {
+    item.namespace()?.get("turn")
+}
+
 /// The stamp `annotate` left on `item`, if any.
 pub(crate) fn stamp_of(item: &EncodedItem) -> Option<TurnItemMeta> {
-    serde_json::from_value(ns(item)?.get("turn")?.clone()).ok()
+    serde_json::from_value(turn_value(item)?.clone()).ok()
 }
 
 pub(crate) fn stamp(item: &mut EncodedItem, turn: TurnItemMeta) {
-    let meta = match item {
-        EncodedItem::Message { meta, .. }
-        | EncodedItem::Thought { meta, .. }
-        | EncodedItem::ToolCall { meta, .. } => meta,
-    };
-    let Ok(value) = serde_json::to_value(turn) else {
-        return;
-    };
-    let ns = meta
-        .get_or_insert_with(|| serde_json::json!({ MAINFRAME_META_NAMESPACE: {} }))
-        .as_object_mut()
-        .and_then(|outer| {
-            outer
-                .entry(MAINFRAME_META_NAMESPACE)
-                .or_insert_with(|| serde_json::json!({}))
-                .as_object_mut()
-        });
-    if let Some(ns) = ns {
-        ns.insert("turn".into(), value);
+    if let (Ok(turn), Some(ns)) = (serde_json::to_value(turn), item.namespace_mut()) {
+        ns.insert("turn".into(), turn);
     }
 }
 
@@ -139,23 +112,12 @@ pub(crate) fn stamp(item: &mut EncodedItem, turn: TurnItemMeta) {
 /// client holding `held` must be sent so its stamp matches a later encoding
 /// (`SessionState::restamp_held`). Everything else stays as `held` has it.
 pub fn restamped(held: &EncodedItem, fresh: &EncodedItem) -> Option<EncodedItem> {
-    let fresh_turn = ns(fresh).and_then(|ns| ns.get("turn"));
-    if ns(held).and_then(|ns| ns.get("turn")) == fresh_turn {
+    let fresh_turn = turn_value(fresh);
+    if turn_value(held) == fresh_turn {
         return None;
     }
     let mut item = held.clone();
-    let meta = match &mut item {
-        EncodedItem::Message { meta, .. }
-        | EncodedItem::Thought { meta, .. }
-        | EncodedItem::ToolCall { meta, .. } => meta,
-    };
-    let outer = meta
-        .get_or_insert_with(|| serde_json::json!({}))
-        .as_object_mut()?;
-    let ns = outer
-        .entry(MAINFRAME_META_NAMESPACE)
-        .or_insert_with(|| serde_json::json!({}))
-        .as_object_mut()?;
+    let ns = item.namespace_mut()?;
     match fresh_turn {
         Some(turn) => ns.insert("turn".into(), turn.clone()),
         None => ns.remove("turn"),

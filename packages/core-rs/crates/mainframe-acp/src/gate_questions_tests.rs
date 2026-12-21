@@ -88,6 +88,30 @@ fn provider_ids_name_the_fields_and_key_the_answers() {
     );
 }
 
+/// Two answers under one form field would overwrite each other.
+#[test]
+fn every_question_gets_form_fields_of_its_own() {
+    let asked = |id: &str| json!({"id": id, "question": id, "options": [{"label": "Yes"}]});
+    for ids in [
+        ["q1", "q1", "q2"],
+        ["store", "store_other", "store"],
+        ["store_other", "store", "q1"],
+    ] {
+        let questions = read(&asking(ids.iter().copied().map(asked).collect())).unwrap();
+        let fields: Vec<&str> = questions
+            .iter()
+            .flat_map(|q| [Some(q.field.as_str()), q.other.as_deref()])
+            .flatten()
+            .collect();
+        let distinct: HashSet<&&str> = fields.iter().collect();
+        assert_eq!(
+            (fields.len(), distinct.len()),
+            (6, 6),
+            "{ids:?}: {fields:?}"
+        );
+    }
+}
+
 /// A provider's own schema goes out as given, and typed values come back as
 /// the labels its adapter converts.
 #[test]

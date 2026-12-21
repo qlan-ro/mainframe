@@ -30,7 +30,7 @@ fn suppresses_older_revisions_and_sends_deltas_for_a_prepended_page() {
         changes: vec![(0, vec![item("old", "changed")])],
     };
     assert!(stream.on_revision_delta(&old, Vec::new, 0, None).is_empty());
-    stream.prepend_history(1, &[vec![item("page", "old")]], 3, Default::default());
+    stream.prepend_history(1, &[vec![item("page", "old")]], Default::default());
     let page = EncodedDelta {
         full: false,
         len: 3,
@@ -101,7 +101,7 @@ fn page_seeding_does_not_swallow_a_buffered_tail_removal() {
         changes: vec![(3, vec![item("overlay", "temporary")])],
     };
     stream.on_revision_delta(&added, Vec::new, 0, None);
-    stream.prepend_history(1, &[vec![item("page", "old")]], 3, Default::default());
+    stream.prepend_history(1, &[vec![item("page", "old")]], Default::default());
     let removal = EncodedDelta {
         full: false,
         len: 3,
@@ -167,7 +167,6 @@ fn partial_prepend_retains_the_suffix_index_for_later_removals() {
     stream.prepend_history(
         0,
         &[vec![item("parent", "parent"), item("page", "earlier")]],
-        1,
         Default::default(),
     );
     stream.set_history_floor("page");
@@ -190,7 +189,6 @@ fn a_page_does_not_swallow_a_buffered_update_to_shared_parent_context() {
     stream.prepend_history(
         0,
         &[vec![item("parent", "parent new"), page.clone()]],
-        1,
         Default::default(),
     );
     stream.set_history_floor("page");
@@ -281,7 +279,6 @@ fn a_page_after_a_raise_replaces_the_forgotten_items_instead_of_finding_them_hel
             vec![item("b1", "fresh"), item("b2", "fresh")],
             vec![item("c", "fresh")],
         ],
-        4,
         Default::default(),
     );
     // A chunk for a prepended item extends the fresh copy, not the stale one held before the raise.

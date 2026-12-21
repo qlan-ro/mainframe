@@ -92,13 +92,20 @@ impl SessionState {
     /// they are never overlay-created, and the flows that remove them
     /// (truncation, `/clear`) re-seed every attached session via resume.
     pub fn diff(&mut self, new_items: &[EncodedItem]) -> Vec<SessionUpdate> {
-        let new_ids: HashSet<&str> = new_items.iter().map(EncodedItem::id).collect();
-        let gone: Vec<String> = self
-            .items
-            .keys()
-            .filter(|id| !new_ids.contains(id.as_str()))
-            .cloned()
-            .collect();
+        let gone = self.items.keys().cloned().collect();
+        self.converge(gone, new_items)
+    }
+
+    /// Clear what of `gone` is not among `new_items`, then create or revise
+    /// each of those.
+    fn converge<'a>(
+        &mut self,
+        mut gone: HashSet<String>,
+        new_items: impl IntoIterator<Item = &'a EncodedItem> + Clone,
+    ) -> Vec<SessionUpdate> {
+        for item in new_items.clone() {
+            gone.remove(item.id());
+        }
         let mut updates = self.clear_vanished(gone);
         for item in new_items {
             self.compare(item, &mut updates);
@@ -124,22 +131,17 @@ impl SessionState {
     /// Forget the message and thought items among `gone` and return their
     /// clearing upserts, in id order so multi-item clears are stable. Tool
     /// calls and compactions, which ACP cannot remove, stay held (see [`Self::diff`]).
-    fn clear_vanished(&mut self, gone: impl IntoIterator<Item = String>) -> Vec<SessionUpdate> {
-        let mut vanished: Vec<String> = gone
-            .into_iter()
-            .filter(|id| {
-                self.items.get(id).is_none_or(|item| {
-                    !matches!(item, EncodedItem::ToolCall { .. })
-                        && crate::compaction::marker_id(item).is_none()
-                })
-            })
-            .collect();
-        vanished.sort();
-        vanished
-            .into_iter()
-            .filter_map(|id| self.items.remove(&id))
-            .map(|item| clear_update(&item))
-            .collect()
+    fn clear_vanished(&mut self, gone: HashSet<String>) -> Vec<SessionUpdate> {
+        let mut gone: Vec<String> = gone.into_iter().collect();
+        gone.sort();
+        let mut updates = Vec::new();
+        for id in gone {
+            if let Some(clear) = self.items.get(&id).and_then(clear_update) {
+                self.items.remove(&id);
+                updates.push(clear);
+            }
+        }
+        updates
     }
 }
 

@@ -1,6 +1,6 @@
-//! `RevisionLog::record_delta` equivalence: outcomes, revision stamps,
-//! tombstones, and later `plan` output must match `record`'s for the same
-//! sequence of snapshots.
+//! An incremental delta leaves the same outcomes, revision stamps, tombstones
+//! and later `plan` output as the full snapshot it stands for (`record`, the
+//! flat test helper).
 
 use mainframe_types::acp::tool_call::{ToolCallStatus, ToolKind};
 use serde_json::Value;
@@ -158,4 +158,25 @@ fn an_unseeded_log_records_full_for_an_incremental_delta() {
 
     assert_eq!(actual_outcome, ref_outcome);
     assert_eq!(reference.boundary(), actual.boundary());
+}
+
+/// A tombstone keeps the position its item had, so a window resumed across a
+/// move cannot tell whether a cleared item was inside it.
+#[test]
+fn a_container_that_only_moved_makes_an_older_window_replay_in_full() {
+    let steps = [
+        vec![vec![msg("a", "hi")], vec![], vec![msg("b", "x")]],
+        vec![vec![msg("a", "hi there")], vec![], vec![msg("b", "x")]],
+        vec![vec![msg("a", "hi there")], vec![msg("b", "x")]],
+    ];
+    let mut log = log();
+    log.record_delta(&EncodedDelta::full(steps[0].clone()), Vec::new);
+    let cursor = log.boundary();
+    log.record_delta(&delta_between(&steps[0], &steps[1]), Vec::new);
+    let moved = log.record_delta(&delta_between(&steps[1], &steps[2]), Vec::new);
+    assert_eq!(moved, RecordOutcome::Unchanged);
+    assert_eq!(
+        log.plan_window(&cursor, &[msg("b", "x")], 1, "b"),
+        ReplayPlan::Full
+    );
 }

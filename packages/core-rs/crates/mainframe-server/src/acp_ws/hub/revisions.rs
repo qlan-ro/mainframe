@@ -65,7 +65,7 @@ impl RevisionRegistry {
 
     /// Rotate `chat_id` onto a fresh, unseeded log under a new epoch.
     /// `TranscriptCleared`, `Resync`, a finished compaction, and a vanished
-    /// tool call (which `RevisionLog::record` cannot express) all invalidate
+    /// tool call (which `RevisionLog` cannot express) all invalidate
     /// every cursor issued against the old epoch outright. A no-op for a
     /// chat with no log: nobody has resumed with revision cursors for it,
     /// so there is nothing to invalidate.

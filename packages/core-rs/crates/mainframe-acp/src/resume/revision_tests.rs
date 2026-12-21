@@ -8,7 +8,6 @@ use std::sync::{LazyLock, Mutex};
 
 use mainframe_types::acp::content::ContentBlock;
 use mainframe_types::acp::extensions::RevisionCursor;
-use serde_json::json;
 
 use super::*;
 use crate::encoder::ItemRole;
@@ -21,6 +20,13 @@ static NO_PREVIEWS: LazyLock<HashSet<String>> = LazyLock::new(HashSet::new);
 /// captured boundary and `log`'s current one are the same value.
 fn boundary_of(log: &Mutex<RevisionLog>) -> RevisionCursor {
     log.lock().unwrap().boundary()
+}
+
+fn revision(epoch: &str, revision: u64) -> ReplayCursor {
+    ReplayCursor::Revision(RevisionCursor {
+        epoch: epoch.to_string(),
+        revision,
+    })
 }
 
 fn msg(id: &str, text: &str) -> EncodedItem {
@@ -49,7 +55,7 @@ fn a_legacy_cursor_on_an_opted_in_connection_still_gets_the_boundary() {
     let resolved = resolve(
         &items,
         &containers_of(&items),
-        Some(&json!({ "type": "start" })),
+        &ReplayCursor::Start,
         Some((&log, boundary_of(&log))),
         &NO_PREVIEWS,
     );
@@ -73,17 +79,17 @@ fn an_unseeded_log_is_seeded_from_the_snapshot() {
     resolve(
         &items,
         &containers_of(&items),
-        None,
+        &ReplayCursor::Start,
         Some((&log, boundary_of(&log))),
         &NO_PREVIEWS,
     );
 
     // A later revision cursor at revision 0 (the seed) sees no changes.
-    let cursor = json!({ "type": "_mainframe.dev/revision", "epoch": "ep_1", "revision": 0 });
+    let cursor = revision("ep_1", 0);
     let resolved = resolve(
         &items,
         &containers_of(&items),
-        Some(&cursor),
+        &cursor,
         Some((&log, boundary_of(&log))),
         &NO_PREVIEWS,
     );
@@ -98,12 +104,12 @@ fn an_unknown_epoch_falls_back_to_a_full_replay_with_the_new_cursor() {
         let mut locked = log.lock().unwrap();
         locked.record(&[msg("m1", "hello")]);
     }
-    let cursor = json!({ "type": "_mainframe.dev/revision", "epoch": "ep_stale", "revision": 1 });
+    let cursor = revision("ep_stale", 1);
     let items = [msg("m1", "hello")];
     let resolved = resolve(
         &items,
         &containers_of(&items),
-        Some(&cursor),
+        &cursor,
         Some((&log, boundary_of(&log))),
         &NO_PREVIEWS,
     );
