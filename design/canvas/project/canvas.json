@@ -58,6 +58,15 @@
       "x": 5560,
       "y": 0
     },
+    "Proposal-ProjectsBotsArtifacts.dc.html": {
+      "h": 1240,
+      "is_interactive": true,
+      "page": "proposals",
+      "title": "Projects, bots and artifacts · James and Olivia",
+      "w": 2720,
+      "x": 7200,
+      "y": 0
+    },
     "Proposal-TurnNavigator.dc.html": {
       "h": 1450,
       "page": "proposals",
@@ -749,6 +758,7 @@
   },
   "order": [
     "Proposal-ProjectOverview.dc.html",
+    "Proposal-ProjectsBotsArtifacts.dc.html",
     "Proposal-TranscriptMarkersLight.dc.html",
     "Proposal-TranscriptMarkersDark.dc.html",
     "Proposal-TurnNavigator.dc.html",
