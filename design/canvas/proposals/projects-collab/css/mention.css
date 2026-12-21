@@ -1,0 +1,14 @@
+.pc .mention-field { font:14px/21px var(--ui); padding:2px 4px 8px; width:100%; min-height:52px; max-height:192px; overflow:auto; overflow-wrap:anywhere; white-space:pre-wrap; color:var(--ink); outline:0; cursor:text }
+.mention-field[data-empty=true]::before { content:attr(data-placeholder); color:var(--meta); pointer-events:none; position:absolute }
+.mention-field[contenteditable=false] { cursor:default }
+.bot-token { display:inline-flex; align-items:center; vertical-align:-3px; margin:0 1px; gap:4px; padding:0 6px; min-width:0; max-width:min(230px,95%); height:20px; border-radius:32px; border:1px solid var(--hair); background:var(--q); color:var(--accent-ink); font:400 12px/1 var(--mono); white-space:nowrap; user-select:none }
+.pc .bot-token .ic { width:12px; height:12px; color:inherit; stroke-width:2 }
+.mention-field .bot-token, .msg-me .bot-token { margin-right:4px }
+.bot-token span, .mention-list button span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.mention-list { position:absolute; bottom:calc(100% + 6px); left:0; width:100%; padding:4px; max-height:min(288px,42vh); overflow:auto; border-radius:10px; background:var(--card); box-shadow:var(--float); z-index:8 }
+.mention-list button { height:34px; font-size:14px; color:var(--ink); gap:6px }
+.mention-list button[aria-selected=true] { background:var(--sel) }
+.mention-list small { font-size:12px; font-weight:400; color:var(--meta); flex:none; margin-left:auto }
+@container compose (width < 400px) {
+  .pc .mention-field { min-height:32px }
+}

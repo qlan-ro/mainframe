@@ -1,0 +1,36 @@
+<!-- Copied from https://github.com/open-mercato/cezar/blob/5712d9f2d71254af668a0449f05fac098185f588/docs/site/content/docs/03-features/git-and-github/diff-comments.mdx (Cezar, MIT License, Copyright (c) 2026 Patryk Lewczuk). Relative links point back to that commit. -->
+
+---
+title: "Comments on changed lines"
+description: "Give the agent feedback on a specific line or range in a diff."
+related:
+  links:
+    - architecture/run-lifecycle
+sources:
+  - label: "Implementation"
+    path: packages/web/src/routes/task-git/task-changes.tsx
+    line: 84
+    commit: 0355f9c9e46373c342dcb8a4d466df48e3f90d3e
+---
+In Changes, attach a comment to a line or range of changes. Comments go into the same message field used for the conversation. You can edit them, remove them, and send them with an instruction.
+
+## Where to find it
+
+Task → Changes
+
+## How to use it
+
+1. Open a file in the diff and select a line or range.
+2. Add your comment and any further comments.
+3. Send them from the message field below the changes.
+
+> **Good to know**: Comments go to the agent session. Saving a comment in Cezar does not publish a GitHub review.
+
+## GitHub review comments
+
+When the task has a pull request, its GitHub review comments appear on the lines they refer to, with replies under the first comment. Comments that no longer match a line in the diff are listed in a "not on this diff" group at the top. The file list and each file header show how many GitHub comments a file has.
+
+- **Reply** posts your answer in that GitHub thread, with your own `gh` sign-in.
+- **Add to chat** adds the thread to the message box as a chip, like your own comments, so it goes to the agent with your next message. The ✕ on the chip removes it.
+
+> **Good to know**: GitHub comments can't be edited or deleted from Cezar. Their line numbers are the pull request's, so unpushed edits in the task can shift a comment by a line or two.
