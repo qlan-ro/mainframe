@@ -5,20 +5,27 @@ import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { DraftCfg } from '@/features/sessions/runtime/draft-config';
 
-const { git, checkout, patch } = vi.hoisted(() => ({
+const { git, checkout, patch, abandon } = vi.hoisted(() => ({
   git: { getGitBranch: vi.fn(), getGitBranches: vi.fn(), getProjectWorktrees: vi.fn() },
   checkout: vi.fn(),
   patch: vi.fn(),
+  abandon: vi.fn(),
 }));
 vi.mock('@/lib/api/git', () => git);
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
 vi.mock('@/features/sessions/runtime/draft-config', () => ({ patchDraftConfig: (...a: unknown[]) => patch(...a) }));
+vi.mock('@/features/sessions/runtime/new-thread-coordinator', () => ({
+  abandonCreateForLocal: (...a: unknown[]) => abandon(...a),
+  isCreatePending: () => false,
+}));
 vi.mock('@/lib/toast', () => ({ mfToast: { info: vi.fn(), error: vi.fn() } }));
 vi.mock('@/features/git/use-branch-actions', () => ({ useBranchActions: () => ({ handleCheckout: checkout }) }));
 vi.mock('@/features/git/BranchPopover', () => ({
   BranchPopover: ({ open }: { open: boolean }) => (open ? <div data-testid="git-branch-popover" /> : null),
 }));
 
+import { useProjectsStore } from '@/store/projects';
+import type { Project } from '@qlan-ro/mainframe-types';
 import { draftItemsOf, useDraftContent } from '../../draft-content/draft-content-store';
 import { DraftBranchPicker } from '../DraftBranchPicker';
 import { useProjectBranches } from '../project-branches';
@@ -50,6 +57,7 @@ const knownBranch = () => useProjectBranches.getState().byProject.p1;
 
 beforeEach(() => {
   vi.resetAllMocks();
+  useProjectsStore.setState({ projects: [{ id: 'p1', path: '/repo', name: 'repo' } as Project] });
   useProjectBranches.setState({ byProject: {} });
   useDraftContent.setState({ byThread: {} });
   useDraftContent.getState().add('local-1', [NOTE]);
@@ -57,7 +65,6 @@ beforeEach(() => {
   git.getGitBranch.mockResolvedValue({ branch: 'main' });
   git.getGitBranches.mockResolvedValue(branches('main', 'main', 'feat/x', 'session-2'));
   git.getProjectWorktrees.mockResolvedValue([
-    { path: '/repo', branch: 'refs/heads/main' },
     { path: '/repo/.worktrees/old', branch: 'refs/heads/feat/old' },
     { path: '/repo/.worktrees/loose', branch: null },
   ]);
@@ -84,6 +91,15 @@ it('lists branches and the project’s other worktrees, and shares the current b
   expect(screen.getByTestId('git-branch-popover')).toBeInTheDocument();
 });
 
+it('still leaves out the project checkout if the worktree list ever includes it', async () => {
+  git.getProjectWorktrees.mockResolvedValue([
+    { path: '/repo', branch: 'refs/heads/main' },
+    { path: '/repo/.worktrees/old', branch: 'refs/heads/feat/old' },
+  ]);
+  await openPicker();
+  expect(rows('[data-testid^="composer-branch-worktree-"]')).toEqual(['composer-branch-worktree-feat/old']);
+});
+
 it.each<[string, Partial<DraftCfg>, string[]]>([
   ['main', {}, ['branch-option-main']],
   ['Temporary', { temporary: true }, ['temporary-toggle']],
@@ -100,7 +116,6 @@ it.each<[string, Partial<DraftCfg>, string[]]>([
 it.each<[string, Partial<DraftCfg>, Partial<DraftCfg>, number]>([
   ['branch-new-worktree', {}, { pendingWorktree: { baseBranch: 'main', branchName: 'session-1' } }, 0],
   ['branch-worktree-feat/old', {}, ATTACHED, 0],
-  ['branch-worktree-loose (detached)', {}, { worktreePath: '/repo/.worktrees/loose', branchName: 'detached' }, 0],
   ['temporary-toggle', {}, { temporary: true }, 1],
   ['temporary-toggle', PENDING, { temporary: true }, 0],
   ['temporary-toggle', { temporary: true }, {}, 1],
@@ -109,16 +124,30 @@ it.each<[string, Partial<DraftCfg>, Partial<DraftCfg>, number]>([
 ])('picking %s on %j moves the draft to %j', async (option, draft, next, notes) => {
   await openPicker(draft);
   pick(option);
+  expect(abandon).toHaveBeenCalledExactlyOnceWith('local-1');
   expect(patch).toHaveBeenCalledExactlyOnceWith('local-1', { ...NONE, ...next });
   expect(draftItemsOf('local-1')).toHaveLength(notes);
   expect(checkout).not.toHaveBeenCalled();
 });
 
-it('suggests a name no branch has for a new worktree', async () => {
-  git.getGitBranches.mockResolvedValue(branches('main', 'main', 'session-1'));
+it('disables detached-HEAD worktrees and says why in the row', async () => {
+  await openPicker();
+  const detached = screen.getByTestId('composer-branch-worktree-loose (detached)');
+  expect(detached).toHaveAttribute('data-disabled', 'true');
+  expect(detached).toHaveAttribute('aria-disabled', 'true');
+  expect(detached).toHaveTextContent('Detached HEAD. Check out a branch.');
+  fireEvent.click(detached);
+  expect(patch).not.toHaveBeenCalled();
+});
+
+it('suggests a name no branch or existing worktree folder has for a new worktree', async () => {
+  git.getGitBranches.mockResolvedValue(branches('main', 'main', 'session-1', 'feat/renamed'));
+  git.getProjectWorktrees.mockResolvedValue([
+    { path: '/repo/.worktrees/session-2', branch: 'refs/heads/feat/renamed' },
+  ]);
   await openPicker();
   pick('branch-new-worktree');
-  expect(patch.mock.lastCall?.[1].pendingWorktree.branchName).toBe('session-2');
+  expect(patch.mock.lastCall?.[1].pendingWorktree.branchName).toBe('session-3');
 });
 
 it('checks out another branch in place, and not the one already there', async () => {

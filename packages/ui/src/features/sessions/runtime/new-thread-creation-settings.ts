@@ -3,7 +3,6 @@ import { draftConfigValues } from '@qlan-ro/mainframe-client-core/sessions/sessi
 import { createAcpSession } from '../../../lib/daemon/acp-sessions';
 import { applySetupConfig } from '../../../lib/daemon/acp-session-config';
 import { enableWorktree } from '../../../lib/api/git';
-import { mfToast } from '../../../lib/toast';
 import type { DraftCfg } from './draft-config';
 
 export type InitializedDraft = DraftCfg &
@@ -31,11 +30,8 @@ export async function applyPendingWorktree(port: number, chatId: string, cfg: Dr
   try {
     await enableWorktree(port, chatId, baseBranch, branchName);
   } catch (err) {
-    console.warn('[new-thread-coordinator] applyPendingWorktree failed', { chatId, err });
-    mfToast.error(`Couldn't create worktree "${branchName}"`, {
-      description: 'The session continues in the main repository.',
-      chatId,
-    });
+    const reason = err instanceof Error && err.message ? err.message : String(err);
+    throw new Error(`Couldn't create worktree "${branchName}": ${reason}`);
   }
 }
 
