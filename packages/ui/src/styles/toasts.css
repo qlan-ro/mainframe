@@ -31,7 +31,8 @@
   color: var(--popover-foreground);
 }
 
-[data-sonner-toaster] [data-sonner-toast][data-styled='true']:is([data-type='success'], [data-type='info']):not(
+[data-sonner-toaster]
+  [data-sonner-toast][data-styled='true']:is([data-type='success'], [data-type='info']):not(
     :has([data-description], [data-button], [data-close-button])
   ) {
   display: block;
@@ -44,9 +45,22 @@
   border-radius: 999px;
 }
 
-[data-sonner-toaster] [data-sonner-toast][data-styled='true']:is([data-type='success'], [data-type='info']):not(
+/* A narrow toaster is as wide as the screen but starts one offset in, so its right end is off screen. */
+@media (max-width: 600px) {
+  [data-sonner-toaster]
+    [data-sonner-toast][data-styled='true']:is([data-type='success'], [data-type='info']):not(
+      :has([data-description], [data-button], [data-close-button])
+    ) {
+    right: calc(var(--mobile-offset-left) * 2);
+    max-width: calc(100% - var(--mobile-offset-left) * 2);
+  }
+}
+
+[data-sonner-toaster]
+  [data-sonner-toast][data-styled='true']:is([data-type='success'], [data-type='info']):not(
     :has([data-description], [data-button], [data-close-button])
-  ) [data-icon] {
+  )
+  [data-icon] {
   display: none;
 }
 

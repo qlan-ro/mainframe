@@ -13,8 +13,8 @@
 //! tabs on any number of clients. A start may name a consumer; the tunnel then
 //! stays up until its last consumer releases it, so one client closing its tab
 //! never takes the preview away from another. A start that names no consumer
-//! (a chat chip, an older client) pins the tunnel instead: only an explicit
-//! stop ends it, as before consumers existed. `stop` ends the tunnel for every
+//! (a chat link) pins the tunnel instead: an explicit stop ends it, and so do
+//! 30 minutes without a visit (`idle`). `stop` ends the tunnel for every
 //! consumer.
 //!
 //! **Scope per holder.** Every holder keeps the chat it asked from. Removing a
@@ -42,6 +42,7 @@ mod tests;
 
 mod abandon;
 mod holders;
+mod idle;
 mod listing;
 mod request;
 mod start;

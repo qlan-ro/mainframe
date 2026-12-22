@@ -1,3 +1,5 @@
+import { addMessages } from '../components/boards.mts';
+import { addQuestions } from './groups/questions.mts';
 // Transcript: rows, markers, times and every state of a turn. The turns are the recording `transcript-rows`.
 import { sendMessage, waitForIdle } from '../../../../packages/e2e/helpers/tauri/wait.js';
 import { createCaptureChat, parkPointer, renameChat, seedWorkbench, stubUsage } from '../seed.mts';
@@ -239,4 +241,6 @@ const area: CaptureArea = {
   ],
 };
 
+addQuestions(area, true);
+addMessages(area);
 export default area;

@@ -5,7 +5,7 @@ import { useTranscriptBridge, type TranscriptDisplay } from './useTranscriptBrid
 export const DOCUMENT = 'http://127.0.0.1:39827/transcript.html';
 export const image = { name: 'a.png', mediaType: 'image/png', base64: 'aGVsbG8=' };
 
-const DISPLAY: TranscriptDisplay = { theme: 'light', fontScale: 1, showRunningSteps: false };
+const DISPLAY: TranscriptDisplay = { theme: 'light', fontScale: 1, showRunningSteps: false, showMentionedFiles: false };
 
 type Bridge = ReturnType<typeof useTranscriptBridge>;
 type ChatCommand = Parameters<Bridge['chatRequest']>[1];

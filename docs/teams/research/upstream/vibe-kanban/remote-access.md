@@ -1,0 +1,69 @@
+<!-- Copied from https://github.com/BloopAI/vibe-kanban/blob/09576b3e6589abe3ee11d090fc1abd506bc39272/docs/remote-access.mdx (Vibe Kanban, Apache-2.0 License, copyright holder not named in LICENSE or NOTICE). Relative links point back to that commit. -->
+
+---
+title: "Remote Access"
+description: "Access your local Vibe Kanban instance from another device"
+---
+
+Remote Access allows you to access a host instance of Vibe Kanban from another device, like your mobile phone.
+
+<Note>
+Remote access needs a self-hosted Vibe Kanban Cloud server and relay server. Vibe Kanban no longer uses the hosted cloud and relay. See the [self-hosting overview](https://github.com/BloopAI/vibe-kanban/blob/09576b3e6589abe3ee11d090fc1abd506bc39272/docs/self-hosting/overview.mdx) to deploy them.
+</Note>
+
+## Prerequisites
+
+- A self-hosted Vibe Kanban Cloud server with the relay enabled. See [Enable the relay for remote access](https://github.com/BloopAI/vibe-kanban/blob/09576b3e6589abe3ee11d090fc1abd506bc39272/docs/self-hosting/deploy-docker.mdx#optional-enable-the-relay-for-remote-access).
+- Vibe Kanban 0.1.47 or newer on the host device. From 0.1.47, Vibe Kanban requires a valid signature from a paired device on every relayed request except the pairing steps themselves.
+
+# 1. Launch Vibe Kanban on the host device
+
+Start Vibe Kanban with your server and relay URLs. You don't need to rebuild Vibe Kanban:
+
+```bash
+VK_SHARED_API_BASE=https://vk.example.com \
+VK_SHARED_RELAY_API_BASE=https://relay.vk.example.com \
+npx vibe-kanban
+```
+
+Then sign in to your server. Remote access is on by default; you can turn it off with **Enable remote access** in the `Remote Access` settings tab.
+
+# 2. Generate a pairing code
+
+Open the settings dialog, navigate to the `Remote Access` tab and click `Show pairing code`:
+
+<Frame>
+  <img src="https://raw.githubusercontent.com/BloopAI/vibe-kanban/09576b3e6589abe3ee11d090fc1abd506bc39272/docs/images/remote-access-generate-pairing-code-settings.png" alt="Remote Access settings page on the host device with the Show pairing code button" />
+</Frame>
+
+Make a note of the pairing code:
+
+<Frame>
+  <img src="https://raw.githubusercontent.com/BloopAI/vibe-kanban/09576b3e6589abe3ee11d090fc1abd506bc39272/docs/images/remote-access-generate-pairing-code-modal.png" alt="Pairing code modal on the host device showing the generated code" />
+</Frame>
+
+# 3. Sign in to your server on the client device
+
+On the client device where you'd now like to access your host machine from, open your self-hosted server's URL (for example `https://vk.example.com`) in a browser and sign in with the same account.
+
+# 4. Pair your client with your host
+
+On your client, navigate to `Remote Access` and click `Link a host`. Select the relevant host from the dropdown:
+
+<Frame>
+  <img style={{maxHeight: "500px"}} src="https://raw.githubusercontent.com/BloopAI/vibe-kanban/09576b3e6589abe3ee11d090fc1abd506bc39272/docs/images/remote-access-pair-host-mobile-form.png" alt="Remote Access page on mobile showing the Pair host form with host selection and pairing code input" />
+</Frame>
+
+Enter the pairing code you generated earlier and click `Pair host`:
+
+<Frame>
+  <img style={{maxHeight: "500px"}} src="https://raw.githubusercontent.com/BloopAI/vibe-kanban/09576b3e6589abe3ee11d090fc1abd506bc39272/docs/images/remote-access-pair-host-mobile-select.png" alt="Remote Access page on mobile with the host dropdown opened before pairing" />
+</Frame>
+
+# 5. Access workspaces from your host device
+
+You can now exit the settings page. You should see the paired host, clicking on the host will list the host's workspaces.
+
+<Frame>
+  <img style={{maxHeight: "500px"}} src="https://raw.githubusercontent.com/BloopAI/vibe-kanban/09576b3e6589abe3ee11d090fc1abd506bc39272/docs/images/remote-access-cloud-mobile.png" alt="Vibe Kanban web app remote access page on mobile showing a paired host and workspaces" />
+</Frame>

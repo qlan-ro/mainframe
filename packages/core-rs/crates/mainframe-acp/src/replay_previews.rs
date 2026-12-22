@@ -19,11 +19,12 @@
 use std::collections::HashSet;
 
 use mainframe_types::acp::content::ContentBlock;
-use mainframe_types::acp::extensions::{MAINFRAME_META_NAMESPACE, TruncationMarker};
+use mainframe_types::acp::extensions::TruncationMarker;
 use mainframe_types::acp::tool_call::ToolCallContent;
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 use crate::encoder::EncodedItem;
+use crate::namespace::{merge_namespace, namespace};
 
 /// The newest containers whose tool results replay in full.
 pub const FULL_RESULT_CONTAINERS: usize = 20;
@@ -111,28 +112,15 @@ fn char_boundary_at(text: &str, at: usize) -> usize {
 /// layer's own truncation) wins over the preview's input length, which is
 /// already shorter than the real result.
 fn with_truncation_marker(meta: Option<&Value>, text_bytes: usize) -> Value {
-    let mut root = match meta {
-        Some(Value::Object(fields)) => fields.clone(),
-        _ => Map::new(),
-    };
-    let mut ns = match root.remove(MAINFRAME_META_NAMESPACE) {
-        Some(Value::Object(fields)) => fields,
-        _ => Map::new(),
-    };
-    let full_bytes = ns
-        .get("fullBytes")
-        .and_then(Value::as_i64)
-        .filter(|_| ns.get("truncated") == Some(&Value::Bool(true)))
+    let full_bytes = namespace(meta)
+        .filter(|ns| ns.get("truncated") == Some(&Value::Bool(true)))
+        .and_then(|ns| ns.get("fullBytes")?.as_i64())
         .unwrap_or(text_bytes as i64);
     let marker = TruncationMarker {
         truncated: true,
         full_bytes,
     };
-    if let Ok(Value::Object(fields)) = serde_json::to_value(marker) {
-        ns.extend(fields);
-    }
-    root.insert(MAINFRAME_META_NAMESPACE.to_string(), Value::Object(ns));
-    json!(root)
+    merge_namespace(meta.cloned(), json!(marker))
 }
 
 #[cfg(test)]

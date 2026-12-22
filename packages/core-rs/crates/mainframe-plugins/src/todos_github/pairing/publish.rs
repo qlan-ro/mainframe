@@ -4,7 +4,9 @@ use mainframe_types::time::now_iso8601;
 
 use crate::PluginError;
 use crate::context::PluginContext;
-use crate::github_port::{GitHubPortError, IssuePatch, IssueSnapshot, IssueState, RepoRef};
+use crate::github_port::{
+    GitHubPortError, IssuePatch, IssueSnapshot, IssueState, RepoRef, StateReason,
+};
 use crate::todos::types::Todo;
 use crate::todos_github::store::{Pair, PairState};
 
@@ -18,7 +20,7 @@ pub(super) async fn close_as_completed(
 ) -> Result<IssueSnapshot, GitHubPortError> {
     let patch = IssuePatch {
         state: Some(IssueState::Closed),
-        state_reason: Some("completed".to_string()),
+        state_reason: Some(StateReason::Completed),
         ..Default::default()
     };
     ctx.github

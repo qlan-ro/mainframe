@@ -7,7 +7,7 @@
 //! clock.
 
 use mainframe_types::sync::LockExt as _;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
@@ -142,68 +142,6 @@ impl QuotaManager {
         self.identities.register(adapter_id, resolver);
     }
 
-    /// Rehydrate persisted blobs. The newest-observed per adapter is the default
-    /// current one; when a registered resolver names a concrete identity with a
-    /// persisted blob, that blob wins instead (#268 F2 boot selection). A store
-    /// failure is logged and boots with no persisted quota.
-    pub async fn load_from_disk(&self) {
-        // Bind the persistence writer to the boot runtime rather than to
-        // whichever runtime the first ingest happens to run on.
-        self.persister.start_writer();
-        let stored = match self.settings.get_by_category(QUOTA_CATEGORY).await {
-            Ok(stored) => stored,
-            Err(err) => {
-                tracing::warn!(error = %err, category = QUOTA_CATEGORY, "failed to load persisted quota blobs");
-                HashMap::new()
-            }
-        };
-        let mut adapters: HashSet<String> = HashSet::new();
-        {
-            let mut st = self.state.lock_recover();
-            for (key, value) in stored {
-                let Some(blob) = safe_parse_quota(&value) else {
-                    tracing::warn!(key = %key, "discarding unparseable persisted quota blob");
-                    continue;
-                };
-                st.blobs.insert(key.clone(), blob.clone());
-                let Some(adapter_id) = adapter_id_from_key(&key) else {
-                    continue;
-                };
-                adapters.insert(adapter_id.to_string());
-                let is_newer = match get_current_blob(&st, adapter_id) {
-                    Some(current) => blob.observed_at > current.observed_at,
-                    None => true,
-                };
-                if is_newer {
-                    let adapter_id = adapter_id.to_string();
-                    st.current_key.insert(adapter_id.clone(), key.clone());
-                    if let Some(identity) = &blob.account_identity {
-                        st.last_known_identity.insert(adapter_id, identity.clone());
-                    }
-                }
-            }
-        }
-        for adapter_id in adapters {
-            self.apply_boot_identity(&adapter_id).await;
-        }
-    }
-
-    /// If a resolver names a concrete identity whose blob is persisted, make it the
-    /// current blob (overriding the newest-observed fallback). A transient/absent
-    /// resolution leaves the fallback in place.
-    async fn apply_boot_identity(&self, adapter_id: &str) {
-        let Some(identity) = self.identities.refresh(adapter_id).await else {
-            return;
-        };
-        let key = compute_quota_key(adapter_id, Some(&identity));
-        let mut st = self.state.lock_recover();
-        if st.blobs.contains_key(&key) {
-            st.current_key.insert(adapter_id.to_string(), key);
-            st.last_known_identity
-                .insert(adapter_id.to_string(), identity);
-        }
-    }
-
     /// The current blob for an adapter, with status re-derived at the present
     /// instant.
     #[must_use]
@@ -215,8 +153,8 @@ impl QuotaManager {
         Some(out)
     }
 
-    /// Fold a harvested quota into state per its `IngestMode`. Emits either way and queues the blob for persistence (written behind,
-    /// in ingest order).
+    /// Fold a harvested quota into state per its `IngestMode`. Emits either way
+    /// and queues the blob for persistence (written behind, in ingest order).
     pub fn ingest(
         &self,
         adapter_id: &str,
@@ -224,24 +162,19 @@ impl QuotaManager {
         mode: IngestMode,
     ) -> ProviderQuota {
         let now = (self.now)();
-        let (key, next) = {
-            let mut st = self.state.lock_recover();
-            let identity =
-                self.resolve_identity(&st, adapter_id, quota.account_identity.as_deref(), mode);
-            let key = compute_quota_key(adapter_id, identity.as_deref());
-            let next = match mode {
-                IngestMode::Pull | IngestMode::Snapshot => {
-                    replace_blob(&quota, identity.clone(), now)
-                }
-                IngestMode::Push => merge_provider_quota(
-                    st.blobs.get(&key),
-                    to_sparse_update(&quota, identity.clone()),
-                    now,
-                ),
-            };
-            commit_state(&mut st, adapter_id, &key, identity.as_deref(), &next);
-            (key, next)
+        let mut st = self.state.lock_recover();
+        let identity =
+            self.resolve_identity(&st, adapter_id, quota.account_identity.as_deref(), mode);
+        let key = compute_quota_key(adapter_id, identity.as_deref());
+        let next = match mode {
+            IngestMode::Pull | IngestMode::Snapshot => replace_blob(&quota, identity.clone(), now),
+            IngestMode::Push => merge_provider_quota(
+                st.blobs.get(&key),
+                to_sparse_update(&quota, identity.clone()),
+                now,
+            ),
         };
+        commit_state(&mut st, adapter_id, &key, identity.as_deref(), &next);
         self.persist_and_emit(adapter_id, &key, &next);
         next
     }
@@ -265,20 +198,12 @@ impl QuotaManager {
     /// Re-derive status on the current blob (post-failure / expiry) and
     /// re-persist + emit.
     fn reevaluate(&self, adapter_id: &str) -> Option<ProviderQuota> {
-        let (key, next) = {
-            let mut st = self.state.lock_recover();
-            let key = st.current_key.get(adapter_id)?.clone();
-            let prior = st.blobs.get(&key)?.clone();
-            let next = handle_pull_failure(Some(&prior), (self.now)());
-            commit_state(
-                &mut st,
-                adapter_id,
-                &key,
-                prior.account_identity.as_deref(),
-                &next,
-            );
-            (key, next)
-        };
+        let mut st = self.state.lock_recover();
+        let key = st.current_key.get(adapter_id)?.clone();
+        let prior = st.blobs.get(&key)?.clone();
+        let next = handle_pull_failure(Some(&prior), (self.now)());
+        let identity = prior.account_identity.as_deref();
+        commit_state(&mut st, adapter_id, &key, identity, &next);
         self.persist_and_emit(adapter_id, &key, &next);
         Some(next)
     }
@@ -312,6 +237,8 @@ impl QuotaManager {
         self.persister.flush().await;
     }
 
+    /// Called under the state lock, so the blob committed last is also the
+    /// one written and emitted last.
     fn persist_and_emit(&self, adapter_id: &str, key: &str, blob: &ProviderQuota) {
         match serde_json::to_string(blob) {
             Ok(value) => self.persister.persist(key, value),
@@ -351,19 +278,8 @@ fn commit_state(
     }
 }
 
-/// The adapterId is the key segment before the first colon (`claude`/`codex` carry none).
-fn adapter_id_from_key(key: &str) -> Option<&str> {
-    match key.find(':') {
-        Some(idx) if idx > 0 => Some(&key[..idx]),
-        _ => None,
-    }
-}
-
-fn safe_parse_quota(value: &str) -> Option<ProviderQuota> {
-    // serde enforces `observedAt: i64` + `modelWindows: Vec` presence, so a
-    // malformed or partial blob fails to deserialize (caller logs and skips).
-    serde_json::from_str(value).ok()
-}
+#[path = "manager_boot.rs"]
+mod boot;
 
 #[cfg(test)]
 #[path = "manager_tests.rs"]

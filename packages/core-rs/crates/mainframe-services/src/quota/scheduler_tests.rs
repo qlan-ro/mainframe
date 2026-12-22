@@ -1,12 +1,11 @@
 use super::*;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-fn failing_refresh(calls: Arc<AtomicUsize>) -> RefreshFn {
+fn counting_refresh(calls: Arc<AtomicUsize>) -> RefreshFn {
     Arc::new(move || {
         let calls = Arc::clone(&calls);
         Box::pin(async move {
             calls.fetch_add(1, Ordering::SeqCst);
-            Err(SeamError::msg("spawn failed"))
         })
     })
 }
@@ -23,14 +22,14 @@ async fn advance(ms: u64) {
 }
 
 /// One warm-up pull on start regardless of clients, then a timer pull only while
-/// a client is connected; failed pulls never stop the cadence and `stop` does.
+/// a client is connected, until `stop`.
 #[tokio::test(start_paused = true)]
 async fn pulls_once_on_start_then_only_with_clients_until_stopped() {
     let calls = Arc::new(AtomicUsize::new(0));
     let connected = Arc::new(AtomicBool::new(false));
     let connected_for_dep = Arc::clone(&connected);
-    let mut scheduler = ClaudeQuotaScheduler::new(ClaudeQuotaSchedulerDeps {
-        refresh: failing_refresh(Arc::clone(&calls)),
+    let mut scheduler = QuotaPullScheduler::new(QuotaPullSchedulerDeps {
+        refresh: counting_refresh(Arc::clone(&calls)),
         has_clients: Arc::new(move || connected_for_dep.load(Ordering::SeqCst)),
         interval_ms: Some(1000),
     });
@@ -43,9 +42,9 @@ async fn pulls_once_on_start_then_only_with_clients_until_stopped() {
 
     connected.store(true, Ordering::SeqCst);
     advance(1000).await;
-    assert_eq!(pulls(), 2, "tick with a client pulls after a failed pull");
+    assert_eq!(pulls(), 2, "tick with a client pulls");
     advance(1000).await;
-    assert_eq!(pulls(), 3, "still ticking after repeated failures");
+    assert_eq!(pulls(), 3, "keeps ticking");
 
     scheduler.stop();
     advance(5000).await;

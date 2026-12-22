@@ -4,6 +4,7 @@ use mainframe_git::GitTimeout;
 use serde::Serialize;
 
 use super::branch_delete::{BranchAt, branch_tip, delete_branch_at};
+use super::removal_hazards::OWN_REFS;
 use super::worktree::{branch_exists, run_worktree_git};
 
 /// What a removal that keeps unsaved work did.
@@ -131,10 +132,8 @@ async fn unsaved_work(worktree_path: &str) -> Vec<RemovalLoss> {
         Some(losses) => losses,
         None => return vec![RemovalLoss::Unreadable],
     };
-    // Per-worktree refs are deleted with the worktree, so their commits count as HEAD's do.
-    let own = ["HEAD", "--glob=refs/worktree/*", "--glob=refs/bisect/*"];
     let elsewhere = ["--branches", "--tags", "--remotes"];
-    match commits_only_on(&own, &elsewhere, worktree_path).await {
+    match commits_only_on(&OWN_REFS, &elsewhere, worktree_path).await {
         Some(0) => {}
         Some(count) => found.push(RemovalLoss::WorktreeCommits(count)),
         None => found.push(RemovalLoss::Unreadable),

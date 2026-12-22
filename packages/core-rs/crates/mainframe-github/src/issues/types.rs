@@ -56,7 +56,14 @@ pub struct IssuePatch {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub state: Option<IssueState>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub state_reason: Option<String>,
+    pub state_reason: Option<StateReason>,
+}
+
+/// Why an issue was closed. Only the reason the todos sync sends is modelled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StateReason {
+    Completed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -67,8 +74,8 @@ pub enum GitHubError {
     Moved,
     #[error("authentication failed: {0}")]
     Auth(String),
-    #[error("rate limited{}", .wait.map(|w| format!(", retry after {}s", w.as_secs())).unwrap_or_default())]
-    RateLimited { wait: Option<Duration> },
+    #[error("rate limited, retry after {}s", .wait.as_secs())]
+    RateLimited { wait: Duration },
     #[error("network error: {0}")]
     Network(String),
     #[error("request failed ({status}): {message}")]

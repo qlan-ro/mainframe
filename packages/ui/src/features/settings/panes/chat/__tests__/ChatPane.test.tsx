@@ -31,6 +31,7 @@ it('sends on Enter from the queue unless the user picks Steer, and explains the 
 it.each([
   ['switch', 'Mentions and commands as chips (preview)', 'chipComposer', true],
   ['switch', 'Show steps while a turn runs', 'showRunningSteps', true],
+  ['switch', 'Show files in the chat (preview)', 'showMentionedFiles', true],
   ['radio', 'shadcn Message Scroller', 'transcriptScroller', 'shadcn'],
 ] as const)('saves the %s "%s" as %s: %s', (role, name, pref, value) => {
   render(<ChatPane />);

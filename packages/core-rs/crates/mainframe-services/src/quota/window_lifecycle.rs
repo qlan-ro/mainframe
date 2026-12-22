@@ -21,7 +21,10 @@ fn window_duration_ms(kind: QuotaWindowKind) -> i64 {
 #[must_use]
 pub(crate) fn effective_reset_at(window: &QuotaWindow, observed_at: i64) -> i64 {
     window.resets_at.unwrap_or_else(|| {
-        window.observed_at.unwrap_or(observed_at) + window_duration_ms(window.kind)
+        window
+            .observed_at
+            .unwrap_or(observed_at)
+            .saturating_add(window_duration_ms(window.kind))
     })
 }
 

@@ -205,11 +205,20 @@ fn schedule_emit(map: &Arc<WatcherMap>, path: &str, broadcast: &BroadcastFn, rt:
             let path_owned = path.to_string();
             let handle = rt.spawn(async move {
                 tokio::time::sleep(Duration::from_millis(DEBOUNCE_MS)).await;
-                if let Some(map) = weak.upgrade() {
+                let Some(map) = weak.upgrade() else {
+                    return;
+                };
+                {
                     let mut guard = map.lock_recover();
-                    if let Some(entry) = guard.get_mut(&path_owned) {
-                        entry.debounce = None;
-                    }
+                    // An abort cannot stop a timer already past its sleep: a newer
+                    // event or the last unsubscribe replaced it.
+                    let Some(entry) = guard
+                        .get_mut(&path_owned)
+                        .filter(|entry| is_current(entry.debounce.as_ref()))
+                    else {
+                        return;
+                    };
+                    entry.debounce = None;
                 }
                 tracing::debug!(
                     path = %path_owned,
@@ -222,6 +231,11 @@ fn schedule_emit(map: &Arc<WatcherMap>, path: &str, broadcast: &BroadcastFn, rt:
             entry.debounce = Some(handle);
         }
     }
+}
+
+/// Whether `handle` is the task this runs in.
+fn is_current(handle: Option<&JoinHandle<()>>) -> bool {
+    handle.map(JoinHandle::id) == tokio::task::try_id()
 }
 
 /// Cancel the pending emit and drop the watcher, which closes the

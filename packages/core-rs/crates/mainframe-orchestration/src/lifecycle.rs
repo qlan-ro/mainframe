@@ -49,9 +49,8 @@ impl OrchestrationService {
             DaemonEvent::ProcessStopped { process_id } if !process_id.is_empty() => {
                 self.credentials().revoke_by_session_id(process_id);
             }
-            DaemonEvent::ChatEnded { chat_id } | DaemonEvent::ChatOffloaded { chat_id } => {
-                self.revoke(chat_id);
-            }
+            // Offload already revoked before broadcast. A resumed chat may have a new session.
+            DaemonEvent::ChatEnded { chat_id } => self.revoke(chat_id),
             // Our own announcements; reacting would only re-read the same task.
             DaemonEvent::DelegatedTaskUpdated { .. } => return,
             _ => {}
@@ -105,8 +104,9 @@ impl OrchestrationService {
             let mut tick = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
             tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             loop {
+                let pending = svc.has_tracked_tasks() || !svc.steer_backoff.is_empty();
                 let event = tokio::select! {
-                    _ = tick.tick(), if svc.has_tracked_tasks() || !svc.steer_backoff.is_empty() => {
+                    _ = tick.tick(), if pending => {
                         svc.reconcile_tracked_tasks().await;
                         svc.retry_stalled_steers().await;
                         continue;

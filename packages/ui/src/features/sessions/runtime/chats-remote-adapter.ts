@@ -99,11 +99,12 @@ async function archiveWithStagedChoice(port: number, remoteId: string): Promise<
   if (notice) mfToast.warning(notice.title, { description: notice.body });
 }
 
-/** The chats, recording whether the latest request for them failed: a superseded one says nothing. */
+/** The chats, recording whether the latest request for them is out or failed: a superseded one says nothing. */
 function makeLoadChats(port: number): (isCurrent: () => boolean) => Promise<Chat[]> {
   let latest = 0;
   return async (isCurrent) => {
     const mine = ++latest;
+    if (isCurrent()) useSessionListLoadState.getState().markPending();
     const settle = (failed: boolean) => {
       if (mine === latest && isCurrent()) useSessionListLoadState.getState().setFailed(failed);
     };

@@ -52,6 +52,19 @@ pub const TEXT_MAX: usize = 100_000;
 pub const TITLE_MAX: usize = 200;
 pub const REASON_MAX: usize = 500;
 
+/// Keep any remainder large enough to pass back as the next timeout.
+#[must_use]
+pub fn wait_slice(requested_ms: u64) -> (Duration, u64) {
+    if requested_ms <= MAX_SINGLE_WAIT_MS {
+        return (Duration::from_millis(requested_ms), 0);
+    }
+    let remaining_ms = (requested_ms - MAX_SINGLE_WAIT_MS).max(MIN_WAIT_MS);
+    (
+        Duration::from_millis(requested_ms - remaining_ms),
+        remaining_ms,
+    )
+}
+
 /// `default 0 < acceptEdits 1 < auto 2 < yolo 3`. This is the mode's label
 /// rank, not its real-world privilege: use [`effective_mode_rank`] for the
 /// ceiling, which is adapter-aware.
@@ -111,7 +124,8 @@ pub(crate) fn mode_meaning(adapter_id: &str, mode: ExecutionMode) -> &'static st
         match mode {
             ExecutionMode::Default => "asks before edits, commands, and network",
             ExecutionMode::AcceptEdits => {
-                "edits files and a fixed set of safe commands without asking; everything else still asks"
+                "edits files and a fixed set of safe commands without asking; \
+                 everything else still asks"
             }
             ExecutionMode::Auto => "edits, commands, and network run without asking",
             ExecutionMode::Yolo => {

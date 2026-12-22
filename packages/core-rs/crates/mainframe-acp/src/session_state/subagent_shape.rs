@@ -10,10 +10,6 @@ use super::SessionState;
 use crate::encoder::delta::EncodedDelta;
 use crate::encoder::{EncodedItem, has_subagent_card, trim_subagent_steps};
 
-fn needs_cut(items: &[EncodedItem]) -> bool {
-    has_subagent_card(items)
-}
-
 fn cut(items: &[EncodedItem]) -> Vec<EncodedItem> {
     let mut items = items.to_vec();
     trim_subagent_steps(&mut items);
@@ -32,7 +28,7 @@ impl SessionState {
         &self,
         containers: &'a [Vec<EncodedItem>],
     ) -> Cow<'a, [Vec<EncodedItem>]> {
-        if !self.subagent_preview || !containers.iter().any(|items| needs_cut(items)) {
+        if !self.subagent_preview || !containers.iter().any(|items| has_subagent_card(items)) {
             return Cow::Borrowed(containers);
         }
         Cow::Owned(containers.iter().map(|items| cut(items)).collect())
@@ -40,7 +36,12 @@ impl SessionState {
 
     /// `delta` with its changed containers as this state holds them.
     pub(super) fn shape_delta<'a>(&self, delta: &'a EncodedDelta) -> Cow<'a, EncodedDelta> {
-        if !self.subagent_preview || !delta.changes.iter().any(|(_, items)| needs_cut(items)) {
+        if !self.subagent_preview
+            || !delta
+                .changes
+                .iter()
+                .any(|(_, items)| has_subagent_card(items))
+        {
             return Cow::Borrowed(delta);
         }
         Cow::Owned(EncodedDelta {

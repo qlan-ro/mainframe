@@ -177,16 +177,10 @@ impl ClaudeSession {
         }
         Ok(cancelled)
     }
-    pub async fn stop_background_task(
-        &self,
-        task_id: String,
-    ) -> Result<StopBackgroundTaskResult, AdapterError> {
+    pub async fn stop_background_task(&self, task_id: String) -> Result<(), AdapterError> {
         let Some(tx) = self.available_stdin() else {
             tracing::warn!(session_id = %self.id, task_id = %task_id, "stdin unavailable");
-            return Ok(StopBackgroundTaskResult {
-                ok: false,
-                error: Some("stdin unavailable".to_string()),
-            });
+            return Err(AdapterError::NotSpawned(self.id.clone()));
         };
         let raw = self
             .control
@@ -200,32 +194,14 @@ impl ClaudeSession {
                 },
             )
             .await;
-        if raw
+        match raw
             .as_ref()
             .and_then(|v| v.get("subtype"))
             .and_then(Value::as_str)
-            == Some("success")
         {
-            return Ok(StopBackgroundTaskResult {
-                ok: true,
-                error: None,
-            });
+            Some("success") => Ok(()),
+            _ => Err(super::controls::control_failure(raw.as_ref(), "stop_task")),
         }
-        let err = raw
-            .as_ref()
-            .and_then(|v| v.get("error"))
-            .or_else(|| {
-                raw.as_ref()
-                    .and_then(|v| v.get("response"))
-                    .and_then(|r| r.get("error"))
-            })
-            .and_then(Value::as_str)
-            .unwrap_or("timeout")
-            .to_string();
-        Ok(StopBackgroundTaskResult {
-            ok: false,
-            error: Some(err),
-        })
     }
 }
 

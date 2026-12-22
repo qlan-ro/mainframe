@@ -6,11 +6,11 @@
 //! units; the part's presentation is then its first source's.
 
 use mainframe_types::acp::content::ContentBlock;
-use mainframe_types::transcript_presentation::{PresentationState, PresentationTiming};
+use mainframe_types::transcript_presentation::{PresentationState, PresentationTiming, utf16_len};
 use serde_json::{Map, Value};
 
 use super::super::super::EncodedItem;
-use super::Presented;
+use super::{Presented, str_at, text_of};
 
 /// One source, mapped onto the item's parts.
 struct Target<'a> {
@@ -28,10 +28,6 @@ struct Range {
     end: usize,
 }
 
-fn str_at<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
-    value.get(key).and_then(Value::as_str)
-}
-
 /// Whether `offset` (UTF-16 units) falls between two characters of `text`.
 fn boundary(text: &str, offset: usize) -> bool {
     if text.is_ascii() {
@@ -45,26 +41,6 @@ fn boundary(text: &str, offset: usize) -> bool {
         at += c.len_utf16();
     }
     at == offset
-}
-
-fn utf16_len(text: &str) -> usize {
-    if text.is_ascii() {
-        text.len()
-    } else {
-        text.chars().map(char::len_utf16).sum()
-    }
-}
-
-/// A thought's text, as the desktop joins it: its text blocks in order.
-fn joined(content: &[ContentBlock]) -> Option<String> {
-    let mut texts = content.iter().filter_map(|block| match block {
-        ContentBlock::Text { text, .. } => Some(text.as_str()),
-        _ => None,
-    });
-    let first = texts.next()?;
-    let mut out = first.to_string();
-    texts.for_each(|text| out.push_str(text));
-    Some(out)
 }
 
 /// Where `source` lands among the item's parts, or `None` when it lands on
@@ -214,16 +190,12 @@ pub(crate) fn parts(item: &EncodedItem, ns: &Map<String, Value>) -> Vec<(usize, 
         return Vec::new();
     };
     let thought = match item {
-        EncodedItem::Thought { content, .. } => joined(content),
-        _ => None,
-    };
-    let thought_text = match item {
-        EncodedItem::Thought { .. } => Some(thought.as_deref().unwrap_or("")),
+        EncodedItem::Thought { content, .. } => Some(text_of(content)),
         _ => None,
     };
     let Some(mut targets) = sources
         .iter()
-        .map(|source| target(item, thought_text, source))
+        .map(|source| target(item, thought.as_deref(), source))
         .collect::<Option<Vec<Target<'_>>>>()
     else {
         return Vec::new();
