@@ -146,15 +146,15 @@ pub(crate) fn remove_member(
     }
     crate::workers::end_membership(tx, membership_id)?;
     crate::handoffs::withdraw_for(tx, project_id, membership_id)?;
-    tx.execute(
-        "UPDATE invitations SET status='revoked' WHERE invited_by=?1 AND status='pending'",
-        [membership_id],
-    )?;
     let ended = now();
-    tx.execute(
+    let newly_ended = tx.execute(
         "UPDATE memberships SET ended_at = ?2 WHERE id = ?1 AND ended_at IS NULL",
         params![membership_id, ended],
-    )?;
+    )? > 0;
+    // A repeated removal must not revoke links created since.
+    if newly_ended {
+        crate::invitations::revoke_pending(tx, project_id, leaving.then_some(membership_id))?;
+    }
     tx.execute(
         "UPDATE issues SET assignee_id = NULL, revision = revision + 1, updated_at = ?3
          WHERE project_id = ?1 AND assignee_id = ?2 AND status != 'done'",

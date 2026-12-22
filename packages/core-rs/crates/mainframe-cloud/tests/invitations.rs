@@ -1,3 +1,5 @@
+mod endings;
+
 use crate::support::{Harness, ISSUES, NORTHWIND, person};
 use axum::http::StatusCode;
 use serde_json::json;
