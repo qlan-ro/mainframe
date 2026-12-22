@@ -1,5 +1,6 @@
+import { addNotices } from '../components/boards.mts';
+import { addShellFlow } from './groups/navigation.mts';
 import { graphiteBoard, graphiteGroup } from './groups/shell-graphite.mts';
-// Shell & title bar: Shell-Window, Shell-States, Shell-TitleBar. Shell-Flow is interactive (README, Known limits).
 import { sendMessage, waitForIdle } from '../../../../packages/e2e/helpers/tauri/wait.js';
 import {
   escape,
@@ -126,7 +127,7 @@ const area: CaptureArea = {
           id: 'shortcuts-sheet',
           caption: '**Shortcuts sheet (H1).** ⌘/ lists the app’s registry: Sessions, Chat, Workspace, App.',
           setup: async ({ page }) => {
-            await page.keyboard.press('ControlOrMeta+Slash');
+            await page.keyboard.press('Meta+Slash');
             await page.getByTestId('shortcuts-cheat-sheet').waitFor();
           },
         },
@@ -155,7 +156,7 @@ const area: CaptureArea = {
           setup: async ({ page }) => {
             await page.getByTestId('surface-rail-chat').click();
             await page.getByTestId('surface-rail-workspace').click();
-            await page.keyboard.press('ControlOrMeta+b');
+            await page.keyboard.press('Meta+b');
             await parkPointer(page);
           },
           wait: 800,
@@ -164,7 +165,7 @@ const area: CaptureArea = {
           id: 'reconnecting',
           caption: '**Daemon lost.** The overlay stays until the daemon answers again.',
           setup: async ({ page }) => {
-            await page.keyboard.press('ControlOrMeta+b');
+            await page.keyboard.press('Meta+b');
             await page.route('**/health', (route) => route.abort());
             await page.getByTestId('connection-overlay').waitFor();
           },
@@ -216,7 +217,7 @@ const area: CaptureArea = {
           setup: async ({ page }) => {
             await page.getByTestId('workspace-files-open').click();
             await page.getByTestId('surface-rail-workspace').click();
-            await page.keyboard.press('ControlOrMeta+b');
+            await page.keyboard.press('Meta+b');
             await parkPointer(page);
           },
           wait: 800,
@@ -224,7 +225,7 @@ const area: CaptureArea = {
         {
           ...hover('tab-hover', '**Tab hover.** The close button takes the end of the title.', '', [300, 0, 860, 96]),
           setup: async ({ page, vars }) => {
-            await page.keyboard.press('ControlOrMeta+b');
+            await page.keyboard.press('Meta+b');
             await parkPointer(page);
             await page.getByTestId(`session-tab-${vars['previous']}`).hover();
           },
@@ -285,4 +286,6 @@ const area: CaptureArea = {
   ],
 };
 
+addShellFlow(area);
+addNotices(area);
 export default area;

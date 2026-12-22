@@ -11,6 +11,8 @@ use crate::test_support::{spawn_count, write_counting_cloudflared, write_slow_cl
 use crate::tunnel_error::TunnelStartError;
 use crate::tunnel_manager::{TunnelConfig, TunnelManager};
 
+#[path = "port_tunnel_registry_idle_tests.rs"]
+mod idle;
 #[path = "port_tunnel_registry_origin_tests.rs"]
 mod origin;
 

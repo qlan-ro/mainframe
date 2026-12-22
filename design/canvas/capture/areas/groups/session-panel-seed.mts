@@ -198,7 +198,7 @@ export async function seedSession({ page, vars }: CaptureContext, turn?: string)
 export async function closeWorkspace(page: Page) {
   const workspace = page.getByTestId('workspace-surface');
   await workspace.waitFor();
-  await page.keyboard.press('ControlOrMeta+Shift+W');
+  await page.keyboard.press('Meta+Shift+W');
   await workspace.waitFor({ state: 'detached' });
 }
 

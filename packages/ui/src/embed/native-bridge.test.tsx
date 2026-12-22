@@ -236,10 +236,18 @@ it("follows the host's running-steps choice as it changes, without opening the c
   installBridge({ init, openChat });
   expect(await command({ type: 'init', config })).toEqual({ ok: true });
   for (const showRunningSteps of [true, false]) {
-    expect(await command({ type: 'preferences', showRunningSteps })).toEqual({ ok: true });
-    expect(useUiPrefs.getState().showRunningSteps).toBe(showRunningSteps);
+    expect(await command({ type: 'preferences', showRunningSteps, showMentionedFiles: !showRunningSteps })).toEqual({
+      ok: true,
+    });
+    expect(useUiPrefs.getState()).toMatchObject({
+      showRunningSteps,
+      showMentionedFiles: !showRunningSteps,
+      openLinksIn: 'browser',
+    });
   }
-  expect(await command({ type: 'preferences', showRunningSteps: 'yes' })).toEqual({ ok: false });
+  expect(await command({ type: 'preferences', showRunningSteps: 'yes', showMentionedFiles: true })).toEqual({
+    ok: false,
+  });
   expect(init).toHaveBeenCalledOnce();
   expect(openChat).not.toHaveBeenCalled();
 });
@@ -254,7 +262,9 @@ it("opens the chat with the host's running-steps choice when the page cannot sto
     installBridge({ init, openChat: () => controller });
     expect(await command({ type: 'init', config: { ...config, showRunningSteps: true } })).toEqual({ ok: true });
     expect(init.mock.results[0]!.value.opened).toBe(true);
-    expect(await command({ type: 'preferences', showRunningSteps: false })).toEqual({ ok: true });
+    expect(await command({ type: 'preferences', showRunningSteps: false, showMentionedFiles: false })).toEqual({
+      ok: true,
+    });
     expect(useUiPrefs.getState().showRunningSteps).toBe(false);
   } finally {
     full.mockRestore();

@@ -139,17 +139,23 @@ impl ClaudeWorkflowStore {
         self.emit(chat_id, updated);
     }
 
-    /// Terminal or paused stamp. Idempotent: once a run is terminal, a
-    /// further stamp is a no-op — it does not restart `terminal_at`.
-    pub fn stamp_status(&self, chat_id: &str, task_id: &str, status: ClaudeWorkflowRunStatus) {
+    /// Status stamp from `task_updated` or `task_notification`. Once a run is
+    /// terminal, a further stamp is a no-op and does not restart
+    /// `terminal_at`. Returns whether this stamp made the run terminal.
+    pub fn stamp_status(
+        &self,
+        chat_id: &str,
+        task_id: &str,
+        status: ClaudeWorkflowRunStatus,
+    ) -> bool {
         let Some(mut chat) = self.runs.get_mut(chat_id) else {
-            return;
+            return false;
         };
         let Some(run) = chat.tasks.get_mut(task_id) else {
-            return;
+            return false;
         };
-        if run.status.is_terminal() {
-            return;
+        if run.status.is_terminal() || run.status == status {
+            return false;
         }
 
         run.status = status;
@@ -160,6 +166,7 @@ impl ClaudeWorkflowStore {
         let updated = run.clone();
         drop(chat);
         self.emit(chat_id, updated);
+        status.is_terminal()
     }
 
     /// Terminal reconciliation: a record-sourced run supersedes the
@@ -174,12 +181,15 @@ impl ClaudeWorkflowStore {
         }
     }
 
-    pub(crate) fn begin_reconcile(&self, chat_id: &str) -> Arc<()> {
-        self.runs
-            .entry(chat_id.to_owned())
-            .or_default()
-            .generation
-            .clone()
+    /// The chat's current generation and the task's run id, if known.
+    pub(crate) fn begin_reconcile(
+        &self,
+        chat_id: &str,
+        task_id: &str,
+    ) -> (Arc<()>, Option<String>) {
+        let chat = self.runs.entry(chat_id.to_owned()).or_default();
+        let run_id = chat.tasks.get(task_id).and_then(|run| run.run_id.clone());
+        (Arc::clone(&chat.generation), run_id)
     }
 
     pub(crate) fn finish_reconcile(
@@ -219,7 +229,7 @@ impl ClaudeWorkflowStore {
         }
     }
 
-    /// The chat's runs in merge precedence rule 5's order (see `merge`).
+    /// The chat's runs in merge rule 4's order (see `merge`).
     pub fn runs_for_chat(&self, chat_id: &str) -> Vec<ClaudeWorkflowRun> {
         let mut runs: Vec<ClaudeWorkflowRun> = self
             .runs
@@ -275,7 +285,7 @@ mod tests {
     #[test]
     fn deleted_chat_invalidates_pending_reconcile() {
         let store = ClaudeWorkflowStore::new();
-        let pending = store.begin_reconcile("chat");
+        let (pending, _) = store.begin_reconcile("chat", "old-task");
         store.remove_chat("chat");
         let mut events = store.subscribe();
         let record = ClaudeWorkflowRun::new_seed("old-task", None);

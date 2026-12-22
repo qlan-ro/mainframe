@@ -1,3 +1,4 @@
+import { PREVIEW_DOCUMENTS } from './html-previews';
 import { z } from 'zod';
 import {
   MAX_WORKSPACE_HTML_BYTES,
@@ -65,7 +66,7 @@ export function createWorkspaceHtmlApi(endpoint: Endpoint, fetch: ClientFetch) {
     },
 
     async getWorkspaceHtmlPreview(target: WorkspaceHtmlTarget, signal?: ClientAbortSignal) {
-      const hostUrl = endpoint.getBaseUrl() + '/api/html-preview-document/workspace/host';
+      const hostUrl = endpoint.getBaseUrl() + PREVIEW_DOCUMENTS + 'workspace/host';
       const post = capture(endpoint, fetch, signal);
       const request = WorkspaceHtmlRequestSchema.parse({ ...target, purpose: 'report' });
       const grant = validated(WorkspaceHtmlGrantSchema, await unpack(await post(request), signal));
