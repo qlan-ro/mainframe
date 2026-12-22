@@ -27,7 +27,7 @@
       "y": 1820
     },
     "Chat-ThreadAgentPrompts.dc.html": {
-      "h": 670,
+      "h": 666,
       "page": "transcript",
       "title": "Prompts from other sessions",
       "w": 900,
@@ -141,7 +141,7 @@
       "y": 1060
     },
     "Chat-Composer.dc.html": {
-      "h": 3116,
+      "h": 3115,
       "page": "composer",
       "title": "Chat — composer",
       "w": 2772,
@@ -722,11 +722,7 @@
     "view": "canvas",
     "page": "overview"
   },
-  "noteOrder": [
-    "proposalsHowTo",
-    "sessionPanelTitle",
-    "sessionPanelGuide"
-  ],
+  "noteOrder": ["proposalsHowTo", "sessionPanelTitle", "sessionPanelGuide"],
   "notes": {
     "proposalsHowTo": {
       "fill": "blue",
