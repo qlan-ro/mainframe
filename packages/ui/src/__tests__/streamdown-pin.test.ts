@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const VERIFIED = '2.8.2';
+const VERIFIED = '2.8.3';
 
 describe('streamdown version', () => {
   it(`is ${VERIFIED}, the version the build stubs were verified against`, () => {
