@@ -15,7 +15,11 @@ import { AcpChatController } from '@/features/chat/controller/acp-chat-controlle
 import { TranscriptThread } from '@/features/chat/thread/TranscriptThread';
 import { useChatThreadRuntime } from '@/features/chat/runtime/use-chat-thread-runtime';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
+import { ActiveDaemonProvider } from '@/features/daemon/active-daemon-context';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
+import { installPortTunnelSubscriber } from '@/store/port-tunnels';
+import { seedPortTunnels } from '@/store/port-tunnels-seed';
+import { reseedOnReconnect } from '../app/reseed-on-reconnect';
 import { seedAdaptersFor } from '@/store/adapters-seed';
 import { daemonWs } from '@/lib/daemon/ws-client';
 import { embedConfig } from '@qlan-ro/mainframe-client-core/embed/bridge';
@@ -50,43 +54,45 @@ function Transcript({ controller, port }: { controller: AcpChatController; port:
     };
   }, []);
   return (
-    <DaemonPortProvider port={port}>
-      <AssistantRuntimeProvider runtime={runtime}>
-        <TooltipProvider>
-          <TranscriptQuoteContext.Provider
-            value={(text) => post({ type: 'quote', chatId: controller.getState().chatId, text })}
-          >
-            <NativeMessageActions.Provider
-              value={({ text, markdown, bookmark }) => {
-                const id = String(++actionSequence);
-                pending.current = bookmark ? { id, toggle: bookmark.toggle } : undefined;
-                post({
-                  type: 'message-actions',
-                  chatId: controller.getState().chatId,
-                  text,
-                  markdown,
-                  bookmark: bookmark
-                    ? { id, label: bookmark.label === 'Bookmark turn' ? 'Bookmark turn' : 'Remove turn bookmark' }
-                    : undefined,
-                });
-              }}
+    <ActiveDaemonProvider>
+      <DaemonPortProvider port={port}>
+        <AssistantRuntimeProvider runtime={runtime}>
+          <TooltipProvider>
+            <TranscriptQuoteContext.Provider
+              value={(text) => post({ type: 'quote', chatId: controller.getState().chatId, text })}
             >
-              <NativeSessionNavigation.Provider
-                value={(targetChatId, kind) =>
-                  post({ type: 'open-session', chatId: controller.getState().chatId, targetChatId, kind })
-                }
+              <NativeMessageActions.Provider
+                value={({ text, markdown, bookmark }) => {
+                  const id = String(++actionSequence);
+                  pending.current = bookmark ? { id, toggle: bookmark.toggle } : undefined;
+                  post({
+                    type: 'message-actions',
+                    chatId: controller.getState().chatId,
+                    text,
+                    markdown,
+                    bookmark: bookmark
+                      ? { id, label: bookmark.label === 'Bookmark turn' ? 'Bookmark turn' : 'Remove turn bookmark' }
+                      : undefined,
+                  });
+                }}
               >
-                <DelegatedGateSessions.Provider value={{ chatId: controller.getState().chatId, items }}>
-                  <TranscriptThread header={<EmbedFind chatId={controller.getState().chatId} />} />
-                  <EmbedFileDialog />
-                </DelegatedGateSessions.Provider>
-                <Toaster position="bottom-center" />
-              </NativeSessionNavigation.Provider>
-            </NativeMessageActions.Provider>
-          </TranscriptQuoteContext.Provider>
-        </TooltipProvider>
-      </AssistantRuntimeProvider>
-    </DaemonPortProvider>
+                <NativeSessionNavigation.Provider
+                  value={(targetChatId, kind) =>
+                    post({ type: 'open-session', chatId: controller.getState().chatId, targetChatId, kind })
+                  }
+                >
+                  <DelegatedGateSessions.Provider value={{ chatId: controller.getState().chatId, items }}>
+                    <TranscriptThread header={<EmbedFind chatId={controller.getState().chatId} />} />
+                    <EmbedFileDialog />
+                  </DelegatedGateSessions.Provider>
+                  <Toaster position="bottom-center" />
+                </NativeSessionNavigation.Provider>
+              </NativeMessageActions.Provider>
+            </TranscriptQuoteContext.Provider>
+          </TooltipProvider>
+        </AssistantRuntimeProvider>
+      </DaemonPortProvider>
+    </ActiveDaemonProvider>
   );
 }
 
@@ -127,6 +133,9 @@ function boot() {
       daemonWs.setPort(port);
       daemonWs.connect();
       seedAdaptersFor(port);
+      installPortTunnelSubscriber();
+      seedPortTunnels(port);
+      reseedOnReconnect(daemonWs, () => seedPortTunnels(port));
       return chats.open(config.chatId);
     },
   });

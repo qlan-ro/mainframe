@@ -2,7 +2,7 @@
 
 import { useContext, type AnchorHTMLAttributes, type MouseEvent, type ReactElement } from 'react';
 import { NativeMessageActions } from '@/features/chat/messages/native-message-actions';
-import { FolderOpen } from 'lucide-react';
+import { FileText, FolderOpen } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
   ContextMenu,
@@ -23,6 +23,7 @@ import { isShownFile } from '../mentioned-files/mentioned-files';
 import { useLinkDragSelect } from './link-drag-select';
 import { TooltipTrigger } from '@/components/ui/tooltip';
 import { LinkAddress } from '../links/LinkAddress';
+import { useNativeFileAction } from '@/features/viewers/viewer-file-path';
 
 const LINK_CLASS = 'mf-link rounded-sm wrap-anywhere focus-visible:focus-line';
 const PATH_CLASS = 'mf-link-mono font-mono';
@@ -34,7 +35,22 @@ interface FileRefMenuProps {
   copyFeedback: UseMenuCopyFeedback;
 }
 
-/** Open file + the two copy-path rows — split out to keep FileRefLink's render under 50 lines. */
+/** Its own component, so the daemon is asked about only while the menu is open. */
+function RevealInFinderItem({ relative, absolute }: Pick<FileRefMenuProps, 'relative' | 'absolute'>) {
+  const { disabledReason, run } = useNativeFileAction(absolute, 'reveal');
+  return (
+    <ContextMenuItem
+      data-testid={`chat-fileref-reveal-${relative}`}
+      disabled={disabledReason !== null}
+      onSelect={() => void run()}
+    >
+      <FolderOpen />
+      Reveal in Finder
+    </ContextMenuItem>
+  );
+}
+
+/** The file's open rows and the two copy-path rows. */
 function FileRefMenu({ relative, absolute, onOpen, copyFeedback }: FileRefMenuProps): ReactElement {
   const { statusFor, onCopySelect } = copyFeedback;
   const copyAbsoluteId = `chat-fileref-copy-absolute-${relative}`;
@@ -46,9 +62,10 @@ function FileRefMenu({ relative, absolute, onOpen, copyFeedback }: FileRefMenuPr
     <ContextMenuContent>
       <ContextMenuGroup>
         <ContextMenuItem data-testid={`chat-fileref-open-${relative}`} onSelect={onOpen}>
-          <FolderOpen />
+          <FileText />
           Open file
         </ContextMenuItem>
+        <RevealInFinderItem relative={relative} absolute={absolute} />
       </ContextMenuGroup>
       <ContextMenuSeparator />
       <ContextMenuGroup>

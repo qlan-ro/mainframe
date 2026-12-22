@@ -9,12 +9,15 @@ import { SmartLink } from '../../smart-actions/SmartLink';
 import { ChatFileBasesContext } from '../../tools/chat-file-bases';
 import { ReplyPaths } from '../ReplyPaths';
 
-const { emitSurfaceIntent, openExternal } = vi.hoisted(() => ({
+const { emitSurfaceIntent, openExternal, showItemInFolder, daemon } = vi.hoisted(() => ({
+  showItemInFolder: vi.fn(() => Promise.resolve()),
+  daemon: { isLocal: true },
   emitSurfaceIntent: vi.fn(),
   openExternal: vi.fn(() => Promise.resolve()),
 }));
 vi.mock('@/store/surface-intents', () => ({ emitSurfaceIntent }));
-vi.mock('@/lib/host', () => ({ useHost: () => ({ shell: { openExternal } }) }));
+vi.mock('@/lib/host', () => ({ useHost: () => ({ shell: { openExternal }, fs: { showItemInFolder } }) }));
+vi.mock('@/lib/daemon/use-daemon-is-local', () => ({ useDaemonIsLocal: () => daemon.isLocal }));
 
 const writeText = vi.fn();
 
@@ -22,7 +25,7 @@ const nestedBases = { projectPath: '/repo', worktreePath: '/repo/.worktrees/x' }
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
-  for (const mock of [emitSurfaceIntent, writeText]) mock.mockReset();
+  for (const mock of [emitSurfaceIntent, writeText, showItemInFolder]) mock.mockReset();
   Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
   useActiveBasesStore.setState({ bases: { projectPath: '/repo' }, scopeKey: null, tree: null });
 });
@@ -123,6 +126,23 @@ it('a file link has a file’s menu, and opens and copies the file of its own ch
   fireEvent.click(screen.getByTestId('chat-fileref-copy-relative-src/a.ts'));
   await act(async () => {});
   expect(writeText.mock.calls).toEqual([['/wt/kid/src/a.ts'], ['src/a.ts']]);
+});
+
+it.each([
+  ['reveals the file in Finder', true, [['/wt/kid/src/a.ts']]],
+  ['offers no Finder for a file on another machine', false, []],
+])('a file link’s menu %s', (_name, isLocal, revealed) => {
+  daemon.isLocal = isLocal;
+  render(
+    <ChatFileBasesContext.Provider value={{ worktreePath: '/wt/kid', projectPath: '/repo' }}>
+      <TooltipProvider>
+        <SmartLink href="src/a.ts">a.ts</SmartLink>
+      </TooltipProvider>
+    </ChatFileBasesContext.Provider>,
+  );
+  fireEvent.contextMenu(screen.getByRole('link'));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Reveal in Finder' }));
+  expect(showItemInFolder.mock.calls).toEqual(revealed);
 });
 
 it('leaves file references as plain text for native message actions on touch', () => {

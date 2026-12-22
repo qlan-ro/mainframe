@@ -231,10 +231,13 @@ export function installBridge({
   if (initialConfig) session.start(initialConfig);
 }
 
-/** The host's choice replaces the page's stored one, and still applies when the page cannot store it. */
+/**
+ * The host's choice replaces the page's stored one, and still applies when the page cannot store it.
+ * The phone has no Workspace, so its links open in the browser.
+ */
 function applyPreferences({ showRunningSteps, showMentionedFiles }: z.output<typeof embedPreferences>) {
   try {
-    useUiPrefs.setState({ showRunningSteps, showMentionedFiles });
+    useUiPrefs.setState({ showRunningSteps, showMentionedFiles, openLinksIn: 'browser' });
   } catch {
     // zustand persist updates memory before it writes, so only the saved copy failed.
   }

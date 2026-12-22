@@ -21,6 +21,8 @@ export function restrictNavigation(endpoint: URL, openLink: (url: string) => voi
     const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
     if (!link) return;
     event.preventDefault();
+    // A local server's address names the daemon's machine, so its link opens a tunnel first.
+    if (event.isTrusted && event.type === 'click' && link.hasAttribute('data-smart-action-port')) return;
     event.stopPropagation();
     if (event.isTrusted) routeLink(link.getAttribute('href') ?? '');
   };

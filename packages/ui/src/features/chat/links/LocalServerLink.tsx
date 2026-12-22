@@ -2,8 +2,8 @@
  * A link to a local server. It looks and opens like any other; on a remote
  * daemon the address names the daemon's machine, so the browser is sent to the
  * daemon's tunnel for that port (a workspace URL tab opens its own). The link
- * text stays as written; the tooltip and the menu say where it really goes. On
- * a local daemon the word "tunnel" appears nowhere.
+ * text stays as written; the tooltip and "Copy link" give the tunnel's address
+ * once it has one. On a local daemon the word "tunnel" appears nowhere.
  */
 import type { AnchorHTMLAttributes, ReactElement } from 'react';
 import { Unplug } from 'lucide-react';
@@ -68,7 +68,7 @@ export function LocalServerLink({ href, port, ...props }: LocalServerLinkProps):
       aria-busy={tunnel.busy || undefined}
       onOpen={() => go(target)}
       onOpenIn={(key) => go(key === 'open-browser' ? 'browser' : 'workspace')}
-      destination={tunnel.isLocal ? href : (tunnel.entry?.url ?? stateLabel(tunnel.entry, tunnel.busy))}
+      address={tunnel.address}
       menu={tunnel.isLocal ? undefined : <TunnelMenu port={port} tunnel={tunnel} />}
     />
   );

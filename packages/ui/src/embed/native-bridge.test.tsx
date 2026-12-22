@@ -239,7 +239,11 @@ it("follows the host's running-steps choice as it changes, without opening the c
     expect(await command({ type: 'preferences', showRunningSteps, showMentionedFiles: !showRunningSteps })).toEqual({
       ok: true,
     });
-    expect(useUiPrefs.getState()).toMatchObject({ showRunningSteps, showMentionedFiles: !showRunningSteps });
+    expect(useUiPrefs.getState()).toMatchObject({
+      showRunningSteps,
+      showMentionedFiles: !showRunningSteps,
+      openLinksIn: 'browser',
+    });
   }
   expect(await command({ type: 'preferences', showRunningSteps: 'yes', showMentionedFiles: true })).toEqual({
     ok: false,
