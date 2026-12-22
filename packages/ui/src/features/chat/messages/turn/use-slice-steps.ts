@@ -35,7 +35,7 @@ const grouped = new WeakMap<TurnModel, Map<string, Grouped>>();
 const lastSteps = new WeakMap<MessageSlice, readonly Step[]>();
 
 /** Each turn's slices in message order, indexed once per model. */
-export function slicesOf(model: TurnModel, turnKey: string): readonly MessageSlice[] {
+function slicesOf(model: TurnModel, turnKey: string): readonly MessageSlice[] {
   let index = turnSlices.get(model);
   if (!index) {
     index = new Map();

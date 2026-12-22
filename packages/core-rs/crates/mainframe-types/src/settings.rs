@@ -164,9 +164,6 @@ pub struct IdleCompactionConfig {
     pub enabled: bool,
 }
 
-/// The `general` settings row behind [`GeneralConfig::auto_html_previews`].
-pub const AUTO_HTML_PREVIEWS: &str = "autoHtmlPreviews";
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GeneralConfig {
@@ -181,9 +178,6 @@ pub struct GeneralConfig {
     /// adapter. Not `skip_serializing_if`: the TS side always includes the key
     /// (explicit `null`), so the wire shape stays 1:1.
     pub default_adapter_id: Option<String>,
-    /// HTML files an agent writes or links to render in the chat by themselves.
-    #[serde(default)]
-    pub auto_html_previews: bool,
 }
 
 /// Mirrors the exported `NOTIFICATION_DEFAULTS` constant (all channels on).
@@ -215,7 +209,6 @@ impl Default for GeneralConfig {
             notifications: NotificationConfig::default(),
             update_channel: UpdateChannel::Stable,
             default_adapter_id: None,
-            auto_html_previews: false,
         }
     }
 }

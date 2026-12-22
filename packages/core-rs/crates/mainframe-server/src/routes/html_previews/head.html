@@ -3,17 +3,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>html{background:#fff;color:#111;color-scheme:light}</style>
 <script>
-  // A document still being written has a body long before it finishes loading.
-  new MutationObserver((_, waiting) => {
-    if (!document.body) return;
-    waiting.disconnect();
+  addEventListener('DOMContentLoaded', () => {
     const report = () => parent.postMessage({
       type: 'mainframe-preview-height',
       height: Math.max(document.body.scrollHeight, document.body.getBoundingClientRect().bottom + scrollY)
     }, '*');
     new ResizeObserver(report).observe(document.body);
-    addEventListener('DOMContentLoaded', report);
     report();
-  }).observe(document.documentElement, { childList: true });
+  });
 </script>
 </head>

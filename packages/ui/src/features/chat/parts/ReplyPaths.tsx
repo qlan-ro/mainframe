@@ -4,7 +4,7 @@ import type { FileHrefTarget } from '@/lib/files/file-href';
 import { useHost, type HostBridge } from '@/lib/host';
 import { NativeMessageActions } from '../messages/native-message-actions';
 import { isTouchTranscript } from '../transcript-density';
-import { isHtmlFile } from '@/lib/files/file-ref';
+import { isShownFile } from '../mentioned-files/mentioned-files';
 import { FileRefLink } from './FileRefLink';
 import { replyPaths } from './reply-paths';
 
@@ -48,8 +48,8 @@ export function ReplyPaths({ text, inlineCode }: ReplyPathsProps) {
   const result: ReactNode[] = [];
   let end = 0;
   for (const { start, label, target } of replyPaths(text, inlineCode !== undefined)) {
-    // The phone has no editor: only a page it can show is a link there.
-    if (touch && !isHtmlFile(target.path)) continue;
+    // The phone has no editor: only a file it can show is a link there.
+    if (touch && !isShownFile(target.path)) continue;
     if (start > end) result.push(text.slice(end, start));
     result.push(
       target.path.startsWith('~/') ? (

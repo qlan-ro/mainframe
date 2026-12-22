@@ -3,7 +3,6 @@ import {
   embedCommand,
   embedFindCommand,
   embedRequestId,
-  embedWorkspaceCommand,
   type EmbedEvent,
   type EmbedComposerCommand,
 } from '@qlan-ro/mainframe-client-core/embed/bridge';
@@ -14,8 +13,7 @@ import { inTranscript, shownHeld } from '@/features/chat/composer/queue/held-bat
 import { withSteer } from '@/features/chat/controller/steer';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
 import type { z } from 'zod';
-import type { embedConfig } from '@qlan-ro/mainframe-client-core/embed/bridge';
-import { useEmbedWorkspace } from './workspace/embed-workspace-store';
+import type { embedConfig, embedPreferences } from '@qlan-ro/mainframe-client-core/embed/bridge';
 import { sessionCommandsFeed, sessionConfigFeed } from './session-list-feeds';
 
 declare global {
@@ -180,13 +178,6 @@ function routeFind(input: unknown, controller: Controller | undefined, find?: Fi
   return command.success;
 }
 
-/** Fire-and-forget too: the page reports what it shows. */
-function routeWorkspace(input: unknown) {
-  const command = embedWorkspaceCommand.safeParse(input);
-  if (command.success) useEmbedWorkspace.getState().show(command.data.chatId, command.data.open);
-  return command.success;
-}
-
 type FindHandler = (command: z.output<typeof embedFindCommand>) => void;
 
 type Session = {
@@ -216,14 +207,14 @@ export function installBridge({
   const session: Session = {
     controller: () => controller,
     start: (config) => {
-      showRunningSteps(config.showRunningSteps);
+      applyPreferences(config);
       attach(init(config));
     },
     open: (chatId) => attach(openChat(chatId)),
   };
   let lastSend: { id: string; result: Promise<Result> } | undefined;
   window.mainframeTranscriptReceive = async (input) => {
-    if (routeFind(input, controller, find) || routeWorkspace(input)) return;
+    if (routeFind(input, controller, find)) return;
     const id = embedRequestId.safeParse(
       input && typeof input === 'object' && 'requestId' in input ? input.requestId : undefined,
     );
@@ -241,9 +232,9 @@ export function installBridge({
 }
 
 /** The host's choice replaces the page's stored one, and still applies when the page cannot store it. */
-function showRunningSteps(shown: boolean) {
+function applyPreferences({ showRunningSteps, showMentionedFiles }: z.output<typeof embedPreferences>) {
   try {
-    useUiPrefs.setState({ showRunningSteps: shown });
+    useUiPrefs.setState({ showRunningSteps, showMentionedFiles });
   } catch {
     // zustand persist updates memory before it writes, so only the saved copy failed.
   }
@@ -255,7 +246,7 @@ async function execute(session: Session, command: z.output<typeof embedCommand> 
   try {
     if (command) {
       if (command.type === 'preferences') {
-        showRunningSteps(command.showRunningSteps);
+        applyPreferences(command);
         ok = true;
       } else if (command.type === 'init' && !controller) {
         session.start(command.config);

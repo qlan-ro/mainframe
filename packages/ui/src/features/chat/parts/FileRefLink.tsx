@@ -19,14 +19,14 @@ import { fileOpenPaths } from '@/lib/files/file-ref';
 import type { FileHrefTarget } from '@/lib/files/file-href';
 import { useFileBases } from '../tools/chat-file-bases';
 import { useOpenFile } from '../tools/chat-tool-context';
-import { isHtmlFile } from '@/lib/files/file-ref';
+import { isShownFile } from '../mentioned-files/mentioned-files';
 import { useLinkDragSelect } from './link-drag-select';
 
 import { FilePreview } from '../links/FilePreview';
 import { LinkPreview } from '../links/LinkPreview';
 
-const LINK_CLASS =
-  'rounded-sm bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground hover:bg-accent focus-visible:focus-line';
+const LINK_CLASS = 'mf-link rounded-sm wrap-anywhere focus-visible:focus-line';
+const PATH_CLASS = 'mf-link-mono font-mono';
 
 interface FileRefMenuProps {
   relative: string;
@@ -83,6 +83,7 @@ export function FileRefLink({ href, fileTarget, className, children, ...props }:
   const { onMouseDown, endedDrag } = useLinkDragSelect();
 
   const { key: relative, absolute = relative } = fileOpenPaths(fileTarget.path, bases);
+  const linkClass = cn(LINK_CLASS, (children ?? href) === href && PATH_CLASS, className);
   const hasPosition = typeof fileTarget.line === 'number' && typeof fileTarget.character === 'number';
   const position = hasPosition
     ? { line: fileTarget.line as number, character: fileTarget.character as number }
@@ -94,16 +95,19 @@ export function FileRefLink({ href, fileTarget, className, children, ...props }:
     openFile(fileTarget.path, position);
   };
 
-  if (touch && isHtmlFile(fileTarget.path))
+  if (touch && isShownFile(fileTarget.path))
     return (
-      <button
-        type="button"
+      // No href: the phone's page swallows clicks on anything that could navigate it.
+      <a
+        role="link"
+        tabIndex={0}
         data-testid={`chat-fileref-${relative}`}
-        className={cn(LINK_CLASS, 'text-left wrap-anywhere text-primary', className)}
-        onClick={() => openFile(fileTarget.path)}
+        className={linkClass}
+        onClick={handleOpen}
+        onKeyDown={(e) => e.key === 'Enter' && handleOpen()}
       >
         {children ?? href}
-      </button>
+      </a>
     );
   if (touch) return <span className={className}>{children ?? href}</span>;
 
@@ -125,7 +129,7 @@ export function FileRefLink({ href, fileTarget, className, children, ...props }:
             // A drag starting here selects text instead of dragging the link (#396).
             draggable={false}
             onMouseDown={onMouseDown}
-            className={cn(LINK_CLASS, className)}
+            className={linkClass}
           >
             {children}
           </a>

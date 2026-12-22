@@ -12,7 +12,7 @@ Change one preference at a time. Pair each row's control with a short explanatio
 - **General → Clean up history.** Pick a record type and minimum age across all projects on the current server. Preview the counts before confirming deletion. Include a run’s delegated chats in its count. A change to the selection requires another preview. Keep files and worktrees.
 - **Notifications.** Worktree offers and Delegated chat results start on. Save both switches on this desktop profile across projects. Task Complete and permission choices stay independent.
 - **Chat → Composer.** Enter while running chooses between Queue and Steer. Explain what Enter does for the selected preference and name the alternate shortcut shown in the composer, ⌥ Enter on Mac or Alt+Enter on Windows and Linux. Mentions and commands as chips is a preview.
-- **Chat → Transcript.** Set history size, whether to show individual steps during a turn (off by default, so a running turn groups its calls into one row), and the scroller. Plain transcript list is the default. Switching to shadcn Message Scroller takes effect in the open chat. Show HTML files in the chat is a preview, saved on the daemon so the phone follows it.
+- **Chat → Transcript.** Set history size, whether to show individual steps during a turn (off by default, so a running turn groups its calls into one row), and the scroller. Plain transcript list is the default. Switching to shadcn Message Scroller takes effect in the open chat.
 - **Provider settings.** Show where Default Effort comes from. Codex inherits from config or the model default. Other providers inherit the model default.
 
 ## Command palette

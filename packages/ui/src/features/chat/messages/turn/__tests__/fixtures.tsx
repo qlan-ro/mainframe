@@ -142,21 +142,10 @@ interface Props {
   pending?: string[];
   scroll?: TranscriptScrollController;
   children?: ReactNode;
-  /** What the app puts around the transcript, inside its scope. */
-  wrap?: (transcript: ReactNode) => ReactNode;
 }
 
 /** The transcript over a real runtime. `rootId` scopes the disclosure stores, so give each test its own. */
-export function TurnFixture({
-  messages,
-  rootId,
-  isRunning,
-  extras,
-  pending,
-  scroll,
-  children,
-  wrap = (transcript) => transcript,
-}: Props) {
+export function TurnFixture({ messages, rootId, isRunning, extras, pending, scroll, children }: Props) {
   const runtime = useExternalStoreRuntime<ThreadMessage>({
     messages,
     extras,
@@ -178,7 +167,7 @@ export function TurnFixture({
                 data-mf-chat-thread=""
                 data-mf-chat-id="chat-fixture"
               >
-                {wrap(<TurnTranscript />)}
+                <TurnTranscript />
                 {children}
               </ThreadPrimitive.Viewport>
             </ThreadPrimitive.Root>

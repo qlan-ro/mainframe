@@ -37,10 +37,11 @@ export const embedConfig = z.object({
   theme: z.enum(['light', 'dark']).default('light'),
   fontScale: z.number().min(0.75).max(2).default(1),
   showRunningSteps: z.boolean().default(SHOW_RUNNING_STEPS_DEFAULT),
+  showMentionedFiles: z.boolean().default(false),
 });
 
 /** The host's viewer preferences, applied to the open page without reloading it. */
-export const embedPreferences = z.object({ showRunningSteps: z.boolean() });
+export const embedPreferences = z.object({ showRunningSteps: z.boolean(), showMentionedFiles: z.boolean() });
 
 const image = z.object({
   name: z.string().min(1),
@@ -131,23 +132,6 @@ export const embedFindState = z.object({
   error: z.string().optional(),
 });
 
-/** Shows the chat's Workspace in place of its transcript, or the transcript again. */
-export const embedWorkspaceCommand = z.object({
-  version,
-  type: z.literal('workspace'),
-  chatId,
-  open: z.boolean(),
-});
-
-/** The chat's Workspace: how many files it has open, and whether it is what the page shows. */
-export const embedWorkspaceState = z.object({
-  version,
-  type: z.literal('workspace-state'),
-  chatId,
-  open: z.boolean(),
-  tabs: z.number().int().min(0),
-});
-
 export const embedMessageActions = z.object({
   version,
   type: z.literal('message-actions'),
@@ -203,7 +187,6 @@ export type EmbedEvent = { version: typeof EMBED_VERSION } & (
   | z.output<typeof embedMessageActions>
   | z.output<typeof embedOpenSession>
   | z.output<typeof embedFindState>
-  | z.output<typeof embedWorkspaceState>
   | { type: 'ready' }
   | { type: 'error'; code: 'invalid-config' }
   | { type: 'result'; requestId: string; ok: boolean; code?: EmbedResultCode }

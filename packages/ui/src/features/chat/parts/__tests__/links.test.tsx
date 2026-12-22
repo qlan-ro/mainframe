@@ -204,6 +204,15 @@ it('previews the checkout and worktree copies of the same file separately', asyn
   expect(writeText).toHaveBeenCalledWith('/repo/src/a.ts');
 });
 
+it('previews an image as a picture, not as its bytes', async () => {
+  getFileForView.mockResolvedValue({ content: 'aGk=', external: true });
+  render(<SmartLink href="/tmp/shot.png">shot</SmartLink>);
+  fireEvent.focus(screen.getByRole('link', { name: 'shot' }));
+  const image = await within(screen.getByRole('tooltip')).findByRole('img');
+  expect(image).toHaveAttribute('src', 'data:image/png;base64,aGk=');
+  expect(getFileForView).toHaveBeenCalledExactlyOnceWith(0, 'project', '/tmp/shot.png', 'chat', { base64: true });
+});
+
 it.each([
   ['project', { projectPath: '/repo' }, 'src/edited.ts', 'src/fallback.ts'],
   ['worktree', nestedBases, '/repo/src/edited.ts', 'src/edited.ts'],

@@ -326,9 +326,6 @@ through the `ChatManager` facade (enriched with `displayStatus` /
 | `GET /api/chats/{id}/session-files` | List files touched by the session | — | File list |
 | `GET /api/chats/{id}/tool-result/{toolUseId}` | Fetch one tool call's full result by id | — | Tool result payload |
 | `POST /api/chats/{id}/html-previews/{previewId}?toolCallId=` | Issue a preview document ticket for the publishing chat and tool call. Returns 400 for invalid IDs and 404 for a missing or mismatched preview. | Standard daemon authentication (bearer token for remote callers). No body. | `{ ticket }` in the API response envelope |
-| `GET /api/chats/{id}/html-previews` | Whether HTML files show in the chat, and the one being written now, until its call returns. Read again on `chat.html_previews_changed`. | — | `{ enabled, live: { toolCallId, path } \| null }`. `path` is null for an `html_render` document. |
-| `POST /api/chats/{id}/html-previews/live/{toolCallId}` | Issue a ticket for the HTML file that call is writing. Returns 404 once it is no longer kept. | No body | `{ ticket }` |
-| `GET /api/html-preview-document/live?ticket=` | Redeem that ticket. The page keeps loading until the file is written. | Single-use ticket valid for 60 seconds. No bearer token required. | Streamed `text/html; charset=utf-8` with the same sandboxing CSP |
 | `GET /api/html-preview-document/{previewId}?ticket=` | Redeem a ticket for its preview. Returns 404 for a missing, invalid, expired, used or mismatched ticket, or a missing preview. | Single-use ticket valid for 60 seconds. No bearer token required. | Raw `text/html; charset=utf-8` with a sandboxing CSP and `Cache-Control: no-store` |
 
 ### Chats — Commands
@@ -493,7 +490,7 @@ Source: `routes/settings.rs`, `routes/quota.rs`.
 
 | Method & Path | Purpose | Request | Response |
 |---|---|---|---|
-| `GET /api/settings/general` | General app settings (worktree dir, update channel, default adapter, notification prefs, idle compaction, idle history release, HTML files in the chat as `autoHtmlPreviews`) | — | Settings object |
+| `GET /api/settings/general` | General app settings (worktree dir, update channel, default adapter, notification prefs, idle compaction, idle history release) | — | Settings object |
 | `PUT /api/settings/general` | Update general settings. `historyRelease.idleMinutes` takes whole minutes from 1 to 1440, or `null` for never ([idle display release](specs/2026-11-28-todo-522-idle-display-release.md)) | Partial patch (`worktreeDir?`, `notifications?`, `historyRelease?`, ...) | `ok_empty` |
 | `GET /api/settings/providers` | Per-adapter provider settings, keyed by adapter id, each with a live-resolved `resolvedExecutable` | — | `{ [adapterId]: {...} }` |
 | `PUT /api/settings/providers/{adapterId}` | Update one provider's settings | Partial patch | `ok_empty` |
@@ -739,8 +736,8 @@ colon-separated exceptions noted below) and, where relevant, a `chatId`.
 Delivery is scoped: an event carrying a `chatId` reaches only connections
 subscribed to that chat, *except* the connection-global types, which reach
 every connection regardless of subscription: `chat.ended`, `chat.offloaded`,
-`chat.bookmarks_changed`, `chat.html_previews_changed`, `chat.notification`,
-`worktree.offer.raised` and `worktree.offer.resolved`. An event with no `chatId` at all (`chat.updated`,
+`chat.bookmarks_changed`, `chat.notification`, `worktree.offer.raised` and
+`worktree.offer.resolved`. An event with no `chatId` at all (`chat.updated`,
 `automation.notification`, adapter/provider/automation-level events) also
 reaches everyone.
 

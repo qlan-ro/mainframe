@@ -63,7 +63,6 @@ pub struct LoadedSkill {
 
 mod adapter_session;
 mod fork;
-mod html_stream;
 mod session_sink;
 pub use adapter_session::{
     AdapterSession, CollectedHistoryFiles, FirstWrite, HistoryFiles, HistoryPage,
@@ -71,7 +70,6 @@ pub use adapter_session::{
     StopBackgroundTaskResult, WindowRequest,
 };
 pub use fork::{FORK_CUT_NOT_FOUND_REASON, ForkCut, ForkPinError, ForkPinRequest};
-pub use html_stream::HtmlStreamEvent;
 pub use session_sink::SessionSink;
 
 /// An adapter (a CLI integration). Trait object stored as `Arc<dyn Adapter>`.

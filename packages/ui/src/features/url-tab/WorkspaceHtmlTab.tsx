@@ -1,9 +1,6 @@
 import { useLayoutEffect, useReducer, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import type { WorkspaceHtmlPreview } from '@qlan-ro/mainframe-types';
-import { LiveHtmlFrame } from '@/features/chat/tools/html-preview/LiveHtmlFrame';
-import { PreviewLoading } from '@/features/chat/tools/html-preview/PreviewLoading';
-import { callWriting, useHtmlPreviewStatus } from '@/features/chat/tools/html-preview/use-html-preview-status';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { getWorkspaceHtmlPreview } from '@/lib/api/workspace-html';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -123,46 +120,6 @@ function HtmlDocument({ tab, path }: { tab: RunTab; path: string }) {
   );
 }
 
-function WritingDocument({
-  path,
-  onFailure,
-  ...live
-}: Omit<Parameters<typeof LiveHtmlFrame>[0], 'title'> & { path: string }) {
-  const [attempt, reload] = useReducer((n: number) => n + 1, 0);
-  return (
-    <>
-      <WorkspaceHtmlToolbar path={path} writing reload={reload} />
-      <div className="relative min-h-0 flex-1">
-        <LiveHtmlFrame key={attempt} {...live} title={`Preview of ${path}`} onFailure={onFailure} />
-      </div>
-    </>
-  );
-}
-
-/** The file as its chat's agent writes it, and the saved one the rest of the time. */
-function HtmlTabBody({ tab, path }: { tab: RunTab; path: string }) {
-  const active = useActiveIdentity().chatId;
-  const chatId = tab.chatId ?? active;
-  const bases = useActiveBasesStore((s) => s.bases);
-  const status = useHtmlPreviewStatus(chatId);
-  const [failed, setFailed] = useState<string>();
-  if (!status)
-    return (
-      <>
-        <WorkspaceHtmlToolbar path={path} reload={() => undefined} />
-        <div className="relative min-h-0 flex-1">
-          <PreviewLoading />
-        </div>
-      </>
-    );
-  const call = callWriting(status.live, path, bases);
-  if (chatId && call && call !== failed)
-    return (
-      <WritingDocument key={call} chatId={chatId} toolCallId={call} path={path} onFailure={() => setFailed(call)} />
-    );
-  return <HtmlDocument tab={tab} path={path} />;
-}
-
 export function WorkspaceHtmlTab({ tab, visible }: HtmlTabProps) {
   const { projectId, chatId } = useActiveIdentity();
   const [opened, setOpened] = useState(visible);
@@ -170,7 +127,7 @@ export function WorkspaceHtmlTab({ tab, visible }: HtmlTabProps) {
   if (!opened || !tab.path) return null;
   return (
     <div className="absolute inset-0 flex flex-col" style={{ visibility: visible ? 'visible' : 'hidden' }}>
-      <HtmlTabBody
+      <HtmlDocument
         key={JSON.stringify([tab.id, tab.path, tab.daemonId, tab.scopeKey, projectId, chatId])}
         tab={tab}
         path={tab.path}

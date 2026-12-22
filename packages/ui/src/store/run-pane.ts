@@ -24,7 +24,7 @@ export interface RunTab {
   port?: number;
   /** Normalized address for a `url` tab (http/https only — see normalizePreviewUrl). */
   url?: string;
-  /** `chat`: the chat shown. `agent`: the chat whose transcript holds the sub-agent's call. `html`: the chat it was opened from. */
+  /** `chat`: the chat shown. `agent`: the chat whose transcript holds the sub-agent's call. */
   chatId?: string;
   /** `chat` tabs only. */
   role?: ChatTabRole;

@@ -1,5 +1,3 @@
-use mainframe_types::settings::AUTO_HTML_PREVIEWS;
-
 use super::*;
 
 pub struct ChatManagerParams {
@@ -49,7 +47,6 @@ pub(crate) fn build_with_codex_owner(
             Default::default()
         }
     };
-    let auto_html_previews = auto_html_previews(&db);
     let deps = Arc::new(DaemonChatDeps {
         notification_config: std::sync::RwLock::new(Arc::new(config)),
         db,
@@ -71,17 +68,6 @@ pub(crate) fn build_with_codex_owner(
         manager = manager.with_chat_surface(surface);
     }
     let manager = Arc::new(manager);
-    manager.live_html().set_enabled(auto_html_previews);
     manager.attach_self();
     manager
-}
-
-fn auto_html_previews(db: &Db) -> bool {
-    match db.call_blocking(|db| db.settings.get("general", AUTO_HTML_PREVIEWS)) {
-        Ok(raw) => raw.as_deref() == Some("true"),
-        Err(error) => {
-            tracing::warn!(%error, "HTML preview setting read failed at boot; leaving it off");
-            false
-        }
-    }
 }

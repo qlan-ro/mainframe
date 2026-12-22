@@ -31,7 +31,6 @@ pub(crate) struct ChatShared {
     /// Runs once as Send now is about to take the write gate.
     #[cfg(test)]
     pub(crate) before_send_now_gate: Mutex<Option<SharedHook>>,
-    pub(crate) live_html: crate::live_html::LiveHtml,
     pub(crate) orchestration: OrchestrationSlot,
     pub(crate) history_cache: Arc<HistorySnapshotCache>,
     pub(crate) viewers: std::sync::OnceLock<Arc<dyn crate::chat_viewers::ChatViewers>>,
@@ -70,7 +69,6 @@ impl ChatShared {
             hold_rechecks: Default::default(),
             #[cfg(test)]
             before_send_now_gate: Mutex::new(None),
-            live_html: Default::default(),
             orchestration: OrchestrationSlot::default(),
             viewers: std::sync::OnceLock::new(),
             history_failures: Default::default(),

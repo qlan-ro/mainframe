@@ -19,7 +19,6 @@ import { MV_DARK, MV_LIGHT } from '../../../theme/tokens';
 import { useTranscriptHost } from './TranscriptHost';
 import { useTaskResultToasts } from '../../../hooks/useTaskResultToasts';
 import { useChatFind } from './useChatFind';
-import { useChatWorkspace } from './useChatWorkspace';
 
 const failureMessages = {
   assets: 'The bundled transcript could not be prepared.',
@@ -48,9 +47,8 @@ export function EmbeddedChat({
   const hostName = useId();
   const focused = useIsFocused();
   const deactivate = useRef<() => void>(undefined);
-  const { activate, state, failure, retry, find, workspace: files } = useTranscriptHost();
+  const { activate, state, failure, retry, find } = useTranscriptHost();
   const search = useChatFind(chatId, focused, find);
-  const workspace = useChatWorkspace(chatId, focused, files);
   useTaskResultToasts(chatId, focused);
   useFocusEffect(
     useCallback(() => {
@@ -66,12 +64,11 @@ export function EmbeddedChat({
         openedTask={openedTask}
         chat={chat}
         isWorking={state.chatId === chatId && state.running}
-        workspace={workspace}
-        onSearch={search.available && !search.searching && !workspace.open ? search.open : undefined}
+        onSearch={search.available && !search.searching ? search.open : undefined}
       />
       <ChatQuotaPill adapterId={chat?.adapterId} />
       <TranscriptRouteSlot {...{ hostName, focused, failure, retry }} />
-      <ChatDock {...{ chatId, chat, readOnly, search }} command={find.command} covered={workspace.open} />
+      <ChatDock {...{ chatId, chat, readOnly, search }} command={find.command} />
     </SafeAreaView>
   );
 }
@@ -82,19 +79,16 @@ function ChatDock({
   readOnly,
   search,
   command,
-  covered,
 }: {
   chatId: string;
   chat: Chat | undefined;
   readOnly: boolean;
   search: ReturnType<typeof useChatFind>;
   command: ReturnType<typeof useTranscriptHost>['find']['command'];
-  /** The chat's files are shown, over everything but the header. */
-  covered: boolean;
 }) {
   return (
     <KeyboardDock>
-      {search.searching && !covered && (
+      {search.searching && (
         <ChatFindBar
           state={search.state}
           query={search.query}
@@ -103,8 +97,8 @@ function ChatDock({
           onClose={search.close}
         />
       )}
-      {/* Hidden, not unmounted: the draft, its attachments and any quote wait for the find bar or the files to close. */}
-      <View style={search.searching || covered ? styles.hidden : styles.dockBody}>
+      {/* Hidden, not unmounted: the draft, its attachments and any quote wait for the find bar to close. */}
+      <View style={search.searching ? styles.hidden : styles.dockBody}>
         <ActiveTasksStrip chatId={chatId} />
         {!readOnly && <AgentOutboxChip chatId={chatId} />}
         {readOnly ? <ReadOnlyFooter /> : <EmbeddedComposer chatId={chatId} chat={chat} />}

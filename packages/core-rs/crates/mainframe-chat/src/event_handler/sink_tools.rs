@@ -17,14 +17,11 @@ impl SessionSinkImpl {
         for block in &content {
             if let MessageContent::Node(MessageContentNode::ToolResult {
                 tool_use_id,
-                is_error,
+                is_error: false,
                 ..
             }) = block
             {
-                self.clear_live_html(Some(tool_use_id));
-                if !is_error {
-                    self.collect_tool_effects(tool_use_id, &mut effects);
-                }
+                self.collect_tool_effects(tool_use_id, &mut effects);
             }
         }
         self.emit_tool_effects(effects);

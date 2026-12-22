@@ -1,21 +1,12 @@
-import { useState, type ComponentProps } from 'react';
+import { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { BackHandler } from 'react-native';
 import { EmbeddedChat } from './EmbeddedChat';
-import type { ChatHeader } from '../ChatHeader';
 import { MV_LIGHT } from '../../../theme/tokens';
 import { embedFindCommand } from '@qlan-ro/mainframe-client-core/embed/bridge';
 
-const { activate, focus, focused, release, retry, host, navigation } = vi.hoisted(() => ({
-  host: {
-    failure: 'startup-timeout' as string | null,
-    find: null as object | null,
-    command: vi.fn(),
-    files: null as object | null,
-    show: vi.fn(),
-  },
-  navigation: { setOptions: vi.fn() },
+const { activate, focus, focused, release, retry, host } = vi.hoisted(() => ({
+  host: { failure: 'startup-timeout' as string | null, find: null as object | null, command: vi.fn() },
   activate: vi.fn(),
   focus: vi.fn(),
   focused: vi.fn(() => true),
@@ -35,7 +26,6 @@ vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 vi.mock('expo-router', () => ({
   useFocusEffect: focus,
   useIsFocused: focused,
-  useNavigation: () => navigation,
 }));
 vi.mock('react-native-teleport', () => ({
   PortalHost: ({ name }: { name: string }) => <div data-testid="transcript-slot" data-host={name} />,
@@ -48,18 +38,12 @@ vi.mock('../../../hooks/useTaskResultToasts', () => ({ useTaskResultToasts: () =
 vi.mock('../AgentOutboxChip', () => ({ AgentOutboxChip: () => <p>Held messages</p> }));
 vi.mock('../ChatQuotaPill', () => ({ ChatQuotaPill: () => null }));
 vi.mock('../ChatHeader', () => ({
-  ChatHeader: ({ onSearch, workspace }: ComponentProps<typeof ChatHeader>) => (
-    <>
-      <button type="button" onClick={() => workspace?.setOpen(!workspace.open)}>
-        Files: {workspace?.tabs}
+  ChatHeader: ({ onSearch }: { onSearch?: () => void }) =>
+    onSearch ? (
+      <button type="button" onClick={onSearch}>
+        Find in chat
       </button>
-      {onSearch && (
-        <button type="button" onClick={onSearch}>
-          Find in chat
-        </button>
-      )}
-    </>
-  ),
+    ) : null,
 }));
 vi.mock('../../ui/spin', () => ({ Spin: () => null }));
 vi.mock('../ReadOnlyFooter', () => ({ ReadOnlyFooter: () => null }));
@@ -76,7 +60,6 @@ vi.mock('./TranscriptHost', () => ({
     failure: host.failure,
     retry,
     find: { state: host.find, command: host.command },
-    workspace: { state: host.files, show: host.show },
   }),
 }));
 
@@ -84,12 +67,8 @@ beforeEach(() => {
   focused.mockReturnValue(true);
   host.failure = 'startup-timeout';
   host.find = null;
-  host.files = null;
-  host.show.mockReset();
   host.command.mockReset();
 });
-
-const pressBack = () => (BackHandler as unknown as { press: () => boolean }).press();
 
 const findState = (chatId: string, available = true) => ({
   version: 1,
@@ -279,32 +258,4 @@ it.each([
 
   fireEvent.click(screen.getByRole('button', { name: 'Done' }));
   expect(shown.map(hidden)).toEqual(shown.map(() => false));
-});
-
-it('gives the screen to the chat’s files while they are open, and keeps the draft for the way back', () => {
-  host.find = findState('fictional-garden');
-  const files = (chatId: string, open: boolean) => ({ type: 'workspace-state', chatId, open, tabs: 2 });
-  host.files = files('another-chat', true);
-  const chat = <EmbeddedChat chatId="fictional-garden" readOnly={false} />;
-  const view = render(chat);
-  fireEvent.change(screen.getByLabelText('Reply'), { target: { value: 'draft' } });
-  expect(screen.getByRole('button', { name: 'Files: 0' })).toBeTruthy();
-  expect(screen.getByLabelText('Reply')).toBeVisible();
-
-  host.files = files('fictional-garden', true);
-  view.rerender(<EmbeddedChat chatId="fictional-garden" readOnly={false} />);
-  expect(screen.getByLabelText('Reply')).not.toBeVisible();
-  expect(screen.queryByRole('button', { name: 'Find in chat' })).toBeNull();
-  expect(navigation.setOptions).toHaveBeenLastCalledWith({ gestureEnabled: false });
-  fireEvent.click(screen.getByRole('button', { name: 'Files: 2' }));
-  expect(host.show).toHaveBeenCalledExactlyOnceWith('fictional-garden', false);
-  expect(pressBack()).toBe(true);
-  expect(host.show).toHaveBeenCalledTimes(2);
-
-  host.files = files('fictional-garden', false);
-  view.rerender(<EmbeddedChat chatId="fictional-garden" readOnly={false} />);
-  expect(screen.getByLabelText('Reply')).toBeVisible();
-  expect(screen.getByLabelText('Reply')).toHaveValue('draft');
-  expect(navigation.setOptions).toHaveBeenLastCalledWith({ gestureEnabled: true });
-  expect(pressBack()).toBe(false);
 });

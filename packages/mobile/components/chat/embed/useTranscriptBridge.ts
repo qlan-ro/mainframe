@@ -1,7 +1,7 @@
 import { useNativeMessageActions } from './useNativeMessageActions';
 import { setComposerQuote } from '../../../store/composer-quote';
 import { receiveSessionLists } from './session-lists';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { router } from 'expo-router';
 import { Linking } from 'react-native';
 import { getActiveBaseUrl, getActiveToken } from '../../../lib/auth';
@@ -15,10 +15,10 @@ import {
 } from '../../../lib/transcript-bridge';
 import type { EmbedComposerCommand as ChatCommand } from '@qlan-ro/mainframe-client-core/embed/bridge';
 import { useBridgeRequests } from './bridge-requests';
-import { usePreferenceDelivery } from './usePreferenceDelivery';
+import { usePreferenceDelivery, type Preferences } from './usePreferenceDelivery';
 
 /** How the viewer wants the transcript shown; init carries it, and the host keeps the open page on it. */
-export type TranscriptDisplay = { theme: string; fontScale: number; showRunningSteps: boolean };
+export type TranscriptDisplay = Preferences & { theme: string; fontScale: number };
 
 export function useTranscriptBridge(
   document: string,
@@ -29,7 +29,9 @@ export function useTranscriptBridge(
   const { ready, state, failure, setReadyGeneration, setState, setFailure } = usePageState(generation);
   const { web, request, acknowledge } = useBridgeRequests(document, generation);
   const page = { ready, generation, changed: state };
-  const initialized = usePreferenceDelivery(display.showRunningSteps, page, request);
+  const { showRunningSteps, showMentionedFiles } = display;
+  const preferences = useMemo(() => ({ showRunningSteps, showMentionedFiles }), [showRunningSteps, showMentionedFiles]);
+  const initialized = usePreferenceDelivery(preferences, page, request);
   const { endpoint, opened } = useChatSelection({
     chatId: ready && !failure ? chatId : undefined,
     display,
@@ -155,7 +157,7 @@ type Selection = {
   generation: string;
   request: ReturnType<typeof useBridgeRequests>['request'];
   setFailure: (failure: BridgeFailure) => void;
-  initialized: (generation: string, showRunningSteps: boolean) => void;
+  initialized: (generation: string, preferences: Preferences) => void;
 };
 
 function useChatSelection({ chatId, display, generation, request, setFailure, initialized }: Selection) {
@@ -215,7 +217,7 @@ async function selectChat(selected: Selected, active: () => boolean) {
   if (outcome === 'accepted') {
     if (page.current !== generation) return;
     opened.current = chatId;
-    if (config) selected.initialized(generation, display.showRunningSteps);
+    if (config) selected.initialized(generation, display);
   } else if (active()) {
     setFailure(config ? initFailure(outcome) : 'open-chat');
   }

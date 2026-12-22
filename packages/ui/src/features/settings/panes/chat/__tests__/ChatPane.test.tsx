@@ -1,22 +1,15 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { GENERAL_DEFAULTS } from '@qlan-ro/mainframe-types';
-import { useSettingsStore } from '@/store/settings';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { ChatPane } from '../ChatPane';
 
-const update = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/api/settings', () => ({ updateGeneralSettings: update }));
-
 beforeEach(() => {
   localStorage.clear();
-  update.mockReset().mockResolvedValue(undefined);
-  useSettingsStore.getState().loadGeneral(structuredClone(GENERAL_DEFAULTS));
   useUiPrefs.setState(useUiPrefs.getInitialState(), true);
 });
 
 it('sends on Enter from the queue unless the user picks Steer, and explains the choice', () => {
-  render(<ChatPane port={9999} />);
+  render(<ChatPane />);
   const queue = screen.getByRole('radio', { name: 'Queue' });
   const steer = screen.getByRole('radio', { name: 'Steer' });
   expect(queue).toBeChecked();
@@ -38,9 +31,10 @@ it('sends on Enter from the queue unless the user picks Steer, and explains the 
 it.each([
   ['switch', 'Mentions and commands as chips (preview)', 'chipComposer', true],
   ['switch', 'Show steps while a turn runs', 'showRunningSteps', true],
+  ['switch', 'Show files in the chat (preview)', 'showMentionedFiles', true],
   ['radio', 'shadcn Message Scroller', 'transcriptScroller', 'shadcn'],
 ] as const)('saves the %s "%s" as %s: %s', (role, name, pref, value) => {
-  render(<ChatPane port={9999} />);
+  render(<ChatPane />);
   const control = screen.getByRole(role, { name });
   const before = control.ariaChecked;
   fireEvent.click(control);
@@ -54,7 +48,7 @@ it.each([
   ['a count under the minimum, clamped', '0', 2],
   ['the old count when cleared', '', 10],
 ])('saves %s of turns to load, on leaving the field or on Enter', (_name, typed, saved) => {
-  render(<ChatPane port={9999} />);
+  render(<ChatPane />);
   const field = screen.getByLabelText('Turns to load at a time');
   for (const commit of [() => fireEvent.blur(field), () => fireEvent.keyDown(field, { key: 'Enter' })]) {
     act(() => useUiPrefs.getState().setHistoryTurns(10));
@@ -63,13 +57,4 @@ it.each([
     expect(useUiPrefs.getState().historyTurns).toBe(saved);
     expect(field).toHaveValue(saved);
   }
-});
-
-it('keeps the HTML files setting on the daemon', async () => {
-  render(<ChatPane port={9999} />);
-  const toggle = screen.getByRole('switch', { name: 'Show HTML files in the chat (preview)' });
-  expect(toggle).not.toBeChecked();
-  await act(async () => fireEvent.click(toggle));
-  expect(update).toHaveBeenCalledExactlyOnceWith(9999, { autoHtmlPreviews: true });
-  expect(toggle).toBeChecked();
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, fireEvent, waitFor } from '@testing-library/react';
+import { render, fireEvent } from '@testing-library/react';
 import React from 'react';
 
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
@@ -57,8 +57,6 @@ vi.mock('../../../lib/auth', () => ({
   clearToken: vi.fn().mockResolvedValue(undefined),
   setToken: vi.fn().mockResolvedValue(undefined),
 }));
-const api = vi.hoisted(() => ({ getGeneralSettings: vi.fn(), updateGeneralSettings: vi.fn() }));
-vi.mock('../../../lib/api', async (original) => ({ ...(await original<object>()), ...api }));
 vi.mock('../../../lib/daemon-client', () => ({
   daemonClient: { connected: true, onConnectionChange: () => () => {}, disconnect: vi.fn(), connectTo: vi.fn() },
 }));
@@ -78,8 +76,6 @@ import { SettingsScreen } from '../SettingsScreen';
 
 describe('SettingsScreen', () => {
   beforeEach(() => {
-    api.getGeneralSettings.mockReset().mockResolvedValue({ autoHtmlPreviews: false });
-    api.updateGeneralSettings.mockReset().mockResolvedValue(undefined);
     resetProviderCliStatuses();
     resetQuota();
     useSettingsStore.setState({
@@ -94,6 +90,7 @@ describe('SettingsScreen', () => {
       liveActivity: true,
       appearance: 'dark',
       showRunningSteps: false,
+      showMentionedFiles: false,
     });
     useServersStore.setState({
       servers: [{ id: 's1', label: 'Studio', host: 'studio.mainframe.dev', pairedAt: 0 }],
@@ -125,12 +122,15 @@ describe('SettingsScreen', () => {
     expect(useSettingsStore.getState().notifications.sessionStarted).toBe(true);
   });
 
-  it('turns on steps while a turn runs, and off again', () => {
+  it.each([
+    ['showRunningSteps', 'settings-show-running-steps', 'Show steps while a turn runs'],
+    ['showMentionedFiles', 'settings-show-mentioned-files', 'Show files in the chat (preview)'],
+  ] as const)('turns %s on, and off again', (key, testId, label) => {
     const { getByTestId } = render(<SettingsScreen />);
-    expect(getByTestId('settings-show-running-steps')).toHaveTextContent('Show steps while a turn runs');
+    expect(getByTestId(testId)).toHaveTextContent(label);
     for (const shown of [true, false]) {
-      fireEvent.click(getByTestId('settings-show-running-steps-toggle'));
-      expect(useSettingsStore.getState().showRunningSteps).toBe(shown);
+      fireEvent.click(getByTestId(`${testId}-toggle`));
+      expect(useSettingsStore.getState()[key]).toBe(shown);
     }
   });
 
@@ -187,19 +187,5 @@ describe('SettingsScreen', () => {
     const { getByTestId } = render(<SettingsScreen />);
     expect(getByTestId('settings-provider-cli-group')).toBeTruthy();
     expect(getByTestId('settings-usage-group')).toBeTruthy();
-  });
-
-  it('reads the HTML files setting from the server and takes back a change it refused', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const { findByTestId } = render(<SettingsScreen />);
-    const toggle = await findByTestId('settings-auto-html-previews-toggle');
-    fireEvent.click(toggle);
-    api.updateGeneralSettings.mockRejectedValueOnce(new Error('offline'));
-    fireEvent.click(toggle);
-    await waitFor(() => expect(warn).toHaveBeenCalled());
-    fireEvent.click(toggle);
-    const sent = api.updateGeneralSettings.mock.calls.map(([patch]) => patch.autoHtmlPreviews);
-    expect(sent).toEqual([true, false, false]);
-    warn.mockRestore();
   });
 });

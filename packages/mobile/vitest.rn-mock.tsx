@@ -290,13 +290,3 @@ export const Alert = { alert: (_title: string, _message?: string) => {} };
 export const Share = { share: async () => ({ action: 'sharedAction' }) };
 
 export const Linking = { openURL: async (_url: string) => undefined };
-
-const backHandlers: (() => boolean)[] = [];
-// Tests call `BackHandler.press()` for Android's back button; the newest handler that takes it wins.
-export const BackHandler = {
-  addEventListener: (_event: 'hardwareBackPress', handler: () => boolean) => {
-    backHandlers.push(handler);
-    return { remove: () => void backHandlers.splice(backHandlers.indexOf(handler), 1) };
-  },
-  press: () => [...backHandlers].reverse().some((handler) => handler()),
-};

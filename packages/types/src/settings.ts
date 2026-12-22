@@ -79,8 +79,6 @@ export interface GeneralConfig {
   updateChannel: UpdateChannel;
   /** Adapter id used to seed new chats. `null` = auto-pick the first installed adapter. */
   defaultAdapterId: string | null;
-  /** HTML files an agent writes or links render in the chat by themselves. */
-  autoHtmlPreviews: boolean;
 }
 
 export const NOTIFICATION_DEFAULTS: NotificationConfig = {
@@ -96,7 +94,6 @@ export const GENERAL_DEFAULTS: GeneralConfig = {
   notifications: NOTIFICATION_DEFAULTS,
   updateChannel: 'stable',
   defaultAdapterId: null,
-  autoHtmlPreviews: false,
 };
 
 const notificationPatchSchema = z.object({
@@ -132,7 +129,6 @@ export const GeneralConfigSchema = z
     }),
     updateChannel: z.enum(UPDATE_CHANNELS),
     defaultAdapterId: z.string().nullable(),
-    autoHtmlPreviews: z.boolean().default(false),
     idleCompaction: IdleCompactionConfigSchema.default({ enabled: false }),
     historyRelease: HistoryReleaseConfigSchema.default({ idleMinutes: HISTORY_RELEASE_DEFAULT_MINUTES }),
   })
@@ -146,7 +142,6 @@ export const GeneralConfigPatchSchema = z.object({
   notifications: notificationPatchSchema.optional(),
   updateChannel: z.enum(UPDATE_CHANNELS).optional(),
   defaultAdapterId: z.string().nullable().optional(),
-  autoHtmlPreviews: z.boolean().optional(),
   idleCompaction: IdleCompactionConfigSchema.optional(),
   historyRelease: HistoryReleaseConfigSchema.optional(),
 });

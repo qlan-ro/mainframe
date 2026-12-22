@@ -4,7 +4,7 @@ import { createProjectsApi } from '@qlan-ro/mainframe-client-core/api/projects';
 import { createGitApi } from '@qlan-ro/mainframe-client-core/api/git';
 import { createChatsApi } from '@qlan-ro/mainframe-client-core/api/chats';
 import { createAdaptersApi } from '@qlan-ro/mainframe-client-core/api/adapters';
-import { createSettingsApi, type GeneralSettingsPatch } from '@qlan-ro/mainframe-client-core/api/settings';
+import { createSettingsApi } from '@qlan-ro/mainframe-client-core/api/settings';
 import { createCommandsApi } from '@qlan-ro/mainframe-client-core/api/commands';
 import { createSkillsApi } from '@qlan-ro/mainframe-client-core/api/skills';
 import { createAgentsApi } from '@qlan-ro/mainframe-client-core/api/agents';
@@ -71,11 +71,6 @@ export const getCliDefaults = (adapterId: string, projectId?: string, chatId?: s
   withDaemon((http) => createAdaptersApi(http, createQuery).getCliDefaults(0, adapterId, projectId, chatId));
 
 export const getProviderSettings = () => withDaemon((http) => createSettingsApi(http).getProviderSettings(0));
-
-export const getGeneralSettings = () => withDaemon((http) => createSettingsApi(http).getGeneralSettings(0));
-
-export const updateGeneralSettings = (patch: GeneralSettingsPatch) =>
-  withDaemon((http) => createSettingsApi(http).updateGeneralSettings(0, patch));
 
 export const getCommands = () => withDaemon((http) => createCommandsApi(http).getCommands(0));
 

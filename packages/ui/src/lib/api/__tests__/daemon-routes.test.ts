@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import { GENERAL_DEFAULTS } from '@qlan-ro/mainframe-types';
 import { getSkills } from '../skills';
 import { getAgents } from '../agents';
-import { getHtmlPreviewStatus } from '../html-previews';
 import * as launch from '../launch';
 import * as remote from '../remote-access';
 import * as settings from '../settings';
@@ -28,13 +27,6 @@ const SEARCH_ENTRY = { source: 's', skillId: 'playwright-cli', name: 'playwright
 
 describe('daemon service routes', () => {
   itSendsRoutes([
-    {
-      name: 'getHtmlPreviewStatus',
-      call: () => getHtmlPreviewStatus('chat 1'),
-      url: '/api/chats/chat%201/html-previews',
-      init: GET,
-      data: { enabled: true, live: { toolCallId: 'call', path: null } },
-    },
     {
       name: 'getSkills encodes the adapter id and project path',
       call: () => getSkills(PORT, 'my:adapter', '/home/user/alpha'),

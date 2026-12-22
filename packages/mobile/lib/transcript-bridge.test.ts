@@ -35,11 +35,7 @@ it('allows only the bundled document of this build to navigate', () => {
 });
 
 it('lets HTML previews load in frames of the page, and never in its place', () => {
-  for (const url of [
-    endpoint + '/api/html-preview-document/hp_0123?ticket=t',
-    endpoint + '/api/html-preview-document/live?ticket=t',
-    'about:srcdoc',
-  ]) {
+  for (const url of [endpoint + '/api/html-preview-document/hp_0123?ticket=t', 'about:srcdoc']) {
     expect(embedNavigationAllowed(document, { url, isTopFrame: false })).toBe(true);
     expect(embedNavigationAllowed(document, { url, isTopFrame: true })).toBe(false);
     expect(embedNavigationAllowed(document, { url })).toBe(false);

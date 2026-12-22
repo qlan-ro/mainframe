@@ -46,23 +46,6 @@ impl SessionSinkImpl {
             .take(&self.chat_id, self.session_key())
     }
 
-    /// Drop the document this session was writing: `call` returned, or its turn or attempt ended.
-    pub(super) fn clear_live_html(&self, call: Option<&str>) {
-        if self
-            .shared
-            .live_html
-            .clear(&self.chat_id, self.session_key(), call)
-        {
-            self.announce_live_html();
-        }
-    }
-
-    fn announce_live_html(&self) {
-        self.shared.emit(DaemonEvent::HtmlPreviewsChanged {
-            chat_id: Some(self.chat_id.clone()),
-        });
-    }
-
     pub(super) fn notify_surface(&self, event: ChatSurfaceEvent) {
         chat_surface::notify(self.chat_surface.get(), event);
     }
@@ -252,12 +235,6 @@ impl SessionSink for SessionSinkImpl {
     }
     fn on_api_retry(&self, attempt: i64, reason: Option<String>) {
         self.handle_api_retry(attempt, reason);
-    }
-    fn on_html_stream(&self, event: mainframe_adapter_api::adapter::HtmlStreamEvent) {
-        let live = &self.shared.live_html;
-        if live.apply(&self.chat_id, self.session_key(), event) {
-            self.announce_live_html();
-        }
     }
     fn on_message_partial(&self, api_message_id: &str, content: Vec<MessageContent>) {
         self.handle_message_partial(api_message_id, content);

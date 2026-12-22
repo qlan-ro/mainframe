@@ -31,7 +31,6 @@ pub struct PartialBlock {
 pub struct PartialMessageState {
     pub api_message_id: Option<String>,
     pub block: Option<PartialBlock>,
-    pub(crate) html: Option<crate::html_input::HtmlInput>,
     pub last_emit_ms: Option<i64>,
     pub emit_interval_ms: i64,
 }
@@ -41,7 +40,6 @@ impl Default for PartialMessageState {
         Self {
             api_message_id: None,
             block: None,
-            html: None,
             last_emit_ms: None,
             emit_interval_ms: PARTIAL_EMIT_INTERVAL_MS,
         }
@@ -112,12 +110,8 @@ pub(crate) fn handle_stream_event(session: &ClaudeSession, event: &Value, sink: 
     let partial = &mut guard.partial;
 
     let emit = update_partial(partial, inner);
-    let html = crate::html_input::observe(&mut partial.html, inner);
 
     drop(guard);
-    for event in html {
-        sink.on_html_stream(event);
-    }
     if let Some((message_id, kind, text)) = emit {
         let content = vec![leaf_for(kind, text)];
         if let Some(context) = context {

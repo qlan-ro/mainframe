@@ -38,11 +38,6 @@ pub enum DaemonEvent {
     },
     #[serde(rename = "chat.bookmarks_changed")]
     ChatBookmarksChanged { chat_id: String },
-    #[serde(rename = "chat.html_previews_changed")]
-    HtmlPreviewsChanged {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        chat_id: Option<String>,
-    },
     /// Archived, deleted, discarded or project removed; connection-global so every client drops it.
     #[serde(rename = "chat.ended")]
     ChatEnded { chat_id: String },

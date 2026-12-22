@@ -33,7 +33,12 @@ it.each([
   });
 });
 
-it('keeps the choice across a restart', async () => {
-  (await restore(undefined)).getState().setShowRunningSteps(true);
-  expect((await restore(JSON.parse(saved.value!).state)).getState().showRunningSteps).toBe(true);
+it.each([
+  ['showRunningSteps', 'setShowRunningSteps'],
+  ['showMentionedFiles', 'setShowMentionedFiles'],
+] as const)('keeps %s off until chosen, then across a restart', async (key, choose) => {
+  const { getState } = await restore(undefined);
+  expect(getState()[key]).toBe(false);
+  getState()[choose](true);
+  expect((await restore(JSON.parse(saved.value!).state)).getState()[key]).toBe(true);
 });

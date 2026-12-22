@@ -25,7 +25,7 @@ async fn general_get_empty_body_is_the_defaults() {
     assert_eq!(
         body,
         concat!(
-            r#"{"data":{"autoHtmlPreviews":false,"defaultAdapterId":null,"historyRelease":{"idleMinutes":10},"idleCompaction":{"enabled":false},"#,
+            r#"{"data":{"defaultAdapterId":null,"historyRelease":{"idleMinutes":10},"idleCompaction":{"enabled":false},"#,
             r#""notifications":{"chat":{"attentionRequest":true,"sessionError":true,"taskComplete":true},"#,
             r#""other":{"plugin":true},"permission":{"planApproval":true,"toolRequest":true,"userQuestion":true}},"#,
             r#""updateChannel":"stable","worktreeDir":".worktrees"},"success":true}"#
@@ -53,7 +53,7 @@ async fn general_get_overlays_stored_values_and_passes_unknown_keys_through() {
     assert_eq!(
         body,
         concat!(
-            r#"{"data":{"autoHtmlPreviews":false,"defaultAdapterId":"codex","historyRelease":{"idleMinutes":null},"idleCompaction":{"enabled":false},"#,
+            r#"{"data":{"defaultAdapterId":"codex","historyRelease":{"idleMinutes":null},"idleCompaction":{"enabled":false},"#,
             r#""notifications":{"chat":{"attentionRequest":true,"sessionError":true,"taskComplete":false},"#,
             r#""other":{"plugin":false},"permission":{"planApproval":true,"toolRequest":true,"userQuestion":false}},"#,
             r#""titleGeneration.disabled":"true","updateChannel":"prerelease","worktreeDir":"trees"},"success":true}"#
@@ -143,7 +143,6 @@ async fn general_put_writes_the_exact_rows() {
         "worktreeDir": "wt",
         "updateChannel": "prerelease",
         "defaultAdapterId": "claude",
-        "autoHtmlPreviews": true,
         "notifications": { "chat": { "sessionError": false }, "other": { "plugin": false } }
     });
     assert_eq!(
@@ -153,7 +152,6 @@ async fn general_put_writes_the_exact_rows() {
     assert_eq!(
         rows(&server, "general").await,
         expected_rows(&[
-            ("autoHtmlPreviews", "true"),
             ("defaultAdapterId", "claude"),
             (
                 "notifications",
@@ -165,12 +163,8 @@ async fn general_put_writes_the_exact_rows() {
     );
 
     // Writing the defaults back deletes the rows; explicit null clears the adapter.
-    let reset = json!({
-        "worktreeDir": ".worktrees",
-        "updateChannel": "stable",
-        "defaultAdapterId": null,
-        "autoHtmlPreviews": false,
-    });
+    let reset =
+        json!({ "worktreeDir": ".worktrees", "updateChannel": "stable", "defaultAdapterId": null });
     assert_eq!(
         put_text(&server, "/api/settings/general", reset).await,
         (StatusCode::OK, OK_EMPTY.to_string())

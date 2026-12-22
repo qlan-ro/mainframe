@@ -5,7 +5,6 @@
  * - `useOpenFile` emits surface intents; only `layout/` subscribes.
  */
 import { useCallback, useContext } from 'react';
-import { isHtmlFile } from '@/lib/files/file-ref';
 import { useTranscriptScope } from '../messages/turn/transcript-scope';
 import { useChatExtras } from '../runtime/chat-extras';
 import { emitSurfaceIntent } from '@/store/surface-intents';
@@ -35,8 +34,6 @@ export interface OpenFileIntent {
 export function useOpenFile(): OpenFileIntent {
   const intentPath = useIntentPath();
   const ownScope = useContext(ChatFileRevealContext);
-  // Read off the scope: a file link also renders where there is no chat runtime.
-  const { chatId } = useTranscriptScope();
   const openFile = useCallback(
     (path: string, options?: OpenFileOptions) => {
       const resolvedPath = intentPath(path);
@@ -44,10 +41,9 @@ export function useOpenFile(): OpenFileIntent {
         type: 'open-file',
         path: resolvedPath,
         ...options,
-        ...(chatId && isHtmlFile(path) && { chatId }),
       });
     },
-    [intentPath, chatId],
+    [intentPath],
   );
   const openDiff = useCallback(
     (path: string, original: string, modified: string) => {

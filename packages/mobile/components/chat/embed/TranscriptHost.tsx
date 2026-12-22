@@ -10,7 +10,6 @@ import { desktopPalette } from '../../../theme/desktop-palette.generated';
 import { useTranscriptBridge, type TranscriptDisplay } from './useTranscriptBridge';
 import { useTranscriptDocument } from './useTranscriptDocument';
 import { useTranscriptFind } from './useTranscriptFind';
-import { useTranscriptWorkspace } from './useTranscriptWorkspace';
 
 const TranscriptWebView = lazy(() =>
   import('./TranscriptWebView').then(({ TranscriptWebView }) => ({
@@ -26,7 +25,6 @@ type Host = {
   retry: () => void;
   request: ReturnType<typeof useTranscriptBridge>['chatRequest'];
   find: Pick<ReturnType<typeof useTranscriptFind>, 'state' | 'command'>;
-  workspace: Pick<ReturnType<typeof useTranscriptWorkspace>, 'state' | 'show'>;
 };
 
 const Context = createContext<Host | null>(null);
@@ -43,10 +41,12 @@ export function TranscriptContainer({ children }: { children: ReactNode }) {
   const { theme: colorScheme } = useUniwind();
   const { fontScale } = useWindowDimensions();
   const showRunningSteps = useSettingsStore((s) => s.showRunningSteps);
+  const showMentionedFiles = useSettingsStore((s) => s.showMentionedFiles);
   const display: TranscriptDisplay = {
     theme: colorScheme === 'dark' ? 'dark' : 'light',
     fontScale: Math.min(2, Math.max(0.75, fontScale)),
     showRunningSteps,
+    showMentionedFiles,
   };
   return (
     <PortalProvider>
@@ -104,7 +104,6 @@ function TranscriptPage({ children, attempt, target, display, activate, retry, r
   const generation = JSON.stringify([attempt, connectionKey]);
   const bridge = useTranscriptBridge(document, target?.chatId, display, generation);
   const find = useTranscriptFind(bridge.web, document, generation);
-  const workspace = useTranscriptWorkspace(bridge.web, document, generation);
   useEffect(() => {
     if (!bridge.state.chatId) return;
     bridge.web.current?.injectJavaScript(
@@ -128,16 +127,11 @@ function TranscriptPage({ children, attempt, target, display, activate, retry, r
   useAssetRecovery(document, retry, failedDocument === attempt);
 
   return (
-    <Context.Provider
-      value={{ activate, state: bridge.state, failure, retry, request: bridge.chatRequest, find, workspace }}
-    >
+    <Context.Provider value={{ activate, state: bridge.state, failure, retry, request: bridge.chatRequest, find }}>
       {document && (
         <TranscriptSlot
           {...{ document, target, visible, generation, theme, bridge, fail, reload }}
-          onEvent={(event) => {
-            find.receive(event);
-            workspace.receive(event);
-          }}
+          onFind={find.receive}
         />
       )}
       {children}
@@ -180,10 +174,10 @@ type SlotProps = {
   bridge: ReturnType<typeof useTranscriptBridge>;
   fail: () => void;
   reload: () => void;
-  onEvent: ReturnType<typeof useTranscriptWorkspace>['receive'];
+  onFind: ReturnType<typeof useTranscriptFind>['receive'];
 };
 
-function TranscriptSlot({ document, target, visible, generation, theme, bridge, fail, reload, onEvent }: SlotProps) {
+function TranscriptSlot({ document, target, visible, generation, theme, bridge, fail, reload, onFind }: SlotProps) {
   const { width, height } = useWindowDimensions();
   return (
     <View
@@ -203,7 +197,7 @@ function TranscriptSlot({ document, target, visible, generation, theme, bridge, 
               document={document}
               style={{ backgroundColor: desktopPalette[theme === 'dark' ? 'dark' : 'light'].content }}
               ref={bridge.web}
-              onMessage={({ nativeEvent }) => onEvent(bridge.receive(nativeEvent.data))}
+              onMessage={({ nativeEvent }) => onFind(bridge.receive(nativeEvent.data))}
               onError={fail}
               onHttpError={fail}
               onContentProcessDidTerminate={reload}

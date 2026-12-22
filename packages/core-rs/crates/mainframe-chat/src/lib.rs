@@ -44,7 +44,6 @@ pub mod external_session_service;
 pub mod fork;
 pub mod handoff;
 pub mod lifecycle_manager;
-pub mod live_html;
 pub mod message_cache;
 pub mod no_persistence;
 pub mod orchestration_hooks;

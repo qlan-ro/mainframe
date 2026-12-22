@@ -36,16 +36,11 @@ On desktop, show the restored chat with the normal transcript renderer from its 
 
 ## File links in assistant replies
 
-On desktop, show a file chip for absolute paths, local file URLs and paths under a known daemon home. Link relative paths only in inline code when they have a slash and a filename extension. Keep the label as written. Hover previews the file, click opens it at the given line and column, and dragging selects text. Leave prompts, tool output, fences and existing links alone. On touch, link only HTML files.
+On desktop, link absolute paths, local file URLs and paths under a known daemon home. Link relative paths only in inline code when they have a slash and a filename extension. Keep the label as written. A path is set in mono, in the one link style. Hover previews the file (an image as a picture), click opens it at the given line and column, and dragging selects text. Leave prompts, tool output, fences and existing links alone. On the phone only HTML pages and images are links. A tap opens the file over the whole transcript, with its name and Close on top.
 
-Open HTML and HTM links in a Workspace browser tab. On touch, show them in the link colour and open them in the phone's Workspace. A reply links no other files there. A link with a line number opens the source editor at that position. In tool output, "Open in editor" always opens source and jumps to the first numbered line when available, including line 1.
+With "Show files in the chat" on (a preview setting, off by default, kept per device), the last three HTML pages and images a finished reply mentions show under it. Each has its name and Open in a header. Pages get a 420 px frame, images their own size up to 400 px. A file that can't be read shows nothing.
 
-## HTML files
-
-- With "Show HTML files in the chat (preview)" on, a turn draws the last three HTML files it saved, and a finished answer up to three more it links. Each sits in a 420 px frame with the file name and a button that opens its Workspace tab. A file that can't be read stays a link.
-- While an agent writes an HTML file, draw it as it arrives at the end of the turn. The saved file replaces it when the call ends. Only Claude sends a file while writing it; other providers' files appear once saved.
-- With the setting off, show one "Writing" row for the file in progress. Clicking it opens the file's Workspace tab, which draws it as it arrives. A document published with `html_render` has no file, so it always draws in the chat.
-- The desktop and the phone read one setting from the daemon.
+Open HTML and HTM links in a Workspace browser tab. A link with a line number opens the source editor at that position. In tool output, "Open in editor" always opens source and jumps to the first numbered line when available, including line 1.
 
 ## Reading position and history
 
@@ -96,12 +91,6 @@ Loops, heredocs, groups and very long lines read "Run a shell script". Approval
 and denied rows and desktop keep the command line. Inset nested groups by 10 px per
 level and let code and output use the row width. Hide editor and task
 navigation controls that require desktop routes.
-
-## Workspace on iOS
-
-An HTML file opens as a tab in the chat's Workspace, which takes the place of the transcript and hides the composer with its draft. One tab per file. Each chat keeps its tabs while the app runs. The tab being written shows a spinner in place of Reload, and a file that can't load offers Retry.
-
-The chat header shows a 44 pt button with the number of open files, filled while the Workspace is shown, and hides it when there are none. Tap it to go to the files and back. While the files are shown, Back returns to the chat and the edge swipe is off, so neither leaves the chat by accident. Closing the last file returns to the chat.
 
 ## Find on iOS
 

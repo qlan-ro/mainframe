@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useState } from 
 import { getFileForView } from '@/lib/api/files';
 import { getWorkspaceHtmlSource } from '@/lib/api/workspace-html';
 import { fileOpenPaths, isHtmlFile } from '@/lib/files/file-ref';
+import { imageMimeForPath } from '@/lib/files/local-image';
 import { languageOfPath } from '@/lib/highlighter';
 import { useHighlightedCode } from '@/lib/use-highlighted-code';
 import { CodeBlock, CodeBlockContent, CodeBlockLine } from '@/components/ui/code-block';
@@ -9,6 +10,7 @@ import { useActiveBasesStore, type ActiveFileTree } from '@/store/active-bases-s
 import { ChatFileBasesContext, useFileBases } from '../tools/chat-file-bases';
 import { useTranscriptScope } from '../messages/turn/transcript-scope';
 import { NestedPreviewTurnModel, useTurnModelReader } from '../messages/turn/turn-context';
+import { readImage } from '../mentioned-files/use-chat-file';
 import { PreviewDescription } from './LinkPreview';
 import { findTurnDiff, previewExcerpt } from './file-preview-data';
 
@@ -54,6 +56,24 @@ function FileExcerpt({ tree, path, turn }: { tree: ActiveFileTree; path: string;
   }, [tree, path, turn]);
   const { text, plain } = content ?? { text: 'Loading preview…', plain: true };
   return <PreviewCode text={text} language={languageOfPath(path)} plain={plain} />;
+}
+
+function ImagePreview({ tree: { projectId, chatId }, path }: { tree: ActiveFileTree; path: string }) {
+  const [image, setImage] = useState<string | null>();
+  useEffect(() => {
+    let active = true;
+    void readImage({ projectId, chatId, path }).then(
+      (next) => active && setImage(next),
+      () => active && setImage(null),
+    );
+    return () => {
+      active = false;
+    };
+  }, [projectId, chatId, path]);
+  if (!image) return <PreviewCode text={image === null ? 'Preview unavailable' : 'Loading preview…'} plain />;
+  return (
+    <img src={image} alt="Image preview" className="max-h-52 max-w-full rounded-sm" onError={() => setImage(null)} />
+  );
 }
 
 /**
@@ -103,6 +123,7 @@ export function FilePreview({ path: rawPath }: { path: string }) {
   if (diff) return <PreviewCode text={previewExcerpt(diff)} language="diff" />;
   const tree = ownTree ?? (ownBases ? null : activeTree);
   if (!tree) return <PreviewCode text="Preview unavailable" plain />;
+  if (imageMimeForPath(path)) return <ImagePreview key={path} tree={tree} path={path} />;
   const identity = turn && JSON.stringify([scope.rootThreadId, scope.chatId, scope.subagentId, scope.ancestors, turn]);
   return <FileExcerpt key={JSON.stringify([tree, path, identity])} tree={tree} path={path} turn={identity} />;
 }

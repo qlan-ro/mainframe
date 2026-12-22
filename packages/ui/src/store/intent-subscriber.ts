@@ -89,7 +89,7 @@ function openFile(intent: Extract<SurfaceIntent, { type: 'open-file' }>) {
   const layout = useLayoutStore.getState();
   const pane = filterRunByScope(layout.run, scopeKey)?.panes[0];
   layout.openFileTab(
-    { kind, path, alternatePath, title, scopeKey: scopeKey ?? undefined, daemonId, chatId: intent.chatId },
+    { kind, path, alternatePath, title, scopeKey: scopeKey ?? undefined, daemonId },
     html ? 'permanent' : (intent.mode ?? 'preview'),
     pane?.id,
   );

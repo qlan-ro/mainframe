@@ -57,8 +57,6 @@ export interface OpenFileTarget {
   alternatePath?: string;
   daemonId?: string;
   title: string;
-  /** `html` only: the chat it was opened from. */
-  chatId?: string;
   /** Pre-resolved diff sides (a chat Edit card); absent means HEAD-vs-working. */
   original?: string;
   modified?: string;
@@ -82,7 +80,6 @@ function buildFileTab(target: OpenFileTarget, mode: TabMode): RunTab {
     scopeKey: target.scopeKey,
   };
   if (target.daemonId) tab.daemonId = target.daemonId;
-  if (target.chatId) tab.chatId = target.chatId;
   if (target.kind === 'diff') return { ...tab, original: target.original, modified: target.modified };
   return tab;
 }
@@ -121,7 +118,6 @@ export function findOpenFileTab(run: RunState | null, target: FileTabIdentity): 
 function focusExisting(run: RunState, paneId: string, existing: RunTab, target: OpenFileTarget, mode: TabMode) {
   const nextMode: TabMode = mode === 'permanent' ? 'permanent' : (existing.mode ?? 'permanent');
   const patched: RunTab = { ...existing, mode: nextMode };
-  if (target.chatId) patched.chatId = target.chatId;
   if (target.kind === 'diff') {
     patched.title = target.title;
     patched.original = target.original;

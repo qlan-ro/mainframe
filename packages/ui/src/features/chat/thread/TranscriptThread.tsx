@@ -7,7 +7,6 @@ import { RootTranscriptScope } from '../messages/turn/transcript-scope';
 import { ChatThreadViewport } from './ChatThreadViewport';
 import { useActiveThreadId } from '../runtime/use-active-thread-id';
 import { ThreadComposerContext, type ThreadComposer } from './thread-composer-context';
-import { HtmlPreviewsProvider } from '../tools/html-preview/html-previews-context';
 import '../transcript.css';
 
 export type ChatThreadVariant = 'main' | 'side';
@@ -36,19 +35,17 @@ export function TranscriptThread({
       <ComposerEditProvider scope={scope}>
         <SkillsProvider>
           <RootTranscriptScope>
-            <HtmlPreviewsProvider>
-              <ThreadPrimitive.Root
-                ref={rootRef}
-                data-testid="chat-thread"
-                className="flex h-full flex-col overflow-hidden bg-background text-foreground"
-              >
-                {header}
-                <ThreadComposerContext.Provider value={composer}>
-                  <ChatThreadViewport emptyState={emptyState} variant={variant} />
-                </ThreadComposerContext.Provider>
-                {SelectionToolbar && <SelectionToolbar scopeRef={rootRef} />}
-              </ThreadPrimitive.Root>
-            </HtmlPreviewsProvider>
+            <ThreadPrimitive.Root
+              ref={rootRef}
+              data-testid="chat-thread"
+              className="flex h-full flex-col overflow-hidden bg-background text-foreground"
+            >
+              {header}
+              <ThreadComposerContext.Provider value={composer}>
+                <ChatThreadViewport emptyState={emptyState} variant={variant} />
+              </ThreadComposerContext.Provider>
+              {SelectionToolbar && <SelectionToolbar scopeRef={rootRef} />}
+            </ThreadPrimitive.Root>
           </RootTranscriptScope>
         </SkillsProvider>
       </ComposerEditProvider>

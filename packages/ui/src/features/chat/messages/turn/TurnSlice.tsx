@@ -18,8 +18,7 @@ import { TranscriptScopeProvider, useTranscriptScope } from './transcript-scope'
 import { useTurnSelector } from './turn-context';
 import { useSliceSteps } from './use-slice-steps';
 import { completedRows, endedIn, openerOf } from './slice-late-results';
-import { useTurnHtmlFiles } from './html-files';
-import { HtmlFilePreview } from '../../tools/html-preview/HtmlFilePreview';
+import { MentionedFiles } from '../../mentioned-files/MentionedFiles';
 import type { Step } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/group-steps';
 
 function SliceWork({
@@ -99,15 +98,6 @@ function stepEntries(
   return [wrapWork(row), ...(open ? completedRows(step, ended, slice.turnKey) : [])];
 }
 
-/** The files a step saved, under it: outside the turn's work, so they stay when it folds. */
-function savedFiles(step: Step, saved: Readonly<Record<string, string>>): ReactNode[] {
-  const units = step.type === 'single' ? [step.unit] : step.units;
-  return units.flatMap(({ part }) => {
-    const path = part.type === 'tool-call' ? saved[part.toolCallId] : undefined;
-    return path && part.type === 'tool-call' ? [<HtmlFilePreview key={`html:${part.toolCallId}`} path={path} />] : [];
-  });
-}
-
 const ignoreOpenChange = () => undefined;
 
 function useKeepStepsMounted(open: boolean) {
@@ -124,16 +114,14 @@ function useEntries(slice: MessageSlice): ReactNode[] {
   const open = useTurnSelector((state) => running || state.open(slice.turnKey), true);
   const retained = useKeepStepsMounted(open);
   const steps = useSliceSteps(slice);
-  const files = useTurnHtmlFiles(slice);
   const ended = useTurnSelector(({ model }) => endedIn(model, slice.turnKey, steps), '');
   useTraceExplored(slice.turnKey, steps, open);
   const entries: ReactNode[] = [];
   const opener = openerOf(slice);
   if (opener) entries.push(opener);
   if (slice.header && turn && !running) entries.push(<WorkHeader key="header" turn={turn} />);
-  for (const step of steps)
-    entries.push(...stepEntries(slice, step, open, ended, running, retained), ...savedFiles(step, files.saved));
-  if (slice.footer) entries.push(...files.linked.map((path) => <HtmlFilePreview key={`html:${path}`} path={path} />));
+  for (const step of steps) entries.push(...stepEntries(slice, step, open, ended, running, retained));
+  if (slice.footer && !running) entries.push(<MentionedFiles key="files" units={slice.answer} />);
   return entries;
 }
 

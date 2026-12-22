@@ -7,13 +7,11 @@ import {
   type EnterWhileRunning,
   type TranscriptScroller,
 } from '@/store/ui-prefs';
-import { useSettingsStore } from '@/store/settings';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { alternateEnterLabel } from '@/features/chat/composer/send/delivery-hint';
 import { isMacPlatform } from '@/features/shortcuts/platform';
 import { PickerRow } from '../general/AppearanceControls';
-import { GeneralToggle } from '../shared/GeneralToggle';
 import { ToggleRow } from '../shared/ToggleRow';
 
 const ENTER_OPTIONS: { id: EnterWhileRunning; label: string }[] = [
@@ -74,27 +72,15 @@ function HistoryTurnsRow() {
   );
 }
 
-function HtmlPreviewsRow({ port }: { port: number }) {
-  const checked = useSettingsStore((s) => s.general.autoHtmlPreviews);
-  return (
-    <GeneralToggle
-      port={port}
-      label="Show HTML files in the chat (preview)"
-      description="HTML files an agent writes or links appear in the chat, and draw while they are written. When off, click a file to open it. Applies to every device on this daemon."
-      checked={checked}
-      patch={(autoHtmlPreviews) => ({ autoHtmlPreviews })}
-      testId="settings-chat-auto-html-previews"
-    />
-  );
-}
-
-export function ChatPane({ port }: { port: number }) {
+export function ChatPane() {
   const enter = useUiPrefs((s) => s.enterWhileRunning);
   const setEnter = useUiPrefs((s) => s.setEnterWhileRunning);
   const chips = useUiPrefs((s) => s.chipComposer);
   const setChips = useUiPrefs((s) => s.setChipComposer);
   const showRunningSteps = useUiPrefs((s) => s.showRunningSteps);
   const setShowRunningSteps = useUiPrefs((s) => s.setShowRunningSteps);
+  const showMentionedFiles = useUiPrefs((s) => s.showMentionedFiles);
+  const setShowMentionedFiles = useUiPrefs((s) => s.setShowMentionedFiles);
   const scroller = useUiPrefs((s) => s.transcriptScroller);
   const setScroller = useUiPrefs((s) => s.setTranscriptScroller);
   return (
@@ -126,7 +112,13 @@ export function ChatPane({ port }: { port: number }) {
           onChange={setShowRunningSteps}
           testId="settings-chat-show-running-steps"
         />
-        <HtmlPreviewsRow port={port} />
+        <ToggleRow
+          label="Show files in the chat (preview)"
+          description="The HTML pages and images a reply mentions appear under it. When off, click a file's path to open it."
+          checked={showMentionedFiles}
+          onChange={setShowMentionedFiles}
+          testId="settings-chat-show-mentioned-files"
+        />
         <PickerRow
           label="Transcript scroller"
           options={SCROLLERS}

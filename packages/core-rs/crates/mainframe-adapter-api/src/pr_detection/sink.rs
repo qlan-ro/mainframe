@@ -242,10 +242,6 @@ impl SessionSink for PrDetectionSink {
         self.inner.on_artifact_published(url);
     }
 
-    fn on_html_stream(&self, event: crate::adapter::HtmlStreamEvent) {
-        self.inner.on_html_stream(event);
-    }
-
     fn on_message_partial(&self, api_message_id: &str, content: Vec<MessageContent>) {
         // Pass through unscanned: partial text is a prefix of the completed
         // block `on_message` will scan — detecting on both would double-count.

@@ -1,4 +1,4 @@
-import { Code, ExternalLink, Loader2, RotateCw } from 'lucide-react';
+import { Code, ExternalLink, RotateCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group';
@@ -8,8 +8,6 @@ import { emitSurfaceIntent } from '@/store/surface-intents';
 interface ToolbarProps {
   path: string;
   verifiedPath?: string;
-  /** The file is still being written, so there is nothing on disk to open. */
-  writing?: boolean;
   reload: () => void;
 }
 
@@ -33,7 +31,7 @@ function OpenInBrowser({ verifiedPath }: Pick<ToolbarProps, 'verifiedPath'>) {
   );
 }
 
-export function WorkspaceHtmlToolbar({ path, verifiedPath, writing = false, reload }: ToolbarProps) {
+export function WorkspaceHtmlToolbar({ path, verifiedPath, reload }: ToolbarProps) {
   return (
     <div className="flex h-9 shrink-0 items-center gap-2 border-b border-border bg-background px-2">
       <InputGroup className="ml-1 h-7 min-w-0 flex-1 rounded-md border-transparent bg-chrome-chip shadow-none dark:bg-chrome-chip">
@@ -53,12 +51,6 @@ export function WorkspaceHtmlToolbar({ path, verifiedPath, writing = false, relo
           className="text-meta/[1.45] text-ink-secondary md:text-meta/[1.45]"
         />
         <InputGroupAddon align="inline-end">
-          {writing && (
-            <span role="status" className="flex items-center gap-1.5 text-meta text-muted-foreground">
-              <Loader2 className="size-3.5 motion-safe:animate-spin" aria-hidden />
-              Writing
-            </span>
-          )}
           <OpenInBrowser verifiedPath={verifiedPath} />
         </InputGroupAddon>
       </InputGroup>
@@ -68,7 +60,6 @@ export function WorkspaceHtmlToolbar({ path, verifiedPath, writing = false, relo
           aria-label="Open source"
           variant="ghost"
           size="icon-xs"
-          disabled={writing}
           onClick={() => emitSurfaceIntent({ type: 'open-file', path, resolved: true, source: true })}
         >
           <Code />
