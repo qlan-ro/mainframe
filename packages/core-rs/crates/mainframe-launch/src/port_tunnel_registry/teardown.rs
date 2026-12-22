@@ -39,7 +39,7 @@ impl PortTunnelRegistry {
             .await
     }
 
-    async fn release_where(
+    pub(super) async fn release_where(
         &self,
         port: u16,
         remove: impl FnOnce(&mut Holders) -> bool,
