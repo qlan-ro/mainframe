@@ -10,3 +10,5 @@ Show the HTML pages and images an agent mentions. With the new "Show files in th
 Links to a local server work on the phone, where a reply containing one used to blank the chat: a tap opens the server through a tunnel. On a remote daemon the tunnel link keeps its path, opens once its address is likely to resolve, and shows and copies the tunnel's address.
 
 On the phone, tap any file path to read the file over the chat. Hold a link, or a file named on a tool row, for its full address or path and the actions the desktop menu has: open it, stop its tunnel, or copy the link or path.
+
+Select text in a reply on the phone and the menu offers Quote again, next to Copy and Look Up.

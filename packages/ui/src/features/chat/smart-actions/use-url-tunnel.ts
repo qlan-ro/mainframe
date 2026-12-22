@@ -127,6 +127,8 @@ export function useUrlTunnel(href: string, port: number): UrlTunnelController {
     setStarting(true);
     mfToast.info(`Opening a tunnel to port ${port}…`, { id: toastId, duration: Infinity });
     startPortTunnel(daemonPort, { port, chatId, scheme }).catch((err: unknown) => {
+      // Already opened, or stopped by the user: the start ending is not a failure.
+      if (!pendingOpenRef.current) return;
       pendingOpenRef.current = false;
       setStarting(false);
       mfToast.dismiss(toastId);
@@ -139,10 +141,13 @@ export function useUrlTunnel(href: string, port: number): UrlTunnelController {
   const stop = useCallback(() => {
     // No optimistic removal: the entry clears on the daemon's `stopped` event,
     // so a failed stop leaves the link honest about the tunnel still being up.
+    pendingOpenRef.current = false;
+    setStarting(false);
+    mfToast.dismiss(toastId);
     stopPortTunnel(daemonPort, port).catch((err: unknown) => {
       mfToast.error(`Couldn’t stop the tunnel on port ${port}`, { description: message(err) });
     });
-  }, [daemonPort, port]);
+  }, [daemonPort, port, toastId]);
 
   return { isLocal, entry, address, busy: starting || entry?.state === 'starting', open, stop };
 }

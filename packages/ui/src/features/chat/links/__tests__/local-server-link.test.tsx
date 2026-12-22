@@ -1,12 +1,4 @@
-/**
- * A link to a local server (T1d, #279): one link style, opened through the
- * daemon's tunnel when the daemon is remote.
- *
- * The daemon is the state machine: the start POST is only a trigger, and every
- * transition arrives as a `tunnel:status` event. Tests drive the real
- * `store/port-tunnels` with events and keep the POST pending, which is also how
- * "the UI never gates on the POST resolving" is asserted.
- */
+/** A local server link (#279). Events drive the real store; the start POST stays pending, as the UI must not wait for it. */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -197,6 +189,18 @@ describe('a click', () => {
     await userEvent.click(link());
     unmount();
     expect(f.dismiss).toHaveBeenCalledWith('port-tunnel-5173');
+  });
+
+  it('does not call a start the user stopped a failure', async () => {
+    let cancel = (_: Error) => {};
+    f.start.mockReturnValue(new Promise((_, reject) => (cancel = reject)));
+    renderLink();
+    await userEvent.click(link());
+    emit({ state: 'starting' });
+    openMenu();
+    fireEvent.click(stopRow()!);
+    await act(async () => cancel(new Error('Tunnel start cancelled')));
+    expect(f.error).not.toHaveBeenCalled();
   });
 
   it('toasts a failed start once and can be tried again', async () => {
