@@ -147,7 +147,7 @@ async fn removal_ends_access_and_rejoining_grants_a_new_author_identity() {
         "attribution is preserved"
     );
 
-    let invitation = t.james.invite("olivia@example.test").await;
+    let invitation = t.james.invite().await;
     let rejoined = t.olivia.accept(&invitation).await.str("membershipId");
     assert_eq!(t.olivia.get(KNOWLEDGE).await.data(), &kept);
     let reply = t.olivia.delete(&old_entry).await;

@@ -106,7 +106,6 @@ impl Identity {
         }
         Ok(VerifiedMember {
             subject: format!("{}#{}", self.iss, self.sub),
-            email: self.email,
             name: self.name,
         })
     }

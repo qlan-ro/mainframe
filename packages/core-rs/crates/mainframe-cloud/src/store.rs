@@ -10,7 +10,7 @@ use crate::identity::VerifiedMember;
 use crate::workers::tickets::Tickets;
 
 /// Step `n` upgrades a version `n` database to version `n + 1`.
-const STEPS: [&str; 11] = [
+const STEPS: [&str; 12] = [
     include_str!("schema.sql"),
     include_str!("artifacts/schema.sql"),
     include_str!("templates/schema.sql"),
@@ -27,6 +27,7 @@ const STEPS: [&str; 11] = [
     include_str!("handoffs/schema.sql"),
     "ALTER TABLE projects ADD COLUMN coordinator_name TEXT;
      ALTER TABLE projects ADD COLUMN coordinator_revision INTEGER NOT NULL DEFAULT 0;",
+    include_str!("invitations.sql"),
 ];
 const SCHEMA_VERSION: i64 = STEPS.len() as i64;
 
@@ -138,19 +139,18 @@ pub(crate) fn ensure_user(
         )
         .optional()?;
     let name = member.name.trim();
-    let email = member.email.trim();
     if let Some(id) = existing {
         tx.execute(
-            "UPDATE users SET email = ?2, name = ?3, updated_at = ?4
-             WHERE id = ?1 AND (email != ?2 OR name != ?3)",
-            params![id, email, name, now()],
+            "UPDATE users SET name = ?2, updated_at = ?3
+             WHERE id = ?1 AND name != ?2",
+            params![id, name, now()],
         )?;
         return Ok(id);
     }
     let id = new_id();
     tx.execute(
-        "INSERT INTO users (id, subject, email, name, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![id, member.subject, email, name, now()],
+        "INSERT INTO users (id, subject, name, updated_at) VALUES (?1, ?2, ?3, ?4)",
+        params![id, member.subject, name, now()],
     )?;
     Ok(id)
 }

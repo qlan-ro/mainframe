@@ -67,9 +67,9 @@ fn routes() -> Router<CloudStore> {
             "/v1/projects/{id}/invitations/{invitation_id}",
             delete(membership::revoke_invitation),
         )
-        .route("/v1/invitations", get(membership::my_invitations))
-        .route("/v1/invitations/{id}/accept", post(membership::accept))
-        .route("/v1/invitations/{id}/decline", post(membership::decline))
+        .route("/v1/invitations/preview", post(membership::preview))
+        .route("/v1/invitations/accept", post(membership::accept))
+        .route("/v1/invitations/decline", post(membership::decline))
         .route(
             "/v1/projects/{id}/issues",
             get(issues::list).post(issues::create),

@@ -29,7 +29,6 @@ async fn every_route_fails_closed_without_a_verified_member() {
     }
     let blank = VerifiedMember {
         subject: " ".into(),
-        email: "james@example.test".into(),
         name: "James".into(),
     };
     let reply = harness.client(&blank).get("/v1/projects").await;
@@ -42,7 +41,6 @@ async fn a_removed_member_loses_access_and_rejoins_with_a_fresh_membership() {
     let harness = Harness::new();
     let team = team(&harness).await;
     let profile = team.olivia.get("/v1/me").await.data().clone();
-    let first_invitation = accepted_invitation_ids(&harness).remove(0);
     let olivia_path = format!("{NORTHWIND}/members/{}", team.olivia_membership);
     let james_path = format!("{NORTHWIND}/members/{}", team.james_membership);
     let reply = team.olivia.delete(&james_path).await;
@@ -55,21 +53,13 @@ async fn a_removed_member_loses_access_and_rejoins_with_a_fresh_membership() {
         .get(ISSUES)
         .await
         .fails(NOT_FOUND, "project_not_found");
-    let reply = team.olivia.accept(&first_invitation).await;
+    let reply = team.olivia.accept(&team.invitation).await;
     reply.fails(StatusCode::GONE, "invitation_used");
 
-    let invitation = team.james.invite("olivia@example.test").await;
+    let invitation = team.james.invite().await;
     let rejoined = team.olivia.accept(&invitation).await;
     assert_ne!(rejoined.str("membershipId"), team.olivia_membership);
     assert_eq!(team.olivia.get("/v1/me").await.data(), &profile);
-}
-
-fn accepted_invitation_ids(harness: &Harness) -> Vec<String> {
-    let conn = rusqlite::Connection::open(harness.db_path()).unwrap();
-    let sql = "SELECT id FROM invitations WHERE status = 'accepted'";
-    let mut stmt = conn.prepare(sql).unwrap();
-    let rows = stmt.query_map([], |row| row.get(0)).unwrap();
-    rows.collect::<Result<_, _>>().unwrap()
 }
 
 #[tokio::test]
@@ -83,7 +73,7 @@ async fn every_member_reads_the_replaced_coordinator_name() {
         "UPDATE projects SET coordinator_name = ?1, coordinator_revision = 1",
         &["Scout"],
     );
-    let invitation = team.james.invite("erin@example.test").await;
+    let invitation = team.james.invite().await;
     let erin = harness.client(&person("Erin"));
     let joined = erin.accept(&invitation).await;
     let listed = team.olivia.list("/v1/projects").await;

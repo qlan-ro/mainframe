@@ -101,7 +101,7 @@ async fn joining_again_requires_a_new_grant_and_a_different_workspace() {
         .fails(StatusCode::NOT_FOUND, "project_not_found");
     let new = t
         .olivia
-        .accept(&t.james.invite("olivia@example.test").await)
+        .accept(&t.james.invite().await)
         .await
         .str("membershipId");
     assert!(t.olivia.list(WORKERS).await.is_empty());
@@ -216,10 +216,7 @@ async fn migration_preserves_active_personal_shares_without_worker_access() {
     let james = h.client(&crate::support::person("James"));
     james.post(WORKERS, registration()).await.data();
     let olivia = h.client(&crate::support::person("Olivia"));
-    olivia
-        .accept(&james.invite("olivia@example.test").await)
-        .await
-        .data();
+    olivia.accept(&james.invite().await).await.data();
     let existing = olivia.get(&format!("{}/old", super::SHARES)).await;
     assert_eq!(existing.str("ownerId"), "m");
     assert!(existing.data().get("workerId").is_none());

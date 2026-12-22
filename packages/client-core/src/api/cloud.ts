@@ -4,7 +4,7 @@ export interface CloudRequest {
   body?: unknown;
 }
 export type CloudTransport = (request: CloudRequest) => Promise<{ status: number; body: unknown }>;
-export type CloudProfile = { id: string; email: string; name: string };
+export type CloudProfile = { id: string; name: string };
 type Membership = { membershipId: string; role: 'owner' | 'member' };
 export type CloudProject = Membership & {
   id: string;
@@ -15,7 +15,13 @@ export type CloudProject = Membership & {
   coordinatorRevision: number;
 };
 export type CloudMember = Membership & CloudProfile;
-export type CloudInvitation = { id: string; projectId: string; projectName: string; email: string; expiresAt: string };
+export type CloudInvitation = {
+  id: string;
+  projectId: string;
+  projectName: string;
+  inviterName: string;
+  expiresAt: string;
+};
 type IssueFields = {
   title: string;
   description: string;
@@ -34,7 +40,7 @@ export type CloudComment = { id: string; issueId: string; authorId: string; body
 type NewIssue = { title: string; description?: string; assigneeId?: string | null; requestId: string };
 type IssueUpdate = Partial<IssueFields> & { revision: number };
 
-export type CloudWorkspace = { projects: CloudProject[]; invitations: CloudInvitation[]; issues: CloudIssue[] };
+export type CloudWorkspace = { projects: CloudProject[]; issues: CloudIssue[] };
 
 export class CloudError extends Error {
   constructor(
@@ -85,13 +91,13 @@ export function createCloudApi(transport: CloudTransport) {
     transfer: (id: string, membershipId: string) =>
       request<CloudProject>(`${project(id)}/transfer`, 'POST', { membershipId }),
     remove: (id: string, member: string) => request<null>(`${project(id)}/members/${key(member)}`, 'DELETE'),
-    invitations: () => request<CloudInvitation[]>('/v1/invitations'),
+    previewInvitation: (link: string) => request<CloudInvitation>('/v1/invitations/preview', 'POST', { link }),
     pending: (id: string) => request<CloudInvitation[]>(`${project(id)}/invitations`),
-    invite: (id: string, email: string) => request<CloudInvitation>(`${project(id)}/invitations`, 'POST', { email }),
+    invite: (id: string) => request<CloudInvitation & { link: string }>(`${project(id)}/invitations`, 'POST', {}),
     revoke: (id: string, invitation: string) =>
       request<null>(`${project(id)}/invitations/${key(invitation)}`, 'DELETE'),
-    accept: (id: string) => request<CloudProject>(`/v1/invitations/${key(id)}/accept`, 'POST'),
-    decline: (id: string) => request<null>(`/v1/invitations/${key(id)}/decline`, 'POST'),
+    accept: (link: string) => request<CloudProject>('/v1/invitations/accept', 'POST', { link }),
+    decline: (link: string) => request<null>('/v1/invitations/decline', 'POST', { link }),
     issues: (id: string) => request<CloudIssue[]>(`${project(id)}/issues`),
     issue: (id: string, item: string) => request<CloudIssue>(issue(id, item)),
     createIssue: (id: string, body: NewIssue) => request<CloudIssue>(`${project(id)}/issues`, 'POST', body),

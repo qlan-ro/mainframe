@@ -180,7 +180,7 @@ async fn a_rejoined_member_gets_no_assignment_back() {
         .delete(&format!("{NORTHWIND}/members/{}", team.olivia_membership))
         .await
         .data();
-    let invitation = team.james.invite("olivia@example.test").await;
+    let invitation = team.james.invite().await;
     let membership = team.olivia.accept(&invitation).await.str("membershipId");
 
     assert_eq!(

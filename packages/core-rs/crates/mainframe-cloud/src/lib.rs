@@ -14,6 +14,7 @@ mod knowledge;
 mod limits;
 mod model;
 mod projects;
+mod secret;
 mod shares;
 mod store;
 pub mod templates;

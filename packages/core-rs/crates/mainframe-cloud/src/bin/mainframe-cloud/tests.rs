@@ -47,7 +47,7 @@ async fn device_login_and_live_identity_checks_isolate_an_invitation() {
     let base = format!("{origin}/v1");
     let client = Client::new();
     verify_login(&base, &client).await;
-    invite(&base, &client).await;
+    let link = invite(&base, &client).await;
     let projects = format!("{base}/projects");
     let request = || client.get(&projects).bearer_auth("olivia");
     assert_eq!(
@@ -60,18 +60,9 @@ async fn device_login_and_live_identity_checks_isolate_an_invitation() {
             .unwrap()["data"],
         json!([])
     );
-    let pending = client
-        .get(format!("{base}/invitations"))
-        .bearer_auth("olivia")
-        .send()
-        .await
-        .unwrap()
-        .json::<Value>()
-        .await
-        .unwrap();
-    let id = pending["data"][0]["id"].as_str().unwrap();
     let join = client
-        .post(format!("{base}/invitations/{id}/accept"))
+        .post(format!("{base}/invitations/accept"))
+        .json(&json!({"link":link}))
         .bearer_auth("olivia")
         .send()
         .await
@@ -116,7 +107,7 @@ async fn verify_login(base: &str, client: &Client) {
     }
 }
 
-async fn invite(base: &str, client: &Client) {
+async fn invite(base: &str, client: &Client) -> Value {
     let projects = format!("{base}/projects");
     let create = client
         .post(&projects)
@@ -129,11 +120,12 @@ async fn invite(base: &str, client: &Client) {
     let invite = client
         .post(format!("{projects}/northwind/invitations"))
         .bearer_auth("james")
-        .json(&json!({"email":"olivia@example.com"}))
+        .json(&json!({}))
         .send()
         .await
         .unwrap();
     assert!(invite.status().is_success());
+    invite.json::<Value>().await.unwrap()["data"]["link"].clone()
 }
 
 #[tokio::test]
