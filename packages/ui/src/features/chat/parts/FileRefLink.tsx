@@ -1,7 +1,6 @@
 'use client';
 
 import { useContext, type AnchorHTMLAttributes, type MouseEvent, type ReactElement } from 'react';
-import { NativeMessageActions } from '@/features/chat/messages/native-message-actions';
 import { FileText, FolderOpen } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -19,10 +18,11 @@ import { fileOpenPaths } from '@/lib/files/file-ref';
 import type { FileHrefTarget } from '@/lib/files/file-href';
 import { useFileBases } from '../tools/chat-file-bases';
 import { useOpenFile } from '../tools/chat-tool-context';
-import { isShownFile } from '../mentioned-files/mentioned-files';
 import { useLinkDragSelect } from './link-drag-select';
 import { TooltipTrigger } from '@/components/ui/tooltip';
 import { LinkAddress } from '../links/LinkAddress';
+import { NativeLinkActions, fileActions } from '../links/native-link-actions';
+import { TouchLink } from '../links/TouchLink';
 import { useNativeFileAction } from '@/features/viewers/viewer-file-path';
 
 const LINK_CLASS = 'mf-link rounded-sm wrap-anywhere focus-visible:focus-line';
@@ -92,7 +92,7 @@ interface FileRefLinkProps extends AnchorHTMLAttributes<HTMLAnchorElement> {
 }
 
 export function FileRefLink({ href, fileTarget, className, children, ...props }: FileRefLinkProps): ReactElement {
-  const touch = useContext(NativeMessageActions) !== null;
+  const showActions = useContext(NativeLinkActions);
   const bases = useFileBases();
   const { openFile } = useOpenFile();
   const copyFeedback = useMenuCopyFeedback();
@@ -111,21 +111,19 @@ export function FileRefLink({ href, fileTarget, className, children, ...props }:
     openFile(fileTarget.path, position);
   };
 
-  if (touch && isShownFile(fileTarget.path))
+  if (showActions)
     return (
-      // No href: the phone's page swallows clicks on anything that could navigate it.
-      <a
-        role="link"
-        tabIndex={0}
+      <TouchLink
+        {...props}
+        href={href}
         data-testid={`chat-fileref-${relative}`}
         className={linkClass}
-        onClick={handleOpen}
-        onKeyDown={(e) => e.key === 'Enter' && handleOpen()}
+        onOpen={handleOpen}
+        onHold={() => showActions(absolute, fileActions(absolute, relative, handleOpen))}
       >
         {children ?? href}
-      </a>
+      </TouchLink>
     );
-  if (touch) return <span className={className}>{children ?? href}</span>;
 
   return (
     <ContextMenu onOpenChange={copyFeedback.handleOpenChange}>

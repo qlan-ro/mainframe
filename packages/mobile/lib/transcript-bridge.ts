@@ -2,6 +2,7 @@ import { PREVIEW_DOCUMENTS } from '@qlan-ro/mainframe-client-core/api/html-previ
 import {
   EMBED_VERSION,
   embedFindState,
+  embedLinkActions,
   embedMessageActions,
   embedOpenSession,
   embedHeldRows,
@@ -34,6 +35,7 @@ export function embedNavigationAllowed(document: string, { url, isTopFrame }: { 
 
 export function embedExternalLink(value: string, document: string, endpoint: string) {
   try {
+    if (/^mailto:/i.test(value)) return value;
     const url = httpUrl(value);
     if (!url) return;
     if ([new URL(document).origin, endpoint].includes(url.origin)) return;
@@ -45,6 +47,7 @@ export function embedExternalLink(value: string, document: string, endpoint: str
 
 export type BridgeEvent =
   | ReturnType<typeof embedMessageActions.parse>
+  | ReturnType<typeof embedLinkActions.parse>
   | ReturnType<typeof embedOpenSession.parse>
   | ReturnType<typeof embedSessionCommands.parse>
   | ReturnType<typeof embedSessionConfig.parse>
@@ -76,6 +79,8 @@ export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
         return event;
       case 'message-actions':
         return embedMessageActions.safeParse(event).data;
+      case 'link-actions':
+        return embedLinkActions.safeParse(event).data;
       case 'open-session':
         return embedOpenSession.safeParse(event).data;
       case 'commands':

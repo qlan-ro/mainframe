@@ -41,6 +41,7 @@ export function FootnoteLink({ href, children, ...props }: AnchorHTMLAttributes<
       {...props}
       href={href}
       data-testid="chat-footnote-link"
+      data-chat-link
       onClick={jump}
       className="mf-link rounded-sm no-underline! focus-visible:focus-line"
     >

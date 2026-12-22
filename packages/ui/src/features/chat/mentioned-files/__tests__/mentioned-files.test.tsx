@@ -1,14 +1,12 @@
-/** The HTML pages and images a reply mentions: shown under it with the setting on, opened from their link either way. */
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+/** The HTML pages and images a reply mentions: shown under it with the setting on. */
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ThreadMessage } from '@assistant-ui/react';
 import { createChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { useUiPrefs } from '@/store/ui-prefs';
 import type { AcpChatController } from '../../controller/acp-chat-controller';
-import { NativeMessageActions } from '../../messages/native-message-actions';
 import { assistant, stamps, text, user } from '../../messages/turn/__tests__/fixtures';
 import { show } from '../../messages/turn/__tests__/transcript-harness';
-import { MarkdownBody } from '../../parts/markdown-text';
 import { buildChatExtras } from '../../runtime/chat-extras';
 
 const mocks = vi.hoisted(() => ({ page: vi.fn(), image: vi.fn(), intent: vi.fn() }));
@@ -92,17 +90,4 @@ it('shows nothing for a file it cannot read', async () => {
   await settle();
   expect(mocks.page).toHaveBeenCalled();
   expect(files()).toEqual([]);
-});
-
-it('on the phone, links only the files it can show', () => {
-  render(
-    <NativeMessageActions.Provider value={vi.fn()}>
-      <MarkdownBody text="[guide](docs/guide.html), /tmp/shot.png, [notes](docs/notes.md) and /tmp/notes.md" />
-    </NativeMessageActions.Provider>,
-  );
-  const links = screen.getAllByRole('link');
-  links.forEach((link) => expect(link).not.toHaveAttribute('href'));
-  expect(links.map((link) => link.textContent)).toEqual(['guide', '/tmp/shot.png']);
-  links.forEach((link) => fireEvent.click(link));
-  expect(mocks.intent.mock.calls.map(([intent]) => intent.path)).toEqual(['docs/guide.html', '/tmp/shot.png']);
 });

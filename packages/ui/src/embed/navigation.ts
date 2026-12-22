@@ -10,6 +10,7 @@ export function restrictNavigation(endpoint: URL, openLink: (url: string) => voi
   document.head.append(policy);
 
   const routeLink = (href: string) => {
+    if (/^mailto:/i.test(href)) return openLink(href);
     const url = httpUrl(href);
     if (url && url.origin !== endpoint.origin) openLink(url.href);
   };
@@ -21,8 +22,8 @@ export function restrictNavigation(endpoint: URL, openLink: (url: string) => voi
     const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
     if (!link) return;
     event.preventDefault();
-    // A local server's address names the daemon's machine, so its link opens a tunnel first.
-    if (event.isTrusted && event.type === 'click' && link.hasAttribute('data-smart-action-port')) return;
+    // The transcript opens its own links: a tunnel first, a file over the page, or nothing after a hold.
+    if (event.isTrusted && event.type === 'click' && link.hasAttribute('data-chat-link')) return;
     event.stopPropagation();
     if (event.isTrusted) routeLink(link.getAttribute('href') ?? '');
   };

@@ -4,10 +4,11 @@ import { desktopPreviewHtml } from '@/features/url-tab/workspace-html-styles';
 import { getExternalFile, getFileForView } from '@/lib/api/files';
 import { getWorkspaceHtmlPreview } from '@/lib/api/workspace-html';
 import { imageMimeForPath } from '@/lib/files/local-image';
+import { isHtmlFile } from '@/lib/files/file-ref';
 import { useChatExtrasSelector } from '../runtime/chat-extras';
 import { useChatId } from '../tools/chat-tool-context';
 
-export type ChatFile = { image: string } | { document: WorkspaceHtmlPreview };
+export type ChatFile = { image: string } | { document: WorkspaceHtmlPreview } | { text: string };
 
 interface Location {
   projectId?: string;
@@ -15,15 +16,15 @@ interface Location {
   path: string;
 }
 
-async function readImage({ projectId, chatId, path }: Location): Promise<string> {
-  const content = projectId
-    ? (await getFileForView(0, projectId, path, chatId, { base64: true })).content
-    : await getExternalFile(0, path, 'base64');
-  return `data:${imageMimeForPath(path)};base64,${content}`;
+async function readContent({ projectId, chatId, path }: Location, base64: boolean): Promise<string> {
+  if (!projectId) return getExternalFile(0, path, base64 ? 'base64' : undefined);
+  return (await getFileForView(0, projectId, path, chatId, { base64 })).content;
 }
 
 async function read({ projectId, chatId, path }: Location, signal: AbortSignal): Promise<ChatFile> {
-  if (imageMimeForPath(path)) return { image: await readImage({ projectId, chatId, path }) };
+  const mime = imageMimeForPath(path);
+  if (mime) return { image: `data:${mime};base64,${await readContent({ projectId, chatId, path }, true)}` };
+  if (!isHtmlFile(path)) return { text: await readContent({ projectId, chatId, path }, false) };
   const document = await getWorkspaceHtmlPreview(projectId ? { projectId, chatId, path } : { path }, signal);
   return { document: 'srcDoc' in document ? { ...document, srcDoc: desktopPreviewHtml(document.srcDoc) } : document };
 }

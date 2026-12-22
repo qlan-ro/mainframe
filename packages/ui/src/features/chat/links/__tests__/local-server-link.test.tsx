@@ -46,7 +46,7 @@ vi.mock('@/lib/daemon/use-daemon-is-local', () => ({ useDaemonIsLocal: () => f.i
 vi.mock('@/features/chat/tools/chat-tool-context', () => ({ useChatId: () => f.chatId }));
 vi.mock('@/store/surface-intents', () => ({ emitSurfaceIntent: f.tab }));
 
-import { NativeMessageActions } from '../../messages/native-message-actions';
+import { NativeLinkActions } from '../native-link-actions';
 import { SmartLink } from '../../smart-actions/SmartLink';
 import { Prose } from '../../messages/turn/Prose';
 import {
@@ -179,9 +179,9 @@ describe('a click', () => {
 
   it('opens from a tap on the phone, within 15 seconds though the daemon has not seen the address resolve', async () => {
     render(
-      <NativeMessageActions.Provider value={vi.fn()}>
+      <NativeLinkActions.Provider value={vi.fn()}>
         <SmartLink href={HREF}>{HREF}</SmartLink>
-      </NativeMessageActions.Provider>,
+      </NativeLinkActions.Provider>,
     );
     await userEvent.click(link());
     expect(f.start.mock.calls).toEqual([[DAEMON_PORT, { port: 5173, chatId: CHAT, scheme: 'http' }]]);

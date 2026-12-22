@@ -138,7 +138,7 @@ function receiveTranscriptEvent(data: string, context: Receiver) {
   }
   if (event.type === 'result') context.acknowledge(event.requestId, event.ok ? 'accepted' : (event.code ?? 'rejected'));
   if (event.type === 'chat-state' && event.chatId === followed) context.setState(transcriptState(event));
-  if (event.type === 'message-actions' && ready) context.showActions(event);
+  if ((event.type === 'message-actions' || event.type === 'link-actions') && ready) context.showActions(event);
   receiveSessionLists(event, followed);
   if (event.type === 'open-session' && current && event.chatId === chatId && event.targetChatId !== chatId) {
     router.push({ pathname: '/chat/[chatId]', params: { chatId: event.targetChatId, kind: event.kind } });

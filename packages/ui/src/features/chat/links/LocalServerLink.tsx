@@ -25,16 +25,17 @@ function stateLabel(entry: PortTunnelEntry | undefined, busy: boolean): string {
   return entry?.state === 'error' ? 'Tunnel failed' : 'Opens through a tunnel';
 }
 
+/** An errored entry is a failure marker, not a live tunnel: nothing is left to stop. */
+const canStop = ({ entry }: UrlTunnelController) => entry?.state === 'starting' || entry?.state === 'ready';
+
 function TunnelMenu({ port, tunnel }: { port: number; tunnel: UrlTunnelController }) {
   const { entry, busy, stop } = tunnel;
-  // An errored entry is a failure marker, not a live tunnel: nothing is left to stop.
-  const canStop = entry?.state === 'starting' || entry?.state === 'ready';
   return (
     <>
       <ContextMenuSeparator />
       <ContextMenuGroup>
         <ContextMenuLabel data-testid={`chat-link-tunnel-state-${port}`}>{stateLabel(entry, busy)}</ContextMenuLabel>
-        {canStop && (
+        {canStop(tunnel) && (
           <ContextMenuItem data-testid={`chat-link-tunnel-stop-${port}`} onSelect={stop}>
             <Unplug />
             Stop tunnel
@@ -69,6 +70,7 @@ export function LocalServerLink({ href, port, ...props }: LocalServerLinkProps):
       onOpen={() => go(target)}
       onOpenIn={(key) => go(key === 'open-browser' ? 'browser' : 'workspace')}
       address={tunnel.address}
+      actions={canStop(tunnel) ? [{ label: 'Stop tunnel', run: tunnel.stop }] : undefined}
       menu={tunnel.isLocal ? undefined : <TunnelMenu port={port} tunnel={tunnel} />}
     />
   );

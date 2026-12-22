@@ -3,7 +3,6 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useActiveBasesStore } from '@/store/active-bases-store';
-import { NativeMessageActions } from '../../messages/native-message-actions';
 import { MessagePathContextMenu } from '../../messages/MessagePathContextMenu';
 import { SmartLink } from '../../smart-actions/SmartLink';
 import { ChatFileBasesContext } from '../../tools/chat-file-bases';
@@ -143,17 +142,6 @@ it.each([
   fireEvent.contextMenu(screen.getByRole('link'));
   fireEvent.click(screen.getByRole('menuitem', { name: 'Reveal in Finder' }));
   expect(showItemInFolder.mock.calls).toEqual(revealed);
-});
-
-it('leaves file references as plain text for native message actions on touch', () => {
-  render(
-    <NativeMessageActions.Provider value={vi.fn()}>
-      <SmartLink href="/repo/docs/a.md">Document</SmartLink>
-    </NativeMessageActions.Provider>,
-  );
-  expect(screen.queryByRole('link')).toBeNull();
-  fireEvent.click(screen.getByText('Document'));
-  expect(emitSurfaceIntent).not.toHaveBeenCalled();
 });
 
 it('names a file link’s full path in its tooltip, and copies it from there', async () => {

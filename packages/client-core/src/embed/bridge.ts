@@ -141,6 +141,16 @@ export const embedMessageActions = z.object({
   bookmark: z.object({ id: requestId, label: z.enum(['Bookmark turn', 'Remove turn bookmark']) }).optional(),
 });
 
+/** A held link: `title` is its address or path. The phone copies what an item says to, and hands the others back by index. */
+export const embedLinkActions = z.object({
+  version,
+  type: z.literal('link-actions'),
+  chatId,
+  id: requestId,
+  title: z.string(),
+  items: z.array(z.object({ label: z.string().min(1), copy: z.string().optional() })).min(1),
+});
+
 /**
  * The open chat's slash commands on its adapter's connection in the page, each list as it arrives;
  * null once the session leaves that connection. `[]` means the session lists none.
@@ -185,6 +195,7 @@ export type EmbedEvent = { version: typeof EMBED_VERSION } & (
   | z.output<typeof embedSessionCommands>
   | z.output<typeof embedSessionConfig>
   | z.output<typeof embedMessageActions>
+  | z.output<typeof embedLinkActions>
   | z.output<typeof embedOpenSession>
   | z.output<typeof embedFindState>
   | { type: 'ready' }

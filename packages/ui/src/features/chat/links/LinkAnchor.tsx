@@ -10,7 +10,6 @@ import {
   type Ref,
   type ReactNode,
 } from 'react';
-import { NativeMessageActions } from '@/features/chat/messages/native-message-actions';
 import { cn } from '@/lib/utils';
 import { TooltipTrigger } from '@/components/ui/tooltip';
 import {
@@ -24,6 +23,8 @@ import { CopyMenuItem } from '@/lib/ui/CopyMenuItem';
 import { useMenuCopyFeedback, type UseMenuCopyFeedback } from '@/lib/ui/use-menu-copy-feedback';
 import { LINK_MENU_ROWS, httpLinkHref, useCopyHref, type LinkMenuRowKey } from '../parts/link-menu-actions';
 import { LinkAddress } from './LinkAddress';
+import { NativeLinkActions, type LinkAction } from './native-link-actions';
+import { TouchLink } from './TouchLink';
 import { useLinkDragSelect } from '../parts/link-drag-select';
 
 export interface LinkAnchorProps extends AnchorHTMLAttributes<HTMLAnchorElement> {
@@ -34,6 +35,8 @@ export interface LinkAnchorProps extends AnchorHTMLAttributes<HTMLAnchorElement>
   address?: string;
   /** More context-menu groups, above "Copy link". */
   menu?: ReactNode;
+  /** The same, for the phone's sheet. */
+  actions?: LinkAction[];
 }
 
 const ROW_TEST_IDS: Record<LinkMenuRowKey, string> = {
@@ -43,6 +46,9 @@ const ROW_TEST_IDS: Record<LinkMenuRowKey, string> = {
 
 const isRaw = (children: ReactNode, href: string) =>
   typeof children === 'string' && (children === href || `${children}/` === href);
+
+const linkClass = ({ children, href, className }: Pick<LinkAnchorProps, 'children' | 'href' | 'className'>) =>
+  cn('mf-link rounded-sm focus-visible:focus-line', isRaw(children, href) && 'font-mono mf-link-mono', className);
 
 interface LinkMenuProps extends Pick<LinkAnchorProps, 'href' | 'onOpenIn' | 'menu'> {
   address: string;
@@ -96,13 +102,8 @@ function AnchorTrigger({ href, onOpen, children, className, anchorRef, ...props 
           ref={anchorRef}
           href={href}
           data-testid="chat-link"
-          className={cn(
-            'mf-link rounded-sm focus-visible:focus-line',
-            isRaw(children, href) && 'font-mono mf-link-mono',
-            className,
-          )}
+          className={linkClass({ children, href, className })}
           onClick={handleClick}
-
           // stopPropagation only, never preventDefault: Radix composes a
           // nested trigger's own onContextMenu with checkForDefaultPrevented,
           // so calling preventDefault here would also block THIS link's menu.
@@ -118,28 +119,26 @@ function AnchorTrigger({ href, onOpen, children, className, anchorRef, ...props 
   );
 }
 
-export function LinkAnchor({ onOpen, onOpenIn, menu, address, ...anchor }: LinkAnchorProps): ReactElement {
+export function LinkAnchor({
+  onOpen,
+  onOpenIn,
+  menu,
+  actions = [],
+  address,
+  ...anchor
+}: LinkAnchorProps): ReactElement {
   const feedback = useMenuCopyFeedback();
-  const touch = useContext(NativeMessageActions) !== null;
-  if (touch) {
+  const showActions = useContext(NativeLinkActions);
+  const destination = address ?? anchor.href;
+  if (showActions) {
+    const open: LinkAction[] = httpLinkHref(anchor.href)
+      ? [{ label: 'Open in browser', run: () => onOpenIn('open-browser') }]
+      : [];
+    const hold = () => showActions(destination, [...open, ...actions, { label: 'Copy link', copy: destination }]);
     return (
-      <a
-        {...anchor}
-        draggable={false}
-        data-testid="chat-link"
-        onClick={(event) => {
-          event.preventDefault();
-          onOpen();
-        }}
-        className={cn(
-          'mf-link rounded-sm focus-visible:focus-line',
-          isRaw(anchor.children, anchor.href) && 'font-mono mf-link-mono',
-          anchor.className,
-        )}
-      />
+      <TouchLink {...anchor} data-testid="chat-link" className={linkClass(anchor)} onOpen={onOpen} onHold={hold} />
     );
   }
-  const destination = address ?? anchor.href;
   return (
     <ContextMenu onOpenChange={feedback.handleOpenChange}>
       <LinkAddress address={destination}>

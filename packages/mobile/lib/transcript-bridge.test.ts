@@ -44,6 +44,7 @@ it('lets HTML previews load in frames of the page, and never in its place', () =
 
 it('allows external HTTP links without credentials', () => {
   expect(embedExternalLink('https://example.com/a', document, endpoint)).toBe('https://example.com/a');
+  expect(embedExternalLink('mailto:a@example.com', document, endpoint)).toBe('mailto:a@example.com');
   for (const url of [
     endpoint + '/api',
     document,
@@ -112,6 +113,22 @@ it('validates message actions including the optional bookmark command', () => {
   expect(decode({ ...event, chatId: undefined })).toBeUndefined();
   expect(decode({ ...event, markdown: 42 })).toBeUndefined();
   expect(decode({ ...event, bookmark: { id: '1', label: 'Unknown action' } })).toBeUndefined();
+});
+
+it('accepts link actions only with a chat ID and named items', () => {
+  const event = {
+    version: 1,
+    type: 'link-actions',
+    chatId: 'chat',
+    id: '1',
+    title: '/repo/a.ts',
+    items: [{ label: 'Open file' }, { label: 'Copy absolute path', copy: '/repo/a.ts' }],
+  };
+  const decode = (change: object) => decodeEmbedEvent(JSON.stringify({ ...event, ...change }));
+  expect(decode({})).toEqual(event);
+  for (const change of [{ chatId: undefined }, { items: [] }, { items: [{ label: '' }] }, { title: undefined }]) {
+    expect(decode(change)).toBeUndefined();
+  }
 });
 
 it('accepts navigation only with valid source and destination chat IDs', () => {

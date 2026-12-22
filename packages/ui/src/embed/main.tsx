@@ -1,10 +1,10 @@
 import { DelegatedGateSessions } from '@/features/chat/gates/delegated-gate-sessions';
 import { useDelegatedGateSessions } from './use-delegated-gate-sessions';
 import { NativeSessionNavigation } from '@/features/chat/thread/native-session-navigation';
+import { ChatFileBases } from './ChatFileBases';
+import { NativeActions } from './NativeActions';
 import { EmbedFileDialog } from './EmbedFileDialog';
 import { EmbedFind, applyFindCommand } from './EmbedFind';
-import { useEffect, useRef } from 'react';
-import { NativeMessageActions } from '@/features/chat/messages/native-message-actions';
 import { TranscriptQuoteContext } from '@/features/chat/messages/use-quote-message';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
@@ -32,62 +32,31 @@ import { installTouchTranscript } from './touch-transcript';
 declare global {
   interface Window {
     mainframeTranscriptConfig?: unknown;
-    mainframeTranscriptBookmark?: (id: string) => void;
   }
 }
 
-let actionSequence = 0;
-
 function Transcript({ controller, port }: { controller: AcpChatController; port: number }) {
   const runtime = useChatThreadRuntime(controller, port, { active: true, ownsComposer: false });
-  const items = useDelegatedGateSessions(port, controller.getState().chatId);
-  const pending = useRef<{ id: string; toggle: () => void } | undefined>(undefined);
-  useEffect(() => {
-    window.mainframeTranscriptBookmark = (id) => {
-      if (pending.current?.id !== id) return;
-      const { toggle } = pending.current;
-      pending.current = undefined;
-      toggle();
-    };
-    return () => {
-      delete window.mainframeTranscriptBookmark;
-    };
-  }, []);
+  const { chatId } = controller.getState();
+  const items = useDelegatedGateSessions(port, chatId);
   return (
     <ActiveDaemonProvider>
       <DaemonPortProvider port={port}>
         <AssistantRuntimeProvider runtime={runtime}>
+          <ChatFileBases />
           <TooltipProvider>
-            <TranscriptQuoteContext.Provider
-              value={(text) => post({ type: 'quote', chatId: controller.getState().chatId, text })}
-            >
-              <NativeMessageActions.Provider
-                value={({ text, markdown, bookmark }) => {
-                  const id = String(++actionSequence);
-                  pending.current = bookmark ? { id, toggle: bookmark.toggle } : undefined;
-                  post({
-                    type: 'message-actions',
-                    chatId: controller.getState().chatId,
-                    text,
-                    markdown,
-                    bookmark: bookmark
-                      ? { id, label: bookmark.label === 'Bookmark turn' ? 'Bookmark turn' : 'Remove turn bookmark' }
-                      : undefined,
-                  });
-                }}
-              >
+            <TranscriptQuoteContext.Provider value={(text) => post({ type: 'quote', chatId, text })}>
+              <NativeActions chatId={chatId}>
                 <NativeSessionNavigation.Provider
-                  value={(targetChatId, kind) =>
-                    post({ type: 'open-session', chatId: controller.getState().chatId, targetChatId, kind })
-                  }
+                  value={(targetChatId, kind) => post({ type: 'open-session', chatId, targetChatId, kind })}
                 >
-                  <DelegatedGateSessions.Provider value={{ chatId: controller.getState().chatId, items }}>
-                    <TranscriptThread header={<EmbedFind chatId={controller.getState().chatId} />} />
+                  <DelegatedGateSessions.Provider value={{ chatId, items }}>
+                    <TranscriptThread header={<EmbedFind chatId={chatId} />} />
                     <EmbedFileDialog />
                   </DelegatedGateSessions.Provider>
                   <Toaster position="bottom-center" />
                 </NativeSessionNavigation.Provider>
-              </NativeMessageActions.Provider>
+              </NativeActions>
             </TranscriptQuoteContext.Provider>
           </TooltipProvider>
         </AssistantRuntimeProvider>
