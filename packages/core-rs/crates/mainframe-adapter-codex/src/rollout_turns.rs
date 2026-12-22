@@ -2,7 +2,7 @@ use crate::rollout_fork::ForkStartScan;
 use crate::rollout_reader::{RolloutReaderDeps, parse_response_items, resolve_rollout_path};
 use crate::rollout_stream::{CHUNK_SIZE, visit_lines};
 use crate::types::{ThreadItem, ThreadReadTurn};
-use mainframe_adapter_api::pr_detection::is_scan_relevant;
+use mainframe_adapter_api::pr_detection::ScanFilter;
 use mainframe_types::chat::ChatMessage;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -13,7 +13,7 @@ use std::path::Path;
 /// Rebuilds the PR-scan-relevant messages of a chat from its rollout.
 /// The file is streamed, never held whole: only the response items of the
 /// turn being read stay in memory, and after each turn only the messages
-/// `is_scan_relevant` accepts are kept.
+/// a [`ScanFilter`] accepts are kept.
 ///
 /// `None` means there is no usable rollout (missing, unreadable, or it
 /// converts to no messages at all), so the caller may fall back to
@@ -48,7 +48,8 @@ fn open(path: &Path) -> std::io::Result<BufReader<std::fs::File>> {
 /// `None` when the file cannot be read, including invalid UTF-8 anywhere in it.
 fn convert_rollout_file(path: &Path, thread: &str) -> Option<Scanned> {
     let start = forked_start(open(path).ok()?)?;
-    convert_rollout_stream(open(path).ok()?, thread, start, &is_scan_relevant).ok()
+    let mut filter = ScanFilter::default();
+    convert_rollout_stream(open(path).ok()?, thread, start, &mut |m| filter.keep(m)).ok()
 }
 
 /// First pass: only a forked child needs it, and it stops at the handoff line.
@@ -69,7 +70,7 @@ fn convert_rollout_stream(
     reader: impl BufRead,
     thread: &str,
     start: usize,
-    keep: &dyn Fn(&ChatMessage) -> bool,
+    keep: &mut dyn FnMut(&ChatMessage) -> bool,
 ) -> std::io::Result<Scanned> {
     let mut groups = Groups::new(thread, keep);
     let mut index = 0usize;
@@ -89,7 +90,7 @@ fn convert_rollout_stream(
 
 struct Groups<'a> {
     thread: &'a str,
-    keep: &'a dyn Fn(&ChatMessage) -> bool,
+    keep: &'a mut dyn FnMut(&ChatMessage) -> bool,
     out: Vec<ChatMessage>,
     total: usize,
     counter: usize,
@@ -99,7 +100,7 @@ struct Groups<'a> {
 }
 
 impl<'a> Groups<'a> {
-    fn new(thread: &'a str, keep: &'a dyn Fn(&ChatMessage) -> bool) -> Self {
+    fn new(thread: &'a str, keep: &'a mut dyn FnMut(&ChatMessage) -> bool) -> Self {
         Self {
             thread,
             keep,
@@ -118,8 +119,8 @@ impl<'a> Groups<'a> {
         let items = parse_response_items(&lines, &mut self.counter, self.has_users);
         let messages = convert_group(items, self.turn.take(), status, self.thread);
         self.total += messages.len();
-        self.out
-            .extend(messages.into_iter().filter(|m| (self.keep)(m)));
+        let keep = &mut self.keep;
+        self.out.extend(messages.into_iter().filter(|m| keep(m)));
         self.kept.clear();
         self.has_users = false;
     }

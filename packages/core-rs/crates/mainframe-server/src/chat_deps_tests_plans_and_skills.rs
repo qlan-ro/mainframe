@@ -20,11 +20,10 @@ fn scan_and_persist_prs_upgrades_a_mentioned_pr_to_created_for_the_same_url() {
         .unwrap();
     let mut rx = deps.broadcast.subscribe();
 
-    let mentioned_only = vec![tool_result_msg(
-        "m1",
-        "tu-unrelated",
-        "https://github.com/acme/repo/pull/7",
-    )];
+    let mentioned_only = vec![
+        tool_use_msg("m0", "tu0", "Bash", "gh pr view 7"),
+        tool_result_msg("m1", "tu0", "https://github.com/acme/repo/pull/7"),
+    ];
     deps.scan_and_persist_prs(&chat.id, &mentioned_only);
     let after_mention = rx.try_recv().expect("mention scan should emit");
     match after_mention {

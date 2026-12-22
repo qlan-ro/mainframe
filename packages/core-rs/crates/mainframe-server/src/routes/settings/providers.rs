@@ -16,7 +16,7 @@ use serde_json::{Map, Value, json};
 
 use super::set_or_delete;
 use crate::async_err::internal_error;
-use crate::ctx::{AppCtx, DefaultRunner};
+use crate::ctx::AppCtx;
 use crate::respond::{fail, ok, ok_empty};
 use crate::routes::body::parse_body;
 
@@ -93,7 +93,7 @@ pub(super) async fn get_providers(State(ctx): State<Arc<AppCtx>>) -> Response {
             &id,
             &ResolverDeps {
                 settings: &settings,
-                run: &DefaultRunner::new(ctx.core.resolved_path.clone()),
+                run: &ctx.core.resolved_path,
                 path: &ctx.core.resolved_path,
             },
         )

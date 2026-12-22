@@ -1,6 +1,6 @@
 {
   "mainframe-adapter-api/tests/pr_detection_sink.rs": 331,
-  "mainframe-adapter-api/tests/registry.rs": 516,
+  "mainframe-adapter-api/tests/registry.rs": 502,
   "mainframe-adapter-claude/src/task_events.rs": 318,
   "mainframe-adapter-claude/tests/workflow_task_events.rs": 356,
   "mainframe-adapter-codex/src/external_session_parse.rs": 307,

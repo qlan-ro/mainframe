@@ -1,4 +1,4 @@
-use crate::{Db, ctx::DefaultRunner};
+use crate::Db;
 use mainframe_adapter_api::{
     BoxFuture, RefreshDeps, RunResult, Runner,
     resolve_executable::{ResolverDeps, resolve_adapter_executable},
@@ -14,16 +14,7 @@ pub(crate) struct DaemonRefreshDeps {
 
 impl Runner for DaemonRefreshDeps {
     fn run(&self, cmd: String, args: Vec<String>, timeout: Duration) -> BoxFuture<'_, RunResult> {
-        let path = self.resolved_path.clone();
-        Box::pin(async move {
-            mainframe_adapter_api::resolve_executable::default_run(
-                &cmd,
-                &args,
-                timeout,
-                Some(path.as_str()),
-            )
-            .await
-        })
+        self.resolved_path.run(cmd, args, timeout)
     }
 }
 
@@ -44,12 +35,11 @@ pub(crate) async fn resolve_adapter_path(
     resolved_path: &mainframe_runtime::ResolvedPath,
     adapter_id: &str,
 ) -> Option<String> {
-    let runner = DefaultRunner::new(resolved_path.clone());
     let resolved = resolve_adapter_executable(
         adapter_id,
         &ResolverDeps {
             settings: db,
-            run: &runner,
+            run: resolved_path,
             path: resolved_path,
         },
     )
