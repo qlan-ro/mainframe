@@ -1,5 +1,5 @@
 import { CloudError } from '@qlan-ro/mainframe-client-core/api/cloud';
-import { createCloudSignalsApi } from '@qlan-ro/mainframe-client-core/api/cloud-signals';
+import { KeyChanged } from '../cloud/relay-device';
 import type { CloudShareDetail, CloudSharesApi } from '@qlan-ro/mainframe-client-core/api/cloud-shares';
 import type { Account } from '../cloud/account';
 import { projectAccess } from '../cloud/workspace';
@@ -12,12 +12,13 @@ type Context = { account: Account; api: CloudSharesApi; localId: string; member:
 
 function subscribe(ctx: Context, share: CloudShareDetail, receive: (data: SharedStreamEvent) => void) {
   const { account, api, member, localId } = ctx;
-  const signals = createCloudSignalsApi(account.transport, share.projectId, share.id);
   let stopped = false;
   let release: (() => void) | undefined;
   let retry: ReturnType<typeof setTimeout>;
-  function failed() {
+  function failed(error?: unknown) {
     if (stopped) return;
+    if (error instanceof KeyChanged) return receive('key-changed');
+    if (account.signal.aborted) return receive('revoked');
     receive('offline');
     retry = setTimeout(() => void reconnect(), 2000);
   }
@@ -34,7 +35,7 @@ function subscribe(ctx: Context, share: CloudShareDetail, receive: (data: Shared
         grant.ownerId !== share.ownerId
       )
         return receive('revoked');
-      release = follow(signals, member, receive, failed);
+      release = follow(account, grant, receive, failed);
     } catch (error) {
       if (stopped) return;
       if (error instanceof CloudError && [401, 403, 404, 410].includes(error.status)) receive('revoked');

@@ -14,7 +14,7 @@ export interface SharedFrame {
   revision: string;
 }
 
-export type SharedStreamEvent = SharedFrame | 'offline' | 'revoked';
+export type SharedStreamEvent = SharedFrame | 'offline' | 'revoked' | 'key-changed';
 
 export interface SharedSessionPort {
   preview(chatId: string): Promise<SharedFrame>;

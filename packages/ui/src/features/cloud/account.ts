@@ -1,3 +1,4 @@
+import { relayDevice } from './relay-device';
 import { create } from 'zustand';
 import {
   CloudError,
@@ -108,10 +109,10 @@ export async function beginCloudSignIn() {
     const { accessToken, expiresIn } = await waitForGrant(origin, signal, challenge);
     if (!accessToken || !Number.isFinite(expiresIn) || expiresIn <= 0) throw new Error('Sign-in expired.');
     const connection = transport(origin, signal, accessToken);
-    const api = createCloudApi(connection);
+    const api = createCloudApi(connection, relayDevice);
     const profile = await api.me();
     signal.throwIfAborted();
-    if (!profile.id || !profile.email) throw new Error('Couldn’t verify this account.');
+    if (!profile.id || !profile.name) throw new Error('Couldn’t verify this account.');
     expiry = setTimeout(signOutOfCloud, Math.min(expiresIn * 1000, 2147483647));
     useCloudAccount.setState({ account: { profile, api, signal, transport: connection } });
   }

@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { createCloudSharesApi } from '@qlan-ro/mainframe-client-core/api/cloud-shares';
+import { sharing } from './sharing';
 import { createPrivateForkApi } from '@qlan-ro/mainframe-client-core/api/private-fork';
 import * as http from '@/lib/api/http';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -14,7 +14,7 @@ type Scope = { localId: string; member: string; project: string; account: Accoun
 
 function Connected({ account, localId, member, project }: Scope) {
   const port = useDaemonPort();
-  const api = useMemo(() => createCloudSharesApi(account.transport, project), [account, project]);
+  const api = useMemo(() => sharing(account.transport, project, localId, port), [account, project, localId, port]);
   const actions = useMemo(() => {
     const worker = getActiveDaemon().id;
     return viewer({ account, api, member, localId, port }, async (frame, requestId) => {

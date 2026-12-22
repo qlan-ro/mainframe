@@ -56,7 +56,7 @@ function useShareDetailLoad(api: CloudSharesApi, shareId: string) {
     };
   }, [api, shareId]);
 
-  return { detail, frame, setFrame, status, setStatus, loadError };
+  return { detail, frame, setFrame, status, setStatus, loadError, setLoadError };
 }
 
 function useShareStream(
@@ -137,10 +137,19 @@ function useFollowActions(
 }
 
 export function useFollowSession(input: FollowSessionInput) {
-  const { detail, frame, setFrame, status, setStatus, loadError } = useShareDetailLoad(input.api, input.shareId);
+  const { detail, frame, setFrame, status, setStatus, loadError, setLoadError } = useShareDetailLoad(
+    input.api,
+    input.shareId,
+  );
 
   const handleEvent = useCallback(
     (event: SharedStreamEvent) => {
+      if (event === 'key-changed') {
+        setFrame(null);
+        setLoadError('The device key changed. Verify the new key with your teammate before sharing again.');
+        setStatus('unavailable');
+        return;
+      }
       if (event === 'offline' || event === 'revoked') {
         setFrame(null);
         setStatus(event);
@@ -149,7 +158,7 @@ export function useFollowSession(input: FollowSessionInput) {
       setFrame(event);
       setStatus('live');
     },
-    [setFrame, setStatus],
+    [setFrame, setStatus, setLoadError],
   );
 
   useShareStream(detail, input.port, handleEvent);
