@@ -4,11 +4,12 @@
  * confirmed a GitHub App client ID is configured; `TokenCredentialField`
  * next to it is the always-available path, never gated behind this one.
  *
- * Each poll is one daemon round trip (`github_device.rs`'s `poll_once`); this
+ * Each poll is one daemon round trip (`mainframe-github`'s `poll_once`); this
  * component owns the interval-respecting retry loop — `pending` keeps the
- * current interval, `slow_down` adopts the daemon's new one. `unavailable`
- * is a defensive fallback for the 501 the daemon would still return if this
- * ever mounted out of sync with the parent's client-ID check.
+ * current interval, `slow_down` adopts GitHub's new one, or adds 5 seconds when
+ * GitHub names none. `unavailable` is a defensive fallback for the 501 the
+ * daemon would still return if this ever mounted out of sync with the
+ * parent's client-ID check.
  */
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, ExternalLink, LogIn, Plug } from 'lucide-react';
