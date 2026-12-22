@@ -147,7 +147,12 @@ async fn expo_stub(dead: &'static [&'static str]) -> String {
 #[tokio::test]
 async fn drops_a_token_expo_reports_as_no_longer_registered() {
     let url = expo_stub(&["ExponentPushToken[dead]"]).await;
-    let service = PushService::with_url(url);
+    let dropped = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&dropped);
+    let service =
+        PushService::with_url(url).with_dropped_handler(Box::new(move |device, token| {
+            seen.lock().unwrap().push((device, token));
+        }));
     service.register_device("phone", "ExponentPushToken[live]");
     service.register_device("tablet", "ExponentPushToken[live2]");
     service.register_device("old-phone", "ExponentPushToken[dead]");
@@ -157,6 +162,15 @@ async fn drops_a_token_expo_reports_as_no_longer_registered() {
     assert_eq!(
         recipients(&service),
         ["ExponentPushToken[live2]", "ExponentPushToken[live]"]
+    );
+    let forgotten = (
+        "old-phone".to_string(),
+        "ExponentPushToken[dead]".to_string(),
+    );
+    assert_eq!(
+        *dropped.lock().unwrap(),
+        [forgotten],
+        "the saved copy is cleared too"
     );
 }
 
@@ -184,4 +198,28 @@ async fn a_stalled_expo_request_gives_up_at_the_deadline() {
         "send_push must return once its deadline passes"
     );
     holder.abort();
+}
+
+/// A staleness timer already past its sleep when a newer report replaced it
+/// must not end that report's suppression.
+#[tokio::test(start_paused = true)]
+async fn a_replaced_staleness_timer_leaves_the_desktop_active() {
+    let service = PushService::new();
+    service.register_device("device-1", "ExponentPushToken[aaa]");
+    service.set_desktop_active(true);
+    tokio::task::yield_now().await;
+    // The newer report's timer, installed without the old one's abort landing.
+    let newer = tokio::spawn(std::future::pending::<()>());
+    let newer_abort = newer.abort_handle();
+    service.lock().staleness_handle = Some(newer);
+
+    tokio::time::advance(STALENESS + Duration::from_millis(100)).await;
+    for _ in 0..10 {
+        tokio::task::yield_now().await;
+    }
+    assert!(
+        recipients(&service).is_empty(),
+        "the newer report still suppresses"
+    );
+    newer_abort.abort();
 }

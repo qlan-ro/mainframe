@@ -1,5 +1,5 @@
 //! Shared quota lifecycle. Pure derivation lives in the leaf modules; `manager` holds the
-//! daemon's in-memory state and `scheduler` drives Claude's pull cadence.
+//! daemon's in-memory state and `scheduler` drives the polled adapters' pull cadence.
 
 mod backoff;
 mod constants;
@@ -17,4 +17,4 @@ mod derive_tests;
 
 pub use identity::IdentityResolver;
 pub use manager::{IngestMode, QuotaManager, QuotaManagerDeps, QuotaPuller, QuotaService};
-pub use scheduler::{ClaudeQuotaScheduler, ClaudeQuotaSchedulerDeps, HasClientsFn, RefreshFn};
+pub use scheduler::{HasClientsFn, QuotaPullScheduler, QuotaPullSchedulerDeps, RefreshFn};

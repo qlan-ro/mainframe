@@ -62,8 +62,6 @@ struct ExpoResponse {
 struct ExpoTicket {
     status: String,
     #[serde(default)]
-    message: Option<String>,
-    #[serde(default)]
     details: Option<ExpoTicketDetails>,
 }
 
@@ -80,6 +78,10 @@ struct Inner {
     staleness_handle: Option<JoinHandle<()>>,
 }
 
+/// Told `(device_id, push_token)` for each token Expo reports as no longer
+/// registered, after it is dropped from memory, so a saved copy can go too.
+pub type DroppedTokenFn = Box<dyn Fn(String, String) + Send + Sync>;
+
 /// Shared between the routes that register devices and report desktop
 /// activity, the notification paths that send, and the staleness timer. No
 /// lock is held across an `.await`.
@@ -88,6 +90,7 @@ pub struct PushService {
     rt: Option<Handle>,
     client: Result<reqwest::Client, reqwest::Error>,
     url: String,
+    on_dropped: Option<DroppedTokenFn>,
 }
 
 impl Default for PushService {
@@ -108,6 +111,15 @@ impl PushService {
             rt: Handle::try_current().ok(),
             client: mainframe_runtime::http::client(),
             url: EXPO_PUSH_URL.to_string(),
+            on_dropped: None,
+        }
+    }
+
+    #[must_use]
+    pub fn with_dropped_handler(self, on_dropped: DroppedTokenFn) -> Self {
+        Self {
+            on_dropped: Some(on_dropped),
+            ..self
         }
     }
 
@@ -150,7 +162,13 @@ impl PushService {
                 let shared = Arc::clone(&self.inner);
                 inner.staleness_handle = Some(rt.spawn(async move {
                     tokio::time::sleep(STALENESS).await;
-                    shared.lock_recover().desktop_active = false;
+                    let mut inner = shared.lock_recover();
+                    // A timer past its sleep outlives its abort; a newer report replaced it.
+                    if !is_current(inner.staleness_handle.as_ref()) {
+                        return;
+                    }
+                    inner.staleness_handle = None;
+                    inner.desktop_active = false;
                     tracing::info!("desktop staleness timeout — resuming push");
                 }));
             }
@@ -203,12 +221,9 @@ impl PushService {
             if ticket.status == "ok" {
                 continue;
             }
+            // Only the code: Expo's free-text message quotes the push token.
             let error = ticket.details.as_ref().and_then(|d| d.error.as_deref());
-            tracing::warn!(
-                error,
-                message = ticket.message.as_deref(),
-                "expo rejected a push"
-            );
+            tracing::warn!(error, "expo rejected a push");
             if error == Some(DEVICE_NOT_REGISTERED) {
                 unregistered.insert(message.to.as_str());
             }
@@ -216,13 +231,20 @@ impl PushService {
         if unregistered.is_empty() {
             return;
         }
+        let mut dropped = Vec::new();
         self.lock().devices.retain(|device_id, token| {
             let keep = !unregistered.contains(token.as_str());
             if !keep {
                 tracing::info!(device_id, "dropping a push token expo no longer accepts");
+                dropped.push((device_id.clone(), token.clone()));
             }
             keep
         });
+        if let Some(on_dropped) = &self.on_dropped {
+            for (device_id, token) in dropped {
+                on_dropped(device_id, token);
+            }
+        }
     }
 
     /// One Expo message per distinct token, or none while the desktop is
@@ -255,6 +277,11 @@ impl PushService {
             })
             .collect()
     }
+}
+
+/// Whether `handle` is the task this runs in.
+fn is_current(handle: Option<&JoinHandle<()>>) -> bool {
+    handle.map(JoinHandle::id) == tokio::task::try_id()
 }
 
 #[cfg(test)]

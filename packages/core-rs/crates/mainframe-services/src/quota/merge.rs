@@ -7,7 +7,7 @@ use super::status::derive_provider_status;
 /// A harvested partial update. `None` fields keep the prior value; nothing here
 /// ever clears one.
 #[derive(Debug, Clone, Default)]
-pub struct ProviderQuotaUpdate {
+pub(crate) struct ProviderQuotaUpdate {
     pub session: Option<QuotaWindow>,
     pub weekly: Option<QuotaWindow>,
     pub model_windows: Option<Vec<QuotaWindow>>,

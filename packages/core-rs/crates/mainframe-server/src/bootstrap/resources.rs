@@ -49,7 +49,7 @@ impl Resources {
         );
         let services = Services {
             attachments: Arc::new(AttachmentStore::new(data_dir.join("attachments"))),
-            push: Arc::new(PushService::new()),
+            push: Arc::new(push_service(&bound.db).await),
             watcher: Arc::new(watcher),
         };
 
@@ -66,6 +66,32 @@ impl Resources {
             services,
         }
     }
+}
+
+/// The push service with the tokens paired phones registered before the last
+/// exit. A token Expo stops accepting is cleared from its device row too.
+async fn push_service(db: &Db) -> PushService {
+    let forget = db.clone();
+    let push = PushService::new().with_dropped_handler(Box::new(move |device_id, token| {
+        let db = forget.clone();
+        tokio::spawn(async move {
+            let cleared = db
+                .call(move |db| db.devices.clear_push_token(&device_id, Some(&token)))
+                .await;
+            if let Err(err) = cleared {
+                tracing::warn!(error = %err, "could not clear a rejected push token");
+            }
+        });
+    }));
+    match db.call(|db| db.devices.push_tokens()).await {
+        Ok(tokens) => {
+            for (device_id, push_token) in tokens {
+                push.register_device(&device_id, &push_token);
+            }
+        }
+        Err(err) => tracing::warn!(error = %err, "could not load saved push tokens"),
+    }
+    push
 }
 
 fn launch_handles(
@@ -157,3 +183,7 @@ fn install_panic_cleanup(adapters: &Arc<AdapterRegistry>, tunnel_manager: &Arc<T
         }));
     }
 }
+
+#[cfg(test)]
+#[path = "resources_tests.rs"]
+mod tests;

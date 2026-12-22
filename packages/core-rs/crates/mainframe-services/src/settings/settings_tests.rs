@@ -5,7 +5,8 @@ use mainframe_types::settings::{BoolString, ProviderConfig};
 use mainframe_types::settings_kv::MemorySettings;
 
 /// Provider config is assembled from `<adapterId>.<field>` rows; an
-/// out-of-enum value or a store failure yields the empty config.
+/// out-of-enum value drops only its own field, and a store failure yields the
+/// empty config.
 #[tokio::test]
 async fn provider_config_reads_typed_fields_or_falls_back_to_empty() {
     let claude = MemorySettings::default()
@@ -36,7 +37,10 @@ async fn provider_config_reads_typed_fields_or_falls_back_to_empty() {
             "out-of-enum value",
             &invalid,
             "claude",
-            ProviderConfig::default(),
+            ProviderConfig {
+                default_model: Some("opus".into()),
+                ..ProviderConfig::default()
+            },
         ),
         (
             "store failure",

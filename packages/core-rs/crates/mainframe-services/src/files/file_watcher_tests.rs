@@ -162,3 +162,37 @@ fn unsubscribing_while_the_file_changes_does_not_hang() {
     writer.join().unwrap();
     assert!(finished.is_ok(), "subscribe/unsubscribe hung");
 }
+
+/// A debounce timer already past its sleep when a newer event or the last
+/// unsubscribe replaced it must not emit: only the current timer does.
+#[tokio::test(start_paused = true)]
+async fn a_replaced_debounce_timer_does_not_emit() {
+    let (tx, mut rx) = mpsc::unbounded_channel::<DaemonEvent>();
+    let svc = FileWatcherService::new(move |event| {
+        let _ = tx.send(event);
+    });
+    let idle =
+        RecommendedWatcher::new(|_: notify::Result<notify::Event>| {}, Config::default()).unwrap();
+    let entry = WatchEntry {
+        _watcher: idle,
+        ref_count: 1,
+        debounce: None,
+    };
+    svc.lock().insert("/watched".to_string(), entry);
+    schedule_emit(&svc.watchers, "/watched", &svc.broadcast, svc.rt.as_ref());
+    tokio::task::yield_now().await;
+    let newer = tokio::spawn(std::future::pending::<()>());
+    let newer_abort = newer.abort_handle();
+    svc.lock().get_mut("/watched").unwrap().debounce = Some(newer);
+
+    tokio::time::advance(Duration::from_millis(DEBOUNCE_MS * 2)).await;
+    for _ in 0..10 {
+        tokio::task::yield_now().await;
+    }
+    assert!(rx.try_recv().is_err(), "the replaced timer emitted");
+    assert!(
+        svc.lock()["/watched"].debounce.is_some(),
+        "the newer timer was dropped"
+    );
+    newer_abort.abort();
+}
