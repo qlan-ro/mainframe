@@ -137,6 +137,22 @@ describe('an existing worktree', () => {
 
     await waitFor(() => expect(git.attachWorktree).toHaveBeenCalledWith(31415, 'c1', '/wt/feat-a', 'feat-a'));
   });
+
+  it('disables detached-HEAD worktrees and says why in the row', async () => {
+    git.getProjectWorktrees.mockResolvedValueOnce([
+      { path: '/wt/feat-a', branch: 'refs/heads/feat-a' },
+      { path: '/wt/loose', branch: null },
+    ]);
+    open();
+    fireEvent.mouseDown(await find('tab-existing'));
+
+    const detached = await find('attach-/wt/loose');
+    expect(detached).toBeDisabled();
+    expect(detached).toHaveTextContent('loose');
+    expect(detached).toHaveTextContent('Detached HEAD. Check out a branch.');
+    fireEvent.click(detached);
+    expect(git.attachWorktree).not.toHaveBeenCalled();
+  });
 });
 
 it('names the base while on the recorded branch, and drops it after a checkout', async () => {
