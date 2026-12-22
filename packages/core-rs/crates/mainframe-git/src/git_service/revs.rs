@@ -88,17 +88,67 @@ impl<E: GitExec> GitService<E> {
         }
     }
 
-    /// Tries 'main' then 'master' to find a common merge-base with HEAD.
+    /// The repository's default branch and where HEAD left it. Tries the name
+    /// `origin/HEAD` points at, then `main` and `master`, then git's own
+    /// `init.defaultBranch`; `None` when HEAD shares no history with any.
     pub async fn detect_base_branch(&self) -> Result<Option<DetectedBaseBranch>, GitServiceError> {
-        for base in ["main", "master"] {
-            if let Some(sha) = self.merge_base(base, "HEAD").await? {
-                return Ok(Some(DetectedBaseBranch {
-                    base_branch: base.to_string(),
-                    merge_base: sha,
-                }));
+        let origin_default = self.origin_default_branch().await;
+        for base in origin_default
+            .iter()
+            .map(String::as_str)
+            .chain(["main", "master"])
+        {
+            if let Some(detected) = self.base_at(base).await? {
+                return Ok(Some(detected));
             }
         }
-        Ok(None)
+        // expected: git exits 1 when the setting is absent
+        match self
+            .git(argv!["config", "--get", "init.defaultBranch"])
+            .await
+        {
+            Ok(name) => self.base_at(name.trim()).await,
+            Err(_) => Ok(None),
+        }
+    }
+
+    async fn origin_default_branch(&self) -> Option<String> {
+        // expected: git exits 1 when `origin/HEAD` is unset
+        let target = self
+            .git(argv!["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"])
+            .await
+            .ok()?;
+        let name = target.trim().strip_prefix("refs/remotes/origin/")?;
+        Some(name.to_string())
+    }
+
+    /// Where HEAD left `base`. Either copy of the branch can be outdated, the
+    /// local one or origin's, so this takes the merge base closest to HEAD.
+    async fn base_at(&self, base: &str) -> Result<Option<DetectedBaseBranch>, GitServiceError> {
+        let mut closest: Option<(u64, String)> = None;
+        for prefix in ["refs/remotes/origin", "refs/heads"] {
+            let Some(sha) = self.merge_base(&format!("{prefix}/{base}"), "HEAD").await? else {
+                continue;
+            };
+            let distance = self.commits_since(&sha).await?;
+            if closest.as_ref().is_none_or(|(best, _)| distance < *best) {
+                closest = Some((distance, sha));
+            }
+        }
+        Ok(closest.map(|(_, merge_base)| DetectedBaseBranch {
+            base_branch: base.to_string(),
+            merge_base,
+        }))
+    }
+
+    async fn commits_since(&self, sha: &str) -> Result<u64, GitServiceError> {
+        let out = self
+            .git(argv!["rev-list", "--count", format!("{sha}..HEAD")])
+            .await?;
+        let count = out.trim();
+        count
+            .parse()
+            .map_err(|_| GitServiceError::UnexpectedOutput(format!("commit count {count:?}")))
     }
 }
 
