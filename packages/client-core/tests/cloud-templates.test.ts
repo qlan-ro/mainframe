@@ -32,7 +32,7 @@ describe('cloud-templates API', () => {
       return { status: 200, body: { data: sampleTemplate } };
     }, 'proj-northwind');
 
-    const fullBot: ProjectBot & { memory: string; myInstructions: string; path: string } = {
+    const fullBot: ProjectBot & { myInstructions: string; path: string } = {
       id: 'bot-local-1',
       name: '  Designer  ',
       coordinator: false,
@@ -44,6 +44,7 @@ describe('cloud-templates API', () => {
       chatId: 'chat-private-99',
       shared: false,
       memory: 'secret memory',
+      removedAt: null,
       myInstructions: 'personal pref',
       path: '/Users/james/private',
     };

@@ -43,6 +43,7 @@ pub struct ProjectBot {
     pub coordinator: bool,
     pub instructions: String,
     pub skills: Vec<String>,
+    /// The coordinator's value is the project's one delegation setting.
     pub delegation: BotDelegation,
     pub adapter_id: Option<String>,
     pub model: Option<String>,
@@ -52,6 +53,12 @@ pub struct ProjectBot {
     /// on this worker. Its row and chats here belong to this project only.
     #[serde(default)]
     pub personal: bool,
+    /// What the bot remembers. Only its own turns may read it.
+    #[serde(default)]
+    pub memory: String,
+    /// Set once the bot is removed. Its conversations stay readable.
+    #[serde(default)]
+    pub removed_at: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -69,6 +76,40 @@ pub struct BotDirectory {
 pub struct BotSettings {
     pub instructions: String,
     pub delegation: BotDelegation,
+}
+
+/// What a member edits on one bot in one save, checked against the last read values.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct BotEdit {
+    pub instructions: String,
+    pub skills: Vec<String>,
+    pub memory: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct BotEditUpdate {
+    pub previous: BotEdit,
+    pub next: BotEdit,
+}
+
+/// A change to the coordinator's delegation, which covers every bot in the project.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct DelegationUpdate {
+    pub previous: BotDelegation,
+    pub next: BotDelegation,
+}
+
+/// Replaces the coordinator `previous_id`, so a repeated request replaces it once.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct CoordinatorReplacement {
+    pub previous_id: String,
+    pub name: String,
+    pub adapter_id: Option<String>,
+    pub model: Option<String>,
 }
 
 #[derive(Debug, Clone, Default)]

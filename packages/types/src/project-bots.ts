@@ -6,6 +6,7 @@ export interface ProjectBot {
   coordinator: boolean;
   instructions: string;
   skills: string[];
+  /** The coordinator's value is the project's one delegation setting. */
   delegation: 'ask' | 'manual';
   adapterId: string | null;
   model: string | null;
@@ -13,6 +14,36 @@ export interface ProjectBot {
   shared: boolean;
   /** A personal specialist, listed in every regular project on this personal worker. Its id and chats are this project's own. */
   personal?: boolean;
+  /** What the bot remembers. Only its own turns may read it. */
+  memory: string;
+  /** Set once the bot is removed. Its conversations stay readable. */
+  removedAt: string | null;
+}
+
+/** What a member edits on one bot in one save, checked against the last read values. */
+export interface BotEdit {
+  instructions: string;
+  skills: string[];
+  memory: string;
+}
+
+export interface BotEditUpdate {
+  previous: BotEdit;
+  next: BotEdit;
+}
+
+/** A change to the coordinator's delegation, which covers every bot in the project. */
+export interface DelegationUpdate {
+  previous: ProjectBot['delegation'];
+  next: ProjectBot['delegation'];
+}
+
+/** Replaces the coordinator `previousId`, so a repeated request replaces it once. */
+export interface CoordinatorReplacement {
+  previousId: string;
+  name: string;
+  adapterId?: string;
+  model?: string;
 }
 
 /** What a member edits on one private specialist. */

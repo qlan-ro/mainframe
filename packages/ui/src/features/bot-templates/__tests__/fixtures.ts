@@ -26,6 +26,8 @@ export const designerBot: ProjectBot = {
   model: 'claude-sonnet-4-5',
   chatId: 'chat-james-private-1',
   shared: false,
+  memory: '',
+  removedAt: null,
 };
 
 const coordinatorBot: ProjectBot = {
@@ -39,6 +41,8 @@ const coordinatorBot: ProjectBot = {
   model: null,
   chatId: 'chat-home-1',
   shared: false,
+  memory: '',
+  removedAt: null,
 };
 
 export const directory: BotDirectory = {

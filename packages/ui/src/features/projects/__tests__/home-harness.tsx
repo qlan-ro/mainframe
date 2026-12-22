@@ -103,6 +103,8 @@ const bot: ProjectBot = {
   shared: false,
   skills: [],
   delegation: 'ask',
+  memory: '',
+  removedAt: null,
 };
 const directory: BotDirectory = {
   revision: 3,

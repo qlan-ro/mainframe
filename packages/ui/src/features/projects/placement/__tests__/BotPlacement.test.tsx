@@ -26,6 +26,8 @@ const bot: ProjectBot = {
   model: null,
   chatId: null,
   shared: false,
+  memory: '',
+  removedAt: null,
 };
 const directory = (homeChatId: string | null): BotDirectory => ({
   revision: 1,

@@ -1,3 +1,5 @@
+use serde_json::json;
+
 use super::*;
 
 fn instructions(project: &str, bot: &str, personal: Option<&str>) -> TurnInstructions {
@@ -79,4 +81,24 @@ fn text_without_a_leading_complete_block_is_unchanged() {
     ] {
         assert_eq!(strip_instructions(text), text);
     }
+}
+
+#[test]
+fn bot_requests_read_what_the_clients_send_and_refuse_anything_else() {
+    let edit =
+        |memory: &str| json!({"instructions": "Review.", "skills": ["qa"], "memory": memory});
+    let update: BotEditUpdate =
+        serde_json::from_value(json!({"previous": edit(""), "next": edit("Prefers navy")}))
+            .unwrap();
+    assert_eq!(update.next.memory, "Prefers navy");
+    let delegation: DelegationUpdate =
+        serde_json::from_value(json!({"previous": "ask", "next": "manual"})).unwrap();
+    assert_eq!(delegation.next, BotDelegation::Manual);
+    let replacement: CoordinatorReplacement =
+        serde_json::from_value(json!({"previousId": "b1", "name": "Nova"})).unwrap();
+    assert_eq!((replacement.adapter_id, replacement.model), (None, None));
+
+    let mut with_delegation = edit("");
+    with_delegation["delegation"] = json!("ask");
+    assert!(serde_json::from_value::<BotEdit>(with_delegation).is_err());
 }

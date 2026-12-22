@@ -13,7 +13,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use crate::DbError;
 
 const SELECT: &str = "SELECT id, name, coordinator, instructions, skills, delegation, adapter_id, \
-     model, chat_id, personal_id FROM project_bots";
+     model, chat_id, personal_id, memory, removed_at FROM project_bots";
 /// A chat a bot can keep using: stored, not deleted and not archived.
 pub(crate) const LIVE_CHAT: &str = "EXISTS (SELECT 1 FROM chats c WHERE c.id = ?1 AND c.deleted_at IS NULL AND c.status <> 'archived')";
 
@@ -59,6 +59,8 @@ fn row_to_bot(row: &Row<'_>) -> rusqlite::Result<ProjectBot> {
         chat_id: row.get(8)?,
         shared: false,
         personal: row.get::<_, Option<String>>(9)?.is_some(),
+        memory: row.get(10)?,
+        removed_at: row.get(11)?,
     })
 }
 

@@ -49,6 +49,8 @@ const assistant: BotDirectory = {
       model: null,
       chatId: null,
       shared: false,
+      memory: '',
+      removedAt: null,
     },
   ],
 };

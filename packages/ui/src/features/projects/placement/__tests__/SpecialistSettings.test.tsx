@@ -25,6 +25,8 @@ const finch: ProjectBot = {
   model: null,
   chatId: 'direct',
   shared: false,
+  memory: '',
+  removedAt: null,
 };
 const here: BotDirectory = { revision: 0, projectInstructions: '', myInstructions: '', bots: [] };
 let requests: { url: string; method: string; body?: unknown }[];

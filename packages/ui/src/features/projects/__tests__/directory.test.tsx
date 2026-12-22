@@ -29,6 +29,8 @@ const atlas: ProjectBot = {
   model: null,
   skills: [],
   delegation: 'ask',
+  memory: '',
+  removedAt: null,
 };
 const data: BotDirectory = { revision: 1, projectInstructions: '', myInstructions: '', bots: [atlas] };
 afterEach(() => {

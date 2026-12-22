@@ -171,6 +171,27 @@ fn a_consult_request_id_keeps_its_question_and_chat() {
 }
 
 #[test]
+fn a_removed_coordinator_keeps_its_row_and_makes_room_for_one_more() {
+    let (_dir, db, project) = open();
+    let bots = &db.project_bots;
+    let atlas = bots.directory(&project).unwrap().bots.remove(0);
+    assert_eq!((atlas.memory.as_str(), atlas.removed_at), ("", None));
+    let insert = "INSERT INTO project_bots (id, project_id, name, coordinator, created_at)
+         VALUES (?1, ?2, 'Nova', 1, 'now')";
+    let db = db.connection();
+    assert!(db.execute(insert, ["n1", project.as_str()]).is_err());
+
+    let remove =
+        "UPDATE project_bots SET removed_at = 'later', memory = 'Prefers navy' WHERE id = ?";
+    db.execute(remove, [&atlas.id]).unwrap();
+    db.execute(insert, ["n1", project.as_str()]).unwrap();
+    assert!(db.execute(insert, ["n2", project.as_str()]).is_err());
+    let old = bots.get(&project, &atlas.id).unwrap().unwrap();
+    assert_eq!(old.removed_at.as_deref(), Some("later"));
+    assert_eq!(old.memory, "Prefers navy");
+}
+
+#[test]
 fn removing_the_project_removes_its_bots_and_settings() {
     let (_dir, db, project) = open();
     let finch = finch(&db, &project);

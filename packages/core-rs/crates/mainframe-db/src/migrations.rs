@@ -33,6 +33,7 @@ mod v66_branch_source_endings;
 mod v67_artifact_draft_origins;
 mod v68_cancelled_moves;
 mod v69_personal_bots;
+mod v71_bot_lifecycle;
 
 // Guard each column because legacy databases can have every column at version zero.
 const MIGRATIONS: &[Migration] = &[
@@ -203,6 +204,7 @@ const MIGRATIONS: &[Migration] = &[
         "skills",
         "TEXT NOT NULL DEFAULT '[]'"
     ),
+    Migration::new(71, v71_bot_lifecycle::up),
 ];
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS
