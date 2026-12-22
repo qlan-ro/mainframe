@@ -174,3 +174,34 @@ async fn flushes_incomplete_character_before_status_when_pipes_stay_open() {
         .collect();
     assert_eq!(output, "before �");
 }
+
+/// Output the old run's grandchild writes after a restart belongs to neither
+/// the new run's replay buffer nor its live console.
+#[tokio::test]
+async fn a_restart_during_the_drain_drops_the_old_runs_late_output() {
+    let (events, log) = recorder();
+    let manager = manager(events);
+    manager
+        .start(&cfg("dev", "(sleep 0.2; echo late-old) & exit 0", None))
+        .await
+        .unwrap();
+    let (old_pid, mut old_exit) = registered(&manager, "dev");
+    let _old_group = KillGroupOnDrop(old_pid);
+    wait_exited(&mut old_exit).await;
+
+    let restarted_at = log.lock().unwrap().len();
+    manager
+        .start(&cfg("dev", "exec sleep 60", None))
+        .await
+        .unwrap();
+    let (new_pid, _) = registered(&manager, "dev");
+    let _new_group = KillGroupOnDrop(new_pid);
+    tokio::time::sleep(PUMP_DRAIN_GRACE * 2).await;
+
+    assert_eq!(manager.get_output_buffer("dev"), vec![]);
+    let late = log.lock().unwrap()[restarted_at..]
+        .iter()
+        .filter(|e| matches!(e, DaemonEvent::LaunchOutput { .. }))
+        .count();
+    assert_eq!(late, 0, "the old run's output reached the new console");
+}

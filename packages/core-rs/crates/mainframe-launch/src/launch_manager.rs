@@ -23,25 +23,15 @@ use tokio::sync::{oneshot, watch};
 use tokio::time::sleep;
 
 use crate::launch_process_state::{LaunchOutputEntry, LaunchProcessState};
-use crate::process::{
-    ChildRegistryPort, ManagedChildEntry, ManagedChildKind, default_process_command,
-};
+use crate::process::{ChildRegistryPort, ManagedChildEntry, ManagedChildKind};
 use crate::tunnel_manager::{BroadcastFn, TunnelManager};
-use mainframe_types::BoxFuture;
 use mainframe_types::time::now_ms;
 
 const MAX_STDERR_LINES: usize = 20;
 
-/// Reads a pid's live command line (`ps -o command=`); injectable for tests.
-pub type ReadCommandFn = Arc<dyn Fn(i64) -> BoxFuture<'static, Option<String>> + Send + Sync>;
-
-fn default_read_command() -> ReadCommandFn {
-    Arc::new(|pid| Box::pin(default_process_command(pid)))
-}
-
 /// Lexically resolve a relative executable against an absolute project dir,
-/// normalizing `.`/`..` without touching the filesystem, so the recorded reap
-/// command matches what the sweep reads back.
+/// normalizing `.`/`..` without touching the filesystem: a relative program
+/// path is not resolved against the child's `current_dir` on every platform.
 fn lexical_resolve(base: &str, rel: &str) -> String {
     let mut stack: Vec<&str> = Vec::new();
     for comp in base.split('/').chain(rel.split('/')) {
@@ -146,18 +136,16 @@ struct Inner {
     on_event: BroadcastFn,
     tunnel_manager: Option<Arc<TunnelManager>>,
     processes: DashMap<String, ManagedProcess>,
-    /// Latest start of each name, bumped under the spawn gate. A finished
-    /// process's exit task touches the name's status and preview tunnel only
-    /// while its start is still the latest, so it cannot clobber a newer
-    /// process started while it drained the old one's pipes.
-    generations: DashMap<String, u64>,
+    stops: DashMap<String, Arc<tokio::sync::Mutex<()>>>,
+    /// Status, output and run generation of each name. A finished process's
+    /// exit task touches the name's status and preview tunnel only while its
+    /// run is still the latest, so it cannot clobber a newer process started
+    /// while it drained the old one's pipes.
     state: LaunchProcessState,
     timings: LaunchTimings,
     /// Pidfile registry so a crashed daemon's next startup sweep can reap this
     /// manager's detached launch groups. `None` = not tracked.
     child_registry: Option<Arc<dyn ChildRegistryPort>>,
-    /// Reads a pid's live command line for the sweep identity guard; injectable.
-    read_process_command: ReadCommandFn,
     /// Boot-resolved login-shell `PATH` forwarded to launch children
     /// (`MAINFRAME_ORIG_PATH` still overrides it in `clean_env`). `None`
     /// inherits the daemon `PATH`.
@@ -174,7 +162,6 @@ pub struct LaunchManager {
 mod tests;
 
 mod construction;
-pub(crate) use construction::LaunchExecution;
 mod env;
 mod lifecycle;
 mod process;
@@ -183,7 +170,8 @@ mod start;
 mod state;
 use env::compose_launch_env;
 use process::{
-    ExitWatch, pump_output, signal_group, wait_for_exit_task, wait_for_port, wait_until_exited,
+    ExitWatch, OutputRun, pump_output, signal_group, wait_for_exit_task, wait_for_port,
+    wait_until_exited, wait_until_group_gone,
 };
 pub use ready::preview_tunnel_label;
 use ready::tcp_port;

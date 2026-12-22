@@ -97,10 +97,6 @@ impl ChildRegistryPort for RecordingRegistry {
     }
 }
 
-fn reader(output: Option<&'static str>) -> ReadCommandFn {
-    Arc::new(move |_pid| Box::pin(async move { output.map(str::to_string) }))
-}
-
 fn write_executable(path: &std::path::Path, body: &str) {
     mainframe_runtime::test_support::write_shell_script(path, body).unwrap();
 }
@@ -142,6 +138,8 @@ mod events_and_output;
 mod exit_order;
 #[path = "launch_manager_tests_start_stop.rs"]
 mod start_stop;
+#[path = "launch_manager_tests_stop_group.rs"]
+mod stop_group;
 
 async fn wait_until(predicate: impl Fn() -> bool) {
     mainframe_runtime::test_support::poll_until(
