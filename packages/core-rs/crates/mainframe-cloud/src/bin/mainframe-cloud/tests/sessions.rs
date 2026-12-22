@@ -71,6 +71,27 @@ async fn access_expiry_allows_refresh_but_the_session_deadline_never_moves() {
     rejected(s.me(&next)).await;
 }
 
+async fn shared_bot_ticket(s: &Service, grant: &Value, worker: &Value) -> Value {
+    let auth = |path: &str| s.post(path).bearer_auth(access(grant));
+    let template = data(
+        auth("/projects/p/bot-templates").json(&json!({"name":"Designer",
+        "instructions":"Review contrast.", "skills":[], "adapterId":"claude", "model":"sonnet",
+        "delegation":"ask", "requestId":"designer"})),
+    )
+    .await;
+    let bot = data(
+        auth("/projects/p/shared-bots").json(&json!({"workerId":worker["id"],
+        "templateId":template["id"], "templateRevision":1, "name":"Designer", "requestId":"bot"})),
+    )
+    .await;
+    let path = format!(
+        "/projects/p/shared-bots/{}/access",
+        bot["id"].as_str().unwrap()
+    );
+    let ticket = data(auth(&path).json(&json!({}))).await;
+    json!({"projectId":"p", "workerId":worker["id"], "botId":bot["id"], "ticket":ticket["ticket"]})
+}
+
 #[tokio::test]
 async fn only_worker_callback_accepts_the_ticket_and_logout_ends_it() {
     let s = Service::new().await;
@@ -104,6 +125,10 @@ async fn only_worker_callback_accepts_the_ticket_and_logout_ends_it() {
         response.json::<Value>().await.unwrap(),
         json!({"data":{"active":true}})
     );
+    let bot = shared_bot_ticket(&s, &grant, &worker).await;
+    let check_bot = || s.post("/bot-access/check").json(&bot);
+    assert_eq!(data(check_bot()).await["active"], true);
     data(auth("/auth/sign-out")).await;
     assert_eq!(data(check()).await, json!({"active":false}));
+    assert_eq!(data(check_bot()).await, json!({"active":false}));
 }
