@@ -61,6 +61,11 @@ pub enum GitServiceError {
     #[error("Nothing to commit")]
     NothingToCommit,
     #[error(
+        "Nothing to commit. Uncommitted changes inside a submodule must be committed there first: {}",
+        .0.join(", ")
+    )]
+    OnlySubmoduleChanges(Vec<String>),
+    #[error(
         "Cannot commit while files have unresolved conflicts: {}. Resolve them and mark each one with `git add`, then commit.",
         .0.join(", ")
     )]
