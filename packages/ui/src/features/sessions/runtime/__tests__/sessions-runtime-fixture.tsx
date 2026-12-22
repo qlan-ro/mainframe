@@ -3,6 +3,7 @@
  * Import it before any module it replaces.
  */
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { VirtuosoMockContext } from 'react-virtuoso';
 import { AssistantRuntimeProvider, useAui, type AssistantClient } from '@assistant-ui/react';
@@ -11,7 +12,13 @@ import { PROMPT_REFUSED, type Chat, type PromptRequest } from '@qlan-ro/mainfram
 vi.mock('@/lib/api/chats');
 vi.mock('@/lib/api/attachments', () => ({ uploadAttachments: vi.fn() }));
 vi.mock('@/lib/api/projects', () => ({ getProjects: vi.fn(async () => []) }));
-const toast = vi.hoisted(() => ({ error: vi.fn(), info: vi.fn(), success: vi.fn(), warning: vi.fn() }));
+const toast = vi.hoisted(() => ({
+  error: vi.fn(),
+  info: vi.fn(),
+  success: vi.fn(),
+  warning: vi.fn(),
+  dismissIfActive: vi.fn(),
+}));
 vi.mock('@/lib/toast', () => ({ mfToast: toast }));
 vi.mock('@/lib/daemon/ws-client', () => ({
   daemonWs: {
@@ -147,32 +154,33 @@ function Body({ tabId, liveRef }: { tabId?: string; liveRef: typeof live }) {
   );
 }
 
-function Root({ tabId }: { tabId?: string }) {
+function Root({ tabId, extra }: { tabId?: string; extra?: ReactNode }) {
   return (
     <AssistantRuntimeProvider runtime={useSessionsThreadList()}>
       <TooltipProvider>
         <Body tabId={tabId} liveRef={live} />
+        {extra}
       </TooltipProvider>
     </AssistantRuntimeProvider>
   );
 }
 
 /** With a height, for the transcript's virtualized list to draw its rows in. */
-const tree = (tabId?: string) => (
+const tree = (tabId?: string, extra?: ReactNode) => (
   <VirtuosoMockContext.Provider value={{ viewportHeight: 600, itemHeight: 60 }}>
     <DaemonPortProvider port={PORT}>
-      <Root tabId={tabId} />
+      <Root tabId={tabId} extra={extra} />
     </DaemonPortProvider>
   </VirtuosoMockContext.Provider>
 );
 
-/** Mounts the runtime; `showChat` adds the chat column, a side chat's tab and the given chat's own tab. */
-export function mount() {
-  const { rerender, unmount } = render(tree());
+/** Mounts the runtime, with `extra` inside it; `showChat` adds the chat column, a side chat's tab and the given chat's own tab. */
+export function mount(extra?: ReactNode) {
+  const { rerender, unmount } = render(tree(undefined, extra));
   return {
     unmount,
     showChat: async (tabId = '') => {
-      rerender(tree(tabId));
+      rerender(tree(tabId, extra));
       await flush();
     },
   };
