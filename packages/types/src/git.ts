@@ -48,7 +48,14 @@ export type MergeResult =
 export type RebaseResult = { status: 'success' } | { status: 'conflict'; conflicts: string[]; message: string };
 
 export type PushResult =
-  { status: 'success'; branch: string; remote: string } | { status: 'rejected'; message: string };
+  | {
+      status: 'success';
+      branch: string;
+      remote: string;
+      /** The branch on `remote` that received the commits; it can differ from `branch`. */
+      remoteBranch: string;
+    }
+  | { status: 'rejected'; message: string };
 
 export type DeleteBranchResult =
   { status: 'success' } | { status: 'not-merged'; message: string } | { status: 'is-current'; message: string };

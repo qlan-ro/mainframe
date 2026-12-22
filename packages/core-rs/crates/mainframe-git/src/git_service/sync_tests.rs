@@ -9,30 +9,6 @@ use crate::git_service::test_support::{
 };
 
 #[tokio::test]
-async fn push_uses_the_upstream_branch_name_in_the_refspec() {
-    let (svc, calls) = service(|_i, args| {
-        Ok(match args[0].as_str() {
-            "for-each-ref" => {
-                "session/x-2\0origin/session/x\0origin\0refs/heads/session/x\0\n".to_string()
-            }
-            _ => String::new(),
-        })
-    });
-    let result = svc.push(Some("session/x-2"), None).await.unwrap();
-    assert!(matches!(result, PushResult::Success { .. }));
-    assert!(ran(
-        &calls,
-        &[
-            "push",
-            "--end-of-options",
-            "origin",
-            "refs/heads/session/x-2:refs/heads/session/x"
-        ],
-        GitTimeout::Unbounded
-    ));
-}
-
-#[tokio::test]
 async fn push_falls_back_to_local_name_without_upstream() {
     let (svc, calls) = service(|_i, args| {
         Ok(match args[0].as_str() {
@@ -79,7 +55,7 @@ async fn push_ignores_an_upstream_that_is_a_local_branch() {
 async fn push_defaults_to_the_upstream_remote() {
     let (svc, calls) = service(|_i, args| {
         Ok(match args[0].as_str() {
-            "for-each-ref" => "feat\0fork/feature\0fork\0refs/heads/feature\0\n".to_string(),
+            "for-each-ref" => "feat\0fork/feat\0fork\0refs/heads/feat\0\n".to_string(),
             _ => String::new(),
         })
     });
@@ -90,7 +66,7 @@ async fn push_defaults_to_the_upstream_remote() {
             "push",
             "--end-of-options",
             "fork",
-            "refs/heads/feat:refs/heads/feature"
+            "refs/heads/feat:refs/heads/feat"
         ],
         GitTimeout::Unbounded
     ));

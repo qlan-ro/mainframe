@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use mainframe_git::{GitExecError, GitTimeout, exec_git};
+use mainframe_git::{GitExecError, GitService, GitTimeout, exec_git};
 use mainframe_git::{WorktreeEntry, parse_worktree_list};
 use mainframe_types::chat::Project;
 
@@ -99,21 +99,16 @@ pub async fn create_worktree(
     branch_name: &str,
 ) -> Result<WorktreeInfo, WorktreeError> {
     let worktree_path_str = prepare_worktree_path(project_path, dir_name, branch_name).await?;
+    let mut add = vec!["worktree", "add", "-b", branch_name];
+    if GitService::for_project(project_path)
+        .is_other_remote_branch(branch_name, base_branch)
+        .await
+    {
+        add.push("--no-track");
+    }
+    add.extend(["--", &worktree_path_str, base_branch]);
     // No timeout: `worktree add` can clone/checkout a large tree and run hooks.
-    run_worktree_git(
-        &[
-            "worktree",
-            "add",
-            "-b",
-            branch_name,
-            "--",
-            &worktree_path_str,
-            base_branch,
-        ],
-        project_path,
-        GitTimeout::Unbounded,
-    )
-    .await?;
+    run_worktree_git(&add, project_path, GitTimeout::Unbounded).await?;
     Ok(WorktreeInfo {
         worktree_path: worktree_path_str,
         branch_name: branch_name.to_string(),

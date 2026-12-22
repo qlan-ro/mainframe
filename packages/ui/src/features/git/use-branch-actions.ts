@@ -126,7 +126,7 @@ export function useBranchActions({ port, projectId, chatId }: BranchActionsProps
         if (result.status === 'rejected') {
           mfToast.error(`Push rejected: ${result.message}`);
         } else {
-          mfToast.success(`Pushed to ${result.remote}/${result.branch}`);
+          mfToast.success(`Pushed to ${result.remote}/${result.remoteBranch}`);
         }
       }),
     [port, projectId, chatId, branches, withBusy],
