@@ -4,8 +4,6 @@
  */
 import type { ConsultDraft, HomeConsult } from '@qlan-ro/mainframe-types';
 import { ApiRequestError } from '@/lib/api/http';
-import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { openSessionOn } from '@/lib/session-nav';
 import { ConsultRefused } from '@/features/chat/composer/bot-mentions';
 import { boundProject } from './choose-project';
 import {
@@ -16,7 +14,7 @@ import {
   type ConsultLink,
   type HomeRef,
 } from './consult-links';
-import { isPaired, type SwitchToWorker } from './open-placed';
+import { isPaired } from './open-placed';
 import type { RemoteBot } from './placement-store';
 import { WorkerUnavailable, workerApi, workerLabel, type WorkerApi } from './worker-client';
 
@@ -172,14 +170,4 @@ export async function loadRemoteConsults(home: HomeRef) {
     rows: listed.flatMap((l) => l.rows),
     unavailable: [...new Set(listed.flatMap((l) => (l.down ? [l.down] : [])))],
   };
-}
-
-/** Opens `chatId` on `workerId` after that worker confirms it is in `projectId`. */
-export async function openOn(workerId: string, projectId: string, chatId: string, switchToWorker: SwitchToWorker) {
-  const chat = await (await workerApi(workerId)).chat(chatId);
-  if (chat.id !== chatId || chat.projectId !== projectId)
-    throw new Error(`${workerLabel(workerId)} didn’t confirm this conversation. Nothing was opened.`);
-  if (getActiveDaemon().id !== workerId) await switchToWorker(workerId);
-  if (getActiveDaemon().id !== workerId) throw new WorkerUnavailable(`Couldn’t switch to ${workerLabel(workerId)}.`);
-  openSessionOn(workerId, chatId);
 }

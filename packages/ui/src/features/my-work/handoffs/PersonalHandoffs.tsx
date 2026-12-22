@@ -6,7 +6,7 @@ import { BotMentionProvider, ConsultRefused, type BotMention } from '@/features/
 import { openSessionById } from '@/lib/session-nav';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
-import { ConsultReceipt, type ConsultRow } from '../../projects/ConsultReceipt';
+import { ConsultReceipt, type ConsultRow } from '../../projects/consults/ConsultReceipt';
 import { useProjects } from '../../sessions/use-projects';
 import { useHandoffs } from './use-handoffs';
 

@@ -11,19 +11,18 @@ import { mfToast } from '@/lib/toast';
 import { buildTurns } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/build-turns';
 import { Button } from '@/components/ui/button';
 import { openSessionById } from '@/lib/session-nav';
-import { useChatController } from '../sessions/runtime/use-chat-controller';
-import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
-import { useKeepAttached } from '../workspace-chat/use-conversation-thread';
-import { useControllerState } from '../chat/runtime/use-chat-thread-runtime';
-import { useNativeThreadMessages } from '../chat/runtime/use-native-thread-messages';
-import { isRunningFromState } from '../chat/runtime/chat-extras';
-import { useSwitchToWorker } from './bot-directory';
-import type { ConsultLink } from './placement/consult-links';
-import { useRemoteAnswer } from './placement/remote-answer';
-import { openOn } from './placement/remote-consult';
+import { useOpenSession } from '../../sessions/open-session';
+import { useChatController } from '../../sessions/runtime/use-chat-controller';
+import { useDaemonPort } from '../../sessions/runtime/daemon-port-context';
+import { useKeepAttached } from '../../workspace-chat/use-conversation-thread';
+import { useControllerState } from '../../chat/runtime/use-chat-thread-runtime';
+import { useNativeThreadMessages } from '../../chat/runtime/use-native-thread-messages';
+import { isRunningFromState } from '../../chat/runtime/chat-extras';
+import type { ConsultLink } from '../placement/consult-links';
+import { useRemoteAnswer } from '../placement/remote-answer';
 import { SharedReply, sharedKey, type SharedTarget } from './use-shared-consults';
-import { openSharedSession } from '../shared-bots/api';
-import { workerLabel } from './placement/worker-client';
+import { openSharedSession } from '../../shared-bots/api';
+import { workerLabel } from '../placement/worker-client';
 
 /** A consult of this Home; `link` when it ran on another worker. */
 export type ConsultRow = HomeConsult & { link?: ConsultLink; shared?: SharedTarget; handoff?: string };
@@ -138,11 +137,11 @@ function Result({ text }: { text: string }) {
 }
 
 function useOpenConsult() {
-  const switchToWorker = useSwitchToWorker();
+  const openSession = useOpenSession();
   return ({ chatId, link, shared, botId }: ConsultRow) => {
     if (shared) return openSharedSession(shared.localId, botId, chatId);
     if (!link) return void openSessionById(chatId);
-    openOn(link.workerId, link.projectId, chatId, switchToWorker).catch((error: unknown) =>
+    openSession({ workerId: link.workerId, projectId: link.projectId, chatId }).catch((error: unknown) =>
       mfToast.error('Couldn’t open consult', { description: error instanceof Error ? error.message : undefined }),
     );
   };

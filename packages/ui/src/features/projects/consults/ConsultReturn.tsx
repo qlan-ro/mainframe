@@ -2,20 +2,19 @@ import { useMemo } from 'react';
 import { CornerUpLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { mfToast } from '@/lib/toast';
-import { useSwitchToWorker } from './bot-directory';
-import { askingHome, useConsultLinks } from './placement/consult-links';
-import { openOn } from './placement/remote-consult';
-import { useActiveWorkerId, workerLabel } from './placement/worker-client';
+import { useOpenSession } from '../../sessions/open-session';
+import { askingHome, useConsultLinks } from '../placement/consult-links';
+import { useActiveWorkerId, workerLabel } from '../placement/worker-client';
 
 /** In a consult a Home on another worker asked for: the way back to that Home. */
 export function ConsultReturn({ conversation }: { conversation: string }) {
   const workerId = useActiveWorkerId();
   const byHome = useConsultLinks((s) => s.byHome);
   const home = useMemo(() => askingHome(byHome, workerId, conversation), [byHome, workerId, conversation]);
-  const switchToWorker = useSwitchToWorker();
+  const openSession = useOpenSession();
   if (!home) return null;
   const back = () =>
-    openOn(home.workerId, home.projectId, home.chatId, switchToWorker).catch((error: unknown) =>
+    openSession(home).catch((error: unknown) =>
       mfToast.error('Couldn’t return to Home', { description: error instanceof Error ? error.message : undefined }),
     );
   return (

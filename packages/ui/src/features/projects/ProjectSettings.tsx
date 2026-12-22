@@ -21,6 +21,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { getProjectFolders, setProjectFolders } from '@/lib/api/projects';
 import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
+import { useProjectSettings } from './project-settings-store';
 import { FolderLinks } from './CreateProjectDialog';
 
 const Workers = lazy(async () => ({ default: (await import('../project-workers')).ProjectWorkers }));
@@ -100,10 +101,14 @@ export function ProjectSettings({
   const work = useSharedWork(project.id);
 
   const key = memoryKey(work?.account.profile.id ?? null, project.id);
-  const [open, setOpen] = useState(false);
-  const close = () => setOpen(false);
+  const { projectId, open, close } = useProjectSettings();
+  useEffect(() => close, [close]);
   return (
-    <Dialog key={project.id} open={open} onOpenChange={setOpen}>
+    <Dialog
+      key={project.id}
+      open={projectId === project.id}
+      onOpenChange={(next) => (next ? open(project.id) : close())}
+    >
       <DialogTrigger asChild>
         <Button variant="ghost" size="icon-sm" aria-label="Project settings" data-testid="project-settings">
           <Settings2 />

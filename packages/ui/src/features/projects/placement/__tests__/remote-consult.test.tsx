@@ -4,11 +4,12 @@ import type { DaemonTarget, DisplayMessage } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { openSessionOn } from '@/lib/session-nav';
 import { daemonTarget, useRemoteDaemons } from '@/features/daemon/use-daemon-registry';
+import { openSession } from '@/features/sessions/open-session';
 import { confirmWorkerBinding } from '@/features/sessions/run-on/worker-bindings';
 import { ConsultRefused } from '@/features/chat/composer/bot-mentions';
 import { askingHome, useConsultLinks } from '../consult-links';
 import { consultAnswer } from '../remote-answer';
-import { loadRemoteConsults, openOn, sendRemoteConsult } from '../remote-consult';
+import { loadRemoteConsults, sendRemoteConsult } from '../remote-consult';
 
 const pairing = { token: 'studio-token' };
 vi.mock('@/lib/host', () => ({
@@ -149,12 +150,14 @@ it('restores only the consults this Home sent, and names a worker that is offlin
 it('opens the consult on its worker and leads back to the Home that asked', async () => {
   await sendRemoteConsult(HOME, FINCH, 'Is the date right?');
   const switchToWorker = async (id: string) => setActiveDaemon((await daemonTarget(id))!);
-  await openOn('studio', 'sp', 'consult-1', switchToWorker);
+  await openSession({ workerId: 'studio', projectId: 'sp', chatId: 'consult-1' }, switchToWorker);
   expect(getActiveDaemon().id).toBe('studio');
   expect(openSessionOn).toHaveBeenCalledExactlyOnceWith('studio', 'consult-1');
   expect(askingHome(useConsultLinks.getState().byHome, 'studio', 'consult-1')).toEqual(HOME);
   expect(askingHome(useConsultLinks.getState().byHome, 'local', 'consult-1')).toBeUndefined();
-  await expect(openOn('studio', 'other', 'consult-1', switchToWorker)).rejects.toThrow(/didn’t confirm/);
+  await expect(
+    openSession({ workerId: 'studio', projectId: 'other', chatId: 'consult-1' }, switchToWorker),
+  ).rejects.toThrow(/didn’t confirm/);
 });
 
 it('credits the first answer of the consult and nothing after it', () => {
