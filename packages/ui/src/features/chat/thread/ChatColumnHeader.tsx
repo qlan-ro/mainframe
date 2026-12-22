@@ -1,8 +1,7 @@
 import { SessionTabs } from '@/features/session-tabs/SessionTabs';
 import { ShowSidebar } from '@/layout/TitleBar';
 import { SessionPanelToggle } from '@/features/session-panel/SessionPanelToggle';
-import { SideChatToggle } from '@/features/side-chat/SideChatToggle';
-import { ChatHeaderParentLink } from './ChatHeaderParentLink';
+import { SessionActions } from '@/features/session-actions/SessionActions';
 
 export function ChatColumnHeader() {
   return (
@@ -19,8 +18,7 @@ export function ChatColumnHeader() {
         <SessionPanelToggle columnId="main" testId="session-panel-toggle" tourAnchor infoIcon />
       </header>
       <div className="flex items-center justify-end gap-1 px-1 empty:hidden">
-        <ChatHeaderParentLink />
-        <SideChatToggle />
+        <SessionActions />
       </div>
     </>
   );

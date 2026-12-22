@@ -5,8 +5,6 @@ import { BranchHost } from '@/features/branch-view/ShareBranch';
 import { MoveHost } from '@/features/session-moves/MoveDialog';
 import { CloudSync } from '@/features/cloud/workspace';
 import { lazy, Suspense, useEffect } from 'react';
-import { useSessionTabShortcuts } from '@/features/session-tabs/use-session-tab-shortcuts';
-import { useSessionTabsSync } from '@/features/session-tabs/use-session-tabs-sync';
 import { AssistantRuntimeProvider, useAui } from '@assistant-ui/react';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import { TasksModalHost } from '../features/tasks/TasksModalHost';
@@ -28,13 +26,13 @@ import { AppSidebar } from '../layout/AppSidebar';
 import { ContentCard } from '../layout/ContentCard';
 import { NavRail } from '../layout/NavRail';
 import { useSurfaceShortcuts } from '../layout/surface-navigation';
-import { SurfaceHost } from '../layout/SurfaceHost';
 import { GraphiteEffect } from '../layout/GraphiteEffect';
 import { ShowSidebar, TitleBar } from '../layout/TitleBar';
 import { useReturnToChatsOnActivate } from '../layout/use-return-to-chats-on-activate';
 import { setSessionNavigator } from '../lib/session-nav';
 import { getChat } from '../lib/api/chats';
 import { navigateToSession } from '../features/side-chat/navigate-to-session';
+import { ChatsSurface } from './ChatsSurface';
 import { useTrackConversationFocus } from './use-track-conversation-focus';
 import { useShortcutDispatcher } from '../features/shortcuts/use-shortcut-dispatcher';
 import { useIndexHintReveal } from '../features/shortcuts/index-hints';
@@ -80,12 +78,6 @@ function AuxiliaryHeader() {
       <ShowSidebar />
     </header>
   );
-}
-
-function ChatsSurface() {
-  useSessionTabsSync();
-  useSessionTabShortcuts();
-  return <SurfaceHost />;
 }
 
 function MainSurface({ port }: { port: number }) {

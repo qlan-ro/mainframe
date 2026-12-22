@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 import { toChangesSummary, useWorkingChanges } from '@/features/review/use-working-changes';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { ComposerHint } from '../composer-card-context';
-import { BOTTOM_STRIP_BUTTON } from './BottomStrip';
+import { BOTTOM_STRIP_BUTTON } from './strip-chrome';
 
 const SHOWN_FILES = 8;
 
