@@ -50,3 +50,19 @@ async fn a_cancel_that_returns_a_finished_result_acknowledges_it() {
     assert_eq!(out["summary"], "answer");
     assert!(!f.svc.outbox.has_for("parent"));
 }
+
+#[tokio::test]
+async fn an_acknowledged_answer_survives_a_failed_child_read() {
+    let f = fixture();
+    let task = delegated(&f).await;
+    finish(&f, &task.child_chat_id, "final answer").await;
+    f.port.lock().chat_reads_fail = true;
+    let args = json!({ "taskId": task.id });
+    let reply = Tool::TaskStatus.run(&f.svc, &f.ctx, args).await.unwrap();
+    assert_eq!(reply["summary"], "final answer");
+    assert_eq!(reply["workState"], "result_available");
+    for key in ["adapterId", "model", "permissionMode", "planMode"] {
+        assert_eq!(reply.get(key), Some(&serde_json::Value::Null), "{key}");
+    }
+    assert!(f.svc.agent_outbox("parent").is_empty());
+}

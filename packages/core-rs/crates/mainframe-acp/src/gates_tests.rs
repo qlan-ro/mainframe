@@ -249,6 +249,26 @@ fn only_a_question_to_a_form_client_goes_out_as_a_form() {
     assert!(matches!(malformed, Err(GateAnswerError::Malformed(_))));
 }
 
+/// The facade logs a refused answer, which may hold a password typed into a form.
+#[test]
+fn a_refused_form_answer_never_repeats_what_the_user_typed() {
+    let question = ControlRequest {
+        tool_name: "AskUserQuestion".into(),
+        input: HashMap::from([(
+            "questions".into(),
+            json!([{"question": "Token?", "options": [{"label": "Skip"}]}]),
+        )]),
+        ..control_request()
+    };
+    for reply in [
+        json!({"action": "accept", "content": {"q0": "hunter2"}}),
+        json!({"action": "accept", "content": "hunter2"}),
+    ] {
+        let refused = parse_reply(GateKind::Form, &question, reply.clone()).unwrap_err();
+        assert!(!format!("{refused:?}").contains("hunter2"), "{reply}");
+    }
+}
+
 #[test]
 fn a_rich_approval_preserves_the_specific_provider_choice() {
     let offered = json!([{"optionId":"reviewed-2","name":"Allow in workspace","kind":"allow_once",

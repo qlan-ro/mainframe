@@ -16,8 +16,7 @@ use mainframe_background_tasks::tracker::BackgroundTaskTracker;
 use mainframe_claude_workflows::{bridge::spawn_workflow_run_bridge, store::ClaudeWorkflowStore};
 use mainframe_launch::{
     BroadcastFn, ChildRegistryPort, FileChildRegistry, LaunchRegistry, PortTunnelRegistry,
-    ResolveCloudflaredDeps, TunnelManager, TunnelManagerOptions, TunnelStartOptions,
-    default_sweep_deps, resolve_cloudflared_path, shutdown_launches_and_tunnels,
+    TunnelManager, TunnelStartOptions, default_sweep_deps, shutdown_launches_and_tunnels,
     sweep_stray_children,
 };
 use mainframe_lsp::{LspManager, LspRegistry};
@@ -27,10 +26,9 @@ use mainframe_services::attachment::AttachmentStore;
 use mainframe_services::files::FileWatcherService;
 use mainframe_services::push::PushService;
 use mainframe_services::quota::{
-    ClaudeQuotaScheduler, ClaudeQuotaSchedulerDeps, QuotaManager, QuotaManagerDeps,
+    QuotaManager, QuotaManagerDeps, QuotaPullScheduler, QuotaPullSchedulerDeps,
 };
 use mainframe_types::events::DaemonEvent;
-use mainframe_types::seam_error::SeamError;
 use tokio::sync::broadcast;
 use tracing::info;
 

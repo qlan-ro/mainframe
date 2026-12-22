@@ -8,7 +8,9 @@ use sha2::{Digest, Sha256};
 use tokio::io::AsyncReadExt;
 
 use super::branch_delete::branch_tip;
-use super::removal_hazards::STATUS_ARGS;
+use super::removal_hazards::{
+    INDEX_ARGS, OWN_REFS, STATUS_ARGS, hidden_from_status, resolved, status_entries,
+};
 use super::worktree::run_worktree_git;
 
 const LOCATE: [&str; 5] = [
@@ -40,7 +42,7 @@ pub async fn linked_worktree(project_path: &str, real_path: &str) -> Option<Link
         return None;
     };
     // A linked worktree's own git directory is not the shared one.
-    if common != project_common || own == common || *top != canonical(real_path).await {
+    if common != project_common || own == common || *top != resolved(real_path).await {
         return None;
     }
     let gitdir = tokio::fs::read_to_string(own.join("gitdir")).await.ok()?;
@@ -78,15 +80,9 @@ async fn located(cwd: &str, args: &[&str]) -> Option<Vec<PathBuf>> {
         .ok()?;
     let mut paths = Vec::new();
     for line in out.lines() {
-        paths.push(canonical(line.trim()).await);
+        paths.push(resolved(line.trim()).await);
     }
     Some(paths)
-}
-
-async fn canonical(path: &str) -> PathBuf {
-    tokio::fs::canonicalize(path)
-        .await
-        .unwrap_or_else(|_| PathBuf::from(path))
 }
 
 /// A digest of every file state and commit a forced removal would destroy,
@@ -112,8 +108,7 @@ pub async fn removal_identity(
         let verify = ["rev-parse", "--verify", "--quiet", "HEAD"];
         let head = run_worktree_git(&verify, worktree_path, GitTimeout::Default).await;
         feed(&mut identity, "head", head.as_deref().unwrap_or("unborn"));
-        let own = ["HEAD", "--glob=refs/worktree/*", "--glob=refs/bisect/*"];
-        commits(&own, None, worktree_path, &mut identity).await?;
+        commits(&OWN_REFS, None, worktree_path, &mut identity).await?;
     }
     let branch_tip = match branch_name {
         Some(branch) => branch_tip(project_path, branch).await,
@@ -123,12 +118,16 @@ pub async fn removal_identity(
         feed(&mut identity, "branch", tip);
         commits(&[tip], Some(branch), project_path, &mut identity).await?;
     }
-    let digest = identity
+    let digest = hex(identity);
+    Some(RemovalIdentity { digest, branch_tip })
+}
+
+fn hex(hasher: Sha256) -> String {
+    hasher
         .finalize()
         .iter()
         .map(|byte| format!("{byte:02x}"))
-        .collect();
-    Some(RemovalIdentity { digest, branch_tip })
+        .collect()
 }
 
 fn feed(identity: &mut Sha256, label: &str, value: &str) {
@@ -144,27 +143,21 @@ async fn file_states(worktree_path: &str, identity: &mut Sha256) -> Option<()> {
     let status = run_worktree_git(&STATUS_ARGS, worktree_path, GitTimeout::Default)
         .await
         .ok()?;
-    let index = ["ls-files", "-v", "--stage", "-z"];
-    let index = run_worktree_git(&index, worktree_path, GitTimeout::Default)
+    let index = run_worktree_git(&INDEX_ARGS, worktree_path, GitTimeout::Default)
         .await
         .ok()?;
     feed(identity, "status", &status);
     feed(identity, "index", &index);
     let root = Path::new(worktree_path);
-    let mut entries = status.split('\0').filter(|entry| !entry.is_empty());
-    while let Some(entry) = entries.next() {
-        let (code, file) = entry.split_at_checked(3)?;
-        if code.contains(['R', 'C']) {
-            entries.next(); // the rename's source path, which status names but no longer holds
-        }
+    for entry in status_entries(&status) {
+        let (code, file) = entry?;
         if code != "!! " {
             feed(identity, file, &fingerprint(&root.join(file)).await?);
         }
     }
     for entry in index.split('\0') {
-        // Lowercase or `S` tags mark entries whose edits git status hides.
         if let Some((stage, file)) = entry.split_once('\t')
-            && stage.starts_with(|t: char| t.is_ascii_lowercase() || t == 'S')
+            && hidden_from_status(stage)
         {
             feed(identity, file, &fingerprint(&root.join(file)).await?);
         }
@@ -193,12 +186,7 @@ async fn fingerprint(path: &Path) -> Option<String> {
             read => hasher.update(&buffer[..read]),
         }
     }
-    let digest: String = hasher
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
-    Some(format!("file {digest}"))
+    Some(format!("file {}", hex(hasher)))
 }
 
 /// The commits `revs` reach that no tag, remote or branch other than `branch` holds.

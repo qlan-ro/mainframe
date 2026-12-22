@@ -25,7 +25,7 @@
 
 use std::collections::HashMap;
 
-use mainframe_types::acp::extensions::{TurnItemMeta, TurnRole};
+use mainframe_types::acp::extensions::TurnItemMeta;
 use mainframe_types::display::DisplayMessage;
 
 use serde_json::{Map, Value};
@@ -38,7 +38,7 @@ use super::super::{EncodedItem, ItemRole};
 use super::turn_facts::{
     Contribution, Kind, Unit, bare, push_units, str_at, task_results, text_of,
 };
-use super::{Fact, Steps, scope_fact};
+use super::{Fact, Parts, scope_fact};
 
 /// A sub-agent's own item, as its sub-agent's facts read it: by the rules a
 /// top-level item is read by, within the card that launched it.
@@ -191,8 +191,8 @@ fn stamp_turn(
         .map(|record| record.iter().map(|(_, child)| child.fact).collect())
         .collect();
     let contributions: Vec<Contribution> = records.iter().map(|r| contribution(r)).collect();
-    let (mut roles, parts) = classify(records, &facts);
-    let live = mark_answers(&parts, &facts, &mut roles);
+    let Parts { mut roles, steps } = classify(records, &facts);
+    let live = mark_answers(&steps, &facts, &mut roles);
     let mut read = fold::read(&contributions, cards, now_ms);
     let mut turn_facts = read.facts.take();
     for (at, record) in records.iter().enumerate() {
@@ -230,43 +230,21 @@ fn contribution(record: &Members<'_>) -> Contribution {
     }
 }
 
-/// Each item's provisional role and each part's own steps, as the top-level
-/// pass reads a turn (`turns::classify`).
-fn classify(
-    records: &[&Members<'_>],
-    facts: &[Vec<Fact>],
-) -> (Vec<Vec<(u32, TurnRole)>>, Vec<Steps>) {
-    let mut parts: Vec<Steps> = vec![Vec::new()];
-    let mut roles = Vec::with_capacity(records.len());
+/// The turn's records as the top-level pass reads a turn's containers
+/// (`turns::classify`).
+fn classify(records: &[&Members<'_>], facts: &[Vec<Fact>]) -> Parts {
+    let mut parts = Parts::default();
     for (at, record) in records.iter().enumerate() {
         let kind = kind_of(record);
         if at > 0 && is_task_result(kind) {
-            parts.push(Vec::new());
+            parts.open();
         }
-        let part = (parts.len() - 1) as u32;
-        let system = matches!(kind, Kind::System { .. } | Kind::Error);
-        let record_roles = facts[at]
-            .iter()
-            .enumerate()
-            .map(|(index, &fact)| {
-                let role = match fact {
-                    Fact::Prompt => TurnRole::Prompt,
-                    _ if system || fact == Fact::Marker => TurnRole::Marker,
-                    Fact::Ask => {
-                        parts[part as usize].push(None);
-                        TurnRole::Marker
-                    }
-                    _ => {
-                        parts[part as usize].push(Some((at, index)));
-                        TurnRole::Work
-                    }
-                };
-                (part, role)
-            })
-            .collect();
-        roles.push(record_roles);
+        parts.read(
+            &facts[at],
+            matches!(kind, Kind::System { .. } | Kind::Error),
+        );
     }
-    (roles, parts)
+    parts
 }
 
 #[path = "turns_scopes_rounds.rs"]

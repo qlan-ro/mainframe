@@ -8,7 +8,7 @@ use crate::input::golden::{fixture_keys, schema_properties};
 use crate::state::{AgentMessageKind, wrap_agent_message};
 use crate::test_support::{FakePort, service_with};
 
-fn text_message(id: &str, kind: ChatMessageType, text: &str) -> ChatMessage {
+pub(super) fn text_message(id: &str, kind: ChatMessageType, text: &str) -> ChatMessage {
     ChatMessage {
         id: id.into(),
         chat_id: "target".into(),
@@ -22,7 +22,9 @@ fn text_message(id: &str, kind: ChatMessageType, text: &str) -> ChatMessage {
     }
 }
 
-fn setup(messages: Vec<ChatMessage>) -> (std::sync::Arc<OrchestrationService>, CallCtx, FakePort) {
+pub(super) fn setup(
+    messages: Vec<ChatMessage>,
+) -> (std::sync::Arc<OrchestrationService>, CallCtx, FakePort) {
     let port = FakePort::new();
     port.add_chat("caller");
     port.add_chat("target");
@@ -31,7 +33,7 @@ fn setup(messages: Vec<ChatMessage>) -> (std::sync::Arc<OrchestrationService>, C
     (svc, ctx, port)
 }
 
-fn ids(out: &Value) -> Vec<String> {
+pub(super) fn ids(out: &Value) -> Vec<String> {
     out["items"]
         .as_array()
         .unwrap()
@@ -101,6 +103,8 @@ async fn a_cursor_relocates_when_positions_shift_and_fails_when_its_id_is_gone()
         .await
         .unwrap();
     assert_eq!(ids(&out), vec!["m2", "m3"]);
+    assert_eq!(out["items"][0]["position"], 1);
+    assert_eq!(out["items"][1]["position"], 2);
 
     let gone = encode_cursor(0, "nope");
     let err = run(&svc, &ctx, json!({ "chatId": "target", "cursor": gone }))
@@ -210,8 +214,6 @@ async fn lineage_scope_reaches_through_a_chain_of_plain_launches() {
     assert_eq!(out["chatId"], "target");
 }
 
-/// Both views render this message, at different lengths: an offset counted in
-/// one is meaningless in the other.
 #[tokio::test]
 async fn continuing_an_item_renders_the_view_its_offset_was_counted_in() {
     let mut message = text_message("turn:1", ChatMessageType::Assistant, &"a".repeat(250));

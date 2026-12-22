@@ -102,9 +102,5 @@ fn refusal(chat_id: &str, error: &ConfigError) -> JsonRpcErrorObject {
 
 /// A valid request the chat refused: `-32602` with the bare reason as the message a client shows.
 fn refused(reason: &str) -> JsonRpcErrorObject {
-    JsonRpcErrorObject {
-        code: error_codes::INVALID_PARAMS,
-        message: reason.to_owned(),
-        data: None,
-    }
+    rpc::error(error_codes::INVALID_PARAMS, reason)
 }

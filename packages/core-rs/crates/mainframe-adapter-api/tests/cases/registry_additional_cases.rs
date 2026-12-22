@@ -81,3 +81,64 @@ async fn announces_an_install_found_even_when_no_live_catalog_arrives() {
         other => panic!("unexpected event: {other:?}"),
     }
 }
+
+/// Holds the first `--version` probe until released, so a refresh stays in flight.
+struct HeldDeps {
+    runs: AtomicUsize,
+    started: Arc<tokio::sync::Notify>,
+    release: Arc<tokio::sync::Notify>,
+}
+impl Runner for HeldDeps {
+    fn run(
+        &self,
+        _cmd: String,
+        _args: Vec<String>,
+        _timeout: std::time::Duration,
+    ) -> BoxFuture<'_, RunResult> {
+        let first = self.runs.fetch_add(1, Ordering::SeqCst) == 0;
+        Box::pin(async move {
+            if first {
+                self.started.notify_one();
+                self.release.notified().await;
+            }
+            ok_run("claude 2.0.0")
+        })
+    }
+}
+impl RefreshDeps for HeldDeps {
+    fn resolve_executable_path(&self, _adapter_id: String) -> BoxFuture<'_, Option<String>> {
+        Box::pin(async { None })
+    }
+    fn emit_event(&self, _event: DaemonEvent) {}
+}
+
+#[tokio::test]
+async fn force_refresh_runs_after_a_refresh_already_in_flight_instead_of_joining_it() {
+    let mut fa = FakeAdapter::new();
+    fa.probe_result = Some(vec![model("live", "Live")]);
+    let a = Arc::new(fa);
+    let reg = Arc::new(AdapterRegistry::new());
+    reg.register(a.clone());
+    reg.seed_static_snapshots();
+    let (started, release) = (Arc::default(), Arc::<tokio::sync::Notify>::default());
+    reg.configure_refresh(Arc::new(HeldDeps {
+        runs: AtomicUsize::new(0),
+        started: Arc::clone(&started),
+        release: Arc::clone(&release),
+    }));
+    reg.allow_refresh();
+    let boot = tokio::spawn({
+        let reg = Arc::clone(&reg);
+        async move { reg.refresh_all().await }
+    });
+    started.notified().await;
+    let forced = tokio::spawn({
+        let reg = Arc::clone(&reg);
+        async move { reg.force_refresh("claude").await }
+    });
+    tokio::task::yield_now().await;
+    release.notify_one();
+    boot.await.unwrap();
+    forced.await.unwrap().unwrap();
+    assert_eq!(a.probe_count(), 2);
+}

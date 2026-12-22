@@ -50,17 +50,6 @@ pub fn restamped_turns(updates: &[SessionUpdate], order: &[String]) -> Vec<Strin
     turns
 }
 
-fn parent_of(item: &EncodedItem) -> Option<&str> {
-    let meta = match item {
-        EncodedItem::Message { meta, .. }
-        | EncodedItem::Thought { meta, .. }
-        | EncodedItem::ToolCall { meta, .. } => meta.as_ref()?,
-    };
-    meta.get(mainframe_types::acp::extensions::MAINFRAME_META_NAMESPACE)?
-        .get("parentToolCallId")?
-        .as_str()
-}
-
 /// Each card holding more steps than it shows with anything under it in
 /// `updates`, and the position of the first frame of its own or under it.
 fn cards_to_send(
@@ -71,7 +60,7 @@ fn cards_to_send(
     let parents: HashMap<&str, &str> = whole
         .iter()
         .flatten()
-        .filter_map(|item| Some((item.id(), parent_of(item)?)))
+        .filter_map(|item| Some((item.id(), item.parent()?)))
         .collect();
     let card_above = |id: &str| -> Option<String> {
         let mut at = parents.get(id).copied();

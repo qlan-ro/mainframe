@@ -10,7 +10,7 @@ use super::{ActionCtx, ActionError};
 /// How much of a failed response body an error message quotes.
 const ERROR_BODY_SNIPPET_CHARS: usize = 500;
 
-/// Total deadline for a connector call or a token refresh. The runtime's
+/// Total deadline for a connector call. The runtime's
 /// builder sets none, and a step has no other bound: a server that accepts
 /// the connection and never answers would park the run until someone cancels
 /// it. `http.request` overrides this per request with its own `timeoutMs`.

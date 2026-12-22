@@ -1,11 +1,10 @@
-//! `RevisionLog::record` and `::plan`. `msg`/`tool` builders mirror
-//! `session_state/vanish_tests.rs`'s pattern: small, duplicated fixtures rather
-//! than a shared helper module.
+//! What `RevisionLog` stamps for each snapshot it records, and what `plan`
+//! replays from it.
 
 use mainframe_types::acp::content::ContentBlock;
 use mainframe_types::acp::tool_call::{ToolCallContent, ToolCallStatus, ToolKind};
 use mainframe_types::acp::update::SessionUpdate;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::*;
 use crate::encoder::ItemRole;
@@ -236,6 +235,25 @@ fn a_deletion_before_its_record_still_clears() {
     let updates = plan_updates(log.plan(&cursor, &[msg("m1", "hello")]));
     assert_eq!(updates.len(), 1);
     assert!(matches!(updates[0], SessionUpdate::AgentMessage(ref u) if u.message_id == "m2"));
+}
+
+/// ACP cannot remove a compaction, and a message clear under its id would
+/// create an empty message in a client that has none.
+#[test]
+fn a_vanished_compaction_is_never_cleared_as_a_message() {
+    let marker = EncodedItem::Message {
+        id: "c1".to_string(),
+        role: ItemRole::Agent,
+        content: Vec::new(),
+        meta: Some(json!({ "_mainframe.dev": { "isCompacted": true } })),
+    };
+    let mut log = log();
+    log.record(&[marker, msg("m1", "hello")]);
+    let cursor = log.boundary();
+    let rest = [msg("m1", "hello")];
+    assert_eq!(plan_updates(log.plan(&cursor, &rest)), []);
+    log.record(&rest);
+    assert_eq!(plan_updates(log.plan(&cursor, &rest)), []);
 }
 
 #[test]

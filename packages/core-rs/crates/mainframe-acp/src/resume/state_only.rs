@@ -4,7 +4,6 @@
 
 use super::*;
 use crate::encoder;
-use mainframe_types::acp::jsonrpc::RequestId;
 use mainframe_types::sync::LockExt as _;
 
 pub(super) async fn dispatch(
@@ -15,7 +14,7 @@ pub(super) async fn dispatch(
 ) -> (JsonRpcResponse, ResumeReplay) {
     let snapshot = match port.try_resume_snapshot(&resume.session_id).await {
         Ok(snapshot) => snapshot,
-        Err(error) => return (rpc::error_response(id, error), ResumeReplay::empty()),
+        Err(error) => return (rpc::error_response(id, error), ResumeReplay::default()),
     };
     let containers = encoder::encode_containers(&snapshot.messages, snapshot.streaming);
     if let Some((log, _)) = revision_log {
@@ -29,7 +28,7 @@ pub(super) async fn dispatch(
         pending_gates: snapshot.pending,
         items,
         containers,
-        ..ResumeReplay::empty()
+        ..ResumeReplay::default()
     };
     (response, replay)
 }

@@ -118,7 +118,8 @@ async fn shutdown_stops_multiple_launch_groups_within_shell_deadline() {
     .await
     .expect("all groups must exit before the shell deadline");
     for pid in pids {
-        assert!(crate::process::default_process_command(pid).await.is_none());
+        let pid = u32::try_from(pid).unwrap();
+        assert!(!mainframe_runtime::process::is_group_alive(pid));
     }
 }
 

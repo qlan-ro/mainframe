@@ -1,4 +1,4 @@
-import { addStaticState } from '../static-states.mts';
+import { addTasks } from './groups/tasks.mts';
 import { escape, fail, parkPointer, seedWorkbench, stubUsage } from '../seed.mts';
 import type { CaptureArea } from '../types.mts';
 
@@ -51,20 +51,5 @@ const area: CaptureArea = {
   ],
 };
 
-for (const [file, title] of [
-  ['Tasks-Board', 'Tasks board'],
-  ['Tasks-Details', 'Task details'],
-  ['Tasks-Types', 'Task types'],
-]) {
-  addStaticState(area, file, title, async ({ page, vars }) => {
-    await page.getByTestId('sessions-scope-avatar-' + vars.atlas).click({ modifiers: ['Alt'] });
-    await page.getByTestId('shell-rail-tasks').click();
-    await page.getByTestId('tasks-board').waitFor();
-    if (file === 'Tasks-Board') return;
-    await page.getByTestId('tasks-sidebar-new').click();
-    await page.getByTestId('tasks-edit-title').fill('Fix the login redirect');
-    if (file === 'Tasks-Types') await page.getByTestId('tasks-edit-type').click();
-  });
-}
-
+addTasks(area);
 export default area;

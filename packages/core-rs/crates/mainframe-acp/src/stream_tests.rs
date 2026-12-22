@@ -11,6 +11,7 @@ use serde_json::json;
 
 use super::*;
 use crate::encoder::ItemRole;
+use mainframe_types::acp::extensions::MAINFRAME_META_NAMESPACE;
 use mainframe_types::acp::tool_call::{ToolCallContent, ToolCallStatus, ToolKind};
 
 fn text_blocks(text: &str) -> Vec<mainframe_types::acp::content::ContentBlock> {
@@ -67,6 +68,23 @@ fn as_update(frame: &ThrottledFrame) -> &SessionUpdate {
         panic!("expected an Update frame, got {frame:?}");
     };
     update
+}
+
+/// Flat snapshots for tests that do not care how items are grouped: one
+/// container per item.
+impl SessionStream {
+    fn on_revision(
+        &mut self,
+        items: &[EncodedItem],
+        now_ms: i64,
+        cursor: Option<RevisionCursor>,
+    ) -> Vec<ThrottledFrame> {
+        self.on_revision_delta(&EncodedDelta::one_each(items), Vec::new, now_ms, cursor)
+    }
+
+    fn seed(&mut self, items: &[EncodedItem]) {
+        self.seed_containers(&EncodedDelta::one_each(items).into_containers());
+    }
 }
 
 #[test]

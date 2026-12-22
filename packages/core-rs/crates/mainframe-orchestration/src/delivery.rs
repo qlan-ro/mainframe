@@ -9,7 +9,6 @@ use crate::errors::{ErrorCode, PortError, ToolError};
 use crate::outbox::{OutboxEntry, OutboxKind, SteerAttempt};
 use crate::service::OrchestrationService;
 use crate::tasks::now;
-use crate::turn_flags::Hold;
 
 pub(crate) fn result_body(task: &DelegatedTask) -> String {
     let text = mainframe_types::orchestration::QueuedTaskResult::answer(
@@ -21,7 +20,8 @@ pub(crate) fn result_body(task: &DelegatedTask) -> String {
         .map(|level| format!(" effort=\"{}\"", level.as_str()))
         .unwrap_or_default();
     format!(
-        "<mainframe-task-result task=\"{}\" chat=\"{}\" status=\"{}\"{effort}>\n{text}\n</mainframe-task-result>",
+        "<mainframe-task-result task=\"{}\" chat=\"{}\" status=\"{}\"{effort}>\n\
+         {text}\n</mainframe-task-result>",
         task.id,
         task.child_chat_id,
         task.status.as_str()
@@ -152,11 +152,9 @@ impl OrchestrationService {
         self.save(&task).await
     }
 
-    /// Boot: interrupt what died with the previous daemon, and hold owed
-    /// deliveries until each parent spawns again. A result the previous
-    /// daemon steered without a receipt keeps its input id, so the parent's
-    /// provider transcript decides it (`steer_delivery.rs`) instead of a
-    /// second send.
+    /// Boot: hold owed results until each parent resumes or gets a new message.
+    /// A steer sent without a receipt keeps its input id, so the parent's
+    /// transcript decides it (`steer_delivery.rs`) instead of a second send.
     pub async fn reconcile_boot(&self) {
         match self.reconcile_tasks().await {
             Ok((interrupted, owed)) => {
@@ -178,7 +176,7 @@ impl OrchestrationService {
         let owed = self.tasks.owed().await?;
         let attempts = self.tasks.owed_steer_attempts().await?;
         for task in &owed {
-            self.hold(&task.parent_chat_id, Hold::Boot);
+            self.hold(&task.parent_chat_id);
             let steer = attempts
                 .iter()
                 .find(|(task_id, _)| *task_id == task.id)

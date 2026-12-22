@@ -64,9 +64,7 @@ pub(crate) fn parse_answer(
     action: ElicitationAction,
 ) -> Result<ControlResponse, GateAnswerError> {
     let Some(questions) = gate_questions::read(request) else {
-        return Err(GateAnswerError::Malformed(
-            "a form answer to a permission".into(),
-        ));
+        return Err(GateAnswerError::Malformed("a form answer to a permission"));
     };
     match action {
         ElicitationAction::Accept { content } => {

@@ -36,15 +36,10 @@ impl SessionLike for SessionKillBridge {
         task_id: &'a str,
     ) -> BoxFuture<'a, Result<(), StopRefused>> {
         Box::pin(async move {
-            let stop = self.0.stop_background_task(task_id.to_string()).await;
-            let stop = stop.map_err(|error| StopRefused(error.to_string()))?;
-            if stop.ok {
-                return Ok(());
-            }
-            let reason = stop.error;
-            Err(StopRefused(reason.unwrap_or_else(|| {
-                "the session refused to stop the task".to_string()
-            })))
+            self.0
+                .stop_background_task(task_id.to_string())
+                .await
+                .map_err(|error| StopRefused(error.to_string()))
         })
     }
 }

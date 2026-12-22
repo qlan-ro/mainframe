@@ -9,7 +9,6 @@
 
 use std::collections::{HashMap, HashSet};
 
-use mainframe_types::acp::extensions::MAINFRAME_META_NAMESPACE;
 use serde_json::Value;
 
 use super::EncodedItem;
@@ -17,31 +16,8 @@ use super::EncodedItem;
 /// Steps a sub-agent card carries on the main transcript.
 pub const SUBAGENT_PREVIEW_STEPS: usize = 3;
 
-fn meta(item: &EncodedItem) -> Option<&Value> {
-    match item {
-        EncodedItem::Message { meta, .. }
-        | EncodedItem::Thought { meta, .. }
-        | EncodedItem::ToolCall { meta, .. } => meta.as_ref()?.get(MAINFRAME_META_NAMESPACE),
-    }
-}
-
-fn meta_mut(item: &mut EncodedItem) -> Option<&mut serde_json::Map<String, Value>> {
-    match item {
-        EncodedItem::Message { meta, .. }
-        | EncodedItem::Thought { meta, .. }
-        | EncodedItem::ToolCall { meta, .. } => meta
-            .as_mut()?
-            .get_mut(MAINFRAME_META_NAMESPACE)?
-            .as_object_mut(),
-    }
-}
-
-fn parent(item: &EncodedItem) -> Option<&str> {
-    meta(item)?.get("parentToolCallId")?.as_str()
-}
-
 fn is_card(item: &EncodedItem) -> bool {
-    meta(item).and_then(|m| m.get("subagent")) == Some(&Value::Bool(true))
+    item.is_flagged("subagent")
 }
 
 /// Whether `items` hold a sub-agent card: only those can need a cut.
@@ -58,7 +34,7 @@ pub fn trim_subagent_steps(items: &mut Vec<EncodedItem>) {
     }
     let mut children: HashMap<&str, Vec<usize>> = HashMap::new();
     for (index, item) in items.iter().enumerate() {
-        if let Some(parent) = parent(item) {
+        if let Some(parent) = item.parent() {
             children.entry(parent).or_default().push(index);
         }
     }
@@ -75,7 +51,7 @@ pub fn trim_subagent_steps(items: &mut Vec<EncodedItem>) {
     let mut kept_ids: HashSet<String> = HashSet::new();
     let mut keep = vec![false; items.len()];
     for (index, item) in items.iter().enumerate() {
-        keep[index] = match parent(item) {
+        keep[index] = match item.parent() {
             // A step whose card lives in another container is that card's
             // business; this container keeps it.
             Some(parent) if here.contains(parent) => {
@@ -95,7 +71,7 @@ pub fn trim_subagent_steps(items: &mut Vec<EncodedItem>) {
     });
     for item in items.iter_mut() {
         if earlier.contains(item.id())
-            && let Some(ns) = meta_mut(item)
+            && let Some(ns) = item.namespace_mut()
         {
             ns.insert("subagentEarlierSteps".into(), Value::Bool(true));
         }

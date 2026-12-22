@@ -34,6 +34,8 @@ export type ToastType = 'success' | 'error' | 'warning' | 'info' | 'permission';
 export interface MfToastAction {
   label: string;
   onClick: () => void;
+  /** Leave the toast up after the click: the handler replaces or dismisses it by id. */
+  keepOpen?: boolean;
 }
 
 export interface MfToastOptions {
@@ -55,11 +57,21 @@ export interface MfToastInput extends MfToastOptions {
 
 let nextId = 0;
 
+// Sonner removes the toast after an action click unless the click is default-prevented.
+const keptOpen = ({ label, onClick }: MfToastAction) => ({
+  label,
+  onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    onClick();
+  },
+});
+
 function fire(input: MfToastInput, id: string = input.id ?? `mf-toast-${++nextId}`) {
   const { type, title, description, chatId, action, details, duration = AUTO_DISMISS_MS } = input;
   const persistent = type === 'error' || type === 'permission';
   const primary =
     action ?? (chatId != null ? { label: 'Open session', onClick: () => openSessionById(chatId) } : undefined);
+  const button = primary?.keepOpen ? keptOpen(primary) : primary;
 
   // When the description overflows its 3-line clamp and the caller gave no
   // details, re-issue by id with the full text behind a Details button.
@@ -75,7 +87,7 @@ function fire(input: MfToastInput, id: string = input.id ?? `mf-toast-${++nextId
       description != null ? React.createElement(ClampedDescription, { text: description, onOverflow }) : undefined,
     duration: persistent ? Infinity : duration,
     closeButton: persistent,
-    action: primary,
+    action: button,
     cancel:
       details != null
         ? { label: 'Details', onClick: () => showToastDetails({ title, description, details }) }

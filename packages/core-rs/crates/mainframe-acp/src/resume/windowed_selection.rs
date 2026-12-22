@@ -3,7 +3,6 @@ use super::SnapshotView;
 use crate::{EncodedItem, ReplayPlan, RevisionLog, history_window, turn_window};
 use mainframe_types::acp::extensions::{HistoryWindow, RevisionCursor};
 use mainframe_types::sync::LockExt as _;
-use serde_json::Value;
 use std::sync::Mutex;
 
 pub(super) struct Selection {
@@ -17,14 +16,16 @@ pub(super) struct Selection {
 impl Selection {
     pub fn new(
         snapshot: &SnapshotView<'_>,
-        replay_from: Option<&Value>,
+        from: &ReplayCursor,
         window: &HistoryWindow,
         log: Option<&Mutex<RevisionLog>>,
         previews: bool,
     ) -> Self {
-        let cursor = replay_from
-            .and_then(|value| serde_json::from_value::<ReplayCursor>(value.clone()).ok());
-        let revision = matches!(cursor, Some(ReplayCursor::Revision { .. }));
+        let cursor = match from {
+            ReplayCursor::Revision(cursor) => Some(cursor),
+            _ => None,
+        };
+        let revision = cursor.is_some();
         let floor = window
             .floor_item_id
             .as_deref()
@@ -41,12 +42,7 @@ impl Selection {
                 .flatten(),
             previews,
         );
-        let mut plan = resolve(
-            &selected,
-            cursor.as_ref(),
-            window.floor_item_id.as_deref(),
-            log,
-        );
+        let mut plan = resolve(&selected, cursor, window.floor_item_id.as_deref(), log);
         let fallback = revision && matches!(plan, ReplayPlan::Full);
         if fallback {
             selected = select(
@@ -131,28 +127,19 @@ fn select(
 
 fn resolve(
     selection: &crate::item_window::ItemWindow,
-    cursor: Option<&ReplayCursor>,
+    cursor: Option<&RevisionCursor>,
     floor: Option<&str>,
     log: Option<&Mutex<RevisionLog>>,
 ) -> ReplayPlan {
-    let (Some(ReplayCursor::Revision { epoch, revision }), Some(floor), Some(log)) =
-        (cursor, floor, log)
-    else {
+    let (Some(cursor), Some(floor), Some(log)) = (cursor, floor, log) else {
         return ReplayPlan::Full;
     };
     if selection.history.floor_item_id.as_deref() != Some(floor) {
         return ReplayPlan::Full;
     }
     let items: Vec<_> = selection.containers.iter().flatten().cloned().collect();
-    log.lock_recover().plan_window(
-        &RevisionCursor {
-            epoch: epoch.clone(),
-            revision: *revision,
-        },
-        &items,
-        selection.start,
-        floor,
-    )
+    log.lock_recover()
+        .plan_window(cursor, &items, selection.start, floor)
 }
 
 fn context_changed(

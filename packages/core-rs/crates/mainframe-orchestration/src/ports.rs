@@ -60,6 +60,10 @@ pub struct ChatView {
 }
 
 impl ChatView {
+    pub(crate) fn turn_running(&self) -> bool {
+        self.working && !self.queued_only
+    }
+
     #[must_use]
     pub(crate) fn privileges(&self) -> Privileges {
         Privileges {

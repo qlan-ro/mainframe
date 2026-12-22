@@ -1,0 +1,87 @@
+<!-- Copied from https://github.com/omnara-ai/omnara/blob/cf78a06b07d6205b22088e5142ef151062ab5a3d/docs/machines/overview.mdx (Omnara, Apache-2.0 License, copyright holder not named in LICENSE or NOTICE). Relative links point back to that commit. -->
+
+---
+title: Machines overview
+description: How agents get computers — BYO machines, pools, grants, and bindings
+icon: "computer"
+---
+
+A machine is an environment where agents run tools such as `run_command`. It can be a laptop on your desk, a VM in your VPC, a cloud sandbox created on demand or any other environment with access to a shell.
+
+Every machine runs the same small daemon, `omnarad`, which connects outbound to the control plane. You do not need to open inbound ports, distribute SSH keys, or give Omnara a network path into your infrastructure.
+
+Most importantly, **the machine does not own the agent**. Agents live in the control plane as [event logs](https://docs.omnara.com/concepts); machines are execution environments they can attach and release. Disconnecting a machine does not kill the agent.
+
+## Two ways to get one
+
+| | BYO (bring your own) | Pool |
+| --- | --- | --- |
+| What it is | A computer you already have, registered by installing the daemon | Capacity provisioned on demand from Agent37, Arker, Blaxel, boxd, CreateOS, Daytona, E2B, Freestyle, Modal, Novita, Superserve, Tenki, or Unikraft Cloud |
+| Created by | You, via the [install flow](https://docs.omnara.com/machines/connect) | Omnara, when an agent needs one |
+| Lifetime | Yours to manage | Created on demand — at launch or mid-conversation — and deleted when released or after a configured idle period |
+| Best for | Access to things only your infra can reach — mounts, internal networks, GPUs | Disposable, scale-to-zero execution |
+| `source_kind` | `byo` | `pool` |
+
+The [mounted storage example](https://docs.omnara.com/examples/mounted-storage) is the canonical BYO story.
+
+## Machine state
+
+Every machine reports two independent states:
+
+- **`lifecycle_state`** tracks whether the machine is being provisioned, active, being deleted, or deleted. It also reports provisioning and deletion failures.
+- **`connection_state`** reports whether the machine is currently `online`, `asleep`, or `offline`.
+
+An `active` machine can be `offline`, for example when someone closes a laptop. New commands fail with a retryable error. A process may continue on the machine, but the agent cannot interact with it until the daemon reconnects. After a grace period, tool calls waiting on that process return a retryable `machine_unreachable` result.
+
+A machine is available to an agent only when its binding is attached, its project grant still exists, its lifecycle is `active`, and its daemon is `online` or the machine is asleep and can be woken. The [`inspect_machine`](https://docs.omnara.com/tools/built-in#list_machines--inspect_machine) tool reports this as `executable`.
+
+## Who may use a machine
+
+Machines and pools are **org-level** resources; projects get access through explicit grants:
+
+```mermaid
+graph LR
+    M["Machine (BYO)"] -->|machine grant| P["Project"]
+    POOL["Machine pool"] -->|pool grant| P
+    P --> CFG["Agent config references by name"]
+    CFG --> B["Binding at launch"]
+```
+
+A [machine grant](https://docs.omnara.com/machines/connect#grant-the-machine-to-a-project) lets a project's agents use one specific machine. A [pool grant](https://docs.omnara.com/machines/pools#grant-a-pool-to-a-project) lets them create machines from a pool, optionally with tighter limits and project-specific environment variables. Agent configs reference granted machines and pools by name in `machine_sources`. Omnara checks access when the config is created and again when an agent launches.
+
+## Bindings: how an agent holds a machine
+
+At launch, each BYO machine and each pool machine requested through `initial_num_machines` becomes an **agent machine binding**. Agents can create more pool machines later with [`create_machine`](https://docs.omnara.com/tools/built-in#create_machine).
+
+A binding stores the working directory and environment for that agent. Tools select the machine using its public `machine_id` (`mch_...`), the same ID used by the API. Agents sharing a machine use the same machine ID:
+
+```json
+"machine_bindings": [
+  {
+    "machine_id": "mch_aaaaaaaaaaaaaaaaaaaaaaaaae",
+    "binding_kind": "pool",
+    "state": "attached",
+    "cwd": "/workspace",
+    "...": "..."
+  }
+]
+```
+
+Bindings remain `attached` until released. Releasing a pool binding schedules its machine for deletion; releasing a BYO binding only detaches it from the agent. Archiving an agent releases all of its bindings. The [command and process tools](https://docs.omnara.com/tools/built-in#commands) use these bindings.
+
+## Reading order
+
+<CardGroup cols={2}>
+  <Card title="Connect a machine" icon="plug-circle-plus" href="https://docs.omnara.com/machines/connect">
+    Register a BYO machine and grant it to a project
+  </Card>
+  <Card title="Machine pools" icon="layer-group" href="https://docs.omnara.com/machines/pools">
+    On-demand capacity from Agent37, Arker, Blaxel, boxd, CreateOS, Daytona, E2B, Freestyle, Modal, Novita, Superserve, Tenki, or Unikraft
+  </Card>
+  <Card title="Built-in tools" icon="terminal" href="https://docs.omnara.com/tools/built-in#commands">
+    The command and process tools, from the agent's point of view
+  </Card>
+  <Card title="Mounted storage example" icon="folder-tree" href="https://docs.omnara.com/examples/mounted-storage">
+    A complete BYO walkthrough
+  </Card>
+</CardGroup>

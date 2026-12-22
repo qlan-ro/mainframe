@@ -146,3 +146,20 @@ fn leaves_small_content_and_structured_fields_intact() {
 
 #[path = "display_question_envelope_tests.rs"]
 mod question_envelopes;
+
+#[test]
+fn a_quoted_response_tag_is_prose_and_a_duplicate_provider_error_is_hidden() {
+    let raw: Vec<ChatMessage> = serde_json::from_value(json!([
+        { "id": "u", "chatId": "c", "type": "user", "timestamp": "t",
+          "content": [{ "type": "text", "text": "why <mainframe-command-response>?" }] },
+        { "id": "e", "chatId": "c", "type": "error", "timestamp": "t",
+          "content": [{ "type": "error", "message": "twice" }],
+          "metadata": { "duplicateProviderError": true } },
+    ]))
+    .unwrap();
+    let ids: Vec<_> = crate::display_pipeline::prepare_messages_for_client(&raw, None)
+        .into_iter()
+        .map(|message| message.id)
+        .collect();
+    assert_eq!(ids, ["u"]);
+}

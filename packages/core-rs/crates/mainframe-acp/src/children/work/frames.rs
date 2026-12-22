@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 
 use super::Shape;
 use super::facts::encode;
-use crate::stream::merge_namespace;
+use crate::namespace::merge_namespace;
 
 /// A shell's first update: its command, the output kept so far, and its stop.
 pub(super) fn terminal(
@@ -53,7 +53,7 @@ pub(super) fn call(task: &BackgroundTask, cancellable: bool) -> SessionUpdate {
             None,
             json!({ ITEM_CREATED_META_KEY: true, BACKGROUND_TASK_META_KEY: marker(task) }),
         ))),
-        ..patch(&super::call_id(&task.id))
+        ..patch(task)
     })
 }
 
@@ -97,7 +97,7 @@ pub(super) fn ended(shape: Shape, task: &BackgroundTask, cancellable: bool) -> S
                 .summary
                 .clone()
                 .map(|summary| Some(Value::String(summary))),
-            ..patch(&super::call_id(&task.id))
+            ..patch(task)
         }),
     }
 }
@@ -112,23 +112,15 @@ pub(super) fn uncancellable(shape: Shape, task: &BackgroundTask) -> SessionUpdat
         }),
         Shape::Call | Shape::Child(_) => SessionUpdate::ToolCallUpdate(ToolCallUpdate {
             capabilities: Some(None),
-            ..patch(&super::call_id(&task.id))
+            ..patch(task)
         }),
     }
 }
 
-fn patch(id: &str) -> ToolCallUpdate {
+fn patch(task: &BackgroundTask) -> ToolCallUpdate {
     ToolCallUpdate {
-        tool_call_id: id.to_string(),
-        title: None,
-        kind: None,
-        status: None,
-        content: None,
-        locations: None,
-        raw_input: None,
-        raw_output: None,
-        capabilities: None,
-        meta: None,
+        tool_call_id: super::call_id(&task.id),
+        ..ToolCallUpdate::default()
     }
 }
 

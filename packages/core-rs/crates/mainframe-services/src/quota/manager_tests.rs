@@ -175,4 +175,8 @@ async fn ingest_push_replaces_for_snapshot_adapters_and_merges_for_the_rest() {
     assert_eq!(ctx.windows("claude"), (Some(100.0), Some(22.0)));
 }
 
-include!("manager_refresh_tests.rs");
+#[path = "manager_refresh_tests.rs"]
+mod refresh;
+
+#[path = "manager_order_tests.rs"]
+mod order;

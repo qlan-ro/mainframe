@@ -55,10 +55,7 @@ mod write;
 pub(super) use write::{attempt_write, write_through};
 
 impl AdapterSession for IdleTestSession {
-    fn stop_background_task(
-        &self,
-        id: String,
-    ) -> BoxFuture<'_, Result<mainframe_adapter_api::StopBackgroundTaskResult, AdapterError>> {
+    fn stop_background_task(&self, id: String) -> BoxFuture<'_, Result<(), AdapterError>> {
         self.inner.stop_background_task(id)
     }
     fn supports_native_compaction(&self) -> bool {

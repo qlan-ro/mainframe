@@ -1,6 +1,7 @@
 //! Projects the golden chat one step at a time and records everything a
 //! client would see from each step.
 
+use mainframe_acp::encoder::delta::EncodedDelta;
 use mainframe_acp::{RevisionLog, SessionState, encode};
 use mainframe_display::incremental::IncrementalProjector;
 use mainframe_display::{DisplayProjector, ProjectionInput, RawChanges};
@@ -52,7 +53,8 @@ impl Recorder {
         }));
         let items = encode(&self.display);
         self.live.push(self.state.diff(&items));
-        self.log.record(&items);
+        self.log
+            .record_delta(&EncodedDelta::full(vec![items]), Vec::new);
         self.cursors.push(self.log.boundary());
     }
 }
