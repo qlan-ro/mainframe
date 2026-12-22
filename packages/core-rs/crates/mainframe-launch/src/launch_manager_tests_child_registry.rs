@@ -1,56 +1,37 @@
 use super::*;
+use mainframe_runtime::process::identity;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+fn started_of(pid: i64) -> Option<identity::StartTime> {
+    let info = identity::inspect(u32::try_from(pid).ok()?).ok()??;
+    Some(info.identity.started)
+}
 
 #[tokio::test]
-async fn records_the_live_command_line_or_falls_back_to_what_was_spawned() {
-    // The kernel rewrites argv for a #! script (`pnpm` shows as `node …/pnpm run dev`
-    // in `ps`), which the sweep compares against; without `ps`, keep the resolved spawn.
+async fn records_the_spawned_child_by_its_start_time() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().to_string_lossy().into_owned();
-    let real = std::fs::canonicalize(dir.path()).unwrap();
     write_executable(&dir.path().join("gradlew"), "#!/bin/sh\nsleep 5\n");
-    let live = "node /opt/homebrew/bin/pnpm run dev";
-    let resolved = lexical_resolve(&path, "./gradlew");
-    let cases = [
-        (
-            "live",
-            Some(live),
-            launch_cfg("dev", "sh", &["-c", "sleep 5"]),
-            live,
-            vec![],
-        ),
-        (
-            "fallback",
-            None,
-            launch_cfg("dev", "./gradlew", &["bootRun"]),
-            resolved.as_str(),
-            vec!["bootRun".to_string()],
-        ),
-    ];
-    for (name, output, config, command, args) in cases {
-        let registry = RecordingRegistry::new();
-        let manager = LaunchManager::with_read_command(
-            "proj-1",
-            path.clone(),
-            recorder().0,
-            None,
-            None,
-            Some(registry.clone()),
-            reader(output),
-        );
-        manager.start(&config).await.unwrap();
-        let entry = poll_added(&registry).await;
-        assert_eq!(entry.kind, ManagedChildKind::Launch, "{name}");
-        assert_eq!(entry.command, command, "{name}");
-        assert_eq!(entry.args, args, "{name}");
-        assert!(entry.group, "{name}");
-        assert_eq!(entry.label, "proj-1:dev", "{name}");
-        assert_eq!(
-            entry.cwd.as_deref(),
-            Some(real.to_string_lossy().as_ref()),
-            "{name}"
-        );
-        manager.stop_all().await;
-    }
+    let registry = RecordingRegistry::new();
+    let manager = LaunchManager::new(
+        "proj-1",
+        path.clone(),
+        recorder().0,
+        None,
+        None,
+        Some(registry.clone()),
+    );
+    manager
+        .start(&launch_cfg("dev", "./gradlew", &["bootRun"]))
+        .await
+        .unwrap();
+    let entry = poll_added(&registry).await;
+    assert_eq!(Some(entry.started), started_of(entry.pid));
+    assert_eq!(entry.kind, ManagedChildKind::Launch);
+    assert_eq!(entry.command, lexical_resolve(&path, "./gradlew"));
+    assert!(entry.group);
+    assert_eq!(entry.label, "proj-1:dev");
+    manager.stop_all().await;
 }
 
 async fn wait_removed(registry: &RecordingRegistry, pid: i64) {
@@ -67,14 +48,13 @@ async fn wait_removed(registry: &RecordingRegistry, pid: i64) {
 async fn forgets_the_pid_when_the_process_exits_and_when_it_is_stopped() {
     let dir = tempfile::tempdir().unwrap();
     let registry = RecordingRegistry::new();
-    let manager = LaunchManager::with_read_command(
+    let manager = LaunchManager::new(
         "proj-1",
         dir.path().to_string_lossy().into_owned(),
         recorder().0,
         None,
         None,
         Some(registry.clone()),
-        reader(Some("node /pnpm run dev")),
     );
 
     manager
@@ -101,24 +81,16 @@ async fn forgets_the_pid_when_the_process_exits_and_when_it_is_stopped() {
     wait_removed(&registry, stopped).await;
 }
 
-// End-to-end proof (no mocks) that the real sweep reaps a launch orphan. The
-// child is a #! shell script, so the kernel rewrites its argv — the exact case
-// a bare-executable identity guard silently fails to match.
-//
-// Ignored on Linux: `process_matches_launch` compares the recorded command line
-// against `ps -o command=`, and Linux reports a shebang child's argv differently
-// than macOS, so this real-spawn integration test doesn't reap there. The daemon
-// is macOS-verified only (Linux is a platform-matrix TODO); the
-// 325-case unit matching tests still run on Linux. Revisit the matcher against
-// real Linux `ps` output when Linux packaging is taken up.
-#[cfg_attr(
-    target_os = "linux",
-    ignore = "sweep argv-match is macOS-shaped; Linux is a packaging TODO"
-)]
+// End-to-end proof (no mocks) that the real sweep reaps a launch orphan whose
+// command line changed after its pid was recorded, as `npm` does when it sets
+// its process title.
 #[tokio::test]
-async fn records_a_shebang_child_so_the_real_sweep_reaps_its_group() {
+async fn the_real_sweep_reaps_a_child_that_renamed_itself_after_spawn() {
     let dir = tempfile::tempdir().unwrap();
-    write_executable(&dir.path().join("sleeper.sh"), "#!/bin/sh\nsleep 30\n");
+    write_executable(
+        &dir.path().join("renames.sh"),
+        "#!/bin/sh\nsleep 0.3\nexec sleep 30\n",
+    );
     let registry = Arc::new(FileChildRegistry::new(
         dir.path()
             .join("children.json")
@@ -135,33 +107,34 @@ async fn records_a_shebang_child_so_the_real_sweep_reaps_its_group() {
     );
 
     manager
-        .start(&launch_cfg("dev", "./sleeper.sh", &[]))
+        .start(&launch_cfg("dev", "./renames.sh", &[]))
         .await
         .unwrap();
-
     let recorded = registry.list().await;
     assert_eq!(recorded.len(), 1);
     let pid = recorded[0].pid;
-    assert!(
-        crate::process::sweep::default_process_command(pid)
-            .await
-            .is_some()
-    );
+    let raw_pid = u32::try_from(pid).unwrap();
+    mainframe_runtime::test_support::poll_until(
+        Duration::from_secs(2),
+        Duration::from_millis(25),
+        async || {
+            mainframe_runtime::process::inspect::command_line(raw_pid, None)
+                .await
+                .is_some_and(|command| command == "sleep 30")
+        },
+    )
+    .await
+    .expect("the child should exec into its new command line");
 
     let mut deps = default_sweep_deps();
     deps.grace = Some(Duration::from_millis(500));
     let result = sweep_stray_children(&*registry, &deps).await;
     assert_eq!(result.reaped, 1);
 
-    // SIGTERM delivery is async; the process exits shortly after.
     mainframe_runtime::test_support::poll_until(
         Duration::from_secs(2),
         Duration::from_millis(50),
-        async || {
-            crate::process::sweep::default_process_command(pid)
-                .await
-                .is_none()
-        },
+        async || started_of(pid).is_none(),
     )
     .await
     .unwrap();
@@ -171,38 +144,55 @@ async fn records_a_shebang_child_so_the_real_sweep_reaps_its_group() {
     crate::process::sweep::default_kill(pid, Signal::Kill, true);
 }
 
-#[tokio::test]
-async fn a_child_that_exits_while_its_pid_is_read_leaves_no_record() {
-    // The exit watcher used to run alongside the pid record, so a child that
-    // exited before `ps` answered was forgotten first and recorded after:
-    // its stale record stayed in the pidfile.
-    let dir = tempfile::tempdir().unwrap();
-    let registry = Arc::new(FileChildRegistry::new(
-        dir.path()
-            .join("children.json")
-            .to_string_lossy()
-            .into_owned(),
-    ));
-    let slow_reader: ReadCommandFn = Arc::new(|_pid| {
-        Box::pin(async {
+/// A file registry whose `add` lands only after a delay.
+struct SlowAdd {
+    file: FileChildRegistry,
+    adds: AtomicUsize,
+}
+
+impl ChildRegistryPort for SlowAdd {
+    fn add(&self, entry: ManagedChildEntry) -> BoxFuture<'_, ()> {
+        Box::pin(async move {
             tokio::time::sleep(Duration::from_millis(300)).await;
-            Some("sh -c exit 0".to_string())
+            self.file.add(entry).await;
+            self.adds.fetch_add(1, Ordering::SeqCst);
         })
+    }
+    fn remove(&self, pid: i64) -> BoxFuture<'_, ()> {
+        self.file.remove(pid)
+    }
+    fn list(&self) -> BoxFuture<'_, Vec<ManagedChildEntry>> {
+        self.file.list()
+    }
+}
+
+#[tokio::test]
+async fn a_child_that_exits_before_its_record_lands_leaves_no_record() {
+    let dir = tempfile::tempdir().unwrap();
+    let registry = Arc::new(SlowAdd {
+        file: FileChildRegistry::new(
+            dir.path()
+                .join("children.json")
+                .to_string_lossy()
+                .into_owned(),
+        ),
+        adds: AtomicUsize::new(0),
     });
-    let manager = LaunchManager::with_read_command(
+    let manager = LaunchManager::new(
         "proj-1",
         dir.path().to_string_lossy().into_owned(),
         recorder().0,
         None,
         None,
         Some(registry.clone()),
-        slow_reader,
     );
 
     manager
-        .start(&launch_cfg("dev", "sh", &["-c", "exit 0"]))
+        .start(&launch_cfg("dev", "sh", &["-c", "sleep 0.1"]))
         .await
         .unwrap();
+    // `start` returns once the record has landed, after the child exited.
+    assert_eq!(registry.adds.load(Ordering::SeqCst), 1);
     mainframe_runtime::test_support::poll_until(
         Duration::from_secs(2),
         Duration::from_millis(25),

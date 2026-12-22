@@ -1,12 +1,13 @@
 use super::*;
 
+const STARTED: StartTime = StartTime(1_700_000_000, 42);
+
 fn tunnel_entry(pid: i64) -> ManagedChildEntry {
     ManagedChildEntry {
         pid,
         kind: ManagedChildKind::Tunnel,
         command: "/home/user/.mainframe/bin/bin/cloudflared".to_string(),
-        args: vec![],
-        cwd: None,
+        started: STARTED,
         group: false,
         label: format!("preview:{pid}"),
         spawned_at: 1_000,
@@ -22,8 +23,7 @@ fn launch_entry_named(pid: i64, name: String) -> ManagedChildEntry {
         pid,
         kind: ManagedChildKind::Launch,
         command: "/opt/homebrew/bin/pnpm".to_string(),
-        args: vec!["run".to_string(), "dev".to_string()],
-        cwd: Some("/Users/me/project".to_string()),
+        started: STARTED,
         group: true,
         label: format!("proj:{name}"),
         spawned_at: 2_000,
@@ -75,9 +75,12 @@ async fn does_not_lose_entries_under_concurrent_adds() {
 
 #[tokio::test]
 async fn reads_a_corrupt_or_old_format_file_as_its_valid_entries() {
-    // The pre-generalization format was { pid, label, binPath, spawnedAt }.
+    // The pre-generalization format was { pid, label, binPath, spawnedAt };
+    // the next one named the child by argv and cwd instead of a start time.
     let stale = serde_json::json!([
         { "pid": 999, "label": "daemon", "binPath": "/x/cloudflared", "spawnedAt": 1 },
+        { "pid": 998, "kind": "launch", "command": "/opt/homebrew/bin/pnpm", "args": ["dev"],
+          "cwd": "/Users/me/project", "group": true, "label": "proj:dev", "spawnedAt": 1 },
         launch_entry(5),
     ]);
     let cases = [

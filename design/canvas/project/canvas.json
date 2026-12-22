@@ -722,7 +722,11 @@
     "view": "canvas",
     "page": "overview"
   },
-  "noteOrder": ["proposalsHowTo", "sessionPanelTitle", "sessionPanelGuide"],
+  "noteOrder": [
+    "proposalsHowTo",
+    "sessionPanelTitle",
+    "sessionPanelGuide"
+  ],
   "notes": {
     "proposalsHowTo": {
       "fill": "blue",

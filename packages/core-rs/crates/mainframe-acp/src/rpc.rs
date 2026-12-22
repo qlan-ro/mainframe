@@ -57,36 +57,35 @@ pub fn parse_frame(text: &str) -> Result<InboundFrame, JsonRpcErrorObject> {
     }
 }
 
-pub(crate) fn parse_error() -> JsonRpcErrorObject {
+/// An error with no `data`.
+pub fn error(code: i32, message: impl Into<String>) -> JsonRpcErrorObject {
     JsonRpcErrorObject {
-        code: error_codes::PARSE_ERROR,
-        message: "parse error".into(),
+        code,
+        message: message.into(),
         data: None,
     }
+}
+
+pub(crate) fn parse_error() -> JsonRpcErrorObject {
+    error(error_codes::PARSE_ERROR, "parse error")
 }
 
 pub fn invalid_request() -> JsonRpcErrorObject {
-    JsonRpcErrorObject {
-        code: error_codes::INVALID_REQUEST,
-        message: "invalid request".into(),
-        data: None,
-    }
+    error(error_codes::INVALID_REQUEST, "invalid request")
 }
 
 pub fn method_not_found(method: &str) -> JsonRpcErrorObject {
-    JsonRpcErrorObject {
-        code: error_codes::METHOD_NOT_FOUND,
-        message: format!("method not found: {method}"),
-        data: None,
-    }
+    error(
+        error_codes::METHOD_NOT_FOUND,
+        format!("method not found: {method}"),
+    )
 }
 
 pub fn invalid_params(reason: &str) -> JsonRpcErrorObject {
-    JsonRpcErrorObject {
-        code: error_codes::INVALID_PARAMS,
-        message: format!("invalid params: {reason}"),
-        data: None,
-    }
+    error(
+        error_codes::INVALID_PARAMS,
+        format!("invalid params: {reason}"),
+    )
 }
 
 /// `sessionId` names no session this connection may use (ACP `-32002`).
@@ -101,11 +100,10 @@ pub fn session_not_found(session_id: &str) -> JsonRpcErrorObject {
 /// The reply a call that failed on the daemon's own side gets. `reason` is a
 /// generic phrase, never a panic payload — the detail belongs in the log.
 pub fn internal_error(reason: &str) -> JsonRpcErrorObject {
-    JsonRpcErrorObject {
-        code: error_codes::INTERNAL_ERROR,
-        message: format!("internal error: {reason}"),
-        data: None,
-    }
+    error(
+        error_codes::INTERNAL_ERROR,
+        format!("internal error: {reason}"),
+    )
 }
 
 pub fn success_response(id: Option<RequestId>, result: Value) -> JsonRpcResponse {

@@ -141,10 +141,12 @@ pub fn find_item(messages: &[DisplayMessage], id: &str) -> Option<usize> {
 
 pub(super) fn matches_item(item: &EncodedItem, id: &str) -> bool {
     item.id() == id
-        || matches!(item, EncodedItem::ToolCall { meta: Some(meta), .. }
-        if meta.get(MAINFRAME_META_NAMESPACE)
-            .and_then(|meta| meta.get("sourceToolCallId"))
-            .and_then(serde_json::Value::as_str) == Some(id))
+        || matches!(item, EncodedItem::ToolCall { .. })
+            && item
+                .namespace()
+                .and_then(|ns| ns.get("sourceToolCallId"))
+                .and_then(serde_json::Value::as_str)
+                == Some(id)
 }
 
 fn contains_id(content: &[mainframe_types::display::DisplayContent], id: &str) -> bool {

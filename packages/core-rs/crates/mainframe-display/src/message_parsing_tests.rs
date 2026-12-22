@@ -19,6 +19,47 @@ fn command_wrappers_strip_to_empty_even_mid_stream() {
 }
 
 #[test]
+fn only_a_leading_command_tag_is_stripped() {
+    let cases = [
+        (
+            "leading response",
+            "\n<mainframe-command-response id=\"cmd_1\">\nanswer\n</mainframe-command-response>",
+            "answer",
+        ),
+        (
+            "response still streaming",
+            "<mainframe-command-response id=\"cmd_1\">partial",
+            "",
+        ),
+        (
+            "prose mentions the open tag",
+            "The `<mainframe-command` tag marks internal prompts. More text.",
+            "The `<mainframe-command` tag marks internal prompts. More text.",
+        ),
+        (
+            "prose quotes a whole response",
+            "Wrap it: <mainframe-command-response>x</mainframe-command-response> done",
+            "Wrap it: <mainframe-command-response>x</mainframe-command-response> done",
+        ),
+    ];
+    for (name, input, expected) in cases {
+        assert_eq!(strip_mainframe_command_tags(input), expected, "{name}");
+    }
+}
+
+#[test]
+fn a_prompt_that_quotes_command_tags_is_not_a_command() {
+    let quoted = "Explain <command-name>/deploy</command-name> in this log";
+    assert!(parse_command_message(quoted).is_none());
+    let envelope =
+        "<command-message>deploy</command-message>\n<command-name>/deploy</command-name>";
+    assert_eq!(
+        parse_command_message(envelope).unwrap().command_name,
+        "deploy"
+    );
+}
+
+#[test]
 fn parse_command_message_uses_args_over_body() {
     let input = "<command-name>/deploy</command-name><command-args>prod</command-args>rest";
     let parsed = parse_command_message(input).unwrap();

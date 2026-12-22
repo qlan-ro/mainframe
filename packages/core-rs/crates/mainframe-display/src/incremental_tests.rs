@@ -1,5 +1,7 @@
-#[path = "incremental_tests_equivalence.rs"]
-mod equivalence;
+#[path = "incremental_tests_equivalence_part_1.rs"]
+mod equivalence_part_1;
+#[path = "incremental_tests_equivalence_part_2.rs"]
+mod equivalence_part_2;
 #[path = "incremental_tests_harness.rs"]
 mod harness;
 #[path = "incremental_tests_presentation_equivalence.rs"]

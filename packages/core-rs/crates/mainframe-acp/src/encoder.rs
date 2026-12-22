@@ -35,63 +35,24 @@ use mainframe_types::acp::content::ContentBlock;
 use mainframe_types::acp::extensions::{
     ItemContainerKind, ItemMeta, MAINFRAME_META_NAMESPACE, SkillLoadedMeta,
 };
-use mainframe_types::acp::tool_call::{ToolCallContent, ToolCallStatus, ToolKind};
+use mainframe_types::acp::tool_call::{ToolCallStatus, ToolKind};
 use serde_json::{Value, json};
 
 mod accum;
 mod content;
 pub mod delta;
 pub(crate) mod idle_marker;
+mod item;
 mod presentation;
 mod result_content;
 mod subagent_preview;
 mod tool_call;
 pub mod turns;
 use content::encode_content;
+pub use item::{EncodedItem, ItemRole};
 use result_content::result_content;
 pub use subagent_preview::{SUBAGENT_PREVIEW_STEPS, has_subagent_card, trim_subagent_steps};
 use tool_call::{encode_tool_group, task_group_item, tool_call_item};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub enum ItemRole {
-    User,
-    Agent,
-}
-
-/// One encoded item, addressed by [`EncodedItem::id`]. The diff engine compares
-/// two `Vec<EncodedItem>` snapshots by id to decide chunk-append vs.
-/// full-revision vs. patch.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub enum EncodedItem {
-    Message {
-        id: String,
-        role: ItemRole,
-        content: Vec<ContentBlock>,
-        meta: Option<Value>,
-    },
-    Thought {
-        id: String,
-        content: Vec<ContentBlock>,
-        meta: Option<Value>,
-    },
-    ToolCall {
-        id: String,
-        title: String,
-        kind: ToolKind,
-        status: ToolCallStatus,
-        raw_input: Value,
-        content: Vec<ToolCallContent>,
-        meta: Option<Value>,
-    },
-}
-
-impl EncodedItem {
-    pub fn id(&self) -> &str {
-        match self {
-            Self::Message { id, .. } | Self::Thought { id, .. } | Self::ToolCall { id, .. } => id,
-        }
-    }
-}
 
 /// The per-container context every item inherits: the reaggregation key,
 /// the display timestamp, the raw metadata map, and the parent relation.

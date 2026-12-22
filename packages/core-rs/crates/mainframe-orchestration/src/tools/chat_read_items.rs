@@ -8,7 +8,14 @@ use mainframe_types::content::LeafContent;
 use serde::Serialize;
 
 use crate::errors::cap_chars;
+use crate::policy::RESULT_BUDGET_BYTES;
 use crate::state::is_agent_message;
+
+pub(super) const MESSAGE_ID_MAX: usize = 200;
+const CURSOR_BYTES: usize = 20 + 1 + 4 * MESSAGE_ID_MAX;
+pub(super) const CURSOR_MAX: usize = (CURSOR_BYTES * 4).div_ceil(3);
+const ENVELOPE_BYTES: usize = CURSOR_MAX + 256;
+pub(super) const ITEM_BUDGET: usize = RESULT_BUDGET_BYTES - ENVELOPE_BYTES;
 
 const TOOL_INPUT_SUMMARY_CHARS: usize = 200;
 
@@ -136,19 +143,47 @@ impl RenderedItem {
 /// Renders `item` from char `offset`, cut to `max_chars`.
 #[must_use]
 pub fn render(item: &Item, offset: usize, max_chars: usize) -> RenderedItem {
-    let mut rest = item.text.chars().skip(offset);
-    let text: String = rest.by_ref().take(max_chars).collect();
-    let next_text_offset = rest.next().is_some().then(|| offset + text.chars().count());
-    RenderedItem {
+    render_with_budget(item, offset, max_chars, ITEM_BUDGET)
+}
+
+pub(super) fn render_with_budget(
+    item: &Item,
+    offset: usize,
+    max_chars: usize,
+    budget: usize,
+) -> RenderedItem {
+    let mut rendered = RenderedItem {
         position: item.position,
         message_id: item.message_id.clone(),
         role: item.role,
         origin: item.origin,
         tool_name: item.tool_name.clone(),
-        text,
-        text_truncated: next_text_offset.is_some(),
-        next_text_offset,
+        text: String::new(),
+        text_truncated: false,
+        // Reserve the widest possible offset before adding text.
+        next_text_offset: Some(usize::MAX),
         timestamp: item.timestamp.clone(),
+    };
+    let mut remaining = budget.saturating_sub(rendered.size());
+    rendered.next_text_offset = None;
+    for (count, ch) in item.text.chars().skip(offset).enumerate() {
+        let bytes = json_char_bytes(ch);
+        if count == max_chars || bytes > remaining {
+            rendered.text_truncated = true;
+            rendered.next_text_offset = Some(offset + count);
+            break;
+        }
+        remaining -= bytes;
+        rendered.text.push(ch);
+    }
+    rendered
+}
+
+fn json_char_bytes(ch: char) -> usize {
+    match ch {
+        '"' | '\\' | '\n' | '\r' | '\t' | '\u{08}' | '\u{0c}' => 2,
+        '\u{00}'..='\u{1f}' => 6,
+        _ => ch.len_utf8(),
     }
 }
 

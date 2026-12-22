@@ -223,3 +223,27 @@ async fn status_that_discovers_completion_claims_it_before_a_steer() {
     assert!(f.port.lock().steered.is_empty());
     assert!(f.svc.outbox.list_for("parent").is_empty());
 }
+
+#[tokio::test]
+async fn user_cancel_reports_a_failed_write_and_still_stops_the_child() {
+    let f = fixture();
+    let task = crate::test_fixture::delegated(&f).await;
+    f.tasks
+        .fail_writes
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let result = f.svc.cancel_task_for_parent("parent", &task.id).await;
+    assert_eq!(f.port.lock().interrupted, [task.child_chat_id]);
+    assert!(result.is_err(), "{result:?}");
+}
+
+#[tokio::test]
+async fn task_cancel_reports_a_failed_write_and_still_stops_the_child() {
+    let f = fixture();
+    let task = crate::test_fixture::delegated(&f).await;
+    f.tasks
+        .fail_writes
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let result = run_cancel(&f.svc, &f.ctx, json!({"taskId": task.id})).await;
+    assert_eq!(f.port.lock().interrupted, [task.child_chat_id]);
+    assert_eq!(result.unwrap_err().code, ErrorCode::OrchestrationError);
+}

@@ -55,14 +55,15 @@ pub fn parse_reply(
     request: &ControlRequest,
     result: Value,
 ) -> Result<ControlResponse, GateAnswerError> {
-    let malformed = |error: serde_json::Error| GateAnswerError::Malformed(error.to_string());
     match kind {
         GateKind::Permission => {
-            parse_answer(request, serde_json::from_value(result).map_err(malformed)?)
+            let answer = serde_json::from_value(result)
+                .map_err(|_| GateAnswerError::Malformed("not a permission answer"))?;
+            parse_answer(request, answer)
         }
         GateKind::Form => {
-            let answer: CreateElicitationResponse =
-                serde_json::from_value(result).map_err(malformed)?;
+            let answer: CreateElicitationResponse = serde_json::from_value(result)
+                .map_err(|_| GateAnswerError::Malformed("not a form answer"))?;
             gate_forms::parse_answer(request, answer.action)
         }
     }
@@ -161,15 +162,7 @@ fn subject_for(request: &ControlRequest) -> Option<RequestPermissionSubject> {
         ToolCallPermissionSubject {
             tool_call: ToolCallUpdate {
                 tool_call_id,
-                title: None,
-                kind: None,
-                status: None,
-                content: None,
-                locations: None,
-                raw_input: None,
-                raw_output: None,
-                capabilities: None,
-                meta: None,
+                ..ToolCallUpdate::default()
             },
         },
     ))
@@ -212,7 +205,8 @@ pub fn build_request(session_id: &str, id: RequestId, request: &ControlRequest) 
     }
 }
 
-/// An answer that approves nothing. The facade turns each into one deny.
+/// An answer that approves nothing. The facade turns each into one deny and
+/// logs it, so none carries what the user answered.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GateAnswerError {
     /// The client dismissed the request: a permission's `cancelled` outcome
@@ -225,7 +219,7 @@ pub enum GateAnswerError {
     /// Form content the requested schema does not allow.
     InvalidContent(String),
     /// A result that is not an answer of the gate's kind.
-    Malformed(String),
+    Malformed(&'static str),
 }
 
 /// Parse a `session/request_permission` answer. The named option must be one

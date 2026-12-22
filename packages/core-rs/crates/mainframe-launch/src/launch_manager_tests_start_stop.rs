@@ -10,12 +10,9 @@ async fn restart_during_stop_teardown_respawns_after_exit() {
         None,
         None,
         None,
-        crate::launch_manager::LaunchExecution {
-            read_process_command: default_read_command(),
-            timings: LaunchTimings {
-                stop_grace: Duration::from_millis(300),
-                ..LaunchTimings::default()
-            },
+        LaunchTimings {
+            stop_grace: Duration::from_millis(300),
+            ..LaunchTimings::default()
         },
     ));
 
@@ -104,14 +101,11 @@ fn closed_port() -> i64 {
     i64::from(listener.local_addr().unwrap().port())
 }
 
-fn port_timings(port_timeout: Duration) -> crate::launch_manager::LaunchExecution {
-    crate::launch_manager::LaunchExecution {
-        read_process_command: default_read_command(),
-        timings: LaunchTimings {
-            port_poll: Duration::from_millis(20),
-            port_timeout,
-            ..LaunchTimings::default()
-        },
+fn port_timings(port_timeout: Duration) -> LaunchTimings {
+    LaunchTimings {
+        port_poll: Duration::from_millis(20),
+        port_timeout,
+        ..LaunchTimings::default()
     }
 }
 

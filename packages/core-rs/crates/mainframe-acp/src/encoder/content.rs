@@ -1,5 +1,6 @@
 //! `encode_content` and its per-leaf-kind and per-node-kind helpers.
 
+use mainframe_types::compaction::CompactionMetadata;
 use mainframe_types::display::{StreamingLeafKind, has_attachment_evidence};
 
 use super::accum::{Accum, AccumKind};
@@ -200,18 +201,9 @@ fn handle_node(
             }
             push_text(&mut accum.blocks, m);
         }
-        DisplayNode::Compaction {
-            compaction: Some(metadata),
-            ..
-        } => {
-            idle_marker(metadata, container, out);
+        DisplayNode::Compaction { compaction, .. } => {
+            compaction_marker(compaction.as_ref(), container, message, out);
         }
-        DisplayNode::Compaction {
-            compaction: None, ..
-        } => match live_marker_id(container) {
-            Some(id) => live_marker(id, container, out),
-            None => message.claim_marker(out, container).is_compacted = true,
-        },
         DisplayNode::ProviderSwitch { marker } => {
             // The meta drives the divider; the label text is what clients
             // without provider-switch rendering (mobile) show instead.
@@ -219,6 +211,21 @@ fn handle_node(
             accum.provider_switch = Some(marker.clone());
             push_text(&mut accum.blocks, &marker.label());
         }
+    }
+}
+
+fn compaction_marker(
+    compaction: Option<&CompactionMetadata>,
+    container: &Container<'_>,
+    message: &mut Accum,
+    out: &mut Vec<EncodedItem>,
+) {
+    if let Some(metadata) = compaction {
+        idle_marker(metadata, container, out);
+    } else if let Some(id) = live_marker_id(container) {
+        live_marker(id, container, out);
+    } else {
+        message.claim_marker(out, container).is_compacted = true;
     }
 }
 

@@ -13,11 +13,11 @@ use crate::{
 #[path = "history_page_items.rs"]
 mod items;
 
+#[derive(Default)]
 pub struct PreparedPage {
     pub result: HistoryPageResult,
     pub containers: Vec<Vec<EncodedItem>>,
     pub start: usize,
-    pub len: usize,
     pub previews: HashSet<String>,
 }
 
@@ -70,13 +70,7 @@ fn prepare_for(
     options: PageOptions,
     agent: Option<&str>,
 ) -> PreparedPage {
-    let mut page = PreparedPage {
-        result: HistoryPageResult::default(),
-        containers: Vec::new(),
-        start: 0,
-        len: messages.len(),
-        previews: HashSet::new(),
-    };
+    let mut page = PreparedPage::default();
     if params.items.is_some() && params.turns.is_none() {
         items::prepare(messages, params, &mut page);
         if !page.containers.is_empty() {
@@ -145,11 +139,9 @@ pub fn subagent_page(
         end.saturating_sub(history_window::page_size(params.containers)),
     );
     let mut page = PreparedPage {
-        result: HistoryPageResult::default(),
         containers: history_window::encode_range(messages, None, start, end),
         start,
-        len: end,
-        previews: HashSet::new(),
+        ..PreparedPage::default()
     };
     prepare_content(messages, &params, options, Some(&agent), &mut page);
     page.result

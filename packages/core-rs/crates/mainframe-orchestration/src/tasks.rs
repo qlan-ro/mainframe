@@ -10,6 +10,7 @@ use mainframe_types::sync::LockExt as _;
 
 use crate::errors::{ErrorCode, PortError, ToolError};
 use crate::outcome::{Outcome, failed_outcome, idle_outcome, interrupted_outcome};
+use crate::ports::ChatView;
 use crate::service::OrchestrationService;
 use crate::state::ChatState;
 
@@ -22,9 +23,6 @@ pub(crate) fn now() -> String {
 pub(crate) type TaskGuard<'a> = tokio::sync::MutexGuard<'a, ()>;
 
 impl OrchestrationService {
-    /// Persists and announces a task change, on its own event and on both
-    /// chats whose derived fields read it (the child's `delegation`, the
-    /// parent's `delegated_waiting`).
     fn track_child(&self, task: &DelegatedTask) {
         self.active_children
             .lock_recover()
@@ -65,9 +63,12 @@ impl OrchestrationService {
         task.ok_or_else(|| task_not_found(task_id))
     }
 
-    pub(crate) async fn has_open_subtasks(&self, chat_id: &str) -> Result<bool, ToolError> {
+    pub(crate) async fn awaits_subtask_results(&self, chat_id: &str) -> Result<bool, ToolError> {
         let tasks = self.tasks.by_parent(chat_id, u32::MAX).await?;
-        Ok(tasks.iter().any(|t| !t.status.is_terminal()))
+        Ok(tasks.iter().any(|task| {
+            !task.status.is_terminal()
+                || matches!(task.delivery, TaskDelivery::Owed | TaskDelivery::Queued)
+        }))
     }
 
     /// Moves a recorded task to running (or failed) once its prompt was sent,
@@ -75,14 +76,14 @@ impl OrchestrationService {
     /// the turn the prompt just started is stopped.
     pub(crate) async fn settle_start(
         &self,
-        task: DelegatedTask,
+        task: &DelegatedTask,
         sent: Result<(), PortError>,
     ) -> Result<DelegatedTask, ToolError> {
         let (task, cancelled) = {
             let guard = self.task_lock.lock().await;
             // Tracked whatever fails below: the row is open and the child runs,
             // so the child's next event gets to try again.
-            self.track_child(&task);
+            self.track_child(task);
             let mut task = self.find_task(&task.id).await?;
             let cancelled = task.status.is_terminal();
             match &sent {
@@ -216,17 +217,27 @@ impl OrchestrationService {
             ChatState::WaitingForPermission => TaskStatus::Waiting,
             ChatState::Working => TaskStatus::Running,
             ChatState::Idle => {
-                let messages = self.port.messages(&child.id).await;
-                let outcome = idle_outcome(&messages);
-                if outcome.status == TaskStatus::Failed
-                    || !(child.background_work || self.has_open_subtasks(&child.id).await?)
-                {
+                if let Some(outcome) = self.idle_task_outcome(&child).await? {
                     return self.finalize(guard, task, outcome).await;
                 }
                 TaskStatus::Running
             }
         };
         self.update_status(task, next).await
+    }
+
+    async fn idle_task_outcome(&self, child: &ChatView) -> Result<Option<Outcome>, ToolError> {
+        let mut waiting = child.background_work || self.awaits_subtask_results(&child.id).await?;
+        if !waiting {
+            // The queue can start a turn before it marks a subtask result delivered.
+            let fresh = self.port.chat(&child.id).await?;
+            let Some(idle) = fresh.filter(|chat| self.state_of(chat) == ChatState::Idle) else {
+                return Ok(None);
+            };
+            waiting = idle.background_work;
+        }
+        let outcome = idle_outcome(&self.port.messages(&child.id).await);
+        Ok((!waiting || outcome.status == TaskStatus::Failed).then_some(outcome))
     }
 
     async fn update_status(

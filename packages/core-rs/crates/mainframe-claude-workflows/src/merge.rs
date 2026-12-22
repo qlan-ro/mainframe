@@ -1,50 +1,38 @@
 //! Precedence between two views of the same workflow run.
 //!
-//! [`merge_runs`] folds the store's in-memory runs with disk records for the
-//! REST history path; [`resolve_record`] applies one record to a retained run
-//! during terminal reconciliation. Two runs are the same run when their
-//! `run_id`s match, or, when either side lacks one, their `task_id`s match.
+//! [`resolve_record`] applies a disk record to the run the store retained.
+//! Terminal reconciliation uses it live, and [`merge_runs`] uses it for the
+//! REST history, so both views settle a run the same way. Two runs are the
+//! same run when their `run_id`s match, or, when either side lacks one, their
+//! `task_id`s match.
 //!
-//! Merge precedence (`tests/merge_precedence.rs` has one test per rule):
+//! Merge rules (`tests/merge_precedence.rs` covers each):
 //!
-//! 1. A record beats a snapshot, which beats a launch seed.
+//! 1. A record settles the retained run through [`resolve_record`].
 //! 2. A record with no phases or agents never displaces a run that has them.
-//! 3. Between two snapshots the larger `structure_revision` wins; a tie, or a
-//!    missing revision on either side, goes to the later candidate.
-//! 4. A run present on one side only passes through unchanged.
-//! 5. Output is ordered by `structure_revision`, else `terminal_at`, else 0,
+//! 3. A run present on one side only passes through unchanged.
+//! 4. Output is ordered by `structure_revision`, else `terminal_at`, else 0,
 //!    then by `task_id`.
-//!
-//! Whichever side wins inherits a `run_id` or `workflow_name` only the other
-//! side learned.
 
-use mainframe_types::claude_workflow::{
-    ClaudeWorkflowRun, ClaudeWorkflowRunSource, ClaudeWorkflowRunStatus,
-};
+use mainframe_types::claude_workflow::{ClaudeWorkflowRun, ClaudeWorkflowRunStatus};
 
-/// Folds `memory` and `records` into one vector under the rules above.
+/// Folds disk `records` into the store's `memory` runs under the rules above.
 pub fn merge_runs(
-    memory: Vec<ClaudeWorkflowRun>,
+    mut memory: Vec<ClaudeWorkflowRun>,
     records: Vec<ClaudeWorkflowRun>,
 ) -> Vec<ClaudeWorkflowRun> {
-    let mut merged: Vec<ClaudeWorkflowRun> = Vec::new();
-
-    for candidate in memory.into_iter().chain(records) {
-        match merged
+    let retained = memory.len();
+    for record in records {
+        match memory[..retained]
             .iter_mut()
-            .find(|incumbent| same_run(&candidate, incumbent))
+            .find(|run| same_run(&record, run))
         {
-            Some(incumbent) if wins(&candidate, incumbent) => {
-                let loser = std::mem::replace(incumbent, candidate);
-                fill_missing_identity(incumbent, &loser);
-            }
-            Some(incumbent) => fill_missing_identity(incumbent, &candidate),
-            None => merged.push(candidate),
+            Some(run) => *run = resolve_record(run, &record),
+            None => memory.push(record),
         }
     }
-
-    sort_runs(&mut merged);
-    merged
+    sort_runs(&mut memory);
+    memory
 }
 
 /// Applies a record to the run the store retained for the same task. A record
@@ -78,7 +66,7 @@ pub(crate) fn resolve_record(
     resolved
 }
 
-/// Rule 5's order, shared with `ClaudeWorkflowStore::runs_for_chat`.
+/// Rule 4's order, shared with `ClaudeWorkflowStore::runs_for_chat`.
 pub(crate) fn sort_runs(runs: &mut [ClaudeWorkflowRun]) {
     runs.sort_by(|a, b| sort_key(a).cmp(&sort_key(b)));
 }
@@ -101,45 +89,11 @@ fn has_structure(run: &ClaudeWorkflowRun) -> bool {
     !run.phases.is_empty() || !run.agents.is_empty()
 }
 
-fn source_rank(source: ClaudeWorkflowRunSource) -> u8 {
-    match source {
-        ClaudeWorkflowRunSource::Launch => 0,
-        ClaudeWorkflowRunSource::Snapshot => 1,
-        ClaudeWorkflowRunSource::Record => 2,
+fn fill_missing_identity(run: &mut ClaudeWorkflowRun, other: &ClaudeWorkflowRun) {
+    if run.run_id.is_none() {
+        run.run_id.clone_from(&other.run_id);
     }
-}
-
-fn is_empty_record(run: &ClaudeWorkflowRun) -> bool {
-    run.source == ClaudeWorkflowRunSource::Record && !has_structure(run)
-}
-
-/// Whether `candidate` supersedes `incumbent` (rules 1 to 3).
-fn wins(candidate: &ClaudeWorkflowRun, incumbent: &ClaudeWorkflowRun) -> bool {
-    if candidate.source != incumbent.source {
-        if is_empty_record(candidate) && has_structure(incumbent) {
-            return false;
-        }
-        if is_empty_record(incumbent) && has_structure(candidate) {
-            return true;
-        }
-        return source_rank(candidate.source) > source_rank(incumbent.source);
-    }
-
-    match (
-        candidate.source,
-        candidate.structure_revision,
-        incumbent.structure_revision,
-    ) {
-        (ClaudeWorkflowRunSource::Snapshot, Some(c), Some(i)) => c >= i,
-        _ => true,
-    }
-}
-
-fn fill_missing_identity(winner: &mut ClaudeWorkflowRun, loser: &ClaudeWorkflowRun) {
-    if winner.run_id.is_none() {
-        winner.run_id.clone_from(&loser.run_id);
-    }
-    if winner.workflow_name.is_none() {
-        winner.workflow_name.clone_from(&loser.workflow_name);
+    if run.workflow_name.is_none() {
+        run.workflow_name.clone_from(&other.workflow_name);
     }
 }

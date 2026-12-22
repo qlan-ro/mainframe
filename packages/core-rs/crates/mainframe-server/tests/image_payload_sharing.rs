@@ -8,6 +8,7 @@
 
 use crate::transcript;
 
+use mainframe_acp::encoder::delta::EncodedDelta;
 use mainframe_acp::{RevisionLog, encode};
 use mainframe_display::incremental::IncrementalProjector;
 use mainframe_display::{DisplayProjector, ProjectionInput};
@@ -88,7 +89,7 @@ async fn each_image_is_held_once_across_raw_history_projection_and_revision_log(
     let items = delta.snapshot.read(encode);
     drop(delta);
     let mut log = RevisionLog::new("epoch-sharing".to_string());
-    log.record(&items);
+    log.record_delta(&EncodedDelta::full(vec![items.clone()]), Vec::new);
 
     // The encoded items point at the very allocations the parser made.
     let encoded = encoded_images(&items);

@@ -51,7 +51,7 @@ fn descendants_span(items: &[EncodedItem], target: usize) -> (Option<usize>, usi
     let mut family = HashSet::from([items[target].id()]);
     let mut positions = Vec::new();
     for (at, item) in items.iter().enumerate().skip(target + 1) {
-        if item_window::parent(item).is_some_and(|parent| family.contains(parent)) {
+        if item.parent().is_some_and(|parent| family.contains(parent)) {
             family.insert(item.id());
             positions.push(at);
         }
@@ -190,6 +190,15 @@ fn window_span(
     (first.map_or(start, |first| home_start + first), end, more)
 }
 
+/// A queued container exists but has no items yet: valid, empty.
+fn without_items(index: usize, len: usize) -> HistoryAroundResult {
+    HistoryAroundResult {
+        has_before: index > 0,
+        has_after: index + 1 < len,
+        ..HistoryAroundResult::default()
+    }
+}
+
 pub fn prepare(
     messages: &[DisplayMessage],
     params: &HistoryAroundParams,
@@ -201,12 +210,7 @@ pub fn prepare(
     let home = history_window::encode_range(messages, None, index, index + 1).remove(0);
     let Some(offset) = locate(&messages[index], &home, &params.item_id) else {
         if home.is_empty() && messages[index].id == params.item_id {
-            // A queued container exists but has no items yet: valid, empty.
-            return HistoryAroundResult {
-                has_before: index > 0,
-                has_after: index + 1 < messages.len(),
-                ..HistoryAroundResult::default()
-            };
+            return without_items(index, messages.len());
         }
         return stale();
     };
@@ -224,19 +228,15 @@ pub fn prepare(
     // Already cut (or keeping every step): rendering cuts nothing more.
     options.full_steps = true;
     let mut page = PreparedPage {
-        result: Default::default(),
         containers: std::mem::take(&mut cut.containers),
         start: block.lo + cut.leading,
-        len: messages.len(),
-        previews: Default::default(),
+        ..PreparedPage::default()
     };
     render(messages.len(), &params.session_id, options, None, &mut page);
     let (first_id, last_id, context_ids) = rendered_ids(&page.containers, &cut);
     crate::history_page::mark_row_edges(messages, cut_cards, &mut page);
     HistoryAroundResult {
         rows: page.result.rows,
-        row_batches: None,
-        row_frames: None,
         updates: page.result.updates,
         batches: page.result.batches,
         batch_frames: page.result.batch_frames,
@@ -248,6 +248,6 @@ pub fn prepare(
         target_item_id: Some(target_id),
         context_item_ids: (!context_ids.is_empty()).then_some(context_ids),
         has_more_descendants: more_descendants.then_some(true),
-        stale: None,
+        ..HistoryAroundResult::default()
     }
 }
