@@ -21,9 +21,8 @@ import { useFileBases } from '../tools/chat-file-bases';
 import { useOpenFile } from '../tools/chat-tool-context';
 import { isShownFile } from '../mentioned-files/mentioned-files';
 import { useLinkDragSelect } from './link-drag-select';
-
-import { FilePreview } from '../links/FilePreview';
-import { LinkPreview } from '../links/LinkPreview';
+import { TooltipTrigger } from '@/components/ui/tooltip';
+import { LinkAddress } from '../links/LinkAddress';
 
 const LINK_CLASS = 'mf-link rounded-sm wrap-anywhere focus-visible:focus-line';
 const PATH_CLASS = 'mf-link-mono font-mono';
@@ -113,28 +112,30 @@ export function FileRefLink({ href, fileTarget, className, children, ...props }:
 
   return (
     <ContextMenu onOpenChange={copyFeedback.handleOpenChange}>
-      <LinkPreview label={relative} preview={<FilePreview path={fileTarget.path} />}>
-        <ContextMenuTrigger asChild className="select-text">
-          <a
-            {...props}
-            href={href}
-            data-testid={`chat-fileref-${relative}`}
-            data-file-path={fileTarget.path}
-            onClick={handleOpen}
-            // stopPropagation only — never preventDefault: a parent
-            // MessagePathContextMenu composes its own trigger the same way
-            // (see that component), and preventDefault here would suppress
-            // THIS link's own menu too.
-            onContextMenu={(e) => e.stopPropagation()}
-            // A drag starting here selects text instead of dragging the link (#396).
-            draggable={false}
-            onMouseDown={onMouseDown}
-            className={linkClass}
-          >
-            {children}
-          </a>
-        </ContextMenuTrigger>
-      </LinkPreview>
+      <LinkAddress address={absolute}>
+        {({ anchorRef, onBlur }) => (
+          <TooltipTrigger asChild onBlur={onBlur}>
+            <ContextMenuTrigger asChild className="select-text">
+              <a
+                {...props}
+                ref={anchorRef}
+                href={href}
+                data-testid={`chat-fileref-${relative}`}
+                data-file-path={fileTarget.path}
+                onClick={handleOpen}
+                // stopPropagation only: preventDefault would also block this link's own menu.
+                onContextMenu={(e) => e.stopPropagation()}
+                // A drag starting here selects text instead of dragging the link (#396).
+                draggable={false}
+                onMouseDown={onMouseDown}
+                className={linkClass}
+              >
+                {children}
+              </a>
+            </ContextMenuTrigger>
+          </TooltipTrigger>
+        )}
+      </LinkAddress>
       <FileRefMenu relative={relative} absolute={absolute} onOpen={() => handleOpen()} copyFeedback={copyFeedback} />
     </ContextMenu>
   );

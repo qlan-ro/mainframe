@@ -15,7 +15,7 @@ interface Location {
   path: string;
 }
 
-export async function readImage({ projectId, chatId, path }: Location): Promise<string> {
+async function readImage({ projectId, chatId, path }: Location): Promise<string> {
   const content = projectId
     ? (await getFileForView(0, projectId, path, chatId, { base64: true })).content
     : await getExternalFile(0, path, 'base64');

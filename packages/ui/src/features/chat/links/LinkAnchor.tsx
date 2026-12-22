@@ -4,8 +4,6 @@
  */
 import {
   useContext,
-  useRef,
-  useState,
   type AnchorHTMLAttributes,
   type MouseEvent,
   type ReactElement,
@@ -14,7 +12,7 @@ import {
 } from 'react';
 import { NativeMessageActions } from '@/features/chat/messages/native-message-actions';
 import { cn } from '@/lib/utils';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { TooltipTrigger } from '@/components/ui/tooltip';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -25,6 +23,7 @@ import {
 import { CopyMenuItem } from '@/lib/ui/CopyMenuItem';
 import { useMenuCopyFeedback, type UseMenuCopyFeedback } from '@/lib/ui/use-menu-copy-feedback';
 import { LINK_MENU_ROWS, httpLinkHref, useCopyHref, type LinkMenuRowKey } from '../parts/link-menu-actions';
+import { LinkAddress } from './LinkAddress';
 import { LinkPreview } from './LinkPreview';
 import { useLinkDragSelect } from '../parts/link-drag-select';
 
@@ -123,51 +122,6 @@ function AnchorTrigger({ href, onOpen, children, className, anchorRef, destinati
   );
 }
 
-function WebAddress({
-  href,
-  children,
-}: {
-  href: string;
-  children: (props: Pick<AnchorTriggerProps, 'anchorRef' | 'onBlur'>) => ReactElement;
-}) {
-  const { copied, copy } = useCopyHref(href);
-  const [tipOpen, setTipOpen] = useState(false);
-  const [place, setPlace] = useState<HTMLElement | null>(null);
-  const link = useRef<HTMLAnchorElement>(null);
-  return (
-    <Tooltip open={tipOpen} onOpenChange={setTipOpen}>
-      {children({
-        anchorRef: link,
-        onBlur: (event) => {
-          if (place?.contains(event.relatedTarget)) event.preventDefault();
-        },
-      })}
-      <span ref={setPlace} />
-      <TooltipContent
-        container={place}
-        data-chat-link-tooltip
-        className="max-w-sm flex-col items-start gap-0.5 font-sans font-normal break-all not-italic select-none"
-        onEscapeKeyDown={() => {
-          if (place?.contains(document.activeElement)) link.current?.focus();
-        }}
-      >
-        <div className="flex w-full items-center gap-2">
-          <span className="min-w-0 truncate">{href}</span>
-          <button
-            type="button"
-            data-testid="chat-link-copy-url"
-            onBlur={(event) => event.relatedTarget !== link.current && setTipOpen(false)}
-            onClick={(event) => void copy(event)}
-            className="shrink-0 rounded-sm bg-accent px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:focus-line"
-          >
-            {copied ? 'Copied' : 'Copy'}
-          </button>
-        </div>
-      </TooltipContent>
-    </Tooltip>
-  );
-}
-
 export function LinkAnchor({ onOpen, onOpenIn, menu, destination, ...anchor }: LinkAnchorProps): ReactElement {
   const feedback = useMenuCopyFeedback();
   const touch = useContext(NativeMessageActions) !== null;
@@ -191,9 +145,9 @@ export function LinkAnchor({ onOpen, onOpenIn, menu, destination, ...anchor }: L
       {destination ? (
         <AnchorTrigger {...anchor} onOpen={onOpen} destination={destination} />
       ) : (
-        <WebAddress href={anchor.href}>
+        <LinkAddress address={anchor.href}>
           {(triggerProps) => <AnchorTrigger {...anchor} onOpen={onOpen} {...triggerProps} />}
-        </WebAddress>
+        </LinkAddress>
       )}
       {menuContent}
     </ContextMenu>

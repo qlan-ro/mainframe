@@ -1,37 +1,30 @@
-/** The links of a reply, web and file: opening, selecting across them (#396), their menus and the file preview (#355). */
+/** The links of a reply, web and file: opening, selecting across them (#396), their menus and tooltips (#355). */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useActiveBasesStore } from '@/store/active-bases-store';
-import { buildTurns } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/build-turns';
-import { FilePreviewMessage } from '../../links/FilePreview';
 import { NativeMessageActions } from '../../messages/native-message-actions';
 import { MessagePathContextMenu } from '../../messages/MessagePathContextMenu';
-import { NO_CHILDREN } from '../../messages/turn/live-children';
-import { NestedTurnsProvider } from '../../messages/turn/nested-turns';
-import { NestedTranscriptScope } from '../../messages/turn/transcript-scope';
 import { SmartLink } from '../../smart-actions/SmartLink';
 import { ChatFileBasesContext } from '../../tools/chat-file-bases';
-import { normalizeMessages } from '../../view-model/aui-bridge';
 import { ReplyPaths } from '../ReplyPaths';
 
-const { getFileForView, emitSurfaceIntent, openExternal } = vi.hoisted(() => ({
-  getFileForView: vi.fn(),
+const { emitSurfaceIntent, openExternal } = vi.hoisted(() => ({
   emitSurfaceIntent: vi.fn(),
   openExternal: vi.fn(() => Promise.resolve()),
 }));
-vi.mock('@/lib/api/files', () => ({ getFileForView }));
 vi.mock('@/store/surface-intents', () => ({ emitSurfaceIntent }));
 vi.mock('@/lib/host', () => ({ useHost: () => ({ shell: { openExternal } }) }));
 
 const writeText = vi.fn();
-const TREE = { daemonId: 'test', port: 4321, projectId: 'project', chatId: 'chat' };
+
+const nestedBases = { projectPath: '/repo', worktreePath: '/repo/.worktrees/x' };
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
-  for (const mock of [getFileForView, emitSurfaceIntent, writeText]) mock.mockReset();
+  for (const mock of [emitSurfaceIntent, writeText]) mock.mockReset();
   Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-  useActiveBasesStore.setState({ bases: { projectPath: '/repo' }, scopeKey: null, tree: TREE });
+  useActiveBasesStore.setState({ bases: { projectPath: '/repo' }, scopeKey: null, tree: null });
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -112,7 +105,9 @@ it.each([
 it('a file link has a file’s menu, and opens and copies the file of its own chat’s worktree', async () => {
   render(
     <ChatFileBasesContext.Provider value={{ worktreePath: '/wt/kid', projectPath: '/repo' }}>
-      <SmartLink href="src/a.ts">a.ts</SmartLink>
+      <TooltipProvider>
+        <SmartLink href="src/a.ts">a.ts</SmartLink>
+      </TooltipProvider>
     </ChatFileBasesContext.Provider>,
   );
   const link = screen.getByRole('link');
@@ -141,113 +136,43 @@ it('leaves file references as plain text for native message actions on touch', (
   expect(emitSurfaceIntent).not.toHaveBeenCalled();
 });
 
-it('reads a file only once its preview opens, and describes the link with it', async () => {
-  getFileForView.mockResolvedValue({ content: 'export const port = 5173;' });
-  render(<SmartLink href="src/server.ts">server</SmartLink>);
-  expect(getFileForView).not.toHaveBeenCalled();
-
-  const link = screen.getByRole('link');
-  fireEvent.focus(link);
-  expect(await within(screen.getByRole('tooltip')).findByText('export const port = 5173;')).toBeVisible();
-  expect(getFileForView.mock.calls).toEqual([[4321, 'project', 'src/server.ts', 'chat']]);
-  expect(link).toHaveAccessibleDescription('export const port = 5173;');
-  expect(document.getElementById(link.getAttribute('aria-describedby')!)).toHaveAttribute('aria-live', 'polite');
+it('names a file link’s full path in its tooltip, and copies it from there', async () => {
+  useActiveBasesStore.setState({ bases: nestedBases });
+  render(
+    <TooltipProvider>
+      <SmartLink href="/repo/src/a.ts">original</SmartLink>
+      <SmartLink href="src/a.ts">copy</SmartLink>
+    </TooltipProvider>,
+  );
+  for (const [name, path] of [
+    ['original', '/repo/src/a.ts'],
+    ['copy', '/repo/.worktrees/x/src/a.ts'],
+  ] as const) {
+    const link = screen.getByRole('link', { name });
+    fireEvent.focus(link);
+    expect(screen.getByRole('tooltip')).toHaveTextContent(path);
+    fireEvent.click(screen.getByTestId('chat-link-copy-url'));
+    await act(async () => {});
+    expect(writeText).toHaveBeenLastCalledWith(path);
+    fireEvent.keyDown(link, { key: 'Escape' });
+  }
+  expect(emitSurfaceIntent).not.toHaveBeenCalled();
 });
 
 it.each([
   ['the right padding', ''],
   ['the following word', ' returns'],
-])('dragging to %s skips the file preview', async (_end, suffix) => {
-  getFileForView.mockResolvedValue({ content: 'export const route = "Island Express";' });
+])('dragging a file path to %s selects it', (_end, suffix) => {
   const label = 'src/a.ts:12';
   render(
-    <p>
-      <ReplyPaths text={label} inlineCode={(content) => <code>{content}</code>} /> returns a time
-    </p>,
+    <TooltipProvider>
+      <p>
+        <ReplyPaths text={label} inlineCode={(content) => <code>{content}</code>} /> returns a time
+      </p>
+    </TooltipProvider>,
   );
   const link = screen.getByRole('link', { name: label });
-  fireEvent.focus(link);
-  expect(await within(screen.getByRole('tooltip')).findByText(/Island Express/)).toBeVisible();
   press(link, 0, label.length + suffix.length, screen.getByRole('paragraph').lastChild!);
   expect(String(window.getSelection())).toBe(label + suffix);
   expect(emitSurfaceIntent).not.toHaveBeenCalled();
 });
-
-const nestedBases = { projectPath: '/repo', worktreePath: '/repo/.worktrees/x' };
-
-it('previews the checkout and worktree copies of the same file separately', async () => {
-  useActiveBasesStore.setState({ bases: nestedBases });
-  getFileForView.mockImplementation(async (_port, _project, path) => ({
-    content: path === '/repo/src/a.ts' ? 'checkout' : 'worktree',
-  }));
-  render(
-    <>
-      <SmartLink href="/repo/src/a.ts">original</SmartLink>
-      <SmartLink href="src/a.ts">copy</SmartLink>
-    </>,
-  );
-  for (const [name, content, key] of [
-    ['original', 'checkout', '/repo/src/a.ts'],
-    ['copy', 'worktree', 'src/a.ts'],
-  ] as const) {
-    const link = screen.getByRole('link', { name });
-    expect(link).toHaveAttribute('data-testid', `chat-fileref-${key}`);
-    fireEvent.focus(link);
-    const tooltip = within(screen.getByRole('tooltip'));
-    expect(tooltip.getByText(key)).toBeVisible();
-    expect(await tooltip.findByText(content)).toBeVisible();
-    fireEvent.keyDown(link, { key: 'Escape' });
-  }
-  fireEvent.contextMenu(screen.getByRole('link', { name: 'original' }));
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Copy relative path' }));
-  await act(async () => {});
-  expect(writeText).toHaveBeenCalledWith('/repo/src/a.ts');
-});
-
-it('previews an image as a picture, not as its bytes', async () => {
-  getFileForView.mockResolvedValue({ content: 'aGk=', external: true });
-  render(<SmartLink href="/tmp/shot.png">shot</SmartLink>);
-  fireEvent.focus(screen.getByRole('link', { name: 'shot' }));
-  const image = await within(screen.getByRole('tooltip')).findByRole('img');
-  expect(image).toHaveAttribute('src', 'data:image/png;base64,aGk=');
-  expect(getFileForView).toHaveBeenCalledExactlyOnceWith(0, 'project', '/tmp/shot.png', 'chat', { base64: true });
-});
-
-it.each([
-  ['project', { projectPath: '/repo' }, 'src/edited.ts', 'src/fallback.ts'],
-  ['worktree', nestedBases, '/repo/src/edited.ts', 'src/edited.ts'],
-] as const)(
-  'shows only the matching turn diff and reads other files once in a %s',
-  async (_name, bases, edited, other) => {
-    useActiveBasesStore.setState({ bases });
-    getFileForView.mockResolvedValue({ content: 'fallback text' });
-    const args = { file_path: '/repo/src/edited.ts', old_string: 'old text', new_string: 'changed text' };
-    const edit = { type: 'tool-call' as const, toolCallId: 'edit', toolName: 'Edit', args, result: 'ok' };
-    const messages = normalizeMessages([
-      { id: 'prompt', role: 'user', content: [{ type: 'text', text: 'Edit a file' }] },
-      { id: 'reply', role: 'assistant', content: [edit, { type: 'text', text: 'See the files' }] },
-    ]);
-    const scope = { rootThreadId: 'parent', ancestors: ['nested'], pendingToolIds: new Set<string>(), isRunning: true };
-    render(
-      <NestedTranscriptScope messageId="parent-message" toolCallId="task" live cancelled={false}>
-        <NestedTurnsProvider model={buildTurns(messages, scope)} liveChildren={NO_CHILDREN}>
-          <FilePreviewMessage.Provider value="reply">
-            <SmartLink href={edited}>edited</SmartLink>
-            <SmartLink href={other}>fallback</SmartLink>
-          </FilePreviewMessage.Provider>
-        </NestedTurnsProvider>
-      </NestedTranscriptScope>,
-    );
-    const preview = async (name: string, text: string | RegExp) => {
-      const link = screen.getByRole('link', { name });
-      fireEvent.focus(link);
-      expect(await within(screen.getByRole('tooltip')).findByText(text)).toBeVisible();
-      fireEvent.keyDown(link, { key: 'Escape' });
-    };
-    await preview('edited', /\+changed text/);
-    expect(getFileForView).not.toHaveBeenCalled();
-    await preview('fallback', 'fallback text');
-    await preview('fallback', 'fallback text');
-    expect(getFileForView).toHaveBeenCalledTimes(1);
-  },
-);
