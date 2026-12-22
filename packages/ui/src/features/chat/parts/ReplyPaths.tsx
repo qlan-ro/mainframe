@@ -1,9 +1,7 @@
-import { useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { getActiveDaemon, subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
 import type { FileHrefTarget } from '@/lib/files/file-href';
 import { useHost, type HostBridge } from '@/lib/host';
-import { NativeMessageActions } from '../messages/native-message-actions';
-import { isTouchTranscript } from '../transcript-density';
 import { FileRefLink } from './FileRefLink';
 import { replyPaths } from './reply-paths';
 
@@ -43,8 +41,6 @@ interface ReplyPathsProps {
 }
 
 export function ReplyPaths({ text, inlineCode }: ReplyPathsProps) {
-  const native = useContext(NativeMessageActions);
-  if (native || isTouchTranscript()) return inlineCode ? inlineCode(text) : text;
   const result: ReactNode[] = [];
   let end = 0;
   for (const { start, label, target } of replyPaths(text, inlineCode !== undefined)) {

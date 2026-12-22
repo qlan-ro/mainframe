@@ -1,17 +1,10 @@
-import {
-  Children,
-  isValidElement,
-  useEffect,
-  useRef,
-  type ContextType,
-  type PointerEvent,
-  type ReactNode,
-} from 'react';
+import { Children, isValidElement, type ContextType, type ReactNode } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkBreaks from 'remark-breaks';
 import { MoreHorizontalIcon } from 'lucide-react';
 import type { NativeMessageActions } from './native-message-actions';
+import { useLongPress } from '@/lib/ui/use-long-press';
 import { useReplyText } from './use-reply-text';
 import type { useTurnBookmarkAction } from './TurnBookmarkAction';
 
@@ -28,14 +21,16 @@ export function NativeMessageActionButton({
     if (!markdown.trim() && (!bookmark || bookmark.disabled)) return;
     show({ text: plainReply(markdown), markdown, bookmark: bookmark?.disabled ? undefined : bookmark });
   };
-  const pressEvents = useMessagePress(open);
+  const hold = useLongPress(open);
   return (
     <button
       type="button"
       aria-label="Message actions"
       data-testid="chat-native-message-actions"
       className="inline-flex min-h-11 min-w-11 items-center justify-center text-muted-foreground"
-      {...pressEvents}
+      {...hold}
+      onContextMenu={(event) => event.preventDefault()}
+      onClick={open}
     >
       <MoreHorizontalIcon size={18} />
     </button>
@@ -68,37 +63,4 @@ function orderedListText(children: ReactNode, start: number): string {
     .filter((child) => isValidElement(child) && child.type === 'li')
     .map((item, index) => `${start + index}. ${markdownText(item).trim()}`)
     .join('\n');
-}
-
-function useMessagePress(open: () => void) {
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const held = useRef(false);
-  const start = useRef({ x: 0, y: 0 });
-  const cancel = () => clearTimeout(timer.current);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  return {
-    onPointerDown(event: PointerEvent<HTMLButtonElement>) {
-      cancel();
-      held.current = false;
-      if (event.pointerType !== 'touch' || !event.isPrimary) return;
-      start.current = { x: event.clientX, y: event.clientY };
-      timer.current = setTimeout(() => {
-        held.current = true;
-        open();
-      }, 500);
-    },
-    onPointerUp: cancel,
-    onPointerCancel: cancel,
-    onPointerLeave: cancel,
-    onPointerMove(event: PointerEvent<HTMLButtonElement>) {
-      if (Math.hypot(event.clientX - start.current.x, event.clientY - start.current.y) > 10) cancel();
-    },
-    onContextMenu(event: React.MouseEvent<HTMLButtonElement>) {
-      event.preventDefault();
-    },
-    onClick(event: React.MouseEvent<HTMLButtonElement>) {
-      if (!held.current || event.detail === 0) open();
-      held.current = false;
-    },
-  };
 }

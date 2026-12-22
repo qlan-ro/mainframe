@@ -1,5 +1,4 @@
 import {
-  denied,
   links,
   getHomedir,
   identity,
@@ -241,16 +240,11 @@ it('opens a valid target independently after its symlink preview fails to reload
   expect(pane().tabs.map((tab) => tab.path)).toEqual(['shortcut.html', file]);
 });
 
-it('uses HTML source permissions for a transcript excerpt without an external fallback', async () => {
-  const path = '/repo/wt/link/../report.html';
-  denied.add(path);
-  useActiveBasesStore.setState({ tree: { ...identity, port: 4321, daemonId: local.id } });
-  render(<SmartLink href={path}>Report</SmartLink>);
+it('shows the path of a linked file on focus without reading the file', async () => {
+  render(<SmartLink href={main}>Report</SmartLink>);
   fireEvent.focus(screen.getByRole('link'));
-  await waitFor(() => expect(screen.getByRole('tooltip')).toHaveTextContent('Preview unavailable'));
-  expect(fetchFile.mock.calls.map(([url, init]) => [url, init.body && JSON.parse(String(init.body))])).toEqual([
-    [local.baseUrl + '/api/workspace-html', { purpose: 'source', path, projectId: 'p', chatId: 'c' }],
-  ]);
+  await waitFor(() => expect(screen.getByRole('tooltip')).toHaveTextContent(main));
+  expect(fetchFile).not.toHaveBeenCalled();
 });
 
 it('keeps saved styles and inline formatting inside the desktop sandbox', async () => {

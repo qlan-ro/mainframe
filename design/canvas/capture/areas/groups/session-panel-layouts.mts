@@ -74,7 +74,7 @@ export const groups: CaptureArea['groups'] = [
         id: 'parked',
         caption: '**Workspace open.** The narrower chat column parks the panel (W6).',
         setup: async ({ page }) => {
-          await page.keyboard.press('ControlOrMeta+Shift+W');
+          await page.keyboard.press('Meta+Shift+W');
           await page.getByTestId('workspace-surface').waitFor();
           await page.getByTestId('session-panel-root').waitFor({ state: 'detached' });
           await parkPointer(page);
