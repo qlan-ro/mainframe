@@ -36,9 +36,16 @@ On desktop, show the restored chat with the normal transcript renderer from its 
 
 ## File links in assistant replies
 
-On desktop, show a file chip for absolute paths, local file URLs and paths under a known daemon home. Link relative paths only in inline code when they have a slash and a filename extension. Keep the label as written. Hover previews the file, click opens it at the given line and column, and dragging selects text. Leave prompts, tool output, fences, existing links and touch replies alone.
+On desktop, show a file chip for absolute paths, local file URLs and paths under a known daemon home. Link relative paths only in inline code when they have a slash and a filename extension. Keep the label as written. Hover previews the file, click opens it at the given line and column, and dragging selects text. Leave prompts, tool output, fences and existing links alone. On touch, link only HTML files.
 
-Open HTML and HTM links in a Workspace browser tab. A link with a line number opens the source editor at that position. In tool output, "Open in editor" always opens source and jumps to the first numbered line when available, including line 1.
+Open HTML and HTM links in a Workspace browser tab. On touch, open them on a full-screen page over the transcript; they are the one kind of file a reply links there. A link with a line number opens the source editor at that position. In tool output, "Open in editor" always opens source and jumps to the first numbered line when available, including line 1.
+
+## HTML files
+
+- With "Show HTML files in the chat (preview)" on, a turn draws the last three HTML files it saved, and a finished answer up to three more it links. Each sits in a 420 px frame with the file name and a button that opens it on its own page. A file that can't be read stays a link.
+- While an agent writes an HTML file, draw it as it arrives at the end of the turn. The saved file replaces it when the call ends. Only Claude sends a file while writing it; other providers' files appear once saved.
+- With the setting off, show one "Writing" row for the file in progress. Clicking it opens the page, which keeps drawing until the file is done. Offer Retry when a page can't load.
+- The desktop and the phone read one setting from the daemon.
 
 ## Reading position and history
 

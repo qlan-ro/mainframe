@@ -16,6 +16,7 @@ impl SessionSinkImpl {
     pub(super) fn handle_exit(&self, _code: Option<i32>) {
         self.finish_tool_timing();
         self.handle_stop_hook_status(None);
+        self.clear_live_html();
         if self.take_partial_overlay() {
             self.emit_display();
         }

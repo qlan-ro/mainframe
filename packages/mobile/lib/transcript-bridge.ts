@@ -24,8 +24,13 @@ export function transcriptDocumentUrl(server: string, sha256: string) {
   return url.href;
 }
 
-export function embedNavigationAllowed(document: string, url: string) {
-  return url === document;
+const PREVIEW_DOCUMENTS = '/api/html-preview-document/';
+
+/** The page itself, and what its HTML previews load in their frames: iOS asks for both. */
+export function embedNavigationAllowed(document: string, { url, isTopFrame }: { url: string; isTopFrame?: boolean }) {
+  if (url === document) return true;
+  if (isTopFrame !== false) return false;
+  return url === 'about:srcdoc' || httpUrl(url)?.pathname.startsWith(PREVIEW_DOCUMENTS) === true;
 }
 
 export function embedExternalLink(value: string, document: string, endpoint: string) {

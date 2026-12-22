@@ -131,6 +131,9 @@ pub trait SessionSink: Send + Sync {
     /// anchor partial content to the item the completed message becomes.
     /// Default no-op: adapters without partial streaming need not implement it.
     fn on_message_partial(&self, _api_message_id: &str, _content: Vec<MessageContent>) {}
+    /// An HTML document the model is still writing. Default no-op: only adapters that see
+    /// a tool call's input as it streams report one.
+    fn on_html_stream(&self, _event: HtmlStreamEvent) {}
 }
 
 #[cfg(test)]

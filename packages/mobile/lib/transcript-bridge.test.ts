@@ -20,7 +20,7 @@ it('gives each verified archive its own document URL on the same server', () => 
 });
 
 it('allows only the bundled document of this build to navigate', () => {
-  expect(embedNavigationAllowed(document, document)).toBe(true);
+  expect(embedNavigationAllowed(document, { url: document, isTopFrame: true })).toBe(true);
   for (const url of [
     `${server}/transcript.html`,
     transcriptDocumentUrl(server, previousBuild),
@@ -29,7 +29,20 @@ it('allows only the bundled document of this build to navigate', () => {
     endpoint,
     'about:blank',
   ]) {
-    expect(embedNavigationAllowed(document, url)).toBe(false);
+    expect(embedNavigationAllowed(document, { url, isTopFrame: true })).toBe(false);
+    expect(embedNavigationAllowed(document, { url, isTopFrame: false })).toBe(false);
+  }
+});
+
+it('lets HTML previews load in frames of the page, and never in its place', () => {
+  for (const url of [
+    endpoint + '/api/html-preview-document/hp_0123?ticket=t',
+    endpoint + '/api/html-preview-document/live?ticket=t',
+    'about:srcdoc',
+  ]) {
+    expect(embedNavigationAllowed(document, { url, isTopFrame: false })).toBe(true);
+    expect(embedNavigationAllowed(document, { url, isTopFrame: true })).toBe(false);
+    expect(embedNavigationAllowed(document, { url })).toBe(false);
   }
 });
 

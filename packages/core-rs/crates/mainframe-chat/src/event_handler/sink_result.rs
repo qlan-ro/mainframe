@@ -36,6 +36,7 @@ impl SessionSinkImpl {
         if self.shared.maintenance.active(&self.chat_id) {
             self.promote_working();
         }
+        self.clear_live_html();
         if self.take_partial_overlay() {
             self.emit_display();
         }

@@ -14,6 +14,7 @@ use serde_json::json;
 use crate::ctx::AppCtx;
 use crate::respond::{ApiError, ok};
 
+mod live;
 mod report_tunnels;
 mod tickets;
 
@@ -43,8 +44,11 @@ async fn mint_ticket(
         preview_id.clone(),
     )
     .await?;
-    let ticket = tickets::issue(chat_id, tool_call_id, preview_id)
-        .ok_or_else(|| ApiError::Unavailable("Preview service busy".into()))?;
+    ticket_response(tickets::issue(chat_id, tool_call_id, preview_id))
+}
+
+fn ticket_response(ticket: Option<String>) -> Result<Response, ApiError> {
+    let ticket = ticket.ok_or_else(|| ApiError::Unavailable("Preview service busy".into()))?;
     Ok((
         [(header::CACHE_CONTROL, "no-store")],
         ok(json!({ "ticket": ticket })),
@@ -63,8 +67,14 @@ async fn load_preview(
         .call(move |db| db.html_previews.get(&chat_id, &tool_call_id, &preview_id))
         .await
         .map_err(|err| ApiError::internal("get html preview", &err))?
-        .ok_or_else(|| ApiError::NotFound("Preview not found".into()))
+        .ok_or_else(not_found)
 }
+
+fn not_found() -> ApiError {
+    ApiError::NotFound("Preview not found".into())
+}
+
+const HEAD: &str = include_str!("html_previews/head.html");
 
 const POLICY: &str = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; \
 style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; \
@@ -83,9 +93,13 @@ async fn document(
     let (chat_id, call_id) = query
         .ticket
         .and_then(|token| tickets::redeem(&token, &preview_id))
-        .ok_or_else(|| ApiError::NotFound("Preview not found".into()))?;
+        .ok_or_else(not_found)?;
     let preview = load_preview(&ctx, chat_id, call_id, preview_id).await?;
-    Ok((
+    Ok(document_response(format!("{HEAD}{}", preview.html).into()))
+}
+
+fn document_response(body: axum::body::Body) -> Response {
+    (
         [
             (header::CONTENT_TYPE, "text/html; charset=utf-8"),
             (header::CONTENT_SECURITY_POLICY, POLICY),
@@ -97,20 +111,22 @@ async fn document(
                 "cross-origin",
             ),
         ],
-        format!(
-            "{}{}",
-            include_str!("html_previews/head.html"),
-            preview.html
-        ),
+        body,
     )
-        .into_response())
+        .into_response()
 }
 
 pub fn router() -> Router<Arc<AppCtx>> {
-    Router::new().route(
-        "/api/chats/{chatId}/html-previews/{previewId}",
-        post(mint_ticket),
-    )
+    Router::new()
+        .route("/api/chats/{chatId}/html-previews", get(live::status))
+        .route(
+            "/api/chats/{chatId}/html-previews/{previewId}",
+            post(mint_ticket),
+        )
+        .route(
+            "/api/chats/{chatId}/html-previews/live/{toolCallId}",
+            post(live::mint_ticket),
+        )
 }
 
 #[derive(Deserialize)]
@@ -156,6 +172,7 @@ pub fn document_router() -> Router<Arc<AppCtx>> {
             "/api/html-preview-document/workspace/host",
             get(workspace_host),
         )
+        .route("/api/html-preview-document/live", get(live::document))
         .route(
             "/api/html-preview-document/{previewId}",
             get(document).head(|| async { StatusCode::METHOD_NOT_ALLOWED }),

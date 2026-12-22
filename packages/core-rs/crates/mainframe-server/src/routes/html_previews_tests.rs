@@ -9,6 +9,8 @@ use crate::chat_test_support::StubAdapter;
 #[path = "html_previews/document_test_support.rs"]
 mod document_test_support;
 use document_test_support::verify_document;
+#[path = "html_previews/live_tests.rs"]
+mod live_tests;
 
 const PAGE: &str = "<!doctype html><title>t</title><p>Hello</p>";
 

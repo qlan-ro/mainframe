@@ -7,11 +7,13 @@ import {
   type EnterWhileRunning,
   type TranscriptScroller,
 } from '@/store/ui-prefs';
+import { useSettingsStore } from '@/store/settings';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { alternateEnterLabel } from '@/features/chat/composer/send/delivery-hint';
 import { isMacPlatform } from '@/features/shortcuts/platform';
 import { PickerRow } from '../general/AppearanceControls';
+import { GeneralToggle } from '../shared/GeneralToggle';
 import { ToggleRow } from '../shared/ToggleRow';
 
 const ENTER_OPTIONS: { id: EnterWhileRunning; label: string }[] = [
@@ -72,7 +74,21 @@ function HistoryTurnsRow() {
   );
 }
 
-export function ChatPane() {
+function HtmlPreviewsRow({ port }: { port: number }) {
+  const checked = useSettingsStore((s) => s.general.autoHtmlPreviews);
+  return (
+    <GeneralToggle
+      port={port}
+      label="Show HTML files in the chat (preview)"
+      description="HTML files an agent writes or links appear in the chat, and draw while they are written. When off, click a file to open it. Applies to every device on this daemon."
+      checked={checked}
+      patch={(autoHtmlPreviews) => ({ autoHtmlPreviews })}
+      testId="settings-chat-auto-html-previews"
+    />
+  );
+}
+
+export function ChatPane({ port }: { port: number }) {
   const enter = useUiPrefs((s) => s.enterWhileRunning);
   const setEnter = useUiPrefs((s) => s.setEnterWhileRunning);
   const chips = useUiPrefs((s) => s.chipComposer);
@@ -110,6 +126,7 @@ export function ChatPane() {
           onChange={setShowRunningSteps}
           testId="settings-chat-show-running-steps"
         />
+        <HtmlPreviewsRow port={port} />
         <PickerRow
           label="Transcript scroller"
           options={SCROLLERS}

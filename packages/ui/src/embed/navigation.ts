@@ -5,7 +5,7 @@ export function restrictNavigation(endpoint: URL, openLink: (url: string) => voi
   socket.protocol = endpoint.protocol === 'https:' ? 'wss:' : 'ws:';
   const policy = document.createElement('meta');
   policy.httpEquiv = 'Content-Security-Policy';
-  policy.content = `connect-src ${endpoint.origin} ${socket.origin}`;
+  policy.content = `connect-src ${endpoint.origin} ${socket.origin}; frame-src ${endpoint.origin}/api/html-preview-document/`;
   document.head.append(policy);
 
   const routeLink = (href: string) => {

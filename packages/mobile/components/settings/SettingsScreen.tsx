@@ -16,6 +16,7 @@ import { AddServerSheet } from '../daemon/AddServerSheet';
 import { RenameSheet } from '../daemon/RenameSheet';
 import { RepairSheet } from '../daemon/RepairSheet';
 import { confirmRemoveServer } from '../daemon/RemoveConfirm';
+import { HtmlPreviewsGroup } from './HtmlPreviewsGroup';
 import { ProviderCliGroup } from './ProviderCliGroup';
 import { UsageGroup } from './UsageGroup';
 import { useSettingsStore } from '../../store/settings';
@@ -244,6 +245,7 @@ export function SettingsScreen() {
         <NotificationsGroup />
         <DisplayGroups />
         <TranscriptGroup />
+        <HtmlPreviewsGroup />
         <ServersGroup />
         <ProviderCliGroup />
         <UsageGroup />

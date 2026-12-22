@@ -14,7 +14,7 @@ export function SettingsContent({ port }: { port: number }) {
     case 'general':
       return <GeneralPane port={port} />;
     case 'chat':
-      return <ChatPane />;
+      return <ChatPane port={port} />;
     case 'providers':
       return <ProvidersPane port={port} />;
     case 'keybindings':

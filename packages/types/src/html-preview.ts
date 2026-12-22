@@ -47,6 +47,13 @@ export interface HtmlPreview {
   createdAt: string;
 }
 
+/** Whether HTML files render in chats by themselves, and the document the chat's agent is writing now. */
+export const HtmlPreviewStatusSchema = z.object({
+  enabled: z.boolean(),
+  live: z.object({ toolCallId: z.string(), title: z.string().nullable() }).nullable(),
+});
+export type HtmlPreviewStatus = z.infer<typeof HtmlPreviewStatusSchema>;
+
 function parseJson(text: string): unknown {
   try {
     return JSON.parse(text) as unknown;

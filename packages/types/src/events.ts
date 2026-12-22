@@ -13,6 +13,8 @@ export type DaemonEvent =
   | { type: 'chat.created'; chat: Chat; source?: 'import' }
   | { type: 'chat.updated'; chat: Chat; reason?: 'completed' | 'error' | 'interrupted' }
   | { type: 'chat.bookmarks_changed'; chatId: string }
+  // Without a chat: whether HTML files render in chats changed. With one: what its agent writes did.
+  | { type: 'chat.html_previews_changed'; chatId?: string }
   // The chat left the session lists: archived, deleted, discarded, or its
   // project removed. Reaches every connection, subscribed to the chat or not.
   | { type: 'chat.ended'; chatId: string }

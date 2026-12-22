@@ -11,7 +11,7 @@ export const TranscriptWebView = forwardRef<WebView<unknown>, WebViewProps & { d
         ref={ref}
         source={{ uri: document }}
         originWhitelist={['*']}
-        onShouldStartLoadWithRequest={({ url }) => embedNavigationAllowed(document, url)}
+        onShouldStartLoadWithRequest={(request) => embedNavigationAllowed(document, request)}
         onOpenWindow={() => undefined}
         setSupportMultipleWindows
         webviewDebuggingEnabled={process.env.EXPO_PUBLIC_TRANSCRIPT_DIAGNOSTICS === '1'}

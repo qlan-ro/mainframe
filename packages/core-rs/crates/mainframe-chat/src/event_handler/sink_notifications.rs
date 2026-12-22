@@ -177,6 +177,7 @@ impl SessionSinkImpl {
             attempt,
             reason,
         });
+        self.clear_live_html();
         // The retried API call re-streams from scratch under a fresh message
         // id — the aborted call's partial content must disappear now, not
         // linger until the retry's first block lands.

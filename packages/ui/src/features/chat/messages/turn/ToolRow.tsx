@@ -1,10 +1,12 @@
 /** One step of a turn (T1a). Agents, delegated tasks, workflows, artifacts and HTML previews have rows of their own. */
 import { memo, useMemo, type ReactNode } from 'react';
-import { FileInput, GitCompare } from 'lucide-react';
+import { FileInput, GitCompare, Maximize2 } from 'lucide-react';
 import { toFileRef } from '@/lib/files/file-ref';
 import { ToolBody } from '../../tools/bodies/ToolBody';
 import { useFileBases } from '../../tools/chat-file-bases';
 import { useOpenFile } from '../../tools/chat-tool-context';
+import { isHtmlPath } from '../../tools/html-preview/html-path';
+import { useOpenHtmlFile } from '../../tools/html-preview/html-previews-context';
 import { useOpenEdit } from '../../tools/use-open-edit';
 import { isTouchTranscript } from '../../transcript-density';
 import { settledStatus, wasCancelled } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-status';
@@ -68,6 +70,7 @@ export function useRowTarget(part: ToolPart, facts: ToolRowFacts): { target: str
 function FileActions({ part, kind, target, diff }: { part: ToolPart; kind: string; target: string; diff: boolean }) {
   const { openFile, revealFile } = useOpenFile();
   const openEdit = useOpenEdit(part);
+  const openHtml = useOpenHtmlFile();
   const path = argText(part, 'file_path');
   if (!path) return null;
   return (
@@ -84,6 +87,15 @@ function FileActions({ part, kind, target, diff }: { part: ToolPart; kind: strin
       >
         <FileInput />
       </RowAction>
+      {isTouchTranscript() && isHtmlPath(path) && diff && (
+        <RowAction
+          label={`Open ${target}`}
+          testId={`chat-row-open-html-${part.toolCallId}`}
+          onClick={() => openHtml(path)}
+        >
+          <Maximize2 />
+        </RowAction>
+      )}
       {kind === 'edit' && diff && (
         <RowAction
           label={`Open ${target} in the diff editor`}

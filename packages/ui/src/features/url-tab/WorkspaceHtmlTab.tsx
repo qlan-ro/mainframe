@@ -10,7 +10,7 @@ import { useActiveBasesStore } from '@/store/active-bases-store';
 import { useLayoutStore } from '@/store/layout';
 import type { RunTab } from '@/store/run-pane';
 import { desktopPreviewHtml } from './workspace-html-styles';
-import { WorkspaceReportFrame } from './WorkspaceReportFrame';
+import { WorkspaceDocument } from './WorkspaceDocument';
 import { WorkspaceHtmlToolbar } from './WorkspaceHtmlToolbar';
 
 interface HtmlTabProps {
@@ -92,24 +92,12 @@ function HtmlDocument({ tab, path }: { tab: RunTab; path: string }) {
         reload={reload}
       />
       <div className="relative min-h-0 flex-1">
-        {'document' in state && 'report' in state.document && (
-          <WorkspaceReportFrame
+        {'document' in state && (
+          <WorkspaceDocument
+            document={state.document}
             title={`Preview of ${tab.title}`}
-            report={state.document.report}
-            hostUrl={state.document.hostUrl}
             onReady={loaded}
             onFailure={failed}
-          />
-        )}
-        {'document' in state && 'srcDoc' in state.document && (
-          <iframe
-            data-testid="html-preview-frame"
-            title={`Preview of ${tab.title}`}
-            sandbox=""
-            referrerPolicy="no-referrer"
-            srcDoc={state.document.srcDoc}
-            onLoad={loaded}
-            className="size-full border-0 scheme-light [background-color:Canvas]"
           />
         )}
         {state.status === 'error' ? (

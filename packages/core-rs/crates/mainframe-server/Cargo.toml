@@ -42,6 +42,7 @@ thiserror = { workspace = true }
 toml = { workspace = true }
 chrono = { workspace = true }
 dashmap = { workspace = true }
+futures-util = { workspace = true }
 nanoid = { workspace = true }
 dirs = { workspace = true }
 mainframe-automations = { workspace = true }

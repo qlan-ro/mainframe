@@ -1,10 +1,11 @@
 import { MessageScroller } from '@shadcn/react/message-scroller';
-import { memo, useEffect, useMemo, type ComponentProps } from 'react';
+import { Fragment, memo, useEffect, useMemo, type ComponentProps } from 'react';
 import { ThreadPrimitive } from '@assistant-ui/react';
 import { useThreadMessagesSelector } from '../view-model/message-data';
 import { isPlaceholder } from '@qlan-ro/mainframe-client-core/transcript/view-model/placeholder';
 import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { TurnProgress } from '../messages/turn/TurnProgress';
+import { LiveHtmlPreview } from '../tools/html-preview/LiveHtmlPreview';
 import { DisclosureStateProvider } from '@/components/ui/disclosure-state';
 import { markFirstTranscriptShown } from '@/lib/after-first-paint';
 import { useBootRestoring } from '@/features/sessions/runtime/boot-restore';
@@ -86,13 +87,21 @@ function messageItems(rows: Row[], keys: ReadonlyMap<string, string>, shadcn: bo
     if (rows.length)
       children.push(
         <MessageScroller.Item key={PROGRESS_KEY}>
+          <LiveHtmlPreview />
           <TurnProgress />
         </MessageScroller.Item>,
       );
   } else {
     let tail = rows.length;
     while (tail > 0 && rows[tail - 1]!.standIn) tail--;
-    children.splice(tail, 0, <TurnProgress key={PROGRESS_KEY} />);
+    children.splice(
+      tail,
+      0,
+      <Fragment key={PROGRESS_KEY}>
+        <LiveHtmlPreview />
+        <TurnProgress />
+      </Fragment>,
+    );
   }
   return children;
 }

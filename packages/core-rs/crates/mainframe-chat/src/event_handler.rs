@@ -209,6 +209,9 @@ mod attention_tests;
 mod chat_surface_tests;
 
 #[cfg(test)]
+mod live_html_tests;
+
+#[cfg(test)]
 mod partial_overlay_tests;
 
 #[cfg(test)]

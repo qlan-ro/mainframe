@@ -42,6 +42,10 @@ impl ChatShared {
 }
 
 impl super::ChatManager {
+    pub fn live_html(&self) -> &crate::live_html::LiveHtml {
+        &self.shared.live_html
+    }
+
     pub fn set_notification_config(&self, config: mainframe_types::settings::NotificationConfig) {
         self.shared.deps.set_notification_config(config);
     }
