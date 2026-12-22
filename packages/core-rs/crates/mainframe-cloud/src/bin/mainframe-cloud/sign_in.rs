@@ -4,15 +4,19 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, MutexGuard},
     time::Duration,
 };
 use tokio::time::Instant;
 
 use crate::identity::{Provider, unavailable};
 
+/// Covers the provider's two 10-second timeouts.
+const BUSY: Duration = Duration::from_secs(25);
+
 struct Challenge {
     code: String,
+    token: Option<String>,
     expires: Instant,
     interval: Duration,
     next: Instant,
@@ -40,7 +44,7 @@ async fn start<P: Provider>(State(login): State<Login<P>>) -> ApiResult<Value> {
     let device = login.provider.start().await?;
     let now = Instant::now();
     let interval = Duration::from_secs(device.interval);
-    let mut pending = login.pending.lock().map_err(|_| ApiError::internal())?;
+    let mut pending = login.lock()?;
     pending.retain(|_, challenge| challenge.expires > now);
     if pending.len() >= 4096 {
         return Err(unavailable());
@@ -50,6 +54,7 @@ async fn start<P: Provider>(State(login): State<Login<P>>) -> ApiResult<Value> {
         handle.clone(),
         Challenge {
             code: device.code,
+            token: None,
             interval,
             next: now + interval,
             expires: now + Duration::from_secs(device.expires_in),
@@ -71,47 +76,109 @@ fn expired() -> ApiError {
     ApiError::bad_request("expired_token", "The sign-in code expired.")
 }
 
-async fn poll<P: Provider>(
-    State(login): State<Login<P>>,
-    Body(input): Body<Poll>,
-) -> ApiResult<SessionGrant> {
-    let handle = input.device_code;
-    let mut challenge = {
-        let mut pending = login.pending.lock().map_err(|_| ApiError::internal())?;
-        let challenge = pending.get(&handle).ok_or_else(expired)?;
-        if challenge.expires <= Instant::now() {
-            return Err(expired());
-        }
-        if challenge.next > Instant::now() {
+enum Step {
+    Exchange(String),
+    Profile(String),
+}
+
+impl<P: Provider> Login<P> {
+    fn lock(&self) -> Result<MutexGuard<'_, HashMap<String, Challenge>>, ApiError> {
+        self.pending.lock().map_err(|_| ApiError::internal())
+    }
+
+    /// Keeps other polls waiting until this one settles or its deadline passes.
+    fn claim(&self, handle: &str) -> Result<Step, ApiError> {
+        let now = Instant::now();
+        let mut pending = self.lock()?;
+        pending.retain(|_, challenge| challenge.expires > now);
+        let challenge = pending.get_mut(handle).ok_or_else(expired)?;
+        if challenge.next > now {
             return Err(ApiError::bad_request(
                 "authorization_pending",
                 "Waiting for sign-in.",
             ));
         }
-        pending.remove(&handle).ok_or_else(expired)?
-    };
-    let result = login.provider.poll(&challenge.code).await;
-    if challenge.expires <= Instant::now() {
-        return Err(expired());
+        challenge.next = now + BUSY;
+        Ok(match &challenge.token {
+            Some(token) => Step::Profile(token.clone()),
+            None => Step::Exchange(challenge.code.clone()),
+        })
     }
-    match result {
-        Ok(member) => login.store.sign_in(member).await.map(Data),
-        Err(error) => {
-            if matches!(
-                error.code,
-                "authorization_pending" | "slow_down" | "identity_unavailable"
-            ) {
-                if error.code == "slow_down" {
-                    challenge.interval += Duration::from_secs(5);
-                }
-                challenge.next = Instant::now() + challenge.interval;
-                login
-                    .pending
-                    .lock()
-                    .map_err(|_| ApiError::internal())?
-                    .insert(handle, challenge);
-            }
-            Err(error)
+
+    async fn exchange(self, handle: String, code: String) -> Result<String, ApiError> {
+        match self.provider.exchange(&code).await {
+            Ok(token) => self.keep(handle, token),
+            Err(error) => Err(self.retry_or_end(&handle, error)),
         }
     }
+
+    fn keep(&self, handle: String, token: String) -> Result<String, ApiError> {
+        let expires = {
+            let mut pending = self.lock()?;
+            let challenge = pending.get_mut(&handle).ok_or_else(expired)?;
+            challenge.token = Some(token.clone());
+            challenge.expires
+        };
+        let pending = Arc::clone(&self.pending);
+        tokio::spawn(async move {
+            tokio::time::sleep_until(expires).await;
+            if let Ok(mut pending) = pending.lock() {
+                pending.remove(&handle);
+            }
+        });
+        Ok(token)
+    }
+
+    fn check_unexpired(&self, handle: &str) -> Result<(), ApiError> {
+        match self.lock()?.get(handle) {
+            Some(challenge) if challenge.expires > Instant::now() => Ok(()),
+            _ => Err(expired()),
+        }
+    }
+
+    fn retry_or_end(&self, handle: &str, error: ApiError) -> ApiError {
+        let mut pending = match self.lock() {
+            Ok(pending) => pending,
+            Err(error) => return error,
+        };
+        let now = Instant::now();
+        let Some(challenge) = pending.get_mut(handle).filter(|c| c.expires > now) else {
+            return expired();
+        };
+        if matches!(error.code, "access_denied" | "expired_token") {
+            pending.remove(handle);
+            return error;
+        }
+        if error.code == "slow_down" {
+            challenge.interval += Duration::from_secs(5);
+        }
+        challenge.next = now + challenge.interval;
+        error
+    }
+
+    async fn finish(&self, handle: &str, token: &str) -> Result<SessionGrant, ApiError> {
+        let member = self.provider.profile(token).await?;
+        self.check_unexpired(handle)?;
+        self.store.sign_in(member).await
+    }
+}
+
+async fn poll<P: Provider>(
+    State(login): State<Login<P>>,
+    Body(input): Body<Poll>,
+) -> ApiResult<SessionGrant> {
+    let handle = input.device_code;
+    let token = match login.claim(&handle)? {
+        Step::Profile(token) => token,
+        // GitHub issues the token once, so a dropped request must not cancel the exchange.
+        Step::Exchange(code) => tokio::spawn(login.clone().exchange(handle.clone(), code))
+            .await
+            .map_err(|_| ApiError::internal())??,
+    };
+    let grant = login
+        .finish(&handle, &token)
+        .await
+        .map_err(|error| login.retry_or_end(&handle, error))?;
+    login.lock()?.remove(&handle);
+    Ok(Data(grant))
 }
