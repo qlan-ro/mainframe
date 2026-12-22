@@ -6,7 +6,7 @@ import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import type { Account } from '../cloud/account';
 import { projectAccess } from '../cloud/workspace';
 import { isWorkspace, liveWorkspace } from '../project-workers/workspace-access';
-import type { SharedSessionPort } from '../shared-sessions';
+import { ShareRolledBack, type SharedSessionPort } from '../shared-sessions';
 import type { Frame } from './frames';
 
 function endpoint(port: number, localId: string, chatId: string) {
@@ -50,7 +50,9 @@ export function publisher(
         return result;
       } catch (error) {
         await api.revoke(result.id);
-        throw error;
+        throw new ShareRolledBack(error instanceof Error ? error.message : 'Couldn’t share this session.', {
+          cause: error,
+        });
       }
     },
   };

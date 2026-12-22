@@ -35,6 +35,13 @@ export function formatShareError(error: unknown, fallback: string): string {
   return fallback;
 }
 
+/** The attempt failed and Cloud confirmed its share ended, so its request ID can never be used again. */
+export class ShareRolledBack extends Error {}
+
+export function requestSpent(error: unknown): boolean {
+  return error instanceof ShareRolledBack || (error instanceof CloudError && error.code === 'share_revoked');
+}
+
 export function createShareRequestId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID();

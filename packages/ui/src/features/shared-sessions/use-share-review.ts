@@ -2,7 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { CloudShare, CloudShareAudience, CloudSharesApi } from '@qlan-ro/mainframe-client-core/api/cloud-shares';
 import type { AudienceMode } from './ShareAudience';
-import { createShareRequestId, formatShareError, type SharedFrame, type SharedSessionPort } from './types';
+import {
+  createShareRequestId,
+  formatShareError,
+  requestSpent,
+  type SharedFrame,
+  type SharedSessionPort,
+} from './types';
 
 export interface ShareReviewInput {
   api: CloudSharesApi;
@@ -98,6 +104,7 @@ function useShareSubmit(
       onShared?.(created);
       onClose();
     } catch (err) {
+      if (requestSpent(err)) requestRef.current = null;
       setSubmitError(formatShareError(err, 'Couldn’t share this branch.'));
     } finally {
       setBusy(false);
