@@ -18,7 +18,8 @@ impl ChatManager {
         content: &str,
         attachment_ids: Option<&[String]>,
     ) -> Result<(), SendError> {
-        self.steer_with(chat_id, content, attachment_ids, Delivery::Steer)
+        let delivery = Delivery::Steer(NewMessage::default());
+        self.steer_with(chat_id, content, attachment_ids, delivery)
             .await
     }
 
@@ -65,7 +66,7 @@ impl ChatManager {
         self.shared.input_receipt(chat_id, input_id, alive)
     }
 
-    async fn steer_with(
+    pub(super) async fn steer_with(
         &self,
         chat_id: &str,
         content: &str,
@@ -101,6 +102,12 @@ impl ChatManager {
 
 #[cfg(feature = "test-support")]
 impl ChatManager {
+    pub async fn hold_result_queue(&self, chat_id: &str) -> impl Send + use<> {
+        self.handoff_locks
+            .acquire(&format!("maintenance:{chat_id}"))
+            .await
+    }
+
     /// Holds `chat_id` in idle-compaction maintenance with the claim a real
     /// native compaction takes. Dropping the guard ends it and drains the
     /// queue it held, as the compaction's end does.

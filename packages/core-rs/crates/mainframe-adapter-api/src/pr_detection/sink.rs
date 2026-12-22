@@ -193,6 +193,9 @@ impl SessionSink for PrDetectionSink {
     fn on_cli_message(&self, text: &str) {
         self.inner.on_cli_message(text);
     }
+    fn on_notice(&self, notice: mainframe_types::acp::update::Notice) {
+        self.inner.on_notice(notice);
+    }
 
     fn on_skill_loaded(&self, entry: LoadedSkill) {
         self.inner.on_skill_loaded(entry);
@@ -221,6 +224,10 @@ impl SessionSink for PrDetectionSink {
 
     fn on_provider_quota(&self, adapter_id: &str, quota: ProviderQuota) {
         self.inner.on_provider_quota(adapter_id, quota);
+    }
+
+    fn on_available_commands(&self, commands: Vec<mainframe_types::command::ProviderCommand>) {
+        self.inner.on_available_commands(commands);
     }
 
     fn on_attention_request(&self, message: &str) {

@@ -203,37 +203,28 @@ fn flush_drains_a_trailing_held_burst_and_is_a_noop_when_empty() {
     assert!(throttle.flush(1_040).is_empty());
 }
 
-/// Finding 7: the earlier chunk's `_meta` must not silently win just because
-/// the later one merges INTO it — the committing update's meta (or lack of
-/// one) has to be what survives, or a dropped `streaming` flag would never
-/// reach the client.
+/// A chunk's `_meta` describes that chunk alone: merging two chunks with
+/// different metadata would stamp one chunk's metadata on the other's text.
 #[test]
-fn a_merged_chunk_keeps_the_later_meta() {
+fn chunks_merge_only_when_their_meta_matches() {
     let mut throttle = Throttle::new(50);
     // The first push always flushes immediately (no prior window), so it
     // never reaches the merge path — "a" establishes the window only.
     assert_eq!(throttle.push(1_000, chunk("a")).len(), 1);
 
-    // Still inside the window: held, not flushed yet.
-    let first_meta = serde_json::json!({ "_mainframe.dev": { "streaming": true } });
-    assert!(
-        throttle
-            .push(1_010, chunk_with_meta("b", Some(first_meta)))
-            .is_empty()
-    );
-    let second_meta = serde_json::json!({ "_mainframe.dev": { "streaming": false } });
-    assert!(
-        throttle
-            .push(1_020, chunk_with_meta("c", Some(second_meta.clone())))
-            .is_empty()
-    );
+    let marked = serde_json::json!({ "example.com": { "span": 1 } });
+    for (at, text, meta) in [
+        (1_010, "b", Some(marked.clone())),
+        (1_020, "c", Some(marked.clone())),
+        (1_030, "d", None),
+    ] {
+        assert!(throttle.push(at, chunk_with_meta(text, meta)).is_empty());
+    }
 
-    let out = throttle.flush(1_030);
-    assert_eq!(out.len(), 1, "the two held chunks merge into one frame");
+    let out = throttle.flush(1_040);
+    assert_eq!(out.len(), 2, "equal metadata merges, different metadata does not");
     assert_eq!(chunk_text(&out[0]), "bc");
-    assert_eq!(
-        chunk_meta(&out[0]),
-        &Some(second_meta),
-        "the merged chunk carries the later (second) meta, not the first"
-    );
+    assert_eq!(chunk_meta(&out[0]), &Some(marked));
+    assert_eq!(chunk_text(&out[1]), "d");
+    assert_eq!(chunk_meta(&out[1]), &None);
 }

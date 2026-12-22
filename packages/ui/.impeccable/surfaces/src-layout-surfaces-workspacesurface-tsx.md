@@ -9,9 +9,11 @@ related_targets: ["src/features/preview","src/features/workspace-chat","src/feat
 
 Keep one conversation in the chat column. Workspace hosts secondary chats, agents, previews, files, terminals and diffs. Tabs follow the active scope except chat and agent tabs, which follow the session.
 
+- Reserve the workspace pane while its contents load so the transcript keeps its width.
+- Keep the saved workspace layout when a session falls outside recent history. Restore it when the session reopens.
 - Preserve drafts on close. Discarding a side chat requires a separate confirmation. Hide native preview webviews during the panel slide.
 - Preview captures and selected code become draft tiles. Only the user sends them.
-- Terminals fill the workspace with secondary ink, 12 px mono on 19 px rows, 10 px vertical and 14 px horizontal padding and an overlay scrollbar lane. Preserve column spacing and the cursor when reattaching a terminal. Recolour scrollback on theme changes.
+- Terminals fill the workspace with secondary ink, 12 px mono on 19 px rows, 10 px vertical and 14 px horizontal padding and an overlay scrollbar lane. Preserve column spacing and the cursor when reattaching a terminal. Keep reverse-video, coloured and selected text readable in both themes. Recolour scrollback on theme changes.
 
 ## Open files
 
@@ -31,8 +33,9 @@ When the user clicks a transcript file link or chooses "Open file", focus the ex
 
 ## HTML files
 
-Open HTML and HTM files in permanent browser tabs. Show the filename in the tab and the document path in a read-only address bar. Keep scripts off. Load the saved document and its permitted local styles and images when the tab first appears.
+Open HTML and HTM files in permanent browser tabs. Show the filename in the tab and the document path in a read-only address bar. Open interactive reports in an isolated frame. Give transparent pages a white background so default black text stays readable in dark mode. Load the saved document and its permitted local styles and images when the tab first appears.
 
+- Run inline scripts and referenced local JavaScript automatically for reports with scripts, SVGs, canvases or controls. Keep the report separate from the app. Only allow data requests to the current daemon’s active, DNS-verified development tunnels. Reload the report when this set changes. Plain documents use the static preview.
 - Check both the selected name and its destination before showing a preview or source. Both names must end in .html or .htm. Reject symlinks inside the checkout that point outside it. Reject aliases in blocked external folders.
 - Reload clears the preview and reads the saved file again. Show progress until the document appears. If it fails, show the reason in the tab and name the file in a toast. Reload or reopen to retry.
 - Open source and links with line numbers go to a separate editor. Keep unsaved changes there when reloading the preview. Outside the active project or worktree, source stays read-only.
@@ -44,6 +47,7 @@ Open HTML and HTM files in permanent browser tabs. Show the filename in the tab 
 Open Activity agents with their live transcript steps and status. Use the task title and Codex nickname or "Codex agent". A Claude resume opens the original agent, shows its report on completion and refreshes saved steps.
 
 - Offer the full history, including nested saved agents. Restore top-level tabs after reload. Reopen nested tabs from their parent. Keep live steps during permission requests.
+- The header Stop of a Claude agent tab follows the Activity row's rules: it shows only while the daemon offers a stop for the agent on this window's connection, and it confirms only once the agent is seen to end.
 - Share saved pages with the inline card. Retain up to three pages, show loading and offer Retry after errors or cleared pages. Use Earlier and Later messages to reach dropped pages.
 - Use the plain scroll owner regardless of the chat preference. Open at the top, anchor during prepends and follow live work once the reader reaches the end.
 - Find searches the entire saved Claude transcript. Load the matching page, starting from the newest if needed. Agent and Chat headers export Markdown including saved child text.

@@ -2,6 +2,7 @@ use mainframe_types::sync::LockExt as _;
 use serde_json::Value;
 
 use mainframe_adapter_api::{AdapterError, SessionSink};
+use mainframe_types::acp::update::{Notice, NoticeSeverity};
 use mainframe_types::adapter::{
     ContextUsage, ControlRequest, ControlUpdate, MessageUsage, SessionResult,
 };
@@ -78,7 +79,7 @@ fn is_trust_permissions(lower: &str) -> bool {
 
 pub(crate) enum StderrLine {
     Ignore,
-    Notice(&'static str),
+    Notice(NoticeSeverity, &'static str),
     Diagnostic,
 }
 
@@ -96,15 +97,20 @@ pub(crate) fn classify_stderr(line: &str, in_notices: &mut bool) -> StderrLine {
     }
     if *in_notices {
         return StderrLine::Notice(
+            NoticeSeverity::Info,
             "Claude reported a managed settings notice. Check /status for details.",
         );
     }
     if message.starts_with("Two Claude Code config files exist: this run uses ") {
-        return StderrLine::Notice("Claude found two config files and is using only one of them.");
+        return StderrLine::Notice(
+            NoticeSeverity::Warning,
+            "Claude found two config files and is using only one of them.",
+        );
     }
     let notice = message.trim_start_matches(['⚠', '\u{fe0f}', ' ']);
     if notice.starts_with("claude.ai connectors are disabled because ") {
         return StderrLine::Notice(
+            NoticeSeverity::Info,
             "Claude account connectors are unavailable while using API or proxy authentication.",
         );
     }
@@ -123,7 +129,7 @@ pub(crate) fn handle_stderr(
     }
     match kind {
         StderrLine::Ignore => return,
-        StderrLine::Notice(text) => return sink.on_cli_message(text),
+        StderrLine::Notice(severity, title) => return sink.on_notice(Notice::new(severity, title)),
         StderrLine::Diagnostic => {}
     }
     let message = line.trim();
@@ -167,6 +173,7 @@ fn dispatch_event(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink
         subtype = ?event.get("subtype"),
         "claude event"
     );
+    session.settle_compaction(event, sink);
     let rejected_stop = session.state.lock_recover().rejection_stop.observe(event);
     match ty {
         Some("system") => handle_system_event(session, event, sink),

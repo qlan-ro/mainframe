@@ -43,6 +43,8 @@ impl SessionSink for RecordingSink {
     log_callbacks! {
         on_effective_permission_mode(auto_refused: bool) => auto_refused;
         on_init(session_id: &str) => session_id;
+        on_available_commands(commands: Vec<mainframe_types::command::ProviderCommand>) =>
+            commands.into_iter().map(|command| command.name).collect::<Vec<_>>();
         on_message(content: Vec<MessageContent>, metadata: Option<MessageMetadata>) =>
             json!({"id": metadata.and_then(|m| m.vendor_id), "content": content});
         on_tool_result(content: Vec<MessageContent>, id: Option<String>) => json!({"id": id, "content": content});
@@ -65,6 +67,7 @@ impl SessionSink for RecordingSink {
         on_pr_detected(pr: DetectedPr) => pr;
         on_stop_hook_status(status: Option<&str>) => status;
         on_cli_message(text: &str) => text;
+        on_notice(notice: mainframe_types::acp::update::Notice) => notice;
         on_skill_loaded(entry: mainframe_adapter_api::LoadedSkill) => entry;
         on_subagent_child(parent: &str, blocks: Vec<MessageContent>) => json!({"parent": parent, "blocks": blocks});
         on_subagent_record(parent: &str, uuid: &str, is_user: bool, blocks: Vec<MessageContent>) =>

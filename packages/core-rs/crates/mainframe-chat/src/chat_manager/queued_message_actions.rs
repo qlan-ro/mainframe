@@ -1,4 +1,4 @@
-use super::maintenance_queue_edit::MaintenanceEdit;
+use super::maintenance_queue_edit::{MaintenanceEdit, QueueEdit};
 use super::*;
 use mainframe_types::sync::LockExt as _;
 
@@ -17,15 +17,29 @@ pub enum QueuedCancel {
     NotFound,
 }
 
+/// Who takes a queued message back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Removal {
+    /// A queue control: its watch reads `Removed`.
+    Removed,
+    /// Its sender: its watch carries what the queue last held.
+    Withdrawn,
+}
+
 impl ChatManager {
+    /// Rewrites a queued message as `content`, which runs `invocation`: what
+    /// the new text names, looked up as a new prompt's text is. Nothing the
+    /// old text named runs.
     pub async fn edit_queued_message(
         &self,
         chat_id: &str,
         message_id: &str,
         content: &str,
+        invocation: Option<Invocation>,
     ) -> Result<(), SendError> {
+        let rewrite = QueueEdit::Rewrite(content, invocation.as_ref());
         if self
-            .edit_maintenance_input(chat_id, message_id, Some(content))
+            .edit_maintenance_input(chat_id, message_id, rewrite)
             .await?
             == MaintenanceEdit::Done
         {
@@ -59,9 +73,29 @@ impl ChatManager {
             .lock_recover()
             .remove_by_id(chat_id, &r.message_id);
         self.event_handler.emit_display(chat_id);
+        self.resend_edited(chat_id, &r, content, invocation).await
+    }
 
-        self.send_message(chat_id, content, r.attachment_ids.as_deref(), None)
-            .await
+    /// Resent under the same id, so whoever waits on the message gets the edit.
+    async fn resend_edited(
+        &self,
+        chat_id: &str,
+        queued: &QueuedMessageRef,
+        content: &str,
+        invocation: Option<Invocation>,
+    ) -> Result<(), SendError> {
+        let attachments = queued.attachment_ids.as_deref();
+        let message = NewMessage::with_id(Some(queued.message_id.as_str()));
+        let resent = self
+            .send_turn(chat_id, content, attachments, invocation, false, message)
+            .await;
+        if resent.is_err() {
+            self.shared
+                .messages
+                .lock_recover()
+                .drop_prompt(chat_id, &queued.message_id);
+        }
+        resent.map(|_| ())
     }
 
     /// Takes a queued message back. `false` when it could not be: see
@@ -86,7 +120,19 @@ impl ChatManager {
         chat_id: &str,
         message_id: &str,
     ) -> Result<QueuedCancel, SendError> {
-        match self.edit_maintenance_input(chat_id, message_id, None).await {
+        self.take_back_queued(chat_id, message_id, Removal::Removed)
+            .await
+    }
+
+    /// [`Self::cancel_queued_message_outcome`] for `removal`.
+    pub(super) async fn take_back_queued(
+        &self,
+        chat_id: &str,
+        message_id: &str,
+        removal: Removal,
+    ) -> Result<QueuedCancel, SendError> {
+        let edit = QueueEdit::Remove(removal);
+        match self.edit_maintenance_input(chat_id, message_id, edit).await {
             Ok(MaintenanceEdit::Done) => return Ok(QueuedCancel::Cancelled),
             Ok(MaintenanceEdit::Vanished) => return Ok(QueuedCancel::Unknown),
             Ok(MaintenanceEdit::NotQueued) => {}
@@ -111,17 +157,26 @@ impl ChatManager {
             return Ok(QueuedCancel::Unknown);
         }
 
-        self.shared
-            .queued_refs
-            .lock_recover()
-            .retain(|q| q.uuid != r.uuid);
-        self.shared
-            .messages
-            .lock_recover()
-            .remove_by_id(chat_id, &r.message_id);
-        self.notify_queue_changed(chat_id);
+        let queued = self.take_queued_ref(chat_id, &r.uuid);
+        self.settle_taken_prompt(chat_id, &r.message_id, removal, queued);
         self.event_handler.emit_display(chat_id);
         info!(chat_id, uuid = r.uuid, "queued message cancelled in CLI");
         Ok(QueuedCancel::Cancelled)
+    }
+
+    /// Ends the watch on a message taken out of the queue. A withdrawn one
+    /// carries `queued`, taken out with it, so no edit lands in between.
+    pub(super) fn settle_taken_prompt(
+        &self,
+        chat_id: &str,
+        message_id: &str,
+        removal: Removal,
+        queued: Option<QueuedMessageRef>,
+    ) {
+        let mut messages = self.shared.messages.lock_recover();
+        match (removal, queued) {
+            (Removal::Withdrawn, Some(queued)) => messages.withdraw_prompt(chat_id, queued),
+            _ => messages.take_prompt(chat_id, message_id),
+        };
     }
 }

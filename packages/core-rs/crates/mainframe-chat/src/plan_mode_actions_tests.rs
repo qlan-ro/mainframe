@@ -58,7 +58,7 @@ fn text_message(text: &str) -> ChatMessage {
 
 #[test]
 fn approval_actions_touch_only_their_own_request_and_chat() {
-    for (answered, clear_session, front, session) in [
+    for (answered, clear_session, left, session) in [
         ("r2", false, "r1", Some("sess-1")),
         ("r1", true, "r2", None),
     ] {
@@ -84,13 +84,8 @@ fn approval_actions_touch_only_their_own_request_and_chat() {
                 .enqueue("c1", request(id));
         }
         ctx.permissions_shift();
-        let pending = shared
-            .permissions
-            .lock()
-            .unwrap()
-            .get_pending("c1")
-            .cloned();
-        assert_eq!(pending, Some(request(front)));
+        let pending = shared.permissions.lock().unwrap().pending("c1");
+        assert_eq!(pending, [request(left)]);
 
         ctx.update_chat(PlanChatUpdate {
             plan_mode: Some(false),

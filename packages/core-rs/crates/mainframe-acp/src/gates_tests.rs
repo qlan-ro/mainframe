@@ -48,8 +48,12 @@ fn control_request_with_suggestions(
 /// The answer to a gate offering `options` (the adapter's own list, or `None`
 /// for Claude's own three) that names `option` and carries `meta`.
 fn answer(options: Value, option: &str, meta: Value) -> Result<ControlResponse, GateAnswerError> {
-    let suggestion = json!([{"type": "setMode", "mode": "acceptEdits", "destination": "session"}]);
+    let suggestion = json!([
+        {"type": "setMode", "mode": "acceptEdits", "destination": "session"},
+        {"type": "futureUpdate"}
+    ]);
     let request = ControlRequest {
+        input: HashMap::from([("command".into(), json!("pwd"))]),
         options: serde_json::from_value(options).unwrap(),
         ..control_request_with_suggestions(serde_json::from_value(suggestion).unwrap())
     };
@@ -75,9 +79,16 @@ fn a_plain_answer_is_the_offered_option_it_names() {
     let question = json!([{"optionId": "q1-yes", "name": "Yes", "kind": "allow_once",
         "_meta": {"_mainframe.dev": {"updatedInput": {"answers": ["Yes"]}}}}]);
     let session = Some(PermissionScope::Session);
+    let original = Some(json!({"command": "pwd"}));
     for (options, option, behavior, scope, input) in [
-        (Value::Null, OPTION_ALLOW_ONCE, Allow, None, None),
-        (Value::Null, OPTION_ALLOW_ALWAYS, Allow, session, None),
+        (
+            Value::Null,
+            OPTION_ALLOW_ONCE,
+            Allow,
+            None,
+            original.clone(),
+        ),
+        (Value::Null, OPTION_ALLOW_ALWAYS, Allow, session, original),
         (Value::Null, OPTION_REJECT_ONCE, Deny, None, None),
         (
             question,
@@ -98,12 +109,19 @@ fn a_plain_answer_is_the_offered_option_it_names() {
             (behavior, scope),
             "{option}"
         );
+        let edit = json!({"type": "setMode", "mode": "acceptEdits", "destination": "session"});
+        let saved = (option == OPTION_ALLOW_ALWAYS).then_some(vec![edit]);
+        assert_eq!(json!(control.updated_permissions), json!(saved), "{option}");
         assert_eq!(
             control.updated_input.map(|input| json!(input)),
             input,
             "{option}"
         );
     }
+}
+
+#[test]
+fn unknown_or_cancelled_options_never_approve() {
     let unknown = answer(Value::Null, "some-future-option", Value::Null);
     let error = GateAnswerError::UnknownOption("some-future-option".into());
     assert_eq!(unknown.unwrap_err(), error, "never an approval");
@@ -112,70 +130,142 @@ fn a_plain_answer_is_the_offered_option_it_names() {
     assert_eq!(cancelled.unwrap_err(), GateAnswerError::Cancelled);
 }
 
-/// A rich answer stands on its request id. The option it names, if one was
-/// offered, adds its scope but never vetoes it.
+/// A rich answer refines the option it names and never replaces it: the
+/// named option must be offered and agree with the rich behavior.
 #[test]
-fn a_rich_answer_stands_on_its_request_id() {
+fn a_rich_answer_refines_but_never_replaces_the_selected_option() {
     let rich = || fixture("permission.response-rich")["_meta"].clone();
     let mut stale = rich();
     stale["_mainframe.dev"]["controlResponse"]["requestId"] = json!("some-other-request");
     let option = |kind: &str| json!([{"optionId": "choice", "name": "Choice", "kind": kind}]);
-    let session = Some(PermissionScope::Session);
     let dry_run = Some(json!({"command": "rm -rf /tmp/scratch --dry-run"}));
-    for (case, options, named, meta, scope, input) in [
+    let allowed = |scope, input| Ok((ControlBehavior::Allow, scope, input));
+    for (case, options, named, meta, expected) in [
         (
             "as sent",
             Value::Null,
             OPTION_ALLOW_ONCE,
             rich(),
-            None,
-            dry_run.clone(),
+            allowed(None, dry_run.clone()),
         ),
         (
-            "no offered option named",
-            option("allow_once"),
-            "allow-once",
-            rich(),
-            None,
-            dry_run.clone(),
-        ),
-        (
-            "a reject option named",
-            option("reject_once"),
-            "choice",
-            rich(),
-            None,
-            dry_run.clone(),
-        ),
-        (
-            "an allow-always option named",
+            "an allow-always option",
             option("allow_always"),
             "choice",
             rich(),
-            session,
-            dry_run,
+            allowed(Some(PermissionScope::Session), dry_run.clone()),
         ),
         (
-            "for another request, so the plain mapping",
+            "for another request, so the option alone",
             Value::Null,
             OPTION_ALLOW_ONCE,
             stale,
-            None,
-            None,
+            allowed(None, Some(json!({"command": "pwd"}))),
+        ),
+        (
+            "naming an option never offered",
+            option("allow_once"),
+            "allow-once",
+            rich(),
+            Err(GateAnswerError::UnknownOption("allow-once".into())),
+        ),
+        (
+            "an allow naming a reject option",
+            option("reject_once"),
+            "choice",
+            rich(),
+            Err(GateAnswerError::Conflicting("choice".into())),
         ),
     ] {
-        let control = answer(options, named, meta).unwrap();
-        assert_eq!(control.request_id, "req_001", "{case}");
-        assert_eq!(
-            (control.behavior, control.scope),
-            (ControlBehavior::Allow, scope),
-            "{case}"
-        );
-        assert_eq!(
-            control.updated_input.map(|input| json!(input)),
-            input,
-            "{case}"
-        );
+        let outcome = answer(options, named, meta).map(|control| {
+            let input = control.updated_input.map(|input| json!(input));
+            (control.behavior, control.scope, input)
+        });
+        assert_eq!(outcome, expected, "{case}");
+    }
+}
+
+/// Saving rules is an "always" effect: a rich answer can't attach one to a
+/// one-time option.
+#[test]
+fn only_an_allow_always_option_saves_the_rules_a_rich_answer_sends() {
+    let mut meta = fixture("permission.response-rich")["_meta"].clone();
+    meta["_mainframe.dev"]["controlResponse"]["updatedPermissions"] =
+        json!([{"type": "setMode", "mode": "acceptEdits", "destination": "session"}]);
+    let once = answer(Value::Null, OPTION_ALLOW_ONCE, meta.clone()).unwrap();
+    let always = answer(Value::Null, OPTION_ALLOW_ALWAYS, meta).unwrap();
+    assert_eq!(once.updated_permissions, None);
+    assert_eq!(always.updated_permissions.map(|saved| saved.len()), Some(1));
+}
+
+/// The subject only correlates the gate with its transcript tool call; a
+/// synthetic tool id names no tool call at all.
+#[test]
+fn the_subject_names_the_real_tool_call_and_nothing_else() {
+    let id = RequestId::String("gate-req_001".into());
+    let params = build_request("chat_9f2a3b1c", id.clone(), &control_request()).params;
+    assert_eq!(
+        params.unwrap()["subject"],
+        json!({"type": "tool_call", "toolCall": {"toolCallId": "tool:toolu_01A"}})
+    );
+    for synthetic in ["", "req_001"] {
+        let request = ControlRequest {
+            tool_use_id: synthetic.into(),
+            ..control_request()
+        };
+        let params = build_request("chat_9f2a3b1c", id.clone(), &request).params;
+        assert!(params.unwrap().get("subject").is_none(), "{synthetic:?}");
+    }
+}
+
+/// A form goes only to a client that renders forms, and only for a question.
+#[test]
+fn only_a_question_to_a_form_client_goes_out_as_a_form() {
+    let question = ControlRequest {
+        tool_name: "AskUserQuestion".into(),
+        input: HashMap::from([("questions".into(), json!([{"question": "Which?"}]))]),
+        ..control_request()
+    };
+    for (request, forms, kind, method) in [
+        (&question, true, GateKind::Form, "elicitation/create"),
+        (
+            &question,
+            false,
+            GateKind::Permission,
+            "session/request_permission",
+        ),
+        (
+            &control_request(),
+            true,
+            GateKind::Permission,
+            "session/request_permission",
+        ),
+    ] {
+        let (presented, frame) = present("chat_9f2a3b1c", request, forms);
+        assert_eq!((presented, frame.method.as_str()), (kind, method));
+        assert_eq!(frame.id, Some(RequestId::String("gate-req_001".into())));
+    }
+    let malformed = parse_reply(GateKind::Permission, &control_request(), json!({"x": 1}));
+    assert!(matches!(malformed, Err(GateAnswerError::Malformed(_))));
+}
+
+/// The facade logs a refused answer, which may hold a password typed into a form.
+#[test]
+fn a_refused_form_answer_never_repeats_what_the_user_typed() {
+    let question = ControlRequest {
+        tool_name: "AskUserQuestion".into(),
+        input: HashMap::from([(
+            "questions".into(),
+            json!([{"question": "Token?", "options": [{"label": "Skip"}]}]),
+        )]),
+        ..control_request()
+    };
+    for reply in [
+        json!({"action": "accept", "content": {"q0": "hunter2"}}),
+        json!({"action": "accept", "content": "hunter2"}),
+    ] {
+        let refused = parse_reply(GateKind::Form, &question, reply.clone()).unwrap_err();
+        assert!(!format!("{refused:?}").contains("hunter2"), "{reply}");
     }
 }
 

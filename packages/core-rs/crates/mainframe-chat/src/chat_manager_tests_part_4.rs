@@ -1,14 +1,13 @@
 #[tokio::test]
-async fn provider_command_first_message_sets_the_fallback_title() {
+async fn command_first_message_sets_the_fallback_title() {
     let (mgr, deps, session) = title_cmd_manager(None);
 
     mgr.send_message(
         "chat-1",
-        "/compact",
+        "/launch-config",
         None,
         Some(CommandMeta {
-            name: "compact".to_string(),
-            source: "claude".to_string(),
+            name: "launch-config".to_string(),
             args: None,
         }),
     )
@@ -26,7 +25,7 @@ async fn provider_command_first_message_sets_the_fallback_title() {
     );
     assert!(matches!(
         msg.content.as_slice(),
-        [MessageContent::Leaf(LeafContent::Text { text, .. })] if text == "/compact"
+        [MessageContent::Leaf(LeafContent::Text { text, .. })] if text == "/launch-config"
     ));
 
     assert!(
@@ -37,11 +36,14 @@ async fn provider_command_first_message_sets_the_fallback_title() {
     );
 
     {
-        let cmds = session.send_command_calls.lock().unwrap();
-        assert_eq!(cmds.len(), 1);
-        assert_eq!(cmds[0].0, "compact");
+        let sent = session.send_message_calls.lock().unwrap();
+        assert_eq!(sent.len(), 1);
+        assert!(
+            sent[0]
+                .0
+                .contains("<mainframe-command name=\"launch-config\"")
+        );
     }
-    assert!(session.send_message_calls.lock().unwrap().is_empty());
 
     assert!(
         deps.store
@@ -55,10 +57,10 @@ async fn provider_command_first_message_sets_the_fallback_title() {
 
     assert_eq!(
         deps.chats_get("chat-1").unwrap().unwrap().title,
-        Some("/compact".to_string())
+        Some("/launch-config".to_string())
     );
     assert!(events.iter().any(
-        |e| matches!(e, DaemonEvent::ChatUpdated { chat, .. } if chat.title == Some("/compact".to_string()))
+        |e| matches!(e, DaemonEvent::ChatUpdated { chat, .. } if chat.title == Some("/launch-config".to_string()))
     ));
 }
 
@@ -72,7 +74,6 @@ async fn mainframe_command_first_message_titles_from_typed_text_not_the_wrapper(
         None,
         Some(CommandMeta {
             name: "greet".to_string(),
-            source: "mainframe".to_string(),
             args: Some("Say hello".to_string()),
         }),
     )
@@ -101,11 +102,10 @@ async fn command_first_message_generated_title_overwrites_the_fallback() {
 
     mgr.send_message(
         "chat-1",
-        "/compact",
+        "/launch-config",
         None,
         Some(CommandMeta {
-            name: "compact".to_string(),
-            source: "claude".to_string(),
+            name: "launch-config".to_string(),
             args: None,
         }),
     )
@@ -125,11 +125,11 @@ async fn command_first_message_generated_title_overwrites_the_fallback() {
     assert_eq!(
         titles,
         vec![
-            Some("/compact".to_string()),
+            Some("/launch-config".to_string()),
             Some("Compact the session".to_string())
         ]
     );
-    assert_eq!(titles.first(), Some(&Some("/compact".to_string())));
+    assert_eq!(titles.first(), Some(&Some("/launch-config".to_string())));
     assert_eq!(
         titles.last(),
         Some(&Some("Compact the session".to_string()))
@@ -138,7 +138,10 @@ async fn command_first_message_generated_title_overwrites_the_fallback() {
 
     assert_eq!(
         titles_written(&deps),
-        vec!["/compact".to_string(), "Compact the session".to_string()]
+        vec![
+            "/launch-config".to_string(),
+            "Compact the session".to_string()
+        ]
     );
     assert_eq!(
         deps.chats_get("chat-1").unwrap().unwrap().title,
@@ -152,11 +155,10 @@ async fn command_into_an_already_titled_chat_leaves_the_title_untouched() {
 
     mgr.send_message(
         "chat-1",
-        "/compact",
+        "/launch-config",
         None,
         Some(CommandMeta {
-            name: "compact".to_string(),
-            source: "claude".to_string(),
+            name: "launch-config".to_string(),
             args: None,
         }),
     )
@@ -197,11 +199,10 @@ async fn title_generation_is_not_awaited_by_a_command_send() {
         std::time::Duration::from_secs(2),
         mgr.send_message(
             "chat-1",
-            "/compact",
+            "/launch-config",
             None,
             Some(CommandMeta {
-                name: "compact".to_string(),
-                source: "claude".to_string(),
+                name: "launch-config".to_string(),
                 args: None,
             }),
         ),

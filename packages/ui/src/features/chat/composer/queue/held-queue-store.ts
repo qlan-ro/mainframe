@@ -8,19 +8,19 @@
  * and a change in one window reaches the others, so two windows neither
  * overwrite each other nor send the same row.
  *
- * A row being sent stays, claimed by the press that sends it, until the daemon
- * has it: quitting in between loses nothing. A press sends only what it still
- * holds, so one that was stopped, or whose claim ran out, sends nothing when it
- * wakes up, and gives back nothing of a later one's. A claim ends with its window, or
- * after `CLAIM_MS` when the window went without saying so. A row whose prompt had
- * gone out by then may have reached the agent, so it comes back `unconfirmed`,
- * unless it was refused (`refuse`): then it keeps the reason.
+ * A row being sent stays, claimed by the press that sends it, until its prompt
+ * is written: the daemon keeps it from then on, so quitting in between loses
+ * nothing. A press sends only what it still holds, so one that was stopped, or
+ * whose claim ran out, sends nothing when it wakes up, and gives back nothing of
+ * a later one's. A claim ends with its window, or after `CLAIM_MS` when the window
+ * went without saying so. A row that does not go in comes back where it stood:
+ * with the reason when it was refused, `unconfirmed` when the agent may have it.
  */
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { forgetSent } from './sent-order';
+import { sameBatch, shownHeld, type ShownHeld } from './held-batch';
 
 const STORAGE_KEY = 'mf:held-queue';
 
@@ -40,9 +40,11 @@ export interface HeldMessage {
   refused?: string;
   /** Its prompt went out and nothing came back: the agent may have it. */
   unconfirmed?: true;
+  /** The key its prompt went out under: sent again unchanged, it carries the same one. */
+  idempotencyKey?: string;
 }
 
-/** Longer than a prompt waits for its answer (`REQUEST_DEADLINE_MS`). */
+/** Longer than a press takes to load the chat and write its prompts. */
 export const CLAIM_MS = 45_000;
 const WINDOW_ID = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
@@ -50,22 +52,38 @@ type Rows = readonly HeldMessage[];
 
 interface HeldQueueState {
   byChat: Readonly<Record<string, Rows>>;
-  /** `timestamp`: where it stood before, when it was held and sent already. */
+  /** `timestamp`: where it stood before, when it was held and sent already. `refused` and `unconfirmed`: why a send gave it back. */
   hold: (
     chatId: string,
-    ref: QueuedMessageRef,
-    options?: { temporary?: boolean; timestamp?: string; projectId?: string },
+    ref: Pick<QueuedMessageRef, 'messageId' | 'content' | 'attachmentIds' | 'timestamp'> & Partial<QueuedMessageRef>,
+    options?: {
+      temporary?: boolean;
+      timestamp?: string;
+      projectId?: string;
+      refused?: string;
+      unconfirmed?: boolean;
+      idempotencyKey?: string;
+    },
   ) => void;
   /** False when there is no such row, or it is being sent. */
   edit: (chatId: string, messageId: string, content: string) => boolean;
   remove: (chatId: string, messageId: string) => void;
   /** Claims a row and everything behind it for one press; nothing while a send is under way. */
   claimFrom: (chatId: string, messageId: string, press: string) => Rows;
+  /** Claims exactly the rows the user saw (`hidden` aside); null when they changed, nothing while a send is under way. */
+  claimShown: (
+    chatId: string,
+    shown: readonly ShownHeld[],
+    press: string,
+    hidden: ReadonlySet<string | undefined>,
+  ) => Rows | null;
   /**
-   * Right before a claimed row's prompt goes out. False when it is not this
-   * press's to send any more, or has gone out already.
+   * Right before a claimed row's prompt goes out under `key`. False when it is
+   * not this press's to send any more, or has gone out already.
    */
-  startSending: (chatId: string, messageId: string, press: string) => boolean;
+  startSending: (chatId: string, messageId: string, press: string, key: string) => boolean;
+  /** A Stop overtook a started row before its prompt was written: it is again as `claimed` was. */
+  unstart: (chatId: string, claimed: HeldMessage, press: string) => void;
   /** A send that certainly did not reach the agent: the row comes back with the reason. */
   refuse: (chatId: string, messageId: string, press: string, reason: string) => void;
   /** Gives back the claimed rows this window has not sent: a Stop, while "Send now" is under way. */
@@ -123,7 +141,7 @@ export const useHeldQueue = create<HeldQueueState>()(
       };
       return {
         byChat: {},
-        hold: (chatId, ref, { temporary = false, timestamp = ref.timestamp, projectId } = {}) =>
+        hold: (chatId, ref, { temporary = false, timestamp = ref.timestamp, projectId, ...sent } = {}) =>
           update(chatId, (rows) =>
             merged(rows, [
               {
@@ -134,6 +152,9 @@ export const useHeldQueue = create<HeldQueueState>()(
                 daemon: getActiveDaemon().id,
                 ...(projectId && { projectId }),
                 ...(temporary && { unsaved: true as const }),
+                ...(sent.refused !== undefined && { refused: sent.refused }),
+                ...(sent.unconfirmed && { unconfirmed: true as const }),
+                ...(sent.idempotencyKey && { idempotencyKey: sent.idempotencyKey }),
               },
             ]),
           ),
@@ -143,7 +164,11 @@ export const useHeldQueue = create<HeldQueueState>()(
             rows.map((row) => {
               if (row.messageId !== messageId || row.claim) return row;
               edited = true;
-              return { ...row, content };
+              if (content === row.content) return row;
+              // A changed message is a new one: it goes out under a new key.
+              const changed = { ...row, content };
+              delete changed.idempotencyKey;
+              return changed;
             }),
           );
           return edited;
@@ -160,7 +185,21 @@ export const useHeldQueue = create<HeldQueueState>()(
           });
           return claimed;
         },
-        startSending: (chatId, messageId, press) => {
+        claimShown: (chatId, shown, press, hidden) => {
+          let claimed = null as Rows | null;
+          update(chatId, (rows) => {
+            const visible = rows.filter((row) => !row.claim && !hidden.has(row.messageId));
+            if (!sameBatch(visible.map(shownHeld), shown)) return rows;
+            claimed = [];
+            if (rows.some((row) => row.claim)) return rows;
+            const claim = { by: WINDOW_ID, press, at: Date.now() };
+            const next = rows.map((row) => (visible.includes(row) ? { ...row, claim } : row));
+            claimed = next.filter((row) => row.claim?.press === press);
+            return next;
+          });
+          return claimed;
+        },
+        startSending: (chatId, messageId, press, key) => {
           let started = false;
           update(chatId, (rows) => {
             const row = rows.find((candidate) => candidate.messageId === messageId);
@@ -172,11 +211,17 @@ export const useHeldQueue = create<HeldQueueState>()(
               if (!pressed(other, press)) return other;
               if (other.messageId !== messageId) return { ...other, claim };
               const { refused: _, ...rest } = other;
-              return { ...rest, claim: { ...claim, started: true } };
+              return { ...rest, claim: { ...claim, started: true }, idempotencyKey: key };
             });
           });
           return started;
         },
+        unstart: (chatId, claimed, press) =>
+          update(chatId, (rows) =>
+            rows.map((row) =>
+              row.messageId === claimed.messageId && pressed(row, press) && row.claim?.started ? claimed : row,
+            ),
+          ),
         refuse: (chatId, messageId, press, reason) =>
           update(chatId, (rows) =>
             rows.map((row) => {
@@ -203,22 +248,17 @@ export const useHeldQueue = create<HeldQueueState>()(
         clearProject: (projectId, knownChats) => {
           void useHeldQueue.persist?.rehydrate();
           const daemon = getActiveDaemon().id;
-          for (const chatId of knownChats) forgetSent(chatId);
           const entries = Object.entries(get().byChat).map(([chatId, rows]) => {
             const remaining = rows.filter(
               (row) =>
                 (row.daemon ?? 'local') !== daemon ||
                 (row.projectId ? row.projectId !== projectId : !knownChats.includes(chatId)),
             );
-            if (remaining.length !== rows.length) forgetSent(chatId);
             return [chatId, remaining] as const;
           });
           set({ byChat: Object.fromEntries(entries.filter(([, rows]) => rows.length)) });
         },
-        clearChat: (chatId) => {
-          forgetSent(chatId);
-          update(chatId, () => []);
-        },
+        clearChat: (chatId) => update(chatId, () => []),
       };
     },
     {

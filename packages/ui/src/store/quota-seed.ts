@@ -1,5 +1,5 @@
 import { getQuota } from '@/lib/api/quota';
-import { QUOTA_PROVIDERS } from '@/features/quota/quota-format';
+import { QUOTA_PROVIDERS } from '@qlan-ro/mainframe-client-core/side-band/quota';
 import { applyProviderQuota, markQuotaSeeded } from './quota';
 
 let seedGeneration = 0;
@@ -8,7 +8,7 @@ let seedGeneration = 0;
 export const QUOTA_SEED_TIMEOUT_MS = 5000;
 
 /**
- * Seed quota for both quota-capable providers after a (re)connect or switch. A
+ * Seed quota for all quota-capable providers after a (re)connect or switch. A
  * newer call supersedes an in-flight fetch via the generation guard; a provider
  * with no known quota simply stays absent (the card renders its designed
  * "quota unknown" row). Applied through the only-if-newer path so a live WS

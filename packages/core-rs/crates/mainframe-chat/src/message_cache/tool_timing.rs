@@ -24,6 +24,7 @@ impl MessageCache {
             tool_timings: HashMap::new(),
             projections: HashMap::new(),
             release: Default::default(),
+            prompts: Default::default(),
             now_epoch_ms,
         }
     }

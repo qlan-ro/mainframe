@@ -8,18 +8,19 @@
  * Counted as sub-agents: background agents and workflows on an adapter whose
  * tasks can be stopped one by one, and delegated tasks. Background commands
  * and monitors are left alone; each has its own Stop in the activity strip.
+ * The turn's `session/cancel` stops the turn alone, so each sub-agent gets its
+ * own stop, and the toast counts only those seen to stop.
  */
 import { useAuiState } from '@assistant-ui/react';
-import { cancelDelegatedTask, stopBackgroundTask } from '@/lib/api/background-tasks';
+import { cancelDelegatedTask } from '@/lib/api/background-tasks';
 import { mfToast } from '@/lib/toast';
+import { TASK_STOP_ADAPTER } from '@/features/session-panel/task-stop';
 import { delegatedTasksOf, type DelegatedTaskRow } from '@/features/sessions/view-model/agent-provenance';
 import { useSessionItems } from '../../orchestration/use-session-items';
 import { useChatExtras } from '../../runtime/chat-extras';
 import { useHeldQueue } from '../queue/held-queue-store';
 import { focusComposerOf } from '../focus-composer';
-
-/** The adapter whose CLI can stop a single background task. */
-const TASK_STOP_ADAPTER = 'claude';
+import { stopAgentTasks } from './stop-agent-tasks';
 
 export interface ComposerStop {
   /** Something is running that Stop would end. */
@@ -52,7 +53,8 @@ export function useComposerStop(): ComposerStop {
   const running = useAuiState((s) => s.thread.isRunning);
   const items = useSessionItems();
   const chatId = extras?.state.chatId ?? null;
-  const stopsTasks = extras?.state.chatConfig?.adapterId === TASK_STOP_ADAPTER;
+  const adapterId = extras?.state.chatConfig?.adapterId;
+  const stopsTasks = adapterId === TASK_STOP_ADAPTER;
   const agentTasks = stopsTasks
     ? Object.values(extras?.state.backgroundTasks ?? {}).filter((t) => t.kind === 'agent' || t.kind === 'workflow')
     : [];
@@ -64,15 +66,23 @@ export function useComposerStop(): ComposerStop {
     if (!extras || chatId == null || stopping || (!running && agents === 0)) return;
     // What "Send now" has not sent yet, with only sub-agents running too.
     useHeldQueue.getState().releaseUnsent(chatId);
-    const work: Promise<unknown>[] = [
-      ...agentTasks.map((task) => stopBackgroundTask(chatId, task.id)),
-      ...delegated.map((row) => cancelDelegatedTask(chatId, row.taskId)),
+    // Each resolves to the sub-agents it was seen to stop.
+    const work: Promise<number>[] = [
+      stopAgentTasks(
+        adapterId,
+        chatId,
+        agentTasks.map((task) => task.id),
+        running,
+      ),
+      ...delegated.map((row) => cancelDelegatedTask(chatId, row.taskId).then(() => 1)),
     ];
-    if (running) work.push(extras.cancel());
+    if (running) work.push(extras.cancel().then(() => 0));
     void Promise.allSettled(work).then((results) => {
       const failed = results.find((r) => r.status === 'rejected');
       if (!failed) {
-        if (agents > 0) mfToast.success(running ? `Stopped · ${plural(agents)} stopped` : `Stopped ${plural(agents)}`);
+        const stopped = results.reduce((sum, r) => sum + (r as PromiseFulfilledResult<number>).value, 0);
+        if (stopped > 0)
+          mfToast.success(running ? `Stopped · ${plural(stopped)} stopped` : `Stopped ${plural(stopped)}`);
         return;
       }
       const { reason } = failed as PromiseRejectedResult;

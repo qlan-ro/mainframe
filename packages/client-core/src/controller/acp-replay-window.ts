@@ -1,34 +1,23 @@
 /**
- * The per-attachment FIFO of `session/resume` replay windows (D4 client
- * half, long-chat-and-streaming plan task U2). One window opens per
- * successful `resume()` reply, once the daemon advertises `replayComplete`
- * (spec Decision 38); it closes — oldest first — on that session's next
- * `_mainframe.dev/replay_complete`, because "replies and markers for one
- * session pair up in FIFO order" on the wire.
+ * The per-attachment FIFO of `session/resume` windows. ACP sends a resume's
+ * history, its `replay_complete`, then the current state, all BEFORE the
+ * reply, so a window opens when the request goes out and buffers every frame
+ * the session receives until the reply settles it. The reply's meta then says
+ * what the buffer was: a full replay to build off-screen, a cursor catch-up to
+ * apply to the visible transcript, or (state only) live frames.
  *
- * A window never resolves/rejects on its own initiative outside this
- * module's API — `AcpSessionAttachment` (via `ReplayWindowCoordinator`,
- * `acp-replay-coordinator.ts`) drives every transition (open, close, abort)
- * and `resume()` simply awaits `window.promise`.
- *
- * **Per-window storage (todo #385).** Every window but a refused one owns a
- * `ReplayStage` (`acp-replay-coordinator.ts`'s `openWindow` assigns it right
- * after construction, before any frame can route to this window) — its own
- * off-screen accumulator if full, or just its deferred state if a cursor.
- * Releasing a window (abort, drain, or its own marker) always releases THAT
- * window's own stage, never another window's.
+ * The daemon serializes one session's resumes, so the oldest window is always
+ * the one receiving frames. A window aborted on the client (gap, resync,
+ * detach) keeps absorbing until its own reply, so a replay it no longer wants
+ * never falls through to the visible transcript.
  */
-
-import type { ReplayStage } from './acp-replay-stage';
-
-/** `refused` is the empty-refresh guard's outcome: nothing is staged, nothing publishes, but it still occupies a FIFO slot so markers close in order. */
-export type ReplayWindowKind = 'full' | 'cursor' | 'refused';
-export type ReplayWindowStatus = 'open' | 'aborted';
+import type { ReplayCursor, SessionUpdate } from '@qlan-ro/mainframe-types';
+import type { TurnRowInfo } from '../acp-turn-rows';
 
 /**
  * Settles `resume()` without the noise of a real failure — a detach,
  * dispose, client rebind, or a gap/resync that superseded this window before
- * its own marker arrived. `FullReplayRetry` treats it as a quiet end.
+ * its own reply arrived. `FullReplayRetry` treats it as a quiet end.
  */
 export class ReplayCancelledError extends Error {
   constructor(message = '[acp-session] replay cancelled') {
@@ -37,38 +26,50 @@ export class ReplayCancelledError extends Error {
   }
 }
 
+/** `sendRevision`: the client's send count when the update arrived, so a state it reports never stops a later send's run. */
+export type ReplayFrame =
+  { readonly update: SessionUpdate; readonly sendRevision?: number } | { readonly row: TurnRowInfo };
+
+export type ReplayWindowStatus = 'open' | 'aborted';
+
 export class ReplayWindow {
   status: ReplayWindowStatus = 'open';
-  /** Count of `apply()` calls that created a brand-new item while this window was open — cross-checked against `itemCount` at publish, advisory only. */
-  createdCount = 0;
-  /** This window's own replay storage — `null` only for a `refused` window, which never stages anything. Set once, immediately after construction (`ReplayWindowCoordinator.openWindow`). */
-  stage: ReplayStage | null = null;
+  /** The session's frames since the request went out, in arrival order; `replay_complete` itself is not kept. */
+  readonly frames: ReplayFrame[] = [];
+  /** Where the latest `turn_rows` snapshot began in `frames`: anything earlier was in flight before the replay. */
+  snapshotStart = 0;
+  /** The standard `replay_complete` arrived: every frame after it is current state, not history. */
+  historyComplete = false;
+  /** The request failed on a live connection before its history ended: absorb until `replay_complete`. */
+  expired = false;
   readonly promise: Promise<void>;
   private resolveFn!: () => void;
   private rejectFn!: (error: unknown) => void;
   private settled = false;
 
   constructor(
-    readonly kind: ReplayWindowKind,
-    /** `itemCount` from the resume reply's `_meta` — logging only (spec Decision 38). */
-    readonly itemCount: number | null,
+    /** What the request asked to replay from; `undefined` resumes state only. */
+    readonly requested: ReplayCursor | undefined,
     /** The attachment's subscription generation this window opened under. */
     readonly generation: number,
-    /** The client's connection generation this window's `resume()` request was sent on — a later reconnect invalidates it even though it never got aborted by a live-socket gap. */
+    /** The client's connection generation the request was sent on: a reconnect invalidates it. */
     readonly connectionGeneration: number,
   ) {
     this.promise = new Promise<void>((resolve, reject) => {
       this.resolveFn = resolve;
       this.rejectFn = reject;
     });
-    // `resume()` always awaits this, but an abort can settle it before that
-    // await is wired up (same microtask) — avoid a transient unhandled
-    // rejection warning.
+    // An abort can settle this before `resume()` awaits it.
     this.promise.catch(() => {});
   }
 
-  recordApplyOutcome(outcome: { created: boolean }): void {
-    if (outcome.created) this.createdCount += 1;
+  get asksForHistory(): boolean {
+    return this.requested !== undefined;
+  }
+
+  /** Frames a full replay publishes: from the last snapshot start, so in-flight live frames before it never lead. */
+  get snapshotFrames(): readonly ReplayFrame[] {
+    return this.frames.slice(this.snapshotStart);
   }
 
   settleResolve(): void {
@@ -83,14 +84,14 @@ export class ReplayWindow {
     this.rejectFn(error);
   }
 
-  /** Marks this window aborted and settles its `resume()` promise at once — the staging target (if any) is NOT touched here; it stays reachable until this window's own marker pops it. */
+  /** Settles `resume()` at once; the window still absorbs its frames until its own reply. */
   abort(error: unknown): void {
     this.status = 'aborted';
     this.settleReject(error);
   }
 }
 
-/** FIFO of in-flight/aborted-but-unclosed replay windows for one attachment. */
+/** Windows whose requests are in flight, or expired and still absorbing, oldest first. */
 export class ReplayWindowFifo {
   private readonly windows: ReplayWindow[] = [];
 
@@ -102,46 +103,39 @@ export class ReplayWindowFifo {
     this.windows.push(window);
   }
 
-  /**
-   * The oldest window still queued, regardless of status. Frames always
-   * belong to it: the daemon never interleaves a later resume's replay
-   * ahead of an earlier one's `replay_complete` on the same connection.
-   */
+  /** The window receiving this session's frames. */
   front(): ReplayWindow | undefined {
     return this.windows[0];
   }
 
-  /** Pops and returns the oldest window — called when its `replay_complete` marker arrives. */
-  closeOldest(): ReplayWindow | undefined {
-    return this.windows.shift();
+  /** Removes `window` wherever it is; `false` when it already left. */
+  remove(window: ReplayWindow): boolean {
+    const index = this.windows.indexOf(window);
+    if (index < 0) return false;
+    this.windows.splice(index, 1);
+    return true;
   }
 
-  /** Every still-open window, oldest first. */
   openWindows(): ReplayWindow[] {
-    return this.windows.filter((w) => w.status === 'open');
+    return this.windows.filter((window) => window.status === 'open');
   }
 
-  /** Detach / dispose / client rebind: no marker can arrive again on this binding — drain the whole FIFO so every window settles. */
+  /** Expired windows ahead of a new request: its frames would otherwise land in them. */
+  dropExpired(): ReplayWindow[] {
+    const expired = this.windows.filter((window) => window.expired);
+    for (const window of expired) this.remove(window);
+    return expired;
+  }
+
+  /** Detach / dispose / client rebind: no reply can reach this binding again. */
   drain(): ReplayWindow[] {
-    const all = [...this.windows];
-    this.windows.length = 0;
-    return all;
+    return this.windows.splice(0);
   }
 
-  /**
-   * Removes and returns every window NOT tagged with `current` — a
-   * reconnect invalidates them (their `resume()` request went out on a
-   * connection that is now gone, so their own `replay_complete` can never
-   * arrive), while a window already opened on the new connection is left
-   * queued untouched. Order among the kept windows is preserved.
-   */
+  /** Every window not sent on connection `current`: its reply died with the old socket. */
   drainStale(current: number): ReplayWindow[] {
-    const stale: ReplayWindow[] = [];
-    for (let i = this.windows.length - 1; i >= 0; i--) {
-      if (this.windows[i]!.connectionGeneration !== current) {
-        stale.unshift(...this.windows.splice(i, 1));
-      }
-    }
+    const stale = this.windows.filter((window) => window.connectionGeneration !== current);
+    for (const window of stale) this.remove(window);
     return stale;
   }
 }

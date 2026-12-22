@@ -1,39 +1,44 @@
 import { useNativeMessageActions } from './useNativeMessageActions';
-import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
 import { setComposerQuote } from '../../../store/composer-quote';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { receiveSessionLists } from './session-lists';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { router } from 'expo-router';
 import { Linking } from 'react-native';
-import type { WebView } from 'react-native-webview';
 import { getActiveBaseUrl, getActiveToken } from '../../../lib/auth';
 import {
-  commandDiagnostic,
   decodeEmbedEvent,
   embedExternalLink,
   emptyTranscriptState,
+  type BridgeEvent,
   type BridgeFailure,
   type CommandOutcome,
 } from '../../../lib/transcript-bridge';
 import type { EmbedComposerCommand as ChatCommand } from '@qlan-ro/mainframe-client-core/embed/bridge';
+import { useBridgeRequests } from './bridge-requests';
+import { usePreferenceDelivery, type Preferences } from './usePreferenceDelivery';
 
-type Command = ChatCommand | { type: 'init'; config: object } | { type: 'open-chat'; chatId: string };
+/** How the viewer wants the transcript shown; init carries it, and the host keeps the open page on it. */
+export type TranscriptDisplay = Preferences & { theme: string; fontScale: number };
 
 export function useTranscriptBridge(
   document: string,
   chatId: string | undefined,
-  theme: string,
-  fontScale: number,
+  display: TranscriptDisplay,
   generation: string,
 ) {
   const { ready, state, failure, setReadyGeneration, setState, setFailure } = usePageState(generation);
   const { web, request, acknowledge } = useBridgeRequests(document, generation);
+  const page = { ready, generation, changed: state };
+  const { showRunningSteps, showMentionedFiles } = display;
+  const preferences = useMemo(() => ({ showRunningSteps, showMentionedFiles }), [showRunningSteps, showMentionedFiles]);
+  const initialized = usePreferenceDelivery(preferences, page, request);
   const { endpoint, opened } = useChatSelection({
     chatId: ready && !failure ? chatId : undefined,
-    theme,
-    fontScale,
+    display,
     generation,
     request,
     setFailure,
+    initialized,
   });
 
   useStartupTimeout(Boolean(document && !ready && !failure), generation, setFailure);
@@ -100,73 +105,66 @@ type Receiver = {
   showActions: ReturnType<typeof useNativeMessageActions>;
 };
 
+function transcriptState(event: Extract<BridgeEvent, { type: 'chat-state' }>): typeof emptyTranscriptState {
+  return {
+    chatId: event.chatId,
+    load: event.load,
+    canSend: event.canSend,
+    running: event.runState === 'running',
+    queuedCount: event.queuedCount,
+    hasMessages: event.hasMessages,
+    contextPercent: event.contextPercent,
+    stopping: event.runState === 'cancelling',
+    queueRows: event.queueRows ?? [],
+    heldRows: event.heldRows ?? [],
+  };
+}
+
 function receiveTranscriptEvent(data: string, context: Receiver) {
-  const {
-    document,
-    generation,
-    chatId,
-    ready,
-    opened,
-    endpoint,
-    setReadyGeneration,
-    setFailure,
-    acknowledge,
-    setState,
-    showActions,
-  } = context;
+  const { document, generation, chatId, ready, opened, endpoint, setFailure } = context;
   const event = decodeEmbedEvent(data);
   if (!event) return;
+  // Parked behind the list, the page keeps its chat: what changes there is current when it comes back.
+  const followed = chatId ?? (opened.current || undefined);
+  const current = ready && chatId === opened.current;
   if (event.type === 'archive-outdated') setFailure('archive-outdated');
   if (process.env.EXPO_PUBLIC_TRANSCRIPT_DIAGNOSTICS === '1' && event.type === 'chat-state') {
     console.info('[shared transcript]', event.load, event.runState);
   }
   if (event.type === 'ready') {
     if (process.env.EXPO_PUBLIC_TRANSCRIPT_DIAGNOSTICS === '1') console.info('[shared transcript] page ready');
-    setReadyGeneration(generation);
-    setFailure((current) => (current === 'startup-timeout' ? null : current));
+    context.setReadyGeneration(generation);
+    setFailure((failure) => (failure === 'startup-timeout' ? null : failure));
   }
-  if (event.type === 'result') acknowledge(event.requestId, event.ok ? 'accepted' : (event.code ?? 'rejected'));
-  if (event.type === 'chat-state' && event.chatId === chatId) {
-    setState({
-      chatId: event.chatId,
-      load: event.load,
-      canSend: event.canSend,
-      running: event.runState === 'running',
-      queuedCount: event.queuedCount,
-      hasMessages: event.hasMessages,
-      contextPercent: event.contextPercent,
-      stopping: event.runState === 'cancelling',
-      queueRows: event.queueRows ?? [],
-    });
+  if (event.type === 'result') context.acknowledge(event.requestId, event.ok ? 'accepted' : (event.code ?? 'rejected'));
+  if (event.type === 'chat-state' && event.chatId === followed) context.setState(transcriptState(event));
+  if ((event.type === 'message-actions' || event.type === 'link-actions') && ready) context.showActions(event);
+  receiveSessionLists(event, followed);
+  if (event.type === 'open-session' && current && event.chatId === chatId && event.targetChatId !== chatId) {
+    router.push({ pathname: '/chat/[chatId]', params: { chatId: event.targetChatId, kind: event.kind } });
   }
-  if (event.type === 'message-actions' && ready) showActions(event);
-  if (event.type === 'open-session' && ready && event.chatId === chatId && chatId === opened.current) {
-    if (event.targetChatId !== chatId)
-      router.push({ pathname: '/chat/[chatId]', params: { chatId: event.targetChatId, kind: event.kind } });
-  }
-  if (event.type === 'quote' && ready && event.chatId === chatId && chatId === opened.current) {
-    setComposerQuote(event.text);
-  }
-  if (event.type === 'open-link' && ready && chatId && chatId === opened.current && endpoint.current) {
+  if (event.type === 'quote' && current && event.chatId === chatId) setComposerQuote(event.text);
+  if (event.type === 'open-link' && current && chatId && endpoint.current) {
     const url = embedExternalLink(event.url, document, endpoint.current);
     if (url) void Linking.openURL(url).catch(() => undefined);
   }
+  return event;
 }
 
 type Selection = {
   chatId?: string;
-  theme: string;
-  fontScale: number;
+  display: TranscriptDisplay;
   generation: string;
   request: ReturnType<typeof useBridgeRequests>['request'];
   setFailure: (failure: BridgeFailure) => void;
+  initialized: (generation: string, preferences: Preferences) => void;
 };
 
-function useChatSelection({ chatId, theme, fontScale, generation, request, setFailure }: Selection) {
-  const appearance = useRef({ theme, fontScale });
+function useChatSelection({ chatId, display, generation, request, setFailure, initialized }: Selection) {
+  const latest = useRef(display);
   useEffect(() => {
-    appearance.current = { theme, fontScale };
-  }, [theme, fontScale]);
+    latest.current = display;
+  });
   const page = useRef(generation);
   const opened = useRef('');
   const endpoint = useRef('');
@@ -182,33 +180,47 @@ function useChatSelection({ chatId, theme, fontScale, generation, request, setFa
   useEffect(() => {
     if (!chatId) return;
     let active = true;
-    switching.current = switching.current.then(async () => {
-      if (!active || opened.current === chatId) return;
-      const config = opened.current ? undefined : await daemonConnection().catch(() => null);
-      if (config === null) {
-        if (active) setFailure('connection-settings');
-        return;
-      }
-      if (!active) return;
-      if (config) endpoint.current = config.endpoint;
-      const outcome = await request(
-        config
-          ? { type: 'init', config: { version: 1, ...config, chatId, ...appearance.current } }
-          : { type: 'open-chat', chatId },
-        () => active,
-      ).catch(() => 'unavailable' as const);
-      if (outcome === 'accepted') {
-        if (page.current === generation) opened.current = chatId;
-      } else if (active) {
-        setFailure(config ? initFailure(outcome) : 'open-chat');
-      }
-    });
+    const selected = { chatId, generation, request, setFailure, initialized, display: latest, page, opened, endpoint };
+    switching.current = switching.current.then(() => selectChat(selected, () => active));
     return () => {
       active = false;
     };
-  }, [chatId, request, generation, setFailure]);
+  }, [chatId, request, generation, setFailure, initialized]);
 
   return { endpoint, opened };
+}
+
+type Selected = Omit<Selection, 'chatId' | 'display'> & {
+  chatId: string;
+  display: { current: TranscriptDisplay };
+  page: { current: string };
+  opened: { current: string };
+  endpoint: { current: string };
+};
+
+/** Inits the page with the chat on its first open, and switches the open page to it after that. */
+async function selectChat(selected: Selected, active: () => boolean) {
+  const { chatId, generation, request, setFailure, page, opened, endpoint } = selected;
+  if (!active() || opened.current === chatId) return;
+  const config = opened.current ? undefined : await daemonConnection().catch(() => null);
+  if (config === null) {
+    if (active()) setFailure('connection-settings');
+    return;
+  }
+  if (!active()) return;
+  if (config) endpoint.current = config.endpoint;
+  const display = selected.display.current;
+  const outcome = await request(
+    config ? { type: 'init', config: { version: 1, ...config, chatId, ...display } } : { type: 'open-chat', chatId },
+    active,
+  ).catch(() => 'unavailable' as const);
+  if (outcome === 'accepted') {
+    if (page.current !== generation) return;
+    opened.current = chatId;
+    if (config) selected.initialized(generation, display);
+  } else if (active()) {
+    setFailure(config ? initFailure(outcome) : 'open-chat');
+  }
 }
 
 function initFailure(outcome: CommandOutcome): BridgeFailure {
@@ -225,72 +237,4 @@ async function daemonConnection() {
     throw new Error('Invalid daemon origin');
   }
   return { endpoint: url.origin, token };
-}
-
-function useBridgeRequests(document: string, generation: string) {
-  const web = useRef<WebView<unknown>>(null);
-  const sequence = useRef(0);
-  const pending = useRef<{
-    id: string;
-    resolve: (outcome: CommandOutcome) => void;
-    done: Promise<CommandOutcome>;
-  } | null>(null);
-
-  useEffect(
-    () => () => {
-      pending.current?.resolve('page-reset');
-      pending.current = null;
-    },
-    [generation],
-  );
-
-  const acknowledge = (id: string, outcome: CommandOutcome) => {
-    if (pending.current?.id !== id) return;
-    const { resolve } = pending.current;
-    pending.current = null;
-    resolve(outcome);
-  };
-
-  const request = useCallback(
-    async (command: Command, active: () => boolean = () => true): Promise<CommandOutcome> => {
-      while (pending.current && active()) await pending.current.done;
-      const started = Date.now();
-      if (!web.current || !active()) return commandDiagnostic(command.type, 'unavailable', started);
-      const id = String(++sequence.current);
-      const message = JSON.stringify({ ...command, version: 1, requestId: id });
-      let finish!: (outcome: CommandOutcome) => void;
-      const done = new Promise<CommandOutcome>((resolve) => {
-        finish = resolve;
-      });
-      const inject = () =>
-        web.current?.injectJavaScript(
-          `if (location.href === ${JSON.stringify(document)}) window.mainframeTranscriptReceive?.(${message}); true;`,
-        );
-      const retry = command.type === 'send' ? setInterval(inject, 35000) : undefined;
-      const timeout = command.type === 'send' ? undefined : setTimeout(() => acknowledge(id, 'timeout'), 35000);
-      pending.current = {
-        id,
-        done,
-        resolve: (outcome) => {
-          clearTimeout(timeout);
-          clearInterval(retry);
-          finish(outcome);
-        },
-      };
-      try {
-        inject();
-      } catch {
-        acknowledge(id, 'unavailable');
-      }
-      const outcome = await done;
-      if (outcome === 'queued_message_gone') throw new ApiRequestError('Conflict', [], 409, outcome);
-      if (outcome === 'page-reset' && command.type === 'send') {
-        throw new Error('Delivery could not be confirmed. Check the conversation before sending again.');
-      }
-      return commandDiagnostic(command.type, outcome, started);
-    },
-    [document],
-  );
-
-  return { web, request, acknowledge };
 }

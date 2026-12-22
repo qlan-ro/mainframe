@@ -95,6 +95,9 @@ impl SessionSink for PresentationSink {
     fn on_cli_message(&self, text: &str) {
         self.inner.on_cli_message(text);
     }
+    fn on_notice(&self, notice: mainframe_types::acp::update::Notice) {
+        self.inner.on_notice(notice);
+    }
     fn on_skill_loaded(&self, entry: mainframe_adapter_api::LoadedSkill) {
         self.inner.on_skill_loaded(entry);
     }

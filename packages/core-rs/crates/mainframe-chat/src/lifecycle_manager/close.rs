@@ -27,6 +27,12 @@ impl ChatLifecycleManager {
 
     /// Stops the chat's tasks while its session can still stop them itself, then the session.
     pub(crate) async fn stop_with_tasks(&self, chat_id: &str) -> Result<(), AdapterError> {
+        self.kill_tasks(chat_id).await;
+        self.try_stop_chat(chat_id).await
+    }
+
+    /// Stops the chat's background tasks, through its session while it has one.
+    pub(crate) async fn kill_tasks(&self, chat_id: &str) {
         let session = self
             .get_active(chat_id)
             .and_then(|cell| cell.lock_recover().session.clone());
@@ -34,7 +40,6 @@ impl ChatLifecycleManager {
             .deps
             .kill_tasks_for_chat(chat_id, None, session)
             .await;
-        self.try_stop_chat(chat_id).await
     }
 
     /// Marks the stopped chat archived. The in-memory per-chat state is dropped
@@ -91,6 +96,21 @@ impl ChatLifecycleManager {
 
         self.finish_archive(chat_id).await;
         removal
+    }
+
+    /// `session/delete`'s last step, on a stopped chat already marked deleted:
+    /// frees what an archive frees, but removes no worktree or attachment.
+    pub(crate) async fn finish_delete_chat(&self, chat_id: &str, chat: &Chat) {
+        self.shared.orchestration.revoke(chat_id);
+        let project_path = self.shared.deps.projects_get_path(&chat.project_id);
+        let effective_path = chat.worktree_path.clone().or_else(|| project_path.clone());
+        let chat = Some(chat.clone());
+        self.release_archived_scope(chat_id, &chat, &project_path, &effective_path)
+            .await;
+        info!(chat_id, "chat deleted");
+        self.shared.emit(DaemonEvent::ChatEnded {
+            chat_id: chat_id.to_string(),
+        });
     }
 
     /// Stop a running session without ending the chat, dropping its handle even when it would not stop.

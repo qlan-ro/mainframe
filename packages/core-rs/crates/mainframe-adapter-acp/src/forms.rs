@@ -11,6 +11,7 @@ struct Field {
     kind: String,
     required: bool,
     choices: Vec<(String, Value)>,
+    schema: Value,
 }
 
 impl Form {
@@ -37,29 +38,35 @@ impl Form {
         })
     }
 
+    /// A question per field, under the field's own key, carrying its schema
+    /// and each choice's value so a form can ask for exactly what it asked.
+    /// The form names no tool call: `Gates` sets the tool id to the request id.
     pub fn request(&self) -> ControlRequest {
         let questions: Vec<_> = self
             .fields
             .iter()
-            .enumerate()
-            .map(|(index, f)| {
+            .map(|f| {
                 let options: Vec<_> = f
                     .choices
                     .iter()
-                    .map(|(label, _)| json!({"label":label}))
+                    .map(|(label, value)| json!({"label":label,"value":value}))
                     .collect();
-                json!({"id":format!("field-{index}"),"header":self.message,"question":f.question,
-                   "options":options,"multiSelect":f.kind=="array"})
+                json!({"id":f.key,"header":self.message,"question":f.question,"options":options,
+                   "multiSelect":f.kind=="array","schema":f.schema,"required":f.required})
             })
             .collect();
         ControlRequest {
             request_id: String::new(),
             tool_name: "AskUserQuestion".into(),
-            tool_use_id: nanoid::nanoid!(),
-            input: [("questions".into(), json!(questions))].into(),
+            tool_use_id: String::new(),
+            input: [
+                ("message".into(), json!(self.message)),
+                ("questions".into(), json!(questions)),
+            ]
+            .into(),
             suggestions: vec![],
             decision_reason: None,
-            options: Some(vec![]),
+            options: None,
         }
     }
 
@@ -69,11 +76,8 @@ impl Form {
         }
         let answers = r.updated_input.as_ref().and_then(|i| i.get("answers"));
         let mut content = json!({});
-        for (index, f) in self.fields.iter().enumerate() {
-            let value = answers.and_then(|a| {
-                a.get(format!("field-{index}"))
-                    .or_else(|| a.get(&f.question))
-            });
+        for f in &self.fields {
+            let value = answers.and_then(|a| a.get(&f.key).or_else(|| a.get(&f.question)));
             match value.and_then(|v| f.convert(v)) {
                 Some(v) => content[&f.key] = v,
                 None if f.required || value.is_some() => return json!({"action":"cancel"}),
@@ -104,6 +108,7 @@ impl Field {
             kind: kind.into(),
             required,
             choices,
+            schema: s.clone(),
         })
     }
     fn convert(&self, v: &Value) -> Option<Value> {

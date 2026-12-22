@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use chrono::DateTime;
+use mainframe_github::device::GithubDeviceFlow;
 use tempfile::{TempDir, tempdir};
 use wiremock::matchers::{body_string_contains, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -41,11 +42,15 @@ async fn store_with(
         inner.set("github", creds).await.unwrap();
     }
     let now = DateTime::from_timestamp_millis(NOW_MS).unwrap();
-    let store = RefreshingCredentialStore::with_token_url(
-        inner.clone(),
-        Arc::new(FakeClock(now.fixed_offset())),
+    let github = GithubDeviceFlow::with_urls(
+        "http://unused",
         format!("{}/token", server.uri()),
         "test-client",
+    );
+    let store = RefreshingCredentialStore::with_github(
+        inner.clone(),
+        Arc::new(FakeClock(now.fixed_offset())),
+        github,
     );
     (Arc::new(store), inner, dir)
 }

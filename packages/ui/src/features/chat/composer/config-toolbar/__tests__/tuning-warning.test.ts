@@ -4,6 +4,7 @@ import type { AdapterModel, Chat } from '@qlan-ro/mainframe-types';
 import {
   resolveTuningChange,
   shouldWarnTuningChange,
+  type TuningChange,
   type TuningChangeRequest,
   type TuningWarningContext,
 } from '../tuning-warning';
@@ -33,6 +34,36 @@ it.each<[string, Partial<TuningWarningContext>, TuningChangeRequest, string | nu
   const change = resolveTuningChange(context as TuningWarningContext, request)!;
 
   expect(change).toEqual({ ...request, from });
+  expect(shouldWarnTuningChange({ change, hasMessages: true, suppressed: false })).toBe(warns);
+});
+
+it.each<[string, Partial<TuningWarningContext>, TuningChangeRequest, TuningChange, boolean]>([
+  [
+    'giving up an effort the default matches changes nothing',
+    { chat: { effort: 'high' } as Chat, providerDefaults: { defaultEffort: 'high' }, model: SONNET },
+    { kind: 'effort', to: null },
+    { kind: 'effort', from: 'high', to: 'high' },
+    false,
+  ],
+  [
+    'giving up an effort for another default warns',
+    { chat: { effort: 'max' } as Chat, providerDefaults: { defaultEffort: 'high' }, model: SONNET },
+    { kind: 'effort', to: null },
+    { kind: 'effort', from: 'max', to: 'high' },
+    true,
+  ],
+  [
+    'a model at a level is one change',
+    { chat: { effort: 'high' } as Chat, model: SONNET },
+    { kind: 'both', model: 'opus', effort: 'max' },
+    { kind: 'both', from: 'sonnet high', to: 'opus max' },
+    true,
+  ],
+])('%s', (_case, ctx, request, expected, warns) => {
+  const context = { model: null, providerDefaults: undefined, hasMessages: true, contextTokens: null, ...ctx };
+  const change = resolveTuningChange(context as TuningWarningContext, request)!;
+
+  expect(change).toEqual(expected);
   expect(shouldWarnTuningChange({ change, hasMessages: true, suppressed: false })).toBe(warns);
 });
 

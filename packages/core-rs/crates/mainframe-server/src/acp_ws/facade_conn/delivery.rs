@@ -109,6 +109,7 @@ impl FacadeConnection {
                 mainframe_acp::tool_images::reference_images(chat_id, update);
             }
         }
+        self.note_replayed(chat_id, &updates);
         let (mut rows, rest) = turn_rows::group(updates);
         turn_rows::stamp(&mut rows, &plan.stamp);
         turn_rows::mark_edges(
@@ -134,6 +135,7 @@ impl FacadeConnection {
             }
         }
         if self.is_compressed_replay_opted_in() {
+            self.note_replayed(chat_id, &updates);
             for note in mainframe_acp::replay_batch_notifications(chat_id, &updates) {
                 self.send_json(&note);
             }

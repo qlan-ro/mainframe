@@ -60,6 +60,9 @@ impl Adapter for ClaudeAdapter {
     fn supports_steer(&self) -> bool {
         true
     }
+    fn reports_background_work(&self) -> bool {
+        true
+    }
     fn capabilities(&self) -> AdapterCapabilities {
         AdapterCapabilities {
             plan_mode: true,

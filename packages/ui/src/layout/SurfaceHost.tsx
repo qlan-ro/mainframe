@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { lazy, Suspense, memo, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { ChatSurface } from '@/features/sessions/new-thread/ChatSurface';
 import { useLayoutStore, type SurfaceId } from '@/store/layout';
 import { emitSurfaceIntent, onSurfaceIntent } from '@/store/surface-intents';
@@ -10,11 +10,14 @@ import { cn } from '@/lib/utils';
 import { surfaceNavigation } from './surface-navigation';
 import { SurfDivider } from './SurfDivider';
 import { useWorkspaceSlide, type SlidePhase } from './use-workspace-slide';
-import { WorkspaceSurface } from './surfaces/WorkspaceSurface';
 
 import { ChatColumnHeader } from '@/features/chat/thread/ChatColumnHeader';
 import { ShowSidebar } from './TitleBar';
 import { TitleBarWorkspace } from './TitleBarWorkspace';
+
+const WorkspaceSurface = lazy(() =>
+  import('./surfaces/WorkspaceSurface').then((m) => ({ default: m.WorkspaceSurface })),
+);
 
 const PANEL_LAYOUT = 'flex flex-col overflow-hidden bg-background';
 
@@ -108,7 +111,9 @@ function WorkspacePanel({ phase, beside, single, hidden, select }: WorkspacePane
           {!beside && <ShowSidebar />}
           <TitleBarWorkspace />
         </header>
-        <WorkspaceSurface leaving={leaving} visible={!hidden} />
+        <Suspense fallback={null}>
+          <WorkspaceSurface leaving={leaving} visible={!hidden} />
+        </Suspense>
       </div>
     </div>
   );

@@ -1,5 +1,6 @@
 use super::*;
 use mainframe_types::model_choice::SessionEffort;
+use mainframe_types::skill::SkillInvocation;
 use std::path::PathBuf;
 
 #[path = "session_history.rs"]
@@ -133,6 +134,19 @@ pub trait AdapterSession: Send + Sync {
         images: Vec<ImageInput>,
         uuid: Option<String>,
     ) -> BoxFuture<'_, Result<(), AdapterError>>;
+    /// [`Self::send_message`] that also runs `skill`, for an adapter whose
+    /// skills provider reports `structured_invocation`. Any other adapter
+    /// refuses, so the skill is never silently left out.
+    fn send_skill_message(
+        &self,
+        message: String,
+        images: Vec<ImageInput>,
+        skill: SkillInvocation,
+        uuid: Option<String>,
+    ) -> BoxFuture<'_, Result<(), AdapterError>> {
+        let _ = (message, images, skill, uuid);
+        Box::pin(async { Err(AdapterError::Unsupported("run a skill selection")) })
+    }
     fn respond_to_permission(
         &self,
         response: ControlResponse,
@@ -147,6 +161,11 @@ pub trait AdapterSession: Send + Sync {
                 .map(|()| mainframe_types::adapter::InterruptOutcome::Stopped)
         })
     }
+    /// Stop the turn, leaving work that runs apart from it going. An adapter
+    /// that cannot tell the two apart stops everything.
+    fn interrupt_foreground(&self) -> BoxFuture<'_, Result<(), AdapterError>> {
+        self.interrupt()
+    }
     fn model_requires_restart(&self, _model: &str) -> bool {
         false
     }
@@ -156,11 +175,6 @@ pub trait AdapterSession: Send + Sync {
     fn set_model(&self, model: String) -> BoxFuture<'_, Result<(), AdapterError>>;
     fn set_permission_mode(&self, mode: ExecutionMode) -> BoxFuture<'_, Result<(), AdapterError>>;
     fn set_plan_mode(&self, on: bool) -> BoxFuture<'_, Result<(), AdapterError>>;
-    fn send_command(
-        &self,
-        command: String,
-        args: Option<String>,
-    ) -> BoxFuture<'_, Result<(), AdapterError>>;
     fn acknowledges_queued_input_by_echo(&self) -> bool {
         false
     }
@@ -168,14 +182,6 @@ pub trait AdapterSession: Send + Sync {
         false
     }
     fn clear_queued_write_guard(&self, _uuid: &str) {}
-    fn send_queued_command(
-        &self,
-        command: String,
-        args: Option<String>,
-        _uuid: String,
-    ) -> BoxFuture<'_, Result<(), AdapterError>> {
-        self.send_command(command, args)
-    }
     fn cancel_queued_message(&self, uuid: String) -> BoxFuture<'_, Result<bool, AdapterError>>;
     fn get_context_files(&self) -> ContextFiles;
     fn load_history(&self) -> BoxFuture<'_, Result<Vec<ChatMessage>, AdapterError>>;

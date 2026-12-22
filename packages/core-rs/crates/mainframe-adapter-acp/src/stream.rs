@@ -1,13 +1,12 @@
+use crate::tool::{Call, Shape};
 use mainframe_adapter_api::SessionSink;
 use mainframe_types::{
     adapter::{ContextUsage, MessageMetadata, SessionOptions},
-    chat::{
-        ChatMessage, ChatMessageType as Role, MessageContent as Block, MessageContentNode as Node,
-    },
+    chat::{ChatMessage, ChatMessageType as Role, MessageContent as Block},
     content::LeafContent,
 };
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 pub struct Stream {
     pub live: bool,
@@ -17,7 +16,12 @@ pub struct Stream {
     text: String,
     chunk: String,
     id: String,
-    tools: HashMap<String, String>,
+    calls: HashMap<String, Call>,
+    finished: HashSet<String>,
+    /// A call that has said nothing of its arguments, while nothing else has happened since.
+    waiting: Option<String>,
+    /// The turn was cancelled: a call that fails from here on was stopped.
+    pub stopping: bool,
 }
 
 impl Stream {
@@ -30,17 +34,23 @@ impl Stream {
             text: String::new(),
             chunk: String::new(),
             id: nanoid::nanoid!(),
-            tools: HashMap::new(),
+            calls: HashMap::new(),
+            finished: HashSet::new(),
+            waiting: None,
+            stopping: false,
         }
     }
     pub fn accepts(&self, p: &Value) -> bool {
         self.live && self.session.is_some() && self.session.as_deref() == p["sessionId"].as_str()
     }
     pub fn update(&mut self, p: &Value, sink: Option<&dyn SessionSink>) {
+        let u = &p["update"];
+        if u["sessionUpdate"] == "available_commands_update" {
+            return self.commands(p, sink);
+        }
         if self.session.is_none() || self.session.as_deref() != p["sessionId"].as_str() {
             return;
         }
-        let u = &p["update"];
         let sink = sink.filter(|_| self.live);
         match u["sessionUpdate"].as_str() {
             Some(kind @ ("agent_message_chunk" | "agent_thought_chunk" | "user_message_chunk")) => {
@@ -50,7 +60,7 @@ impl Stream {
                 self.chunk(kind, &u["content"], sink);
             }
             Some("tool_call" | "tool_call_update") => {
-                self.flush(sink);
+                self.flush_text(sink);
                 self.tool(u, sink);
             }
             Some("usage_update") => {
@@ -66,11 +76,27 @@ impl Stream {
                     });
                 }
             }
+            Some("plan") => {
+                if let Some(s) = sink {
+                    s.on_todo_update(crate::plan::todos(&u["entries"]));
+                }
+            }
             _ => {}
         }
     }
 
+    /// Agents advertise commands during setup, before its reply names the session.
+    fn commands(&self, p: &Value, sink: Option<&dyn SessionSink>) {
+        let ours = self
+            .session
+            .as_deref()
+            .is_none_or(|session| p["sessionId"].as_str() == Some(session));
+        if let (true, Some(s)) = (ours, sink) {
+            s.on_available_commands(crate::commands::provider_commands(&p["update"]));
+        }
+    }
     fn chunk(&mut self, kind: &str, c: &Value, sink: Option<&dyn SessionSink>) {
+        self.show_waiting(sink);
         if kind != self.chunk {
             self.flush(sink);
             self.chunk = kind.into()
@@ -118,6 +144,10 @@ impl Stream {
         })
     }
     pub fn flush(&mut self, sink: Option<&dyn SessionSink>) {
+        self.flush_text(sink);
+        self.show_waiting(sink);
+    }
+    fn flush_text(&mut self, sink: Option<&dyn SessionSink>) {
         if self.text.is_empty() {
             return;
         }
@@ -155,74 +185,76 @@ impl Stream {
         let Some(id) = u["toolCallId"].as_str() else {
             return;
         };
-        if !self.tools.contains_key(id) {
-            let name = u["title"]
-                .as_str()
-                .or(u["kind"].as_str())
-                .unwrap_or("Tool")
-                .into();
-            let input = serde_json::from_value(u["rawInput"].clone()).unwrap_or_default();
-            self.emit(
-                Role::Assistant,
-                Block::Node(Node::ToolUse {
-                    id: id.into(),
-                    name,
-                    input,
-                    timing: None,
-                    command_execution: None,
-                    parent_tool_use_id: None,
-                }),
-                sink,
-            );
-            self.tools.insert(id.into(), String::new());
+        if self.finished.contains(id) {
+            return;
         }
-        let output = tool_output(u);
-        if !output.is_empty() {
-            self.tools.insert(id.into(), output);
+        if self.waiting.as_deref() != Some(id) {
+            self.show_waiting(sink);
         }
-        if let Some(status @ ("completed" | "failed" | "cancelled")) = u["status"].as_str() {
-            let content = self.tools.remove(id).unwrap_or_default();
-            self.emit(
-                Role::ToolResult,
-                Block::Node(Node::ToolResult {
-                    tool_use_id: id.into(),
-                    content,
-                    is_error: status == "failed",
-                    denied: false,
-                    interrupted: status == "cancelled",
-                    structured_patch: None,
-                    original_file: None,
-                    modified_file: None,
-                    images: vec![],
-                    parent_tool_use_id: None,
-                }),
-                sink,
-            );
+        let call = self.calls.entry(id.into()).or_default();
+        call.merge(u);
+        if call.ready() {
+            self.show(id, sink);
+        } else if !call.shown() {
+            self.waiting = Some(id.into());
         }
+        self.finish(id, sink);
     }
-}
 
-fn tool_output(u: &Value) -> String {
-    let chunks: Vec<_> = u["content"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|c| match c["type"].as_str()? {
-            "content" => c["content"]["text"].as_str().map(String::from),
-            "diff" => Some(format!(
-                "{}\n{}",
-                c["path"].as_str()?,
-                c["newText"].as_str()?
-            )),
-            _ => None,
-        })
-        .collect();
-    if !chunks.is_empty() {
-        return chunks.join("\n");
+    fn show_waiting(&mut self, sink: Option<&dyn SessionSink>) {
+        if let Some(id) = self.waiting.take() {
+            self.show(&id, sink);
+        }
     }
-    match &u["rawOutput"] {
-        Value::String(s) => s.clone(),
-        Value::Null => String::new(),
-        other => other.to_string(),
+    fn show(&mut self, id: &str, sink: Option<&dyn SessionSink>) {
+        if self.waiting.as_deref() == Some(id) {
+            self.waiting = None;
+        }
+        let Some(call) = self.calls.get_mut(id).filter(|c| !c.shown()) else {
+            return;
+        };
+        let block = call.tool_use(id);
+        self.emit(Role::Assistant, block, sink);
+    }
+    fn finish(&mut self, id: &str, sink: Option<&dyn SessionSink>) {
+        if !self
+            .calls
+            .get(id)
+            .is_some_and(|c| c.shown() && c.finished())
+        {
+            return;
+        }
+        if let Some(call) = self.calls.remove(id) {
+            self.finished.insert(id.into());
+            self.emit(Role::ToolResult, call.result(id, self.stopping), sink);
+        }
+    }
+
+    /// A call the agent asks about: shown before the question, in the shape the question names.
+    pub fn gate(&mut self, tool: &Value, sink: Option<&dyn SessionSink>) -> Option<Shape> {
+        let id = tool["toolCallId"].as_str()?;
+        if self.finished.contains(id) {
+            return None;
+        }
+        self.flush_text(sink);
+        if self.waiting.as_deref() != Some(id) {
+            self.show_waiting(sink);
+        }
+        let call = self.calls.entry(id.into()).or_default();
+        call.merge(tool);
+        let shape = call.shape();
+        self.show(id, sink);
+        self.finish(id, sink);
+        Some(shape)
+    }
+    /// The user refused the call: what the agent reports next is a refusal, not a failure.
+    pub fn deny(&mut self, id: &str) {
+        if let Some(call) = self.calls.get_mut(id) {
+            call.denied = true;
+        }
+    }
+    pub fn end_turn(&mut self, sink: Option<&dyn SessionSink>) {
+        self.flush(sink);
+        self.stopping = false;
     }
 }

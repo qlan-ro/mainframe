@@ -132,7 +132,7 @@ pub(crate) fn latest_occurrence_at_or_before<Tz: TimeZone>(
 
 /// Naive local `YYYY-MM-DDTHH:mm:ss` (Node scheduler.ts toLocalIso) — feeds
 /// `trigger.scheduledFor` and the dedup key `<triggerId>|<scheduledFor>`,
-/// which must be byte-identical across engines sharing an automations.db.
+/// which must be byte-identical across engines sharing a database.
 pub(crate) fn scheduled_for_string<Tz: TimeZone>(occurrence: &DateTime<Tz>) -> String {
     occurrence
         .naive_local()

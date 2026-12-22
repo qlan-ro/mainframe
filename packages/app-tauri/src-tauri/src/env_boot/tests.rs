@@ -21,6 +21,7 @@ fn config(dir: &Path, shell: &Path, daemon_wait: Duration) -> EnvBootConfig {
         home: Some(dir.join("home")),
         daemon_wait,
         kill_after: Duration::from_secs(20),
+        cached_refresh_delay: Duration::ZERO,
         base_env: Env::new(),
     }
 }

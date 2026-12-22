@@ -2,7 +2,8 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { parentOfSideChat } from '@/features/side-chat/side-chat-ids';
-import { archiveChat, discardChat, getChat, listChats, renameChat, unarchiveChat } from '@/lib/api/chats';
+import { archiveChat, discardChat, getChat, listChats, unarchiveChat } from '@/lib/api/chats';
+import { renameAcpSession } from '@/lib/daemon/acp-sessions';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { stageArchiveChoice, stageDiscard, stageLocalOnlyRemoval } from '../archive-confirm-bridge';
 import { mfToast } from '@/lib/toast';
@@ -10,6 +11,7 @@ import { makeChatsRemoteAdapter } from '../chats-remote-adapter';
 import { resetSessionListLoadState, useSessionListLoadState } from '../list-load-state';
 
 vi.mock('@/lib/api/chats');
+vi.mock('@/lib/daemon/acp-sessions');
 vi.mock('@/lib/toast', () => ({ mfToast: { warning: vi.fn() } }));
 
 const PORT = 31415;
@@ -34,12 +36,12 @@ beforeEach(() => {
   resetSessionListLoadState();
 });
 
-it('lists every chat, temporary ones included, and keeps the custom of one whose row did not change', async () => {
+it('lists recent chats, temporary ones included, and keeps the custom of one whose row did not change', async () => {
   const adapter = makeChatsRemoteAdapter(PORT);
   const other = { ...CHAT, id: 'chat-2', status: 'archived', sideChatId: 'side-2' } as Chat;
   list.mockResolvedValueOnce([CHAT, other]);
   const first = await adapter.list();
-  expect(list).toHaveBeenCalledExactlyOnceWith(PORT, { includeTemporary: true });
+  expect(list).toHaveBeenCalledExactlyOnceWith(PORT, { includeTemporary: true, recent: 100, keep: [] });
   expect(first.threads).toMatchObject([
     { remoteId: 'chat-1', status: 'regular', custom: { pinned: true } },
     { remoteId: 'chat-2', status: 'archived' },
@@ -110,7 +112,7 @@ it.each([true, false])(
   },
 );
 
-it('opens a temporary chat, refuses a side chat, and hides an automation chat until a list shows it', async () => {
+it('opens a temporary chat, refuses a side chat, and keeps an open automation chat hidden on reload', async () => {
   const adapter = makeChatsRemoteAdapter(PORT);
   const open = (chat: Partial<Chat>) => {
     vi.mocked(getChat).mockResolvedValueOnce({ ...CHAT, ...chat });
@@ -124,13 +126,19 @@ it('opens a temporary chat, refuses a side chat, and hides an automation chat un
   const automation = { automationRunId: 'run-1', parentChatId: 'parent' };
   expect((await open(automation)).custom).toMatchObject({ hiddenAutomationChat: true });
   list.mockResolvedValueOnce([{ ...CHAT, ...automation }]);
-  expect((await adapter.list()).threads[0]?.custom).not.toHaveProperty('hiddenAutomationChat');
+  expect((await adapter.list()).threads[0]?.custom).toHaveProperty('hiddenAutomationChat', true);
 });
 
-it('renames and unarchives on the daemon, and leaves the title to it', async () => {
+it('renames over ACP on the listed chat’s adapter, unarchives on the daemon, and leaves the title to it', async () => {
   const adapter = makeChatsRemoteAdapter(PORT);
+  await adapter.rename('unlisted', 'Draft title');
+  list.mockResolvedValueOnce([CHAT]);
+  await adapter.list();
   await adapter.rename('chat-1', 'New title');
-  expect(renameChat).toHaveBeenCalledExactlyOnceWith(PORT, 'chat-1', 'New title');
+  expect(vi.mocked(renameAcpSession).mock.calls).toEqual([
+    [PORT, 'unlisted', 'Draft title', undefined],
+    [PORT, 'chat-1', 'New title', CHAT.adapterId],
+  ]);
   await adapter.unarchive('chat-1');
   expect(unarchiveChat).toHaveBeenCalledExactlyOnceWith(PORT, 'chat-1');
   const title = await adapter.generateTitle('chat-1', []);

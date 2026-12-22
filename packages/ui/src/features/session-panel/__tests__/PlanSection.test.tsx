@@ -2,18 +2,27 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import type { TodoItem } from '@qlan-ro/mainframe-types';
+import type { PlanContent, PlanEntry } from '@qlan-ro/mainframe-types';
 import { expect, it, vi } from 'vitest';
 
-const session = vi.hoisted(() => ({ todos: [] as TodoItem[] }));
-vi.mock('@/store/session-todos', () => ({ useSessionTodos: () => session.todos }));
-vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => ({ chatId: 'chat-9' }) }));
+const session = vi.hoisted(() => ({ plans: [] as PlanContent[] }));
+vi.mock('@/features/chat/runtime/chat-extras', () => ({
+  useChatExtrasSelector: (select: (extras: unknown) => unknown) => select({ state: { plans: session.plans } }),
+}));
 
 import { PlanSection } from '../PlanSection';
 
-const done = (content: string): TodoItem => ({ content, status: 'completed', activeForm: '' });
-const todo = (content: string): TodoItem => ({ content, status: 'pending', activeForm: '' });
-const running = (content: string, activeForm = ''): TodoItem => ({ content, status: 'in_progress', activeForm });
+const entry = (content: string, status: PlanEntry['status'], activeForm?: string): PlanEntry => ({
+  content,
+  status,
+  priority: 'medium',
+  ...(activeForm && { _meta: { '_mainframe.dev': { activeForm } } }),
+});
+const done = (content: string) => entry(content, 'completed');
+const todo = (content: string) => entry(content, 'pending');
+const running = (content: string, activeForm?: string) => entry(content, 'in_progress', activeForm);
+const stepList = (entries: PlanEntry[]): PlanContent => ({ type: 'items', planId: 'todos', entries });
+const proposal: PlanContent = { type: 'markdown', planId: 'plan-proposal-r1', content: '## Ship it' };
 
 function Plan() {
   const [open, setOpen] = useState(false);
@@ -30,7 +39,8 @@ const steps = () => screen.queryAllByRole('listitem').map((item) => item.textCon
 
 it('folds to its count and the step in progress, and opens from the keyboard to a list that takes no focus', async () => {
   const build = running('Build the section', 'Building the section');
-  session.todos = [done('Read the plan'), done('Write the tests'), build, todo('Run the suite'), todo('Typecheck')];
+  const entries = [done('Read the plan'), done('Write the tests'), build, todo('Run the suite'), todo('Typecheck')];
+  session.plans = [stepList(entries), proposal];
   render(<Plan />);
   await userEvent.tab();
   await userEvent.tab();
@@ -57,7 +67,7 @@ it('folds to its count and the step in progress, and opens from the keyboard to 
 });
 
 it('shows the next step while none is in progress, steps that finish out of order, a finished plan, or nothing', async () => {
-  const cases: [TodoItem[], string, string[]][] = [
+  const cases: [PlanEntry[], string, string[]][] = [
     [[done('One'), todo('Two')], 'Next: Two', ['Done: One', 'Next: Two']],
     [
       [running('One'), done('Two'), todo('Three')],
@@ -66,8 +76,8 @@ it('shows the next step while none is in progress, steps that finish out of orde
     ],
     [[done('One'), done('Two')], 'All 2 steps done', ['Done: One', 'Done: Two']],
   ];
-  for (const [todos, folded, open] of cases) {
-    session.todos = todos;
+  for (const [entries, folded, open] of cases) {
+    session.plans = [stepList(entries)];
     const { unmount } = render(<Plan />);
     expect(screen.getByTestId('session-panel-plan').textContent).toMatch(new RegExp(`${folded}$`));
     expect(document.querySelectorAll('.animate-spin')).toHaveLength(folded.startsWith('In progress') ? 1 : 0);
@@ -75,7 +85,10 @@ it('shows the next step while none is in progress, steps that finish out of orde
     expect(steps()).toEqual(open);
     unmount();
   }
-  session.todos = [];
-  render(<Plan />);
-  expect(screen.queryByTestId('session-panel-plan')).toBeNull();
+  for (const plans of [[], [proposal]]) {
+    session.plans = plans;
+    const { unmount } = render(<Plan />);
+    expect(screen.queryByTestId('session-panel-plan'), 'a proposal shows on its gate card').toBeNull();
+    unmount();
+  }
 });

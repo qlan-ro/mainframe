@@ -267,7 +267,7 @@ async fn finishing_a_todo_warns_about_its_open_dependencies() {
     assert_eq!(notifications(&h), [warning]);
 }
 
-/// The `todos` skill and lane scripts write `data.db` directly.
+/// The `todos` skill and lane scripts write `mainframe.db` directly.
 #[tokio::test]
 async fn values_other_tools_stored_neither_hide_todos_nor_get_rewritten() {
     let h = Harness::new().await;

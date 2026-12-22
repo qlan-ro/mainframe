@@ -1,59 +1,44 @@
 /// Dropping `ItemMeta.streaming` needs no special-casing in the diff engine —
-/// it is just another meta change, so it rides whichever shape
-/// `content_revision` already picks: a meta-only patch when content is
-/// unchanged, or the new meta on the first chunk when content also grew.
+/// it is just another meta change: a metadata-only upsert that removes the
+/// key, ahead of any chunks the same diff carries.
 #[test]
 fn a_streaming_drop_is_a_meta_patch_in_the_same_diff() {
     let with_streaming = serde_json::json!({ "containerId": "m1", "streaming": true });
     let without_streaming = serde_json::json!({ "containerId": "m1" });
+    let drop_streaming = Some(Some(serde_json::json!({ "streaming": null })));
+    let message = |id: &str, text: &str, meta: &Value| EncodedItem::Message {
+        id: id.to_string(),
+        role: ItemRole::Agent,
+        content: vec![text_block(text)],
+        meta: Some(meta.clone()),
+    };
 
     // Unchanged content: a meta-only upsert, content omitted.
     let mut state = SessionState::new();
-    state.diff(&[EncodedItem::Message {
-        id: "m1".to_string(),
-        role: ItemRole::Agent,
-        content: vec![text_block("Riv")],
-        meta: Some(with_streaming.clone()),
-    }]);
-
-    let updates = state.diff(&[EncodedItem::Message {
-        id: "m1".to_string(),
-        role: ItemRole::Agent,
-        content: vec![text_block("Riv")],
-        meta: Some(without_streaming.clone()),
-    }]);
+    state.diff(&[message("m1", "Riv", &with_streaming)]);
+    let updates = state.diff(&[message("m1", "Riv", &without_streaming)]);
     assert_eq!(updates.len(), 1);
     let SessionUpdate::AgentMessage(upsert) = &updates[0] else {
         panic!("expected an AgentMessage upsert");
     };
     assert_eq!(upsert.content, None, "content stays omitted, unchanged");
-    assert_eq!(upsert.meta, Some(Some(without_streaming.clone())));
+    assert_eq!(upsert.meta, drop_streaming);
 
-    // Added text AND a dropped flag: one chunk, carrying the new meta.
+    // Added text AND a dropped flag: the meta-only upsert, then the chunk.
     let mut state = SessionState::new();
-    state.diff(&[EncodedItem::Message {
-        id: "m2".to_string(),
-        role: ItemRole::Agent,
-        content: vec![text_block("Riv")],
-        meta: Some(with_streaming),
-    }]);
-
-    let updates = state.diff(&[EncodedItem::Message {
-        id: "m2".to_string(),
-        role: ItemRole::Agent,
-        content: vec![text_block("Rivers flow")],
-        meta: Some(without_streaming.clone()),
-    }]);
-    assert_eq!(updates.len(), 1);
-    let SessionUpdate::AgentMessageChunk(chunk) = &updates[0] else {
+    state.diff(&[message("m2", "Riv", &with_streaming)]);
+    let updates = state.diff(&[message("m2", "Rivers flow", &without_streaming)]);
+    assert_eq!(updates.len(), 2);
+    let SessionUpdate::AgentMessage(upsert) = &updates[0] else {
+        panic!("expected the meta-only upsert first");
+    };
+    assert_eq!(upsert.content, None);
+    assert_eq!(upsert.meta, drop_streaming);
+    let SessionUpdate::AgentMessageChunk(chunk) = &updates[1] else {
         panic!("expected a chunk");
     };
     assert_eq!(chunk.content, text_block("ers flow"));
-    assert_eq!(
-        chunk.meta,
-        Some(without_streaming),
-        "the chunk that drops the flag carries the new meta"
-    );
+    assert_eq!(chunk.meta, None, "the chunk carries no item metadata");
 }
 
 /// A new item's complete first frame (live or replayed) carries

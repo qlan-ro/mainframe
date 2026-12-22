@@ -15,7 +15,6 @@
  *   ui-prefs, tutorial, theme, tabs, editor, overlays.
  */
 import { GENERAL_DEFAULTS } from '@qlan-ro/mainframe-types';
-import { useSessionTodosStore } from '@/store/session-todos';
 import { useUnreadStore } from '@/store/unread-store';
 import { useActiveBasesStore } from '@/store/active-bases-store';
 import { useSandboxStore } from '@/store/sandbox';
@@ -33,8 +32,6 @@ import { useSetupAdvisorStore } from '@/features/setup-advisor/use-setup-advisor
 import { bumpSkillsRevalidation } from '@/features/skills/use-skills-revalidation';
 
 export function resetDaemonScopedStores(): void {
-  useSessionTodosStore.setState({ byChat: {} });
-
   useUnreadStore.setState({ unread: new Set<string>() });
 
   useActiveBasesStore.setState({ bases: {}, scopeKey: null, tree: null });

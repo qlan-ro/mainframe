@@ -58,7 +58,7 @@ impl ResumePort for Port {
             ResumeSnapshot {
                 messages: self.0.clone(),
                 streaming: None,
-                pending: None,
+                pending: Vec::new(),
             }
         })
     }

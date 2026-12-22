@@ -140,7 +140,7 @@ export function useChatThreadRuntime(
   const onNew = useCallback(
     async (message: AppendMessage): Promise<void> => {
       const unsentId = unsentIdOf(message);
-      // createChat can 401 before a pending bubble exists, after the composer reset.
+      // Creating the chat can fail before a pending bubble exists, after the composer reset.
       try {
         if (!controller.hasRemoteId()) {
           const { remoteId } = await createForLocal(controller.getThreadId(), port);

@@ -142,45 +142,19 @@ fn reject_on_request_user_input_sends_no_answer() {
     assert_eq!(calls.lock().unwrap()[0].1, json!({ "answers": {} }));
 }
 
+/// Choices sent in the legacy top-level list would otherwise reach no client:
+/// the facade offers a question's choices from the question alone.
 #[test]
-fn a_plain_option_answer_selects_a_real_question_choice() {
-    let (handler, calls, request) = setup_ask(
+fn a_lone_legacy_question_carries_the_top_level_choices() {
+    let (_, _, request) = setup_ask(
         "q1",
         "Proceed?",
-        json!([[{ "label": "Yes" }], [{ "label": "No" }]]),
+        json!([[{ "label": "Yes" }], [{ "label": "  " }], [{ "label": "No" }]]),
         21,
     );
-    let options = request
-        .options
-        .as_ref()
-        .expect("requestUserInput must carry adapter-supplied options");
-    let yes = options
-        .iter()
-        .find(|o| o.name == "Yes")
-        .expect("a Yes option for the offered choice");
-    let updated_input = yes
-        .meta
-        .as_ref()
-        .and_then(|m| m.get("_mainframe.dev"))
-        .and_then(|ns| ns.get("updatedInput"))
-        .cloned()
-        .expect("the Yes option must carry its own updatedInput answer");
-
-    // Mirrors what `gates::parse_answer` (mainframe-acp) does for a plain
-    // `{outcome:"selected", optionId}` answer: map the option's own kind to
-    // a behavior and copy its meta's updatedInput onto the response.
-    resolve(
-        &handler,
-        json!({
-            "requestId": request.request_id,
-            "toolUseId": request.tool_use_id,
-            "behavior": "allow",
-            "toolName": "AskUserQuestion",
-            "updatedInput": updated_input,
-        }),
-    );
+    assert!(request.options.is_none());
     assert_eq!(
-        calls.lock().unwrap()[0].1,
-        json!({ "answers": { "q1": { "answers": ["Yes"] } } })
+        request.input["questions"],
+        json!([{ "id": "q1", "question": "Proceed?", "options": [{ "label": "Yes" }, { "label": "No" }] }])
     );
 }

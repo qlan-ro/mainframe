@@ -20,6 +20,8 @@ pub(super) struct TunnelProcess {
     /// Set by the first `terminate`, so a concurrent one waits instead of
     /// signalling a second time.
     pub(super) stopping: Arc<AtomicBool>,
+    /// Where cloudflared serves its counters, once its log has said so.
+    pub(super) metrics: Arc<OnceLock<String>>,
 }
 
 impl TunnelProcess {

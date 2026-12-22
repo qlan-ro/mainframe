@@ -5,13 +5,14 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import type { AdapterInfo, Chat, CliDefaults } from '@qlan-ro/mainframe-types';
 import type { DraftCfg } from '@/features/sessions/runtime/draft-config';
 
-const { view, chats, patchDraftConfig, reinitializeDraftAdapter, toast } = vi.hoisted(() => ({
+const { view, chats, setSessionOption, patchDraftConfig, reinitializeDraftAdapter, toast } = vi.hoisted(() => ({
   view: {
     thread: { isRunning: false, messages: [] as unknown[] },
     extras: undefined as unknown,
     draft: undefined as unknown,
   },
-  chats: { setChatTuning: vi.fn(), setChatConfig: vi.fn(), switchChatProvider: vi.fn() },
+  chats: { setChatConfig: vi.fn(), switchChatProvider: vi.fn() },
+  setSessionOption: vi.fn(),
   patchDraftConfig: vi.fn(),
   reinitializeDraftAdapter: vi.fn(),
   toast: { error: vi.fn() },
@@ -22,6 +23,7 @@ vi.mock('@assistant-ui/react', () => ({
 }));
 vi.mock('@/lib/api/settings', () => ({ getProviderSettings: vi.fn() }));
 vi.mock('@/lib/api/chats', () => chats);
+vi.mock('@/lib/daemon/acp-session-config', () => ({ setSessionOption, applySetupConfig: vi.fn() }));
 vi.mock('@/lib/api/adapters', () => ({ getEffectiveModel: async () => null, getCliDefaults: vi.fn() }));
 vi.mock('@/lib/toast', () => ({ mfToast: toast }));
 vi.mock('../../../runtime/chat-extras', () => ({ useChatExtras: () => view.extras }));
@@ -83,6 +85,7 @@ const renderTuning = (adapters: AdapterInfo[] = [CLAUDE, CODEX]) => renderHook((
 beforeEach(() => {
   vi.resetAllMocks();
   for (const request of Object.values(chats)) request.mockResolvedValue(undefined);
+  setSessionOption.mockResolvedValue([]);
   vi.mocked(getProviderSettings).mockResolvedValue({});
   vi.mocked(getCliDefaults).mockResolvedValue(cli(null));
   view.thread = { isRunning: false, messages: [] };
@@ -134,7 +137,7 @@ describe('what it shows', () => {
     rerender();
     expect(result.current).toMatchObject(nothing);
     act(() => result.current.setEffort('high'));
-    expect(chats.setChatTuning).not.toHaveBeenCalled();
+    expect(setSessionOption).not.toHaveBeenCalled();
   });
 
   it('is disabled only while the thread runs', () => {
@@ -147,63 +150,46 @@ describe('what it shows', () => {
 });
 
 describe('where a control writes', () => {
-  it.each<[string, (tuning: ComposerTuningHook) => void, Partial<DraftCfg>, keyof typeof chats]>([
-    ['setModel', (t) => t.setModel('claude-x'), { model: 'claude-x' }, 'setChatConfig'],
-    ['setPermissionMode', (t) => t.setPermissionMode('yolo'), { permissionMode: 'yolo' }, 'setChatConfig'],
-    ['setEffort', (t) => t.setEffort('high'), { effort: 'high' }, 'setChatTuning'],
-    ['setFeature', (t) => t.setFeature('ultracode', true), { ultracode: true }, 'setChatTuning'],
-  ])(
-    '%s sends the daemon chat only its own field, and before the first send only the draft',
-    (_name, set, patch, api) => {
-      const { result, rerender } = renderTuning();
-      act(() => set(result.current));
-      expect(chats[api]).toHaveBeenCalledExactlyOnceWith(PORT, CHAT_ID, patch);
-      expect(patchDraftConfig).not.toHaveBeenCalled();
+  it.each<[string, (tuning: ComposerTuningHook) => void, Partial<DraftCfg>, [string, string | boolean]]>([
+    ['setModel', (t) => t.setModel('claude-x'), { model: 'claude-x' }, ['model', 'claude-x']],
+    ['setPermissionMode', (t) => t.setPermissionMode('yolo'), { permissionMode: 'yolo' }, ['mode', 'yolo']],
+    ['setEffort', (t) => t.setEffort('high'), { effort: 'high' }, ['effort', 'high']],
+    [
+      'setFeature',
+      (t) => t.setFeature('adaptiveThinking', true),
+      { adaptiveThinking: true },
+      ['adaptive_thinking', true],
+    ],
+  ])('%s sets the daemon chat’s ACP option, and before the first send only the draft', (_name, set, patch, option) => {
+    const { result, rerender } = renderTuning();
+    act(() => set(result.current));
+    expect(setSessionOption).toHaveBeenCalledExactlyOnceWith('claude', CHAT_ID, ...option);
+    expect(patchDraftConfig).not.toHaveBeenCalled();
 
-      showDraft();
-      rerender();
-      act(() => set(result.current));
-      expect(patchDraftConfig).toHaveBeenCalledExactlyOnceWith(LOCAL_ID, patch);
-      expect(chats[api]).toHaveBeenCalledOnce();
-    },
-  );
+    showDraft();
+    rerender();
+    act(() => set(result.current));
+    expect(patchDraftConfig).toHaveBeenCalledExactlyOnceWith(LOCAL_ID, patch);
+    expect(setSessionOption).toHaveBeenCalledOnce();
+  });
 
   it.each([
     ['an adapter with no catalog', 'gemini', {}, 'default'],
     ['Codex, on its CLI setting rather than the catalog default', 'codex', {}, 'default'],
     ['the target’s configured model', 'codex', { codex: { defaultModel: 'gpt-6-sol' } }, 'gpt-6-sol'],
-  ])('setAdapter replaces the model too: %s', (_name, adapterId, providers, model) => {
+  ])('setAdapter replaces the model too: %s', async (_name, adapterId, providers, model) => {
     loadProviders(providers);
     showChat({ model: 'opus' });
     const { result } = renderTuning();
-    act(() => result.current.setAdapter(adapterId));
+    await act(() => result.current.setAdapter(adapterId));
     expect(chats.setChatConfig).toHaveBeenCalledExactlyOnceWith(PORT, CHAT_ID, { adapterId, model });
-  });
-
-  it('setAdapter on a draft initializes it again, once while that is in flight', () => {
-    showDraft();
-    reinitializeDraftAdapter.mockReturnValue(new Promise(() => {}));
-    const adapters = [CLAUDE];
-    const { result } = renderTuning(adapters);
-    act(() => {
-      result.current.setAdapter('gemini');
-      result.current.setAdapter('gemini');
-    });
-    expect(reinitializeDraftAdapter).toHaveBeenCalledExactlyOnceWith({
-      localId: LOCAL_ID,
-      projectId: 'proj-draft',
-      port: PORT,
-      defaultAdapterId: null,
-      adapters,
-      adapterId: 'gemini',
-    });
-    expect(patchDraftConfig).not.toHaveBeenCalled();
+    expect(setSessionOption).not.toHaveBeenCalled();
   });
 
   it('changes the tuning before the catalog is there, and logs a refusal', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const err = new Error('daemon unreachable');
-    chats.setChatTuning.mockRejectedValue(err);
+    setSessionOption.mockRejectedValue(err);
     const { result } = renderTuning([]);
     act(() => result.current.setEffort('high'));
     await waitFor(() => expect(warn).toHaveBeenCalledWith('[composer/useComposerTuning] setEffort failed', { err }));

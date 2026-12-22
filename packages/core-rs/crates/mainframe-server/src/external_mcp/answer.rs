@@ -30,9 +30,9 @@ pub async fn answer(
     let chat = writable(ctx, client, &input.chat_id).await?;
     let chats = &ctx.chat.chat_manager;
     let request = chats
-        .get_pending_permission(&chat.id)
-        .await
-        .filter(|r| !r.request_id.is_empty() && r.request_id == input.request_id)
+        .pending_permissions(&chat.id)
+        .into_iter()
+        .find(|r| !r.request_id.is_empty() && r.request_id == input.request_id)
         .ok_or_else(|| {
             ToolError::new(
                 ErrorCode::ChatNotSendable,

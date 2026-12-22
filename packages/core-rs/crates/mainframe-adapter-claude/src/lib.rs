@@ -60,7 +60,9 @@ pub mod session;
 mod session_control;
 mod skill_path;
 pub mod skills;
+mod slash_catalog;
 pub mod task_events;
+mod task_placement;
 pub mod title_generator;
 #[cfg(test)]
 mod title_generator_tests;

@@ -34,7 +34,7 @@ pub struct ProjectionStats {
 /// A container-level delta. `full: true` means "ignore `changes`/`len`, take
 /// `snapshot.materialize()` instead" — the same shape consumers already
 /// handle for today's full diff.
-#[derive(Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct DisplayDelta {
     pub full: bool,
     /// Ascending by ordinal. Ordinals at or above `len` were removed.

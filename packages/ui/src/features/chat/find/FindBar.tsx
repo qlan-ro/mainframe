@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useCallback } from 'react';
 import { X, ChevronUp, ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useFindInChatStore } from './find-in-chat-store';
+import { findPosition, useFindInChatStore } from './find-in-chat-store';
 import { useLegacyFind } from './legacy-find';
 
 function useFindKeyboard() {
@@ -43,6 +43,7 @@ function FindNavigation({ count }: { count: number }) {
 export function FindBar(): React.ReactElement | null {
   const { isOpen, serverTotal, loading, error, truncated, query, matches, activeIndex, setQuery } =
     useFindInChatStore();
+  const { current, total: count } = findPosition({ serverTotal, matches, activeIndex });
   const inputRef = useRef<HTMLInputElement>(null);
   const handleKeyDown = useFindKeyboard();
   useLegacyFind();
@@ -50,8 +51,6 @@ export function FindBar(): React.ReactElement | null {
     if (isOpen) inputRef.current?.focus();
   }, [isOpen]);
   if (!isOpen) return null;
-  const count = serverTotal ?? matches.length;
-  const current = matches.length > 0 ? activeIndex + 1 + Math.max(0, count - matches.length) : 0;
   return (
     <div
       data-testid="find-bar"

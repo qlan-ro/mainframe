@@ -58,7 +58,7 @@ impl Accum {
         } else {
             "top"
         };
-        format!("{kind}:{}:{scope}:{}", self.segment, container.id)
+        item_id(kind, self.segment, scope, container.id)
     }
 
     fn placeholder(&self, container: &Container<'_>) -> EncodedItem {

@@ -4,12 +4,20 @@ use super::*;
 use mainframe_types::http_status::{HttpStatus, NotFound, StatusKind};
 use mainframe_types::seam_error::SeamError;
 
-/// `metadata.command` for `sendMessage` (`{ name, source, args? }`).
+/// A Mainframe built-in a prompt runs: its name and the input typed after it.
 #[derive(Debug, Clone)]
 pub struct CommandMeta {
     pub name: String,
-    pub source: String,
     pub args: Option<String>,
+}
+
+/// What a prompt's `/name` runs besides the text the agent reads.
+#[derive(Debug, Clone)]
+pub enum Invocation {
+    /// The daemon expands the built-in in place of the text.
+    Builtin(CommandMeta),
+    /// The runtime runs the skill alongside the text as typed.
+    Skill(mainframe_types::skill::SkillInvocation),
 }
 
 /// Error surfaced by `sendMessage`/queue ops. The texts cross the wire.
@@ -27,6 +35,10 @@ pub enum SendError {
     SteerUnsupported(String),
     #[error("Chat {0} has no active turn")]
     NoActiveTurn(String),
+    /// A steer that must join a running turn named a built-in or a skill
+    /// selection, which only ever starts a turn of its own.
+    #[error("A command runs in a turn of its own, so it cannot join a running turn")]
+    CommandNotSteerable,
     /// The message plus the context handoff exceeds the target provider's
     /// budget. Carries the provider's display name.
     #[error(
@@ -53,6 +65,7 @@ impl SendError {
             | Self::NotRunning(_)
             | Self::SteerUnsupported(_)
             | Self::NoActiveTurn(_)
+            | Self::CommandNotSteerable
             | Self::HandoffTooLarge(_) => true,
             Self::Adapter(error) => matches!(
                 error,
@@ -160,6 +173,58 @@ pub enum ArchiveError {
 impl HttpStatus for ArchiveError {
     fn status_kind(&self) -> StatusKind {
         StatusKind::Conflict
+    }
+}
+
+/// Error surfaced by `rename_chat`. Nothing was stored.
+#[derive(Debug, thiserror::Error)]
+pub enum RenameError {
+    /// Empty once trimmed and its whitespace collapsed.
+    #[error("Title is required")]
+    Blank,
+    #[error(transparent)]
+    NotFound(#[from] NotFound),
+    #[error(transparent)]
+    Storage(#[from] SeamError),
+}
+
+impl HttpStatus for RenameError {
+    fn status_kind(&self) -> StatusKind {
+        match self {
+            Self::Blank => StatusKind::BadRequest,
+            Self::NotFound(_) => StatusKind::NotFound,
+            Self::Storage(_) => StatusKind::Internal,
+        }
+    }
+}
+
+/// Error surfaced by `delete_chat`. The chat was not deleted, so a retry can
+/// still delete it.
+#[derive(Debug, thiserror::Error)]
+pub enum DeleteError {
+    /// A side chat belongs to its parent, which discards it.
+    #[error("a side chat cannot be deleted on its own")]
+    SideChat,
+    /// Its background tasks were stopped, and stay stopped.
+    #[error(
+        "The session of chat {chat_id} did not stop, so it was not deleted. Its background tasks were stopped. Try again. ({source})"
+    )]
+    SessionWouldNotStop {
+        chat_id: String,
+        #[source]
+        source: mainframe_adapter_api::AdapterError,
+    },
+    #[error(transparent)]
+    Storage(#[from] SeamError),
+}
+
+impl HttpStatus for DeleteError {
+    fn status_kind(&self) -> StatusKind {
+        match self {
+            Self::SideChat => StatusKind::BadRequest,
+            Self::SessionWouldNotStop { .. } => StatusKind::Conflict,
+            Self::Storage(_) => StatusKind::Internal,
+        }
     }
 }
 

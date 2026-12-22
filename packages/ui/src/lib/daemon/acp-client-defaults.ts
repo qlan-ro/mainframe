@@ -1,4 +1,5 @@
 import { getActiveDaemon } from './active-daemon';
+import { consumeBootSocket } from './boot-preflight';
 import type { ClientSocket } from '@qlan-ro/mainframe-client-core';
 
 export function defaultUrl(profile: string): string {
@@ -8,5 +9,5 @@ export function defaultUrl(profile: string): string {
 }
 
 export function defaultSocketFactory(url: string): ClientSocket {
-  return new WebSocket(url) as unknown as ClientSocket;
+  return consumeBootSocket(url) ?? (new WebSocket(url) as unknown as ClientSocket);
 }

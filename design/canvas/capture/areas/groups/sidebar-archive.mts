@@ -1,7 +1,9 @@
 // Sidebar: archiving a session that has a worktree, and what the daemon kept.
 import type { Locator, Page } from '../../../../../packages/e2e/node_modules/@playwright/test/index.mjs';
-import { escape } from '../../seed.mts';
-import type { CaptureState } from '../../types.mts';
+import { fetchRoute } from '../../../../../packages/e2e/fixtures/daemon.js';
+import { addStaticState } from '../../static-states.mts';
+import { escape, reload } from '../../seed.mts';
+import type { CaptureArea, CaptureState } from '../../types.mts';
 
 /** The last states of a group: the second archives the row. */
 export function archiveStates(row: (page: Page, title: string) => Locator): CaptureState[] {
@@ -35,4 +37,22 @@ export function archiveStates(row: (page: Page, title: string) => Locator): Capt
       },
     },
   ];
+}
+
+export function addHistoryBoard(area: CaptureArea) {
+  addStaticState(area, 'Shell-SidebarHistory', 'Load older sessions in a project', async ({ page, vars }) => {
+    await page.route(/\/api\/chats\?.*recent=/, async (route) => {
+      const response = await fetchRoute(route);
+      const body = await response.json();
+      const other = body.data.find((chat: { projectId: string }) => chat.projectId !== vars.atlas);
+      while (body.data.length < 100) {
+        const n = body.data.length;
+        body.data.push({ ...other, id: 'report-' + n, title: 'Reconcile invoice ' + n });
+      }
+      await route.fulfill({ response, json: body });
+    });
+    await reload(page);
+    await page.getByTestId('sessions-scope-avatar-' + vars.atlas).click({ modifiers: ['Alt'] });
+    await page.getByTestId('sessions-load-more').waitFor();
+  });
 }

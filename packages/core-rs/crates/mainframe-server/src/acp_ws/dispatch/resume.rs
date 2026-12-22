@@ -11,6 +11,7 @@ use mainframe_types::acp::jsonrpc::{JsonRpcOutcome, JsonRpcRequest, JsonRpcRespo
 use crate::ctx::AppCtx;
 
 use super::super::facade_conn::{FacadeConnection, SessionLockWait};
+use super::super::{session_commands, session_config};
 use super::params_session_id;
 #[path = "resume_deliver.rs"]
 mod deliver;
@@ -23,7 +24,7 @@ mod rows;
 #[path = "resume_seed.rs"]
 mod seed;
 use deliver::deliver_seed;
-use helpers::{ResumeFailure, fail_resume};
+use helpers::{ResumeFailure, fail_resume, refuse_moved};
 use prepare::prepare_resume;
 
 pub(super) fn start_resume(
@@ -73,10 +74,8 @@ struct DeliveryProgress {
     /// whether the client's promise has settled without asking the session
     /// map — which a concurrent detach or `ChatEnded` can empty.
     replied: Arc<AtomicBool>,
-    /// Set the moment `replay_complete` goes out (`reset_session`, both
-    /// arms) — `fail_resume` reads this alongside `replied` to know whether
-    /// IT still owes the client the closing marker.
-    completed: Arc<AtomicBool>,
+    /// `replayFrom` asked for history, so the replay ends in `replay_complete`.
+    replays_history: bool,
 }
 
 struct ResumeTask {
@@ -131,10 +130,9 @@ impl ResumeTask {
         let claimed = session_id.clone();
         let (task_ctx, task_conn) = (Arc::clone(&ctx), Arc::clone(&connection));
         let replied = Arc::new(AtomicBool::new(false));
-        let completed = Arc::new(AtomicBool::new(false));
         let task_progress = DeliveryProgress {
             replied: Arc::clone(&replied),
-            completed: Arc::clone(&completed),
+            replays_history: replays_history(&request),
         };
         // `reset_session` is the only exit from `AwaitingSeed`, so a panic on
         // the way to it would leave this session buffering every event for
@@ -161,7 +159,6 @@ impl ResumeTask {
                 request_id,
                 session_id: claimed.as_deref(),
                 replied: replied.load(Ordering::Relaxed),
-                completed: completed.load(Ordering::Relaxed),
                 cause: err.to_string(),
             });
         }
@@ -180,6 +177,14 @@ impl DeliveryLog {
     fn new(log: Option<Arc<Mutex<RevisionLog>>>, boundary: Option<RevisionCursor>) -> Self {
         Self { log, boundary }
     }
+}
+
+fn replays_history(request: &JsonRpcRequest) -> bool {
+    request
+        .params
+        .as_ref()
+        .and_then(|params| params.get("replayFrom"))
+        .is_some_and(|cursor| !cursor.is_null())
 }
 
 fn resume_options(connection: &FacadeConnection) -> ResumeOptions {
@@ -202,6 +207,10 @@ async fn deliver_resume(
     log: DeliveryLog,
     progress: DeliveryProgress,
 ) {
+    if refuse_moved(ctx, connection, &request, session_id.as_deref()).await {
+        progress.replied.store(true, Ordering::Relaxed);
+        return;
+    }
     let options = resume_options(connection);
     let row_generation = rows::generation(ctx, connection, session_id.as_deref());
     let mut prepared = mainframe_adapter_api::transcript_lookup::scope(prepare_resume(
@@ -222,6 +231,9 @@ async fn deliver_resume(
         return;
     };
 
+    let response = &mut prepared.response;
+    let config_lock = session_config::setup_reply(ctx, connection, session_id, response).await;
+    let commands_lock = session_commands::setup_reply(ctx, session_id, response).await;
     deliver_seed(
         ctx,
         connection,
@@ -231,14 +243,27 @@ async fn deliver_resume(
         progress,
         rows::RowSource::new(row_generation, ports.as_ref()),
     );
+    drop((config_lock, commands_lock));
     connection.clear_resume_failures(session_id);
+    store_delivered(ctx, session_id, prepared, log.log, options);
+}
+
+/// What a delivered resume leaves for the next one: its completed history,
+/// the seeded revision log and the stored reply.
+fn store_delivered(
+    ctx: &Arc<AppCtx>,
+    session_id: &str,
+    mut prepared: prepare::PreparedResume,
+    log: Option<Arc<Mutex<RevisionLog>>>,
+    options: ResumeOptions,
+) {
     prepared.complete_history(ctx, session_id, options.windowed_history);
     // A cache hit leaves the log unseeded on purpose; only a resume that read
     // the transcript has the work to do.
     if !prepared.from_cache
-        && let (Some(log), Some(copy)) = (log.log, prepared.replay.seed_copy.take())
+        && let (Some(log), Some(copy)) = (log, prepared.replay.seed_copy.take())
     {
-        seed::seed_after_reply(log, copy, session_id.clone());
+        seed::seed_after_reply(log, copy, session_id.to_string());
     }
     if !prepared.from_cache {
         ctx.chat.facade_hub.persist_resume(

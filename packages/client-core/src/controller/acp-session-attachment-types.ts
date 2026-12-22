@@ -1,4 +1,6 @@
 import type {
+  CreateElicitationResponse,
+  FormElicitationRequest,
   HistoryPageParams,
   HistoryPageResult,
   HistorySearchResult,
@@ -7,31 +9,33 @@ import type {
   ReplayCursor,
   JsonRpcRequestId,
   MainframeCapabilities,
-  PromptRequest,
-  PromptResponse,
   RequestPermissionRequest,
   RequestPermissionResponse,
   ResumeSessionResponse,
   RevisionCursor,
+  SessionCapabilitiesMeta,
   SessionUpdate,
 } from '@qlan-ro/mainframe-types';
 import type {
-  CompactionListener,
   CursorListener,
-  GateResolvedListener,
-  PermissionRequestListener,
   QueueStateListener,
-  ReplayCompleteListener,
   ResyncListener,
   RetryStatusListener,
   SessionUpdateListener,
   TranscriptClearedListener,
   SnapshotRejectedListener,
+  SnapshotStartListener,
   TurnRowListener,
 } from '../acp-notification-router';
+import type {
+  ElicitationRequestListener,
+  PermissionRequestListener,
+  RequestCancelledListener,
+} from '../acp-inbound-requests';
 import type { TurnRowInfo } from '../acp-turn-rows';
 import type { CapabilitiesListener } from '../acp-capability-state';
-import type { AcpFacadeClient, GapListener } from '../acp-client';
+import type { AcpFacadeClient, GapListener, ResumeArgs } from '../acp-client';
+import type { AcpPrompts } from '../acp-prompt-client';
 import type { ReplayStage } from './acp-replay-stage';
 import type { ChatStateEvent } from './chat-thread-state';
 
@@ -43,38 +47,40 @@ export interface AcpSessionClientPort {
   subagentHistoryPage?: AcpFacadeClient['subagentHistoryPage'];
   onCapabilitiesChanged?(listener: CapabilitiesListener): () => void;
   onSessionUpdate(listener: SessionUpdateListener): () => void;
+  /** The root session a child session (subagent) belongs to; a root or unknown session is its own. */
+  rootSessionOf?(sessionId: string): string;
   onPermissionRequest(listener: PermissionRequestListener): () => void;
-  onGateResolved(listener: GateResolvedListener): () => void;
-  onCompaction(listener: CompactionListener): () => void;
+  onElicitationRequest(listener: ElicitationRequestListener): () => void;
+  onRequestCancelled(listener: RequestCancelledListener): () => void;
   /** The provider call is being retried (todo #406) — absent on a client or daemon that predates the notification. */
   onRetryStatus?(listener: RetryStatusListener): () => void;
   onTranscriptCleared(listener: TranscriptClearedListener): () => void;
   onQueueState(listener: QueueStateListener): () => void;
   onResync(listener: ResyncListener): () => void;
-  /** Closes exactly one `session/resume` replay (D4) — absent on a daemon that predates the capability. */
-  onReplayComplete?(listener: ReplayCompleteListener): () => void;
   /** Advances the durable revision cursor outside a resume round trip (todo #377) — absent on a daemon that predates the capability. */
   onCursor?(listener: CursorListener): () => void;
   /** `_mainframe.dev/turn_update` and each `turn_rows` row (todo #467) — absent on a client that never opts into turn rows. */
   onTurnRow?(listener: TurnRowListener): () => void;
   /** A `turn_rows` snapshot message could not be read (todo #467) — absent on a client that never opts into turn rows. */
   onSnapshotRejected?(listener: SnapshotRejectedListener): () => void;
+  /** The first `turn_rows` message of a resume snapshot — absent on a client that never opts into turn rows. */
+  onSnapshotStart?(listener: SnapshotStartListener): () => void;
   onGap(listener: GapListener): () => void;
-  prompt(sessionId: string, text: string, extra?: Pick<PromptRequest, '_meta'>): Promise<PromptResponse>;
+  readonly prompts: Pick<AcpPrompts, 'start' | 'extensions' | 'drafts'>;
   cancel(sessionId: string): void;
-  resume(
-    sessionId: string,
-    cwd: string,
-    replayFrom?: ReplayCursor,
-    window?: HistoryWindow,
-    historyRetry?: true | string,
-  ): Promise<ResumeSessionResponse>;
+  /** `session/resume`: every frame the session receives before the reply belongs to that resume. */
+  resume(args: ResumeArgs): Promise<ResumeSessionResponse>;
   historyPage?(params: HistoryPageParams, apply: (page: HistoryPageResult) => void): Promise<unknown>;
   subagentHistoryExport?(sessionId: string, agentId: string, workflowRunId?: string): Promise<string>;
   historySearch?(sessionId: string, query: string): Promise<HistorySearchResult>;
   respondPermission(id: JsonRpcRequestId, response: RequestPermissionResponse): void;
-  /** Drop this session's live stream on the daemon (D2 dormancy) — `_mainframe.dev/session_detach`. */
+  respondElicitation(id: JsonRpcRequestId, response: CreateElicitationResponse): void;
+  /** Drop this session's live stream on the daemon (D2 dormancy) — `_mainframe.dev/session_detach`. Its work keeps running. */
   detach(sessionId: string): void;
+  /** `session/close`: stop the session's work and end its membership here. Never used for a tab switch. */
+  closeSession?(sessionId: string): Promise<void>;
+  /** Where a non-project session's directory lives — `null` before negotiation or on a daemon without one. */
+  readonly sessionCapabilities?: SessionCapabilitiesMeta | null;
   /** The daemon's advertised `_mainframe.dev` capabilities — `null`/absent on a pre-capability daemon (legacy path). */
   readonly mainframeCapabilities?: MainframeCapabilities | null;
   /** Bumped on every new underlying connection (`acp-client.ts`) — distinguishes a reconnect from a live-socket gap on the SAME connection. */
@@ -82,8 +88,16 @@ export interface AcpSessionClientPort {
 }
 
 export interface AcpSessionAttachmentHost {
+  /** The session's absolute working directory on the daemon's machine, which every `session/resume` must name. */
+  resolveSessionCwd(): Promise<string>;
   onResumeStarted?(): void;
   onSubscriptionConfirmed?(): void;
+  /** A `session/resume` got `-32002`: this connection's profile no longer holds the session. */
+  onSessionNotFound?(): void;
+  /** A live `notice`: transient information about the session, never replayed. */
+  onNotice?(notice: Extract<SessionUpdate, { sessionUpdate: 'notice' }>): void;
+  /** How many sends this client has started; buffered replay frames keep the count from when they arrived. */
+  sendRevision?(): number | undefined;
   getChatId(): string;
   dispatch(event: ChatStateEvent): void;
   isDisposed(): boolean;
@@ -104,11 +118,13 @@ export interface AcpSessionAttachmentHost {
   /** What the daemon says of a turn beside its items (todo #467), routed like the items: to the open full stage, else live. */
   onTurnRow(info: TurnRowInfo): void;
   onPermissionRequest(rpcId: JsonRpcRequestId, request: RequestPermissionRequest): void;
-  onGateResolvedForSession(requestId: string): void;
-  /** A replay window opened — returns that window's own stage: an off-screen accumulator (full) or a placeholder marking the visible accumulator replaying (cursor). */
+  onElicitationRequest(rpcId: JsonRpcRequestId, request: FormElicitationRequest): void;
+  /** The daemon withdrew this session's request: answered elsewhere, or its turn ended. */
+  onRequestCancelled(rpcId: JsonRpcRequestId): void;
+  /** A resume reply arrived: its window's own stage, an off-screen accumulator (full) or a marker that the visible accumulator is catching up (cursor). Its buffered frames apply through it next. */
   beginReplay(opts: { full: boolean }): ReplayStage;
-  /** A window's own `replay_complete` arrived with no `aborted` flag — publish (full) or finish (cursor) THAT window's stage, never another window's. */
+  /** Every buffered frame of that window applied: publish (full) or finish (cursor) THAT stage, never another window's. */
   completeReplay(stage: ReplayStage): void;
-  /** A window's own stage was discarded — a daemon `aborted:true`, or a previously client-aborted window's marker finally arriving. That window's staging (if any) is thrown away; the visible transcript is untouched. */
+  /** A stage that must not publish: its staging is thrown away and the visible transcript is untouched. */
   discardReplay(stage: ReplayStage): void;
 }

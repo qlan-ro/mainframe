@@ -53,7 +53,9 @@ pub fn encode_range(
     if start >= end {
         return Vec::new();
     }
-    let tail = messages.iter().rposition(|message| !is_queued(message));
+    let tail = messages
+        .iter()
+        .rposition(|message| !encoder::is_hidden(message));
     // Roles depend on the whole turn: encode the turns the range touches,
     // stamp them, and hand back the range (#467).
     let span = encoder::turns::covering(messages, start..end);
@@ -139,10 +141,12 @@ pub fn find_item(messages: &[DisplayMessage], id: &str) -> Option<usize> {
 
 pub(super) fn matches_item(item: &EncodedItem, id: &str) -> bool {
     item.id() == id
-        || matches!(item, EncodedItem::ToolCall { meta: Some(meta), .. }
-        if meta.get(MAINFRAME_META_NAMESPACE)
-            .and_then(|meta| meta.get("sourceToolCallId"))
-            .and_then(serde_json::Value::as_str) == Some(id))
+        || matches!(item, EncodedItem::ToolCall { .. })
+            && item
+                .namespace()
+                .and_then(|ns| ns.get("sourceToolCallId"))
+                .and_then(serde_json::Value::as_str)
+                == Some(id)
 }
 
 fn contains_id(content: &[mainframe_types::display::DisplayContent], id: &str) -> bool {
@@ -168,15 +172,6 @@ fn contains_id(content: &[mainframe_types::display::DisplayContent], id: &str) -
         }
         _ => false,
     })
-}
-
-fn is_queued(message: &DisplayMessage) -> bool {
-    message
-        .metadata
-        .as_ref()
-        .and_then(|meta| meta.get("queued"))
-        .and_then(serde_json::Value::as_bool)
-        == Some(true)
 }
 
 #[cfg(test)]

@@ -59,7 +59,7 @@ function ChipField() {
     <ComposerField
       bridge={bridge}
       textareaRef={textareaRef}
-      placeholder="Queue a message for when the agent finishes…"
+      placeholder="Enter to queue · ⌥ Enter to steer"
       onKeyDown={noop}
       onEnter={noop}
       onShiftTab={noop}

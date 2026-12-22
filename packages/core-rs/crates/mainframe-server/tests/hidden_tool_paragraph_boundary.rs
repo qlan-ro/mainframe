@@ -120,7 +120,7 @@ fn message_text(item: &EncodedItem) -> String {
             .iter()
             .map(|b| match b {
                 ContentBlock::Text { text, .. } => text.clone(),
-                ContentBlock::Image { .. } => String::new(),
+                _ => String::new(),
             })
             .collect(),
         other => panic!("expected a Message item, got {other:?}"),

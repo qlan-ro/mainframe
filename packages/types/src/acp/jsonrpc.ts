@@ -48,8 +48,8 @@ export const ErrorCodes = {
   REQUEST_CANCELLED: -32800,
   AUTHENTICATION_REQUIRED: -32000,
   RESOURCE_NOT_FOUND: -32002,
-  /** Mainframe-specific: `initialize` requested an unsupported `protocolVersion` (acceptance criterion 1). */
-  UNSUPPORTED_PROTOCOL_VERSION: -32001,
+  /** `initialize` named a version below every one the agent supports; `data` carries `requested` and `supported`. */
+  UNSUPPORTED_PROTOCOL_VERSION: -32022,
 } as const;
 
 const JsonRpcResponseResultSchema = z
@@ -75,3 +75,15 @@ export const JsonRpcResponseSchema = z
     message: 'A JSON-RPC response must contain exactly one of result and error',
   });
 export type JsonRpcResponse = z.infer<typeof JsonRpcResponseSchema>;
+
+/**
+ * `$/cancel_request`, in either direction: the sender withdraws a request it sent, matched only against that
+ * sender's requests. The receiver answers it once if still open, else ignores this.
+ */
+export const CancelRequestNotificationSchema = z
+  .object({
+    requestId: JsonRpcRequestIdSchema,
+    _meta: z.record(z.string(), z.unknown()).optional(),
+  })
+  .loose();
+export type CancelRequestNotification = z.infer<typeof CancelRequestNotificationSchema>;

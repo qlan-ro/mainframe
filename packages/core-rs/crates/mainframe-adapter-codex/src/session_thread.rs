@@ -57,9 +57,10 @@ impl CodexSession {
         if !matches!(target, ThreadTarget::Resume(_)) {
             return Ok(());
         }
+        let model = self.model_for_turn(config.model).await?;
         self.initialize_thread(
             client,
-            config.model.as_deref(),
+            model.as_deref(),
             config.permission_mode,
             config.no_persistence,
             target,

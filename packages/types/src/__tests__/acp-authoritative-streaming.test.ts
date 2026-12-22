@@ -13,7 +13,7 @@ describe('authoritative item streaming capability', () => {
     expect(result.success).toBe(value === undefined);
   });
 
-  it.each([{}, { replayComplete: true, itemCreationMarkers: true }])('does not infer support from %j', (value) => {
+  it.each([{}, { revisionCursors: true, itemCreationMarkers: true }])('does not infer support from %j', (value) => {
     const parsed = MainframeCapabilitiesSchema.parse(value);
     expect(parsed).toEqual(value);
     expect(parsed.authoritativeItemStreaming).toBeUndefined();

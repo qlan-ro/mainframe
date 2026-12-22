@@ -1,0 +1,46 @@
+diff --git a/dist/store/runtime-clients/thread-list-runtime-client.js b/dist/store/runtime-clients/thread-list-runtime-client.js
+--- a/dist/store/runtime-clients/thread-list-runtime-client.js
++++ b/dist/store/runtime-clients/thread-list-runtime-client.js
+@@ -130,7 +130,7 @@
+ 	} else t1 = $[1];
+ 	const main = useClientResource(t1);
+ 	let t2;
+-	if ($[2] !== main.state || $[3] !== runtime || $[4] !== runtimeState.threadItems) {
++	if ($[2] !== main.state.isRunning || $[3] !== runtime || $[4] !== runtimeState.threadItems) {
+ 		t2 = Object.keys(runtimeState.threadItems).map((id) => withKey(id, ThreadListItemClientById({
+ 			runtime,
+ 			id,
+@@ -140,7 +140,7 @@
+ 			id,
+ 			main.state.isRunning
+ 		]));
+-		$[2] = main.state;
++		$[2] = main.state.isRunning;
+ 		$[3] = runtime;
+ 		$[4] = runtimeState.threadItems;
+ 		$[5] = t2;
+diff --git a/dist/react/runtimes/remote-thread-list-client/ClientThreadListRuntimeCore.js b/dist/react/runtimes/remote-thread-list-client/ClientThreadListRuntimeCore.js
+--- a/dist/react/runtimes/remote-thread-list-client/ClientThreadListRuntimeCore.js
++++ b/dist/react/runtimes/remote-thread-list-client/ClientThreadListRuntimeCore.js
+@@ -116,10 +116,20 @@
+ 	unstable_subscribeThreadEvents(callback) {
+ 		return this.hookManager.__internal_subscribeThreadEvents(callback);
+ 	}
++	lookupSource;
++	lookup;
+ 	getItemById(threadId) {
+ 		const items = this.state.threadItems;
+ 		const pending = this.pendingItems.get(threadId);
+-		return items.find((item) => item.id === threadId || item.remoteId === threadId) ?? this.aui.threads.__internal_getThreadBody?.(threadId)?.__internal_getRuntime?.().getState().metadata ?? (pending?.source === items ? pending.item : void 0);
++		if (this.lookupSource !== items) {
++			this.lookupSource = items;
++			this.lookup = new Map();
++			for (const item of items) {
++				if (!this.lookup.has(item.id)) this.lookup.set(item.id, item);
++				if (item.remoteId != null && !this.lookup.has(item.remoteId)) this.lookup.set(item.remoteId, item);
++			}
++		}
++		return this.lookup.get(threadId) ?? this.aui.threads.__internal_getThreadBody?.(threadId)?.__internal_getRuntime?.().getState().metadata ?? (pending?.source === items ? pending.item : void 0);
+ 	}
+ 	switchToThread(threadId, options) {
+ 		return this.actions.switchToThread(threadId, options);

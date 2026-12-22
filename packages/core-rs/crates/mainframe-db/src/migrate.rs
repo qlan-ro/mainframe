@@ -31,6 +31,27 @@ pub fn add_column_if_missing(
     Ok(())
 }
 
+/// A migration that adds one column through [`add_column_if_missing`].
+macro_rules! column {
+    ($version:expr, $table:literal, $column:literal, $definition:literal) => {
+        $crate::migrate::Migration {
+            version: $version,
+            up: |db| {
+                let ddl = concat!(
+                    "ALTER TABLE ",
+                    $table,
+                    " ADD COLUMN ",
+                    $column,
+                    " ",
+                    $definition
+                );
+                $crate::migrate::add_column_if_missing(db, $table, $column, ddl)
+            },
+        }
+    };
+}
+pub(crate) use column;
+
 /// Applies each migration with `current < version <= target` in order, each
 /// in its own transaction that also stamps `PRAGMA user_version`, so a failed
 /// step leaves the database at the previous version with none of its changes.

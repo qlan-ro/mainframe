@@ -5,12 +5,13 @@
 use mainframe_types::chat::NO_PROJECT_ID;
 use mainframe_types::settings::{EXECUTION_MODES, ExecutionMode};
 
+use crate::calls::CallCtx;
 use crate::errors::{ErrorCode, ToolError};
 use crate::input::{WorkspaceInput, WorkspaceMode};
 use crate::policy::{
     MAX_DEPTH, Privileges, check_ceiling, effective_mode_rank, mode_label_supported,
 };
-use crate::ports::{AdapterView, ChatView, LaunchWorkspace};
+use crate::ports::{AdapterView, ChatView, LaunchRequest, LaunchWorkspace};
 use crate::service::OrchestrationService;
 
 /// The project id agents use for non-project chats.
@@ -183,6 +184,16 @@ fn clamp_inherited_mode(
     })
 }
 
+pub(super) fn inherited_workspace(caller: &ChatView) -> LaunchWorkspace {
+    match &caller.worktree_path {
+        Some(path) => LaunchWorkspace::Shared {
+            worktree_path: Some(path.clone()),
+            branch_name: caller.branch_name.clone(),
+        },
+        None => LaunchWorkspace::ProjectRoot,
+    }
+}
+
 pub(super) fn resolve_workspace(
     input: Option<&WorkspaceInput>,
     default: WorkspaceMode,
@@ -198,10 +209,7 @@ pub(super) fn resolve_workspace(
                 "inherit is only allowed within the caller's project",
             ));
         }
-        WorkspaceMode::Inherit => LaunchWorkspace::Shared {
-            worktree_path: caller.worktree_path.clone(),
-            branch_name: caller.branch_name.clone(),
-        },
+        WorkspaceMode::Inherit => inherited_workspace(caller),
         WorkspaceMode::NewWorktree => {
             let w = input.ok_or_else(|| invalid("new_worktree needs branchName and baseBranch"))?;
             let (Some(branch_name), Some(base_branch)) = (&w.branch_name, &w.base_branch) else {
@@ -223,19 +231,28 @@ pub(super) fn resolve_workspace(
     })
 }
 
-/// Depth and rate limits for a caller about to create a chat. Depth is
-/// checked first so a refused call does not use up the rate window.
-pub(super) async fn admit_creation(
+/// Depth is checked before the rate window so a refused call does not use it
+/// up. A Stop during worktree creation retires the chat before anything uses it.
+pub(super) async fn launch(
     svc: &OrchestrationService,
+    ctx: &CallCtx,
     caller: &ChatView,
-) -> Result<(), ToolError> {
+    request: LaunchRequest,
+) -> Result<(ChatView, bool), ToolError> {
     if svc.depth_of(caller).await? >= MAX_DEPTH {
         return Err(ToolError::new(
             ErrorCode::DepthLimitExceeded,
             format!("Chats may be started at most {MAX_DEPTH} levels deep."),
         ));
     }
-    svc.limiter.try_acquire(&caller.id)
+    svc.limiter.try_acquire(&caller.id)?;
+    let new_worktree = matches!(request.workspace, LaunchWorkspace::NewWorktree { .. });
+    let chat = svc.port.launch_chat(request).await?;
+    if let Err(err) = svc.active_caller(ctx).await {
+        svc.port.retire_chat(&chat.id, new_worktree).await;
+        return Err(err);
+    }
+    Ok((chat, new_worktree))
 }
 
 #[cfg(test)]

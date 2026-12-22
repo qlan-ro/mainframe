@@ -6,7 +6,7 @@ use serde_json::json;
 use wiremock::matchers::{body_json, header, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use super::{CreateIssue, GitHubIssuesClient, IssuePatch, IssueState, RepoRef};
+use super::{CreateIssue, GitHubIssuesClient, IssuePatch, IssueState, RepoRef, StateReason};
 
 pub(super) fn client(base_url: impl Into<String>) -> GitHubIssuesClient {
     GitHubIssuesClient::with_base_url(base_url).expect("the test client must build")
@@ -263,7 +263,7 @@ async fn close_issue_sends_state_reason_completed() {
     assert_patch_sends(
         IssuePatch {
             state: Some(IssueState::Closed),
-            state_reason: Some("completed".to_string()),
+            state_reason: Some(StateReason::Completed),
             ..Default::default()
         },
         json!({"state": "closed", "state_reason": "completed"}),

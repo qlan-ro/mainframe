@@ -1,18 +1,50 @@
 import { expect, it } from 'vitest';
-import { decodeEmbedEvent, embedExternalLink, embedNavigationAllowed } from './transcript-bridge';
+import {
+  decodeEmbedEvent,
+  embedExternalLink,
+  embedNavigationAllowed,
+  transcriptDocumentUrl,
+} from './transcript-bridge';
 
-const document = 'http://127.0.0.1:14322/transcript.html';
+const server = 'http://127.0.0.1:39827';
+const previousBuild = 'a'.repeat(64);
+const currentBuild = 'b'.repeat(64);
+const document = transcriptDocumentUrl(server, currentBuild);
 const endpoint = 'https://daemon.example';
 
-it('allows only the bundled document to navigate', () => {
-  expect(embedNavigationAllowed(document, document)).toBe(true);
-  for (const url of [document + '?next=1', document + '#anchor', endpoint, 'about:blank']) {
-    expect(embedNavigationAllowed(document, url)).toBe(false);
+it('gives each verified archive its own document URL on the same server', () => {
+  expect(document).toBe(`${server}/transcript.html?v=${currentBuild}`);
+  expect(transcriptDocumentUrl(server + '/', currentBuild)).toBe(document);
+  expect(transcriptDocumentUrl(server, previousBuild)).not.toBe(document);
+  expect(new URL(document).origin).toBe(new URL(transcriptDocumentUrl(server, previousBuild)).origin);
+});
+
+it('allows only the bundled document of this build to navigate', () => {
+  expect(embedNavigationAllowed(document, { url: document, isTopFrame: true })).toBe(true);
+  for (const url of [
+    `${server}/transcript.html`,
+    transcriptDocumentUrl(server, previousBuild),
+    document + '&next=1',
+    document + '#anchor',
+    endpoint,
+    'about:blank',
+  ]) {
+    expect(embedNavigationAllowed(document, { url, isTopFrame: true })).toBe(false);
+    expect(embedNavigationAllowed(document, { url, isTopFrame: false })).toBe(false);
+  }
+});
+
+it('lets HTML previews load in frames of the page, and never in its place', () => {
+  for (const url of [endpoint + '/api/html-preview-document/hp_0123?ticket=t', 'about:srcdoc']) {
+    expect(embedNavigationAllowed(document, { url, isTopFrame: false })).toBe(true);
+    expect(embedNavigationAllowed(document, { url, isTopFrame: true })).toBe(false);
+    expect(embedNavigationAllowed(document, { url })).toBe(false);
   }
 });
 
 it('allows external HTTP links without credentials', () => {
   expect(embedExternalLink('https://example.com/a', document, endpoint)).toBe('https://example.com/a');
+  expect(embedExternalLink('mailto:a@example.com', document, endpoint)).toBe('mailto:a@example.com');
   for (const url of [
     endpoint + '/api',
     document,
@@ -83,6 +115,22 @@ it('validates message actions including the optional bookmark command', () => {
   expect(decode({ ...event, bookmark: { id: '1', label: 'Unknown action' } })).toBeUndefined();
 });
 
+it('accepts link actions only with a chat ID and named items', () => {
+  const event = {
+    version: 1,
+    type: 'link-actions',
+    chatId: 'chat',
+    id: '1',
+    title: '/repo/a.ts',
+    items: [{ label: 'Open file' }, { label: 'Copy absolute path', copy: '/repo/a.ts' }],
+  };
+  const decode = (change: object) => decodeEmbedEvent(JSON.stringify({ ...event, ...change }));
+  expect(decode({})).toEqual(event);
+  for (const change of [{ chatId: undefined }, { items: [] }, { items: [{ label: '' }] }, { title: undefined }]) {
+    expect(decode(change)).toBeUndefined();
+  }
+});
+
 it('accepts navigation only with valid source and destination chat IDs', () => {
   const event = { type: 'open-session', chatId: 'parent', targetChatId: 'child', kind: 'task' };
   expect(decode(event)).toMatchObject(event);
@@ -90,4 +138,40 @@ it('accepts navigation only with valid source and destination chat IDs', () => {
   expect(decode({ ...event, kind: undefined })).toBeUndefined();
   expect(decode({ ...event, targetChatId: 'https://example.com' })).toBeUndefined();
   expect(decode({ ...event, chatId: undefined })).toBeUndefined();
+});
+
+it('accepts a session command list, or null once the session left, only with a chat ID and named commands', () => {
+  const event = { version: 1, type: 'commands', chatId: 'chat-1' };
+  const command = { name: 'review', description: 'Review', hint: 'arguments (optional)', origin: { source: 'skill' } };
+  for (const commands of [[command], [], null]) {
+    expect(decodeEmbedEvent(JSON.stringify({ ...event, commands }))).toEqual({ ...event, commands });
+  }
+  for (const invalid of [
+    event,
+    { ...event, chatId: undefined, commands: [] },
+    { ...event, commands: [{ ...command, name: '' }] },
+    { ...event, commands: [{ ...command, description: undefined }] },
+    { ...event, commands: 'review' },
+  ]) {
+    expect(decodeEmbedEvent(JSON.stringify(invalid))).toBeUndefined();
+  }
+});
+
+it('validates the find state the transcript reports for the native find bar', () => {
+  const state = {
+    type: 'find-state',
+    chatId: 'chat-1',
+    available: true,
+    open: true,
+    query: 'lantern',
+    current: 2,
+    total: 5,
+    loading: false,
+    truncated: false,
+  };
+  expect(decode(state)).toMatchObject(state);
+  expect(decode({ ...state, error: 'Search failed' })).toMatchObject({ error: 'Search failed' });
+  expect(decode({ ...state, total: -1 })).toBeUndefined();
+  expect(decode({ ...state, chatId: 'bad id' })).toBeUndefined();
+  expect(decode({ ...state, available: undefined })).toBeUndefined();
 });

@@ -33,13 +33,9 @@ impl EventHandler {
 
     pub(crate) fn try_read_cached_resume<R, F>(&self, chat_id: &str, read: F) -> Result<R, F>
     where
-        F: FnOnce(&[DisplayMessage], Option<StreamingLeafKind>, Option<ControlRequest>) -> R,
+        F: FnOnce(&[DisplayMessage], Option<StreamingLeafKind>, Vec<ControlRequest>) -> R,
     {
-        let pending = self
-            .permissions
-            .lock_recover()
-            .get_pending(chat_id)
-            .cloned();
+        let pending = self.permissions.lock_recover().raised(chat_id);
         let categories = self.shared.deps.get_tool_categories(chat_id);
         let mut cache = self.messages.lock_recover();
         if cache.get(chat_id).is_none_or(Vec::is_empty) {

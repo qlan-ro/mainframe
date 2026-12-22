@@ -22,7 +22,7 @@ impl ResumePort for FixedPort {
             ResumeSnapshot {
                 messages,
                 streaming: None,
-                pending: None,
+                pending: Vec::new(),
             }
         })
     }
@@ -57,7 +57,7 @@ fn reply_with_id(frames: &[Value], id: i64) -> &Value {
 
 #[tokio::test]
 async fn an_opted_in_resume_reply_carries_cursor_meta() {
-    let ctx = AppCtx::test_ctx();
+    let ctx = mock_chat_ctx().await;
     let (_client_id, connection, mut rx) = ctx.chat.facade_hub.register("mock-cli".to_string());
     connection.mark_revision_cursors_opted_in();
 
@@ -87,7 +87,7 @@ async fn an_opted_in_resume_reply_carries_cursor_meta() {
 /// byte-identical to the legacy (pre-cursor) wire.
 #[tokio::test]
 async fn a_non_opted_connection_gets_no_cursor_meta() {
-    let ctx = AppCtx::test_ctx();
+    let ctx = mock_chat_ctx().await;
     let (_client_id, connection, mut rx) = ctx.chat.facade_hub.register("mock-cli".to_string());
 
     start_resume(

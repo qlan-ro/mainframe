@@ -7,7 +7,15 @@ export interface Serialised {
   runtimeCss: string[];
 }
 
-export async function serialise(aliases: [string, string][]): Promise<Serialised> {
+export async function serialise(input: {
+  aliases: [string, string][];
+  links?: Record<string, string>;
+}): Promise<Serialised> {
+  const { aliases, links } = input;
+  const destinations = new Map<Element, string>();
+  for (const [selector, name] of Object.entries(links ?? {})) {
+    for (const node of document.querySelectorAll(selector)) destinations.set(node, name);
+  }
   const ZWSP = '​';
   // Attributes that change on every run (ids) or mean nothing on a board. Ids inside SVG stay: gradients use them.
   const DROP = /^(data-testid|data-.*-id|data-state-id|aria-controls|aria-labelledby|aria-describedby|id|jsaction)$/;
@@ -79,6 +87,8 @@ export async function serialise(aliases: [string, string][]): Promise<Serialised
     for (const name of copy.getAttributeNames()) {
       if (DROP.test(name) && !(name === 'id' && live.closest('svg'))) copy.removeAttribute(name);
     }
+    const destination = destinations.get(live);
+    if (destination) copy.setAttribute('data-dcb-link', destination);
     if (hovered.has(live)) copy.setAttribute('data-dcb-hover', '');
     if (live.matches(':focus')) copy.setAttribute('data-dcb-focus', '');
     if (live.matches(':focus-visible')) copy.setAttribute('data-dcb-focus-visible', '');

@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 /**
  * The controller's queue actions: Remove says only what the daemon said, and the transcript re-pins
- * (`user-sent.ts`) for what the user sends, never for a prompt the daemon releases by itself.
+ * (`user-sent.ts`) for what the user sends, never for a prompt the daemon releases by itself. A steer
+ * the daemon refuses joins the queue instead.
  */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { PromptResponse, QueuedMessageRef } from '@qlan-ro/mainframe-types';
+import { PROMPT_REFUSED, type QueuedMessageRef } from '@qlan-ro/mainframe-types';
 
 vi.mock('../../../../lib/api/chats', () => ({
   getChat: vi.fn().mockResolvedValue(null),
@@ -18,8 +19,10 @@ vi.mock('@/lib/toast', () => ({ mfToast: { info: vi.fn(), warning: vi.fn() } }))
 import { mfToast } from '@/lib/toast';
 import { cancelQueuedMessage, resumeQueuedMessages, sendHeldQueueNow } from '../../../../lib/api/chats';
 import { useHeldQueue } from '../../composer/queue/held-queue-store';
+import { withSteer } from '../steer';
+import { TranscriptProjector } from '../transcript-projector';
 import { onUserSent } from '../user-sent';
-import { CHAT_ID, PORT, flushMicrotasks, makeController, userMessageUpdate } from './acp-test-kit';
+import { CHAT_ID, PORT, flushMicrotasks, makeController, makeMsg, userMessageUpdate } from './acp-test-kit';
 
 const queued: QueuedMessageRef = {
   messageId: 'q1',
@@ -68,13 +71,12 @@ it('Send now on a held row re-pins once, as the row goes out, and not for a row 
   await ctrl.sendHeld('missing-row');
   expect(heard).not.toHaveBeenCalled();
 
-  let answer!: (response: PromptResponse) => void;
-  const prompt = vi.spyOn(acpClient, 'prompt').mockReturnValue(new Promise((resolve) => (answer = resolve)));
-  const sent = ctrl.sendHeld('q1');
-  await vi.waitFor(() => expect(heard).toHaveBeenCalledOnce());
-  expect(prompt).toHaveBeenCalledOnce();
-  answer({ stopReason: 'end_turn' } as PromptResponse);
-  await sent;
+  await ctrl.sendHeld('q1');
+  expect(heard).toHaveBeenCalledOnce();
+  expect(acpClient.promptCalls.map(({ text }) => text)).toEqual(['queued while running']);
+  acpClient.promptCalls[0]!.insert('message:0:top:q1');
+  await flushMicrotasks();
+  await ctrl.sendHeld('q1');
   expect(heard).toHaveBeenCalledOnce();
 });
 
@@ -107,4 +109,33 @@ it('a queued prompt the daemon releases at turn end does not re-pin', async () =
   expect(ctrl.getState().runState.type).toBe('running');
   expect(ctrl.getState().interactions.queued).toEqual({});
   expect(heard).not.toHaveBeenCalled();
+});
+
+it('a steered skill the daemon runs only in a turn of its own shows once, as its queue row', async () => {
+  const { ctrl, acpClient } = makeController(CHAT_ID, { capabilities: { queuedPrompts: true } });
+  const shown = () => new TranscriptProjector().projectMessages(ctrl.getState()).map(({ id }) => id);
+  await ctrl.sendMessage(makeMsg('Start the review'));
+  const [starter] = shown();
+
+  await ctrl.sendMessage({ ...makeMsg('/review the diff'), runConfig: withSteer(undefined) });
+  const reason = 'A command runs in a turn of its own, so it cannot join a running turn';
+  acpClient.promptCalls[1]!.refuse({
+    code: PROMPT_REFUSED,
+    message: 'Prompt refused',
+    data: { '_mainframe.dev': { reason, neverDelivered: true } },
+  });
+  await flushMicrotasks();
+  acpClient.emitQueueState(CHAT_ID, [{ ...queued, content: '/review the diff' }]);
+
+  const [, steered, held] = acpClient.promptCalls.map(({ request }) => request);
+  expect(steered?._meta).toEqual({ '_mainframe.dev': { delivery: 'steer_only' } });
+  expect(held).toEqual({
+    sessionId: CHAT_ID,
+    prompt: [{ type: 'text', text: '/review the diff' }],
+    idempotencyKey: expect.not.stringMatching(steered!.idempotencyKey!),
+  });
+  expect(shown()).toEqual([starter]);
+  expect(Object.values(ctrl.getState().interactions.queued).map(({ content }) => content)).toEqual([
+    '/review the diff',
+  ]);
 });

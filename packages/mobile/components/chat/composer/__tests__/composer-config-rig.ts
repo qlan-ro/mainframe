@@ -13,15 +13,14 @@ vi.mock('../../../../lib/api', () => ({
 
 vi.mock('../../../../lib/switch-provider', () => ({ switchProviderWithConfirm: vi.fn().mockResolvedValue(undefined) }));
 
-vi.mock('../config-api', () => ({
-  patchChatConfig: vi.fn().mockResolvedValue(undefined),
-  patchChatEffort: vi.fn().mockResolvedValue(undefined),
-  patchChatTuning: vi.fn().mockResolvedValue(undefined),
-}));
+vi.mock('../config-api', () => ({ patchChatConfig: vi.fn().mockResolvedValue(undefined) }));
+vi.mock('../../../../lib/acp-session-config', () => ({ setChatOption: vi.fn().mockResolvedValue([]) }));
 
-import { patchChatConfig, patchChatEffort } from '../config-api';
+import { patchChatConfig } from '../config-api';
+import { setChatOption } from '../../../../lib/acp-session-config';
 import { useAdaptersStore } from '../../../../store/adapters';
 import { useChatsStore } from '../../../../store/chats';
+import { clearSessionConfig } from '../../../../store/session-config';
 
 export const chat: Chat = {
   id: 'chat-1',
@@ -39,11 +38,13 @@ export const chat: Chat = {
 };
 
 export const mockedPatchChatConfig = vi.mocked(patchChatConfig);
-export const mockedPatchChatEffort = vi.mocked(patchChatEffort);
+/** `session/set_config_option` on the chat's own provider: (chat, configId, value). */
+export const mockedSetChatOption = vi.mocked(setChatOption);
 
 beforeEach(() => {
   mockedPatchChatConfig.mockClear();
-  mockedPatchChatEffort.mockClear();
+  mockedSetChatOption.mockClear();
   useChatsStore.setState({ chats: [chat], processes: new Map() });
   useAdaptersStore.setState({ adapters: [] });
+  clearSessionConfig();
 });

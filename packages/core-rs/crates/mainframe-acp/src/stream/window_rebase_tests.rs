@@ -113,7 +113,7 @@ fn a_restamp_rebases_so_a_page_before_the_floor_lands_at_its_ordinals() {
     assert!(!stream.rebase_pending());
 
     let page = canonical()[5..7].to_vec();
-    stream.prepend_history(5, &page, 10, Default::default());
+    stream.prepend_history(5, &page, Default::default());
     assert_eq!(stream.history_floor(), Some("old5"));
 
     // Every held id kept its order: a full delta changes nothing and resends nothing.

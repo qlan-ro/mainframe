@@ -102,10 +102,25 @@ it('keeps a v1 tuning-warning opt-out and a v8 dragged transcript width', async 
   expect((await reloadStore()).getState().transcriptWidth).toBe(780);
 });
 
-it('opens running steps when the saved preferences predate the setting', async () => {
-  seed({}, 9);
-  expect((await reloadStore()).getState().showRunningSteps).toBe(true);
-  expect(written()).toMatchObject({ version: 10, state: { showRunningSteps: true } });
+it.each([
+  ['saved preferences that predate the setting', {}, false],
+  ['a saved choice to show them, from before the setting moved', { showRunningSteps: true }, true],
+])('stores the migrated running-steps choice as it loads: %s', async (_what, stored, shown) => {
+  seed(stored, 9);
+  expect((await reloadStore()).getState().showRunningSteps).toBe(shown);
+  expect(written()).toMatchObject({ version: 10, state: { showRunningSteps: shown } });
+});
+
+it.each([
+  ['current preferences without it', {}, false],
+  ['a saved choice to show them', { showRunningSteps: true }, true],
+  ['a saved choice to group them', { showRunningSteps: false }, false],
+])('groups running steps unless the viewer chose to show them: %s', async (_what, stored, shown) => {
+  seed(stored, 10);
+  const store = await reloadStore();
+  expect(store.getState().showRunningSteps).toBe(shown);
+  store.getState().setSidebarWidth(330);
+  expect(written()).toMatchObject({ version: 10, state: { showRunningSteps: shown } });
 });
 
 it.each([
@@ -128,13 +143,17 @@ it.each([
 it.each(['invalid', '', null, { mode: 'open' }, ['open'], false, 0])(
   'sanitizes %j while retaining other preferences',
   async (value) => {
-    seed({ ...savedPreferences, transcriptMode: value, finishedWork: value, openLinksIn: value }, 8);
+    seed(
+      { ...savedPreferences, transcriptMode: value, finishedWork: value, openLinksIn: value, showRunningSteps: value },
+      8,
+    );
     const store = await reloadStore();
     store.getState().setSidebarWidth(330);
     expect(written().state).toEqual({
       ...savedPreferences,
       sidebarWidth: 330,
-      showRunningSteps: true,
+      showMentionedFiles: false,
+      showRunningSteps: false,
       finishedWork: 'fold',
       openLinksIn: 'workspace',
     });

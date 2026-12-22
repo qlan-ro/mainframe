@@ -1,57 +1,47 @@
 'use client';
 
+/**
+ * Below 400 px the model and the permissions share one chip (C6). It opens the model picker with
+ * the permissions inline; while a turn runs only the permissions can change.
+ */
 import { useState } from 'react';
-import { ChevronDown } from 'lucide-react';
-import type { ExecutionMode } from '@qlan-ro/mainframe-types';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { ProviderDot } from '@/features/shared/ProviderDot';
+import { Popover, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 import { ComposerHint } from '../composer-card-context';
-import { ModelMenu, activeModel, type ModelMenuProps } from './ModelMenu';
-import {
-  PermissionItems,
-  permissionDisplay,
-  permissionInk,
-  permissionStatus,
-  permissionTone,
-} from './PermissionSelect';
-import { MODEL_LOCKED_HINT } from './ProviderModelSelect';
+import { activeModel } from './active-model';
+import { ModelPicker } from './model-picker/ModelPicker';
+import { PickerPopover } from './model-picker/PickerPopover';
+import type { ModelMenuProps } from './model-picker/picker-props';
+import { permissionDisplay, permissionInk, permissionStatus, permissionTone } from './PermissionSelect';
+import { nextTurnNotes } from './model-report';
 import { toolbarButton } from './toolbar-button';
 
 interface CombinedSelectProps extends ModelMenuProps {
   /** True while a turn is running: the model locks, the permissions don't. */
   disabled: boolean;
-  setPermissionMode: (mode: ExecutionMode) => void;
   className?: string;
 }
 
-export function CombinedSelect({ disabled, setPermissionMode, className, ...menu }: CombinedSelectProps) {
+export function CombinedSelect({ disabled, className, ...menu }: CombinedSelectProps) {
   const [open, setOpen] = useState(false);
-  const { activeId, modelLabel, effortLabel } = activeModel(menu);
-  const { mode, planning, requested, requestedPlanning, requestHint } = permissionDisplay(
-    menu.chat,
-    menu.providerDefaults,
-  );
+  const active = activeModel(menu);
+  const { modelLabel } = active;
+  const { mode, planning, requestHint } = permissionDisplay(menu.chat, menu.providerDefaults);
   const status = permissionStatus(mode, planning);
-  const summary = `${[modelLabel, effortLabel].filter(Boolean).join(' ')} · ${status}${requestHint ? ` · ${requestHint}` : ''}`;
+  const { label, notes } = nextTurnNotes(active, disabled);
+  const rest = [status, requestHint].filter(Boolean);
+  const summary = [label, ...notes.slice(1), ...rest].join(' · ');
 
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
-      <ComposerHint label={`${summary} · ⇧⇥ to switch permissions`}>
-        <DropdownMenuTrigger asChild>
+    <Popover open={open} onOpenChange={setOpen}>
+      <ComposerHint label={`${[...notes, ...rest].join(' · ')} · ⇧⇥ to switch permissions`}>
+        <PopoverTrigger asChild>
           <button
             type="button"
             data-testid="composer-model-permission-select"
             data-permissions-control
+            aria-haspopup="dialog"
             aria-label={`Model and permissions: ${summary}`}
-            title={summary}
-            style={open ? { pointerEvents: 'auto' } : undefined}
             className={toolbarButton(
               open,
               cn(
@@ -61,7 +51,6 @@ export function CombinedSelect({ disabled, setPermissionMode, className, ...menu
               ),
             )}
           >
-            <ProviderDot adapterId={activeId} />
             <span className="flex min-w-0 items-baseline">
               <span className="min-w-0 truncate @max-[321px]/composer:hidden">{modelLabel}&nbsp;·&nbsp;</span>
               <span
@@ -80,31 +69,17 @@ export function CombinedSelect({ disabled, setPermissionMode, className, ...menu
                 className="size-1.5 shrink-0 rounded-full bg-warning"
               />
             )}
-            <ChevronDown className="size-3 shrink-0 text-muted-foreground @max-[385px]/composer:hidden" />
           </button>
-        </DropdownMenuTrigger>
+        </PopoverTrigger>
       </ComposerHint>
-      <DropdownMenuContent
+      <PickerPopover
         align="start"
-        side="top"
-        sideOffset={6}
-        collisionPadding={8}
-        className={cn('min-w-0 max-w-[calc(100dvw-1rem)]', menu.adapters.length >= 3 ? 'w-72.5' : 'w-65')}
+        aria-label="Model and permissions"
+        data-testid="composer-model-permission-popover"
+        onOpenAutoFocus={(event) => event.preventDefault()}
       >
-        {disabled ? (
-          <DropdownMenuLabel className="text-meta font-normal">{MODEL_LOCKED_HINT}</DropdownMenuLabel>
-        ) : (
-          open && <ModelMenu {...menu} />
-        )}
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel>Permissions</DropdownMenuLabel>
-        <PermissionItems
-          mode={requested}
-          planning={requestedPlanning}
-          autoAllowed={menu.adapter?.capabilities.autoMode === true}
-          onSelect={setPermissionMode}
-        />
-      </DropdownMenuContent>
-    </DropdownMenu>
+        {open && <ModelPicker {...menu} combined modelLocked={disabled} onClose={() => setOpen(false)} />}
+      </PickerPopover>
+    </Popover>
   );
 }

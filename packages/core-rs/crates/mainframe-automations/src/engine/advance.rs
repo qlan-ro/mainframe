@@ -101,6 +101,12 @@ impl Interpreter {
         }
     }
 
+    pub(crate) async fn cancel_and_drain(&self, run_id: &str) -> Result<(), StoreError> {
+        self.cancel_run(run_id).await?;
+        let _idle = self.locks.lease(run_id).lock_owned().await;
+        Ok(())
+    }
+
     async fn advance_inner(&self, run_id: &str) -> Result<(), StoreError> {
         let Some(run) = self.deps.store.get_run(run_id).await? else {
             return Ok(());

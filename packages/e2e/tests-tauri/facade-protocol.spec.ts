@@ -15,35 +15,39 @@
  * The streaming describe (criteria 3, 4, 5, 9, 11 client-half) moved to
  * `facade-protocol-streaming.spec.ts` (todo #350, plan task 37, R2.13) — this file kept the
  * handshake, gates, and retry describes. Both files share their request builders and frame
- * helpers via `helpers/tauri/facade-protocol-support.ts`.
+ * helpers via `helpers/tauri/facade-protocol-support.ts`. Sessions come from ACP `session/new`
+ * in the project's root, which also makes them active on the creating connection.
  */
 import { test, expect } from '@playwright/test';
 import { startDaemon, stopDaemon, type DaemonHandle } from '../fixtures/daemon.js';
-import {
-  createHeadlessProject,
-  createHeadlessChat,
-  cleanupHeadlessProject,
-  type HeadlessProject,
-} from '../helpers/tauri/headless-chat.js';
+import { createHeadlessProject, cleanupHeadlessProject, type HeadlessProject } from '../helpers/tauri/headless-chat.js';
 import {
   openSocket,
   sendJson,
   nextJsonMessage,
+  replyTo,
   collectUntilQuiet,
   collectFrames,
   closeSocket,
 } from '../helpers/tauri/raw-ws-client.js';
 import {
   PROFILE,
+  START,
   initializeRequest,
   promptRequest,
   resumeRequest,
   updates,
   itemId,
   connectAndInitialize,
-  expectReplayClosedAfterQueueState,
+  openSession,
+  mainframeCapabilities,
+  expectReplayComplete,
   type SessionUpdateFrame,
 } from '../helpers/tauri/facade-protocol-support.js';
+
+interface ErrorReply {
+  error?: { code?: number; message?: string; data?: { requested?: number; supported?: number[] } };
+}
 
 test.describe('§facade-protocol handshake', () => {
   let handle: DaemonHandle;
@@ -56,33 +60,36 @@ test.describe('§facade-protocol handshake', () => {
     await stopDaemon(handle);
   });
 
-  // ── criterion 1: version handshake, both branches ───────────────────────────
+  // ── criterion 1: version handshake, every branch ────────────────────────────
 
-  test('criterion 1: initialize at the pinned version returns capabilities', async () => {
+  test('criterion 1: initialize at the pinned version returns standard session capabilities', async () => {
     const ws = await openSocket(`/acp/${PROFILE}`);
     sendJson(ws, initializeRequest(1));
-    const reply = (await nextJsonMessage(ws)) as { result?: { protocolVersion?: number } };
+    const reply = await replyTo(ws, 1);
     await closeSocket(ws);
 
-    expect(reply.result?.protocolVersion).toBe(2);
+    const result = reply['result'] as {
+      protocolVersion?: number;
+      capabilities?: { session?: Record<string, unknown> };
+    };
+    expect(result.protocolVersion).toBe(2);
+    expect(result.capabilities?.session?.['title']).toEqual({});
+    expect(result.capabilities?.session?.['delete']).toEqual({});
+    // A plain client did not ask for turn rows, so none are advertised.
+    expect(mainframeCapabilities(reply)?.['turnRows']).toBeUndefined();
   });
 
-  test('criterion 1: an unsupported version gets a structured error, connection stays open', async () => {
+  test('criterion 1: a version below 2 gets a structured error, a newer one negotiates down', async () => {
     const ws = await openSocket(`/acp/${PROFILE}`);
-    sendJson(ws, {
-      jsonrpc: '2.0',
-      id: 1,
-      method: 'initialize',
-      params: { protocolVersion: 99, info: { name: 'mainframe-e2e', version: '0.0.0' } },
-    });
-    const errorReply = (await nextJsonMessage(ws)) as { error?: { code?: number; data?: { supported?: number[] } } };
-    expect(errorReply.error?.code).toBe(-32001);
-    expect(errorReply.error?.data?.supported).toEqual([2]);
+    sendJson(ws, { ...initializeRequest(1), params: { protocolVersion: 1, info: { name: 'e2e', version: '0' } } });
+    const errorReply = (await nextJsonMessage(ws)) as ErrorReply;
+    expect(errorReply.error?.code).toBe(-32022);
+    expect(errorReply.error?.data).toEqual({ requested: 1, supported: [2] });
 
-    sendJson(ws, initializeRequest(2));
-    const okReply = (await nextJsonMessage(ws)) as { result?: unknown };
+    sendJson(ws, { ...initializeRequest(2), params: { protocolVersion: 99, info: { name: 'e2e', version: '0' } } });
+    const okReply = (await nextJsonMessage(ws)) as { result?: { protocolVersion?: number } };
     await closeSocket(ws);
-    expect(okReply.result).toBeDefined();
+    expect(okReply.result?.protocolVersion).toBe(2);
   });
 
   // ── criterion 2: malformed frame + unknown method, connection stays open ────
@@ -90,7 +97,7 @@ test.describe('§facade-protocol handshake', () => {
   test('criterion 2: a malformed frame gets a parse error, connection stays open', async () => {
     const ws = await openSocket(`/acp/${PROFILE}`);
     ws.send('{not json');
-    const errorReply = (await nextJsonMessage(ws)) as { error?: { code?: number } };
+    const errorReply = (await nextJsonMessage(ws)) as ErrorReply;
     expect(errorReply.error?.code).toBe(-32700);
 
     sendJson(ws, initializeRequest(1));
@@ -99,73 +106,63 @@ test.describe('§facade-protocol handshake', () => {
     expect(okReply.result).toBeDefined();
   });
 
-  // Two refusals, not one: the negotiation gate (spec decision 32) answers every
-  // method but `initialize` before the dispatcher ever sees the frame, so an
-  // unknown method is method-not-found only AFTER a completed handshake. Both
-  // halves are pinned here — asserting the post-handshake code alone would pass
-  // just as well against a daemon that had lost the gate.
+  // Two refusals, not one: the negotiation gate answers every method but
+  // `initialize` before the dispatcher sees the frame, so an unknown method is
+  // method-not-found only AFTER a completed handshake. Pinning both halves
+  // fails a daemon that lost the gate.
   test('criterion 2: an unknown method is refused as initialize-required before the handshake, and method-not-found after it', async () => {
     const ws = await openSocket(`/acp/${PROFILE}`);
 
-    // Pre-handshake: the structured refusal from `connection.rs::initialize_required`.
     sendJson(ws, { jsonrpc: '2.0', id: 1, method: 'not/a/real/method', params: {} });
-    const gated = (await nextJsonMessage(ws)) as { error?: { code?: number; message?: string } };
-    expect(gated.error?.code).toBe(-32002);
+    const gated = (await nextJsonMessage(ws)) as ErrorReply;
+    expect(gated.error?.code).toBe(-32600);
     expect(gated.error?.message).toBe('initialize required');
 
     sendJson(ws, initializeRequest(2));
     const okReply = (await nextJsonMessage(ws)) as { result?: unknown };
     expect(okReply.result).toBeDefined();
 
-    // Post-handshake: the same frame reaches the dispatcher, which names the
-    // offending method back.
     sendJson(ws, { jsonrpc: '2.0', id: 3, method: 'not/a/real/method', params: {} });
-    const reply = (await nextJsonMessage(ws)) as { error?: { code?: number; message?: string } };
+    const reply = (await nextJsonMessage(ws)) as ErrorReply;
     await closeSocket(ws);
     expect(reply.error?.code).toBe(-32601);
     expect(reply.error?.message).toContain('not/a/real/method');
   });
 
-  // ── criterion 11, daemon half: heartbeat arrives at the advertised cadence ──
+  // ── criterion 11, daemon half: heartbeat is opt-in ──────────────────────────
 
-  test('criterion 11 (daemon half): a heartbeat notification arrives after connect', async () => {
-    // Above the 35s budget below — a backstop under an in-test wait kills the test
-    // first and reports "page closed" instead of the real failure.
-    test.setTimeout(45_000);
+  test('criterion 11 (daemon half): a heartbeat reaches the connection that opted in, and never a plain one', async () => {
+    // Above the in-test budget: a backstop under an in-test wait reports a timeout
+    // instead of the real failure.
+    test.setTimeout(50_000);
+    const plain = await connectAndInitialize();
     const ws = await openSocket(`/acp/${PROFILE}`);
-    sendJson(ws, initializeRequest(1));
-    const initReply = (await nextJsonMessage(ws)) as {
-      result?: { _meta?: { '_mainframe.dev'?: { heartbeatIntervalMs?: number } } };
-    };
-    const advertisedMs = initReply.result?._meta?.['_mainframe.dev']?.heartbeatIntervalMs;
+    sendJson(ws, initializeRequest(1, { heartbeat: true }));
+    const advertisedMs = mainframeCapabilities(await replyTo(ws, 1))?.['heartbeatIntervalMs'] as number | undefined;
     expect(advertisedMs).toBeGreaterThan(0);
 
-    // Production cadence (15s) — no test-only knob exists on the spawned daemon binary
-    // (`TestServerOptions.facade_heartbeat_interval_ms` is an in-process Rust test seam only).
-    // One real wait here is the honest e2e proof; keeping it to a single heartbeat bounds cost.
-    // Budget is TWO intervals plus slack: at one interval + 5s the test had only 5s of room
-    // over a 15s cadence and flaked on a loaded run; two intervals still fails a daemon that
-    // never ticks, which is the behavior under test.
+    // Production cadence (15s): the spawned daemon has no test-only knob. Two
+    // intervals plus slack still fails a daemon that never ticks.
     const budgetMs = 2 * (advertisedMs ?? 15_000) + 5_000;
-    const heartbeat = (await nextJsonMessage(ws, budgetMs)) as {
-      method?: string;
-      params?: { sequence?: number };
-    };
+    const plainFrames = collectUntilQuiet(plain, budgetMs, budgetMs);
+    const heartbeat = (await nextJsonMessage(ws, budgetMs)) as { method?: string; params?: { sequence?: number } };
     await closeSocket(ws);
     expect(heartbeat.method).toBe('_mainframe.dev/heartbeat');
     expect(heartbeat.params?.sequence).toBe(1);
+
+    const unsolicited = (await plainFrames) as { method?: string }[];
+    await closeSocket(plain);
+    expect(unsolicited.map((f) => f.method)).not.toContain('_mainframe.dev/heartbeat');
   });
 });
 
 test.describe('§facade-protocol gates', () => {
   let handle: DaemonHandle;
   let project: HeadlessProject;
-  let chatId: string;
 
   test.beforeAll(async () => {
     handle = await startDaemon({ recordingKey: 'permissions-interactive' });
     project = await createHeadlessProject();
-    chatId = await createHeadlessChat(project.projectId);
   });
 
   test.afterAll(async () => {
@@ -173,48 +170,44 @@ test.describe('§facade-protocol gates', () => {
     cleanupHeadlessProject(project);
   });
 
-  test('criterion 9: session/resume redelivers an open permission gate', async () => {
+  test('criterion 9: session/resume redelivers an open permission gate after its reply', async () => {
     test.setTimeout(45_000);
-    const ws = await openSocket(`/acp/${PROFILE}`);
+    const { ws, sessionId } = await openSession(project.projectPath);
     const frames = collectFrames(ws);
-    sendJson(ws, initializeRequest(1));
-    await frames.next((f) => f['id'] === 1);
-    sendJson(ws, promptRequest(2, chatId, 'Create a file at /tmp/mf-e2e-test.txt with content "hello"'));
+    sendJson(ws, promptRequest(3, sessionId, 'Create a file at /tmp/mf-e2e-test.txt with content "hello"'));
 
     // The recording stops at an open Write gate; wait for its live delivery.
     const liveGate = (await frames.next((f) => f['method'] === 'session/request_permission')) as SessionUpdateFrame;
-    expect(liveGate.params?.sessionId).toBe(chatId);
+    expect(liveGate.params?.sessionId).toBe(sessionId);
 
-    // The client "reconnects": a second connection resumes and must get the
-    // still-open gate redelivered under the same correlation id, after the
-    // item replay.
+    // The client "reconnects": a second connection replays and gets the
+    // still-open gate redelivered under the same request id.
     const ws2 = await connectAndInitialize();
-    sendJson(ws2, resumeRequest(2, chatId));
-    const replayFrames = await collectUntilQuiet(ws2, 1_500, 15_000);
+    sendJson(ws2, resumeRequest(2, sessionId, project.projectPath, START));
+    const replayFrames = (await collectUntilQuiet(ws2, 1_500, 15_000)) as SessionUpdateFrame[];
     await closeSocket(ws);
     await closeSocket(ws2);
 
-    const redelivered = (replayFrames as SessionUpdateFrame[]).find((f) => f.method === 'session/request_permission');
-    expect(redelivered, 'resume must redeliver the open gate').toBeDefined();
-    expect(redelivered?.id).toEqual(liveGate?.id);
-    expect(updates(replayFrames).length).toBeGreaterThan(0);
+    const markerIndex = expectReplayComplete(replayFrames, sessionId, 2);
+    expect(updates(replayFrames.slice(0, markerIndex)).length).toBeGreaterThan(0);
+    expect(replayFrames[markerIndex + 1]?.params?.update?.state).toBe('requires_action');
 
-    // Spec Decision 38: the redelivered gate is part of the replay, so it lands
-    // before the closing queue_state + replay_complete pair, not after it.
-    const markerIndex = expectReplayClosedAfterQueueState(replayFrames, chatId, 2);
-    expect(replayFrames.indexOf(redelivered!)).toBeLessThan(markerIndex);
+    // The gate is not history: it follows the reply, once the client holds the session.
+    const replyIndex = replayFrames.findIndex((f) => f.id === 2 && f.method === undefined);
+    const redelivered = replayFrames.filter((f) => f.method === 'session/request_permission');
+    expect(redelivered, 'resume must redeliver the open gate once').toHaveLength(1);
+    expect(redelivered[0]!.id).toEqual(liveGate.id);
+    expect(replayFrames.indexOf(redelivered[0]!)).toBeGreaterThan(replyIndex);
   });
 });
 
 test.describe('§facade-protocol retry', () => {
   let handle: DaemonHandle;
   let project: HeadlessProject;
-  let chatId: string;
 
   test.beforeAll(async () => {
     handle = await startDaemon({ recordingKey: 'retry' });
     project = await createHeadlessProject();
-    chatId = await createHeadlessChat(project.projectId);
   });
 
   test.afterAll(async () => {
@@ -223,13 +216,13 @@ test.describe('§facade-protocol retry', () => {
   });
 
   test('criterion 7: a replayed api_retry surfaces as a retry-marked patch, not a duplicate item', async () => {
-    const ws = await connectAndInitialize();
-    sendJson(ws, promptRequest(2, chatId, 'Trigger a retry then finish'));
+    const { ws, sessionId } = await openSession(project.projectPath);
+    sendJson(ws, promptRequest(3, sessionId, 'Trigger a retry then finish'));
     const frames = updates(await collectUntilQuiet(ws, 1_500, 20_000));
     await closeSocket(ws);
 
-    // The daemon no longer drops api_retry: the marker rides the next
-    // content-carrying upsert's namespaced _meta (spec decision 10).
+    // A plain client still gets the marker: it rides the next content-carrying
+    // upsert's namespaced _meta, not the opt-in retry_status notification.
     const marked = frames.find((f) => f.params?.update?._meta?.['_mainframe.dev']?.attempt !== undefined);
     expect(marked, 'a retry marker must appear on the stream').toBeDefined();
     expect(marked?.params?.update?._meta?.['_mainframe.dev']?.attempt).toBe(1);

@@ -19,14 +19,6 @@ const CONTEXT: SessionContext = {
   modifiedFiles: [],
   skillFiles: [],
 };
-const CREATE = {
-  projectId: 'p1',
-  adapterId: 'claude',
-  model: 'claude-opus-4-5',
-  worktreePath: '/tmp/wt',
-  branchName: 'feat/x',
-  permissionMode: 'default',
-} as const;
 const IMPORT = {
   sessionId: 's1',
   adapterId: 'claude',
@@ -45,20 +37,6 @@ describe('chat routes', () => {
       url: '/api/chats',
       init: GET,
       data: [CHAT],
-    },
-    {
-      name: 'createChat forwards every body field',
-      call: () => chats.createChat(PORT, CREATE),
-      url: '/api/chats',
-      init: send('POST', CREATE),
-      data: CHAT,
-    },
-    {
-      name: 'renameChat',
-      call: () => chats.renameChat(PORT, 'c1', 'New'),
-      url: `${C}/title`,
-      init: send('PATCH', { title: 'New' }),
-      data: CHAT,
     },
     {
       name: 'pinChat',

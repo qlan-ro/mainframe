@@ -51,7 +51,15 @@ def turn(params):
         return {"stopReason": "cancelled"}
     if params["prompt"][0]["text"] == "exit":
         sys.exit(7)
+    if params["prompt"][0]["text"] == "agy":
+        return agy_turn()
+    if params["prompt"][0]["text"] == "agy-stop":
+        return agy_stop()
     assert params["prompt"][1]["mimeType"] == "image/png"
+    update("plan", entries=[
+        {"content": "Read", "priority": "high", "status": "completed"},
+        {"content": "Edit", "priority": "_ranked", "status": "in_progress"},
+        {"content": "Skip", "priority": "low", "status": "_blocked"}])
     chunk("agent_message_chunk", "One")
     chunk("agent_message_chunk", " two")
     tool = {"title": "List files", "toolCallId": "t", "rawInput": {"command": "ls"}}
@@ -94,11 +102,20 @@ def handle(method, p):
         assert os.path.samefile(os.getcwd(), p["cwd"]) and p["mcpServers"] == []
         if method != "session/new":
             assert p["sessionId"] == "session-one"
+        if method == "session/load" and os.path.isfile("agy-history"):
+            agy_history()
+            return {}
         if method == "session/load":
             chunk("user_message_chunk", "Hi")
+            update("plan", entries=[{"content": "Old", "priority": "low", "status": "pending"}])
             chunk("agent_message_chunk", "Wel")
             chunk("agent_message_chunk", "come")
             return {}
+        if os.path.isfile("commands"):
+            update("available_commands_update", availableCommands=[
+                {"name": "memory", "description": "Manage memory", "input": {"hint": "show | add"}},
+                {"description": "Unnamed"},
+                {"name": "about", "description": "Version info"}])
         if sys.argv[1:] == ["serve"]:
             return {"sessionId": "session-one"}
         if os.path.isfile("unavailable"):
@@ -122,6 +139,20 @@ def handle(method, p):
 
 if sys.argv[1:] == ["--version"]:
     print("1.5.5")
+    sys.exit(0)
+
+if sys.argv[1:] == ["usage", "--json"]:
+    groups = [
+        {"buckets": [
+            {"id": "3p-weekly", "window": "weekly", "remaining_fraction": 1},
+            {"id": "3p-5h", "window": "5h", "remaining_fraction": 0},
+        ]},
+        {"buckets": [
+            {"id": "gemini-weekly", "window": "weekly", "remaining_fraction": 0.5},
+            {"id": "gemini-5h", "window": "5h", "remaining_fraction": 0.75, "reset_time": "2030-01-01T00:00:00Z"},
+        ]},
+    ]
+    print(json.dumps({"command": {"data": {"groups": groups}}}))
     sys.exit(0)
 
 if sys.argv[1:] == ["models"]:

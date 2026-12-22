@@ -59,7 +59,7 @@ graph TB
         DB["mainframe-db<br/>rusqlite"]
     end
 
-    Storage[("~/.mainframe<br/>mainframe.db, attachments/, plugins/*/data.db")]
+    Storage[("~/.mainframe<br/>mainframe.db, attachments/, plugins/")]
     CLIs["Claude CLI / Codex CLI<br/>child processes"]
 
     WebView --> UI
@@ -281,10 +281,11 @@ moved to `dataDir` on boot after a WAL checkpoint; if the move fails, the
 daemon opens it in place for that boot and retries on the next one. WAL mode
 and foreign keys are enabled on open (`mainframe-db`). The core schema starts with six tables:
 `projects`, `chats`, `settings`, `devices`, `tags`, `chat_tags` — all owned by
-`mainframe-db`'s repositories. Automations own a separate actor-backed `automations.db` in the same data
-directory. Builtin plugins each get an isolated SQLite file at
-`<dataDir>/plugins/{pluginId}/data.db` for capability isolation; host data is
-accessed through the plugin's capability ports.
+`mainframe-db`'s repositories. Automations and the built-in todos plugin use their own
+connections to the same database. Migration 49 imports the legacy automation and
+todo tables in one transaction. If an ID conflicts or the schema is unsupported,
+startup fails and the next boot retries. The old files remain for recovery.
+After upgrade, point external task writers at `mainframe.db`.
 
 Chat message history is **not** duplicated into SQLite — each CLI adapter
 owns its own transcript on disk (Claude's `~/.claude/` JSONL, Codex's own
@@ -391,9 +392,9 @@ does not re-enumerate them.
 On the WebSocket side, a client authenticates on upgrade (a token query
 param, unless connecting from loopback), receives a `connection.ready` first
 frame, and then explicitly subscribes/unsubscribes to individual chats and
-files. The server fans events out only to connections subscribed to the
-relevant chat (or, for connection-global events, to every connection) — a
-client never receives events for chats it hasn't subscribed to.
+files. The server fans a chat's events out only to connections subscribed to
+that chat, except connection-global events such as `chat.ended`, which reach
+every connection.
 
 ## Mobile (`packages/mobile`)
 

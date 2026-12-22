@@ -13,6 +13,7 @@ import {
   rowOf,
   source,
   state,
+  stops,
   task,
 } from './activity-section-harness';
 
@@ -20,6 +21,7 @@ const agent = row('agent', { task, source });
 const child = row('child', { kind: 'delegated', delegated, source });
 const ended = (id: string) => row(id, { state: 'stopped', endedAt: 1, source });
 const focusStop = (id: string) => act(() => button(`Stop ${id}`).focus());
+const cancelled = { method: 'tool_call/cancel', params: { sessionId: 'chat-1', toolCallId: `task:${task.id}` } };
 
 /** The row's right-click menu; every row here can be shown in the transcript. */
 async function menuOf(id: string) {
@@ -33,11 +35,14 @@ async function pick(id: string, name: string) {
 }
 
 describe('ActivitySection — Stop', () => {
-  it('stops a Claude task and cancels a delegated one from the row menu, and opens neither', async () => {
+  it('stops a Claude task on its chat’s connection and cancels a delegated one from the row menu, and opens neither', async () => {
     renderSection(agent, child);
     await pick('agent', 'Stop');
-    expect(state.stop).toHaveBeenCalledExactlyOnceWith('chat-1', 'bg-1');
+    expect(stops.cancels()).toEqual([cancelled]);
+    stops.answer();
+    stops.taskEnd('chat-1', task.id);
     await waitFor(() => expect(state.toast.success).toHaveBeenCalledWith('Stopped “agent”'));
+    expect(state.stop).not.toHaveBeenCalled();
     await pick('child', 'Stop');
     expect(state.cancel).toHaveBeenCalledExactlyOnceWith('chat-1', 't-1');
     expect(state.openSubagent).not.toHaveBeenCalled();
@@ -65,29 +70,31 @@ describe('ActivitySection — Stop', () => {
     expect(await menuOf('child')).toEqual(['Show in transcript']);
   });
 
-  it('asks once however often it is pressed, and again after it failed', async () => {
-    let fail: (error: unknown) => void = () => {};
-    state.stop.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+  it('asks once however often it is pressed, again after it failed, and says it stopped once it ended', async () => {
     renderSection(agent);
     fireEvent.click(button('Stop agent'));
     const stopping = await screen.findByRole('button', { name: 'Stopping agent' });
     expect(stopping).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(stopping);
-    expect(state.stop).toHaveBeenCalledOnce();
+    expect(stops.cancels()).toHaveLength(1);
     expect(rowOf('agent')).toHaveAccessibleName('Agent: agent, stopping');
     expect(rowOf('agent')).toHaveTextContent('stopping');
     await menuOf('agent');
     expect(screen.getByRole('menuitem', { name: 'Stop' })).toHaveAttribute('aria-disabled', 'true');
     await userEvent.keyboard('{Escape}');
 
-    fail({ code: -1, message: 'task is gone' });
+    stops.answer('task is gone');
     fireEvent.click(await screen.findByRole('button', { name: 'Stop agent' }));
     expect(state.toast.error).toHaveBeenCalledWith('Could not stop “agent”', { description: 'task is gone' });
-    expect(state.stop).toHaveBeenCalledTimes(2);
-    await waitFor(() => expect(state.toast.success).toHaveBeenCalledWith('Stopped “agent”'));
-    // Still running until the daemon says otherwise; not a third request.
+    expect(stops.cancels()).toHaveLength(2);
+    // Accepted is not stopped: still stopping until the task ends, and not a third request.
+    stops.answer();
+    await act(async () => undefined);
     fireEvent.click(button('Stopping agent'));
-    expect(state.stop).toHaveBeenCalledTimes(2);
+    expect(stops.cancels()).toHaveLength(2);
+    expect(state.toast.success).not.toHaveBeenCalled();
+    stops.taskEnd('chat-1', task.id);
+    await waitFor(() => expect(state.toast.success).toHaveBeenCalledWith('Stopped “agent”'));
   });
 });
 
@@ -160,7 +167,7 @@ describe('ActivitySection — a background command’s output', () => {
       expect(control).toHaveFocus();
     }
     await userEvent.keyboard('{Enter}');
-    expect(state.stop).toHaveBeenCalledOnce();
+    expect(stops.cancels()).toEqual([cancelled]);
     expect(state.jump).not.toHaveBeenCalled();
   });
 });
@@ -280,7 +287,7 @@ describe('ActivitySection — a workflow', () => {
     clickRow('checks');
     const stop = screen.getByTestId('session-panel-workflow-stop');
     fireEvent.click(stop);
-    expect(state.stop).toHaveBeenCalledExactlyOnceWith('chat-1', 'bg-1');
+    expect(stops.cancels()).toEqual([cancelled]);
     act(() => stop.focus());
     state.adapterId = 'codex';
     state.run = { ...run, status: 'stopped' };

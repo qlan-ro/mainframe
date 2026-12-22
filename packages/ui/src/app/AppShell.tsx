@@ -1,28 +1,14 @@
-import { SidebarUsage } from '@/features/quota/SidebarUsage';
+import { lazy, Suspense, useEffect } from 'react';
 import { useSessionTabShortcuts } from '@/features/session-tabs/use-session-tab-shortcuts';
 import { useSessionTabsSync } from '@/features/session-tabs/use-session-tabs-sync';
-import { TaskResultToasts } from '@/features/chat/orchestration/TaskResultToasts';
-import { RequestToasts } from '@/features/request-toasts/RequestToasts';
-import { useEffect } from 'react';
 import { AssistantRuntimeProvider, useAui } from '@assistant-ui/react';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
-import { DirectoryPickerModal } from '@/features/files/DirectoryPickerModal';
-import { FindInPathModal } from '@/features/files/FindInPathModal';
-import { SpotlightPalette } from '@/features/palette/SpotlightPalette';
-import { ArchiveWorktreeDialog } from '@/features/sessions/ArchiveWorktreeDialog';
-import { TagPopoverHost } from '@/features/sessions/TagPopoverHost';
-import { FilePickerDialog } from '../features/files/FilePickerDialog';
 import { TasksModalHost } from '../features/tasks/TasksModalHost';
-import { TasksSurface } from '../features/tasks/TasksSurface';
 import { AutomationsHost } from '../features/automations/AutomationsHost';
+import { ArchiveWorktreeDialog } from '@/features/sessions/ArchiveWorktreeDialog';
 import { AutomationsRuntime } from '../features/automations/AutomationsRuntime';
-import { AutomationsSurface } from '../features/automations/AutomationsSurface';
-import { AdvisorSurface } from '../features/setup-advisor/AdvisorSurface';
-import { SettingsSurface } from '../features/settings/SettingsSurface';
-import { ConfirmDialogHost } from '../components/overlays/ConfirmDialogHost';
 import { LazyReviewPanel } from '../features/review/LazyReviewPanel';
-import { TutorialOverlay } from '../features/tour/TutorialOverlay';
-import { useFirstRunTour } from '../features/tour/use-first-run-tour';
+import { useAfterFirstPaint } from '@/lib/after-first-paint';
 import { useSessionsThreadList } from '../features/sessions/runtime/use-sessions-thread-list';
 import { useSessionListRouter } from '../features/sessions/ws/use-session-list-router';
 import { useOffloadRelease } from '../features/sessions/runtime/use-offload-release';
@@ -46,9 +32,27 @@ import { navigateToSession } from '../features/side-chat/navigate-to-session';
 import { useTrackConversationFocus } from './use-track-conversation-focus';
 import { useShortcutDispatcher } from '../features/shortcuts/use-shortcut-dispatcher';
 import { useIndexHintReveal } from '../features/shortcuts/index-hints';
-import { ShortcutsCheatSheet } from '../features/shortcuts/ShortcutsCheatSheet';
 import { useAppShortcutActions } from './use-app-shortcut-actions';
 import { useSandboxWsRouter } from '../features/run/use-sandbox-ws-router';
+
+const Dialogs = lazy(() => import('./Dialogs'));
+const RequestToasts = lazy(() =>
+  import('@/features/request-toasts/RequestToasts').then((m) => ({ default: m.RequestToasts })),
+);
+const TaskResultToasts = lazy(() =>
+  import('@/features/chat/orchestration/TaskResultToasts').then((m) => ({ default: m.TaskResultToasts })),
+);
+const SidebarUsage = lazy(() => import('@/features/quota/SidebarUsage').then((m) => ({ default: m.SidebarUsage })));
+const TasksSurface = lazy(() => import('../features/tasks/TasksSurface').then((m) => ({ default: m.TasksSurface })));
+const AutomationsSurface = lazy(() =>
+  import('../features/automations/AutomationsSurface').then((m) => ({ default: m.AutomationsSurface })),
+);
+const AdvisorSurface = lazy(() =>
+  import('../features/setup-advisor/AdvisorSurface').then((m) => ({ default: m.AdvisorSurface })),
+);
+const SettingsSurface = lazy(() =>
+  import('../features/settings/SettingsSurface').then((m) => ({ default: m.SettingsSurface })),
+);
 
 /**
  * MainSurface — the body switch (D1): the rail picks the view, this renders
@@ -80,18 +84,15 @@ function ChatsSurface() {
 
 function MainSurface({ port }: { port: number }) {
   const view = useUiPrefs((s) => s.sidebarView);
-  switch (view) {
-    case 'tasks':
-      return <TasksSurface />;
-    case 'automations':
-      return <AutomationsSurface />;
-    case 'advisor':
-      return <AdvisorSurface />;
-    case 'settings':
-      return <SettingsSurface port={port} />;
-    case 'chats':
-      return <ChatsSurface />;
-  }
+  if (view === 'chats') return <ChatsSurface />;
+  return (
+    <Suspense fallback={null}>
+      {view === 'tasks' && <TasksSurface />}
+      {view === 'automations' && <AutomationsSurface />}
+      {view === 'advisor' && <AdvisorSurface />}
+      {view === 'settings' && <SettingsSurface port={port} />}
+    </Suspense>
+  );
 }
 
 /**
@@ -152,13 +153,9 @@ function ShellRuntime({ port }: { port: number }) {
   return null;
 }
 
-/** First-run coachmark tour — auto-opens only on an empty workspace. */
-function FirstRunTour() {
-  return useFirstRunTour() ? <TutorialOverlay /> : null;
-}
-
 function WindowSidebar() {
   const open = useUiPrefs((s) => s.sidebarVisible);
+  const painted = useAfterFirstPaint();
   return (
     <div data-window-sidebar className="flex shrink-0 flex-col bg-sidebar">
       <TitleBar />
@@ -166,7 +163,11 @@ function WindowSidebar() {
         <NavRail />
         <AppSidebar />
       </div>
-      {open && <SidebarUsage />}
+      {open && painted && (
+        <Suspense fallback={null}>
+          <SidebarUsage />
+        </Suspense>
+      )}
     </div>
   );
 }
@@ -176,6 +177,7 @@ function RuntimeBody({ port }: { port: number }) {
   const setSidebarVisible = useUiPrefs((s) => s.setSidebarVisible);
   const sidebarWidth = useUiPrefs((s) => s.sidebarWidth);
   const setSidebarWidth = useUiPrefs((s) => s.setSidebarWidth);
+  const painted = useAfterFirstPaint();
 
   return (
     <SidebarProvider
@@ -187,8 +189,12 @@ function RuntimeBody({ port }: { port: number }) {
       className="min-h-0 flex-1 flex-col overflow-hidden bg-sidebar"
     >
       <GraphiteEffect />
-      <RequestToasts key={port} port={port} />
-      <TaskResultToasts key={port} port={port} />
+      {painted && (
+        <Suspense key={port} fallback={null}>
+          <RequestToasts port={port} />
+          <TaskResultToasts port={port} />
+        </Suspense>
+      )}
       <div className="flex min-h-0 flex-1">
         <WindowSidebar />
         <ContentCard>
@@ -199,23 +205,14 @@ function RuntimeBody({ port }: { port: number }) {
         </ContentCard>
       </div>
 
-      {/* Single app-wide outlets driven by their bridges/stores */}
-      <ArchiveWorktreeDialog />
-      <FilePickerDialog />
-      <SpotlightPalette />
-      <FindInPathModal />
-      <DirectoryPickerModal />
       <LazyReviewPanel />
-      <TagPopoverHost port={port} />
       <TasksModalHost port={port} />
-      {/* Automations: the always-on runtime (toasts, WS patches, the rail's
-          pending dot) and the ⌘⇧A shortcut wiring. The library itself lives
-          in the body/sidebar now (AutomationsSurface / AutomationsSidebarList). */}
-      <AutomationsRuntime />
       <AutomationsHost />
-      <ConfirmDialogHost />
-      <ShortcutsCheatSheet />
-      <FirstRunTour />
+      <ArchiveWorktreeDialog />
+      <AutomationsRuntime />
+      <Suspense fallback={null}>
+        <Dialogs port={port} />
+      </Suspense>
       <ShellRuntime port={port} />
     </SidebarProvider>
   );

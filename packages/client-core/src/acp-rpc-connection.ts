@@ -6,21 +6,8 @@ import { NotSentError } from './not-sent-error';
 import { BinaryResponses, batchFrameCount } from './acp-binary-responses';
 import { parseBinaryFrame } from './acp-binary-frame';
 import { JsonRpcNotificationSchema, JsonRpcRequestSchema, JsonRpcResponseSchema } from '@qlan-ro/mainframe-types';
-
-interface PendingEntry {
-  resolve: (result: unknown) => void;
-  reject: (error: unknown) => void;
-  onSuccess?: (result: unknown) => void;
-  deadline: () => void;
-}
-
-/** A reply that never arrives must not hang `prompt()`/`resume()` forever — the caller always leaves its waiting state. */
-const REQUEST_DEADLINE_MS = 30_000;
-const CLOSED_ERROR = { code: -32000, message: 'connection closed' };
-
-interface ParseableSchema<T> {
-  safeParse: (value: unknown) => { success: boolean; data?: T };
-}
+import { CLOSED_ERROR, REQUEST_DEADLINE_MS, type PendingEntry } from './acp-rpc-pending';
+import type { ParseableSchema, RequestOptions } from './acp-rpc-pending';
 
 /** One `/acp/{profile}` connection's frame plumbing — no session semantics. */
 export class RpcConnection {
@@ -107,14 +94,23 @@ export class RpcConnection {
   }
 
   sendRequest(method: string, params?: unknown, onSuccess?: (result: unknown) => void): Promise<unknown> {
+    return this.request(method, params, { onSuccess });
+  }
+
+  /** Written before this returns, or rejected with `NotSentError`. */
+  request(method: string, params?: unknown, options: RequestOptions = {}): Promise<unknown> {
     const id = this.nextId++;
     const key = String(id);
+    const { deadlineMs = REQUEST_DEADLINE_MS, onSuccess, closedError } = options;
     return new Promise((resolve, reject) => {
-      const deadline = this.runtime.schedule(() => {
-        this.dropPending(key);
-        reject(this.rpcError({ code: -32000, message: 'request timed out' }));
-      }, REQUEST_DEADLINE_MS);
-      this.pending.set(key, { resolve, reject, deadline, onSuccess });
+      const clearDeadline =
+        deadlineMs === null
+          ? () => {}
+          : this.runtime.schedule(() => {
+              this.dropPending(key);
+              reject(this.rpcError({ code: -32000, message: 'request timed out' }));
+            }, deadlineMs);
+      this.pending.set(key, { resolve, reject, clearDeadline, onSuccess, closedError });
       this.write({ jsonrpc: '2.0', id, method, ...(params !== undefined ? { params } : {}) });
     });
   }
@@ -279,7 +275,7 @@ export class RpcConnection {
 
   private dropPending(key: string): void {
     const entry = this.pending.get(key);
-    entry?.deadline();
+    entry?.clearDeadline();
     this.pending.delete(key);
     this.binary.drop(key);
   }
@@ -291,8 +287,8 @@ export class RpcConnection {
   private rejectAllPending(): void {
     const error = this.rpcError(CLOSED_ERROR);
     for (const entry of this.pending.values()) {
-      entry.deadline();
-      entry.reject(error);
+      entry.clearDeadline();
+      entry.reject(entry.closedError ? entry.closedError() : error);
     }
     this.pending.clear();
     this.binary.clear();

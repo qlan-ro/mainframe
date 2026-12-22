@@ -20,7 +20,6 @@ impl SessionSink for Sink {
         on_plan_file,
         on_skill_file,
         on_queued_processed,
-        on_todo_update,
         on_cli_message,
         on_skill_loaded,
         on_subagent_child,
@@ -28,6 +27,9 @@ impl SessionSink for Sink {
     );
     fn on_init(&self, id: &str) {
         let _ = self.0.send(json!(id));
+    }
+    fn on_todo_update(&self, todos: Vec<mainframe_types::chat::TodoItem>) {
+        let _ = self.0.send(json!({ "todos": todos }));
     }
     fn on_result(&self, r: SessionResult) {
         let _ = self.0.send(json!(r.subtype));
@@ -53,6 +55,13 @@ impl SessionSink for Sink {
     fn on_error(&self, e: AdapterError) {
         let _ = self.0.send(json!({"error":e.to_string()}));
     }
+    fn on_available_commands(&self, c: Vec<mainframe_types::command::ProviderCommand>) {
+        let c: Vec<_> = c
+            .iter()
+            .map(|c| json!([c.name, c.description, c.hint]))
+            .collect();
+        let _ = self.0.send(json!({"commands":c}));
+    }
 }
 
 struct Fixture {
@@ -66,7 +75,11 @@ impl Fixture {
         let exe = root.path().join("agy");
         std::fs::write(
             &exe,
-            concat!("#!/usr/bin/env python3\n", include_str!("fake_agent.py")),
+            concat!(
+                "#!/usr/bin/env python3\n",
+                include_str!("fake_google.py"),
+                include_str!("fake_agent.py")
+            ),
         )
         .unwrap();
         std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o700)).unwrap();
@@ -107,6 +120,14 @@ fn answer(request: &Value, input: Value) -> ControlResponse {
     .unwrap()
 }
 
+/// The fake agent's `plan`: a custom priority is dropped, an unknown status skips its entry.
+fn v1_plan_steps() -> Value {
+    json!([
+        {"content":"Read","status":"completed","activeForm":"Read","priority":"high"},
+        {"content":"Edit","status":"in_progress","activeForm":"Edit"}
+    ])
+}
+
 #[tokio::test]
 async fn google_turn_streams_and_round_trips_permissions_and_typed_answers() {
     let fixture = Fixture::new();
@@ -128,6 +149,7 @@ async fn google_turn_streams_and_round_trips_permissions_and_typed_answers() {
     )
     .await
     .unwrap();
+    assert_eq!(event(&mut rx).await["todos"], v1_plan_steps());
     assert_eq!(event(&mut rx).await["partial"], "One");
     assert_eq!(event(&mut rx).await["partial"], "One two");
     assert_eq!(event(&mut rx).await["text"], "One two");
@@ -181,6 +203,21 @@ async fn load_replays_history_and_resume_does_not_repeat_it() {
 }
 
 #[tokio::test]
+async fn commands_advertised_during_setup_reach_the_session() {
+    let fixture = Fixture::new();
+    std::fs::write(fixture.root.path().join("commands"), "").unwrap();
+    let s = fixture.session(false);
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    s.spawn(None, Some(Arc::new(Sink(tx)))).await.unwrap();
+    let commands = json!({"commands": [
+        ["memory", "Manage memory", "show | add"],
+        ["about", "Version info", null]]});
+    assert_eq!(event(&mut rx).await, commands);
+    assert_eq!(event(&mut rx).await, "session-one");
+    s.kill().await.unwrap();
+}
+
+#[tokio::test]
 #[ignore = "requires an isolated, signed-out agy executable on MF_TEST_AGY_PATH"]
 async fn signed_out_google_reports_login_required() {
     let root = tempfile::tempdir().unwrap();
@@ -206,6 +243,7 @@ async fn a_plain_agent_needs_no_google_model_or_session_mode() {
             name: "Test peer",
             args: &["serve"],
             catalog: None,
+            quota: None,
             mode: None,
             capabilities: AdapterCapabilities::default(),
             login_hint: "Sign in.",
@@ -246,3 +284,9 @@ async fn a_peer_ignoring_cancel_does_not_hold_input_forever() {
 
 #[path = "catalog_tests.rs"]
 mod catalog_tests;
+
+#[path = "quota_tests.rs"]
+mod quota_tests;
+
+#[path = "google_tools_tests.rs"]
+mod google_tools_tests;

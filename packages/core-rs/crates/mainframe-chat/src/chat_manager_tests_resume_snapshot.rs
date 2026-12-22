@@ -109,7 +109,7 @@ async fn a_resume_snapshot_loads_the_transcript_once() {
 
     let snapshot = mgr.get_resume_snapshot("c1").await;
 
-    assert!(snapshot.pending.is_none(), "this fixture has no open gate");
+    assert!(snapshot.pending.is_empty(), "this fixture has no open gate");
     assert_eq!(
         deps.adapters.history_loads.load(Ordering::SeqCst),
         1,

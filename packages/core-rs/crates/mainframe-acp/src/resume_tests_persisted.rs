@@ -62,7 +62,7 @@ async fn persisted_replay_keeps_window_items_and_replaces_request_and_epoch() {
 async fn pending_permissions_are_never_persisted() {
     let port = FakePort {
         messages: vec![dmsg("m1", vec![text("hello")])],
-        pending: Some(control_request("req")),
+        pending: vec![control_request("req")],
         ..Default::default()
     };
     let (reply, replay) = prepared(&port, 2).await;

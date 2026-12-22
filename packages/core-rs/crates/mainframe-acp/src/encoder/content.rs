@@ -1,9 +1,10 @@
 //! `encode_content` and its per-leaf-kind and per-node-kind helpers.
 
+use mainframe_types::compaction::CompactionMetadata;
 use mainframe_types::display::{StreamingLeafKind, has_attachment_evidence};
 
 use super::accum::{Accum, AccumKind};
-use super::idle_marker::idle_marker;
+use super::idle_marker::{idle_marker, live_marker, live_marker_id};
 use super::tool_call::{ToolCallInput, visible_tool_call};
 use super::*;
 
@@ -112,17 +113,10 @@ fn handle_leaf(
             presentation::push_leaf(accum, leaf, container);
             push_text(&mut accum.blocks, thinking);
         }
-        LeafContent::Image {
-            media_type, data, ..
-        } => {
+        LeafContent::Image { .. } | LeafContent::ResourceLink { .. } => {
             let accum = message.claim(out, container);
             presentation::push_leaf(accum, leaf, container);
-            accum.blocks.push(ContentBlock::Image {
-                data: data.clone(),
-                mime_type: media_type.clone(),
-                uri: None,
-                meta: None,
-            });
+            accum.blocks.extend(media_block(leaf));
         }
         LeafContent::SkillLoaded {
             skill_name,
@@ -136,6 +130,37 @@ fn handle_leaf(
                 content: content.clone(),
             });
         }
+    }
+}
+
+fn media_block(leaf: &LeafContent) -> Option<ContentBlock> {
+    match leaf {
+        LeafContent::Image {
+            media_type, data, ..
+        } => Some(ContentBlock::Image {
+            data: data.clone(),
+            mime_type: media_type.clone(),
+            uri: None,
+            meta: None,
+        }),
+        LeafContent::ResourceLink {
+            uri,
+            name,
+            title,
+            description,
+            mime_type,
+            size,
+            ..
+        } => Some(ContentBlock::ResourceLink {
+            uri: uri.clone(),
+            name: name.clone(),
+            title: title.clone(),
+            description: description.clone(),
+            mime_type: mime_type.clone(),
+            size: *size,
+            meta: None,
+        }),
+        _ => None,
     }
 }
 
@@ -176,16 +201,8 @@ fn handle_node(
             }
             push_text(&mut accum.blocks, m);
         }
-        DisplayNode::Compaction {
-            compaction: Some(metadata),
-            ..
-        } => {
-            idle_marker(metadata, container, out);
-        }
-        DisplayNode::Compaction {
-            compaction: None, ..
-        } => {
-            message.claim_marker(out, container).is_compacted = true;
+        DisplayNode::Compaction { compaction, .. } => {
+            compaction_marker(compaction.as_ref(), container, message, out);
         }
         DisplayNode::ProviderSwitch { marker } => {
             // The meta drives the divider; the label text is what clients
@@ -194,6 +211,21 @@ fn handle_node(
             accum.provider_switch = Some(marker.clone());
             push_text(&mut accum.blocks, &marker.label());
         }
+    }
+}
+
+fn compaction_marker(
+    compaction: Option<&CompactionMetadata>,
+    container: &Container<'_>,
+    message: &mut Accum,
+    out: &mut Vec<EncodedItem>,
+) {
+    if let Some(metadata) = compaction {
+        idle_marker(metadata, container, out);
+    } else if let Some(id) = live_marker_id(container) {
+        live_marker(id, container, out);
+    } else {
+        message.claim_marker(out, container).is_compacted = true;
     }
 }
 

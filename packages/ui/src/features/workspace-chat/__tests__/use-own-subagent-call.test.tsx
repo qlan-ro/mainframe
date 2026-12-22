@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { CHAT_ID, makeController } from '@/features/chat/controller/__tests__/acp-test-kit';
+import { CHAT_ID, compactionUpdate, makeController } from '@/features/chat/controller/__tests__/acp-test-kit';
 import { useControllerState } from '@/features/chat/runtime/use-chat-thread-runtime';
 import { useOwnSubagentCall } from '../use-own-subagent-call';
 
@@ -9,7 +9,7 @@ vi.mock('@/lib/api/chats', () => ({
   getChatWorkflowRuns: vi.fn().mockResolvedValue([]),
 }));
 
-it('keeps the held call through a reset and reads it again at the boundary', async () => {
+it('keeps the held call through a failed compaction and reads it again after a completed one', async () => {
   const capabilities = { historyAround: true, historyAroundDescendants: true };
   const { ctrl, acpClient } = makeController(CHAT_ID, { capabilities });
   const call = {
@@ -35,14 +35,14 @@ it('keeps the held call through a reset and reads it again at the boundary', asy
       active: true,
     }),
   );
-  const phase = async (value: 'started' | 'reset' | 'done') => {
-    await act(async () => acpClient.emitCompaction(CHAT_ID, value));
+  const compaction = async (id: string, status: string) => {
+    await act(async () => acpClient.emitUpdate(CHAT_ID, compactionUpdate(id, status)));
   };
-  await phase('started');
+  await compaction('cmp_1', 'in_progress');
   expect(view.result.current.kind).toBe('call');
-  await phase('reset');
+  await compaction('cmp_1', 'failed');
   expect(view.result.current.kind).toBe('call');
-  await phase('done');
+  await compaction('cmp_2', 'completed');
   expect(view.result.current.kind).toBe('missing');
   ctrl.dispose();
 });

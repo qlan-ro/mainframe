@@ -5,7 +5,7 @@
 //! named item and so miss a later edit to an earlier one).
 //!
 //! `mainframe-server`'s hub owns one log per chat (an `Arc<Mutex<Self>>` in a
-//! bounded registry) and calls [`RevisionLog::record`] on every display
+//! bounded registry) and calls [`RevisionLog::record_delta`] on every display
 //! revision, whether or not a connection is attached — revision accounting
 //! must not depend on connection presence, or an unobserved change could
 //! silently disappear from a later resume. `session/resume` calls
@@ -25,7 +25,7 @@ use crate::session_state::updates::{clear_update, create_update};
 /// incrementally and [`RevisionLog::plan`] falls back to a full replay.
 const MAX_TOMBSTONES: usize = 256;
 
-/// What [`RevisionLog::record`] did with one display revision.
+/// What [`RevisionLog::record_delta`] did with one display revision.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RecordOutcome {
     /// Nothing differed from the log's last-known state; the revision
@@ -76,13 +76,10 @@ pub struct RevisionLog {
     /// Per-ordinal item ids — the same container index
     /// `session_state/containers.rs` keeps, so `record_delta` can find an
     /// affected or removed ordinal's old ids without scanning every item.
-    /// Maintained only by `record_delta`/`seed_containers`; `record`/`seed`
-    /// (the flat path) leave it alone.
     containers: crate::container_index::ContainerIndex,
-    /// Cumulative count of items `record`/`record_delta` has compared
-    /// against their previous value — the deterministic gate an
-    /// incremental `record_delta` must not grow past the affected
-    /// containers' item count.
+    /// Cumulative count of items `record_delta` has compared against their
+    /// previous value — the deterministic gate an incremental delta must not
+    /// grow past the affected containers' item count.
     items_compared: u64,
 }
 
@@ -105,64 +102,6 @@ impl RevisionLog {
         self.items_compared
     }
 
-    /// Mark `items` as the baseline at the current revision, with no bump —
-    /// only takes effect the first time, while the log is unseeded. A
-    /// `session/resume` whose log has never recorded anything calls this
-    /// with the resume snapshot so later live revisions delta against what
-    /// that reply actually sent.
-    pub fn seed(&mut self, items: &[EncodedItem]) {
-        if self.seeded {
-            return;
-        }
-        self.seeded = true;
-        for item in items {
-            self.items
-                .insert(item.id().to_string(), (self.revision, item.clone()));
-        }
-    }
-
-    /// Record one display revision: one bump, only when something actually
-    /// changed. A changed or newly-present item is stamped with the new
-    /// revision; an item unchanged since its last record keeps its old one,
-    /// so [`Self::plan`] can tell "not yet seen past the cursor" apart from
-    /// "touched since".
-    pub fn record(&mut self, items: &[EncodedItem]) -> RecordOutcome {
-        let new_ids: HashSet<&str> = items.iter().map(EncodedItem::id).collect();
-        let mut vanished_ids = Vec::new();
-        for (id, (_, item)) in &self.items {
-            if new_ids.contains(id.as_str()) {
-                continue;
-            }
-            if matches!(item, EncodedItem::ToolCall { .. }) {
-                return RecordOutcome::ToolCallVanished;
-            }
-            vanished_ids.push(id.clone());
-        }
-
-        self.items_compared += items.len() as u64;
-        let changed_ids: Vec<&EncodedItem> = items
-            .iter()
-            .filter(|item| !matches!(self.items.get(item.id()), Some((_, prev)) if prev == *item))
-            .collect();
-        if vanished_ids.is_empty() && changed_ids.is_empty() {
-            return RecordOutcome::Unchanged;
-        }
-
-        self.revision += 1;
-        let rev = self.revision;
-        self.seeded = true;
-        for id in vanished_ids {
-            if let Some((_, item)) = self.items.remove(&id) {
-                self.push_tombstone(rev, item);
-            }
-        }
-        for item in changed_ids {
-            self.items
-                .insert(item.id().to_string(), (rev, item.clone()));
-        }
-        RecordOutcome::Recorded(rev)
-    }
-
     /// The replay boundary a `session/resume` reply or `_mainframe.dev/cursor`
     /// notification carries for this log's current state.
     pub fn boundary(&self) -> RevisionCursor {
@@ -180,7 +119,7 @@ impl RevisionLog {
         self.plan_scoped(cursor, snapshot_items, None)
     }
 
-    pub fn container_position(&self, id: &str) -> Option<usize> {
+    pub(crate) fn container_position(&self, id: &str) -> Option<usize> {
         self.containers.position(id)
     }
 
@@ -188,7 +127,7 @@ impl RevisionLog {
         self.seeded
     }
 
-    pub fn plan_window(
+    pub(crate) fn plan_window(
         &self,
         cursor: &RevisionCursor,
         items: &[EncodedItem],
@@ -237,12 +176,12 @@ impl RevisionLog {
         cleared_ids.sort();
         for id in cleared_ids {
             let (_, item) = &self.items[id];
-            updates.push(clear_update(item));
+            updates.extend(clear_update(item));
         }
         for (rev, item, position) in &self.tombstones {
             let in_range = floor.is_none_or(|(floor, _)| position.is_some_and(|pos| pos >= floor));
             if in_range && *rev > cursor.revision && !snapshot_ids.contains(item.id()) {
-                updates.push(clear_update(item));
+                updates.extend(clear_update(item));
             }
         }
         for item in snapshot_items {

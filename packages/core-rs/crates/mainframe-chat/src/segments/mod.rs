@@ -5,7 +5,9 @@
 //! switch planning and refusals (`switch_plan`, `switch_rules`), the fork
 //! row plan the fork features use (`fork_plan`), and an unsent fork's switch
 //! (`fork_borrow`), and the strict read of every native transcript a steer's
-//! receipt needs (`native_reads`).
+//! receipt needs (`native_reads`). The compose reads each native in two
+//! steps (`native_load`), so a full compose can be pinned to every source it
+//! read (`pins`).
 
 pub mod categories;
 pub mod compose;
@@ -13,8 +15,10 @@ pub mod compose_window;
 pub mod divider;
 pub mod fork_borrow;
 pub mod fork_plan;
+pub(crate) mod native_load;
 pub(crate) mod native_reads;
 pub mod partition;
+pub(crate) mod pins;
 pub mod switch_plan;
 pub mod switch_rules;
 

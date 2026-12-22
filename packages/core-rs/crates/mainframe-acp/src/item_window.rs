@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use mainframe_types::acp::extensions::{HistoryState, MAINFRAME_META_NAMESPACE};
+use mainframe_types::acp::extensions::HistoryState;
 
 use crate::EncodedItem;
 
@@ -92,24 +92,16 @@ impl ItemWindow {
     }
 }
 
-pub fn parent(item: &EncodedItem) -> Option<&str> {
-    let meta = match item {
-        EncodedItem::Message { meta, .. }
-        | EncodedItem::Thought { meta, .. }
-        | EncodedItem::ToolCall { meta, .. } => meta.as_ref()?,
-    };
-    meta.get(MAINFRAME_META_NAMESPACE)?
-        .get("parentToolCallId")?
-        .as_str()
-}
-
 pub fn with_ancestors(items: &[EncodedItem], start: usize, end: usize) -> Vec<EncodedItem> {
-    let mut needed: HashSet<&str> = items[start..end].iter().filter_map(parent).collect();
+    let mut needed: HashSet<&str> = items[start..end]
+        .iter()
+        .filter_map(EncodedItem::parent)
+        .collect();
     let mut context = Vec::new();
     for item in items[..start].iter().rev() {
         if needed.remove(item.id()) {
             context.push(item.clone());
-            if let Some(parent) = parent(item) {
+            if let Some(parent) = item.parent() {
                 needed.insert(parent);
             }
         }

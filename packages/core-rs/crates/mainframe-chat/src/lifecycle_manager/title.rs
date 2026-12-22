@@ -2,7 +2,9 @@ use super::*;
 use crate::title_generator::resolve_title_binary;
 use mainframe_services::settings::read_setting;
 impl ChatLifecycleManager {
-    pub(crate) async fn do_generate_title(&self, chat_id: &str, content: &str) {
+    /// Generates a title for the chat as it stood at `revision`: a rename
+    /// that lands meanwhile wins.
+    pub(crate) async fn do_generate_title(&self, chat_id: &str, content: &str, revision: u64) {
         // The title task is spawned, so it can outlive the chat it was
         // spawned for (#287): a bare unlogged return here was indistinguishable
         // from every other silent title-generation outcome.
@@ -43,7 +45,7 @@ impl ChatLifecycleManager {
             .generate_title(&adapter_id, content, &binary)
             .await
         {
-            self.apply_generated_title(&cell, title);
+            self.store_generated_title(chat_id, &title, revision);
         } else {
             debug!(
                 chat_id,
@@ -52,22 +54,5 @@ impl ChatLifecycleManager {
                 "title generation produced no title"
             );
         }
-    }
-
-    pub(super) fn apply_generated_title(&self, cell: &Arc<Mutex<ActiveChat>>, title: String) {
-        let chat = {
-            let mut guard = cell.lock_recover();
-            guard.chat.title = Some(title.clone());
-            guard.chat.clone()
-        };
-        self.shared
-            .prepare_live_update(
-                &chat.id,
-                &ChatPatch {
-                    title: Some(title),
-                    ..Default::default()
-                },
-            )
-            .emit(chat, None);
     }
 }

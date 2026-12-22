@@ -12,11 +12,10 @@ use axum::routing::{get, patch, post};
 use serde::Deserialize;
 
 use mainframe_types::adapter::EffortLevel;
-use mainframe_types::chat::Chat;
 use mainframe_types::chat_patch::ChatPatch;
 
 use crate::ctx::AppCtx;
-use crate::respond::{ApiError, fail, ok};
+use crate::respond::{ApiError, fail, fail_or_internal, ok};
 use crate::routes::body::parse_body;
 use crate::routes::chat_discard::refuse_if_temporary;
 
@@ -24,88 +23,9 @@ use crate::routes::chat_discard::refuse_if_temporary;
 mod chat_tool_result;
 use chat_tool_result::tool_result;
 
-const TAG_ALLOWED: fn(char) -> bool = |c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
-
-fn tag_ok(tag: &str) -> bool {
-    !tag.is_empty() && tag.chars().all(TAG_ALLOWED)
-}
-
-fn split_csv(value: &str) -> Vec<String> {
-    value
-        .split(',')
-        .map(|s| s.trim())
-        .filter(|s| !s.is_empty())
-        .map(|s| s.to_string())
-        .collect()
-}
-
-#[derive(Deserialize)]
-pub(crate) struct ListQuery {
-    pub(crate) project: Option<String>,
-    pub(crate) tags: Option<String>,
-    pub(crate) synthetic: Option<String>,
-    #[serde(rename = "includeTemporary")]
-    pub(crate) include_temporary: Option<bool>,
-}
-
-pub(crate) async fn list(State(ctx): State<Arc<AppCtx>>, Query(q): Query<ListQuery>) -> Response {
-    // Every parsed tag must match [a-z0-9-]+ or the whole query 400s.
-    let tags_all: Option<Vec<String>> = match &q.tags {
-        Some(raw) => {
-            let parts = split_csv(raw);
-            if !parts.iter().all(|t| tag_ok(t)) {
-                return fail(StatusCode::BAD_REQUEST, "Tag values must match [a-z0-9-]+");
-            }
-            Some(parts)
-        }
-        None => None,
-    };
-    let synth: Vec<String> = q.synthetic.as_deref().map(split_csv).unwrap_or_default();
-    let has_worktree = synth.iter().any(|s| s == "has-worktree");
-    let include_temporary = q.include_temporary.unwrap_or(false);
-    crate::respond::storage(ctx.chat.chat_manager.list_filtered(
-        q.project.as_deref(),
-        tags_all.as_deref(),
-        has_worktree,
-        true,
-        include_temporary,
-    ))
-}
-
-#[derive(Deserialize)]
-pub(crate) struct ListForProjectQuery {
-    #[serde(rename = "includeTemporary")]
-    pub(crate) include_temporary: Option<bool>,
-}
-
-/// `ChatsRepository::list` (backing both the facade and db paths here) is the
-/// SAME unfiltered read `remove_project` uses internally, so it must keep
-/// returning temporary chats; this route filters the result itself instead of
-/// adding a filter to that shared read. Also drops a side chat (temporary with
-/// a parent) even with `include_temporary` set — `list`'s DB-layer filter
-/// already excludes it.
-fn filter_temporary(chats: Vec<Chat>, include_temporary: bool) -> Vec<Chat> {
-    let is_side_chat =
-        |c: &Chat| c.temporary && c.parent_chat_id.as_ref().is_some_and(|p| p.is_some());
-    chats
-        .into_iter()
-        .filter(|c| !is_side_chat(c) && (include_temporary || !c.temporary))
-        .collect()
-}
-
-pub(crate) async fn list_for_project(
-    State(ctx): State<Arc<AppCtx>>,
-    Path(project_id): Path<String>,
-    Query(q): Query<ListForProjectQuery>,
-) -> Response {
-    let include_temporary = q.include_temporary.unwrap_or(false);
-    crate::respond::storage(
-        ctx.chat
-            .chat_manager
-            .list_chats(&project_id)
-            .map(|chats| filter_temporary(chats, include_temporary)),
-    )
-}
+#[path = "chat_list.rs"]
+mod chat_list;
+pub(crate) use chat_list::{list, list_for_project};
 
 pub(crate) async fn get_one(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Response {
     match ctx.chat.chat_manager.try_get_chat(&id) {
@@ -173,15 +93,13 @@ async fn set_title(
     Path(id): Path<String>,
     body: Bytes,
 ) -> Result<Response, ApiError> {
-    let title = match parse_body::<TitleBody>(&body).and_then(|b| b.title) {
-        Some(t) if !t.trim().is_empty() => t.trim().to_string(),
-        _ => return Err(ApiError::BadRequest("Title is required".into())),
-    };
-    {
-        let cm = &ctx.chat.chat_manager;
-        cm.rename_chat(&id, &title);
+    let title = parse_body::<TitleBody>(&body)
+        .and_then(|b| b.title)
+        .unwrap_or_default();
+    match ctx.chat.chat_manager.rename_chat(&id, &title) {
+        Ok(_) => Ok(ok(ctx.require_chat(&id).await?)),
+        Err(error) => Ok(fail_or_internal("rename chat", &error)),
     }
-    Ok(ok(ctx.require_chat(&id).await?))
 }
 
 #[derive(Deserialize)]
@@ -270,31 +188,20 @@ fn tuning_update(obj: &serde_json::Map<String, serde_json::Value>) -> Result<Cha
     Ok(update)
 }
 
-/// Persist the RAW tuning partial (tri-state), fetch the chat, then run the facade
-/// follow-ups — `sync_chat_fields` (mirror the cache), then fire-and-forget
-/// `apply_tuning` (live re-apply, no-op without a session, and the broadcast).
+/// Persist the RAW tuning partial (tri-state), fetch the chat, then
+/// fire-and-forget `apply_tuning` (live re-apply, no-op without a session, and
+/// the broadcast).
 async fn apply_and_return(
     ctx: &Arc<AppCtx>,
     id: String,
     update: ChatPatch,
 ) -> Result<Response, ApiError> {
-    let partial = update.clone();
-    let cid = id.clone();
-    if let Err(err) = ctx
-        .core
-        .db
-        .call(move |db| db.chats.update(&cid, &update))
+    crate::chat_tuning::persist(ctx, &id, update)
         .await
-    {
-        return Err(ApiError::internal("update tuning", err));
-    }
-    let lookup = id.clone();
-    let chat = ctx.require_chat(&lookup).await?;
-    {
-        let cm = ctx.chat.chat_manager.clone();
-        cm.sync_chat_fields(&id, partial);
-        tokio::spawn(async move { cm.apply_tuning(&id).await });
-    }
+        .map_err(|err| ApiError::internal("update tuning", err))?;
+    let chat = ctx.require_chat(&id).await?;
+    let cm = ctx.chat.chat_manager.clone();
+    tokio::spawn(async move { cm.apply_tuning(&id).await });
     Ok(ok(chat))
 }
 

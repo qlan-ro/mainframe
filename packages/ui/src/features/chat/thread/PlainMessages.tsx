@@ -7,6 +7,7 @@ import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcrip
 import { TurnProgress } from '../messages/turn/TurnProgress';
 import { DisclosureStateProvider } from '@/components/ui/disclosure-state';
 import { markFirstTranscriptShown } from '@/lib/after-first-paint';
+import { useBootRestoring } from '@/features/sessions/runtime/boot-restore';
 import { ShadcnTranscriptContent } from './ShadcnTranscriptContent';
 import { TimeMarker } from './TimeMarker';
 import { useTranscriptScroll } from './transcript-scroll-context';
@@ -125,14 +126,15 @@ export function PlainMessages({ components }: { components: MessageComponents })
   const userCount = loaded.filter((row) => row.user).length;
   const Content = shadcn ? ShadcnTranscriptContent : 'div';
   const shown = rows.length > 0;
+  const restoring = useBootRestoring();
   useEffect(() => {
-    if (shown) markFirstTranscriptShown();
-  }, [shown]);
+    if (shown && !restoring) markFirstTranscriptShown();
+  }, [shown, restoring]);
   return (
     <DisclosureStateProvider>
       <Content
         data-testid="chat-message-list"
-        className={shadcn ? 'pb-4' : undefined}
+        className={shadcn ? 'pb-(--mf-edge-fade-size)' : undefined}
         data-loaded-count={loaded.length}
         data-loaded-user-count={userCount}
         data-virtualized={false}

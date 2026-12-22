@@ -2,11 +2,7 @@ import { releaseSubagentHistory } from '@/features/chat/messages/turn/subagent-h
 /**
  * SessionListRouter — maps daemon WS chat events to sessions-list actions.
  *
- * chat.created / chat.ended (archive signal) / chat.updated → reload() re-runs
- *   adapter.list(). reload() is idempotent + dedups by chat id, so two-window
- *   ordering stays drift-free (spec §11). chat.updated reloads rather than
- *   surgically patching custom because @assistant-ui/react@0.14.14 exposes no
- *   mutate-one-thread API (D6 deviation — see plan Phase 7 header).
+ * Membership changes reload the window. Metadata updates patch the loaded row.
  * chat.prDetected → reload. The Summary PR row, the session-row PR glyph and
  *   the "has PR" filter all read custom.detectedPrs off the list projection, so
  *   only a reload makes a live-detected PR visible. The event is subscriber-
@@ -16,7 +12,7 @@ import { releaseSubagentHistory } from '@/features/chat/messages/turn/subagent-h
  *   raised on any chat arrives as chat.updated with displayStatus 'waiting'
  *   (the daemon re-broadcasts the enriched chat on every gate raise), so the
  *   badge needs no dedicated permission frame; gate resolution likewise
- *   re-carries displayStatus via chat.updated → reload. A chat.notification
+ *   re-carries displayStatus via chat.updated. A chat.notification
  *   carrying kind 'attention_request' (Claude's PushNotification tool)
  *   additionally raises an OS notification via onOsNotify; the other kinds
  *   keep their unread-only behavior.
@@ -73,7 +69,7 @@ export class SessionListRouter {
     if (this.disposed) return;
     switch (event.type) {
       case 'chat.ended':
-        // Deleted or closed: nothing it held may outlive it.
+        // Gone from the lists: nothing it held may outlive it.
         useHeldQueue.getState().clearChat(event.chatId);
         dropUnsentOf(event.chatId);
         disclosureStore.clearAutomaticChat(event.chatId);

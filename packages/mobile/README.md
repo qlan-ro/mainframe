@@ -183,7 +183,7 @@ Testers receive an email invite to install via the TestFlight app.
 The app talks to a Mainframe daemon over two channels:
 
 - The native shell uses REST for projects, chat creation, settings, attachments and launch configuration. Its daemon socket carries session-list updates, notifications and process events.
-- The WebView runs the desktop transcript, including history, search and permission gates. The native composer sends through the bridge in existing chats and uses the shared ACP client for a draft's first prompt.
+- The WebView runs the desktop transcript, including history, search and permission gates. The native composer sends through the bridge in existing chats and uses the shared ACP client for a draft's first prompt. Find in chat has a native bar in the composer's place; the WebView searches the daemon's history, highlights matches and reports the count back through the bridge.
 
 ## Shared transcript
 

@@ -160,7 +160,8 @@ async fn scan_persists_the_current_skill_path_and_reuses_stable_metadata() {
         .unwrap();
     assert_eq!(plans, ["/carried-only.md"]);
     assert_eq!(skills.len(), 1);
-    assert_eq!(skills[0].path, current.to_str().unwrap());
+    let resolved = current.canonicalize().unwrap();
+    assert_eq!(skills[0].path, resolved.to_str().unwrap());
 }
 
 fn claude_scan_session(dir: &std::path::Path) -> Arc<dyn AdapterSession> {

@@ -155,11 +155,10 @@ pub async fn interrupt(
         .await
         .map_err(ToolError::internal)?;
     tracing::info!(external_client_id = %client.id, chat_id = %chat.id, "external client interrupted chat");
+    let interrupted = outcome != mainframe_types::adapter::InterruptOutcome::NothingToStop;
+    let mut result = json!({"chatId": chat.id, "interrupted": interrupted});
     if chat.adapter_id == "codex" {
-        Ok(
-            json!({"chatId":chat.id,"interrupted":outcome != mainframe_types::adapter::InterruptOutcome::NothingToStop,"outcome":outcome}),
-        )
-    } else {
-        Ok(json!({"chatId":chat.id,"interrupted":true}))
+        result["outcome"] = json!(outcome);
     }
+    Ok(result)
 }

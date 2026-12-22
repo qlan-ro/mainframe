@@ -99,7 +99,10 @@ fn claude_hides_allow_always_without_suggestions() {
             destination: mainframe_types::adapter::ControlDestination::Session,
         }]),
     );
-    let ids: Vec<String> = with_suggestion.params.unwrap()["options"]
+    let params = with_suggestion.params.unwrap();
+    let description = params["description"].as_str().unwrap();
+    assert!(description.contains("acceptEdits") && description.contains("session"));
+    let ids: Vec<String> = params["options"]
         .as_array()
         .unwrap()
         .iter()
@@ -143,7 +146,12 @@ fn a_rich_answer_with_an_update_it_cannot_read_still_parses() {
     }))
     .unwrap();
 
-    let mut control = parse_answer(&control_request(), response).unwrap();
+    let grantable = mainframe_types::adapter::ControlUpdate::SetMode {
+        mode: mainframe_types::settings::PermissionMode::AcceptEdits,
+        destination: mainframe_types::adapter::ControlDestination::Session,
+    };
+    let request = control_request_with_suggestions(vec![grantable]);
+    let mut control = parse_answer(&request, response).unwrap();
 
     assert_eq!(control.behavior, ControlBehavior::Allow);
     assert_eq!(control.withhold_ungrantable().len(), 1);

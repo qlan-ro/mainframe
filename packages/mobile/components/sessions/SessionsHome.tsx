@@ -28,6 +28,7 @@ export interface SessionsHomeProps {
   loading?: boolean;
   refreshing: boolean;
   onRefresh: () => void;
+  onOlder?: (() => void) | undefined;
   onSessionPress: (id: string) => void;
   onArchive: (id: string, close: () => void) => void;
   onOpenSandbox: (id: string) => void;
@@ -65,6 +66,7 @@ export function SessionsHome({
   loading,
   refreshing,
   onRefresh,
+  onOlder,
   onSessionPress,
   onArchive,
   onOpenSandbox,
@@ -184,6 +186,19 @@ export function SessionsHome({
         renderItem={renderRow}
         contentContainerStyle={{ paddingTop: 12, paddingBottom: MV_TAB_BAR_CLEARANCE }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={t.accent} />}
+        ListFooterComponent={
+          onOlder ? (
+            <Pressable
+              accessibilityRole="button"
+              disabled={refreshing}
+              testID="sessions-load-more"
+              onPress={onOlder}
+              className="items-center py-4"
+            >
+              <Text className="text-mv-16 text-mv-text">Load older sessions</Text>
+            </Pressable>
+          ) : undefined
+        }
         ListEmptyComponent={
           loading ? (
             <View testID={`${testID}-loading`} className="items-center justify-center" style={{ paddingTop: 96 }}>

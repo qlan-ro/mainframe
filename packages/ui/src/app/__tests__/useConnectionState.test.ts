@@ -5,6 +5,7 @@ import { FakeHostBridge } from '../../lib/host/fake-adapter';
 import { resetHostForTesting, setHostForTesting } from '../../lib/host';
 import { getActiveDaemon, setActiveDaemon } from '../../lib/daemon/active-daemon';
 import { startBootChatPrewarm } from '../../features/sessions/runtime/boot-chat-prewarm';
+import { prewarmBeforeMount } from '../boot-local';
 import { BOOT_POLL_INTERVAL_MS, BOOT_POLL_WINDOW_MS, useConnectionState } from '../useConnectionState';
 
 vi.mock('../../features/sessions/runtime/boot-chat-prewarm', () => ({ startBootChatPrewarm: vi.fn() }));
@@ -39,6 +40,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  delete window.__MF_BOOT_PREFLIGHT__;
+  delete window.__MAINFRAME_BOOT_PORT__;
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.resetAllMocks();
@@ -100,4 +103,29 @@ it('falls back to the slow poll when the daemon never answers within the boot wi
   const asks = health.mock.calls.length;
   await advance(POLL_MS * 2);
   expect(health.mock.calls.length - asks).toBeLessThanOrEqual(2);
+});
+
+it('starts history before mounting the shell and hands it over on the same connection', async () => {
+  vi.stubGlobal(
+    'WebSocket',
+    class {
+      readyState = 1;
+      close() {}
+    },
+  );
+  window.__MAINFRAME_BOOT_PORT__ = 31415;
+  window.__MF_BOOT_PREFLIGHT__ = {
+    port: 31415,
+    healthOk: true,
+    fetches: { [`GET ${HEALTH_URL}`]: { promise: Promise.resolve(answer(true)), failed: false } },
+    sockets: {},
+  };
+  prewarmBeforeMount();
+  await advance(0);
+  expect(getActiveDaemon().baseUrl).toBe('http://127.0.0.1:31415');
+  expect(startBootChatPrewarm).toHaveBeenCalledTimes(1);
+  const result = await boot();
+  expect(result.current.ready).toBe(true);
+  expect(startBootChatPrewarm).toHaveBeenCalledTimes(1);
+  expect(setActiveDaemon).toHaveBeenCalledTimes(1);
 });

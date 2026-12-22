@@ -16,7 +16,7 @@ pub(crate) fn spawn_task_event_bridge(
                 Ok(TaskEvent::Updated { chat_id, task }) => {
                     let _ = bus.send(DaemonEvent::BackgroundTaskUpdated { chat_id, task });
                 }
-                Ok(TaskEvent::Ended { chat_id, task }) => {
+                Ok(TaskEvent::Ended { chat_id, task } | TaskEvent::Abandoned { chat_id, task }) => {
                     let _ = bus.send(DaemonEvent::BackgroundTaskEnded { chat_id, task });
                 }
                 Err(broadcast::error::RecvError::Lagged(n)) => {

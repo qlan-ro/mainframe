@@ -45,7 +45,9 @@ impl ChatLifecycleManager {
         ready.track(self.get_active(chat_id));
         let (chat, effective_path) = prepared?;
         // Compose earlier segments even when the active session has no transcript.
-        let composed = crate::chat_manager::compose_if_multi(self.shared.deps.as_ref(), chat_id)
+        let composed = self
+            .shared
+            .compose_and_pin(chat_id)
             .await
             .map(|result| match result {
                 Ok(history) => Some((history.messages, history.active_from)),

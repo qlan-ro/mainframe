@@ -1,61 +1,39 @@
 use super::*;
+use mainframe_runtime::process::identity::Inspection;
 
 impl Inner {
-    /// Persist a spawned launch pid so a crashed daemon's next startup sweep can
-    /// reap its process group. Call before the child is reaped, so the pid
-    /// still names it. Identity is the child's LIVE command line, read
-    /// from `ps` at spawn — the kernel rewrites argv for a `#!` script, which is
-    /// what the sweep reads back, so recording our own argv would never match. If
-    /// `ps` can't read the pid we fall back to the spawned argv (a weaker guard).
-    /// The cwd is recorded as a realpath so it matches `lsof`'s resolved path.
+    /// Persist a spawned launch pid with its kernel start time, so a crashed
+    /// daemon's next startup sweep can reap its process group. `identity` is
+    /// read before the child can be reaped, so the pid still named it.
     pub(super) async fn record_spawn(
         &self,
         name: &str,
-        pid: Option<u32>,
+        identity: Option<(u32, Inspection)>,
         executable: &str,
-        args: &[String],
     ) {
-        let Some(pid) = pid else {
+        let (Some((pid, inspection)), Some(registry)) = (identity, &self.child_registry) else {
             return;
         };
-        let Some(registry) = &self.child_registry else {
-            return;
-        };
-        let cwd = tokio::fs::canonicalize(&self.project_path)
-            .await
-            .map(|p| p.to_string_lossy().into_owned())
-            .unwrap_or_else(|_| self.project_path.clone());
-        let live = (self.read_process_command)(i64::from(pid)).await;
-        let (command, recorded_args) = match live {
-            Some(live) => (live, Vec::new()),
-            None => (executable.to_string(), args.to_vec()),
+        let started = match inspection {
+            Ok(Some(info)) => info.identity.started,
+            // Already exited: nothing to reap.
+            Ok(None) => return,
+            Err(error) => {
+                tracing::warn!(name, pid, %error, "launch pid not recorded; a crash would leak it");
+                return;
+            }
         };
         registry
             .add(ManagedChildEntry {
                 pid: i64::from(pid),
                 kind: ManagedChildKind::Launch,
-                command,
-                args: recorded_args,
-                cwd: Some(cwd),
+                command: executable.to_string(),
+                started,
                 group: true,
                 label: format!("{}:{}", self.project_id, name),
                 spawned_at: now_ms(),
             })
             .await;
-    }
-
-    /// Claim the next generation of `name`; call under the spawn gate.
-    pub(super) fn begin_generation(&self, name: &str) -> u64 {
-        let mut generation = self.generations.entry(name.to_string()).or_insert(0);
-        *generation += 1;
-        *generation
-    }
-
-    /// Whether `generation` is still the latest start of `name`.
-    pub(super) fn is_current_generation(&self, name: &str, generation: u64) -> bool {
-        self.generations
-            .get(name)
-            .is_some_and(|current| *current == generation)
     }
 
     pub(super) async fn forget_spawn(&self, pid: Option<u32>) {

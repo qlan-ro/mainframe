@@ -61,11 +61,7 @@ async fn import_creates_one_task_per_issue_and_skips_the_rest_with_a_reason() {
     let labels = json!(["bug", "route:frontend"]);
     let issue = json!({ "title": "Crash", "body": "Steps", "state": "open", "labels": labels });
     h.github.put_issue(10, &issue);
-    let gone = GitHubPortError::Request {
-        status: 410,
-        message: "issue was deleted".into(),
-    };
-    h.github.fail_issue(11, &gone);
+    h.github.fail_issue(11, &GitHubPortError::NotFound);
     let import = |numbers: Value| {
         let body = json!({ "projectId": h.project, "issueNumbers": numbers });
         h.call("POST /github/import", body)
@@ -80,7 +76,7 @@ async fn import_creates_one_task_per_issue_and_skips_the_rest_with_a_reason() {
         json!({
             "imported": [{ "issueNumber": 10, "todoId": todo["id"], "todoNumber": 1 }],
             "skipped": [
-                { "issueNumber": 11, "reason": "request failed (410): issue was deleted" },
+                { "issueNumber": 11, "reason": "not found" },
                 { "issueNumber": 0, "reason": "not an issue number" },
                 { "issueNumber": -3, "reason": "not an issue number" },
             ],

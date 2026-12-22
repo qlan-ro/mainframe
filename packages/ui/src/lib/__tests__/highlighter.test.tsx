@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { isLargeCode, languageOfPath, loadHighlighter, PLAIN_CODE_MAX_LINES } from '../highlighter';
 
 it.each([
@@ -25,4 +25,24 @@ it('colours a known language with Mainframe’s code tokens, and loads nothing f
   expect(html).toContain('var(--mf-code-str)');
   expect(await loadHighlighter('cobol')).toBeNull();
   expect(await loadHighlighter('')).toBeNull();
+});
+
+it('still colours code with the JavaScript engine when WebAssembly may not run', async () => {
+  vi.resetModules();
+  vi.doMock('shiki/engine/oniguruma', () => ({
+    createOnigurumaEngine: async (wasm: Promise<unknown>) => {
+      await wasm;
+      throw new Error('Refused to create a WebAssembly object');
+    },
+  }));
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  try {
+    const { loadHighlighter: load } = await import('../highlighter');
+    const html = JSON.stringify((await load('ts'))!.highlight('const a = "x";').lines);
+    expect(html).toContain('var(--mf-code-kw)');
+    expect(warn).toHaveBeenCalledOnce();
+  } finally {
+    vi.doUnmock('shiki/engine/oniguruma');
+    warn.mockRestore();
+  }
 });

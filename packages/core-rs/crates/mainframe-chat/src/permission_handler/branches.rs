@@ -1,6 +1,6 @@
 //! Where `respond_to_permission` lands once its guards pass: a chat with no
 //! live session (start it, then forward), plan mode's clear-context
-//! escalation, and the normal forward-and-shift path. Split out of
+//! escalation, and the normal forward-and-raise-next path. Split out of
 //! `permission_handler.rs` — a pure move.
 
 use mainframe_types::chat_patch::ChatPatch;
@@ -24,7 +24,13 @@ impl ChatPermissionHandler {
         response: ControlResponse,
         active: Option<Arc<Mutex<ActiveChat>>>,
     ) -> Result<(), PermissionError> {
-        self.shared.permissions.lock_recover().clear(chat_id);
+        let settled = self.shared.permissions.lock_recover().end_session(chat_id);
+        for request_id in settled {
+            self.notify_surface(ChatSurfaceEvent::GateResolved {
+                chat_id: chat_id.to_string(),
+                request_id,
+            });
+        }
 
         if response.behavior == ControlBehavior::Allow
             && is_exit_plan_mode(&response)
@@ -107,18 +113,12 @@ impl ChatPermissionHandler {
             request_id: response.request_id.clone(),
         });
 
-        let next_request = self
-            .shared
+        self.shared
             .permissions
             .lock_recover()
-            .shift(chat_id, &response.request_id);
-        if let Some(next_request) = next_request {
-            self.notify_surface(ChatSurfaceEvent::GateRaised {
-                chat_id: chat_id.to_string(),
-                request: next_request.clone(),
-            });
-            self.shared
-                .permission_push(chat_id, &next_request.tool_name);
+            .answered(chat_id, &response.request_id);
+        for event in self.shared.gates_changed(chat_id, true) {
+            self.notify_surface(event);
         }
 
         let chat = active.lock_recover().chat.clone();

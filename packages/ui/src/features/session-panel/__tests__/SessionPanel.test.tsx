@@ -142,7 +142,6 @@ describe('SessionPanel — docked, floating or hidden', () => {
     });
     show();
     setWidth(1000);
-    // The click asked to see the panel, so it does not close the one nobody sees.
     fireEvent.click(toggle());
     expect(screen.getByRole('dialog', { name: 'Session panel' })).toHaveStyle({ width: '300px' });
     expect(screen.getByTestId('session-panel-root')).toHaveStyle({ bottom: '168px' });
@@ -160,17 +159,18 @@ describe('SessionPanel — docked, floating or hidden', () => {
     expect(mode()).toBe('hidden');
   });
 
-  // Until the last chat is back, the column has the layout of a draft: wider than the one it ends up with.
   it.each([
-    [1600, 'inline'],
-    [700, 'hidden'],
-  ])('opens on boot over an earlier close, if the restored chat leaves it %ipx: %s', (width, expected) => {
+    [1600, 'inline', 'observed'],
+    [700, 'hidden', 'observed'],
+    [700, 'hidden', 'pending'],
+  ])('restores at %ipx as %s with resize %s', (width, expected, resize) => {
     useUiPrefs.setState({ sessionPanelOpen: false });
     beginBootRestore();
     show();
     setWidth(1600);
     expect(mode()).toBe('hidden');
-    setWidth(width);
+    Object.defineProperty(screen.getByTestId('column'), 'clientWidth', { value: width });
+    if (resize === 'observed') setWidth(width);
     act(() => decideBootRestore(null));
     expect(mode()).toBe(expected);
     expect(isOpen()).toBe(expected === 'inline');

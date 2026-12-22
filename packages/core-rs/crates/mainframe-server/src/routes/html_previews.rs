@@ -14,6 +14,7 @@ use serde_json::json;
 use crate::ctx::AppCtx;
 use crate::respond::{ApiError, ok};
 
+mod report_tunnels;
 mod tickets;
 
 #[derive(Deserialize)]
@@ -112,9 +113,51 @@ pub fn router() -> Router<Arc<AppCtx>> {
     )
 }
 
-pub fn document_router() -> Router<Arc<AppCtx>> {
-    Router::new().route(
-        "/api/html-preview-document/{previewId}",
-        get(document).head(|| async { StatusCode::METHOD_NOT_ALLOWED }),
+#[derive(Deserialize)]
+struct HostQuery {
+    tunnels: Option<String>,
+}
+
+async fn workspace_host(
+    State(ctx): State<Arc<AppCtx>>,
+    Query(query): Query<HostQuery>,
+) -> Response {
+    let sources = report_tunnels::connections(&ctx, query.tunnels.as_deref());
+    const HOST_POLICY: &str = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' data:; \
+        style-src 'unsafe-inline' data:; img-src data: blob:; font-src data:; connect-src {sources}; \
+        frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'";
+    (
+        [
+            (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+            (
+                header::CONTENT_SECURITY_POLICY,
+                HOST_POLICY.replace("{sources}", &sources).as_str(),
+            ),
+            (header::REFERRER_POLICY, "no-referrer"),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+            (header::CACHE_CONTROL, "no-store"),
+            (
+                header::HeaderName::from_static("x-dns-prefetch-control"),
+                "off",
+            ),
+            (
+                header::HeaderName::from_static("cross-origin-resource-policy"),
+                "cross-origin",
+            ),
+        ],
+        include_str!("workspace_html/host.html"),
     )
+        .into_response()
+}
+
+pub fn document_router() -> Router<Arc<AppCtx>> {
+    Router::new()
+        .route(
+            "/api/html-preview-document/workspace/host",
+            get(workspace_host),
+        )
+        .route(
+            "/api/html-preview-document/{previewId}",
+            get(document).head(|| async { StatusCode::METHOD_NOT_ALLOWED }),
+        )
 }

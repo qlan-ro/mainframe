@@ -1,0 +1,64 @@
+{
+  "_provenance": "synthetic",
+  "mode": "form",
+  "sessionId": "chat_9f2a3b1c",
+  "toolCallId": "tool:toolu_01Q",
+  "message": "Which database?",
+  "requestedSchema": {
+    "type": "object",
+    "properties": {
+      "q0": {
+        "type": "string",
+        "title": "Which database?",
+        "oneOf": [
+          {
+            "const": "Postgres",
+            "title": "Postgres"
+          },
+          {
+            "const": "SQLite",
+            "title": "SQLite",
+            "description": "One file, no server"
+          }
+        ]
+      },
+      "q0_other": {
+        "type": "string",
+        "title": "Other answer",
+        "description": "Write your own answer if no choice fits."
+      }
+    }
+  },
+  "_meta": {
+    "_mainframe.dev": {
+      "controlRequest": {
+        "requestId": "req_q",
+        "toolName": "AskUserQuestion",
+        "toolUseId": "toolu_01Q",
+        "input": {
+          "questions": [
+            {
+              "question": "Which database?",
+              "options": [
+                {
+                  "label": "Postgres"
+                },
+                {
+                  "label": "SQLite",
+                  "description": "One file, no server"
+                }
+              ]
+            }
+          ]
+        },
+        "suggestions": []
+      },
+      "questionFields": [
+        {
+          "field": "q0",
+          "other": "q0_other"
+        }
+      ]
+    }
+  }
+}

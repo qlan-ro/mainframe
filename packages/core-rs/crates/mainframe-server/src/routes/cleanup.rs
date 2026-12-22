@@ -1,0 +1,138 @@
+use crate::{
+    chat_viewers::DaemonChatViewers,
+    ctx::AppCtx,
+    respond::{ApiError, fail, ok},
+    routes::body::parse_body,
+};
+use axum::{
+    Router,
+    body::Bytes,
+    extract::State,
+    http::StatusCode,
+    response::{IntoResponse, Response},
+    routing::post,
+};
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+use mainframe_chat::chat_viewers::ChatViewers;
+use mainframe_db::{
+    DbError,
+    cleanup::{Plan, Scope, cleanup},
+};
+use mainframe_types::events::DaemonEvent;
+use serde::Deserialize;
+use serde_json::json;
+use sha2::{Digest, Sha256};
+use std::{collections::HashSet, sync::Arc};
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Selection {
+    scope: Scope,
+    days: u32,
+    protected_ids: HashSet<String>,
+    preview: Option<String>,
+    #[serde(default)]
+    confirm: bool,
+}
+
+pub(crate) fn router() -> Router<Arc<AppCtx>> {
+    Router::new()
+        .route(
+            "/api/cleanup/preview",
+            post(|State(ctx), body: Bytes| handle(ctx, body, false)),
+        )
+        .route(
+            "/api/cleanup/delete",
+            post(|State(ctx), body: Bytes| handle(ctx, body, true)),
+        )
+}
+
+async fn handle(ctx: Arc<AppCtx>, body: Bytes, execute: bool) -> Response {
+    let Some(selection) = parse_body::<Selection>(&body) else {
+        return fail(StatusCode::BAD_REQUEST, "Choose a cleanup scope and age");
+    };
+    if selection.days == 0 || (execute && (!selection.confirm || selection.preview.is_none())) {
+        return fail(
+            StatusCode::BAD_REQUEST,
+            "Preview and confirm before deleting history",
+        );
+    }
+    match run(ctx, selection, execute).await {
+        Ok(Some(result)) => ok(result),
+        Ok(None) => fail(
+            StatusCode::CONFLICT,
+            "History changed. Preview the selection again.",
+        ),
+        Err(err) => ApiError::internal("cleanup history", err).into_response(),
+    }
+}
+
+fn fingerprint(selection: &Selection, plan: &Plan) -> Result<String, DbError> {
+    let bytes = serde_json::to_vec(&(selection.scope, selection.days, plan))?;
+    Ok(URL_SAFE_NO_PAD.encode(Sha256::digest(bytes)))
+}
+
+fn collect(
+    db: &mainframe_db::DatabaseManager,
+    ctx: &AppCtx,
+    selection: &Selection,
+    execute: bool,
+) -> Result<Plan, DbError> {
+    let viewers = DaemonChatViewers::new(ctx.chat.facade_hub.clone(), ctx.infra.ws_clients.clone());
+    let protected = |id: &str| {
+        selection.protected_ids.contains(id)
+            || ctx.chat.chat_manager.is_chat_loaded(id)
+            || viewers.is_viewed(id)
+            || ctx.chat.chat_manager.queued_message_count(id) > 0
+            || !ctx.core.background_tasks.list_live(id).is_empty()
+    };
+    cleanup(
+        db,
+        selection.scope,
+        selection.days,
+        protected,
+        execute,
+        |plan| Ok(selection.preview.as_ref() == Some(&fingerprint(selection, plan)?)),
+    )
+}
+
+async fn run(
+    ctx: Arc<AppCtx>,
+    selection: Selection,
+    execute: bool,
+) -> Result<Option<serde_json::Value>, DbError> {
+    let db = ctx.core.db.clone();
+    let (ctx, selection, plan) = db
+        .call(move |db| {
+            let plan = collect(db, &ctx, &selection, false)?;
+            Ok((ctx, selection, plan))
+        })
+        .await?;
+    let preview = fingerprint(&selection, &plan)?;
+    let result = json!({
+        "preview":preview, "chats":plan.chats.len(), "runs":plan.runs.len(), "todos":plan.todos.len(),
+        "archived":plan.chats.values().filter(|chat|chat.archived()).count(),
+        "delegated":plan.chats.values().filter(|chat|chat.delegated).count()
+    });
+    if !execute {
+        return Ok(Some(result));
+    }
+    if selection.preview.as_ref() != Some(&preview) {
+        return Ok(None);
+    }
+    let ids = plan.chats.keys().map(String::as_str).collect::<Vec<_>>();
+    let claims = ctx.chat.chat_manager.hold_for_cleanup(&ids).await;
+    db.call(move |db| {
+        let _claims = claims;
+        let checked = collect(db, &ctx, &selection, true)?;
+        if fingerprint(&selection, &checked)? != preview {
+            return Ok(None);
+        }
+        for id in checked.chats.into_keys() {
+            let event = DaemonEvent::ChatEnded { chat_id: id };
+            let _ = ctx.core.broadcast.send(event); /* expected */
+        }
+        Ok(Some(result))
+    })
+    .await
+}

@@ -17,25 +17,32 @@ use crate::session::ClaudeSessionState;
 /// The `task_updated` fields `task_events::handle_task_updated` consumes.
 pub struct TaskUpdatedPayload {
     pub task_id: String,
-    pub status: String,
+    /// `None` when the patch leaves the status unchanged.
+    pub status: Option<String>,
+    /// `patch.is_backgrounded`: true once the task runs apart from the turn.
+    pub is_backgrounded: Option<bool>,
 }
 
-/// Reads `task_id` from the top level and `status` from `patch` only — the CLI
-/// never puts a current status at the top level for this event, so there is no
-/// top-level fallback to prefer over `patch`.
+/// Reads `task_id` from the top level and `status` from `patch` only. The patch
+/// holds just the task fields that changed, and the top level never carries a
+/// current status for this event.
 pub fn task_updated_payload(event: &Value) -> TaskUpdatedPayload {
     let task_id = event
         .get("task_id")
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string();
-    let status = event
-        .get("patch")
+    let patch = event.get("patch");
+    let status = patch
         .and_then(|p| p.get("status"))
         .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_string();
-    TaskUpdatedPayload { task_id, status }
+        .map(str::to_string);
+    let is_backgrounded = patch.and_then(|p| p.get("is_backgrounded"));
+    TaskUpdatedPayload {
+        task_id,
+        status,
+        is_backgrounded: is_backgrounded.and_then(Value::as_bool),
+    }
 }
 
 /// The identity learned from a `Workflow` tool result (`type:

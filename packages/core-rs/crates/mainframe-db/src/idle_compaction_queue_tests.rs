@@ -2,6 +2,7 @@ use super::*;
 use crate::DatabaseManager;
 use mainframe_types::chat::ChatMessageType;
 use mainframe_types::orchestration::QueuedTaskResult;
+use mainframe_types::skill::SkillInvocation;
 fn input(uuid: &str) -> QueuedInput {
     QueuedInput {
         delivery: DeliveryState::Pending,
@@ -20,6 +21,10 @@ fn input(uuid: &str) -> QueuedInput {
             source: "mainframe".into(),
             args: Some("args".into()),
         }),
+        skill: Some(SkillInvocation {
+            name: "review".into(),
+            path: "/repo/review/SKILL.md".into(),
+        }),
         message: ChatMessage {
             id: uuid.into(),
             chat_id: "c".into(),
@@ -30,10 +35,12 @@ fn input(uuid: &str) -> QueuedInput {
         },
         attempt: None,
         task_results: Vec::new(),
+        parked: false,
     }
 }
 pub(super) fn task_result(uuid: &str, task_id: &str) -> QueuedInput {
     let mut row = input(uuid);
+    row.skill = None;
     row.task_results = vec![QueuedTaskResult {
         task_id: task_id.into(),
         child_chat_id: format!("{task_id}-child"),
@@ -152,6 +159,7 @@ fn durable_fifo_keeps_payload_and_updates_without_reordering() {
         items[0].command.as_ref().unwrap().args.as_deref(),
         Some("args")
     );
+    assert_eq!(items[0].skill, input("one").skill);
     let paused = |admits_results| {
         Some(QueuePause {
             reason: "Stopped".into(),
@@ -173,7 +181,9 @@ fn durable_fifo_keeps_payload_and_updates_without_reordering() {
 
 #[test]
 fn an_attempt_update_applies_only_while_the_row_carries_that_attempt() {
-    let db = DatabaseManager::open(std::path::Path::new(":memory:")).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("db");
+    let db = DatabaseManager::open(&path).unwrap();
     db.connection().execute("INSERT INTO projects(id,name,path,created_at,last_opened_at) VALUES ('p','p','/p','','')",[]).unwrap();
     db.connection().execute("INSERT INTO chats(id,project_id,adapter_id,status,created_at,updated_at) VALUES ('c','p','claude','active','','')",[]).unwrap();
     let mut sent = input("one");
@@ -192,4 +202,11 @@ fn an_attempt_update_applies_only_while_the_row_carries_that_attempt() {
         list(db.connection(), "c").unwrap()[0].delivery,
         DeliveryState::Pending
     );
+    let mut parked = sent;
+    parked.parked = true;
+    assert!(replace(db.connection(), "c", "one", &parked).unwrap());
+    drop(db);
+    let db = DatabaseManager::open(&path).unwrap();
+    assert!(!put_back(db.connection(), "c", &back).unwrap(), "revived");
+    assert_eq!(list(db.connection(), "c").unwrap(), vec![parked]);
 }

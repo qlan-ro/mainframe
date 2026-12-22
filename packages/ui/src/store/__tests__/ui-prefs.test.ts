@@ -16,7 +16,8 @@ beforeEach(() => localStorage.clear());
 
 it('starts on the declared defaults', async () => {
   expect((await reloadStore()).getState()).toMatchObject({
-    showRunningSteps: true,
+    showRunningSteps: false,
+    showMentionedFiles: false,
     finishedWork: 'fold',
     openLinksIn: 'workspace',
     enterWhileRunning: 'queue',
@@ -29,6 +30,7 @@ it('starts on the declared defaults', async () => {
 it('persists every chosen preference and restores it in a fresh module', async () => {
   const s = (await reloadStore()).getState();
   s.setShowRunningSteps(false);
+  s.setShowMentionedFiles(true);
   s.setFinishedWork('open');
   s.setOpenLinksIn('browser');
   s.setEnterWhileRunning('steer');
@@ -44,6 +46,7 @@ it('persists every chosen preference and restores it in a fresh module', async (
   s.setDialogSize('settings', { width: 900, height: 700 });
   const chosen = {
     showRunningSteps: false,
+    showMentionedFiles: true,
     finishedWork: 'open',
     openLinksIn: 'browser',
     enterWhileRunning: 'steer',
@@ -93,21 +96,36 @@ it.each([
       transcriptWidth: '900',
       sidebarView: 'kanban',
       sessionPanelHiddenSections: ['tasks', 'gone'],
+      showRunningSteps: 'true',
     },
     { historyTurns: 10, transcriptWidth: 780, sessionPanelHiddenSections: ['tasks'] },
   ],
   [
-    { chipComposer: 'yes', historyTurns: 400, enterWhileRunning: { mode: 'steer' }, transcriptWidth: 10 },
+    {
+      chipComposer: 'yes',
+      historyTurns: 400,
+      enterWhileRunning: { mode: 'steer' },
+      transcriptWidth: 10,
+      showRunningSteps: 1,
+    },
     { historyTurns: 50, transcriptWidth: 480 },
   ],
   [
-    { chipComposer: null, historyTurns: null, enterWhileRunning: 1, activityStripCollapsed: 1, transcriptWidth: 9000 },
+    {
+      chipComposer: null,
+      historyTurns: null,
+      enterWhileRunning: 1,
+      activityStripCollapsed: 1,
+      transcriptWidth: 9000,
+      showRunningSteps: null,
+    },
     { historyTurns: 10, transcriptWidth: 1600 },
   ],
 ])('reads corrupt stored values %j as the defaults', async (stored, expected) => {
   localStorage.setItem(STORAGE_KEY, JSON.stringify({ state: stored, version: 10 }));
   expect((await reloadStore()).getState()).toMatchObject({
     chipComposer: false,
+    showRunningSteps: false,
     enterWhileRunning: 'queue',
     activityStripCollapsed: false,
     transcriptScroller: 'plain',

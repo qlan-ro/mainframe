@@ -44,7 +44,6 @@ impl AdapterSession for ClaudeSession {
     fn effective_permission_mode(&self) -> Option<PermissionMode> {
         self.permission_report.lock_recover().effective
     }
-
     fn is_spawned(&self) -> bool {
         ClaudeSession::is_spawned(self)
     }
@@ -126,15 +125,16 @@ impl AdapterSession for ClaudeSession {
     fn interrupt(&self) -> BoxFuture<'_, Result<(), AdapterError>> {
         Box::pin((ClaudeSession::interrupt(self)).instrument(self.span.clone()))
     }
+    fn interrupt_foreground(&self) -> BoxFuture<'_, Result<(), AdapterError>> {
+        Box::pin((ClaudeSession::interrupt_foreground(self)).instrument(self.span.clone()))
+    }
     fn model_requires_restart(&self, model: &str) -> bool {
         let current = self.chosen_model.lock_recover();
         cliproxy::requires_restart(self.is_endpoint_session(), current.as_deref(), model)
     }
-
     fn effective_model(&self) -> BoxFuture<'_, Option<String>> {
         Box::pin(self.read_effective_model().instrument(self.span.clone()))
     }
-
     fn set_model(&self, model: String) -> BoxFuture<'_, Result<(), AdapterError>> {
         Box::pin((ClaudeSession::set_model(self, model)).instrument(self.span.clone()))
     }
@@ -143,16 +143,6 @@ impl AdapterSession for ClaudeSession {
     }
     fn set_plan_mode(&self, on: bool) -> BoxFuture<'_, Result<(), AdapterError>> {
         Box::pin((ClaudeSession::set_plan_mode(self, on)).instrument(self.span.clone()))
-    }
-    fn send_command(
-        &self,
-        command: String,
-        args: Option<String>,
-    ) -> BoxFuture<'_, Result<(), AdapterError>> {
-        Box::pin(
-            (ClaudeSession::send_command(self, command, args.unwrap_or_default()))
-                .instrument(self.span.clone()),
-        )
     }
     fn acknowledges_queued_input_by_echo(&self) -> bool {
         true
@@ -169,16 +159,6 @@ impl AdapterSession for ClaudeSession {
     }
     fn clear_queued_write_guard(&self, uuid: &str) {
         self.queued_write_guards.lock_recover().remove(uuid);
-    }
-    fn send_queued_command(
-        &self,
-        command: String,
-        args: Option<String>,
-        uuid: String,
-    ) -> BoxFuture<'_, Result<(), AdapterError>> {
-        Box::pin(async move {
-            self.write_command(&command, &args.unwrap_or_default(), Some(&uuid), false)
-        })
     }
     fn cancel_queued_message(&self, uuid: String) -> BoxFuture<'_, Result<bool, AdapterError>> {
         Box::pin((ClaudeSession::cancel_queued_message(self, uuid)).instrument(self.span.clone()))

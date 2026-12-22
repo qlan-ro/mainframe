@@ -10,6 +10,8 @@ mod fork_plan_tests;
 mod switch_plan_tests;
 #[path = "segments_tests_switch_rules_tests.rs"]
 mod switch_rules_tests;
+#[path = "segments_tests_switch_tuning_db_tests.rs"]
+mod switch_tuning_db_tests;
 
 use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent};
 use mainframe_types::content::LeafContent;

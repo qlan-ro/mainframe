@@ -1,5 +1,6 @@
 """Writes the boards of one captured area: python3 build.py <area> (after capture.spec.mts)."""
 import glob
+import hashlib
 import html
 import json
 import os
@@ -85,7 +86,29 @@ def rows(frames, width):
     return out
 
 
+def flow(frames):
+    ids = {f["id"] for f in frames}
+    if len(ids) != len(frames) or not all(re.fullmatch(r"[a-zA-Z]\w*", key) for key in ids):
+        raise ValueError("Flow states need unique identifiers")
+    size = frames[0]["crop"]
+    parts = []
+    for f in frames:
+        if f["crop"] != size or size[:2] != [0, 0]:
+            raise ValueError("Flow states must share a viewport")
+        item = frame(f, 0, 0, True)
+        targets = set(re.findall(r'data-dcb-link="(\w+)"', item))
+        if not targets or targets - ids:
+            raise ValueError(f'Check navigation from {f["id"]} to {targets}')
+        for target in targets:
+            key = f'data-dcb-link="{target}"'
+            item = item.replace(key, key + ' onClick="{{go.' + target + '}}"')
+        parts.append('<sc-if value="{{show.' + f["id"] + '}}" hint-placeholder-val="{{false}}">' + item + '</sc-if>')
+    return "\n".join(parts), size[2], size[3]
+
+
 def layout(board, frames):
+    if board.get("interactive"):
+        return flow(frames)
     if board.get("bare"):
         if len(frames) != 1:
             sys.exit(f'{board["file"]}: a bare board holds exactly one state')
@@ -113,6 +136,7 @@ def layout(board, frames):
 def main():
     area = sys.argv[1]
     data = json.load(open(os.path.join(HERE, ".work", area + ".json")))
+    exports = {}
     areas = json.load(open(os.path.join(REPO, "design", "areas.json")))["areas"]
     page_id = next(a["page"] for a in areas if a["id"] == area)
     css = app_css(data["runtimeCss"]) + FRAME_CSS + CHROME_CSS
@@ -120,13 +144,19 @@ def main():
         frames = [f for f in data["frames"] if f["board"] == board["file"]]
         body, w, h = layout(board, frames)
         body = f'<div class="dcb-board" data-mode="{{{{mode}}}}" style="width:{w}px;height:{h}px">\n{body}\n</div>'
-        text = page(board["title"], css, body, w, h)
+        states = [f["id"] for f in frames] if board.get("interactive") else None
+        text = page(board["title"], css, body, w, h, states=states)
+        exports[board["file"]] = hashlib.sha256((board["file"] + "\0" + text).encode()).hexdigest()
         if len(sys.argv) > 2:
             write_board(board["file"], text, sys.argv[2])
         else:
             write_board(board["file"], text)
-            place_board(board["file"], board["title"], w, h, page_id)
+            place_board(board["file"], board["title"], w, h, page_id, interactive=bool(states))
         print(f'{board["file"]}: {len(frames)} state(s), {w}x{h}, {len(text) / 1e6:.2f} MB')
 
+    with open(os.path.join(HERE, ".work", area + ".receipt.json"), "w") as file:
+        json.dump({"source": data["source"], "exports": exports}, file)
 
-main()
+
+if __name__ == "__main__":
+    main()

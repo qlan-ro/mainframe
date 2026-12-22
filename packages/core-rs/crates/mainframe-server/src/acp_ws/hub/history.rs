@@ -86,7 +86,7 @@ impl FacadeHub {
             return;
         };
         let (mut result, mut catch_up) = land_page(&mut stream, &buffered, rebase, page);
-        catch_up.extend(drain_into(&mut stream, buffered, connection, None));
+        catch_up.extend(drain_into(&mut stream, buffered, connection, &[]));
         sessions.insert(chat_id.to_string(), SessionSlot::Live(stream));
         let frames = std::mem::take(&mut result.frames);
         connection.send_result(id, serde_json::json!(result), frames);
@@ -172,7 +172,7 @@ fn land_page(
             ..HistoryPageResult::default()
         };
     } else if page.result.stale != Some(true) && !page.containers.is_empty() {
-        stream.prepend_history(page.start, &page.containers, page.len, page.previews);
+        stream.prepend_history(page.start, &page.containers, page.previews);
         if let Some(floor) = page.result.history.floor_item_id.as_deref() {
             stream.set_history_floor(floor);
         }

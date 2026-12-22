@@ -4,6 +4,7 @@
  * `delegate_task` card, and the agent-outbox chip. Re-derived only when the
  * session list itself changes.
  */
+import { threadIndex } from '@qlan-ro/mainframe-client-core/sessions/view-model/thread-index';
 import { useMemo } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import { useThreadItems } from '@/features/sessions/runtime/use-thread-items';
@@ -19,7 +20,8 @@ export function findByChatId<T extends { id: string; remoteId?: string | undefin
   items: readonly T[],
   chatId: string,
 ): T | undefined {
-  return items.find((it) => it.id === chatId) ?? items.find((it) => it.remoteId === chatId);
+  const index = threadIndex(items);
+  return index.byId.get(chatId) ?? index.byRemote.get(chatId);
 }
 
 export function findSession(items: readonly SessionItem[], chatId: string): SessionItem | undefined {

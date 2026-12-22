@@ -90,8 +90,11 @@ export function toolTarget(part: ToolPart): ToolTarget {
 const BACKGROUNDED =
   /^Command (?:is )?(?:still )?running in (?:the )?background with ID|^Command did not complete within .* and was moved to the background|^Command was (?:automatically |manually )?(?:backgrounded|moved to the background)/i;
 
+/** A part with or without its stream status. */
+type LaunchFacts = Pick<ToolPart, 'toolName' | 'args' | 'result'>;
+
 /** A command whose output goes on after its call returned. */
-export function runsInBackground(part: ToolPart): boolean {
+export function runsInBackground(part: LaunchFacts): boolean {
   return (
     record(part.args)?.run_in_background === true || BACKGROUNDED.test(extractResultContent(part.result).trimStart())
   );
@@ -102,7 +105,7 @@ export const agentLaunched = (result: string): boolean =>
   /^(?:Async agent launched|Agent (?:is )?(?:running|started))/i.test(result);
 
 /** A call that returned once its work had started: it says nothing of how that went. */
-export function launchedOnly(part: ToolPart): boolean {
+export function launchedOnly(part: LaunchFacts): boolean {
   const kind = toolKind(part.toolName);
   if (kind === 'shell') return runsInBackground(part);
   return (

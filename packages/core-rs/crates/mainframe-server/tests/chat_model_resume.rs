@@ -234,21 +234,11 @@ async fn submit_reissued_question() {
     let request = &gate["params"]["_meta"]["_mainframe.dev"]["controlRequest"];
     assert_eq!(request["requestId"], "after-restart");
     assert_eq!(request["toolName"], "AskUserQuestion");
-    let mut input = request["input"].clone();
-    input["answers"] = json!({"Which format?": "GIF"});
+    let gif = &gate["params"]["options"][0];
+    assert_eq!(gif["name"], "GIF");
     ws.send_json(&json!({
         "jsonrpc": "2.0", "id": gate["id"],
-        "result": {
-            "outcome": {"outcome": "selected", "optionId": "allow_once"},
-            "_meta": {"_mainframe.dev": {"controlResponse": {
-                "requestId": request["requestId"],
-                "toolUseId": request["toolUseId"],
-                "toolName": request["toolName"],
-                "behavior": "allow",
-                "updatedInput": input,
-                "questionAnswers": {"Which format?": {"options": ["GIF"]}}
-            }}}
-        }
+        "result": { "outcome": {"outcome": "selected", "optionId": gif["optionId"]} }
     }))
     .await;
     let reply = read_question_reply(&root.join("question-reply.json")).await;

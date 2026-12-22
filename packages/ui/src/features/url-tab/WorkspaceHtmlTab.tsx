@@ -9,6 +9,8 @@ import { useFileLoadRetry } from '@/lib/files/use-file-load-retry';
 import { useActiveBasesStore } from '@/store/active-bases-store';
 import { useLayoutStore } from '@/store/layout';
 import type { RunTab } from '@/store/run-pane';
+import { desktopPreviewHtml } from './workspace-html-styles';
+import { WorkspaceDocument } from './WorkspaceDocument';
 import { WorkspaceHtmlToolbar } from './WorkspaceHtmlToolbar';
 
 interface HtmlTabProps {
@@ -48,7 +50,11 @@ function useDocument(tab: RunTab, path: string) {
     void getWorkspaceHtmlPreview(target, controller.signal)
       .then((document) => {
         if (!current() || !useLayoutStore.getState().resolveHtmlTab(id, path, document)) return;
-        setResult({ attempt, state: { status: 'rendering', document, signal: controller.signal } });
+        const preview = 'srcDoc' in document ? { ...document, srcDoc: desktopPreviewHtml(document.srcDoc) } : document;
+        setResult({
+          attempt,
+          state: { status: 'rendering', document: preview, signal: controller.signal },
+        });
       })
       .catch((error: unknown) => {
         if (!current()) return;
@@ -64,11 +70,19 @@ function useDocument(tab: RunTab, path: string) {
     setResult({ attempt, state: { ...state, status: 'ready' } });
   }
 
-  return { state, loaded, reload };
+  function failed() {
+    if (!isCurrent(tab) || !('signal' in state) || state.signal.aborted) return;
+    setResult({
+      attempt,
+      state: reportFileLoadError(errorKey, path, 'Could not load the interactive report. Try reloading it.'),
+    });
+  }
+
+  return { state, loaded, failed, reload };
 }
 
 function HtmlDocument({ tab, path }: { tab: RunTab; path: string }) {
-  const { state, loaded, reload } = useDocument(tab, path);
+  const { state, loaded, failed, reload } = useDocument(tab, path);
   const ready = state.status === 'ready';
   return (
     <>
@@ -79,14 +93,11 @@ function HtmlDocument({ tab, path }: { tab: RunTab; path: string }) {
       />
       <div className="relative min-h-0 flex-1">
         {'document' in state && (
-          <iframe
-            data-testid="html-preview-frame"
+          <WorkspaceDocument
+            document={state.document}
             title={`Preview of ${tab.title}`}
-            sandbox=""
-            referrerPolicy="no-referrer"
-            srcDoc={state.document.srcDoc}
-            onLoad={loaded}
-            className="size-full border-0 bg-background"
+            onReady={loaded}
+            onFailure={failed}
           />
         )}
         {state.status === 'error' ? (

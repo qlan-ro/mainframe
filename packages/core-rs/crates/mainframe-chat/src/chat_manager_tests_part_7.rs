@@ -28,6 +28,7 @@ mod background_activity {
             summary: None,
             usage: None,
             recovered: None,
+            foreground: false,
             workflow_name: None,
             run_id: None,
         }

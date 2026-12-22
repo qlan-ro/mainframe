@@ -11,11 +11,13 @@
  */
 import {
   AcpItemAccumulator,
+  keyOf,
   type AccumulatedItem,
   type AcpItemAccumulatorOptions,
   type ApplyOutcome,
+  type EntityKey,
 } from '../transcript/view-model/acp-item-accumulator';
-import type { SessionUpdate } from '@qlan-ro/mainframe-types';
+import type { PlanContent, SessionUpdate } from '@qlan-ro/mainframe-types';
 import type { TurnRowInfo } from '../acp-turn-rows';
 import { ReplayStage } from './acp-replay-stage';
 import { newestPageStart } from './acp-window-trim';
@@ -26,7 +28,7 @@ export class AcpTranscriptStore {
   private visible: AcpItemAccumulator;
   /** Every still-open FULL stage — the only kind `resetAll()` must protect against a late, post-wipe publish. A cursor stage never touches `visible` through `publish()`, so it needs no bookkeeping here. */
   private readonly openFullStages = new Set<ReplayStage>();
-  private readonly firstSeenAt = new Map<string, Date>();
+  private readonly firstSeenAt = new Map<EntityKey, Date>();
   /**
    * A window around one item, shown instead of the live one while the reader is away from the tail.
    * `visible` keeps receiving every live frame meanwhile, so nothing is lost; leaving the window
@@ -51,6 +53,11 @@ export class AcpTranscriptStore {
   /** The published accumulator — what `refreshMessages()`/gates/reconcile read. */
   get accumulator(): AcpItemAccumulator {
     return this.visible;
+  }
+
+  /** The session's plans, as the published accumulator holds them. */
+  get plans(): PlanContent[] {
+    return [...this.visible.session.plans.values()];
   }
 
   /** What the transcript shows: the window around a jump target while one is open, else the live window. */
@@ -97,7 +104,8 @@ export class AcpTranscriptStore {
   closeAround(): void {
     // The window's rows are no longer shown: forget the stamps of those the live window does not hold.
     for (const item of this.around?.itemsInOrder ?? []) {
-      if (!this.visible.has(item.id)) this.firstSeenAt.delete(item.id);
+      const key = keyOf(item);
+      if (!this.visible.hasKey(key)) this.firstSeenAt.delete(key);
     }
     this.around = null;
     this.aroundRows = null;
@@ -110,7 +118,7 @@ export class AcpTranscriptStore {
 
   /** Drops everything above `start` from the live window, and the stamps of what went. */
   trimTo(start: string): void {
-    for (const id of this.visible.trimBefore(start)) this.firstSeenAt.delete(id);
+    for (const key of this.visible.trimBefore(start)) this.firstSeenAt.delete(key);
     this.visibleRows.retain(new Set(this.visible.itemsInOrder.flatMap((item) => turnIdOf(item) ?? [])));
   }
 
@@ -122,8 +130,12 @@ export class AcpTranscriptStore {
     (stage?.full ? stage.turnRows : this.visibleRows).apply(info);
   }
 
-  /** A new replay window opened — the window (via its coordinator) owns the returned stage from here on. */
+  /**
+   * A new replay window opened — the window (via its coordinator) owns the returned stage from here on.
+   * A resume resends every current plan, so a cursor window drops the plans it would otherwise keep.
+   */
   openStage(full: boolean): ReplayStage {
+    if (!full) this.visible.session.plans.clear();
     const accumulator = full ? new AcpItemAccumulator(this.resolveOptions()) : null;
     accumulator?.setReplaying(true);
     const stage = new ReplayStage(full, accumulator);
@@ -196,15 +208,15 @@ export class AcpTranscriptStore {
   private stampHistorical(items: AccumulatedItem[]): void {
     let oldest = 0;
     for (const date of this.firstSeenAt.values()) oldest = Math.min(oldest, date.getTime());
-    for (const item of items) this.firstSeenAt.set(item.id, new Date(oldest));
+    for (const item of items) this.firstSeenAt.set(keyOf(item), new Date(oldest));
   }
 
-  /** Stamps (and remembers) the first time this id was seen, for `convertAcpItems`'s per-item mount timestamp. */
-  firstSeenAtOf(id: string, now: () => Date): Date {
-    const existing = this.firstSeenAt.get(id);
+  /** Stamps (and remembers) the first time this entity was seen, for `convertAcpItems`'s per-item mount timestamp. */
+  firstSeenAtOf(key: EntityKey, now: () => Date): Date {
+    const existing = this.firstSeenAt.get(key);
     if (existing) return existing;
     const stamped = now();
-    this.firstSeenAt.set(id, stamped);
+    this.firstSeenAt.set(key, stamped);
     return stamped;
   }
 }

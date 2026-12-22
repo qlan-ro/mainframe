@@ -27,7 +27,7 @@ const { ws, listChats, chatExists } = vi.hoisted(() => {
       connected: true,
       listeners,
       stopEvents: vi.fn(),
-      onEvent: vi.fn(() => ws.stopEvents),
+      onEvent: vi.fn((_listener: (event: { type: string; chat: Chat }) => void) => ws.stopEvents),
       subscribeConnection: (listener: () => void) => {
         listeners.add(listener);
         return () => listeners.delete(listener);
@@ -173,4 +173,41 @@ it('keeps its one subscription to the socket when another session opens', async 
   }
   expect(ws.onEvent).toHaveBeenCalledTimes(1);
   expect(ws.stopEvents).not.toHaveBeenCalled();
+});
+
+it('applies live status and pin changes without reading the session list again', async () => {
+  render(<Harness />);
+  await shows('running');
+  const notify = ws.onEvent.mock.calls[0]![0];
+  act(() => notify({ type: 'chat.updated', chat: { ...WAITING, pinned: true } }));
+  await shows('needs-you');
+  act(() => notify({ type: 'chat.updated', chat: ENDED }));
+  await shows('idle');
+  expect(listChats).toHaveBeenCalledTimes(1);
+});
+
+it('keeps the first list when the already open socket announces its state', async () => {
+  render(<Harness />);
+  await shows('running');
+  await act(async () => setConnected(true));
+  expect(rowStatus()).toBe('running');
+  expect(listChats).toHaveBeenCalledTimes(1);
+});
+
+it('applies a gate opened during initial loading without replacing the list request', async () => {
+  let finish!: (rows: Chat[]) => void;
+  listChats.mockReturnValueOnce(
+    new Promise<Chat[]>((resolve) => {
+      finish = resolve;
+    }),
+  );
+  render(<Harness />);
+  const notify = ws.onEvent.mock.calls[0]![0];
+  act(() =>
+    notify({ type: 'chat.updated', chat: { ...ENDED, id: 'side', temporary: true, parentChatId: RUNNING.id } }),
+  );
+  act(() => notify({ type: 'chat.updated', chat: WAITING }));
+  await act(async () => finish([{ ...RUNNING, sideChatId: 'side' }]));
+  await shows('needs-you');
+  expect(listChats).toHaveBeenCalledTimes(1);
 });

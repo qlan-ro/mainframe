@@ -152,7 +152,8 @@ async fn attachment_ids_never_leave_the_todo_directory() {
 #[tokio::test]
 async fn a_database_without_a_schema_version_is_brought_up_to_date_once() {
     let dir = tempfile::tempdir().unwrap();
-    let legacy = rusqlite::Connection::open(dir.path().join("data.db")).unwrap();
+    std::fs::create_dir_all(dir.path().join("plugins/todos")).unwrap();
+    let legacy = rusqlite::Connection::open(dir.path().join("plugins/todos/data.db")).unwrap();
     legacy
         .execute_batch(
             "CREATE TABLE todos (
@@ -171,7 +172,7 @@ async fn a_database_without_a_schema_version_is_brought_up_to_date_once() {
     let h = Harness::open(Arc::new(dir), &[PluginCapability::Storage])
         .await
         .unwrap();
-    super::migrations::run(&h.ctx).await.unwrap();
+    mainframe_db::DatabaseManager::open(h.dir.path().join("mainframe.db").as_path()).unwrap();
 
     let rows = "SELECT json_array(id, number, project_id, dependencies) FROM todos ORDER BY number";
     let expected = [
@@ -190,7 +191,10 @@ async fn a_database_without_a_schema_version_is_brought_up_to_date_once() {
     ];
     assert_eq!(h.sql(tables, &[]).await, expected);
     let version = "SELECT json_quote(user_version) FROM pragma_user_version";
-    assert_eq!(h.sql(version, &[]).await, [3]);
+    assert_eq!(
+        h.sql(version, &[]).await,
+        [mainframe_db::migrations::LATEST_VERSION]
+    );
 }
 
 #[tokio::test]
@@ -203,5 +207,5 @@ async fn activation_without_storage_is_refused_before_a_database_exists() {
         error.to_string(),
         "Plugin capability 'storage' is required but not declared in manifest"
     );
-    assert!(!dir.path().join("data.db").exists());
+    assert!(!dir.path().join("mainframe.db").exists());
 }

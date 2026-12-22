@@ -141,7 +141,7 @@ describe('request toast sync', () => {
 
         raise('withdrawn');
         await expectToasts(1);
-        act(() => acpClient.emitGateResolved(id, 'gate-withdrawn'));
+        act(() => acpClient.emitRequestCancelled(id, 'gate-withdrawn'));
         await expectToasts(0);
         expect(acpClient.respondCalls).toHaveLength(1);
       } finally {

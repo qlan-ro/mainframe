@@ -1,4 +1,4 @@
-use crate::{AdapterError, Result, connection::Wire, forms::Form};
+use crate::{AdapterError, Result, connection::Wire, forms::Form, tool::Shape};
 use mainframe_types::{
     acp::permission::{PermissionOption, PermissionOptionKind as Kind},
     adapter::{ControlBehavior, ControlRequest, ControlResponse, PermissionScope},
@@ -35,9 +35,12 @@ impl Gates {
         if valid
             && wire.accepts_gate()
             && let Some(sink) = &wire.sink
-            && let Some((mut request, choice)) = build(method, p)
+            && let Some((mut request, choice)) = build(wire, method, p)
         {
             request.request_id = request_id.clone();
+            if request.tool_use_id.is_empty() {
+                request.tool_use_id = request_id.clone();
+            }
             let pending = Pending {
                 id,
                 tool: request.tool_use_id.clone(),
@@ -60,12 +63,20 @@ impl Gates {
                 "This ACP request is no longer pending.",
             ));
         };
-        let result = match &gate.choice {
-            Choice::Permission(options) => permission_result(options, &r),
-            Choice::Form(form) => form.answer(&r),
+        let (result, refused) = match &gate.choice {
+            Choice::Permission(options) => (
+                permission_result(options, &r),
+                r.behavior != ControlBehavior::Allow,
+            ),
+            Choice::Form(form) => (form.answer(&r), false),
         };
         wire.write(reply(gate.id.clone(), result))?;
+        let tool = gate.tool.clone();
         pending.remove(&r.request_id);
+        drop(pending);
+        if refused {
+            wire.stream.lock_recover().deny(&tool);
+        }
         Ok(())
     }
 
@@ -106,7 +117,7 @@ fn cancel_result(method: &str) -> Option<Value> {
     }
 }
 
-fn build(method: &str, p: &Value) -> Option<(ControlRequest, Choice)> {
+fn build(wire: &Wire, method: &str, p: &Value) -> Option<(ControlRequest, Choice)> {
     if method == "elicitation/create" {
         let form = Form::parse(p)?;
         return Some((form.request(), Choice::Form(form)));
@@ -124,15 +135,28 @@ fn build(method: &str, p: &Value) -> Option<(ControlRequest, Choice)> {
     for o in &mut options {
         o.meta = Some(json!({"_mainframe.dev":{"updatedInput":{"acpOptionId":o.option_id}}}));
     }
-    let mut input: HashMap<String, Value> =
-        serde_json::from_value(tool["rawInput"].clone()).unwrap_or_default();
-    input.remove("acpOptionId");
+    let tool_use_id = tool["toolCallId"].as_str()?.to_owned();
     let title = tool["title"].as_str().unwrap_or("Tool request");
-    input.insert("title".into(), json!(title));
+    let shape = wire.stream.lock_recover().gate(tool, wire.sink.as_deref());
+    let (tool_name, mut input) = match shape {
+        Some(Shape {
+            name,
+            input,
+            generic: false,
+            ..
+        }) => (name, input),
+        _ => {
+            let mut input: HashMap<String, Value> =
+                serde_json::from_value(tool["rawInput"].clone()).unwrap_or_default();
+            input.insert("title".into(), json!(title));
+            ("ACP tool".into(), input)
+        }
+    };
+    input.remove("acpOptionId");
     let request = ControlRequest {
         request_id: String::new(),
-        tool_name: "ACP tool".into(),
-        tool_use_id: tool["toolCallId"].as_str()?.into(),
+        tool_name,
+        tool_use_id,
         input,
         suggestions: vec![],
         decision_reason: Some(title.into()),

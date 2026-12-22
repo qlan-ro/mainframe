@@ -15,7 +15,7 @@ fn a_card_keeps_its_last_steps_and_says_when_it_held_more() {
         trim_subagent_steps(&mut items);
         let ids: Vec<_> = items.iter().skip(1).map(EncodedItem::id).collect();
         assert_eq!(ids, kept, "{steps} steps");
-        let mark = meta(&items[0]).unwrap().get("subagentEarlierSteps");
+        let mark = items[0].namespace().unwrap().get("subagentEarlierSteps");
         assert_eq!(mark, earlier, "{steps} steps");
     }
 }

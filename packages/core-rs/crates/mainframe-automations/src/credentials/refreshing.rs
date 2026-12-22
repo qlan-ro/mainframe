@@ -14,11 +14,10 @@
 
 use std::sync::Arc;
 
+use mainframe_github::device::{DeviceFlowError, GithubDeviceFlow};
 use mainframe_runtime::sync::KeyedMutex;
-use serde::Deserialize;
 
 use crate::ports::Clock;
-use mainframe_github::device::{GITHUB_APP_CLIENT_ID, TOKEN_URL};
 
 use super::{CredentialError, CredentialStore, Credentials};
 
@@ -29,30 +28,25 @@ const REFRESH_SKEW_MS: i64 = 5 * 60 * 1000;
 pub struct RefreshingCredentialStore {
     inner: Arc<dyn CredentialStore>,
     clock: Arc<dyn Clock>,
-    client: Result<reqwest::Client, reqwest::Error>,
-    token_url: String,
-    client_id: &'static str,
+    /// A build failure is kept and reported by the first refresh.
+    github: Result<GithubDeviceFlow, DeviceFlowError>,
     label_locks: KeyedMutex,
 }
 
 impl RefreshingCredentialStore {
     pub fn new(inner: Arc<dyn CredentialStore>, clock: Arc<dyn Clock>) -> Self {
-        Self::with_token_url(inner, clock, TOKEN_URL.to_string(), GITHUB_APP_CLIENT_ID)
+        Self::with_github(inner, clock, GithubDeviceFlow::new())
     }
 
-    pub(crate) fn with_token_url(
+    pub(crate) fn with_github(
         inner: Arc<dyn CredentialStore>,
         clock: Arc<dyn Clock>,
-        token_url: String,
-        client_id: &'static str,
+        github: Result<GithubDeviceFlow, DeviceFlowError>,
     ) -> Self {
-        let client = crate::actions::http::client();
         Self {
             inner,
             clock,
-            client,
-            token_url,
-            client_id,
+            github,
             label_locks: KeyedMutex::default(),
         }
     }
@@ -95,75 +89,33 @@ impl RefreshingCredentialStore {
         label: &str,
         creds: &Credentials,
     ) -> Result<Credentials, CredentialError> {
-        if self.client_id.is_empty() {
-            return Err(refresh_failed(
-                label,
-                "no GitHub App client ID is configured",
-            ));
-        }
-        let refresh_token = creds.refresh_token.as_deref().unwrap_or_default();
-        let response = self
-            .client
+        let github = self
+            .github
             .as_ref()
-            .map_err(|err| refresh_failed(label, &err.to_string()))?
-            .post(&self.token_url)
-            .header("Accept", "application/json")
-            .form(&[
-                ("client_id", self.client_id),
-                ("grant_type", "refresh_token"),
-                ("refresh_token", refresh_token),
-            ])
-            .send()
+            .map_err(|err| refresh_failed(label, err))?;
+        let refresh_token = creds.refresh_token.as_deref().unwrap_or_default();
+        let grant = github
+            .refresh(refresh_token)
             .await
-            .map_err(|err| refresh_failed(label, &err.to_string()))?;
-        let body = response
-            .text()
-            .await
-            .map_err(|err| refresh_failed(label, &err.to_string()))?;
-        let parsed: RefreshBody = serde_json::from_str(&body)
-            .map_err(|err| refresh_failed(label, &format!("unexpected response ({err})")))?;
-        let Some(access_token) = parsed.access_token else {
-            let reason = parsed
-                .error_description
-                .or(parsed.error)
-                .unwrap_or_else(|| "no access token in response".to_string());
-            return Err(refresh_failed(label, &reason));
-        };
-        let now_ms = self.clock.now().timestamp_millis();
-        let expires_at = parsed.expires_in.map(|secs| expiry_ms(now_ms, secs));
+            .map_err(|err| refresh_failed(label, &err))?;
         Ok(Credentials {
             kind: creds.kind,
-            token: access_token,
+            expires_at: grant.expires_at_ms(self.clock.now().timestamp_millis()),
+            token: grant.access_token,
             extra: creds.extra.clone(),
-            refresh_token: parsed.refresh_token.or_else(|| creds.refresh_token.clone()),
-            expires_at,
+            refresh_token: grant.refresh_token.or_else(|| creds.refresh_token.clone()),
         })
     }
 }
 
-#[derive(Debug, Deserialize)]
-struct RefreshBody {
-    access_token: Option<String>,
-    refresh_token: Option<String>,
-    expires_in: Option<u64>,
-    error: Option<String>,
-    error_description: Option<String>,
-}
-
-/// `now + expires_in`, saturating: the lifetime comes from the token
-/// endpoint, and an absurd one must not overflow (a panic in debug builds, a
-/// wrapped expiry in the past in release ones).
-fn expiry_ms(now_ms: i64, expires_in_secs: u64) -> i64 {
-    i64::try_from(expires_in_secs)
-        .ok()
-        .and_then(|secs| secs.checked_mul(1000))
-        .and_then(|ms| now_ms.checked_add(ms))
-        .unwrap_or(i64::MAX)
-}
-
-fn refresh_failed(label: &str, reason: &str) -> CredentialError {
+/// GitHub's own description for a refused refresh; the error's text otherwise.
+fn refresh_failed(label: &str, err: &DeviceFlowError) -> CredentialError {
+    let reason = match err {
+        DeviceFlowError::Rejected(description) => description.clone(),
+        other => other.to_string(),
+    };
     CredentialError::RefreshFailed {
         label: label.to_string(),
-        reason: reason.to_string(),
+        reason,
     }
 }

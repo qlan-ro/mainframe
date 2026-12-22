@@ -9,8 +9,10 @@ related_targets: []
 
 Lead with live Activity. Keep finished work under Earlier, with kind icons and trailing status in both groups. The Sections menu controls visibility per viewer. Before the first message show only project-level sections. Worktree, branch and changes belong below the composer.
 
-- Dock at 1044 px of chat width. Below that, float above the composer. Follow the session panel dimensions and float shadow in DESIGN.md.
+- Measure the restored split before docking at 1044 px of chat width. Below that, float above the composer. Follow the session panel dimensions and float shadow in DESIGN.md.
 - Only workflows expand inline. Open agents in workspace tabs. For transcript jumps, load history if needed, find the exact `data-activity-id`, open the disclosure and highlight it. Indicate pending jumps on the row. Cancel on a newer action or session change.
 - Follow focused rows into Earlier, or move to the next neighbour. Keep actions in tab order after the row.
 - Show Stop over the trailing value on hover or keyboard focus when available. Recovered commands keep their transcript title and output without Stop.
+- On Claude, a background shell, agent or workflow offers Stop only while the daemon advertises a stop for it on this window's connection. The row says Stopped only once the work is seen to end. A stop the daemon accepted without an end within 10 seconds offers Stop again with no success toast. Foreground work the daemon keeps off ACP still stops through its kill route. Work with no current stop shows none.
+- The Plan section shows the session's latest step list from any provider that reports one, and the running step uses the provider's in-progress wording when it sends one. A plan-mode proposal stays on its approval card.
 - Offer Full output beside Stop and in the background command menu until its transcript row appears. Keep the dialog mounted at section level across moves to Earlier.

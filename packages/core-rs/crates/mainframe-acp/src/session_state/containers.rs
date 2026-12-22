@@ -35,7 +35,7 @@ impl SessionState {
         }
     }
 
-    pub fn prepend_containers(
+    pub(crate) fn prepend_containers(
         &mut self,
         start: usize,
         containers: &[Vec<EncodedItem>],
@@ -53,7 +53,7 @@ impl SessionState {
     }
 
     /// Mark `containers` as the known baseline with no updates emitted —
-    /// the resume-replay seed path (mirrors [`crate::revision_log::RevisionLog::seed`]).
+    /// the resume-replay seed path (mirrors [`crate::revision_log::RevisionLog::seed_containers`]).
     /// Only takes effect the first time, while the state is unseeded.
     pub fn seed_containers(&mut self, containers: &[Vec<EncodedItem>]) {
         if self.seeded {
@@ -88,7 +88,7 @@ impl SessionState {
     /// links only what it could see, and the full encoding links the rest.
     /// Items it does not hold (outside the window, or steps a card cut) are
     /// skipped, and nothing else is compared.
-    pub fn restamp_held(&mut self, containers: &[Vec<EncodedItem>]) -> Vec<SessionUpdate> {
+    pub(crate) fn restamp_held(&mut self, containers: &[Vec<EncodedItem>]) -> Vec<SessionUpdate> {
         let mut updates = Vec::new();
         for item in containers.iter().flatten() {
             let Some(held) = self.items.get(item.id()) else {
@@ -116,62 +116,19 @@ impl SessionState {
         delta: &EncodedDelta,
         full: impl FnOnce() -> Vec<Vec<EncodedItem>>,
     ) -> Vec<SessionUpdate> {
+        let built;
+        let delta = if delta.full || self.seeded {
+            delta
+        } else {
+            built = EncodedDelta::full(full());
+            &built
+        };
         let delta = self.shape_delta(delta);
-        if delta.full {
-            return self.apply_full(&delta_containers(&delta));
-        }
-        if !self.seeded {
-            let containers = full();
-            return match self.shape_containers(&containers) {
-                std::borrow::Cow::Owned(cut) => self.apply_full(&cut),
-                std::borrow::Cow::Borrowed(_) => self.apply_full(&containers),
-            };
-        }
-        self.apply_incremental(&delta)
-    }
-
-    /// A full delta/snapshot behaves exactly like `diff` on the flattened
-    /// container list, with the container index rebuilt to match.
-    fn apply_full(&mut self, containers: &[Vec<EncodedItem>]) -> Vec<SessionUpdate> {
-        let flattened: Vec<EncodedItem> = containers.iter().flatten().cloned().collect();
-        let updates = self.diff(&flattened);
-        self.containers.seed(containers);
+        let old_ids = self.containers.old_ids_for(&delta);
+        let updates = self.converge(old_ids, delta.items());
+        self.containers.update(&delta);
         updates
     }
-
-    /// The incremental path: clear whatever the affected and removed ordinals'
-    /// old ids no longer cover, then create or revise exactly the changed
-    /// containers' items, comparing only them.
-    fn apply_incremental(&mut self, delta: &EncodedDelta) -> Vec<SessionUpdate> {
-        let old_ids = self.containers.old_ids_for(delta);
-        let new_ids: HashSet<&str> = delta
-            .changes
-            .iter()
-            .flat_map(|(_, items)| items.iter().map(EncodedItem::id))
-            .collect();
-
-        let gone = old_ids
-            .into_iter()
-            .filter(|id| !new_ids.contains(id.as_str()));
-        let mut updates = self.clear_vanished(gone);
-        for item in delta.changes.iter().flat_map(|(_, items)| items) {
-            self.compare(item, &mut updates);
-        }
-
-        self.containers.update(delta);
-        updates
-    }
-}
-
-/// `delta.changes`, ascending by ordinal, as a plain per-container list —
-/// valid only for a `full` delta, whose `changes` covers every ordinal
-/// `0..len` by construction (`EncodedDelta::full`).
-fn delta_containers(delta: &EncodedDelta) -> Vec<Vec<EncodedItem>> {
-    delta
-        .changes
-        .iter()
-        .map(|(_, items)| items.clone())
-        .collect()
 }
 
 #[cfg(test)]

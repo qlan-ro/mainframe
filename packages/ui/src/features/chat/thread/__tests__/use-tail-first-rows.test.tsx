@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ACTIVITY_JUMP_EVENT } from '@/features/session-panel/activity-source';
 import { useFindInChatStore } from '../../find/find-in-chat-store';
@@ -48,6 +48,7 @@ beforeEach(() => {
   Object.assign(owner, { findOwner: true, beforePrepend: vi.fn() });
 });
 afterEach(() => {
+  cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -65,6 +66,22 @@ it('waits for the first messages, mounts the newest, then lands the rest above i
   }
   expect(shown()).toHaveLength(40);
   expect(tail.set).toHaveBeenLastCalledWith(false);
+});
+
+it('paints the newest rows in a frame of their own before the first slice lands', () => {
+  const callbacks: FrameRequestCallback[] = [];
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => callbacks.push(callback));
+  const { shown } = mount(make(40));
+  /** A frame: its callbacks run, then it paints what is mounted. */
+  const paint = () => {
+    act(() => callbacks.splice(0).forEach((callback) => callback(0)));
+    return shown().length;
+  };
+  const tasks = () => act(() => void vi.advanceTimersByTime(0));
+  tasks();
+  expect(paint()).toBe(FIRST_ROWS);
+  tasks();
+  expect(paint()).toBe(FIRST_ROWS + STEP_ROWS);
 });
 
 it('takes in rows streamed at the end, and an older page, while the first window is still landing', () => {

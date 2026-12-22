@@ -3,7 +3,7 @@
  * the thread runtime are fakes. Import it before anything that loads the toolbar, so its mocks
  * are registered first.
  */
-import { createRef } from 'react';
+import { createRef, type ReactNode } from 'react';
 import { beforeEach, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { AdapterInfo, Chat } from '@qlan-ro/mainframe-types';
@@ -25,14 +25,16 @@ export const extras = {
     contextUsage: null as { percentage: number; totalTokens: number; maxTokens: number } | null,
     runState: { type: 'idle' },
   },
-  reconcileModelResponse: vi.fn<(chatId: string, request: () => Promise<Chat | undefined>) => Promise<void>>(),
+  reconcileModelResponse:
+    vi.fn<(chatId: string, request: () => Promise<Chat | undefined>, onAccepted?: () => void) => Promise<void>>(),
 };
 
 vi.mock('@assistant-ui/react', () => ({
   useAuiState: (selector: (s: { thread: typeof thread }) => unknown) => selector({ thread }),
 }));
 vi.mock('../../../runtime/chat-extras', () => ({ useChatExtras: () => ({ ...extras, state: { ...extras.state } }) }));
-vi.mock('@/lib/api/chats', () => ({ setChatTuning: vi.fn(), setChatConfig: vi.fn(), switchChatProvider: vi.fn() }));
+vi.mock('@/lib/api/chats', () => ({ setChatConfig: vi.fn(), switchChatProvider: vi.fn() }));
+vi.mock('@/lib/daemon/acp-session-config', () => ({ setSessionOption: vi.fn(), applySetupConfig: vi.fn() }));
 vi.mock('@/lib/api/settings', () => ({ getProviderSettings: vi.fn().mockResolvedValue({}) }));
 vi.mock('@/lib/api/adapters', () => ({
   getAdapters: vi.fn(),
@@ -42,13 +44,17 @@ vi.mock('@/lib/api/adapters', () => ({
 vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn() } }));
 
 import { getCliDefaults, getEffectiveModel } from '@/lib/api/adapters';
-import { setChatConfig, setChatTuning, switchChatProvider } from '@/lib/api/chats';
+import { setChatConfig, switchChatProvider } from '@/lib/api/chats';
+import { setSessionOption } from '@/lib/daemon/acp-session-config';
 import { mfToast } from '@/lib/toast';
 import { ComposerToolbar, type ComposerToolbarHandle } from '../ComposerToolbar';
 
 export const api = {
+  /** `session/set_config_option` on the chat's connection: (adapterId, chatId, configId, value). */
+  setOption: vi.mocked(setSessionOption),
+  /** The record the controller reads again after a model switch settles. */
+  rereadChat: vi.fn<(chatId: string) => Chat | undefined>(),
   setChatConfig: vi.mocked(setChatConfig),
-  setChatTuning: vi.mocked(setChatTuning),
   switchChatProvider: vi.mocked(switchChatProvider),
   getEffectiveModel: vi.mocked(getEffectiveModel),
   getCliDefaults: vi.mocked(getCliDefaults),
@@ -107,20 +113,24 @@ beforeEach(() => {
   extras.queued = {};
   extras.state = { chatId: 'chat-a', chatConfig: null, contextUsage: null, runState: { type: 'idle' } };
   api.setChatConfig.mockReset();
-  api.setChatTuning.mockReset();
+  api.setOption.mockReset().mockResolvedValue([]);
+  api.rereadChat.mockReset();
   api.switchChatProvider.mockReset();
-  api.setChatTuning.mockResolvedValue(makeChat());
   api.setChatConfig.mockResolvedValue(undefined as unknown as Chat);
   api.getEffectiveModel.mockReset().mockResolvedValue(null);
   api.getCliDefaults.mockReset().mockResolvedValue({ model: null, effort: null });
 });
 
 /** Renders the toolbar for `chat`; null is a chat whose config has not loaded. */
-export function renderToolbar(chat: Partial<Chat> | null = {}, variant: 'main' | 'side' = 'main') {
+export function renderToolbar(
+  chat: Partial<Chat> | null = {},
+  variant: 'main' | 'side' = 'main',
+  slots: { context?: ReactNode; actions?: ReactNode } = {},
+) {
   const ref = createRef<ComposerToolbarHandle>();
   const ui = () => (
     <TooltipProvider>
-      <ComposerToolbar ref={ref} variant={variant} />
+      <ComposerToolbar ref={ref} variant={variant} {...slots} />
     </TooltipProvider>
   );
   if (chat) {
@@ -135,8 +145,10 @@ export function renderToolbar(chat: Partial<Chat> | null = {}, variant: 'main' |
     view.rerender(ui());
   };
   const rendered = extras.state.chatId;
-  extras.reconcileModelResponse.mockImplementation(async (chatId, request) => {
-    const answer = await request();
+  extras.reconcileModelResponse.mockImplementation(async (chatId, request, onAccepted) => {
+    const sent = await request();
+    onAccepted?.();
+    const answer = sent ?? api.rereadChat(chatId);
     if (answer && chatId === rendered && extras.state.chatId === rendered) broadcast(answer);
   });
   return { ...view, broadcast, cyclePermission: () => act(() => ref.current!.cyclePermission()) };
@@ -147,15 +159,22 @@ export const modelRow = (id: string) => screen.getByTestId(`composer-model-selec
 export const providerTab = (id: string) => screen.getByTestId(`composer-adapter-select-option-${id}`);
 
 export async function openModelMenu() {
-  fireEvent.pointerDown(modelTrigger(), { button: 0 });
+  fireEvent.click(modelTrigger());
   return screen.findByTestId('composer-provider-model-popover');
 }
 
-/** Radix menus open on pointerdown, not click. */
 export async function openPermissions() {
-  fireEvent.pointerDown(screen.getByTestId('composer-permission-mode-select'), { button: 0 });
+  fireEvent.click(screen.getByTestId('composer-permission-mode-select'));
   await screen.findByTestId('composer-permission-mode-select-option-default');
 }
+
+/** The names under the effort slider, low to high. */
+export const effortNames = (within: HTMLElement = document.body) =>
+  [...within.querySelectorAll('[data-testid^="composer-model-"][data-state]')].map((name) => name.textContent);
+
+/** A named stop under the effort slider: clicking it commits that level. */
+export const effortStop = (model: string, level: string) =>
+  screen.getByTestId(`composer-model-${model}-effort-${level}`);
 
 /** A daemon answer the test settles by hand. */
 export function deferred<T>() {

@@ -8,7 +8,7 @@
 //! state.
 
 use mainframe_types::sync::LockExt as _;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -27,6 +27,8 @@ use mainframe_types::background_task::{
 };
 use mainframe_types::paths::encode_claude_project_path;
 
+use crate::task_placement::is_foreground;
+pub use crate::task_placement::map_task_kind;
 use crate::workflow_events::TaskUpdatedPayload;
 
 const METADATA_TTL_MS: u64 = 60_000;
@@ -43,6 +45,7 @@ pub struct TaskStartedPayload {
     pub description: Option<String>,
     pub task_type: Option<String>,
     pub workflow_name: Option<String>,
+    pub is_backgrounded: Option<bool>,
 }
 
 /// Context threaded from the session at `task_started` time.
@@ -67,31 +70,11 @@ pub struct TaskNotificationPayload {
     pub usage: Option<TaskNotificationUsage>,
 }
 
-/// CLI `task_type` → client-facing kind. Prefix-tolerant (`local_agent`,
-/// `remote_agent`, teammates → agent) so new CLI variants degrade gracefully;
-/// genuinely unknown types land in `Other`, never dropped.
-pub fn map_task_kind(task_type: Option<&str>, has_bash_metadata: bool) -> BackgroundWorkKind {
-    let Some(task_type) = task_type else {
-        return if has_bash_metadata {
-            BackgroundWorkKind::Bash
-        } else {
-            BackgroundWorkKind::Other
-        };
-    };
-    if task_type.contains("bash") {
-        BackgroundWorkKind::Bash
-    } else if task_type.contains("agent") || task_type.contains("teammate") {
-        BackgroundWorkKind::Agent
-    } else if task_type.contains("workflow") {
-        BackgroundWorkKind::Workflow
-    } else {
-        BackgroundWorkKind::Other
-    }
-}
-
 #[derive(Default)]
 struct Inner {
     metadata: HashMap<String, Metadata>,
+    /// Calls that asked to run in the background, until their task starts.
+    background_launches: HashSet<String>,
     eviction_timers: HashMap<String, JoinHandle<()>>,
 }
 
@@ -152,6 +135,10 @@ impl ClaudeTaskEvents {
             .and_then(|i| i.get("run_in_background"))
             .and_then(Value::as_bool)
             .unwrap_or(false);
+        if run_in_background {
+            let mut inner = self.lock();
+            inner.background_launches.insert(tool_use_id.to_string());
+        }
         let is_bash_bg = name == "Bash" && run_in_background;
         let is_monitor = name == "Monitor";
         if !is_bash_bg && !is_monitor {
@@ -196,8 +183,11 @@ impl ClaudeTaskEvents {
         payload: TaskStartedPayload,
         ctx: TaskStartedCtx,
     ) {
-        let meta = payload.tool_use_id.as_deref().and_then(|t| self.consume(t));
-        let kind = map_task_kind(payload.task_type.as_deref(), meta.is_some());
+        let call = payload.tool_use_id.unwrap_or_default();
+        let meta = self.consume(&call);
+        let launched_in_background = self.lock().background_launches.remove(&call);
+        let task_type = payload.task_type.as_deref();
+        let kind = map_task_kind(task_type, meta.is_some());
         if kind == BackgroundWorkKind::Workflow {
             self.workflow_store
                 .seed(chat_id, &payload.task_id, payload.workflow_name.clone());
@@ -209,30 +199,37 @@ impl ClaudeTaskEvents {
             ctx.vendor_session_id,
             payload.task_id
         );
-        self.tracker.start(
-            chat_id,
-            TaskSeed {
-                id: payload.task_id.clone(),
-                kind,
-                tool_name: meta
-                    .as_ref()
-                    .map(|m| m.tool_name)
-                    .unwrap_or(BackgroundTaskToolName::Bash),
-                tool_use_id: payload.tool_use_id.clone().unwrap_or_default(),
-                command: meta
-                    .as_ref()
-                    .map(|m| m.command.clone())
-                    .or_else(|| payload.description.clone())
-                    .unwrap_or_else(|| "<unknown>".to_string()),
-                description: payload.description.unwrap_or_default(),
-                workflow_name: payload.workflow_name,
-            },
-            output_path,
-        );
+        let seed = TaskSeed {
+            id: payload.task_id.clone(),
+            kind,
+            tool_name: meta
+                .as_ref()
+                .map(|m| m.tool_name)
+                .unwrap_or(BackgroundTaskToolName::Bash),
+            tool_use_id: call,
+            command: meta
+                .as_ref()
+                .map(|m| m.command.clone())
+                .or_else(|| payload.description.clone())
+                .unwrap_or_else(|| "<unknown>".to_string()),
+            description: payload.description.unwrap_or_default(),
+            workflow_name: payload.workflow_name,
+        };
+        if is_foreground(task_type, payload.is_backgrounded, launched_in_background) {
+            self.tracker.start_foreground(chat_id, seed, output_path);
+        } else {
+            self.tracker.start(chat_id, seed, output_path);
+        }
+    }
+
+    /// The task runs apart from the turn, as the tracker last heard.
+    pub(crate) fn runs_apart(&self, chat_id: &str, task_id: &str) -> bool {
+        let task = self.tracker.get(chat_id, task_id);
+        task.is_some_and(|task| !task.foreground)
     }
 
     /// Stamps the workflow-run store from a CLI status string, spawning the
-    /// terminal-reconcile read when the resulting run status is terminal.
+    /// terminal-reconcile read when the stamp made the run terminal.
     fn stamp_run(
         &self,
         chat_id: &str,
@@ -243,8 +240,7 @@ impl ClaudeTaskEvents {
         let Some(status) = run_status(cli_status) else {
             return;
         };
-        self.workflow_store.stamp_status(chat_id, task_id, status);
-        if status.is_terminal()
+        if self.workflow_store.stamp_status(chat_id, task_id, status)
             && let Some(loc) = loc
         {
             spawn_terminal_reconcile(
@@ -265,22 +261,25 @@ impl ClaudeTaskEvents {
         payload: TaskUpdatedPayload,
         loc: Option<RecordLocation>,
     ) {
-        match task_update_action(&payload.status) {
-            TaskUpdateAction::Ignore => {}
-            TaskUpdateAction::End(status) => {
-                self.tracker.end(
-                    chat_id,
-                    &payload.task_id,
-                    TerminalUpdate {
-                        status,
-                        output_path: String::new(),
-                        summary: String::new(),
-                        usage: None,
-                    },
-                );
-            }
+        if payload.is_backgrounded == Some(true) {
+            self.tracker.move_to_background(chat_id, &payload.task_id);
         }
-        self.stamp_run(chat_id, &payload.task_id, &payload.status, loc);
+        let Some(status) = payload.status else {
+            return;
+        };
+        if let TaskUpdateAction::End(status) = task_update_action(&status) {
+            self.tracker.end(
+                chat_id,
+                &payload.task_id,
+                TerminalUpdate {
+                    status,
+                    output_path: String::new(),
+                    summary: String::new(),
+                    usage: None,
+                },
+            );
+        }
+        self.stamp_run(chat_id, &payload.task_id, &status, loc);
     }
 
     pub(crate) fn handle_task_notification(

@@ -10,10 +10,8 @@ import type {
   ChatSegment,
   ClaudeWorkflowAgentFiles,
   ClaudeWorkflowRun,
-  SessionTuning,
   ExecutionMode,
   ForkChatRequest,
-  PermissionMode,
   SwitchProviderBody,
 } from '@qlan-ro/mainframe-types';
 import { SwitchProviderBodySchema } from '@qlan-ro/mainframe-types';
@@ -26,27 +24,6 @@ export interface ChatConfigPatch {
   permissionMode?: ExecutionMode;
   planMode?: boolean;
 }
-export interface CreateChatBody {
-  /**
-   * Exactly one of `projectId` or `noProject: true` — the daemon rejects a
-   * body carrying both or neither (todo #346).
-   */
-  projectId?: string;
-  noProject?: boolean;
-  adapterId: string;
-  model?: string;
-  /**
-   * Draft permission mode. Accepts `'plan'` (the draft picker can select it);
-   * the daemon route maps it onto the new chat. Wider than {@link ExecutionMode}
-   * to carry the picker's full {@link PermissionMode} intent.
-   */
-  permissionMode?: PermissionMode;
-  worktreePath?: string;
-  branchName?: string;
-  /** Excluded from default listings, refuses pin/tag/archive/unarchive; removed via `discardChat` (todo #346). */
-  temporary?: boolean;
-}
-
 type ChatHttp = Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'request' | 'requestEmpty'>;
 
 export function createChatsApi(http: ChatHttp, createQuery: CreateQuery, normalizeUrl: (url: string) => string) {
@@ -140,12 +117,23 @@ function chatLookup(http: ChatHttp, createQuery: CreateQuery, normalizeUrl: (url
    */
   function listChats(
     port: number,
-    q?: { project?: string; tags?: string[]; synthetic?: string[]; includeTemporary?: boolean },
+    q?: {
+      project?: string;
+      tags?: string[];
+      synthetic?: string[];
+      includeTemporary?: boolean;
+      recent?: number;
+      keep?: string[];
+      descendants?: string;
+    },
   ): Promise<Chat[]> {
     const query = createQuery();
     if (q?.project !== undefined) query.set('project', q.project);
     if (q?.tags?.length) query.set('tags', q.tags.join(','));
     if (q?.synthetic?.length) query.set('synthetic', q.synthetic.join(','));
+    if (q?.descendants) query.set('descendants', q.descendants);
+    if (q?.recent) query.set('recent', String(q.recent));
+    if (q?.keep?.length) query.set('keep', q.keep.join(','));
     if (q?.includeTemporary) query.set('includeTemporary', 'true');
     const params = query.toString();
     const url = normalizeUrl(`${http.apiBase(port)}/api/chats`);
@@ -156,14 +144,6 @@ function chatLookup(http: ChatHttp, createQuery: CreateQuery, normalizeUrl: (url
 }
 
 function chatControls(http: ChatHttp) {
-  /**
-   * Persist a tuning patch (effort + fast/ultracode/adaptiveThinking — the only
-   * REST-settable config). Tri-state: undefined skips, null clears, value sets.
-   * Returns the updated chat.
-   */
-  const setChatTuning = (port: number, chatId: string, tuning: SessionTuning): Promise<Chat> =>
-    http.request<Chat>('PATCH', `${http.apiBase(port)}/api/chats/${chatId}/tuning`, tuning);
-
   const resumeChat = (
     port: number,
     chatId: string,
@@ -196,18 +176,10 @@ function chatControls(http: ChatHttp) {
     return content;
   }
 
-  return { setChatTuning, resumeChat, trustWorkspace, getToolResultContent };
+  return { resumeChat, trustWorkspace, getToolResultContent };
 }
 
 function chatDetails(http: ChatHttp) {
-  /** Create a new daemon chat session. */
-  const createChat = (port: number, body: CreateChatBody): Promise<Chat> =>
-    http.request<Chat>('POST', `${http.apiBase(port)}/api/chats`, body);
-
-  /** Rename a chat (PATCH /api/chats/:id/title). */
-  const renameChat = (port: number, chatId: string, title: string): Promise<Chat> =>
-    http.request<Chat>('PATCH', `${http.apiBase(port)}/api/chats/${chatId}/title`, { title });
-
   /** Pin or unpin a chat (PATCH /api/chats/:id/pinned). */
   const pinChat = (port: number, chatId: string, pinned: boolean): Promise<Chat> =>
     http.request<Chat>('PATCH', `${http.apiBase(port)}/api/chats/${chatId}/pinned`, { pinned });
@@ -216,7 +188,7 @@ function chatDetails(http: ChatHttp) {
   const getChatSegments = (port: number, chatId: string): Promise<ChatSegment[]> =>
     http.request<ChatSegment[]>('GET', `${http.apiBase(port)}/api/chats/${chatId}/segments`);
 
-  return { createChat, renameChat, pinChat, getChatSegments };
+  return { pinChat, getChatSegments };
 }
 
 function chatArchiving(http: ChatHttp) {
@@ -250,15 +222,19 @@ function chatArchiving(http: ChatHttp) {
 }
 
 function chatActions(http: ChatHttp) {
+  const agentOutboxEntryUrl = (port: number, chatId: string, entryId: string) =>
+    `${http.apiBase(port)}/api/chats/${encodeURIComponent(chatId)}/agent-outbox/${encodeURIComponent(entryId)}`;
+
   /**
    * Cancel a message the daemon holds for `chatId` until its turn ends (an
    * agent's `chat_send`, or a task result). 404s once it was delivered.
    */
   const cancelAgentOutboxEntry = (port: number, chatId: string, entryId: string): Promise<void> =>
-    http.requestEmpty(
-      'DELETE',
-      `${http.apiBase(port)}/api/chats/${encodeURIComponent(chatId)}/agent-outbox/${encodeURIComponent(entryId)}`,
-    );
+    http.requestEmpty('DELETE', agentOutboxEntryUrl(port, chatId, entryId));
+
+  /** Ask the daemon to deliver a stalled task result again. 409s while it is still queued. */
+  const retryAgentOutboxEntry = (port: number, chatId: string, entryId: string): Promise<void> =>
+    http.requestEmpty('POST', agentOutboxEntryUrl(port, chatId, entryId));
 
   /**
    * Branch a chat's conversation into a new chat (todo #343). No body forks
@@ -294,5 +270,5 @@ function chatActions(http: ChatHttp) {
       SwitchProviderBodySchema.parse(body),
     );
 
-  return { cancelAgentOutboxEntry, forkChat, openSideChat, switchChatProvider };
+  return { cancelAgentOutboxEntry, retryAgentOutboxEntry, forkChat, openSideChat, switchChatProvider };
 }

@@ -1,9 +1,8 @@
-/** What a facade frame becomes for this chat, and what goes back: gate answers, prompts, capabilities. */
+/** What a facade frame becomes for this chat, and what goes back: gate answers and capabilities. */
 import { expect, it, vi } from 'vitest';
-import { NotSentError } from '@qlan-ro/mainframe-client-core';
 import type { ControlResponse, MainframeCapabilities } from '@qlan-ro/mainframe-types';
 import { attachedRig, chunk, planeRig } from './acp-plane-kit';
-import { CHAT_ID, makeFakeAcpClient, type FakeAcpClient } from './acp-test-kit';
+import { CHAT_ID, compactionUpdate, makeFakeAcpClient, type FakeAcpClient } from './acp-test-kit';
 
 const OPTIONS = [{ optionId: 'allow-once', name: 'Allow', kind: 'allow_once' as const }];
 const control = (requestId: string) => ({
@@ -19,8 +18,10 @@ const gate = (sessionId: string, requestId?: string) => ({
   options: OPTIONS,
   ...(requestId && { _meta: { '_mainframe.dev': { controlRequest: control(requestId) } } }),
 });
+const DISMISSED = { outcome: { outcome: 'cancelled' } };
 const usage = { sessionUpdate: 'usage_update' as const, used: 50_000, size: 200_000 };
 const queued = { messageId: 'm1', chatId: CHAT_ID, uuid: 'u1', content: 'queued', timestamp: 't' };
+const proposal = { type: 'markdown' as const, planId: 'plan-proposal-r1', content: '- a' };
 
 it.each<[string, (client: FakeAcpClient, id: string) => void, object[]]>([
   [
@@ -50,10 +51,39 @@ it.each<[string, (client: FakeAcpClient, id: string) => void, object[]]>([
   ],
   ['the queue', (client, id) => client.emitQueueState(id, [queued]), [{ type: 'queued.snapshot', refs: [queued] }]],
   ['an emptied queue', (client, id) => client.emitQueueState(id, []), [{ type: 'queued.snapshot', refs: [] }]],
-  ['a compaction', (client, id) => client.emitCompaction(id, 'started'), [{ type: 'compact.started' }]],
-  ['a status reset', (client, id) => client.emitCompaction(id, 'reset'), [{ type: 'compact.reset' }]],
-  ['its boundary', (client, id) => client.emitCompaction(id, 'done'), [{ type: 'compact.done' }]],
-  ['a cleared transcript', (client, id) => client.emitTranscriptCleared(id), [{ type: 'transcript.cleared' }]],
+  [
+    'a compaction that ends without its boundary, shown nowhere in the transcript',
+    (client, id) => {
+      client.emitUpdate(id, compactionUpdate('cmp_1', 'in_progress'));
+      client.emitUpdate(id, compactionUpdate('cmp_1', 'failed'));
+    },
+    [
+      { type: 'compact.started' },
+      { type: 'transcript.updated', messages: [] },
+      { type: 'compact.reset' },
+      { type: 'transcript.updated', messages: [] },
+    ],
+  ],
+  [
+    'a compaction’s boundary, counted once and shown as its marker',
+    (client, id) => {
+      client.emitUpdate(id, compactionUpdate('cmp_1', 'in_progress'));
+      client.emitUpdate(id, compactionUpdate('cmp_1', 'completed', { kind: 'system' }));
+      client.emitUpdate(id, compactionUpdate('cmp_1', 'completed', { kind: 'system' }));
+    },
+    [
+      { type: 'compact.started' },
+      { type: 'transcript.updated', messages: [] },
+      { type: 'compact.done' },
+      { type: 'transcript.updated', messages: [{ id: 'cmp_1', role: 'system' }] },
+      { type: 'transcript.updated', messages: [{ id: 'cmp_1', role: 'system' }] },
+    ],
+  ],
+  [
+    'a cleared transcript, whose replay drops the compaction indicator until the daemon restates it',
+    (client, id) => client.emitTranscriptCleared(id),
+    [{ type: 'transcript.cleared' }, { type: 'compact.reset' }],
+  ],
   [
     'a provider retry',
     (client, id) => client.emitRetryStatus(id, { attempt: 2, maxAttempts: 5 }),
@@ -73,6 +103,25 @@ it.each<[string, (client: FakeAcpClient, id: string) => void, object[]]>([
     'context usage without one',
     (client, id) => client.emitUpdate(id, usage),
     [{ type: 'context.usage', percentage: 25, totalTokens: 50_000, maxTokens: 200_000 }],
+  ],
+  [
+    'usage sent in parts, once both halves are known',
+    (client, id) => {
+      client.emitUpdate(id, { sessionUpdate: 'usage_update', used: 50_000 });
+      client.emitUpdate(id, { sessionUpdate: 'usage_update', size: 200_000 });
+    },
+    [{ type: 'context.usage', percentage: 25, totalTokens: 50_000, maxTokens: 200_000 }],
+  ],
+  [
+    'each plan change, as the whole set the session now holds',
+    (client, id) => {
+      client.emitUpdate(id, { sessionUpdate: 'plan_update', plan: proposal });
+      client.emitUpdate(id, { sessionUpdate: 'plan_removed', planId: proposal.planId });
+    },
+    [
+      { type: 'plans.updated', plans: [proposal] },
+      { type: 'plans.updated', plans: [] },
+    ],
   ],
   [
     'a gate, with the carried request and the wire’s options',
@@ -101,9 +150,15 @@ it.each<[string, (client: FakeAcpClient, id: string) => void, object[]]>([
     ],
   ],
   [
-    'a gate resolved elsewhere',
-    (client, id) => client.emitGateResolved(id, 'gate-req-5'),
-    [{ type: 'permission.resolved', requestId: 'req-5' }],
+    'a gate withdrawn, by the id it came under',
+    (client, id) => {
+      client.emitPermissionRequest('rpc-5', gate(id, 'req-5'));
+      client.emitRequestCancelled(id, 'rpc-5');
+    },
+    [
+      { type: 'permission.requested', requestId: 'req-5' },
+      { type: 'permission.resolved', requestId: 'req-5' },
+    ],
   ],
 ])('dispatches %s, for this chat only', async (_name, emit, expected) => {
   const { client, events } = await attachedRig({ ids: [], capabilities: null });
@@ -118,41 +173,57 @@ it.each<[string, (client: FakeAcpClient, id: string) => void, object[]]>([
   expect(events).toMatchObject(expected);
 });
 
-it.each<[string, string | null, string | undefined, ControlResponse['behavior'], string | undefined, string, string]>([
-  ['under the rpc id the gate came on', 'rpc-42', 'req', 'allow', undefined, 'rpc-42', 'allow-once'],
-  ['with the option clicked, not one guessed', 'rpc-7', 'req', 'allow', 'allow-always', 'rpc-7', 'allow-always'],
-  ['to a gate without a request', 'gate-req', undefined, 'allow', 'allow-once', 'gate-req', 'allow-once'],
-  ['to a gate this plane never saw', null, undefined, 'deny', undefined, 'gate-req', 'reject-once'],
-])('answers %s', async (_name, arrivesOn, carried, behavior, clicked, rpcId, optionId) => {
+const selected = (optionId: string) => (controlResponse: ControlResponse) => ({
+  outcome: { outcome: 'selected', optionId },
+  _meta: { '_mainframe.dev': { controlResponse } },
+});
+it.each<
+  [string, string, string | undefined, ControlResponse['behavior'], string | undefined, (r: ControlResponse) => object]
+>([
+  ['under the rpc id the gate came on', 'rpc-42', 'req', 'allow', undefined, selected('allow-once')],
+  ['with the option clicked, not one guessed', 'rpc-7', 'req', 'allow', 'allow-always', selected('allow-always')],
+  ['to a gate without a request', 'gate-req', undefined, 'allow', 'allow-once', selected('allow-once')],
+  ['a deny the gate offers no option for as dismissed', 'rpc-9', 'req', 'deny', undefined, () => DISMISSED],
+])('answers %s', async (_name, arrivesOn, carried, behavior, clicked, expected) => {
   const { client, plane, events } = await attachedRig();
-  if (arrivesOn) client.emitPermissionRequest(arrivesOn, gate(CHAT_ID, carried));
+  client.emitPermissionRequest(arrivesOn, gate(CHAT_ID, carried));
   const response: ControlResponse = { requestId: 'req', toolUseId: 'tu-1', behavior };
 
   plane.replyToPermission(response, clicked);
 
-  expect(client.respondCalls).toEqual([
-    {
-      id: rpcId,
-      response: {
-        outcome: { outcome: 'selected', optionId },
-        _meta: { '_mainframe.dev': { controlResponse: response } },
-      },
-    },
-  ]);
+  expect(client.respondCalls).toEqual([{ id: arrivesOn, response: expected(response) }]);
   expect(events).toContainEqual({ type: 'permission.resolved', requestId: 'req' });
 });
 
-it('says whether a prompt was queued and as what; one sent with no client certainly did not go out', async () => {
-  const { client, plane } = planeRig();
-  await expect(plane.sendPrompt('text', {})).rejects.toThrow(NotSentError);
+it('answers a gate with no clicked option by the offered choice of its effect', async () => {
+  const { client, plane } = await attachedRig();
+  const choices = [
+    { optionId: 'choice-0', name: 'Yes, implement this plan', kind: 'allow_once' as const },
+    { optionId: 'choice-1', name: 'No, keep planning', kind: 'reject_once' as const },
+  ];
+  client.emitPermissionRequest('rpc-1', { ...gate(CHAT_ID, 'go'), options: choices });
+  client.emitPermissionRequest('rpc-2', { ...gate(CHAT_ID, 'stay'), options: choices });
 
-  await plane.bindClient(client);
-  expect(await plane.sendPrompt('text', {})).toEqual({ queued: false });
-  vi.spyOn(client, 'prompt').mockResolvedValue({
-    stopReason: 'end_turn',
-    _meta: { '_mainframe.dev': { position: 1, messageId: 'queued-1' } },
-  });
-  expect(await plane.sendPrompt('text', {})).toEqual({ queued: true, queuedMessageId: 'queued-1' });
+  plane.replyToPermission({ requestId: 'go', toolUseId: 'tu-1', behavior: 'allow' });
+  plane.replyToPermission({ requestId: 'stay', toolUseId: 'tu-1', behavior: 'deny', message: 'Smaller steps' });
+
+  expect(client.respondCalls.map(({ id, response }) => [id, response.outcome])).toEqual([
+    ['rpc-1', { outcome: 'selected', optionId: 'choice-0' }],
+    ['rpc-2', { outcome: 'selected', optionId: 'choice-1' }],
+  ]);
+});
+
+it('sends no answer for a gate that was withdrawn, or never shown', async () => {
+  const { client, plane } = await attachedRig();
+  const response: ControlResponse = { requestId: 'req', toolUseId: 'tu-1', behavior: 'allow' };
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+  plane.replyToPermission(response, 'allow-once');
+  client.emitPermissionRequest('rpc-1', gate(CHAT_ID, 'req'));
+  client.emitRequestCancelled(CHAT_ID, 'rpc-1');
+  plane.replyToPermission(response, 'allow-once');
+
+  expect(client.respondCalls).toEqual([]);
 });
 
 /** A client whose capabilities can change under it. */
@@ -203,7 +274,7 @@ it('starts over on another client, and hears nothing more from one replaced or d
   const { plane, events } = planeRig();
   plane.bindClient(first.client);
   // An older port: a snapshot only, and the flag absent.
-  plane.bindClient(makeFakeAcpClient({ capabilities: { replayComplete: true, itemCreationMarkers: true } }));
+  plane.bindClient(makeFakeAcpClient({ capabilities: { itemCreationMarkers: true } }));
   expect(events).toEqual([support(true), support(false)]);
   expect(first.listeners.size).toBe(0);
 

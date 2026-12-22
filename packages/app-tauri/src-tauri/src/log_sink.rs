@@ -216,11 +216,6 @@ pub fn purge_old_logs_in(dir: &Path, prefix: &str, retention_days: u64) {
     }
 }
 
-/// Purge old logs in the default log directory.
-pub fn purge_old_logs(prefix: &str, retention_days: u64) {
-    purge_old_logs_in(&log_dir(), prefix, retention_days);
-}
-
 // ── host_log command ──────────────────────────────────────────────────────────
 
 /// Map a renderer LogLevel string to the appropriate tracing level and emit.
@@ -283,7 +278,10 @@ pub fn init_logging() -> Option<tracing_appender::non_blocking::WorkerGuard> {
         return None;
     }
 
-    purge_old_logs(LOG_PREFIX, RETENTION_DAYS);
+    let purge_dir = dir.clone();
+    let _ = std::thread::Builder::new()
+        .name("log-purge".into())
+        .spawn(move || purge_old_logs_in(&purge_dir, LOG_PREFIX, RETENTION_DAYS));
 
     // Builder API produces `app-tauri.<date>.log` (prefix.<date>.suffix),
     // matching pino's `<prefix>.<date>.log` filename convention exactly.

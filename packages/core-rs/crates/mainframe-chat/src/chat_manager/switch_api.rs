@@ -240,9 +240,11 @@ impl ChatManager {
             .deps
             .chats_get(chat_id)?
             .ok_or_else(|| SwitchError::NotFound(chat_id.to_string()))?;
+        let adapter_id = fresh.adapter_id.clone();
         if let Some(cell) = self.get_active(chat_id) {
             cell.lock_recover().chat = fresh;
         }
+        self.lifecycle.notify_adapter_changed(chat_id, &adapter_id);
         let changed = self.apply_divider_changes(chat_id, commit, layout);
         if changed {
             self.event_handler.emit_display(chat_id);

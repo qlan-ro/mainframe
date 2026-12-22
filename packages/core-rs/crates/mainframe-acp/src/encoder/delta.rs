@@ -43,6 +43,16 @@ impl EncodedDelta {
         }
     }
 
+    /// Every item of the changed containers, in order.
+    pub(crate) fn items(&self) -> impl Iterator<Item = &EncodedItem> + Clone {
+        self.changes.iter().flat_map(|(_, items)| items)
+    }
+
+    /// A `full` delta's containers, in order.
+    pub(crate) fn into_containers(self) -> Vec<Vec<EncodedItem>> {
+        self.changes.into_iter().map(|(_, items)| items).collect()
+    }
+
     /// Coalesce `self` (the earlier, buffered delta) with `later` (the one
     /// that just arrived), producing the single delta that converges a
     /// state sitting anywhere between `self`'s base and `later`'s result
@@ -54,14 +64,20 @@ impl EncodedDelta {
         let full = self.full;
         self.changes.retain(|(ordinal, _)| *ordinal < later.len);
         let mut by_ordinal: BTreeMap<usize, Vec<EncodedItem>> = self.changes.into_iter().collect();
-        for (ordinal, items) in later.changes {
-            by_ordinal.insert(ordinal, items);
-        }
+        by_ordinal.extend(later.changes);
         Self {
             full,
             changes: by_ordinal.into_iter().collect(),
             len: later.len,
         }
+    }
+}
+
+#[cfg(test)]
+impl EncodedDelta {
+    /// A full delta with one container per item.
+    pub(crate) fn one_each(items: &[EncodedItem]) -> Self {
+        Self::full(items.iter().map(|item| vec![item.clone()]).collect())
     }
 }
 

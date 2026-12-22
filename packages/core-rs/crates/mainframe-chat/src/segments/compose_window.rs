@@ -4,12 +4,8 @@
 //! answered. The window needs only the newest messages, so this walks the
 //! segments newest first and stops once `enough` accepts what it holds:
 //!
-//! - a native session that backs only the segment being read, and is not
-//!   borrowed, is paged through the adapter's own window read when the adapter
-//!   expects to page it (`will_page_history`);
-//! - any other native session (one backing several segments, a borrowed one,
-//!   one the adapter reads whole) is loaded whole and split exactly as
-//!   `compose` splits it, once, for every segment it backs.
+//! Page an owned native session up to the handoff that opened its latest
+//! segment. Borrowed sessions and ambiguous boundaries use the full split.
 //!
 //! An older segment is read only when the newer ones do not fill the window,
 //! so a provider switch's earlier transcript stays unread on most opens. The
@@ -27,7 +23,7 @@ use mainframe_types::segment::{NativeSessionRecord, SegmentLayout, SegmentRecord
 
 use super::compose::{native_cwd, native_session, natives_in_use, segments_on, slices_of};
 use super::divider::divider_for;
-use super::partition::copied_start;
+use super::partition::{copied_start, opened_segment};
 use crate::chat_manager::{ChatManagerDeps, remap_history_for};
 
 /// When a window read may stop: it accepts the composed messages read so far.
@@ -136,9 +132,8 @@ impl Reader<'_> {
         tail: &[ChatMessage],
         enough: Enough<'_>,
     ) -> Option<Option<HistoryPage>> {
-        let pageable =
-            native.borrowed_from_chat_id.is_none() && segments_on(self.layout, native).len() == 1;
-        if !pageable {
+        let segments = segments_on(self.layout, native);
+        if !pageable(native, segment, &segments) {
             return Some(None);
         }
         let Some(session) = self.session(native) else {
@@ -151,22 +146,32 @@ impl Reader<'_> {
         if !session.will_page_history().await {
             return Some(None);
         }
+        let shared = segments.len() > 1;
+        let at_start = |raw: &[ChatMessage]| crossed_start(raw, segment, &segments);
         let probe = |raw: &[ChatMessage]| {
+            let crossed = at_start(raw);
+            if shared || crossed {
+                return crossed;
+            }
             let mut composed = self.slice(native, segment, raw.to_vec());
             composed.extend_from_slice(tail);
-            enough(&composed) || copied_start(raw, segment).is_some()
+            enough(&composed)
         };
         let request = WindowRequest {
             turns: self.turns,
             enough: &probe,
         };
         match session.load_history_window(request).await {
-            Ok(page) => Some(page.map(|page| {
-                let crossed_start = copied_start(&page.messages, segment).is_some();
-                HistoryPage {
+            Ok(page) => Some(page.and_then(|page| {
+                let crossed_start = at_start(&page.messages);
+                // The adapter may stop at its page cap before it reaches the handoff.
+                if shared && page.older && !crossed_start {
+                    return None;
+                }
+                Some(HistoryPage {
                     messages: self.slice(native, segment, page.messages),
                     older: page.older && !crossed_start,
-                }
+                })
             })),
             Err(error) => {
                 tracing::debug!(%error, chat_id = %self.chat.id, native = %native.id, "segment window read failed");
@@ -203,4 +208,27 @@ impl Reader<'_> {
                 .unwrap_or_default(),
         )
     }
+}
+
+fn pageable(
+    native: &NativeSessionRecord,
+    segment: &SegmentRecord,
+    segments: &[&SegmentRecord],
+) -> bool {
+    native.borrowed_from_chat_id.is_none()
+        && (segments.len() == 1
+            || (segments.last().is_some_and(|last| last.id == segment.id)
+                && segment.start_marker.as_deref() == Some(segment.id.as_str())))
+}
+
+fn crossed_start(
+    raw: &[ChatMessage],
+    segment: &SegmentRecord,
+    segments: &[&SegmentRecord],
+) -> bool {
+    if segments.len() == 1 {
+        return copied_start(raw, segment).is_some();
+    }
+    raw.iter()
+        .any(|message| opened_segment(message, segments) == Some(segment.id.as_str()))
 }

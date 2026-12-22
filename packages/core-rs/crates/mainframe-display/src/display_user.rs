@@ -38,6 +38,9 @@ pub(crate) fn convert_user_content(
                     parent_tool_use_id: with_parent_id(parent_tool_use_id),
                 }));
             }
+            MessageContent::Leaf(link @ LeafContent::ResourceLink { .. }) => {
+                display_content.push(DisplayContent::Leaf(link.clone()));
+            }
             _ => {}
         }
     }

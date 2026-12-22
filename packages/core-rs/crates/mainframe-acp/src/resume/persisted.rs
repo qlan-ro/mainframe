@@ -1,6 +1,6 @@
 use super::*;
 use mainframe_types::acp::extensions::HistoryState;
-use mainframe_types::acp::jsonrpc::{JsonRpcOutcome, RequestId};
+use mainframe_types::acp::jsonrpc::JsonRpcOutcome;
 use serde_json::json;
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -15,7 +15,7 @@ pub struct PreparedHistoryTail {
 
 impl PreparedHistoryTail {
     pub fn capture(response: &JsonRpcResponse, replay: &ResumeReplay) -> Option<Self> {
-        if replay.pending_gate.is_some() || replay.pending_permission_request.is_some() {
+        if !replay.pending_gates.is_empty() {
             return None;
         }
         let JsonRpcOutcome::Result { result } = &response.outcome else {
@@ -83,13 +83,8 @@ impl PreparedHistoryTail {
                 items,
                 containers: self.containers,
                 preview_ids: self.preview_ids,
-                pending_gate: None,
-                pending_permission_request: None,
-                seed_copy: None,
-                incremental: false,
                 oldest_cut: self.oldest_cut,
-                item_count: super::ItemCount::Sent,
-                partial_list: false,
+                ..ResumeReplay::default()
             },
         )
     }

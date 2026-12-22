@@ -1,13 +1,14 @@
 /**
- * Item shapes, options and the `apply()` outcome type for
- * `AcpItemAccumulator`, split out to keep that file under the 300-line cap.
- * See that file's module doc for the accumulator's overall contract, and
- * `parse-item-meta.ts` for how an item's `meta` is later interpreted.
+ * Entity shapes, options and the `apply()` outcome for `AcpItemAccumulator`. Entities are
+ * immutable: a frame replaces the object it touches, so converters can cache by identity.
  */
 import {
+  BACKGROUND_TASK_META_KEY,
   ITEM_CREATED_META_KEY,
+  MAINFRAME_META_NAMESPACE,
+  type CompactionStatus,
   type ContentBlock,
-  type SessionUpdate,
+  type ToolCallCapabilities,
   type ToolCallContent,
   type ToolCallLocation,
   type ToolCallStatus,
@@ -19,26 +20,28 @@ export type AccumulatedItemRole = 'user' | 'agent';
 /** Where an item's creation frame landed: the live stream, or a resume/full replay (D4 staging). Unset in legacy mode. */
 export type AccumulatorItemOrigin = 'live' | 'replay';
 
-export interface AccumulatedMessageItem {
-  kind: 'message';
+interface EntityBase {
   id: string;
+  meta?: Record<string, unknown>;
+  origin?: AccumulatorItemOrigin;
+  /** Set only when the frame was applied for a session other than the accumulator's own. */
+  sessionId?: string;
+}
+
+export interface AccumulatedMessageItem extends EntityBase {
+  kind: 'message';
   role: AccumulatedItemRole;
   content: ContentBlock[];
-  meta?: Record<string, unknown>;
-  origin?: AccumulatorItemOrigin;
 }
 
-export interface AccumulatedThoughtItem {
+export interface AccumulatedThoughtItem extends EntityBase {
   kind: 'thought';
-  id: string;
   content: ContentBlock[];
-  meta?: Record<string, unknown>;
-  origin?: AccumulatorItemOrigin;
 }
 
-export interface AccumulatedToolCallItem {
+export interface AccumulatedToolCallItem extends EntityBase {
   kind: 'tool-call';
-  id: string;
+  name?: string;
   title?: string;
   toolKind?: ToolKind;
   status?: ToolCallStatus;
@@ -46,11 +49,65 @@ export interface AccumulatedToolCallItem {
   locations?: ToolCallLocation[];
   rawInput?: unknown;
   rawOutput?: unknown;
-  meta?: Record<string, unknown>;
-  origin?: AccumulatorItemOrigin;
+  capabilities?: ToolCallCapabilities;
 }
 
+/** What the transcript renders today. */
 export type AccumulatedItem = AccumulatedMessageItem | AccumulatedThoughtItem | AccumulatedToolCallItem;
+
+export interface AccumulatedSessionMessageItem extends EntityBase {
+  kind: 'session-message';
+  senderSessionId?: string;
+  recipientSessionId?: string;
+  senderMessageId?: string;
+  recipientMessageId?: string;
+  content: ContentBlock[];
+}
+
+export interface AccumulatedCompactionItem extends EntityBase {
+  kind: 'compaction';
+  status: CompactionStatus;
+  summary: ContentBlock[];
+  error?: string;
+}
+
+/** Every transcript entity, including the kinds no view renders yet. */
+export type AccumulatedEntity = AccumulatedItem | AccumulatedSessionMessageItem | AccumulatedCompactionItem;
+
+export function isRenderedItem(entity: AccumulatedEntity): entity is AccumulatedItem {
+  if (entity.kind === 'tool-call') return !standsForBackgroundTask(entity);
+  return entity.kind === 'message' || entity.kind === 'thought';
+}
+
+/** The call the daemon starts for a background task, which the activity bar already shows. */
+function standsForBackgroundTask(item: AccumulatedToolCallItem): boolean {
+  const mainframe = item.meta?.[MAINFRAME_META_NAMESPACE];
+  return typeof mainframe === 'object' && mainframe !== null && BACKGROUND_TASK_META_KEY in mainframe;
+}
+
+const markers = new WeakMap<AccumulatedCompactionItem, AccumulatedMessageItem>();
+
+/** A completed compaction shows as the transcript's compaction marker; any other status shows nothing. */
+export function renderedItem(entity: AccumulatedEntity): AccumulatedItem | undefined {
+  if (isRenderedItem(entity)) return entity;
+  if (entity.kind !== 'compaction' || entity.status !== 'completed') return undefined;
+  let marker = markers.get(entity);
+  if (!marker) {
+    marker = compactionMarker(entity);
+    markers.set(entity, marker);
+  }
+  return marker;
+}
+
+function compactionMarker(entity: AccumulatedCompactionItem): AccumulatedMessageItem {
+  const namespace = entity.meta?.[MAINFRAME_META_NAMESPACE];
+  const own = typeof namespace === 'object' && namespace !== null ? namespace : {};
+  const meta = { ...entity.meta, [MAINFRAME_META_NAMESPACE]: { ...own, isCompacted: true } };
+  const marker: AccumulatedMessageItem = { kind: 'message', role: 'agent', id: entity.id, content: [], meta };
+  if (entity.origin) marker.origin = entity.origin;
+  if (entity.sessionId !== undefined) marker.sessionId = entity.sessionId;
+  return marker;
+}
 
 export interface AcpItemAccumulatorOptions {
   /** True once the daemon advertises `itemCreationMarkers` (`MainframeCapabilities`). */
@@ -58,12 +115,9 @@ export interface AcpItemAccumulatorOptions {
 }
 
 /**
- * `apply()`'s result. `kind: 'needs-replay'` means the frame referenced an
- * unknown id without a creation marker and was NOT applied — the caller
- * (the session plane, U2) routes this to a bounded resync. `'ignored'`
- * means the frame was a no-op by wire grammar (a clear for an id the
- * accumulator never held). `created` is true only when this call made a
- * brand-new item (used by the staged replay to cross-check `itemCount`).
+ * `apply()`'s result. `needs-replay`: the frame named an unknown entity without a creation
+ * marker and was not applied, so the session plane resyncs. `ignored`: a no-op by wire grammar
+ * or a transient update. `created` is true only when this call made a brand-new entity.
  */
 export interface ApplyOutcome {
   kind: 'applied' | 'ignored' | 'needs-replay';
@@ -75,12 +129,9 @@ export const APPLIED_CREATED: ApplyOutcome = { kind: 'applied', created: true };
 export const IGNORED: ApplyOutcome = { kind: 'ignored', created: false };
 export const NEEDS_REPLAY: ApplyOutcome = { kind: 'needs-replay', created: false };
 
-const MAINFRAME_NS = '_mainframe.dev';
-
-/** True only for the frame shape `create_update` (daemon `session_state/updates.rs`) stamps — nothing else sets this key. */
+/** True only for the frame shape `create_update` (daemon `session_state/updates.rs`) stamps. */
 export function isCreationFrame(meta: Record<string, unknown> | null | undefined): boolean {
-  if (!meta) return false;
-  const ns = meta[MAINFRAME_NS];
+  const ns = meta?.[MAINFRAME_META_NAMESPACE];
   if (typeof ns !== 'object' || ns === null) return false;
   return (ns as Record<string, unknown>)[ITEM_CREATED_META_KEY] === true;
 }
@@ -92,63 +143,4 @@ export function appendBlock(blocks: ContentBlock[], incoming: ContentBlock): Con
     return [...blocks.slice(0, -1), { ...tail, text: tail.text + incoming.text }];
   }
   return [...blocks, incoming];
-}
-
-/** `undefined` = leave unchanged, `null` = clear, value = replace — the wire patch grammar, applied generically. */
-export function patchField<T>(current: T | undefined, incoming: T | null | undefined): T | undefined {
-  if (incoming === undefined) return current;
-  return incoming === null ? undefined : incoming;
-}
-
-/** The item id a frame addresses; none for a turn or usage report. */
-export function updateTarget(update: SessionUpdate): string | undefined {
-  switch (update.sessionUpdate) {
-    case 'tool_call_update':
-    case 'tool_call_content_chunk':
-      return update.toolCallId;
-    case 'state_update':
-    case 'usage_update':
-      return undefined;
-    default:
-      return update.messageId;
-  }
-}
-
-/** A tool call after a `tool_call_update` patch: absent fields keep the prior value, `null` clears. */
-export function patchedToolCall(
-  id: string,
-  prior: AccumulatedToolCallItem | undefined,
-  update: Extract<SessionUpdate, { sessionUpdate: 'tool_call_update' }>,
-  origin: AccumulatorItemOrigin | undefined,
-): AccumulatedToolCallItem {
-  return {
-    kind: 'tool-call',
-    id,
-    title: patchField(prior?.title, update.title),
-    toolKind: patchField(prior?.toolKind, update.kind),
-    status: patchField(prior?.status, update.status),
-    content: patchField(prior?.content, update.content) ?? [],
-    locations: patchField(prior?.locations, update.locations),
-    rawInput: patchField(prior?.rawInput, update.rawInput),
-    rawOutput: patchField(prior?.rawOutput, update.rawOutput),
-    meta: patchField(prior?.meta, update._meta),
-    origin,
-  };
-}
-
-/** A tool call with every field of `prior` and the new content left for the caller. */
-export function emptyToolCall(id: string, prior: AccumulatedToolCallItem | undefined): AccumulatedToolCallItem {
-  return {
-    kind: 'tool-call',
-    id,
-    title: prior?.title,
-    toolKind: prior?.toolKind,
-    status: prior?.status,
-    content: [],
-    locations: prior?.locations,
-    rawInput: prior?.rawInput,
-    rawOutput: prior?.rawOutput,
-    meta: prior?.meta,
-    origin: prior?.origin,
-  };
 }

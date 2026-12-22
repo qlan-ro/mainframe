@@ -3,78 +3,45 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use mainframe_acp::ThrottledFrame;
 use mainframe_acp::encoder::delta::EncodedDelta;
 use mainframe_acp::stream::SessionStream;
+use mainframe_acp::{OptInNotification, ThrottledFrame};
 use mainframe_types::acp::extensions::RevisionCursor;
-use mainframe_types::adapter::ControlRequest;
 use serde::Serialize;
 use tracing::warn;
 
 use super::super::facade_conn::{FacadeConnection, LazyFullEncoding, SessionSlot, StreamOp};
-use super::raw_frame_kind::RawFrameKind;
 use super::{FacadeHub, now_ms};
 
 #[path = "fanout_buffer.rs"]
 mod buffer;
+#[path = "fanout_drain.rs"]
+mod drain;
 #[path = "fanout_seed.rs"]
 mod seed;
-pub use seed::ResumeSeed;
-
-/// Replay everything buffered while the snapshot was in flight through the
-/// freshly seeded `stream`, in arrival order, so each op emits the frames it
-/// would have emitted live — behind the replay, never folded into it.
-///
-/// Two buffered gate raises are dropped instead. The one `redelivered_gate`
-/// names, because the replay just sent that same request itself. And any
-/// raise the connection no longer holds as pending: only
-/// `handle_gate_resolved` removes a delivered gate, and it pushes
-/// `gate_resolved` immediately (criterion 8) — forwarding the raise behind
-/// that would leave the client a live gate the daemon has already closed.
-pub(super) fn drain_into(
-    stream: &mut SessionStream,
-    buffered: SessionSlot,
-    connection: &FacadeConnection,
-    redelivered_gate: Option<&str>,
-) -> Vec<ThrottledFrame> {
-    let SessionSlot::AwaitingSeed { pending } = buffered else {
-        return Vec::new();
-    };
-    let now = now_ms();
-    let opted_in = connection.is_revision_cursors_opted_in();
-    let mut frames = Vec::new();
-    for op in pending {
-        if let StreamOp::Raw {
-            gate_rpc_id: Some(id),
-            ..
-        } = &op
-            // Takes the gates lock while the sessions lock is held. Every path
-            // that nests the two takes `sessions` first — the replay's
-            // `deliver_gate` does too — so the order cannot cycle.
-            && (Some(id.as_str()) == redelivered_gate || connection.peek_gate(id).is_none())
-        {
-            continue;
-        }
-        frames.extend(run_op(stream, op, now, opted_in));
-    }
-    frames
-}
+pub(super) use drain::drain_into;
+pub use seed::{AfterReply, ResumeSeed};
 
 impl FacadeHub {
-    pub(super) fn attached_connections(&self, chat_id: &str) -> Vec<Arc<FacadeConnection>> {
-        self.connections
-            .iter()
-            .filter(|entry| entry.value().is_attached(chat_id))
-            .map(|entry| Arc::clone(entry.value()))
-            .collect()
-    }
-
     /// Apply one op to every attached session: through the seeded stream when
     /// there is one, or into the resume buffer when the snapshot is still in
     /// flight, for [`FacadeHub::reset_session`] to drain behind the replay.
     pub(super) fn apply_stream_op(&self, chat_id: &str, op: StreamOp) {
+        self.apply_stream_op_where(chat_id, op, |_| true);
+    }
+
+    /// [`Self::apply_stream_op`] for only the attached connections `wanted` accepts.
+    pub(super) fn apply_stream_op_where(
+        &self,
+        chat_id: &str,
+        op: StreamOp,
+        wanted: impl Fn(&FacadeConnection) -> bool,
+    ) {
         let now = now_ms();
         for connection in self.attached_connections(chat_id) {
+            if !wanted(&connection) {
+                continue;
+            }
             let opted_in = connection.is_revision_cursors_opted_in();
             let mut sessions = connection.locked_sessions();
             deliver_op(
@@ -114,65 +81,28 @@ impl FacadeHub {
         );
     }
 
-    /// Serialize one out-of-band notification and fan it out. Serializing a
-    /// frame the daemon just built does not fail in practice, but dropping it
-    /// silently would leave no trace of why the client never saw it.
+    /// Serialize one of Mainframe's own notifications and fan it out to the
+    /// attached connections that opted into it. Serializing a frame the daemon
+    /// just built does not fail in practice, but dropping it silently would
+    /// leave no trace of why the client never saw it.
     pub(super) fn push_notification<T: Serialize>(
         &self,
         chat_id: &str,
         note: &T,
-        kind: RawFrameKind,
+        kind: OptInNotification,
     ) {
-        match serde_json::to_string(note) {
-            Ok(payload) => self.push_raw_to_attached(chat_id, payload),
-            Err(err) => warn!(error = %err,
-                chat_id,
-                kind = kind.label(),
-                "failed to serialize an out-of-band notification"
-            ),
-        }
-    }
-
-    /// Register and deliver a gate raise in one pass over one snapshot of
-    /// the attached connections. Two passes let a connection that attached in
-    /// between receive the request with no pending entry to correlate its
-    /// answer against — the answer would then be discarded. Registration
-    /// stays ahead of the send (it is unconditional and immediate; only the
-    /// send rides the throttle FIFO), just per connection now.
-    pub(super) fn raise_gate(&self, chat_id: &str, request: &ControlRequest, payload: String) {
-        let now = now_ms();
-        let rpc_id = super::rpc_id_string(&request.request_id);
-        for connection in self.attached_connections(chat_id) {
-            connection.register_gate(chat_id, request);
-            let opted_in = connection.is_revision_cursors_opted_in();
-            let mut sessions = connection.locked_sessions();
-            deliver_op(
-                &connection,
-                chat_id,
-                &mut sessions,
-                StreamOp::Raw {
-                    payload: payload.clone(),
-                    gate_rpc_id: Some(rpc_id.clone()),
-                },
-                now,
-                opted_in,
-            );
-        }
-    }
-
-    /// A raw out-of-band notification (a gate raise, queue snapshot,
-    /// transcript clear, compaction phase) — through the SAME per-session
-    /// throttle FIFO content updates ride, so it cannot arrive ahead
-    /// of a still-buffered update it depends on. A gate raise goes through
-    /// [`Self::raise_gate`] instead, which registers in the same pass.
-    pub(super) fn push_raw_to_attached(&self, chat_id: &str, payload: String) {
-        self.apply_stream_op(
-            chat_id,
-            StreamOp::Raw {
-                payload,
-                gate_rpc_id: None,
-            },
-        );
+        let payload = match serde_json::to_string(note) {
+            Ok(payload) => payload,
+            Err(err) => {
+                warn!(error = %err, chat_id, kind = kind.label(),
+                    "failed to serialize an out-of-band notification");
+                return;
+            }
+        };
+        // The same per-session FIFO content updates ride, so it cannot arrive
+        // ahead of a still-buffered update it depends on.
+        let op = StreamOp::Raw(payload);
+        self.apply_stream_op_where(chat_id, op, |connection| connection.options().wants(kind));
     }
 }
 
@@ -207,11 +137,10 @@ pub(super) fn deliver_op(
 
 /// The one interpreter for a [`StreamOp`], used live and on the resume drain. A
 /// retry marker emits nothing of its own — it rides the next upsert the stream
-/// produces. `opted_in` gates whether a revision's cursor is threaded into the
-/// stream at all — a non-opted connection's `Throttle` FIFO never enqueues a
-/// `Cursor` frame (`facade_conn.rs::send_throttled` checks again). `full` is forced at most once per `StreamOp::Revision`, shared across
-/// however many attached streams call it, by the `Arc`-backed closure
-/// `handle_display_revision` built.
+/// produces. `opted_in` gates whether a revision's cursor reaches the stream:
+/// a non-opted connection's FIFO never holds a `Cursor` frame. `full` is
+/// forced at most once per `StreamOp::Revision`, shared across every attached
+/// stream by the `Arc`-backed closure `handle_display_revision` built.
 pub(super) fn run_op(
     stream: &mut SessionStream,
     op: StreamOp,
@@ -224,10 +153,16 @@ pub(super) fn run_op(
             full,
             cursor,
         } => stream.on_revision_delta(&delta, || full(), now, cursor.filter(|_| opted_in)),
-        StreamOp::Raw { payload, .. } | StreamOp::TurnRow(payload) => stream.push_raw(payload, now),
+        StreamOp::Gate { rpc_id, payload } => stream.push_gate(rpc_id, payload, now),
+        StreamOp::Raw(payload) | StreamOp::Progress(payload) | StreamOp::TurnRow(payload) => {
+            stream.push_raw(payload, now)
+        }
         StreamOp::TurnStarted { started_at_ms } => stream.on_turn_started(now, started_at_ms),
         StreamOp::TurnFinished(reason) => stream.on_turn_finished(reason, now),
+        StreamOp::Blocked { started_at_ms } => stream.on_blocked(now, started_at_ms),
         StreamOp::Usage(usage) => stream.on_usage(usage, now),
+        StreamOp::Work(fact) => stream.push_work(*fact, now),
+        StreamOp::GateSettled(rpc_id) => stream.push_settled(rpc_id, now),
         StreamOp::Retry(marker) => {
             stream.on_retry(marker);
             Vec::new()

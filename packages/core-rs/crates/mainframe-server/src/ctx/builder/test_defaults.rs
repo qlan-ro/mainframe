@@ -110,6 +110,7 @@ impl AppCtxBuilder {
             ))
         });
         InfraCtx {
+            tunnel_boot: Default::default(),
             tunnel_manager,
             port_tunnels,
             launch_registry,
@@ -170,13 +171,14 @@ impl AppCtxBuilder {
                 core.port,
             )
         });
-        ChatCtx {
+        let heartbeat_interval_ms = self
+            .facade_heartbeat_interval_ms
+            .unwrap_or(mainframe_acp::DEFAULT_HEARTBEAT_INTERVAL_MS);
+        ChatCtx::new(
             chat_manager,
             facade_hub,
             orchestration,
-            facade_heartbeat_interval_ms: self
-                .facade_heartbeat_interval_ms
-                .unwrap_or(mainframe_acp::DEFAULT_HEARTBEAT_INTERVAL_MS),
-        }
+            heartbeat_interval_ms,
+        )
     }
 }

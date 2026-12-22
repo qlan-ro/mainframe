@@ -8,6 +8,7 @@ import {
   body,
   controller,
   event,
+  facade,
   pageOf,
   set,
   settle,
@@ -29,6 +30,7 @@ import { WorkspaceTabPill } from '@/layout/WorkspaceTabPill';
 import type { RunTab } from '@/store/run-pane';
 import { onSurfaceIntent } from '@/store/surface-intents';
 import { useUiPrefs } from '@/store/ui-prefs';
+import { childOf } from '@/features/session-panel/__tests__/task-stop-kit';
 import { useMountedConversations } from '../mounted-conversations';
 
 const RECEIPT = 'Async agent launched successfully.\nagentId: a1';
@@ -115,7 +117,8 @@ it('asks once for the Stop of its own task, however often the list is read again
     expect(screen.getByTestId(STOP)).toBeDisabled();
     fireEvent.click(screen.getByTestId(STOP));
   }
-  expect(world.stop).toHaveBeenCalledExactlyOnceWith('parent', 'bg-1');
+  expect(facade.cancels()).toEqual([{ method: 'session/cancel', params: { sessionId: childOf('parent', 'call-1') } }]);
+  expect(world.stop).not.toHaveBeenCalled();
 });
 
 it('keeps the session’s Stop away from its button and its pill, and leaves Find with the chat column', async () => {
@@ -140,6 +143,7 @@ it('keeps the session’s Stop away from its button and its pill, and leaves Fin
     act(() => shortcutAction('chat.stop')?.(0));
   }
   expect(stopSession).not.toHaveBeenCalled();
+  expect(facade.cancels()).toEqual([]);
   expect(world.stop).not.toHaveBeenCalled();
   act(() => shortcutAction('chat.find')?.(0));
   expect(find).toHaveBeenCalledOnce();
