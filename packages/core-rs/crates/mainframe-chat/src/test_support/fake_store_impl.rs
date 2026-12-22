@@ -3,20 +3,16 @@ use mainframe_db::chats::{ResultTotals, TurnResult};
 
 impl ChatStore for FakeDeps {
     crate::test_support::fake_idle_store::idle_store_methods!();
-    fn get_imported_session_ids(&self, project: &str) -> Result<Vec<String>, SeamError> {
+    fn get_imported_session_ids(&self) -> Result<Vec<String>, SeamError> {
         Ok(self
-            .chats_list(project)?
+            .chats_list_all()?
             .into_iter()
             .filter_map(|c| c.vendor_session_id)
             .collect())
     }
-    fn find_by_external_session_id(
-        &self,
-        session: &str,
-        project: &str,
-    ) -> Result<Option<Chat>, SeamError> {
+    fn find_by_external_session_id(&self, session: &str) -> Result<Option<Chat>, SeamError> {
         Ok(self
-            .chats_list(project)?
+            .chats_list_all()?
             .into_iter()
             .find(|c| c.vendor_session_id.as_deref() == Some(session)))
     }

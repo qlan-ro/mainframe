@@ -31,12 +31,12 @@ fn a_deleted_chat_survives_a_reopen_but_no_read_returns_it() {
     assert_eq!(ids(db.chats.list_filtered(&everything).unwrap()), only_kept);
     assert!(
         db.chats
-            .find_by_external_session_id("native-1", &project)
+            .find_by_external_session_id("native-1")
             .unwrap()
             .is_none()
     );
     assert_eq!(
-        db.chats.get_imported_session_ids(&project).unwrap(),
+        db.chats.get_imported_session_ids().unwrap(),
         ["native-1"],
         "a deleted chat's native session is not offered for import again"
     );
@@ -50,4 +50,19 @@ fn deleting_again_or_deleting_an_unknown_chat_changes_nothing() {
     assert!(db.chats.mark_deleted(&chat.id).unwrap());
     assert!(!db.chats.mark_deleted(&chat.id).unwrap());
     assert!(!db.chats.mark_deleted("missing").unwrap());
+}
+
+#[test]
+fn a_session_is_owned_whichever_project_its_chat_is_in() {
+    let (_dir, db, first) = open();
+    let second = db.projects.create("/elsewhere", None).unwrap().id;
+    for (project, session) in [(&first, "native-1"), (&second, "native-2")] {
+        let chat = db.chats.create(&new_chat(project)).unwrap();
+        set_session(&db, &chat.id, session);
+        let owner = db.chats.find_by_external_session_id(session).unwrap();
+        assert_eq!(owner.unwrap().id, chat.id);
+    }
+    let mut owned = db.chats.get_imported_session_ids().unwrap();
+    owned.sort();
+    assert_eq!(owned, ["native-1", "native-2"]);
 }
