@@ -55,6 +55,9 @@ impl ChatManager {
         if !running && !self.input_reserved(chat_id)? {
             return Ok(None);
         }
+        if message.unheld {
+            return Err(SendError::NotIdle);
+        }
         if message.references_file() {
             self.turn_preamble(chat_id, message.context)?;
             return Err(SendError::ReferenceNotHeld);
