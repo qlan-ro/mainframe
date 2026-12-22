@@ -10,9 +10,15 @@ use crate::project_lock::acquire_project_lock;
 impl<E: GitExec> GitService<E> {
     /// Stages every change (tracked edits, new files, and deletions) and
     /// commits. Fails with [`GitServiceError::NothingToCommit`] on a clean
-    /// tree, where `git commit` itself would fail with an empty stderr.
+    /// tree, where `git commit` itself would fail with an empty stderr, and
+    /// with [`GitServiceError::UnresolvedConflicts`] while files are unmerged,
+    /// because staging them would mark their conflict markers as resolved.
     pub async fn commit_all(&self, message: &str) -> Result<String, GitServiceError> {
         let _guard = acquire_project_lock(&self.project_path).await;
+        let unmerged = self.unmerged_paths().await?;
+        if !unmerged.is_empty() {
+            return Err(GitServiceError::UnresolvedConflicts(unmerged));
+        }
         self.stage_all().await?;
         if self.git(argv!["status", "--porcelain"]).await?.is_empty() {
             return Err(GitServiceError::NothingToCommit);

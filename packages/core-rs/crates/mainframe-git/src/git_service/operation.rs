@@ -24,12 +24,12 @@ impl<E: GitExec> GitService<E> {
 
     /// Paths left unmerged by a failed merge, pull, or rebase; empty when the
     /// failure was not a conflict.
-    async fn unmerged_paths(&self) -> Result<Vec<String>, GitExecError> {
+    pub(super) async fn unmerged_paths(&self) -> Result<Vec<String>, GitExecError> {
         Ok(self
-            .git(argv!["diff", "--name-only", "--diff-filter=U"])
+            .git(argv!["diff", "--name-only", "-z", "--diff-filter=U"])
             .await?
-            .lines()
-            .filter(|l| !l.is_empty())
+            .split('\0')
+            .filter(|path| !path.is_empty())
             .map(String::from)
             .collect())
     }

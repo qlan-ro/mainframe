@@ -60,6 +60,11 @@ pub enum GitServiceError {
     Exec(#[from] GitExecError),
     #[error("Nothing to commit")]
     NothingToCommit,
+    #[error(
+        "Cannot commit while files have unresolved conflicts: {}. Resolve them and mark each one with `git add`, then commit.",
+        .0.join(", ")
+    )]
+    UnresolvedConflicts(Vec<String>),
     #[error("Invalid remote branch name: {0}")]
     InvalidRemoteBranch(String),
     #[error("Invalid start point: {0}")]
