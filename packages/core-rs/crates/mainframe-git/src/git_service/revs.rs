@@ -18,6 +18,19 @@ impl<E: GitExec> GitService<E> {
         Ok((!sha.is_empty()).then(|| sha.to_string()))
     }
 
+    /// The commit to compare the working tree with: HEAD, or the empty tree
+    /// before the first commit.
+    pub(super) async fn head_or_empty_tree(&self) -> Result<String, GitServiceError> {
+        if self.head_has_commit().await? {
+            return Ok("HEAD".to_string());
+        }
+        // Computed because a SHA-256 repository names it differently.
+        let tree = self
+            .git(argv!["hash-object", "-t", "tree", "/dev/null"])
+            .await?;
+        Ok(tree.trim().to_string())
+    }
+
     /// `false` on an unborn branch (a repository with no commits yet).
     async fn head_has_commit(&self) -> Result<bool, GitServiceError> {
         match self

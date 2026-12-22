@@ -48,10 +48,11 @@ impl<E: GitExec> GitService<E> {
     }
 
     /// Per-file addition/deletion counts for the working tree (vs HEAD), plus
-    /// totals. Tracked changes come from `git diff --numstat HEAD`; untracked
+    /// totals. Tracked changes come from `git diff --numstat`; untracked
     /// files are line-counted directly. Binary files report 0/0.
     pub async fn working_stat(&self) -> Result<WorkingStat, GitServiceError> {
-        let numstat = self.git(argv!["diff", "--numstat", "-z", "HEAD"]).await?;
+        let base = self.head_or_empty_tree().await?;
+        let numstat = self.git(argv!["diff", "--numstat", "-z", base]).await?;
         let mut files = parse_numstat_z(&numstat);
 
         let status = self
