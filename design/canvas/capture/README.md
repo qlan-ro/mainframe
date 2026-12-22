@@ -79,7 +79,7 @@ node design/canvas/proposals/shot.cjs design/canvas/project/Shell-Window.dc.html
 
 This renders the board in the canvas runtime (`design/canvas/proposals/render/support.js`, see `design/README.md`). Compare it with `.work/<Board>.<state>.png`.
 
-The capture clock uses a fixed UTC instant. Browser-generated UUIDs use a per-group seed, project IDs derive from fixture paths, and seeded Git commits use fixed dates. Daemon turn timings and native content can still vary. See the [design drift check](../../README.md#checking-board-drift) for comparison commands and the list of excluded boards.
+The capture clock uses a fixed UTC instant. The page reports macOS, so shortcuts read the same from a Linux run. Browser-generated UUIDs use a per-group seed, project IDs derive from fixture paths, and seeded Git commits use fixed dates. Daemon turn timings and native content can still vary. See the [design drift check](../../README.md#checking-board-drift) for comparison commands and the list of excluded boards.
 
 ## Known limits
 

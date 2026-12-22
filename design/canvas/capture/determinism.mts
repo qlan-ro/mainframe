@@ -15,3 +15,8 @@ export function installCaptureRandom(seed: number) {
       ),
   });
 }
+
+/** Boards show Mac shortcuts, whichever system captures them. */
+export function installCaptureMac() {
+  Object.defineProperty(navigator, 'userAgentData', { configurable: true, value: { platform: 'macOS' } });
+}

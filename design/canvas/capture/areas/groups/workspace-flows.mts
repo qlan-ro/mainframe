@@ -40,7 +40,7 @@ async function seed({ page }: CaptureContext) {
   await openWorkspaceFiles(page, ['quota.md', 'UsageCapsule.tsx']);
 }
 async function review(page: Page) {
-  await page.keyboard.press('ControlOrMeta+Shift+R');
+  await page.keyboard.press('Meta+Shift+R');
   await page.getByTestId('review-file-row-index.ts').click();
   await page.getByTestId('editor-diff').waitFor();
 }

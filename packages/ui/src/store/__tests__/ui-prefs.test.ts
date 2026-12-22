@@ -17,6 +17,7 @@ beforeEach(() => localStorage.clear());
 it('starts on the declared defaults', async () => {
   expect((await reloadStore()).getState()).toMatchObject({
     showRunningSteps: false,
+    showMentionedFiles: false,
     finishedWork: 'fold',
     openLinksIn: 'workspace',
     enterWhileRunning: 'queue',
@@ -29,6 +30,7 @@ it('starts on the declared defaults', async () => {
 it('persists every chosen preference and restores it in a fresh module', async () => {
   const s = (await reloadStore()).getState();
   s.setShowRunningSteps(false);
+  s.setShowMentionedFiles(true);
   s.setFinishedWork('open');
   s.setOpenLinksIn('browser');
   s.setEnterWhileRunning('steer');
@@ -44,6 +46,7 @@ it('persists every chosen preference and restores it in a fresh module', async (
   s.setDialogSize('settings', { width: 900, height: 700 });
   const chosen = {
     showRunningSteps: false,
+    showMentionedFiles: true,
     finishedWork: 'open',
     openLinksIn: 'browser',
     enterWhileRunning: 'steer',
