@@ -5,6 +5,7 @@ const DEAD_LINKS: Record<string, string> = {
   invitation_used: 'This link was already used. Each link works for one person.',
   invitation_expired: 'This link has expired.',
   invitation_revoked: 'This link was withdrawn.',
+  membership_ended: 'This link is from before your access to the project ended, so it no longer works for you.',
   invitation_declined: 'This invitation was declined.',
 };
 

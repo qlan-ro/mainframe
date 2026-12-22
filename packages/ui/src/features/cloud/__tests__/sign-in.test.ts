@@ -84,22 +84,34 @@ it('cancelling while the profile loads prevents a late sign-in', async () => {
   expect(await host.daemons.getToken(KEYRING_ID)).toBeNull();
 });
 
-it('keeps polling through a lost connection and an identity provider outage', async () => {
+it('keeps polling with the same code through lost connections, cut-off answers and an outage', async () => {
   const answers: Handler[] = [
     () => Promise.reject(new TypeError('Failed to fetch')),
     () => Response.json({ code: 'identity_unavailable', error: 'Try again.' }, { status: 503 }),
+    () => new Response('{"data":{"acc'),
     () => data(session(1)),
   ];
   routes['/v1/auth/token'] = (...args) => answers.shift()!(...args);
   const { finish } = await beginCloudSignIn();
   const done = finish();
-  await vi.advanceTimersByTimeAsync(3000);
+  await vi.advanceTimersByTimeAsync(4000);
   await done;
   expect(useCloudAccount.getState().account?.profile).toEqual(profile);
+  const polls = calls.filter((call) => call.path === '/v1/auth/token');
+  expect(polls.map((call) => call.body)).toEqual(Array(4).fill({ deviceCode: 'test-device' }));
 });
 
-it('stops polling when the person refuses', async () => {
-  routes['/v1/auth/token'] = () => Response.json({ code: 'access_denied', error: 'Refused.' }, { status: 400 });
+it('gives up on an outage once the code expires', async () => {
+  routes['/v1/auth/token'] = () =>
+    Response.json({ code: 'identity_unavailable', error: 'Try again.' }, { status: 503 });
+  const { finish } = await beginCloudSignIn();
+  const done = expect(finish()).rejects.toThrow('The code expired.');
+  await vi.advanceTimersByTimeAsync(60_000);
+  await done;
+});
+
+it.each(['access_denied', 'expired_token'])('stops polling on %s', async (code) => {
+  routes['/v1/auth/token'] = () => Response.json({ code, error: 'Refused.' }, { status: 400 });
   const { finish } = await beginCloudSignIn();
   const done = expect(finish()).rejects.toThrow('Refused.');
   await vi.advanceTimersByTimeAsync(1000);

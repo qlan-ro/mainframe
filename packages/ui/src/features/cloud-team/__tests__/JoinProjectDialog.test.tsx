@@ -56,12 +56,15 @@ it.each([
   expect(await screen.findByText('James invites you to Northwind.')).toBeVisible();
 });
 
-it('joins nothing when someone else uses the link after the preview', async () => {
-  const { onJoined, close, user } = setup({ accept: refused(410, 'invitation_used') });
+it.each([
+  ['someone else used the link after the preview', 'invitation_used', /already used.*Ask James for a new one/],
+  ['the link predates the end of their membership', 'membership_ended', /before your access.*Ask James for a new one/],
+])('joins nothing when %s', async (_, code, message) => {
+  const { onJoined, close, user } = setup({ accept: refused(410, code) });
   await paste(user);
   await screen.findByText('James invites you to Northwind.');
   await user.click(screen.getByTestId('cloud-team-join-submit'));
-  expect(await screen.findByTestId('cloud-team-join-error')).toHaveTextContent(/already used.*Ask James for a new one/);
+  expect(await screen.findByTestId('cloud-team-join-error')).toHaveTextContent(message);
   expect(onJoined).not.toHaveBeenCalled();
   expect(close).not.toHaveBeenCalled();
 });

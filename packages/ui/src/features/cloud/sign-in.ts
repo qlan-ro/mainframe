@@ -19,6 +19,9 @@ function pause(ms: number, signal: AbortSignal) {
   });
 }
 
+/** `invalid_response` is an answer cut off on the way. */
+const KEEP_WAITING = new Set(['authorization_pending', 'invalid_response']);
+
 export async function startSignIn(transport: CloudTransport, signal: AbortSignal): Promise<SignInAttempt> {
   const auth = createCloudAuthApi(transport);
   const challenge = await auth.start();
@@ -36,7 +39,7 @@ export async function startSignIn(transport: CloudTransport, signal: AbortSignal
       } catch (error) {
         const code = error instanceof CloudError ? error.code : '';
         if (code === 'slow_down') interval += 5000;
-        else if (code !== 'authorization_pending' && !transientCloudFailure(error)) throw error;
+        else if (!KEEP_WAITING.has(code) && !transientCloudFailure(error)) throw error;
       }
     }
     throw new Error('The code expired. Start sign-in again.');
