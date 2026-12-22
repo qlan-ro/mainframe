@@ -78,7 +78,7 @@ pub use delegated_tasks::DelegatedTasksRepository;
 pub use devices::DevicesRepository;
 pub use external_mcp::ExternalMcpRepository;
 pub use html_previews::HtmlPreviewsRepository;
-pub use project_bot_consults::ConsultReservation;
+pub use project_bot_consults::{ConsultQuestion, ConsultReservation};
 pub use project_bot_settings::BotSettingsSave;
 pub use project_bots::{BotCreate, InstructionsSave, NameHolder, ProjectBotsRepository};
 pub use project_folders::NewNamedProject;

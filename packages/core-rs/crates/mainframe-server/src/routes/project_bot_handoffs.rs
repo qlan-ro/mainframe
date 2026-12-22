@@ -87,6 +87,7 @@ async fn approve(
         request_id: handoff_request_id(&id),
         question: found.question,
         home_chat_id: home.clone(),
+        message_id: None,
         draft: None,
         file_reference: None,
     };

@@ -8,7 +8,7 @@ use axum::middleware::from_fn;
 use axum::response::Response;
 use axum::routing::{get, post};
 use mainframe_chat::chat_manager::{PromptRoute, PromptSubmission};
-use mainframe_db::ConsultReservation;
+use mainframe_db::{ConsultQuestion, ConsultReservation};
 use mainframe_types::content::LeafContent;
 use mainframe_types::file_reference::FileReference;
 use mainframe_types::project_bots::ProjectBot;
@@ -42,6 +42,7 @@ struct ConsultBody {
     request_id: String,
     question: String,
     home_chat_id: String,
+    message_id: Option<String>,
     draft: Option<DraftRef>,
     file_reference: Option<FileReference>,
 }
@@ -86,6 +87,13 @@ fn check_consult(body: &ConsultBody, bot: &ProjectBot) -> Result<(), ApiError> {
     let id = body.request_id.as_str();
     if id.trim().is_empty() || id.len() > MAX_REQUEST_ID {
         return Err(bad("A consult needs a requestId of 1 to 200 characters"));
+    }
+    if body
+        .message_id
+        .as_ref()
+        .is_some_and(|id| id.is_empty() || id.len() > MAX_REQUEST_ID)
+    {
+        return Err(bad("A messageId needs 1 to 200 characters"));
     }
     if body.question.trim().is_empty() {
         return Err(bad("A consult needs a question"));
@@ -145,10 +153,11 @@ async fn reserve(
     bot: &ProjectBot,
     body: &ConsultBody,
 ) -> Result<ConsultReservation, ApiError> {
-    let (bot, request, home, question, draft) = (
+    let (bot, request, home, message, question, draft) = (
         bot.id.clone(),
         body.request_id.clone(),
         body.home_chat_id.clone(),
+        body.message_id.clone(),
         body.question.clone(),
         body.draft.clone(),
     );
@@ -157,8 +166,13 @@ async fn reserve(
         .db
         .call(move |db| {
             let reference = draft.map(|d| serde_json::to_string(&d)).transpose()?;
-            db.project_bots
-                .reserve_consult(&bot, &request, &home, &question, reference.as_deref())
+            let asked = ConsultQuestion {
+                home: &home,
+                message_id: message.as_deref(),
+                question: &question,
+                draft: reference.as_deref(),
+            };
+            db.project_bots.reserve_consult(&bot, &request, &asked)
         })
         .await?)
 }

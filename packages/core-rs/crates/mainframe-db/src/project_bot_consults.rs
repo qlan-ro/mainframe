@@ -13,6 +13,17 @@ pub enum ConsultReservation {
     Closed,
 }
 
+/// What one chat asks a bot. A retry must repeat every field.
+#[derive(Debug, Clone, Copy)]
+pub struct ConsultQuestion<'a> {
+    /// The chat that asks.
+    pub home: &'a str,
+    /// The message in that chat the answer belongs under.
+    pub message_id: Option<&'a str>,
+    pub question: &'a str,
+    pub draft: Option<&'a str>,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HomeConsult {
@@ -20,6 +31,8 @@ pub struct HomeConsult {
     name: String,
     chat_id: String,
     question: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    message_id: Option<String>,
 }
 
 impl ProjectBotsRepository {
@@ -43,7 +56,7 @@ impl ProjectBotsRepository {
 
     pub fn consults(&self, project: &str, home: &str) -> Result<Vec<HomeConsult>, DbError> {
         let mut stmt = self.connection().prepare(
-            "SELECT r.bot_id, r.bot_name, r.chat_id, r.question FROM project_bot_consults r
+            "SELECT r.bot_id, r.bot_name, r.chat_id, r.question, r.message_id FROM project_bot_consults r
              JOIN project_bots b ON b.id = r.bot_id JOIN chats c ON c.id = r.chat_id
              WHERE b.project_id = ?1 AND c.project_id = ?1 AND r.home_chat_id = ?2
              AND r.accepted_at IS NOT NULL AND c.deleted_at IS NULL AND c.status <> 'archived'
@@ -56,6 +69,7 @@ impl ProjectBotsRepository {
                     name: row.get(1)?,
                     chat_id: row.get(2)?,
                     question: row.get(3)?,
+                    message_id: row.get(4)?,
                 })
             })?
             .collect::<Result<_, _>>()?)
@@ -65,23 +79,36 @@ impl ProjectBotsRepository {
         &self,
         bot_id: &str,
         request_id: &str,
-        home: &str,
-        question: &str,
-        draft: Option<&str>,
+        asked: &ConsultQuestion<'_>,
     ) -> Result<ConsultReservation, DbError> {
+        let ConsultQuestion {
+            home,
+            message_id,
+            question,
+            draft,
+        } = *asked;
         let db = self.connection();
         db.execute(
             "INSERT OR IGNORE INTO project_bot_consults
-             (bot_id, request_id, home_chat_id, question, draft_ref, created_at)
-             VALUES (?, ?, ?, ?, ?, ?)",
-            params![bot_id, request_id, home, question, draft, now_iso8601()],
+             (bot_id, request_id, home_chat_id, question, draft_ref, message_id, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)",
+            params![
+                bot_id,
+                request_id,
+                home,
+                question,
+                draft,
+                message_id,
+                now_iso8601()
+            ],
         )?;
         let (matches, chat_id, closed, accepted): (bool, Option<String>, bool, bool) = db
             .query_row(
-                "SELECT home_chat_id IS ?3 AND question = ?4 AND draft_ref IS ?5,
+                "SELECT home_chat_id IS ?3 AND question = ?4 AND draft_ref IS ?5
+                        AND message_id IS ?6,
                     chat_id, bot_name IS NOT NULL AND chat_id IS NULL, accepted_at IS NOT NULL
              FROM project_bot_consults WHERE bot_id = ?1 AND request_id = ?2",
-                params![bot_id, request_id, home, question, draft],
+                params![bot_id, request_id, home, question, draft, message_id],
                 |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
             )?;
         if !matches {

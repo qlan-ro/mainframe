@@ -1,7 +1,7 @@
 use mainframe_types::project_bots::NewProjectBot;
 use tempfile::TempDir;
 
-use crate::{BotCreate, ConsultReservation, DatabaseManager, InstructionsSave};
+use crate::{BotCreate, ConsultQuestion, ConsultReservation, DatabaseManager, InstructionsSave};
 
 fn open() -> (TempDir, DatabaseManager, String) {
     let dir = tempfile::tempdir().unwrap();
@@ -32,6 +32,15 @@ fn finch(db: &DatabaseManager, project_id: &str) -> String {
         panic!("Finch's name is free")
     };
     bot.id
+}
+
+fn asked(question: &str) -> ConsultQuestion<'_> {
+    ConsultQuestion {
+        home: "home",
+        message_id: Some("m1"),
+        question,
+        draft: None,
+    }
 }
 
 fn chat_count(db: &DatabaseManager) -> i64 {
@@ -86,8 +95,7 @@ fn personal_instructions_reach_only_the_coordinator_conversation() {
     }
     bots.bind_conversation(&atlas, "home").unwrap();
     bots.bind_conversation(&finch, "direct").unwrap();
-    bots.reserve_consult(&finch, "r1", "home", "Q?", None)
-        .unwrap();
+    bots.reserve_consult(&finch, "r1", &asked("Q?")).unwrap();
     bots.bind_consult(&finch, "r1", "consult").unwrap();
 
     let home = bots.turn_instructions("home").unwrap().unwrap();
@@ -145,27 +153,32 @@ fn a_consult_request_id_keeps_its_question_and_chat() {
         chat_id: chat_id.map(Into::into),
     };
     assert_eq!(
-        bots.reserve_consult(&finch, "r1", "home", "Q?", None)
-            .unwrap(),
+        bots.reserve_consult(&finch, "r1", &asked("Q?")).unwrap(),
         reserved(None)
     );
     bots.bind_consult(&finch, "r1", "c1").unwrap();
     assert_eq!(
-        bots.reserve_consult(&finch, "r1", "home", "Q?", None)
-            .unwrap(),
+        bots.reserve_consult(&finch, "r1", &asked("Q?")).unwrap(),
         reserved(Some("c1"))
     );
     assert_eq!(
-        bots.reserve_consult(&finch, "r1", "home", "Other?", None)
+        bots.reserve_consult(&finch, "r1", &asked("Other?"))
             .unwrap(),
+        ConsultReservation::Conflict
+    );
+    let elsewhere = ConsultQuestion {
+        message_id: Some("m2"),
+        ..asked("Q?")
+    };
+    assert_eq!(
+        bots.reserve_consult(&finch, "r1", &elsewhere).unwrap(),
         ConsultReservation::Conflict
     );
     db.connection()
         .execute("UPDATE chats SET status = 'archived' WHERE id = 'c1'", [])
         .unwrap();
     assert_eq!(
-        bots.reserve_consult(&finch, "r1", "home", "Q?", None)
-            .unwrap(),
+        bots.reserve_consult(&finch, "r1", &asked("Q?")).unwrap(),
         ConsultReservation::Closed
     );
 }
@@ -240,12 +253,11 @@ fn upgrade_never_guesses_a_home_and_reopening_preserves_the_original_credit() {
     add_chat(&db, "p", "new");
     bots.bind_conversation(&atlas, "home").unwrap();
     assert_eq!(
-        bots.reserve_consult("b", "legacy", "home", "Question", None)
+        bots.reserve_consult("b", "legacy", &asked("Question"))
             .unwrap(),
         ConsultReservation::Conflict
     );
-    bots.reserve_consult("b", "r", "home", "Check", None)
-        .unwrap();
+    bots.reserve_consult("b", "r", &asked("Check")).unwrap();
     bots.bind_consult("b", "r", "new").unwrap();
     assert!(bots.consults("p", "home").unwrap().is_empty());
     bots.accept_consult("new").unwrap();
@@ -257,11 +269,11 @@ fn upgrade_never_guesses_a_home_and_reopening_preserves_the_original_credit() {
     let bots = &reopened.project_bots;
     assert_eq!(bots.consult_origin().unwrap(), origin);
     assert!(
-        matches!(bots.reserve_consult("b","r","home","Check",None).unwrap(), ConsultReservation::Accepted { chat_id } if chat_id == "new")
+        matches!(bots.reserve_consult("b", "r", &asked("Check")).unwrap(), ConsultReservation::Accepted { chat_id } if chat_id == "new")
     );
     let rows = bots.consults("p", "home").unwrap();
     assert_eq!(
         serde_json::to_value(rows).unwrap(),
-        serde_json::json!([{"name":"Finch", "botId":"b", "chatId":"new", "question":"Check"}])
+        serde_json::json!([{"name":"Finch", "botId":"b", "chatId":"new", "question":"Check", "messageId":"m1"}])
     );
 }

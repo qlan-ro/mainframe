@@ -98,7 +98,10 @@ export interface ConsultDraftChoice extends ConsultDraft {
 
 export interface ConsultRequest {
   requestId: string;
+  /** The chat that asks. */
   homeChatId: string;
+  /** The message in that chat the answer belongs under. */
+  messageId?: string;
   question: string;
   draft?: ConsultDraft;
   /** One file the member chose for this consult; it reaches that turn only. */
@@ -110,6 +113,8 @@ export interface HomeConsult {
   name: string;
   chatId: string;
   question: string;
+  /** The message the question was asked from, when the chat named one. */
+  messageId?: string;
 }
 
 /** A question Home's coordinator proposed for a private specialist. */
