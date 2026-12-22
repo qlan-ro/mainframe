@@ -1,7 +1,9 @@
+mod polling;
 mod sessions;
 
 use super::*;
 use axum::{Form, Json, extract::State, http::HeaderMap, routing::get};
+use polling::{Observed, held};
 use reqwest::{Client, RequestBuilder, Response};
 use serde_json::{Value, json};
 use std::{
@@ -9,7 +11,7 @@ use std::{
     sync::{Arc, Mutex},
     time::Duration,
 };
-use tokio::{net::TcpListener, task::JoinHandle};
+use tokio::{net::TcpListener, sync::Notify, task::JoinHandle};
 
 async fn fixture(router: Router) -> (String, JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -24,6 +26,9 @@ struct Fake {
     device: String,
     token: String,
     polls: usize,
+    issued: bool,
+    reached: Arc<Notify>,
+    release: Arc<Notify>,
 }
 
 type Shared = Arc<Mutex<Fake>>;
@@ -37,7 +42,8 @@ async fn device(
     assert!(!headers.contains_key(header::AUTHORIZATION));
     assert_eq!(params.len(), 1);
     assert!(!params["client_id"].is_empty());
-    let fake = state.lock().unwrap();
+    let mut fake = state.lock().unwrap();
+    fake.issued = false;
     Json(
         json!({"device_code":fake.device,"user_code":"ABCD-EFGH","verification_uri":"https://github.com/login/device","interval":1,"expires_in":60}),
     )
@@ -54,28 +60,42 @@ async fn token(
         params["grant_type"],
         "urn:ietf:params:oauth:grant-type:device_code"
     );
-    let mut fake = state.lock().unwrap();
-    assert_eq!(params["device_code"], fake.device);
-    assert!(!params["client_id"].is_empty());
-    fake.polls += 1;
-    match fake.mode {
-        "authorization_pending" | "slow_down" | "access_denied" | "expired_token" => {
-            Json(json!({"error":fake.mode}))
-        }
-        _ => Json(json!({"access_token":fake.token,"token_type":"bearer"})),
-    }
+    let (answer, hold) = {
+        let mut fake = state.lock().unwrap();
+        assert_eq!(params["device_code"], fake.device);
+        assert!(!params["client_id"].is_empty());
+        fake.polls += 1;
+        let answer = match fake.mode {
+            "authorization_pending" | "slow_down" | "access_denied" | "expired_token" => {
+                json!({"error":fake.mode})
+            }
+            _ if fake.issued => json!({"error":"incorrect_device_code"}),
+            _ => {
+                fake.issued = true;
+                json!({"access_token":fake.token,"token_type":"bearer"})
+            }
+        };
+        (answer, fake.hold("hold_exchange"))
+    };
+    held(hold).await;
+    Json(answer)
 }
 
 async fn profile(State(state): State<Shared>, headers: HeaderMap) -> String {
-    let (mode, data) = {
+    let (mode, data, hold) = {
         let fake = state.lock().unwrap();
         assert_eq!(
             headers[header::AUTHORIZATION],
             format!("Bearer {}", fake.token)
         );
         assert!(headers.contains_key(header::USER_AGENT));
-        (fake.mode, fake.profile.to_string())
+        (
+            fake.mode,
+            fake.profile.to_string(),
+            fake.hold("hold_profile"),
+        )
     };
+    held(hold).await;
     if mode == "slow" {
         std::future::pending::<()>().await;
     }
@@ -89,6 +109,8 @@ async fn profile(State(state): State<Shared>, headers: HeaderMap) -> String {
 struct Service {
     base: String,
     client: Client,
+    app: Router,
+    exchanged: Arc<Notify>,
     store: CloudStore,
     fake: Shared,
     github: JoinHandle<()>,
@@ -110,6 +132,9 @@ impl Service {
             device: nanoid::nanoid!(),
             token: nanoid::nanoid!(),
             polls: 0,
+            issued: false,
+            reached: Arc::default(),
+            release: Arc::default(),
         }));
         let router = Router::new()
             .route("/login/device/code", post(device))
@@ -117,13 +142,20 @@ impl Service {
             .route("/user", get(profile))
             .with_state(fake.clone());
         let (origin, github) = fixture(router).await;
-        let provider = github::Github::loopback(&origin, Duration::from_secs(1));
+        let exchanged = Arc::new(Notify::new());
+        let provider = Observed {
+            github: github::Github::loopback(&origin, Duration::from_secs(1)),
+            exchanged: exchanged.clone(),
+        };
         let store = CloudStore::open(Path::new(":memory:")).unwrap();
         let desktop = HeaderValue::from_static("https://desktop.example");
-        let (base, cloud) = fixture(app(store.clone(), provider, vec![desktop])).await;
+        let app = app(store.clone(), provider, vec![desktop]);
+        let (base, cloud) = fixture(app.clone()).await;
         Self {
             base: format!("{base}/v1"),
             client: Client::new(),
+            app,
+            exchanged,
             store,
             fake,
             github,
@@ -173,8 +205,12 @@ fn access(grant: &Value) -> &str {
 }
 
 async fn wait_interval() {
+    advance(1).await;
+}
+
+async fn advance(seconds: u64) {
     tokio::time::pause();
-    tokio::time::advance(Duration::from_secs(1)).await;
+    tokio::time::advance(Duration::from_secs(seconds)).await;
     tokio::time::resume();
 }
 
@@ -212,18 +248,14 @@ async fn polls_respect_pending_and_longer_intervals() {
 }
 
 #[tokio::test]
-async fn terminal_answers_end_the_challenge_and_profile_faults_are_unavailable() {
+async fn terminal_answers_end_the_challenge() {
     let s = Service::new().await;
-    for mode in ["access_denied", "expired_token", "malformed", "slow"] {
+    for mode in ["access_denied", "expired_token"] {
         s.fake.lock().unwrap().mode = mode;
         let code = s.start().await;
         wait_interval().await;
-        if matches!(mode, "slow" | "malformed") {
-            error(s.poll(&code), 503, "identity_unavailable").await;
-        } else {
-            error(s.poll(&code), 400, mode).await;
-            error(s.poll(&code), 400, "expired_token").await;
-        }
+        error(s.poll(&code), 400, mode).await;
+        error(s.poll(&code), 400, "expired_token").await;
     }
 }
 

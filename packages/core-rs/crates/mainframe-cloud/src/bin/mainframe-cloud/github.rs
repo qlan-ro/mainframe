@@ -62,32 +62,6 @@ impl Github {
             .post(format!("{}{path}", self.login))
             .header(header::ACCEPT, "application/json")
     }
-
-    async fn profile(&self, token: String) -> Result<VerifiedMember, ApiError> {
-        let res = self
-            .client
-            .get(&self.profile)
-            .bearer_auth(token)
-            .header(header::ACCEPT, "application/vnd.github+json")
-            .send()
-            .await
-            .map_err(|_| unavailable())?;
-        if !res.status().is_success() {
-            return Err(unavailable());
-        }
-        let user = res.json::<Profile>().await.map_err(|_| unavailable())?;
-        if user.id == 0 || user.login.trim().is_empty() {
-            return Err(unavailable());
-        }
-        Ok(VerifiedMember {
-            subject: format!("github:{}", user.id),
-            name: user
-                .name
-                .filter(|n| !n.trim().is_empty())
-                .unwrap_or(user.login),
-            session_id: None,
-        })
-    }
 }
 
 #[derive(Deserialize)]
@@ -161,7 +135,7 @@ impl Provider for Github {
         })
     }
 
-    async fn poll(&self, code: &str) -> Result<VerifiedMember, ApiError> {
+    async fn exchange(&self, code: &str) -> Result<String, ApiError> {
         let response = self
             .post("/login/oauth/access_token")
             .form(&[
@@ -187,12 +161,35 @@ impl Provider for Github {
         {
             return Err(unavailable());
         }
-        self.profile(
-            grant
-                .access_token
-                .filter(|s| !s.is_empty())
-                .ok_or_else(unavailable)?,
-        )
-        .await
+        grant
+            .access_token
+            .filter(|s| !s.is_empty())
+            .ok_or_else(unavailable)
+    }
+
+    async fn profile(&self, token: &str) -> Result<VerifiedMember, ApiError> {
+        let res = self
+            .client
+            .get(&self.profile)
+            .bearer_auth(token)
+            .header(header::ACCEPT, "application/vnd.github+json")
+            .send()
+            .await
+            .map_err(|_| unavailable())?;
+        if !res.status().is_success() {
+            return Err(unavailable());
+        }
+        let user = res.json::<Profile>().await.map_err(|_| unavailable())?;
+        if user.id == 0 || user.login.trim().is_empty() {
+            return Err(unavailable());
+        }
+        Ok(VerifiedMember {
+            subject: format!("github:{}", user.id),
+            name: user
+                .name
+                .filter(|n| !n.trim().is_empty())
+                .unwrap_or(user.login),
+            session_id: None,
+        })
     }
 }

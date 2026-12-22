@@ -19,7 +19,9 @@ pub(crate) struct Device {
 
 pub(crate) trait Provider: Clone + Send + Sync + 'static {
     fn start(&self) -> impl Future<Output = Result<Device, ApiError>> + Send;
-    fn poll(&self, code: &str) -> impl Future<Output = Result<VerifiedMember, ApiError>> + Send;
+    fn exchange(&self, code: &str) -> impl Future<Output = Result<String, ApiError>> + Send;
+    fn profile(&self, token: &str)
+    -> impl Future<Output = Result<VerifiedMember, ApiError>> + Send;
 }
 
 pub(crate) fn unavailable() -> ApiError {
