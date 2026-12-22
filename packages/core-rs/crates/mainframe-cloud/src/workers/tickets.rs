@@ -35,6 +35,7 @@ pub(crate) struct Check {
 #[derive(Clone)]
 struct Session {
     user_id: String,
+    session_id: Option<String>,
     project: String,
     worker: String,
     workspace: String,
@@ -85,6 +86,7 @@ impl Session {
         })?;
         Ok(Self {
             user_id: access.user_id.clone(),
+            session_id: access.session_id.clone(),
             project: project.clone(),
             worker: worker.to_owned(),
             workspace,
@@ -111,6 +113,9 @@ impl Session {
     }
 
     fn authorized(&self, tx: &Transaction<'_>) -> Result<bool, ApiError> {
+        if !crate::sessions::session_live(tx, self.session_id.as_deref())? {
+            return Ok(false);
+        }
         let Some((workspace, revision)) =
             live_grant(tx, &self.project, &self.worker, &self.member)?
         else {

@@ -28,6 +28,7 @@ async fn every_route_fails_closed_without_a_verified_member() {
         reply.fails(StatusCode::UNAUTHORIZED, "unauthenticated");
     }
     let blank = VerifiedMember {
+        session_id: None,
         subject: " ".into(),
         name: "James".into(),
     };

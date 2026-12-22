@@ -9,6 +9,7 @@ use crate::error::ApiError;
 pub struct VerifiedMember {
     pub subject: String,
     pub name: String,
+    pub session_id: Option<String>,
 }
 
 /// Extracts the verified caller, rejecting the request when the extension is

@@ -50,6 +50,7 @@ pub(crate) fn lookup(
         Access {
             project,
             user_id: user,
+            session_id: None,
         },
         id,
     ))

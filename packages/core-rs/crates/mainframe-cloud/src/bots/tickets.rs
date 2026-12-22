@@ -69,6 +69,7 @@ struct Definition {
 #[derive(Clone)]
 struct Session {
     user_id: String,
+    session_id: Option<String>,
     project: String,
     worker: String,
     bot: String,
@@ -140,6 +141,9 @@ impl Session {
     }
 
     fn grant(&self, tx: &Transaction<'_>) -> Result<Option<Grant>, ApiError> {
+        if !crate::sessions::session_live(tx, self.session_id.as_deref())? {
+            return Ok(None);
+        }
         let Some(revision) = self.audience_revision(tx)? else {
             return Ok(None);
         };
@@ -182,6 +186,7 @@ impl BotTickets {
         let expires = Utc::now() + LIFETIME;
         let session = Session {
             user_id: access.user_id.clone(),
+            session_id: access.session_id.clone(),
             project: project.clone(),
             worker: worker.to_owned(),
             bot: bot.to_owned(),

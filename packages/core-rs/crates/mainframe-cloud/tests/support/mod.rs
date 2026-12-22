@@ -61,6 +61,7 @@ impl Harness {
 pub fn person(name: &str) -> VerifiedMember {
     let lower = name.to_lowercase();
     VerifiedMember {
+        session_id: None,
         subject: format!("idp|{lower}"),
         name: name.into(),
     }

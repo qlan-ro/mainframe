@@ -10,7 +10,7 @@ use crate::identity::VerifiedMember;
 use crate::workers::tickets::Tickets;
 
 /// Step `n` upgrades a version `n` database to version `n + 1`.
-const STEPS: [&str; 12] = [
+const STEPS: [&str; 13] = [
     include_str!("schema.sql"),
     include_str!("artifacts/schema.sql"),
     include_str!("templates/schema.sql"),
@@ -28,6 +28,7 @@ const STEPS: [&str; 12] = [
     "ALTER TABLE projects ADD COLUMN coordinator_name TEXT;
      ALTER TABLE projects ADD COLUMN coordinator_revision INTEGER NOT NULL DEFAULT 0;",
     include_str!("invitations.sql"),
+    include_str!("sessions.sql"),
 ];
 const SCHEMA_VERSION: i64 = STEPS.len() as i64;
 
@@ -131,6 +132,17 @@ pub(crate) fn ensure_user(
     tx: &Transaction<'_>,
     member: &VerifiedMember,
 ) -> Result<String, ApiError> {
+    if let Some(session) = &member.session_id {
+        return tx
+            .query_row(
+                "SELECT u.id FROM sessions s JOIN users u ON u.id=s.user_id
+           WHERE s.id=?1 AND u.subject=?2 AND s.access_until>unixepoch() AND s.expires>unixepoch()",
+                params![session, member.subject],
+                |r| r.get(0),
+            )
+            .optional()?
+            .ok_or_else(ApiError::unauthenticated);
+    }
     let existing: Option<String> = tx
         .query_row(
             "SELECT id FROM users WHERE subject = ?1",
