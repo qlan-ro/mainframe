@@ -11,7 +11,7 @@ use crate::store::{ensure_user, new_id, now};
 
 const INVITATION_DAYS: i64 = 7;
 const SELECT: &str =
-    "SELECT i.id, i.project_id, p.name, u.name, i.expires_at, i.status, i.membership_id
+    "SELECT i.id, i.project_id, p.name, u.name, i.expires_at, i.status, i.membership_id, m.id, u.id, i.public_key
      FROM invitations i JOIN projects p ON p.id = i.project_id
      JOIN memberships m ON m.id=i.invited_by JOIN users u ON u.id=m.user_id";
 
@@ -28,6 +28,11 @@ fn read(row: &Row<'_>) -> rusqlite::Result<Stored> {
             project_id: row.get(1)?,
             project_name: row.get(2)?,
             inviter_name: row.get(3)?,
+            inviter: mainframe_branch_channel::Peer {
+                membership_id: row.get(7)?,
+                user_id: row.get(8)?,
+                public_key: row.get::<_, Option<String>>(9)?.unwrap_or_default(),
+            },
             expires_at: row.get(4)?,
         },
         status: row.get(5)?,
@@ -67,16 +72,18 @@ pub(crate) fn create(
     tx: &Transaction<'_>,
     member: &VerifiedMember,
     project_id: &str,
+    public_key: &str,
 ) -> Result<Created, ApiError> {
     let access = require_member(tx, member, project_id)?.require_owner()?;
+    crate::relay::keys::register(tx, &access, public_key)?;
     let id = new_id();
     let link = format!("mainframe://invite#{}", generate());
     let expires =
         (Utc::now() + Duration::days(INVITATION_DAYS)).to_rfc3339_opts(SecondsFormat::Millis, true);
     tx.execute(
-        "INSERT INTO invitations (id, project_id, link_hash, invited_by, status, created_at, expires_at)
-         VALUES (?1, ?2, ?3, ?4, 'pending', ?5, ?6)",
-        params![id, project_id, hash(&link), access.membership_id(), now(), expires],
+        "INSERT INTO invitations (id, project_id, link_hash, invited_by, status, created_at, expires_at,public_key)
+         VALUES (?1, ?2, ?3, ?4, 'pending', ?5, ?6,?7)",
+        params![id, project_id, hash(&link), access.membership_id(), now(), expires,public_key],
     )?;
     let stored = find(tx, "i.id = ?1", &[&id])?.ok_or_else(ApiError::internal)?;
     Ok(Created {

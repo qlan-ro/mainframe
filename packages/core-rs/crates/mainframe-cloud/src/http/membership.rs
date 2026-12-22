@@ -15,7 +15,10 @@ pub(super) struct CreateProject {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Invite {}
+pub(super) struct Invite {
+    #[serde(rename = "publicKey")]
+    public_key: String,
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -131,10 +134,10 @@ pub(super) async fn invite(
     State(store): State<CloudStore>,
     Caller(member): Caller,
     Path(id): Path<String>,
-    Body(_): Body<Invite>,
+    Body(input): Body<Invite>,
 ) -> ApiResult<invitations::Created> {
     store
-        .transact(move |tx| invitations::create(tx, &member, &id))
+        .transact(move |tx| invitations::create(tx, &member, &id, &input.public_key))
         .await
         .map(Data)
 }

@@ -181,9 +181,12 @@ impl Client {
     }
 
     pub async fn invite(&self) -> String {
-        self.post(&format!("{NORTHWIND}/invitations"), json!({}))
-            .await
-            .str("link")
+        self.post(
+            &format!("{NORTHWIND}/invitations"),
+            json!({"publicKey":"AQ".repeat(21)+"A"}),
+        )
+        .await
+        .str("link")
     }
 
     pub async fn accept(&self, link: &str) -> Reply {

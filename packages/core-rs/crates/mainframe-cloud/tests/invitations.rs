@@ -18,7 +18,9 @@ async fn preview_names_the_inviter_without_granting_access_or_exposing_the_link(
         .create_northwind()
         .await
         .fails(StatusCode::CONFLICT, "project_exists");
-    let created = owner.post(INVITES, json!({})).await;
+    let created = owner
+        .post(INVITES, json!({"publicKey":"AQ".repeat(21)+"A"}))
+        .await;
     let link = created.str("link");
     assert!(link.starts_with("mainframe://invite#"));
     let preview = guest.post(PREVIEW, json!({"link":link})).await;
@@ -42,7 +44,7 @@ async fn preview_names_the_inviter_without_granting_access_or_exposing_the_link(
     assert_eq!(joined.str("role"), "member");
     assert_eq!(joined.data(), guest.accept(&link).await.data());
     guest
-        .post(INVITES, json!({}))
+        .post(INVITES, json!({"publicKey":"AQ".repeat(21)+"A"}))
         .await
         .fails(StatusCode::FORBIDDEN, "owner_required");
     assert!(owner.list(INVITES).await.is_empty());
@@ -73,7 +75,9 @@ async fn withdrawn_declined_and_expired_links_have_no_access() {
     let owner = h.client(&person("Owner"));
     let guest = h.client(&person("Guest"));
     owner.create_northwind().await.data();
-    let invite = owner.post(INVITES, json!({})).await;
+    let invite = owner
+        .post(INVITES, json!({"publicKey":"AQ".repeat(21)+"A"}))
+        .await;
     let revoke = format!("{INVITES}/{}", invite.str("id"));
     guest
         .delete(&revoke)
