@@ -14,6 +14,7 @@ export type CloudProject = Membership & {
   /** Grows with each replacement, so a member's worker knows to start a new conversation. */
   coordinatorRevision: number;
 };
+export type CloudCoordinator = { name: string | null; revision: number };
 export type CloudMember = Membership & CloudProfile;
 export type CloudInvitation = {
   id: string;
@@ -87,6 +88,9 @@ export function createCloudApi(transport: CloudTransport) {
       request<CloudProject>('/v1/projects', 'POST', { id, name }),
     project: (id: string) => request<CloudProject>(project(id)),
     deleteProject: (id: string) => request<null>(project(id), 'DELETE'),
+    coordinator: (id: string) => request<CloudCoordinator>(`${project(id)}/coordinator`),
+    replaceCoordinator: (id: string, name: string, revision: number) =>
+      request<CloudCoordinator>(`${project(id)}/coordinator`, 'PUT', { name, revision }),
     members: (id: string) => request<CloudMember[]>(`${project(id)}/members`),
     transfer: (id: string, membershipId: string) =>
       request<CloudProject>(`${project(id)}/transfer`, 'POST', { membershipId }),

@@ -145,6 +145,7 @@ pub(crate) fn remove_member(
         ));
     }
     crate::workers::end_membership(tx, membership_id)?;
+    crate::handoffs::withdraw_for(tx, project_id, membership_id)?;
     tx.execute(
         "UPDATE invitations SET status='revoked' WHERE invited_by=?1 AND status='pending'",
         [membership_id],

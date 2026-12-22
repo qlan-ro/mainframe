@@ -70,10 +70,19 @@ async fn every_member_reads_the_replaced_coordinator_name() {
     let project = team.james.get(NORTHWIND).await;
     assert_eq!(project.data()["coordinatorName"], json!(null));
     assert_eq!(project.data()["coordinatorRevision"], 0);
-    harness.sql(
-        "UPDATE projects SET coordinator_name = ?1, coordinator_revision = 1",
-        &["Scout"],
-    );
+    let path = format!("{NORTHWIND}/coordinator");
+    let edit = json!({"name":"Scout","revision":0});
+    team.olivia
+        .put(&path, edit.clone())
+        .await
+        .fails(StatusCode::FORBIDDEN, "owner_required");
+    let saved = team.james.put(&path, edit.clone()).await;
+    assert_eq!(saved.data(), &json!({"name":"Scout","revision":1}));
+    assert_eq!(team.olivia.get(&path).await.data(), saved.data());
+    team.james
+        .put(&path, edit)
+        .await
+        .fails(StatusCode::CONFLICT, "stale_revision");
     let invitation = team.james.invite().await;
     let erin = harness.client(&person("Erin"));
     let joined = erin.accept(&invitation).await;
@@ -82,6 +91,12 @@ async fn every_member_reads_the_replaced_coordinator_name() {
         assert_eq!(seen["coordinatorName"], "Scout");
         assert_eq!(seen["coordinatorRevision"], 1);
     }
+    team.james
+        .put(&path, json!({"name":"Scout","revision":1}))
+        .await
+        .data();
+    let workspace = team.olivia.get("/v1/workspace").await;
+    assert_eq!(workspace.data()["projects"][0]["coordinatorRevision"], 2);
 }
 
 #[tokio::test]

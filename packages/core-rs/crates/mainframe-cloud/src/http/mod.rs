@@ -1,5 +1,7 @@
 mod artifacts;
 mod bots;
+mod coordinator;
+mod handoffs;
 mod issues;
 mod knowledge;
 mod membership;
@@ -37,12 +39,17 @@ async fn project<T: Send + 'static>(
 /// routes that share the store. Every route requires a `VerifiedMember`.
 fn routes() -> Router<CloudStore> {
     Router::new()
+        .nest("/v1/projects/{id}", handoffs::routes())
         .nest("/v1/projects/{id}", artifacts::routes())
         .nest("/v1/projects/{id}", templates::routes())
         .nest("/v1/projects/{id}", share_routes())
         .nest("/v1/projects/{id}", workers::routes())
         .nest("/v1/projects/{id}", bots::routes())
         .nest("/v1/projects/{id}/knowledge", knowledge::routes())
+        .route(
+            "/v1/projects/{id}/coordinator",
+            get(coordinator::read).put(coordinator::replace),
+        )
         .route("/v1/me", get(membership::me))
         .route("/v1/workspace", get(membership::workspace))
         .route(
@@ -59,17 +66,7 @@ fn routes() -> Router<CloudStore> {
             delete(membership::remove_member),
         )
         .route("/v1/projects/{id}/transfer", post(membership::transfer))
-        .route(
-            "/v1/projects/{id}/invitations",
-            get(membership::project_invitations).post(membership::invite),
-        )
-        .route(
-            "/v1/projects/{id}/invitations/{invitation_id}",
-            delete(membership::revoke_invitation),
-        )
-        .route("/v1/invitations/preview", post(membership::preview))
-        .route("/v1/invitations/accept", post(membership::accept))
-        .route("/v1/invitations/decline", post(membership::decline))
+        .merge(invitation_routes())
         .route(
             "/v1/projects/{id}/issues",
             get(issues::list).post(issues::create),
@@ -82,6 +79,21 @@ fn routes() -> Router<CloudStore> {
             "/v1/projects/{id}/issues/{issue_id}/comments",
             get(issues::comments).post(issues::add_comment),
         )
+}
+
+fn invitation_routes() -> Router<CloudStore> {
+    Router::new()
+        .route(
+            "/v1/projects/{id}/invitations",
+            get(membership::project_invitations).post(membership::invite),
+        )
+        .route(
+            "/v1/projects/{id}/invitations/{invitation_id}",
+            delete(membership::revoke_invitation),
+        )
+        .route("/v1/invitations/preview", post(membership::preview))
+        .route("/v1/invitations/accept", post(membership::accept))
+        .route("/v1/invitations/decline", post(membership::decline))
 }
 
 /// The worker callbacks authenticate with a ticket instead of a member session.
