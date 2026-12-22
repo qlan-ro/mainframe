@@ -83,6 +83,25 @@ impl Channel {
         serde_json::from_slice(&self.recv().await?).map_err(|_| Error::Protocol)
     }
 
+    pub async fn confirm_current(
+        &mut self,
+        last: &Snapshot,
+        request: &Cursor,
+        revision: &str,
+    ) -> Result<bool, Error> {
+        if self.kind != Kind::Share || self.side != Side::Owner {
+            return Err(Error::Protocol);
+        }
+        if request.revision != revision
+            || last.revision != revision
+            || request.after != last.rows.len()
+        {
+            return Ok(false);
+        }
+        self.send(&0_u32.to_be_bytes()).await?;
+        Ok(true)
+    }
+
     pub async fn respond(
         &mut self,
         last: &mut Snapshot,
@@ -109,6 +128,9 @@ impl Channel {
         self.send(&encode(&last.cursor())?).await?;
         let size = u32::from_be_bytes(self.recv().await?.try_into().map_err(|_| Error::Protocol)?)
             as usize;
+        if size == 0 {
+            return Ok(None);
+        }
         if size > LIMIT + 128 {
             return Err(Error::Size);
         }

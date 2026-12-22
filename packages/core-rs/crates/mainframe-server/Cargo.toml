@@ -25,6 +25,7 @@ workspace = true
 test-support = []
 
 [dependencies]
+futures-util = "0.3"
 cssparser.workspace = true
 html5ever.workspace = true
 percent-encoding.workspace = true
