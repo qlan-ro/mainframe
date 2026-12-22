@@ -104,11 +104,8 @@ async fn rejoining_gets_a_fresh_workspace_and_never_restores_revoked_access() {
         .delete(&format!("{NORTHWIND}/members/{old}"))
         .await
         .data();
-    let new = t
-        .olivia
-        .accept(&t.james.invite().await)
-        .await
-        .str("membershipId");
+    let invited = t.james.invite().await;
+    let new = t.olivia.accept(&invited).await.str("membershipId");
     let now = workspace(&t.olivia, &key).await;
     assert!(now.is_string());
     assert_ne!(now, before);

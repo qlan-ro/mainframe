@@ -80,6 +80,31 @@ struct Session {
 }
 
 impl Session {
+    fn new(
+        tx: &Transaction<'_>,
+        access: &Access,
+        worker: &str,
+        bot: &str,
+    ) -> Result<Self, ApiError> {
+        let project = &access.project.id;
+        let member = access.membership_id();
+        let (_, revision) = live_grant(tx, project, worker, member)?.ok_or_else(|| {
+            ApiError::not_found("bot_not_found", "This shared bot is unavailable.")
+        })?;
+        let expires = Utc::now() + LIFETIME;
+        Ok(Self {
+            user_id: access.user_id.clone(),
+            session_id: access.session_id.clone(),
+            project: project.clone(),
+            worker: worker.to_owned(),
+            bot: bot.to_owned(),
+            member: member.to_owned(),
+            revision,
+            deadline: Instant::now() + LIFETIME,
+            expires,
+        })
+    }
+
     fn matches(&self, input: &Check) -> bool {
         self.project == input.project_id
             && self.worker == input.worker_id
@@ -177,24 +202,8 @@ impl BotTickets {
         worker: &str,
         bot: &str,
     ) -> Result<Issued, ApiError> {
-        let project = &access.project.id;
-        let member = access.membership_id();
-        let (_, revision) = live_grant(tx, project, worker, member)?.ok_or_else(|| {
-            ApiError::not_found("bot_not_found", "This shared bot is unavailable.")
-        })?;
-        let revoked = last_revocation(tx, worker, member)?;
-        let expires = Utc::now() + LIFETIME;
-        let session = Session {
-            user_id: access.user_id.clone(),
-            session_id: access.session_id.clone(),
-            project: project.clone(),
-            worker: worker.to_owned(),
-            bot: bot.to_owned(),
-            member: member.to_owned(),
-            revision,
-            deadline: Instant::now() + LIFETIME,
-            expires,
-        };
+        let session = Session::new(tx, access, worker, bot)?;
+        let revoked = last_revocation(tx, worker, access.membership_id())?;
         let mut tickets = self.lock()?;
         tickets.retain(|_, s| {
             s.live()
@@ -222,7 +231,7 @@ impl BotTickets {
         }
         let issued = Issued {
             ticket: URL_SAFE_NO_PAD.encode(rand::random::<[u8; 32]>()),
-            expires_at: expires.to_rfc3339_opts(SecondsFormat::Millis, true),
+            expires_at: session.expires.to_rfc3339_opts(SecondsFormat::Millis, true),
             bot_id: bot.to_owned(),
         };
         tickets.insert(issued.ticket.clone(), session);
