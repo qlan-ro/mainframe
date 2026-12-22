@@ -65,7 +65,8 @@ mod tests {
     #[test]
     fn move_contracts_match_the_fixture_the_clients_parse() {
         let fixture: Value =
-            serde_json::from_str(include_str!("../tests/fixtures/session-move.json")).unwrap();
+            serde_json::from_str(include_str!("../tests/fixtures/moves/session-move.json"))
+                .unwrap();
         for request in fixture["requests"].as_array().unwrap() {
             let parsed: MoveRequest = serde_json::from_value(request.clone()).unwrap();
             assert_eq!(&serde_json::to_value(parsed).unwrap(), request);

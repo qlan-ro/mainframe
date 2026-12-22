@@ -10,7 +10,7 @@ import {
 
 const fixture = JSON.parse(
   readFileSync(
-    new URL('../../../core-rs/crates/mainframe-types/tests/fixtures/session-move.json', import.meta.url),
+    new URL('../../../core-rs/crates/mainframe-types/tests/fixtures/moves/session-move.json', import.meta.url),
     'utf8',
   ),
 ) as { limits: unknown; requests: unknown[] };

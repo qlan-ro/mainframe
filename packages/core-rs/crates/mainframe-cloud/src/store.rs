@@ -9,7 +9,26 @@ use crate::error::ApiError;
 use crate::identity::VerifiedMember;
 use crate::workers::tickets::Tickets;
 
-const SCHEMA_VERSION: i64 = 11;
+/// Step `n` upgrades a version `n` database to version `n + 1`.
+const STEPS: [&str; 11] = [
+    include_str!("schema.sql"),
+    include_str!("artifacts/schema.sql"),
+    include_str!("templates/schema.sql"),
+    include_str!("shares/schema.sql"),
+    include_str!("knowledge.sql"),
+    include_str!("workers/schema.sql"),
+    include_str!("bots/schema.sql"),
+    "CREATE TABLE branch_sources (
+       share_id TEXT PRIMARY KEY REFERENCES shares(id) ON DELETE CASCADE,
+       ticket_hash BLOB UNIQUE NOT NULL
+     )",
+    "ALTER TABLE project_workers ADD COLUMN project_wide INTEGER NOT NULL DEFAULT 0
+     CHECK (project_wide IN (0, 1))",
+    include_str!("handoffs/schema.sql"),
+    "ALTER TABLE projects ADD COLUMN coordinator_name TEXT;
+     ALTER TABLE projects ADD COLUMN coordinator_revision INTEGER NOT NULL DEFAULT 0;",
+];
+const SCHEMA_VERSION: i64 = STEPS.len() as i64;
 
 #[derive(Debug, thiserror::Error)]
 pub enum CloudStoreError {
@@ -87,49 +106,10 @@ fn migrate(conn: &mut Connection) -> Result<(), CloudStoreError> {
     }
     if version < SCHEMA_VERSION {
         let tx = conn.transaction()?;
-        if version == 0 {
-            tx.execute_batch(include_str!("schema.sql"))?;
-        }
-        if version < 2 {
-            tx.execute_batch(include_str!("artifacts/schema.sql"))?;
-        }
-        if version < 3 {
-            tx.execute_batch(include_str!("templates/schema.sql"))?;
-        }
-        if version < 4 {
-            tx.execute_batch(include_str!("shares/schema.sql"))?;
-        }
-        if version < 5 {
-            tx.execute_batch(include_str!("knowledge.sql"))?;
-        }
-        if version < 6 {
-            tx.execute_batch(include_str!("workers/schema.sql"))?;
-        }
-        if version < 7 {
-            tx.execute_batch(include_str!("bots/schema.sql"))?;
-        }
-        if version < 8 {
-            tx.execute_batch(
-                "CREATE TABLE branch_sources (
-              share_id TEXT PRIMARY KEY REFERENCES shares(id) ON DELETE CASCADE,
-              ticket_hash BLOB UNIQUE NOT NULL
-            )",
-            )?;
-        }
-        if version < 9 {
-            tx.execute_batch(
-                "ALTER TABLE project_workers ADD COLUMN project_wide INTEGER NOT NULL DEFAULT 0
-                 CHECK (project_wide IN (0, 1))",
-            )?;
-        }
-        if version < 10 {
-            tx.execute_batch(include_str!("handoffs/schema.sql"))?;
-        }
-        if version < 11 {
-            tx.execute_batch(
-                "ALTER TABLE projects ADD COLUMN coordinator_name TEXT;
-                 ALTER TABLE projects ADD COLUMN coordinator_revision INTEGER NOT NULL DEFAULT 0;",
-            )?;
+        for (from, step) in (0_i64..).zip(STEPS) {
+            if from >= version {
+                tx.execute_batch(step)?;
+            }
         }
         tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         tx.commit()?;
