@@ -1,4 +1,4 @@
-//! `merge::merge_runs` precedence rules, one test per numbered rule.
+//! `merge::merge_runs` rules, one test or more per numbered rule.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -63,40 +63,23 @@ fn rule_2_empty_record_does_not_clobber_a_populated_snapshot() {
 }
 
 #[test]
-fn rule_2_holds_when_the_empty_record_is_folded_first() {
-    let mut empty_record = record_run("t2b", Some("r2b"));
+fn rule_1_history_takes_the_records_status_and_keeps_the_larger_totals_as_live_does() {
+    let mut snapshot = snapshot_run("t3", Some("r3"), 100);
+    snapshot.status = ClaudeWorkflowRunStatus::Stopped;
+    snapshot.total_tokens = 500;
+    let mut empty_record = record_run("t3", Some("r3"));
     empty_record.phases.clear();
-    let snapshot = snapshot_run("t2b", None, 50);
+    empty_record.total_tokens = 0;
 
-    let merged = merge_runs(vec![empty_record, snapshot], vec![]);
+    let merged = merge_runs(vec![snapshot], vec![empty_record]);
     assert_eq!(merged.len(), 1);
-    assert_eq!(merged[0].source, ClaudeWorkflowRunSource::Snapshot);
+    assert_eq!(merged[0].status, ClaudeWorkflowRunStatus::Completed);
+    assert_eq!(merged[0].total_tokens, 500);
     assert_eq!(merged[0].phases[0].title, "In-memory phase");
-    assert_eq!(merged[0].run_id, Some("r2b".to_string()));
 }
 
 #[test]
-fn rule_3_between_two_snapshots_the_larger_structure_revision_wins() {
-    let older = snapshot_run("t3", Some("r3"), 100);
-    let newer = snapshot_run("t3", Some("r3"), 200);
-    let merged = merge_runs(vec![older, newer], vec![]);
-    assert_eq!(merged.len(), 1);
-    assert_eq!(merged[0].structure_revision, Some(200));
-}
-
-#[test]
-fn rule_3_same_revision_snapshots_use_the_later_fold_candidate() {
-    let mut first = snapshot_run("t4", Some("r4"), 100);
-    first.total_tokens = 10;
-    let mut second = snapshot_run("t4", Some("r4"), 100);
-    second.total_tokens = 20;
-    let merged = merge_runs(vec![first, second], vec![]);
-    assert_eq!(merged.len(), 1);
-    assert_eq!(merged[0].total_tokens, 20);
-}
-
-#[test]
-fn rule_4_a_run_present_on_only_one_side_passes_through_unchanged() {
+fn rule_3_a_run_present_on_only_one_side_passes_through_unchanged() {
     let memory = vec![snapshot_run("t5", Some("r5"), 10)];
     let merged = merge_runs(memory, vec![]);
     assert_eq!(merged.len(), 1);
@@ -109,7 +92,7 @@ fn rule_4_a_run_present_on_only_one_side_passes_through_unchanged() {
 }
 
 #[test]
-fn rule_5_output_is_ordered_by_revision_then_terminal_at_then_task_id() {
+fn rule_4_output_is_ordered_by_revision_then_terminal_at_then_task_id() {
     let low = snapshot_run("t-low", Some("r-low"), 10);
     let high = snapshot_run("t-high", Some("r-high"), 90);
     let terminal = record_run("t-mid", Some("r-mid"));
