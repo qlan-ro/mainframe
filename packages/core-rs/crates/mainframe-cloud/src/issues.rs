@@ -187,9 +187,16 @@ pub(crate) fn update(
         check_status(&status)?;
         issue.status = status;
     }
-    if let Some(assignee) = patch.assignee_id {
+    if let Some(assignee) = patch.assignee_id
+        && assignee != issue.assignee_id
+    {
         check_assignee(tx, access, assignee.as_deref())?;
         issue.assignee_id = assignee;
+    } else if issue.status != "done"
+        && let Some(id) = &issue.assignee_id
+        && !is_live_membership(tx, &access.project.id, id)?
+    {
+        issue.assignee_id = None;
     }
     tx.execute(
         "UPDATE issues SET title = ?2, description = ?3, status = ?4, assignee_id = ?5,

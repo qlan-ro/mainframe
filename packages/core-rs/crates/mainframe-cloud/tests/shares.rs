@@ -24,7 +24,7 @@ async fn only_the_author_sees_the_selection_and_each_viewer_gets_their_live_id()
     let t = team(&h).await;
     let sam = h.client(&person("Sam"));
     let sam_id = sam
-        .accept(&t.james.invite("sam@example.test").await)
+        .accept(&t.james.invite().await)
         .await
         .str("membershipId");
     let input = selected(&[&sam_id, &t.james_membership]);
@@ -87,7 +87,7 @@ async fn rejoining_restores_project_access_but_not_selection() {
         t.james.get(&selected_path).await.data()["membershipIds"],
         json!([])
     );
-    let invitation = t.james.invite("olivia@example.test").await;
+    let invitation = t.james.invite().await;
     let fresh = t.olivia.accept(&invitation).await.str("membershipId");
     assert_ne!(fresh, t.olivia_membership);
     assert_eq!(
@@ -126,10 +126,7 @@ async fn author_departure_ends_a_share_even_after_rejoining() {
         .get(&path)
         .await
         .fails(StatusCode::NOT_FOUND, "share_not_found");
-    t.olivia
-        .accept(&t.james.invite("olivia@example.test").await)
-        .await
-        .data();
+    t.olivia.accept(&t.james.invite().await).await.data();
     assert!(t.james.list(SHARES).await.is_empty());
     t.olivia
         .delete(&path)
@@ -151,7 +148,7 @@ async fn reconnect_and_retry_respect_the_latest_audience_and_revocation() {
     let t = team(&h).await;
     let sam = h.client(&person("Sam"));
     let sam_id = sam
-        .accept(&t.james.invite("sam@example.test").await)
+        .accept(&t.james.invite().await)
         .await
         .str("membershipId");
     let created = t.james.post(SHARES, grant()).await;

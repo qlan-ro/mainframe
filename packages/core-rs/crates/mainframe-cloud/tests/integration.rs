@@ -32,11 +32,11 @@ async fn workspace_excludes_ended_memberships_and_pre_join_assignments() {
         .delete(&format!("{project}/members/{}", t.olivia_membership))
         .await
         .data();
-    let invitation = t.james.invite("olivia@example.test").await;
+    let invitation = t.james.invite().await;
     let removed = t.olivia.get(url).await;
     assert_eq!(removed.data()["issues"], json!([]));
     assert_eq!(removed.data()["projects"], json!([]));
-    assert_eq!(removed.data()["invitations"][0]["id"], invitation);
+    assert!(removed.data().get("invitations").is_none());
     t.olivia.accept(&invitation).await.data();
     let rejoined = t.olivia.get(url).await;
     assert_ne!(

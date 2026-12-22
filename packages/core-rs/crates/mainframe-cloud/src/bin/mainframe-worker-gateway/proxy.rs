@@ -27,7 +27,9 @@ const REQUEST_HEADERS: [HeaderName; 6] = [
     header::IF_MATCH,
 ];
 
-const RESPONSE_HEADERS: [HeaderName; 8] = [
+const RESPONSE_HEADERS: [HeaderName; 10] = [
+    HeaderName::from_static("x-output-truncated"),
+    header::ACCESS_CONTROL_EXPOSE_HEADERS,
     header::CONTENT_TYPE,
     header::CONTENT_LENGTH,
     header::CONTENT_DISPOSITION,

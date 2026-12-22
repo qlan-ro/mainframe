@@ -1,30 +1,60 @@
 # Cloud contracts
 
-Mainframe Cloud is one separate service. The loopback instance is for integration tests. Do not mount these routes on worker daemons or expose a worker token to Cloud. The daemon continues to work without a Cloud account.
+Run Mainframe Cloud as a separate service. Do not mount these routes on worker daemons or expose a worker token to Cloud. The daemon continues to work without a Cloud account.
 
-## Identity
+## Deploy Cloud
 
-The service accepts an access token validated by the configured identity provider. The service supplies the verified identity to the router as an Axum Extension. Never read the caller from the body, query or a forwarded header. Protect every record with a live membership check. An invite grants nothing before acceptance. The client uses its own Cloud session, separate from daemon pairing and provider accounts. Signing out clears all shared state, preserving local projects and personal worker pairings.
+Run one `mainframe-cloud` process behind an HTTPS reverse proxy. The process binds to IPv4 loopback. Keep SQLite and its WAL files on persistent storage. Pending device sign-ins and live connections stay in memory, so a restart interrupts them. Issued sessions and project records survive.
 
-The membership library in `packages/core-rs/crates/mainframe-cloud` exports `VerifiedMember { subject: String, email: String, name: String }` and `CloudStore::open(path: &std::path::Path)`. The entry point `router(store: CloudStore) -> axum::Router` serves paths starting with `/v1`. The service binary, login and client are separate changes. SQLite lives in the service data directory. No import from the desktop database.
+| Service variable | What to set |
+| --- | --- |
+| `MAINFRAME_CLOUD_DATABASE` | Path to the writable Cloud SQLite file in the service data directory |
+| `MAINFRAME_CLOUD_PORT` | Loopback port for the public proxy |
+| `MAINFRAME_CLOUD_ORIGINS` | Comma-separated list of exact desktop webview origins allowed by CORS, including scheme and any port. Wildcards and `null` are rejected. |
+| `MAINFRAME_CLOUD_GITHUB_CLIENT_ID` | Client ID from the OAuth app below |
+| `MAINFRAME_CLOUD_QUEUE_PORT` | Optional second loopback port for private worker queue checks. Keep it off the public proxy. |
+
+Set `VITE_MAINFRAME_CLOUD_URL` for desktop builds and `EXPO_PUBLIC_MAINFRAME_CLOUD_URL` for mobile builds to the public HTTPS origin without a path. Allow outbound HTTPS from Cloud to `github.com` and `api.github.com`. Keep authorization headers, request bodies and response bodies out of logs. Rate-limit public sign-in requests at the proxy.
+
+### Register the GitHub OAuth app
+
+1. In GitHub, open **Settings → Developer settings → OAuth Apps → New OAuth App**. For a first app the button says **Register a new application**. See [GitHub's registration instructions](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app).
+2. Enter **Mainframe Cloud** as the application name and the public product website as the homepage URL. For **Authorization callback URL**, enter the public HTTPS Cloud origin followed by `/oauth/github/callback`. Use a domain you control. GitHub requires this field at registration. Device sign-in never redirects there, so leave that path unhandled.
+3. Check **Enable Device Flow** and keep expiring access tokens enabled if offered. Click **Register application**. Copy the Client ID into the service variable above and restart Cloud. Skip client secret generation.
+4. Cloud omits `scope`. [GitHub's default access](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps) covers public profile information. Cloud uses the grant once to read `GET /user`, discards the GitHub credentials and identifies the account by `github` plus the numeric user ID. The profile name or login is for display only.
+
+### Sign in and renew a session
+
+Use `createCloudAuthApi` from client-core. Use a transport without a bearer token for device authorization, polling and refresh. See [GitHub's device flow](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#device-flow).
+
+1. POST `/v1/auth/device`. Show `userCode` and open `verificationUri` in the system browser. Keep the opaque Cloud `deviceCode` private.
+2. Wait `interval` seconds, then POST `/v1/auth/token` with `{deviceCode}`. Repeat after `authorization_pending`. Add five seconds to the interval on `slow_down`. Stop on cancellation, `access_denied`, `expired_token` or after `expiresIn` seconds. Provider failures return 503 and leave existing Cloud sessions intact. After a 503 or a dropped connection, keep polling with the same `deviceCode` until it expires. A poll sent while another one is running returns `authorization_pending`. After a dropped connection this can last 25 seconds.
+3. Success returns `{accessToken,refreshToken,expiresIn,refreshExpiresIn}`. Lifetimes are in seconds. Send the access token as a bearer token for member requests. Keep it in memory. Store the refresh token in the system keychain or mobile secure storage.
+4. Before access expires, POST `/v1/auth/refresh` with `{refreshToken}`. Serialize refreshes per device and replace both credentials together. Access lasts up to 15 minutes. Rotation preserves the original 90-day deadline. Replaying a spent refresh token revokes that device's session, including its newest credentials. If a response was lost, sign in again.
+5. With a valid access token, POST `/v1/auth/sign-out` for this device or `/v1/auth/sign-out-everywhere` for the whole account. Clear local credentials and abort that account's requests. Personal worker pairings stay independent.
+
+Cloud stores hashes of session secrets. Each member request checks SQLite and receives its identity from service middleware. Worker and bot ticket checks also require the issuing session to remain live. Existing sessions work during GitHub outages. Revoking the GitHub grant alone does not end a Cloud session.
 
 ## Requests
 
 JSON uses camelCase. Success returns `{data: T}`. Errors return `{error: string, code: string}` with the corresponding HTTP status. Lists return arrays in data. Use opaque IDs. Dates are UTC ISO strings.
 
 - GET /v1/me returns a Member profile, without membershipId or role. GET /v1/projects lists joined projects. POST /v1/projects accepts `{id,name}` and returns Project. Preserve the local ID. Repeating the operation as owner returns the existing project. No file paths or account data in this request.
-- GET /v1/projects/{id} returns Project. GET /v1/projects/{id}/members returns Member[]. POST /v1/projects/{id}/invitations accepts `{email}` and returns Invitation. The owner can list pending invitations there or DELETE an invitation by appending its ID.
-- GET /v1/invitations lists pending invitations for the signed-in verified email. POST /v1/invitations/{id}/accept returns Project. POST /v1/invitations/{id}/decline dismisses the invite. A repeat acceptance for the same live membership is safe. An old invitation cannot resurrect revoked access.
+- GET /v1/projects/{id} returns Project. GET /v1/projects/{id}/members returns Member[].
+- GET /v1/projects/{id}/coordinator returns `{name,revision}`. The owner sends PUT with `{name,revision}` using the last revision they read. A stale revision returns 409. Each replacement increments the revision, even if the name stays the same. Every member sees both fields in project and workspace reads.
 - DELETE /v1/projects/{id}/members/{membershipId} removes a member or allows them to leave. POST /v1/projects/{id}/transfer accepts `{membershipId}` and returns Project. Only the owner can DELETE /v1/projects/{id}. A removed or deleted project must disappear from the caller’s accessible set immediately.
-- GET and POST /v1/projects/{id}/issues list or create a project issue. Creation accepts `{title, description?, assigneeId?, requestId}`. GET and PATCH /v1/projects/{id}/issues/{issueId} read or update. PATCH accepts `{revision, title?, description?, status?, assigneeId?}`. Omission preserves an assignee, null clears it. GET and POST under /comments list or append `{body,requestId}`. Only active members may use issues. Reject stale edits with 409. Removing a member clears unfinished assignments in that transaction.
+- GET and POST /v1/projects/{id}/issues list or create a project issue. Creation accepts `{title, description?, assigneeId?, requestId}`. GET and PATCH /v1/projects/{id}/issues/{issueId} read or update. PATCH accepts `{revision, title?, description?, status?, assigneeId?}`. Omission preserves an assignee, null clears it. GET and POST under /comments list or append `{body,requestId}`. Only active members may use issues. Reject stale edits with 409. Removing a member clears unfinished assignments in that transaction. Finished issues keep their former assignee until reopened.
+
+Cloud retires deleted project IDs so old URLs cannot open a different project.
 
 ## Response shapes
 
 ```ts
-type Profile = {id:string, email:string, name:string}
+type Profile = {id:string, name:string}
 type Member = Profile & {membershipId:string,role:'owner'|'member'}
-type Project = {id:string,name:string,role:'owner'|'member',membershipId:string}
-type Invitation = {id:string,projectId:string,projectName:string,email:string,expiresAt:string}
+type Project = {id:string,name:string,role:'owner'|'member',membershipId:string,
+  coordinatorName:string|null,coordinatorRevision:number}
+type Invitation = {id:string,projectId:string,projectName:string,inviterName:string,expiresAt:string}
 type Issue = {id:string,projectId:string,title:string,description:string,status:'open'|'in_progress'|'done',
   authorId:string,assigneeId:string|null,revision:number,createdAt:string,updatedAt:string}
 type Comment = {id:string,issueId:string,authorId:string,body:string,createdAt:string}
@@ -32,25 +62,30 @@ type Comment = {id:string,issueId:string,authorId:string,body:string,createdAt:s
 
 Author and assignee IDs are membership IDs. Preserve historical attribution. Every admission gets a new membership ID. Bind individual grants to that ID. A reconnect grants no new access by itself. Use worker-local IDs independently for sessions. A membership grants no access to the owner's worker.
 
-## Desktop sign-in
+## Invitation links
 
-Use a device code in the system browser. The desktop only contacts the Cloud address configured at build time with `VITE_MAINFRAME_CLOUD_URL`. Require HTTPS except for a loopback test service. Keep the Cloud access token in memory for the session. Cancellation, sign-out and expiry invalidate that account's pending requests. Never use a worker authorization header for this client.
+The owner sends POST `/v1/projects/{id}/invitations` with `{}`. The response contains an Invitation plus a one-time `link` in the form `mainframe://invite#…`. Copy the whole link. Only its hash is stored. GET on the same path lists pending invitations without their links. DELETE `/v1/projects/{id}/invitations/{invitationId}` withdraws a link.
 
-The separate Cloud process listens on loopback behind the managed HTTPS endpoint. It needs a registered identity client and a database path. Configure the service process with these environment variables. Keep the client secret in the hosting service's secrets store.
+Send the complete `{link}` in the body of POST `/v1/invitations/preview`. Show the signed-in person the inviter and project before they choose. POST the same body to `/v1/invitations/accept` to join or `/v1/invitations/decline` to invalidate the link. Anyone with the link can use it once within seven days. Only the accepting membership can repeat acceptance. Leaving and rejoining never restores access through that link. When the owner removes someone, every pending link in the project is revoked. When someone leaves, only the links they created are revoked. A link created before the caller’s last membership in that project ended returns 410 `membership_ended`. The owner can create a new link to invite them back. Each account gets 20 attempts per minute across the three endpoints.
 
-- `MAINFRAME_CLOUD_PORT` and `MAINFRAME_CLOUD_DATABASE`
-- `MAINFRAME_CLOUD_ORIGINS`, the comma-separated desktop origins allowed by CORS
-- `MAINFRAME_CLOUD_ISSUER` and `MAINFRAME_CLOUD_AUDIENCE`
-- `MAINFRAME_CLOUD_CLIENT_ID` and `MAINFRAME_CLOUD_CLIENT_SECRET`
-- `MAINFRAME_CLOUD_DEVICE_URL`, `MAINFRAME_CLOUD_TOKEN_URL` and `MAINFRAME_CLOUD_INTROSPECT_URL`
+Cloud schema 12 removes email fields and discards old email invitations. Existing memberships remain. Schema 13 adds local sessions. Schema 14 adds hand-off expiry.
 
-The identity provider must support standard device authorization and token introspection with confidential client authentication. The active token's issuer, audience and client ID must match this configuration. Require a subject, verified email and expiry on every protected request. Bind membership to the issuer and subject. A fixture issuer is only for local tests. No production service or identity registration is created by a build.
+## Hand-offs between members
 
-A deleted project ID is retired. Old project URLs must never open unrelated content under a different owner. Only the opaque ID survives deletion.
+Use `createCloudHandoffsApi` with a project ID. POST `/v1/projects/{id}/handoffs` with `{sourceId,recipientId,title,requestId}`. Use a stable opaque reference that only the source worker can resolve and a recipient membership ID. Keep transcripts, credentials, paths and Git changes on the workers. Retrying the same request returns the existing offer. Each sender can have one open offer per source.
+
+GET the same path to list offers sent or received by this membership. The recipient can POST to `/{offerId}/accept` or `/{offerId}/decline` under that path. The sender can POST to `/{offerId}/withdraw`. The first decision wins. A conflicting decision returns 409. Pending offers expire after seven days. Removing either participant withdraws pending and accepted offers in the same transaction.
+
+An offline worker leaves the offer in place. Check both workers before accepting. An accepted offer waits for transfer, and Cloud never starts an agent. The transfer and its completion signal belong to the separate worker and relay implementation.
+
+## Resource limits
+
+- Each viewer can open four connections per share and 32 across projects. Each share allows 64, each project 256 and the service 4,096. Pending and answered connections count together.
+- Each project can register 32 active workers. Worker tickets allow 32 per workspace. Shared bot tickets allow 32 per membership per bot. Each ticket pool separately allows 64 per account, 512 per project and 16,384 across the service. A full pool returns 429.
 
 ## Desktop refresh
 
-GET `/v1/workspace` reads the verified member’s projects, pending invitations and shared issues in one transaction. The desktop refreshes after a change, on focus, on reconnect and every 15 seconds while visible. A failed refresh hides shared content until access can be checked again. Sign-out aborts the account’s requests. No personal todo or session is sent to this endpoint.
+GET `/v1/workspace` reads the verified member’s projects and shared issues in one transaction. The desktop refreshes after a change, on focus, on reconnect and every 15 seconds while visible. A failed refresh hides shared content until access can be checked again. Sign-out aborts the account’s requests. No personal todo or session is sent to this endpoint.
 
 ## Instructions and knowledge
 
