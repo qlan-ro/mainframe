@@ -1,3 +1,10 @@
+//! More equivalence scenarios; see `incremental_tests_equivalence_part_1.rs`.
+
+use crate::{RawChange, RawChanges};
+use mainframe_types::tool_call_timing::ToolCallTiming;
+
+use super::harness::*;
+
 #[test]
 fn a_nested_append_preserves_tool_call_timing_in_the_settled_group() {
     let mut h = Harness::with_categories(task_categories());

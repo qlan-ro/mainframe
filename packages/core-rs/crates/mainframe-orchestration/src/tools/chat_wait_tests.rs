@@ -1,7 +1,10 @@
+use std::time::Duration;
+
 use serde_json::json;
 
 use super::*;
 use crate::input::golden::{fixture_keys, schema_properties};
+use crate::policy::MAX_SINGLE_WAIT_MS;
 use crate::ports::PendingPermissionView;
 use crate::test_support::{FakePort, service_with};
 
@@ -96,35 +99,48 @@ async fn a_request_above_the_safety_cap_returns_still_waiting_at_the_cap() {
     assert_eq!(start.elapsed(), Duration::from_millis(MAX_SINGLE_WAIT_MS));
 }
 
-/// The caller's original budget must actually run out: passing
-/// `remainingMs` back as the next call's `timeoutMs` (the tool's own
-/// instruction) eventually reaches a real `waitTimedOut`, instead of
-/// every call resetting to a fresh cap's worth of `stillWaiting`
-/// forever.
 #[tokio::test(start_paused = true)]
 async fn passing_remaining_ms_back_eventually_reaches_a_real_timeout() {
     let (svc, ctx, _port) = setup();
-    let requested = MAX_SINGLE_WAIT_MS + 1000;
-    let first = run(
-        &svc,
-        &ctx,
-        json!({ "chatId": "target", "timeoutMs": requested }),
-    )
-    .await
-    .unwrap();
-    assert_eq!(first["stillWaiting"], true);
-    assert_eq!(first["remainingMs"], 1000);
+    for requested in [45_001, 45_500, 45_999, 46_000] {
+        let start = tokio::time::Instant::now();
+        let args = json!({ "chatId": "target", "timeoutMs": requested });
+        let first = run(&svc, &ctx, args).await.unwrap();
+        assert_eq!(first["stillWaiting"], true);
+        let args = json!({ "chatId": "target", "timeoutMs": first["remainingMs"] });
+        let second = run(&svc, &ctx, args).await.unwrap();
+        assert_eq!(first["remainingMs"], 1000);
+        assert_eq!(second["waitTimedOut"], true);
+        assert_eq!(second["stillWaiting"], false);
+        assert_eq!(second["remainingMs"], Value::Null);
+        assert_eq!(start.elapsed(), Duration::from_millis(requested));
+    }
+}
 
-    let second = run(
-        &svc,
-        &ctx,
-        json!({ "chatId": "target", "timeoutMs": first["remainingMs"].as_u64().unwrap() }),
-    )
-    .await
-    .unwrap();
-    assert_eq!(second["waitTimedOut"], true);
-    assert_eq!(second["stillWaiting"], false);
-    assert_eq!(second["remainingMs"], Value::Null);
+#[tokio::test(start_paused = true)]
+async fn final_snapshot_matches_idle_after_a_failed_event_read() {
+    for timeout in [1000, 60_000] {
+        let (svc, ctx, port) = setup();
+        let args = json!({ "chatId": "target", "until": ["idle"], "timeoutMs": timeout });
+        let start = tokio::time::Instant::now();
+        let (out, ()) = tokio::join!(biased; run(&svc, &ctx, args), async {
+            port.update("target", |c| c.working = false);
+            port.lock().chat_reads_fail = true;
+            port.touch("target");
+            tokio::task::yield_now().await;
+            port.lock().chat_reads_fail = false;
+        });
+        let out = out.unwrap();
+        assert_eq!(
+            start.elapsed(),
+            Duration::from_millis(timeout.min(MAX_SINGLE_WAIT_MS))
+        );
+        assert_eq!(out["state"], "idle");
+        assert_eq!(out["matched"], "idle");
+        assert_eq!(out["stillWaiting"], false);
+        assert_eq!(out["waitTimedOut"], false);
+        assert_eq!(out["remainingMs"], Value::Null);
+    }
 }
 
 #[tokio::test]

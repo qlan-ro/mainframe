@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { HostProvider } from '@/lib/host';
 import { FakeHostBridge } from '@/lib/host/fake-adapter';
-import { NativeMessageActions } from '../../messages/native-message-actions';
 import { Prose } from '../../messages/turn/Prose';
 import { MarkdownBody } from '../markdown-text';
 import { installRevealClock, item, mountState, shown, threadState, tick } from './transcript-harness';
@@ -172,15 +171,7 @@ it.each(['empty', 'error'])('retries the home lookup when a reply reopens after 
   for (const link of chips()) expect(link).toHaveAttribute('data-file-path', '/local/notes/a.md');
 });
 
-it('leaves tool prose and native replies alone', () => {
-  const text = '/repo/a.ts and `src/a.ts`';
-  render(
-    <>
-      <Prose text={text} />
-      <NativeMessageActions.Provider value={vi.fn()}>
-        <MarkdownBody text={text} />
-      </NativeMessageActions.Provider>
-    </>,
-  );
+it('leaves tool prose alone', () => {
+  render(<Prose text="/repo/a.ts and `src/a.ts`" />);
   expect(chips()).toHaveLength(0);
 });

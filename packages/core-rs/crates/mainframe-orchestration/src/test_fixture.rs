@@ -40,6 +40,9 @@ pub(crate) fn fixture() -> Fixture {
 
 /// Makes `chat_id` finish its turn with `text` as its answer.
 pub(crate) async fn finish(f: &Fixture, chat_id: &str, text: &str) {
+    if f.port.lock().chats[chat_id].turn_running() {
+        f.tasks.deliver_queued_results(chat_id);
+    }
     let answer = ChatMessage {
         id: format!("{chat_id}-answer"),
         chat_id: chat_id.into(),

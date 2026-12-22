@@ -24,9 +24,9 @@ static JOURNALS: LazyLock<Mutex<VecDeque<(PathBuf, Slot)>>> = LazyLock::new(Defa
 
 /// What the run's journal says about one agent.
 #[derive(Debug, Default, Clone, PartialEq)]
-pub struct AgentJournal {
-    pub started: bool,
-    pub result: Option<Value>,
+pub(crate) struct AgentJournal {
+    pub(crate) started: bool,
+    pub(crate) result: Option<Value>,
 }
 
 /// What identifies one version of the file: a rewrite in place moves its
@@ -101,25 +101,9 @@ fn slot(path: &Path) -> Slot {
     slot
 }
 
-fn unreadable(path: &Path, err: &std::io::Error) {
-    if err.kind() != std::io::ErrorKind::NotFound {
-        tracing::warn!(path = %path.display(), error = %err, "workflow journal unreadable");
-    }
-}
-
-/// Reads the agent's entries from `journal.jsonl`; a missing or unreadable
-/// journal says nothing.
-pub async fn read_agent_journal(run_dir: &Path, agent_id: &str) -> AgentJournal {
-    match try_read_agent_journal(run_dir, agent_id).await {
-        Ok(journal) => journal,
-        Err(err) => {
-            unreadable(&run_dir.join("journal.jsonl"), &err);
-            AgentJournal::default()
-        }
-    }
-}
-
-pub(crate) async fn try_read_agent_journal(
+/// Reads the agent's entries from `journal.jsonl`; a missing journal says
+/// nothing.
+pub(crate) async fn read_agent_journal(
     run_dir: &Path,
     agent_id: &str,
 ) -> std::io::Result<AgentJournal> {

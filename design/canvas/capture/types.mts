@@ -6,6 +6,7 @@ export type Crop = [number, number, number, number];
 
 export interface CaptureState {
   id: string;
+  links?: Record<string, string>;
   /** Markdown-lite caption (`**bold**`, `` `code` ``). Leave out on a board that is one bare window. */
   caption?: string;
   /** Takes the page from the previous state (same group) to this one. */
@@ -51,6 +52,7 @@ export interface CaptureBoard {
   width: number;
   /** One full window and nothing else: no title, caption or margin. */
   bare?: boolean;
+  interactive?: boolean;
 }
 
 export interface CaptureArea {

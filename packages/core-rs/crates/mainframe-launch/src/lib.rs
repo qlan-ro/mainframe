@@ -20,7 +20,6 @@ mod launch_process_state;
 mod launch_registry;
 mod port_tunnel_registry;
 mod process;
-mod resolve_cloudflared;
 #[cfg(test)]
 mod test_support;
 mod tunnel_error;
@@ -36,13 +35,11 @@ pub use port_tunnel_registry::{
     PortTunnelRelease, PortTunnelRequest, PortTunnelScope, port_tunnel_label,
 };
 pub use process::{
-    ChildRegistryPort, FileChildRegistry, KillFn, ManagedChildEntry, ManagedChildKind,
-    ProcessQueryFn, SweepDeps, SweepPlatform, SweepResult, default_sweep_deps,
-    sweep_stray_children,
+    ChildRegistryPort, FileChildRegistry, InspectFn, KillFn, ManagedChildEntry, ManagedChildKind,
+    SweepDeps, SweepPlatform, SweepResult, default_sweep_deps, sweep_stray_children,
 };
-pub use resolve_cloudflared::{IsExecutableFn, ResolveCloudflaredDeps, resolve_cloudflared_path};
 pub use tunnel_error::TunnelStartError;
 pub use tunnel_manager::{
     BroadcastFn, DnsLookupFn, DnsRecheck, OriginCheckFn, TunnelConfig, TunnelManager,
-    TunnelManagerOptions, TunnelStartOptions,
+    TunnelStartOptions,
 };

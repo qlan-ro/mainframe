@@ -6,6 +6,7 @@ use serde_json::{Map, Value, json};
 use mainframe_types::settings::{EXECUTION_MODES, ExecutionMode};
 
 use super::ToolDef;
+use super::launch_common::inherited_workspace;
 use crate::calls::CallCtx;
 use crate::errors::ToolError;
 use crate::input::{Validate, object_schema, parse_args};
@@ -13,7 +14,7 @@ use crate::policy::{
     DEFAULT_WAIT_MS, MAX_ACTIVE_TASKS_PER_TREE, MAX_DEPTH, MAX_SINGLE_WAIT_MS, MAX_WAIT_MS,
     READ_MAX_CHARS, READ_MAX_ITEMS, effective_mode_rank, mode_label_supported, mode_meaning,
 };
-use crate::ports::{AdapterView, ChatView, LaunchWorkspace};
+use crate::ports::{AdapterView, ChatView};
 use crate::service::OrchestrationService;
 
 pub(super) fn definition() -> ToolDef {
@@ -154,13 +155,7 @@ async fn configured_effort(
     adapter: &AdapterView,
     caller: &ChatView,
 ) -> Result<Value, ToolError> {
-    let workspace = match &caller.worktree_path {
-        Some(path) => LaunchWorkspace::Shared {
-            worktree_path: Some(path.clone()),
-            branch_name: caller.branch_name.clone(),
-        },
-        None => LaunchWorkspace::ProjectRoot,
-    };
+    let workspace = inherited_workspace(caller);
     let cli = svc
         .port
         .cli_defaults(&adapter.id, &caller.project_id, &workspace)

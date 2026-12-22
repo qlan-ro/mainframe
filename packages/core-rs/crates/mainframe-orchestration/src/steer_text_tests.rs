@@ -13,7 +13,7 @@ async fn partial_read(attempt: Attempt) -> (Fixture, String, String, String) {
     let a = delegated(&f).await;
     crate::test_fixture::delegate(&f, &f.ctx, "another").await;
     let b = f.tasks.all().into_iter().find(|t| t.id != a.id).unwrap();
-    f.svc.hold("parent", crate::turn_flags::Hold::Boot);
+    f.svc.hold("parent");
     finish(&f, &a.child_chat_id, "first").await;
     finish(&f, &b.child_chat_id, "second").await;
     f.svc.release("parent");

@@ -36,7 +36,7 @@ impl Resources {
         ));
 
         let (tunnel_manager, port_tunnels, launch_registry) =
-            launch_handles(bound, &on_event, &child_registry).await;
+            launch_handles(bound, &on_event, &child_registry);
         let background_tasks =
             Arc::new(BackgroundTaskTracker::new().with_resolved_path(resolved_path.clone()));
         let claude_workflows = Arc::new(ClaudeWorkflowStore::new());
@@ -68,7 +68,7 @@ impl Resources {
     }
 }
 
-async fn launch_handles(
+fn launch_handles(
     bound: &BoundBootstrap,
     on_event: &BroadcastFn,
     child_registry: &Arc<dyn ChildRegistryPort>,
@@ -78,21 +78,10 @@ async fn launch_handles(
     Arc<LaunchRegistry>,
 ) {
     let resolved_path = &bound.input.resolved_path;
-    let cloudflared_path = resolve_cloudflared_path(ResolveCloudflaredDeps {
-        path: Some(resolved_path.as_str().to_string()),
-        ..Default::default()
-    })
-    .await;
-
     let tunnel_manager = Arc::new(
-        TunnelManager::with_options(
-            Some(Arc::clone(on_event)),
-            TunnelManagerOptions {
-                registry: Some(Arc::clone(child_registry)),
-                cloudflared_path,
-            },
-        )
-        .with_resolved_path(resolved_path.as_str()),
+        TunnelManager::new(Some(Arc::clone(on_event)))
+            .with_registry(Arc::clone(child_registry))
+            .with_resolved_path(resolved_path.as_str()),
     );
     let port_tunnels = Arc::new(PortTunnelRegistry::new(Arc::clone(&tunnel_manager)));
     let launch_registry = Arc::new(

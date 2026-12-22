@@ -39,11 +39,11 @@ fn task_updated_payload_prefers_patch_status_over_the_top_level_status() {
     });
     let payload = task_updated_payload(&event);
     assert_eq!(payload.task_id, "w1");
-    assert_eq!(payload.status, "completed");
+    assert_eq!(payload.status.as_deref(), Some("completed"));
 }
 
 #[test]
-fn task_updated_payload_without_a_patch_yields_an_empty_status() {
+fn task_updated_payload_without_a_patch_status_has_no_status() {
     let event = json!({
         "type": "system",
         "subtype": "task_updated",
@@ -52,13 +52,7 @@ fn task_updated_payload_without_a_patch_yields_an_empty_status() {
     });
     let payload = task_updated_payload(&event);
     assert_eq!(payload.task_id, "w2");
-    assert_eq!(payload.status, "");
-    assert_eq!(
-        mainframe_claude_workflows::status::task_update_action(&payload.status),
-        mainframe_claude_workflows::status::TaskUpdateAction::End(
-            mainframe_types::background_task::BackgroundTaskStatus::Stopped
-        )
-    );
+    assert_eq!(payload.status, None);
 }
 
 #[test]

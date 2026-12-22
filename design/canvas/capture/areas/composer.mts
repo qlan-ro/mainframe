@@ -1,3 +1,4 @@
+import { addQuestions } from './groups/questions.mts';
 import type { CaptureArea } from '../types.mts';
 import { groups as input } from './groups/composer-input.mts';
 import { groups as menus } from './groups/composer-menus.mts';
@@ -38,4 +39,5 @@ const area: CaptureArea = {
   groups: [...input, ...menus, ...focus],
 };
 
+addQuestions(area, false);
 export default area;

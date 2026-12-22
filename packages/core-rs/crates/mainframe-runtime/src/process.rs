@@ -7,6 +7,7 @@ mod capture;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub mod fd_limit;
 mod gated_writer;
+pub mod identity;
 pub mod inspect;
 mod managed;
 mod pumps;
@@ -23,7 +24,9 @@ pub use pumps::{
 };
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub use signal::child_exited_unreaped;
-pub use signal::{Signal, Target, Terminated, is_alive, signal, terminate, terminate_with};
+pub use signal::{
+    Signal, Target, Terminated, is_alive, is_group_alive, signal, terminate, terminate_with,
+};
 
 #[cfg(unix)]
 pub fn is_fd_exhaustion(error: &std::io::Error) -> bool {
