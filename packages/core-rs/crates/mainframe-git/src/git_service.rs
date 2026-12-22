@@ -26,6 +26,7 @@ mod commit_all;
 mod operation;
 mod push;
 mod revs;
+mod submodule;
 mod sync;
 mod update;
 
