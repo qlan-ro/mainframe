@@ -18,10 +18,12 @@ pub(super) struct Outgoing {
 pub(super) struct Preamble {
     block: Option<String>,
     pub(super) private: bool,
+    /// Goes out even ahead of a provider command, which then runs as prose.
+    required: bool,
 }
 
 impl Preamble {
-    pub(super) fn apply(&self, text: String) -> String {
+    fn apply(&self, text: String) -> String {
         match &self.block {
             Some(block) => mainframe_types::project_bots::prepend_instructions(block, &text),
             None => text,
@@ -44,7 +46,7 @@ impl ChatManager {
         let mut outgoing = self
             .prepare_typed(chat_id, content, attachment_ids, blocks)
             .await;
-        outgoing.text = preamble.apply(outgoing.text);
+        outgoing.text = self.preface(chat_id, &preamble, outgoing.text);
         Ok(outgoing)
     }
 
@@ -85,6 +87,30 @@ impl ChatManager {
         }
     }
 
+    /// `text` behind `preamble`, or bare when the provider runs it as a
+    /// command, which it does only when nothing precedes the slash.
+    pub(super) fn preface(&self, chat_id: &str, preamble: &Preamble, text: String) -> String {
+        if !preamble.required && self.runs_as_command(chat_id, &text) {
+            text
+        } else {
+            preamble.apply(text)
+        }
+    }
+
+    pub(super) fn runs_as_command(&self, chat_id: &str, text: &str) -> bool {
+        let name = text
+            .strip_prefix('/')
+            .and_then(|rest| rest.split_whitespace().next())
+            .filter(|name| !text[1..].starts_with(char::is_whitespace) && !name.contains('/'));
+        name.is_some_and(|name| {
+            self.get_session_for_chat(chat_id)
+                .is_some_and(|session| session.reads_slash_commands())
+                && self
+                    .get_provider_commands(chat_id)
+                    .is_none_or(|known| known.iter().any(|command| command.name == name))
+        })
+    }
+
     /// A bot chat's instructions, the sender's private context and the
     /// session's additional folders, which the provider reads first; the
     /// stored user message keeps only what was typed. A turn that carries
@@ -106,9 +132,9 @@ impl ChatManager {
                 None
             }
         };
-        if bot.as_ref().is_some_and(|bot| bot.shared)
-            && context.is_some_and(|c| c.file_reference.is_some())
-        {
+        let shared = bot.as_ref().is_some_and(|bot| bot.shared);
+        let references = context.is_some_and(|c| c.file_reference.is_some());
+        if shared && references {
             return Err(SendError::ReferenceNotShared);
         }
         let private = carries && takes_private_context(bot.as_ref());
@@ -120,7 +146,11 @@ impl ChatManager {
             ))
         });
         let block = mainframe_types::session_folders::after(turn_preamble(bot, context), folders);
-        Ok(Preamble { block, private })
+        Ok(Preamble {
+            block,
+            private,
+            required: shared || references,
+        })
     }
 }
 

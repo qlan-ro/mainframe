@@ -144,6 +144,9 @@ impl AdapterSession for ClaudeSession {
     fn set_plan_mode(&self, on: bool) -> BoxFuture<'_, Result<(), AdapterError>> {
         Box::pin((ClaudeSession::set_plan_mode(self, on)).instrument(self.span.clone()))
     }
+    fn reads_slash_commands(&self) -> bool {
+        true
+    }
     fn acknowledges_queued_input_by_echo(&self) -> bool {
         true
     }

@@ -4,6 +4,7 @@ use super::maintenance_queue_quiescence::tests::{claude, codex, sent, set};
 use super::*;
 use mainframe_adapter_api::adapter::InputQuiescence;
 use mainframe_types::orchestration::QueuedTaskResult;
+use mainframe_types::project_bots::TurnInstructions;
 
 /// The owed task the fixture seeds, as the parent's queue carries it.
 pub(in crate::chat_manager) fn task() -> [QueuedTaskResult; 1] {
@@ -43,23 +44,42 @@ async fn task_result_releases_at_parent_turn_end() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn task_result_releases_promptly_for_an_idle_parent() {
-    for test_session in [claude(), codex()] {
-        let (manager, _, session) = fixture(test_session).await;
+    let briefs = tempfile::tempdir().unwrap();
+    for name in ["claude", "codex", "bot", "folders"] {
+        let test_session = if name == "codex" { codex() } else { claude() };
+        let (manager, deps, session) = fixture(test_session).await;
+        if name == "bot" {
+            *deps.store.bot.lock_recover() = Some(Ok(reviewer()));
+        }
+        if name == "folders" {
+            let cell = manager.get_active("c").unwrap();
+            let chat = &mut cell.lock_recover().chat;
+            chat.bound_project_path = Some("/work/site".into());
+            chat.input_folders = Some(vec![briefs.path().to_string_lossy().into()]);
+        }
         manager
             .enqueue_task_result("c", "result", "Review", &task())
             .await
             .unwrap();
         manager.drain_scheduled_queue("c").await.unwrap();
-        assert_eq!(sent(&session), ["result"]);
-        assert!(manager.get_queued_for_chat("c").is_empty());
-        assert!(
-            manager
-                .get_chat("c")
-                .unwrap()
-                .orchestration
-                .agent_outbox
-                .is_none()
-        );
+        let [text] = sent(&session).try_into().expect(name);
+        if matches!(name, "bot" | "folders") {
+            assert!(text.starts_with("<mainframe-"), "{name}: {text}");
+            assert!(text.ends_with("\n\nresult"), "{name}: {text}");
+        } else {
+            assert_eq!(text, "result", "{name}");
+        }
+        assert!(manager.get_queued_for_chat("c").is_empty(), "{name}");
+        let chat = manager.get_chat("c").unwrap();
+        assert!(chat.orchestration.agent_outbox.is_none(), "{name}");
+    }
+}
+
+pub(in crate::chat_manager) fn reviewer() -> TurnInstructions {
+    TurnInstructions {
+        bot_name: "Finch".into(),
+        bot: "Review designs.".into(),
+        ..TurnInstructions::default()
     }
 }
 
@@ -170,8 +190,6 @@ async fn task_result_stall_retries_after_queue_read_error() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn task_result_waits_for_native_compaction_and_dispatches_once() {
-    use mainframe_types::sync::LockExt as _;
-
     let mut fake = claude();
     fake.hold_compact_boundary = true;
     fake.can_steer = true;
@@ -214,8 +232,6 @@ async fn task_result_waits_for_native_compaction_and_dispatches_once() {
 }
 
 fn seed_delegated_launch(manager: &ChatManager) {
-    use mainframe_types::sync::LockExt as _;
-
     let launch = serde_json::from_value(serde_json::json!({
         "id": "launch-message",
         "chatId": "c",
@@ -250,7 +266,6 @@ fn seed_delegated_launch(manager: &ChatManager) {
 fn assert_task_completion_points_to_launch(manager: &ChatManager) {
     use mainframe_acp::encoder::{EncodedItem, encode_containers};
     use mainframe_types::acp::extensions::MAINFRAME_META_NAMESPACE;
-    use mainframe_types::sync::LockExt as _;
 
     let raw = manager
         .shared
