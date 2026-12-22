@@ -101,7 +101,7 @@ export function FileRefLink({ href, fileTarget, className, children, ...props }:
       <button
         type="button"
         data-testid={`chat-fileref-${relative}`}
-        className={cn(LINK_CLASS, 'text-left wrap-anywhere', className)}
+        className={cn(LINK_CLASS, 'text-left wrap-anywhere text-primary', className)}
         onClick={() => openHtml(fileTarget.path)}
       >
         {children ?? href}

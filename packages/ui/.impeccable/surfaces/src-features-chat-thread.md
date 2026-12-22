@@ -38,7 +38,7 @@ On desktop, show the restored chat with the normal transcript renderer from its 
 
 On desktop, show a file chip for absolute paths, local file URLs and paths under a known daemon home. Link relative paths only in inline code when they have a slash and a filename extension. Keep the label as written. Hover previews the file, click opens it at the given line and column, and dragging selects text. Leave prompts, tool output, fences and existing links alone. On touch, link only HTML files.
 
-Open HTML and HTM links in a Workspace browser tab. On touch, open them on a full-screen page over the transcript; they are the one kind of file a reply links there. A link with a line number opens the source editor at that position. In tool output, "Open in editor" always opens source and jumps to the first numbered line when available, including line 1.
+Open HTML and HTM links in a Workspace browser tab. On touch, show them in the link colour and open them on a full-screen page over the transcript. A reply links no other files there. A link with a line number opens the source editor at that position. In tool output, "Open in editor" always opens source and jumps to the first numbered line when available, including line 1.
 
 ## HTML files
 
