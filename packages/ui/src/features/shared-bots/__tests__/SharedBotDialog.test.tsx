@@ -11,7 +11,14 @@ function render(node: React.ReactElement) {
   return mount(node, { wrapper: TooltipProvider });
 }
 
-const project: CloudProject = { id: 'northwind', name: 'Northwind', membershipId: 'james', role: 'member' };
+const project: CloudProject = {
+  id: 'northwind',
+  name: 'Northwind',
+  membershipId: 'james',
+  role: 'member',
+  coordinatorName: null,
+  coordinatorRevision: 0,
+};
 const bot: SharedBot = {
   id: 'designer',
   projectId: 'northwind',

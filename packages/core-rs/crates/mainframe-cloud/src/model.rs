@@ -25,6 +25,10 @@ pub struct Project {
     pub name: String,
     pub role: String,
     pub membership_id: String,
+    /// The name every member's coordinator uses, once the owner replaced the default.
+    pub coordinator_name: Option<String>,
+    /// Grows with each replacement, so a member's worker knows to start a new conversation.
+    pub coordinator_revision: i64,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]

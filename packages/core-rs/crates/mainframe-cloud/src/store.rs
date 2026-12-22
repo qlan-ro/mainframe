@@ -9,7 +9,7 @@ use crate::error::ApiError;
 use crate::identity::VerifiedMember;
 use crate::workers::tickets::Tickets;
 
-const SCHEMA_VERSION: i64 = 10;
+const SCHEMA_VERSION: i64 = 11;
 
 #[derive(Debug, thiserror::Error)]
 pub enum CloudStoreError {
@@ -124,6 +124,12 @@ fn migrate(conn: &mut Connection) -> Result<(), CloudStoreError> {
         }
         if version < 10 {
             tx.execute_batch(include_str!("handoffs/schema.sql"))?;
+        }
+        if version < 11 {
+            tx.execute_batch(
+                "ALTER TABLE projects ADD COLUMN coordinator_name TEXT;
+                 ALTER TABLE projects ADD COLUMN coordinator_revision INTEGER NOT NULL DEFAULT 0;",
+            )?;
         }
         tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         tx.commit()?;

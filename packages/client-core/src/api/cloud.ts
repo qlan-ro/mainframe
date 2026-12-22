@@ -6,7 +6,14 @@ export interface CloudRequest {
 export type CloudTransport = (request: CloudRequest) => Promise<{ status: number; body: unknown }>;
 export type CloudProfile = { id: string; email: string; name: string };
 type Membership = { membershipId: string; role: 'owner' | 'member' };
-export type CloudProject = Membership & { id: string; name: string };
+export type CloudProject = Membership & {
+  id: string;
+  name: string;
+  /** The name every member's coordinator uses, once the owner replaced the default. */
+  coordinatorName: string | null;
+  /** Grows with each replacement, so a member's worker knows to start a new conversation. */
+  coordinatorRevision: number;
+};
 export type CloudMember = Membership & CloudProfile;
 export type CloudInvitation = { id: string; projectId: string; projectName: string; email: string; expiresAt: string };
 type IssueFields = {

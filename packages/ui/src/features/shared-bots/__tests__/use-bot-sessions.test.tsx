@@ -29,7 +29,14 @@ const transport = vi.fn<CloudTransport>(async ({ path }) => ({
   },
 }));
 const scope: Scope = {
-  project: { id: 'northwind', name: 'Northwind', membershipId: 'james', role: 'member' },
+  project: {
+    id: 'northwind',
+    name: 'Northwind',
+    membershipId: 'james',
+    role: 'member',
+    coordinatorName: null,
+    coordinatorRevision: 0,
+  },
   account: {
     profile: { id: 'u1', email: 'james@example.test', name: 'James' },
     api: {} as CloudApi,

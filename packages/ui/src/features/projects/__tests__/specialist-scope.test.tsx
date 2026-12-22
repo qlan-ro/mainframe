@@ -51,7 +51,14 @@ it('offers a specialist in an already open second project only when explicitly m
 });
 
 it('starts a separate shared review for an owner without sending or discarding private fields', async () => {
-  const project: CloudProject = { id: 'northwind', name: 'Northwind', membershipId: 'owner', role: 'owner' };
+  const project: CloudProject = {
+    id: 'northwind',
+    name: 'Northwind',
+    membershipId: 'owner',
+    role: 'owner',
+    coordinatorName: null,
+    coordinatorRevision: 0,
+  };
   const requests: string[] = [];
   const transport: CloudTransport = async ({ path, body }) => {
     requests.push(JSON.stringify({ path, body }));

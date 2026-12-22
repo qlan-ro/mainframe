@@ -1,7 +1,7 @@
 use chrono::{Duration, SecondsFormat, Utc};
 use rusqlite::{OptionalExtension, Row, Transaction, params};
 
-use crate::access::{project_view, require_member};
+use crate::access::{project_not_found, project_view, require_member};
 use crate::error::ApiError;
 use crate::identity::{VerifiedMember, is_plausible_email, normalize_email};
 use crate::model::{Invitation, Project};
@@ -209,13 +209,7 @@ pub(crate) fn accept(
         None => {
             let membership_id = insert_membership(tx, project_id, &user_id, "member")?;
             crate::workers::join(tx, project_id, &membership_id)?;
-            let name = stored.invitation.project_name.clone();
-            Project {
-                id: project_id.to_owned(),
-                name,
-                role: "member".into(),
-                membership_id,
-            }
+            project_view(tx, &user_id, project_id)?.ok_or_else(project_not_found)?
         }
     };
     tx.execute(

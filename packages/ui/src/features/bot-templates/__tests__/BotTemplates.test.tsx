@@ -209,6 +209,8 @@ describe('BotTemplates', () => {
       name: 'Studio',
       membershipId: 'mem-sam',
       role: 'member',
+      coordinatorName: null,
+      coordinatorRevision: 0,
     };
     const studioTemplate: CloudBotTemplate = {
       id: 'tpl-studio',

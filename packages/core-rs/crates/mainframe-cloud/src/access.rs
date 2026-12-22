@@ -1,4 +1,4 @@
-use rusqlite::{OptionalExtension, Transaction};
+use rusqlite::{OptionalExtension, Row, Transaction};
 
 use crate::error::ApiError;
 use crate::identity::VerifiedMember;
@@ -33,6 +33,21 @@ pub(crate) fn project_not_found() -> ApiError {
     ApiError::not_found("project_not_found", "This project is unavailable.")
 }
 
+/// Reads the columns `project_row` maps, for the caller's membership `m` in project `p`.
+pub(crate) const PROJECT_COLUMNS: &str =
+    "p.id, p.name, m.role, m.id, p.coordinator_name, p.coordinator_revision";
+
+pub(crate) fn project_row(row: &Row<'_>) -> rusqlite::Result<Project> {
+    Ok(Project {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        role: row.get(2)?,
+        membership_id: row.get(3)?,
+        coordinator_name: row.get(4)?,
+        coordinator_revision: row.get(5)?,
+    })
+}
+
 /// Looks up the caller's project view, or `None` without a live membership.
 pub(crate) fn project_view(
     tx: &Transaction<'_>,
@@ -41,18 +56,13 @@ pub(crate) fn project_view(
 ) -> Result<Option<Project>, ApiError> {
     let project = tx
         .query_row(
-            "SELECT p.id, p.name, m.role, m.id FROM projects p
-             JOIN memberships m ON m.project_id = p.id
-             WHERE p.id = ?1 AND m.user_id = ?2 AND m.ended_at IS NULL",
+            &format!(
+                "SELECT {PROJECT_COLUMNS} FROM projects p
+                 JOIN memberships m ON m.project_id = p.id
+                 WHERE p.id = ?1 AND m.user_id = ?2 AND m.ended_at IS NULL"
+            ),
             [project_id, user_id],
-            |row| {
-                Ok(Project {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    role: row.get(2)?,
-                    membership_id: row.get(3)?,
-                })
-            },
+            project_row,
         )
         .optional()?;
     Ok(project)

@@ -1,6 +1,9 @@
 use rusqlite::{OptionalExtension, Transaction, params};
 
-use crate::access::{Access, is_live_membership, project_view, require_member};
+use crate::access::{
+    Access, PROJECT_COLUMNS, is_live_membership, project_not_found, project_row, project_view,
+    require_member,
+};
 use crate::error::ApiError;
 use crate::identity::VerifiedMember;
 use crate::model::{Member, Profile, Project};
@@ -28,20 +31,13 @@ pub(crate) fn list(
     member: &VerifiedMember,
 ) -> Result<Vec<Project>, ApiError> {
     let user_id = ensure_user(tx, member)?;
-    let mut stmt = tx.prepare(
-        "SELECT p.id, p.name, m.role, m.id FROM projects p
+    let mut stmt = tx.prepare(&format!(
+        "SELECT {PROJECT_COLUMNS} FROM projects p
          JOIN memberships m ON m.project_id = p.id
          WHERE m.user_id = ?1 AND m.ended_at IS NULL
-         ORDER BY p.name COLLATE NOCASE, p.id",
-    )?;
-    let rows = stmt.query_map([&user_id], |row| {
-        Ok(Project {
-            id: row.get(0)?,
-            name: row.get(1)?,
-            role: row.get(2)?,
-            membership_id: row.get(3)?,
-        })
-    })?;
+         ORDER BY p.name COLLATE NOCASE, p.id"
+    ))?;
+    let rows = stmt.query_map([&user_id], project_row)?;
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
@@ -84,13 +80,8 @@ pub(crate) fn create(
         "INSERT INTO projects (id, name, created_at) VALUES (?1, ?2, ?3)",
         params![id, name, created],
     )?;
-    let membership_id = insert_membership(tx, &id, &user_id, "owner")?;
-    Ok(Project {
-        id,
-        name,
-        role: "owner".into(),
-        membership_id,
-    })
+    insert_membership(tx, &id, &user_id, "owner")?;
+    project_view(tx, &user_id, &id)?.ok_or_else(project_not_found)
 }
 
 pub(crate) fn insert_membership(

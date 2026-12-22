@@ -73,6 +73,27 @@ fn accepted_invitation_ids(harness: &Harness) -> Vec<String> {
 }
 
 #[tokio::test]
+async fn every_member_reads_the_replaced_coordinator_name() {
+    let harness = Harness::new();
+    let team = team(&harness).await;
+    let project = team.james.get(NORTHWIND).await;
+    assert_eq!(project.data()["coordinatorName"], json!(null));
+    assert_eq!(project.data()["coordinatorRevision"], 0);
+    harness.sql(
+        "UPDATE projects SET coordinator_name = ?1, coordinator_revision = 1",
+        &["Scout"],
+    );
+    let invitation = team.james.invite("erin@example.test").await;
+    let erin = harness.client(&person("Erin"));
+    let joined = erin.accept(&invitation).await;
+    let listed = team.olivia.list("/v1/projects").await;
+    for seen in [joined.data(), &listed[0]] {
+        assert_eq!(seen["coordinatorName"], "Scout");
+        assert_eq!(seen["coordinatorRevision"], 1);
+    }
+}
+
+#[tokio::test]
 async fn ownership_transfers_before_the_owner_leaves() {
     let harness = Harness::new();
     let team = team(&harness).await;

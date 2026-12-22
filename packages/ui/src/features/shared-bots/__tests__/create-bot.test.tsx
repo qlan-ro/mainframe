@@ -3,7 +3,14 @@ import { expect, it, vi } from 'vitest';
 import type { CloudApi, CloudProject, CloudTransport } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { useCreateBot } from '../use-create-bot';
 
-const project: CloudProject = { id: 'northwind', name: 'Northwind', membershipId: 'owner', role: 'owner' };
+const project: CloudProject = {
+  id: 'northwind',
+  name: 'Northwind',
+  membershipId: 'owner',
+  role: 'owner',
+  coordinatorName: null,
+  coordinatorRevision: 0,
+};
 const template = (revision: number) => ({
   id: 'tpl',
   projectId: 'northwind',

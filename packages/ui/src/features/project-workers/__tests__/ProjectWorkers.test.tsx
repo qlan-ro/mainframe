@@ -5,7 +5,14 @@ import type { CloudMember, CloudProject, CloudTransport } from '@qlan-ro/mainfra
 import type { CloudWorker } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
 import { ProjectWorkers } from '..';
 
-const project: CloudProject = { id: 'studio', name: 'Studio', membershipId: 'owner-live', role: 'owner' };
+const project: CloudProject = {
+  id: 'studio',
+  name: 'Studio',
+  membershipId: 'owner-live',
+  role: 'owner',
+  coordinatorName: null,
+  coordinatorRevision: 0,
+};
 const member: CloudMember = {
   id: 'account-two',
   name: 'Rae',

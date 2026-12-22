@@ -11,9 +11,30 @@ afterEach(() => {
   signOutOfCloud();
 });
 
-const STUDIO: CloudProject = { id: 'studio', name: 'Studio', membershipId: 'm-studio', role: 'owner' };
-const LAB: CloudProject = { id: 'lab', name: 'Lab', membershipId: 'm-lab', role: 'owner' };
-const GUEST: CloudProject = { id: 'guest', name: 'Guest', membershipId: 'm-guest', role: 'member' };
+const STUDIO: CloudProject = {
+  id: 'studio',
+  name: 'Studio',
+  membershipId: 'm-studio',
+  role: 'owner',
+  coordinatorName: null,
+  coordinatorRevision: 0,
+};
+const LAB: CloudProject = {
+  id: 'lab',
+  name: 'Lab',
+  membershipId: 'm-lab',
+  role: 'owner',
+  coordinatorName: null,
+  coordinatorRevision: 0,
+};
+const GUEST: CloudProject = {
+  id: 'guest',
+  name: 'Guest',
+  membershipId: 'm-guest',
+  role: 'member',
+  coordinatorName: null,
+  coordinatorRevision: 0,
+};
 
 function cloud(initial: CloudProject[]) {
   let projects: CloudProject[] | undefined = initial;

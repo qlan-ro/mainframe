@@ -6,6 +6,8 @@ export const ownerProject: CloudProject = {
   name: 'Northwind',
   membershipId: 'mem-james',
   role: 'owner',
+  coordinatorName: null,
+  coordinatorRevision: 0,
 };
 
 export const memberProject: CloudProject = {
@@ -13,6 +15,8 @@ export const memberProject: CloudProject = {
   name: 'Northwind',
   membershipId: 'mem-olivia',
   role: 'member',
+  coordinatorName: null,
+  coordinatorRevision: 0,
 };
 
 export const designerBot: ProjectBot = {

@@ -176,6 +176,8 @@ describe('TeamSettings', () => {
       name: 'Studio',
       membershipId: 'mem-studio-owner',
       role: 'owner',
+      coordinatorName: null,
+      coordinatorRevision: 0,
     };
     const studioMember: CloudMember = {
       id: 'user-sam',
