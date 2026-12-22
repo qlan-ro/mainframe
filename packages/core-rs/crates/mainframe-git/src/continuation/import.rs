@@ -16,8 +16,10 @@ use super::{
 };
 use crate::project_lock::acquire_project_lock;
 
-/// Written into the worktree's admin directory once the import is verified.
+/// In the worktree's admin directory: [`IMPORTING`] until the import is
+/// verified, then the fingerprint and `HEAD`.
 const MARKER: &str = "mainframe-continuation";
+const IMPORTING: &str = "importing";
 
 /// A destination repository and the continuation path inside it.
 struct Destination {
@@ -115,6 +117,8 @@ async fn populate(
 ) -> ContinuationResult<ImportedContinuation> {
     let path = &dest.place.path;
     let wt = dest.git.at(path);
+    let layout = inspect(&wt, path).await?;
+    tokio::fs::write(layout.git_dir.join(MARKER), IMPORTING).await?;
     wt.run(
         &["read-tree", "--reset", "-u", &manifest.worktree_commit],
         None,
@@ -124,7 +128,6 @@ async fn populate(
     // Exits 1 when the working tree differs from the index, which unstaged edits do.
     /* expected */
     let _ = wt.run(&["update-index", "-q", "--refresh"], None).await;
-    let layout = inspect(&wt, path).await?;
     let (actual, _) = snapshot(&wt, &layout, &dest.scratch).await?;
     let matches = actual.head == manifest.head
         && actual.index_tree == manifest.index_tree
@@ -215,8 +218,9 @@ pub async fn continuation_status(
     }
 }
 
-/// Removes the continuation worktree for `target`. Refuses a path that is
-/// not a worktree of the destination repository; succeeds when nothing is there.
+/// Removes the continuation worktree for `target`, also one an interrupted
+/// import left behind. Refuses a path that is not a worktree of the
+/// destination repository; succeeds when nothing is there.
 pub async fn discard_continuation(
     target: &ContinuationTarget,
     base: &str,
@@ -227,10 +231,35 @@ pub async fn discard_continuation(
     if !exists(&dest.place.path).await? {
         return Ok(());
     }
-    let admin = owned_admin_dir(&dest)
-        .await?
-        .ok_or_else(|| ContinuationError::TargetExists(dest.place.path.clone()))?;
-    let marker = tokio::fs::read_to_string(admin.join(MARKER)).await?;
+    let path = &dest.place.path;
+    let Some(admin) = owned_admin_dir(&dest).await? else {
+        // Git creates the folder before it links it; only an empty one goes.
+        return tokio::fs::remove_dir(path)
+            .await
+            .map_err(|_| ContinuationError::TargetExists(path.clone()));
+    };
+    let marker = match tokio::fs::read_to_string(admin.join(MARKER)).await {
+        Ok(marker) => marker,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(error.into()),
+    };
+    // Only a finished import's marker names a fingerprint and a `HEAD`.
+    if marker.contains(' ') {
+        require_untouched(&dest, &marker, base, expected).await?;
+    }
+    let path_arg = path.to_string_lossy();
+    let remove = ["worktree", "remove", "--force", "--force", &path_arg];
+    dest.git.run(&remove, None).await?;
+    Ok(())
+}
+
+/// Fails unless the finished import still holds exactly what arrived.
+async fn require_untouched(
+    dest: &Destination,
+    marker: &str,
+    base: &str,
+    expected: &str,
+) -> ContinuationResult<()> {
     let wt = dest.git.at(&dest.place.path);
     let layout = inspect(&wt, &dest.place.path).await?;
     dest.scratch.init(&layout.object_format).await?;
@@ -242,12 +271,5 @@ pub async fn discard_continuation(
     {
         return Err(ContinuationError::SourceChanged);
     }
-    let path_arg = dest.place.path.to_string_lossy();
-    dest.git
-        .run(
-            &["worktree", "remove", "--force", "--force", &path_arg],
-            None,
-        )
-        .await?;
     Ok(())
 }
