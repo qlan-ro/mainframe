@@ -1,80 +1,46 @@
 // @vitest-environment jsdom
-
-/**
- * The windowed list's row identity. Rows own state (an open context menu, an
- * inline rename), and it must follow the session when an agent's activity
- * reorders the list under it. Real rows over the real Virtuoso; jsdom lays
- * nothing out, so its mock context supplies the sizes.
- */
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+/** Rows own state (an open context menu, an inline rename), and it must follow the chat when activity reorders the list. */
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { VirtuosoMockContext } from 'react-virtuoso';
-import { SidebarScrollRegion } from '@/features/shared/SidebarScrollRegion';
-import type { SessionGroupResult } from '../view-model/group-sessions';
-import { SessionList } from '../SessionList';
-import { list, row, rowItem, SessionRowProviders } from './session-rows-fixture';
+import { useSidebarPrefs } from '@/store/sidebar-prefs';
 
-type Groups = [label: string, ids: string[]][];
+vi.mock('../bot-directory', () => ({ useOpenBot: () => vi.fn(), useDirectoryEntries: () => new Map() }));
 
-const tree = (groups: Groups) => (
-  <VirtuosoMockContext.Provider value={{ viewportHeight: 600, itemHeight: 28 }}>
-    <SessionRowProviders>
-      <SidebarScrollRegion>
-        <SessionList
-          groups={groups.map(([label, ids]): SessionGroupResult => ({
-            label,
-            items: ids.map((id) => rowItem(id)),
-            depths: {},
-          }))}
-        />
-      </SidebarScrollRegion>
-    </SessionRowProviders>
-  </VirtuosoMockContext.Provider>
-);
+import { list, row } from '../../sessions/__tests__/session-rows-fixture';
+import { listed, show } from './project-list-harness';
 
-async function mount(groups: Groups) {
-  const view = render(tree(groups));
-  await waitFor(() => expect(row('alpha')).toBeTruthy());
-  return { reorder: (next: Groups) => act(async () => view.rerender(tree(next))) };
-}
-
-const order = () => screen.getAllByTestId('sessions-row').map((r) => r.getAttribute('data-chat-id'));
-const EARLIER: Groups = [
-  ['Today', ['alpha']],
-  ['Earlier', ['beta', 'gamma', 'delta']],
-];
-const GAMMA_MOVED_UP: Groups = [
-  ['Today', ['gamma', 'alpha']],
-  ['Earlier', ['beta', 'delta']],
-];
+const WEB = { projectId: 'web' };
+const EARLIER = { alpha: WEB, beta: WEB, gamma: WEB };
+const GAMMA_MOVED_UP = { gamma: WEB, alpha: WEB, beta: WEB };
 
 beforeEach(() => {
   list.archived.length = 0;
   list.renamed.length = 0;
+  useSidebarPrefs.setState({ folded: { web: false }, pinnedProjects: [], hiddenProjects: [] });
 });
 
-it('archives the session its menu was opened on, after the session moved to another group', async () => {
-  const { reorder } = await mount(EARLIER);
+it('archives the session its menu was opened on, after activity moved it up the list', async () => {
+  const { update } = await show({ chats: EARLIER });
   fireEvent.contextMenu(row('gamma')!);
   await screen.findByTestId('sessions-ctx-archive');
 
-  await reorder(GAMMA_MOVED_UP);
-  expect(order()).toEqual(['gamma', 'alpha', 'beta', 'delta']);
+  await update({ chats: GAMMA_MOVED_UP });
+  expect(listed()).toEqual(['gamma', 'alpha', 'beta']);
   await userEvent.click(screen.getByTestId('sessions-ctx-archive'));
 
   await waitFor(() => expect(list.archived).toEqual(['gamma']));
 });
 
-it('keeps a rename, its text and its focus on its session as it moves to another group', async () => {
-  const { reorder } = await mount(EARLIER);
+it('keeps a rename, its text and its focus on its session as it moves up the list', async () => {
+  const { update } = await show({ chats: EARLIER });
   fireEvent.contextMenu(row('gamma')!);
   await userEvent.click(await screen.findByTestId('sessions-ctx-rename'));
   const input = await screen.findByTestId<HTMLInputElement>('sessions-rename-input');
   await userEvent.clear(input);
   await userEvent.type(input, 'half typed');
 
-  await reorder(GAMMA_MOVED_UP);
+  await update({ chats: GAMMA_MOVED_UP });
   const after = screen.getByTestId('sessions-rename-input');
   expect(row('gamma')!.contains(after)).toBe(true);
   expect(after).toHaveValue('half typed');
@@ -83,20 +49,6 @@ it('keeps a rename, its text and its focus on its session as it moves to another
 
   await userEvent.keyboard('{Enter}');
   await waitFor(() => expect(list.renamed).toEqual([['gamma', 'half typed']]));
-});
-
-it('lists both of two projects that share a name', async () => {
-  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-  await mount([
-    ['Pinned', ['delta']],
-    ['web', ['alpha', 'beta']],
-    ['web', ['gamma']],
-  ]);
-
-  expect(order()).toEqual(['delta', 'alpha', 'beta', 'gamma']);
-  expect(screen.getAllByTestId('sessions-group-header-web')).toHaveLength(2);
-  expect(error.mock.calls.flat().join(' ')).not.toContain('same key');
-  error.mockRestore();
 });
 
 it('gives the rename input the focus and the selected title once its menu has animated out', async () => {
@@ -114,7 +66,7 @@ it('gives the rename input the focus and the selected title once its menu has an
   const outside = document.body.appendChild(document.createElement('button'));
   try {
     const user = userEvent.setup();
-    await mount(EARLIER);
+    await show({ chats: EARLIER });
     outside.focus();
     await user.pointer({ keys: '[MouseRight]', target: row('alpha')! });
     const rename = await screen.findByTestId('sessions-ctx-rename');

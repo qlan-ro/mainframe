@@ -7,7 +7,7 @@ import { openNewThreadDraft, type OpenNewThreadDraftArgs } from './open-new-thre
 import { resetNewThreadDraft } from './reset-new-thread-draft';
 import { initializeDraft } from './initialize-draft';
 import { useDraftReturnTarget } from './use-draft-return-target';
-import { useSessionFilters } from '@/store/session-filters';
+import { showProject } from '@/store/sidebar-prefs';
 import { useSettingsStore } from '@/store/settings';
 import { useAdapters } from '@/store/adapters';
 import { useDaemonPort } from '../runtime/daemon-port-context';
@@ -15,16 +15,13 @@ import { mfToast } from '@/lib/toast';
 
 export function useOpenNewThreadDraft(): (args: OpenNewThreadDraftArgs) => Promise<void> {
   const aui = useAui();
-  const filterProjectIds = useSessionFilters((s) => s.filterProjectIds);
-  const clearProjectFilter = useSessionFilters((s) => s.clearProjectFilter);
   const defaultAdapterId = useSettingsStore((s) => s.general.defaultAdapterId);
   const adapters = useAdapters();
   const port = useDaemonPort();
 
   return (args: OpenNewThreadDraftArgs) =>
     openNewThreadDraft(args, {
-      filterProjectIds,
-      clearProjectFilter,
+      showProject,
       runtimeThreads: aui.threads,
       setReturnTarget: (id) => useDraftReturnTarget.getState().setReturnTarget(id),
       resetNewThreadDraft,

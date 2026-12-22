@@ -50,3 +50,12 @@ html.dark[data-graphite] {
   --sidebar-accent: color-mix(in srgb, var(--foreground) 7%, transparent);
   --chrome-chip: color-mix(in srgb, var(--foreground) 11%, transparent);
 }
+
+/* A project name parked at the top of the list covers the rows under it. */
+[data-graphite] [data-window-sidebar] [data-parked] {
+  background: rgb(226, 228, 233);
+}
+
+.dark[data-graphite] [data-window-sidebar] [data-parked] {
+  background: rgb(40, 42, 46);
+}
