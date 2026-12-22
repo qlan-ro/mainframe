@@ -6,7 +6,8 @@ import type { EmbedEvent } from '@qlan-ro/mainframe-client-core/embed/bridge';
 import { copyText } from '../../../lib/copy';
 import { setComposerQuote } from '../../../store/composer-quote';
 
-type MessageActions = Extract<EmbedEvent, { type: 'message-actions' }>;
+type Actions = Extract<EmbedEvent, { type: 'message-actions' | 'link-actions' }>;
+type Item = { text: string; onPress: () => void };
 
 export function useNativeMessageActions(
   document: string,
@@ -23,41 +24,49 @@ export function useNativeMessageActions(
     };
   }, [document, generation, chatId]);
 
-  return ({ chatId: source, text, markdown, bookmark }: MessageActions) => {
+  return (event: Actions) => {
     const page = active.current;
-    const valid = () => page && page === active.current && source === chatId && source === opened.current;
+    const valid = () => page && page === active.current && event.chatId === chatId && event.chatId === opened.current;
     if (!valid()) return;
-    const items = markdown.trim()
-      ? [
-          { text: 'Copy message', onPress: () => void copyText(text) },
-          { text: 'Copy as Markdown', onPress: () => void copyText(markdown) },
-          { text: 'Quote into composer', onPress: () => setComposerQuote(markdown) },
-        ]
-      : [];
-    if (bookmark)
-      items.push({
-        text: bookmark.label,
-        onPress: () =>
-          web.current?.injectJavaScript(
-            `if (location.href === ${JSON.stringify(document)}) window.mainframeTranscriptBookmark?.(${JSON.stringify(bookmark.id)}); true;`,
-          ),
-      });
-    const guarded = items.map((item) => ({
+    const runInPage = (id: string, index: number) =>
+      web.current?.injectJavaScript(
+        `if (location.href === ${JSON.stringify(document)}) window.mainframeTranscriptAction?.(${JSON.stringify(id)}, ${index}); true;`,
+      );
+    const items = sheetItems(event, runInPage).map((item) => ({
       ...item,
       onPress: () => {
         if (valid()) item.onPress();
       },
     }));
-    if (!guarded.length) return;
+    if (!items.length) return;
     void selectionAsync().catch(() => undefined);
-    showMessageActions(guarded);
+    showActions(items, event.type === 'link-actions' ? event.title : undefined);
   };
 }
 
-function showMessageActions(items: { text: string; onPress: () => void }[]) {
+function sheetItems(event: Actions, runInPage: (id: string, index: number) => void): Item[] {
+  if (event.type === 'link-actions')
+    return event.items.map(({ label, copy }, index) => ({
+      text: label,
+      onPress: () => (copy === undefined ? runInPage(event.id, index) : void copyText(copy)),
+    }));
+  const { text, markdown, bookmark } = event;
+  const items: Item[] = markdown.trim()
+    ? [
+        { text: 'Copy message', onPress: () => void copyText(text) },
+        { text: 'Copy as Markdown', onPress: () => void copyText(markdown) },
+        { text: 'Quote into composer', onPress: () => setComposerQuote(markdown) },
+      ]
+    : [];
+  if (bookmark) items.push({ text: bookmark.label, onPress: () => runInPage(bookmark.id, 0) });
+  return items;
+}
+
+function showActions(items: Item[], title?: string) {
   if (Platform.OS === 'ios') {
     ActionSheetIOS.showActionSheetWithOptions(
       {
+        title,
         options: [...items.map((item) => item.text), 'Cancel'],
         cancelButtonIndex: items.length,
       },
@@ -65,16 +74,8 @@ function showMessageActions(items: { text: string; onPress: () => void }[]) {
     );
     return;
   }
-  const options = { cancelable: true };
-  if (items.length <= 3) {
-    Alert.alert('Message actions', undefined, items, options);
-    return;
-  }
-  const [copy, ...more] = items;
-  Alert.alert(
-    'Message actions',
-    undefined,
-    [copy, { text: 'More', onPress: () => Alert.alert('Message actions', undefined, more, options) }],
-    options,
-  );
+  const alert = (buttons: Item[]) =>
+    Alert.alert(title ? 'Link actions' : 'Message actions', title, buttons, { cancelable: true });
+  const [first, ...more] = items;
+  alert(items.length <= 3 ? items : [first, { text: 'More', onPress: () => alert(more) }]);
 }

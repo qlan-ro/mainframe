@@ -93,6 +93,20 @@ fn a_result_sets_the_status_and_the_content_after_its_text() {
             }]),
         ),
         (
+            "an edit whose original file is unknown",
+            "Edit",
+            json!({"file_path": "/w/config.json"}),
+            json!({"content": "Applied", "isError": false, "structuredPatch": edited}),
+            "completed",
+            json!([content("Applied", Value::Null), {
+                "type": "diff",
+                "changes": [{"operation": "modify", "path": "/w/config.json", "fileType": "text"}],
+                "patch": {"format": "git_patch", "text": "diff --git /w/config.json /w/config.json\n\
+                    --- /w/config.json\n+++ /w/config.json\n@@ -1,1 +1,1 @@\n-false\n+true\n"},
+                "_meta": {"_mainframe.dev": {"structuredPatch": edited}}
+            }]),
+        ),
+        (
             "a write with no file before it",
             "Write",
             json!({"file_path": "/w/new.ts"}),

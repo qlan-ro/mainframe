@@ -1,3 +1,5 @@
+import { addBranch } from './groups/workspace-branch.mts';
+import { addWorkspaceFlows } from './groups/workspace-flows.mts';
 import { addStaticState } from '../static-states.mts';
 import { openWorkspaceFiles } from '../seed.mts';
 import type { CaptureArea } from '../types.mts';
@@ -70,4 +72,6 @@ addStaticState(area, 'Workspace-Markdown', 'Markdown preview', async ({ page }) 
   await page.getByTestId('markdown-preview').waitFor();
 });
 
+addWorkspaceFlows(area);
+addBranch(area);
 export default area;

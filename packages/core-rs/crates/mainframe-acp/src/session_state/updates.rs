@@ -10,7 +10,7 @@ use mainframe_types::acp::update::{MessageUpsert, SessionUpdate};
 use serde_json::{Value, json};
 
 use crate::encoder::{EncodedItem, ItemRole};
-use crate::stream::merge_namespace;
+use crate::namespace::merge_namespace;
 
 /// The clearing upsert for a vanished item: content replaced with the empty
 /// list and meta explicitly cleared (patch semantics: `Some(Some(_))`
@@ -18,19 +18,20 @@ use crate::stream::merge_namespace;
 /// empty content alone also describes an item whose entire payload is its
 /// meta (a skill-loaded or compaction pill), which the client must render,
 /// not delete. Should the item later reappear it is a fresh creation; the
-/// clear removed it from state.
-pub(crate) fn clear_update(item: &EncodedItem) -> SessionUpdate {
+/// clear removed it from state. `None` for a tool call or a compaction, which
+/// ACP cannot remove.
+pub(crate) fn clear_update(item: &EncodedItem) -> Option<SessionUpdate> {
     let (id, role, is_thought) = match item {
+        _ if crate::compaction::marker_id(item).is_some() => return None,
+        EncodedItem::ToolCall { .. } => return None,
         EncodedItem::Message { id, role, .. } => (id, *role, false),
         EncodedItem::Thought { id, .. } => (id, ItemRole::Agent, true),
-        // Filtered out by the caller.
-        EncodedItem::ToolCall { id, .. } => (id, ItemRole::Agent, false),
     };
-    upsert_variant(role, is_thought)(MessageUpsert {
+    Some(upsert_variant(role, is_thought)(MessageUpsert {
         message_id: id.clone(),
         content: create_patch(Some(Vec::new())),
         meta: Some(None),
-    })
+    }))
 }
 
 pub(super) fn message_variant(

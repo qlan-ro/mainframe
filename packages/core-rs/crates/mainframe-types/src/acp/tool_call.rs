@@ -147,7 +147,7 @@ pub enum ToolCallContent {
 /// Tool-call upsert/patch. Every field but `toolCallId` uses the
 /// `Option<Option<T>>` double-Option pattern (`patch.rs`) so omitted, `null`,
 /// and value-present are all distinguishable on the wire.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ToolCallUpdate {
     pub tool_call_id: ToolCallId,

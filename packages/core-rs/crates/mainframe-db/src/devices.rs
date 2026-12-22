@@ -58,6 +58,39 @@ impl DevicesRepository {
         )
     }
 
+    /// Records the device's push token; `false` when no such device is paired.
+    pub fn set_push_token(&self, device_id: &str, push_token: &str) -> Result<bool, DbError> {
+        let updated = self.db.execute(
+            "UPDATE devices SET push_token = ? WHERE device_id = ?",
+            rusqlite::params![push_token, device_id],
+        )?;
+        Ok(updated > 0)
+    }
+
+    /// Clears the device's push token, or only `push_token` when given, so a
+    /// token registered since is kept.
+    pub fn clear_push_token(
+        &self,
+        device_id: &str,
+        push_token: Option<&str>,
+    ) -> Result<(), DbError> {
+        self.db.execute(
+            "UPDATE devices SET push_token = NULL
+             WHERE device_id = ?1 AND (?2 IS NULL OR push_token = ?2)",
+            rusqlite::params![device_id, push_token],
+        )?;
+        Ok(())
+    }
+
+    /// `(device_id, push_token)` for every paired device that registered one.
+    pub fn push_tokens(&self) -> Result<Vec<(String, String)>, DbError> {
+        let mut stmt = self
+            .db
+            .prepare("SELECT device_id, push_token FROM devices WHERE push_token IS NOT NULL")?;
+        let rows = stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
     pub fn increment_auth_epoch(&self, device_id: &str) -> Result<i64, DbError> {
         match self.db.query_row(
             "UPDATE devices SET auth_epoch = auth_epoch + 1 WHERE device_id = ? RETURNING auth_epoch",

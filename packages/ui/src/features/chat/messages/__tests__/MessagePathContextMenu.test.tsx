@@ -3,7 +3,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { useActiveBasesStore } from '@/store/active-bases-store';
 import { ChatFileBasesContext } from '../../tools/chat-file-bases';
-import { NativeMessageActions } from '../native-message-actions';
 import { MessagePathContextMenu } from '../MessagePathContextMenu';
 
 const emitSurfaceIntent = vi.hoisted(() => vi.fn());
@@ -94,16 +93,11 @@ describe('MessagePathContextMenu', () => {
   });
 
   it.each([
-    ['a selection, even over a path', 'nested text', 'some selected text', false],
-    ['prose outside any path', 'plain paragraph, no path', '', false],
-    ['a press on a path in touch mode', 'nested text', '', true],
-  ])('leaves the webview its own menu on %s', (_what, target, selection, touch) => {
+    ['a selection, even over a path', 'nested text', 'some selected text'],
+    ['prose outside any path', 'plain paragraph, no path', ''],
+  ])('leaves the webview its own menu on %s', (_what, target, selection) => {
     stubSelection(selection);
-    render(
-      <NativeMessageActions.Provider value={touch ? vi.fn() : null}>
-        <Fixture />
-      </NativeMessageActions.Provider>,
-    );
+    render(<Fixture />);
     expect(rightClick(target)).toBe(true);
     expect(screen.queryByRole('menu')).toBeNull();
   });

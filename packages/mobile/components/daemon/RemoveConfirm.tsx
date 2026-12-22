@@ -1,9 +1,10 @@
 import { Alert } from 'react-native';
-import { useServersStore, type Server } from '../../store/servers';
+import type { Server } from '../../store/servers';
+import { removePairedServer } from '../../lib/auth';
 
 /**
  * Native iOS confirmation alert for removing a paired server.
- * Plumbing's `removeServer` already wipes the keychain token; the server itself keeps running.
+ * `removePairedServer` wipes the keychain token and asks the server to stop pushing to this phone.
  */
 export function confirmRemoveServer(server: Server, onRemoved?: () => void): void {
   Alert.alert(
@@ -15,8 +16,7 @@ export function confirmRemoveServer(server: Server, onRemoved?: () => void): voi
         text: 'Remove',
         style: 'destructive',
         onPress: () => {
-          useServersStore.getState().removeServer(server.id);
-          onRemoved?.();
+          void removePairedServer(server.id).then(() => onRemoved?.());
         },
       },
     ],

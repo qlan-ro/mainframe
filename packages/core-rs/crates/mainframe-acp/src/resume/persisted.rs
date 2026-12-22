@@ -1,6 +1,6 @@
 use super::*;
 use mainframe_types::acp::extensions::HistoryState;
-use mainframe_types::acp::jsonrpc::{JsonRpcOutcome, RequestId};
+use mainframe_types::acp::jsonrpc::JsonRpcOutcome;
 use serde_json::json;
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -83,12 +83,8 @@ impl PreparedHistoryTail {
                 items,
                 containers: self.containers,
                 preview_ids: self.preview_ids,
-                pending_gates: Vec::new(),
-                seed_copy: None,
-                incremental: false,
                 oldest_cut: self.oldest_cut,
-                item_count: super::ItemCount::Sent,
-                partial_list: false,
+                ..ResumeReplay::default()
             },
         )
     }

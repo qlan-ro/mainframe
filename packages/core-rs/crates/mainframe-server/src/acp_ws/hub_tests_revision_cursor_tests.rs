@@ -74,7 +74,7 @@ async fn a_non_opted_connection_gets_no_cursor_notification_even_with_a_log() {
 
 /// A revision racing `begin_resume`→`reset_session`: catch-up delivers the
 /// buffered op, carrying its own cursor — never behind the resume's
-/// boundary, since `RevisionLog::record`'s counter only moves forward.
+/// boundary, since `RevisionLog`'s counter only moves forward.
 #[tokio::test]
 async fn a_revision_racing_the_resume_window_arrives_as_catch_up_with_its_cursor() {
     let hub = hub();

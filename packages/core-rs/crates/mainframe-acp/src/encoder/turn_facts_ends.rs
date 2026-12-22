@@ -11,7 +11,6 @@ use mainframe_types::transcript_presentation::ENDED_TASKS_KEY;
 use serde_json::{Map, Value};
 
 use super::super::super::{EncodedItem, ItemRole};
-use super::super::facts::ns;
 use super::text_of;
 
 /// The `subagentFacts` key a Codex card's completion rides on.
@@ -40,22 +39,21 @@ pub(crate) fn read(items: &[EncodedItem]) -> Ends {
         ends.tasks = delivered(content);
         return ends;
     }
-    let none = Map::new();
     let meta = items
         .iter()
-        .find_map(|item| ns(item)?.get("messageMeta"))
+        .find_map(|item| item.namespace()?.get("messageMeta"))
         .and_then(Value::as_object);
     ends.calls = meta.map(ended_tasks).unwrap_or_default();
     for (index, item) in items.iter().enumerate() {
         let EncodedItem::ToolCall { id, .. } = item else {
             continue;
         };
-        let ns = ns(item).unwrap_or(&none);
-        if ns.contains_key("parentToolCallId") {
+        if item.parent().is_some() {
             continue;
         }
-        let call = ns
-            .get("sourceToolCallId")
+        let call = item
+            .namespace()
+            .and_then(|ns| ns.get("sourceToolCallId"))
             .and_then(Value::as_str)
             .unwrap_or(id);
         let status = meta

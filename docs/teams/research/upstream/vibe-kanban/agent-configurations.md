@@ -1,0 +1,326 @@
+<!-- Copied from https://github.com/BloopAI/vibe-kanban/blob/09576b3e6589abe3ee11d090fc1abd506bc39272/docs/settings/agent-configurations.mdx (Vibe Kanban, Apache-2.0 License, copyright holder not named in LICENSE or NOTICE). Relative links point back to that commit. -->
+
+---
+title: "Agent Profiles & Configuration"
+description: "Create reusable agent configurations with custom settings for planning mode, model selection, and permission levels that you can quickly switch between when creating task attempts"
+---
+
+<Info>
+Agent profiles are configured using a form-based interface. Select an agent and create or edit configuration variants to customise behaviour.
+</Info>
+
+<Info>
+Agent profiles are used throughout Vibe Kanban wherever agents run: onboarding, default settings, attempt creation, and follow-ups. The default configuration appears pre-selected in the agent dropdown in the chat input.
+</Info>
+
+## Common Use Cases
+
+| Use Case | Example Configuration |
+|----------|----------------------|
+| **Fast iteration** | Disable planning mode, use faster model |
+| **Complex tasks** | Enable planning mode, use advanced model |
+| **Autonomous work** | Skip permission prompts (use with caution) |
+| **Code review** | Enable approvals for all changes |
+| **Multi-instance** | Enable Claude Code Router for parallel work |
+
+## Key Concepts
+
+Understanding these concepts helps you configure agents effectively:
+
+<AccordionGroup>
+<Accordion title="Planning Mode">
+When enabled, the agent first creates a detailed plan before writing code. This adds an extra step where you review and approve the approach before implementation begins. Useful for complex tasks where you want to validate the strategy, but adds overhead for simple changes.
+</Accordion>
+
+<Accordion title="Permission Prompts">
+Agents request permission before performing potentially destructive actions like deleting files, running shell commands, or modifying system configurations. Skipping these prompts (`dangerously_skip_permissions`) allows fully autonomous operation but removes safety guardrails.
+</Accordion>
+
+<Accordion title="Claude Code Router">
+Distributes requests across multiple Claude Code instances running in parallel. Useful when working on several tasks simultaneously or when you want to reduce wait times by load-balancing across instances.
+</Accordion>
+
+<Accordion title="Sandbox Modes (Codex)">
+Controls what the agent can access:
+- **read-only** - Can read files but not modify anything
+- **workspace-write** - Can modify files within the project directory
+- **danger-full-access** - Unrestricted file system access
+</Accordion>
+
+<Accordion title="Approval Levels">
+Determines when the agent pauses for your confirmation:
+- **untrusted** - Asks before every action
+- **on-failure** - Only asks when something goes wrong
+- **on-request** - Only asks when explicitly requested
+- **never** - Fully autonomous (no confirmations)
+</Accordion>
+
+<Accordion title="Reasoning Effort">
+Controls how much computational effort the model spends "thinking" before responding. Higher reasoning produces more thorough analysis but takes longer and uses more tokens. Lower reasoning is faster but may miss nuances in complex problems.
+</Accordion>
+</AccordionGroup>
+
+## Configuration Access
+
+Access agent profiles via **Settings → Agents** in the Workspaces UI.
+
+<Frame>
+<img src="https://raw.githubusercontent.com/BloopAI/vibe-kanban/09576b3e6589abe3ee11d090fc1abd506bc39272/docs/images/settings-agents.png" alt="Agent configuration form editor interface with finder-style layout" />
+</Frame>
+
+The interface uses a finder-style two-column layout:
+
+- **Left column** - Lists all available agents
+- **Right column** - Lists configurations for the selected agent
+
+## Managing Configurations
+
+### Creating a New Configuration
+
+1. Click the **+** button in the Configurations column
+
+<Frame>
+<img src="https://raw.githubusercontent.com/BloopAI/vibe-kanban/09576b3e6589abe3ee11d090fc1abd506bc39272/docs/images/settings-agents-create-button.png" alt="Configuration column showing the + button with Create new tooltip" />
+</Frame>
+
+2. Enter a **Configuration Name** (e.g., PRODUCTION, DEVELOPMENT)
+3. Optionally select a configuration to **Clone from**, or start blank
+4. Click **Create Configuration**
+
+<Frame>
+<img src="https://raw.githubusercontent.com/BloopAI/vibe-kanban/09576b3e6589abe3ee11d090fc1abd506bc39272/docs/images/settings-agents-create-dialog.png" alt="Create New Configuration dialog with name field and clone option" />
+</Frame>
+
+### Editing a Configuration
+
+1. Select an agent from the left column
+2. Select a configuration from the right column
+3. Edit the settings in the form below
+4. Click **Save** in the bottom bar
+
+### Deleting a Configuration
+
+1. Select the configuration to delete
+2. Click the delete button
+3. Confirm deletion
+
+<Warning>
+You cannot delete the only configuration for an agent. Each agent must have at least one configuration.
+</Warning>
+
+### Setting a Default Configuration
+
+Click the **Default** badge next to a configuration to make it the default for that agent. The default configuration:
+
+- Appears pre-selected in the agent dropdown when creating new attempts
+- Is used for follow-up messages in workspaces
+- Shows in the chat input toolbar as the current agent/variant
+
+## Agent Configuration Options
+
+<Tabs>
+<Tab title="CLAUDE_CODE">
+  <ParamField path="plan" type="boolean">
+  Enable planning mode for complex tasks
+  </ParamField>
+
+  <ParamField path="claude_code_router" type="boolean">
+  Route requests across multiple Claude Code instances
+  </ParamField>
+
+  <ParamField path="dangerously_skip_permissions" type="boolean">
+  Skip permission prompts (use with caution)
+  </ParamField>
+
+  [View full CLI reference →](https://docs.anthropic.com/en/docs/claude-code/cli-reference#cli-flags)
+</Tab>
+
+<Tab title="GEMINI">
+  <ParamField path="model" type="string">
+  Choose model variant: `"default"` or `"flash"`
+  </ParamField>
+
+  <ParamField path="yolo" type="boolean">
+  Run without confirmations
+  </ParamField>
+
+  [View full CLI reference →](https://google-gemini.github.io/gemini-cli/)
+</Tab>
+
+<Tab title="AMP">
+  <ParamField path="dangerously_allow_all" type="boolean">
+  Allow all actions without restrictions (unsafe)
+  </ParamField>
+
+  [View full documentation →](https://ampcode.com/manual#cli)
+</Tab>
+
+<Tab title="CODEX">
+  <ParamField path="sandbox" type="string">
+  Execution environment: `"read-only"`, `"workspace-write"`, or `"danger-full-access"`
+  </ParamField>
+
+  <ParamField path="approval" type="string">
+  Approval level: `"untrusted"`, `"on-failure"`, `"on-request"`, or `"never"`
+  </ParamField>
+
+  <ParamField path="model_reasoning_effort" type="string">
+  Reasoning depth: `"low"`, `"medium"`, or `"high"`
+  </ParamField>
+
+  <ParamField path="model_reasoning_summary" type="string">
+  Summary style: `"auto"`, `"concise"`, `"detailed"`, or `"none"`
+  </ParamField>
+
+  [View full documentation →](https://github.com/openai/codex)
+</Tab>
+
+<Tab title="CURSOR">
+  <ParamField path="force" type="boolean">
+  Force execution without confirmation
+  </ParamField>
+
+  <ParamField path="model" type="string">
+  Specify model to use
+  </ParamField>
+
+  [View full CLI reference →](https://docs.cursor.com/en/cli/reference/parameters)
+</Tab>
+
+<Tab title="OPENCODE">
+  <ParamField path="model" type="string">
+  Specify model to use
+  </ParamField>
+
+  <ParamField path="agent" type="string">
+  Choose agent type
+  </ParamField>
+
+  [View full documentation →](https://opencode.ai/docs/cli/#flags-1)
+</Tab>
+
+<Tab title="QWEN_CODE">
+  <ParamField path="yolo" type="boolean">
+  Run without confirmations
+  </ParamField>
+
+  [View full documentation →](https://qwenlm.github.io/qwen-code-docs/en/cli/index)
+</Tab>
+
+<Tab title="DROID">
+  <ParamField path="autonomy" type="string">
+  Permission level: `"normal"`, `"low"`, `"medium"`, `"high"`, or `"skip-permissions-unsafe"`
+  </ParamField>
+
+  <ParamField path="model" type="string">
+  Specify which model to use
+  </ParamField>
+
+  <ParamField path="reasoning_effort" type="string">
+  Reasoning depth: `"off"`, `"low"`, `"medium"`, or `"high"`
+  </ParamField>
+
+  [View full documentation →](https://docs.factory.ai/factory-cli/getting-started/overview)
+</Tab>
+</Tabs>
+
+### Universal Options
+
+These options work across multiple agent types:
+
+<ParamField path="append_prompt" type="string | null">
+Text appended to the system prompt
+</ParamField>
+
+<Warning>
+Options prefixed with "dangerously_" bypass safety confirmations and can perform destructive actions. Use with extreme caution.
+</Warning>
+
+## Environment Variables
+
+Each agent profile can define environment variables that are injected into the agent process at launch. This is useful for pointing an agent at a non-default API endpoint, supplying API keys, or running Claude Code against third-party providers.
+
+Set environment variables in the **Environment Variables** section of the agent configuration form.
+
+<Frame>
+<img src="https://raw.githubusercontent.com/BloopAI/vibe-kanban/09576b3e6589abe3ee11d090fc1abd506bc39272/docs/images/settings-agents-env-vars.png" alt="Agent configuration form showing the Environment Variables section with KEY and value inputs" />
+</Frame>
+
+<Info>
+Profile environment variables override any variables already set in your shell. This means you can keep your default Anthropic credentials for normal use and create separate profiles that point to different providers — each profile is fully isolated.
+</Info>
+
+### Using Third-Party Providers with Claude Code
+
+Many providers expose an OpenAI-compatible or Anthropic-compatible API. You can use them with Claude Code by creating a dedicated profile with the right environment variables.
+
+<Tabs>
+<Tab title="Z.ai (GLM)">
+Create a profile named **GLM** (or any name) and set:
+
+| Variable | Value |
+|----------|-------|
+| `ANTHROPIC_BASE_URL` | `https://api.z.ai/api/anthropic` |
+| `ANTHROPIC_AUTH_TOKEN` | Your Z.ai API key |
+
+Z.ai automatically maps Claude models to GLM equivalents, so no model override is needed.
+
+See the [Z.ai manual setup guide](https://docs.z.ai/devpack/tool/claude#manual-configuration) for details.
+</Tab>
+
+<Tab title="OpenRouter">
+Create a profile named **OPENROUTER** and set:
+
+| Variable | Value |
+|----------|-------|
+| `ANTHROPIC_BASE_URL` | `https://openrouter.ai/api` |
+| `ANTHROPIC_AUTH_TOKEN` | Your OpenRouter API key |
+| `ANTHROPIC_API_KEY` | `""` (empty string) |
+
+Setting `ANTHROPIC_API_KEY` to an empty string prevents Claude Code from falling back to Anthropic's servers.
+
+See the [OpenRouter Claude Code integration guide](https://openrouter.ai/docs/guides/guides/claude-code-integration) for details.
+</Tab>
+
+<Tab title="Custom / Self-Hosted">
+For any Anthropic-compatible endpoint, refer to your provider's documentation for the required environment variables. Common variables include:
+
+| Variable | Purpose |
+|----------|---------|
+| `ANTHROPIC_BASE_URL` | Provider's API endpoint |
+| `ANTHROPIC_AUTH_TOKEN` | Authentication token |
+| `ANTHROPIC_API_KEY` | API key (set to `""` if using `AUTH_TOKEN` instead) |
+</Tab>
+</Tabs>
+
+<Tip>
+Your original Anthropic configuration remains untouched. Select the **GLM**, **OPENROUTER**, or custom profile from the agent dropdown when creating a workspace to use the third-party provider, and switch back to the **DEFAULT** profile for normal Anthropic usage.
+</Tip>
+
+## Using Agent Configurations
+
+Once configured, your agent variants appear in the chat input toolbar, allowing quick switching between configurations.
+
+<Frame>
+<img src="https://raw.githubusercontent.com/BloopAI/vibe-kanban/09576b3e6589abe3ee11d090fc1abd506bc39272/docs/images/workspaces-agent-selection.png" alt="Chat input showing agent variant dropdown with Default, Approvals, Opus, and Plan options" />
+</Frame>
+
+<CardGroup cols={2}>
+<Card title="Default Configuration" icon="gear">
+  Set your default agent and variant in **Settings → General → Default Coding Agent** for consistent behaviour across all attempts.
+</Card>
+
+<Card title="Per-Attempt Selection" icon="rocket">
+  Override defaults when creating attempts by selecting different agent/variant combinations in the attempt dialogue.
+</Card>
+</CardGroup>
+
+## Related Configuration
+
+<Note>
+MCP (Model Context Protocol) servers are configured separately under **Settings → MCP Servers** but work alongside agent profiles to extend functionality.
+</Note>
+
+<Card title="Connecting MCP Servers" icon="server" href="https://github.com/BloopAI/vibe-kanban/blob/09576b3e6589abe3ee11d090fc1abd506bc39272/docs/settings/mcp-servers.mdx">
+  Configure MCP servers within Vibe Kanban for your coding agents
+</Card>

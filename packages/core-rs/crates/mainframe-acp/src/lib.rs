@@ -37,6 +37,7 @@ pub mod history_search;
 pub mod history_window;
 mod initialize;
 mod item_window;
+mod namespace;
 pub mod plans;
 pub mod prompt;
 mod replay_batch;

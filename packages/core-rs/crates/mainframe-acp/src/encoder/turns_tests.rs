@@ -12,7 +12,7 @@ fn every_item_takes_its_turn_its_part_and_its_role() {
     let marker = message("m", "system", json!([{"type": "compaction"}]), Value::Null);
     let steered = message("s", "user", json!([text("s")]), json!({"steered": true}));
     let queued = message("q", "user", json!([text("q")]), json!({"queued": true}));
-    let cases: [(&str, Vec<DisplayMessage>, &[&str]); 6] = [
+    let cases: [(&str, Vec<DisplayMessage>, &[&str]); 7] = [
         (
             "what comes before the first prompt is a turn of its own",
             vec![
@@ -94,6 +94,28 @@ fn every_item_takes_its_turn_its_part_and_its_role() {
                 "message:1:top:a1 turn:u1/0 answer",
                 "tool:s1 turn:u1/0 marker",
                 "message:2:top:a1 turn:u1/0 answer",
+            ],
+        ),
+        (
+            "prose with a step between it and a question is work",
+            vec![
+                user("u1"),
+                reply(
+                    "a1",
+                    json!([
+                        text("Let me check."),
+                        bash("t1", "ls", false),
+                        call("q1", "AskUserQuestion", json!({}), Some(("ok", false))),
+                        text("Done."),
+                    ]),
+                ),
+            ],
+            &[
+                "message:0:top:u1 turn:u1/0 prompt",
+                "message:0:top:a1 turn:u1/0 work",
+                "tool:t1 turn:u1/0 work",
+                "tool:q1 turn:u1/0 marker",
+                "message:1:top:a1 turn:u1/0 answer",
             ],
         ),
         (

@@ -1,15 +1,13 @@
-import { createContext, useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactElement } from 'react';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
-
-export const PreviewDescription = createContext<((text: string) => void) | null>(null);
 
 interface LinkPreviewProps {
   label: string;
   children: ReactElement;
-  preview: ReactNode;
+  preview: string;
 }
 
-function usePreviewInteraction(clearDescription: () => void) {
+function usePreviewInteraction() {
   const [open, setOpen] = useState(false);
   const [focused, setFocused] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -18,10 +16,7 @@ function usePreviewInteraction(clearDescription: () => void) {
   function changeOpen(next: boolean) {
     clearTimeout(timer.current);
     setOpen(next);
-    if (!next) {
-      pointerInside.current = false;
-      clearDescription();
-    }
+    if (!next) pointerInside.current = false;
   }
   function schedule(next: boolean) {
     clearTimeout(timer.current);
@@ -51,25 +46,18 @@ function usePreviewInteraction(clearDescription: () => void) {
     setFocused(false);
     if (!pointerInside.current) schedule(false);
   }
-  return { open, focused, changeOpen, pointerHandlers, focus, blur };
+  return { open, changeOpen, pointerHandlers, focus, blur };
 }
 
-export function LinkPreview({ label, preview: content, children }: LinkPreviewProps) {
+export function LinkPreview({ label, preview, children }: LinkPreviewProps) {
   const id = useId();
-  const [description, setDescription] = useState('');
-  const { open, focused, changeOpen, pointerHandlers, focus, blur } = usePreviewInteraction(() => setDescription(''));
-  const immediate = typeof content === 'string';
-  const accessibleDescription = (
-    <span id={id} className="sr-only" aria-live={focused && !immediate ? 'polite' : undefined} aria-atomic="true">
-      {immediate ? content : description}
-    </span>
-  );
+  const { open, changeOpen, pointerHandlers, focus, blur } = usePreviewInteraction();
   return (
     <HoverCard open={open} onOpenChange={changeOpen}>
       <HoverCardTrigger
         asChild
         {...pointerHandlers}
-        aria-describedby={immediate || open ? id : undefined}
+        aria-describedby={id}
         onFocus={(event) => {
           event.preventDefault();
           focus();
@@ -87,17 +75,18 @@ export function LinkPreview({ label, preview: content, children }: LinkPreviewPr
       >
         {children}
       </HoverCardTrigger>
-      {immediate && accessibleDescription}
+      <span id={id} className="sr-only">
+        {preview}
+      </span>
       <HoverCardContent
         {...pointerHandlers}
         align="start"
         className="w-max max-w-[min(24rem,calc(100vw-2rem))] p-3 text-xs"
       >
-        {!immediate && accessibleDescription}
         {open && (
           <div role="tooltip" aria-label={label} className="space-y-1 break-words">
             <div className="font-medium">{label}</div>
-            <PreviewDescription.Provider value={setDescription}>{content}</PreviewDescription.Provider>
+            {preview}
           </div>
         )}
       </HoverCardContent>

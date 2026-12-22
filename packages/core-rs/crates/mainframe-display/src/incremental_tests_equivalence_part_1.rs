@@ -1,16 +1,12 @@
-use std::collections::HashMap;
+//! Equivalence suite: after every step, the projector's snapshot and the
+//! delta-replayed mirror must equal a fresh `prepare_messages_for_client` call.
+//! `Harness::step` asserts this on every call, so each scenario below is really
+//! just "drive this sequence without panicking".
 
 use crate::{RawChange, RawChanges};
 use mainframe_types::tool_call_timing::ToolCallTiming;
-use serde_json::json;
 
 use super::harness::*;
-
-fn appended() -> RawChanges {
-    let mut c = RawChanges::new();
-    c.push(RawChange::Appended);
-    c
-}
 
 #[test]
 fn text_partials_grow_via_overlay_then_an_interrupted_overlay_is_removed() {
@@ -74,17 +70,6 @@ fn a_nested_append_to_a_settled_group_forms_a_task_group() {
     let mut changes = RawChanges::new();
     changes.push(RawChange::Nested(1));
     h.step(changes, None);
-}
-
-fn create_input(subject: &str) -> HashMap<String, serde_json::Value> {
-    HashMap::from([("subject".to_string(), json!(subject))])
-}
-
-fn update_input(task_id: &str) -> HashMap<String, serde_json::Value> {
-    HashMap::from([
-        ("taskId".to_string(), json!(task_id)),
-        ("status".to_string(), json!("completed")),
-    ])
 }
 
 #[test]

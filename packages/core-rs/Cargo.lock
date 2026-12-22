@@ -1771,7 +1771,6 @@ name = "mainframe-background-tasks"
 version = "0.0.0"
 dependencies = [
  "dashmap",
- "libproc",
  "mainframe-runtime",
  "mainframe-types",
  "rustix",
@@ -1973,6 +1972,7 @@ dependencies = [
  "dirs",
  "hex",
  "hmac",
+ "libproc",
  "mainframe-types",
  "rand 0.10.4",
  "reqwest",

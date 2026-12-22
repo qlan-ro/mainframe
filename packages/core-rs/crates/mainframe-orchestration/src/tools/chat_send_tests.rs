@@ -151,3 +151,34 @@ async fn a_new_message_retries_the_targets_failed_delivery() {
     let sent = port.lock().sent.clone();
     assert!(sent[0].1.starts_with("first") && sent[0].1.contains("second"));
 }
+
+#[tokio::test]
+async fn a_send_after_restart_delivers_the_owed_result_and_the_new_message() {
+    use crate::test_fixture::{delegated, finish, fixture};
+    use crate::test_support::{announce, service_with_tasks};
+
+    let f = fixture();
+    let task = delegated(&f).await;
+    finish(&f, &task.child_chat_id, "review complete").await;
+    f.port.update("parent", |chat| chat.working = false);
+    f.port.add_chat("sender");
+    f.port.update("sender", |chat| {
+        chat.working = true;
+        chat.permission_mode = ExecutionMode::AcceptEdits;
+    });
+    let (svc, ctx) = service_with_tasks(f.port.clone(), f.tasks, "sender");
+    svc.reconcile_boot().await;
+    announce(&svc, "parent").await;
+    assert_eq!(svc.agent_outbox("parent").len(), 1);
+
+    let args = json!({"chatId": "parent", "message": "next steps"});
+    assert_eq!(run(&svc, &ctx, args).await.unwrap()["delivery"], "queued");
+    announce(&svc, "parent").await;
+
+    let state = f.port.lock();
+    let mut received = state.sent.iter().filter(|(id, _)| id == "parent");
+    assert!(received.next().unwrap().1.contains("review complete"));
+    assert!(received.next().unwrap().1.contains("next steps"));
+    assert!(received.next().is_none());
+    assert!(svc.agent_outbox("parent").is_empty());
+}

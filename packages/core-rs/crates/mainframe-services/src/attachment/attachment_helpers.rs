@@ -1,12 +1,5 @@
 use super::attachment_store::StoredAttachment;
-
-pub(crate) fn escape_xml_attr(value: &str) -> String {
-    value
-        .replace('&', "&amp;")
-        .replace('"', "&quot;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-}
+use crate::xml::escape_xml_attr;
 
 pub fn build_attached_file_path_tag(attachment: &StoredAttachment) -> String {
     let name = escape_xml_attr(&attachment.name);

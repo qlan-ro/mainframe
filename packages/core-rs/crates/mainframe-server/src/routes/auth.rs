@@ -121,14 +121,6 @@ struct ConfirmBody {
     client_device_id: String,
 }
 
-#[derive(Deserialize)]
-struct RegisterPushBody {
-    #[serde(rename = "deviceId")]
-    device_id: String,
-    #[serde(rename = "pushToken")]
-    push_token: String,
-}
-
 fn is_valid_uuid(s: &str) -> bool {
     // /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
     let bytes = s.as_bytes();
@@ -224,48 +216,6 @@ async fn status(State(ctx): State<Arc<AppCtx>>, headers: HeaderMap) -> Response 
     }
 }
 
-async fn register_push(
-    State(ctx): State<Arc<AppCtx>>,
-    auth: Option<Extension<TokenPayload>>,
-    body: Bytes,
-) -> Response {
-    let Some(Extension(auth)) = auth else {
-        return fail(StatusCode::UNAUTHORIZED, "Unauthorized");
-    };
-    let Some(parsed): Option<RegisterPushBody> = parse_body(&body) else {
-        return fail(StatusCode::BAD_REQUEST, "Missing deviceId or pushToken");
-    };
-    if parsed.device_id.is_empty() || parsed.push_token.is_empty() {
-        return fail(StatusCode::BAD_REQUEST, "Missing deviceId or pushToken");
-    }
-    if parsed.device_id != auth.device_id {
-        return fail(StatusCode::FORBIDDEN, "Device mismatch");
-    }
-    ctx.services
-        .push
-        .register_device(&parsed.device_id, &parsed.push_token);
-    ok_empty()
-}
-
-async fn list_devices(State(ctx): State<Arc<AppCtx>>) -> Response {
-    match ctx.core.db.call(|db| db.devices.get_all()).await {
-        Ok(devices) => ok(devices),
-        Err(err) => crate::async_err::internal_error("list devices", &err),
-    }
-}
-
-async fn delete_device(
-    State(ctx): State<Arc<AppCtx>>,
-    axum::extract::Path(device_id): axum::extract::Path<String>,
-) -> Response {
-    let did = device_id.clone();
-    if let Err(err) = ctx.core.db.call(move |db| db.devices.remove(&did)).await {
-        return crate::async_err::internal_error("remove device", &err);
-    }
-    ctx.services.push.unregister_device(&device_id);
-    ok_empty()
-}
-
 async fn pair_status(Query(params): Query<HashMap<String, String>>) -> Response {
     let Some(code) = params.get("code") else {
         return fail(StatusCode::BAD_REQUEST, "Invalid code");
@@ -290,11 +240,16 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .route("/api/auth/pair", post(pair))
         .route("/api/auth/confirm", post(confirm))
         .route("/api/auth/status", get(status))
-        .route("/api/auth/register-push", post(register_push))
+        .route(
+            "/api/auth/register-push",
+            post(register_push).delete(unregister_push),
+        )
         .route("/api/auth/devices", get(list_devices))
         .route("/api/auth/devices/{deviceId}", delete(delete_device))
         .route("/api/auth/pair-status", get(pair_status))
 }
 
 mod confirm;
+mod devices;
 use confirm::confirm;
+use devices::{delete_device, list_devices, register_push, unregister_push};

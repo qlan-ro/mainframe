@@ -29,3 +29,4 @@ patchedDependencies:
   '@assistant-ui/core@0.3.38': patches/assistant-ui-core@0.3.38.patch
   expo-dev-launcher@58.1.0: patches/expo-dev-launcher@58.1.0.patch
   expo-modules-autolinking@58.1.0: patches/expo-modules-autolinking@58.1.0.patch
+  react-native-webview@14.0.1: patches/react-native-webview@14.0.1.patch

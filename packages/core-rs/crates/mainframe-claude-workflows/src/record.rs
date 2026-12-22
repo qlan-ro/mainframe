@@ -1,7 +1,7 @@
 //! Reads completed-run records off disk:
-//! `<claude project dir>/<sessionId>/workflows/wf_<runId>.json`. A missing
-//! directory means the run was interrupted before it wrote one. That is the
-//! normal case, not an error.
+//! `<claude project dir>/<sessionId>/workflows/<runId>.json`, where every
+//! `runId` starts with `wf_`. A missing directory means the run was
+//! interrupted before it wrote one. That is the normal case, not an error.
 
 use std::path::{Path, PathBuf};
 
@@ -10,16 +10,17 @@ use mainframe_types::claude_workflow::{
 };
 use serde_json::Value;
 
+use crate::agent_files::is_run_id;
 use crate::fields::{i64_or_zero, opt_str};
 use crate::snapshot::{ParsedSnapshot, parse_snapshot};
 use crate::status::run_status;
 
 /// `<project_dir>/<session_id>/workflows`.
-pub fn workflows_dir(project_dir: &Path, session_id: &str) -> PathBuf {
+fn workflows_dir(project_dir: &Path, session_id: &str) -> PathBuf {
     project_dir.join(session_id).join("workflows")
 }
 
-/// Maps one `wf_<runId>.json` record into a `Record`-sourced
+/// Maps one `<runId>.json` record into a `Record`-sourced
 /// `ClaudeWorkflowRun`. Returns `None` when the record is not an object or has
 /// no string `taskId`, the key every run is stored under.
 pub fn parse_run_record(value: &Value) -> Option<ClaudeWorkflowRun> {
@@ -63,6 +64,24 @@ fn record_status(raw: Option<&str>, parsed: Option<&ParsedSnapshot>) -> ClaudeWo
     }
 }
 
+/// The record for `task_id`: read by name when its run id is known, else
+/// found among every record of the session.
+pub async fn read_run_record(
+    project_dir: &Path,
+    session_id: &str,
+    task_id: &str,
+    run_id: Option<&str>,
+) -> Option<ClaudeWorkflowRun> {
+    let Some(run_id) = run_id.filter(|run_id| is_run_id(run_id)) else {
+        let records = read_run_records(project_dir, session_id).await;
+        return records.into_iter().find(|run| run.task_id == task_id);
+    };
+    let path = workflows_dir(project_dir, session_id).join(format!("{run_id}.json"));
+    read_run_record_file(&path)
+        .await
+        .filter(|run| run.task_id == task_id)
+}
+
 /// Reads every `wf_*.json` file in the session's `workflows/` directory.
 /// Returns an empty vec (not an error) when the directory is absent; an
 /// unreadable or malformed file is logged and skipped.
@@ -101,6 +120,7 @@ async fn read_run_record_file(path: &Path) -> Option<ClaudeWorkflowRun> {
 
     let contents = match tokio::fs::read_to_string(path).await {
         Ok(contents) => contents,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return None,
         Err(err) => {
             tracing::warn!(path = %path.display(), error = %err, "failed to read workflow run record");
             return None;

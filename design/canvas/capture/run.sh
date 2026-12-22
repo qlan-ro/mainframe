@@ -8,6 +8,28 @@ cd "$(dirname "$0")"
 HERE=$PWD
 AREA=${1:?usage: run.sh <area> [board …]}
 shift
+CAPTURE_SOURCE=$(node ../../tools/instances.mjs)
+export CAPTURE_SOURCE
+if [ "$AREA" = all ]; then
+  [ "$#" = 0 ] || exit 2
+  STAGE=$(mktemp -d)
+  trap 'rm -rf "$STAGE"' EXIT
+  unset CAPTURE_SKIP_BUILD MF_E2E_SKIP_BUILD
+  for recipe in areas/*.mts; do
+    name=$(basename "$recipe" .mts)
+    CAPTURE_OUTPUT="${CAPTURE_OUTPUT:-$STAGE}" bash run.sh "$name"
+    cp ".work/$name.json" "$STAGE/"
+    export CAPTURE_SKIP_BUILD=1
+  done
+  [ "$(node ../../tools/instances.mjs)" = "$CAPTURE_SOURCE" ] || { echo "UI changed during capture" >&2; exit 1; }
+  if [ -z "${CAPTURE_OUTPUT:-}" ]; then
+    cp "$STAGE"/*.json .work/
+    for recipe in areas/*.mts; do python3 build.py "$(basename "$recipe" .mts)"; done
+    node ../../tools/instances.mjs --save .work/*.receipt.json
+    node ../../tools/check.mjs
+  fi
+  exit
+fi
 [ -f "areas/$AREA.mts" ] || { echo "no areas/$AREA.mts; areas: $(cd areas && echo *.mts | sed 's/\.mts//g')" >&2; exit 2; }
 
 # Ports of its own, so a capture never meets a dev app or an e2e run.
@@ -20,11 +42,20 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 export CAPTURE_AREA=$AREA
 CAPTURE_BOARDS=$(IFS=,; echo "$*")
 export CAPTURE_BOARDS
-[ "${CAPTURE_SKIP_BUILD:-0}" = 1 ] && export MF_E2E_SKIP_BUILD=1
+STAMP=../../../packages/ui/dist/.design-source
+if [ "${CAPTURE_SKIP_BUILD:-0}" = 1 ]; then
+  [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$CAPTURE_SOURCE" ] || { echo 'Rebuild the capture UI first' >&2; exit 1; }
+  export MF_E2E_SKIP_BUILD=1
+else
+  unset MF_E2E_SKIP_BUILD
+  pnpm --dir ../../.. run build:types
+fi
 
 rm -rf .work
 mkdir .work
 pnpm --dir ../../../packages/e2e exec playwright test -c "$HERE/playwright.config.mts"
+[ "$(node ../../tools/instances.mjs)" = "$CAPTURE_SOURCE" ] || { echo 'UI changed during capture' >&2; exit 1; }
+echo "$CAPTURE_SOURCE" > "$STAMP"
 if [ -n "${CAPTURE_OUTPUT:-}" ]; then
   mkdir -p "$CAPTURE_OUTPUT"
   python3 build.py "$AREA" "$CAPTURE_OUTPUT"

@@ -4,7 +4,7 @@
 use mainframe_adapter_api::BoxFuture;
 pub use mainframe_github::issues::{
     CreateIssue, GitHubError as GitHubPortError, IssueFieldTimes, IssuePatch, IssueSnapshot,
-    IssueState, RepoRef,
+    IssueState, RepoRef, StateReason,
 };
 
 /// Read/write GitHub Issues surface, gated on the `http:outbound` capability.

@@ -2,7 +2,9 @@ use super::*;
 use std::io::Read;
 
 use base64::Engine as _;
-use mainframe_types::acp::extensions::{HistoryPageParams, TurnEnd, TurnPhase};
+use mainframe_types::acp::extensions::{
+    HistoryPageParams, MAINFRAME_META_NAMESPACE, TurnEnd, TurnPhase,
+};
 use mainframe_types::display::DisplayMessage;
 use serde_json::json;
 

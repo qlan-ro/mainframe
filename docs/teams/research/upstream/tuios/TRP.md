@@ -1,0 +1,242 @@
+<!-- Copied from https://github.com/Gaurav-Gosain/tuios/blob/e8a0be3aad4453159df4f88891b137e31623af66/docs/TRP.md (TUIOS, MIT License, Copyright (c) 2025 Gaurav Gosain). Relative links point back to that commit. -->
+
+# TRP: the tuios remote protocol
+
+> **Experimental.** TRP is new and off by default. Its wire format and its
+> commands can change in a release. The host links of tuios stay on SSH.
+
+TRP lets a tuios client on one machine use the daemon of another machine.
+It runs over QUIC on UDP. When UDP is blocked, it runs over TLS on TCP on the
+same port. A TRP client:
+
+- attaches a full tuios client to a session on the other machine,
+- sends every verb of the [protocol](https://github.com/Gaurav-Gosain/tuios/blob/e8a0be3aad4453159df4f88891b137e31623af66/docs/protocol.md) and gets its result,
+- copies files with `tuios cp`,
+- connects again after a lost connection, and gets the pane output that came
+  while the connection was down.
+
+The wire format is in the [TRP specification](https://github.com/Gaurav-Gosain/tuios/blob/e8a0be3aad4453159df4f88891b137e31623af66/docs/protocol/TRP.md).
+
+## Turn it on
+
+TRP does nothing until you start a server. Start the server on the machine
+that has the sessions:
+
+```bash
+tuios server --listen :7878
+```
+
+The server runs until you stop it. It starts the daemon when none runs. Run
+it outside a tuios pane, for example as a user service. The daemon treats the
+calls of a process in a pane as calls from that pane.
+
+`tuios server` with no `--listen` does not start. Open UDP and TCP port 7878
+in the firewall if a client connects from another network.
+
+On the client, connect one time over the SSH host link to get the pin of the
+server. The host must be in the `[hosts]` table (see
+[CONFIGURATION.md](https://github.com/Gaurav-Gosain/tuios/blob/e8a0be3aad4453159df4f88891b137e31623af66/docs/CONFIGURATION.md)):
+
+```bash
+tuios connect build
+```
+
+The client asks the daemon of `build` for the pin over SSH, keeps the pin,
+and attaches. After that, connect straight over TRP:
+
+```bash
+tuios connect tuios://buildbox/work
+```
+
+The URI is `tuios://HOST[:PORT]/SESSION`. The port is 7878 when the URI names
+none. Without a session, the client attaches the most recent session. A
+session that does not exist is made.
+
+When the `[hosts]` address of the host is an ssh_config alias, give the
+address of the TRP server with `--addr HOST[:PORT]`.
+
+To copy files, put a `tuios://` URI on one side of `tuios cp`:
+
+```bash
+tuios cp ./build.tar tuios://buildbox/build.tar
+tuios cp tuios://buildbox/logs/app.log ./
+```
+
+A relative path on the server is under the home folder of the user.
+
+To send one verb and print its result:
+
+```bash
+tuios connect tuios://buildbox --call list-sessions
+```
+
+## Lost connections
+
+When the connection drops, the server keeps the session. The client connects
+again and resumes it, also after a laptop sleeps for a night. The server
+keeps a session with no connection for 24 hours by default. To change the
+time, start the server with `--hold`:
+
+```bash
+tuios server --listen :7878 --hold 168h
+```
+
+Or set `trp_hold_minutes` in the `[daemon]` table of the config. A hold of 0
+keeps the session until the server stops. A held session uses no CPU while
+it waits. Its memory is the pane output that the server keeps for the
+resume, at most `trp_attach_memory_mb` for each key.
+
+While a client is cut off, the server tells the daemon that the client is
+away. A `send-keys` or another verb on the server then acts on the session
+and does not wait for the client. When the client resumes, it shows the
+current screen.
+
+## Security model
+
+The server and the client each prove a key.
+
+**The server key.** The server makes an Ed25519 key the first time it runs,
+and keeps it in the state folder of tuios, with mode 0600. The pin of the
+server is `SHA256:` and the base64 of the hash of its public key. The pin is
+not a secret. `tuios server pin` prints it.
+
+**The pin.** The client checks the server key against the pin on every
+connection. When the key does not match, the client stops and sends nothing.
+The client gets the first pin in one of two ways:
+
+- `tuios connect HOST` asks the daemon of the host for the pin over the SSH
+  host link. This is as safe as your SSH host key check.
+- `--pin SHA256:...` gives the pin by hand. Get it with `tuios server pin` on
+  the server. The client keeps the pin only after a connection succeeds.
+
+The client keeps the pins in `known_pins` in the state folder of tuios. When
+the key of a server changes, the client refuses to connect. Check the new key
+with `tuios server pin` on the server, then run
+`tuios connect --forget HOST[:PORT]` and connect again.
+
+**The node id.** The node id of a server is its public key, in 52
+characters of base32. `tuios server --listen` prints it. When the client
+connects, the server sends its node id. The client checks that the node id
+gives the pin that it checked. Then it keeps the node id and the address in
+`known_nodes` in the state folder of tuios. Later, `tuios://NODE/SESSION`
+connects to the last address of the node, with the pin of the node:
+
+```bash
+tuios connect tuios://NODE/work
+```
+
+A node id URI has no port. The client refuses a node id that it does not
+keep, so a link with a node id reaches only a server that you reached
+before. `tuios connect --forget tuios://NODE` drops the node and the pin of
+its address.
+
+**The client key.** The client proves an SSH key of the user. It uses the
+keys in ssh-agent, then `~/.ssh/id_ed25519`, `~/.ssh/id_ecdsa` and
+`~/.ssh/id_rsa`. A key with a passphrase works only through ssh-agent. The
+signature covers a value from the TLS session (the TLS exporter), so an
+attacker cannot use it on a different connection.
+
+**Which keys the server accepts.** The server accepts the keys in
+`~/.ssh/authorized_keys` of the user that runs it, or in the file that
+`--authorized-keys` names. It reads the file again when the file changes. It
+does not accept these lines:
+
+- a line with an option other than `no-agent-forwarding`,
+  `no-x11-forwarding` or `no-user-rc`, except a link-only line. Thus a key
+  with `from=` or another `command=` cannot connect over TRP.
+- a line with `restrict`, `no-pty` or `no-port-forwarding` and no
+  `command=`.
+- an SSH certificate.
+
+A link-only line has `command="tuios stdio-proxy --as NAME"`, and it can
+also have `restrict`, `no-pty` and `no-port-forwarding`. A key on a
+link-only line can open host link streams and nothing more. When
+the line of a key changes or goes away, the server ends each session of that
+key. The client then connects again with what the new line allows.
+
+**What a client can do.** The server runs no verb before the client proves
+its key. After that, the client can do what the user can do in a tuios
+client on the server: read and type into every pane, run every verb, and
+read and write every file that the user can read and write. Give TRP access
+only to keys that you would give an SSH login.
+
+**Agent tokens.** An agent or a script on another machine can use an
+agent token in place of an SSH key. A token gets only what it names, until it
+expires or you revoke it:
+
+```sh
+# Read session work and type into its pane build, for 8 hours
+tuios server token create --label ci --grants read,write --session work --pane build --expires 8h
+
+tuios server token list
+tuios server token revoke ID
+```
+
+The settings do the same in Daemon, Agent tokens: make a token on a form,
+copy it once, and open a token to revoke it.
+
+A token names pane grants (`read`, `write`, `mail`, `fan`, `respond`,
+`files`, `task`, `admin`, as `tuios pane-grants` describes them) and TRP
+streams (`attach`, `transfer`, `forward`). `attach` and `transfer` reach
+past the grants, so they need `admin`, and a token with `admin` cannot be
+bound to a session. Every other grant reaches the session of its holder, as
+for a pane, so it needs `--session`. A token that names nothing grants nothing, so tuios
+refuses to make it. The token is shown once. tuios keeps only its SHA-256, in
+`tokens.json` in the state folder, with mode 0600. Only you, or a pane that
+holds `admin` and every grant of the token, can make or revoke one, and
+never over a host link. The expiry is 1 hour by default, at most 30 days.
+
+On the other machine, give the token in place of a key, in the environment
+or in a file. The client then loads no SSH key:
+
+```sh
+TUIOS_TRP_TOKEN=tt1_... tuios connect --pin SHA256:... tuios://buildbox --call capture-pane --params '{"session":"work"}'
+tuios connect --token-file ~/.config/ci/tuios-token tuios://buildbox/work
+```
+
+The server holds each daemon connection of the token to its grants, session
+and panes, as it holds a pane, so its verbs, the panes it types into and its
+events are those of a pane with the same grants. It refuses a stream the
+token does not name: `attach` for `tuios connect` without `--call`,
+`transfer` for `tuios cp`. A token reaches no folder of this machine with
+the `files` grant, since it has no pane folder. Revoke a token, or let it
+expire, and the server ends its sessions within a second, so a resume cannot
+bring them back.
+
+**Resume.** After a lost connection, the client sends a resume token. The
+token works only with the key or the agent token that got it, and only after
+the client proves that key or gives that agent token again. The proof is
+bound to the new connection, so a copy of an earlier connection cannot
+resume the session. The token works only while the server holds the session.
+
+## Apps
+
+An app reaches the daemon over TRP through `internal/trpclient`. Its
+`Client` is a `daemonclient.Transport`. Each `Open` opens a daemon stream: a
+new connection to the daemon's socket on the server. The app lists, follows
+events, streams panes and answers for the person as on the local socket.
+
+## Images
+
+A kitty graphics image in a pane goes to the client by hash. The server
+takes the image out of the pane output and keeps it aside, so a large image
+does not push older output out of what the server keeps for a resume. An
+image that a pane shows while the connection is down arrives when the client
+comes back. The client keeps up to 256 MiB of images for the session, and the
+server sends an image that the client holds as a reference only.
+
+The server takes out images of 16 KiB or more that a program sends in the
+output (`t=d`). It keeps up to 64 MiB of images for each attach. An image
+past that stays in the output.
+
+## Limits
+
+- The host links, the rail and the host menus of tuios still use SSH.
+- A client attaches to one machine. The client does not see the hosts of
+  that machine.
+- The server keeps a session with no connection for 24 hours by default.
+  After that time, the client gets a new session. Set the time with
+  `tuios server --hold` or with `daemon.trp_hold_minutes`. A hold of 0 keeps
+  the session until the server stops.
+- The server keeps the session only in memory. A restart of the server ends
+  every session that it holds.

@@ -3,14 +3,12 @@
 
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
-use std::time::Duration;
 
 use mainframe_orchestration::{
     errors::{ErrorCode, ToolError, cap_chars},
     last_assistant_text,
     policy::{
-        DEFAULT_WAIT_MS, LAST_TEXT_CAP, MAX_CONCURRENT_WAITS, MAX_SINGLE_WAIT_MS, MAX_WAIT_MS,
-        MIN_WAIT_MS,
+        DEFAULT_WAIT_MS, LAST_TEXT_CAP, MAX_CONCURRENT_WAITS, MAX_WAIT_MS, MIN_WAIT_MS, wait_slice,
     },
     ports::{ChatView, OrchestrationPort},
     state::{ChatState, derive_state},
@@ -39,8 +37,7 @@ pub async fn wait(
             "Too many concurrent waits for this client.",
         )
     })?;
-    let requested = Duration::from_millis(requested);
-    let capped = requested.min(Duration::from_millis(MAX_SINGLE_WAIT_MS));
+    let (capped, remaining) = wait_slice(requested);
     let rx = reads::port(ctx).subscribe();
     let watched = [input.chat_id.clone()];
     // Scope is re-read on every probe: a chat that leaves the client's reach
@@ -55,7 +52,6 @@ pub async fn wait(
         WaitEnd::Matched(chat) => Ok(result(ctx, client, &chat?, 0).await),
         WaitEnd::TimedOut => {
             let chat = reads::target(ctx, client, &input.chat_id).await?;
-            let remaining = requested.saturating_sub(capped).as_millis() as u64;
             Ok(result(ctx, client, &chat, remaining).await)
         }
         WaitEnd::Cancelled => Err(ToolError::new(
@@ -90,7 +86,7 @@ async fn result(
         "stillWaiting": still_waiting,
         "waitTimedOut": !matched && !still_waiting,
         "remainingMs": if still_waiting { json!(remaining_ms) } else { Value::Null },
-        "lastAssistantText": if text.is_empty() { Value::Null } else { json!(cap_chars(&text, LAST_TEXT_CAP)) },
+        "lastAssistantText": (!text.is_empty()).then(|| cap_chars(&text, LAST_TEXT_CAP)),
         "pendingPrompt": prompt,
     })
 }

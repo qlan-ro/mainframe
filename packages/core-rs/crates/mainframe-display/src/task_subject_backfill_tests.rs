@@ -102,6 +102,25 @@ fn task_updates_get_the_subject_of_their_create() {
             vec![vec![s("Fifth"), s("Sixth")], vec![s("Sixth")]],
         ),
         (
+            "an earlier result id does not skip the next sequential id",
+            vec![
+                vec![create("5", "Fifth"), create("3", "Third"), pending("Sixth")],
+                vec![update(json!("6"), None)],
+            ],
+            vec![vec![s("Fifth"), s("Third"), s("Sixth")], vec![s("Sixth")]],
+        ),
+        (
+            "an update for a task created out of view moves the next id past it",
+            vec![
+                vec![create("5", "Fifth"), update(json!("6"), Some("Existing"))],
+                vec![pending("New"), update(json!("6"), None)],
+            ],
+            vec![
+                vec![s("Fifth"), s("Existing")],
+                vec![s("New"), s("Existing")],
+            ],
+        ),
+        (
             "a numeric task id resolves",
             vec![vec![create("3", "Numeric")], vec![update(json!(3), None)]],
             vec![vec![s("Numeric")], vec![s("Numeric")]],
