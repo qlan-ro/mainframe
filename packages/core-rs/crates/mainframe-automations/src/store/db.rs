@@ -1,10 +1,3 @@
-//! Opens `<dataDir>/automations.db` — a separate file from `mainframe.db`
-//! outside its migration chain, with its own `user_version=1`.
-//! The three contract tables plus `automation_webhook_state` (the one
-//! webhook fact that must outlive a restart). Unknown tables in the file
-//! (such as `trigger_state` / `agent_waits` from an older engine) are
-//! ignored.
-
 use mainframe_db::{
     OpenOptions,
     actor::{ActorError, SqliteActor},
@@ -16,51 +9,6 @@ use std::time::Duration;
 use rusqlite::Connection;
 
 use crate::error::StoreError;
-
-/// Contract DDL uses `CREATE TABLE IF NOT EXISTS` only, epoch-ms INTEGER
-/// timestamps. `trigger_dedup_key` is NULL for manual runs: SQLite treats
-/// every NULL as distinct in a UNIQUE index, so repeated manual runs never
-/// collide while a duplicate scheduled/webhook fire loses the insert race.
-const DDL: &str = "
-CREATE TABLE IF NOT EXISTS automations (
-  id TEXT PRIMARY KEY,
-  name TEXT NOT NULL,
-  description TEXT,
-  scope TEXT NOT NULL,
-  project_id TEXT,
-  enabled INTEGER NOT NULL DEFAULT 1,
-  definition TEXT NOT NULL,
-  created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS automation_runs (
-  id TEXT PRIMARY KEY,
-  automation_id TEXT NOT NULL REFERENCES automations(id) ON DELETE CASCADE,
-  status TEXT NOT NULL,
-  trigger_dedup_key TEXT,
-  checkpoint TEXT NOT NULL,
-  started_at INTEGER NOT NULL,
-  finished_at INTEGER
-);
-CREATE UNIQUE INDEX IF NOT EXISTS uq_runs_dedup ON automation_runs(automation_id, trigger_dedup_key);
-CREATE INDEX IF NOT EXISTS idx_runs_automation ON automation_runs(automation_id, started_at DESC);
-CREATE INDEX IF NOT EXISTS idx_runs_live ON automation_runs(status) WHERE status IN ('running','waiting');
-CREATE TABLE IF NOT EXISTS automation_interactions (
-  id TEXT PRIMARY KEY,
-  run_id TEXT NOT NULL REFERENCES automation_runs(id) ON DELETE CASCADE,
-  step_ref TEXT NOT NULL,
-  title TEXT NOT NULL,
-  fields TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'pending',
-  created_at INTEGER NOT NULL,
-  resolved_at INTEGER
-);
-CREATE INDEX IF NOT EXISTS idx_interactions_pending ON automation_interactions(status) WHERE status = 'pending';
-CREATE TABLE IF NOT EXISTS automation_webhook_state (
-  hook_id TEXT PRIMARY KEY,
-  last_delivery_at TEXT
-);
-";
 
 #[derive(Clone)]
 pub struct AutomationDb {
@@ -107,21 +55,7 @@ impl AutomationDb {
                     busy_timeout: Some(Duration::from_millis(5000)),
                 },
             )?;
-            let version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
-            if version > 0 {
-                mainframe_db::migrate::run_batch(&conn, DDL)?;
-            }
-            mainframe_db::migrate::run_versioned(
-                &conn,
-                &[mainframe_db::migrate::Migration {
-                    version: 1,
-                    up: |connection| {
-                        connection.execute_batch(DDL)?;
-                        Ok(())
-                    },
-                }],
-                1,
-            )?;
+            mainframe_db::schema::initialize_schema(&conn)?;
             Ok(conn)
         })?;
         Ok(Self { actor })

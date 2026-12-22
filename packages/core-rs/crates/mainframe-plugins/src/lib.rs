@@ -52,7 +52,7 @@ pub enum PluginError {
     Io(#[from] std::io::Error),
     #[error(transparent)]
     Json(#[from] serde_json::Error),
-    /// The worker thread that owns a plugin's `data.db` could not take or
+    /// The worker thread that owns a plugin's `mainframe.db` could not take or
     /// answer the request.
     #[error("plugin database worker {0}")]
     Worker(&'static str),

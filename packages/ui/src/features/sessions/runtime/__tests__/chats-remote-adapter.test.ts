@@ -36,12 +36,12 @@ beforeEach(() => {
   resetSessionListLoadState();
 });
 
-it('lists every chat, temporary ones included, and keeps the custom of one whose row did not change', async () => {
+it('lists recent chats, temporary ones included, and keeps the custom of one whose row did not change', async () => {
   const adapter = makeChatsRemoteAdapter(PORT);
   const other = { ...CHAT, id: 'chat-2', status: 'archived', sideChatId: 'side-2' } as Chat;
   list.mockResolvedValueOnce([CHAT, other]);
   const first = await adapter.list();
-  expect(list).toHaveBeenCalledExactlyOnceWith(PORT, { includeTemporary: true });
+  expect(list).toHaveBeenCalledExactlyOnceWith(PORT, { includeTemporary: true, recent: 100, keep: [] });
   expect(first.threads).toMatchObject([
     { remoteId: 'chat-1', status: 'regular', custom: { pinned: true } },
     { remoteId: 'chat-2', status: 'archived' },
@@ -112,7 +112,7 @@ it.each([true, false])(
   },
 );
 
-it('opens a temporary chat, refuses a side chat, and hides an automation chat until a list shows it', async () => {
+it('opens a temporary chat, refuses a side chat, and keeps an open automation chat hidden on reload', async () => {
   const adapter = makeChatsRemoteAdapter(PORT);
   const open = (chat: Partial<Chat>) => {
     vi.mocked(getChat).mockResolvedValueOnce({ ...CHAT, ...chat });
@@ -126,7 +126,7 @@ it('opens a temporary chat, refuses a side chat, and hides an automation chat un
   const automation = { automationRunId: 'run-1', parentChatId: 'parent' };
   expect((await open(automation)).custom).toMatchObject({ hiddenAutomationChat: true });
   list.mockResolvedValueOnce([{ ...CHAT, ...automation }]);
-  expect((await adapter.list()).threads[0]?.custom).not.toHaveProperty('hiddenAutomationChat');
+  expect((await adapter.list()).threads[0]?.custom).toHaveProperty('hiddenAutomationChat', true);
 });
 
 it('renames over ACP on the listed chat’s adapter, unarchives on the daemon, and leaves the title to it', async () => {

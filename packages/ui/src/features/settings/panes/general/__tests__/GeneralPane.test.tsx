@@ -39,6 +39,7 @@ it('titles its sections but not itself, since the settings surface owns the titl
     'H3 Links',
     'H3 Worktree directory',
     'H3 Chats',
+    'H3 Clean up history',
     'H3 Updates',
   ]);
 });

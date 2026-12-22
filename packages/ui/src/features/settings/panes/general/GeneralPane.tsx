@@ -1,3 +1,4 @@
+import { HistoryCleanup } from './HistoryCleanup';
 import type { UpdateChannel } from '@qlan-ro/mainframe-types';
 import { useSettingsStore } from '../../../../store/settings';
 import { updateGeneralSettings } from '../../../../lib/api/settings';
@@ -38,6 +39,7 @@ export function GeneralPane({ port }: { port: number }) {
         <IdleCompactionSettings port={port} />
         <HistoryReleaseSettings port={port} />
       </section>
+      <HistoryCleanup port={port} />
 
       <section className="flex flex-col gap-3 border-t border-border py-5 first:border-t-0 first:pt-0">
         <h3 className="text-sm font-semibold text-foreground">Updates</h3>

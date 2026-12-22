@@ -1,14 +1,11 @@
 /**
  * Archived sessions, and the way back out of the archive.
  *
- * The list is derived from the live thread list rather than fetched: archiving
- * never removes a chat, it only flags one, so every row this dialog can show is
- * already loaded.
- *
  * A restored row leaves immediately instead of waiting for the reload — the
  * reload is a round trip, and a row that lingers reads as a failed restore.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSessionHistory } from './runtime/use-session-history';
 import { useAui } from '@assistant-ui/react';
 import { ClockIcon, Loader2Icon } from 'lucide-react';
 import type { Project } from '@qlan-ro/mainframe-types';
@@ -99,6 +96,7 @@ export function ArchivedSessionsDialog({
     if (open) setRestoredIds(new Set());
   }, [open]);
 
+  const history = useSessionHistory(port, open);
   const items = useMemo(() => {
     if (!open) return [];
     const threadItems = aui.threads.getState().threadItems;
@@ -107,8 +105,11 @@ export function ArchivedSessionsDialog({
       archivedThreadItemsToSessionItems(threadItems),
       threadItemsToSessionItems(threadItems),
     );
-    return filterArchivedSessions(all, filterProjectIds).filter((item) => !restoredIds.has(item.id));
-  }, [open, aui, filterProjectIds, restoredIds]);
+    return filterArchivedSessions(
+      history?.filter((item) => item.status === 'archived') ?? all,
+      filterProjectIds,
+    ).filter((item) => !restoredIds.has(item.id));
+  }, [open, aui, filterProjectIds, restoredIds, history]);
 
   const handleRestore = useCallback(
     async (chatId: string) => {

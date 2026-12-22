@@ -8,6 +8,7 @@
  * from the item state, and the row is keyed by the stable `item.id` — never
  * `remoteId`, which a new chat can adopt.
  */
+import { threadIndex } from '@qlan-ro/mainframe-client-core/sessions/view-model/thread-index';
 import { memo, useCallback, useRef, useState } from 'react';
 import { ThreadListItemPrimitive, useAui, useAuiState } from '@assistant-ui/react';
 import { openSessionBeside } from '@/features/workspace-chat/open-session';
@@ -262,7 +263,7 @@ interface SessionRowProps {
  * does not trip this guard; a delete does.
  */
 function SessionRowResolver({ item, colorOf = DEFAULT_COLOR_OF, projectName, depth = 0 }: SessionRowProps) {
-  const present = useAuiState((s) => s.threads.threadItems.some((t) => t.id === item.id));
+  const present = useAuiState((s) => threadIndex(s.threads.threadItems).byId.has(item.id));
   if (!present) return null;
 
   return (

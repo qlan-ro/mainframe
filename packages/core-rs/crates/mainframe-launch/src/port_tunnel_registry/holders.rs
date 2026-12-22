@@ -2,6 +2,9 @@
 //! will be stopped.
 
 use std::collections::HashMap;
+use std::time::{Duration, Instant};
+
+use crate::tunnel_manager::TunnelUsage;
 
 use super::{PortTunnelRequest, PortTunnelScope};
 
@@ -15,9 +18,11 @@ pub const MAX_PORT_TUNNEL_HOLDERS: usize = 256;
 #[derive(Default)]
 pub(super) struct Holders {
     consumers: HashMap<String, PortTunnelScope>,
-    /// Starts that named no consumer; only an explicit stop, or the teardown
-    /// of their chat's scope, lets go of them.
+    /// Starts that named no consumer; an explicit stop, the teardown of their
+    /// chat's scope, or a tunnel nobody visits lets go of them.
     pins: Vec<PortTunnelScope>,
+    /// The request count last seen, and since when it has stood still.
+    quiet: Option<(String, Instant)>,
 }
 
 impl Holders {
@@ -43,8 +48,12 @@ impl Holders {
             Some(consumer) => {
                 self.consumers.insert(consumer.clone(), scope);
             }
-            None if !self.pins.contains(&scope) => self.pins.push(scope),
-            None => {}
+            None => {
+                self.quiet = None;
+                if !self.pins.contains(&scope) {
+                    self.pins.push(scope);
+                }
+            }
         }
     }
 
@@ -73,6 +82,28 @@ impl Holders {
         chats.sort_unstable();
         chats.dedup();
         chats
+    }
+
+    pub(super) fn is_pinned(&self) -> bool {
+        !self.pins.is_empty()
+    }
+
+    /// Drops the pins once `usage` has stood still for `limit`; whether any was
+    /// dropped. A first measurement only starts the clock.
+    pub(super) fn remove_idle_pins(&mut self, usage: &TunnelUsage, limit: Duration) -> bool {
+        match &self.quiet {
+            Some((requests, since)) if !usage.open && *requests == usage.requests => {
+                if since.elapsed() < limit || self.pins.is_empty() {
+                    return false;
+                }
+                self.pins.clear();
+                true
+            }
+            _ => {
+                self.quiet = Some((usage.requests.clone(), Instant::now()));
+                false
+            }
+        }
     }
 
     pub(super) fn is_empty(&self) -> bool {

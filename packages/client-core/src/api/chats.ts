@@ -117,12 +117,23 @@ function chatLookup(http: ChatHttp, createQuery: CreateQuery, normalizeUrl: (url
    */
   function listChats(
     port: number,
-    q?: { project?: string; tags?: string[]; synthetic?: string[]; includeTemporary?: boolean },
+    q?: {
+      project?: string;
+      tags?: string[];
+      synthetic?: string[];
+      includeTemporary?: boolean;
+      recent?: number;
+      keep?: string[];
+      descendants?: string;
+    },
   ): Promise<Chat[]> {
     const query = createQuery();
     if (q?.project !== undefined) query.set('project', q.project);
     if (q?.tags?.length) query.set('tags', q.tags.join(','));
     if (q?.synthetic?.length) query.set('synthetic', q.synthetic.join(','));
+    if (q?.descendants) query.set('descendants', q.descendants);
+    if (q?.recent) query.set('recent', String(q.recent));
+    if (q?.keep?.length) query.set('keep', q.keep.join(','));
     if (q?.includeTemporary) query.set('includeTemporary', 'true');
     const params = query.toString();
     const url = normalizeUrl(`${http.apiBase(port)}/api/chats`);

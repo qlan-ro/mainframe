@@ -1,6 +1,7 @@
 /** The batched daemon read behind the `@` picker's session rows. */
 import { beforeEach, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
+import { openAfterFirstPaintForTests, resetAfterFirstPaint } from '@/lib/after-first-paint';
 import type { TranscriptResolution } from '@qlan-ro/mainframe-types';
 
 const { view, resolveTranscripts } = vi.hoisted(() => ({
@@ -75,4 +76,19 @@ it('a failed refresh keeps the rows and is logged', async () => {
   await act(async () => result.current.refresh());
   expect(warn).toHaveBeenCalledExactlyOnceWith('[session-mentions] transcript resolution failed', expect.any(Error));
   expect(result.current.items).toEqual(before);
+});
+
+it('opens the session picker immediately during startup without asking twice at first paint', async () => {
+  resetAfterFirstPaint();
+  try {
+    resolveTranscripts.mockResolvedValue([resolved('c1')]);
+    const { result } = renderSource();
+    expect(resolveTranscripts).not.toHaveBeenCalled();
+    await act(async () => result.current.refresh());
+    expect(result.current.pathByChatId.get('c1')).toBe('/t/c1.jsonl');
+    await act(async () => openAfterFirstPaintForTests());
+    expect(resolveTranscripts).toHaveBeenCalledTimes(1);
+  } finally {
+    openAfterFirstPaintForTests();
+  }
 });

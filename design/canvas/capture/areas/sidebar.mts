@@ -1,11 +1,10 @@
 import { CAPTURE_TIME } from '../determinism.mts';
-// Sidebar: the session list's rows, states and menus, the other sidebar views, and editing errors.
 import { assertOwnDaemon, fetchRoute } from '../../../../packages/e2e/fixtures/daemon.js';
 import { waitConnected } from '../../../../packages/e2e/helpers/tauri/wait.js';
 import type { Page, WebSocketRoute } from '../../../../packages/e2e/node_modules/@playwright/test/index.mjs';
 import { escape, parkPointer, reload, seedChat, seedProject, seedWorkbench, stubUsage } from '../seed.mts';
 import type { CaptureArea, CaptureContext, CaptureState, Crop } from '../types.mts';
-import { archiveStates } from './groups/sidebar-archive.mts';
+import { addHistoryBoard, archiveStates } from './groups/sidebar-archive.mts';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -490,4 +489,5 @@ const area: CaptureArea = {
   ],
 };
 
+addHistoryBoard(area);
 export default area;

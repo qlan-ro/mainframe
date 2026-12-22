@@ -20,11 +20,11 @@ a{color:var(--primary);text-decoration:none}a:hover{text-decoration:underline}
   <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 24px">
     <div style="display: flex; flex-direction: column; gap: 8px">
       <h1 style="margin: 0; font-size: 40px; line-height: 44px; font-weight: 600; letter-spacing: -0.02em">Mainframe App</h1>
-      <p style="margin: 0; font-size: 13px; line-height: 18px; color: var(--muted-foreground)">The baseline: every screen captured from the running app and pixel-checked against it, in light and dark.</p>
+      <p style="margin: 0; font-size: 13px; line-height: 18px; color: var(--muted-foreground)">Desktop boards show the app’s components in different states. Try alternate designs on Proposals.</p>
     </div>
     <div style="display: flex; align-items: center; gap: 8px; font-size: 11px; line-height: 16px; color: var(--muted-foreground)">
       <x-import component-from-global-scope="Mainframe.Icon" name="GitCommitHorizontal" size="{{iconXs}}"></x-import>
-      <span>Most boards: 76b2dab3, 11 Nov 2026. Session panel: v2.15.0, 13 Nov. Shell and Foundations: 24 Nov 2026</span>
+      <span>Native phone references are separate captures.</span>
     </div>
   </div>
 
@@ -46,8 +46,8 @@ a{color:var(--primary);text-decoration:none}a:hover{text-decoration:underline}
       <ol style="margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; line-height: 18px">
         <li>The source of this canvas is design/ in the repo. Every change goes through a PR; the hosted canvas is published from main by hand.</li>
         <li>One page per area. design/areas.json maps each area to its code paths, its boards and its surface brief.</li>
-        <li>A PR that changes an area's UI code updates that area's boards or brief, captured from the running app, never drawn by hand. CI checks it; the design: none label skips it when nothing visible changes.</li>
-        <li>Open design work lives on Proposals. The PR that builds it moves its frames to the area page and removes them from Proposals.</li>
+        <li>Change each desktop component in the app. Refresh all boards with bash design/canvas/capture/run.sh all. CI checks every exported instance.</li>
+        <li>Only Proposals can diverge. When a design ships, capture the implemented states on the area page and remove the proposal.</li>
       </ol>
     </div>
     <div style="display: flex; flex-direction: column; gap: 12px">
@@ -59,7 +59,7 @@ a{color:var(--primary);text-decoration:none}a:hover{text-decoration:underline}
         <div style="display: flex; align-items: center; gap: 10px"><span style="width: 8px; height: 8px; border-radius: 999px; background: var(--destructive); flex-shrink: 0"></span><span><b style="font-weight: 600">destructive</b> — an irreversible action, or a limit about to be hit. Never a failure.</span></div>
         <div style="display: flex; align-items: center; gap: 10px"><span style="width: 8px; height: 8px; border-radius: 999px; background: var(--fail, #b04466); flex-shrink: 0"></span><span><b style="font-weight: 600">fail</b> — failed work and errors, in muted rose</span></div>
       </div>
-      <p style="margin: 4px 0 0; font-size: 12px; line-height: 17px; color: var(--muted-foreground)">Every artboard has a Theme tweak (light or dark). Reviews score each area page on its own, light and dark. Sessions were captured on the mock adapter, so provider marks and model names show its placeholders.</p>
+      <p style="margin: 4px 0 0; font-size: 12px; line-height: 17px; color: var(--muted-foreground)">Use the Theme control where available. Reviews score each area page on its own, light and dark. Sessions were captured on the mock adapter, so provider marks and model names show its placeholders.</p>
     </div>
   </div>
 </div>

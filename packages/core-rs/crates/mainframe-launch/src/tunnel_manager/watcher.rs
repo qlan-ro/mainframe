@@ -19,6 +19,7 @@ impl TunnelManager {
             signals,
             exit,
             stopping: Arc::new(AtomicBool::new(false)),
+            metrics: Arc::default(),
         };
         self.lock_live().insert(id, process.clone());
 

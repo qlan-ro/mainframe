@@ -75,7 +75,11 @@ impl Fixture {
         let exe = root.path().join("agy");
         std::fs::write(
             &exe,
-            concat!("#!/usr/bin/env python3\n", include_str!("fake_agent.py")),
+            concat!(
+                "#!/usr/bin/env python3\n",
+                include_str!("fake_google.py"),
+                include_str!("fake_agent.py")
+            ),
         )
         .unwrap();
         std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o700)).unwrap();
@@ -239,6 +243,7 @@ async fn a_plain_agent_needs_no_google_model_or_session_mode() {
             name: "Test peer",
             args: &["serve"],
             catalog: None,
+            quota: None,
             mode: None,
             capabilities: AdapterCapabilities::default(),
             login_hint: "Sign in.",
@@ -279,3 +284,9 @@ async fn a_peer_ignoring_cancel_does_not_hold_input_forever() {
 
 #[path = "catalog_tests.rs"]
 mod catalog_tests;
+
+#[path = "quota_tests.rs"]
+mod quota_tests;
+
+#[path = "google_tools_tests.rs"]
+mod google_tools_tests;

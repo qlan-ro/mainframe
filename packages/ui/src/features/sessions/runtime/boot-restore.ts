@@ -22,6 +22,7 @@
  *   transcript.
  */
 import { create } from 'zustand';
+import { markFirstTranscriptShown } from '@/lib/after-first-paint';
 import { chatControllerRegistry } from './chat-controller-registry';
 
 /** The longest the app waits for the restore before it shows what it has. A running turn never holds past it. */
@@ -52,7 +53,10 @@ function release(): void {
   clearTimeout(deadline);
   deadline = undefined;
   stopWatching();
-  if (useBootRestore.getState().phase === 'holding') useBootRestore.setState({ phase: 'released' });
+  if (useBootRestore.getState().phase === 'holding') {
+    useBootRestore.setState({ phase: 'released' });
+    markFirstTranscriptShown();
+  }
 }
 
 /** Starts the hold. Idempotent: only the first call of a page load takes effect. */

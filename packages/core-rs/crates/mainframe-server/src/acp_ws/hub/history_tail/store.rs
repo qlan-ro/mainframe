@@ -1,9 +1,10 @@
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use mainframe_acp::resume::persisted::PreparedHistoryTail;
 use mainframe_chat::HistoryValidation;
 use mainframe_runtime::sync::KeyedMutex;
+use mainframe_types::sync::LockExt as _;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::io::AsyncReadExt as _;
@@ -33,10 +34,17 @@ struct Envelope {
     tail: PreparedHistoryTail,
 }
 
+struct HotTail {
+    chat_id: String,
+    generation: String,
+    tail: PreparedHistoryTail,
+}
+
 pub(crate) struct TailStore {
     directory: PathBuf,
     locks: KeyedMutex,
     writers: Arc<Semaphore>,
+    hot: Mutex<Option<HotTail>>,
 }
 
 impl TailStore {
@@ -45,6 +53,7 @@ impl TailStore {
             directory,
             locks: KeyedMutex::default(),
             writers: Arc::new(Semaphore::new(2)),
+            hot: Mutex::new(None),
         }
     }
 
@@ -57,9 +66,23 @@ impl TailStore {
     }
 
     pub(super) async fn tail(&self, manifest: &Manifest) -> Option<PreparedHistoryTail> {
+        if let Some(cached) = self.hot.lock_recover().as_ref().and_then(|entry| {
+            (entry.chat_id == manifest.chat_id && entry.generation == manifest.generation)
+                .then(|| entry.tail.clone())
+        }) {
+            return Some(cached);
+        }
         let envelope: Envelope =
             read_json(&self.path(&manifest.chat_id, "tail"), 8 * 1024 * 1024).await?;
-        (envelope.generation == manifest.generation).then_some(envelope.tail)
+        if envelope.generation != manifest.generation {
+            return None;
+        }
+        *self.hot.lock_recover() = Some(HotTail {
+            chat_id: manifest.chat_id.clone(),
+            generation: envelope.generation,
+            tail: envelope.tail.clone(),
+        });
+        Some(envelope.tail)
     }
 
     pub(super) fn writer(&self) -> Option<OwnedSemaphorePermit> {
@@ -88,6 +111,11 @@ impl TailStore {
         };
         if let Err(error) = self.write_pair(&manifest, envelope).await {
             tracing::warn!(%chat_id, error = %error, "persisted transcript tail write failed");
+        } else {
+            let mut hot = self.hot.lock_recover();
+            if hot.as_ref().is_some_and(|entry| entry.chat_id == chat_id) {
+                *hot = None;
+            }
         }
         prune(&self.directory).await;
     }

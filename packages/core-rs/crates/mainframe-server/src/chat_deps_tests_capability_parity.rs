@@ -9,6 +9,7 @@ fn builtin_registry() -> AdapterRegistry {
             path.clone(),
         ),
     ));
+    registry.register(Arc::new(mainframe_adapter_acp::google(path.clone())));
     registry.register(Arc::new(mainframe_adapter_codex::CodexAdapter::new(
         tracker, path,
     )));
@@ -73,7 +74,7 @@ fn daemon_decoders_match_base_bytes_on_full_and_incremental_paths() {
 }
 
 #[test]
-fn quota_registration_is_claude_merge_polled_and_codex_snapshot_once() {
+fn quota_registration_polls_google_and_claude_and_loads_codex_once() {
     let mut sources: Vec<_> = crate::wiring::quota::quota_sources(&builtin_registry())
         .into_iter()
         .map(|source| (source.id, source.push_mode, source.poll))
@@ -82,6 +83,7 @@ fn quota_registration_is_claude_merge_polled_and_codex_snapshot_once() {
     assert_eq!(
         sources,
         vec![
+            ("agy".into(), IngestMode::Push, true),
             ("claude".into(), IngestMode::Push, true),
             ("codex".into(), IngestMode::Snapshot, false)
         ]

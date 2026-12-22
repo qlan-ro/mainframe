@@ -42,6 +42,23 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
+/** Runs `fn` once the first paint has landed (immediately if already open). Returns a cancel handle. */
+export function runAfterFirstPaint(fn: () => void): () => void {
+  if (isOpen) {
+    fn();
+    return () => {};
+  }
+  armFallback();
+  const once = () => {
+    listeners.delete(once);
+    fn();
+  };
+  listeners.add(once);
+  return () => {
+    listeners.delete(once);
+  };
+}
+
 /** False until the first paint is behind us; true for the rest of the page's life. */
 export function useAfterFirstPaint(): boolean {
   const painted = useSyncExternalStore(subscribe, () => isOpen);

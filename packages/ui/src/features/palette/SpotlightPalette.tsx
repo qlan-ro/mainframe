@@ -9,6 +9,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { useAui } from '@assistant-ui/react';
+import { useSessionHistory } from '../sessions/runtime/use-session-history';
 import { useThreadItems } from '@/features/sessions/runtime/use-thread-items';
 import { Badge } from '@/components/ui/badge';
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandList } from '@/components/ui/command';
@@ -56,8 +57,9 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
   const aui = useAui();
   const threadItems = useThreadItems();
   // Task chats are found through their parent: search lists what the sidebar lists.
-  const sessions = withoutTaskChats(threadItemsToSessionItems(threadItems));
   const port = useDaemonPort();
+  const history = useSessionHistory(port, parsed.mode === 'file' && parsed.term !== '');
+  const sessions = history ?? withoutTaskChats(threadItemsToSessionItems(threadItems));
   const { projectId, projectPath, chatId } = useActiveIdentity();
   const { projects } = useProjects();
   const projectNames = useMemo(() => new Map(projects.map((p) => [p.id, p.name])), [projects]);

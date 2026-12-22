@@ -122,16 +122,14 @@ export function useSubmitComposition(): SubmitComposition {
 export function useCanSubmit(): boolean {
   const threadId = useActiveThreadId();
   const composition = useComposerSegments((s) => (threadId ? s.byThread[threadId] : undefined));
-  const liveText = useAuiState((s) => s.composer?.text ?? '');
+  const typed = useAuiState((s) => /\S/.test(s.composer?.text ?? ''));
   const itemCount = useDraftItems(threadId).length;
   const blocked = useAuiState((s) => s.composer?.attachments?.some(isAttachmentUnready) ?? false);
   const liveAttachmentCount = useAuiState((s) => s.composer?.attachments?.length ?? 0);
 
-  const serialized = serializeComposition(composition?.committed ?? [], {
-    quote: composition?.liveQuote?.text ?? null,
-    text: liveText,
-  });
-  return !blocked && (serialized !== '' || liveAttachmentCount > 0 || itemCount > 0);
+  const quoted = composition?.liveQuote != null;
+  const committed = composition?.committed.some((segment) => segment.quote != null || /\S/.test(segment.text)) ?? false;
+  return !blocked && (typed || quoted || committed || liveAttachmentCount > 0 || itemCount > 0);
 }
 
 /**

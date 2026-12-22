@@ -119,14 +119,33 @@ impl AutomationStore {
             .await
     }
 
-    /// Runs and interactions cascade via the ON DELETE CASCADE FKs (db.rs).
-    /// Idempotent — deleting a missing automation is a no-op.
-    pub async fn delete(&self, id: &str) -> Result<(), StoreError> {
-        let id = id.to_string();
+    pub(crate) async fn runs_for_deletion(
+        &self,
+        id: &str,
+    ) -> Result<Vec<(String, bool)>, StoreError> {
+        let id = id.to_owned();
+        self.db.call(move |conn| {
+            let mut stmt = conn.prepare(
+                "SELECT id, status IN ('running','waiting') FROM automation_runs WHERE automation_id = ?1",
+            )?;
+            let rows = stmt.query_map([id], |row| Ok((row.get(0)?, row.get(1)?)))?;
+            Ok(rows.collect::<Result<_, _>>()?)
+        }).await
+    }
+
+    pub(crate) async fn delete(&self, id: &str, runs: Vec<String>) -> Result<bool, StoreError> {
+        let id = id.to_owned();
         self.db
             .call(move |conn| {
-                conn.execute("DELETE FROM automations WHERE id = ?1", params![id])?;
-                Ok(())
+                let changed = conn.execute(
+                    "DELETE FROM automations WHERE id = ?1 AND
+                 NOT EXISTS (SELECT 1 FROM automation_runs r WHERE r.automation_id = ?1
+                   AND (r.id NOT IN (SELECT value FROM json_each(?2))
+                     OR EXISTS (SELECT 1 FROM chats c WHERE c.automation_run_id=r.id
+                       AND c.deleted_at IS NULL AND NOT (c.temporary=1 AND c.parent_chat_id IS NOT NULL))))",
+                    params![id, serde_json::to_string(&runs)?],
+                )?;
+                Ok(changed == 1)
             })
             .await
     }

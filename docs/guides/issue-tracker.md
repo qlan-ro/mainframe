@@ -5,7 +5,7 @@ Issues (todos) for this repo live in the Mainframe app's own todos plugin — a 
 ## Databases
 
 - `~/.mainframe/mainframe.db` — resolve this repo's `project_id`: `SELECT id FROM projects WHERE path = '<repo-path>';`
-- `~/.mainframe/plugins/todos/data.db` — the `todos` table, scoped by `project_id`.
+- `~/.mainframe/mainframe.db` — the `todos` table, scoped by `project_id`.
 
 ## Schema
 
@@ -14,7 +14,7 @@ Issues (todos) for this repo live in the Mainframe app's own todos plugin — a 
 ## Conventions
 
 - **Create a todo**: resolve `project_id`, generate a 21-char nanoid `id`, and insert with the number allocated inside the same statement (see **Numbering** below).
-- **Read a todo**: `sqlite3 -json ~/.mainframe/plugins/todos/data.db "SELECT * FROM todos WHERE project_id = '<id>' AND number = <n>;"`
+- **Read a todo**: `sqlite3 -json ~/.mainframe/mainframe.db "SELECT * FROM todos WHERE project_id = '<id>' AND number = <n>;"`
 - **List todos**: `SELECT * FROM todos WHERE project_id = '<id>' ORDER BY status, order_index, created_at;`, filtering on `status`/`type`/`priority`/`labels`.
 - **Apply / remove labels**: `labels` is a JSON array column — read, mutate, write back the full array. There's no single-label add/remove.
 - **Close**: `UPDATE todos SET status = 'closed', updated_at = <now> WHERE id = '<id>';`

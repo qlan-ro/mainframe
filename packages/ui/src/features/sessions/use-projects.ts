@@ -12,6 +12,7 @@ import { useEffect } from 'react';
 import type { Project } from '@qlan-ro/mainframe-types';
 import {
   useProjectsStore,
+  ensureProjectsLoaded,
   reloadProjects as reloadProjectsAction,
   removeProjectFromList as removeProjectFromListAction,
 } from '@/store/projects';
@@ -34,7 +35,7 @@ export function useProjects(): UseProjectsResult {
   const listed = useProjectsStore((s) => s.listed);
 
   useEffect(() => {
-    void reloadProjectsAction(port);
+    void ensureProjectsLoaded(port);
   }, [port]);
 
   useEffect(() => {

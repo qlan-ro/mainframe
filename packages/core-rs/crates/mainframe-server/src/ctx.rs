@@ -142,6 +142,7 @@ impl ChatCtx {
 }
 
 pub struct InfraCtx {
+    pub(crate) tunnel_boot: tokio::sync::RwLock<()>,
     pub launch_registry: Arc<LaunchRegistry>,
     pub tunnel_manager: Arc<TunnelManager>,
     pub port_tunnels: Arc<PortTunnelRegistry>,

@@ -1,3 +1,4 @@
+import { QUOTA_PROVIDERS, visibleQuotaProviders } from '@qlan-ro/mainframe-client-core/side-band/quota';
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 import { useUniwind } from 'uniwind';
@@ -9,7 +10,6 @@ import { MV_DARK, MV_LIGHT, hexAlpha, type MVTheme } from '../../theme/tokens';
 import { useNow } from '../../hooks/useNow';
 import { refreshProviderQuota } from '../../lib/api';
 import {
-  QUOTA_PROVIDERS,
   deriveWindowList,
   formatRelativeReset,
   formatUsedPercent,
@@ -41,7 +41,7 @@ function WindowRow({ providerId, window, now }: { providerId: string; window: Qu
       className="mt-2"
     >
       <View className="flex-row items-baseline justify-between">
-        <Text className="text-mv-14 text-mv-text-2">{window.label}</Text>
+        <Text className="min-w-0 shrink pr-2 text-mv-14 text-mv-text-2">{window.label}</Text>
         <Text className="text-mv-14" style={{ color, fontVariant: ['tabular-nums'] }}>
           {`${percent}%`}
           <Text className="text-mv-13 text-mv-text-3">{reset ? `  ·  resets ${reset}` : ''}</Text>
@@ -121,7 +121,7 @@ export function UsageGroup() {
       header="Usage"
       footer="Plan limits reported by each provider; they refresh as the agents run."
     >
-      {QUOTA_PROVIDERS.map(({ id, label }, i) => (
+      {visibleQuotaProviders(byId).map(({ id, label }, i) => (
         <View key={id}>
           {i > 0 ? <Divider /> : null}
           <ProviderSection id={id} label={label} quota={byId[id]} now={now} />

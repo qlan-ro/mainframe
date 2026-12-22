@@ -49,6 +49,7 @@ export function removeProjectFromList(projectId: string): void {
 }
 
 let inFlight: { daemonId: string; port: number; token: object; promise: Promise<void> } | null = null;
+let loadedFor: { daemonId: string; port: number } | null = null;
 
 /** Only the most recently-issued call is allowed to apply its result, so a slow
  *  response from an earlier reload can't clobber a fresher one that resolved first. */
@@ -60,8 +61,10 @@ export async function reloadProjects(port: number): Promise<void> {
   const promise = (async () => {
     try {
       const projects = await getProjects(port);
-      if (inFlight?.token === token && getActiveDaemon().id === daemonId)
+      if (inFlight?.token === token && getActiveDaemon().id === daemonId) {
+        loadedFor = { daemonId, port };
         useProjectsStore.setState({ projects, loading: false, listed: true });
+      }
     } catch (e: unknown) {
       console.warn('[store/projects] getProjects failed', e);
       if (inFlight?.token === token && getActiveDaemon().id === daemonId) useProjectsStore.setState({ loading: false });
@@ -73,7 +76,17 @@ export async function reloadProjects(port: number): Promise<void> {
   return promise;
 }
 
+/** Seeds the project list once per (daemonId, port); mount-time consumers share this instead of refetching. */
+export function ensureProjectsLoaded(port: number): Promise<void> {
+  const daemonId = getActiveDaemon().id;
+  if (loadedFor?.daemonId === daemonId && loadedFor.port === port && useProjectsStore.getState().listed) {
+    return Promise.resolve();
+  }
+  return reloadProjects(port);
+}
+
 export function resetProjectsStore(): void {
   inFlight = null;
+  loadedFor = null;
   useProjectsStore.setState(UNLISTED);
 }

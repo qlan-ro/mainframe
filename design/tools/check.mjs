@@ -6,6 +6,7 @@
 //                                               updates its canvas boards or its surface brief
 //
 // DESIGN_CHECK_SKIP=1 skips the area check (the PR carries the `design: none` label: no visible change).
+import { checkInstances } from './instances.mjs';
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -183,14 +184,14 @@ function main() {
   const cfg = loadAreas();
   let failed = false;
 
-  const problems = [...checkCanvas(cfg), ...checkLocalPaths()];
+  const problems = [...checkCanvas(cfg), ...checkLocalPaths(), ...checkInstances(REPO)];
   if (problems.length) {
     failed = true;
     console.error(`Design canvas: ${problems.length} problem(s)`);
     for (const p of problems) console.error(`  - ${p}`);
     summary(['### Design canvas', ...problems.map((p) => `- ${p}`)]);
   } else {
-    console.log('Design canvas: index, files and pages agree, and no file names a local path.');
+    process.stdout.write('Design canvas: index, files and pages agree, desktop fingerprints match, and no local paths were found.\n');
   }
 
   const i = process.argv.indexOf('--base');
@@ -200,7 +201,7 @@ function main() {
   }
   if (i !== -1) {
     if (process.env.DESIGN_CHECK_SKIP === '1') {
-      console.log('Design coverage: skipped (`design: none` label).');
+      process.stdout.write('Design coverage: skipped (`design: none` label).\n');
       summary(['### Design coverage', 'Skipped: the PR is labelled `design: none`.']);
     } else {
       const missing = uncoveredAreas(cfg, changedSince(process.argv[i + 1]));
@@ -216,7 +217,7 @@ function main() {
         console.error(lines.join('\n'));
         summary(lines);
       } else {
-        console.log('Design coverage: every UI area that changed updates its design files.');
+        process.stdout.write('Design coverage: every UI area that changed updates its design files.\n');
       }
     }
   }

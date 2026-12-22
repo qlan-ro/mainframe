@@ -10,7 +10,6 @@ use mainframe_types::content::LeafContent;
 use mainframe_types::segment::{SegmentKind, SegmentLayout};
 use std::collections::HashMap;
 
-/// One native session's transcript and whether its adapter pages it.
 struct Transcript {
     provider_id: &'static str,
     messages: Vec<ChatMessage>,
@@ -56,7 +55,6 @@ fn turns(prefix: &str, start: usize, turns: usize, opens: Option<&str>) -> Vec<C
         .collect()
 }
 
-/// Pages of three messages, newest first.
 fn paged(messages: &[ChatMessage]) -> Vec<Vec<ChatMessage>> {
     messages.rchunks(3).map(<[ChatMessage]>::to_vec).collect()
 }
@@ -167,7 +165,6 @@ fn several_switches() -> (SegmentLayout, Vec<Transcript>) {
     (layout, transcripts)
 }
 
-/// A manager over a composed chat `c1`, and each native session by provider id.
 fn composed_manager(
     layout_and_transcripts: (SegmentLayout, Vec<Transcript>),
 ) -> (
@@ -298,3 +295,6 @@ async fn a_window_the_newest_segment_fills_leaves_older_transcripts_unread() {
 
 #[path = "chat_manager_tests_composed_window_forks.rs"]
 mod fork_history;
+
+#[path = "chat_manager_tests_resumed_pages.rs"]
+mod resumed_pages;

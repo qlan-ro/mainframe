@@ -1,4 +1,5 @@
 /** Projects daemon chat metadata into the session list. */
+import { threadIndex } from './thread-index';
 import type { Chat } from '@qlan-ro/mainframe-types';
 
 import type { SessionCustom, SessionItem } from './session-custom';
@@ -117,7 +118,7 @@ export function activeSessionCustom(
   threadItems: readonly ThreadListEntry[],
 ): SessionCustom | undefined {
   if (!item) return undefined;
-  const fresh = item.remoteId == null ? undefined : threadItems.find((t) => t.id === item.remoteId);
+  const fresh = item.remoteId == null ? undefined : threadIndex(threadItems).byId.get(item.remoteId);
   return sessionCustomOf(fresh?.custom ?? item.custom);
 }
 

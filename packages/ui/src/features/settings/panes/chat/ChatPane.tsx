@@ -79,6 +79,8 @@ export function ChatPane() {
   const setChips = useUiPrefs((s) => s.setChipComposer);
   const showRunningSteps = useUiPrefs((s) => s.showRunningSteps);
   const setShowRunningSteps = useUiPrefs((s) => s.setShowRunningSteps);
+  const showMentionedFiles = useUiPrefs((s) => s.showMentionedFiles);
+  const setShowMentionedFiles = useUiPrefs((s) => s.setShowMentionedFiles);
   const scroller = useUiPrefs((s) => s.transcriptScroller);
   const setScroller = useUiPrefs((s) => s.setTranscriptScroller);
   return (
@@ -109,6 +111,13 @@ export function ChatPane() {
           checked={showRunningSteps}
           onChange={setShowRunningSteps}
           testId="settings-chat-show-running-steps"
+        />
+        <ToggleRow
+          label="Show files in the chat (preview)"
+          description="The HTML pages and images a reply mentions appear under it. When off, click a file's path to open it."
+          checked={showMentionedFiles}
+          onChange={setShowMentionedFiles}
+          testId="settings-chat-show-mentioned-files"
         />
         <PickerRow
           label="Transcript scroller"

@@ -45,16 +45,12 @@ fn default_config_script_src_is_locked_down() {
         .expect("app.security.csp must be a string");
     let script_src = script_src_directive(csp);
 
-    assert!(
-        script_src.contains("'self'"),
-        "script-src must allow 'self': {script_src}"
+    // WASM compilation only, for the code highlighter's engine: no eval, inline script, nonce or hash.
+    assert_eq!(
+        script_src.split_whitespace().collect::<Vec<_>>(),
+        ["script-src", "'self'", "'wasm-unsafe-eval'"],
+        "script-src must allow only 'self' and WASM compilation: {script_src}"
     );
-    for forbidden in ["'unsafe-inline'", "'unsafe-eval'", "nonce-", "sha256-"] {
-        assert!(
-            !script_src.contains(forbidden),
-            "script-src must not contain {forbidden}: {script_src}"
-        );
-    }
 }
 
 #[test]
