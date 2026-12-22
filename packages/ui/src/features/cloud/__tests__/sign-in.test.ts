@@ -55,3 +55,26 @@ it('does not send a stale request through the next account after sign out', asyn
   await expect(account.api.projects()).rejects.toThrow();
   expect(fetchCloud).toHaveBeenCalledTimes(3);
 });
+
+it('keeps the saved copy when a session runs out, and drops it when Cloud ends the session', async () => {
+  const { rememberProjects, useKnownCloud } = await import('../known');
+  const signIn = async () => {
+    fetchCloud
+      .mockResolvedValueOnce(grant(auth))
+      .mockResolvedValueOnce(grant(login))
+      .mockResolvedValueOnce(grant(profile));
+    const result = (await beginCloudSignIn()).finish();
+    await vi.advanceTimersByTimeAsync(1000);
+    await result;
+    return useCloudAccount.getState().account!;
+  };
+  await signIn();
+  rememberProjects(profile, []);
+  await vi.advanceTimersByTimeAsync(login.expiresIn * 1000);
+  expect(useCloudAccount.getState().account).toBeNull();
+  expect(useKnownCloud.getState().known?.profile.name).toBe('James');
+  const account = await signIn();
+  fetchCloud.mockResolvedValueOnce(Response.json({ code: 'unauthorized', error: 'No.' }, { status: 401 }));
+  await expect(account.api.projects()).rejects.toThrow();
+  expect(useKnownCloud.getState().known).toBeNull();
+});

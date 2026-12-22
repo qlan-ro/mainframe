@@ -1,12 +1,12 @@
 import { create } from 'zustand';
 import {
-  CloudError,
   createCloudApi,
-  cloudRequester,
   type CloudApi,
   type CloudProfile,
   type CloudTransport,
 } from '@qlan-ro/mainframe-client-core/api/cloud';
+import { clearKnownCloud, forgetOtherAccounts } from './known';
+import { startSignIn } from './sign-in';
 
 export type Account = { profile: CloudProfile; api: CloudApi; signal: AbortSignal; transport: CloudTransport };
 export const useCloudAccount = create<{ account: Account | null }>(() => ({ account: null }));
@@ -21,12 +21,19 @@ function endpoint() {
     throw new Error('Invalid Cloud address.');
   return url.origin;
 }
-export function signOutOfCloud() {
+
+/** Ends the session and keeps the saved copy, for a sign-in that ran out rather than a person signing out. */
+function endSession() {
   const old = active;
   active = undefined;
   clearTimeout(expiry);
   useCloudAccount.setState({ account: null });
   old?.abort();
+}
+
+export function signOutOfCloud() {
+  endSession();
+  clearKnownCloud();
 }
 
 function transport(origin: string, signal: AbortSignal, token?: string): CloudTransport {
@@ -51,69 +58,32 @@ function transport(origin: string, signal: AbortSignal, token?: string): CloudTr
     });
     const result: unknown = await response.json().catch(() => null);
     signal.throwIfAborted();
-    if (response.status === 401 && active?.signal === signal) signOutOfCloud();
+    if (response.status === 401 && active?.signal === signal) (token ? signOutOfCloud : endSession)();
     return { status: response.status, body: result };
   };
 }
 
-type Challenge = { userCode: string; verificationUri: string; deviceCode: string; interval: number; expiresIn: number };
-type Grant = { accessToken: string; expiresIn: number };
-
-function pause(ms: number, signal: AbortSignal) {
-  signal.throwIfAborted();
-  return new Promise<void>((resolve, reject) => {
-    const cancel = () => {
-      clearTimeout(timer);
-      reject(signal.reason);
-    };
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', cancel);
-      resolve();
-    }, ms);
-    signal.addEventListener('abort', cancel, { once: true });
-  });
-}
-
-async function waitForGrant(origin: string, signal: AbortSignal, challenge: Challenge) {
-  const request = cloudRequester(transport(origin, signal));
-  const deadline = Date.now() + challenge.expiresIn * 1000;
-  let interval = Math.max(1, challenge.interval || 5) * 1000;
-  while (Date.now() + interval < deadline) {
-    await pause(interval, signal);
-    try {
-      return await request<Grant>('/v1/auth/token', 'POST', { deviceCode: challenge.deviceCode });
-    } catch (error) {
-      if (!(error instanceof CloudError)) throw error;
-      if (error.code === 'slow_down') interval += 5000;
-      else if (error.code !== 'authorization_pending') throw error;
-    }
-  }
-  throw new Error('The code expired. Start sign-in again.');
-}
-
 export async function beginCloudSignIn() {
   const origin = endpoint();
-  signOutOfCloud();
+  endSession();
   const pending = new AbortController();
   active = pending;
   const { signal } = pending;
-  const challenge = await cloudRequester(transport(origin, signal))<Challenge>('/v1/auth/device', 'POST');
-  signal.throwIfAborted();
-  if (!challenge.userCode || !challenge.deviceCode || new URL(challenge.verificationUri).protocol !== 'https:')
-    throw new Error('Invalid sign-in link.');
+  const attempt = await startSignIn(transport(origin, signal), signal);
   const cancel = () => {
-    if (active === pending && !useCloudAccount.getState().account) signOutOfCloud();
+    if (active === pending && !useCloudAccount.getState().account) endSession();
   };
   async function finish() {
-    const { accessToken, expiresIn } = await waitForGrant(origin, signal, challenge);
+    const { accessToken, expiresIn } = await attempt.grant();
     if (!accessToken || !Number.isFinite(expiresIn) || expiresIn <= 0) throw new Error('Sign-in expired.');
     const connection = transport(origin, signal, accessToken);
     const api = createCloudApi(connection);
     const profile = await api.me();
     signal.throwIfAborted();
-    if (!profile.id || !profile.email) throw new Error('Couldn’t verify this account.');
-    expiry = setTimeout(signOutOfCloud, Math.min(expiresIn * 1000, 2147483647));
+    if (!profile.id) throw new Error('Couldn’t verify this account.');
+    expiry = setTimeout(endSession, Math.min(expiresIn * 1000, 2147483647));
+    forgetOtherAccounts(profile.id);
     useCloudAccount.setState({ account: { profile, api, signal, transport: connection } });
   }
-  return { code: challenge.userCode, url: challenge.verificationUri, cancel, finish };
+  return { code: attempt.code, url: attempt.url, cancel, finish };
 }

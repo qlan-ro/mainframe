@@ -50,7 +50,7 @@ A deleted project ID is retired. Old project URLs must never open unrelated cont
 
 ## Desktop refresh
 
-GET `/v1/workspace` reads the verified member’s projects, pending invitations and shared issues in one transaction. The desktop refreshes after a change, on focus, on reconnect and every 15 seconds while visible. A failed refresh hides shared content until access can be checked again. Sign-out aborts the account’s requests. No personal todo or session is sent to this endpoint.
+GET `/v1/workspace` reads the verified member’s projects, pending invitations and shared issues in one transaction. The desktop refreshes after a change, on focus, on reconnect and every 15 seconds while visible. A failed refresh hides shared content until access can be checked again. When Cloud can't be reached, the last known project and member names stay readable, marked as offline, and nothing can change. That saved copy never grants access, and sign-out deletes it. Sign-out aborts the account’s requests. No personal todo or session is sent to this endpoint.
 
 ## Instructions and knowledge
 

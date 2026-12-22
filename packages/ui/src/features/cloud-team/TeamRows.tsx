@@ -1,0 +1,137 @@
+import { UnlinkIcon, UserMinusIcon, UserRoundCogIcon } from 'lucide-react';
+import type { CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
+import { Button } from '@/components/ui/button';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { SettingGroup } from '../settings/panes/shared/SettingGroup';
+import type { KnownMember } from '../cloud/known';
+import { formatDateTime } from './cloud-errors';
+import type { InvitationLink } from './invitation-links';
+import type { TeamAction } from './TeamActionDialog';
+import { TeamRow, TeamRowMenu } from './TeamRow';
+
+/** Without `act` the rows are read-only. */
+type Act = ((action: TeamAction) => void) | undefined;
+
+interface MemberRowsProps {
+  members: readonly KnownMember[];
+  project: CloudProject;
+  act: Act;
+}
+
+export function MemberRows({ members, project, act }: MemberRowsProps) {
+  const manages = project.role === 'owner';
+  return (
+    <SettingGroup title="Members">
+      {members.map((member) => {
+        const id = member.membershipId;
+        const self = id === project.membershipId;
+        return (
+          <TeamRow key={id} title={member.name + (self ? ' (you)' : '')} testId={`cloud-team-member-${id}`}>
+            <span className="shrink-0 text-xs text-muted-foreground">
+              {member.role === 'owner' ? 'Owner' : 'Member'}
+            </span>
+            {manages && act && !self && <MemberMenu member={member} act={act} />}
+            {manages && (!act || self) && <span className="w-8 shrink-0" />}
+          </TeamRow>
+        );
+      })}
+    </SettingGroup>
+  );
+}
+
+function MemberMenu({ member, act }: { member: KnownMember; act: NonNullable<Act> }) {
+  const id = member.membershipId;
+  return (
+    <TeamRowMenu label={`Manage ${member.name}`} testId={`cloud-team-manage-${id}`}>
+      <DropdownMenuItem data-testid={`cloud-team-transfer-${id}`} onSelect={() => act({ kind: 'transfer', member })}>
+        <UserRoundCogIcon />
+        Make owner…
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        variant="destructive"
+        data-testid={`cloud-team-remove-${id}`}
+        onSelect={() => act({ kind: 'remove', member })}
+      >
+        <UserMinusIcon />
+        Remove…
+      </DropdownMenuItem>
+    </TeamRowMenu>
+  );
+}
+
+export function InvitationRows({ links, act }: { links: readonly InvitationLink[]; act: Act }) {
+  if (!act || links.length === 0) return null;
+  return (
+    <SettingGroup title="Pending invitations">
+      {links.map((link) => {
+        const expires = formatDateTime(link.expiresAt);
+        const testId = `cloud-team-pending-${link.id}`;
+        return (
+          <TeamRow
+            key={link.id}
+            title="Invitation link"
+            description={`Not used yet. Expires ${expires}.`}
+            testId={testId}
+          >
+            <TeamRowMenu label={`Manage the invitation link that expires ${expires}`} testId={`${testId}-manage`}>
+              <DropdownMenuItem
+                variant="destructive"
+                data-testid={`cloud-team-withdraw-${link.id}`}
+                onSelect={() => act({ kind: 'withdraw', link })}
+              >
+                <UnlinkIcon />
+                Withdraw…
+              </DropdownMenuItem>
+            </TeamRowMenu>
+          </TeamRow>
+        );
+      })}
+    </SettingGroup>
+  );
+}
+
+export function MembershipRows({ project, act }: { project: CloudProject; act: Act }) {
+  const owner = project.role === 'owner';
+  return (
+    <SettingGroup title="Membership">
+      <TeamRow
+        title="Leave project"
+        description={
+          owner
+            ? 'Make another member the owner before you leave.'
+            : 'You lose the shared work. Your forks, private sessions and local files stay yours.'
+        }
+        testId="cloud-team-leave-row"
+      >
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={owner || !act}
+          onClick={() => act?.({ kind: 'leave' })}
+          data-testid="cloud-team-leave"
+        >
+          Leave…
+        </Button>
+      </TeamRow>
+      {owner && (
+        <TeamRow
+          title="Delete project"
+          description="Every member loses the shared work. Local files stay where they are."
+          testId="cloud-team-delete-row"
+        >
+          <Button
+            type="button"
+            variant="destructive"
+            size="sm"
+            disabled={!act}
+            onClick={() => act?.({ kind: 'delete' })}
+            data-testid="cloud-team-delete-project"
+          >
+            Delete…
+          </Button>
+        </TeamRow>
+      )}
+    </SettingGroup>
+  );
+}

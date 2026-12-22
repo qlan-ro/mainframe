@@ -2,11 +2,11 @@ import { vi } from 'vitest';
 import {
   type CloudApi,
   type CloudComment,
-  type CloudInvitation,
   type CloudIssue,
   type CloudMember,
   type CloudProject,
 } from '@qlan-ro/mainframe-client-core/api/cloud';
+import type { InvitationLinks } from '../invitation-links';
 
 export const ownerProject: CloudProject = {
   id: 'proj-northwind',
@@ -42,13 +42,19 @@ export const oliviaMember: CloudMember = {
   role: 'member',
 };
 
-export const sampleInvitation: CloudInvitation = {
-  id: 'inv-1',
-  projectId: 'proj-northwind',
-  projectName: 'Northwind',
-  email: 'olivia@example.com',
-  expiresAt: '2026-12-25T12:00:00Z',
-};
+export const pendingLink = { id: 'inv-1', expiresAt: '2026-12-30T12:00:00Z' };
+export const invitationUrl = 'mainframe://invite#one-time-secret';
+
+export function createMockLinks(overrides: Partial<InvitationLinks> = {}): InvitationLinks {
+  return {
+    list: vi.fn().mockResolvedValue([pendingLink]),
+    create: vi.fn().mockResolvedValue({ ...pendingLink, url: invitationUrl }),
+    withdraw: vi.fn().mockResolvedValue(null),
+    preview: vi.fn().mockResolvedValue({ inviter: 'James', project: 'Northwind', expiresAt: pendingLink.expiresAt }),
+    accept: vi.fn().mockResolvedValue(memberProject),
+    ...overrides,
+  };
+}
 
 export const sampleIssue: CloudIssue = {
   id: 'iss-1',
@@ -82,9 +88,9 @@ export function createMockCloudApi(overrides: Partial<CloudApi> = {}): CloudApi 
     members: vi.fn().mockResolvedValue([jamesMember, oliviaMember]),
     transfer: vi.fn().mockResolvedValue({ ...ownerProject, role: 'member' }),
     remove: vi.fn().mockResolvedValue(null),
-    invitations: vi.fn().mockResolvedValue([sampleInvitation]),
-    pending: vi.fn().mockResolvedValue([sampleInvitation]),
-    invite: vi.fn().mockResolvedValue(sampleInvitation),
+    invitations: vi.fn().mockResolvedValue([]),
+    pending: vi.fn().mockResolvedValue([]),
+    invite: vi.fn(),
     revoke: vi.fn().mockResolvedValue(null),
     accept: vi.fn().mockResolvedValue(memberProject),
     decline: vi.fn().mockResolvedValue(null),

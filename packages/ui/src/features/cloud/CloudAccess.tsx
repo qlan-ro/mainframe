@@ -12,19 +12,28 @@ import {
 } from '@/components/ui/dialog';
 import { openExternal } from '@/lib/tauri/bridge';
 import { beginCloudSignIn, signOutOfCloud, useCloudAccount } from './account';
+import { useKnownCloud } from './known';
 
 export function CloudMenuItem({ onSignIn }: { onSignIn: () => void }) {
   const account = useCloudAccount((s) => s.account);
-  return account ? (
-    <DropdownMenuItem data-testid="cloud-sign-out" onSelect={signOutOfCloud}>
-      <LogOut />
-      <span className="truncate">Sign out of {account.profile.email}</span>
-    </DropdownMenuItem>
-  ) : (
-    <DropdownMenuItem data-testid="cloud-sign-in" onSelect={onSignIn}>
-      <LogIn />
-      Sign in to Mainframe Cloud…
-    </DropdownMenuItem>
+  const saved = useKnownCloud((s) => s.known?.profile);
+  const profile = account?.profile ?? saved;
+  return (
+    <>
+      {!account && (
+        <DropdownMenuItem data-testid="cloud-sign-in" onSelect={onSignIn}>
+          <LogIn />
+          {saved ? 'Sign in again…' : 'Sign in to Mainframe Cloud…'}
+        </DropdownMenuItem>
+      )}
+      {profile && (
+        <DropdownMenuItem data-testid="cloud-sign-out" onSelect={signOutOfCloud}>
+          <LogOut />
+          <span className="shrink-0">Sign out of Mainframe Cloud</span>
+          <span className="ml-auto min-w-0 truncate text-muted-foreground">{profile.name}</span>
+        </DropdownMenuItem>
+      )}
+    </>
   );
 }
 
