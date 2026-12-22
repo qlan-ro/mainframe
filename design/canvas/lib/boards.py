@@ -50,12 +50,39 @@ def caption_lines(text, width):
     return max(1, math.ceil(len(plain) / max(20, width / 6.7))) if plain else 0
 
 
-def page(title, css, body, width, height, themed=True):
+def flow_logic(states):
+    return """
+  renderVals() {
+    const ids = %s;
+    const view = this.props.view ?? ids[0];
+    if (this.lastView !== view) {
+      this.lastView = view;
+      this.epoch = (this.epoch ?? 0) + 1;
+    }
+    const current = this.state?.epoch === this.epoch ? this.state.selected : view;
+    const show = {}, go = {};
+    for (const id of ids) {
+      show[id] = id === current;
+      go[id] = event => {
+        event.preventDefault();
+        event.stopPropagation();
+        this.setState({epoch: this.epoch, selected: id});
+      };
+    }
+    return {mode: this.props.mode ?? 'light', show, go};
+  }""" % json.dumps(states)
+
+
+def page(title, css, body, width, height, themed=True, states=None):
     """A board file. In a themed board `{{mode}}` in the body is the Theme tweak: light or dark."""
     props = {"$preview": {"width": width, "height": height}}
     if themed:
         props = {"mode": {"editor": "enum", "options": ["light", "dark"], "default": "light"}, **props}
     vals = "mode: this.props.mode ?? 'light'" if themed else ""
+    logic = f"renderVals() {{ return {{ {vals} }}; }}"
+    if states:
+        props["view"] = {"editor": "enum", "options": states, "default": states[0]}
+        logic = flow_logic(states).lstrip()
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -75,7 +102,7 @@ body{{margin:0}}
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{json.dumps(props, separators=(",", ":"))}'>
 class Component extends DCLogic {{
-  renderVals() {{ return {{ {vals} }}; }}
+  {logic}
 }}
 </script>
 </body>
@@ -217,7 +244,7 @@ def write_board(stem, text, directory=PROJECT):
         f.write(text)
 
 
-def place_board(stem, title, width, height, page_id):
+def place_board(stem, title, width, height, page_id, interactive=False):
     """Updates a board's canvas.json entry in place, or adds it below everything else on its page."""
     with open(INDEX) as f:
         index = json.load(f)
@@ -230,7 +257,10 @@ def place_board(stem, title, width, height, page_id):
         last = [i for i, k in enumerate(index["order"]) if index["boards"][k]["page"] == page_id]
         index["order"].insert(last[-1] + 1 if last else len(index["order"]), key)
     entry.update(h=height, title=title, w=width)
-    entry.pop("is_interactive", None)
+    if interactive:
+        entry["is_interactive"] = True
+    else:
+        entry.pop("is_interactive", None)
     with open(INDEX, "w") as f:
         json.dump(index, f, indent=2, ensure_ascii=False)
         f.write("\n")

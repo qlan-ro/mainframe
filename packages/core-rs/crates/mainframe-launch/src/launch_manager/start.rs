@@ -1,9 +1,11 @@
 use super::*;
+use mainframe_runtime::process::identity::{self, Inspection};
 
 /// A supervised launch child whose pid is not recorded yet.
 struct Spawned {
     inner: Arc<Inner>,
-    pid: Option<u32>,
+    /// The pid and its start time, read while the child was still unreaped.
+    identity: Option<(u32, Inspection)>,
     status: Arc<Mutex<LaunchProcessStatus>>,
     executable: String,
     /// Fired once the pid is recorded; the exit watcher forgets it only then.
@@ -25,8 +27,7 @@ impl LaunchManager {
             tracing::warn!(name, "concurrent start already registered a process");
             return Ok(());
         }
-        let generation = inner.begin_generation(name);
-        inner.state.reset(name);
+        let generation = inner.state.begin_run(name);
         inner.emit_status(name, LaunchProcessStatus::Starting);
         let (executable, mut command) = self.command(config);
         let child = match command.spawn() {
@@ -47,34 +48,42 @@ impl LaunchManager {
         Ok(())
     }
 
+    /// Wait for the previous run of `name` to be gone: a stop in flight until
+    /// its whole group exited, a failed process until its leader is reaped.
+    /// `false` when a run is still going (checked after the stop, so a start
+    /// queued behind another start sees its run), or did not go in time.
     async fn wait_previous(&self, name: &str) -> bool {
-        let Some((status, mut exit_rx)) = self
-            .inner
-            .processes
-            .get(name)
-            .map(|managed| (*managed.status.lock_recover(), managed.exit_rx.clone()))
-        else {
-            return true;
+        let teardown = self.inner.timings.stop_grace * 2 + Duration::from_secs(5);
+        let previous_gone = async {
+            let lock = self.inner.stop_lock(name);
+            drop(lock.lock().await);
+            let previous = self
+                .inner
+                .processes
+                .get(name)
+                .map(|managed| (*managed.status.lock_recover(), managed.exit_rx.clone()));
+            let Some((status, mut exit_rx)) = previous else {
+                return true;
+            };
+            if !matches!(
+                status,
+                LaunchProcessStatus::Stopped | LaunchProcessStatus::Failed
+            ) {
+                tracing::warn!(name, "process already running, skipping start");
+                return false;
+            }
+            wait_until_exited(&mut exit_rx).await;
+            true
         };
-        if !matches!(
-            status,
-            LaunchProcessStatus::Stopped | LaunchProcessStatus::Failed
-        ) {
-            tracing::warn!(name, "process already running, skipping start");
-            return false;
-        }
-        let teardown = self.inner.timings.stop_grace + Duration::from_secs(5);
-        if tokio::time::timeout(teardown, wait_until_exited(&mut exit_rx))
+        tokio::time::timeout(teardown, previous_gone)
             .await
-            .is_err()
-        {
-            tracing::warn!(
-                name,
-                "previous process did not exit after SIGKILL, skipping start"
-            );
-            return false;
-        }
-        true
+            .unwrap_or_else(|_| {
+                tracing::warn!(
+                    name,
+                    "previous process did not exit after SIGKILL, skipping start"
+                );
+                false
+            })
     }
 
     fn command(&self, config: &LaunchConfiguration) -> (String, Command) {
@@ -139,6 +148,7 @@ impl LaunchManager {
         let pid = child.id();
         tracing::info!(name, ?pid, cmd = %format!("{} {}", config.runtime_executable, config.runtime_args.join(" ")), port = ?config.port, "launch process spawned");
         let status = Arc::new(Mutex::new(LaunchProcessStatus::Starting));
+        let identity = pid.map(|pid| (pid, identity::inspect(pid)));
         let (exit_tx, exit_rx) = watch::channel(false);
         inner.processes.insert(
             name.clone(),
@@ -149,7 +159,7 @@ impl LaunchManager {
             },
         );
         let tail = Arc::new(Mutex::new(TailBuffer::new(MAX_STDERR_LINES)));
-        let pumps = self.pumps(&mut child, name, &tail);
+        let pumps = self.pumps(&mut child, name, generation, &tail);
         let (recorded_tx, recorded) = oneshot::channel();
         tokio::spawn(wait_for_exit_task(
             child,
@@ -168,7 +178,7 @@ impl LaunchManager {
         ));
         Spawned {
             inner: inner.clone(),
-            pid,
+            identity,
             status,
             executable,
             recorded_tx,
@@ -179,25 +189,24 @@ impl LaunchManager {
         &self,
         child: &mut tokio::process::Child,
         name: &str,
+        generation: u64,
         tail: &Arc<Mutex<TailBuffer>>,
     ) -> Vec<tokio::task::JoinHandle<()>> {
+        let run = |stream, stderr_tail| OutputRun {
+            inner: self.inner.clone(),
+            name: name.to_string(),
+            generation,
+            stream,
+            stderr_tail,
+        };
         let mut pumps = Vec::new();
         if let Some(stdout) = child.stdout.take() {
-            pumps.push(pump_output(
-                stdout,
-                self.inner.clone(),
-                name.to_string(),
-                LaunchStream::Stdout,
-                None,
-            ));
+            pumps.push(pump_output(stdout, run(LaunchStream::Stdout, None)));
         }
         if let Some(stderr) = child.stderr.take() {
             pumps.push(pump_output(
                 stderr,
-                self.inner.clone(),
-                name.to_string(),
-                LaunchStream::Stderr,
-                Some(tail.clone()),
+                run(LaunchStream::Stderr, Some(tail.clone())),
             ));
         }
         pumps
@@ -208,13 +217,13 @@ impl LaunchManager {
 async fn settle(spawned: Spawned, config: LaunchConfiguration) {
     let Spawned {
         inner,
-        pid,
+        identity,
         status,
         executable,
         recorded_tx,
     } = spawned;
     inner
-        .record_spawn(&config.name, pid, &executable, &config.runtime_args)
+        .record_spawn(&config.name, identity, &executable)
         .await;
     let _ = recorded_tx.send(()); /* expected: Err when the watcher already ended */
     let port = tcp_port(&config);

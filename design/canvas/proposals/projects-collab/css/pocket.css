@@ -1,0 +1,44 @@
+.home-picker { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:6px 0 }
+.home-picker select { min-width:150px; max-width:60% }
+.home-picker select:disabled { opacity:1; color:var(--meta); background:var(--chip) }
+.pc .mac.pocket { align-self:center; width:min(402px,100%); display:flex; flex-direction:column; border-radius:28px; font-size:16px; max-height:875px; padding-bottom:12px }
+.pocket .phone-bar { background:var(--ground); display:flex; gap:16px; align-items:center; padding:12px 18px; border-bottom:1px solid var(--hair) }
+.pocket .phone-bar h2 { font-size:18px; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; letter-spacing:-.3px }
+.pocket .phone-bar > h2:first-child { margin-right:auto; font-size:24px }
+.pocket small { display:block; font-size:13px; font-weight:400; margin-top:3px; color:var(--meta) }
+.pocket .phone-link { color:var(--accent-ink); font-size:15px; font-weight:500 }
+.pocket button.phone-link { min-height:44px; padding:0 2px; flex:none }
+.pocket .phone-scroll { flex:1; overflow:auto; padding:0 18px 16px }
+.pocket .phone-scroll h3 { margin:22px 0 6px; color:var(--meta); font-size:14px; font-weight:600 }
+.pocket .phone-row { display:flex; align-items:center; text-align:left; gap:12px; width:100%; min-height:60px; padding:12px 0; font-size:16px; font-weight:500; color:var(--ink) }
+.pocket .phone-row svg, .pocket .phone-row span:last-child { color:var(--meta) }
+.pocket .phone-row .phone-link { color:var(--accent-ink) }
+.pocket .phone-status { color:var(--meta); font-size:13px; font-weight:400 }
+.pocket .phone-away { margin:auto; text-align:center; max-width:290px; color:var(--meta); line-height:1.55 }
+.pocket .phone-away svg { width:28px; height:28px }
+.pocket .phone-note { text-align:center; color:var(--meta); padding:10px; font-size:13px }
+.pocket .thread-inner { margin-bottom:auto; padding-top:24px; gap:24px; flex:none }
+.pocket .thread, .pocket .thread .msg-text, .pocket .composer textarea { font-size:16px; line-height:1.5 }
+.pocket .composer { padding:8px 12px }
+.pocket .send { width:44px; height:44px }
+.pocket button.phone-link, .pocket button.phone-row { appearance:none; border:0; border-radius:0; background:transparent; font-family:inherit; cursor:pointer }
+.pocket button.phone-row { border-bottom:1px solid var(--hair) }
+.pocket button.phone-row:hover { background:var(--hover) }
+.pocket .phone-row .grow { overflow-wrap:anywhere }
+.pocket .composer-card { padding:8px; border-radius:17px }
+.pc .pocket .composer-card textarea { font:16px/22px var(--ui); padding:3px 8px; min-height:32px }
+.pocket .composer-bar { gap:0; flex-wrap:nowrap }
+.pocket .composer-bar .quiet { height:44px; min-width:44px; margin:0; background:none; border-radius:10px; justify-content:center }
+.pocket .composer-bar .model-ctrl { order:0; max-width:calc(100% - 176px); flex-direction:column; gap:0; align-items:flex-start; font-size:14px; padding:0 6px }
+.pocket .model-ctrl span { max-width:100% }
+.pocket .model-ctrl small { margin:0; line-height:15px }
+.pocket .composer-bar .permission { order:1 }
+.pocket .permission svg { display:block }
+.pocket .permission span { display:none }
+.pocket .composer-bar .ic { width:20px; height:20px }
+.pocket .composer-bar .send { color:var(--accent-ink); background:transparent; box-shadow:none }
+.pocket .send:disabled { color:var(--faint) }
+.pocket .context-ring { width:18px; height:18px }
+.pocket .flyout { bottom:54px; right:10px; font-size:15px; max-height:min(480px,54vh) }
+.pocket .menu-line, .pocket .flyout button { min-height:44px; min-width:44px }
+.pocket .phone-bar { flex-shrink:0 }

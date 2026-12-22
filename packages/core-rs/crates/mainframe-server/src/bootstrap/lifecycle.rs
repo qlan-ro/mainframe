@@ -37,6 +37,8 @@ impl Daemon {
         if std::env::var_os("E2E_MODE").is_none() {
             tokio::spawn(self.ctx.services.cli_updates.clone().run_periodic_checks());
         }
+        let port_tunnels = self.ctx.infra.port_tunnels.clone();
+        tokio::spawn(async move { port_tunnels.run_idle_checks().await });
         let quota_scheduler = self.start_quota_scheduler();
         ReadyDaemon {
             daemon: self,

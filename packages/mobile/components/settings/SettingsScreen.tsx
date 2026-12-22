@@ -131,11 +131,13 @@ function appearanceLabel(appearance: Appearance): string {
 function TranscriptGroup() {
   const showRunningSteps = useSettingsStore((s) => s.showRunningSteps);
   const setShowRunningSteps = useSettingsStore((s) => s.setShowRunningSteps);
+  const showMentionedFiles = useSettingsStore((s) => s.showMentionedFiles);
+  const setShowMentionedFiles = useSettingsStore((s) => s.setShowMentionedFiles);
   return (
     <Group
       testID="settings-transcript-group"
       header="Transcript"
-      footer="When off, the commands and tool calls of a running turn fold into one row. Tap the row to see each step."
+      footer="When off, the commands and tool calls of a running turn fold into one row. Tap the row to see each step. Files are the HTML pages and images a reply mentions. When off, tap a file's path to open it."
     >
       <GroupRow
         testID="settings-show-running-steps"
@@ -143,6 +145,13 @@ function TranscriptGroup() {
         toggle
         toggleValue={showRunningSteps}
         onToggleChange={setShowRunningSteps}
+      />
+      <GroupRow
+        testID="settings-show-mentioned-files"
+        label="Show files in the chat (preview)"
+        toggle
+        toggleValue={showMentionedFiles}
+        onToggleChange={setShowMentionedFiles}
         last
       />
     </Group>

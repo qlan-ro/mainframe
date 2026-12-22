@@ -108,6 +108,9 @@ export const usesMountedTranscript = (prefs: { transcriptScroller: TranscriptScr
 interface UiPrefsState {
   showRunningSteps: boolean;
   setShowRunningSteps: (showRunningSteps: boolean) => void;
+  /** The HTML pages and images a finished reply mentions show under it. Off by default while it is tested. */
+  showMentionedFiles: boolean;
+  setShowMentionedFiles: (shown: boolean) => void;
   finishedWork: FinishedWork;
   setFinishedWork: (finishedWork: FinishedWork) => void;
   openLinksIn: LinkTarget;
@@ -165,6 +168,7 @@ interface UiPrefsState {
 function partializeUiPrefs(s: UiPrefsState) {
   return {
     showRunningSteps: s.showRunningSteps,
+    showMentionedFiles: s.showMentionedFiles,
     finishedWork: s.finishedWork,
     openLinksIn: s.openLinksIn,
     enterWhileRunning: s.enterWhileRunning,
@@ -222,6 +226,7 @@ function sanitizeTranscriptPreference(persisted: unknown): Partial<PersistedUiPr
   return {
     ...state,
     showRunningSteps: sanitizeShowRunningSteps(state.showRunningSteps),
+    showMentionedFiles: state.showMentionedFiles === true,
     finishedWork: sanitizeFinishedWork(stored),
     openLinksIn: state.openLinksIn === 'browser' ? 'browser' : 'workspace',
     enterWhileRunning: state.enterWhileRunning === 'steer' ? 'steer' : 'queue',
@@ -243,6 +248,8 @@ export const useUiPrefs = create<UiPrefsState>()(
     (set) => ({
       showRunningSteps: SHOW_RUNNING_STEPS_DEFAULT,
       setShowRunningSteps: (showRunningSteps) => set({ showRunningSteps }),
+      showMentionedFiles: false,
+      setShowMentionedFiles: (showMentionedFiles) => set({ showMentionedFiles }),
       finishedWork: 'fold',
       setFinishedWork: (finishedWork) => set({ finishedWork }),
       openLinksIn: 'workspace',
