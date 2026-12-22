@@ -136,14 +136,18 @@ fn a_released_session_still_answers_what_is_pending() {
     let mut ledger = PromptLedger::default();
     let inserted = admit(&mut ledger, Some("old"), (1, 1));
     ledger.settle("s1", inserted, Some("m1"));
-    let pending = admit(&mut ledger, Some("k"), (1, 2));
+    let withdrawn = admit(&mut ledger, Some("k"), (1, 2));
+    let late = admit(&mut ledger, Some("late"), (1, 3));
     ledger.release_session("s1");
-    assert_eq!(ledger.settle("s1", pending, None).waiters, vec![(1, 2)]);
+    assert_eq!(ledger.settle("s1", withdrawn, None).waiters, vec![(1, 2)]);
+    assert_eq!(ledger.settle("s1", late, Some("m2")).waiters, vec![(1, 3)]);
     assert!(ledger.sessions.is_empty(), "the dead session stayed");
-    assert!(matches!(
-        ledger.claim("s1", Some("old"), (1, 3)),
-        Claim::Admit(_)
-    ));
+    for key in ["old", "late"] {
+        assert!(matches!(
+            ledger.claim("s1", Some(key), (1, 4)),
+            Claim::Admit(_)
+        ));
+    }
 }
 
 #[test]

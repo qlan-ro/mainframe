@@ -88,14 +88,38 @@ fn provider_ids_name_the_fields_and_key_the_answers() {
     );
 }
 
-/// A provider's own schema goes out as given, and typed values come back as
-/// the labels its adapter converts.
+/// Two answers under one form field would overwrite each other.
+#[test]
+fn every_question_gets_form_fields_of_its_own() {
+    let asked = |id: &str| json!({"id": id, "question": id, "options": [{"label": "Yes"}]});
+    for ids in [
+        ["q1", "q1", "q2"],
+        ["store", "store_other", "store"],
+        ["store_other", "store", "q1"],
+    ] {
+        let questions = read(&asking(ids.iter().copied().map(asked).collect())).unwrap();
+        let fields: Vec<&str> = questions
+            .iter()
+            .flat_map(|q| [Some(q.field.as_str()), q.other.as_deref()])
+            .flatten()
+            .collect();
+        let distinct: HashSet<&&str> = fields.iter().collect();
+        assert_eq!(
+            (fields.len(), distinct.len()),
+            (6, 6),
+            "{ids:?}: {fields:?}"
+        );
+    }
+}
+
+/// A provider's own schema and field names go out as given, and typed values
+/// come back as the labels its adapter converts.
 #[test]
 fn a_provider_schema_round_trips_typed_values_through_labels() {
     let request = asking(json!([
         {"id": "ok", "question": "Proceed?", "schema": {"type": "boolean"}, "required": true,
          "options": [{"label": "Yes", "value": true}, {"label": "No", "value": false}]},
-        {"id": "n", "question": "How many?", "schema": {"type": "integer", "minimum": 1}},
+        {"id": "mode_other", "question": "How many?", "schema": {"type": "integer", "minimum": 1}},
         {"id": "mode", "question": "Mode?", "schema": {"type": "string", "oneOf": [
             {"const": "f", "title": "Fast"}]},
          "options": [{"label": "Fast", "value": "f"}]},
@@ -106,8 +130,12 @@ fn a_provider_schema_round_trips_typed_values_through_labels() {
         json!({"type": "integer", "minimum": 1})
     );
     assert!(questions[0].required && questions.iter().all(|q| q.other.is_none()));
-    let (answers, _) = answered(&request, json!({"ok": false, "n": 3, "mode": "f"})).unwrap();
-    assert_eq!(answers, json!({"ok": "No", "n": "3", "mode": "Fast"}));
+    let (answers, _) =
+        answered(&request, json!({"ok": false, "mode_other": 3, "mode": "f"})).unwrap();
+    assert_eq!(
+        answers,
+        json!({"ok": "No", "mode_other": "3", "mode": "Fast"})
+    );
 }
 
 #[test]

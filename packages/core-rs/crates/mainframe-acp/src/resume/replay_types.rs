@@ -10,7 +10,9 @@ use crate::encoder::EncodedItem;
 /// Everything besides the JSON-RPC response a `session/resume` call
 /// produces: the replay `session/update` notifications, and every gate that
 /// was open, oldest first, which the caller redelivers as each connection
-/// takes it (`gates::present`).
+/// takes it (`gates::present`). The default is the replay of a request that
+/// never reached a session.
+#[derive(Default)]
 pub struct ResumeReplay {
     pub updates: Vec<SessionUpdate>,
     pub pending_gates: Vec<ControlRequest>,
@@ -70,23 +72,5 @@ pub fn set_item_count(response: &mut JsonRpcResponse, count: usize) {
             .and_then(|ns| ns.get_mut("itemCount"))
     {
         *slot = serde_json::json!(count);
-    }
-}
-
-impl ResumeReplay {
-    /// The replay of a request that never reached a session.
-    pub(crate) fn empty() -> Self {
-        Self {
-            updates: Vec::new(),
-            pending_gates: Vec::new(),
-            items: Vec::new(),
-            containers: Vec::new(),
-            preview_ids: HashSet::new(),
-            seed_copy: None,
-            incremental: false,
-            oldest_cut: Default::default(),
-            item_count: ItemCount::Sent,
-            partial_list: false,
-        }
     }
 }

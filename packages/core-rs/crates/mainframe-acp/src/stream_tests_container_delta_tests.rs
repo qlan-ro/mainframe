@@ -1,7 +1,5 @@
-//! `SessionStream::on_revision_delta` equivalence: for an equivalent sequence
-//! of container snapshots, it must produce the same frames `on_revision` would,
-//! frame for frame. Shares `stream/tests.rs`'s fixture builders via
-//! `use super::*`.
+//! An incremental container delta produces the same frames as the full
+//! snapshot it stands for (`on_revision`, the flat helper in `stream_tests.rs`).
 
 use crate::encoder::delta::EncodedDelta;
 

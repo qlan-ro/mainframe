@@ -14,7 +14,7 @@ const QUESTION_TOOL: &str = "AskUserQuestion";
 pub(crate) struct Question {
     /// Where its answer goes in `answers`: the provider's id, else its text.
     pub key: String,
-    /// Its form field: the provider's id when unique, else `q{index}`.
+    /// Its form field, unique in the request (`unique_field`).
     pub field: String,
     /// The free-text field beside the choices, when the question takes one.
     pub other: Option<String>,
@@ -54,13 +54,37 @@ fn text_at<'a>(raw: &'a Value, key: &str) -> Option<&'a str> {
         .filter(|text| !text.trim().is_empty())
 }
 
+fn other_field(field: &str) -> String {
+    format!("{field}_other")
+}
+
+/// The provider's `id` when neither it nor the free-text field it needs is
+/// taken yet, else `q{index}`, lengthened until both are free.
+fn unique_fields(
+    index: usize,
+    id: Option<&str>,
+    takes_text: bool,
+    taken: &mut HashSet<String>,
+) -> (String, Option<String>) {
+    let other = |field: &str| takes_text.then(|| other_field(field));
+    let is_taken = |field: &String| {
+        taken.contains(field) || other(field).is_some_and(|other| taken.contains(&other))
+    };
+    let mut field = id.map_or_else(|| format!("q{index}"), str::to_string);
+    if is_taken(&field) {
+        field = format!("q{index}");
+    }
+    while is_taken(&field) {
+        field.push('_');
+    }
+    let other = other(&field);
+    taken.insert(field.clone());
+    taken.extend(other.clone());
+    (field, other)
+}
+
 fn question(index: usize, raw: &Value, taken: &mut HashSet<String>) -> Question {
     let id = text_at(raw, "id");
-    let mut field = id.map_or_else(|| format!("q{index}"), str::to_string);
-    if !taken.insert(field.clone()) {
-        field = format!("q{index}");
-        taken.insert(field.clone());
-    }
     let text = raw
         .as_str()
         .or(text_at(raw, "question"))
@@ -77,10 +101,11 @@ fn question(index: usize, raw: &Value, taken: &mut HashSet<String>) -> Question 
     let takes_text = schema.is_none()
         && !choices.is_empty()
         && raw.get("isOther").and_then(Value::as_bool) != Some(false);
+    let (field, other) = unique_fields(index, id, takes_text, taken);
     Question {
         key: id.unwrap_or(text).to_string(),
-        other: takes_text.then(|| format!("{field}_other")),
         field,
+        other,
         text: text.to_string(),
         header: text_at(raw, "header").map(str::to_string),
         choices,
@@ -161,7 +186,15 @@ impl Question {
     }
 
     fn invalid(&self, value: &Value) -> GateAnswerError {
-        GateAnswerError::InvalidContent(format!("{}: {value}", self.field))
+        let kind = match value {
+            Value::Null => "null",
+            Value::Bool(_) => "boolean",
+            Value::Number(_) => "number",
+            Value::String(_) => "string",
+            Value::Array(_) => "array",
+            Value::Object(_) => "object",
+        };
+        GateAnswerError::InvalidContent(format!("{}: unexpected {kind}", self.field))
     }
 }
 

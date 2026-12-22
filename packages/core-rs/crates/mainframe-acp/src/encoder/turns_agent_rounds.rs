@@ -6,7 +6,6 @@
 use mainframe_types::display::DisplayMessage;
 
 use super::super::EncodedItem;
-use super::facts::ns;
 use super::{stamp, stamp_of, turn_spans};
 use crate::turn_window::is_prompt;
 
@@ -33,7 +32,7 @@ pub fn stamp_agent_rounds(
         }
         for at in span.start.max(start)..span.end.min(end) {
             for item in &mut containers[at - start] {
-                if ns(item).is_some_and(|ns| ns.contains_key("parentToolCallId")) {
+                if item.parent().is_some() {
                     continue;
                 }
                 if let Some(mut turn) = stamp_of(item) {
