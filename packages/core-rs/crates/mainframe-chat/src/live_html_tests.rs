@@ -3,7 +3,7 @@ use super::*;
 fn started(call: &str) -> HtmlStreamEvent {
     HtmlStreamEvent::Started {
         tool_call_id: call.into(),
-        title: Some("page.html".into()),
+        path: Some("/w/page.html".into()),
     }
 }
 
@@ -20,8 +20,9 @@ fn a_document_grows_for_its_followers_until_its_own_session_drops_it() {
 
     assert!(live.follow("chat", "other").is_none());
     assert!(live.follow("other", "call").is_none());
-    assert!(!live.clear("chat", "superseded"));
-    assert!(live.clear("chat", "s1"));
+    assert!(!live.clear("chat", "superseded", None));
+    assert!(!live.clear("chat", "s1", Some("other")));
+    assert!(live.clear("chat", "s1", Some("call")));
     assert!(live.current("chat").is_none());
     assert!(follower.has_changed().is_err());
 }

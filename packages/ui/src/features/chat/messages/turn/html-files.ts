@@ -5,7 +5,7 @@ import { argText } from '@qlan-ro/mainframe-client-core/transcript/view-model/tu
 import type { MessageSlice, TurnModel } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { parseFileHref } from '@/lib/files/file-href';
 import { replyPaths } from '../../parts/reply-paths';
-import { isHtmlPath } from '../../tools/html-preview/html-path';
+import { isHtmlFile } from '@/lib/files/file-ref';
 import { useHtmlPreviewsEnabled } from '../../tools/html-preview/html-previews-context';
 import { useTranscriptScope } from './transcript-scope';
 import { useTurnSelector } from './turn-context';
@@ -42,7 +42,7 @@ function linkedPaths(markdown: string): string[] {
   return found
     .sort((a, b) => a.at - b.at)
     .map(({ path }) => path)
-    .filter((path) => isHtmlPath(path) && !path.startsWith('~/'));
+    .filter((path) => isHtmlFile(path) && !path.startsWith('~/'));
 }
 
 export function turnHtmlFiles(
@@ -54,7 +54,7 @@ export function turnHtmlFiles(
   for (const { part } of slices.flatMap((slice) => slice.work)) {
     if (part.type !== 'tool-call' || !['write', 'edit'].includes(toolKind(part.toolName))) continue;
     const path = argText(part, 'file_path');
-    if (!path || !isHtmlPath(path) || resolveToolStatus(part, pending) !== 'success') continue;
+    if (!path || !isHtmlFile(path) || resolveToolStatus(part, pending) !== 'success') continue;
     saved.delete(path);
     saved.set(path, part.toolCallId);
   }

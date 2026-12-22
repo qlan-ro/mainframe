@@ -33,7 +33,7 @@ When the user clicks a transcript file link or chooses "Open file", focus the ex
 
 ## HTML files
 
-Open HTML and HTM files in permanent browser tabs. Show the filename in the tab and the document path in a read-only address bar. Open interactive reports in an isolated frame. Give transparent pages a white background so default black text stays readable in dark mode. Load the saved document and its permitted local styles and images when the tab first appears.
+Open HTML and HTM files in permanent browser tabs. Show the filename in the tab and the document path in a read-only address bar. Open interactive reports in an isolated frame. Give transparent pages a white background so default black text stays readable in dark mode. Load the saved document and its permitted local styles and images when the tab first appears. While the chat writes the file, draw it as it arrives, show Writing in the address bar and disable the source and browser actions. Switch to the saved file when the write ends. A rewrite draws in the tab already open.
 
 - Run inline scripts and referenced local JavaScript automatically for reports with scripts, SVGs, canvases or controls. Keep the report separate from the app. Only allow data requests to the current daemon’s active, DNS-verified development tunnels. Reload the report when this set changes. Plain documents use the static preview.
 - Check both the selected name and its destination before showing a preview or source. Both names must end in .html or .htm. Reject symlinks inside the checkout that point outside it. Reject aliases in blocked external folders.

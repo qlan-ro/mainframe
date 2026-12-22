@@ -62,7 +62,7 @@ it.each([
   { name: 'outside home with a shared path prefix', home: '/rep' },
   { name: 'without a known home', home: '' },
 ])('explains why a local preview $name cannot open in a browser', async ({ home }) => {
-  getHomedir.mockResolvedValueOnce(home);
+  getHomedir.mockResolvedValueOnce(home).mockResolvedValueOnce(home);
   open();
   render(show());
   await loaded(markup);
@@ -111,6 +111,7 @@ it.each(['close', 'daemon', 'scope', 'reload'])('ignores a late response after %
   fetchFile.mockImplementationOnce(() => delayed);
   open();
   render(show());
+  await waitFor(() => expect(fetchFile).toHaveBeenCalled());
   if (change === 'close') act(() => useLayoutStore.getState().closeRunTab(pane().id, pane().active!));
   if (change === 'daemon') setActiveDaemon({ ...local, id: 'next' });
   if (change === 'scope') act(() => useActiveBasesStore.setState({ scopeKey: 'p:/elsewhere' }));

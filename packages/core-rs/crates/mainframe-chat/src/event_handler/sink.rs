@@ -46,12 +46,12 @@ impl SessionSinkImpl {
             .take(&self.chat_id, self.session_key())
     }
 
-    /// Drop the document this session was writing, when its turn or its attempt ended.
-    pub(super) fn clear_live_html(&self) {
+    /// Drop the document this session was writing: `call` returned, or its turn or attempt ended.
+    pub(super) fn clear_live_html(&self, call: Option<&str>) {
         if self
             .shared
             .live_html
-            .clear(&self.chat_id, self.session_key())
+            .clear(&self.chat_id, self.session_key(), call)
         {
             self.announce_live_html();
         }

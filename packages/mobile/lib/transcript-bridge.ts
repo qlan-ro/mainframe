@@ -1,3 +1,4 @@
+import { PREVIEW_DOCUMENTS } from '@qlan-ro/mainframe-client-core/api/html-previews';
 import {
   EMBED_VERSION,
   embedFindState,
@@ -7,6 +8,7 @@ import {
   embedQueueRows,
   embedSessionCommands,
   embedSessionConfig,
+  embedWorkspaceState,
   httpUrl,
   type EmbedResultCode,
 } from '@qlan-ro/mainframe-client-core/embed/bridge';
@@ -23,8 +25,6 @@ export function transcriptDocumentUrl(server: string, sha256: string) {
   url.searchParams.set('v', sha256);
   return url.href;
 }
-
-const PREVIEW_DOCUMENTS = '/api/html-preview-document/';
 
 /** The page itself, and what its HTML previews load in their frames: iOS asks for both. */
 export function embedNavigationAllowed(document: string, { url, isTopFrame }: { url: string; isTopFrame?: boolean }) {
@@ -50,6 +50,7 @@ export type BridgeEvent =
   | ReturnType<typeof embedSessionCommands.parse>
   | ReturnType<typeof embedSessionConfig.parse>
   | ReturnType<typeof embedFindState.parse>
+  | ReturnType<typeof embedWorkspaceState.parse>
   | { type: 'ready' | 'error' | 'archive-outdated' }
   | { type: 'result'; requestId: string; ok: boolean; code?: EmbedResultCode }
   | { type: 'open-link'; url: string }
@@ -85,6 +86,8 @@ export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
         return embedSessionConfig.safeParse(event).data;
       case 'find-state':
         return embedFindState.safeParse(event).data;
+      case 'workspace-state':
+        return embedWorkspaceState.safeParse(event).data;
       case 'quote':
         return typeof event.chatId === 'string' && typeof event.text === 'string' ? event : undefined;
       case 'open-link':
@@ -115,6 +118,12 @@ export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
   } catch {
     return;
   }
+}
+
+/** Hands the page a command that needs no answer. */
+export function commandScript(document: string, command: object) {
+  const message = JSON.stringify({ version: EMBED_VERSION, ...command });
+  return `if (location.href === ${JSON.stringify(document)}) window.mainframeTranscriptReceive?.(${message}); true;`;
 }
 
 export type BridgeFailure =

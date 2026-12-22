@@ -16,6 +16,8 @@ export type SurfaceIntent =
       line?: number;
       character?: number;
       mode?: TabMode;
+      /** An HTML file's chat: its tab draws the file while that chat's agent writes it. */
+      chatId?: string;
     }
   | { type: 'open-diff'; path: string; original?: string; modified?: string; mode?: TabMode }
   | { type: 'reveal-file'; path: string; resolved?: true; scope?: FileRevealScope }

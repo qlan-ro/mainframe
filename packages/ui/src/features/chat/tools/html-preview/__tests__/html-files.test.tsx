@@ -1,4 +1,4 @@
-/** HTML files in the transcript: shown by themselves with the setting on, opened on their own page with it off. */
+/** HTML files in the transcript: shown by themselves with the setting on, opened in the Workspace either way. */
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ThreadMessage } from '@assistant-ui/react';
@@ -92,6 +92,7 @@ const inChat = {
   extras: buildChatExtras({} as AcpChatController, 31415, state),
   wrap: (transcript: React.ReactNode) => <HtmlPreviewsProvider>{transcript}</HtmlPreviewsProvider>,
 };
+const opened = (path: string) => ({ type: 'open-file', path, chatId: 'chat-fixture' });
 const previews = () => screen.queryAllByTestId(/^html-file-.*(?<!-open)$/).map((node) => node.dataset.testid);
 const emit = (event: { type: string; chatId?: string }) =>
   act(async () => mocks.listeners.forEach((send) => send(event)));
@@ -112,7 +113,7 @@ it('shows a saved file under its call and keeps it when the turn folds', async (
   expect(header()).toHaveAttribute('aria-expanded', 'false');
   expect(screen.getByTitle('report.html')).toBe(frame);
   fireEvent.click(screen.getByTestId('html-file-report.html-open'));
-  expect(mocks.intent).toHaveBeenCalledExactlyOnceWith({ type: 'open-file', path: '/repo/report.html' });
+  expect(mocks.intent).toHaveBeenCalledExactlyOnceWith(opened('/repo/report.html'));
 });
 
 it.each([
@@ -155,7 +156,7 @@ it('follows the setting as it changes, on any device', async () => {
   expect(previews()).toEqual(['html-file-report.html']);
 });
 
-const live = { toolCallId: 'w', title: 'report.html' };
+const live = { toolCallId: 'w', path: '/repo/report.html' };
 const writing = (over: object) => [
   user('Go'),
   assistant([write('/repo/report.html', 'w', over)], 'reply', { running: true }),
@@ -175,30 +176,28 @@ it('draws a file while it is written, then the saved one in its place', async ()
   expect(previews()).toEqual(['html-file-report.html']);
 });
 
-it('with the setting off, opens a file being written on a page that outlives the row', async () => {
+it('with the setting off, opens a file being written in the Workspace', async () => {
   mocks.status.mockResolvedValue({ enabled: false, live });
   const view = show([user('Go')], { ...inChat, isRunning: true, scroll: plainList() });
   await settle();
   expect(screen.queryByTestId('live-html-frame')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Open report.html while it is written' }));
-  await settle();
-  const frame = within(screen.getByTestId('html-page')).getByTestId('live-html-frame');
-  expect(frame).toHaveAttribute('src', LIVE_URL);
-  expect(mocks.live).toHaveBeenCalledExactlyOnceWith('chat-fixture', 'w', expect.anything());
-
-  mocks.status.mockResolvedValue({ enabled: false, live: null });
-  await emit({ type: 'chat.html_previews_changed', chatId: 'chat-fixture' });
+  expect(mocks.intent).toHaveBeenCalledExactlyOnceWith(opened('/repo/report.html'));
   view.update(writing({}));
   expect(screen.queryByTestId('live-html-row')).toBeNull();
-  expect(screen.getByTestId('live-html-frame')).toBe(frame);
-  fireEvent.click(screen.getByTestId('dialog-close'));
-  expect(screen.queryByTestId('html-page')).toBeNull();
 });
 
-it('on the phone, opens a tapped file on a page over the chat and lets a failed one be retried', async () => {
+it('draws a document that will have no file in the chat, whatever the setting', async () => {
+  mocks.status.mockResolvedValue({ enabled: false, live: { toolCallId: 'w', path: null } });
+  show([user('Go')], { ...inChat, isRunning: true, scroll: plainList() });
+  await settle();
+  expect(screen.getByTestId('live-html-frame')).toHaveAttribute('src', LIVE_URL);
+  expect(screen.queryByTestId('live-html-open')).toBeNull();
+});
+
+it('on the phone, opens only HTML files, from a link, a bare path or the row that saved one', async () => {
   document.documentElement.dataset.transcriptDensity = 'touch';
   mocks.status.mockResolvedValue({ enabled: false, live: null });
-  mocks.file.mockRejectedValueOnce(new Error('offline'));
   show(finished([write('/repo/report.html')], 'Done'), {
     ...inChat,
     wrap: (transcript) => (
@@ -214,27 +213,11 @@ it('on the phone, opens a tapped file on a page over the chat and lets a failed 
   });
   await settle();
   expect(screen.queryByRole('button', { name: 'notes' })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'guide' }));
-  await settle();
-  const page = screen.getByTestId('html-page');
-  expect(page).toHaveTextContent('guide.html');
-  fireEvent.click(within(page).getByTestId('html-page-retry'));
-  await settle();
-  expect(within(page).getByTitle('guide.html')).toBeInTheDocument();
-  expect(mocks.file).toHaveBeenLastCalledWith(
-    { projectId: 'project', chatId: 'chat-fixture', path: 'docs/guide.html' },
-    expect.anything(),
-  );
-  fireEvent.click(screen.getByTestId('dialog-close'));
-
-  for (const [name, title] of [
-    ['/repo/plain.htm', 'plain.htm'],
-    ['Open /repo/report.html', 'report.html'],
-  ] as const) {
+  for (const name of ['guide', '/repo/plain.htm', 'Open /repo/report.html'])
     fireEvent.click(screen.getByRole('button', { name }));
-    await settle();
-    expect(within(screen.getByTestId('html-page')).getByTitle(title)).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('dialog-close'));
-  }
-  expect(mocks.intent).not.toHaveBeenCalled();
+  expect(mocks.intent.mock.calls.map(([intent]) => intent.path)).toEqual([
+    'docs/guide.html',
+    '/repo/plain.htm',
+    '/repo/report.html',
+  ]);
 });

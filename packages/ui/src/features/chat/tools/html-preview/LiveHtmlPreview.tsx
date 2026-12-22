@@ -8,9 +8,10 @@ import { RowDisclosure } from '../../messages/turn/RowDisclosure';
 import { useTranscriptScope } from '../../messages/turn/transcript-scope';
 import { useTurnSelector } from '../../messages/turn/turn-context';
 import { slicesOf } from '../../messages/turn/use-slice-steps';
-import { useChatId } from '../chat-tool-context';
+import { useChatId, useOpenFile } from '../chat-tool-context';
 import { PreviewFigure } from './HtmlFilePreview';
-import { useHtmlPreviewsEnabled, useLiveHtml, useOpenHtmlPage } from './html-previews-context';
+import { fileName } from './html-path';
+import { useHtmlPreviewsEnabled, useLiveHtml } from './html-previews-context';
 import { LiveHtmlFrame } from './LiveHtmlFrame';
 
 function useCallSettled(toolCallId: string | undefined): boolean {
@@ -32,13 +33,14 @@ export function LiveHtmlPreview() {
 }
 
 function Writing({ live, chatId }: { live: NonNullable<HtmlPreviewStatus['live']>; chatId: string }) {
-  const { toolCallId } = live;
-  const inline = useHtmlPreviewsEnabled();
+  const { toolCallId, path } = live;
+  // A document with no file of its own is published to the chat, whatever the setting.
+  const inline = useHtmlPreviewsEnabled() || !path;
   const active = useContext(ConversationVisibility);
-  const openPage = useOpenHtmlPage();
+  const { openFile } = useOpenFile();
   const [failed, setFailed] = useState(false);
-  const title = live.title ?? 'HTML preview';
-  const open = () => openPage?.({ chatId, toolCallId, title });
+  const title = path ? fileName(path) : 'HTML preview';
+  const open = path ? () => openFile(path) : undefined;
   if (inline && !failed)
     return (
       <PreviewFigure caption={`Writing ${title}`} testId="live-html" onOpen={open}>
@@ -47,6 +49,7 @@ function Writing({ live, chatId }: { live: NonNullable<HtmlPreviewStatus['live']
         )}
       </PreviewFigure>
     );
+  if (!open) return null;
   return (
     <RowDisclosure
       rowKey={`live-html:${toolCallId}`}

@@ -3,6 +3,7 @@ import {
   embedCommand,
   embedFindCommand,
   embedRequestId,
+  embedWorkspaceCommand,
   type EmbedEvent,
   type EmbedComposerCommand,
 } from '@qlan-ro/mainframe-client-core/embed/bridge';
@@ -14,6 +15,7 @@ import { withSteer } from '@/features/chat/controller/steer';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
 import type { z } from 'zod';
 import type { embedConfig } from '@qlan-ro/mainframe-client-core/embed/bridge';
+import { useEmbedWorkspace } from './workspace/embed-workspace-store';
 import { sessionCommandsFeed, sessionConfigFeed } from './session-list-feeds';
 
 declare global {
@@ -178,6 +180,13 @@ function routeFind(input: unknown, controller: Controller | undefined, find?: Fi
   return command.success;
 }
 
+/** Fire-and-forget too: the page reports what it shows. */
+function routeWorkspace(input: unknown) {
+  const command = embedWorkspaceCommand.safeParse(input);
+  if (command.success) useEmbedWorkspace.getState().show(command.data.chatId, command.data.open);
+  return command.success;
+}
+
 type FindHandler = (command: z.output<typeof embedFindCommand>) => void;
 
 type Session = {
@@ -214,7 +223,7 @@ export function installBridge({
   };
   let lastSend: { id: string; result: Promise<Result> } | undefined;
   window.mainframeTranscriptReceive = async (input) => {
-    if (routeFind(input, controller, find)) return;
+    if (routeFind(input, controller, find) || routeWorkspace(input)) return;
     const id = embedRequestId.safeParse(
       input && typeof input === 'object' && 'requestId' in input ? input.requestId : undefined,
     );

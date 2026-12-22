@@ -1,6 +1,8 @@
 import { DelegatedGateSessions } from '@/features/chat/gates/delegated-gate-sessions';
 import { useDelegatedGateSessions } from './use-delegated-gate-sessions';
 import { NativeSessionNavigation } from '@/features/chat/thread/native-session-navigation';
+import { EmbedWorkspace } from './workspace/EmbedWorkspace';
+import { useEmbedWorkspace } from './workspace/embed-workspace-store';
 import { EmbedFind, applyFindCommand } from './EmbedFind';
 import { useEffect, useRef } from 'react';
 import { NativeMessageActions } from '@/features/chat/messages/native-message-actions';
@@ -36,6 +38,8 @@ let actionSequence = 0;
 function Transcript({ controller, port }: { controller: AcpChatController; port: number }) {
   const runtime = useChatThreadRuntime(controller, port, { active: true, ownsComposer: false });
   const items = useDelegatedGateSessions(port, controller.getState().chatId);
+  const { chatId } = controller.getState();
+  const inWorkspace = useEmbedWorkspace((state) => state.chats[chatId]?.open ?? false);
   const pending = useRef<{ id: string; toggle: () => void } | undefined>(undefined);
   useEffect(() => {
     window.mainframeTranscriptBookmark = (id) => {
@@ -76,7 +80,10 @@ function Transcript({ controller, port }: { controller: AcpChatController; port:
                 }
               >
                 <DelegatedGateSessions.Provider value={{ chatId: controller.getState().chatId, items }}>
-                  <TranscriptThread header={<EmbedFind chatId={controller.getState().chatId} />} />
+                  <div className="h-full" inert={inWorkspace}>
+                    <TranscriptThread header={<EmbedFind chatId={chatId} />} />
+                  </div>
+                  <EmbedWorkspace chatId={chatId} />
                 </DelegatedGateSessions.Provider>
                 <Toaster position="bottom-center" />
               </NativeSessionNavigation.Provider>

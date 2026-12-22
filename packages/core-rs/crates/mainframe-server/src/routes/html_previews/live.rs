@@ -24,7 +24,7 @@ pub(super) async fn status(
     let live = ctx.chat.chat_manager.live_html();
     let current = live
         .current(&chat_id)
-        .map(|info| json!({ "toolCallId": info.tool_call_id, "title": info.title }));
+        .map(|info| json!({ "toolCallId": info.tool_call_id, "path": info.path }));
     Json(json!({
         "success": true,
         "data": { "enabled": live.is_enabled(), "live": current },

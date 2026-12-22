@@ -76,7 +76,7 @@ impl HtmlInput {
             self.started = true;
             events.push(HtmlStreamEvent::Started {
                 tool_call_id: self.tool_call_id.clone(),
-                title: self.path.as_deref().map(file_name),
+                path: self.path.clone(),
             });
         }
         events.push(HtmlStreamEvent::Appended(std::mem::take(&mut self.unsent)));
@@ -118,10 +118,6 @@ fn is_html_path(path: &str) -> bool {
     std::path::Path::new(path)
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("html") || ext.eq_ignore_ascii_case("htm"))
-}
-
-fn file_name(path: &str) -> String {
-    path.rsplit('/').next().unwrap_or(path).to_string()
 }
 
 enum Piece {

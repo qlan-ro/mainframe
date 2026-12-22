@@ -4,7 +4,7 @@ import type { FileHrefTarget } from '@/lib/files/file-href';
 import { useHost, type HostBridge } from '@/lib/host';
 import { NativeMessageActions } from '../messages/native-message-actions';
 import { isTouchTranscript } from '../transcript-density';
-import { isHtmlPath } from '../tools/html-preview/html-path';
+import { isHtmlFile } from '@/lib/files/file-ref';
 import { FileRefLink } from './FileRefLink';
 import { replyPaths } from './reply-paths';
 
@@ -49,7 +49,7 @@ export function ReplyPaths({ text, inlineCode }: ReplyPathsProps) {
   let end = 0;
   for (const { start, label, target } of replyPaths(text, inlineCode !== undefined)) {
     // The phone has no editor: only a page it can show is a link there.
-    if (touch && !isHtmlPath(target.path)) continue;
+    if (touch && !isHtmlFile(target.path)) continue;
     if (start > end) result.push(text.slice(end, start));
     result.push(
       target.path.startsWith('~/') ? (

@@ -1,3 +1,4 @@
+import { PREVIEW_DOCUMENTS } from '@qlan-ro/mainframe-client-core/api/html-previews';
 import { httpUrl } from '@qlan-ro/mainframe-client-core/embed/bridge';
 
 export function restrictNavigation(endpoint: URL, openLink: (url: string) => void): void {
@@ -5,7 +6,7 @@ export function restrictNavigation(endpoint: URL, openLink: (url: string) => voi
   socket.protocol = endpoint.protocol === 'https:' ? 'wss:' : 'ws:';
   const policy = document.createElement('meta');
   policy.httpEquiv = 'Content-Security-Policy';
-  policy.content = `connect-src ${endpoint.origin} ${socket.origin}; frame-src ${endpoint.origin}/api/html-preview-document/`;
+  policy.content = `connect-src ${endpoint.origin} ${socket.origin}; frame-src ${endpoint.origin}${PREVIEW_DOCUMENTS}`;
   document.head.append(policy);
 
   const routeLink = (href: string) => {

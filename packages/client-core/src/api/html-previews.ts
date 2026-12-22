@@ -2,10 +2,13 @@ import { HtmlPreviewStatusSchema, type HtmlPreviewStatus } from '@qlan-ro/mainfr
 import type { createHttpClient } from './http';
 import type { ClientAbortSignal } from './http-port';
 
+/** Every document a preview frame loads from the daemon is under this path. */
+export const PREVIEW_DOCUMENTS = '/api/html-preview-document/';
+
 export function createHtmlPreviewsApi(http: Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'request'>) {
   const previews = (chatId: string) => `${http.apiBase()}/api/chats/${encodeURIComponent(chatId)}/html-previews`;
   const documentUrl = (name: string, ticket: string) =>
-    `${http.apiBase()}/api/html-preview-document/${name}?ticket=${encodeURIComponent(ticket)}`;
+    `${http.apiBase()}${PREVIEW_DOCUMENTS}${name}?ticket=${encodeURIComponent(ticket)}`;
 
   async function getHtmlPreviewUrl(
     chatId: string,

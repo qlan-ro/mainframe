@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type RefObject } from 'react';
 import type { WebView } from 'react-native-webview';
-import { EMBED_VERSION, type embedFindCommand } from '@qlan-ro/mainframe-client-core/embed/bridge';
-import type { decodeEmbedEvent } from '../../../lib/transcript-bridge';
+import type { embedFindCommand } from '@qlan-ro/mainframe-client-core/embed/bridge';
+import { commandScript, type decodeEmbedEvent } from '../../../lib/transcript-bridge';
 
 export type TranscriptFindState = Extract<NonNullable<ReturnType<typeof decodeEmbedEvent>>, { type: 'find-state' }>;
 export type FindAction = ReturnType<typeof embedFindCommand.parse>['action'];
@@ -12,10 +12,7 @@ export function useTranscriptFind(web: RefObject<WebView<unknown> | null>, docum
   useEffect(() => setState(null), [generation]);
   const command = useCallback(
     (chatId: string, action: FindAction, query?: string, current?: number) => {
-      const message = JSON.stringify({ version: EMBED_VERSION, type: 'find', chatId, action, query, current });
-      web.current?.injectJavaScript(
-        `if (location.href === ${JSON.stringify(document)}) window.mainframeTranscriptReceive?.(${message}); true;`,
-      );
+      web.current?.injectJavaScript(commandScript(document, { type: 'find', chatId, action, query, current }));
     },
     [web, document],
   );

@@ -33,7 +33,7 @@ describe('daemon service routes', () => {
       call: () => getHtmlPreviewStatus('chat 1'),
       url: '/api/chats/chat%201/html-previews',
       init: GET,
-      data: { enabled: true, live: { toolCallId: 'call', title: null } },
+      data: { enabled: true, live: { toolCallId: 'call', path: null } },
     },
     {
       name: 'getSkills encodes the adapter id and project path',

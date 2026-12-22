@@ -1,6 +1,6 @@
 //! The HTML document each chat's agent is writing right now, so clients can render it as
-//! it grows. One per chat, in memory only: it goes once the turn that wrote it ends, when
-//! the saved file or the published preview takes over.
+//! it grows. One per chat, in memory only: it goes once the call that wrote it returns, when
+//! the saved file or the published preview takes over, or its turn ends.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -22,7 +22,7 @@ pub struct LiveHtmlText {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LiveHtmlInfo {
     pub tool_call_id: String,
-    pub title: Option<String>,
+    pub path: Option<String>,
 }
 
 struct Document {
@@ -52,15 +52,9 @@ impl LiveHtml {
     pub fn apply(&self, chat_id: &str, session: &str, event: HtmlStreamEvent) -> bool {
         let mut documents = self.documents.lock_recover();
         match event {
-            HtmlStreamEvent::Started {
-                tool_call_id,
-                title,
-            } => {
+            HtmlStreamEvent::Started { tool_call_id, path } => {
                 let document = Document {
-                    info: LiveHtmlInfo {
-                        tool_call_id,
-                        title,
-                    },
+                    info: LiveHtmlInfo { tool_call_id, path },
                     session: session.to_string(),
                     text: watch::Sender::default(),
                 };
@@ -88,12 +82,14 @@ impl LiveHtml {
         false
     }
 
-    /// Drops the document `session` was writing; reports whether there was one.
-    pub(crate) fn clear(&self, chat_id: &str, session: &str) -> bool {
+    /// Drops the document `session` was writing, only that of `call` when given; reports
+    /// whether there was one.
+    pub(crate) fn clear(&self, chat_id: &str, session: &str, call: Option<&str>) -> bool {
         let mut documents = self.documents.lock_recover();
-        let owned = documents
-            .get(chat_id)
-            .is_some_and(|document| document.session == session);
+        let owned = documents.get(chat_id).is_some_and(|document| {
+            document.session == session
+                && call.is_none_or(|call| document.info.tool_call_id == call)
+        });
         owned && documents.remove(chat_id).is_some()
     }
 

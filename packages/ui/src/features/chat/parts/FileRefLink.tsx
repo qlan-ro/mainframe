@@ -19,8 +19,7 @@ import { fileOpenPaths } from '@/lib/files/file-ref';
 import type { FileHrefTarget } from '@/lib/files/file-href';
 import { useFileBases } from '../tools/chat-file-bases';
 import { useOpenFile } from '../tools/chat-tool-context';
-import { useOpenHtmlFile } from '../tools/html-preview/html-previews-context';
-import { isHtmlPath } from '../tools/html-preview/html-path';
+import { isHtmlFile } from '@/lib/files/file-ref';
 import { useLinkDragSelect } from './link-drag-select';
 
 import { FilePreview } from '../links/FilePreview';
@@ -80,7 +79,6 @@ export function FileRefLink({ href, fileTarget, className, children, ...props }:
   const touch = useContext(NativeMessageActions) !== null;
   const bases = useFileBases();
   const { openFile } = useOpenFile();
-  const openHtml = useOpenHtmlFile();
   const copyFeedback = useMenuCopyFeedback();
   const { onMouseDown, endedDrag } = useLinkDragSelect();
 
@@ -96,13 +94,13 @@ export function FileRefLink({ href, fileTarget, className, children, ...props }:
     openFile(fileTarget.path, position);
   };
 
-  if (touch && isHtmlPath(fileTarget.path))
+  if (touch && isHtmlFile(fileTarget.path))
     return (
       <button
         type="button"
         data-testid={`chat-fileref-${relative}`}
         className={cn(LINK_CLASS, 'text-left wrap-anywhere text-primary', className)}
-        onClick={() => openHtml(fileTarget.path)}
+        onClick={() => openFile(fileTarget.path)}
       >
         {children ?? href}
       </button>

@@ -3,10 +3,10 @@
 pub enum HtmlStreamEvent {
     Started {
         tool_call_id: String,
-        /// The file's name, when the call writes a file.
-        title: Option<String>,
+        /// The file the call writes. `html_render` publishes its document instead.
+        path: Option<String>,
     },
     Appended(String),
-    /// The input is complete. The document stays until its turn ends.
+    /// The input is complete. The document stays until its call returns.
     Finished,
 }

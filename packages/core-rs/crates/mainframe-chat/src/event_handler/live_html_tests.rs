@@ -1,5 +1,6 @@
 //! What a session's sink does with the HTML its agent writes: announce each new document,
-//! and drop it when the turn that wrote it ends or starts over.
+//! and drop it when the call that wrote it returns, or its turn
+//! ends or starts over.
 
 use mainframe_adapter_api::adapter::HtmlStreamEvent;
 
@@ -15,9 +16,14 @@ fn harness() -> Harness {
 fn write(sink: &Arc<dyn SessionSink>) {
     sink.on_html_stream(HtmlStreamEvent::Started {
         tool_call_id: "call".into(),
-        title: Some("page.html".into()),
+        path: Some("/w/page.html".into()),
     });
     sink.on_html_stream(HtmlStreamEvent::Appended("<p>".into()));
+}
+
+fn returned(call: &str, is_error: bool) -> Vec<MessageContent> {
+    let block = serde_json::json!({ "type": "tool_result", "toolUseId": call, "content": "", "isError": is_error });
+    vec![serde_json::from_value(block).unwrap()]
 }
 
 fn announced(harness: &Harness) -> usize {
@@ -31,9 +37,9 @@ fn announced(harness: &Harness) -> usize {
 }
 
 #[test]
-fn a_written_document_is_announced_once_and_dropped_when_its_turn_ends() {
+fn a_written_document_is_announced_once_and_dropped_when_its_call_returns_or_its_turn_ends() {
     type End = fn(&Arc<dyn SessionSink>);
-    let ends: [(&str, End); 3] = [
+    let ends: [(&str, End); 5] = [
         ("result", |sink| {
             sink.on_result(SessionResult {
                 total_cost_usd: None,
@@ -44,6 +50,12 @@ fn a_written_document_is_announced_once_and_dropped_when_its_turn_ends() {
                 is_error: None,
             });
         }),
+        ("saved", |sink| {
+            sink.on_tool_result(returned("call", false), None)
+        }),
+        ("refused", |sink| {
+            sink.on_tool_result(returned("call", true), None)
+        }),
         ("exit", |sink| sink.on_exit(None)),
         ("retry", |sink| sink.on_api_retry(1, None)),
     ];
@@ -52,6 +64,8 @@ fn a_written_document_is_announced_once_and_dropped_when_its_turn_ends() {
         let sink = harness.sink("chat");
         write(&sink);
         assert!(harness.shared.live_html.current("chat").is_some(), "{name}");
+        assert_eq!(announced(&harness), 1, "{name}");
+        sink.on_tool_result(returned("another", false), None);
         assert_eq!(announced(&harness), 1, "{name}");
         end(&sink);
         assert!(harness.shared.live_html.current("chat").is_none(), "{name}");

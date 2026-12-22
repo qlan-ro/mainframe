@@ -13,12 +13,9 @@ fn read(name: &str, input: &str) -> Option<(Option<String>, String)> {
     for ch in input.chars() {
         for event in reader.push(&ch.to_string()) {
             match event {
-                HtmlStreamEvent::Started {
-                    tool_call_id,
-                    title,
-                } => {
+                HtmlStreamEvent::Started { tool_call_id, path } => {
                     assert_eq!(tool_call_id, "toolu_1");
-                    assert!(started.replace(title).is_none(), "started twice");
+                    assert!(started.replace(path).is_none(), "started twice");
                 }
                 HtmlStreamEvent::Appended(text) => html.push_str(&text),
                 HtmlStreamEvent::Finished => panic!("finished before the block ended"),
@@ -26,12 +23,12 @@ fn read(name: &str, input: &str) -> Option<(Option<String>, String)> {
         }
     }
     assert_eq!(reader.finish().is_some(), started.is_some());
-    started.map(|title| (title, html))
+    started.map(|path| (path, html))
 }
 
 #[test]
 fn a_document_is_read_whole_from_any_fragmentation() {
-    let file = Some("page.html".to_string());
+    let file = Some("/w/page.html".to_string());
     let escaped = r#"{"file_path":"/w/page.html","content":"\u003cp\u003e\ud83d\ude00\u00e9\/"}"#;
     let cases = [
         (
@@ -72,12 +69,8 @@ fn a_document_is_read_whole_from_any_fragmentation() {
             PAGE,
         ),
     ];
-    for (case, tool, input, title, html) in cases {
-        assert_eq!(
-            read(tool, &input),
-            Some((title, html.to_string())),
-            "{case}"
-        );
+    for (case, tool, input, path, html) in cases {
+        assert_eq!(read(tool, &input), Some((path, html.to_string())), "{case}");
     }
 }
 
@@ -118,7 +111,7 @@ fn the_reader_follows_one_call_through_its_stream_events() {
     }
     let started = HtmlStreamEvent::Started {
         tool_call_id: "toolu_1".into(),
-        title: Some("a.html".into()),
+        path: Some("/w/a.html".into()),
     };
     let appended = HtmlStreamEvent::Appended("<p>".into());
     assert_eq!(seen, [started, appended, HtmlStreamEvent::Finished]);

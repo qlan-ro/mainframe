@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { EditorView, runScopeHandlers } from '@codemirror/view';
 import { toast } from 'sonner';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
+import type { HtmlPreviewStatus } from '@qlan-ro/mainframe-types';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Toaster } from '@/components/ui/sonner';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -49,6 +50,23 @@ vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({
   useDaemonPort: () => 4321,
   useKnownDaemonPort: () => 4321,
 }));
+export const previewStatus = vi.fn<(chatId: string) => Promise<HtmlPreviewStatus>>();
+export const previewListeners = new Set<(event: { type: string; chatId?: string }) => void>();
+vi.mock('@/lib/api/html-previews', () => ({
+  getHtmlPreviewStatus: (chatId: string) => previewStatus(chatId),
+  getLiveHtmlUrl: async (chatId: string, call: string) => {
+    if (call === 'gone') throw new Error('Preview not found');
+    return `http://daemon/live/${chatId}/${call}`;
+  },
+}));
+vi.mock('@/lib/daemon/ws-client', async (original) => {
+  const { daemonWs } = await original<typeof import('@/lib/daemon/ws-client')>();
+  vi.spyOn(daemonWs, 'onEvent').mockImplementation((listener) => {
+    previewListeners.add(listener as never);
+    return () => previewListeners.delete(listener as never);
+  });
+  return { daemonWs };
+});
 vi.mock('@/lib/daemon/use-daemon-is-local', () => ({ useDaemonIsLocal: () => getActiveDaemon().kind === 'local' }));
 vi.mock('@/lib/api/files', async (original) => ({
   ...(await original<typeof import('@/lib/api/files')>()),
@@ -119,6 +137,8 @@ export function saveKey(view: EditorView) {
 let unsubscribe: () => void;
 beforeEach(() => {
   vi.clearAllMocks();
+  previewListeners.clear();
+  previewStatus.mockReset().mockResolvedValue({ enabled: false, live: null });
   links.clear();
   denied.clear();
   saved = markup;

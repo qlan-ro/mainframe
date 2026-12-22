@@ -39,7 +39,7 @@ impl Server {
 fn started() -> HtmlStreamEvent {
     HtmlStreamEvent::Started {
         tool_call_id: "toolu_1".into(),
-        title: Some("page.html".into()),
+        path: Some("/w/page.html".into()),
     }
 }
 
@@ -50,7 +50,7 @@ async fn a_document_being_written_is_served_as_it_grows() {
     server.write_html("chat", HtmlStreamEvent::Appended("<p>one".into()));
     assert_eq!(
         server.preview_status("chat").await,
-        json!({ "enabled": false, "live": { "toolCallId": "toolu_1", "title": "page.html" } })
+        json!({ "enabled": false, "live": { "toolCallId": "toolu_1", "path": "/w/page.html" } })
     );
 
     let (status, body) = server.live_ticket("chat", "toolu_1").await;
