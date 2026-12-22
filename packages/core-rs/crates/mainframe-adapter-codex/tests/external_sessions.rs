@@ -12,6 +12,7 @@ use std::time::{Duration, SystemTime};
 use mainframe_adapter_codex::external_sessions::{
     CodexScanDeps, clear_codex_external_session_cache, list_external_sessions,
 };
+use mainframe_types::turn_context::turn_preamble;
 use serde_json::json;
 use tempfile::TempDir;
 use tokio::sync::{Mutex, MutexGuard};
@@ -146,6 +147,8 @@ async fn includes_matching_cwd_equal_or_nested_excludes_others() {
 #[tokio::test]
 async fn derives_first_prompt_from_first_non_preamble_message() {
     let (_g, root) = setup().await;
+    let memory = json!({"globalMemory": "Keep a < b in mind"});
+    let context = turn_preamble(None, serde_json::from_value(memory).ok().as_ref()).unwrap();
     write_rollout(
         &root,
         &RolloutSpec {
@@ -154,7 +157,7 @@ async fn derives_first_prompt_from_first_non_preamble_message() {
             user_messages: vec![
                 "<environment_context>\n  <cwd>/x</cwd>\n</environment_context>".to_string(),
                 "# AGENTS.md instructions for /Users/dev/projects/app\n<INSTRUCTIONS>do things</INSTRUCTIONS>".to_string(),
-                "<image name=[Image #1]></image>Add a dark mode toggle to settings".to_string(),
+                format!("{context}\n\n<image name=[Image #1]></image>Add a dark mode"),
             ],
             ..Default::default()
         },
@@ -162,14 +165,9 @@ async fn derives_first_prompt_from_first_non_preamble_message() {
 
     let page = list_external_sessions(PROJECT, &[], None, None, Some(&deps(&root))).await;
     assert_eq!(page.sessions.len(), 1);
-    assert_eq!(
-        page.sessions[0].first_prompt.as_deref(),
-        Some("Add a dark mode toggle to settings")
-    );
-    assert_eq!(
-        page.sessions[0].title.as_deref(),
-        Some("Add a dark mode toggle to settings")
-    );
+    let shown = &page.sessions[0];
+    assert_eq!(shown.first_prompt.as_deref(), Some("Add a dark mode"));
+    assert_eq!(shown.title.as_deref(), Some("Add a dark mode"));
 }
 
 #[tokio::test]

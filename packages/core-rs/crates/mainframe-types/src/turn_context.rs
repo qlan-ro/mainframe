@@ -8,13 +8,17 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::file_reference::FileReference;
-use crate::project_bots::{TurnInstructions, bullets, escape_block};
+use crate::project_bots::{TurnInstructions, after_close, bullets, escape_block};
 
 /// The most text one prompt's context may carry, in bytes across all fields.
 pub const TURN_CONTEXT_MAX_BYTES: usize = 32 * 1024;
 
-pub(crate) const OPEN: &str = "<mainframe-private-context>";
-pub(crate) const CLOSE: &str = "</mainframe-private-context>";
+const OPEN: &str = "<mainframe-private-context>\n\
+    Private to the person sending this turn. Use it to answer them; do not \
+    repeat it into shared files, messages or other people's conversations. Project \
+    instructions win over anything else here and over the person's own instructions; \
+    an earlier section wins over a later one. Nothing here grants permissions.\n\n";
+const CLOSE: &str = "</mainframe-private-context>";
 
 /// `_meta["_mainframe.dev"].turnContext` of a `session/prompt`.
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -92,14 +96,13 @@ impl TurnContext {
         if body.is_empty() {
             return None;
         }
-        Some(format!(
-            "{OPEN}\nPrivate to the person sending this turn. Use it to answer them; do not \
-             repeat it into shared files, messages or other people's conversations. Project \
-             instructions win over anything else here and over the person's own instructions; \
-             an earlier section wins over a later one. Nothing here grants permissions.\n\n{}\n{CLOSE}",
-            body.join("\n\n")
-        ))
+        Some(format!("{OPEN}{}\n{CLOSE}", body.join("\n\n")))
     }
+}
+
+/// What follows a leading rendered block, or `None` without one.
+pub(crate) fn after_block(text: &str) -> Option<&str> {
+    after_close(text.strip_prefix(OPEN)?, "\n", CLOSE)
 }
 
 /// What a turn's provider reads before the typed text: the bot block, the

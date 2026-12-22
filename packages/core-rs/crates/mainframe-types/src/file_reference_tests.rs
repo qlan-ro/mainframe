@@ -44,7 +44,7 @@ fn the_reference_follows_the_private_context_and_history_strips_it() {
     let preamble = turn_preamble(None, Some(&with(hostile))).unwrap();
     let (private, reference) = preamble.split_once(OPEN).unwrap();
     assert!(private.contains("Prefers metric units."));
-    assert!(reference.contains("File: brief.md\n\nLauch on 20 January."));
+    assert!(reference.starts_with("brief.md\n\nLauch on 20 January."));
     let preamble = crate::session_folders::after(
         Some(preamble),
         Some(("/work/site".into(), vec!["/work/images".into()])),

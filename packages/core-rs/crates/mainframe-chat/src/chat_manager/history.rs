@@ -236,9 +236,11 @@ impl ChatManager {
         raw: &[ChatMessage],
     ) -> Vec<mainframe_types::display::DisplayMessage> {
         let categories = self.shared.deps.get_tool_categories(chat_id);
-        self.shared
-            .deps
-            .prepare_messages_for_client(chat_id, raw, categories.as_ref())
+        self.shared.deps.prepare_messages_for_client(
+            chat_id,
+            &crate::typed_history::typed_view(raw),
+            categories.as_ref(),
+        )
     }
 
     /// Build a stateless history-load session using the chat's worktree,
