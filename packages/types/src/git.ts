@@ -47,6 +47,11 @@ export type MergeResult =
 
 export type RebaseResult = { status: 'success' } | { status: 'conflict'; conflicts: string[]; message: string };
 
+export interface AbortResult {
+  /** False when no merge or rebase was in progress. git's refusal to abort one is an error response. */
+  aborted: boolean;
+}
+
 export type PushResult =
   | {
       status: 'success';

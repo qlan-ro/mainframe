@@ -236,8 +236,9 @@ export function useBranchActions({ port, projectId, chatId }: BranchActionsProps
   const handleAbort = useCallback(
     async () =>
       withBusy(async () => {
-        await gitAbort(port, projectId, chatId);
-        mfToast.success('Aborted');
+        const { aborted } = await gitAbort(port, projectId, chatId);
+        if (aborted) mfToast.success('Aborted');
+        else mfToast.info('No merge or rebase in progress');
         await loadBranches();
       }),
     [port, projectId, chatId, loadBranches, withBusy],
