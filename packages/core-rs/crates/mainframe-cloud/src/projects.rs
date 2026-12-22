@@ -12,17 +12,12 @@ use crate::validate::{NAME_MAX, client_id, required_text};
 
 pub(crate) fn me(tx: &Transaction<'_>, member: &VerifiedMember) -> Result<Profile, ApiError> {
     let id = ensure_user(tx, member)?;
-    let profile = tx.query_row(
-        "SELECT id, email, name FROM users WHERE id = ?1",
-        [&id],
-        |row| {
-            Ok(Profile {
-                id: row.get(0)?,
-                email: row.get(1)?,
-                name: row.get(2)?,
-            })
-        },
-    )?;
+    let profile = tx.query_row("SELECT id, name FROM users WHERE id = ?1", [&id], |row| {
+        Ok(Profile {
+            id: row.get(0)?,
+            name: row.get(1)?,
+        })
+    })?;
     Ok(profile)
 }
 
@@ -100,7 +95,7 @@ pub(crate) fn insert_membership(
 
 pub(crate) fn members(tx: &Transaction<'_>, access: &Access) -> Result<Vec<Member>, ApiError> {
     let mut stmt = tx.prepare(
-        "SELECT u.id, u.email, u.name, m.id, m.role FROM memberships m
+        "SELECT u.id, u.name, m.id, m.role FROM memberships m
          JOIN users u ON u.id = m.user_id
          WHERE m.project_id = ?1 AND m.ended_at IS NULL
          ORDER BY m.role = 'member', m.created_at, m.id",
@@ -108,10 +103,9 @@ pub(crate) fn members(tx: &Transaction<'_>, access: &Access) -> Result<Vec<Membe
     let rows = stmt.query_map([&access.project.id], |row| {
         Ok(Member {
             id: row.get(0)?,
-            email: row.get(1)?,
-            name: row.get(2)?,
-            membership_id: row.get(3)?,
-            role: row.get(4)?,
+            name: row.get(1)?,
+            membership_id: row.get(2)?,
+            role: row.get(3)?,
         })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)
@@ -151,6 +145,11 @@ pub(crate) fn remove_member(
         ));
     }
     crate::workers::end_membership(tx, membership_id)?;
+    crate::handoffs::withdraw_for(tx, project_id, membership_id)?;
+    tx.execute(
+        "UPDATE invitations SET status='revoked' WHERE invited_by=?1 AND status='pending'",
+        [membership_id],
+    )?;
     let ended = now();
     tx.execute(
         "UPDATE memberships SET ended_at = ?2 WHERE id = ?1 AND ended_at IS NULL",

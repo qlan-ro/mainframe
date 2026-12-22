@@ -1,24 +1,23 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { CloudTransport } from '@qlan-ro/mainframe-client-core/api/cloud';
-import { createInvitationLinks, JoinProjectDialog } from '../index';
+import { createCloudApi, type CloudTransport } from '@qlan-ro/mainframe-client-core/api/cloud';
+import { JoinProjectDialog } from '../index';
 import { invitationUrl, memberProject, pendingLink } from './fixtures';
 
 afterEach(cleanup);
 
-const invitation = { ...pendingLink, projectId: 'proj-northwind', projectName: 'Northwind', inviterName: 'James' };
 type Answer = { status: number; body: unknown };
 const ok = (data: unknown): Answer => ({ status: 200, body: { data } });
 const refused = (status: number, code: string): Answer => ({ status, body: { code, error: 'Server text.' } });
 
 function setup(answers: { preview?: Answer; accept?: Answer }) {
   const transport = vi.fn<CloudTransport>(async ({ path }) =>
-    path.endsWith('/preview') ? (answers.preview ?? ok(invitation)) : (answers.accept ?? ok(memberProject)),
+    path.endsWith('/preview') ? (answers.preview ?? ok(pendingLink)) : (answers.accept ?? ok(memberProject)),
   );
   const close = vi.fn();
   const onJoined = vi.fn();
-  render(<JoinProjectDialog links={createInvitationLinks(transport)} close={close} onJoined={onJoined} />);
+  render(<JoinProjectDialog api={createCloudApi(transport)} close={close} onJoined={onJoined} />);
   return { transport, close, onJoined, user: userEvent.setup() };
 }
 
@@ -50,7 +49,7 @@ it.each([
   const { transport, user } = setup({ preview });
   await paste(user);
   expect(await screen.findByTestId('cloud-team-join-error')).toHaveTextContent(message);
-  transport.mockResolvedValue(ok(invitation));
+  transport.mockResolvedValue(ok(pendingLink));
   await user.clear(screen.getByTestId('cloud-team-join-link'));
   expect(screen.queryByTestId('cloud-team-join-error')).toBeNull();
   await paste(user);
@@ -65,4 +64,17 @@ it('joins nothing when someone else uses the link after the preview', async () =
   expect(await screen.findByTestId('cloud-team-join-error')).toHaveTextContent(/already used.*Ask James for a new one/);
   expect(onJoined).not.toHaveBeenCalled();
   expect(close).not.toHaveBeenCalled();
+});
+
+it('declines so the link stops working, without joining', async () => {
+  const { transport, onJoined, close, user } = setup({});
+  await paste(user);
+  await user.click(await screen.findByTestId('cloud-team-join-decline'));
+  await waitFor(() => expect(close).toHaveBeenCalled());
+  expect(transport).toHaveBeenLastCalledWith({
+    method: 'POST',
+    path: '/v1/invitations/decline',
+    body: { link: invitationUrl },
+  });
+  expect(onJoined).not.toHaveBeenCalled();
 });

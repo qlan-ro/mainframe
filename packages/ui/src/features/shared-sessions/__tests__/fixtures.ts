@@ -11,7 +11,6 @@ import type { SharedFrame, SharedSessionPort, SharedStreamEvent } from '../types
 export const JAMES: CloudMember = {
   id: 'acc-james',
   membershipId: 'mem-james',
-  email: 'james@northwind.test',
   name: 'James',
   role: 'owner',
 };
@@ -19,7 +18,6 @@ export const JAMES: CloudMember = {
 export const OLIVIA: CloudMember = {
   id: 'acc-olivia',
   membershipId: 'mem-olivia',
-  email: 'olivia@northwind.test',
   name: 'Olivia',
   role: 'member',
 };
@@ -27,7 +25,6 @@ export const OLIVIA: CloudMember = {
 export const SAM: CloudMember = {
   id: 'acc-sam',
   membershipId: 'mem-sam',
-  email: 'sam@northwind.test',
   name: 'Sam',
   role: 'member',
 };

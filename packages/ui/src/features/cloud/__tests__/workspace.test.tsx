@@ -13,7 +13,7 @@ vi.mock('@/store/projects', () => ({
   useProjectsStore: { getState: () => ({ listed: true, projects: [{ id: 'p1' }, { id: 'p2' }] }) },
 }));
 const other = { ...ownerProject, id: 'other', membershipId: 'other-id' };
-const initial = { projects: [ownerProject, other], issues: [], invitations: [] };
+const initial = { projects: [ownerProject, other], issues: [] };
 function setup() {
   const api = createMockCloudApi({ workspace: vi.fn().mockResolvedValue(initial) });
   const account: Account = { api, profile: jamesMember, signal: new AbortController().signal, transport: vi.fn() };

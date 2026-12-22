@@ -1,16 +1,16 @@
 import { useState, type ReactNode } from 'react';
 import { LinkIcon } from 'lucide-react';
-import type { CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
+import type { CloudApi, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { Button } from '@/components/ui/button';
 import type { SavedMembers } from '../cloud/known';
 import { InviteDialog } from './InviteDialog';
 import { TeamActionDialog } from './TeamActionDialog';
 import { InvitationRows, MemberRows, MembershipRows } from './TeamRows';
-import { useRoster, useTeamAction, type TeamCloud } from './use-team';
+import { useRoster, useTeamAction } from './use-team';
 
 export interface TeamSettingsProps {
   /** Null while Cloud can't be reached: `saved` is shown and nothing can change. */
-  cloud: TeamCloud | null;
+  api: CloudApi | null;
   saved?: SavedMembers;
   local: { id: string; name: string };
   project: CloudProject | null;
@@ -18,14 +18,14 @@ export interface TeamSettingsProps {
   onPromoted: (project: CloudProject) => void;
 }
 
-export function TeamSettings({ cloud, saved, local, project, onChanged, onPromoted }: TeamSettingsProps) {
+export function TeamSettings({ api, saved, local, project, onChanged, onPromoted }: TeamSettingsProps) {
   const [inviting, setInviting] = useState(false);
   const [created, setCreated] = useState(0);
   const invite = (
     <Button
       type="button"
       size="sm"
-      disabled={!cloud}
+      disabled={!api}
       onClick={() => setInviting(true)}
       data-testid="cloud-team-invite-open"
     >
@@ -38,7 +38,7 @@ export function TeamSettings({ cloud, saved, local, project, onChanged, onPromot
       {project ? (
         <Team
           key={`${project.id}:${project.membershipId}:${project.role}`}
-          {...{ cloud, saved, project, onChanged, invite, created }}
+          {...{ api, saved, project, onChanged, invite, created }}
         />
       ) : (
         <TeamIntro action={invite}>
@@ -50,7 +50,7 @@ export function TeamSettings({ cloud, saved, local, project, onChanged, onPromot
         key={local.id}
         open={inviting}
         onOpenChange={setInviting}
-        cloud={cloud}
+        api={api}
         local={local}
         project={project}
         onPromoted={onPromoted}
@@ -72,21 +72,21 @@ function TeamIntro({ children, action }: { children: ReactNode; action?: ReactNo
   );
 }
 
-type TeamProps = Pick<TeamSettingsProps, 'cloud' | 'saved' | 'onChanged'> & {
+type TeamProps = Pick<TeamSettingsProps, 'api' | 'saved' | 'onChanged'> & {
   project: CloudProject;
   invite: ReactNode;
   /** Grows with each new link, to read the pending ones again. */
   created: number;
 };
 
-function Team({ cloud, saved, project, onChanged, invite, created }: TeamProps) {
-  const { roster, reload } = useRoster(cloud, project, created);
-  const { action, busy, error, ask, confirm } = useTeamAction(cloud, project, () => {
+function Team({ api, saved, project, onChanged, invite, created }: TeamProps) {
+  const { roster, reload } = useRoster(api, project, created);
+  const { action, busy, error, ask, confirm } = useTeamAction(api, project, () => {
     onChanged();
     reload();
   });
-  const act = cloud ? ask : undefined;
-  const members = cloud ? roster.members : (saved?.list ?? []);
+  const act = api ? ask : undefined;
+  const members = api ? roster.members : (saved?.list ?? []);
   const owner = project.role === 'owner';
   return (
     <>
@@ -95,8 +95,8 @@ function Team({ cloud, saved, project, onChanged, invite, created }: TeamProps) 
           ? 'Members can read and edit shared work. They never see your private sessions, drafts or files.'
           : 'Only the owner can invite or remove people.'}
       </TeamIntro>
-      {cloud && <RosterStatus status={roster.status} error={roster.error} retry={reload} />}
-      {!cloud && !saved && (
+      {api && <RosterStatus status={roster.status} error={roster.error} retry={reload} />}
+      {!api && !saved && (
         <p className="text-sm text-muted-foreground">The member list hasn’t been opened on this device yet.</p>
       )}
       {members.length > 0 && <MemberRows members={members} project={project} act={act} />}
@@ -105,6 +105,7 @@ function Team({ cloud, saved, project, onChanged, invite, created }: TeamProps) 
       <TeamActionDialog
         action={action}
         project={project}
+        pendingLinks={roster.links.length}
         busy={busy}
         error={error}
         onClose={() => ask(null)}

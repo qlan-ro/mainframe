@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { Cloud } from 'lucide-react';
 import type { Project } from '@qlan-ro/mainframe-types';
 import type { CloudProject, CloudWorkspace } from '@qlan-ro/mainframe-client-core/api/cloud';
@@ -7,7 +7,7 @@ import { mfToast } from '@/lib/toast';
 import { MyWork } from '../my-work/MyWork';
 import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { useOpenBot } from '../projects/bot-directory';
-import { createInvitationLinks, ProjectIssues, TeamSettings } from '../cloud-team';
+import { ProjectIssues, TeamSettings } from '../cloud-team';
 import type { Account } from './account';
 import { JoinProject } from './JoinProject';
 import { rememberProject } from './known';
@@ -54,10 +54,6 @@ function SignInFirst() {
 export function People({ local }: { local: Pick<Project, 'id' | 'name'> }) {
   const view = useCloudView();
   const account = view.state === 'live' ? view.account : null;
-  const cloud = useMemo(
-    () => account && { api: account.api, links: createInvitationLinks(account.transport) },
-    [account],
-  );
   if (view.state === 'signed-out') return <SignInFirst />;
   if (view.state === 'loading' || view.state === 'failed') return <SyncStatus failed={view.state === 'failed'} />;
   const { known } = view;
@@ -69,7 +65,7 @@ export function People({ local }: { local: Pick<Project, 'id' | 'name'> }) {
       {view.state === 'saved' && <SavedNotice reason={view.reason} savedAt={saved?.savedAt ?? known.savedAt} />}
       <TeamSettings
         key={known.profile.id}
-        cloud={cloud}
+        api={account?.api ?? null}
         saved={saved}
         local={{ id: local.id, name: local.name }}
         project={project}

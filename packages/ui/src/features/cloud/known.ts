@@ -15,7 +15,7 @@ export type KnownCloud = {
   members: Record<string, SavedMembers>;
 };
 
-const KEY = 'mf:cloud-known';
+export const KNOWN_KEY = 'mf:cloud-known';
 
 function valid(value: Partial<KnownCloud> | null): value is KnownCloud {
   return (
@@ -29,7 +29,7 @@ function valid(value: Partial<KnownCloud> | null): value is KnownCloud {
 
 function read(): KnownCloud | null {
   try {
-    const value = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<KnownCloud> | null;
+    const value = JSON.parse(localStorage.getItem(KNOWN_KEY) ?? 'null') as Partial<KnownCloud> | null;
     return valid(value) ? value : null;
   } catch {
     return null;
@@ -38,11 +38,16 @@ function read(): KnownCloud | null {
 
 export const useKnownCloud = create<{ known: KnownCloud | null }>(() => ({ known: read() }));
 
+/** Takes over what another window wrote. */
+export function reloadKnownCloud() {
+  useKnownCloud.setState({ known: read() });
+}
+
 function write(known: KnownCloud | null) {
   useKnownCloud.setState({ known });
   try {
-    if (known) localStorage.setItem(KEY, JSON.stringify(known));
-    else localStorage.removeItem(KEY);
+    if (known) localStorage.setItem(KNOWN_KEY, JSON.stringify(known));
+    else localStorage.removeItem(KNOWN_KEY);
   } catch (error) {
     console.warn('[cloud/known] could not update the saved copy', error);
   }

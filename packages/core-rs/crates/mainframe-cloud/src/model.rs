@@ -4,7 +4,6 @@ use serde::Serialize;
 #[serde(rename_all = "camelCase")]
 pub struct Profile {
     pub id: String,
-    pub email: String,
     pub name: String,
 }
 
@@ -12,7 +11,6 @@ pub struct Profile {
 #[serde(rename_all = "camelCase")]
 pub struct Member {
     pub id: String,
-    pub email: String,
     pub name: String,
     pub membership_id: String,
     pub role: String,
@@ -37,7 +35,7 @@ pub struct Invitation {
     pub id: String,
     pub project_id: String,
     pub project_name: String,
-    pub email: String,
+    pub inviter_name: String,
     pub expires_at: String,
 }
 

@@ -1,17 +1,22 @@
 import { create } from 'zustand';
 import {
+  CloudError,
   createCloudApi,
   type CloudApi,
   type CloudProfile,
   type CloudTransport,
 } from '@qlan-ro/mainframe-client-core/api/cloud';
-import { clearKnownCloud, forgetOtherAccounts } from './known';
+import { createCloudAuthApi } from '@qlan-ro/mainframe-client-core/api/cloud-auth';
+import { clearKnownCloud, forgetOtherAccounts, KNOWN_KEY, reloadKnownCloud } from './known';
+import { createSession, fromGrant } from './session';
+import { exclusively, loadSession, saveSession, type StoredSession } from './session-store';
 import { startSignIn } from './sign-in';
 
 export type Account = { profile: CloudProfile; api: CloudApi; signal: AbortSignal; transport: CloudTransport };
-export const useCloudAccount = create<{ account: Account | null }>(() => ({ account: null }));
+/** `restoring` is true while the keyring is read at launch, before it's known whether anyone is signed in. */
+export const useCloudAccount = create<{ account: Account | null; restoring?: boolean }>(() => ({ account: null }));
+const SIGN_OUT_WAIT_MS = 4000;
 let active: AbortController | undefined;
-let expiry: ReturnType<typeof setTimeout> | undefined;
 
 function endpoint() {
   const configured = (import.meta.env as Record<string, string | undefined>).VITE_MAINFRAME_CLOUD_URL;
@@ -22,18 +27,57 @@ function endpoint() {
   return url.origin;
 }
 
-/** Ends the session and keeps the saved copy, for a sign-in that ran out rather than a person signing out. */
+/** Ends this window's session and leaves the keyring and the saved copy alone. */
 function endSession() {
   const old = active;
   active = undefined;
-  clearTimeout(expiry);
-  useCloudAccount.setState({ account: null });
+  useCloudAccount.setState({ account: null, restoring: false });
   old?.abort();
 }
 
-export function signOutOfCloud() {
+function forgetSession(origin: string | undefined) {
   endSession();
   clearKnownCloud();
+  if (origin) void exclusively(() => saveSession(origin, null));
+}
+
+function configuredOrigin() {
+  try {
+    return endpoint();
+  } catch {
+    return undefined;
+  }
+}
+
+/** Tells Cloud first, so the session can't be used again, and clears this device whether or not Cloud answers. */
+export async function signOutOfCloud() {
+  const { account } = useCloudAccount.getState();
+  if (account) {
+    const told = createCloudAuthApi(account.transport).signOut();
+    const waited = new Promise((resolve) => setTimeout(resolve, SIGN_OUT_WAIT_MS));
+    await Promise.race([told, waited]).catch(() => undefined);
+    if (useCloudAccount.getState().account !== account) return;
+  }
+  forgetSession(configuredOrigin());
+}
+
+/** Clears this device only once Cloud has ended the sessions on the others. */
+export async function signOutEverywhere() {
+  const { account } = useCloudAccount.getState();
+  if (!account) return;
+  await createCloudAuthApi(account.transport).signOutEverywhere();
+  if (useCloudAccount.getState().account === account) forgetSession(configuredOrigin());
+}
+
+/** Another window deleted the saved copy, which means the person signed out or changed accounts there. */
+export function followOtherWindows() {
+  const changed = (event: StorageEvent) => {
+    if (event.key !== KNOWN_KEY || event.newValue !== null) return;
+    endSession();
+    reloadKnownCloud();
+  };
+  window.addEventListener('storage', changed);
+  return () => window.removeEventListener('storage', changed);
 }
 
 function transport(origin: string, signal: AbortSignal, token?: string): CloudTransport {
@@ -58,9 +102,40 @@ function transport(origin: string, signal: AbortSignal, token?: string): CloudTr
     });
     const result: unknown = await response.json().catch(() => null);
     signal.throwIfAborted();
-    if (response.status === 401 && active?.signal === signal) (token ? signOutOfCloud : endSession)();
     return { status: response.status, body: result };
   };
+}
+
+function openAccount(origin: string, stored: StoredSession, controller: AbortController) {
+  const { signal } = controller;
+  const { refresh } = createCloudAuthApi(transport(origin, signal));
+  const session = createSession({ origin, initial: stored, refresh, signal });
+  const refused = (error: unknown): never => {
+    if (error instanceof CloudError && error.status === 401 && active === controller) forgetSession(origin);
+    throw error;
+  };
+  const authorized: CloudTransport = async (request) => {
+    const token = await session.token().catch(refused);
+    const answer = await transport(origin, signal, token)(request);
+    if (answer.status !== 401) return answer;
+    return transport(origin, signal, await session.renew(token).catch(refused))(request);
+  };
+  forgetOtherAccounts(stored.profile.id);
+  const account = { profile: stored.profile, api: createCloudApi(authorized), signal, transport: authorized };
+  useCloudAccount.setState({ account, restoring: false });
+}
+
+/** Opens the last session from the keyring without asking Cloud, so an offline start stays signed in. */
+export async function restoreCloudSession() {
+  const origin = configuredOrigin();
+  if (!origin || active || useCloudAccount.getState().account) return;
+  const controller = new AbortController();
+  active = controller;
+  useCloudAccount.setState({ restoring: true });
+  const stored = await loadSession(origin).catch(() => null);
+  if (active !== controller) return;
+  if (stored) openAccount(origin, stored, controller);
+  else endSession();
 }
 
 export async function beginCloudSignIn() {
@@ -74,16 +149,14 @@ export async function beginCloudSignIn() {
     if (active === pending && !useCloudAccount.getState().account) endSession();
   };
   async function finish() {
-    const { accessToken, expiresIn } = await attempt.grant();
-    if (!accessToken || !Number.isFinite(expiresIn) || expiresIn <= 0) throw new Error('Sign-in expired.');
-    const connection = transport(origin, signal, accessToken);
-    const api = createCloudApi(connection);
-    const profile = await api.me();
+    const grant = await attempt.grant();
+    const { id, name } = await createCloudApi(transport(origin, signal, grant.accessToken)).me();
     signal.throwIfAborted();
-    if (!profile.id) throw new Error('Couldn’t verify this account.');
-    expiry = setTimeout(endSession, Math.min(expiresIn * 1000, 2147483647));
-    forgetOtherAccounts(profile.id);
-    useCloudAccount.setState({ account: { profile, api, signal, transport: connection } });
+    if (!id || !name) throw new Error('Couldn’t verify this account.');
+    const stored = fromGrant({ id, name }, grant);
+    await exclusively(() => saveSession(origin, stored));
+    signal.throwIfAborted();
+    openAccount(origin, stored, pending);
   }
   return { code: attempt.code, url: attempt.url, cancel, finish };
 }

@@ -2,11 +2,11 @@ import { vi } from 'vitest';
 import {
   type CloudApi,
   type CloudComment,
+  type CloudInvitation,
   type CloudIssue,
   type CloudMember,
   type CloudProject,
 } from '@qlan-ro/mainframe-client-core/api/cloud';
-import type { InvitationLinks } from '../invitation-links';
 
 export const ownerProject: CloudProject = {
   id: 'proj-northwind',
@@ -28,7 +28,6 @@ export const memberProject: CloudProject = {
 
 export const jamesMember: CloudMember = {
   id: 'user-james',
-  email: 'james@example.com',
   name: 'James',
   membershipId: 'mem-james',
   role: 'owner',
@@ -36,25 +35,19 @@ export const jamesMember: CloudMember = {
 
 export const oliviaMember: CloudMember = {
   id: 'user-olivia',
-  email: 'olivia@example.com',
   name: 'Olivia',
   membershipId: 'mem-olivia',
   role: 'member',
 };
 
-export const pendingLink = { id: 'inv-1', expiresAt: '2026-12-30T12:00:00Z' };
+export const pendingLink: CloudInvitation = {
+  id: 'inv-1',
+  projectId: 'proj-northwind',
+  projectName: 'Northwind',
+  inviterName: 'James',
+  expiresAt: '2026-12-30T12:00:00Z',
+};
 export const invitationUrl = 'mainframe://invite#one-time-secret';
-
-export function createMockLinks(overrides: Partial<InvitationLinks> = {}): InvitationLinks {
-  return {
-    list: vi.fn().mockResolvedValue([pendingLink]),
-    create: vi.fn().mockResolvedValue({ ...pendingLink, url: invitationUrl }),
-    withdraw: vi.fn().mockResolvedValue(null),
-    preview: vi.fn().mockResolvedValue({ inviter: 'James', project: 'Northwind', expiresAt: pendingLink.expiresAt }),
-    accept: vi.fn().mockResolvedValue(memberProject),
-    ...overrides,
-  };
-}
 
 export const sampleIssue: CloudIssue = {
   id: 'iss-1',
@@ -88,12 +81,14 @@ export function createMockCloudApi(overrides: Partial<CloudApi> = {}): CloudApi 
     members: vi.fn().mockResolvedValue([jamesMember, oliviaMember]),
     transfer: vi.fn().mockResolvedValue({ ...ownerProject, role: 'member' }),
     remove: vi.fn().mockResolvedValue(null),
-    invitations: vi.fn().mockResolvedValue([]),
-    pending: vi.fn().mockResolvedValue([]),
-    invite: vi.fn(),
+    pending: vi.fn().mockResolvedValue([pendingLink]),
+    previewInvitation: vi.fn().mockResolvedValue(pendingLink),
+    invite: vi.fn().mockResolvedValue({ ...pendingLink, link: invitationUrl }),
     revoke: vi.fn().mockResolvedValue(null),
     accept: vi.fn().mockResolvedValue(memberProject),
     decline: vi.fn().mockResolvedValue(null),
+    coordinator: vi.fn(),
+    replaceCoordinator: vi.fn(),
     issues: vi.fn().mockResolvedValue([sampleIssue]),
     issue: vi.fn().mockResolvedValue(sampleIssue),
     createIssue: vi.fn().mockResolvedValue(sampleIssue),

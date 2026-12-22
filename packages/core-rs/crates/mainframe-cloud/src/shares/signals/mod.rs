@@ -15,7 +15,7 @@ use crate::access::Access;
 use crate::store::new_id;
 pub(crate) use sdp::Description;
 
-const MAX_LINKS: usize = 128;
+const MAX_LINKS: usize = 4096;
 const TIMEOUT: Duration = Duration::from_secs(20);
 
 #[derive(Serialize)]
@@ -45,6 +45,7 @@ enum Exchange {
 }
 
 struct Link {
+    user_id: String,
     project: String,
     share: String,
     revision: i64,
@@ -119,6 +120,7 @@ impl Signals {
             tx,
             share,
             actor: access.membership_id(),
+            user_id: &access.user_id,
             links: &mut links,
         })
     }
@@ -128,6 +130,7 @@ pub(crate) struct Session<'a> {
     tx: &'a Transaction<'a>,
     share: Share,
     actor: &'a str,
+    user_id: &'a str,
     links: &'a mut Links,
 }
 
@@ -144,6 +147,26 @@ impl Session<'_> {
         Ok(link)
     }
 
+    fn at_limit(&self) -> bool {
+        let mut viewer = 0;
+        let mut person = 0;
+        let mut share = 0;
+        let mut project = 0;
+        for link in self.links.values() {
+            person += usize::from(link.user_id == self.user_id);
+            project += usize::from(link.project == self.share.project_id);
+            if link.share == self.share.id {
+                share += 1;
+                viewer += usize::from(link.user_id == self.user_id);
+            }
+        }
+        viewer >= 4
+            || person >= 32
+            || share >= 64
+            || project >= 256
+            || self.links.len() >= MAX_LINKS
+    }
+
     pub(crate) fn offer(&mut self, input: Description) -> Result<Created, ApiError> {
         if self.actor == self.share.owner_id
             && !self.tx.query_row(
@@ -155,7 +178,7 @@ impl Session<'_> {
             return Err(unavailable());
         }
         let offer = input.offer()?;
-        if self.links.len() >= MAX_LINKS {
+        if self.at_limit() {
             return Err(ApiError::new(
                 StatusCode::TOO_MANY_REQUESTS,
                 "connection_limit",
@@ -167,6 +190,7 @@ impl Session<'_> {
         self.links.insert(
             connection_id.clone(),
             Link {
+                user_id: self.user_id.to_owned(),
                 project: self.share.project_id.clone(),
                 share: self.share.id.clone(),
                 owner: self.share.owner_id.clone(),

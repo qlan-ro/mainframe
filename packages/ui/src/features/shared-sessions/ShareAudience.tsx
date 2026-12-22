@@ -49,7 +49,6 @@ function MemberPicker({ members, selectedIds, disabled, onToggleMember }: Member
               onCheckedChange={() => onToggleMember(member.membershipId)}
             />
             <span className="min-w-0 flex-1 truncate">{member.name}</span>
-            <span className="shrink-0 text-meta text-muted-foreground">{member.email}</span>
           </Label>
         ))
       )}

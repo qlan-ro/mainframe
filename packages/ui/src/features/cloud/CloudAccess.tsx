@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ExternalLink, LogIn, LogOut } from 'lucide-react';
+import { ExternalLink, LogIn, LogOut, MonitorX } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import {
@@ -14,7 +14,12 @@ import { openExternal } from '@/lib/tauri/bridge';
 import { beginCloudSignIn, signOutOfCloud, useCloudAccount } from './account';
 import { useKnownCloud } from './known';
 
-export function CloudMenuItem({ onSignIn }: { onSignIn: () => void }) {
+interface CloudMenuItemProps {
+  onSignIn: () => void;
+  onSignOutEverywhere: () => void;
+}
+
+export function CloudMenuItem({ onSignIn, onSignOutEverywhere }: CloudMenuItemProps) {
   const account = useCloudAccount((s) => s.account);
   const saved = useKnownCloud((s) => s.known?.profile);
   const profile = account?.profile ?? saved;
@@ -27,10 +32,16 @@ export function CloudMenuItem({ onSignIn }: { onSignIn: () => void }) {
         </DropdownMenuItem>
       )}
       {profile && (
-        <DropdownMenuItem data-testid="cloud-sign-out" onSelect={signOutOfCloud}>
+        <DropdownMenuItem data-testid="cloud-sign-out" onSelect={() => void signOutOfCloud()}>
           <LogOut />
           <span className="shrink-0">Sign out of Mainframe Cloud</span>
           <span className="ml-auto min-w-0 truncate text-muted-foreground">{profile.name}</span>
+        </DropdownMenuItem>
+      )}
+      {account && (
+        <DropdownMenuItem data-testid="cloud-sign-out-everywhere" onSelect={onSignOutEverywhere}>
+          <MonitorX />
+          Sign out everywhere…
         </DropdownMenuItem>
       )}
     </>

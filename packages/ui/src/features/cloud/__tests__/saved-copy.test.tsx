@@ -24,7 +24,7 @@ const outage = new TypeError('Failed to fetch');
 
 function connect(project = ownerProject) {
   const api = createMockCloudApi({
-    workspace: vi.fn().mockResolvedValue({ projects: [project], issues: [], invitations: [] }),
+    workspace: vi.fn().mockResolvedValue({ projects: [project], issues: [] }),
   });
   const profile = project === ownerProject ? jamesMember : oliviaMember;
   const transport = vi.fn().mockResolvedValue({ status: 200, body: { data: [] } });
@@ -109,7 +109,7 @@ it('clears saved shared content on sign-out, even without a live session', async
     <>
       <DropdownMenu open>
         <DropdownMenuContent>
-          <CloudMenuItem onSignIn={vi.fn()} />
+          <CloudMenuItem onSignIn={vi.fn()} onSignOutEverywhere={vi.fn()} />
         </DropdownMenuContent>
       </DropdownMenu>
       <People local={local} />
@@ -117,7 +117,7 @@ it('clears saved shared content on sign-out, even without a live session', async
   );
   expect(screen.getByTestId('cloud-team-member-mem-olivia')).toBeInTheDocument();
   await userEvent.setup().click(screen.getByTestId('cloud-sign-out'));
-  expect(localStorage.getItem(STORED)).toBeNull();
+  await waitFor(() => expect(localStorage.getItem(STORED)).toBeNull());
   expect(screen.queryByTestId('cloud-team-member-mem-olivia')).toBeNull();
   expect(screen.getByTestId('project-sign-in')).toBeInTheDocument();
 });
@@ -125,7 +125,7 @@ it('clears saved shared content on sign-out, even without a live session', async
 it('tells a removed member once, hides the members and says their forks stay', async () => {
   const told = vi.spyOn(mfToast, 'info').mockImplementation(() => undefined);
   const account = await openMembers(memberProject);
-  vi.mocked(account.api.workspace).mockResolvedValue({ projects: [], issues: [], invitations: [] });
+  vi.mocked(account.api.workspace).mockResolvedValue({ projects: [], issues: [] });
   await act(refreshCloud);
   await act(refreshCloud);
   expect(screen.getByTestId('cloud-access-ended')).toHaveTextContent(/Your forks.*still yours/);
@@ -140,7 +140,7 @@ it('does not report lost access to someone who chose to leave', async () => {
   const told = vi.spyOn(mfToast, 'info').mockImplementation(() => undefined);
   const user = userEvent.setup();
   const account = await openMembers(memberProject);
-  vi.mocked(account.api.workspace).mockResolvedValue({ projects: [], issues: [], invitations: [] });
+  vi.mocked(account.api.workspace).mockResolvedValue({ projects: [], issues: [] });
   await user.click(screen.getByTestId('cloud-team-leave'));
   await user.click(screen.getByTestId('cloud-team-action-confirm'));
   expect(await screen.findByTestId('cloud-access-ended')).toBeVisible();

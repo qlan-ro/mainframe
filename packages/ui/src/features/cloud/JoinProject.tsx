@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { LinkIcon } from 'lucide-react';
 import type { CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { Button } from '@/components/ui/button';
-import { createInvitationLinks, JoinProjectDialog } from '../cloud-team';
+import { JoinProjectDialog } from '../cloud-team';
 import { useCloudAccount, type Account } from './account';
 import { CloudSignIn } from './CloudAccess';
 
@@ -35,7 +35,7 @@ export function JoinProject({ disabled, onJoined }: JoinProjectProps) {
         (account ? (
           <JoinProjectDialog
             key={account.profile.id}
-            links={createInvitationLinks(account.transport)}
+            api={account.api}
             close={close}
             onJoined={(project) => onJoined(account, project)}
           />

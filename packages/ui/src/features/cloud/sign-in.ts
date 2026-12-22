@@ -1,10 +1,8 @@
-import { CloudError, cloudRequester, type CloudTransport } from '@qlan-ro/mainframe-client-core/api/cloud';
+import { CloudError, type CloudTransport } from '@qlan-ro/mainframe-client-core/api/cloud';
+import { createCloudAuthApi, type CloudGrant } from '@qlan-ro/mainframe-client-core/api/cloud-auth';
+import { transientCloudFailure } from './transient';
 
-/** The sign-in protocol, and the only file that knows it. `account.ts` needs nothing beyond these two shapes. */
-export type Grant = { accessToken: string; expiresIn: number };
-export type SignInAttempt = { code: string; url: string; grant: () => Promise<Grant> };
-
-type Challenge = { userCode: string; verificationUri: string; deviceCode: string; interval: number; expiresIn: number };
+export type SignInAttempt = { code: string; url: string; grant: () => Promise<CloudGrant> };
 
 function pause(ms: number, signal: AbortSignal) {
   signal.throwIfAborted();
@@ -21,31 +19,28 @@ function pause(ms: number, signal: AbortSignal) {
   });
 }
 
-async function waitForGrant(transport: CloudTransport, signal: AbortSignal, challenge: Challenge) {
-  const request = cloudRequester(transport);
-  const deadline = Date.now() + challenge.expiresIn * 1000;
-  let interval = Math.max(1, challenge.interval || 5) * 1000;
-  while (Date.now() + interval < deadline) {
-    await pause(interval, signal);
-    try {
-      return await request<Grant>('/v1/auth/token', 'POST', { deviceCode: challenge.deviceCode });
-    } catch (error) {
-      if (!(error instanceof CloudError)) throw error;
-      if (error.code === 'slow_down') interval += 5000;
-      else if (error.code !== 'authorization_pending') throw error;
-    }
-  }
-  throw new Error('The code expired. Start sign-in again.');
-}
-
 export async function startSignIn(transport: CloudTransport, signal: AbortSignal): Promise<SignInAttempt> {
-  const challenge = await cloudRequester(transport)<Challenge>('/v1/auth/device', 'POST');
+  const auth = createCloudAuthApi(transport);
+  const challenge = await auth.start();
   signal.throwIfAborted();
   if (!challenge.userCode || !challenge.deviceCode || new URL(challenge.verificationUri).protocol !== 'https:')
     throw new Error('Invalid sign-in link.');
-  return {
-    code: challenge.userCode,
-    url: challenge.verificationUri,
-    grant: () => waitForGrant(transport, signal, challenge),
-  };
+
+  async function grant() {
+    const deadline = Date.now() + challenge.expiresIn * 1000;
+    let interval = Math.max(1, challenge.interval || 5) * 1000;
+    while (Date.now() + interval < deadline) {
+      await pause(interval, signal);
+      try {
+        return await auth.poll(challenge.deviceCode);
+      } catch (error) {
+        const code = error instanceof CloudError ? error.code : '';
+        if (code === 'slow_down') interval += 5000;
+        else if (code !== 'authorization_pending' && !transientCloudFailure(error)) throw error;
+      }
+    }
+    throw new Error('The code expired. Start sign-in again.');
+  }
+
+  return { code: challenge.userCode, url: challenge.verificationUri, grant };
 }

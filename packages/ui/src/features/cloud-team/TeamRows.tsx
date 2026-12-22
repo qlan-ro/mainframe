@@ -1,11 +1,10 @@
 import { UnlinkIcon, UserMinusIcon, UserRoundCogIcon } from 'lucide-react';
-import type { CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
+import type { CloudInvitation, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { SettingGroup } from '../settings/panes/shared/SettingGroup';
 import type { KnownMember } from '../cloud/known';
 import { formatDateTime } from './cloud-errors';
-import type { InvitationLink } from './invitation-links';
 import type { TeamAction } from './TeamActionDialog';
 import { TeamRow, TeamRowMenu } from './TeamRow';
 
@@ -59,7 +58,7 @@ function MemberMenu({ member, act }: { member: KnownMember; act: NonNullable<Act
   );
 }
 
-export function InvitationRows({ links, act }: { links: readonly InvitationLink[]; act: Act }) {
+export function InvitationRows({ links, act }: { links: readonly CloudInvitation[]; act: Act }) {
   if (!act || links.length === 0) return null;
   return (
     <SettingGroup title="Pending invitations">

@@ -89,9 +89,7 @@ async fn even_another_authorized_viewer_cannot_use_the_connection() {
     let app = h.anonymous();
     let t = team_on(&app).await;
     let sam = app.with_member(&person("Sam"));
-    sam.accept(&t.james.invite("sam@example.test").await)
-        .await
-        .data();
+    sam.accept(&t.james.invite().await).await.data();
     let base = share(&t).await;
     let input = json!({"sdp":sdp("actpass")});
     app.post(&base, input.clone())
@@ -139,10 +137,7 @@ async fn leaving_and_rejoining_the_whole_project_requires_a_new_offer() {
         .await
         .data();
     assert!(t.james.list(&base).await.is_empty());
-    t.olivia
-        .accept(&t.james.invite("olivia@example.test").await)
-        .await
-        .data();
+    t.olivia.accept(&t.james.invite().await).await.data();
     t.james
         .put(&pending, json!({"sdp":sdp("active")}))
         .await

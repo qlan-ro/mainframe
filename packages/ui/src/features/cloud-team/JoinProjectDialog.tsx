@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
+import type { CloudApi, CloudInvitation, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -12,62 +12,71 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatDateTime } from './cloud-errors';
-import { describeLinkError, type InvitationLinks, type InvitationPreview } from './invitation-links';
+import { describeLinkError } from './link-errors';
 import { useMounted } from './use-team';
 
 export interface JoinProjectDialogProps {
-  links: InvitationLinks;
+  api: CloudApi;
   close: () => void;
   onJoined: (project: CloudProject) => void;
 }
 
-function useJoin({ links, close, onJoined }: JoinProjectDialogProps) {
+function useJoin({ api, close, onJoined }: JoinProjectDialogProps) {
   const [url, setUrl] = useState('');
-  const [preview, setPreview] = useState<InvitationPreview | null>(null);
+  const [preview, setPreview] = useState<CloudInvitation | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const mounted = useMounted();
 
-  async function submit() {
+  async function run(work: (link: string) => Promise<void>) {
     if (busy) return;
     setBusy(true);
     setError('');
-    const link = url.trim();
     try {
-      if (preview) {
-        onJoined(await links.accept(link));
-        if (mounted.current) close();
-      } else {
-        const found = await links.preview(link);
-        if (mounted.current) setPreview(found);
-      }
+      await work(url.trim());
     } catch (err) {
-      if (mounted.current) setError(describeLinkError(err, preview?.inviter));
+      if (mounted.current) setError(describeLinkError(err, preview?.inviterName));
     } finally {
       if (mounted.current) setBusy(false);
     }
   }
+
+  const check = () =>
+    run(async (link) => {
+      const found = await api.previewInvitation(link);
+      if (mounted.current) setPreview(found);
+    });
+  const join = () =>
+    run(async (link) => {
+      onJoined(await api.accept(link));
+      if (mounted.current) close();
+    });
+  const decline = () =>
+    run(async (link) => {
+      await api.decline(link);
+      if (mounted.current) close();
+    });
 
   function edit(value: string) {
     setUrl(value);
     setError('');
   }
 
-  return { url, edit, preview, busy, error, submit };
+  return { url, edit, preview, busy, error, check, join, decline };
 }
 
 /** Shows who invites the person, and to which project, before anything is accepted. */
 export function JoinProjectDialog(props: JoinProjectDialogProps) {
-  const { url, edit, preview, busy, error, submit } = useJoin(props);
-  const action = preview ? { idle: 'Join project', busy: 'Joining…' } : { idle: 'Continue', busy: 'Checking…' };
+  const { url, edit, preview, busy, error, check, join, decline } = useJoin(props);
+  const action = preview ? 'Join project' : busy ? 'Checking…' : 'Continue';
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && props.close()}>
       <DialogContent data-testid="cloud-team-join-dialog">
         <DialogHeader>
-          <DialogTitle>{preview ? `Join ${preview.project}?` : 'Join a shared project'}</DialogTitle>
+          <DialogTitle>{preview ? `Join ${preview.projectName}?` : 'Join a shared project'}</DialogTitle>
           <DialogDescription>
             {preview
-              ? `${preview.inviter} invites you to ${preview.project}.`
+              ? `${preview.inviterName} invites you to ${preview.projectName}.`
               : 'Paste the invitation link you received.'}
           </DialogDescription>
         </DialogHeader>
@@ -75,13 +84,13 @@ export function JoinProjectDialog(props: JoinProjectDialogProps) {
           className="grid min-w-0 gap-4"
           onSubmit={(event) => {
             event.preventDefault();
-            void submit();
+            void (preview ? join() : check());
           }}
         >
           {preview ? (
             <p className="text-sm text-muted-foreground">
               You’ll see the project’s shared work. Your private sessions, drafts and files stay private. The invitation
-              expires {formatDateTime(preview.expiresAt)}.
+              expires {formatDateTime(preview.expiresAt)}. If you decline, the link stops working.
             </p>
           ) : (
             <Label className="grid gap-2">
@@ -107,13 +116,13 @@ export function JoinProjectDialog(props: JoinProjectDialogProps) {
               type="button"
               variant="outline"
               disabled={busy}
-              onClick={props.close}
-              data-testid="cloud-team-join-cancel"
+              onClick={() => (preview ? void decline() : props.close())}
+              data-testid={preview ? 'cloud-team-join-decline' : 'cloud-team-join-cancel'}
             >
-              Cancel
+              {preview ? 'Decline' : 'Cancel'}
             </Button>
             <Button type="submit" disabled={busy || !url.trim()} data-testid="cloud-team-join-submit">
-              {busy ? action.busy : action.idle}
+              {action}
             </Button>
           </DialogFooter>
         </form>

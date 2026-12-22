@@ -1,4 +1,4 @@
-import type { CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
+import type { CloudInvitation, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -10,24 +10,33 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import type { KnownMember } from '../cloud/known';
-import type { InvitationLink } from './invitation-links';
 
 export type TeamAction =
   | { kind: 'remove' | 'transfer'; member: KnownMember }
-  | { kind: 'withdraw'; link: InvitationLink }
+  | { kind: 'withdraw'; link: CloudInvitation }
   | { kind: 'leave' | 'delete' };
 
 interface TeamActionDialogProps {
   action: TeamAction | null;
   project: CloudProject;
+  /** Links still waiting to be used, which Cloud withdraws when a member is removed. */
+  pendingLinks: number;
   busy: boolean;
   error: string;
   onClose: () => void;
   onConfirm: () => void;
 }
 
-export function TeamActionDialog({ action, project, busy, error, onClose, onConfirm }: TeamActionDialogProps) {
-  const copy = action ? describeAction(action, project.name) : null;
+export function TeamActionDialog({
+  action,
+  project,
+  pendingLinks,
+  busy,
+  error,
+  onClose,
+  onConfirm,
+}: TeamActionDialogProps) {
+  const copy = action ? describeAction(action, project.name, pendingLinks) : null;
   return (
     <AlertDialog open={action !== null} onOpenChange={(open) => !open && !busy && onClose()}>
       <AlertDialogContent data-testid="cloud-team-action-dialog">
@@ -61,13 +70,15 @@ export function TeamActionDialog({ action, project, busy, error, onClose, onConf
   );
 }
 
-function describeAction(action: TeamAction, project: string) {
+function describeAction(action: TeamAction, project: string, pendingLinks: number) {
   switch (action.kind) {
     case 'remove': {
       const { name } = action.member;
+      const links =
+        pendingLinks > 0 ? ' All pending invitation links stop working, so you’ll need to create new ones.' : '';
       return {
         title: `Remove ${name}?`,
-        description: `${name} loses access to ${project} right away, including sessions shared with them. Issues assigned to them become unassigned. Forks they made stay theirs.`,
+        description: `${name} loses access to ${project} right away, including sessions shared with them. Issues assigned to them become unassigned. Forks they made stay theirs.${links}`,
         confirm: 'Remove member',
         pending: 'Removing…',
       };

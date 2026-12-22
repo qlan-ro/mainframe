@@ -7,7 +7,7 @@ import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { createNamedProject } from '@/lib/api/projects';
 import { reloadProjects, useProjectsStore } from '@/store/projects';
 import { mfToast } from '@/lib/toast';
-import { useCloudAccount, type Account } from './account';
+import { followOtherWindows, restoreCloudSession, useCloudAccount, type Account } from './account';
 import { rememberProjects } from './known';
 
 type Binding = Pick<CloudProject, 'id' | 'membershipId'>;
@@ -68,6 +68,10 @@ export async function refreshCloud() {
 
 export function CloudSync() {
   const account = useCloudAccount((s) => s.account);
+  useEffect(() => {
+    void restoreCloudSession();
+    return followOtherWindows();
+  }, []);
   useEffect(() => {
     useShared.setState(initial, true);
     if (!account) return;

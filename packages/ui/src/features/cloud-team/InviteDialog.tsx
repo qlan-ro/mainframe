@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CheckIcon, CopyIcon } from 'lucide-react';
-import type { CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
+import type { CloudApi, CloudInvitation, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -13,40 +13,42 @@ import {
 import { Input } from '@/components/ui/input';
 import { formatCloudError, formatDateTime } from './cloud-errors';
 import { InviteAccess } from './InviteAccess';
-import type { CreatedInvitationLink } from './invitation-links';
-import { useMounted, type TeamCloud } from './use-team';
+import { useMounted } from './use-team';
+
+/** Cloud keeps only a hash, so `link` exists in this one answer and can't be read again. */
+type CreatedInvitation = CloudInvitation & { link: string };
 
 interface InviteDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  cloud: TeamCloud | null;
+  api: CloudApi | null;
   local: { id: string; name: string };
   project: CloudProject | null;
   onPromoted: (project: CloudProject) => void;
   onCreated: () => void;
 }
 
-function useCreateLink({ cloud, local, project, onPromoted, onCreated }: InviteDialogProps) {
+function useCreateLink({ api, local, project, onPromoted, onCreated }: InviteDialogProps) {
   const [promoted, setPromoted] = useState<CloudProject | null>(null);
-  const [link, setLink] = useState<CreatedInvitationLink | null>(null);
+  const [link, setLink] = useState<CreatedInvitation | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const mounted = useMounted();
   const target = project ?? promoted;
 
   async function create() {
-    if (busy || !cloud) return;
+    if (busy || !api) return;
     setBusy(true);
     setError('');
     try {
       let shared = target;
       if (!shared) {
-        shared = await cloud.api.promote({ id: local.id, name: local.name });
+        shared = await api.promote({ id: local.id, name: local.name });
         if (!mounted.current) return;
         setPromoted(shared);
         onPromoted(shared);
       }
-      const created = await cloud.links.create(shared.id);
+      const created = await api.invite(shared.id);
       if (!mounted.current) return;
       setLink(created);
       onCreated();
@@ -66,7 +68,7 @@ function useCreateLink({ cloud, local, project, onPromoted, onCreated }: InviteD
 }
 
 export function InviteDialog(props: InviteDialogProps) {
-  const { open, onOpenChange, cloud, local } = props;
+  const { open, onOpenChange, api, local } = props;
   const { target, link, busy, error, create, reset } = useCreateLink(props);
 
   function change(next: boolean) {
@@ -108,7 +110,7 @@ export function InviteDialog(props: InviteDialogProps) {
               </Button>
               <Button
                 type="button"
-                disabled={busy || !cloud}
+                disabled={busy || !api}
                 onClick={() => void create()}
                 data-testid="cloud-team-invite-create"
               >
@@ -122,11 +124,11 @@ export function InviteDialog(props: InviteDialogProps) {
   );
 }
 
-function LinkReady({ link }: { link: CreatedInvitationLink }) {
+function LinkReady({ link }: { link: CreatedInvitation }) {
   const [copy, setCopy] = useState<'idle' | 'done' | 'failed'>('idle');
   async function copyLink() {
     try {
-      await navigator.clipboard.writeText(link.url);
+      await navigator.clipboard.writeText(link.link);
       setCopy('done');
     } catch {
       setCopy('failed');
@@ -138,7 +140,7 @@ function LinkReady({ link }: { link: CreatedInvitationLink }) {
         <Input
           readOnly
           aria-label="Invitation link"
-          value={link.url}
+          value={link.link}
           className="min-w-0 flex-1 font-mono"
           onFocus={(event) => event.target.select()}
           data-testid="cloud-team-invite-link"
