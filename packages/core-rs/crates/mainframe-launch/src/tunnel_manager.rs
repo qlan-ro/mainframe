@@ -16,7 +16,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex as StdMutex, MutexGuard, TryLockError};
+use std::sync::{Arc, Mutex as StdMutex, MutexGuard, OnceLock, TryLockError};
 use std::time::{Duration, Instant};
 
 use dashmap::DashMap;
@@ -245,6 +245,7 @@ impl TunnelProcess {
             signals,
             exit,
             stopping: Arc::new(AtomicBool::new(false)),
+            metrics: Arc::default(),
         }
     }
 }
@@ -274,6 +275,7 @@ pub use origin::OriginCheckFn;
 use process::deliver;
 pub(crate) use process::kill_signal;
 use process::{StartGuard, TunnelExit, TunnelProcess};
+pub(crate) use usage::TunnelUsage;
 mod construction;
 mod events;
 mod health;
@@ -281,4 +283,5 @@ mod origin;
 mod process;
 mod start;
 mod stop;
+mod usage;
 mod watcher;

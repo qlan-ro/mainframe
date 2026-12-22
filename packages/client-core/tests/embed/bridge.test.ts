@@ -34,9 +34,9 @@ it.each([
 });
 
 it.each([
-  ['a choice', { showRunningSteps: true }, true],
+  ['a choice', { showRunningSteps: true, showMentionedFiles: false }, true],
   ['no choice', {}, false],
-  ['a malformed choice', { showRunningSteps: 'yes' }, false],
+  ['a malformed choice', { showRunningSteps: 'yes', showMentionedFiles: false }, false],
 ])('a preferences command is checked: %s', (_name, fields, valid) => {
   expect(embedCommand.safeParse({ version: 1, requestId: '1', type: 'preferences', ...fields }).success).toBe(valid);
 });

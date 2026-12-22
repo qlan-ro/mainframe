@@ -1,0 +1,30 @@
+.form-row { display: grid; gap: 5px; margin-block: 12px; font-size: 13px }
+.form-row .select { max-width: 100%; width: 100% }
+.form-row textarea { font: inherit; background: var(--sheet); border: 1px solid var(--hair2); padding: 8px; border-radius: 8px; resize: vertical }
+.form-warning { color: var(--red) }
+.dialog .description { white-space: pre-line; max-height: 300px; overflow: auto; overflow-wrap: anywhere }
+.extra-actions, .tree-head, .tree-line { display: flex; align-items: center; gap: 4px }
+.extra-actions { flex-wrap: wrap; gap: 6px; margin: 8px 0 }
+.extra-actions:empty { display: none }
+.tree-head { margin: 10px 0 3px 8px; color: var(--meta); font-size: 12px; font-weight: 500; flex: none }
+.tree-line .side-row { width: auto; flex: 1; min-width: 0 }
+.tree-line .project-name { font-weight: 550; color: var(--ink) }
+.tree-items { padding-left: 16px }
+.tree-items .tree-head { margin-top: 3px }
+.tree-items .side-meta { font-size: 11px }
+.tree-items .child { padding-left: 19px; border-left: 1px solid var(--hair2); border-radius: 0 7px 7px 0; margin-left: 12px; width: calc(100% - 12px) }
+.tree-items .side-row .ic { width: 14px; height: 14px }
+.tree-block { flex: none; margin-bottom: 5px }
+.tree-block .icon-btn, .tree-head .icon-btn { width: 24px; height: 24px }
+.pc .tree-items .side-empty { margin-bottom: 6px }
+.tree-heading { margin: 5px 8px 3px; color: var(--meta); font-size: 11px }
+.pane-chat .extra-actions { padding: 0 16px }
+.pc .form-row { margin-block: 0 }
+.ov-grid { grid-template-columns: minmax(0, 1fr) }
+.ov-grid .list-row .grow { overflow-wrap: anywhere }
+.ov-grid h3 { margin-bottom: 4px }
+.pc .toast { pointer-events: none }
+.pc .toast button { pointer-events: auto }
+.pc .extras-label { font-size: 12px; color: var(--meta); margin: 18px 0 6px }
+.pc .row-actions input[aria-label="Search artifacts"] { flex: 1; min-width: 180px }
+.pane-session .msg-who.credited { display: flex }

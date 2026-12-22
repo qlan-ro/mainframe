@@ -1,3 +1,4 @@
+import { PREVIEW_DOCUMENTS } from '@qlan-ro/mainframe-client-core/api/html-previews';
 import { httpUrl } from '@qlan-ro/mainframe-client-core/embed/bridge';
 
 export function restrictNavigation(endpoint: URL, openLink: (url: string) => void): void {
@@ -5,10 +6,11 @@ export function restrictNavigation(endpoint: URL, openLink: (url: string) => voi
   socket.protocol = endpoint.protocol === 'https:' ? 'wss:' : 'ws:';
   const policy = document.createElement('meta');
   policy.httpEquiv = 'Content-Security-Policy';
-  policy.content = `connect-src ${endpoint.origin} ${socket.origin}`;
+  policy.content = `connect-src ${endpoint.origin} ${socket.origin}; frame-src ${endpoint.origin}${PREVIEW_DOCUMENTS}`;
   document.head.append(policy);
 
   const routeLink = (href: string) => {
+    if (/^mailto:/i.test(href)) return openLink(href);
     const url = httpUrl(href);
     if (url && url.origin !== endpoint.origin) openLink(url.href);
   };
@@ -20,6 +22,8 @@ export function restrictNavigation(endpoint: URL, openLink: (url: string) => voi
     const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
     if (!link) return;
     event.preventDefault();
+    // The transcript opens its own links: a tunnel first, a file over the page, or nothing after a hold.
+    if (event.isTrusted && event.type === 'click' && link.hasAttribute('data-chat-link')) return;
     event.stopPropagation();
     if (event.isTrusted) routeLink(link.getAttribute('href') ?? '');
   };

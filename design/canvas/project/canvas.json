@@ -27,10 +27,10 @@
       "y": 1820
     },
     "Chat-ThreadAgentPrompts.dc.html": {
-      "h": 690,
+      "h": 666,
       "page": "transcript",
-      "title": "Chat — agent prompts",
-      "w": 1328,
+      "title": "Prompts from other sessions",
+      "w": 900,
       "x": 0,
       "y": 16187
     },
@@ -43,10 +43,10 @@
       "y": 1550
     },
     "Chat-Thread-Checkpoints.dc.html": {
-      "h": 348,
+      "h": 480,
       "page": "transcript",
-      "title": "Chat — transcript dividers",
-      "w": 720,
+      "title": "Transcript dividers",
+      "w": 900,
       "x": 10100,
       "y": 0
     },
@@ -56,6 +56,15 @@
       "title": "New session project overview",
       "w": 1560,
       "x": 5560,
+      "y": 0
+    },
+    "Proposal-ProjectsBotsArtifacts.dc.html": {
+      "h": 1240,
+      "is_interactive": true,
+      "page": "proposals",
+      "title": "Projects, bots and artifacts · James and Olivia",
+      "w": 2720,
+      "x": 7200,
       "y": 0
     },
     "Proposal-TurnNavigator.dc.html": {
@@ -69,7 +78,7 @@
     "Automations-Editor.dc.html": {
       "h": 900,
       "page": "automations",
-      "title": "Automations — release checklist editor",
+      "title": "Automation editor",
       "w": 1440,
       "x": 4560,
       "y": 0
@@ -77,16 +86,16 @@
     "Automations-Empty.dc.html": {
       "h": 900,
       "page": "automations",
-      "title": "Automations — empty library",
+      "title": "Automations empty state",
       "w": 1440,
       "x": 3040,
       "y": 0
     },
     "Automations-Extras.dc.html": {
-      "h": 1976,
+      "h": 2060,
       "page": "automations",
-      "title": "Automations — triggers and notification setup",
-      "w": 3008,
+      "title": "Automations · Extras",
+      "w": 3024,
       "x": 3088,
       "y": 6196
     },
@@ -94,7 +103,7 @@
       "h": 900,
       "is_interactive": true,
       "page": "automations",
-      "title": "Automations — release checklist flow",
+      "title": "Automations · Flow",
       "w": 1440,
       "x": 1520,
       "y": 0
@@ -102,37 +111,37 @@
     "Automations-List.dc.html": {
       "h": 900,
       "page": "automations",
-      "title": "Automations — library and run history",
+      "title": "Automations · List",
       "w": 1440,
       "x": 0,
       "y": 0
     },
     "Automations-Pickers.dc.html": {
-      "h": 7686,
+      "h": 4004,
       "page": "automations",
-      "title": "Automations — pickers and menus",
-      "w": 3008,
+      "title": "Automations · Pickers",
+      "w": 3024,
       "x": 0,
       "y": 6196
     },
     "Automations-Run.dc.html": {
-      "h": 3819,
+      "h": 4876,
       "page": "automations",
-      "title": "Automations — run states",
-      "w": 4496,
+      "title": "Automations · Run",
+      "w": 3024,
       "x": 0,
       "y": 1060
     },
     "Automations-Steps.dc.html": {
-      "h": 4976,
+      "h": 2060,
       "page": "automations",
-      "title": "Automations — step cards and configuration",
-      "w": 3008,
+      "title": "Automations · Steps",
+      "w": 3024,
       "x": 4576,
       "y": 1060
     },
     "Chat-Composer.dc.html": {
-      "h": 3116,
+      "h": 3115,
       "page": "composer",
       "title": "Chat — composer",
       "w": 2772,
@@ -188,7 +197,7 @@
       "y": 6922
     },
     "Chat-SessionPanel-States.dc.html": {
-      "h": 2030,
+      "h": 1958,
       "page": "session-panel",
       "title": "Session panel — sections",
       "w": 1668,
@@ -252,18 +261,18 @@
       "y": 5204
     },
     "Settings-Dialogs.dc.html": {
-      "h": 2964,
+      "h": 3032,
       "page": "settings",
-      "title": "Settings — dialogs: branches, sessions and pickers",
-      "w": 4528,
+      "title": "Settings — branches, sessions and pickers",
+      "w": 4512,
       "x": 0,
       "y": 9308
     },
     "Settings-DialogsMore.dc.html": {
-      "h": 2964,
+      "h": 3032,
       "page": "settings",
-      "title": "Settings — dialogs: find, shortcuts, daemon and picker states",
-      "w": 4528,
+      "title": "Settings — search, shortcuts and workers",
+      "w": 4512,
       "x": 4608,
       "y": 9308
     },
@@ -271,7 +280,7 @@
       "h": 900,
       "is_interactive": true,
       "page": "settings",
-      "title": "Settings — tab navigation",
+      "title": "Settings navigation",
       "w": 1440,
       "x": 1520,
       "y": 0
@@ -312,7 +321,7 @@
       "h": 900,
       "is_interactive": true,
       "page": "shell",
-      "title": "Shell — navigate sessions and views",
+      "title": "Switch sessions and views",
       "w": 1440,
       "x": 1520,
       "y": 0
@@ -384,40 +393,40 @@
     "Tasks-Board.dc.html": {
       "h": 900,
       "page": "tasks",
-      "title": "Tasks — project board",
+      "title": "Tasks board",
       "w": 1440,
       "x": 6176,
       "y": 0
     },
     "Tasks-Cards.dc.html": {
-      "h": 1004,
+      "h": 1088,
       "page": "tasks",
-      "title": "Tasks — card states",
-      "w": 3008,
+      "title": "Tasks · Cards",
+      "w": 3024,
       "x": 0,
       "y": 7608
     },
     "Tasks-Details.dc.html": {
-      "h": 3920,
+      "h": 5948,
       "page": "tasks",
-      "title": "Tasks — editing, filters and empty states",
-      "w": 4496,
+      "title": "Tasks · Details",
+      "w": 3024,
       "x": 0,
       "y": 10716
     },
     "Tasks-Types.dc.html": {
-      "h": 2948,
+      "h": 245,
       "page": "tasks",
-      "title": "Tasks — task types",
-      "w": 4496,
+      "title": "Tasks · Types",
+      "w": 2192,
       "x": 3088,
       "y": 7608
     },
     "Workspace-Branch.dc.html": {
-      "h": 1480,
+      "h": 4976,
       "page": "workspace",
-      "title": "Workspace — branch and worktree menus",
-      "w": 1676,
+      "title": "Workspace · Git branches",
+      "w": 3024,
       "x": 0,
       "y": 2148
     },
@@ -433,7 +442,7 @@
       "h": 900,
       "is_interactive": true,
       "page": "workspace",
-      "title": "Workspace — editor, review and run flow",
+      "title": "Workspace navigation",
       "w": 1440,
       "x": 4560,
       "y": 3308
@@ -458,7 +467,7 @@
       "h": 900,
       "is_interactive": true,
       "page": "workspace",
-      "title": "Workspace — review scopes and diff states",
+      "title": "Review changes",
       "w": 1440,
       "x": 6080,
       "y": 2140
@@ -469,7 +478,7 @@
       "title": "Workspace — empty, process and URL entry",
       "w": 3024,
       "x": 0,
-      "y": 4451
+      "y": 7336
     },
     "Workspace-SessionPanel.dc.html": {
       "h": 2060,
@@ -557,7 +566,7 @@
       "title": "Tasks — field focus and errors",
       "w": 3024,
       "x": 0,
-      "y": 14796
+      "y": 16824
     },
     "Foundations-Tokens.dc.html": {
       "h": 2309,
@@ -624,19 +633,19 @@
       "y": 12215
     },
     "Chat-RequestToasts.dc.html": {
-      "h": 760,
+      "h": 1088,
       "page": "shell",
-      "title": "Actionable request toasts",
-      "w": 640,
+      "title": "Pending requests",
+      "w": 900,
       "x": 3050,
       "y": 7950
     },
     "Chat-RequestToastsGrouped.dc.html": {
-      "h": 760,
+      "h": 1088,
       "page": "shell",
-      "title": "Actionable request toasts — expanded group",
-      "w": 640,
-      "x": 3730,
+      "title": "Requests from one session",
+      "w": 1064,
+      "x": 4060,
       "y": 7950
     },
     "Settings-RequestToasts.dc.html": {
@@ -648,19 +657,19 @@
       "y": 0
     },
     "Chat-Composer-Questions.dc.html": {
-      "h": 880,
+      "h": 901,
       "page": "composer",
-      "title": "Chat — question gate on Questionnaire",
-      "w": 1360,
+      "title": "Chat · questions from the agent",
+      "w": 2508,
       "x": 0,
       "y": 12351
     },
     "Chat-Thread-Questions.dc.html": {
-      "h": 2480,
+      "h": 2060,
       "page": "transcript",
-      "title": "Chat transcript · answered questions",
-      "w": 1360,
-      "x": 10900,
+      "title": "Chat · answered questions",
+      "w": 3024,
+      "x": 11160,
       "y": 0
     },
     "Shell-Graphite.dc.html": {
@@ -745,6 +754,7 @@
   },
   "order": [
     "Proposal-ProjectOverview.dc.html",
+    "Proposal-ProjectsBotsArtifacts.dc.html",
     "Proposal-TranscriptMarkersLight.dc.html",
     "Proposal-TranscriptMarkersDark.dc.html",
     "Proposal-TurnNavigator.dc.html",

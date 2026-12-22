@@ -1,0 +1,50 @@
+body { margin: 0 }
+.pc {
+  --ground: #fafafa; --side: #fafafa; --sheet: #ffffff; --card: #ffffff; --chip: #f4f4f4; --q: #f5f5f7; --bubble: #f1f1f3;
+  --hair: #e5e5e5; --hair2: #cfcfd4; --sel: #efefef; --hover: #f2f2f2; --press: #e2e2e6;
+  --ink: #1f1f1f; --ink2: #48484a; --meta: #5c5c61; --faint: #a1a1a6;
+  --accent: #0a84ff; --accent-ink: #0063cc; --accent-fill: #0063cc; --focus: #0b6fdc; --live: #0b6fdc;
+  --warn: #8a4b00; --warn-bg: rgba(217,119,6,.13); --warn-bd: rgba(138,75,0,.35); --warn-dot: #b45f06;
+  --ok: #1d7a46; --fail: #b04466; --red: #c0392b; --code: rgba(0,0,0,.06); --tipbg: #1f1f1f; --tipink: #ffffff;
+  --float: 0 0 0 1px var(--hair), 0 2px 4px rgba(0,0,0,.06), 0 10px 30px rgba(0,0,0,.16);
+  --lift: inset 0 0 0 1px var(--hair), 0 1px 2px rgba(0,0,0,.04), 0 3px 10px rgba(0,0,0,.05);
+  --lab-bg: #e9e9ed; --lab-ink: #26262a; --lab-meta: #55555b; --lab-card: #f7f7f9; --lab-line: #cfcfd5;
+  --desk: #dcdce1;
+  --ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+.pc[data-mode="dark"] {
+  --ground: #1d1d1d; --side: #1d1d1d; --sheet: #171717; --card: #262626; --chip: #222222; --q: #2d2d30; --bubble: #262626;
+  --hair: #333336; --hair2: #454549; --sel: #272727; --hover: #242424; --press: #303033;
+  --ink: #ececec; --ink2: #c7c7cc; --meta: #aeaeb4; --faint: #5f5f64;
+  --accent: #0a84ff; --accent-ink: #5aaeff; --accent-fill: #0a6fd6; --focus: #3d9bff; --live: #0a84ff;
+  --warn: #f0b35a; --warn-bg: rgba(240,179,90,.12); --warn-bd: rgba(240,179,90,.38); --warn-dot: #e08a1e;
+  --ok: #4cc38a; --fail: #e48aa3; --red: #ff7b6e; --code: rgba(255,255,255,.09); --tipbg: #ececec; --tipink: #1f1f1f;
+  --float: 0 0 0 1px var(--hair), 0 2px 4px rgba(0,0,0,.3), 0 10px 30px rgba(0,0,0,.5);
+  --lift: inset 0 0 0 1px var(--hair), 0 1px 2px rgba(0,0,0,.3), 0 3px 10px rgba(0,0,0,.25);
+  --lab-bg: #121214; --lab-ink: #e6e6ea; --lab-meta: #a4a4ab; --lab-card: #1b1b1e; --lab-line: #3a3a3f;
+  --desk: #0c0c0d;
+}
+.pc *, .pc *::before, .pc *::after { box-sizing: border-box }
+:where(.pc) :where(button, input, textarea, select) { font: inherit; color: inherit }
+.pc button { cursor: pointer }
+.pc button:disabled { cursor: default }
+.pc :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px }
+.pc input:focus-visible, .pc textarea:focus-visible, .pc select:focus-visible { outline-offset: -2px }
+.pc .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+.pc .ic { width: 16px; height: 16px; flex: none; color: var(--meta) }
+.pc .ic-s { width: 12px; height: 12px }
+.pc .grow { flex: 1; min-width: 0 }
+.pc .block { display: block }
+.pc .mono { font-family: var(--mono); font-size: 12px }
+.pc .tab-num { font-variant-numeric: tabular-nums }
+.pc .meta { color: var(--meta); font-size: 12px; font-weight: 400 }
+.pc .muted { color: var(--ink2); margin: 0 }
+.pc .hint { color: var(--meta); font-size: 12px; margin: 6px 0 0 }
+.pc .empty { color: var(--meta); font-size: 12.5px; margin: 6px 0 }
+@keyframes pc-spin { to { transform: rotate(360deg) } }
+@keyframes pc-rise { from { opacity: 0; transform: translateY(4px) } }
+.pc .spin { width: 14px; height: 14px; flex: none; border: 1.5px solid var(--meta); border-right-color: transparent; border-radius: 50%; animation: pc-spin .8s linear infinite }
+@media (prefers-reduced-motion: reduce) { .pc .spin, .pc .toast, .pc .dialog { animation: none } }
+.pc { --effort:#8674df; --selection:color-mix(in srgb,var(--accent) 10%,transparent) }
+.pc[data-mode=dark] { --effort:#b8afff; color-scheme:dark }
