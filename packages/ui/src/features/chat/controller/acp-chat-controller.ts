@@ -4,7 +4,7 @@ import type { AppendMessage } from '@assistant-ui/react';
 import type { Chat, ControlResponse, PromptRemedy } from '@qlan-ro/mainframe-types';
 import type { DaemonWsClient } from '../../../lib/daemon/ws-client';
 import { getAcpFacadeClient } from '../../../lib/daemon/acp-clients';
-import type { AcpSessionClientPort } from './acp-session-plane';
+import type { AcpSessionClientPort } from './acp-session-attachment';
 import { emitUserSent } from './user-sent';
 import {
   createChatThreadState,
@@ -13,7 +13,6 @@ import {
   type ChatStateEvent,
 } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { AcpSessionPlane } from './acp-session-plane';
-import { reconcilePendings } from '@qlan-ro/mainframe-client-core/controller/chat-reconcile';
 import {
   acceptWorktreeOffer,
   dismissWorktreeOffer,
@@ -29,8 +28,8 @@ import { ChatConfigReconciler, ChatPlaneLoader } from './chat-plane-loader';
 import { ChatActivation } from './chat-activation';
 import { ChatStop } from './chat-stop';
 import { ChatLiveSubscription } from './chat-live-subscription';
+import { resolveChatCwd } from '../../../lib/daemon/acp-sessions';
 
-/** What the controller needs from a facade client: the plane's port plus the connect handshake. */
 export type AcpClientHandle = AcpSessionClientPort & { ensureConnected(): Promise<unknown> };
 
 export class AcpChatController {
@@ -54,15 +53,18 @@ export class AcpChatController {
     private readonly port: number,
     private readonly ws: DaemonWsClient,
     private readonly resolveClient: (profile: string) => AcpClientHandle = getAcpFacadeClient,
+    private readonly resolveCwd: typeof resolveChatCwd = resolveChatCwd,
   ) {
     this.daemonId = chatId;
     this.threadId = chatId;
     this.state = createChatThreadState(chatId);
     this.plane = new AcpSessionPlane({
       getChatId: () => this.daemonId,
-      dispatch: (event) => this.dispatchFromPlane(event),
+      resolveSessionCwd: () => this.resolveCwd(this.port, this.state.chatConfig),
+      dispatch: (event) => this.dispatch(event),
       isDisposed: () => this.disposed,
       sendRevision: () => this.sendRevision,
+      onSessionNotFound: () => void this.loader.relocate(),
     });
     this.actionHost = {
       getPort: () => this.port,
@@ -70,7 +72,12 @@ export class AcpChatController {
       getState: () => this.state,
       dispatch: (event) => this.dispatch(event),
       load: () => this.load(),
-      sendPrompt: (text, meta) => this.plane.sendPrompt(text, meta),
+      sendPrompt: (text, meta, key, live) => this.plane.sendPrompt(text, meta, key, live),
+      beginSend: () => this.stop.beginSend(),
+      settleAnswered: (attempt, uncertain) => void this.stop.settleAnswered(attempt, uncertain),
+      promptExtensions: () => this.plane.promptExtensions,
+      showsQueue: () => this.plane.showsQueue,
+      sendInserted: (messageId, clientId, steered) => this.plane.sendInserted(messageId, clientId, steered),
       announceUserSend: () => this.announceUserSend(),
     };
     this.stop = new ChatStop(
@@ -98,13 +105,14 @@ export class AcpChatController {
   private readonly loaderHost = {
     getPort: () => this.port,
     getDaemonId: () => this.daemonId,
-    isLocalOnly: () => this.isLocalOnly(),
+    isLocalOnly: () => this.daemonId.startsWith('__LOCALID_'),
     isDisposed: () => this.disposed,
     isReady: () => this.state.loadState.type === 'ready',
     isActive: () => this.activation.isActive,
     dispatch: (event: ChatStateEvent) => this.dispatch(event),
     resolveClient: (profile: string) => this.resolveClient(profile),
     bindPlane: (client: AcpClientHandle) => this.plane.bindClient(client),
+    unbindPlane: () => this.plane.detach(),
     reactivatePlane: (client: AcpClientHandle, retryHistory?: boolean) => this.reactivatePlane(client, retryHistory),
   };
 
@@ -149,15 +157,10 @@ export class AcpChatController {
     await this.plane.reactivate(client, retryHistory);
   }
   readonly subagentHistory = new SubagentHistoryClient(
-    async () => {
-      await this.load();
-      return this.loader.getClient();
-    },
+    () => this.load().then(() => this.loader.getClient()),
     () => this.daemonId,
   );
-  searchHistory(query: string) {
-    return this.plane.history.search(query);
-  }
+  searchHistory = (query: string) => this.plane.history.search(query);
   get canSearchHistory(): boolean {
     return this.plane.canSearchHistory;
   }
@@ -172,20 +175,15 @@ export class AcpChatController {
     return this.daemonId;
   }
   public hasRemoteId(): boolean {
-    return this.remoteIdSet || !this.isLocalOnly();
+    return this.remoteIdSet || !this.loaderHost.isLocalOnly();
   }
   public subscribeState(listener: () => void): () => void {
     this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
+    return () => void this.listeners.delete(listener);
   }
   // StrictMode can overlap observers, while the facade plane is gated by setActive.
   public subscribeLive(warmTranscript = true): () => void {
     return this.liveSub.subscribe(warmTranscript);
-  }
-  private isLocalOnly(): boolean {
-    return this.daemonId.startsWith('__LOCALID_');
   }
   public setActive(active: boolean): void {
     this.activation.setActive(active);
@@ -222,12 +220,8 @@ export class AcpChatController {
   public retrySegmentHistory(segmentId: string): Promise<void> {
     return this.plane.reattach(segmentId).catch((error: unknown) => this.dispatch({ type: 'history.failed', error }));
   }
-  public sendMessage(
-    message: AppendMessage,
-    command?: Parameters<typeof sendChatMessage>[2],
-    retainAttachmentsForRetry?: boolean,
-  ): Promise<void> {
-    return sendChatMessage(this.actionHost, message, command, retainAttachmentsForRetry);
+  public sendMessage(message: AppendMessage, retainAttachmentsForRetry?: boolean): Promise<void> {
+    return sendChatMessage(this.actionHost, message, retainAttachmentsForRetry);
   }
   private announceUserSend(): void {
     this.plane.history.returnToTail();
@@ -249,8 +243,8 @@ export class AcpChatController {
     if (!this.getState().interactions.permissions[response.requestId]) return;
     this.plane.replyToPermission(response, selectedOptionId);
   }
-  public sendHeld(messageId: string): Promise<void> {
-    return sendHeldMessages(this.actionHost, messageId);
+  public sendHeld(messageId: string, shown?: Parameters<typeof sendHeldMessages>[2]): Promise<'changed' | void> {
+    return sendHeldMessages(this.actionHost, messageId, shown);
   }
   public resumeQueue(): Promise<void> {
     return resumeQueue(this.actionHost);
@@ -273,21 +267,25 @@ export class AcpChatController {
   public clearWorktreeSwitch(): void {
     this.dispatch({ type: 'worktree.switch.cleared' });
   }
-  private dispatchFromPlane(event: ChatStateEvent): void {
-    if (event.type === 'transcript.updated') {
-      const raw = this.plane.takeUnreconciledUserMessages();
-      for (const clientId of reconcilePendings(this.state.pendingUserMessages, raw)) {
-        this.dispatch({ type: 'local.message.reconciled', clientId });
-      }
-    }
-    this.dispatch(event);
+  public reconcileModelResponse(
+    chatId: string,
+    request: () => Promise<Chat | undefined>,
+    onAccepted?: () => void,
+  ): Promise<void> {
+    return this.config.reconcile(chatId, request, onAccepted);
   }
-  public reconcileModelResponse(chatId: string, request: () => Promise<Chat | undefined>): Promise<void> {
-    return this.config.reconcile(chatId, request);
+  /** A `chat.updated` heard outside this chat's side-band: a move to another adapter applies even unsubscribed. */
+  public observeChat(chat: Chat): void {
+    if (chat.id !== this.daemonId || chat.adapterId === (this.state.chatConfig?.adapterId ?? chat.adapterId)) return;
+    this.config.observe({ type: 'chat.config.updated', chat });
+    this.dispatch({ type: 'chat.config.updated', chat });
   }
   private dispatch(event: ChatStateEvent): void {
-    if (event.type === 'run.started' && event.optimistic) this.sendRevision += 1;
-    if (event.type === 'run.started' || event.type === 'run.failed') this.plane.cancelPendingStop();
+    if (event.type === 'chat.config.updated') void this.loader.follow(event.chat.adapterId);
+    const send = event.type === 'run.started' && event.optimistic === true;
+    // A send lands an armed stop first, so a send answered without a turn still settles.
+    if (event.type === 'run.started' || event.type === 'run.failed') this.plane.endPendingStop(send);
+    if (send) this.sendRevision += 1;
     if (event.type === 'run.stopped' || event.type === 'compact.done' || event.type === 'transcript.cleared') {
       this.plane.history.resnapshot();
     }

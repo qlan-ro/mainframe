@@ -8,8 +8,7 @@
  *
  * Features never import layout/ — this module is the boundary.
  */
-import { createTerminalSession } from '@/features/terminal/create-terminal';
-import { disposeCachedTerminal } from '@/features/terminal/terminal-cache';
+import { disposeCachedTerminal } from '@/features/terminal/terminal-cache-lifecycle';
 import { requestTerminalFocus } from '@/features/terminal/terminal-focus';
 import { resolveCwd } from '@/features/terminal/terminal-cwd';
 import { getHost } from '@/lib/host';
@@ -39,6 +38,8 @@ async function spawnTerminal(paneId: string | undefined): Promise<void> {
     const homedir = await cachedHomedir();
     const cwd = resolveCwd({ worktreePath, projectPath, homedir });
 
+    // xterm loads with the first terminal, not with the app.
+    const { createTerminalSession } = await import('@/features/terminal/create-terminal');
     const { id, title } = await createTerminalSession({ cwd, cols: 80, rows: 24 });
 
     // Ensure the workspace surface is visible before adding the tab.

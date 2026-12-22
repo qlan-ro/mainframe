@@ -184,7 +184,8 @@ impl ChatManager {
                         continue;
                     }
                 };
-                let at_head = queue.first().is_some_and(|head| head.uuid == uuid);
+                let head = queue.iter().find(|input| !input.parked);
+                let at_head = head.is_some_and(|head| head.uuid == uuid);
                 if !at_head {
                     let removed = holds.remove_if(&chat_id, |_, hold| current(hold));
                     if removed.is_some_and(|(_, hold)| hold.surfaced) {

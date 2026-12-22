@@ -1,37 +1,32 @@
 'use client';
 
 /**
- * The composer's right end (C8, C9): Send when idle; Stop while anything runs;
- * Stop plus the Queue / Steer split once there is something to send into a
- * running turn. Stop stays its own button, so it is always one click.
+ * The composer's right end (C8, C9): one button. Stop while something runs
+ * and the draft is empty; otherwise the send action, ↑ into a running turn.
+ * ⌘. stops either way.
  *
- * `useCanSubmit` is subscribed HERE, not in `Composer`: it reads the live
- * draft text, so hoisting it would re-render the whole composer on every
+ * The draft hooks are subscribed HERE, not in `Composer`: they read the live
+ * draft text, so hoisting them would re-render the whole composer on every
  * keystroke.
  */
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import { useAuiState } from '@assistant-ui/react';
-import { ArrowUpIcon, ChevronDown, Clock, CornerDownLeft, Loader2Icon, type LucideIcon } from 'lucide-react';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuShortcut,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { ArrowUpIcon, Loader2Icon } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import type { EnterWhileRunning } from '@/store/ui-prefs';
 import { InputGroupButton } from '@/components/ui/input-group';
+import { isMacPlatform } from '@/features/shortcuts/platform';
 import { ComposerHint } from '../composer-card-context';
-import { useCanSubmit, type SubmitComposition } from '../segments/use-submit-composition';
+import { useCanSubmit, useHasDraft, type SubmitComposition } from '../segments/use-submit-composition';
+import { alternateEnterLabel, otherDelivery } from './delivery-hint';
 import { useCanSteer, useEnterMode } from './use-enter-mode';
 import { useComposerStop, type ComposerStop } from './use-stop';
 import { useStopShortcut } from './use-stop-shortcut';
 
 const ROUND =
-  'grid size-7 shrink-0 place-items-center rounded-full p-0 transition-colors active:not-aria-[haspopup]:translate-y-0 disabled:opacity-100';
+  'grid size-7 shrink-0 place-items-center rounded-full p-0 transition-[background-color,border-color,color,opacity] active:not-aria-[haspopup]:translate-y-0 disabled:opacity-100';
+/** The action the composer offers: a foreground disc, so it inverts with the theme (#626). */
+const FILLED = 'border-foreground bg-foreground text-card hover:bg-foreground hover:text-card hover:opacity-85';
+const IDLE = 'border-input text-faint';
 
 function StopButton({ stop }: { stop: ComposerStop }) {
   const label = stop.stopping ? 'Stopping' : `Stop ${stop.target}`;
@@ -45,12 +40,7 @@ function StopButton({ stop }: { stop: ComposerStop }) {
         aria-label={label}
         disabled={stop.stopping}
         onClick={(event) => stop.stop(event.currentTarget)}
-        className={cn(
-          ROUND,
-          stop.stopping
-            ? 'border-input text-muted-foreground'
-            : 'border-foreground bg-foreground text-card hover:bg-foreground hover:text-card hover:opacity-86',
-        )}
+        className={cn(ROUND, stop.stopping ? 'border-input text-muted-foreground' : FILLED)}
       >
         {stop.stopping ? (
           <Loader2Icon className="size-4 animate-spin motion-reduce:animate-none" />
@@ -73,12 +63,7 @@ function SendButton({ ready }: { ready: boolean }) {
         data-testid="chat-composer-send"
         aria-label="Send"
         disabled={!ready}
-        className={cn(
-          ROUND,
-          ready
-            ? 'border-primary bg-accent-fill text-primary-foreground hover:bg-accent-fill hover:text-primary-foreground hover:brightness-95'
-            : 'border-input text-faint',
-        )}
+        className={cn(ROUND, ready ? FILLED : IDLE)}
       >
         <ArrowUpIcon className="size-4" />
       </InputGroupButton>
@@ -86,121 +71,63 @@ function SendButton({ ready }: { ready: boolean }) {
   );
 }
 
-const MODES: readonly { id: EnterWhileRunning; label: string; description?: string; Icon: LucideIcon }[] = [
-  { id: 'queue', label: 'Queue', description: 'Send when the agent finishes', Icon: Clock },
-  { id: 'steer', label: 'Steer', Icon: CornerDownLeft },
-];
+const DELIVERY_LABEL = { queue: 'Queue message', steer: 'Steer: add to the running turn' } as const;
 
-function steerNote(canSteer: boolean): string {
-  if (!canSteer) return 'This agent can’t take messages mid-turn, so it will queue';
-  return 'Add to the running turn without stopping it';
-}
-
-function QueueSplit({ submit }: { submit: SubmitComposition }) {
+/**
+ * Mid-run send (C9, #626): one plain arrow, the same for either default. Click
+ * does what Enter does; only the empty field's placeholder names the choice.
+ */
+function DeliverButton({ submit, ready }: { submit: SubmitComposition; ready: boolean }) {
   const preferred = useEnterMode();
   const canSteer = useCanSteer();
-  const [open, setOpen] = useState(false);
-  // White, not the focus blue: the line sits on a blue fill.
-  const half =
-    'inline-flex h-7 items-center border-0 text-body font-semibold active:not-aria-[haspopup]:translate-y-0 hover:bg-white/14 hover:text-white aria-expanded:bg-white/14 aria-expanded:text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white';
-
+  const alternate = canSteer
+    ? `${alternateEnterLabel(isMacPlatform())} to ${otherDelivery(preferred)} instead`
+    : undefined;
   return (
-    <div className="inline-flex h-7 shrink-0 overflow-hidden rounded-[14px] bg-accent-fill text-white">
-      <ComposerHint
-        label={preferred === 'steer' ? 'Steer: add to the running turn ↵' : 'Queue for when the agent finishes ↵'}
+    <ComposerHint label="Send ↵">
+      <InputGroupButton
+        size="sm"
+        type="button"
+        data-testid="chat-composer-send-running"
+        data-mode={preferred}
+        aria-label={DELIVERY_LABEL[preferred]}
+        aria-keyshortcuts="Enter"
+        aria-description={alternate}
+        disabled={!ready}
+        onClick={() => submit(preferred)}
+        className={cn(ROUND, ready ? FILLED : IDLE)}
       >
-        <InputGroupButton
-          size="sm"
-          type="button"
-          data-testid="chat-composer-send-running"
-          data-mode={preferred}
-          aria-label={preferred === 'steer' ? 'Steer: add to the running turn' : 'Queue message'}
-          onClick={() => submit(preferred)}
-          className={cn(
-            half,
-            'gap-1.5 rounded-none rounded-l-[14px] pr-2 pl-3 @max-[480px]/composer:pr-1.5 @max-[480px]/composer:pl-2.5',
-          )}
-        >
-          <span className="@max-[480px]/composer:hidden">{preferred === 'steer' ? 'Steer' : 'Queue'}</span>
-          <CornerDownLeft className="size-4" aria-hidden />
-        </InputGroupButton>
-      </ComposerHint>
-      <DropdownMenu open={open} onOpenChange={setOpen}>
-        <ComposerHint label="Queue or steer">
-          <DropdownMenuTrigger asChild>
-            <InputGroupButton
-              size="sm"
-              type="button"
-              data-testid="chat-composer-send-options"
-              aria-label="Queue or steer"
-              className={cn(half, 'w-[26px] justify-center rounded-none rounded-r-[14px] p-0 shadow-split')}
-            >
-              <ChevronDown className="size-3" aria-hidden />
-            </InputGroupButton>
-          </DropdownMenuTrigger>
-        </ComposerHint>
-        <DropdownMenuContent align="end" side="top" sideOffset={6} className="w-auto min-w-72.5">
-          {MODES.map((mode) => (
-            <DropdownMenuItem
-              key={mode.id}
-              data-testid={`chat-composer-send-${mode.id}`}
-              className="items-start"
-              onSelect={() => submit(mode.id)}
-            >
-              <span className="flex h-5 shrink-0 items-center">
-                <mode.Icon className="size-4 text-muted-foreground" />
-              </span>
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="font-medium">{mode.label}</span>
-                <span className="text-meta/[1.35] font-normal text-muted-foreground">
-                  {mode.id === 'steer' ? steerNote(canSteer) : mode.description}
-                </span>
-              </span>
-              <span className="flex h-5 shrink-0 items-center">
-                <DropdownMenuShortcut>{mode.id === preferred ? '↵' : '⌥↵'}</DropdownMenuShortcut>
-              </span>
-            </DropdownMenuItem>
-          ))}
-          {canSteer && (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuLabel className="pt-1.5 pb-1 text-meta/[1.45] font-normal">
-                Choose what Enter does in Settings › Chat
-              </DropdownMenuLabel>
-            </>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </div>
+        <ArrowUpIcon className="size-4" />
+      </InputGroupButton>
+    </ComposerHint>
   );
 }
 
-/** Stop and its shortcut, wherever the composer shows them. */
-export function StopControl() {
-  const stop = useComposerStop();
+/** ⌘. for the composer `stop` belongs to, whether or not its Stop button shows. */
+export function StopShortcut({ stop }: { stop: ComposerStop }) {
   const anchor = useRef<HTMLSpanElement>(null);
   useStopShortcut(anchor, () => stop.stop(anchor.current), stop.running);
-  return (
-    <>
-      <span ref={anchor} hidden />
-      {stop.available && <StopButton stop={stop} />}
-    </>
-  );
+  return <span ref={anchor} hidden />;
 }
 
 export function SendControls({ submit }: { submit: SubmitComposition }) {
   const isRunning = useAuiState((s) => s.thread.isRunning);
+  const hasDraft = useHasDraft();
   const canSubmit = useCanSubmit();
-  const { available, stopping } = useComposerStop();
+  const stop = useComposerStop();
 
-  // A split appears only while the turn runs: with sub-agents alone, a new
-  // message starts a turn, so plain Send sits beside Stop.
-  const split = isRunning && !stopping && canSubmit;
   return (
-    <>
-      <StopControl />
-      {split && <QueueSplit submit={submit} />}
-      {!isRunning && (canSubmit || !available) && <SendButton ready={canSubmit} />}
-    </>
+    <div className="flex shrink-0 items-center">
+      <StopShortcut stop={stop} />
+      {stop.stopping || (stop.available && !hasDraft) ? (
+        // Stopping shows until the turn ends, draft or not; Stop itself needs an empty draft.
+        <StopButton stop={stop} />
+      ) : isRunning ? (
+        <DeliverButton submit={submit} ready={canSubmit} />
+      ) : (
+        // With sub-agents alone, a new message starts a turn: plain Send.
+        <SendButton ready={canSubmit} />
+      )}
+    </div>
   );
 }

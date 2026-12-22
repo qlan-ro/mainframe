@@ -1,88 +1,75 @@
-use mainframe_types::acp::extensions::MAINFRAME_META_NAMESPACE;
-use mainframe_types::acp::jsonrpc::{JsonRpcResponse, RequestId};
-use mainframe_types::acp::session::ResumeSessionRequest;
-use mainframe_types::sync::LockExt as _;
-use serde_json::json;
+use std::collections::HashSet;
 use std::sync::Mutex;
 
-use super::{ResumeOptions, ResumePort, ResumeReplay};
-use crate::{RevisionLog, SessionState, encoder, history_window, replay_previews};
-use mainframe_types::acp::extensions::RevisionCursor;
+use mainframe_types::acp::extensions::{HistoryWindow, MAINFRAME_META_NAMESPACE, RevisionCursor};
+use mainframe_types::acp::jsonrpc::JsonRpcResponse;
+use mainframe_types::acp::update::SessionUpdate;
+use mainframe_types::adapter::ControlRequest;
+use mainframe_types::display::{DisplayMessage, StreamingLeafKind};
+use mainframe_types::sync::LockExt as _;
+use serde_json::json;
+
+use super::{ReplayCursor, ReplayRequest, ResumeOptions, ResumePort, ResumeReplay};
+use crate::{
+    EncodedItem, ReplayPlan, RevisionLog, SessionState, encoder, history_window, replay_previews,
+    rpc,
+};
 
 #[path = "windowed_selection.rs"]
 mod selection;
 use selection::Selection;
 
 pub(super) struct SnapshotView<'a> {
-    pub messages: &'a [mainframe_types::display::DisplayMessage],
-    pub streaming: Option<mainframe_types::display::StreamingLeafKind>,
+    pub messages: &'a [DisplayMessage],
+    pub streaming: Option<StreamingLeafKind>,
 }
 
 pub(super) async fn dispatch(
-    id: Option<RequestId>,
-    resume: ResumeSessionRequest,
+    request: ReplayRequest,
     port: &dyn ResumePort,
     log: Option<(&Mutex<RevisionLog>, RevisionCursor)>,
     options: ResumeOptions,
 ) -> (JsonRpcResponse, ResumeReplay) {
-    let window = match history_window::parse_window(resume.meta.as_ref()) {
+    let id = request.id.clone();
+    let refuse = |error| (rpc::error_response(id, error), ResumeReplay::default());
+    let window = match history_window::parse_window(request.meta.as_ref()) {
         Ok(window) => window,
-        Err(err) => {
-            return (
-                crate::rpc::error_response(id, crate::rpc::invalid_params(&err.to_string())),
-                super::ResumeReplay::empty(),
-            );
-        }
+        Err(err) => return refuse(rpc::invalid_params(&err.to_string())),
     };
-    let session_id = resume.session_id.clone();
-    let failure_id = id.clone();
-    let result = port
-        .read_snapshot(
-            &session_id,
-            Box::new(move |messages, streaming, pending| {
-                prepare(
-                    id,
-                    resume,
-                    window,
-                    SnapshotView {
-                        messages,
-                        streaming,
-                    },
-                    pending,
-                    log,
-                    options,
-                )
-            }),
-        )
-        .await;
-    let (response, mut replay) = match result {
+    let session_id = request.session_id.clone();
+    let read = port.read_snapshot(
+        &session_id,
+        Box::new(move |messages, streaming, pending| {
+            let snapshot = SnapshotView {
+                messages,
+                streaming,
+            };
+            prepare(request, window, snapshot, pending, log, options)
+        }),
+    );
+    let (response, mut replay) = match read.await {
         Ok(reply) => reply,
-        Err(error) => {
-            return (
-                crate::rpc::error_response(failure_id, error),
-                super::ResumeReplay::empty(),
-            );
-        }
+        Err(error) => return refuse(error),
     };
-    replay.updates.push(super::running_state(port, &session_id));
+    let state = super::running_state(port, &session_id, &replay.pending_gates);
+    replay.updates.push(state);
     (response, replay)
 }
 
 fn prepare(
-    id: Option<RequestId>,
-    resume: ResumeSessionRequest,
-    window: mainframe_types::acp::extensions::HistoryWindow,
+    request: ReplayRequest,
+    window: HistoryWindow,
     snapshot: SnapshotView<'_>,
-    pending: Option<mainframe_types::adapter::ControlRequest>,
+    pending: Vec<ControlRequest>,
     log: Option<(&Mutex<RevisionLog>, RevisionCursor)>,
     options: ResumeOptions,
 ) -> (JsonRpcResponse, ResumeReplay) {
-    let deferred = defers_seed(&resume, options);
+    let deferred = defers_seed(&request.from, options);
     if !deferred {
         seed_log(
             log.as_ref().map(|(log, _)| *log),
             &snapshot,
-            &resume.session_id,
+            &request.session_id,
         );
     }
     // Copied here, inside the read the reply is built from, so the caller's
@@ -98,7 +85,7 @@ fn prepare(
     let started = std::time::Instant::now();
     let selection = Selection::new(
         &snapshot,
-        resume.replay_from.as_ref(),
+        &request.from,
         &window,
         log.as_ref().map(|(log, _)| *log),
         options.result_previews,
@@ -108,20 +95,16 @@ fn prepare(
     let floor_position = selection.start;
     let mut replay = prepare_replay(selection, pending, options);
     replay.seed_copy = seed_copy;
-    replay.oldest_cut = oldest_cut(&replay, snapshot.messages, &resume, &window, options);
+    replay.oldest_cut = oldest_cut(&replay, snapshot.messages, &request.from, &window, options);
     let mut meta = super::resume_meta(
         replay.updates.len(),
         fallback,
         log.as_ref().map(|(_, boundary)| boundary),
     );
     meta[MAINFRAME_META_NAMESPACE]["history"] = json!(history);
-    let response = crate::rpc::success_response(id, json!({ "_meta": meta }));
-    replay.pending_permission_request = replay
-        .pending_gate
-        .as_ref()
-        .map(|request| super::build_pending_permission_request(&resume.session_id, request));
+    let response = rpc::success_response(request.id, json!({ "_meta": meta }));
     tracing::info!(
-        chat_id = resume.session_id,
+        chat_id = request.session_id,
         window_size = replay.containers.len() - floor_position,
         floor_position,
         has_more = history.has_more,
@@ -134,18 +117,8 @@ fn prepare(
 /// Whether anyone reads this replay's row edges: a turn-rows connection, or
 /// any connection a first window (the one a stored tail is made from) is
 /// later restored for.
-fn reads_row_edges(
-    resume: &ResumeSessionRequest,
-    window: &mainframe_types::acp::extensions::HistoryWindow,
-    options: ResumeOptions,
-) -> bool {
-    let from_start = resume.replay_from.as_ref().is_none_or(|cursor| {
-        matches!(
-            serde_json::from_value::<super::ReplayCursor>(cursor.clone()),
-            Ok(super::ReplayCursor::Start)
-        )
-    });
-    options.turn_rows || (from_start && window.floor_item_id.is_none())
+fn reads_row_edges(from: &ReplayCursor, window: &HistoryWindow, options: ResumeOptions) -> bool {
+    options.turn_rows || (*from == ReplayCursor::Start && window.floor_item_id.is_none())
 }
 
 /// Where the oldest row starts in its turn, counted against the first id a
@@ -155,12 +128,12 @@ fn reads_row_edges(
 /// reads the edges ([`reads_row_edges`]).
 fn oldest_cut(
     replay: &ResumeReplay,
-    messages: &[mainframe_types::display::DisplayMessage],
-    resume: &ResumeSessionRequest,
-    window: &mainframe_types::acp::extensions::HistoryWindow,
+    messages: &[DisplayMessage],
+    from: &ReplayCursor,
+    window: &HistoryWindow,
     options: ResumeOptions,
 ) -> crate::turn_rows::EdgeCut {
-    if replay.incremental || !reads_row_edges(resume, window, options) {
+    if replay.incremental || !reads_row_edges(from, window, options) {
         return Default::default();
     }
     let first = replay
@@ -181,17 +154,8 @@ fn oldest_cut(
 
 /// Only a resume that never reads the log can leave it unseeded: a revision
 /// cursor is planned against the log's items and container positions.
-fn defers_seed(resume: &ResumeSessionRequest, options: ResumeOptions) -> bool {
-    options.defer_log_seed
-        && !matches!(
-            resume
-                .replay_from
-                .as_ref()
-                .and_then(
-                    |value| serde_json::from_value::<super::ReplayCursor>(value.clone()).ok()
-                ),
-            Some(super::ReplayCursor::Revision { .. })
-        )
+fn defers_seed(from: &ReplayCursor, options: ResumeOptions) -> bool {
+    options.defer_log_seed && !matches!(from, ReplayCursor::Revision(_))
 }
 
 fn seed_log(log: Option<&Mutex<RevisionLog>>, snapshot: &SnapshotView<'_>, chat_id: &str) {
@@ -216,7 +180,7 @@ fn seed_log(log: Option<&Mutex<RevisionLog>>, snapshot: &SnapshotView<'_>, chat_
 
 fn prepare_replay(
     selection: Selection,
-    pending: Option<mainframe_types::adapter::ControlRequest>,
+    pending: Vec<ControlRequest>,
     options: ResumeOptions,
 ) -> ResumeReplay {
     let Selection {
@@ -233,10 +197,10 @@ fn prepare_replay(
     };
     let mut state = SessionState::new();
     state.set_previews(preview_ids.clone());
-    let incremental = matches!(plan, crate::ReplayPlan::Incremental(_));
+    let incremental = matches!(plan, ReplayPlan::Incremental(_));
     let updates = match plan {
-        crate::ReplayPlan::Incremental(updates) => preview_updates(updates, &items, &preview_ids),
-        crate::ReplayPlan::Full => state.diff(&items),
+        ReplayPlan::Incremental(updates) => preview_updates(updates, &items, &preview_ids),
+        ReplayPlan::Full => state.diff(&items),
     };
     let mut aligned = vec![Vec::new(); start];
     aligned.extend(containers);
@@ -245,25 +209,21 @@ fn prepare_replay(
         items,
         containers: aligned,
         preview_ids,
-        pending_permission_request: None,
-        pending_gate: pending,
-        seed_copy: None,
+        pending_gates: pending,
         incremental,
-        oldest_cut: Default::default(),
-        item_count: super::ItemCount::Sent,
-        partial_list: false,
+        ..ResumeReplay::default()
     }
 }
 
 fn preview_updates(
-    updates: Vec<mainframe_types::acp::update::SessionUpdate>,
-    items: &[crate::EncodedItem],
-    previews: &std::collections::HashSet<String>,
-) -> Vec<mainframe_types::acp::update::SessionUpdate> {
+    updates: Vec<SessionUpdate>,
+    items: &[EncodedItem],
+    previews: &HashSet<String>,
+) -> Vec<SessionUpdate> {
     updates
         .into_iter()
         .map(|update| {
-            if let mainframe_types::acp::update::SessionUpdate::ToolCallUpdate(tool) = &update
+            if let SessionUpdate::ToolCallUpdate(tool) = &update
                 && previews.contains(&tool.tool_call_id)
                 && let Some(item) = items.iter().find(|item| item.id() == tool.tool_call_id)
             {

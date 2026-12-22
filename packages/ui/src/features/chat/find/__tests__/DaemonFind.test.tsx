@@ -113,3 +113,35 @@ it('says that search needs a newer daemon on the plain list, which has no in-pag
   expect(await screen.findByRole('alert')).toHaveTextContent('Search needs a newer daemon');
   expect(f.search).not.toHaveBeenCalled();
 });
+
+const apples = (total: number): HistorySearchResult => ({
+  total,
+  matches: ['first', 'second', 'third']
+    .slice(0, total)
+    .map((itemId) => ({ containerId: itemId, itemId, occurrence: 0 })),
+});
+
+it.each([
+  { name: 'the same count', position: 1, total: 2, shown: '1/2' },
+  { name: 'a lost match', position: 3, total: 2, shown: '2/2' },
+  { name: 'no matches left', position: 1, total: 0, shown: '0/0' },
+])('a restarted page lands back on the replayed position with $name', async ({ position, total, shown }) => {
+  useFindInChatStore.setState(useFindInChatStore.getInitialState());
+  f.search.mockResolvedValue(apples(total));
+  f.load.mockResolvedValue(true);
+  render(ui);
+  act(() => find().replay('apples', position));
+  await waitFor(() => expect(find()).toMatchObject({ serverTotal: total, pendingPosition: null }));
+  expect(screen.getByText(shown)).toBeInTheDocument();
+  if (total > 0) await waitFor(() => expect(f.load).toHaveBeenCalledWith(find().matches[find().activeIndex]!.itemId));
+});
+
+it('lets typing replace a replayed position before the page answers', async () => {
+  useFindInChatStore.setState(useFindInChatStore.getInitialState());
+  f.search.mockResolvedValue(apples(2));
+  render(ui);
+  act(() => find().replay('apples', 1));
+  act(() => find().setQuery('apple'));
+  expect(await screen.findByText('2/2')).toBeInTheDocument();
+  expect(f.load).not.toHaveBeenCalled();
+});

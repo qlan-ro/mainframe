@@ -2,6 +2,8 @@
 //! The configured path is read through the `SettingsKv` contract so this crate
 //! never depends on `mainframe-db`.
 
+mod gemini;
+
 use std::time::Duration;
 
 use mainframe_runtime::ResolvedPath;
@@ -79,19 +81,24 @@ pub async fn default_run(
     }
 }
 
-/// `(valid, version)`: `(false, None)`, `(true, None)`, or `(true, Some(v))`.
-async fn validate(path: &str, run: &dyn Runner) -> (bool, Option<String>) {
+async fn probe(path: String, source: ExecutableSource, run: &dyn Runner) -> ResolvedExecutable {
     let r = run
         .run(
-            path.to_string(),
-            vec!["--version".to_string()],
+            path.clone(),
+            vec!["--version".into()],
             VERSION_PROBE_TIMEOUT,
         )
         .await;
-    if !r.ok {
-        return (false, None);
+    ResolvedExecutable {
+        path,
+        source,
+        valid: r.ok,
+        version: if r.ok {
+            CliVersion::parse(&r.stdout).map(|v| v.to_string())
+        } else {
+            None
+        },
     }
-    (true, CliVersion::parse(&r.stdout).map(|v| v.to_string()))
 }
 
 /// First executable named `bare` on `path`, scanned off the executor thread.
@@ -118,29 +125,51 @@ pub async fn resolve_adapter_executable(
         }
     };
     if let Some(configured) = configured {
-        let (valid, version) = validate(&configured, deps.run).await;
-        return ResolvedExecutable {
-            path: configured,
-            source: ExecutableSource::Config,
-            valid,
-            version,
-        };
+        return probe(configured, ExecutableSource::Config, deps.run).await;
     }
-    if let Some(abs) = find_on_path(deps.path, adapter_id).await {
-        let (valid, version) = validate(&abs, deps.run).await;
-        return ResolvedExecutable {
-            path: abs,
-            source: ExecutableSource::Detected,
-            valid,
-            version,
-        };
+    detect(
+        adapter_id,
+        deps.path,
+        deps.run,
+        &gemini::locations(adapter_id),
+    )
+    .await
+}
+
+async fn detect(
+    adapter_id: &str,
+    path: &ResolvedPath,
+    run: &dyn Runner,
+    roots: &[std::path::PathBuf],
+) -> ResolvedExecutable {
+    let detected = match find_on_path(path, adapter_id).await {
+        Some(abs) => probe(abs, ExecutableSource::Detected, run).await,
+        None => ResolvedExecutable {
+            path: adapter_id.to_owned(),
+            source: ExecutableSource::Fallback,
+            valid: false,
+            version: None,
+        },
+    };
+    if detected.valid {
+        return detected;
     }
-    ResolvedExecutable {
-        path: adapter_id.to_string(),
-        source: ExecutableSource::Fallback,
-        valid: false,
-        version: None,
+    gemini::bundled(roots, run).await.unwrap_or(detected)
+}
+
+impl Runner for ResolvedPath {
+    fn run(&self, cmd: String, args: Vec<String>, timeout: Duration) -> BoxFuture<'_, RunResult> {
+        Box::pin(async move { default_run(&cmd, &args, timeout, Some(self.as_str())).await })
     }
+}
+
+/// A session can open before the registry has resolved the provider's executable.
+pub async fn default_executable(adapter_id: &str, path: &ResolvedPath) -> String {
+    let roots = gemini::locations(adapter_id);
+    if roots.is_empty() {
+        return adapter_id.to_owned();
+    }
+    detect(adapter_id, path, path, &roots).await.path
 }
 
 #[cfg(test)]

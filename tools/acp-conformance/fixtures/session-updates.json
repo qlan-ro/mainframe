@@ -1,0 +1,202 @@
+{
+  "about": "Fictional examples: one valid update per named SessionUpdate variant of the pinned schema, plus malformed known variants that must be rejected.",
+  "valid": [
+    {
+      "sessionUpdate": "user_message_chunk",
+      "messageId": "msg_user_fixture_1",
+      "content": { "type": "text", "text": "Summarise the fixture notes" }
+    },
+    {
+      "sessionUpdate": "user_message",
+      "messageId": "msg_user_fixture_1",
+      "content": [
+        { "type": "text", "text": "Summarise the fixture notes" },
+        { "type": "resource_link", "uri": "file:///srv/fixture/notes.md", "name": "notes.md" }
+      ]
+    },
+    {
+      "sessionUpdate": "agent_message_chunk",
+      "messageId": "msg_agent_fixture_1",
+      "content": { "type": "text", "text": "The notes describe " }
+    },
+    {
+      "sessionUpdate": "agent_message",
+      "messageId": "msg_agent_fixture_1",
+      "content": [{ "type": "text", "text": "The notes describe three fictional widgets." }],
+      "_meta": { "com.example/fixture": true }
+    },
+    {
+      "sessionUpdate": "agent_thought_chunk",
+      "messageId": "msg_agent_fixture_1",
+      "content": { "type": "text", "text": "Count the widgets first." }
+    },
+    {
+      "sessionUpdate": "agent_thought",
+      "messageId": "msg_agent_fixture_1",
+      "content": [{ "type": "text", "text": "Count the widgets first." }]
+    },
+    {
+      "sessionUpdate": "state_update",
+      "state": "idle",
+      "stopReason": "error",
+      "error": { "code": -32603, "message": "Fixture failure" },
+      "background": []
+    },
+    {
+      "sessionUpdate": "tool_call_content_chunk",
+      "toolCallId": "call_fixture_1",
+      "content": { "type": "content", "content": { "type": "text", "text": "widget-a\n" } }
+    },
+    {
+      "sessionUpdate": "tool_call_update",
+      "toolCallId": "call_fixture_1",
+      "title": "List fixture widgets",
+      "kind": "read",
+      "status": "paused",
+      "capabilities": { "cancel": {} }
+    },
+    {
+      "sessionUpdate": "terminal_update",
+      "terminalId": "term_fixture_1",
+      "command": "fixture-server --port 0",
+      "cwd": "/srv/fixture",
+      "output": { "data": "" },
+      "exitStatus": { "exitCode": 0, "signal": null }
+    },
+    {
+      "sessionUpdate": "terminal_output_chunk",
+      "terminalId": "term_fixture_1",
+      "data": "cmVhZHkK"
+    },
+    {
+      "sessionUpdate": "plan_update",
+      "plan": {
+        "type": "items",
+        "planId": "plan_fixture_1",
+        "entries": [{ "content": "Count widgets", "priority": "high", "status": "in_progress" }]
+      }
+    },
+    {
+      "sessionUpdate": "plan_removed",
+      "planId": "plan_fixture_1"
+    },
+    {
+      "sessionUpdate": "available_commands_update",
+      "availableCommands": [
+        {
+          "type": "command",
+          "name": "fixture-check",
+          "description": "Check the fixture",
+          "input": { "type": "text", "hint": "path" }
+        }
+      ]
+    },
+    {
+      "sessionUpdate": "config_option_update",
+      "configOptions": [
+        {
+          "configId": "model",
+          "name": "Model",
+          "category": "model",
+          "type": "select",
+          "currentValue": "fixture-small",
+          "options": [
+            { "value": "fixture-small", "name": "Fixture Small" },
+            { "value": "fixture-large", "name": "Fixture Large" }
+          ]
+        },
+        { "configId": "fast", "name": "Fast", "category": "speed", "type": "boolean", "currentValue": false }
+      ]
+    },
+    {
+      "sessionUpdate": "session_info_update",
+      "title": "Fixture widgets",
+      "updatedAt": "2026-12-13T10:00:00Z"
+    },
+    {
+      "sessionUpdate": "usage_update",
+      "cost": { "amount": 0.01, "currency": "USD" }
+    },
+    {
+      "sessionUpdate": "notice",
+      "severity": "warning",
+      "title": "Fixture history was truncated"
+    },
+    {
+      "sessionUpdate": "compaction_update",
+      "compactionId": "compact_fixture_1",
+      "status": "completed",
+      "summary": []
+    },
+    {
+      "sessionUpdate": "compaction_summary_chunk",
+      "compactionId": "compact_fixture_1",
+      "content": { "type": "text", "text": "Earlier turns counted widgets." }
+    },
+    {
+      "sessionUpdate": "replay_complete"
+    },
+    {
+      "sessionUpdate": "subagent_update",
+      "sessionId": "sess_fixture_child",
+      "title": "Widget counter",
+      "capabilities": { "cancel": {} },
+      "state": { "state": "running", "background": [] }
+    },
+    {
+      "sessionUpdate": "session_message",
+      "messageId": "msg_session_fixture_1",
+      "senderSessionId": "sess_fixture_parent",
+      "content": [{ "type": "text", "text": "Count the widgets in notes.md" }]
+    },
+    {
+      "sessionUpdate": "session_message_chunk",
+      "messageId": "msg_session_fixture_1",
+      "content": { "type": "text", "text": " and report back." }
+    }
+  ],
+  "invalid": [
+    {
+      "why": "a known tool_call_update without toolCallId is malformed, not an unknown variant",
+      "update": { "sessionUpdate": "tool_call_update", "status": "completed" }
+    },
+    {
+      "why": "a chunk carries one content block, not an array",
+      "update": {
+        "sessionUpdate": "agent_message_chunk",
+        "messageId": "m",
+        "content": [{ "type": "text", "text": "x" }]
+      }
+    },
+    {
+      "why": "plan_update requires plan",
+      "update": { "sessionUpdate": "plan_update", "planId": "plan_fixture_1" }
+    },
+    {
+      "why": "notice title must not be empty",
+      "update": { "sessionUpdate": "notice", "severity": "info", "title": "" }
+    },
+    {
+      "why": "running state requires no stopReason but state itself is required",
+      "update": { "sessionUpdate": "state_update" }
+    },
+    {
+      "why": "available_commands_update must not send null",
+      "update": { "sessionUpdate": "available_commands_update", "availableCommands": null }
+    }
+  ],
+  "futureCompatible": [
+    {
+      "why": "an unknown underscore variant is preserved, not rejected",
+      "update": { "sessionUpdate": "_com.example/fixture_ping", "payload": 1 }
+    },
+    {
+      "why": "idle with an unknown future stop reason is still idle",
+      "update": { "sessionUpdate": "state_update", "state": "idle", "stopReason": "_com.example/paused_for_fixture" }
+    },
+    {
+      "why": "idle with a null stop reason is still idle",
+      "update": { "sessionUpdate": "state_update", "state": "idle", "stopReason": null }
+    }
+  ]
+}

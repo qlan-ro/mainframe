@@ -17,6 +17,8 @@ mod shell_env;
 mod sidecar;
 mod terminal;
 mod updater;
+#[cfg(target_os = "macos")]
+mod window_placement;
 
 use std::path::PathBuf;
 
@@ -73,13 +75,17 @@ pub fn run() {
 
     let env_boot = env_boot::EnvBoot::start(env_boot::EnvBootConfig::for_app());
 
+    let windows = tauri_plugin_window_state::Builder::new();
+    #[cfg(target_os = "macos")]
+    let windows = windows.skip_initial_state("main");
+
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         // Window geometry persistence (position/size/monitor) — without it the
         // window opens on the primary display every launch.
-        .plugin(tauri_plugin_window_state::Builder::new().build())
+        .plugin(windows.build())
         // Child-preview → app callbacks; a plugin so the remote capability
         // (capabilities/preview.json) can grant exactly these four commands.
         .plugin(preview::bridge_plugin::init());

@@ -1,13 +1,13 @@
-import { useState } from 'react';
-import { Alert, Pressable, ScrollView, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { Alert } from 'react-native';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import type { EmbedComposerCommand } from '@qlan-ro/mainframe-client-core/embed/bridge';
 import { adapterCanSteer } from '@qlan-ro/mainframe-client-core/controller/can-steer';
 import { useAdaptersStore } from '../../../store/adapters';
 import { useProjectsStore } from '../../../store/projects';
-import { Text } from '../../ui/text';
-import { QueueResume } from '../composer/QueueResume';
-import { copyQueuedDraft, type QueuedDraft } from '../composer/queued-draft';
+import { QueueTray } from '../composer/QueueTray';
+import { useCopiedDrafts } from '../composer/useCopiedDrafts';
+import { HeldBatchChanged } from '../../../lib/transcript-bridge';
 import { Composer } from '../Composer';
 import { useTranscriptHost } from './TranscriptHost';
 
@@ -17,7 +17,10 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
   const project = useProjectsStore((s) => s.projects.find((item) => item.id === chat?.projectId));
   const [editing, setEditing] = useState<{ messageId: string; content: string } | null>(null);
   const [prefill, setPrefill] = useState<string | null>(null);
-  const [copiedDraft, setCopiedDraft] = useState<QueuedDraft | null>(null);
+  // An ordinary send is out: an edit would set its draft aside and bring it back once the send is done.
+  const [sendPending, setSendPending] = useState(false);
+  const copies = useCopiedDrafts(chatId, sendPending || editing !== null);
+  const sendPendingRef = useRef(false);
   const current = state.chatId === chatId && !failure;
 
   async function issue(command: EmbedComposerCommand) {
@@ -26,57 +29,38 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
 
   return (
     <>
-      {current && state.queueRows.length > 0 && (
-        <ScrollView style={{ maxHeight: 132, flexGrow: 0 }} keyboardShouldPersistTaps="handled">
-          {state.queueRows.map((row, index) => (
-            <View key={row.messageId} className="mx-2 flex-row items-center rounded-lg bg-mv-content-2 px-2">
-              <Text numberOfLines={1} className="flex-1 text-mv-text">
-                {row.content || 'Image attachment'}
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Edit queued message ${index + 1}`}
-                className="min-h-11 min-w-11 items-center justify-center px-2"
-                onPress={() => {
-                  setCopiedDraft(null);
-                  setEditing(row);
-                  setPrefill(row.content);
-                }}
-              >
-                <Text className="text-mv-text">Edit</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Copy queued message ${index + 1} to composer`}
-                className="min-h-11 min-w-11 items-center justify-center px-2"
-                onPress={() => {
-                  void copyQueuedDraft(chatId, row.content, row.attachmentIds ?? []).then((draft) => {
-                    setEditing(null);
-                    setPrefill(null);
-                    setCopiedDraft(draft);
-                    if (draft.failed.length) Alert.alert('Some attachments could not be copied');
-                  });
-                }}
-              >
-                <Text className="text-mv-text">Copy</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Remove queued message ${index + 1}`}
-                className="min-h-11 min-w-11 items-center justify-center px-2"
-                onPress={() => {
-                  void issue({ type: 'remove-queued', chatId, messageId: row.messageId }).catch(() =>
-                    Alert.alert('Could not remove queued message'),
-                  );
-                }}
-              >
-                <Text className="text-mv-text">Remove</Text>
-              </Pressable>
-            </View>
-          ))}
-        </ScrollView>
+      {current && (
+        <QueueTray
+          chatId={chatId}
+          rows={state.queueRows}
+          heldRows={state.heldRows}
+          editingId={editing?.messageId ?? null}
+          editLocked={sendPending}
+          onEdit={(row) => {
+            if (sendPendingRef.current) return;
+            setEditing(row);
+            setPrefill(row.content);
+          }}
+          onCopy={(row) => {
+            setEditing(null);
+            setPrefill(null);
+            copies.copy(row.content, row.attachmentIds ?? []);
+          }}
+          onRemove={(row) => {
+            void issue({ type: 'remove-queued', chatId, messageId: row.messageId }).then(
+              () => setEditing((current) => (current?.messageId === row.messageId ? null : current)),
+              () => Alert.alert('Could not remove queued message'),
+            );
+          }}
+          onSendHeld={(rows) => {
+            void issue({ type: 'send-held', chatId, rows }).catch((error) =>
+              error instanceof HeldBatchChanged
+                ? Alert.alert('Held messages changed', 'Nothing was sent. Review them, then tap Send again.')
+                : Alert.alert('Could not send the message'),
+            );
+          }}
+        />
       )}
-      {current && <QueueResume chatId={chatId} rows={state.queueRows} />}
       <Composer
         shared
         contextPercent={current ? state.contextPercent : undefined}
@@ -91,16 +75,19 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
         isStopping={current && state.stopping}
         canSteer={current && state.running && !state.stopping && supportsSteer}
         isEditing={editing !== null}
-        copiedDraft={copiedDraft}
-        onCopiedDraftConsumed={() => setCopiedDraft(null)}
+        copiedDraft={copies.draft}
+        onCopiedDraftConsumed={copies.consumed}
         prefillText={prefill}
         onPrefillConsumed={() => setPrefill(null)}
-        onCancelEdit={() => setEditing(null)}
+        onEndEdit={() => setEditing(null)}
+        onSendPendingChange={(pending) => {
+          sendPendingRef.current = pending;
+          setSendPending(pending);
+        }}
         onStop={() => void issue({ type: 'stop' }).catch(() => Alert.alert('Could not stop the turn'))}
-        onSend={async (text, images, metadata, steer) => {
+        onSend={async (text, images, steer) => {
           if (editing) {
             await issue({ type: 'edit-queued', chatId, messageId: editing.messageId, text });
-            setEditing(null);
             if (images.length) Alert.alert('Images kept in the composer', 'Queued edits can update the text only.');
             return;
           }
@@ -108,7 +95,6 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
             type: 'send',
             text,
             steer,
-            command: metadata?.command,
             images: images.map(({ name, mediaType, base64 }) => ({ name, mediaType, base64 })),
           });
         }}

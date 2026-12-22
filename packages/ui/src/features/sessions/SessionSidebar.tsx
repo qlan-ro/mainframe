@@ -9,6 +9,9 @@
  * view-models. Nothing here re-implements that logic; the clone is a visual
  * rebuild, so every non-visual module is imported from `@/features/sessions`.
  */
+import { useAui, useAuiState } from '@assistant-ui/react';
+import { Button } from '@/components/ui/button';
+import { useSessionListLoadState } from './runtime/list-load-state';
 import { useMemo } from 'react';
 import { useThreadItems } from '@/features/sessions/runtime/use-thread-items';
 import { SYNTHETIC_TAGS } from '@qlan-ro/mainframe-types';
@@ -60,6 +63,28 @@ export function NewSessionRow() {
         </SidebarMenuButton>
       </SidebarMenuItem>
     </SidebarMenu>
+  );
+}
+
+function EarlierSessions() {
+  const threads = useAui().threads;
+  const more = useSessionListLoadState((s) => s.more);
+  const loading = useAuiState((s) => s.threads.isLoading);
+  if (!more) return null;
+  return (
+    <Button
+      data-testid="sessions-load-more"
+      size="sm"
+      variant="ghost"
+      className="w-full"
+      disabled={loading}
+      onClick={() => {
+        useSessionListLoadState.setState((s) => ({ limit: s.limit + 100 }));
+        void threads.reload();
+      }}
+    >
+      Load older sessions
+    </Button>
   );
 }
 
@@ -138,6 +163,7 @@ export function SessionSidebar() {
             registry={registry}
           />
         </SessionLineageProvider>
+        <EarlierSessions />
       </SidebarScrollRegion>
     </>
   );

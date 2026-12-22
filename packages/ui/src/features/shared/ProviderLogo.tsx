@@ -15,7 +15,7 @@ interface ProviderLogoProps extends HTMLAttributes<HTMLSpanElement> {
   testId?: string;
 }
 
-function ProviderPath({ id }: { id: ProviderLogoId }) {
+export function ProviderPath({ id }: { id: ProviderLogoId }) {
   switch (id) {
     case 'claude':
       return (

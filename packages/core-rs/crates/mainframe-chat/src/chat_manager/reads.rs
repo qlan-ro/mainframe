@@ -32,7 +32,7 @@ impl ChatManager {
         Ok(self.enrich_all(self.shared.deps.chats_list_all()?))
     }
 
-    fn enrich_all(&self, mut chats: Vec<Chat>) -> Vec<Chat> {
+    pub fn enrich_all(&self, mut chats: Vec<Chat>) -> Vec<Chat> {
         let mut cache = self.shared.enrich_cache();
         for chat in &mut chats {
             self.shared.enrich_with(chat, &mut cache);
@@ -63,6 +63,19 @@ impl ChatManager {
     ) -> Option<mainframe_types::adapter::ContextBreakdown> {
         self.get_active(chat_id)
             .and_then(|c| c.lock_recover().context_breakdown.clone())
+    }
+
+    /// The catalog the chat's current session reported, `None` until it
+    /// reports one; another session's is never returned.
+    pub fn get_provider_commands(
+        &self,
+        chat_id: &str,
+    ) -> Option<Vec<mainframe_types::command::ProviderCommand>> {
+        let cell = self.get_active(chat_id)?;
+        let active = cell.lock_recover();
+        let session = active.session.as_ref()?.id();
+        let catalog = active.provider_commands.as_ref()?;
+        (catalog.session_id == session).then(|| catalog.commands.clone())
     }
 
     /// Return all queued refs for a chat, oldest-first (enqueue order) —

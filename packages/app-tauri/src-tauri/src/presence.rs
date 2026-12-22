@@ -89,6 +89,9 @@ pub fn start_presence_reporter(daemon_port: u16) {
         let mut current = Presence::Active;
         let mut last_reported = std::time::Instant::now();
 
+        // Give the daemon and initial paint a moment before initializing the HTTP client.
+        std::thread::sleep(std::time::Duration::from_secs(1));
+
         // Initial active report on start (mirrors idle-reporter.ts line ~30).
         if let Err(e) = post_state_sync(daemon_port, Presence::Active) {
             tracing::warn!(err = %e, "initial presence report failed (daemon may still be starting)");

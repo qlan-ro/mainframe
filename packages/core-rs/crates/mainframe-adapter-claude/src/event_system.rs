@@ -11,7 +11,7 @@ pub(super) fn handle_system_event(session: &ClaudeSession, event: &Value, sink: 
     match subtype {
         Some("init") => handle_init(session, event, sink),
         Some("compact_boundary") if event["parent_tool_use_id"].is_null() => {
-            session.state.lock_recover().compacting = false;
+            session.complete_compaction();
             sink.on_compact(event.get("uuid").and_then(Value::as_str));
         }
         Some("hook_started" | "hook_response") if event["hook_event"] == "Stop" => {
@@ -94,6 +94,9 @@ fn handle_init(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink) {
     session.state.lock_recover().chat_id = session_id.clone();
     session.set_status(mainframe_types::adapter::AdapterProcessStatus::Ready);
     sink.on_init(&session_id);
+    if let Some(commands) = crate::slash_catalog::slash_commands(event) {
+        sink.on_available_commands(commands);
+    }
 }
 
 fn handle_retry(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink) {
@@ -240,6 +243,7 @@ fn task_started_payload(event: &Value, task_id: String) -> TaskStartedPayload {
             .get("workflow_name")
             .and_then(Value::as_str)
             .map(str::to_string),
+        is_backgrounded: event.get("is_backgrounded").and_then(Value::as_bool),
     }
 }
 

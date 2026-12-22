@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { SessionConfigOptionsSchema } from '@qlan-ro/mainframe-types';
+import { SHOW_RUNNING_STEPS_DEFAULT } from '../transcript/running-steps';
 
 export const EMBED_VERSION = 1;
 const version = z.literal(EMBED_VERSION);
@@ -34,7 +36,12 @@ export const embedConfig = z.object({
   token: z.string().min(1),
   theme: z.enum(['light', 'dark']).default('light'),
   fontScale: z.number().min(0.75).max(2).default(1),
+  showRunningSteps: z.boolean().default(SHOW_RUNNING_STEPS_DEFAULT),
+  showMentionedFiles: z.boolean().default(false),
 });
+
+/** The host's viewer preferences, applied to the open page without reloading it. */
+export const embedPreferences = z.object({ showRunningSteps: z.boolean(), showMentionedFiles: z.boolean() });
 
 const image = z.object({
   name: z.string().min(1),
@@ -52,7 +59,6 @@ const send = z.object({
   text: z.string(),
   images: z.array(image).max(5).optional(),
   steer: z.boolean().optional(),
-  command: z.object({ name: z.string().min(1), source: z.string().min(1), args: z.string().optional() }).optional(),
 });
 
 export const embedQueueRows = z.array(
@@ -65,22 +71,66 @@ export const embedQueueRows = z.array(
   }),
 );
 
+/** What this window holds for the chat: not with the agent until it is sent again, unless `unconfirmed` says it may be. */
+export const embedHeldRows = z.array(
+  z.object({
+    messageId: z.string(),
+    content: z.string(),
+    attachmentIds: z.array(z.string()).optional(),
+    unconfirmed: z.boolean().optional(),
+  }),
+);
+
 export const embedCommand = z
   .discriminatedUnion('type', [
     send,
     z.object({ version, requestId, type: z.literal('stop'), chatId: chatId.optional() }),
     z.object({ version, requestId, type: z.literal('edit-queued'), chatId, messageId: z.string(), text: z.string() }),
     z.object({ version, requestId, type: z.literal('remove-queued'), chatId, messageId: z.string() }),
+    z.object({ version, requestId, type: z.literal('send-held'), chatId, rows: embedHeldRows.min(1) }),
     z.object({ version, requestId, type: z.literal('init'), config: embedConfig }),
     z.object({ version, requestId, type: z.literal('open-chat'), chatId }),
+    embedPreferences.extend({ version, requestId, type: z.literal('preferences') }),
   ])
   .refine((command) => command.type !== 'send' || command.text.trim().length > 0 || Boolean(command.images?.length), {
     message: 'Send requires text or an image',
     path: ['text'],
   });
 
-type ComposerCommand<T> = T extends { type: 'init' | 'open-chat' } ? never : Omit<T, 'version' | 'requestId'>;
+/** `held_changed`: the held rows a Send was bound to changed before it could claim them; nothing was sent. */
+export type EmbedResultCode = 'queued_message_gone' | 'send_failed' | 'held_changed';
+
+type ComposerCommand<T> = T extends { type: 'init' | 'open-chat' | 'preferences' }
+  ? never
+  : Omit<T, 'version' | 'requestId'>;
 export type EmbedComposerCommand = ComposerCommand<z.output<typeof embedCommand>>;
+
+/** The longest find query the page accepts; native find fields cap their input here. */
+export const FIND_QUERY_MAX_LENGTH = 1000;
+
+export const embedFindCommand = z.object({
+  version,
+  type: z.literal('find'),
+  chatId,
+  action: z.enum(['query', 'next', 'prev', 'close']),
+  query: z.string().max(FIND_QUERY_MAX_LENGTH).optional(),
+  /** A replayed query's 1-based match to land on again, as the page last reported it. */
+  current: z.number().int().min(1).optional(),
+});
+
+export const embedFindState = z.object({
+  version,
+  type: z.literal('find-state'),
+  chatId,
+  available: z.boolean(),
+  open: z.boolean(),
+  query: z.string(),
+  current: z.number().int().min(0),
+  total: z.number().int().min(0),
+  loading: z.boolean(),
+  truncated: z.boolean(),
+  error: z.string().optional(),
+});
 
 export const embedMessageActions = z.object({
   version,
@@ -91,12 +141,66 @@ export const embedMessageActions = z.object({
   bookmark: z.object({ id: requestId, label: z.enum(['Bookmark turn', 'Remove turn bookmark']) }).optional(),
 });
 
+/** A held link: `title` is its address or path. The phone copies what an item says to, and hands the others back by index. */
+export const embedLinkActions = z.object({
+  version,
+  type: z.literal('link-actions'),
+  chatId,
+  id: requestId,
+  title: z.string(),
+  items: z.array(z.object({ label: z.string().min(1), copy: z.string().optional() })).min(1),
+});
+
+/**
+ * The open chat's slash commands on its adapter's connection in the page, each list as it arrives;
+ * null once the session leaves that connection. `[]` means the session lists none.
+ */
+export const embedSessionCommands = z.object({
+  version,
+  type: z.literal('commands'),
+  chatId,
+  commands: z
+    .array(
+      z.object({
+        name: z.string().min(1),
+        description: z.string(),
+        hint: z.string().optional(),
+        origin: z
+          .object({
+            source: z.string(),
+            adapterId: z.string().nullish(),
+            displayName: z.string().nullish(),
+            scope: z.string().nullish(),
+          })
+          .optional(),
+      }),
+    )
+    .max(2000)
+    .nullable(),
+});
+
+/**
+ * The open chat's session settings on its adapter's connection in the page, each list as it
+ * arrives; null once the session leaves that connection.
+ */
+export const embedSessionConfig = z.object({
+  version,
+  type: z.literal('config'),
+  chatId,
+  adapterId: z.string().nullable(),
+  configOptions: SessionConfigOptionsSchema.nullable(),
+});
+
 export type EmbedEvent = { version: typeof EMBED_VERSION } & (
+  | z.output<typeof embedSessionCommands>
+  | z.output<typeof embedSessionConfig>
   | z.output<typeof embedMessageActions>
+  | z.output<typeof embedLinkActions>
   | z.output<typeof embedOpenSession>
+  | z.output<typeof embedFindState>
   | { type: 'ready' }
   | { type: 'error'; code: 'invalid-config' }
-  | { type: 'result'; requestId: string; ok: boolean; code?: 'queued_message_gone' | 'send_failed' }
+  | { type: 'result'; requestId: string; ok: boolean; code?: EmbedResultCode }
   | { type: 'open-link'; url: string }
   | { type: 'quote'; chatId: string; text: string }
   | {
@@ -108,6 +212,7 @@ export type EmbedEvent = { version: typeof EMBED_VERSION } & (
       hasMessages: boolean;
       contextPercent?: number;
       queueRows?: z.output<typeof embedQueueRows>;
+      heldRows?: z.output<typeof embedHeldRows>;
       gatePending: boolean;
       canSend: boolean;
     }

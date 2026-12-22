@@ -86,7 +86,7 @@ fn backgrounded(text: &str) -> bool {
 }
 
 /// What the CLI answers when it starts an agent in the background.
-fn agent_launched(text: &str) -> bool {
+pub(crate) fn agent_launched(text: &str) -> bool {
     starts_with_ignore_case(text, "Async agent launched")
         || [
             "Agent running",

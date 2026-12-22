@@ -173,7 +173,7 @@ export async function escape(page: Page): Promise<void> {
 
 const HOUR = 3_600_000;
 
-/** Plan usage for both providers; the mock daemon has none. */
+/** The mock daemon has no plan usage. */
 export async function stubUsage(page: Page): Promise<void> {
   const now = CAPTURE_TIME;
   // Half an hour of slack keeps the rounded "resets in 3h" the same for as long as a run takes.
@@ -196,6 +196,24 @@ export async function stubUsage(page: Page): Promise<void> {
     weekly: window('weekly', 35, 90),
     modelWindows: [],
     observedAt: now,
+  });
+}
+
+export async function stubGoogleUsage(page: Page): Promise<void> {
+  await stubUsage(page);
+  const window = (kind: string, label: string, usedPercent: number, hours: number) => ({
+    kind,
+    label,
+    usedPercent,
+    resetsAt: CAPTURE_TIME + hours * HOUR,
+    observedAt: CAPTURE_TIME,
+  });
+  await stub(page, /\/api\/providers\/agy\/quota$/, {
+    status: 'ok',
+    session: window('session', 'Gemini', 42, 2),
+    weekly: window('weekly', 'Gemini', 18, 60),
+    modelWindows: [window('session', 'Claude & GPT', 86, 3), window('weekly-model', 'Claude & GPT', 31, 72)],
+    observedAt: CAPTURE_TIME,
   });
 }
 

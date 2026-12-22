@@ -143,6 +143,9 @@ impl TunnelManager {
             tokio::select! {
                 // `None` once both pipes closed; the exit arm then ends the wait.
                 Some(line) = lines.recv() => {
+                    if let Some(address) = usage::parse_metrics_address(&line) {
+                        process.metrics.get_or_init(|| address);
+                    }
                     self.scan_line(&line, is_named, label, &mut pending_url, &mut registered);
                 }
                 () = &mut start_deadline => {

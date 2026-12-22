@@ -65,11 +65,11 @@ async fn answering_a_permission_normally_emits_gate_resolved_on_the_chat_surface
     );
 }
 
-/// The other half of promotion path: answering the front of a
-/// multi-request queue must raise the newly-promoted request on the chat
-/// surface too, not just via the legacy `DaemonEvent`.
+/// The other half of the raise path: answering the first of two requests
+/// the turn waits on must raise the second on the chat surface too, not just
+/// via the legacy `DaemonEvent`.
 #[tokio::test]
-async fn answering_the_front_request_raises_the_promoted_one_on_the_chat_surface() {
+async fn answering_a_request_raises_the_next_one_on_the_chat_surface() {
     let deps = FakeDeps::arc();
     let surface = RecordingSurface::arc();
     let mgr = ChatManager::new(deps).with_chat_surface(surface.clone());
@@ -92,8 +92,45 @@ async fn answering_the_front_request_raises_the_promoted_one_on_the_chat_surface
             e,
             ChatSurfaceEvent::GateRaised { request, .. } if request.request_id == "req_2"
         )),
-        "the promoted request must be raised on the chat surface for a facade to redeliver it"
+        "the next request must be raised on the chat surface for a facade to deliver it"
     );
+    assert_eq!(resumed(&surface), 0, "the turn still waits on req_2");
+
+    mgr.respond_to_permission("c1", allow_response("req_2", "req_2-tool"))
+        .await
+        .unwrap();
+    assert_eq!(resumed(&surface), 1, "the last answer lets the turn go on");
+}
+
+/// A CLI-side cancellation of the last open request also lets the turn go
+/// on; one of several does not.
+#[tokio::test]
+async fn the_cli_cancelling_its_last_request_resumes_the_turn() {
+    let deps = FakeDeps::arc();
+    let surface = RecordingSurface::arc();
+    let mgr = ChatManager::new(deps).with_chat_surface(surface.clone());
+    seed_active(
+        &mgr,
+        "c1",
+        working_chat("c1", Some("t"), true),
+        RecSession::new("c1", true, true),
+    );
+    let sink = mgr.event_handler.build_sink("c1", None);
+    sink.on_permission(control_request("req_1"));
+    sink.on_permission(control_request("req_2"));
+
+    sink.on_permission_cancelled("req_1");
+    assert_eq!(resumed(&surface), 0);
+    sink.on_permission_cancelled("req_2");
+    assert_eq!(resumed(&surface), 1);
+}
+
+fn resumed(surface: &RecordingSurface) -> usize {
+    surface
+        .events()
+        .iter()
+        .filter(|e| matches!(e, ChatSurfaceEvent::ForegroundResumed { .. }))
+        .count()
 }
 
 /// Teardown reaches the chat surface: the facade hub's `GateRegistry` and

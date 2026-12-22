@@ -18,6 +18,7 @@ import { useContextBreakdown } from './use-context-breakdown';
 const WARN_AT = 80;
 const COMPACT_AT = 95;
 const COMPACT_COMMAND = '/compact';
+const QUIET = 'text-muted-foreground!';
 
 function useContextDisclosure() {
   const [open, setOpen] = useState(false);
@@ -125,18 +126,19 @@ function ContextCard({ percent, tokens, descriptionId, compact, source }: Contex
   const displayPercent = Math.round(percent);
   const full = percent >= COMPACT_AT;
   const canCompact = full && matchCommandInvocation(COMPACT_COMMAND) != null;
-  const tone = full ? 'text-crit!' : percent >= WARN_AT ? 'text-warning!' : 'text-muted-foreground!';
+  const tone = full ? 'text-crit!' : percent >= WARN_AT ? 'text-warning!' : QUIET;
 
   return (
     <Popover open={open} onOpenChange={setVisible}>
       <PopoverTrigger asChild>
         <Button
           ref={trigger}
+          aria-label={`Context ${displayPercent}% used`}
           aria-describedby={descriptionId}
-          variant="outline"
-          size="xs"
+          variant="ghost"
+          size="icon-sm"
           data-testid="composer-context-percent"
-          className={cn('px-1.5 text-meta tabular-nums focus-visible:focus-line-inset', tone)}
+          className={cn('size-7 rounded-md hover:bg-sidebar-accent focus-visible:focus-line', tone)}
           {...pointer}
           onFocus={focus}
           onClick={activate}
@@ -147,7 +149,7 @@ function ContextCard({ percent, tokens, descriptionId, compact, source }: Contex
             }
           }}
         >
-          {displayPercent}% context
+          <ContextRing percent={displayPercent} />
         </Button>
       </PopoverTrigger>
       <PopoverContent
@@ -158,7 +160,7 @@ function ContextCard({ percent, tokens, descriptionId, compact, source }: Contex
         sideOffset={6}
         className={cn(
           'max-w-(--radix-popover-content-available-width) gap-2.5 p-3 text-control',
-          breakdown ? 'w-72' : 'w-60',
+          breakdown ? 'w-72' : 'w-64',
         )}
         {...pointer}
         onOpenAutoFocus={(event) => event.preventDefault()}
@@ -174,14 +176,40 @@ function ContextCard({ percent, tokens, descriptionId, compact, source }: Contex
   );
 }
 
+const RING_RADIUS = 6;
+const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
+
+/** The usage as a 16px ring: a faint track, filled clockwise from the top (#625). */
+function ContextRing({ percent }: { percent: number }) {
+  const filled = (Math.min(100, Math.max(0, percent)) / 100) * RING_LENGTH;
+  return (
+    <svg viewBox="0 0 16 16" className="size-4 -rotate-90" aria-hidden>
+      <circle cx="8" cy="8" r={RING_RADIUS} fill="none" strokeWidth="2" className="stroke-current opacity-20" />
+      <circle
+        cx="8"
+        cy="8"
+        r={RING_RADIUS}
+        fill="none"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeDasharray={`${filled} ${RING_LENGTH}`}
+        className={cn('stroke-current', filled === 0 && 'hidden')}
+      />
+    </svg>
+  );
+}
+
 type MeterProps = { percent: number; tokens?: string; tone: string; children?: React.ReactNode };
 
 /** The header row, then the breakdown when there is one, else a plain bar. */
 function ContextUsageMeter({ percent, tokens, tone, children }: MeterProps) {
   return (
     <>
-      <div className="flex items-center justify-between gap-2">
-        <span className="font-medium">Context</span>
+      <div data-testid="composer-context-header" className="flex flex-wrap items-baseline justify-between gap-x-2">
+        <span className="flex items-baseline gap-1.5">
+          <span className="font-medium">Context</span>
+          <span className={cn('font-medium tabular-nums', tone !== QUIET && tone)}>{percent}%</span>
+        </span>
         {tokens && <span className="text-muted-foreground tabular-nums">{tokens}</span>}
       </div>
       {children ?? (

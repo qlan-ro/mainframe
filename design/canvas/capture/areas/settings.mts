@@ -1,3 +1,5 @@
+import { addSettingsFlow } from './groups/navigation.mts';
+import { addDialogs } from './groups/settings-dialogs.mts';
 import { addStaticState } from '../static-states.mts';
 import { fail, openTab, parkPointer, seedWorkbench, stubUsage } from '../seed.mts';
 import type { CaptureArea } from '../types.mts';
@@ -38,25 +40,29 @@ const area: CaptureArea = {
       states: [
         {
           id: 'queue',
-          caption: '**Queue** (the default): Enter sends when the agent finishes; ⌥↵ steers (C9).',
+          caption:
+            '**Grouped steps by default.** Show steps while a turn runs is off. Enter queues a message and ⌥↵ steers.',
           crop: [0, 48, 1440, 484],
         },
         {
           id: 'steer',
-          caption: 'Steer sends input to the running turn. The transcript uses shadcn Message Scroller.',
+          caption:
+            '**Separate steps (opt-in).** Turn on “Show steps while a turn runs” to see each call in the plain list. Steer sends input to the running turn.',
           crop: [0, 48, 1440, 484],
           setup: async ({ page }) => {
             await page.getByTestId('settings-chat-enter-running-steer').click();
-            await page.getByTestId('settings-chat-scroller-shadcn').click();
+            await page.getByTestId('settings-chat-show-running-steps').click();
             await parkPointer(page);
           },
         },
         {
           id: 'chips',
           caption:
-            '**Mentions and commands as chips** (preview, off by default): the composer shows `@` and `/` tokens as atomic chips; the sent text is unchanged.',
+            '**Mentions and commands as chips** (preview, off by default). Chips leave the sent text unchanged. The transcript uses shadcn Message Scroller.',
           crop: [0, 48, 1440, 484],
           setup: async ({ page }) => {
+            await page.getByTestId('settings-chat-show-running-steps').click();
+            await page.getByTestId('settings-chat-scroller-shadcn').click();
             await page.getByTestId('settings-chat-chip-composer').click();
             await parkPointer(page);
           },
@@ -164,4 +170,36 @@ area.groups.push({
   ],
 });
 
+area.boards.push({ file: 'Settings-History', title: 'Clean up history', width: 3100 });
+area.groups.push({
+  board: 'Settings-History',
+  before: stubUsage,
+  seed: async ({ page }) => {
+    await seedWorkbench(page);
+    await page.route('**/api/cleanup/preview', (route) =>
+      route.fulfill({
+        json: { success: true, data: { preview: 'example', chats: 8, archived: 8, delegated: 0, runs: 0, todos: 0 } },
+        headers: { 'access-control-allow-origin': '*' },
+      }),
+    );
+    await page.getByTestId('shell-rail-settings').click();
+    await page.getByTestId('cleanup-preview').scrollIntoViewIfNeeded();
+    await parkPointer(page);
+  },
+  states: [
+    { id: 'filters', caption: 'Choose which records to review and how old they must be.' },
+    {
+      id: 'preview',
+      caption: 'Review the count across all projects before deleting anything.',
+      setup: async ({ page }) => {
+        await page.getByTestId('cleanup-preview').click();
+        await page.getByTestId('cleanup-confirm').waitFor();
+        await parkPointer(page);
+      },
+    },
+  ],
+});
+
+addDialogs(area);
+addSettingsFlow(area);
 export default area;

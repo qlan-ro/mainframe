@@ -14,7 +14,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use serde::Deserialize;
 
-use mainframe_background_tasks::kill::{KillArgs, KillError, SessionLike, kill_background_task};
+use mainframe_background_tasks::kill::KillError;
 use mainframe_background_tasks::spool_root::is_spool_task_output;
 
 use crate::ctx::AppCtx;
@@ -117,19 +117,7 @@ async fn kill(
     if ctx.core.background_tasks.get(&chat_id, &task_id).is_none() {
         return fail(StatusCode::NOT_FOUND, "task not found");
     }
-    let session_like = ctx
-        .chat
-        .chat_manager
-        .get_session_for_chat(&chat_id)
-        .map(crate::session_kill_bridge::SessionKillBridge);
-    let result = kill_background_task(KillArgs {
-        chat_id: &chat_id,
-        task_id: &task_id,
-        session: session_like.as_ref().map(|s| s as &dyn SessionLike),
-        tracker: &ctx.core.background_tasks,
-    })
-    .await;
-    match result {
+    match crate::session_kill_bridge::kill_task(&ctx, &chat_id, &task_id).await {
         Ok(outcome) => match outcome.warning {
             Some(warning) => ok(serde_json::json!({ "warning": warning })),
             None => ok_empty(),

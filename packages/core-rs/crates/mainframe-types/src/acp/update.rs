@@ -1,17 +1,4 @@
-//! `session/update` — the streaming notification and its `SessionUpdate`
-//! payload variants. Internally tagged on `sessionUpdate`, mirroring the
-//! `LeafContent`/`DaemonEvent` pattern already used in this crate
-//! (`content.rs`, `events.rs`): each variant is a newtype wrapping a
-//! dedicated struct, and `#[serde(rename_all = "snake_case")]` maps the Rust
-//! variant name straight onto the schema's tag string (`ToolCallUpdate` →
-//! `tool_call_update`).
-//!
-//! Scoped to the variants the chat facade's grammar (deltas, lifecycle,
-//! usage) needs: message/thought chunks and upserts, tool-call
-//! updates/chunks, foreground-state transitions, and usage. `terminal_*`
-//! (declined, see tool_call.rs), `plan_update`, `available_commands_update`,
-//! `config_option_update`, and `session_info_update` are not modeled — the
-//! facade emits none of them.
+//! The sessionUpdate tag selects the payload of each session/update notification.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -19,8 +6,17 @@ use serde_json::Value;
 use super::content::{ContentBlock, ContentChunk, MessageId};
 use super::extensions::MAINFRAME_META_NAMESPACE;
 use super::patch;
+use super::plan::{PlanRemoved, PlanUpdate};
 use super::session::SessionId;
 use super::tool_call::{ToolCallContentChunk, ToolCallUpdate};
+pub use super::update_background::{
+    BackgroundWork, CancelCapabilities, CancelTerminalRequest, CancelToolCallRequest,
+    TerminalExitStatus, TerminalOutput, TerminalOutputChunk, TerminalUpdate,
+};
+pub use super::update_children::{SessionMessage, SubagentUpdate, UnknownStateUpdate};
+pub use super::update_events::{
+    CompactionStatus, CompactionSummaryChunk, CompactionUpdate, Notice, NoticeSeverity,
+};
 
 /// A user/agent message or agent-thought upsert (schema `AgentMessage` /
 /// `AgentThought` / `UserMessage` — structurally identical). `content` is a
@@ -42,13 +38,9 @@ pub struct MessageUpsert {
     pub meta: Option<Option<Value>>,
 }
 
-/// Schema `StopReason` is `end_turn | max_tokens | max_turn_requests |
-/// refusal | cancelled` plus an "other" catch-all reserved for `_`-prefixed
-/// implementation extensions — it has **no built-in error reason**. The spec
-/// requires one ("Turns end with an explicit stop reason (completed,
-/// cancelled, **error**)"; edge case: "Adapter process dies mid-turn: the
-/// turn ends with an error stop reason"), so `Error` is added here as that
-/// extension, namespaced per the schema's own discipline.
+/// The stop reasons the daemon reports on `idle`. The v2 schema's `stopReason`
+/// is an open string; `error` is its failure reason (`ErrorStopReason`).
+/// `_mainframe.dev/error`, the name before v2 had one, still reads as `Error`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StopReason {
@@ -57,15 +49,18 @@ pub enum StopReason {
     MaxTurnRequests,
     Refusal,
     Cancelled,
-    #[serde(rename = "_mainframe.dev/error")]
+    #[serde(alias = "_mainframe.dev/error")]
     Error,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IdleStateUpdate {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stop_reason: Option<StopReason>,
+    /// `None` reports nothing about background work; `Some(vec![])` says none runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background: Option<Vec<BackgroundWork>>,
     #[serde(default, skip_serializing_if = "Option::is_none", rename = "_meta")]
     pub meta: Option<Value>,
 }
@@ -76,6 +71,8 @@ pub struct IdleStateUpdate {
 /// connection and every emission of that turn (live frame and resume replay).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct RunningStateUpdate {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background: Option<Vec<BackgroundWork>>,
     #[serde(default, skip_serializing_if = "Option::is_none", rename = "_meta")]
     pub meta: Option<Value>,
 }
@@ -86,7 +83,10 @@ impl RunningStateUpdate {
     pub fn started_at(started_at_ms: Option<i64>) -> Self {
         let meta = started_at_ms
             .map(|ms| serde_json::json!({ MAINFRAME_META_NAMESPACE: { "startedAtMs": ms } }));
-        Self { meta }
+        Self {
+            background: None,
+            meta,
+        }
     }
 
     /// The `startedAtMs` this update carries, if any.
@@ -99,16 +99,16 @@ impl RunningStateUpdate {
     }
 }
 
-/// Foreground-work state transition (schema `StateUpdate`). `Running` and
-/// `Idle` carry their own `_meta` (`Idle` also `stopReason`); `RequiresAction`
-/// is the one variant this vendored subset leaves without it, since nothing in
-/// the facade grammar needs it there.
+/// Foreground-work state transition (schema `StateUpdate`). `RequiresAction`
+/// carries the same turn-start `_meta` as `Running`, so a client keeps one
+/// elapsed timer while the turn waits on the user.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum SessionState {
     Running(RunningStateUpdate),
     Idle(IdleStateUpdate),
-    RequiresAction,
+    RequiresAction(RunningStateUpdate),
+    Unknown(UnknownStateUpdate),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -145,6 +145,47 @@ pub enum SessionUpdate {
     ToolCallContentChunk(ToolCallContentChunk),
     ToolCallUpdate(ToolCallUpdate),
     UsageUpdate(UsageUpdate),
+    PlanUpdate(PlanUpdate),
+    PlanRemoved(PlanRemoved),
+    ReplayComplete(ReplayComplete),
+    SessionInfoUpdate(SessionInfoUpdate),
+    SubagentUpdate(SubagentUpdate),
+    SessionMessage(SessionMessage),
+    SessionMessageChunk(ContentChunk),
+    Notice(Notice),
+    CompactionUpdate(CompactionUpdate),
+    CompactionSummaryChunk(CompactionSummaryChunk),
+    TerminalUpdate(TerminalUpdate),
+    TerminalOutputChunk(TerminalOutputChunk),
+}
+
+/// Session metadata that changed (schema `SessionInfoUpdate`): an omitted
+/// field is unchanged and `null` clears it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionInfoUpdate {
+    #[serde(
+        default,
+        deserialize_with = "crate::serde_util::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub title: Option<Option<String>>,
+    #[serde(
+        default,
+        deserialize_with = "crate::serde_util::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub updated_at: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", rename = "_meta")]
+    pub meta: Option<Value>,
+}
+
+/// Ends the replay of one `session/resume` that asked for history: sent
+/// exactly once, after the last replayed update and before current state.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ReplayComplete {
+    #[serde(default, skip_serializing_if = "Option::is_none", rename = "_meta")]
+    pub meta: Option<Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

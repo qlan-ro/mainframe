@@ -17,6 +17,9 @@ impl DaemonPluginHostDb {
 }
 
 impl PluginHostDb for DaemonPluginHostDb {
+    fn database_path(&self, _: &std::path::Path) -> Result<std::path::PathBuf, PluginError> {
+        Ok(self.db.call_blocking(|db| db.file_path())?)
+    }
     fn create_chat(&self, new_chat: NewChat) -> BoxFuture<'_, Result<Chat, PluginError>> {
         Box::pin(async move {
             self.db

@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
-import type { JsonRpcNotification, JsonRpcRequest } from '@qlan-ro/mainframe-types';
+import type { JsonRpcNotification } from '@qlan-ro/mainframe-types';
+import { AcpChildSessions } from '../src/acp-child-sessions';
+import { AcpInboundRequests } from '../src/acp-inbound-requests';
 import { AcpNotificationRouter, type NotificationMethod } from '../src/acp-notification-router';
 import { runtime } from './runtime';
 import { base64Batch } from './synthetic-history';
@@ -12,11 +14,8 @@ const SUBSCRIBE: Record<
   'session/update': (router, listener) => router.onSessionUpdate(listener),
   '_mainframe.dev/queue_state': (router, listener) => router.onQueueState(listener),
   '_mainframe.dev/transcript_cleared': (router, listener) => router.onTranscriptCleared(listener),
-  '_mainframe.dev/compaction': (router, listener) => router.onCompaction(listener),
   '_mainframe.dev/retry_status': (router, listener) => router.onRetryStatus(listener),
-  '_mainframe.dev/gate_resolved': (router, listener) => router.onGateResolved(listener),
   '_mainframe.dev/resync': (router, listener) => router.onResync(listener),
-  '_mainframe.dev/replay_complete': (router, listener) => router.onReplayComplete(listener),
   '_mainframe.dev/cursor': (router, listener) => router.onCursor(listener),
   '_mainframe.dev/turn_update': (router, listener) => router.onTurnRow(listener),
 };
@@ -34,12 +33,18 @@ function rig() {
     (method: string) =>
     (...args: unknown[]) =>
       void deliveries.push([method, ...args]);
-  const onRequestError = vi.fn();
-  const router = new AcpNotificationRouter(runtime, logged('_mainframe.dev/heartbeat'), onRequestError);
+  const inbound = new AcpInboundRequests(runtime, { result: vi.fn(), error: vi.fn() }, false);
+  const router = new AcpNotificationRouter(
+    runtime,
+    logged('_mainframe.dev/heartbeat'),
+    inbound,
+    new AcpChildSessions(),
+  );
   const unsubscribe = Object.entries(SUBSCRIBE).map(([method, on]) => on(router, logged(method)));
+  unsubscribe.push(router.onUnknownSessionUpdate(logged('session/update#unknown')));
   const notify = (method: string, params: unknown) =>
     router.handleNotification({ jsonrpc: '2.0', method, params } as JsonRpcNotification);
-  return { router, deliveries, onRequestError, unsubscribe, notify };
+  return { router, deliveries, unsubscribe, notify };
 }
 
 const chunk = (id: string) => ({
@@ -55,18 +60,18 @@ it.each<[NotificationMethod, params: object, args: unknown[]]>([
   ['_mainframe.dev/heartbeat', { sequence: 7 }, [7]],
   ['_mainframe.dev/queue_state', { sessionId: 'c', refs: [REF] }, ['c', [REF]]],
   ['_mainframe.dev/transcript_cleared', { sessionId: 'c' }, ['c']],
-  ['_mainframe.dev/compaction', { sessionId: 'c', phase: 'started' }, ['c', 'started']],
-  ['_mainframe.dev/compaction', { sessionId: 'c', phase: 'reset' }, ['c', 'reset']],
   [
     '_mainframe.dev/retry_status',
     { sessionId: 'c', attempt: 2, maxAttempts: 5, reason: 'Reconnecting... 2/5' },
     ['c', { attempt: 2, maxAttempts: 5 }],
   ],
   ['_mainframe.dev/retry_status', { sessionId: 'c', attempt: 0 }, ['c', { attempt: 0 }]],
-  ['_mainframe.dev/gate_resolved', { sessionId: 'c', requestId: 'gate-1' }, ['c', 'gate-1']],
   ['_mainframe.dev/resync', { sessionId: 'c' }, ['c']],
-  ['_mainframe.dev/replay_complete', { sessionId: 'c' }, ['c', false]],
-  ['_mainframe.dev/replay_complete', { sessionId: 'c', aborted: true }, ['c', true]],
+  [
+    'session/update',
+    { sessionId: 'c', update: { sessionUpdate: 'replay_complete' } },
+    ['c', { sessionUpdate: 'replay_complete' }],
+  ],
   ['_mainframe.dev/cursor', { sessionId: 'c', epoch: 'e', revision: 4 }, ['c', { epoch: 'e', revision: 4 }]],
   [
     '_mainframe.dev/turn_update',
@@ -79,39 +84,31 @@ it.each<[NotificationMethod, params: object, args: unknown[]]>([
   expect(deliveries).toStrictEqual([[method, ...args]]);
 });
 
+it('hands a future update type to the unknown listeners with its payload, and drops a malformed known one', () => {
+  const { notify, deliveries } = rig();
+  const future = { sessionUpdate: 'future_thing', detail: { nested: [1] } };
+  notify('session/update', { sessionId: 'c', update: future });
+  notify('session/update', { sessionId: 'c', update: { sessionUpdate: 'agent_message_chunk' } });
+  expect(deliveries).toStrictEqual([['session/update#unknown', 'c', future]]);
+  expect(warn).toHaveBeenCalledOnce();
+});
+
 it('drops an unknown method silently, and a malformed one naming the failing path but not the payload', () => {
   const { notify, deliveries } = rig();
   notify('_mainframe.dev/unknown', {});
   expect(warn).not.toHaveBeenCalled();
-  notify('_mainframe.dev/compaction', { sessionId: 'c', phase: 'not-a-phase' });
-  expect(warn).toHaveBeenCalledWith('[acp-client] dropped malformed compaction at phase');
+  notify('_mainframe.dev/retry_status', { sessionId: 'c', attempt: 'soon' });
+  expect(warn).toHaveBeenCalledWith('[acp-client] dropped malformed retry_status at attempt');
   expect(deliveries).toEqual([]);
-});
-
-it('dispatches a permission request, answers a malformed one with an error and ignores other requests', () => {
-  const { router, onRequestError } = rig();
-  const listener = vi.fn();
-  router.onPermissionRequest(listener);
-  const request = (id: string, method: string, params: unknown) =>
-    router.handleRequest({ jsonrpc: '2.0', id, method, params } as JsonRpcRequest);
-
-  request('other', 'session/cancel', {});
-  request('bad', 'session/request_permission', 'not-an-object');
-  expect(listener).not.toHaveBeenCalled();
-  expect(onRequestError).toHaveBeenCalledExactlyOnceWith('bad', -32602, expect.any(String));
-
-  const options = [{ optionId: 'allow-once', name: 'Allow', kind: 'allow_once' }];
-  request('good', 'session/request_permission', { sessionId: 'c', title: 'Run a command', options });
-  expect(listener).toHaveBeenCalledExactlyOnceWith('good', expect.objectContaining({ sessionId: 'c' }));
-  expect(onRequestError).toHaveBeenCalledTimes(1);
 });
 
 describe('replay_batch', () => {
   const METHOD = '_mainframe.dev/replay_batch';
 
-  it('fans its updates out in order, skipping a malformed one, until the listener leaves', () => {
+  it('fans its known updates out in order, skipping a malformed one, until the listener leaves', () => {
     const { notify, deliveries, unsubscribe } = rig();
-    const batch = base64Batch([chunk('m1'), { sessionUpdate: 'nope' }, chunk('m2')], 'c');
+    const malformed = { sessionUpdate: 'agent_message_chunk' };
+    const batch = base64Batch([chunk('m1'), malformed, { sessionUpdate: 'future_thing' }, chunk('m2')], 'c');
     notify(METHOD, batch);
     const expected = [
       ['session/update', 'c', chunk('m1')],
@@ -167,6 +164,21 @@ describe('turn_rows', () => {
       ['session/update', 'c', item('a2')],
       ['_mainframe.dev/turn_update', 'c', next],
       ['session/update', 'c', item('a3')],
+    ]);
+  });
+
+  it('marks a replacing message as a snapshot start before its first row, and a continuation as none', () => {
+    const { router, notify, deliveries } = rig();
+    router.onSnapshotStart((sessionId) => void deliveries.push(['snapshot start', sessionId]));
+    notify(METHOD, { sessionId: 'c', replace: true, rows: rows.slice(0, 1) });
+    notify(METHOD, { sessionId: 'c', replace: false, rows: rows.slice(1) });
+    expect(deliveries.map(([kind]) => kind)).toEqual([
+      'snapshot start',
+      '_mainframe.dev/turn_update',
+      'session/update',
+      'session/update',
+      '_mainframe.dev/turn_update',
+      'session/update',
     ]);
   });
 

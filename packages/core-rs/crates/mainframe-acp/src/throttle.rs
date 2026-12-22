@@ -8,17 +8,29 @@ use mainframe_types::acp::extensions::RevisionCursor;
 use mainframe_types::acp::update::SessionUpdate;
 use serde_json::Value;
 
+use crate::children::WorkFact;
+
 /// One frame in the throttle's FIFO: a diff-engine update, coalescible, an
-/// opaque out-of-band notification (a gate raise, a queue snapshot, …) that
+/// opaque out-of-band notification (a queue snapshot, …) or gate raise that
 /// rides the same queue so it cannot overtake still-buffered content it depends
-/// on — never coalesced, since its meaning is not a delta — or a
-/// revision-cursor boundary, coalesced down to the last one per flushed batch
-/// (its meaning IS a delta, just not a content one: only the newest boundary
-/// matters once a batch is about to go out together).
+/// on — never coalesced, since its meaning is not a delta — a fact about
+/// background work, kept in place the same way, or a revision-cursor
+/// boundary, coalesced down to the last one per flushed batch (its meaning IS
+/// a delta, just not a content one: only the newest boundary matters once a
+/// batch is about to go out together).
 #[derive(Debug, Clone, PartialEq)]
 pub enum ThrottledFrame {
     Update(SessionUpdate),
     Raw(String),
+    /// The raise of the gate with this JSON-RPC id, sent only while the
+    /// connection still holds the gate: one closed meanwhile never shows.
+    Gate {
+        rpc_id: String,
+        payload: String,
+    },
+    Work(WorkFact),
+    /// The gate with this JSON-RPC id closed, behind the raise it settles.
+    Settled(String),
     Cursor(RevisionCursor),
 }
 
@@ -52,6 +64,23 @@ impl Throttle {
     /// already queued in front of it either.
     pub fn push_raw(&mut self, now_ms: i64, frame: String) -> Vec<ThrottledFrame> {
         self.push_frame(now_ms, ThrottledFrame::Raw(frame))
+    }
+
+    pub fn push_gate(
+        &mut self,
+        now_ms: i64,
+        rpc_id: String,
+        payload: String,
+    ) -> Vec<ThrottledFrame> {
+        self.push_frame(now_ms, ThrottledFrame::Gate { rpc_id, payload })
+    }
+
+    pub fn push_work(&mut self, now_ms: i64, fact: WorkFact) -> Vec<ThrottledFrame> {
+        self.push_frame(now_ms, ThrottledFrame::Work(fact))
+    }
+
+    pub fn push_settled(&mut self, now_ms: i64, rpc_id: String) -> Vec<ThrottledFrame> {
+        self.push_frame(now_ms, ThrottledFrame::Settled(rpc_id))
     }
 
     /// Feed one revision-cursor boundary in, through the same
@@ -134,17 +163,18 @@ fn coalesce(frames: Vec<ThrottledFrame>) -> Vec<ThrottledFrame> {
 fn last_update_mut(merged: &mut [ThrottledFrame]) -> Option<&mut SessionUpdate> {
     match merged.last_mut()? {
         ThrottledFrame::Update(update) => Some(update),
-        ThrottledFrame::Raw(_) | ThrottledFrame::Cursor(_) => None,
+        ThrottledFrame::Raw(_)
+        | ThrottledFrame::Gate { .. }
+        | ThrottledFrame::Work(_)
+        | ThrottledFrame::Settled(_)
+        | ThrottledFrame::Cursor(_) => None,
     }
 }
 
-/// If `last` and `update` are same-id chunks of the same message kind,
-/// concatenate `update`'s delta onto `last` in place and report the merge.
-/// The merged chunk takes `update`'s `_meta` whenever it is `Some`: the
-/// earlier chunk's meta would otherwise win by default (it merges
-/// INTO that chunk), and if that earlier meta carried `streaming: true` while
-/// the committing update's meta dropped it, the flag would never clear on
-/// the client.
+/// If `last` and `update` are same-id chunks of the same message kind with
+/// the same `_meta`, concatenate `update`'s delta onto `last` in place and
+/// report the merge. A chunk's `_meta` describes that chunk alone, so chunks
+/// that differ there stay apart.
 fn try_merge_chunk(last: Option<&mut SessionUpdate>, update: &SessionUpdate) -> bool {
     let Some(last) = last else {
         return false;
@@ -158,17 +188,13 @@ fn try_merge_chunk(last: Option<&mut SessionUpdate>, update: &SessionUpdate) -> 
     let Some((update_id, update_delta, update_meta)) = chunk_parts(update) else {
         return false;
     };
-    let update_meta = update_meta.clone();
     let Some((last_id, last_text, last_meta)) = chunk_parts_mut(last) else {
         return false;
     };
-    if last_id != update_id {
+    if last_id != update_id || *last_meta != *update_meta {
         return false;
     }
     last_text.push_str(update_delta);
-    if update_meta.is_some() {
-        *last_meta = update_meta;
-    }
     true
 }
 
@@ -193,10 +219,8 @@ fn same_chunk_kind(a: &SessionUpdate, b: &SessionUpdate) -> bool {
 /// text chunks correctly blocks their merge, since merging is
 /// adjacent-only).
 ///
-/// The chunk's id, text delta, and its OWN `_meta` (`ContentChunk.meta` —
-/// where `content_revision` rides the item's changed `ItemMeta`, per
-/// `session_state.rs`'s chunk-extension arm; `ContentBlock::Text`'s inner
-/// `meta` is a different, content-level field, e.g. a truncation marker).
+/// The chunk's id, text delta, and its own `_meta` (`ContentChunk.meta`, not
+/// `ContentBlock::Text`'s inner content-level `meta`, e.g. a truncation marker).
 fn chunk_parts(update: &SessionUpdate) -> Option<(&str, &str, &Option<Value>)> {
     let chunk = match update {
         SessionUpdate::AgentMessageChunk(c)
@@ -210,7 +234,7 @@ fn chunk_parts(update: &SessionUpdate) -> Option<(&str, &str, &Option<Value>)> {
     }
 }
 
-fn chunk_parts_mut(update: &mut SessionUpdate) -> Option<(&str, &mut String, &mut Option<Value>)> {
+fn chunk_parts_mut(update: &mut SessionUpdate) -> Option<(&str, &mut String, &Option<Value>)> {
     let chunk = match update {
         SessionUpdate::AgentMessageChunk(c)
         | SessionUpdate::UserMessageChunk(c)
@@ -221,7 +245,7 @@ fn chunk_parts_mut(update: &mut SessionUpdate) -> Option<(&str, &mut String, &mu
         ContentBlock::Text { text, .. } => text,
         _ => return None,
     };
-    Some((chunk.message_id.as_str(), text, &mut chunk.meta))
+    Some((chunk.message_id.as_str(), text, &chunk.meta))
 }
 
 #[cfg(test)]

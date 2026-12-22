@@ -34,6 +34,7 @@ export function providerAvatarId(adapterId: string): ProviderAvatarId {
       return 'claude';
     case 'codex':
       return 'openai';
+    case 'agy':
     case 'gemini':
       return 'gemini';
     case 'opencode':
@@ -46,4 +47,10 @@ export function providerAvatarId(adapterId: string): ProviderAvatarId {
 /** The dot's fill, or null when the provider has no brand hue (render the muted ink). */
 export function providerDotColor(adapterId: string): string | null {
   return PROVIDER_DOT[providerAvatarId(adapterId)] ?? null;
+}
+
+/** A bare mark's ink: brands whose mark is coloured keep it; a monochrome mark (OpenAI's) takes the muted ink. */
+export function providerMarkColor(adapterId: string): string | null {
+  const id = providerAvatarId(adapterId);
+  return id === 'openai' ? null : (PROVIDER_DOT[id] ?? null);
 }

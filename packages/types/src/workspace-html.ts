@@ -29,7 +29,7 @@ export type WorkspaceHtmlTarget = z.infer<typeof WorkspaceHtmlTargetSchema>;
 export const WorkspaceHtmlRequestSchema = z
   .strictObject({
     ...target,
-    purpose: z.enum(['preview', 'source']),
+    purpose: z.enum(['preview', 'report', 'source']),
   })
   .refine(scoped);
 export type WorkspaceHtmlRequest = z.infer<typeof WorkspaceHtmlRequestSchema>;
@@ -49,8 +49,16 @@ export const WorkspaceHtmlRedemptionSchema = z.strictObject({ ticket });
 export type WorkspaceHtmlRedemption = z.infer<typeof WorkspaceHtmlRedemptionSchema>;
 export const WorkspaceHtmlSourceSchema = z.strictObject({ ...location, content: boundedText(10 * 1024 * 1024) });
 export type WorkspaceHtmlSource = z.infer<typeof WorkspaceHtmlSourceSchema>;
-export const WorkspaceHtmlPreviewSchema = z.strictObject({
-  ...location,
-  srcDoc: boundedText(MAX_WORKSPACE_HTML_BYTES).min(1),
+const assets = z.record(boundedText(4096), boundedText(MAX_WORKSPACE_HTML_BYTES));
+export const WorkspaceReportSchema = z.strictObject({
+  html: boundedText(10 * 1024 * 1024).min(1),
+  scripts: assets,
+  styles: assets,
+  images: assets,
 });
+export type WorkspaceReport = z.infer<typeof WorkspaceReportSchema>;
+export const WorkspaceHtmlPreviewSchema = z.union([
+  z.strictObject({ ...location, srcDoc: boundedText(MAX_WORKSPACE_HTML_BYTES).min(1) }),
+  z.strictObject({ ...location, report: WorkspaceReportSchema, hostUrl: z.string() }),
+]);
 export type WorkspaceHtmlPreview = z.infer<typeof WorkspaceHtmlPreviewSchema>;

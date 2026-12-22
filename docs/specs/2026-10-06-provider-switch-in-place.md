@@ -98,7 +98,7 @@ unchanged, so a double click is harmless.
 | Setting | Rule |
 | --- | --- |
 | Model | The request's model. Otherwise, when returning, the model last used on that native session. Otherwise `provider.<adapter>.defaultModel`. Otherwise none (CLI default). |
-| Tuning (effort, fast, ultracode, adaptiveThinking) | The request's tuning. Otherwise, when returning, the snapshot saved on that native session at switch-away. Otherwise all `null` (inherit). The existing resolver clamps it to the model. |
+| Tuning (effort, fast, ultracode, adaptiveThinking) | Per field: the request's value when it names the field (an explicit `null` resets it to inherit). Otherwise, when returning, the snapshot saved on that native session at switch-away. Otherwise `null` (inherit). An effort-only request keeps the returning session's fast, ultracode and adaptive thinking. The existing resolver clamps it to the model. |
 | Permission mode | Kept when the target supports it. Otherwise `default`. Today only `auto` is affected: Codex has `capabilities.autoMode = false`. Returning to Claude does not restore `auto`; a switch never raises privileges silently. |
 | Plan mode | Kept when `capabilities.planMode`, else `false`. Both adapters support it today. |
 | Worktree, cwd, title, tags, pin | Unchanged. They belong to the chat. |
@@ -325,7 +325,8 @@ markers, handoff ids and statuses). `FORMAT_VERSION` goes to 2, so every old sna
 **ACP replay.** No new ACP method. `get_resume_snapshot` → `get_messages` returns the composed
 list, so `session/resume` replays dividers like any system item. Revision-log cursors stay valid
 because ids are stable. The switch does not raise `Resync`; it is an ordinary append (or a removal
-when a pending segment is deleted).
+when a pending segment is deleted). Connections of the old adapter's profile lose the session once
+the switch is stored, and clients resume it on the new profile (wire-protocol Decision 44).
 
 **Idle offload and daemon restart.** Offload stores nothing new: it drops the cache and kills the
 CLI, and the next `load_chat` recomposes from rows and transcripts. `do_load_chat` composes

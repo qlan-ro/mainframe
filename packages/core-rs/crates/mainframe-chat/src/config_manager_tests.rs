@@ -185,6 +185,8 @@ fn assert_created_worktree(repo: &tempfile::TempDir) {
 
 #[path = "config_manager_tests_config.rs"]
 mod config;
+#[path = "config_manager_tests_default_model.rs"]
+mod default_model;
 
 #[path = "config_manager_tests_worktree.rs"]
 mod worktree;

@@ -9,10 +9,9 @@
  * DaemonPortProvider is kept (port-keyed hooks under the sessions runtime still
  * consume it) and fed the active target's port.
  */
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { useConnectionState } from './useConnectionState';
 import { daemonWs } from '../lib/daemon/ws-client';
-import { installSessionTodosSubscriber } from '@/store/session-todos';
 import { installAdapterModelsSubscriber } from '@/store/adapters';
 import { seedAdaptersFor } from '@/store/adapters-seed';
 import { installProviderQuotaSubscriber } from '@/store/quota';
@@ -23,6 +22,7 @@ import { seedProviderCliStatusesFor } from '@/store/cli-update-seed';
 import { installPortTunnelSubscriber } from '@/store/port-tunnels';
 import { seedPortTunnels } from '@/store/port-tunnels-seed';
 import { initLspPort } from '../lib/lsp';
+import { useAfterFirstPaint } from '@/lib/after-first-paint';
 import { DaemonPortProvider } from '../features/sessions/runtime/daemon-port-context';
 import { ActiveDaemonProvider, useActiveDaemon } from '../features/daemon/active-daemon-context';
 import { AppShell } from './AppShell';
@@ -33,8 +33,11 @@ import { useDelayedVisible } from '@/lib/use-delayed-visible';
 import { OverlayScrollbars } from './OverlayScrollbars';
 import { ThemeEffect } from './ThemeEffect';
 import { MfErrorBoundary } from '@/features/shared/MfErrorBoundary';
-import { Toaster } from '@/components/ui/sonner';
-import { ToastDetailsHost } from '@/components/overlays/ToastDetailsHost';
+
+const AppToaster = lazy(() => import('./AppToaster'));
+const ToastDetailsHost = lazy(() =>
+  import('@/components/overlays/ToastDetailsHost').then((m) => ({ default: m.ToastDetailsHost })),
+);
 
 /**
  * Inner shell — must run inside ActiveDaemonProvider so it can read the active
@@ -108,6 +111,8 @@ export function App() {
     minVisible: STARTUP_CARD_MIN_VISIBLE_MS,
   });
 
+  const painted = useAfterFirstPaint();
+
   // Wire the WS client to the port once available (AppShell's router subscribes).
   // The port useEffect handles the initial local boot connection; switchTo handles
   // subsequent daemon switches.
@@ -119,10 +124,6 @@ export function App() {
     // without this every ensureClient targets ws://127.0.0.1:0 and fails.
     void initLspPort();
   }, [port]);
-
-  // Always-on session-todos subscriber (per-chat TodoWrite list → Context tab).
-  // Mounted once so the daemon's resumeChat `todos.updated` seed is never missed.
-  useEffect(() => installSessionTodosSubscriber(), []);
 
   // Always-on adapter-catalog subscriber (adapter.models.updated). Mounted once at the
   // app root so a warm-mount thread updates when the daemon's post-backfill probe fires.
@@ -169,15 +170,12 @@ export function App() {
           title="Starting up…"
           subtitle="Connecting to the daemon. This only takes a moment."
         />
-        <Toaster
-          position="top-center"
-          offset={{ top: 56 }}
-          mobileOffset={{ top: 56 }}
-          gap={9}
-          visibleToasts={5}
-          expand
-        />
-        <ToastDetailsHost />
+        {painted && (
+          <Suspense fallback={null}>
+            <AppToaster />
+            <ToastDetailsHost />
+          </Suspense>
+        )}
       </div>
     </MfErrorBoundary>
   );

@@ -2,6 +2,7 @@ import { Terminal, type ITheme } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import { cache, watchTerminalTheme, type CachedTerminal } from './terminal-cache-lifecycle';
+import { writeCellStylesThroughCssom } from './xterm-cell-styles';
 
 export { disposeCachedTerminal, getCachedTerminal, type CachedTerminal } from './terminal-cache-lifecycle';
 
@@ -60,6 +61,7 @@ function readTerminalTheme(root: HTMLElement): ITheme {
     brightRed: color('--mf-tr-term-err', ansi.brightRed),
     brightGreen: color('--mf-tr-term-ok', ansi.brightGreen),
     selectionBackground: color('--text-selection', dark ? '#0a84ff6b' : '#0a84ff42'),
+    selectionForeground: foreground,
     scrollbarSliderBackground: `${scrollbarInk}42`,
     scrollbarSliderHoverBackground: `${scrollbarInk}6b`,
     scrollbarSliderActiveBackground: `${scrollbarInk}6b`,
@@ -102,6 +104,7 @@ export function getOrCreate(id: string): CachedTerminal {
   const fitAddon = new FitAddon();
   term.loadAddon(fitAddon);
   term.open(wrapper);
+  writeCellStylesThroughCssom(term);
 
   // Tauri's boot style nonce also covers xterm's generated styles before attachment.
   const nonce = document.head.querySelector<HTMLStyleElement>('style[nonce]')?.nonce;

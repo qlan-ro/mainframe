@@ -6,24 +6,39 @@
     "version": "1.0.0"
   },
   "capabilities": {
-    "session": {}
-  },
-  "_meta": {
-    "_mainframe.dev": {
-      "richPermissionAnswers": true,
-      "queuedPrompts": true,
-      "retryMarkers": true,
-      "heartbeatIntervalMs": 15000,
-      "itemCreationMarkers": true,
-      "replayComplete": true,
-      "authoritativeItemStreaming": true,
-      "windowedHistory": true,
-      "historySearch": true,
-      "historyAround": true,
-      "historyAroundDescendants": true,
-      "historyTrim": true,
-      "lazyToolImages": true,
-      "binaryHistoryFrames": true
+    "session": {
+      "title": {},
+      "delete": {},
+      "prompt": {
+        "_meta": {
+          "_mainframe.dev": {
+            "delivery": ["hold", "steer", "steer_only"],
+            "attachmentIds": true
+          }
+        }
+      },
+      "_meta": {
+        "_mainframe.dev": {
+          "scratchRoot": "/Users/dev/.mainframe/scratch"
+        }
+      }
+    },
+    "_meta": {
+      "_mainframe.dev": {
+        "richPermissionAnswers": true,
+        "queuedPrompts": true,
+        "retryMarkers": true,
+        "heartbeatIntervalMs": 15000,
+        "itemCreationMarkers": true,
+        "authoritativeItemStreaming": true,
+        "windowedHistory": true,
+        "historySearch": true,
+        "historyAround": true,
+        "historyAroundDescendants": true,
+        "historyTrim": true,
+        "lazyToolImages": true,
+        "binaryHistoryFrames": true
+      }
     }
   }
 }

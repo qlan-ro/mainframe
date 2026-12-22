@@ -10,14 +10,14 @@ use mainframe_types::BoxFuture;
 
 #[cfg(test)]
 pub(crate) mod fake;
-mod identity;
 mod lsof;
 mod signal;
-mod start_time;
 
-pub(crate) use identity::{Inspection, InspectionError, ProcessIdentity};
 pub use lsof::LsofError;
 pub(crate) use lsof::Writers;
+pub(crate) use mainframe_runtime::process::identity::{
+    Inspection, InspectionError, ProcessIdentity,
+};
 
 pub(crate) trait ProcessOps: Send + Sync {
     /// The pids holding each of `files` open for writing. A file that no
@@ -84,7 +84,7 @@ impl ProcessOps for OsProcesses {
     }
 
     fn inspect(&self, pid: u32) -> Inspection {
-        start_time::inspect(pid)
+        mainframe_runtime::process::identity::inspect(pid)
     }
 
     fn children(&self, pid: u32) -> BoxFuture<'_, io::Result<Vec<u32>>> {

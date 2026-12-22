@@ -6,7 +6,7 @@ impl ClaudeSession {
         *self.compaction_start.lock_recover() = Default::default();
         *self.quiescence.lock_recover() = Default::default();
         *self.cache_evidence.lock_recover() = Default::default();
-        self.set_compacting(false, sink);
+        self.end_compaction(sink);
         let mut state = self.state();
         state.active_stop_hooks.clear();
         state.presentation.invalidate(sink);
@@ -42,6 +42,15 @@ impl ClaudeSession {
         Ok(())
     }
     pub async fn interrupt(&self) -> Result<(), AdapterError> {
+        self.stop_turn(true);
+        Ok(())
+    }
+    /// Stop the turn and the tasks it waits on; tasks running apart go on.
+    pub async fn interrupt_foreground(&self) -> Result<(), AdapterError> {
+        self.stop_turn(false);
+        Ok(())
+    }
+    fn stop_turn(&self, with_background: bool) {
         if self.maintenance.suppressing() {
             self.maintenance.timeout();
         }
@@ -51,26 +60,29 @@ impl ClaudeSession {
             .presentation
             .cancel(sink.as_deref().unwrap_or(&NullSink));
         let child = self.state().child.clone();
-        let Some(child) = child else { return Ok(()) };
+        let Some(child) = child else { return };
 
         self.install_interrupt_timer(child);
         let stdin = self.stdin_clone();
         self.send_control(stdin.as_ref(), &json!({ "subtype": "interrupt" }));
-        let task_ids: Vec<String> = self
-            .state()
-            .active_tasks
-            .iter()
-            .filter(|(_, task)| !task.completed)
-            .map(|(id, _)| id.clone())
-            .collect();
-        for task_id in &task_ids {
+        let stopping = self.tasks_to_stop(with_background);
+        for task_id in &stopping {
             self.send_control(
                 stdin.as_ref(),
                 &json!({ "subtype": "stop_task", "task_id": task_id }),
             );
         }
-        self.state().active_tasks.retain(|_, task| task.completed);
-        Ok(())
+        self.state()
+            .active_tasks
+            .retain(|id, _| !stopping.contains(id));
+    }
+    fn tasks_to_stop(&self, with_background: bool) -> Vec<String> {
+        let st = self.state();
+        let runs_apart = |id: &str| st.task_events.runs_apart(&st.mainframe_chat_id, id);
+        let tasks = st.active_tasks.iter();
+        let live =
+            tasks.filter(|(id, task)| !task.completed && (with_background || !runs_apart(id)));
+        live.map(|(id, _)| id.clone()).collect()
     }
     pub(crate) fn request_context_usage(&self) {
         if self.state().child.is_none() {

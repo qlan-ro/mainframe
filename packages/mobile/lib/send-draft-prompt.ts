@@ -1,9 +1,16 @@
-import { AcpFacadeClient, acpSocketUrl, type ClientSocket } from '@qlan-ro/mainframe-client-core';
-import { MAINFRAME_META_NAMESPACE, type Chat } from '@qlan-ro/mainframe-types';
+import { PromptConnectionLost, promptRequest } from '@qlan-ro/mainframe-client-core';
+import type { Chat } from '@qlan-ro/mainframe-types';
 import type { SelectedImage } from '../components/chat/Composer';
 import { addMention, uploadAttachments } from './api';
-import { getActiveBaseUrl, getToken } from './auth';
+import { activateSession, connectFacade } from './acp-session';
 import { extractMentions } from './mention-token';
+import { UnconfirmedSend } from './unconfirmed-send';
+
+/** One first message across its attempts: a retry carries the same key and, once uploaded, the same files. */
+export interface DraftSubmission {
+  readonly key: string;
+  attachmentIds?: string[];
+}
 
 export async function sendDraftPrompt(
   serverId: string,
@@ -11,47 +18,19 @@ export async function sendDraftPrompt(
   chat: Chat,
   text: string,
   images: SelectedImage[],
-  metadata?: { command?: { name: string; source: string; args?: string } },
+  submission: DraftSubmission,
 ) {
-  const base = await getActiveBaseUrl();
-  assertActiveServer();
-  if (!base) throw new Error('Pairing required');
-  const token = await getToken(serverId);
-  assertActiveServer();
-  const url = acpSocketUrl(base, chat.adapterId, token);
-  const client = new AcpFacadeClient(
-    {
-      url: () => url,
-      createSocket: (address) => new WebSocket(address) as unknown as ClientSocket,
-      clientInfo: { name: 'mainframe-mobile', version: '1' },
-    },
-    {
-      schedule(callback, delay) {
-        const timer = setTimeout(callback, delay);
-        return () => clearTimeout(timer);
-      },
-      socketErrorMessage: () => 'Could not connect to the paired server',
-      decodeBase64: (data) => Uint8Array.from(atob(data), (character) => character.charCodeAt(0)),
-      warn: (message) => console.warn(message),
-      reportListenerFailure: (message) => console.warn(message),
-    },
-  );
+  const client = await connectFacade(serverId, chat.adapterId, assertActiveServer);
   try {
-    await client.ensureConnected();
+    await activateSession(client, chat, assertActiveServer);
+    submission.attachmentIds ??= await uploadImages(chat.id, images, assertActiveServer);
     assertActiveServer();
-    const attachments = images.length
-      ? await uploadAttachments(
-          chat.id,
-          images.map(({ name, mediaType, base64 }) => ({ name, mediaType, data: base64 })),
-          assertActiveServer,
-        )
-      : [];
-    assertActiveServer();
-    await client.prompt(chat.id, text, {
-      _meta: {
-        [MAINFRAME_META_NAMESPACE]: { attachmentIds: attachments.map(({ id }) => id), command: metadata?.command },
-      },
-    });
+    const meta = { attachmentIds: submission.attachmentIds };
+    await client.prompts
+      .start(promptRequest(chat.id, text, meta, client.prompts.extensions, submission.key))
+      .catch((error: unknown) => {
+        throw error instanceof PromptConnectionLost ? new UnconfirmedSend() : error;
+      });
   } finally {
     client.disconnect();
   }
@@ -65,4 +44,14 @@ export async function sendDraftPrompt(
       assertActiveServer,
     ).catch(() => {});
   }
+}
+
+async function uploadImages(
+  chatId: string,
+  images: SelectedImage[],
+  assertActiveServer: () => void,
+): Promise<string[]> {
+  if (!images.length) return [];
+  const files = images.map(({ name, mediaType, base64 }) => ({ name, mediaType, data: base64 }));
+  return (await uploadAttachments(chatId, files, assertActiveServer)).map(({ id }) => id);
 }

@@ -1,6 +1,6 @@
 use crate::DbError;
-use crate::migrate::run_versioned;
 pub use crate::migrate::{Migration, add_column_if_missing};
+use crate::migrate::{column, run_versioned};
 use rusqlite::Connection;
 mod base;
 mod orchestration;
@@ -13,16 +13,8 @@ mod v40_turn_bookmarks;
 mod v41_automation_delegates;
 mod v42_fork_segments;
 mod v43_chat_children;
-
-macro_rules! column {
-    ($version:expr, $table:literal, $column:literal, $ddl:literal) => {
-        Migration {
-            version: $version,
-            up: |db| add_column_if_missing(db, $table, $column, $ddl),
-        }
-    };
-}
-
+mod v49_stores;
+mod v50_cleanup;
 // Guard each column because legacy databases can have every column at version zero.
 const MIGRATIONS: &[Migration] = &[
     Migration {
@@ -282,19 +274,27 @@ const MIGRATIONS: &[Migration] = &[
         version: 47,
         up: special::v47,
     },
+    column!(
+        48,
+        "chats",
+        "deleted_at",
+        "ALTER TABLE chats ADD COLUMN deleted_at TEXT"
+    ),
+    Migration {
+        version: 49,
+        up: v49_stores::up,
+    },
+    Migration {
+        version: 50,
+        up: v50_cleanup::up,
+    },
 ];
-
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS
 }
 
-/// Highest migration version: the target a fresh DB stamps to.
 pub const LATEST_VERSION: i64 = MIGRATIONS[MIGRATIONS.len() - 1].version;
 
-/// Applies every migration whose version is greater than the DB's current
-/// `PRAGMA user_version`, each in its own transaction that also stamps the
-/// version. Legacy DBs report version 0 and re-run the whole idempotent
-/// chain; fresh DBs build from scratch.
 pub fn run_migrations(db: &Connection, target: i64) -> Result<(), DbError> {
     run_versioned(db, MIGRATIONS, target)
 }

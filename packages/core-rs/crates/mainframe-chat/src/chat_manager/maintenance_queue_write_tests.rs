@@ -188,7 +188,7 @@ async fn a_stale_unwritten_update_never_overwrites_a_later_edit() {
     row.set_delivery(DeliveryState::Rejected);
     manager.shared.deps.idle_queue_put("c", &row).unwrap();
     manager
-        .edit_queued_message("c", &id, "edited")
+        .edit_queued_message("c", &id, "edited", None)
         .await
         .unwrap();
     manager.drain_scheduled_queue("c").await.unwrap();

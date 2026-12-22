@@ -4,20 +4,22 @@
 use serde_json::Value;
 
 use super::golden::{assert_no_failures, fixture_files, roundtrip_as};
+use mainframe_types::acp::elicitation::{CreateElicitationResponse, FormElicitationRequest};
 use mainframe_types::acp::extensions::{
-    CompactionParams, CursorParams, GateResolvedParams, HeartbeatParams, HistoryAroundParams,
-    HistoryAroundResult, HistoryPageParams, HistoryPageResult, HistorySearchParams,
-    HistorySearchResult, HistoryState, HistoryTrimParams, HistoryWindow, ItemMeta,
-    MainframeCapabilities, PromptSendMeta, QueueStateParams, QueuedPromptState, ReplayBatchParams,
-    ReplayCompleteParams, ResyncParams, RetryMarker, RetryStatusParams, RichPermissionAnswer,
-    SessionDetachParams, StructuredDiff, TranscriptClearedParams, TruncationMarker, TurnRowsParams,
-    TurnUpdateParams, UsageMeta,
+    CursorParams, HeartbeatParams, HistoryAroundParams, HistoryAroundResult, HistoryPageParams,
+    HistoryPageResult, HistorySearchParams, HistorySearchResult, HistoryState, HistoryTrimParams,
+    HistoryWindow, ItemMeta, MainframeCapabilities, PromptCancelled, PromptCapabilitiesMeta,
+    PromptSendMeta, QueueStateParams, ReplayBatchParams, ResyncParams, RetryMarker,
+    RetryStatusParams, RichPermissionAnswer, SessionDetachParams, StructuredDiff,
+    TranscriptClearedParams, TruncationMarker, TurnRowsParams, TurnUpdateParams, UsageMeta,
 };
 use mainframe_types::acp::jsonrpc::{JsonRpcNotification, JsonRpcRequest, JsonRpcResponse};
 use mainframe_types::acp::permission::{RequestPermissionRequest, RequestPermissionResponse};
+use mainframe_types::acp::prompt::CancelRequestNotification;
 use mainframe_types::acp::session::{
-    CancelSessionNotification, InitializeRequest, InitializeResponse, NewSessionRequest,
-    NewSessionResponse, PromptRequest, PromptResponse, ResumeSessionRequest, ResumeSessionResponse,
+    CancelSessionNotification, DeleteSessionRequest, DeleteSessionResponse, InitializeRequest,
+    InitializeResponse, NewSessionRequest, NewSessionResponse, PromptRequest, PromptResponse,
+    ResumeSessionRequest, ResumeSessionResponse, SetSessionTitleRequest, SetSessionTitleResponse,
 };
 use mainframe_types::acp::update::UpdateSessionNotification;
 
@@ -29,12 +31,9 @@ const NOTIFICATIONS: &[&str] = &[
     "transcript-cleared",
     "session-detach",
     "resync",
-    "replay-complete",
     "replay-batch",
-    "compaction",
     "retry-status",
     "heartbeat",
-    "gate-resolved",
     "cursor",
 ];
 
@@ -54,16 +53,11 @@ const EXACT: &[(&str, Check)] = &[
         "replay-batch.params.json",
         roundtrip_as::<ReplayBatchParams>,
     ),
-    ("compaction.params.json", roundtrip_as::<CompactionParams>),
     (
         "retry-status.params.json",
         roundtrip_as::<RetryStatusParams>,
     ),
     ("heartbeat.params.json", roundtrip_as::<HeartbeatParams>),
-    (
-        "gate-resolved.params.json",
-        roundtrip_as::<GateResolvedParams>,
-    ),
     ("cursor.params.json", roundtrip_as::<CursorParams>),
     ("turn-rows.params.json", roundtrip_as::<TurnRowsParams>),
     ("turn-update.params.json", roundtrip_as::<TurnUpdateParams>),
@@ -97,10 +91,6 @@ const EXACT: &[(&str, Check)] = &[
 ];
 
 const PREFIXES: &[(&str, Check)] = &[
-    (
-        "replay-complete.params",
-        roundtrip_as::<ReplayCompleteParams>,
-    ),
     ("history-page.", roundtrip_as::<HistoryPageResult>),
     ("history-around.", roundtrip_as::<HistoryAroundResult>),
     (
@@ -114,7 +104,14 @@ const PREFIXES: &[(&str, Check)] = &[
         "extensions.prompt-send-meta",
         roundtrip_as::<PromptSendMeta>,
     ),
-    ("extensions.queued-state", roundtrip_as::<QueuedPromptState>),
+    (
+        "extensions.prompt-cancelled",
+        roundtrip_as::<PromptCancelled>,
+    ),
+    (
+        "extensions.prompt-capabilities",
+        roundtrip_as::<PromptCapabilitiesMeta>,
+    ),
     (
         "extensions.rich-permission-answer",
         roundtrip_as::<RichPermissionAnswer>,
@@ -138,12 +135,32 @@ const PREFIXES: &[(&str, Check)] = &[
         roundtrip_as::<CancelSessionNotification>,
     ),
     (
+        "cancel-request.notification",
+        roundtrip_as::<CancelRequestNotification>,
+    ),
+    (
         "session-resume.request",
         roundtrip_as::<ResumeSessionRequest>,
     ),
     (
         "session-resume.response",
         roundtrip_as::<ResumeSessionResponse>,
+    ),
+    (
+        "session-set-title.request",
+        roundtrip_as::<SetSessionTitleRequest>,
+    ),
+    (
+        "session-set-title.response",
+        roundtrip_as::<SetSessionTitleResponse>,
+    ),
+    (
+        "session-delete.request",
+        roundtrip_as::<DeleteSessionRequest>,
+    ),
+    (
+        "session-delete.response",
+        roundtrip_as::<DeleteSessionResponse>,
     ),
     ("session-update.", roundtrip_as::<UpdateSessionNotification>),
     (
@@ -153,6 +170,14 @@ const PREFIXES: &[(&str, Check)] = &[
     (
         "permission.response",
         roundtrip_as::<RequestPermissionResponse>,
+    ),
+    (
+        "elicitation.form-request",
+        roundtrip_as::<FormElicitationRequest>,
+    ),
+    (
+        "elicitation.response",
+        roundtrip_as::<CreateElicitationResponse>,
     ),
 ];
 

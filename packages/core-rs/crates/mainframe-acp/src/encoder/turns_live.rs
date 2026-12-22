@@ -26,7 +26,7 @@ use super::{
     Contribution, EncodedItem, Fact, Rounds, contribution, fact, is_delegated, stamp, stamp_of,
     stamps,
 };
-use crate::encoder::{encode_container, is_queued};
+use crate::encoder::{encode_container, is_hidden};
 use crate::turn_window::{is_lead_marker, is_prompt, is_turn_start};
 
 /// One chat's live stamp state: what the clients were last sent.
@@ -48,6 +48,7 @@ impl LiveTurns {
     /// The state after sending `containers`, a full stamped encoding of
     /// `messages` (`encode_containers`).
     pub fn seeded(messages: &[DisplayMessage], containers: &[Vec<EncodedItem>]) -> Self {
+        let cards: Vec<Cards> = messages.iter().map(cards_in).collect();
         Self {
             facts: containers
                 .iter()
@@ -65,16 +66,9 @@ impl LiveTurns {
                 .filter(|&i| is_prompt(&messages[i]))
                 .collect(),
             leads: messages.iter().map(is_lead_marker).collect(),
-            cards: Vec::new(),
-            index: CardIndex::new(),
+            index: index(&cards),
+            cards,
         }
-        .with_cards(messages)
-    }
-
-    fn with_cards(mut self, messages: &[DisplayMessage]) -> Self {
-        self.cards = messages.iter().map(cards_in).collect();
-        self.index = index(&self.cards);
-        self
     }
 
     /// Re-index the cards, and return the containers holding results of
@@ -135,22 +129,12 @@ impl LiveTurns {
         streaming: Option<StreamingLeafKind>,
     ) -> Vec<(usize, Vec<EncodedItem>)> {
         let len = messages.len();
-        let tail = messages.iter().rposition(|m| !is_queued(m));
-        let encode = |ordinal: usize| {
-            encode_container(
-                &messages[ordinal],
-                streaming.filter(|_| Some(ordinal) == tail),
-            )
-        };
+        let tail = messages.iter().rposition(|m| !is_hidden(m));
+        let leaf = |ordinal| streaming.filter(|_| Some(ordinal) == tail);
+        let encode = |ordinal: usize| encode_container(&messages[ordinal], leaf(ordinal));
         let mut moved = len < self.len();
-        self.facts.resize_with(len, Vec::new);
-        self.contributions.resize_with(len, Contribution::default);
-        self.sent.resize_with(len, Vec::new);
-        self.leads.resize(len, false);
-        let mut recard = len < self.cards.len();
-        self.cards.resize_with(len, Vec::new);
-        drop(self.prompts.split_off(&len));
-        drop(self.rounds.split_off(&len));
+        let mut recard = moved;
+        self.resize(len);
         let mut fresh: BTreeMap<usize, Vec<EncodedItem>> = BTreeMap::new();
         for ordinal in changed.into_iter().filter(|&o| o < len) {
             let items = encode(ordinal);
@@ -185,6 +169,16 @@ impl LiveTurns {
             }
         }
         out
+    }
+
+    fn resize(&mut self, len: usize) {
+        self.facts.resize_with(len, Vec::new);
+        self.contributions.resize_with(len, Contribution::default);
+        self.sent.resize_with(len, Vec::new);
+        self.leads.resize(len, false);
+        self.cards.resize_with(len, Vec::new);
+        drop(self.prompts.split_off(&len));
+        drop(self.rounds.split_off(&len));
     }
 
     /// Keep what the stamps read of container `ordinal` of `messages`, now

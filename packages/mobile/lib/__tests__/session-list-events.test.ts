@@ -82,3 +82,14 @@ it('skips notifications for a side chat identified by its parent snapshot', () =
   routeEvent({ type: 'chat.notification', chatId: temporary.id, title: 'Done', body: 'Done', level: 'success' });
   expect(useChatsStore.getState().unread.size).toBe(0);
 });
+
+it('applies status snapshots without a list request', () => {
+  useChatsStore.getState().setChats([parent]);
+  const reload = createSessionListReload();
+  const event = { type: 'chat.updated', chat: { ...parent, displayStatus: 'waiting' } } as const;
+  routeEvent(event);
+  reload.onEvent(event);
+  expect(useChatsStore.getState().chats[0]?.displayStatus).toBe('waiting');
+  expect(api.getChats).not.toHaveBeenCalled();
+  reload.dispose();
+});

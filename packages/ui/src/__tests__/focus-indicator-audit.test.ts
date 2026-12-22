@@ -110,6 +110,10 @@ const EXEMPT: Record<string, Exemption> = {
     shownBy: 'the composer card’s `focus-within` line',
     frame: 'features/chat/composer/Composer.tsx',
   },
+  'features/chat/composer/config-toolbar/model-picker/ModelPicker.tsx': {
+    count: 1,
+    shownBy: 'the model search’s 2 px Focus Blue underline, drawn on its label with `focus-within`',
+  },
   'features/chat/composer/edit/ComposerEditMode.tsx': { count: 1, shownBy: 'the edit card’s line' },
   'features/editor/inline-comments/InlineCommentWidget.tsx': {
     count: 1,

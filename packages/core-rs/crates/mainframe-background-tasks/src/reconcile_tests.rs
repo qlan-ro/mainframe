@@ -120,6 +120,7 @@ async fn a_task_is_running_only_while_something_writes_its_file() {
             TaskEvent::Started { chat_id, .. } => format!("started {chat_id}"),
             TaskEvent::Updated { chat_id, .. } => format!("updated {chat_id}"),
             TaskEvent::Ended { chat_id, .. } => format!("ended {chat_id}"),
+            TaskEvent::Abandoned { chat_id, .. } => format!("abandoned {chat_id}"),
         });
     }
     kinds.sort_unstable();

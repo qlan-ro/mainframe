@@ -54,6 +54,9 @@ pub fn handle_notification(
         "item/plan/delta" => decode(method, params, |p: PlanDeltaParams| {
             handle_plan_delta(p, state)
         }),
+        "turn/plan/updated" => decode(method, params, |p| {
+            crate::turn_plan::handle_turn_plan_updated(p, sink, state)
+        }),
         "turn/completed" => decode(method, params, |p: TurnCompletedParams| {
             handle_turn_completed(p, sink, state)
         }),

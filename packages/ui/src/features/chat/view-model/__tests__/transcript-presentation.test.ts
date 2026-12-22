@@ -49,7 +49,7 @@ it('maps text ranges, joined thoughts, calls and images onto their parts, which 
       },
     ]),
   );
-  expect({ ...mapped, metadata: undefined }).toEqual(plain);
+  expect({ ...mapped, metadata: undefined }).toEqual({ ...plain, metadata: undefined });
   expect(mapped).toMatchObject({
     content: [
       { type: 'reasoning', text: 'a😀b' },

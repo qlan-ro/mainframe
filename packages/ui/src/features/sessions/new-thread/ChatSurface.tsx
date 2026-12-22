@@ -10,7 +10,7 @@
  *   project pill is active, or by the ChatEmptyState welcome flow itself —
  *   Tasks 11-13) shows the ChatThread with the Welcome empty-state in its
  *   message column; the composer stays live so the first send still flows
- *   through onNew → coordinator → ONE createChat (no chat is created until the
+ *   through onNew → coordinator → ONE `session/new` (no chat is created until the
  *   first send, D3).
  * - A new local thread with NO project resolved shows the same Welcome
  *   empty-state in its choose-project form: the welcome screen owns the

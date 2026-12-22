@@ -231,12 +231,8 @@ impl Wire {
 /// but `id`, `part` and `role`. Windows are measured without them, so the
 /// facts never change which turns a window holds.
 fn fact_bytes(item: &EncodedItem) -> usize {
-    let (EncodedItem::Message { meta, .. }
-    | EncodedItem::Thought { meta, .. }
-    | EncodedItem::ToolCall { meta, .. }) = item;
-    let turn = meta
-        .as_ref()
-        .and_then(|meta| meta.get(mainframe_types::acp::extensions::MAINFRAME_META_NAMESPACE))
+    let turn = item
+        .namespace()
         .and_then(|ns| ns.get("turn"))
         .and_then(serde_json::Value::as_object);
     turn.into_iter()

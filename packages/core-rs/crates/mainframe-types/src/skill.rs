@@ -32,6 +32,15 @@ pub struct Skill {
     pub invocation_name: Option<String>,
 }
 
+/// A skill a prompt runs by name, for a runtime that loads it from a
+/// structured selection (Codex `turn/start` input `{type: "skill"}`) rather
+/// than from the prompt's text. `path` is the skill's `SKILL.md`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillInvocation {
+    pub name: String,
+    pub path: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentConfig {

@@ -67,7 +67,7 @@ async fn lifecycle_flows_match_recorded_base_sequences() {
         })
         .await
         .unwrap();
-    manager.rename_chat(&chat.id, "renamed");
+    manager.rename_chat(&chat.id, "renamed").unwrap();
     manager
         .enable_worktree(&chat.id, "main", "golden")
         .await

@@ -15,14 +15,17 @@
 import type { AdapterModel, Chat, EffortLevel, FeatureKey } from '@qlan-ro/mainframe-types';
 import { FEATURE_LABELS, displayEffort, effectiveFeature, type TuningDefaults } from '@/lib/model-tuning';
 
+/** `effort: null` gives the chat's choice up: it inherits again. `both` is one gesture, asked about once. */
 export type TuningChangeRequest =
   | { kind: 'model'; to: string }
-  | { kind: 'effort'; to: EffortLevel }
+  | { kind: 'effort'; to: EffortLevel | null }
+  | { kind: 'both'; model: string; effort: EffortLevel }
   | { kind: 'feature'; key: FeatureKey; to: boolean };
 
 export type TuningChange =
   | { kind: 'model'; from: string | null; to: string }
-  | { kind: 'effort'; from: EffortLevel | null; to: EffortLevel }
+  | { kind: 'effort'; from: EffortLevel | null; to: EffortLevel | null }
+  | { kind: 'both'; from: string | null; to: string }
   | { kind: 'feature'; key: FeatureKey; from: boolean; to: boolean; featureLabel: string };
 
 export interface TuningWarningContext {
@@ -44,12 +47,23 @@ export function resolveTuningChange(ctx: TuningWarningContext, request: TuningCh
   switch (request.kind) {
     case 'model':
       return { kind: 'model', from: ctx.model?.id ?? chat.model ?? null, to: request.to };
-    case 'effort':
+    case 'effort': {
+      const model = ctx.model ?? NO_MODEL;
+      const inherited = { ...chat, effort: null, sessionEffort: undefined };
       return {
         kind: 'effort',
-        from: displayEffort(chat, ctx.model ?? NO_MODEL, ctx.providerDefaults).value,
-        to: request.to,
+        from: displayEffort(chat, model, ctx.providerDefaults).value,
+        to: request.to ?? displayEffort(inherited, model, ctx.providerDefaults).value,
       };
+    }
+    case 'both': {
+      const from = displayEffort(chat, ctx.model ?? NO_MODEL, ctx.providerDefaults).value;
+      return {
+        kind: 'both',
+        from: `${ctx.model?.id ?? chat.model ?? ''} ${from ?? ''}`,
+        to: `${request.model} ${request.effort}`,
+      };
+    }
     case 'feature': {
       return {
         kind: 'feature',

@@ -44,7 +44,13 @@ pub struct ParsedCommand {
     pub user_text: String,
 }
 
+/// The CLI writes a slash command as a message that opens with its envelope;
+/// a prompt that only quotes the tags is the user's own text.
 pub(crate) fn parse_command_message(text: &str) -> Option<ParsedCommand> {
+    let body = text.trim_start();
+    if !body.starts_with("<command-name>") && !body.starts_with("<command-message>") {
+        return None;
+    }
     // COMMAND_NAME_RE = /<command-name>\/?([^<]*)<\/command-name>/
     let command_name = capture_tag(text, "<command-name>", "</command-name>", true)?;
 
@@ -136,42 +142,39 @@ fn match_image_note(c: &[char], start: usize) -> Option<usize> {
     Some(i)
 }
 
+/// A reply to a Mainframe command opens with the response tag the command asked
+/// for (`mainframe-services` `wrap_mainframe_command`). Only a leading tag is
+/// one; a tag later in the text is prose about it and stays.
 pub(crate) fn strip_mainframe_command_tags(text: &str) -> String {
-    // MAINFRAME_CMD_RESPONSE_RE = /<mainframe-command-response[^>]*>([\s\S]*?)<\/mainframe-command-response>/
-    if let Some(captured) = capture_mainframe_response(text) {
+    let body = text.trim_start();
+    if !body.starts_with(COMMAND_TAG) {
+        return text.trim().to_string();
+    }
+    if let Some(captured) = capture_mainframe_response(body) {
         return captured.trim().to_string();
     }
-    // MAINFRAME_CMD_WRAPPER_RE = /<mainframe-command[^>]*>[\s\S]*?<\/mainframe-command>/ (first only)
-    remove_mainframe_wrapper(text).trim().to_string()
+    remove_mainframe_wrapper(body).trim().to_string()
 }
 
-fn capture_mainframe_response(text: &str) -> Option<String> {
+const COMMAND_TAG: &str = "<mainframe-command";
+
+fn capture_mainframe_response(text: &str) -> Option<&str> {
     const TAG: &str = "<mainframe-command-response";
     const CLOSE: &str = "</mainframe-command-response>";
-    let tag_start = text.find(TAG)?;
-    let after_tag = tag_start + TAG.len();
-    // [^>]*> — the rest of the open tag.
-    let gt = text[after_tag..].find('>')?;
-    // ensure no '>' skipped implicitly by [^>]* — find already returns first '>'.
-    let content_start = after_tag + gt + 1;
-    let close_rel = text[content_start..].find(CLOSE)?; // non-greedy = first
-    Some(text[content_start..content_start + close_rel].to_string())
+    let after_tag = text.find(TAG)? + TAG.len();
+    let content_start = after_tag + text[after_tag..].find('>')? + 1;
+    let close_rel = text[content_start..].find(CLOSE)?;
+    Some(&text[content_start..content_start + close_rel])
 }
 
-/// Streaming-safe: an open `<mainframe-command...>` with no
-/// close tag yet — whether the open tag itself is still incomplete or the
-/// body just hasn't closed — is a wrapper mid-stream, not absent text. Both
-/// cases drop from `tag_start` to the end of input rather than passing the
-/// raw wrapper through, so a chunk boundary can never leak it to the UI. Only
-/// the true "no tag at all" case (`text.find(TAG)` fails) leaves the text
-/// unchanged.
+/// Streaming-safe: a leading wrapper whose open tag or body has not closed
+/// yet drops to the end of input, so a chunk boundary never leaks it.
 fn remove_mainframe_wrapper(text: &str) -> String {
-    const TAG: &str = "<mainframe-command";
     const CLOSE: &str = "</mainframe-command>";
-    let Some(tag_start) = text.find(TAG) else {
+    let Some(tag_start) = text.find(COMMAND_TAG) else {
         return text.to_string();
     };
-    let after_tag = tag_start + TAG.len();
+    let after_tag = tag_start + COMMAND_TAG.len();
     let Some(gt) = text[after_tag..].find('>') else {
         return text[..tag_start].to_string();
     };

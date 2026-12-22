@@ -1,19 +1,15 @@
-//! Production `PromptPort`/`ResumePort` over the live `ChatManager` — the impls
-//! the port traits' docs in `mainframe-acp` promise: `send_prompt` →
-//! `ChatManager::send_message`, `cancel` → `interrupt_chat` (which ends the
-//! turn cancelled and clears open gates), `resume_snapshot` →
-//! `get_resume_snapshot`.
+//! Production `ResumePort`/`GatePort` over the live `ChatManager`: the impl
+//! the resume port's docs in `mainframe-acp` promise (`resume_snapshot` →
+//! `get_resume_snapshot`) and the gate-apply seam.
 
 use std::sync::Arc;
 
-use mainframe_acp::prompt::{BoxFuture, PromptAcceptance, PromptError, PromptPort};
 use mainframe_acp::resume::{ResumePort, ResumeSnapshot, SnapshotReader, SnapshotReply};
-use mainframe_adapter_api::AdapterError;
-use mainframe_chat::chat_manager::{ChatManager, CommandMeta, SendError};
+use mainframe_chat::chat_manager::ChatManager;
 use mainframe_chat::permission_handler::PermissionError;
-use mainframe_types::acp::extensions::{PromptRemedy, PromptSendMeta};
+use mainframe_types::BoxFuture;
 use mainframe_types::acp::jsonrpc::JsonRpcErrorObject;
-use mainframe_types::adapter::ControlResponse;
+use mainframe_types::adapter::{ControlRequest, ControlResponse};
 
 #[derive(Clone)]
 pub struct ManagerPorts {
@@ -24,102 +20,6 @@ impl ManagerPorts {
     pub fn new(manager: Option<Arc<ChatManager>>) -> Self {
         Self { manager }
     }
-
-    fn require(&self) -> Result<&Arc<ChatManager>, PromptError> {
-        self.manager
-            .as_ref()
-            .ok_or_else(|| PromptError::new("chat manager unavailable"))
-    }
-}
-
-impl PromptPort for ManagerPorts {
-    fn send_prompt<'a>(
-        &'a self,
-        session_id: &'a str,
-        text: &'a str,
-        send_meta: PromptSendMeta,
-    ) -> BoxFuture<'a, Result<PromptAcceptance, PromptError>> {
-        Box::pin(async move {
-            let manager = self.require()?;
-            if send_meta.wants_steer()
-                && let Some(acceptance) = steer_prompt(
-                    manager,
-                    session_id,
-                    text,
-                    send_meta.attachment_ids.as_deref(),
-                )
-                .await?
-            {
-                return Ok(acceptance);
-            }
-            let command = send_meta.command.map(|c| CommandMeta {
-                name: c.name,
-                source: c.source,
-                args: c.args,
-            });
-            let queued_message_id = manager
-                .send_message_with_queue_id(
-                    session_id,
-                    text,
-                    send_meta.attachment_ids.as_deref(),
-                    command,
-                )
-                .await
-                .map_err(prompt_error)?;
-            Ok(PromptAcceptance {
-                queued_position: queued_message_id
-                    .as_ref()
-                    .map(|_| manager.queued_message_count(session_id).max(1) as i64),
-                queued_message_id,
-            })
-        })
-    }
-
-    fn cancel<'a>(&'a self, session_id: &'a str) -> BoxFuture<'a, Result<(), PromptError>> {
-        Box::pin(async move {
-            self.require()?
-                .stop_chat(session_id)
-                .await
-                .map(|_| ())
-                .map_err(prompt_error)
-        })
-    }
-}
-
-/// Folds a prompt into the running turn. `None` when it cannot be steered (the
-/// turn just ended, or the adapter has no steer): the caller then sends it the
-/// ordinary way, which queues it behind a running turn.
-async fn steer_prompt(
-    manager: &ChatManager,
-    chat_id: &str,
-    text: &str,
-    attachment_ids: Option<&[String]>,
-) -> Result<Option<PromptAcceptance>, PromptError> {
-    if let Err(error) = manager
-        .steer_with_attachments(chat_id, text, attachment_ids)
-        .await
-    {
-        steer_fallback(&error)?;
-        tracing::debug!(chat_id, error = %error, "steer unavailable, queueing instead");
-        return Ok(None);
-    }
-    let queued = manager.queued_message_count(chat_id);
-    Ok(Some(PromptAcceptance {
-        queued_position: (queued > 0).then_some(queued as i64),
-        queued_message_id: None,
-    }))
-}
-
-/// Whether a failed steer may be sent the ordinary way. Only when it certainly
-/// never reached the agent: otherwise resending could deliver it twice, so the
-/// user is told instead.
-fn steer_fallback(error: &SendError) -> Result<(), PromptError> {
-    if error.never_delivered() {
-        return Ok(());
-    }
-    Err(PromptError::new(format!(
-        "Could not confirm that the agent received this message ({error}). Check the conversation before sending it again."
-    )))
 }
 
 fn history_load_error(
@@ -163,7 +63,7 @@ impl ResumePort for ManagerPorts {
                     .try_read_resume_snapshot(session_id, read)
                     .await
                     .map_err(|(error, _)| history_load_error(session_id, error)),
-                None => Ok(read(&[], None, None)),
+                None => Ok(read(&[], None, Vec::new())),
             }
         })
     }
@@ -208,7 +108,7 @@ impl ResumePort for ManagerPorts {
                 None => ResumeSnapshot {
                     messages: Vec::new(),
                     streaming: None,
-                    pending: None,
+                    pending: Vec::new(),
                 },
             }
         })
@@ -218,6 +118,12 @@ impl ResumePort for ManagerPorts {
         self.manager
             .as_ref()
             .is_some_and(|manager| manager.is_chat_working(session_id))
+    }
+
+    fn gate_runs_apart(&self, session_id: &str, request: &ControlRequest) -> bool {
+        self.manager
+            .as_ref()
+            .is_some_and(|manager| manager.gate_runs_apart(session_id, request))
     }
 
     fn turn_started_at_ms(&self, session_id: &str) -> Option<i64> {
@@ -250,62 +156,5 @@ impl GatePort for ManagerPorts {
                 None => Err(PermissionError::ManagerUnavailable),
             }
         })
-    }
-}
-
-/// A refused send's text, plus the remedy the client can offer for it.
-fn prompt_error(err: SendError) -> PromptError {
-    let remedy = matches!(
-        err,
-        SendError::Adapter(AdapterError::NativeSessionArchived(_))
-    )
-    .then_some(PromptRemedy::UnarchiveNativeSession);
-    PromptError {
-        message: err.to_string(),
-        remedy,
-        never_delivered: err.never_delivered(),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_refusal_says_whether_the_agent_certainly_did_not_get_the_prompt() {
-        let refused = [
-            SendError::NotRunning("c1".into()),
-            SendError::HandoffTooLarge("Codex".into()),
-            SendError::Adapter(AdapterError::DeliveryRejected("no such thread".into())),
-            SendError::Adapter(AdapterError::ProjectDirMissing("gone".into())),
-            SendError::Adapter(AdapterError::NativeSessionArchived("archived".into())),
-        ];
-        for error in refused {
-            assert!(prompt_error(error).never_delivered);
-        }
-        let unanswered = SendError::Adapter(AdapterError::Message("timed out".into()));
-        assert!(!prompt_error(unanswered).never_delivered);
-    }
-
-    #[test]
-    fn a_steer_is_resent_only_when_it_never_reached_the_agent() {
-        let refused = [
-            SendError::NoActiveTurn("c1".into()),
-            SendError::SteerUnsupported("c1".into()),
-            SendError::NotRunning("c1".into()),
-            SendError::Adapter(AdapterError::DeliveryRejected("turn ended".into())),
-            SendError::Adapter(AdapterError::StdinFull("s1".into())),
-        ];
-        for error in refused {
-            assert!(steer_fallback(&error).is_ok(), "{error}");
-        }
-        let unknown = SendError::Adapter(AdapterError::Message("timed out".into()));
-        let told = steer_fallback(&unknown).unwrap_err();
-        assert!(
-            told.message.contains("Check the conversation"),
-            "{}",
-            told.message
-        );
-        assert!(told.message.contains("timed out"));
     }
 }

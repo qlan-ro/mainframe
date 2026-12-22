@@ -1,11 +1,5 @@
-//! The container-delta half of [`RevisionLog`]: `seed_containers` and
-//! `record_delta` mirror `session_state/containers.rs` exactly, over this log's
-//! `(revision, EncodedItem)` records instead of bare items. The outcomes,
-//! revision stamps, and tombstones `record_delta` produces for an equivalent
-//! sequence of snapshots must match `record`'s — only the work to reach them
-//! differs.
-
-use std::collections::HashSet;
+//! How [`RevisionLog`] learns of items: the resume seed, and each display
+//! revision as a container delta.
 
 use super::{RecordOutcome, RevisionLog};
 use crate::encoder::EncodedItem;
@@ -13,125 +7,101 @@ use crate::encoder::delta::EncodedDelta;
 
 impl RevisionLog {
     /// Mark `containers` as the baseline at the current revision, with no
-    /// bump — only takes effect the first time, while the log is unseeded.
+    /// bump — only takes effect the first time, while the log is unseeded. A
+    /// `session/resume` whose log has never recorded anything calls this with
+    /// the resume snapshot, so later live revisions delta against what that
+    /// reply actually sent.
     pub fn seed_containers(&mut self, containers: &[Vec<EncodedItem>]) {
         if self.seeded {
             return;
         }
         self.seeded = true;
-        for items in containers {
-            for item in items {
-                self.items
-                    .insert(item.id().to_string(), (self.revision, item.clone()));
-            }
+        for item in containers.iter().flatten() {
+            self.items
+                .insert(item.id().to_string(), (self.revision, item.clone()));
         }
         self.containers.seed(containers);
     }
 
-    /// Record one container delta. `full` is called only when this log is
-    /// unseeded and `delta` is incremental — the fresh-attach path, which
-    /// `record_delta` must still record in full exactly as `record` does
-    /// today.
+    /// Record one display revision: one bump, only when an item changed,
+    /// appeared, vanished or moved to another container. A changed or new item is stamped with the new
+    /// revision; an unchanged one keeps its old one, so [`Self::plan`] can
+    /// tell "not yet seen past the cursor" apart from "touched since". Only
+    /// the changed containers' items are compared. `full` is called only when
+    /// this log is unseeded and `delta` is incremental: the fresh-attach path,
+    /// which still records the whole transcript.
     pub fn record_delta(
         &mut self,
         delta: &EncodedDelta,
         full: impl FnOnce() -> Vec<Vec<EncodedItem>>,
     ) -> RecordOutcome {
-        if delta.full {
-            return self.record_full(&delta_containers(delta));
+        let built;
+        let delta = if delta.full || self.seeded {
+            delta
+        } else {
+            built = EncodedDelta::full(full());
+            &built
+        };
+        let mut vanished = self.containers.old_ids_for(delta);
+        for item in delta.items() {
+            vanished.remove(item.id());
         }
-        if !self.seeded {
-            return self.record_full(&full());
+        let is_tool_call = |id: &String| {
+            let held = self.items.get(id);
+            matches!(held, Some((_, EncodedItem::ToolCall { .. })))
+        };
+        if vanished.iter().any(is_tool_call) {
+            return RecordOutcome::ToolCallVanished;
         }
-        self.record_incremental(delta)
-    }
-
-    fn record_full(&mut self, containers: &[Vec<EncodedItem>]) -> RecordOutcome {
-        let moved = self
-            .containers
-            .positions_changed(&EncodedDelta::full(containers.to_vec()));
-        let flattened: Vec<EncodedItem> = containers.iter().flatten().cloned().collect();
-        let outcome = self.record(&flattened);
+        self.items_compared += delta.items().count() as u64;
+        let changed: Vec<&EncodedItem> = delta
+            .items()
+            .filter(|item| !matches!(self.items.get(item.id()), Some((_, prev)) if prev == *item))
+            .collect();
+        let moved = self.containers.positions_changed(delta);
+        let outcome = if vanished.is_empty() && changed.is_empty() && !moved {
+            RecordOutcome::Unchanged
+        } else {
+            RecordOutcome::Recorded(self.advance(vanished, changed))
+        };
         if moved {
             self.structure_revision = self.revision;
         }
-        if !matches!(outcome, RecordOutcome::ToolCallVanished) {
-            self.containers.seed(containers);
-        }
+        self.containers.update(delta);
         outcome
     }
 
-    fn note_structure_change(&mut self, delta: &EncodedDelta) {
-        if self.containers.positions_changed(delta) {
-            self.structure_revision = self.revision;
-        }
-    }
-
-    fn record_incremental(&mut self, delta: &EncodedDelta) -> RecordOutcome {
-        let old_ids = self.containers.old_ids_for(delta);
-        let new_ids: HashSet<&str> = delta
-            .changes
-            .iter()
-            .flat_map(|(_, items)| items.iter().map(EncodedItem::id))
-            .collect();
-
-        let mut vanished_ids = Vec::new();
-        for id in &old_ids {
-            if new_ids.contains(id.as_str()) {
-                continue;
-            }
-            if let Some((_, item)) = self.items.get(id.as_str())
-                && matches!(item, EncodedItem::ToolCall { .. })
-            {
-                return RecordOutcome::ToolCallVanished;
-            }
-            vanished_ids.push(id.clone());
-        }
-
-        self.items_compared += delta
-            .changes
-            .iter()
-            .map(|(_, items)| items.len() as u64)
-            .sum::<u64>();
-        let changed_items: Vec<&EncodedItem> = delta
-            .changes
-            .iter()
-            .flat_map(|(_, items)| items.iter())
-            .filter(|item| !matches!(self.items.get(item.id()), Some((_, prev)) if prev == *item))
-            .collect();
-
-        if vanished_ids.is_empty() && changed_items.is_empty() {
-            self.containers.update(delta);
-            return RecordOutcome::Unchanged;
-        }
-
+    fn advance(
+        &mut self,
+        vanished: impl IntoIterator<Item = String>,
+        changed: Vec<&EncodedItem>,
+    ) -> u64 {
         self.revision += 1;
-        let rev = self.revision;
-        self.note_structure_change(delta);
         self.seeded = true;
-        for id in vanished_ids {
+        for id in vanished {
             if let Some((_, item)) = self.items.remove(&id) {
-                self.push_tombstone(rev, item);
+                self.push_tombstone(self.revision, item);
             }
         }
-        for item in changed_items {
+        for item in changed {
             self.items
-                .insert(item.id().to_string(), (rev, item.clone()));
+                .insert(item.id().to_string(), (self.revision, item.clone()));
         }
-        self.containers.update(delta);
-        RecordOutcome::Recorded(rev)
+        self.revision
     }
 }
 
-/// `delta.changes`, ascending by ordinal, as a plain per-container list —
-/// valid only for a `full` delta, whose `changes` covers every ordinal
-/// `0..len` by construction (`EncodedDelta::full`).
-fn delta_containers(delta: &EncodedDelta) -> Vec<Vec<EncodedItem>> {
-    delta
-        .changes
-        .iter()
-        .map(|(_, items)| items.clone())
-        .collect()
+/// Flat snapshots for tests that do not care how items are grouped: one
+/// container per item.
+#[cfg(test)]
+impl RevisionLog {
+    pub(crate) fn record(&mut self, items: &[EncodedItem]) -> RecordOutcome {
+        self.record_delta(&EncodedDelta::one_each(items), Vec::new)
+    }
+
+    pub(crate) fn seed(&mut self, items: &[EncodedItem]) {
+        self.seed_containers(&EncodedDelta::one_each(items).into_containers());
+    }
 }
 
 #[cfg(test)]

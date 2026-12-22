@@ -1,5 +1,7 @@
-import type { Chat, SessionTuning } from '@qlan-ro/mainframe-types';
-import { createChat, setChatConfig, setChatTuning } from '../../../lib/api/chats';
+import type { Chat } from '@qlan-ro/mainframe-types';
+import { draftConfigValues } from '@qlan-ro/mainframe-client-core/sessions/session-config';
+import { createAcpSession } from '../../../lib/daemon/acp-sessions';
+import { applySetupConfig } from '../../../lib/daemon/acp-session-config';
 import { enableWorktree } from '../../../lib/api/git';
 import { mfToast } from '../../../lib/toast';
 import type { DraftCfg } from './draft-config';
@@ -18,18 +20,9 @@ export function requireInitializedDraft(localId: string, cfg: DraftCfg): Initial
   return cfg as InitializedDraft;
 }
 
-export async function applyDraftTuning(port: number, chatId: string, cfg: InitializedDraft): Promise<void> {
-  const tuning: SessionTuning = {};
-  tuning.effort = cfg.effort;
-  if (cfg.fast != null) tuning.fast = cfg.fast;
-  if (cfg.ultracode != null) tuning.ultracode = cfg.ultracode;
-  if (cfg.adaptiveThinking != null) tuning.adaptiveThinking = cfg.adaptiveThinking;
-  const results = await Promise.allSettled([
-    setChatTuning(port, chatId, tuning),
-    setChatConfig(port, chatId, { planMode: cfg.planMode }),
-  ]);
-  const failure = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
-  if (failure) throw failure.reason;
+/** The draft's settings on the new chat, through `session/set_config_option` on its adapter's connection. */
+export function applyDraftTuning(port: number, chatId: string, cfg: InitializedDraft): Promise<void> {
+  return applySetupConfig(port, cfg.adapterId, chatId, draftConfigValues(cfg));
 }
 
 export async function applyPendingWorktree(port: number, chatId: string, cfg: DraftCfg): Promise<void> {
@@ -48,13 +41,12 @@ export async function applyPendingWorktree(port: number, chatId: string, cfg: Dr
 
 export function createDraftChat(port: number, cfg: InitializedDraft): Promise<Chat> {
   const useWorktree = cfg.projectId != null && cfg.temporary !== true;
-  return createChat(port, {
-    ...(cfg.projectId != null ? { projectId: cfg.projectId } : { noProject: true }),
-    adapterId: cfg.adapterId,
+  const { worktreePath: path, branchName } = cfg;
+  return createAcpSession(port, cfg.adapterId, {
+    ...(cfg.projectId != null && { projectId: cfg.projectId }),
+    ...(useWorktree && path !== undefined && branchName !== undefined && { worktree: { path, branchName } }),
     model: cfg.model,
     permissionMode: cfg.permissionMode,
-    ...(useWorktree && cfg.worktreePath !== undefined ? { worktreePath: cfg.worktreePath } : {}),
-    ...(useWorktree && cfg.branchName !== undefined ? { branchName: cfg.branchName } : {}),
-    ...(cfg.temporary === true ? { temporary: true } : {}),
+    ...(cfg.temporary === true && { temporary: true }),
   });
 }

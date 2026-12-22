@@ -1,10 +1,11 @@
-import { MV_DARK, MV_IMAGE_VIEWER_BACKDROP, MV_LIGHT } from '../../theme/tokens';
+import { MV_DARK, MV_LIGHT } from '../../theme/tokens';
 import { useEffect, useState } from 'react';
-import { Modal, View, Image, Pressable, Dimensions, StatusBar } from 'react-native';
+import { Modal, View, Image, Pressable, Dimensions } from 'react-native';
 import { X, ChevronLeft, ChevronRight, ImageOff } from 'lucide-react-native';
 import { Text } from '../ui/text';
 import { Spin } from '../ui/spin';
 import { useToolImage } from '../../hooks/useToolImage';
+import { useStatusBarOverride } from '../../store/status-bar';
 
 interface ImageItem {
   mediaType: string;
@@ -48,12 +49,16 @@ interface ImageLightboxProps {
 
 export function ImageLightbox({ images, initialIndex, visible, onClose }: ImageLightboxProps) {
   const [index, setIndex] = useState(initialIndex);
+  const [presented, setPresented] = useState(false);
   const { width, height } = Dimensions.get('window');
+  // iOS gives a full-screen modal the status bar, but keeps the style it captured until JS changes it after onShow.
+  useStatusBarOverride(visible && presented ? 'light-content' : null);
 
   // Callers that keep the lightbox mounted across opens would otherwise reuse the
   // index from the previous open, showing the wrong image.
   useEffect(() => {
     if (visible) setIndex(initialIndex);
+    else setPresented(false);
   }, [visible, initialIndex]);
 
   const image = images[index];
@@ -63,10 +68,16 @@ export function ImageLightbox({ images, initialIndex, visible, onClose }: ImageL
   const hasNext = index < images.length - 1;
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <StatusBar barStyle="light-content" />
+    <Modal
+      visible={visible}
+      presentationStyle="fullScreen"
+      animationType="fade"
+      onShow={() => setPresented(true)}
+      onRequestClose={onClose}
+    >
       <View
-        style={{ flex: 1, backgroundColor: MV_IMAGE_VIEWER_BACKDROP, justifyContent: 'center', alignItems: 'center' }}
+        testID="mf-lightbox"
+        style={{ flex: 1, backgroundColor: MV_DARK.windowBg, justifyContent: 'center', alignItems: 'center' }}
       >
         {/* Close button */}
         <Pressable

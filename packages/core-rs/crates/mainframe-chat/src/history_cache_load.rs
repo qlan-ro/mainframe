@@ -13,8 +13,15 @@ impl HistorySnapshotCache {
         session: &dyn AdapterSession,
         context: Option<&str>,
     ) -> Option<HistoryFingerprint> {
-        let context = context?;
-        let mut fingerprint = HistoryFingerprint::compute(&session.history_sources().await).await?;
+        Self::fingerprint_of(&session.history_sources().await, context?).await
+    }
+
+    /// The fingerprint of `sources` for a load made in `context`.
+    pub(crate) async fn fingerprint_of(
+        sources: &[std::path::PathBuf],
+        context: &str,
+    ) -> Option<HistoryFingerprint> {
+        let mut fingerprint = HistoryFingerprint::compute(sources).await?;
         fingerprint.context = context.to_owned();
         Some(fingerprint)
     }

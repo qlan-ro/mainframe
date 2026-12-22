@@ -187,3 +187,38 @@ it('projects both replayed files with the same name into previewable attachments
   ]);
   expect(container.metadata?.custom?.mainframe).toMatchObject({ attachmentPreviews: attachedFiles });
 });
+
+describe('convertUserContainer — resource links', () => {
+  const link = (uri: string, name: string, extra: Record<string, unknown> = {}): ContentBlock =>
+    ({ type: 'resource_link', uri, name, ...extra }) as ContentBlock;
+
+  it.each([
+    {
+      name: 'links read in place, spaced from the words around them',
+      blocks: [
+        textBlock('Compare'),
+        link('file:///w/a.md', 'a.md', { title: 'Notes' }),
+        textBlock('with'),
+        link('file:///w/b.md', 'b.md'),
+        textBlock('.'),
+      ],
+      parts: [{ type: 'text', text: 'Compare [Notes](file:///w/a.md) with [b.md](file:///w/b.md).' }],
+    },
+    {
+      name: 'a link alone, its label and URI escaped',
+      blocks: [link('file:///w/my (1).md', 'a [b]')],
+      parts: [{ type: 'text', text: '[a \\[b\\]](<file:///w/my (1).md>)' }],
+    },
+    {
+      name: 'an image splits the runs and keeps its place',
+      blocks: [link('file:///w/a.md', 'a.md'), imageBlock('image/png', 'AAAA'), textBlock('and that')],
+      parts: [
+        { type: 'text', text: '[a.md](file:///w/a.md)' },
+        { type: 'image', image: 'data:image/png;base64,AAAA' },
+        { type: 'text', text: 'and that' },
+      ],
+    },
+  ])('$name', ({ blocks, parts }) => {
+    expect(convertUserContainer(blocks, undefined, BASE).content).toEqual(parts);
+  });
+});

@@ -31,6 +31,7 @@ async function page(encoding: object, apply = vi.fn()) {
 
 const item = (id: string) => ({ sessionUpdate: 'agent_message', messageId: id, content: [{ type: 'text', text: id }] });
 const [a1, b1, b2] = [item('a1'), item('b1'), item('b2')];
+const FUTURE = { sessionUpdate: 'who_knows', payload: 1 };
 const ENDED = { phase: 'ended', needsYou: false };
 const infos = [
   { turnId: 'turn:a', origin: 'prompt', state: ENDED, itemsBefore: 2 },
@@ -64,8 +65,15 @@ it.each([
 });
 
 it.each([
+  ['base64 batches', { batches: [base64Batch([a1, FUTURE, b1, b2], 's')] }],
+  ['binary frames', { inflatedBatches: [{ count: 4, updates: [a1, FUTURE, b1, b2] }] }],
+  ['rows', { rows: [{ ...infos[0], items: [a1, FUTURE] }, rows[1]] }],
+])('%s leave out a future update type and keep the rest', async (_name, encoding) => {
+  for (const answer of [await page(encoding), await around(encoding)]) expect(answer.updates).toEqual([a1, b1, b2]);
+});
+
+it.each([
   ['a malformed update', { inflatedBatches: [{ count: 2, updates: [a1, { ...b1, messageId: 7 }] }] }, /batch/],
-  ['an unknown update', { inflatedBatches: [{ count: 1, updates: [{ sessionUpdate: 'who_knows' }] }] }, /batch/],
   ['fewer updates than counted', { inflatedBatches: [{ count: 2, updates: [a1] }] }, /batch/],
   ['another session’s batch', { batches: [base64Batch([a1], 'other')] }, /batch/],
   ['another session’s rows', { rowBatches: [base64Batch(rows, 'other')] }, /batch/],

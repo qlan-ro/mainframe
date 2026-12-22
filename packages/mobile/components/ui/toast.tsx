@@ -5,6 +5,7 @@ import { useUniwind } from 'uniwind';
 import { Text } from './text';
 import { useToastStore } from '../../store/toast';
 import { MV_SHADOWS } from '../../theme/tokens';
+import { useKeyboardHeight } from '../../hooks/useKeyboardUp';
 
 const VISIBLE_MS = 1600;
 
@@ -14,6 +15,7 @@ export function ToastHost() {
   const nonce = useToastStore((s) => s.nonce);
   const hide = useToastStore((s) => s.hide);
   const insets = useSafeAreaInsets();
+  const keyboard = useKeyboardHeight();
   const { theme: colorScheme } = useUniwind();
   const shadow = MV_SHADOWS[colorScheme === 'dark' ? 'dark' : 'light'];
 
@@ -28,7 +30,13 @@ export function ToastHost() {
   return (
     <View
       pointerEvents="none"
-      style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 96, alignItems: 'center' }}
+      style={{
+        position: 'absolute',
+        left: 0,
+        right: 0,
+        bottom: (keyboard || insets.bottom) + 96,
+        alignItems: 'center',
+      }}
     >
       <View
         testID="toast"

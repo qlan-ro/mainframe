@@ -11,12 +11,6 @@ use serde_json::json;
 use super::harness::*;
 use crate::display_pipeline::prepare_messages_for_client;
 
-fn appended() -> RawChanges {
-    let mut c = RawChanges::new();
-    c.push(RawChange::Appended);
-    c
-}
-
 fn keyed(mut message: ChatMessage, key: &str) -> ChatMessage {
     message
         .metadata

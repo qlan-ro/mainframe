@@ -33,6 +33,10 @@ impl FacadeHub {
             && store.tail(&manifest).await.is_some()
     }
 
+    pub(crate) async fn prewarm_tail(&self, manager: &ChatManager, chat_id: &str) -> bool {
+        self.initial_history_ready(manager, chat_id).await
+    }
+
     pub(crate) async fn persisted_resume(
         &self,
         manager: &ChatManager,
@@ -86,7 +90,7 @@ impl FacadeHub {
         let Some(permit) = store.writer() else {
             return;
         };
-        if replay.pending_gate.is_some() {
+        if !replay.pending_gates.is_empty() {
             return;
         }
         replay.items.clear();
@@ -185,9 +189,8 @@ pub(super) fn first_window(
         return None;
     }
     let resume: ResumeSessionRequest = serde_json::from_value(request.params.clone()?).ok()?;
-    if let Some(cursor) = resume.replay_from
-        && serde_json::from_value::<mainframe_acp::resume::ReplayCursor>(cursor).ok()
-            != Some(mainframe_acp::resume::ReplayCursor::Start)
+    if serde_json::from_value::<mainframe_acp::resume::ReplayCursor>(resume.replay_from?).ok()
+        != Some(mainframe_acp::resume::ReplayCursor::Start)
     {
         return None;
     }

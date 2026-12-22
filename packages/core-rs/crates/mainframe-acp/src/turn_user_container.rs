@@ -24,7 +24,7 @@ pub(crate) fn user_container(message: &DisplayMessage) -> Option<UserContainer> 
     if message.r#type != DisplayMessageType::User {
         return None;
     }
-    Some(if flag(message, "queued") {
+    Some(if crate::encoder::is_hidden(message) {
         UserContainer::Queued
     } else if is_task_result(message.content.iter().map(|block| match block {
         DisplayContent::Leaf(LeafContent::Text { text, .. }) => Some(text.as_str()),

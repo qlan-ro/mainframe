@@ -35,8 +35,14 @@ export const getProjects = () =>
 export const getProjectBranch = (projectId: string) =>
   withDaemon((http) => createGitApi(http, createQuery).getGitBranch(0, projectId)).then((result) => result.branch);
 
-export const getChats = () =>
-  withDaemon((http) => createChatsApi(http, createQuery, (url) => url).listChats(0, { includeTemporary: true }));
+export const getChats = (recent = 100, focused?: string | null) =>
+  withDaemon((http) =>
+    createChatsApi(http, createQuery, (url) => url).listChats(0, {
+      includeTemporary: true,
+      recent,
+      keep: focused ? [focused] : [],
+    }),
+  );
 
 export const discardChat = (chatId: string) =>
   withDaemon((http) => createChatsApi(http, createQuery, (url) => url).discardChat(0, chatId));
@@ -44,17 +50,14 @@ export const discardChat = (chatId: string) =>
 export const archiveChat = (chatId: string, deleteWorktree: boolean) =>
   withDaemon((http) => createChatsApi(http, createQuery, (url) => url).archiveChat(0, chatId, deleteWorktree));
 
-export const renameChat = (chatId: string, title: string) =>
-  withDaemon((http) => createChatsApi(http, createQuery, (url) => url).renameChat(0, chatId, title));
-
-export const createChat = (projectId: string, adapterId: string, assertActiveServer?: () => void) =>
-  withDaemon(
-    (http) => createChatsApi(http, createQuery, (url) => url).createChat(0, { projectId, adapterId }),
-    assertActiveServer,
-  );
+export const getChat = (chatId: string, assertActiveServer?: () => void) =>
+  withDaemon((http) => createChatsApi(http, createQuery, (url) => url).getChat(0, chatId), assertActiveServer);
 
 export const cancelAgentOutboxEntry = (chatId: string, entryId: string) =>
   withDaemon((http) => createChatsApi(http, createQuery, (url) => url).cancelAgentOutboxEntry(0, chatId, entryId));
+
+export const retryAgentOutboxEntry = (chatId: string, entryId: string) =>
+  withDaemon((http) => createChatsApi(http, createQuery, (url) => url).retryAgentOutboxEntry(0, chatId, entryId));
 
 export const getChatSegments = (chatId: string) =>
   withDaemon((http) => createChatsApi(http, createQuery, (url) => url).getChatSegments(0, chatId));

@@ -22,7 +22,8 @@ export function formatApproxTokens(totalTokens: number | null): string | null {
 
 /** What the dialog calls the thing being changed — the feature's own name, else the control kind. */
 function subject(change: TuningChange): string {
-  return change.kind === 'feature' ? change.featureLabel : change.kind;
+  if (change.kind === 'feature') return change.featureLabel;
+  return change.kind === 'both' ? 'model and effort' : change.kind;
 }
 
 export function describeTuningChange(change: TuningChange, contextTokens: number | null): TuningWarningCopy {

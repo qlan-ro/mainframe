@@ -9,8 +9,8 @@ use mainframe_runtime::process::Signal;
 use mainframe_types::BoxFuture;
 use mainframe_types::sync::LockExt as _;
 
-use super::identity::{ProcessInfo, StartTime};
 use super::{Inspection, InspectionError, LsofError, ProcessIdentity, ProcessOps, Writers};
+use mainframe_runtime::process::identity::{ProcessInfo, StartTime};
 
 /// Passed to [`FakeProcess::writes`] for a process that writes every file.
 pub(crate) const EVERY_FILE: &str = "*";

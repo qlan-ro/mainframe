@@ -22,7 +22,7 @@ use mainframe_services::quota::QuotaService;
 use mainframe_types::events::DaemonEvent;
 use tokio::sync::broadcast;
 
-use crate::acp_ws::FacadeHub;
+use crate::acp_ws::{FacadeHub, PromptDesk};
 use crate::db::Db;
 use crate::websocket::WsClients;
 
@@ -114,11 +114,35 @@ pub struct CoreCtx {
 pub struct ChatCtx {
     pub chat_manager: Arc<ChatManager>,
     pub facade_hub: Arc<FacadeHub>,
+    pub prompts: Arc<PromptDesk>,
     pub facade_heartbeat_interval_ms: u64,
     pub orchestration: Arc<OrchestrationService>,
+    pub commands: Arc<crate::acp_ws::SessionCommands>,
+}
+
+impl ChatCtx {
+    pub(crate) fn new(
+        chat_manager: Arc<ChatManager>,
+        facade_hub: Arc<FacadeHub>,
+        orchestration: Arc<OrchestrationService>,
+        facade_heartbeat_interval_ms: u64,
+    ) -> Self {
+        Self {
+            prompts: Arc::new(PromptDesk::for_chats(
+                chat_manager.clone(),
+                facade_hub.clone(),
+            )),
+            chat_manager,
+            facade_hub,
+            facade_heartbeat_interval_ms,
+            orchestration,
+            commands: Arc::default(),
+        }
+    }
 }
 
 pub struct InfraCtx {
+    pub(crate) tunnel_boot: tokio::sync::RwLock<()>,
     pub launch_registry: Arc<LaunchRegistry>,
     pub tunnel_manager: Arc<TunnelManager>,
     pub port_tunnels: Arc<PortTunnelRegistry>,

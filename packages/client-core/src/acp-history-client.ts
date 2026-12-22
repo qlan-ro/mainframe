@@ -81,19 +81,17 @@ function decodeBatches<T extends EncodedPage>(
   }
   if (page.inflatedBatches) {
     page.updates = page.inflatedBatches.flatMap((batch) => {
-      const updates = validateBatchUpdates(batch.updates, batch.count, runtime);
-      if (updates.length !== batch.count) throw new Error(`Invalid ${what.toLowerCase()} batch`);
+      const { updates, complete } = validateBatchUpdates(batch.updates, batch.count, runtime);
+      if (!complete) throw new Error(`Invalid ${what.toLowerCase()} batch`);
       return updates;
     });
     return;
   }
   if (!page.batches) return;
   page.updates = page.batches.flatMap((batch) => {
-    const updates = decodeReplayBatch(batch, runtime);
-    if (!updates || updates.length !== batch.count || batch.sessionId !== sessionId) {
-      throw new Error(`Invalid ${what.toLowerCase()} batch`);
-    }
-    return updates;
+    const decoded = decodeReplayBatch(batch, runtime);
+    if (!decoded?.complete || batch.sessionId !== sessionId) throw new Error(`Invalid ${what.toLowerCase()} batch`);
+    return decoded.updates;
   });
 }
 

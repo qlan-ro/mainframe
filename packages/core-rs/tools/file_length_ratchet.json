@@ -1,8 +1,8 @@
 {
   "mainframe-adapter-api/tests/pr_detection_sink.rs": 331,
-  "mainframe-adapter-api/tests/registry.rs": 523,
-  "mainframe-adapter-claude/src/task_events.rs": 319,
-  "mainframe-adapter-claude/tests/workflow_task_events.rs": 362,
+  "mainframe-adapter-api/tests/registry.rs": 516,
+  "mainframe-adapter-claude/src/task_events.rs": 318,
+  "mainframe-adapter-claude/tests/workflow_task_events.rs": 356,
   "mainframe-adapter-codex/src/external_session_parse.rs": 307,
   "mainframe-adapter-codex/src/external_sessions.rs": 353,
   "mainframe-adapter-codex/tests/agent_message_delta.rs": 496,
@@ -18,14 +18,12 @@
   "mainframe-automations/src/service/service_tests.rs": 311,
   "mainframe-automations/src/tokens/compare_tests.rs": 306,
   "mainframe-automations/src/triggers/router_tests.rs": 454,
-  "mainframe-chat/src/chat_manager/send.rs": 165,
+  "mainframe-chat/src/chat_manager/send.rs": 154,
   "mainframe-chat/src/event_handler/partial_overlay_tests.rs": 370,
   "mainframe-claude-workflows/tests/store_lifecycle.rs": 444,
   "mainframe-display/src/tool_grouping.rs": 390,
-  "mainframe-orchestration/src/tools/delegate_task_tests.rs": 344,
   "mainframe-plugins/src/manager.rs": 300,
-  "mainframe-server/src/acp_ws/hub/fanout.rs": 237,
-  "mainframe-server/src/routes/chats.rs": 382,
+  "mainframe-server/src/acp_ws/hub/fanout.rs": 172,
   "mainframe-server/src/routes/files.rs": 465,
   "mainframe-server/src/routes/git_write.rs": 410,
   "mainframe-server/src/websocket.rs": 371,
@@ -36,6 +34,5 @@
   "mainframe-server/tests/support/mod.rs": 418,
   "mainframe-server/tests/workflow_runs_history.rs": 391,
   "mainframe-services/src/quota/manager.rs": 363,
-  "mainframe-types/src/adapter.rs": 412,
-  "mainframe-types/src/events.rs": 330
+  "mainframe-types/src/adapter.rs": 412
 }

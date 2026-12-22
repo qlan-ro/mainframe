@@ -4,7 +4,7 @@
     reason = "Test assertions and scenarios"
 )]
 use crate::presentation_support as support;
-use mainframe_acp::encoder::{EncodedItem, encode_revision};
+use mainframe_acp::encoder::{EncodedItem, delta::EncodedDelta, encode_revision};
 use mainframe_adapter_api::SessionSink;
 use mainframe_adapter_codex::event_mapper::{CodexSessionState, handle_notification};
 use mainframe_chat::{event_handler::EventHandler, message_cache::MessageCache};
@@ -169,16 +169,23 @@ async fn work_and_final_provenance_survive_full_cursor_and_continued_streaming()
     let (messages, streaming) = h.surface.revisions().pop().unwrap();
     let snapshot = Snapshot(messages, streaming);
     let full = replay(&snapshot, json!({"type":"start"})).await;
-    let cursor = replay(&snapshot, json!({"type":"item","itemId":items[0].id()})).await;
+    let cursor = replay(
+        &snapshot,
+        json!({"type":"_mainframe.dev/item","itemId":items[0].id()}),
+    )
+    .await;
     assert_eq!(full.items, items);
     assert_eq!(cursor.items, items);
     assert!(cursor.updates.len() < full.updates.len());
     let mut resumed = mainframe_acp::stream::SessionStream::new(0);
-    resumed.seed(&full.items);
-    assert!(resumed.on_revision(&items, 0, None).is_empty());
+    let whole = |items: &[EncodedItem]| EncodedDelta::full(vec![items.to_vec()]);
+    resumed.seed_containers(&[full.items]);
+    let unchanged = resumed.on_revision_delta(&whole(&items), Vec::new, 0, None);
+    assert!(unchanged.is_empty());
     h.delta(" grows");
     let growing = h.encoded();
-    assert!(!resumed.on_revision(&growing, 1, None).is_empty());
+    let grown = resumed.on_revision_delta(&whole(&growing), Vec::new, 1, None);
+    assert!(!grown.is_empty());
     assert_eq!(
         sources(&growing)
             .iter()

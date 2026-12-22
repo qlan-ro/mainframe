@@ -42,12 +42,12 @@ function resumeAt(
 
 /**
  * Tail-first mount. The first window mounts its newest `FIRST_ROWS` rows, then the rest lands
- * above them `STEP_ROWS` at a time, one slice per task. A reader at the tail stays there (the owner
- * follows); a reader who has already moved up near the top is re-anchored per slice
- * (`beforePrepend`, committed in the same task by `flushSync`, so nothing that streams in between
- * can use the owner's record up). A jump to a row, and Find in the chat that owns it, show every
- * row once and for all: closing Find does not unmount them. A page of older messages that lands
- * meanwhile joins the rows still to come.
+ * above them `STEP_ROWS` at a time, one slice per task, each after a frame has painted the rows
+ * before it. A reader at the tail stays there (the owner follows); a reader who has already moved
+ * up near the top is re-anchored per slice (`beforePrepend`, committed in the same task by
+ * `flushSync`, so nothing that streams in between can use the owner's record up). A jump to a row,
+ * and Find in the chat that owns it, show every row once and for all: closing Find does not
+ * unmount them. A page of older messages that lands meanwhile joins the rows still to come.
  *
  * The newest rows must fill the viewport before the first paint: if they are shorter, they would
  * paint at the top of an empty list and jump to the bottom when the next slice made it overflow.
@@ -96,10 +96,12 @@ export function useTailFirstRows<T extends Row>(
   }, [findOpen]);
   useEffect(() => {
     if (startIndex <= 0) return;
-    let frame = 0;
-    const timer = setTimeout(() => {
-      frame = requestAnimationFrame(() => {
-        frame = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // A task after the next frame, so the rows already mounted paint before the slice renders.
+    let frame = requestAnimationFrame(() => {
+      frame = 0;
+      timer = setTimeout(() => {
+        timer = undefined;
         layoutPasses.current = 0;
         const { rows: all, scroll: owner } = latest.current;
         const at = all.findIndex((row) => row.id === state.startId);
@@ -107,11 +109,11 @@ export function useTailFirstRows<T extends Row>(
         owner?.beforePrepend?.();
         const next = Math.max(0, at - STEP_ROWS);
         flushSync(() => setState({ startId: all[next]!.id, done: next === 0 }));
-      });
-    }, 0);
+      }, 0);
+    });
     return () => {
-      clearTimeout(timer);
       if (frame) cancelAnimationFrame(frame);
+      clearTimeout(timer);
     };
   }, [startIndex, state.startId]);
   const pending = startIndex > 0;

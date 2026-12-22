@@ -13,3 +13,12 @@ pub struct CustomCommand {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub prompt_template: Option<String>,
 }
+
+/// A slash command a provider's runtime advertises for a session.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProviderCommand {
+    pub name: String,
+    pub description: String,
+    /// What to type after the name, when the command takes input.
+    pub hint: Option<String>,
+}

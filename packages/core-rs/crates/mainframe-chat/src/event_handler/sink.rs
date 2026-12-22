@@ -84,18 +84,13 @@ impl SessionSinkImpl {
             )
     }
 
-    /// Emits `PermissionRequested` (plus its push, when notify-worthy) for the
-    /// request now at the front of the queue, then a `ChatUpdated` — mirroring
-    /// what `on_permission` emits for a freshly enqueued front request.
-    pub(super) fn promote_next(&self, next: Option<ControlRequest>) {
-        if let Some(next) = next {
-            self.notify_surface(ChatSurfaceEvent::GateRaised {
-                chat_id: self.chat_id.clone(),
-                request: next.clone(),
-            });
-            self.shared.permission_push(&self.chat_id, &next.tool_name);
+    /// Sends the chat's gate `events`, then, with `summary`, a `ChatUpdated`
+    /// so the chat's summary shows whether it waits on the user.
+    pub(super) fn publish_gates(&self, events: Vec<ChatSurfaceEvent>, summary: bool) {
+        for event in events {
+            self.notify_surface(event);
         }
-        if let Some(cell) = self.shared.active(&self.chat_id) {
+        if summary && let Some(cell) = self.shared.active(&self.chat_id) {
             let chat = cell.lock_recover().chat.clone();
             self.shared
                 .emit(DaemonEvent::ChatUpdated { chat, reason: None });
@@ -157,6 +152,7 @@ impl SessionSink for SessionSinkImpl {
         self.handle_permission_cancelled(request_id);
     }
     fn on_result(&self, data: SessionResult) {
+        self.forget_live_compaction();
         self.handle_result(data);
     }
     fn on_queued_processed(&self, uuid: &str) {
@@ -170,6 +166,7 @@ impl SessionSink for SessionSinkImpl {
     }
 
     fn on_exit(&self, _code: Option<i32>) {
+        self.forget_live_compaction();
         self.handle_exit(_code);
     }
     fn on_error(&self, error: mainframe_adapter_api::AdapterError) {
@@ -179,10 +176,13 @@ impl SessionSink for SessionSinkImpl {
         self.handle_compact(vendor_id);
     }
     fn on_compact_start(&self) {
-        self.handle_compact_progress(CompactionPhase::Started);
+        self.handle_compact_start();
     }
     fn on_compact_reset(&self) {
-        self.handle_compact_progress(CompactionPhase::Reset);
+        self.handle_compact_reset();
+    }
+    fn on_notice(&self, notice: mainframe_types::acp::update::Notice) {
+        self.handle_notice(notice);
     }
     fn on_context_usage(&self, usage: ContextUsage) {
         self.handle_context_usage(usage);
@@ -229,6 +229,9 @@ impl SessionSink for SessionSinkImpl {
     }
     fn on_provider_quota(&self, adapter_id: &str, quota: ProviderQuota) {
         self.handle_provider_quota(adapter_id, quota);
+    }
+    fn on_available_commands(&self, commands: Vec<mainframe_types::command::ProviderCommand>) {
+        self.handle_available_commands(commands);
     }
     fn on_api_retry(&self, attempt: i64, reason: Option<String>) {
         self.handle_api_retry(attempt, reason);

@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import type { MainframeCapabilities, ReplayCursor, RevisionCursor } from '@qlan-ro/mainframe-types';
 import { ResumeCursorTracker } from '../../src/controller/acp-resume-cursor';
 
-const BOTH = { revisionCursors: true, replayComplete: true };
+const REVISIONS = { revisionCursors: true };
 const E1 = { epoch: 'e1', revision: 4 };
 
 function tracker({ item, cursor }: { item?: string; cursor?: RevisionCursor }) {
@@ -13,17 +13,21 @@ function tracker({ item, cursor }: { item?: string; cursor?: RevisionCursor }) {
 }
 
 const START: ReplayCursor = { type: 'start' };
-const ITEM: ReplayCursor = { type: 'item', itemId: 'm1' };
+const ITEM: ReplayCursor = { type: '_mainframe.dev/item', itemId: 'm1' };
 it.each<[string, { item?: string; cursor?: RevisionCursor }, MainframeCapabilities | null, ReplayCursor]>([
   ['nothing known, no capabilities', {}, null, START],
   ['nothing known, a legacy daemon', {}, {}, START],
-  ['nothing known, a revision daemon', {}, BOTH, START],
+  ['nothing known, a revision daemon', {}, REVISIONS, START],
   ['a settled item, a legacy daemon', { item: 'm1' }, {}, ITEM],
-  ['a settled item, replayComplete alone', { item: 'm1' }, { replayComplete: true }, ITEM],
   // An item cursor drops edits to the settled item and everything before it.
-  ['a settled item, a revision daemon', { item: 'm1' }, BOTH, START],
-  ['both cursors, a revision daemon', { item: 'm1', cursor: E1 }, BOTH, { type: 'revision', ...E1 }],
-  ['both cursors, revisionCursors alone', { item: 'm1', cursor: E1 }, { revisionCursors: true }, ITEM],
+  ['a settled item, a revision daemon', { item: 'm1' }, REVISIONS, START],
+  [
+    'both cursors, a revision daemon',
+    { item: 'm1', cursor: E1 },
+    REVISIONS,
+    { type: '_mainframe.dev/revision', ...E1 },
+  ],
+  ['both cursors, a daemon without revisions', { item: 'm1', cursor: E1 }, {}, ITEM],
 ])('resumes with %s', (_name, known, capabilities, expected) => {
   expect(tracker(known).nextReplayFrom(capabilities)).toEqual(expected);
 });

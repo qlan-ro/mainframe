@@ -54,3 +54,6 @@ async fn no_tail_is_stored_before_the_history_is_complete() {
     assert!(store.manifest(&fixture.chat_id).await.is_none());
     fixture.ctx.chat.chat_manager.dispose();
 }
+
+#[path = "composed_tests.rs"]
+mod composed;

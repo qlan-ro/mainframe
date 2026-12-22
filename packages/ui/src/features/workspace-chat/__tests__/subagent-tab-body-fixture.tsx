@@ -65,6 +65,7 @@ vi.mock('@/lib/api/background-tasks', () => ({
   },
   stopBackgroundTask: (...args: string[]) => world.stop(...args),
 }));
+vi.mock('@/lib/daemon/acp-clients', () => import('@/features/session-panel/__tests__/task-stop-kit'));
 vi.mock('@/features/chat/runtime/use-chat-thread-runtime', () => ({
   useControllerState: () => world.state,
   CHAT_ATTACHMENT_ADAPTER: {},
@@ -107,6 +108,7 @@ import { useSubagentHistoryStore } from '@/features/chat/messages/turn/subagent-
 import { useTranscriptScroll } from '@/features/chat/thread/transcript-scroll-context';
 import { useChatId, useOpenFile } from '@/features/chat/tools/chat-tool-context';
 import { resetStops } from '@/features/session-panel/use-stop';
+import { connectTaskStops, type TaskStopConnection } from '@/features/session-panel/__tests__/task-stop-kit';
 import { __resetSideChatRegistryForTests } from '@/features/side-chat/side-chat-ids';
 import { SubagentTabBody } from '../SubagentTabBody';
 
@@ -114,6 +116,8 @@ import { SubagentTabBody } from '../SubagentTabBody';
 document.elementFromPoint ??= () => null;
 
 export { controller, world };
+/** The parent's facade connection, which announced the agents of calls 1 and 2. */
+export let facade: TaskStopConnection;
 
 interface Call {
   toolName?: string;
@@ -156,6 +160,7 @@ export const step = (id: string, toolCallId: string) =>
   }) as unknown as ThreadMessage;
 export const bg = (overrides: Partial<BackgroundTask> = {}): Partial<BackgroundTask> => ({
   id: 'bg-1',
+  kind: 'agent',
   toolUseId: 'call-1',
   status: 'running',
   startedAt: 1,
@@ -199,7 +204,9 @@ export async function event(view: { rerender: (ui: React.ReactElement) => void }
 export const status = () => screen.queryByTestId('workspace-agent-status-call-1')?.textContent ?? null;
 export const steps = () => screen.queryByTestId('steps')?.textContent ?? null;
 
-beforeEach(() => {
+beforeEach(async () => {
+  facade = await connectTaskStops();
+  for (const call of ['call-1', 'call-2']) facade.agent('parent', call);
   resetStops();
   __resetSideChatRegistryForTests();
   useSubagentHistoryStore.setState({ entries: new Map() });

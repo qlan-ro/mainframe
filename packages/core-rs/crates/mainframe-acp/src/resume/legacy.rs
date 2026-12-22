@@ -1,29 +1,21 @@
 use super::*;
 use crate::encoder;
-use mainframe_types::acp::jsonrpc::RequestId;
 
 pub(super) async fn dispatch(
-    id: Option<RequestId>,
-    resume: ResumeSessionRequest,
+    request: ReplayRequest,
     port: &dyn ResumePort,
     revision_log: Option<(&Mutex<RevisionLog>, WireRevisionCursor)>,
     options: ResumeOptions,
 ) -> (JsonRpcResponse, ResumeReplay) {
-    let snapshot = match port.try_resume_snapshot(&resume.session_id).await {
+    let snapshot = match port.try_resume_snapshot(&request.session_id).await {
         Ok(snapshot) => snapshot,
-        Err(error) => return (rpc::error_response(id, error), ResumeReplay::empty()),
+        Err(error) => {
+            return (
+                rpc::error_response(request.id, error),
+                ResumeReplay::default(),
+            );
+        }
     };
-    prepare_replay(id, &resume, port, revision_log, options, snapshot)
-}
-
-fn prepare_replay(
-    id: Option<RequestId>,
-    resume: &ResumeSessionRequest,
-    port: &dyn ResumePort,
-    revision_log: Option<(&Mutex<RevisionLog>, WireRevisionCursor)>,
-    options: ResumeOptions,
-    snapshot: ResumeSnapshot,
-) -> (JsonRpcResponse, ResumeReplay) {
     let containers = encoder::encode_containers(&snapshot.messages, snapshot.streaming);
     let items: Vec<EncodedItem> = containers.iter().flatten().cloned().collect();
     // Only an opted-in connection previews old results, and the set is fixed
@@ -37,37 +29,27 @@ fn prepare_replay(
     let resolved = revision::resolve(
         &items,
         &containers,
-        resume.replay_from.as_ref(),
+        &request.from,
         revision_log,
         &preview_ids,
     );
     let mut updates = resolved.updates;
-    updates.push(running_state(port, &resume.session_id));
-
-    let pending_permission_request = snapshot
-        .pending
-        .as_ref()
-        .map(|request| build_pending_permission_request(&resume.session_id, request));
+    updates.push(running_state(port, &request.session_id, &snapshot.pending));
     let response = success_response(
-        id,
+        request.id,
         items.len(),
         resolved.full_replay,
         resolved.cursor.as_ref(),
     );
-    (
-        response,
-        ResumeReplay {
-            updates,
-            pending_permission_request,
-            pending_gate: snapshot.pending,
-            items,
-            containers,
-            preview_ids,
-            seed_copy: None,
-            incremental: resolved.incremental,
-            oldest_cut: Default::default(),
-            item_count: super::replay_types::ItemCount::Snapshot,
-            partial_list: false,
-        },
-    )
+    let replay = ResumeReplay {
+        updates,
+        pending_gates: snapshot.pending,
+        items,
+        containers,
+        preview_ids,
+        incremental: resolved.incremental,
+        item_count: ItemCount::Snapshot,
+        ..ResumeReplay::default()
+    };
+    (response, replay)
 }

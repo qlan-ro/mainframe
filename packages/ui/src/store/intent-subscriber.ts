@@ -6,6 +6,7 @@ import { emitSurfaceIntent, onSurfaceIntent, type FileRevealScope, type SurfaceI
 import { useLayoutStore } from './layout';
 import { filterRunByScope } from './run-scope-filter';
 import { useUiPrefs } from './ui-prefs';
+import { useSettingsStore } from './settings';
 import { isWorkspaceFilesPanelOpen, useWorkspaceFilesPanel } from './workspace-files-panel';
 import { editorViewKey, useEditorStore } from './editor';
 import { useFilesStore } from './files';
@@ -164,6 +165,7 @@ export function subscribeToFileIntents(): () => void {
     }
 
     if (intent.type === 'open-settings') {
+      if (intent.tab) useSettingsStore.getState().setActiveTab(intent.tab);
       useUiPrefs.getState().setSidebarView('settings');
       return;
     }

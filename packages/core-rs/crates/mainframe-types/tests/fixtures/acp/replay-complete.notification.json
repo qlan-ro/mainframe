@@ -1,8 +1,0 @@
-{
-  "_provenance": "synthetic",
-  "jsonrpc": "2.0",
-  "method": "_mainframe.dev/replay_complete",
-  "params": {
-    "sessionId": "chat_1"
-  }
-}

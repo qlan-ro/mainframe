@@ -8,6 +8,8 @@ mod actor;
 mod chat_children;
 #[path = "chat_create_round_trip.rs"]
 mod chat_create_round_trip;
+#[path = "chat_deletion.rs"]
+mod chat_deletion;
 #[path = "chat_null_row_golden.rs"]
 mod chat_null_row_golden;
 #[path = "chat_patch_columns.rs"]

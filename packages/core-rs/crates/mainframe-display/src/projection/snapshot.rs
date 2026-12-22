@@ -24,6 +24,27 @@ use mainframe_types::display::DisplayMessage;
 #[derive(Clone)]
 pub struct DisplaySnapshot(Arc<Mutex<Vec<DisplayMessage>>>);
 
+/// Prints the length only, since the list holds a chat's whole display
+/// history, and never waits on a projection that holds the lock.
+impl std::fmt::Debug for DisplaySnapshot {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut out = f.debug_struct("DisplaySnapshot");
+        match self.0.try_lock() {
+            Ok(list) => out.field("len", &list.len()),
+            Err(_) => out.field("len", &"locked"),
+        };
+        out.finish()
+    }
+}
+
+/// Compares the containers. Two handles onto one list are equal without
+/// locking it twice.
+impl PartialEq for DisplaySnapshot {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0) || self.materialize() == other.materialize()
+    }
+}
+
 impl DisplaySnapshot {
     pub fn new(initial: Vec<DisplayMessage>) -> Self {
         Self(Arc::new(Mutex::new(initial)))

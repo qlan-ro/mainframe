@@ -45,7 +45,12 @@ async fn transcript_ready_returns_before_metadata_but_after_permission_and_resyn
     deps.adapters.scan_started.notified().await;
     let snapshot = manager.get_resume_snapshot("c1").await;
     assert_eq!(snapshot.messages.len(), 1);
-    assert_eq!(snapshot.pending.unwrap().tool_use_id, "pending-call");
+    let gates: Vec<_> = snapshot
+        .pending
+        .iter()
+        .map(|g| g.tool_use_id.as_str())
+        .collect();
+    assert_eq!(gates, ["pending-call"]);
     assert!(
         matches!(surface.events().as_slice(), [ChatSurfaceEvent::Resync { chat_id }] if chat_id == "c1")
     );
@@ -168,9 +173,9 @@ async fn closed_chats_still_publish_persisted_todos_on_transcript_resume() {
             tokio::task::yield_now().await;
         }
         assert!(deps.events().iter().any(|event| matches!(event,
-            DaemonEvent::TodosUpdated { chat_id, todos } if chat_id == "c1" && todos.len() == 1)));
-        assert!(deps.events().iter().any(|event| matches!(event,
-            DaemonEvent::ChatUpdated { chat, .. } if chat.id == "c1" && chat.status == status)));
+            DaemonEvent::ChatUpdated { chat, .. } if chat.id == "c1"
+                && chat.status == status
+                && chat.todos.as_ref().is_some_and(|todos| todos.len() == 1))));
     }
 }
 

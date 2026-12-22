@@ -120,6 +120,7 @@ impl TaskList {
                     status: task.status?,
                     content: task.subject,
                     active_form: task.active_form,
+                    priority: None,
                 })
             })
             .collect()

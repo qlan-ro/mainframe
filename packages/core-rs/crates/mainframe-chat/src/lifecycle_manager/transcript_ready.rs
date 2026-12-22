@@ -187,16 +187,8 @@ impl ChatLifecycleManager {
         let Some(chat) = self.chat_or_db(chat_id) else {
             return;
         };
-        self.shared.emit(DaemonEvent::ChatUpdated {
-            chat: chat.clone(),
-            reason: None,
-        });
-        if let Some(todos) = chat.todos {
-            self.shared.emit(DaemonEvent::TodosUpdated {
-                chat_id: chat_id.to_owned(),
-                todos,
-            });
-        }
+        self.shared
+            .emit(DaemonEvent::ChatUpdated { chat, reason: None });
     }
 
     fn same_resume_target(

@@ -231,6 +231,7 @@ async fn call(
     let daemon = mainframe_acp::DaemonInfo {
         version: "test".into(),
         heartbeat_interval_ms: 15000,
+        scratch_root: None,
     };
     let text = json!({"jsonrpc": "2.0", "id": 7, "method": method, "params": params}).to_string();
     assert!(

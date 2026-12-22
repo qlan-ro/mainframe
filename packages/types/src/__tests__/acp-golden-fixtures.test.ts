@@ -22,19 +22,18 @@ import {
   HistorySearchParamsSchema,
   HistorySearchResultSchema,
   CursorParamsSchema,
-  GateResolvedParamsSchema,
   HeartbeatParamsSchema,
   ItemMetaSchema,
+  CancelRequestNotificationSchema,
   JsonRpcNotificationSchema,
   JsonRpcRequestSchema,
   JsonRpcResponseSchema,
   MainframeCapabilitiesSchema,
+  PromptCancelledSchema,
+  PromptCapabilitiesMetaSchema,
   PromptSendMetaSchema,
-  QueuedPromptStateSchema,
-  CompactionParamsSchema,
   QueueStateParamsSchema,
   ReplayBatchParamsSchema,
-  ReplayCompleteParamsSchema,
   ResyncParamsSchema,
   RetryStatusParamsSchema,
   SessionDetachParamsSchema,
@@ -51,12 +50,21 @@ import {
   InitializeResponseSchema,
   NewSessionRequestSchema,
   NewSessionResponseSchema,
+  ListSessionsRequestSchema,
+  ListSessionsResponseSchema,
+  CloseSessionRequestSchema,
+  CloseSessionResponseSchema,
+  DeleteSessionRequestSchema,
+  DeleteSessionResponseSchema,
   PromptRequestSchema,
   PromptResponseSchema,
   ResumeSessionRequestSchema,
   ResumeSessionResponseSchema,
+  SetSessionTitleRequestSchema,
+  SetSessionTitleResponseSchema,
 } from '../acp/session.js';
 import { RequestPermissionRequestSchema, RequestPermissionResponseSchema } from '../acp/permission.js';
+import { CreateElicitationResponseSchema, FormElicitationRequestSchema } from '../acp/elicitation.js';
 import { UpdateSessionNotificationSchema } from '../acp/update.js';
 import { TurnRowsParamsSchema, TurnUpdateParamsSchema } from '../acp/extensions-turns.js';
 
@@ -92,18 +100,12 @@ function schemaFor(name: string): z.ZodType {
   if (name === 'session-detach.params.json') return SessionDetachParamsSchema;
   if (name === 'resync.notification.json') return JsonRpcNotificationSchema;
   if (name === 'resync.params.json') return ResyncParamsSchema;
-  if (name === 'replay-complete.notification.json') return JsonRpcNotificationSchema;
   if (name === 'replay-batch.notification.json') return JsonRpcNotificationSchema;
   if (name === 'replay-batch.params.json') return ReplayBatchParamsSchema;
-  if (name.startsWith('replay-complete.params')) return ReplayCompleteParamsSchema;
-  if (name === 'compaction.notification.json') return JsonRpcNotificationSchema;
-  if (name === 'compaction.params.json') return CompactionParamsSchema;
   if (name === 'retry-status.notification.json') return JsonRpcNotificationSchema;
   if (name === 'retry-status.params.json') return RetryStatusParamsSchema;
   if (name === 'heartbeat.notification.json') return JsonRpcNotificationSchema;
   if (name === 'heartbeat.params.json') return HeartbeatParamsSchema;
-  if (name === 'gate-resolved.notification.json') return JsonRpcNotificationSchema;
-  if (name === 'gate-resolved.params.json') return GateResolvedParamsSchema;
   if (name === 'cursor.notification.json') return JsonRpcNotificationSchema;
   if (name === 'cursor.params.json') return CursorParamsSchema;
   if (name === 'turn-rows.params.json') return TurnRowsParamsSchema;
@@ -113,7 +115,8 @@ function schemaFor(name: string): z.ZodType {
   if (name.startsWith('extensions.retry-marker')) return RetryMarkerSchema;
   if (name.startsWith('extensions.item-meta')) return ItemMetaSchema;
   if (name.startsWith('extensions.prompt-send-meta')) return PromptSendMetaSchema;
-  if (name.startsWith('extensions.queued-state')) return QueuedPromptStateSchema;
+  if (name.startsWith('extensions.prompt-cancelled')) return PromptCancelledSchema;
+  if (name.startsWith('extensions.prompt-capabilities')) return PromptCapabilitiesMetaSchema;
   if (name.startsWith('extensions.rich-permission-answer')) return RichPermissionAnswerSchema;
   if (name.startsWith('extensions.structured-diff')) return StructuredDiffSchema;
   if (name.startsWith('extensions.truncation-marker')) return TruncationMarkerSchema;
@@ -124,14 +127,25 @@ function schemaFor(name: string): z.ZodType {
   if (name.startsWith('initialize.response')) return InitializeResponseSchema;
   if (name.startsWith('session-new.request')) return NewSessionRequestSchema;
   if (name.startsWith('session-new.response')) return NewSessionResponseSchema;
+  if (name.startsWith('session-list.request')) return ListSessionsRequestSchema;
+  if (name.startsWith('session-list.response')) return ListSessionsResponseSchema;
+  if (name.startsWith('session-close.request')) return CloseSessionRequestSchema;
+  if (name.startsWith('session-close.response')) return CloseSessionResponseSchema;
+  if (name.startsWith('session-set-title.request')) return SetSessionTitleRequestSchema;
+  if (name.startsWith('session-set-title.response')) return SetSessionTitleResponseSchema;
+  if (name.startsWith('session-delete.request')) return DeleteSessionRequestSchema;
+  if (name.startsWith('session-delete.response')) return DeleteSessionResponseSchema;
   if (name.startsWith('session-prompt.request')) return PromptRequestSchema;
   if (name.startsWith('session-prompt.response')) return PromptResponseSchema;
   if (name.startsWith('session-cancel.notification')) return CancelSessionNotificationSchema;
+  if (name.startsWith('cancel-request.notification')) return CancelRequestNotificationSchema;
   if (name.startsWith('session-resume.request')) return ResumeSessionRequestSchema;
   if (name.startsWith('session-resume.response')) return ResumeSessionResponseSchema;
   if (name.startsWith('session-update.')) return UpdateSessionNotificationSchema;
   if (name.startsWith('permission.request')) return RequestPermissionRequestSchema;
   if (name.startsWith('permission.response')) return RequestPermissionResponseSchema;
+  if (name.startsWith('elicitation.form-request')) return FormElicitationRequestSchema;
+  if (name.startsWith('elicitation.response')) return CreateElicitationResponseSchema;
   throw new Error(`${name}: no dispatch arm — add one in acp-golden-fixtures.test.ts`);
 }
 

@@ -3,12 +3,14 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useOverlaysStore } from '@/store/overlays';
 
-const { searchFiles, emit, switchToThread, lsp } = vi.hoisted(() => ({
+const { listChats, searchFiles, emit, switchToThread, lsp } = vi.hoisted(() => ({
+  listChats: vi.fn(),
   searchFiles: vi.fn(),
   emit: vi.fn(),
   switchToThread: vi.fn(),
   lsp: { hasClient: vi.fn(), ensureClient: vi.fn(), getWorkspaceSymbols: vi.fn() },
 }));
+vi.mock('@/lib/api/chats', () => ({ listChats }));
 vi.mock('@/lib/api/files', () => ({ searchFiles }));
 vi.mock('@/lib/api/git', () => ({
   getGitStatus: async () => [
@@ -52,6 +54,7 @@ const open = () => act(() => useOverlaysStore.getState().setPaletteOpen(true));
 
 beforeEach(() => {
   vi.resetAllMocks();
+  listChats.mockResolvedValue(threadItems.map(({ id, title }) => ({ id, title, projectId: 'p', status: 'active' })));
   searchFiles.mockResolvedValue([{ name: 'z.ts', path: 'src/z.ts', type: 'file', exact: false }]);
   lsp.hasClient.mockReturnValue(true);
   lsp.getWorkspaceSymbols.mockResolvedValue([{ name: 'Foo', kind: 12, path: 'src/Foo.ts', line: 4 }]);
@@ -116,4 +119,15 @@ it('asks the TypeScript server for symbols once one is named', async () => {
   expect(lsp.getWorkspaceSymbols).not.toHaveBeenCalled();
   type('@Foo');
   await waitFor(() => expect(lsp.getWorkspaceSymbols).toHaveBeenCalledExactlyOnceWith('p', 'typescript', 'Foo'));
+});
+
+it('finds an older chat outside the initial list only when searching sessions', async () => {
+  listChats.mockResolvedValueOnce([{ id: 'older', title: 'Previous release', projectId: 'p', status: 'ended' }]);
+  type('>settings');
+  expect(listChats).not.toHaveBeenCalled();
+  type('previous');
+  const match = await screen.findByTestId('search-palette-session-row-older');
+  expect(match).toHaveTextContent('Previous release');
+  fireEvent.click(match);
+  expect(switchToThread).toHaveBeenCalledExactlyOnceWith('older');
 });

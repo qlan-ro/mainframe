@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, fireEvent } from '@testing-library/react';
+import { act, render, fireEvent } from '@testing-library/react';
+import { Keyboard } from 'react-native';
 import React from 'react';
 
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
@@ -20,6 +21,9 @@ vi.mock('lucide-react-native', () => {
   };
 });
 vi.mock('expo-blur', () => ({ BlurView: ({ children }: { children?: React.ReactNode }) => children }));
+vi.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
 vi.mock('expo-crypto', () => ({ randomUUID: () => 'uuid' }));
 vi.mock('expo-secure-store', () => ({ getItemAsync: vi.fn(), setItemAsync: vi.fn(), deleteItemAsync: vi.fn() }));
 vi.mock('@react-native-async-storage/async-storage', () => ({
@@ -127,6 +131,18 @@ describe('DaemonOverlays', () => {
     expect(queryByTestId('repair-sheet')).toBeNull();
     fireEvent.click(getByTestId('daemon-overlays-repair'));
     expect(getByTestId('repair-sheet')).toBeTruthy();
+  });
+
+  it('dismisses the keyboard once when the connection drops, so recovery is not covered by it', () => {
+    const dismiss = vi.spyOn(Keyboard, 'dismiss');
+    const { getByTestId, rerender } = render(<DaemonOverlays />);
+    expect(dismiss).not.toHaveBeenCalled();
+    act(() => useServersStore.setState({ status: { s1: 'unreachable', s2: 'unreachable' } }));
+    expect(getByTestId('daemon-overlays-unreachable')).toBeTruthy();
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    rerender(<DaemonOverlays />);
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    dismiss.mockRestore();
   });
 
   it('opens the DaemonSheet switcher from Switch Server', () => {

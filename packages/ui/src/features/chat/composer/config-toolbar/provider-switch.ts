@@ -1,12 +1,12 @@
 /**
  * Pure rules and copy for switching a chat's provider in place. The daemon's
  * refusal table (`segments/switch_rules.rs`) is authoritative; this mirrors
- * the rows the UI can see so the provider tabs are disabled with the same
+ * the rows the UI can see so the provider tiles are disabled with the same
  * copy before a request is ever made.
  */
 import type { Chat } from '@qlan-ro/mainframe-types';
 
-/** Why the non-active provider tabs are disabled, or null when switching is open. */
+/** Why the non-active provider tiles are disabled, or null when switching is open. */
 export function providerSwitchBlockedReason(chat: Chat, queuedCount: number, fromName: string): string | null {
   if (chat.temporary && chat.parentChatId) return "Side chats keep their parent's provider";
   if (chat.temporary) return "Temporary chats can't switch providers";
@@ -19,7 +19,3 @@ export function providerSwitchBlockedReason(chat: Chat, queuedCount: number, fro
   }
   return null;
 }
-
-export const PROVIDER_SWITCH_FOOTER =
-  'Switching keeps this chat. The new provider gets its history with your next message.';
-export const PROVIDER_PICK_FOOTER = 'Pick a provider before your first message.';

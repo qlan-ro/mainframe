@@ -136,8 +136,9 @@ fn open_segment(i: &SwitchPlanInput<'_>, candidate: Option<&NativeSessionRecord>
     }
 }
 
-/// Model and tuning: the request's, else the returning session's snapshot,
-/// else the defaults. Permission `auto` drops to `default` on a target that
+/// Model: the request's, else the returning session's snapshot, else the
+/// default. Tuning: each field the request names (a `null` resets it), else
+/// the snapshot's, else unset. Permission `auto` drops to `default` on a target that
 /// lacks it, and is never restored on return: a switch never widens access.
 fn settings(i: &SwitchPlanInput<'_>, returning: Option<&NativeSessionRecord>) -> SwitchSettings {
     let model = i
@@ -146,11 +147,10 @@ fn settings(i: &SwitchPlanInput<'_>, returning: Option<&NativeSessionRecord>) ->
         .or_else(|| returning.and_then(|n| n.model.clone()))
         .or_else(|| i.default_model.map(str::to_string))
         .filter(|m| !is_default_model(Some(m)));
-    let tuning = i
-        .requested_tuning
-        .cloned()
-        .or_else(|| returning.and_then(|n| n.tuning.clone()))
-        .unwrap_or_default();
+    let tuning = merge_tuning(
+        i.requested_tuning,
+        returning.and_then(|n| n.tuning.as_ref()),
+    );
     let permission_mode = match i.chat.permission_mode {
         Some(ExecutionMode::Auto) if !i.target_auto_mode => Some(ExecutionMode::Default),
         other => other,
@@ -164,5 +164,19 @@ fn settings(i: &SwitchPlanInput<'_>, returning: Option<&NativeSessionRecord>) ->
         fast: tuning.fast.flatten(),
         ultracode: tuning.ultracode.flatten(),
         adaptive_thinking: tuning.adaptive_thinking.flatten(),
+    }
+}
+
+fn merge_tuning(
+    requested: Option<&SessionTuning>,
+    snapshot: Option<&SessionTuning>,
+) -> SessionTuning {
+    let req = requested.cloned().unwrap_or_default();
+    let snap = snapshot.cloned().unwrap_or_default();
+    SessionTuning {
+        effort: req.effort.or(snap.effort),
+        fast: req.fast.or(snap.fast),
+        ultracode: req.ultracode.or(snap.ultracode),
+        adaptive_thinking: req.adaptive_thinking.or(snap.adaptive_thinking),
     }
 }

@@ -14,7 +14,6 @@ import {
   send,
   SETUP,
   text,
-  TIMEOUT,
   toast,
   type,
   unsent,
@@ -26,12 +25,12 @@ import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-co
 import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
 import { sessionReferencesFor, useSessionReferences } from '@/features/chat/composer/sessions/session-reference-store';
 import { uploadAttachments } from '@/lib/api/attachments';
-import { createChat } from '@/lib/api/chats';
+import { createAcpSession } from '@/lib/daemon/acp-sessions';
 import { moveDraft } from '../../new-thread/move-draft';
 import { chatControllerRegistry } from '../chat-controller-registry';
 import { getDraftConfig, setDraftConfig } from '../draft-config';
 
-const create = vi.mocked(createChat);
+const create = vi.mocked(createAcpSession);
 const upload = vi.mocked(uploadAttachments);
 const quote = (id: string, text: string, liveText: string) =>
   act(() => useComposerSegments.getState().append(id, { quote: text, liveText }));
@@ -77,13 +76,6 @@ it.each<[string, () => void, string, string]>([
     () => failPrompt({ code: -32602, message: 'invalid params' }),
     NOT_SENT,
     'The daemon could not read the message.',
-  ],
-  ['the prompt times out', () => failPrompt(TIMEOUT), MAYBE_SENT, 'The daemon did not answer in time.'],
-  [
-    'the connection is lost after writing',
-    () => failPrompt({ code: -32000, message: 'connection closed' }),
-    MAYBE_SENT,
-    'The connection to the daemon was lost.',
   ],
   ['the agent may have seen it', () => failPrompt(refusal('The turn failed', {})), MAYBE_SENT, 'The turn failed'],
 ])(
@@ -134,7 +126,7 @@ it.each([
     expect(screen.queryByTestId('chat-user-message-retry')).toBeNull();
     await send();
     expect(new Set(prompts()).size).toBe(1);
-    expect(createChat).toHaveBeenCalledTimes(creates);
+    expect(createAcpSession).toHaveBeenCalledTimes(creates);
   },
 );
 

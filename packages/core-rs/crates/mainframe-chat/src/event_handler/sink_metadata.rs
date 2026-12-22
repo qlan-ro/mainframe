@@ -2,37 +2,6 @@ use super::*;
 use mainframe_db::chats::PendingClaudeInit;
 
 impl SessionSinkImpl {
-    pub(super) fn handle_compact(&self, vendor_id: Option<&str>) {
-        if self.shared.maintenance.active(&self.chat_id) {
-            return;
-        }
-        let message = self.transient_with_id(
-            ChatMessageType::System,
-            vec![MessageContent::Node(MessageContentNode::Compaction {
-                compaction: None,
-                parent_tool_use_id: None,
-            })],
-            None,
-            vendor_id.map(str::to_string),
-        );
-        self.messages.lock_recover().append(&self.chat_id, message);
-        self.notify_surface(ChatSurfaceEvent::Compaction {
-            chat_id: self.chat_id.clone(),
-            phase: CompactionPhase::Done,
-        });
-        self.emit_display();
-    }
-
-    pub(super) fn handle_compact_progress(&self, phase: CompactionPhase) {
-        if self.shared.maintenance.active(&self.chat_id) {
-            return;
-        }
-        self.notify_surface(ChatSurfaceEvent::Compaction {
-            chat_id: self.chat_id.clone(),
-            phase,
-        });
-    }
-
     pub(super) fn handle_context_usage(&self, usage: ContextUsage) {
         if self.shared.maintenance.active(&self.chat_id) {
             return;
@@ -113,7 +82,7 @@ impl SessionSinkImpl {
         if let Some(cell) = self.shared.active(&self.chat_id) {
             cell.lock_recover().chat.todos = Some(todos.clone());
         }
-        self.shared.emit(DaemonEvent::TodosUpdated {
+        self.notify_surface(ChatSurfaceEvent::TodosChanged {
             chat_id: self.chat_id.clone(),
             todos,
         });

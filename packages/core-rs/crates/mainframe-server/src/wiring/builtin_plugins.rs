@@ -1,10 +1,4 @@
-//! Loads the claude, codex, and todos builtin plugins into the `PluginManager`.
-//!
-//! The claude/codex adapters are registered directly on the `AdapterRegistry`
-//! at boot (see `main`), so their plugin `activate` only publishes the manifest
-//! for `/api/plugins`. The `todos` plugin owns its router and storage.
-//!
-//! The manifests are embedded locally so this crate can load them at boot.
+//! Built-in adapter manifests appear in /api/plugins. Bootstrap registers the adapters.
 
 use std::path::Path;
 
@@ -42,6 +36,18 @@ const CODEX_MANIFEST: &str = r#"{
   }
 }"#;
 
+const ANTIGRAVITY_MANIFEST: &str = r#"{
+  "id": "agy",
+  "name": "Google Antigravity",
+  "version": "1.0.0",
+  "description": "Google models available through the Antigravity CLI",
+  "capabilities": ["adapters", "process:exec"],
+  "adapter": {
+    "binaryName": "agy",
+    "displayName": "Google Antigravity"
+  }
+}"#;
+
 /// `src/plugins/builtin/todos/manifest.json`.
 const TODOS_MANIFEST: &str = r#"{
   "id": "todos",
@@ -57,26 +63,21 @@ const TODOS_MANIFEST: &str = r#"{
   }
 }"#;
 
-/// Loads claude, codex, then todos. Loading an id twice is a no-op.
+/// Loading an id twice is a no-op.
 pub(crate) async fn load_builtin_plugins(
     plugin_manager: &PluginManager,
     data_dir: &Path,
 ) -> Result<(), PluginError> {
     let plugins_dir = data_dir.join("plugins");
 
-    // claude/codex: adapter already registered on the AdapterRegistry — the plugin
-    // load only publishes the manifest for the listing (activate is a no-op).
-    let claude: PluginManifest = serde_json::from_str(CLAUDE_MANIFEST)?;
-    plugin_manager
-        .load_builtin(claude, plugins_dir.join("claude"), noop_activate)
-        .await?;
+    for raw in [CLAUDE_MANIFEST, CODEX_MANIFEST, ANTIGRAVITY_MANIFEST] {
+        let manifest: PluginManifest = serde_json::from_str(raw)?;
+        let dir = plugins_dir.join(&manifest.id);
+        plugin_manager
+            .load_builtin(manifest, dir, noop_activate)
+            .await?;
+    }
 
-    let codex: PluginManifest = serde_json::from_str(CODEX_MANIFEST)?;
-    plugin_manager
-        .load_builtin(codex, plugins_dir.join("codex"), noop_activate)
-        .await?;
-
-    // todos: real builtin router + storage — its data.db lives under the plugin dir.
     let todos_dir = plugins_dir.join("todos");
     tokio::fs::create_dir_all(&todos_dir).await?;
     let todos: PluginManifest = serde_json::from_str(TODOS_MANIFEST)?;
@@ -87,8 +88,6 @@ pub(crate) async fn load_builtin_plugins(
     Ok(())
 }
 
-/// The claude/codex `activate`: adapter registration already happened on the
-/// AdapterRegistry, so this contributes no HTTP routes.
 async fn noop_activate(
     _ctx: std::sync::Arc<mainframe_plugins::PluginContext>,
 ) -> Result<Router<()>, PluginError> {

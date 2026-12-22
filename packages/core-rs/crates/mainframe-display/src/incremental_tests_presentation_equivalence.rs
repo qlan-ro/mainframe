@@ -11,12 +11,6 @@ use serde_json::{Value, json};
 use super::harness::*;
 use crate::display_pipeline::prepare_messages_for_client;
 
-fn appended() -> RawChanges {
-    let mut c = RawChanges::new();
-    c.push(RawChange::Appended);
-    c
-}
-
 /// The fixture shape `presentation_grouping_tests.rs` uses: a Codex
 /// turn's `transcriptPresentation` context on raw message metadata.
 fn presented(mut message: ChatMessage, phase: &str, state: &str) -> ChatMessage {

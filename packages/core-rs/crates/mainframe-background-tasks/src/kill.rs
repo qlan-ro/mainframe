@@ -2,7 +2,7 @@
 //! signals to the processes writing the task's spool file.
 
 use mainframe_types::BoxFuture;
-use mainframe_types::background_task::{BackgroundTask, BackgroundTaskStatus};
+use mainframe_types::background_task::BackgroundTask;
 
 use crate::process::{LsofError, ProcessOps, file_writers};
 use crate::tracker::{BackgroundTaskTracker, TerminalUpdate};
@@ -153,16 +153,7 @@ async fn signal_writers(
 }
 
 fn mark_stopped(tracker: &BackgroundTaskTracker, chat_id: &str, task_id: &str, summary: &str) {
-    tracker.end(
-        chat_id,
-        task_id,
-        TerminalUpdate {
-            status: BackgroundTaskStatus::Stopped,
-            output_path: String::new(),
-            summary: summary.to_string(),
-            usage: None,
-        },
-    );
+    tracker.end(chat_id, task_id, TerminalUpdate::stopped(summary));
 }
 
 #[cfg(test)]

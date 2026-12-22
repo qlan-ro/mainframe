@@ -90,5 +90,23 @@ describe('UsageGroup', () => {
     await waitFor(() => expect(getByTestId('settings-usage-window-claude-weekly:').textContent).toContain('35%'));
     expect(refreshProviderQuota).toHaveBeenCalledWith('claude');
     expect(refreshProviderQuota).toHaveBeenCalledWith('codex');
+    expect(refreshProviderQuota).toHaveBeenCalledWith('agy');
   });
+});
+
+it('distinguishes Google model pools with the same reset windows', () => {
+  applyProviderQuota('agy', {
+    status: 'ok',
+    observedAt: NOW,
+    session: { kind: 'session', label: 'Gemini', usedPercent: 33, resetsAt: null },
+    modelWindows: [
+      { kind: 'session', label: 'Claude & GPT', usedPercent: 90, resetsAt: null },
+      { kind: 'weekly-model', label: 'Claude & GPT', usedPercent: 1, resetsAt: null },
+    ],
+  });
+  const { getByTestId } = render(<UsageGroup />);
+  const google = getByTestId('settings-usage-provider-agy');
+  expect(google.textContent).toContain('5-hour · Gemini33%');
+  expect(google.textContent).toContain('5-hour · Claude & GPT90%');
+  expect(google.textContent).toContain('Weekly · Claude & GPT1%');
 });

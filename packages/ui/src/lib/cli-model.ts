@@ -39,16 +39,6 @@ export function selectedModel(adapter: AdapterInfo | null, modelId: string | nul
   return adapter?.models.find((model) => model.isDefault) ?? adapter?.models[0] ?? null;
 }
 
-export function modelSelectionHint(
-  selected: AdapterModel | null,
-  current: AdapterModel | null,
-  runtimeExpected = false,
-): string {
-  return current
-    ? `Current: ${current.label}. Selected: ${selected?.label ?? 'Use CLI setting'}.`
-    : `Selected: ${selected?.label ?? 'Use CLI setting'}.${runtimeExpected ? ' Current model unavailable.' : ''}`;
-}
-
 export function modelChoices(adapter: Pick<AdapterInfo, 'models'> | null, storedId?: string | null): AdapterModel[] {
   const catalog = adapter?.models ?? [];
   const match = storedId ? matchCatalogModel(catalog, storedId) : null;

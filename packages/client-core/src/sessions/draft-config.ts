@@ -21,12 +21,12 @@ export interface DraftCfg {
   /**
    * A "New" worktree chosen pre-send. It cannot be created yet (enable-worktree
    * is chat-scoped and no daemon chat exists), so the coordinator runs
-   * enable-worktree right after createChat on first send.
+   * enable-worktree right after `session/new` on first send.
    */
   pendingWorktree?: { baseBranch: string; branchName: string };
   /**
    * Create-time only — toggled in the composer before the first send. Sent as
-   * `temporary: true` on createChat; there is no live path once the chat
+   * `temporary: true` on `session/new`; there is no live path once the chat
    * exists (todo #346).
    */
   temporary?: boolean;

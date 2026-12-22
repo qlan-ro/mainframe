@@ -1,7 +1,9 @@
-import type { ReactNode } from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { HostProvider } from '@/lib/host';
+import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
+import { FakeHostBridge } from '@/lib/host/fake-adapter';
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import type { ToolPart, ToolStatus } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { ToolBody, hasToolBody } from '../ToolBody';
 
@@ -10,27 +12,12 @@ vi.mock('../../../messages/turn/use-background-start', () => ({ useBackgroundSta
 vi.mock('../BackgroundOutput', () => ({
   BackgroundOutput: ({ launch }: { launch: string }) => <div data-testid="background">{launch}</div>,
 }));
-vi.mock('../../ToolResultExpand', () => ({
-  ToolResultExpand: ({
-    toolUseId,
-    fullBytes,
-    truncatedContent,
-    renderPreview,
-  }: {
-    toolUseId: string;
-    fullBytes: number;
-    truncatedContent: string;
-    renderPreview?: (content: string) => ReactNode;
-  }) => (
-    <>
-      <div data-testid="expand">{`${toolUseId}:${fullBytes}`}</div>
-      {renderPreview?.(truncatedContent)}
-    </>
-  ),
-}));
+vi.mock('@/lib/api/chats', () => ({ getToolResultContent: full }));
 const background = vi.hoisted(() => ({ startedAt: undefined as number | undefined }));
+const full = vi.hoisted(() => vi.fn());
 beforeEach(() => {
   background.startedAt = undefined;
+  full.mockReset();
 });
 
 const part = (toolName: string, args: object, result?: unknown) =>
@@ -43,10 +30,13 @@ const part = (toolName: string, args: object, result?: unknown) =>
     result,
     status: { type: 'complete' },
   }) as unknown as ToolPart;
+const host = new FakeHostBridge({ daemon: { port: 1 } });
 const body = (value: ToolPart, status: ToolStatus = 'success') => (
-  <TooltipProvider>
-    <ToolBody part={value} status={status} />
-  </TooltipProvider>
+  <HostProvider host={host}>
+    <TooltipProvider>
+      <ToolBody part={value} status={status} />
+    </TooltipProvider>
+  </HostProvider>
 );
 const CHANGE = { file_path: 'a.ts', old_string: 'one\ntwo', new_string: 'one\nthree' };
 
@@ -164,7 +154,7 @@ it.each([
   ['mcp__a__b', { q: 1 }, CUT],
 ])('offers the whole of a failed %s the daemon cut short', (name, args, result) => {
   render(body(part(name, args, result), 'failed'));
-  expect(screen.getByTestId('expand')).toHaveTextContent('call:9000');
+  expect(screen.getByTestId('tool-result-expand-toggle')).toHaveTextContent('Show full output · 9 KB');
 });
 
 it('prints a command and what it wrote without escape sequences, whole or cut short', () => {
@@ -183,8 +173,54 @@ it('prints a command and what it wrote without escape sequences, whole or cut sh
   expect(screen.getByTestId('chat-bash-output').textContent).toBe('$ lsokdocsplain\nlast');
 
   rerender(body(part('Bash', args, { content: printed, truncated: true, fullBytes: 9000 })));
-  expect(screen.getByTestId('expand')).toHaveTextContent('call:9000');
+  expect(screen.getByTestId('tool-result-expand-toggle')).toHaveTextContent('Show full output · 9 KB');
   expect(screen.getByTestId('chat-bash-output').textContent).toBe('okdocsplain\nlast');
+});
+
+const COMMAND = 'cd "C:\\\\tmp" && printf "a\\\\nb \\"q\\"" |\n  tail -2';
+const shell = (result?: unknown) => part('Bash', { command: COMMAND }, result);
+const output = () => screen.getByTestId('chat-bash-output').textContent;
+
+it.each<[string, ToolPart, ToolStatus, string]>([
+  ['running in the foreground', shell(), 'running', `$ ${COMMAND}`],
+  ['stopped before it printed', shell(), 'stopped', `$ ${COMMAND}`],
+  ['settled without output', shell(''), 'success', `$ ${COMMAND}(no output)`],
+  ['cut short', shell({ content: 'last', truncated: true, fullBytes: 9000 }), 'success', `$ ${COMMAND}last`],
+])('keeps the exact command of a command %s on touch', (_case, value, status, shown) => {
+  document.documentElement.dataset.transcriptDensity = 'touch';
+  onTestFinished(() => void delete document.documentElement.dataset.transcriptDensity);
+  render(body(value, status));
+  expect(output()).toBe(shown);
+  expect(screen.queryByTestId('chat-call-args')).toBeNull();
+});
+
+it('keeps the exact command of a cut-short command once its whole output loads on touch', async () => {
+  document.documentElement.dataset.transcriptDensity = 'touch';
+  onTestFinished(() => void delete document.documentElement.dataset.transcriptDensity);
+  full.mockResolvedValue('first\nlast');
+  render(
+    <DaemonPortProvider port={0}>
+      <TooltipProvider>
+        <ToolBody part={shell({ content: 'last', truncated: true, fullBytes: 9000 })} status="success" />
+      </TooltipProvider>
+    </DaemonPortProvider>,
+  );
+  await waitFor(() => expect(screen.getByTestId('tool-result-expand-toggle')).toBeEnabled());
+  fireEvent.click(screen.getByTestId('tool-result-expand-toggle'));
+  const whole = await screen.findByTestId('tool-result-expand-full');
+  expect(full).toHaveBeenCalledWith(0, 'chat', 'call', undefined);
+  expect(whole.textContent).toBe(`$ ${COMMAND}\nfirst\nlast`);
+});
+
+it.each<[string, string | undefined, ToolStatus]>([
+  ['while it runs on desktop', undefined, 'running'],
+  ['awaiting approval on touch', 'touch', 'awaiting-approval'],
+])('shows a command’s arguments %s', (_case, density, status) => {
+  if (density) document.documentElement.dataset.transcriptDensity = density;
+  onTestFinished(() => void delete document.documentElement.dataset.transcriptDensity);
+  render(body(shell(), status));
+  expect(screen.getByTestId('chat-call-args').textContent).toBe(`{ "command": ${JSON.stringify(COMMAND)} }`);
+  expect(screen.queryByTestId('chat-bash-output')).toBeNull();
 });
 
 it.each<[string, string, number | undefined, ToolStatus]>([

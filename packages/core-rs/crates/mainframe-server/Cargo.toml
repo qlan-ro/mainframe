@@ -55,6 +55,7 @@ mainframe-db = { workspace = true }
 mainframe-git = { workspace = true }
 mainframe-services = { workspace = true }
 mainframe-chat = { workspace = true }
+mainframe-adapter-acp = { workspace = true }
 mainframe-adapter-api = { workspace = true }
 mainframe-adapter-claude = { workspace = true }
 mainframe-adapter-codex = { workspace = true }

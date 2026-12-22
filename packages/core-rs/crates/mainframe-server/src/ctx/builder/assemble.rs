@@ -4,57 +4,59 @@ use super::*;
 #[error("missing application context dependency: {0}")]
 pub struct BuildError(&'static str);
 
+macro_rules! required {
+    ($builder:ident, $field:ident) => {
+        $builder.$field.ok_or(BuildError(stringify!($field)))?
+    };
+}
+
 impl AppCtxBuilder {
     pub(super) fn assemble(self) -> Result<AppCtx, BuildError> {
         #[cfg(any(test, feature = "test-support"))]
         if self.test_defaults {
             return Ok(self.assemble_test());
         }
-        macro_rules! required {
-            ($field:ident) => {
-                self.$field.ok_or(BuildError(stringify!($field)))?
-            };
-        }
-        let services = required!(services);
+        let services = required!(self, services);
         let core = CoreCtx {
             db: self.db,
             data_dir: self.data_dir,
-            git: required!(git),
-            broadcast: required!(broadcast),
-            resolved_path: required!(resolved_path),
-            adapter_registry: required!(adapter_registry),
-            background_tasks: required!(background_tasks),
-            claude_workflows: required!(claude_workflows),
-            version: required!(version),
-            port: required!(port),
-            auth_secret: required!(auth_secret),
+            git: required!(self, git),
+            broadcast: required!(self, broadcast),
+            resolved_path: required!(self, resolved_path),
+            adapter_registry: required!(self, adapter_registry),
+            background_tasks: required!(self, background_tasks),
+            claude_workflows: required!(self, claude_workflows),
+            version: required!(self, version),
+            port: required!(self, port),
+            auth_secret: required!(self, auth_secret),
         };
         let cli_updates = crate::cli_update::CliUpdateManager::for_daemon(&core);
         Ok(AppCtx {
             core,
             infra: InfraCtx {
-                tunnel_manager: required!(tunnel_manager),
-                port_tunnels: required!(port_tunnels),
-                launch_registry: required!(launch_registry),
-                plugin_manager: required!(plugin_manager),
-                lsp_manager: required!(lsp_manager),
-                ws_clients: required!(ws_clients),
-                tunnel_url: required!(tunnel_url),
+                tunnel_boot: Default::default(),
+                tunnel_manager: required!(self, tunnel_manager),
+                port_tunnels: required!(self, port_tunnels),
+                launch_registry: required!(self, launch_registry),
+                plugin_manager: required!(self, plugin_manager),
+                lsp_manager: required!(self, lsp_manager),
+                ws_clients: required!(self, ws_clients),
+                tunnel_url: required!(self, tunnel_url),
             },
             services: ServicesCtx {
                 attachments: services.attachments,
                 push: services.push,
                 watcher: services.watcher,
-                quota: required!(quota),
+                quota: required!(self, quota),
                 cli_updates,
-                automations: required!(automations),
+                automations: required!(self, automations),
             },
-            chat: ChatCtx {
-                chat_manager: required!(chat_manager),
-                facade_hub: required!(facade_hub),
-                orchestration: required!(orchestration),
-                facade_heartbeat_interval_ms: required!(facade_heartbeat_interval_ms),
-            },
+            chat: ChatCtx::new(
+                required!(self, chat_manager),
+                required!(self, facade_hub),
+                required!(self, orchestration),
+                required!(self, facade_heartbeat_interval_ms),
+            ),
         })
     }
 }

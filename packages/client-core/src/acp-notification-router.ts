@@ -1,48 +1,44 @@
 import type { AcpReplayRuntime } from './acp-runtime';
 import type {
-  CompactionParams,
   JsonRpcNotification,
   JsonRpcRequest,
-  JsonRpcRequestId,
   QueuedMessageRef,
-  RequestPermissionRequest,
   RevisionCursor,
   SessionUpdate,
+  UnknownSessionUpdate,
 } from '@qlan-ro/mainframe-types';
 import {
-  CompactionParamsSchema,
   CursorParamsSchema,
-  GateResolvedParamsSchema,
   HeartbeatParamsSchema,
   MAINFRAME_META_NAMESPACE,
   QueueStateParamsSchema,
-  ReplayBatchParamsSchema,
-  ReplayCompleteParamsSchema,
-  RequestPermissionRequestSchema,
   ResyncParamsSchema,
   RetryStatusParamsSchema,
   TranscriptClearedParamsSchema,
   TurnUpdateParamsSchema,
-  UpdateSessionNotificationSchema,
 } from '@qlan-ro/mainframe-types';
-import { decodeReplayBatch } from './acp-replay-batch';
-import { issuePaths, type SchemaIssue } from './acp-schema-issues';
-import { readTurnRows, rowInfo, type TurnRowInfo } from './acp-turn-rows';
-
-const REPLAY_BATCH_METHOD = `${MAINFRAME_META_NAMESPACE}/replay_batch`;
-const TURN_ROWS_METHOD = `${MAINFRAME_META_NAMESPACE}/turn_rows`;
+import type { AcpChildSessions } from './acp-child-sessions';
+import type { AcpInboundRequests } from './acp-inbound-requests';
+import type { TurnRowInfo } from './acp-turn-rows';
+import {
+  fanOutReplayBatch,
+  fanOutSessionUpdate,
+  fanOutTurnRows,
+  parseOrWarn,
+  type ParseableSchema,
+  type UpdateSinks,
+} from './acp-update-fanout';
 
 export type SessionUpdateListener = (sessionId: string, update: SessionUpdate) => void;
-export type PermissionRequestListener = (id: JsonRpcRequestId, request: RequestPermissionRequest) => void;
-export type GateResolvedListener = (sessionId: string, requestId: string) => void;
-export type CompactionListener = (sessionId: string, phase: CompactionParams['phase']) => void;
+/** A future or `_`-prefixed update type, with its raw payload. */
+export type UnknownSessionUpdateListener = (sessionId: string, update: UnknownSessionUpdate) => void;
 /** The provider may omit the maximum attempt count. */
 export type RetryStatusListener = (sessionId: string, status: { attempt: number; maxAttempts?: number }) => void;
 export type TranscriptClearedListener = (sessionId: string) => void;
 export type QueueStateListener = (sessionId: string, refs: QueuedMessageRef[]) => void;
 export type ResyncListener = (sessionId: string) => void;
-/** Closes one resume replay. An absent aborted flag is a normal close. */
-export type ReplayCompleteListener = (sessionId: string, aborted: boolean) => void;
+/** The first `turn_rows` message of a resume snapshot. */
+export type SnapshotStartListener = (sessionId: string) => void;
 /** Advances the durable revision cursor outside a resume round trip. */
 export type CursorListener = (sessionId: string, cursor: RevisionCursor) => void;
 export type TurnRowListener = (sessionId: string, row: TurnRowInfo) => void;
@@ -52,24 +48,17 @@ export type HeartbeatListener = (sequence: number) => void;
 
 interface ListenerSignatures {
   'session/update': SessionUpdateListener;
-  'session/request_permission': PermissionRequestListener;
+  'session/update#unknown': UnknownSessionUpdateListener;
   '_mainframe.dev/heartbeat': HeartbeatListener;
   '_mainframe.dev/queue_state': QueueStateListener;
   '_mainframe.dev/transcript_cleared': TranscriptClearedListener;
-  '_mainframe.dev/compaction': CompactionListener;
   '_mainframe.dev/retry_status': RetryStatusListener;
-  '_mainframe.dev/gate_resolved': GateResolvedListener;
   '_mainframe.dev/resync': ResyncListener;
-  '_mainframe.dev/replay_complete': ReplayCompleteListener;
   '_mainframe.dev/cursor': CursorListener;
   '_mainframe.dev/turn_update': TurnRowListener;
 }
 type ListenerMethod = keyof ListenerSignatures;
-export type NotificationMethod = Exclude<ListenerMethod, 'session/request_permission'>;
-
-interface ParseableSchema<T> {
-  safeParse: (value: unknown) => { success: boolean; data?: T; error?: { issues: readonly SchemaIssue[] } };
-}
+export type NotificationMethod = Exclude<ListenerMethod, 'session/update#unknown'>;
 
 type AnyListener = (...args: never[]) => void;
 
@@ -88,24 +77,17 @@ function defineNotification<M extends NotificationMethod, T>(
 }
 
 const NOTIFICATIONS: readonly NotificationEntry[] = [
-  defineNotification('session/update', UpdateSessionNotificationSchema, (p) => [p.sessionId, p.update]),
   defineNotification('_mainframe.dev/heartbeat', HeartbeatParamsSchema, (p) => [p.sequence]),
   defineNotification('_mainframe.dev/queue_state', QueueStateParamsSchema, (p) => [
     p.sessionId,
     p.refs as QueuedMessageRef[],
   ]),
   defineNotification('_mainframe.dev/transcript_cleared', TranscriptClearedParamsSchema, (p) => [p.sessionId]),
-  defineNotification('_mainframe.dev/compaction', CompactionParamsSchema, (p) => [p.sessionId, p.phase]),
   defineNotification('_mainframe.dev/retry_status', RetryStatusParamsSchema, (p) => [
     p.sessionId,
     p.maxAttempts === undefined ? { attempt: p.attempt } : { attempt: p.attempt, maxAttempts: p.maxAttempts },
   ]),
-  defineNotification('_mainframe.dev/gate_resolved', GateResolvedParamsSchema, (p) => [p.sessionId, p.requestId]),
   defineNotification('_mainframe.dev/resync', ResyncParamsSchema, (p) => [p.sessionId]),
-  defineNotification('_mainframe.dev/replay_complete', ReplayCompleteParamsSchema, (p) => [
-    p.sessionId,
-    p.aborted === true,
-  ]),
   defineNotification('_mainframe.dev/cursor', CursorParamsSchema, (p) => [
     p.sessionId,
     { epoch: p.epoch, revision: p.revision },
@@ -124,28 +106,32 @@ function warnLabel(method: string): string {
   return method.replace(`${MAINFRAME_META_NAMESPACE}/`, '');
 }
 
-function parseOrWarn<T>(
-  schema: ParseableSchema<T>,
-  value: unknown,
-  label: string,
-  runtime: AcpReplayRuntime,
-): T | undefined {
-  const result = schema.safeParse(value);
-  if (!result.success || result.data === undefined) {
-    runtime.warn(`[acp-client] dropped malformed ${label} at ${issuePaths(result.error?.issues)}`);
-    return undefined;
-  }
-  return result.data;
-}
+const FAN_OUT = new Map<string, typeof fanOutSessionUpdate>([
+  ['session/update', fanOutSessionUpdate],
+  [`${MAINFRAME_META_NAMESPACE}/replay_batch`, fanOutReplayBatch],
+  [`${MAINFRAME_META_NAMESPACE}/turn_rows`, fanOutTurnRows],
+]);
 
 export class AcpNotificationRouter {
   private readonly listeners = new Map<ListenerMethod, Set<AnyListener>>();
   private readonly snapshotRejected = new Set<SnapshotRejectedListener>();
+  private readonly snapshotStart = new Set<SnapshotStartListener>();
+  private readonly sinks: UpdateSinks = {
+    update: (sessionId, update) => {
+      this.children.observe(sessionId, update);
+      this.emit('session/update', sessionId, update);
+    },
+    unknown: (sessionId, update) => this.emit('session/update#unknown', sessionId, update),
+    turnRow: (sessionId, info) => this.emit('_mainframe.dev/turn_update', sessionId, info),
+    snapshotRejected: (sessionId) => this.snapshotRejected.forEach((fn) => fn(sessionId)),
+    snapshotStart: (sessionId) => this.snapshotStart.forEach((fn) => fn(sessionId)),
+  };
 
   constructor(
     private readonly runtime: AcpReplayRuntime,
     onHeartbeat: HeartbeatListener,
-    private readonly onRequestError: (id: JsonRpcRequestId, code: number, message: string) => void,
+    private readonly inbound: AcpInboundRequests,
+    private readonly children: AcpChildSessions,
   ) {
     this.register('_mainframe.dev/heartbeat', onHeartbeat);
   }
@@ -154,16 +140,8 @@ export class AcpNotificationRouter {
     return this.register('session/update', listener);
   }
 
-  onPermissionRequest(listener: PermissionRequestListener): () => void {
-    return this.register('session/request_permission', listener);
-  }
-
-  onGateResolved(listener: GateResolvedListener): () => void {
-    return this.register('_mainframe.dev/gate_resolved', listener);
-  }
-
-  onCompaction(listener: CompactionListener): () => void {
-    return this.register('_mainframe.dev/compaction', listener);
+  onUnknownSessionUpdate(listener: UnknownSessionUpdateListener): () => void {
+    return this.register('session/update#unknown', listener);
   }
 
   onRetryStatus(listener: RetryStatusListener): () => void {
@@ -182,10 +160,6 @@ export class AcpNotificationRouter {
     return this.register('_mainframe.dev/resync', listener);
   }
 
-  onReplayComplete(listener: ReplayCompleteListener): () => void {
-    return this.register('_mainframe.dev/replay_complete', listener);
-  }
-
   onCursor(listener: CursorListener): () => void {
     return this.register('_mainframe.dev/cursor', listener);
   }
@@ -199,13 +173,16 @@ export class AcpNotificationRouter {
     return () => void this.snapshotRejected.delete(listener);
   }
 
+  onSnapshotStart(listener: SnapshotStartListener): () => void {
+    this.snapshotStart.add(listener);
+    return () => void this.snapshotStart.delete(listener);
+  }
+
   handleNotification(notification: JsonRpcNotification): void {
-    if (notification.method === REPLAY_BATCH_METHOD) {
-      this.handleReplayBatch(notification.params);
-      return;
-    }
-    if (notification.method === TURN_ROWS_METHOD) {
-      this.handleTurnRows(notification.params);
+    if (notification.method === '$/cancel_request') return this.inbound.handleCancel(notification.params);
+    const fanOut = FAN_OUT.get(notification.method);
+    if (fanOut) {
+      fanOut(notification.params, this.runtime, this.sinks);
       return;
     }
     const entry = ROUTES.get(notification.method);
@@ -218,59 +195,12 @@ export class AcpNotificationRouter {
     this.listeners.get(entry.method)?.forEach((fn) => fn(...args));
   }
 
-  /** One compressed slice of a resume replay: every update inside reaches the `session/update` listeners in order, as if each had arrived as its own frame. */
-  private handleReplayBatch(params: unknown): void {
-    const parsed = parseOrWarn(ReplayBatchParamsSchema, params, 'replay_batch', this.runtime);
-    if (parsed === undefined) return;
-    const updates = decodeReplayBatch(parsed, this.runtime);
-    const listeners = this.listeners.get('session/update');
-    if (!updates || !listeners) return;
-    for (const update of updates) {
-      listeners.forEach((fn) => (fn as SessionUpdateListener)(parsed.sessionId, update));
-    }
-  }
-
-  /**
-   * One message of a resume snapshot as rows: each row's info, then its items,
-   * as if each item had arrived as its own frame. `replace` needs no handling:
-   * the snapshot's replay window stages into a store of its own from its first
-   * message, and every later message appends. An unreadable message cancels
-   * the session's replay instead, or `replay_complete` would publish without it.
-   */
-  private handleTurnRows(params: unknown): void {
-    const { sessionId, rows } = readTurnRows(params, this.runtime);
-    if (!rows) {
-      this.snapshotRejected.forEach((fn) => fn(sessionId));
-      return;
-    }
-    const updates = this.listeners.get('session/update');
-    const infos = this.listeners.get('_mainframe.dev/turn_update');
-    for (const row of rows) {
-      const info = rowInfo(row);
-      infos?.forEach((fn) => (fn as TurnRowListener)(sessionId, info));
-      for (const update of row.items) updates?.forEach((fn) => (fn as SessionUpdateListener)(sessionId, update));
-    }
-  }
-
-  /** Permission events are requests because the daemon expects an error reply if validation fails. */
   handleRequest(request: JsonRpcRequest): void {
-    if (request.method !== 'session/request_permission' || request.id == null) return;
-    const parsed = parseOrWarn(
-      RequestPermissionRequestSchema,
-      request.params,
-      'session/request_permission',
-      this.runtime,
-    );
-    if (!parsed) {
-      // A schema-rejected gate must not hang the turn — an unanswered
-      // request leaves the daemon waiting forever (R3.7). Reply with an
-      // error so the daemon's own arm turns it into a deny.
-      this.onRequestError(request.id as JsonRpcRequestId, -32602, 'invalid params for session/request_permission');
-      return;
-    }
-    this.listeners
-      .get('session/request_permission')
-      ?.forEach((fn) => (fn as PermissionRequestListener)(request.id as JsonRpcRequestId, parsed));
+    this.inbound.handleRequest(request);
+  }
+
+  private emit<M extends ListenerMethod>(method: M, ...args: Parameters<ListenerSignatures[M]>): void {
+    this.listeners.get(method)?.forEach((fn) => (fn as (...a: unknown[]) => void)(...args));
   }
 
   private register<M extends ListenerMethod>(method: M, listener: ListenerSignatures[M]): () => void {

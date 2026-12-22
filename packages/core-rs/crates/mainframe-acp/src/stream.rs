@@ -7,30 +7,30 @@
 //! content-sensitive is decided here, behind unit tests, not in the socket
 //! shell.
 //!
-//! Lifecycle frames go through the same throttle FIFO as content so an
-//! `Idle` stop can never overtake the final buffered chunks of its own turn.
-//! Out-of-band notifications (gate-raised, queue-changed, transcript-cleared,
-//! compaction) ride the same FIFO as raw `ThrottledFrame::Raw` entries for
-//! the same reason — a gate can never precede the tool-call frame it answers.
-//! The one exception is `GateResolved`: it targets whichever connection is
-//! holding the gate, not every session subscriber, so it is sent directly
-//! rather than queued through this per-session throttle.
+//! Lifecycle frames, out-of-band notifications (`ThrottledFrame::Raw`) and
+//! background-work facts (`ThrottledFrame::Work`) share the throttle FIFO with
+//! content, so an `Idle` stop never overtakes its turn's last chunks and a
+//! gate never precedes the tool call it answers. `GateResolved` is the
+//! exception: it targets whichever connection holds the gate, so it is sent
+//! directly rather than queued through this per-session throttle.
 
 use std::collections::HashSet;
 
-use mainframe_types::acp::extensions::{MAINFRAME_META_NAMESPACE, RetryMarker, RevisionCursor};
+use mainframe_types::acp::extensions::{RetryMarker, RevisionCursor};
 use mainframe_types::acp::update::{
     IdleStateUpdate, RunningStateUpdate, SessionState as WireSessionState, SessionUpdate,
     StopReason, UsageUpdate,
 };
-use serde_json::{Map, Value};
+use serde_json::Value;
 
 use crate::encoder::EncodedItem;
 use crate::encoder::delta::EncodedDelta;
+use crate::namespace::merge_namespace;
 use crate::session_state::SessionState;
 use crate::throttle::{Throttle, ThrottledFrame};
 
 mod window;
+mod work;
 
 pub struct SessionStream {
     window: Option<Box<window::WindowStream>>,
@@ -64,47 +64,25 @@ impl SessionStream {
         self.state.set_subagent_preview(on);
     }
 
-    /// Mark `items` as already known without emitting anything — the resume
-    /// path replays them itself (`resume::dispatch_resume`), and every later
-    /// [`Self::on_revision`] must delta against what that replay delivered.
-    pub fn seed(&mut self, items: &[EncodedItem]) {
-        self.state.diff(items);
-    }
-
-    /// Like [`Self::seed`], but container-aware — the resume replay's
-    /// per-container shape (`ResumeReplay.containers`), so the next
-    /// [`Self::on_revision_delta`] can delta against it without this stream
-    /// ever re-flattening settled history itself.
+    /// Mark `containers` as already known without emitting anything — the
+    /// resume path replays them itself (`resume::dispatch_resume`), and every
+    /// later [`Self::on_revision_delta`] must delta against what that replay
+    /// delivered.
     pub fn seed_containers(&mut self, containers: &[Vec<EncodedItem>]) {
         self.state.seed_containers(containers);
     }
 
-    /// A display revision for this session: diff, attach any pending retry
-    /// marker, and run the result through the throttle. Returns the frames due
-    /// now; the rest sit buffered until the next revision or [`Self::flush`].
-    /// `cursor` is the chat's revision-log boundary after recording this same
-    /// revision — `None` for a connection that did not opt into revision
-    /// cursors, or when the revision was a no-op the log did not bump; either
-    /// way, nothing rides the FIFO for it. When present, it is pushed after the
-    /// diff's own frames, so receiving it means every frame up to and including
-    /// it is already applied.
-    pub fn on_revision(
-        &mut self,
-        items: &[EncodedItem],
-        now_ms: i64,
-        cursor: Option<RevisionCursor>,
-    ) -> Vec<ThrottledFrame> {
-        let updates = self.state.diff(items);
-        self.emit(updates, now_ms, cursor)
-    }
-
-    /// Like [`Self::on_revision`], but for a container delta: the hub encodes
-    /// only the changed containers and passes the result here instead of a full
-    /// flattened snapshot. `full` is the lazy fallback `SessionState::apply`
-    /// needs only for the fresh-attach case (an unseeded state given an
-    /// incremental delta); everything else about this method — the retry
-    /// marker, the throttle FIFO, the cursor placement — matches `on_revision`
-    /// frame for frame.
+    /// A display revision for this session: apply its container delta, attach
+    /// any pending retry marker, and run the result through the throttle.
+    /// Returns the frames due now; the rest sit buffered until the next
+    /// revision or [`Self::flush`]. `full` is the lazy fallback
+    /// `SessionState::apply` needs only for the fresh-attach case (an unseeded
+    /// state given an incremental delta). `cursor` is the chat's revision-log
+    /// boundary after recording this same revision — `None` for a connection
+    /// that did not opt into revision cursors, or when the revision was a
+    /// no-op the log did not bump; either way, nothing rides the FIFO for it.
+    /// When present, it is pushed after the diff's own frames, so receiving it
+    /// means every frame up to and including it is already applied.
     pub fn on_revision_delta(
         &mut self,
         delta: &EncodedDelta,
@@ -168,17 +146,28 @@ impl SessionStream {
         )
     }
 
+    /// The running turn now waits on the user: `requires_action`, stamped
+    /// with the same start as its `running`.
+    pub fn on_blocked(&mut self, now_ms: i64, started_at_ms: Option<i64>) -> Vec<ThrottledFrame> {
+        self.throttle.push(
+            now_ms,
+            SessionUpdate::StateUpdate(WireSessionState::RequiresAction(
+                RunningStateUpdate::started_at(started_at_ms),
+            )),
+        )
+    }
+
     pub fn on_turn_finished(
         &mut self,
-        stop_reason: StopReason,
+        stop_reason: Option<StopReason>,
         now_ms: i64,
     ) -> Vec<ThrottledFrame> {
         self.pending_retry = None;
         self.throttle.push(
             now_ms,
             SessionUpdate::StateUpdate(WireSessionState::Idle(IdleStateUpdate {
-                stop_reason: Some(stop_reason),
-                meta: None,
+                stop_reason,
+                ..IdleStateUpdate::default()
             })),
         )
     }
@@ -228,7 +217,7 @@ impl SessionStream {
             return;
         };
         let marker_value = serde_json::to_value(marker).unwrap_or(Value::Null);
-        *slot = Some(Some(merge_namespace(slot.clone().flatten(), marker_value)));
+        *slot = Some(Some(merge_namespace(slot.take().flatten(), marker_value)));
     }
 }
 
@@ -260,30 +249,6 @@ fn is_empty_content_clear(
     content: &Option<Option<Vec<mainframe_types::acp::content::ContentBlock>>>,
 ) -> bool {
     matches!(content, Some(Some(blocks)) if blocks.is_empty())
-}
-
-/// Merge `value`'s keys into `_meta["_mainframe.dev"]` on top of whatever the
-/// frame already carries — the encoder's parent relation and the retry marker
-/// share the namespace object, so a marker must extend it, never replace it.
-/// `pub(crate)`: `session_state/updates.rs::create_update` reuses it to merge
-/// in the creation marker.
-pub(crate) fn merge_namespace(existing: Option<Value>, value: Value) -> Value {
-    let mut map = match existing {
-        Some(Value::Object(map)) => map,
-        _ => Map::new(),
-    };
-    let mut namespace = match map.remove(MAINFRAME_META_NAMESPACE) {
-        Some(Value::Object(namespace)) => namespace,
-        _ => Map::new(),
-    };
-    if let Value::Object(new_keys) = value {
-        namespace.extend(new_keys);
-    }
-    map.insert(
-        MAINFRAME_META_NAMESPACE.to_string(),
-        Value::Object(namespace),
-    );
-    Value::Object(map)
 }
 
 #[cfg(test)]

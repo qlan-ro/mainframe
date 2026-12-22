@@ -12,10 +12,18 @@ pub struct RefreshedHistory {
 
 impl ChatManager {
     /// Whether refreshing this chat starts a helper process to read its
-    /// history (Codex runs a temporary app-server per read).
+    /// history (Codex runs a temporary app-server per read), for any of the
+    /// native sessions a composed chat reads.
     pub fn history_refresh_spawns_process(&self, chat_id: &str) -> bool {
+        let spawns = |adapter_id: &str| matches!(adapter_id, "codex" | "agy");
+        if let Some(layout) = self.multi_segment_layout(chat_id) {
+            return layout
+                .natives
+                .iter()
+                .any(|native| spawns(&native.adapter_id));
+        }
         self.get_chat(chat_id)
-            .is_none_or(|chat| chat.adapter_id == "codex")
+            .is_none_or(|chat| spawns(&chat.adapter_id))
     }
 
     /// Reparses an idle chat's transcript from disk and rewrites its history
@@ -38,24 +46,42 @@ impl ChatManager {
         if !self.idle_history_eligible(chat_id) {
             return None;
         }
+        if let Some(pinned) = self.shared.compose_pinned(chat_id, background).await {
+            let (composed, validation) = pinned.ok()?;
+            let active = composed.active_from.min(composed.messages.len());
+            return Some(self.refreshed(chat_id, &composed.messages, active, validation?));
+        }
         let chat = self.get_chat(chat_id)?;
         let session = build_history_session(&self.shared.deps, &chat, chat_id)?;
-        let (raw, mut validation) = self
+        let (raw, validation) = self
             .shared
             .refresh_cached_history(chat_id, session.as_ref(), background)
             .await?;
+        tracing::debug!(chat_id, "refreshed history snapshot");
+        Some(self.refreshed(chat_id, &raw, 0, validation))
+    }
+
+    /// The display a cold restart renders from `raw`, and its validation with
+    /// whether a permission is left pending from `raw[active..]`, the only
+    /// part a restore revives one from.
+    fn refreshed(
+        &self,
+        chat_id: &str,
+        raw: &[ChatMessage],
+        active: usize,
+        mut validation: HistoryValidation,
+    ) -> RefreshedHistory {
         let mut restored = PermissionManager::default();
-        restored.restore_pending_permission(chat_id, &raw);
+        restored.restore_pending_permission(chat_id, &raw[active..]);
         validation.permission_free = !restored.has_pending(chat_id);
         let categories = self.shared.deps.get_tool_categories(chat_id);
         let messages =
             self.shared
                 .deps
-                .prepare_messages_for_client(chat_id, &raw, categories.as_ref());
-        tracing::debug!(chat_id, "refreshed history snapshot");
-        Some(RefreshedHistory {
+                .prepare_messages_for_client(chat_id, raw, categories.as_ref());
+        RefreshedHistory {
             messages,
             validation,
-        })
+        }
     }
 }

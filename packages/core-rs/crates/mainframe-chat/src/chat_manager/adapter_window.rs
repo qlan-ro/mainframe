@@ -130,7 +130,7 @@ impl ChatManager {
             return None;
         }
         if let Some(layout) = self.multi_segment_layout(chat_id) {
-            if !self.composed_window_eligible(chat_id) || !can_skip_natives(&layout) {
+            if !self.initial_history_eligible(chat_id) || !can_skip_natives(&layout) {
                 return None;
             }
             let chat = self.get_chat(chat_id)?;

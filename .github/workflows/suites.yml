@@ -248,13 +248,83 @@ jobs:
           key: daemon-tests
           save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
-      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
           tool: cargo-nextest@0.9.152
           fallback: none
 
       - name: Test
         run: cargo nextest run --lib --bins --tests --no-fail-fast
+
+  acp-conformance:
+    if: inputs.full || contains(fromJSON(inputs.areas), 'acp-conformance')
+    name: 'ACP conformance: schema pin and mock daemon'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: tools/acp-conformance
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Verify the pinned ACP schema
+        run: node bin/acp-conformance.mjs verify
+
+      - name: Harness self-tests
+        if: inputs.full || contains(fromJSON(inputs.areas), 'acp-harness')
+        run: node --test --test-concurrency=1 --test-timeout=240000 test/*.test.mjs
+
+      - name: System dependencies
+        run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config
+
+      - name: Read pinned Rust toolchain
+        id: rust-toolchain
+        run: sed -n 's/^channel = "\(.*\)"/channel=\1/p' ../../packages/core-rs/rust-toolchain.toml >> "$GITHUB_OUTPUT"
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.rust-toolchain.outputs.channel }}
+
+      # Its own cache: the daemon-tests build enables test-only features, so
+      # its binary is not the daemon a client talks to.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/core-rs
+          key: acp-conformance
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+
+      - name: Build the daemon
+        working-directory: packages/core-rs
+        run: cargo build --locked -p mainframe-daemon
+
+      - name: Both profiles, every fixture group, no known failures
+        env:
+          ACP_CONFORMANCE_DISPOSABLE: '1'
+          TMPDIR: ${{ runner.temp }}/acp-conformance
+        run: |
+          mkdir -p "$TMPDIR"
+          node bin/acp-conformance.mjs run \
+            --daemon "$GITHUB_WORKSPACE/packages/core-rs/target/debug/mainframe-daemon" \
+            --enhanced fixtures/enhancements.example.json \
+            --report "$RUNNER_TEMP/acp-conformance-report.json"
+
+      - name: Upload conformance report and daemon logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: acp-conformance
+          path: |
+            ${{ runner.temp }}/acp-conformance-report.json
+            ${{ runner.temp }}/acp-conformance/*/daemon.log
+            ${{ runner.temp }}/acp-conformance/*/provider-stub-calls.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   shell:
     if: inputs.full || contains(fromJSON(inputs.areas), 'shell')

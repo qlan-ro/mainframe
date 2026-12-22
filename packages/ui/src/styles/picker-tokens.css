@@ -1,0 +1,77 @@
+/* The model picker (DESIGN.md, Model picker): its own surface, provider tiles, the
+   lavender effort track and the footer chips. Dark values follow the approved reference. */
+
+:root {
+  --picker: #ffffff;
+  --picker-ink: #1f1f1f;
+  --picker-sub: #6b6b70;
+  --picker-hair: #ececee;
+  --picker-lit: #f4f4f5;
+  --picker-mark: #8e8e93;
+  --picker-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 2px 6px rgba(0, 0, 0, 0.06), 0 12px 32px rgba(0, 0, 0, 0.14);
+  --picker-tile: #dfe5fa;
+  --picker-tile-ink: #2a45a0;
+  --picker-track: #f0f0f2;
+  --picker-fill-from: #eceaf8;
+  --picker-fill-to: #cfcaf0;
+  --picker-stop: #b4b4bb;
+  --picker-knob: #ffffff;
+  --picker-knob-ink: #1f1f1f;
+  --picker-knob-shadow: 0 1px 3px rgba(0, 0, 0, 0.2), 0 0 0 0.5px rgba(0, 0, 0, 0.12);
+  --picker-rest: color-mix(in srgb, var(--picker-ink) 18%, transparent);
+  --picker-chip: #f1f1f3;
+  --picker-fast: #fbefc6;
+  --picker-fast-ring: #f1e0a6;
+  --picker-fast-ink: #c88a00;
+  --picker-lav: #6a5fd3;
+}
+
+.dark {
+  --picker: #101010;
+  --picker-ink: #f5f5f5;
+  --picker-sub: #b1b1b1;
+  --picker-hair: #1f1f1f;
+  --picker-lit: #1b1b1b;
+  --picker-mark: #acacac;
+  --picker-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 2px 6px rgba(0, 0, 0, 0.3), 0 12px 32px rgba(0, 0, 0, 0.45);
+  --picker-tile: #26315c;
+  --picker-tile-ink: #f5f8ff;
+  --picker-track: #212121;
+  --picker-fill-from: #2b2b33;
+  --picker-fill-to: #42425c;
+  --picker-stop: #67676d;
+  --picker-knob: #fefefe;
+  --picker-knob-ink: #101010;
+  --picker-knob-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  --picker-chip: #1d1d1d;
+  --picker-fast: #403717;
+  --picker-fast-ring: #1f1c13;
+  --picker-fast-ink: #f1c431;
+  --picker-lav: #a39ae1;
+}
+
+@theme inline {
+  --color-picker: var(--picker);
+  --color-picker-ink: var(--picker-ink);
+  --color-picker-sub: var(--picker-sub);
+  --color-picker-hair: var(--picker-hair);
+  --color-picker-lit: var(--picker-lit);
+  --color-picker-mark: var(--picker-mark);
+  --color-picker-tile: var(--picker-tile);
+  --color-picker-tile-ink: var(--picker-tile-ink);
+  --color-picker-track: var(--picker-track);
+  --color-picker-fill-from: var(--picker-fill-from);
+  --color-picker-fill-to: var(--picker-fill-to);
+  --color-picker-stop: var(--picker-stop);
+  --color-picker-knob: var(--picker-knob);
+  --color-picker-knob-ink: var(--picker-knob-ink);
+  --color-picker-rest: var(--picker-rest);
+  --color-picker-chip: var(--picker-chip);
+  --color-picker-fast: var(--picker-fast);
+  --color-picker-fast-ring: var(--picker-fast-ring);
+  --color-picker-fast-ink: var(--picker-fast-ink);
+  --color-picker-lav: var(--picker-lav);
+  --shadow-picker: var(--picker-shadow);
+  --shadow-picker-knob: var(--picker-knob-shadow);
+}

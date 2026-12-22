@@ -19,13 +19,22 @@ pub(crate) struct PauseOverrides {
     epochs: DashMap<String, u64>,
 }
 
+/// A chat's overrides, out of effect while a Stop's pause holds its queue.
+#[derive(Debug, Default)]
+pub(super) struct SetAsideOverrides {
+    pub(super) admits_results: bool,
+    released: Vec<String>,
+}
+
 impl ChatShared {
-    /// Whether a pause holds the input; `task_result` is a task result's uuid.
+    /// Whether a pause, or a Stop on its way, holds the input; `task_result`
+    /// is a task result's uuid.
     pub(super) fn queue_input_paused(&self, chat_id: &str, task_result: Option<&str>) -> bool {
-        self.queue_pauses.get(chat_id).is_some_and(|reason| {
-            let admits = self.pause_overrides.admits_results.contains(chat_id);
-            self.pause_holds(chat_id, &reason, admits, task_result)
-        })
+        self.pending_stops.contains_key(chat_id)
+            || self.queue_pauses.get(chat_id).is_some_and(|reason| {
+                let admits = self.pause_overrides.admits_results.contains(chat_id);
+                self.pause_holds(chat_id, &reason, admits, task_result)
+            })
     }
 
     /// Whether `pause`, known only to the store, holds the task result `uuid`.
@@ -70,15 +79,41 @@ impl ChatShared {
 
     /// Ends any override along with the pause it applied to.
     pub(super) fn drop_pause_overrides(&self, chat_id: &str) {
-        self.pause_overrides.admits_results.remove(chat_id);
-        self.pause_overrides
-            .released
-            .retain(|(chat, _)| chat != chat_id);
-        *self
-            .pause_overrides
-            .epochs
-            .entry(chat_id.to_owned())
-            .or_default() += 1;
+        self.set_aside_pause_overrides(chat_id);
+        self.count_pause(chat_id);
+    }
+
+    /// Starts a new pause epoch: a retry read before it no longer applies.
+    pub(super) fn count_pause(&self, chat_id: &str) {
+        let overrides = &self.pause_overrides;
+        *overrides.epochs.entry(chat_id.to_owned()).or_default() += 1;
+    }
+
+    pub(super) fn set_aside_pause_overrides(&self, chat_id: &str) -> SetAsideOverrides {
+        let mut released = Vec::new();
+        self.pause_overrides.released.retain(|(chat, uuid)| {
+            let other = chat != chat_id;
+            if !other {
+                released.push(uuid.clone());
+            }
+            other
+        });
+        let admits_results = self.pause_overrides.admits_results.remove(chat_id);
+        SetAsideOverrides {
+            admits_results: admits_results.is_some(),
+            released,
+        }
+    }
+
+    pub(super) fn put_back_pause_overrides(&self, chat_id: &str, overrides: SetAsideOverrides) {
+        if overrides.admits_results {
+            self.pause_overrides
+                .admits_results
+                .insert(chat_id.to_owned());
+        }
+        for uuid in overrides.released {
+            self.release_task_result(chat_id, &uuid);
+        }
     }
 
     pub(crate) fn restore_queue_pause(&self, chat_id: &str) -> Result<(), AdapterError> {
@@ -114,8 +149,9 @@ impl ChatShared {
     }
 
     pub(super) fn persist_queue_pause(&self, chat_id: &str, reason: &str) -> QueuePauseOutcome {
-        let changed = self.with_queue_write_gate(chat_id, |_| {
+        let changed = self.with_queue_write_gate(chat_id, |gate| {
             if reason != "Stopped" && self.queue_pauses.contains_key(chat_id) {
+                gate.keep_out(reason);
                 return false;
             }
             self.drop_forced_release(chat_id);
@@ -140,8 +176,9 @@ impl ChatShared {
 }
 
 impl ChatManager {
-    /// Resume ends a pause. The head still waits for the provider to be
-    /// quiet; only Send now (`send_held_queue_now`) skips that wait.
+    /// Resume ends a pause and unparks what Stops parked. The head still
+    /// waits for the provider to be quiet; only Send now
+    /// (`send_held_queue_now`) skips that wait.
     pub async fn resume_maintenance_queue(&self, chat_id: &str) -> Result<(), SendError> {
         self.lifecycle.wait_for_interrupt(chat_id).await;
         self.lifecycle.finish_closing_session(chat_id).await?;
@@ -155,33 +192,26 @@ impl ChatManager {
             .await;
         self.refuse_if_closing(chat_id)?;
         self.shared.restore_queue_pause(chat_id)?;
-        if !self.shared.queue_pauses.contains_key(chat_id) {
+        let queue = self.shared.deps.idle_queue_list(chat_id)?;
+        let paused = self.shared.queue_pauses.contains_key(chat_id);
+        if !paused && !queue.iter().any(|input| input.parked) {
             return Ok(());
         }
-        let head = self
-            .shared
-            .deps
-            .idle_queue_list(chat_id)?
-            .into_iter()
-            .find(|input| self.shared.participates_in_dispatch(chat_id, input));
-        if let Some(head) = &head {
-            if !head.delivery.ready_to_dispatch() {
-                return Ok(());
-            }
-            self.start_for_send(chat_id).await?;
-            let (_, session) = self.require_live_session(chat_id)?;
-            if !session.ready_for_input() {
-                return Err(AdapterError::Unavailable(
-                    "The provider is not ready to resume the queue.",
-                )
-                .into());
-            }
+        let head = queue
+            .iter()
+            .find(|input| input.parked || self.shared.participates_in_dispatch(chat_id, input))
+            .map(|head| head.delivery);
+        if !self.resumable(chat_id, head).await? {
+            return Ok(());
         }
-        self.shared.deps.idle_queue_set_pause(chat_id, None)?;
-        self.shared.with_queue_write_gate(chat_id, |_| {
-            self.shared.queue_pauses.remove(chat_id);
-            self.shared.drop_pause_overrides(chat_id);
-        });
+        self.unpark_queue(chat_id, queue)?;
+        if paused {
+            self.shared.deps.idle_queue_set_pause(chat_id, None)?;
+            self.shared.with_queue_write_gate(chat_id, |_| {
+                self.shared.queue_pauses.remove(chat_id);
+                self.shared.drop_pause_overrides(chat_id);
+            });
+        }
         self.notify_queue_changed(chat_id);
         if head.is_some() {
             self.shared.schedule_maintenance_drain(chat_id);

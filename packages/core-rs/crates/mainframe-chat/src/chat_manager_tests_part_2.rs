@@ -247,7 +247,8 @@ async fn edit_lost_race_reports_the_row_is_gone() {
     deps.emitter.events.lock().unwrap().clear();
 
     assert!(matches!(
-        mgr.edit_queued_message("c1", &r.message_id, "edited").await,
+        mgr.edit_queued_message("c1", &r.message_id, "edited", None)
+            .await,
         Err(SendError::QueuedMessageGone)
     ));
 

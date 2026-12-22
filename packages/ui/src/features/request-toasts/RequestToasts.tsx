@@ -24,7 +24,7 @@ interface ObserveProps {
   report: Report;
 }
 
-function permissionToasts(
+export function permissionToasts(
   entries: readonly ChatPermissionEntry[],
   chatId: string,
   session: string,
@@ -48,10 +48,10 @@ interface WorktreeToastContext {
   session: string;
   busy: boolean;
   restarting: string | null;
-  controller: AcpChatController;
+  controller: Pick<AcpChatController, 'acceptWorktreeOffer' | 'dismissWorktreeOffer'>;
 }
 
-function worktreeToasts(
+export function worktreeToasts(
   offers: ReturnType<AcpChatController['getState']>['worktreeOffers'],
   { chatId, session, busy, restarting, controller }: WorktreeToastContext,
 ): RequestToast[] {
@@ -161,7 +161,7 @@ const groupToastKey = (chatId: string) => JSON.stringify([chatId, 'group']);
  * raised under an id still leaving the screen into the leaving one, which then
  * can never be dismissed.
  */
-function useRequestToastSync(requests: readonly RequestToast[]) {
+export function useRequestToastSync(requests: readonly RequestToast[]) {
   const shown = useRef(new Map<string, string>());
   const generation = useRef(0);
   const pendingFocus = useRef<string | null>(null);

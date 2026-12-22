@@ -1,9 +1,10 @@
-/** What the model control and its menu show: labels, rows, sections, tuning and the provider tabs. */
+/** What the model control and its picker show: labels, rows, sections, tuning and the provider strip. */
 import { describe, expect, it } from 'vitest';
 import {
   api,
   CLAUDE,
   CODEX,
+  effortNames,
   extras,
   modelRow,
   modelTrigger,
@@ -86,21 +87,24 @@ it.each<[string, AdapterModel[], Partial<Chat>, { name: string; effort?: string;
 ])('names the model and checks its row: %s', async (_case, models, chat, { name, effort, rows }) => {
   seedCatalog(claudeWith(...models));
   renderToolbar(chat);
-  expect(modelTrigger()).toHaveAttribute('aria-label', `Provider and model: ${effort ? `${name} ${effort}` : name}`);
+  expect(modelTrigger()).toHaveAttribute(
+    'aria-label',
+    `Provider and model: Claude · ${effort ? `${name} ${effort}` : name}`,
+  );
 
   await openModelMenu();
 
-  expect(testIds(/^composer-model-(select-option|older|group)-/)).toEqual(rows.map((id) => ROW + id));
+  expect(testIds(/^composer-model-(select-option|older)-/)).toEqual(rows.map((id) => ROW + id));
   const checked = rows.filter((id) => modelRow(id).querySelector('svg.lucide-check') !== null);
   expect(checked).toEqual([chat.model]);
   expect(modelRow(chat.model!)).toHaveAccessibleName(`${name}, selected`);
-  expect(screen.queryAllByTestId(/-tuning$/)).toHaveLength(effort ? 1 : 0);
+  expect(screen.queryAllByRole('slider')).toHaveLength(effort ? 1 : 0);
 
   fireEvent.click(modelRow(chat.model!));
-  expect(api.setChatConfig).not.toHaveBeenCalled();
+  expect(api.setOption).not.toHaveBeenCalled();
 });
 
-it('folds older and endpoint models into sections below; a draft picks from any of them at once', async () => {
+it('folds older models below and puts endpoint models on their own tile; a draft picks from any of them at once', async () => {
   seedCatalog(
     claudeWith(
       { id: 'cliproxy/sol', label: 'gpt-5.6-sol', group: 'CLIProxyAPI' },
@@ -113,51 +117,46 @@ it('folds older and endpoint models into sections below; a draft picks from any 
   setDraftConfig('__LOCALID_draft', { projectId: 'p1', adapterId: 'claude', model: 'default', cliModel: 'haiku' });
   renderToolbar(null);
   await openModelMenu();
-  const order = () => testIds(/^composer-model-(select-option|older-header|group-header)/);
+  const order = () => testIds(/^composer-model-(select-option|older-header)/);
   const OLDER = 'composer-model-older-header';
-  const GROUP = 'composer-model-group-header-cliproxyapi';
-
-  expect(order()).toEqual([`${ROW}default`, `${ROW}haiku`, OLDER, GROUP]);
-  expect(screen.getByTestId(OLDER)).toHaveTextContent('Older models');
-  expect(screen.getByTestId(GROUP)).toHaveTextContent('CLIProxyAPI');
-  fireEvent.click(screen.getByTestId(OLDER));
-  fireEvent.click(screen.getByTestId(GROUP));
   const older = `${ROW}claude-opus-4-1-20250805`;
-  expect(order()).toEqual([
-    `${ROW}default`,
-    `${ROW}haiku`,
-    OLDER,
-    older,
-    GROUP,
-    `${ROW}cliproxy/sol`,
-    `${ROW}cliproxy/kimi`,
-  ]);
 
-  for (const id of ['claude-opus-4-1-20250805', 'cliproxy/kimi', 'haiku']) {
-    fireEvent.click(modelRow(id));
-    expect(getDraftConfig('__LOCALID_draft')?.model).toBe(id);
-    expect(modelRow(id)).not.toHaveAttribute('aria-disabled');
-  }
-  expect(api.setChatConfig).not.toHaveBeenCalled();
+  expect(order()).toEqual([`${ROW}default`, `${ROW}haiku`, OLDER]);
+  expect(screen.getByTestId(OLDER)).toHaveTextContent('Older models');
+  fireEvent.click(screen.getByTestId(OLDER));
+  expect(order()).toEqual([`${ROW}default`, `${ROW}haiku`, OLDER, older]);
+  fireEvent.click(modelRow('claude-opus-4-1-20250805'));
+  expect(getDraftConfig('__LOCALID_draft')?.model).toBe('claude-opus-4-1-20250805');
+
+  fireEvent.click(screen.getByTestId('composer-model-group-cliproxyapi'));
+  expect(screen.getByTestId('composer-model-group-cliproxyapi')).toHaveAccessibleName('Provider: CLIProxyAPI');
+  expect(order()).toEqual([`${ROW}cliproxy/sol`, `${ROW}cliproxy/kimi`]);
+  fireEvent.click(modelRow('cliproxy/kimi'));
+  expect(getDraftConfig('__LOCALID_draft')?.model).toBe('cliproxy/kimi');
+  expect(modelRow('cliproxy/kimi')).not.toHaveAttribute('aria-disabled');
+  expect(api.setOption).not.toHaveBeenCalled();
 });
 
 it.each([
-  ['the inherited values', { effort: null }, 'Medium', 'unchecked', { fast: true }],
-  ["the chat's own", { effort: 'high', fast: true }, 'High', 'checked', { fast: false }],
+  ['the inherited values', { effort: null }, 'Medium', 'false', true],
+  ["the chat's own", { effort: 'high', fast: true }, 'High', 'true', false],
 ] as const)("lists the model's own efforts and options, set to %s", async (_case, tuning, level, fast, toggled) => {
   seedCatalog(claudeWith(TUNABLE));
   renderToolbar({ model: 'tunable', ...tuning });
-  const menu = within(await openModelMenu());
+  const menu = await openModelMenu();
 
-  const efforts = menu.getAllByRole('menuitemradio');
-  expect(efforts.map((item) => item.textContent)).toEqual(['Low', 'Medium', 'High', 'Ultra']);
-  expect(efforts.filter((item) => item.dataset.state === 'checked').map((item) => item.textContent)).toEqual([level]);
-  const option = menu.getByRole('menuitemcheckbox');
-  expect(option).toHaveTextContent('Fast mode');
-  expect(option).toHaveAttribute('data-state', fast);
+  expect(effortNames(menu)).toEqual(['Low', 'Medium', 'High', 'Ultra']);
+  expect(within(menu).getByRole('slider')).toHaveAttribute('aria-valuetext', level);
+  expect(screen.getByTestId(`composer-model-tunable-effort-${level.toLowerCase()}`)).toHaveAttribute(
+    'data-state',
+    'checked',
+  );
+  const option = screen.getByTestId('composer-model-tunable-feature-fast');
+  expect(option).toHaveTextContent('Fast');
+  expect(option).toHaveAttribute('aria-pressed', fast);
 
   fireEvent.click(option);
-  expect(api.setChatTuning).toHaveBeenCalledExactlyOnceWith(PORT, 'chat-a', toggled);
+  expect(api.setOption).toHaveBeenCalledExactlyOnceWith('claude', 'chat-a', 'fast', toggled);
   expect(screen.getByTestId('composer-provider-model-popover')).toBeInTheDocument();
 });
 
@@ -167,7 +166,7 @@ it('mid-turn the model stays readable and says why it is locked, but does not op
 
   expect(modelTrigger()).toHaveAttribute(
     'aria-label',
-    'Provider and model: Sonnet 4.5 High. Model changes apply after this turn',
+    'Provider and model: Claude · Sonnet 4.5 High. Model changes apply after this turn',
   );
   expect(modelTrigger()).toHaveAttribute('aria-disabled', 'true');
   expect(modelTrigger()).not.toBeDisabled();
@@ -176,7 +175,19 @@ it('mid-turn the model stays readable and says why it is locked, but does not op
   expect(screen.queryByTestId('composer-provider-model-popover')).toBeNull();
 });
 
-describe('provider tabs', () => {
+describe('the provider strip', () => {
+  it('marks each provider by glyph and names it in full', async () => {
+    const neon = { id: 'gemini-4-neon', label: 'Gemini 4 Neon', isDefault: true };
+    const google = { ...CLAUDE, id: 'agy', name: 'Google Antigravity', models: [neon] };
+    seedCatalog({ ...CLAUDE, name: 'Claude Code' }, CODEX, google);
+    renderToolbar();
+    await openModelMenu();
+    expect(providerTab('agy')).toHaveAccessibleName('Provider: Google Antigravity');
+    expect(providerTab('claude')).toHaveAccessibleName('Provider: Claude Code');
+    expect(providerTab('claude')).toHaveAttribute('aria-selected', 'true');
+    expect(providerTab('codex')).toHaveAttribute('aria-selected', 'false');
+  });
+
   it('before the first message pick an installed provider, with its default model', async () => {
     const flash = { id: 'flash', label: 'Gemini Flash', description: 'Fast model', isDefault: true };
     const gemini = { ...CLAUDE, id: 'gemini', name: 'Gemini', models: [flash, { ...HAIKU, isDefault: false }] };
@@ -184,38 +195,51 @@ describe('provider tabs', () => {
     const { broadcast } = renderToolbar();
     await openModelMenu();
     expect(providerTab('codex')).toBeDisabled();
+    expect(providerTab('codex')).toHaveAccessibleName('Codex is not installed');
 
-    fireEvent.mouseDown(providerTab('claude'));
+    fireEvent.click(providerTab('claude'));
     expect(api.setChatConfig).not.toHaveBeenCalled();
-    fireEvent.mouseDown(providerTab('gemini'));
+    fireEvent.click(providerTab('gemini'));
     expect(api.setChatConfig).toHaveBeenCalledExactlyOnceWith(PORT, 'chat-a', { adapterId: 'gemini', model: 'flash' });
 
     broadcast({ adapterId: 'gemini', model: 'flash' });
-    expect(modelRow('flash')).toHaveTextContent('Fast model · default');
-    expect(modelRow('haiku')).not.toHaveTextContent('default');
+    expect(modelRow('flash')).toHaveAttribute('title', 'Gemini Flash — Fast model');
+    expect(modelRow('flash')).toHaveAccessibleName('Gemini Flash, selected');
   });
 
   it.each([
-    ['the first message', 'main', [], 'Pick a provider before your first message.', 2],
-    [
-      'later ones',
-      'main',
-      [{ id: 'm1' }],
-      'Switching keeps this chat. The new provider gets its history with your next message.',
-      2,
-    ],
-    // A side chat's provider is a copy of its parent's (#344).
-    ['a side chat, which has none', 'side', [{ id: 'm1' }], undefined, 0],
-  ] as const)('and their footer, for %s', async (_case, variant, messages, footer, tabs) => {
+    ['the first message', 'main', [], ['favourites', 'claude', 'codex']],
+    ['later ones', 'main', [{ id: 'm1' }], ['favourites', 'claude', 'codex']],
+  ] as const)('offers the providers a chat can move to, for %s', async (_case, variant, messages, tiles) => {
     seedCatalog(CLAUDE, CODEX);
     thread.messages = [...messages];
     renderToolbar({}, variant);
     const menu = within(await openModelMenu());
 
-    expect(screen.queryByTestId('composer-provider-footer')?.textContent).toBe(footer);
-    expect(menu.queryAllByRole('tab').filter((tab) => !tab.hasAttribute('disabled'))).toHaveLength(tabs);
+    const enabled = menu.getAllByRole('tab').filter((tab) => !tab.hasAttribute('disabled'));
+    expect(enabled.map((tab) => tab.dataset.testid)).toEqual(
+      tiles.map((id) => (id === 'favourites' ? 'composer-model-favourites' : `composer-adapter-select-option-${id}`)),
+    );
     expect(modelRow('sonnet')).toBeInTheDocument();
     expect(screen.getByTestId('composer-permission-mode-select')).toBeInTheDocument();
+  });
+
+  // A side chat's provider is a copy of its parent's (#344).
+  it('is not in a side chat, which lists its own provider’s models, endpoint ones included', async () => {
+    seedCatalog(claudeWith(...CLAUDE.models, { id: 'cliproxy/kimi', label: 'kimi-k3', group: 'CLIProxyAPI' }), CODEX);
+    thread.messages = [{ id: 'm1' }];
+    renderToolbar({}, 'side');
+    const menu = within(await openModelMenu());
+
+    expect(menu.queryByRole('tablist')).toBeNull();
+    expect(menu.queryByTestId('composer-model-add-provider')).toBeNull();
+    expect(testIds(new RegExp(`^${ROW}`))).toEqual([
+      `${ROW}default`,
+      `${ROW}sonnet`,
+      `${ROW}opus`,
+      `${ROW}cliproxy/kimi`,
+    ]);
+    expect(menu.getByRole('listbox')).toHaveAccessibleName('Claude models');
   });
 
   // In the daemon's refusal order.

@@ -23,6 +23,8 @@ pub(crate) struct QueueWriteGate {
     armed: HashMap<String, QueuedInput>,
     /// Rows whose line's first bytes the pipe accepted inside a final check.
     written: HashMap<String, (Option<String>, bool)>,
+    /// Set while a Stop's pause holds the queue and the Stop may still fail.
+    pub(super) stop: Option<super::maintenance_queue_stop::StopWindow>,
 }
 
 /// The queued prompt a chat waits to see echoed, and the dispatch attempt
@@ -75,9 +77,9 @@ impl QueueWriteGate {
         self.armed.insert(input.uuid.clone(), input.clone());
     }
     /// Cancel, Stop or a failed dispatch took `uuid` back: no final check
-    /// admits it.
-    pub(crate) fn disarm(&mut self, uuid: &str) {
-        self.armed.remove(uuid);
+    /// admits it. Whether one still could.
+    pub(crate) fn disarm(&mut self, uuid: &str) -> bool {
+        self.armed.remove(uuid).is_some()
     }
 }
 

@@ -89,7 +89,7 @@ async fn reconnect_retains_the_partial_container_and_ignores_hidden_changes() {
     );
     let (reply, replay) = window(
         &port,
-        json!({"type":"revision","epoch":cursor["epoch"],"revision":cursor["revision"]}),
+        json!({"type":"_mainframe.dev/revision","epoch":cursor["epoch"],"revision":cursor["revision"]}),
         json!({"items":80,"floorItemId":"tool:tool-327","contextItemIds":["tool:task"]}),
         &log,
     )
@@ -118,7 +118,7 @@ async fn item_limits_clamp_and_reconnect_preserves_more_than_one_loaded_page() {
     let boundary = log.lock().unwrap().boundary();
     let (reply, replay) = window(
         &port,
-        json!({"type":"revision","epoch":boundary.epoch,"revision":boundary.revision}),
+        json!({"type":"_mainframe.dev/revision","epoch":boundary.epoch,"revision":boundary.revision}),
         json!({"items":80,"floorItemId":"tool:tool-87"}),
         &log,
     )
@@ -178,7 +178,7 @@ async fn changed_context_replays_the_loaded_floor_without_dropping_pages() {
     );
     let (reply, replay) = window(
         &port,
-        json!({"type":"revision","epoch":cursor["epoch"],"revision":cursor["revision"]}),
+        json!({"type":"_mainframe.dev/revision","epoch":cursor["epoch"],"revision":cursor["revision"]}),
         json!({"items":80,"floorItemId":"tool:tool-310","contextItemIds":["tool:task"]}),
         &log,
     )

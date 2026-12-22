@@ -7,6 +7,8 @@ interface SendFailureNoticeProps {
   readonly remedy?: PromptRemedy;
   /** The failed send's attachments went back into the composer. */
   readonly attachmentsRestored?: boolean;
+  /** Its prompt went out and no answer came back. */
+  readonly deliveryUnknown?: boolean;
 }
 
 /**
@@ -14,7 +16,13 @@ interface SendFailureNoticeProps {
  * daemon offered for the refusal (Unarchive, for a Codex thread archived in
  * Codex). Both actions are hidden once the attachments are back in the composer.
  */
-export function SendFailureNotice({ error, clientId, remedy, attachmentsRestored }: SendFailureNoticeProps) {
+export function SendFailureNotice({
+  error,
+  clientId,
+  remedy,
+  attachmentsRestored,
+  deliveryUnknown,
+}: SendFailureNoticeProps) {
   const chatExtras = useChatExtras();
   const canResend = clientId != null && chatExtras != null && attachmentsRestored !== true;
   // A retry that fails says so in this notice again.
@@ -30,7 +38,7 @@ export function SendFailureNotice({ error, clientId, remedy, attachmentsRestored
     <div className="flex flex-col items-end gap-1">
       <div data-send-failure-actions className="flex flex-wrap items-center justify-end gap-x-2">
         <span data-testid="chat-user-message-send-failed" className="text-xs text-fail">
-          Failed to send
+          {deliveryUnknown ? 'Not confirmed' : 'Failed to send'}
         </span>
         {canResend && remedy === 'unarchive_native_session' && (
           <button

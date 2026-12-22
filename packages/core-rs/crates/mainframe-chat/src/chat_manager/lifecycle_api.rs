@@ -1,6 +1,7 @@
 //! Lifecycle and permission delegations off the `ChatManager` facade.
 use super::*;
 use crate::chat_teardown::TeardownMode;
+use crate::lifecycle_manager::StopScope;
 use mainframe_types::sync::LockExt as _;
 
 impl ChatManager {
@@ -72,13 +73,22 @@ impl ChatManager {
     }
 
     /// The user's Stop: delegated work is cancelled before the turn stops.
-    pub async fn interrupt_chat(&self, chat_id: &str) {
-        if let Err(error) = self.stop_chat(chat_id).await {
+    /// A failure is also reported on the chat as an error event.
+    pub async fn interrupt_chat(
+        &self,
+        chat_id: &str,
+    ) -> Result<mainframe_types::adapter::InterruptOutcome, SendError> {
+        self.stop_chat(chat_id).await.inspect_err(|error| {
             self.emit(DaemonEvent::Error {
                 chat_id: Some(chat_id.to_owned()),
                 error: error.to_string(),
             });
-        }
+        })
+    }
+
+    /// Stops the chat's background tasks without stopping its session.
+    pub async fn kill_background_tasks(&self, chat_id: &str) {
+        self.lifecycle.kill_tasks(chat_id).await;
     }
 
     pub fn turn_is_stalled(&self, chat_id: &str) -> bool {
@@ -94,28 +104,36 @@ impl ChatManager {
         session.is_some_and(|session| session.turn_is_stalled(mainframe_types::time::now_ms()))
     }
 
+    /// Holds the queue while the turn stops. A Stop that fails leaves the
+    /// queue as it found it.
     pub async fn stop_chat(
         &self,
         chat_id: &str,
+    ) -> Result<mainframe_types::adapter::InterruptOutcome, SendError> {
+        self.stop(chat_id, StopScope::Everything).await
+    }
+
+    pub async fn stop_turn(
+        &self,
+        chat_id: &str,
+    ) -> Result<mainframe_types::adapter::InterruptOutcome, SendError> {
+        self.stop(chat_id, StopScope::Turn).await
+    }
+
+    async fn stop(
+        &self,
+        chat_id: &str,
+        scope: StopScope,
     ) -> Result<mainframe_types::adapter::InterruptOutcome, SendError> {
         let _queue_control = self
             .handoff_locks
             .acquire(&format!("queue-control:{chat_id}"))
             .await;
-        if self
-            .get_chat(chat_id)
-            .is_some_and(|chat| holds_turn_queue(&chat.adapter_id))
-        {
-            let outcome = self.shared.persist_queue_pause(chat_id, "Stopped");
-            if outcome.changed {
-                self.notify_queue_changed(chat_id);
-            }
-            outcome.save_result?;
-        } else {
-            self.cancel_maintenance_queue(chat_id).await?;
-        }
+        let hold = self.hold_queue_for_stop(chat_id)?;
         self.lifecycle.orchestration().stopping(chat_id).await;
-        Ok(self.lifecycle.interrupt_chat(chat_id).await?)
+        let stopped = self.lifecycle.interrupt_scoped(chat_id, scope).await;
+        self.settle_stop(chat_id, hold, stopped.is_ok()).await;
+        Ok(stopped?)
     }
 
     /// Attaches the orchestration MCP hooks (daemon boot, once). Until then
@@ -225,25 +243,10 @@ impl ChatManager {
         Some(chat)
     }
 
-    pub fn rename_chat(&self, chat_id: &str, title: &str) {
-        let update = storage_event!(
-            self.shared, Some(chat_id);
-            self.shared.prepare_update(
-                chat_id,
-                &ChatPatch {
-                    title: Some(title.to_string()),
-                    ..Default::default()
-                },
-            )
-        );
-        if let Some(cell) = self.get_active(chat_id) {
-            cell.lock_recover().chat.title = Some(title.to_string());
-        }
-        if let Some(chat) =
-            storage_event!(self.shared, Some(chat_id); self.shared.deps.chats_get(chat_id))
-        {
-            update.emit(chat, None);
-        }
+    /// A title a user or client chose, stored normalized. A title generated
+    /// before it never replaces it. Returns the stored title.
+    pub fn rename_chat(&self, chat_id: &str, title: &str) -> Result<String, RenameError> {
+        self.lifecycle.rename(chat_id, title)
     }
 
     pub async fn respond_to_permission(
@@ -273,5 +276,14 @@ impl ChatManager {
 
     pub fn has_pending_permission(&self, chat_id: &str) -> bool {
         self.permission_handler.has_pending_permission(chat_id)
+    }
+
+    /// Every request the chat's clients are shown, oldest first.
+    pub fn pending_permissions(
+        &self,
+        chat_id: &str,
+    ) -> Vec<mainframe_types::adapter::ControlRequest> {
+        self.permission_handler
+            .pending_permissions_as_known(chat_id)
     }
 }

@@ -115,6 +115,23 @@ async fn boot_serves_launch_plugins_and_lsp_happy_paths() {
         "expected the loaded builtin to be listed: {plugins}"
     );
 
+    assert!(list.iter().any(|p| p["id"] == "agy"));
+    let adapters: serde_json::Value = reqwest::get(format!("{base}/api/adapters"))
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let google = adapters["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["id"] == "agy")
+        .unwrap();
+    assert_eq!(google["name"], "Google Antigravity");
+    assert_eq!(google["models"], serde_json::json!([]));
+    assert_eq!(google["installed"], false);
+
     // --- /api/lsp/languages ---
     let lsp: serde_json::Value =
         reqwest::get(format!("{base}/api/lsp/languages?projectId={project_id}"))

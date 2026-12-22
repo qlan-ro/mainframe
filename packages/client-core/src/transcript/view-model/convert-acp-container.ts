@@ -13,7 +13,7 @@
  */
 import type { ItemMeta, TurnItemMeta } from '@qlan-ro/mainframe-types';
 import type { ContentBlock } from '@qlan-ro/mainframe-types';
-import type { AccumulatedItem } from './acp-item-accumulator';
+import { keyOf, type AccumulatedItem, type EntityKey } from './acp-item-accumulator';
 import { type ContentPart, ensureNonEmpty, toJsonArgs } from './content';
 import { convertUserContainer } from './convert-acp-user';
 import { errorContainer, systemContainer } from './convert-acp-system';
@@ -51,20 +51,21 @@ function partStatus(parsed: ParsedItem): PartStreamStatus | undefined {
   return undefined;
 }
 
-/**
- * Ordered blocks → aui parts: text renders as a text part, image as a native
- * image part carrying the same data URL the legacy converter built.
- */
+/** Text and image blocks become aui parts; audio and resource blocks have no renderer yet. */
 function messageParts(
   content: readonly ContentBlock[],
   status: PartStreamStatus | undefined,
   itemId: string,
 ): ContentPart[] {
-  return content.map((block) =>
-    block.type === 'text'
-      ? { type: 'text', text: block.text, providerMetadata: { mainframe: { itemId } }, ...(status && { status }) }
-      : { type: 'image', image: `data:${block.mimeType};base64,${block.data}` },
-  );
+  return content.flatMap((block): ContentPart[] => {
+    if (block.type === 'text') {
+      return [
+        { type: 'text', text: block.text, providerMetadata: { mainframe: { itemId } }, ...(status && { status }) },
+      ];
+    }
+    if (block.type === 'image') return [{ type: 'image', image: `data:${block.mimeType};base64,${block.data}` }];
+    return [];
+  });
 }
 
 function textOf(content: readonly ContentBlock[]): string {
@@ -78,10 +79,11 @@ function toolPart(parsed: ParsedItem, children: ChildrenMap, normalizeMessages: 
   // Never the id as a name (D3): a missing title means the daemon hasn't
   // sent one yet, not that the id itself is presentable.
   // Every sub-agent is a `Task` to the renderer, whatever its provider calls it; a Codex one says so in its row.
-  const codexAgent = item.title === 'CollabAgent';
+  const name = item.name ?? item.title;
+  const codexAgent = name === 'CollabAgent';
   const result = toolCallResult(item);
-  const resumed = item.title === 'SendMessage' && resumedAgentId(result);
-  const toolName = (parsed.meta.subagent || resumed) && !codexAgent ? 'Task' : (item.title ?? 'Unknown tool');
+  const resumed = name === 'SendMessage' && resumedAgentId(result);
+  const toolName = (parsed.meta.subagent || resumed) && !codexAgent ? 'Task' : (name ?? 'Unknown tool');
   const lifecycle = projectToolLifecycle(item.status);
   const toolCallId = parsed.meta.sourceToolCallId ?? item.id;
   const facts = parsed.meta.messageMeta?.subagentFacts as Record<string, unknown> | undefined;
@@ -153,7 +155,7 @@ function subagentMessages(
       likes.push(convertContainer(id, record, children, normalizeMessages, () => new Date(0)));
       continue;
     }
-    const { parts, mainframe } = assistantParts(record, children, normalizeMessages, true);
+    const { parts, mainframe } = assistantParts(record, children, normalizeMessages);
     likes.push({
       role: 'assistant',
       id: `${task.id}:transcript${suffix}`,
@@ -165,13 +167,11 @@ function subagentMessages(
   return normalizeMessages(likes);
 }
 
-/** Items → parts in item order, plus where each part came from. */
+/** Items → parts in item order, each named by its item (`partKeys`), plus where each part came from. */
 function assistantParts(
   items: readonly ParsedItem[],
   children: ChildrenMap,
   normalizeMessages: NormalizeMessages,
-  /** Name every part (`partKeys`), so two copies of a sub-agent's steps can be told apart and joined. */
-  keyed = false,
 ): {
   parts: ContentPart[];
   mainframe: Pick<MainframeMessageMeta, 'partSources' | 'partKeys' | 'partTurns'> | undefined;
@@ -212,7 +212,7 @@ function assistantParts(
 
   const mainframe = {
     ...(partSources && { partSources }),
-    ...(keyed && parts.length > 0 && { partKeys: keys }),
+    ...(parts.length > 0 && { partKeys: keys }),
     ...(turns.some(Boolean) && { partTurns: turns }),
   };
   return { parts, mainframe: Object.keys(mainframe).length ? mainframe : undefined, streaming };
@@ -252,13 +252,13 @@ export function convertContainer(
   items: readonly ParsedItem[],
   children: ChildrenMap,
   normalizeMessages: NormalizeMessages,
-  createdAtFor: (id: string) => Date,
+  createdAtFor: (key: EntityKey) => Date,
 ): TranscriptMessageLike {
   const first = items[0]!;
   const timestamp = items.find((p) => p.meta.timestamp)?.meta.timestamp;
   const base = {
     id: containerId,
-    createdAt: timestamp ? new Date(timestamp) : createdAtFor(first.item.id),
+    createdAt: timestamp ? new Date(timestamp) : createdAtFor(keyOf(first.item)),
   };
   const message = items.find((p) => p.item.kind === 'message');
 

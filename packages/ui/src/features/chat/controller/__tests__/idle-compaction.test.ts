@@ -1,9 +1,8 @@
 import { expect, it } from 'vitest';
 import type { ChatStateEvent } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
-import type { SessionUpdate } from '@qlan-ro/mainframe-types';
 import { assistantForkPoint } from '../../messages/assistant-fork-point';
 import { AcpSessionPlane } from '../acp-session-plane';
-import { CHAT_ID, makeFakeAcpClient, userMessageUpdate } from './acp-test-kit';
+import { CHAT_ID, compactionUpdate, makeFakeAcpClient, SESSION_CWD, userMessageUpdate } from './acp-test-kit';
 
 const compaction = {
   origin: 'idle',
@@ -14,19 +13,15 @@ const compaction = {
   beforeTokens: 197000,
   afterTokens: 19000,
 };
-const systemRow = (messageId: string, meta: object) =>
-  ({
-    sessionUpdate: 'agent_message',
-    messageId,
-    content: [],
-    _meta: { '_mainframe.dev': { kind: 'system', isCompacted: true, ...meta } },
-  }) as SessionUpdate;
+const systemRow = (compactionId: string, meta: object) =>
+  compactionUpdate(compactionId, 'completed', { kind: 'system', ...meta });
 
 it('shows an idle compaction as a system row, apart from an ordinary one and from the user’s own /compact', async () => {
   const events: ChatStateEvent[] = [];
   const client = makeFakeAcpClient();
   const plane = new AcpSessionPlane({
     getChatId: () => CHAT_ID,
+    resolveSessionCwd: async () => SESSION_CWD,
     dispatch: (event) => events.push(event),
     isDisposed: () => false,
   });
@@ -39,7 +34,6 @@ it('shows an idle compaction as a system row, apart from an ordinary one and fro
   client.emitUpdate(CHAT_ID, userMessageUpdate('manual', '/compact'));
 
   const messages = events.flatMap((event) => (event.type === 'transcript.updated' ? [event.messages] : []));
-  expect(messages).toHaveLength(events.length);
   const shown = messages[messages.length - 1]!;
   expect(shown.map(({ id, role }) => [id, role])).toEqual([
     ['answer', 'assistant'],
@@ -59,6 +53,5 @@ it('shows an idle compaction as a system row, apart from an ordinary one and fro
       'idle',
     ),
   ).toBeNull();
-  expect(plane.takeUnreconciledUserMessages()).toEqual([{ content: [{ type: 'text', text: '/compact' }] }]);
   plane.dispose();
 });

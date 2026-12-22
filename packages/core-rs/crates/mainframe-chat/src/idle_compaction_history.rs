@@ -133,15 +133,18 @@ impl ChatShared {
                 history.push(input.message);
                 continue;
             }
-            if restored_head
-                && input.delivery == mainframe_db::idle_compaction_queue::DeliveryState::Pending
-            {
-                self.pause_maintenance_queue(chat_id, "Session ended");
+            if !input.parked {
+                if restored_head
+                    && input.delivery == mainframe_db::idle_compaction_queue::DeliveryState::Pending
+                {
+                    self.pause_maintenance_queue(chat_id, "Session ended");
+                }
+                restored_head = false;
             }
-            restored_head = false;
+            let restored = self.restored_ref(chat_id, &input);
             let mut refs = self.queued_refs.lock_recover();
             if !refs.iter().any(|r| r.uuid == input.uuid) {
-                refs.push(input.queued_ref(chat_id));
+                refs.push(restored);
             }
             history.push(input.message);
         }

@@ -4,6 +4,7 @@ import { create } from 'zustand';
 import type { Chat, AdapterProcess, DelegatedTask } from '@qlan-ro/mainframe-types';
 
 interface ChatsState {
+  limit: number;
   chats: Chat[];
   chatsLoaded: boolean;
   unread: Set<string>;
@@ -12,7 +13,7 @@ interface ChatsState {
   focusChat: (id: string | null) => void;
   markUnread: (id: string) => void;
   processes: Map<string, AdapterProcess>;
-  setChats: (chats: Chat[]) => void;
+  setChats: (chats: Chat[], focused?: string | null) => void;
   addChat: (chat: Chat) => void;
   updateChat: (chat: Partial<Chat> & { id: string }) => void;
   /** Applies a daemon `chat.updated` snapshot: like `updateChat`, but a live-derived field it omits is cleared. */
@@ -59,6 +60,7 @@ function without<K, V>(map: Map<K, V>, key: K): Map<K, V> {
 }
 
 export const useChatsStore = create<ChatsState>((set) => ({
+  limit: 100,
   chats: [],
   chatsLoaded: false,
   unread: new Set<string>(),
@@ -77,11 +79,15 @@ export const useChatsStore = create<ChatsState>((set) => ({
     }),
   processes: new Map(),
 
-  setChats: (chats) =>
+  setChats: (chats, focused) =>
     set({
       chats,
       chatsLoaded: true,
-      listedAutomationIds: new Set(chats.filter((chat) => chat.automationRunId != null).map((chat) => chat.id)),
+      listedAutomationIds: new Set(
+        chats
+          .filter((chat) => chat.automationRunId != null && chat.id !== focused && !chat.delegation)
+          .map((chat) => chat.id),
+      ),
     }),
 
   addChat: (chat) =>
@@ -133,6 +139,7 @@ export const useChatsStore = create<ChatsState>((set) => ({
 /** The store slice a server switch wipes — every per-chat map plus the chat list. */
 export function emptyChatsState() {
   return {
+    limit: 100,
     chats: [] as Chat[],
     chatsLoaded: false,
     focusedChatId: null,

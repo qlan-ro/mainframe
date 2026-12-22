@@ -31,6 +31,14 @@ impl SubjectScope {
         }
     }
 
+    /// The CLI numbers tasks from 1, so the next unknown create takes one past
+    /// the highest numeric id seen, in a create's result or an update.
+    fn observe(&mut self, task_id: &str) {
+        if let Ok(n) = task_id.parse::<i64>() {
+            self.next_id = self.next_id.max(n.saturating_add(1));
+        }
+    }
+
     fn record(&mut self, task_id: String, subject: &str) {
         Arc::make_mut(&mut self.subjects).insert(task_id, subject.to_string());
     }
@@ -89,8 +97,7 @@ fn backfill_item(item: &mut TaskProgressItem, scope: &mut SubjectScope) {
             .and_then(|r| task_id_in(&r.content))
             .map(str::to_owned)
             .unwrap_or_else(|| scope.next_id.to_string());
-        let n = id.parse::<i64>().unwrap_or(scope.next_id);
-        scope.next_id = scope.next_id.max(n).saturating_add(1);
+        scope.observe(&id);
         if let Some(subject) = non_empty_subject(item) {
             scope.record(id, subject);
         }
@@ -103,6 +110,7 @@ fn backfill_item(item: &mut TaskProgressItem, scope: &mut SubjectScope) {
     if task_id.is_empty() {
         return;
     }
+    scope.observe(&task_id);
     if let Some(own) = non_empty_subject(item) {
         // Explicit rename — record it so later updates inherit the new name.
         let own = own.to_string();

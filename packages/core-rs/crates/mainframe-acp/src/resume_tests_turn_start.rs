@@ -22,14 +22,15 @@ fn last_running(replay: &ResumeReplay) -> RunningStateUpdate {
 #[tokio::test]
 async fn full_replay_while_running_carries_the_recorded_start() {
     let port = running_port(Some(STARTED_AT));
-    let (_response, replay) = dispatch_resume(resume_request(None), &port, None).await;
+    let start = Some(json!({ "type": "start" }));
+    let (_response, replay) = dispatch_resume(resume_request(start), &port, None).await;
     assert_eq!(last_running(&replay).started_at_ms(), Some(STARTED_AT));
 }
 
 #[tokio::test]
 async fn cursor_replay_while_running_carries_the_recorded_start() {
     let port = running_port(Some(STARTED_AT));
-    let cursor = json!({ "type": "item", "itemId": "dmsg_1" });
+    let cursor = json!({ "type": "_mainframe.dev/item", "itemId": "dmsg_1" });
     let (_response, replay) = dispatch_resume(resume_request(Some(cursor)), &port, None).await;
     assert_eq!(last_running(&replay).started_at_ms(), Some(STARTED_AT));
 }

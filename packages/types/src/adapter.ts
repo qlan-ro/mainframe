@@ -284,7 +284,6 @@ export interface AdapterSession {
   setModel(model: string): Promise<void>;
   setPermissionMode(mode: ExecutionMode): Promise<void>;
   setPlanMode(on: boolean): Promise<void>;
-  sendCommand(command: string, args?: string): Promise<void>;
   cancelQueuedMessage(uuid: string): Promise<boolean>;
   getContextFiles(): { global: import('./context.js').ContextFile[]; project: import('./context.js').ContextFile[] };
   loadHistory(): Promise<import('./chat.js').ChatMessage[]>;

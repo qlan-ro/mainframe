@@ -53,6 +53,7 @@ impl ChatManager {
         post: &Arc<Mutex<ActiveChat>>,
         session: &Arc<dyn AdapterSession>,
         pending: PendingMessage<'_>,
+        skill: Option<&mainframe_types::skill::SkillInvocation>,
     ) -> Result<Option<String>, SendError> {
         let PendingMessage {
             chat_id,
@@ -78,7 +79,11 @@ impl ChatManager {
                 attachment_ids,
             );
         }
-        if let Err(err) = session.send_message(text, images, uuid).await {
+        let sent = match skill {
+            Some(skill) => session.send_skill_message(text, images, skill.clone(), uuid),
+            None => session.send_message(text, images, uuid),
+        };
+        if let Err(err) = sent.await {
             if is_queued {
                 self.remove_queued_ref(chat_id, &message_uuid);
             }
@@ -88,6 +93,7 @@ impl ChatManager {
         if is_queued {
             return Ok(Some(message.id));
         }
+        self.reveal_send(chat_id, &message.id);
         self.event_handler
             .notify_chat_surface(self.shared.turn_started_event(chat_id));
         Ok(None)
@@ -141,6 +147,7 @@ impl ChatManager {
         }
         self.record_message_context(post, chat_id, content);
         if !is_queued {
+            self.reveal_send(chat_id, &message.id);
             self.event_handler
                 .notify_chat_surface(self.shared.turn_started_event(chat_id));
         }

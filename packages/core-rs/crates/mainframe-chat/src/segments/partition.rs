@@ -30,7 +30,10 @@ fn first_text_mut(message: &mut ChatMessage) -> Option<&mut String> {
 }
 
 /// The segment id a message's marker opens, among `segments`.
-fn opened_segment<'a>(message: &ChatMessage, segments: &'a [&SegmentRecord]) -> Option<&'a str> {
+pub(super) fn opened_segment<'a>(
+    message: &ChatMessage,
+    segments: &'a [&SegmentRecord],
+) -> Option<&'a str> {
     let text = message.content.iter().find_map(|block| match block {
         MessageContent::Leaf(LeafContent::Text { text, .. }) => Some(text.as_str()),
         _ => None,

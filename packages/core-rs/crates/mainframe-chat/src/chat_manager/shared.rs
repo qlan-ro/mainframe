@@ -3,7 +3,7 @@ use super::*;
 use mainframe_types::sync::LockExt as _;
 
 pub(crate) fn holds_turn_queue(adapter_id: &str) -> bool {
-    matches!(adapter_id, "claude" | "codex")
+    matches!(adapter_id, "claude" | "codex" | "agy")
 }
 
 pub(crate) fn is_working(chat: &Chat) -> bool {
@@ -80,6 +80,16 @@ pub(crate) async fn compose_if_multi(
     deps: &dyn ChatManagerDeps,
     chat_id: &str,
 ) -> Option<Result<crate::segments::compose::Composed, mainframe_adapter_api::AdapterError>> {
+    let (chat, layout) = composed_chat(deps, chat_id)?;
+    Some(crate::segments::compose::compose(deps, &chat, &layout).await)
+}
+
+/// A multi-segment chat's row and layout; `None` for a single-segment chat or
+/// a failed row read (reported as an error event).
+pub(crate) fn composed_chat(
+    deps: &dyn ChatManagerDeps,
+    chat_id: &str,
+) -> Option<(Chat, mainframe_types::segment::SegmentLayout)> {
     let store = deps.segment_store()?;
     let layout = store
         .layout(chat_id)
@@ -95,7 +105,7 @@ pub(crate) async fn compose_if_multi(
             return None;
         }
     };
-    Some(crate::segments::compose::compose(deps, &chat, &layout).await)
+    Some((chat, layout))
 }
 
 // Unsent forks use their persisted source because they have no provider session yet.

@@ -22,8 +22,8 @@
 use std::collections::HashSet;
 
 use mainframe_types::acp::extensions::{
-    MAINFRAME_META_NAMESPACE, TURN_ROWS_METHOD, TURN_UPDATE_METHOD, TurnItemMeta, TurnOrigin,
-    TurnRole, TurnRow, TurnRowState, TurnRowsParams, TurnUpdateParams,
+    TURN_ROWS_METHOD, TURN_UPDATE_METHOD, TurnItemMeta, TurnOrigin, TurnRole, TurnRow,
+    TurnRowState, TurnRowsParams, TurnUpdateParams,
 };
 use mainframe_types::acp::jsonrpc::JsonRpcNotification;
 use mainframe_types::acp::update::SessionUpdate;
@@ -31,6 +31,7 @@ use serde_json::Value;
 
 use crate::encoder::EncodedItem;
 use crate::encoder::trim_subagent_steps;
+use crate::namespace::{merge_namespace, namespace};
 
 #[path = "turn_rows_batches.rs"]
 mod batches;
@@ -58,32 +59,24 @@ fn item_frame(update: &SessionUpdate) -> Option<(&str, Option<&Value>)> {
             tool.tool_call_id.as_str(),
             tool.meta.as_ref().and_then(Option::as_ref),
         )),
+        SessionUpdate::CompactionUpdate(compaction) => Some((
+            compaction.compaction_id.as_str(),
+            compaction.meta.as_ref().and_then(Option::as_ref),
+        )),
         _ => None,
     }
 }
 
-fn marks_earlier(item: &EncodedItem) -> bool {
-    let meta = match item {
-        EncodedItem::Message { meta, .. }
-        | EncodedItem::Thought { meta, .. }
-        | EncodedItem::ToolCall { meta, .. } => meta,
-    };
-    meta.as_ref()
-        .and_then(|meta| meta.get(MAINFRAME_META_NAMESPACE))
-        .and_then(|ns| ns.get("subagentEarlierSteps"))
-        == Some(&Value::Bool(true))
-}
-
 fn is_child(update: &SessionUpdate) -> bool {
     item_frame(update)
-        .and_then(|(_, meta)| meta?.get(MAINFRAME_META_NAMESPACE))
+        .and_then(|(_, meta)| namespace(meta))
         .is_some_and(|ns| ns.get("parentToolCallId").is_some())
 }
 
 /// The turn stamp an item frame carries.
 pub fn turn_of(update: &SessionUpdate) -> Option<TurnItemMeta> {
     let (_, meta) = item_frame(update)?;
-    serde_json::from_value(meta?.get(MAINFRAME_META_NAMESPACE)?.get("turn")?.clone()).ok()
+    serde_json::from_value(namespace(meta)?.get("turn")?.clone()).ok()
 }
 
 /// Group `updates` (a replay or page, in order) into rows, and hand back the
@@ -189,7 +182,7 @@ pub fn trim(containers: &mut [Vec<EncodedItem>]) -> Trimmed {
         trimmed.earlier.extend(
             items
                 .iter()
-                .filter(|item| marks_earlier(item))
+                .filter(|item| item.is_flagged("subagentEarlierSteps"))
                 .map(|item| item.id().to_string()),
         );
     }
@@ -210,8 +203,8 @@ pub fn trim_updates(updates: &mut Vec<SessionUpdate>, trimmed: &Trimmed) {
             }
             _ => continue,
         };
-        let merged = crate::stream::merge_namespace(
-            meta.clone().flatten(),
+        let merged = merge_namespace(
+            meta.take().flatten(),
             serde_json::json!({ "subagentEarlierSteps": true }),
         );
         *meta = Some(Some(merged));

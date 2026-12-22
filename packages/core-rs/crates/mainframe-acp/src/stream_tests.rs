@@ -11,6 +11,7 @@ use serde_json::json;
 
 use super::*;
 use crate::encoder::ItemRole;
+use mainframe_types::acp::extensions::MAINFRAME_META_NAMESPACE;
 use mainframe_types::acp::tool_call::{ToolCallContent, ToolCallStatus, ToolKind};
 
 fn text_blocks(text: &str) -> Vec<mainframe_types::acp::content::ContentBlock> {
@@ -69,6 +70,23 @@ fn as_update(frame: &ThrottledFrame) -> &SessionUpdate {
     update
 }
 
+/// Flat snapshots for tests that do not care how items are grouped: one
+/// container per item.
+impl SessionStream {
+    fn on_revision(
+        &mut self,
+        items: &[EncodedItem],
+        now_ms: i64,
+        cursor: Option<RevisionCursor>,
+    ) -> Vec<ThrottledFrame> {
+        self.on_revision_delta(&EncodedDelta::one_each(items), Vec::new, now_ms, cursor)
+    }
+
+    fn seed(&mut self, items: &[EncodedItem]) {
+        self.seed_containers(&EncodedDelta::one_each(items).into_containers());
+    }
+}
+
 #[test]
 fn a_growing_message_creates_once_then_chunks_the_delta() {
     let mut stream = stream();
@@ -125,7 +143,11 @@ fn lifecycle_frames_share_the_throttle_fifo_so_idle_never_overtakes_content() {
 
     // The turn ends inside the window: the Idle frame queues BEHIND the
     // held chunk rather than jumping the socket.
-    assert!(stream.on_turn_finished(StopReason::EndTurn, 20).is_empty());
+    assert!(
+        stream
+            .on_turn_finished(Some(StopReason::EndTurn), 20)
+            .is_empty()
+    );
     let drained = stream.flush(30);
     assert_eq!(drained.len(), 2);
     assert!(matches!(
@@ -169,19 +191,21 @@ fn turn_started_and_usage_emit_their_wire_frames() {
 #[test]
 fn cancelled_and_error_stops_map_to_their_wire_reasons() {
     let mut stream = stream();
-    let cancelled = stream.on_turn_finished(StopReason::Cancelled, 0);
+    let cancelled = stream.on_turn_finished(Some(StopReason::Cancelled), 0);
     let SessionUpdate::StateUpdate(WireSessionState::Idle(idle)) = as_update(&cancelled[0]) else {
         panic!("expected Idle, got {:?}", cancelled[0]);
     };
     assert_eq!(idle.stop_reason, Some(StopReason::Cancelled));
 
-    let errored = stream.on_turn_finished(StopReason::Error, 10);
+    let errored = stream.on_turn_finished(Some(StopReason::Error), 10);
     let SessionUpdate::StateUpdate(WireSessionState::Idle(idle)) = as_update(&errored[0]) else {
         panic!("expected Idle, got {:?}", errored[0]);
     };
     assert_eq!(idle.stop_reason, Some(StopReason::Error));
     let wire = serde_json::to_value(as_update(&errored[0])).unwrap();
-    assert_eq!(wire["stopReason"], json!("_mainframe.dev/error"));
+    assert_eq!(wire["stopReason"], json!("error"));
+    let legacy: StopReason = serde_json::from_value(json!("_mainframe.dev/error")).unwrap();
+    assert_eq!(legacy, StopReason::Error, "the pre-v2 name still reads");
 }
 
 #[test]

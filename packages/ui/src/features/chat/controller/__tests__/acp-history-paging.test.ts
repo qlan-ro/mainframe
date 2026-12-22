@@ -31,7 +31,10 @@ it('loads through to an item once, in pages of the turns the setting says, and r
   ]);
   expect(h.liveIds()).toEqual(ids(3, 4, 5, 6));
   expect(h.state()).toMatchObject({ hasMore: true, loading: false });
-  expect(h.history.window({ type: 'revision', epoch: 'e', revision: 2 })).toEqual({ floorItemId: 'u3', turns: 25 });
+  expect(h.history.window({ type: '_mainframe.dev/revision', epoch: 'e', revision: 2 })).toEqual({
+    floorItemId: 'u3',
+    turns: 25,
+  });
 });
 
 const inContainer = (containerId: string, meta: object = {}) => ({
@@ -112,18 +115,13 @@ it.each<[string, (h: HistoryRig) => void]>([
 
 it('does not page behind an unfinished resume', async () => {
   const h = await historyRig();
-  const replied = deferred<void>();
-  const { resume } = h.client;
-  h.client.resume = async (...args) => {
-    await replied.promise;
-    return resume(...args);
-  };
   h.client.nextResumeMeta = { history: { hasMore: true, floorItemId: 'u5' } };
   const resuming = h.plane.reattach();
   expect(await h.history.load()).toBe(false);
   expect(h.historyPage).not.toHaveBeenCalled();
 
-  replied.resolve();
+  await flushMicrotasks();
+  h.complete();
   await resuming;
   expect(await h.history.load()).toBe(true);
 });

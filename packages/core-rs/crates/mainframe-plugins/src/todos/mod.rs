@@ -3,13 +3,12 @@
 //! sub-router, and panel/action registration on activate.
 //!
 //! The sub-router is an axum `Router<Arc<PluginContext>>`; handlers read the
-//! capability surfaces off the shared context. `activate` runs migrations,
+//! capability surfaces off the shared context. `activate` checks storage,
 //! registers the panels/action, and returns the finalized sub-router the
 //! manager mounts under `/todos`.
 
 mod attachments;
 pub(crate) mod input;
-pub(crate) mod migrations;
 pub(crate) mod repo;
 mod respond;
 pub(crate) mod routes;
@@ -53,10 +52,10 @@ pub(crate) fn routes() -> Router<Arc<PluginContext>> {
         .nest("/github", crate::todos_github::routes::router())
 }
 
-/// Runs the migrations, registers the panels and the quick-create action, and
+/// Checks storage, registers the panels and the quick-create action, and
 /// returns the sub-router the manager mounts under `/<plugin id>`.
 pub async fn activate(ctx: Arc<PluginContext>) -> Result<Router<()>, PluginError> {
-    migrations::run(&ctx).await?;
+    ctx.db()?;
 
     // Primary fullview: Kanban board.
     let kanban = ctx

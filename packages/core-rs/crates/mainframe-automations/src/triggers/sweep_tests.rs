@@ -218,7 +218,7 @@ async fn a_deleted_automation_mid_sweep_is_a_silent_no_op() {
     let h = harness().await;
     let id = create(&h, "a", daily_definition("t1", "21:00", OnMissed::Skip)).await;
     // fire_run re-checks the row: deleting between list and fire is fine.
-    h.automations.delete(&id).await.unwrap();
+    h.automations.delete(&id, vec![]).await.unwrap();
     h.sweeper.sweep(at("2026-07-12T21:01:00+02:00")).await;
     assert!(h.runs.list_runs(&id, 10).await.unwrap().is_empty());
 }

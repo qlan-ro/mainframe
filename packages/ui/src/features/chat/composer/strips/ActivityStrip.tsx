@@ -19,7 +19,8 @@ import type { ActivityEntry } from '@/features/session-panel/activity-model';
 import { stopKeyOf, stopRequest, useActivateActivity } from '@/features/session-panel/use-activity-actions';
 import { useTurnStalled } from '../../runtime/use-turn-stalled';
 import { useActivityEntries } from '@/features/session-panel/use-activity-entries';
-import { useStop } from '@/features/session-panel/use-stop';
+import { useTaskStops } from '@/features/session-panel/task-stop';
+import { useStop, type StopRequest } from '@/features/session-panel/use-stop';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { useGateQueue } from '../../gates/use-gate-queue';
 import { ComposerHint } from '../composer-card-context';
@@ -42,7 +43,7 @@ function jumpToEntry(chatId: string, entry: ActivityEntry) {
 }
 
 /** Stop is immediate (K4), as the composer's own is. Absent when this item can't be stopped on its own. */
-function StopAction({ title, request, work }: { title: string; request: () => Promise<void>; work: string }) {
+function StopAction({ title, request, work }: { title: string; request: StopRequest; work: string }) {
   const { onStop, stopping } = useStop(title, request, work);
   return (
     <Button
@@ -110,6 +111,7 @@ function ItemRow({ item, chatId, adapterId, now, trailing, hidden }: ItemRowProp
     cancel: cancelActivityJump,
     jump: entry.source ? () => jumpToEntry(chatId, entry) : undefined,
   });
+  useTaskStops(adapterId);
   const stop = stopRequest(entry, chatId, adapterId);
   const Icon = ACTIVITY_ICON[entry.kind];
   return (

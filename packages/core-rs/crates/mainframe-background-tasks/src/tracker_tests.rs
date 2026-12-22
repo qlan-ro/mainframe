@@ -43,6 +43,7 @@ fn drain(events: &mut broadcast::Receiver<TaskEvent>) -> Vec<String> {
             TaskEvent::Started { chat_id, task } => ("started", chat_id, task),
             TaskEvent::Updated { chat_id, task } => ("updated", chat_id, task),
             TaskEvent::Ended { chat_id, task } => ("ended", chat_id, task),
+            TaskEvent::Abandoned { chat_id, task } => ("abandoned", chat_id, task),
         };
         assert_eq!(chat_id, CHAT);
         seen.push(format!("{kind} {}", task.id));
@@ -190,7 +191,7 @@ fn adopting_a_known_task_changes_nothing() {
 }
 
 #[test]
-fn end_all_running_stops_what_runs_and_leaves_the_rest() {
+fn end_all_running_abandons_what_runs_and_leaves_the_rest() {
     let tracker = BackgroundTaskTracker::new();
     start(&tracker, CHAT, "done");
     tracker.end(CHAT, "done", ending(BackgroundTaskStatus::Completed));
@@ -203,7 +204,7 @@ fn end_all_running_stops_what_runs_and_leaves_the_rest() {
     assert!(tracker.list_live(CHAT).is_empty());
     let done = tracker.get(CHAT, "done").unwrap();
     assert_eq!(done.status, BackgroundTaskStatus::Completed);
-    assert_eq!(drain(&mut events), ["ended r1", "ended r2"]);
+    assert_eq!(drain(&mut events), ["abandoned r1", "abandoned r2"]);
 }
 
 #[test]
@@ -221,6 +222,24 @@ fn link_run_id_updates_a_known_task_once() {
     let task = tracker.get(CHAT, "task-1").unwrap();
     assert_eq!(task.run_id.as_deref(), Some("run-1"));
     assert_eq!(task.workflow_name, name);
+    assert_eq!(drain(&mut events), ["updated task-1"]);
+}
+
+#[test]
+fn a_waited_on_task_moves_to_the_background_once() {
+    let tracker = BackgroundTaskTracker::new();
+    let seed = seed("task-1", BackgroundWorkKind::Bash);
+    let task = tracker.start_foreground(CHAT, seed, SPOOL_FILE.to_string());
+    assert!(task.foreground);
+    start(&tracker, CHAT, "task-2");
+    let mut events = tracker.subscribe();
+    tracker.move_to_background(CHAT, "task-2");
+    tracker.move_to_background(CHAT, "unknown");
+    assert!(drain(&mut events).is_empty());
+
+    tracker.move_to_background(CHAT, "task-1");
+    tracker.move_to_background(CHAT, "task-1");
+    assert!(!tracker.get(CHAT, "task-1").unwrap().foreground);
     assert_eq!(drain(&mut events), ["updated task-1"]);
 }
 

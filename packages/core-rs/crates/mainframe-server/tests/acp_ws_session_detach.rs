@@ -7,85 +7,43 @@
 
 use crate::support;
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use mainframe_adapter_mock::MockCliAdapter;
 use mainframe_chat::chat_surface::ChatSurface;
 use serde_json::json;
-use support::facade::revision_event;
-use support::{TestServer, WsClient, spawn_test_server};
+use support::facade::{activate, connect, read_until, revision_event, spawn_facade_server};
 
-async fn server_with_mock_adapter() -> TestServer {
-    let server = spawn_test_server(None).await;
-    server
-        .ctx
-        .core
-        .adapter_registry
-        .register(std::sync::Arc::new(MockCliAdapter::default()));
-    server
-}
-
-/// Attaches by prompting (attach-on-send runs even though the prompt itself
-/// fails — no `ChatManager` in this harness; it still needs the `initialize`
-/// handshake, which gates the attach), detaches, then asserts a further
-/// chat-surface revision for that session produces no frame on this socket.
+/// A detached session stops receiving updates and is no longer active, so a
+/// prompt for it is refused rather than attaching it again.
 #[tokio::test]
-async fn session_detach_stops_session_updates() {
-    let server = server_with_mock_adapter().await;
-    let mut ws = WsClient::connect(server.addr, "/acp/mock-cli", None)
-        .await
-        .unwrap();
+async fn session_detach_stops_updates_and_deactivates_the_session() {
+    let facade = spawn_facade_server(Arc::new(MockCliAdapter::default())).await;
+    let chat = facade.chat_id.clone();
+    let hub = Arc::clone(&facade.server.ctx.chat.facade_hub);
+    let (mut ws, _) = connect(&facade, json!({})).await;
+    activate(&mut ws, &facade, &chat, 1).await;
 
-    ws.send_json(&json!({
-        "jsonrpc": "2.0",
-        "id": 0,
-        "method": "initialize",
-        "params": {
-            "protocolVersion": 2,
-            "info": { "name": "mainframe-ui", "version": "2.2.0" }
-        }
-    }))
-    .await;
-    let init_reply = ws.read_event().await;
-    assert!(init_reply.get("result").is_some());
-
-    ws.send_json(&json!({
-        "jsonrpc": "2.0",
-        "id": 1,
-        "method": "session/prompt",
-        "params": {
-            "sessionId": "chat-1",
-            "prompt": [{ "type": "text", "text": "hi" }]
-        }
-    }))
-    .await;
-    let reply = ws.read_event().await;
-    assert_eq!(reply["id"], json!(1));
-
-    // Still attached: a chat-surface revision reaches the socket.
-    server
-        .ctx
-        .chat
-        .facade_hub
-        .on_chat_surface_event(revision_event("chat-1", "hello"));
+    hub.on_chat_surface_event(revision_event(&chat, "hello"));
     let frame = ws.read_event().await;
     assert_eq!(frame["method"], json!("session/update"));
 
     ws.send_json(&json!({
         "jsonrpc": "2.0",
         "method": "_mainframe.dev/session_detach",
-        "params": { "sessionId": "chat-1" }
+        "params": { "sessionId": chat }
     }))
     .await;
+    ws.send_json(&json!({
+        "jsonrpc": "2.0", "id": 2, "method": "session/prompt",
+        "params": { "sessionId": chat, "prompt": [{ "type": "text", "text": "hi" }] }
+    }))
+    .await;
+    let refused = read_until(&mut ws, |frame| frame["id"] == json!(2)).await;
+    assert_eq!(refused["error"]["code"], json!(-32002));
 
-    // Detached: the same kind of revision now reaches nothing.
-    server
-        .ctx
-        .chat
-        .facade_hub
-        .on_chat_surface_event(revision_event("chat-1", "hello world"));
-    let timed_out = tokio::time::timeout(Duration::from_millis(200), ws.read_event())
-        .await
-        .is_err();
-    assert!(timed_out, "a detached session must produce no more frames");
+    hub.on_chat_surface_event(revision_event(&chat, "hello world"));
+    let silent = tokio::time::timeout(Duration::from_millis(200), ws.read_event()).await;
+    assert!(silent.is_err(), "a detached session sent {silent:?}");
 }

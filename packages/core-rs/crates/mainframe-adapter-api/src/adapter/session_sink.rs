@@ -80,6 +80,9 @@ pub trait SessionSink: Send + Sync {
     fn on_pr_detected(&self, pr: DetectedPr);
     /// CLI-synthesized feedback text (e.g. unknown-command errors).
     fn on_cli_message(&self, text: &str);
+    /// Transient provider or session information, shown live and never replayed.
+    /// Never for errors the user must act on.
+    fn on_notice(&self, _notice: mainframe_types::acp::update::Notice) {}
     fn on_stop_hook_status(&self, _status: Option<&str>) {}
     /// A skill was loaded via slash-command; render a collapsible card.
     fn on_skill_loaded(&self, entry: LoadedSkill);
@@ -99,6 +102,8 @@ pub trait SessionSink: Send + Sync {
     }
     /// Non-fatal advisory — optional, default no-op.
     fn on_trust_required(&self, _project_path: &str) {}
+    /// The full set of slash commands the runtime now offers; replaces the last.
+    fn on_available_commands(&self, _commands: Vec<mainframe_types::command::ProviderCommand>) {}
     /// Account-wide provider plan quota — optional, default no-op; carries no
     /// chatId, like `on_context_usage`.
     fn on_provider_quota(&self, _adapter_id: &str, _quota: ProviderQuota) {}

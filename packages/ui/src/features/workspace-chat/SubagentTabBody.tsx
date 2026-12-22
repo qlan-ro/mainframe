@@ -26,7 +26,7 @@ import { backgroundStopKey, useStop } from '@/features/session-panel/use-stop';
 import { useChatController } from '@/features/sessions/runtime/use-chat-controller';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useShortcutAction } from '@/features/shortcuts/action-store';
-import { stopBackgroundTask } from '@/lib/api/background-tasks';
+import { taskStop, useTaskStops } from '@/features/session-panel/task-stop';
 import {
   describeAgent,
   isBackgroundLaunch,
@@ -225,10 +225,11 @@ export function SubagentTabBody({
     call && (historical?.status === 'failed' || isFailed(call) || isBackgroundLaunch(call)) ? TextBlock : ProseBlock;
   const args = (call?.part.args ?? {}) as Record<string, unknown>;
   const shownTitle = historical?.title || text(args['description']) || title;
+  useTaskStops(adapterId);
   const task = agent && stoppableTask(tasks, live, adapterId);
   const { onStop, stopping } = useStop(
     shownTitle,
-    task ? () => stopBackgroundTask(chatId, task.id) : undefined,
+    task ? taskStop(adapterId, chatId, task) : undefined,
     backgroundStopKey(chatId, task),
   );
   return (

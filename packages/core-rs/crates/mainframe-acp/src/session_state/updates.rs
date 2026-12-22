@@ -1,6 +1,6 @@
 //! Single-item `SessionUpdate` construction — creation and clearing. The
-//! comparison logic (`revise_update`, `content_revision`, `chunk_extension`)
-//! that decides WHETHER two snapshots differ lives in the parent module; this
+//! comparison logic that decides WHETHER two snapshots differ lives in the
+//! parent module (`revise_update`, `content_revision`) and `chunks.rs`; this
 //! module only builds the update for a single, already-decided item.
 
 use mainframe_types::acp::content::ContentChunk;
@@ -10,7 +10,7 @@ use mainframe_types::acp::update::{MessageUpsert, SessionUpdate};
 use serde_json::{Value, json};
 
 use crate::encoder::{EncodedItem, ItemRole};
-use crate::stream::merge_namespace;
+use crate::namespace::merge_namespace;
 
 /// The clearing upsert for a vanished item: content replaced with the empty
 /// list and meta explicitly cleared (patch semantics: `Some(Some(_))`
@@ -18,19 +18,20 @@ use crate::stream::merge_namespace;
 /// empty content alone also describes an item whose entire payload is its
 /// meta (a skill-loaded or compaction pill), which the client must render,
 /// not delete. Should the item later reappear it is a fresh creation; the
-/// clear removed it from state.
-pub(crate) fn clear_update(item: &EncodedItem) -> SessionUpdate {
+/// clear removed it from state. `None` for a tool call or a compaction, which
+/// ACP cannot remove.
+pub(crate) fn clear_update(item: &EncodedItem) -> Option<SessionUpdate> {
     let (id, role, is_thought) = match item {
+        _ if crate::compaction::marker_id(item).is_some() => return None,
+        EncodedItem::ToolCall { .. } => return None,
         EncodedItem::Message { id, role, .. } => (id, *role, false),
         EncodedItem::Thought { id, .. } => (id, ItemRole::Agent, true),
-        // Filtered out by the caller.
-        EncodedItem::ToolCall { id, .. } => (id, ItemRole::Agent, false),
     };
-    upsert_variant(role, is_thought)(MessageUpsert {
+    Some(upsert_variant(role, is_thought)(MessageUpsert {
         message_id: id.clone(),
         content: create_patch(Some(Vec::new())),
         meta: Some(None),
-    })
+    }))
 }
 
 pub(super) fn message_variant(
@@ -56,9 +57,8 @@ pub(super) fn upsert_variant(
 }
 
 /// `Option<T> -> Option<Option<T>>`: `Some` creates/replaces, `None` omits
-/// (the patch field stays unchanged). Creation-path helper only — revision
-/// meta uses `Some(new_meta.clone())` directly, because a cleared meta must
-/// wire as the explicit `Some(None)` (`null`) this mapping cannot produce.
+/// (the patch field stays unchanged). Revision `_meta` goes through
+/// `meta_patch` instead, which patches key by key.
 pub(super) fn create_patch<T>(value: Option<T>) -> Option<Option<T>> {
     value.map(Some)
 }
@@ -75,6 +75,9 @@ fn created_meta(meta: &Option<Value>) -> Option<Option<Value>> {
 }
 
 pub(crate) fn create_update(item: &EncodedItem) -> SessionUpdate {
+    if let Some(id) = crate::compaction::marker_id(item) {
+        return crate::compaction::marker_created(id, item);
+    }
     match item {
         EncodedItem::Message {
             id,
@@ -110,6 +113,7 @@ pub(crate) fn create_update(item: &EncodedItem) -> SessionUpdate {
             locations: None,
             raw_input: create_patch(Some(raw_input.clone())),
             raw_output: None,
+            capabilities: None,
             meta: created_meta(meta),
         }),
     }

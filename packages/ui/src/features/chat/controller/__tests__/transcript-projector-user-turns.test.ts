@@ -76,7 +76,7 @@ it('shows a steer’s attachments from the local previews, or a placeholder, unt
 it('shows the optimistic sends last, oldest first, and one that only queues once it failed', () => {
   const events = [
     confirmed('a1', 'assistant'),
-    sending('steer', 2, { sendMeta: { steer: true } }),
+    sending('steer', 2, { sendMeta: { delivery: 'steer' } }),
     sending('plain', 1),
     sending('queues', 3, { queueing: true }),
     queue(steer('m1', 1)),

@@ -133,9 +133,13 @@ test.describe('§composer config selects @real', () => {
     const high = page.locator(`[data-testid="composer-model-${id}-effort-high"]`);
     await expect(high).toBeVisible();
 
-    // Picking an effort keeps the menu open, and the level reads as checked.
+    // Picking an effort keeps the menu open, and the slider shows that level.
     await high.click();
-    await expect(high).toHaveAttribute('aria-checked', 'true');
+    await expect(high).toHaveAttribute('data-state', 'checked');
+    await expect(page.locator(`[data-testid="composer-model-${id}-effort-track"]`)).toHaveAttribute(
+      'aria-valuetext',
+      'High',
+    );
   });
 
   test('M6b: an opus-level model exposes xhigh and max', async () => {
@@ -151,7 +155,7 @@ test.describe('§composer config selects @real', () => {
     await closeMenus();
   });
 
-  test('M6c: haiku shows no effort or options', async () => {
+  test('M6c: haiku shows no effort slider', async () => {
     const { page } = app;
     await closeMenus();
     await page.locator('[data-testid="composer-model-select"]').click();
@@ -167,8 +171,9 @@ test.describe('§composer config selects @real', () => {
       test.skip(true, 'haiku model not found in this environment');
       return;
     }
-    // No effort levels and no options, so there is nothing below the list.
-    await expect(page.locator(`[data-testid="composer-model-${found}-tuning"]`)).toHaveCount(0);
+    // No effort levels: the section says so instead of showing a slider.
+    await expect(page.locator(`[data-testid="composer-model-${found}-tuning"]`)).toContainText('No effort levels');
+    await expect(page.locator(`[data-testid="composer-model-${found}-effort-track"]`)).toHaveCount(0);
     await closeMenus();
   });
 
@@ -196,16 +201,17 @@ test.describe('§composer config selects @real', () => {
 
     const ultracode = page.locator(`[data-testid="composer-model-${id}-feature-ultracode"]`);
     await expect(ultracode).toBeVisible({ timeout: 5_000 });
-    if ((await ultracode.getAttribute('aria-checked')) !== 'true') await ultracode.click();
+    if ((await ultracode.getAttribute('aria-pressed')) !== 'true') await ultracode.click();
 
-    // The resolver coerces ultracode to xhigh, so the segment shows it checked and
-    // every level inert — the effort is no longer the user's to set.
+    // The resolver coerces ultracode to xhigh, so the slider holds it there, locked:
+    // the effort is no longer the user's to set.
     const xhigh = page.locator(`[data-testid="composer-model-${id}-effort-xhigh"]`);
-    await expect(xhigh).toHaveAttribute('aria-checked', 'true', { timeout: 5_000 });
-    await expect(page.locator(`[data-testid="composer-model-${id}-effort-max"]`)).toHaveAttribute(
+    await expect(xhigh).toHaveAttribute('data-state', 'checked', { timeout: 5_000 });
+    await expect(page.locator(`[data-testid="composer-model-${id}-effort-track"]`)).toHaveAttribute(
       'aria-disabled',
       'true',
     );
+    await expect(page.locator('[data-testid="composer-model-effort-origin"]')).toHaveText('Set by Ultracode');
     await closeMenus();
   });
 });
@@ -309,17 +315,17 @@ test.describe('§composer permissions', () => {
   test('Unattended asks once per session', async () => {
     const { page } = app;
     const permissions = page.getByTestId('composer-permission-mode-select');
+    const option = (mode: string) => page.getByTestId(`composer-permission-mode-select-option-${mode}`);
+    // The slider stays open across picks, so the trigger is clicked only to open it.
     const pick = async (mode: string) => {
-      // A click on the trigger while the menu animates out is swallowed.
-      await expect(page.locator('[role="menu"]')).toHaveCount(0);
-      await permissions.click();
-      await page.getByTestId(`composer-permission-mode-select-option-${mode}`).click();
+      if (!(await option(mode).isVisible())) await permissions.click();
+      await option(mode).click();
     };
     await pick('yolo');
     await expect(page.getByTestId('composer-unattended-confirm-cancel')).toBeFocused();
     await page.getByTestId('composer-unattended-confirm-confirm').click();
     await expect(permissions).toContainText('Unattended', { timeout: 5_000 });
-    await expect(permissions).toBeFocused();
+    await expect(page.getByTestId('composer-permission-slider-track')).toBeFocused();
     await pick('default');
     await expect(permissions).toContainText('Interactive', { timeout: 5_000 });
     await pick('yolo');
@@ -348,17 +354,16 @@ test.describe('§composer running turn', () => {
     await closeTauriApp(app);
   });
 
-  test('typing while a turn runs offers Queue and Steer, and keeps Stop', async () => {
+  test('typing while a turn runs swaps Stop for one send arrow that queues', async () => {
     const { page } = app;
     await sendMessage(page, 'Fix the reset');
     await expect(page.getByTestId('chat-composer-cancel')).toHaveAttribute('aria-label', 'Stop the turn');
     await expect(page.getByTestId('composer-model-select')).toHaveAttribute('aria-disabled', 'true');
+    // The mock adapter cannot steer, so the empty field names only the queue.
+    await expect(page.getByTestId('chat-composer-input')).toHaveAttribute('placeholder', 'Enter to queue');
     await page.getByTestId('chat-composer-input').fill('Also cover the DST case');
-    await expect(page.getByTestId('chat-composer-cancel')).toBeVisible();
-    await page.getByTestId('chat-composer-send-options').click();
-    // The mock adapter cannot steer, and the menu says what happens instead.
-    await expect(page.getByTestId('chat-composer-send-steer')).toContainText('it will queue');
-    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('chat-composer-cancel')).toHaveCount(0);
+    await expect(page.getByTestId('chat-composer-send-running')).toHaveAccessibleName('Queue message');
   });
 
   test('a queued message is a row in the card, not a transcript bubble', async () => {

@@ -1,0 +1,159 @@
+use super::route_test_support::RouteClient;
+use reqwest::StatusCode;
+use serde_json::{Value, json};
+
+const PREVIEW: &str = "POST /api/cleanup/preview";
+const DELETE: &str = "POST /api/cleanup/delete";
+
+async fn seed(client: &RouteClient, sql: &'static str) {
+    client
+        .ctx
+        .core
+        .db
+        .call(move |db| {
+            db.connection().execute_batch(sql)?;
+            Ok(())
+        })
+        .await
+        .unwrap()
+}
+
+fn request(scope: &str) -> Value {
+    json!({"scope":scope, "days":90, "protectedIds":["open-tab"]})
+}
+
+async fn confirmed(client: &RouteClient, scope: &str) -> Value {
+    let mut body = request(scope);
+    let response = client.data(PREVIEW, &body).await;
+    body["preview"] = response["preview"].clone();
+    body["confirm"] = json!(true);
+    body
+}
+
+#[tokio::test]
+async fn cleanup_rechecks_pins_and_requires_explicit_confirmation() {
+    let (client, _, _) = RouteClient::with_chat().await;
+    seed(
+        &client,
+        "UPDATE chats SET status='archived',updated_at='2001-01-01';
+        INSERT INTO chats(id,adapter_id,project_id,status,created_at,updated_at)
+        SELECT 'cold',adapter_id,project_id,status,created_at,updated_at FROM chats",
+    )
+    .await;
+    let result = client.data(PREVIEW, request("archived")).await;
+    assert_eq!(result["chats"], 1);
+    let mut body = request("archived");
+    body["preview"] = result["preview"].clone();
+    assert_eq!(client.send(DELETE, &body).await.0, StatusCode::BAD_REQUEST);
+    body["confirm"] = json!(true);
+    seed(&client, "UPDATE chats SET pinned=1 WHERE id='cold'").await;
+    assert_eq!(client.send(DELETE, &body).await.0, StatusCode::CONFLICT);
+    seed(&client, "UPDATE chats SET pinned=0").await;
+    assert_eq!(client.data(PREVIEW, request("archived")).await["chats"], 1);
+}
+
+#[tokio::test]
+async fn cleanup_preserves_unresolved_references_and_numbers() {
+    let (client, _, _) = RouteClient::with_chat().await;
+    seed(
+        &client,
+        "INSERT INTO todos(id,number,title,status,dependencies,created_at,updated_at) VALUES
+        ('needed',1,'needed','done','[]','2001-01-01','2001-01-01'),
+        ('open',2,'open','open','[1]','2001-01-01','2001-01-01'),
+        ('recent',3,'recent','done','[]','2001-01-01',CURRENT_TIMESTAMP),
+        ('old',4,'old','done','[]','2001-01-01','2001-01-01')",
+    )
+    .await;
+    let body = confirmed(&client, "todos").await;
+    assert_eq!(client.data(DELETE, body).await["todos"], 1);
+    client
+        .ctx
+        .core
+        .db
+        .call(|db| {
+            let db = db.connection();
+            let ids: String = db.query_row(
+                "SELECT group_concat(id) FROM (SELECT id FROM todos ORDER BY number)",
+                [],
+                |r| r.get(0),
+            )?;
+            assert_eq!(ids, "needed,open,recent");
+            let number: i64 =
+                db.query_row("SELECT last_number FROM todo_numbers", [], |r| r.get(0))?;
+            assert_eq!(number, 4);
+            Ok(())
+        })
+        .await
+        .unwrap();
+}
+
+const HISTORY:&str="
+INSERT INTO automations(id,name,scope,definition,created_at,updated_at)
+  VALUES ('a','weekly','global','{}',1,1);
+INSERT INTO automation_runs(id,automation_id,status,trigger_dedup_key,checkpoint,started_at,finished_at) VALUES
+  ('complete','a','succeeded','fire','{}',1,2),('blocked','a','failed',NULL,'{}',1,2),
+  ('live','a','running',NULL,'{}',1,NULL),('empty','a','cancelled',NULL,'{}',1,2);
+WITH sample(id,run,parent,status) AS (VALUES
+ ('normal',NULL,NULL,'ended'),('root','complete',NULL,'ended'),('child','complete','root','archived'),
+ ('open-tab','blocked',NULL,'ended'),('keep','blocked',NULL,'ended'),('working','live',NULL,'ended'),
+ ('lost','missing',NULL,'ended'),('newer',NULL,NULL,'active'),('fork-base',NULL,NULL,'ended'),
+ ('fork',NULL,'fork-base','active'))
+INSERT INTO chats(id,adapter_id,project_id,status,created_at,updated_at,automation_run_id,parent_chat_id)
+SELECT id,'claude',(SELECT id FROM projects LIMIT 1),status,'2001-01-01','2001-01-01',run,parent FROM sample;
+INSERT INTO delegated_tasks (id,parent_chat_id,child_chat_id,status,depth,delivery,created_at,updated_at)
+ VALUES ('t','root','child','completed',1,'delivered','2001-01-01','2001-01-01');";
+
+#[tokio::test]
+async fn cleanup_groups_linked_chats_and_detects_missing_runs_by_id() {
+    let (client, _, _) = RouteClient::with_chat().await;
+    seed(&client, HISTORY).await;
+    let ended = client.data(PREVIEW, request("ended")).await;
+    assert_eq!(ended["chats"], 1);
+    let response = client.data(PREVIEW, request("runs")).await;
+    assert_eq!(response["runs"], 2);
+    assert_eq!(response["chats"], 2);
+    assert_eq!(response["delegated"], 1);
+    assert_eq!(response["archived"], 1);
+    let body = confirmed(&client, "runs").await;
+    seed(&client,"CREATE TRIGGER fail_delete BEFORE DELETE ON automation_runs BEGIN SELECT RAISE(ABORT,'abort'); END;").await;
+    assert_eq!(
+        client.send(DELETE, &body).await.0,
+        StatusCode::INTERNAL_SERVER_ERROR
+    );
+    seed(&client, "DROP TRIGGER fail_delete").await;
+    assert_eq!(client.data(DELETE, body).await["chats"], 2);
+    client
+        .ctx
+        .core
+        .db
+        .call(|db| {
+            let fire: String = db.connection().query_row(
+                "SELECT trigger_dedup_key FROM retired_triggers WHERE automation_id='a'",
+                [],
+                |r| r.get(0),
+            )?;
+            assert_eq!(fire, "fire");
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let orphan = confirmed(&client, "orphans").await;
+    assert_eq!(client.data(DELETE, orphan).await["chats"], 1);
+    for id in ["root", "child", "lost"] {
+        assert_eq!(
+            client.send(&format!("GET /api/chats/{id}"), "").await.0,
+            StatusCode::NOT_FOUND
+        );
+    }
+    for id in [
+        "keep",
+        "open-tab",
+        "normal",
+        "fork-base",
+        "working",
+        "fork",
+        "newer",
+    ] {
+        client.data(&format!("GET /api/chats/{id}"), "").await;
+    }
+}

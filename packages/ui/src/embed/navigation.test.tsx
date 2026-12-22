@@ -7,7 +7,7 @@ it('sets the connection policy and forwards only outside HTTP links', () => {
   try {
     restrictNavigation(new URL('https://daemon.example:31415'), forward);
     expect(document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content')).toBe(
-      'connect-src https://daemon.example:31415 wss://daemon.example:31415',
+      'connect-src https://daemon.example:31415 wss://daemon.example:31415; frame-src https://daemon.example:31415/api/html-preview-document/',
     );
     expect(window.open('https://docs.example/page')).toBeNull();
     window.open('file:///tmp/fixture');

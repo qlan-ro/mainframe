@@ -155,7 +155,7 @@ fn a_meta_only_change_on_a_thought_patches_as_a_thought() {
 }
 
 #[test]
-fn a_cleared_meta_wires_as_an_explicit_null_patch() {
+fn a_cleared_meta_removes_each_key() {
     let mut state = SessionState::new();
     state.diff(&[EncodedItem::Message {
         id: "m1".to_string(),
@@ -170,8 +170,11 @@ fn a_cleared_meta_wires_as_an_explicit_null_patch() {
         panic!("expected AgentMessage");
     };
     assert_eq!(upsert.content, None);
-    // `Some(None)` serializes as `"_meta": null` — the patch grammar's clear.
-    assert_eq!(upsert.meta, Some(None));
+    // Never the bare `null`, which with empty content is the clear frame.
+    assert_eq!(
+        upsert.meta,
+        Some(Some(serde_json::json!({ "turnDurationMs": null })))
+    );
 }
 
 #[test]
