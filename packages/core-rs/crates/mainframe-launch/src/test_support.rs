@@ -126,6 +126,18 @@ pub(crate) fn write_slow_cloudflared(dir: &Path) -> String {
     )
 }
 
+/// Like [`write_fake_cloudflared`], but first names `metrics` as the address
+/// of its counters, in the real binary's words.
+pub(crate) fn write_metered_cloudflared(dir: &Path, metrics: &str) -> String {
+    write_script(
+        dir,
+        "metered-cloudflared.sh",
+        &format!(
+            "echo 'INF Starting metrics server on {metrics}/metrics'\necho 'https://abc-def.trycloudflare.com'\necho 'Registered tunnel connection'\nexec sleep 100\n"
+        ),
+    )
+}
+
 /// The arguments of each [`write_counting_cloudflared`] spawn, in order.
 pub(crate) fn spawn_args(dir: &Path) -> Vec<String> {
     std::fs::read_to_string(dir.join("spawns.log"))
