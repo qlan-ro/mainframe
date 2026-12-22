@@ -73,9 +73,13 @@ fn a_rendered_block_strips_back_to_the_typed_text_even_when_it_quotes_the_marker
 }
 
 #[test]
-fn text_without_a_leading_complete_block_is_unchanged() {
+fn text_the_blocks_were_not_rendered_with_is_unchanged() {
     for text in [
         "plain",
+        "<mainframe-bot-instructions bot=\"x\">\nmine\n</mainframe-bot-instructions>\n\nb",
+        "<mainframe-private-context>\nmine\n</mainframe-private-context>\n\nb",
+        "<mainframe-private-reference>\nmine\n</mainframe-private-reference>\n\nb",
+        "<mainframe-session-folders>\nmine\n</mainframe-session-folders>\n\nb",
         "quote: <mainframe-bot-instructions bot=\"x\">a</mainframe-bot-instructions>\n\nb",
         "<mainframe-bot-instructions bot=\"x\">never closed",
     ] {

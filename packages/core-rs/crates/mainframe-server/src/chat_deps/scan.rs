@@ -15,7 +15,7 @@ impl DaemonChatDeps {
             Some(history) => Some(history),
             None => match session.load_history().await {
                 Ok(history) => {
-                    loaded = history;
+                    loaded = mainframe_chat::typed_history(history);
                     Some(loaded.as_slice())
                 }
                 Err(err) => {

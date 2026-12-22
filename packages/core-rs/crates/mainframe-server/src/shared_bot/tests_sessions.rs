@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use mainframe_runtime::test_support::poll_until;
-use mainframe_types::chat::{MessageContent, MessageContentNode};
+use mainframe_types::chat::{ChatMessage, MessageContent, MessageContentNode};
 use mainframe_types::content::LeafContent;
 
 use super::*;
@@ -78,6 +78,18 @@ impl Worker {
         assert_eq!(only["title"], "Shared Designer conversation");
         assert!(only["updatedAt"].is_string());
         listed
+    }
+
+    /// The same worker after a restart: nothing in memory, and each chat's
+    /// provider transcript holding `transcript`.
+    async fn restarted(self, transcript: Vec<ChatMessage>) -> Self {
+        let db = self.client.ctx.core.db.clone();
+        let projects = db.call(|db| db.projects.list()).await.unwrap();
+        let directory = tempfile::tempdir().unwrap().keep();
+        let ctx = Arc::new(AppCtx::test_builder(db, directory).build().unwrap());
+        let adapter = StubAdapter::paged("claude", vec![transcript]);
+        ctx.core.adapter_registry.register(adapter);
+        Self::serve(ctx, self.live, self.cloud, projects[0].id.clone()).await
     }
 }
 
@@ -196,6 +208,29 @@ async fn every_member_reads_each_conversation_as_text_without_chat_ids_or_tool_i
         .call(Some("t-b"), "GET /shared-bot/sessions/missing", Value::Null)
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_restarted_worker_still_shows_only_the_question() {
+    let worker = Worker::start("shared-bot-restart").await;
+    worker.answer("t-a", 200, grant("m-a")).await;
+    worker.answer("t-b", 200, grant("m-b")).await;
+    let session = id(worker.ask("t-a", "direct", "r1", "Draft a hero").await);
+    let [(chat, sent)] = worker.wait_for_sends(1).await.try_into().unwrap();
+    worker.live.end_turn(&chat, "success");
+    assert!(sent.contains("Design landing pages."), "{sent}");
+    let asked = json!({"id":"q","chatId":"native","type":"user","timestamp":"now",
+        "content":[{"type":"text","text":sent}]});
+    let transcript = vec![serde_json::from_value(asked).unwrap()];
+
+    let restarted = worker.restarted(transcript).await;
+    let route = format!("GET /shared-bot/sessions/{session}");
+    let (status, body) = restarted.call(Some("t-b"), &route, Value::Null).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        body["data"]["rows"],
+        json!([{"role": "user", "text": "Draft a hero", "complete": true}])
+    );
 }
 
 #[tokio::test]

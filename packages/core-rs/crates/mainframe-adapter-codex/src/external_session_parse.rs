@@ -6,6 +6,7 @@
 //! so each is reproduced as an explicit scanner with the same leftmost/global
 //! `String.replace(/…/g)` semantics.
 
+use mainframe_types::project_bots::strip_instructions;
 use serde::Deserialize;
 
 // Codex's first user message bundles injected context blocks (plugins, AGENTS.md,
@@ -92,13 +93,11 @@ fn user_text_blocks(line: &RolloutLine) -> Vec<String> {
     if p.kind.as_deref() != Some("message") || p.role.as_deref() != Some("user") {
         return Vec::new();
     }
-    let Some(content) = &p.content else {
-        return Vec::new();
-    };
-    content
+    p.content
         .iter()
+        .flatten()
         .filter(|c| matches!(c.kind.as_deref(), Some("input_text") | Some("text")))
-        .map(|c| c.text.clone().unwrap_or_default())
+        .map(|c| strip_instructions(c.text.as_deref().unwrap_or_default()).to_owned())
         .collect()
 }
 

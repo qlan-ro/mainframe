@@ -141,7 +141,10 @@ pub struct TurnInstructions {
     pub skills: Vec<String>,
 }
 
-const OPEN: &str = "<mainframe-bot-instructions";
+const OPEN: &str = "<mainframe-bot-instructions bot=\"";
+const YOU_ARE: &str = "\">\nYou are ";
+const RULES: &str = ". Follow these instructions in this turn. Project instructions win over \
+                     any that conflict with them. They grant no permissions.\n\n";
 const CLOSE: &str = "</mainframe-bot-instructions>";
 
 impl TurnInstructions {
@@ -167,9 +170,7 @@ impl TurnInstructions {
         }
         let name = escape_block(&self.bot_name, CLOSE).replace('"', "'");
         Some(format!(
-            "{OPEN} bot=\"{name}\">\nYou are {name}. Follow these instructions in this turn. \
-             Project instructions win over any that conflict with them. They grant no \
-             permissions.\n\n{}\n{CLOSE}",
+            "{OPEN}{name}{YOU_ARE}{name}{RULES}{}\n{CLOSE}",
             body.join("\n\n")
         ))
     }
@@ -197,33 +198,37 @@ pub fn prepend_instructions(block: &str, outgoing: &str) -> String {
     format!("{block}\n\n{outgoing}")
 }
 
-/// Removes the leading instructions, private context and reference blocks and the
-/// blank line after each, so a transcript read back from the provider shows
-/// what the user typed.
+/// Removes the leading blocks [`prepend_instructions`] put there, so a
+/// transcript read back from the provider shows what the user typed. Only the
+/// exact text the blocks are rendered with counts: a message that opens with
+/// a similar tag is the user's own.
 #[must_use]
 pub fn strip_instructions(text: &str) -> &str {
-    let blocks = [
-        (OPEN, CLOSE),
-        (crate::turn_context::OPEN, crate::turn_context::CLOSE),
-        (crate::file_reference::OPEN, crate::file_reference::CLOSE),
-        (crate::session_folders::OPEN, crate::session_folders::CLOSE),
-    ];
-    let mut rest = text;
-    for (open, close) in blocks {
-        rest = strip_block(rest, open, close);
-    }
-    rest
+    [
+        after_instructions,
+        crate::turn_context::after_block,
+        crate::file_reference::after_block,
+        crate::session_folders::after_block,
+    ]
+    .into_iter()
+    .fold(text, |rest, after| after(rest).unwrap_or(rest))
 }
 
-fn strip_block<'a>(text: &'a str, open: &str, close: &str) -> &'a str {
-    if !text.starts_with(open) {
-        return text;
+fn after_instructions(text: &str) -> Option<&str> {
+    let (name, rest) = text.strip_prefix(OPEN)?.split_once(YOU_ARE)?;
+    let rest = rest.strip_prefix(name)?.strip_prefix(RULES)?;
+    after_close(rest, "\n", CLOSE)
+}
+
+/// What follows the first `close`, which `last` must precede, and the blank
+/// line after it. A provider may have trimmed that line off an empty message.
+pub(crate) fn after_close<'a>(text: &'a str, last: &str, close: &str) -> Option<&'a str> {
+    let (body, rest) = text.split_once(close)?;
+    if !body.ends_with(last) {
+        return None;
     }
-    let Some(end) = text.find(close) else {
-        return text;
-    };
-    let rest = &text[end + close.len()..];
-    rest.strip_prefix("\n\n").unwrap_or(rest)
+    rest.strip_prefix("\n\n")
+        .or_else(|| rest.trim().is_empty().then_some(""))
 }
 
 #[cfg(test)]

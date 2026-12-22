@@ -1,4 +1,6 @@
 use super::*;
+use mainframe_types::project_bots::prepend_instructions;
+use mainframe_types::turn_context::{TurnContext, turn_preamble};
 use serde_json::json;
 
 #[tokio::test]
@@ -18,6 +20,11 @@ async fn a_session_is_hidden_or_titled_by_its_best_source() {
         r#"{"customTitle":" "}"#,
     ]
     .join("\n");
+    let memory = TurnContext {
+        global_memory: Some("Prefers metric. ".repeat(200)),
+        ..TurnContext::default()
+    };
+    let sent = prepend_instructions(&turn_preamble(None, Some(&memory)).unwrap(), "Fix login");
     let titles = json!({"customTitle": "My Title", "aiTitle": "AI Title"});
     let asked = Some("Fix login");
     for (case, transcript, expected) in [
@@ -28,6 +35,16 @@ async fn a_session_is_hidden_or_titled_by_its_best_source() {
             Some(("AI Title", asked)),
         ),
         ("first prompt", with(json!({})), Some(("Fix login", asked))),
+        (
+            "first prompt behind private context",
+            with(json!({"message": {"content": sent}})),
+            Some(("Fix login", asked)),
+        ),
+        (
+            "first prompt block behind private context",
+            with(json!({"message": {"content": [{"type": "text", "text": sent}]}})),
+            Some(("Fix login", asked)),
+        ),
         (
             "no prompt",
             r#"{"type":"system","cwd":"/p"}"#.into(),

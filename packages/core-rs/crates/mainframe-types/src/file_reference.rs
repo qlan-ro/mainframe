@@ -6,14 +6,18 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::project_bots::escape_block;
+use crate::project_bots::{after_close, escape_block};
 
 /// The most text one reference may carry, in UTF-8 bytes.
 pub const FILE_REFERENCE_MAX_BYTES: usize = 128 * 1024;
 const NAME_MAX_CHARS: usize = 255;
 
-pub(crate) const OPEN: &str = "<mainframe-private-reference>";
-pub(crate) const CLOSE: &str = "</mainframe-private-reference>";
+const OPEN: &str = "<mainframe-private-reference>\n\
+    The person sending this turn chose this one file for it. It is the only \
+    file from their computer you can see; you cannot open others or read it again \
+    later. Do not repeat it into shared files, messages or other people's \
+    conversations.\n\nFile: ";
+const CLOSE: &str = "</mainframe-private-reference>";
 
 /// A file's bare name and its text. The name never carries a path.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -55,13 +59,13 @@ impl FileReference {
     pub(crate) fn render(&self) -> String {
         let name = escape_block(&self.name, CLOSE);
         let text = escape_block(&self.text, CLOSE);
-        format!(
-            "{OPEN}\nThe person sending this turn chose this one file for it. It is the only \
-             file from their computer you can see; you cannot open others or read it again \
-             later. Do not repeat it into shared files, messages or other people's \
-             conversations.\n\nFile: {name}\n\n{text}\n{CLOSE}"
-        )
+        format!("{OPEN}{name}\n\n{text}\n{CLOSE}")
     }
+}
+
+/// What follows a leading rendered block, or `None` without one.
+pub(crate) fn after_block(text: &str) -> Option<&str> {
+    after_close(text.strip_prefix(OPEN)?, "\n", CLOSE)
 }
 
 #[cfg(test)]

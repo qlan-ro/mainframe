@@ -10,6 +10,8 @@ use serde_json::{Value, json};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
+mod reloaded;
+
 type Change = fn(&mainframe_db::DatabaseManager, &str, &str);
 
 #[derive(Default)]

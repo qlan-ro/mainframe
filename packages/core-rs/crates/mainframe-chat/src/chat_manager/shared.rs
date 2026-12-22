@@ -150,10 +150,10 @@ pub(crate) fn build_history_session(
     )
 }
 
-/// `loadHistory` embeds the Claude sessionId as `chatId`; remap it back to the
-/// Mainframe chatId before caching/returning.
+/// A loaded transcript as the chat's own messages: what the user typed
+/// ([`typed_history`](crate::typed_history())), under the Mainframe chat id rather than the provider's.
 pub(crate) fn remap_history(history: Vec<ChatMessage>, chat_id: &str) -> Vec<ChatMessage> {
-    history
+    crate::typed_history(history)
         .into_iter()
         .map(|mut m| {
             m.chat_id = chat_id.to_string();

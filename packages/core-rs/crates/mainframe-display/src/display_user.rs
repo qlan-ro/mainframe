@@ -55,7 +55,6 @@ fn convert_user_text(
     metadata: &mut HashMap<String, Value>,
     decoders: &dyn crate::ToolResultDecoders,
 ) {
-    let text = mainframe_types::project_bots::strip_instructions(text);
     if text.is_empty() || text.starts_with("[Request interrupted") {
         return;
     }
@@ -126,7 +125,3 @@ fn parse_user_command(
 
     false
 }
-
-#[cfg(test)]
-#[path = "display_user_tests.rs"]
-mod tests;

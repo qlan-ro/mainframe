@@ -46,13 +46,21 @@ impl Worker {
         let live = adapter.live.clone().unwrap();
         ctx.core.adapter_registry.register(adapter);
         let project = create_project(&ctx, name).await;
-        let cloud = MockServer::start().await;
+        Self::serve(ctx, live, MockServer::start().await, project.id).await
+    }
+
+    async fn serve(
+        ctx: Arc<AppCtx>,
+        live: Arc<LiveStub>,
+        cloud: MockServer,
+        project_id: String,
+    ) -> Self {
         let config = SharedBotConfig {
             bot_id: "bot-1".into(),
             cloud_project_id: "cloud-1".into(),
             worker_id: "worker-1".into(),
             cloud_url: Url::parse(&cloud.uri()).unwrap(),
-            project_id: project.id,
+            project_id,
         };
         let app = crate::http::build_app_with(Arc::clone(&ctx), Some(config));
         let client = RouteClient::serve(ctx, app).await;

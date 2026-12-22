@@ -5,6 +5,7 @@ use std::io::SeekFrom;
 
 use chrono::{DateTime, Utc};
 use mainframe_types::adapter::ExternalSession;
+use mainframe_types::project_bots::strip_instructions;
 use mainframe_types::time::{now_iso8601, to_iso8601};
 use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
@@ -86,6 +87,7 @@ fn raw_text(content: Option<&Value>, limit: usize) -> Option<String> {
             for block in arr {
                 if block.get("type").and_then(Value::as_str) == Some("text")
                     && let Some(text) = block.get("text").and_then(Value::as_str)
+                    && let text = strip_instructions(text)
                     && !text.is_empty()
                 {
                     return Some(text.chars().take(limit).collect());
@@ -93,7 +95,7 @@ fn raw_text(content: Option<&Value>, limit: usize) -> Option<String> {
             }
             None
         }
-        Some(Value::String(s)) => Some(s.chars().take(limit).collect()),
+        Some(Value::String(s)) => Some(strip_instructions(s).chars().take(limit).collect()),
         _ => None,
     }
 }
