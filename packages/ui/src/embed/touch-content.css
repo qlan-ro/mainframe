@@ -69,3 +69,13 @@
   min-width: 44px;
   min-height: 44px;
 }
+
+/* A held link opens the app's own sheet, not the system's link menu or a text selection. */
+[data-chat-link] {
+  -webkit-touch-callout: none;
+
+  &:active {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}

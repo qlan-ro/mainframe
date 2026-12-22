@@ -1,3 +1,5 @@
+import { addEditor } from './groups/automation-editor.mts';
+import { addRuns } from './groups/automation-runs.mts';
 import { createTauriAutomation } from '../../../../packages/e2e/helpers/tauri/setup.js';
 import { addStaticState } from '../static-states.mts';
 import { fail, parkPointer, seedWorkbench, stubUsage } from '../seed.mts';
@@ -61,17 +63,15 @@ const area: CaptureArea = {
 for (const [file, title] of [
   ['Automations-Empty', 'Automations empty state'],
   ['Automations-Editor', 'Automation editor'],
-  ['Automations-Pickers', 'Automation project picker'],
 ]) {
   addStaticState(area, file, title, async ({ page }) => {
     await page.getByTestId('shell-rail-automations').click();
     if (file === 'Automations-Empty') {
-      await page.getByTestId('automations-empty-new').waitFor();
+      await page.getByTestId('automations-blank-build').waitFor();
       return;
     }
     await page.getByTestId('automations-sidebar-new').click();
     await page.getByTestId('automations-editor').waitFor();
-    if (file === 'Automations-Pickers') await page.getByTestId('automations-editor-project').click();
   });
 }
 
@@ -83,4 +83,6 @@ addStaticState(area, 'Automations-Delete', 'Delete an automation', async ({ page
   await page.getByTestId('automations-delete-confirm').waitFor();
 });
 
+addRuns(area);
+addEditor(area);
 export default area;

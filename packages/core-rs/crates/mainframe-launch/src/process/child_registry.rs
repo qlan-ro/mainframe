@@ -4,8 +4,8 @@
 //! are serialized (a `tokio::sync::Mutex`) and atomic (temp file + rename)
 //! so concurrent spawns across the
 //! tunnel and launch managers never interleave. Records that fail to parse (a
-//! corrupt file, or an entry from an older format) are dropped on read rather
-//! than crashing the daemon.
+//! corrupt file, or an entry from an older format without a start time) are
+//! dropped on read rather than crashing the daemon.
 //!
 //! `ChildRegistryPort` is object-safe via manually boxed futures (`BoxFuture`) so
 //! the tunnel/launch managers can hold an `Arc<dyn ChildRegistryPort>` without an
@@ -15,6 +15,7 @@
 
 use std::path::Path;
 
+use mainframe_runtime::process::identity::StartTime;
 use mainframe_types::BoxFuture;
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
@@ -26,23 +27,17 @@ pub enum ManagedChildKind {
     Launch,
 }
 
-/// One persistent record of a daemon-spawned child process. It carries enough
-/// identity for a startup sweep to reap the child SAFELY after a daemon crash —
-/// the exact argv and cwd so the sweep can reject a PID reused by an unrelated
-/// process (see `process::sweep`).
+/// One persistent record of a daemon-spawned child process. The pid's kernel
+/// start time lets a startup sweep reap the child safely after a daemon crash:
+/// a pid reused by an unrelated process has a different start time.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ManagedChildEntry {
     pub pid: i64,
     pub kind: ManagedChildKind,
-    /// argv[0] — an absolute executable path when known. A bare name still
-    /// records but weakens the sweep guard.
+    /// The spawned executable, for logs.
     pub command: String,
-    /// argv after the executable, exactly as spawned.
-    pub args: Vec<String>,
-    /// Working directory the child was spawned in, or `None` when not tracked
-    /// (tunnels). Serialized as an explicit `null`, never omitted.
-    pub cwd: Option<String>,
+    pub started: StartTime,
     /// Reap the child's whole process group (`kill(-pid)`) on sweep — set for
     /// detached launch trees.
     pub group: bool,

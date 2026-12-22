@@ -8,6 +8,10 @@
 use super::*;
 use std::io::Write as _;
 
+async fn journal(run_dir: &Path, agent_id: &str) -> AgentJournal {
+    read_agent_journal(run_dir, agent_id).await.unwrap()
+}
+
 fn take_read_bytes() -> usize {
     READ_BYTES.with(|read| read.replace(0))
 }
@@ -37,24 +41,19 @@ async fn a_journal_is_read_once_per_change() {
         .unwrap();
     }
     take_read_bytes();
-    let first = read_agent_journal(dir.path(), "agent3").await;
+    let first = journal(dir.path(), "agent3").await;
     assert_eq!(first.result, Some(Value::String(long.clone())));
     let whole = take_read_bytes();
     assert_eq!(whole as u64, std::fs::metadata(&path).unwrap().len());
 
     // Asked again, for any agent, with nothing new: nothing is read.
-    assert_eq!(read_agent_journal(dir.path(), "agent3").await, first);
-    assert!(
-        read_agent_journal(dir.path(), "agent7")
-            .await
-            .result
-            .is_some()
-    );
+    assert_eq!(journal(dir.path(), "agent3").await, first);
+    assert!(journal(dir.path(), "agent7").await.result.is_some());
     assert_eq!(take_read_bytes(), 0);
 
     write!(file, "{}", entry("started", "late", None)).unwrap();
     touch_later(&path);
-    let late = read_agent_journal(dir.path(), "late").await;
+    let late = journal(dir.path(), "late").await;
     assert_eq!(
         late,
         AgentJournal {
@@ -66,7 +65,7 @@ async fn a_journal_is_read_once_per_change() {
         take_read_bytes() as u64,
         std::fs::metadata(&path).unwrap().len()
     );
-    assert_eq!(read_agent_journal(dir.path(), "agent3").await, first);
+    assert_eq!(journal(dir.path(), "agent3").await, first);
     assert_eq!(take_read_bytes(), 0);
 }
 
@@ -76,7 +75,7 @@ async fn a_rewritten_journal_is_read_again_and_a_torn_entry_waits() {
     let path = dir.path().join("journal.jsonl");
     std::fs::write(&path, entry("result", "abc", Some("first answer"))).unwrap();
     assert_eq!(
-        read_agent_journal(dir.path(), "abc").await.result,
+        journal(dir.path(), "abc").await.result,
         Some(Value::String("first answer".into()))
     );
     let rewritten = format!(
@@ -86,7 +85,7 @@ async fn a_rewritten_journal_is_read_again_and_a_torn_entry_waits() {
     );
     std::fs::write(&path, &rewritten).unwrap();
     assert_eq!(
-        read_agent_journal(dir.path(), "abc").await,
+        journal(dir.path(), "abc").await,
         AgentJournal {
             started: true,
             result: None
@@ -99,10 +98,10 @@ async fn a_rewritten_journal_is_read_again_and_a_torn_entry_waits() {
         .open(&path)
         .unwrap();
     write!(file, "{}", &result[..12]).unwrap();
-    assert_eq!(read_agent_journal(dir.path(), "xyz").await.result, None);
+    assert_eq!(journal(dir.path(), "xyz").await.result, None);
     write!(file, "{}", &result[12..]).unwrap();
     assert_eq!(
-        read_agent_journal(dir.path(), "xyz").await.result,
+        journal(dir.path(), "xyz").await.result,
         Some(Value::String("done".into()))
     );
 }
@@ -127,7 +126,7 @@ async fn a_same_size_rewrite_of_an_earlier_entry_is_read_again() {
     )
     .unwrap();
     assert_eq!(
-        read_agent_journal(dir.path(), "abc").await.result,
+        journal(dir.path(), "abc").await.result,
         Some(Value::String("old".into()))
     );
     std::fs::write(
@@ -137,7 +136,7 @@ async fn a_same_size_rewrite_of_an_earlier_entry_is_read_again() {
     .unwrap();
     touch_later(&path);
     assert_eq!(
-        read_agent_journal(dir.path(), "abc").await.result,
+        journal(dir.path(), "abc").await.result,
         Some(Value::String("new".into()))
     );
 }
@@ -152,7 +151,7 @@ async fn a_rewrite_that_grows_past_the_old_end_is_read_again() {
         format!("{}{padding}", entry("result", "abc", Some("old"))),
     )
     .unwrap();
-    read_agent_journal(dir.path(), "abc").await;
+    journal(dir.path(), "abc").await;
     // A restore writes the journal anew: same tail at the old end, more after it.
     std::fs::write(
         &path,
@@ -164,7 +163,7 @@ async fn a_rewrite_that_grows_past_the_old_end_is_read_again() {
     )
     .unwrap();
     assert_eq!(
-        read_agent_journal(dir.path(), "abc").await.result,
+        journal(dir.path(), "abc").await.result,
         Some(Value::String("new".into()))
     );
 }
@@ -180,10 +179,8 @@ async fn overlapping_requests_read_the_journal_once_and_keep_the_newest() {
     }
     std::fs::write(&path, &text).unwrap();
     take_read_bytes();
-    let (first, second) = tokio::join!(
-        read_agent_journal(dir.path(), "agent1"),
-        read_agent_journal(dir.path(), "agent2")
-    );
+    let (first, second) =
+        tokio::join!(journal(dir.path(), "agent1"), journal(dir.path(), "agent2"));
     assert!(first.result.is_some() && second.result.is_some());
     assert_eq!(
         take_read_bytes(),
@@ -194,8 +191,8 @@ async fn overlapping_requests_read_the_journal_once_and_keep_the_newest() {
     // The cache holds the newest parse: a later entry is answered with no read.
     std::fs::write(&path, format!("{text}{}", entry("started", "late", None))).unwrap();
     touch_later(&path);
-    assert!(read_agent_journal(dir.path(), "late").await.started);
+    assert!(journal(dir.path(), "late").await.started);
     take_read_bytes();
-    assert!(read_agent_journal(dir.path(), "late").await.started);
+    assert!(journal(dir.path(), "late").await.started);
     assert_eq!(take_read_bytes(), 0);
 }

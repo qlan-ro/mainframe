@@ -229,7 +229,7 @@ impl ClaudeTaskEvents {
     }
 
     /// Stamps the workflow-run store from a CLI status string, spawning the
-    /// terminal-reconcile read when the resulting run status is terminal.
+    /// terminal-reconcile read when the stamp made the run terminal.
     fn stamp_run(
         &self,
         chat_id: &str,
@@ -240,8 +240,7 @@ impl ClaudeTaskEvents {
         let Some(status) = run_status(cli_status) else {
             return;
         };
-        self.workflow_store.stamp_status(chat_id, task_id, status);
-        if status.is_terminal()
+        if self.workflow_store.stamp_status(chat_id, task_id, status)
             && let Some(loc) = loc
         {
             spawn_terminal_reconcile(
@@ -265,22 +264,22 @@ impl ClaudeTaskEvents {
         if payload.is_backgrounded == Some(true) {
             self.tracker.move_to_background(chat_id, &payload.task_id);
         }
-        match task_update_action(&payload.status) {
-            TaskUpdateAction::Ignore => {}
-            TaskUpdateAction::End(status) => {
-                self.tracker.end(
-                    chat_id,
-                    &payload.task_id,
-                    TerminalUpdate {
-                        status,
-                        output_path: String::new(),
-                        summary: String::new(),
-                        usage: None,
-                    },
-                );
-            }
+        let Some(status) = payload.status else {
+            return;
+        };
+        if let TaskUpdateAction::End(status) = task_update_action(&status) {
+            self.tracker.end(
+                chat_id,
+                &payload.task_id,
+                TerminalUpdate {
+                    status,
+                    output_path: String::new(),
+                    summary: String::new(),
+                    usage: None,
+                },
+            );
         }
-        self.stamp_run(chat_id, &payload.task_id, &payload.status, loc);
+        self.stamp_run(chat_id, &payload.task_id, &status, loc);
     }
 
     pub(crate) fn handle_task_notification(

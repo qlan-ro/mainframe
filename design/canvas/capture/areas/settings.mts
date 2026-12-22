@@ -1,3 +1,5 @@
+import { addSettingsFlow } from './groups/navigation.mts';
+import { addDialogs } from './groups/settings-dialogs.mts';
 import { addStaticState } from '../static-states.mts';
 import { fail, openTab, parkPointer, seedWorkbench, stubUsage } from '../seed.mts';
 import type { CaptureArea } from '../types.mts';
@@ -198,4 +200,6 @@ area.groups.push({
   ],
 });
 
+addDialogs(area);
+addSettingsFlow(area);
 export default area;

@@ -92,7 +92,7 @@ pub(super) async fn run(
             ("steered", None)
         }
         _ => {
-            svc.retry_failed_delivery(&target.id);
+            svc.release(&target.id);
             let id = svc.outbox.push(
                 &target.id,
                 &caller.id,

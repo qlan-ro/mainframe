@@ -34,7 +34,7 @@ import { OverlayScrollbars } from './OverlayScrollbars';
 import { ThemeEffect } from './ThemeEffect';
 import { MfErrorBoundary } from '@/features/shared/MfErrorBoundary';
 
-const Toaster = lazy(() => import('@/components/ui/sonner').then((m) => ({ default: m.Toaster })));
+const AppToaster = lazy(() => import('./AppToaster'));
 const ToastDetailsHost = lazy(() =>
   import('@/components/overlays/ToastDetailsHost').then((m) => ({ default: m.ToastDetailsHost })),
 );
@@ -172,14 +172,7 @@ export function App() {
         />
         {painted && (
           <Suspense fallback={null}>
-            <Toaster
-              position="top-center"
-              offset={{ top: 56 }}
-              mobileOffset={{ top: 56 }}
-              gap={9}
-              visibleToasts={5}
-              expand
-            />
+            <AppToaster />
             <ToastDetailsHost />
           </Suspense>
         )}

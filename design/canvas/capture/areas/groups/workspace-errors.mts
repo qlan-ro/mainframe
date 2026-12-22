@@ -23,7 +23,7 @@ export const groups: CaptureArea['groups'] = [
         id: 'review',
         caption: '**Review changes** (⌘⇧R).',
         setup: async ({ page }) => {
-          await page.keyboard.press('ControlOrMeta+Shift+R');
+          await page.keyboard.press('Meta+Shift+R');
           await page.getByRole('dialog').getByText('quota.rs').first().waitFor();
           await parkPointer(page);
         },
@@ -45,7 +45,7 @@ export const groups: CaptureArea['groups'] = [
         id: 'review-load-error',
         caption: '**Review could not read the repository.**',
         setup: async ({ page }) => {
-          await page.keyboard.press('ControlOrMeta+Shift+R');
+          await page.keyboard.press('Meta+Shift+R');
           await page.getByTestId('review-load-error').waitFor();
         },
         wait: 800,

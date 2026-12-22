@@ -1,4 +1,5 @@
 """Generates Foundations-Tokens from DESIGN.md's frontmatter: python3 design/canvas/foundations/build.py"""
+import hashlib
 import html
 import os
 import re
@@ -168,7 +169,10 @@ def main():
         + focus_spec(c)
         + "</div></div>"
     )
-    write_board("Foundations-Tokens", page(title, CHROME_CSS + CSS, body, W, h, themed=False))
+    text = page(title, CHROME_CSS + CSS, body, W, h, themed=False)
+    tokens = open(DESIGN).read().split("---\n")[1]
+    checksum = hashlib.sha256((tokens + "\0" + text).encode()).hexdigest()
+    write_board("Foundations-Tokens", f"{text}\n<!-- mainframe-tokens {checksum} -->\n")
     place_board("Foundations-Tokens", title, W, h, "foundations")
     print(f"Foundations-Tokens {W}x{h}")
 

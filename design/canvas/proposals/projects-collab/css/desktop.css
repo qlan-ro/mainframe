@@ -1,0 +1,64 @@
+.desktop-title, .desktop-center, .side-tools, .session-tabs, .session-tab, .project-sections, .project-sections button, .quota, .quota-meta, .usage button { display: flex; align-items: center }
+.desktop-title { padding-right: 10px; height: 48px; gap: 4px }
+.mac-lights { width: 76px; gap: 7px; padding: 0 12px }
+.mac-lights i:nth-child(1) { background: #ff605c }
+.mac-lights i:nth-child(2) { background: #ffbd44 }
+.mac-lights i:nth-child(3) { background: #00ca4e }
+.view-mode, .project-sections button, .usage button, .session-tab button { color: var(--ink2); background: transparent; padding: 0 8px; border: 0; border-radius: 7px; height: 26px; font-size: 13px }
+.view-mode.is-active, .project-sections .is-active, .session-tab.is-active, .desktop-rail .is-active { background: var(--sel); color: var(--ink) }
+.view-mode:hover, .project-sections button:hover, .session-tab:hover { background: var(--hover) }
+.desktop-center { min-height: 0; flex: 1; align-items: stretch }
+.desktop-rail, .history { display: flex; flex-direction: column; min-width: 0 }
+.desktop-rail { flex: 0 0 55px; border-right: 1px solid var(--hair); align-items: center; gap: 6px; padding: 8px 0 }
+.desktop-rail .icon-btn { width: 38px; height: 38px; border-radius: 10px; position: relative }
+.desktop-rail .ic { width: 19px; height: 19px }
+.connection::after { content: ''; position: absolute; width: 7px; height: 7px; border: 1px solid var(--side); border-radius: 50%; left: 21px; top: 21px; background: var(--ok) }
+.connection.net-off::after { background: var(--faint) }
+.history { flex: 1 }
+.side-tools { flex: none }
+.is-compact { grid-template-columns: 55px minmax(0, 1fr) }
+.is-compact .side-nav, .is-compact .usage, .is-compact .desktop-title { display: none }
+.is-compact .desktop-center { flex-direction: column-reverse }
+.is-compact .desktop-rail { flex: 1 }
+.is-compact .history { flex: none }
+.session-query { width: 100%; padding: 6px 8px; border: 1px solid var(--hair2); border-radius: 8px; background: var(--sheet); margin: 6px 0 }
+.project-switch { height: 44px; margin-top: 2px; color: var(--ink); font-weight: 500 }
+.project-switch small { display: block; font-size: 11px; color: var(--meta); font-weight: 400; margin-top: 1px }
+.account-avatar { display: grid; place-items: center; background: #6544d8; width: 22px; height: 22px; border-radius: 50%; color: white; font-size: 11px; font-weight: 600 }
+.side[data-side="olivia"] .account-avatar { background: #086c83 }
+.usage { border-top: 1px solid var(--hair); padding: 2px 16px 10px }
+.usage button { padding: 0; gap: 4px; font-weight: 500; width: 100% }
+.usage button span { margin-left: auto; font-size: 12px }
+.quota { gap: 10px; font-size: 13px; font-weight: 500; margin: 5px 0 2px }
+.quota span:first-child { width: 57px }
+.quota progress { flex: 1; min-width: 0; height: 5px; background: var(--hair); border-radius: 4px; border: 0; overflow: hidden; appearance: none }
+.quota progress::-webkit-progress-bar { background: var(--hair) }
+.quota progress::-webkit-progress-value { background: var(--meta); border-radius: 4px }
+.quota-meta { color: var(--meta); font-size: 11.5px; justify-content: space-between; margin-bottom: 6px }
+.session-tabs { flex: 1; gap: 4px; min-width: 0 }
+.session-tab { min-width: 0; max-width: 180px; border-radius: 8px; height: 32px }
+.session-tab .tab-title { display: flex; align-items: center; gap: 8px; min-width: 0; height: 32px; text-align: left; font-size: 12.5px }
+.tab-title .grow { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.tab-title .dot { background: var(--meta) }
+.tab-close { opacity: 0 }
+.session-tab.is-active .tab-close, .session-tab:hover .tab-close, .tab-close:focus-visible { opacity: 1 }
+.tab-close:hover { background: var(--press) }
+.project-sections { gap: 2px }
+.project-sections button { gap: 5px; height: 30px }
+.main-head:has(.session-tabs) { padding: 0 10px }
+.mac .pane-session { position: relative; padding-top: 0 }
+.pane-session .thread-inner { flex: none; margin-bottom: auto; padding-block: 16px; gap: 24px }
+.agent-chat .msg-who { display: none }
+.simple-chat :is(.day-rule,.chat-start) { display:none }
+.simple-chat .thread-inner { gap:16px; margin-bottom:0 }
+.pane-session .msg-agent { gap: 10px; max-width: 100% }
+.pane-session .msg-me { background: var(--bubble); padding: 8px 14px }
+.chat-start { text-align: center; color: var(--meta); font-size: 11px; margin: 0 0 -6px }
+.day-rule { display: flex; align-items: center; color: var(--meta); font-size: 12px; gap: 12px; margin: 0 0 -16px }
+.day-rule::before, .day-rule::after { content: ''; height: 1px; background: var(--hair); flex: 1 }
+.tool-group { color: var(--meta); font-size: 12.5px; line-height: 21px }
+.tool-group summary { display: flex; align-items: center; gap: 6px; cursor: pointer; width: fit-content }
+.tool-group summary::-webkit-details-marker { display: none }
+.tool-group summary .ic { transform: rotate(-90deg) }
+.tool-group[open] summary .ic { transform: none }
+.tool-step { margin: 6px 8px; border-left: 1px solid var(--hair2); padding-left: 12px; color: var(--ink2); font: 12px/21px var(--mono) }

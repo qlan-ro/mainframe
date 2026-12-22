@@ -30,7 +30,6 @@ import { AgentMessageCard } from '../AgentMessageCard';
 import { AssistantMessage } from '../AssistantMessage';
 import { NestedTranscriptProvider } from '../nested-transcript-context';
 import type { AgentOutcome } from './agent-outcome';
-import { FilePreviewMessage } from '../../links/FilePreview';
 import { Prose } from './Prose';
 import { StepList } from './StepList';
 import { NestedTranscriptScope, useTranscriptScope, type NestedScope } from './transcript-scope';
@@ -258,7 +257,6 @@ function Steps(props: AgentStepsProps) {
     ? bareView(nested.answerTexts, result)
     : resultView(outcome, nested.answerTexts, result);
   const { asked, view, hasEarlier } = usePromptView(props, nested, own);
-  const answerMessageId = own && !delivered ? nested.answer.values().next().value?.messageId : undefined;
   return (
     <NestedTurnsProvider model={model} liveChildren={children}>
       <div data-testid="chat-agent-steps" className="flex min-w-0 flex-col">
@@ -285,9 +283,7 @@ function Steps(props: AgentStepsProps) {
         {props.after}
         {text && (
           <Block label={label} tone={label === 'Error' ? 'fail' : undefined} testId="chat-agent-result">
-            <FilePreviewMessage.Provider value={answerMessageId}>
-              {delivered && props.resultBody ? props.resultBody : <Prose text={text} />}
-            </FilePreviewMessage.Provider>
+            {delivered && props.resultBody ? props.resultBody : <Prose text={text} />}
           </Block>
         )}
       </div>
