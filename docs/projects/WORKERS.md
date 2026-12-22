@@ -4,7 +4,7 @@ A project owner registers a prepared server in **Account and workers → Add wor
 
 ## Find the routes
 
-Run these queries in the Cloud operator environment with a read-only connection to the [Cloud database](CLOUD.md), schema 9. Bind `:project` to the Cloud project ID and `:public_id` to the public worker ID the owner entered. Use the resulting `worker_id` for the worker configuration. The public ID is only a lookup key within that project.
+Run these queries in the Cloud operator environment with a read-only connection to the [Cloud database](CLOUD.md), schema 11. Bind `:project` to the Cloud project ID and `:public_id` to the public worker ID the owner entered. Use the resulting `worker_id` for the worker configuration. The public ID is only a lookup key within that project.
 
 ```sql
 SELECT g.worker_id, g.workspace_id, lower(hex(g.workspace_id)) AS host_label
