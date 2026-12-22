@@ -6,8 +6,8 @@
  * boundary.
  *
  * The library is a SCOPE-KEYED cache (`libraries`, see `library-cache.ts`):
- * the modal loads its own project's entry and the sidebar list loads
- * `soleProjectId ?? 'all'`, and neither load evicts the other. Read an entry
+ * the sidebar list and the body load `'all'`, and one project's entry never
+ * evicts it. Read an entry
  * with `selectLibrary(scope)`; resolve one automation regardless of which scope
  * loaded it with `selectAutomationById(id)`. `loadInteractions` is separate
  * because the rail's pending badge is alive whether or not any library loads.

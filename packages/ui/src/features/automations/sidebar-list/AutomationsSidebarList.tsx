@@ -1,22 +1,18 @@
 /**
  * AutomationsSidebarList — the sidebar's Automations view (the nav rail's
- * third list). Header: "Automations" + the shared scope strip (D7). "New
+ * third list), for every project. "New
  * automation" is its own action row (`NewAutomationRow`, mirroring Chats'
  * `NewSessionRow`) — there is no "Open the library" affordance any more
  * (2026-10 redesign: the body never lists automations, so there is nothing
- * to open). Rows come from the D7 scope-resolution helper
- * (`useScopedAutomationsLibrary`, shared with the body) — the sole project's
- * library, 'all', or 'all' filtered to the scope. A row opens the
- * automation's details in the body; "needs you" rows sort first. The
+ * to open). A row opens the automation's details in the body; "needs you" rows sort first. The
  * pending dot lives on the rail.
  */
 import { useMemo } from 'react';
 import { Plus, Zap } from 'lucide-react';
 import { SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
-import { SidebarScopeStrip } from '@/features/sessions/SidebarScopeStrip';
 import { SidebarScrollRegion } from '@/features/shared/SidebarScrollRegion';
 import { useNow } from '@/lib/use-now';
-import { useScopedAutomationsLibrary } from '../data/use-automations-scope';
+import { useAutomationsLibrary } from '../data/use-automations-library';
 import { useAutomationsNav } from '../data/use-automations-nav';
 import { useAutomationsStore } from '../data/use-automations-store';
 import { AutomationSidebarRow } from './AutomationSidebarRow';
@@ -38,7 +34,7 @@ function NewAutomationRow({ onClick }: { onClick: () => void }) {
 }
 
 export function AutomationsSidebarList() {
-  const library = useScopedAutomationsLibrary();
+  const library = useAutomationsLibrary(null);
   const interactions = useAutomationsStore((s) => s.interactions);
   const openHost = useAutomationsNav((s) => s.openHost);
   const editorTarget = useAutomationsNav((s) => s.editorTarget);
@@ -76,7 +72,6 @@ export function AutomationsSidebarList() {
           <span className="text-base font-semibold">Automations</span>
         </div>
         <NewAutomationRow onClick={openNew} />
-        <SidebarScopeStrip />
       </SidebarHeader>
       <SidebarScrollRegion>
         <div className="flex flex-col gap-0.5 px-2">

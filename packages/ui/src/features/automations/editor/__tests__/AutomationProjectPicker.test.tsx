@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { Project } from '@qlan-ro/mainframe-types';
-import { AutomationProjectPicker, resolveDefaultProjectId } from '../AutomationProjectPicker';
+import { AutomationProjectPicker } from '../AutomationProjectPicker';
 
 const PROJECTS = [
   { id: 'p1', name: 'Alpha' },
@@ -35,13 +35,4 @@ it('arrow keys move and select the neighbouring chip, wrapping at the ends', asy
 it.each([[[]], [PROJECTS.slice(0, 1)]])('offers no choice when there is none to make: %j', (projects) => {
   const { container } = render(<AutomationProjectPicker projects={projects} value={null} onChange={vi.fn()} />);
   expect(container).toBeEmptyDOMElement();
-});
-
-it.each<[string, Project[], string | null, string | null]>([
-  ['the active project', PROJECTS, 'p2', 'p2'],
-  ['the first one when the active project is out of scope', PROJECTS, 'elsewhere', 'p1'],
-  ['the first one when no project is active', PROJECTS, null, 'p1'],
-  ['no project when there is none', [], null, null],
-])('a new automation defaults to %s', (_name, scoped, active, expected) => {
-  expect(resolveDefaultProjectId(scoped, active)).toBe(expected);
 });
