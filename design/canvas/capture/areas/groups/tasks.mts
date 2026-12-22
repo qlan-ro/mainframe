@@ -58,7 +58,7 @@ const details = [
   }),
   shot('quick-dialog', 'Quick task', async (p) => {
     await p.keyboard.press('Escape');
-    await p.keyboard.press('ControlOrMeta+Shift+T');
+    await p.keyboard.press('Meta+Shift+T');
     await p.getByTestId('tasks-quick-dialog').waitFor();
   }),
   shot('no-matches', 'No matching tasks', async (p) => {

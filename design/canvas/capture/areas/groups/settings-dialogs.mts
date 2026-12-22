@@ -97,7 +97,7 @@ const dialogs: CaptureState[] = [
 
 const more: CaptureState[] = [
   dialog('dlg-shortcuts', 'Keyboard shortcuts', 'shortcuts-cheat-sheet', async (p) =>
-    p.keyboard.press('ControlOrMeta+Slash'),
+    p.keyboard.press('Meta+Slash'),
   ),
   dialog('dlg-daemon-switcher', 'Switch workers', 'daemon-picker', async (p) => {
     await escape(p);

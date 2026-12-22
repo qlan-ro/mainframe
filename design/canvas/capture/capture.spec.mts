@@ -5,7 +5,7 @@ import { test } from '../../../packages/e2e/node_modules/@playwright/test/index.
 import type { Page } from '../../../packages/e2e/node_modules/@playwright/test/index.mjs';
 import { closeTauriApp, launchTauriApp } from '../../../packages/e2e/fixtures/app-tauri.js';
 import { isolated, WORK_DIR } from './isolation.mts';
-import { CAPTURE_TIME, installCaptureRandom } from './determinism.mts';
+import { CAPTURE_TIME, installCaptureMac, installCaptureRandom } from './determinism.mts';
 import { captureAliases, PATH_ALIASES, withCaptureSeed } from './seed.mts';
 import { serialise } from './serialise.mts';
 import type { CaptureArea, CaptureContext, CaptureGroup, CaptureState, Crop } from './types.mts';
@@ -91,6 +91,7 @@ async function runGroup(
       await page.setViewportSize(viewport);
       await page.clock.setFixedTime(CAPTURE_TIME);
       await page.addInitScript(installCaptureRandom, index + 1);
+      await page.addInitScript(installCaptureMac);
       await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'light' });
       await group.before?.(page);
     },
