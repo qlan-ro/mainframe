@@ -26,45 +26,6 @@ use crate::acp_ws::{FacadeHub, PromptDesk};
 use crate::db::Db;
 use crate::websocket::WsClients;
 
-/// The default process runner, as the `Runner` trait resolve-executable
-/// injects. `resolve_adapter_executable` (the settings `resolvedExecutable`
-/// enrichment and the daemon's refresh deps) takes `&dyn Runner`; this is the
-/// single production impl over `default_run`.
-///
-/// Carries the boot-resolved login-shell `PATH` so version probes find CLIs
-/// outside the packaged app's bare `PATH`.
-#[derive(Default)]
-pub struct DefaultRunner {
-    pub path: Option<ResolvedPath>,
-}
-
-impl DefaultRunner {
-    #[must_use]
-    pub fn new(path: ResolvedPath) -> Self {
-        Self { path: Some(path) }
-    }
-}
-
-impl mainframe_adapter_api::Runner for DefaultRunner {
-    fn run(
-        &self,
-        cmd: String,
-        args: Vec<String>,
-        timeout: std::time::Duration,
-    ) -> mainframe_adapter_api::BoxFuture<'_, mainframe_adapter_api::RunResult> {
-        let path = self.path.clone();
-        Box::pin(async move {
-            mainframe_adapter_api::resolve_executable::default_run(
-                &cmd,
-                &args,
-                timeout,
-                path.as_ref().map(mainframe_runtime::ResolvedPath::as_str),
-            )
-            .await
-        })
-    }
-}
-
 /// Stateless per-project `GitService` factory (the contract's `git` handle).
 /// `GitService::for_project` carries no shared state, and per-project write
 /// serialization uses the module-level lock in `mainframe_git`, so this is a

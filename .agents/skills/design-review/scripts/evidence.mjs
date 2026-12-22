@@ -1,6 +1,6 @@
 import { chromium } from '../../../../packages/e2e/node_modules/@playwright/test/index.mjs';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -8,6 +8,13 @@ const canvas = fileURLToPath(new URL('../../../../design/canvas/project/', impor
 const [plan, output] = process.argv.slice(2);
 const safe = (name) => typeof name === 'string' && /^[a-zA-Z0-9_-]+$/.test(name);
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
+
+export function restoreScroll(root) {
+  for (const el of [root, ...root.querySelectorAll('[data-mf-scrolltop], [data-mf-scrollleft]')]) {
+    if (el.dataset.mfScrolltop) el.scrollTop = Number(el.dataset.mfScrolltop);
+    if (el.dataset.mfScrollleft) el.scrollLeft = Number(el.dataset.mfScrollleft);
+  }
+}
 
 async function loadBoard(page, { board, state }) {
   if (!safe(board) || !safe(state)) throw Error('Expected a board and state name');
@@ -23,10 +30,15 @@ async function loadBoard(page, { board, state }) {
   const size = await crop.evaluate((el) => {
     Object.assign(el.style, { left: '0px', top: '0px', zIndex: '1' });
     const frame = el.querySelector(':scope > .dcb-frame') ?? el;
+    if (frame !== el) {
+      Object.assign(frame.style, { left: '0px', top: '0px' });
+      Object.assign(el.style, { width: frame.offsetWidth + 'px', height: frame.offsetHeight + 'px' });
+    }
     return { width: frame.offsetWidth, height: frame.offsetHeight };
   });
   await page.setViewportSize(size);
   await page.evaluate(() => document.fonts.ready);
+  if (legacy) await crop.evaluate(restoreScroll);
   return crop.screenshot({ animations: 'disabled' });
 }
 
@@ -113,4 +125,4 @@ async function main() {
   }
 }
 
-await main();
+if (process.argv[1] && (await realpath(process.argv[1])) === fileURLToPath(import.meta.url)) await main();

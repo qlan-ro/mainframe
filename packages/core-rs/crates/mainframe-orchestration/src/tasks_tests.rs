@@ -161,7 +161,7 @@ async fn a_retry_that_returns_a_finished_result_acknowledges_it() {
 }
 
 #[tokio::test]
-async fn owed_results_survive_a_restart_but_wake_the_parent_only_after_it_spawns() {
+async fn owed_results_survive_a_restart_and_flush_when_the_parent_spawns() {
     let f = fixture();
     let task = delegated(&f).await;
     finish(&f, &task.child_chat_id, "answer").await;

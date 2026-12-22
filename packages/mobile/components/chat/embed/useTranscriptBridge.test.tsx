@@ -74,7 +74,7 @@ it('initializes the same chat with the replacement token and sends through the n
     return useTranscriptBridge(
       DOCUMENT,
       'first',
-      { theme: 'dark', fontScale: 1, showRunningSteps: false },
+      { theme: 'dark', fontScale: 1, showRunningSteps: false, showMentionedFiles: false },
       String(revision),
     );
   });

@@ -1,4 +1,4 @@
-//! `assistant_handoffs` (migration 58): what the personal assistant's
+//! `assistant_handoffs` (migration 61): what the personal assistant's
 //! conversation handed to a project coordinator, and the project chat it runs in.
 
 use mainframe_types::time::now_iso8601;

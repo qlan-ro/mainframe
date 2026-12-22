@@ -25,12 +25,9 @@ pub(super) fn launch(call: &str, input: Value, parent: Option<&str>) -> SessionU
         title: Some(Some("Find the flaky test".into())),
         kind: Some(Some(ToolKind::Think)),
         status: Some(Some(ToolCallStatus::InProgress)),
-        content: None,
-        locations: None,
         raw_input: Some(Some(input)),
-        raw_output: None,
-        capabilities: None,
         meta: namespace(fields),
+        ..ToolCallUpdate::default()
     })
 }
 
@@ -57,12 +54,9 @@ pub(super) fn child_tool(call: &str, parent: &str) -> SessionUpdate {
         title: Some(Some("Run the tests".into())),
         kind: Some(Some(ToolKind::Execute)),
         status: Some(Some(ToolCallStatus::Pending)),
-        content: None,
-        locations: None,
         raw_input: Some(Some(json!({ "command": "cargo test" }))),
-        raw_output: None,
-        capabilities: None,
         meta: namespace(json!({ "created": true, "parentToolCallId": format!("tool:{parent}") })),
+        ..ToolCallUpdate::default()
     })
 }
 
@@ -77,19 +71,13 @@ pub(super) fn chunk(id: &str) -> SessionUpdate {
 pub(super) fn status(call: &str, status: ToolCallStatus, result: Option<&str>) -> SessionUpdate {
     SessionUpdate::ToolCallUpdate(ToolCallUpdate {
         tool_call_id: format!("tool:{call}"),
-        title: None,
-        kind: None,
         status: Some(Some(status)),
         content: result.map(|result| {
             Some(vec![ToolCallContent::Content {
                 content: text(result),
             }])
         }),
-        locations: None,
-        raw_input: None,
-        raw_output: None,
-        capabilities: None,
-        meta: None,
+        ..ToolCallUpdate::default()
     })
 }
 

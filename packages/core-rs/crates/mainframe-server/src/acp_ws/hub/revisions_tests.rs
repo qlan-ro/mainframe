@@ -27,10 +27,8 @@ fn hub() -> FacadeHub {
 }
 
 /// A `full` `EncodedDelta` over one container holding `items` — the shape
-/// `record_display_delta` expects, standing in for a flat `record(items)` call.
-/// `record_full`'s outcomes, boundary bumps, and tombstones match `record`'s
-/// exactly for this shape; `full`'s own fallback closure is never called for a
-/// `full` delta, so every call site below hands it an unreachable stub.
+/// `record_display_delta` expects. A `full` delta never calls its fallback
+/// closure, so every call site below hands it an unreachable stub.
 fn full(items: Vec<EncodedItem>) -> EncodedDelta {
     EncodedDelta::full(vec![items])
 }
@@ -39,7 +37,10 @@ fn full(items: Vec<EncodedItem>) -> EncodedDelta {
 fn reset_epoch_replaces_the_log_with_a_fresh_one() {
     let registry = RevisionRegistry::default();
     let before = registry.get_or_create("chat-1");
-    before.lock().unwrap().record(&[msg("m1", "hello")]);
+    before
+        .lock()
+        .unwrap()
+        .record_delta(&full(vec![msg("m1", "hello")]), Vec::new);
 
     registry.reset_epoch("chat-1");
     let after = registry.get("chat-1").expect("still logged, new epoch");

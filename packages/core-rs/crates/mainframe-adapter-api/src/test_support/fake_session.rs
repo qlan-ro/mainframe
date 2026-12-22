@@ -4,10 +4,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use super::fake_session_helpers::{err, ok};
-use crate::{
-    AdapterError, AdapterSession, BoxFuture, ContextFiles, ImageInput, SessionSink,
-    StopBackgroundTaskResult,
-};
+use crate::{AdapterError, AdapterSession, BoxFuture, ContextFiles, ImageInput, SessionSink};
 use mainframe_types::adapter::{
     AdapterProcess, AdapterProcessStatus, ControlResponse, SessionSpawnOptions,
 };
@@ -278,16 +275,5 @@ impl AdapterSession for FakeSession {
     fn extract_skill_files(&self) -> BoxFuture<'_, Result<Vec<SkillFileEntry>, AdapterError>> {
         let paths = self.skill_paths.clone();
         Box::pin(async move { Ok(paths) })
-    }
-    fn stop_background_task(
-        &self,
-        _task_id: String,
-    ) -> BoxFuture<'_, Result<StopBackgroundTaskResult, AdapterError>> {
-        Box::pin(async {
-            Ok(StopBackgroundTaskResult {
-                ok: false,
-                error: Some("unsupported".to_string()),
-            })
-        })
     }
 }

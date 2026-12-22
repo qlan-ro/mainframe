@@ -1,9 +1,9 @@
-//! Claude quota pull cadence.
+//! Pull cadence for the adapters whose quota source asks to be polled.
 //!
 //! One unconditional warm-up pull on start (the daemon boots with the app, so the
 //! first glance reads fresh numbers), then a focus-gated interval: a timer tick
 //! only pulls when a client is connected, so a backgrounded app spends no
-//! `/usage` runs. There is no explicit focus signal, so a connected client stands
+//! pulls. There is no explicit focus signal, so a connected client stands
 //! in for focus.
 
 use std::future::Future;
@@ -11,35 +11,33 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
-use mainframe_types::seam_error::SeamError;
 use tokio::task::JoinHandle;
 
-/// Claude's "always fresh" cadence (#252): pull `/usage` about every five minutes.
-const CLAUDE_PULL_INTERVAL_MS: u64 = 5 * 60 * 1000;
+/// The "always fresh" cadence (#252): pull about every five minutes.
+const PULL_INTERVAL_MS: u64 = 5 * 60 * 1000;
 
-/// Refresh the Claude quota (delegates to the `QuotaManager` puller). Errors are
-/// logged, so one failed pull never halts the cadence.
-pub type RefreshFn =
-    Arc<dyn Fn() -> Pin<Box<dyn Future<Output = Result<(), SeamError>> + Send>> + Send + Sync>;
+/// Refresh every polled quota. `QuotaManager::refresh` logs a failed pull and
+/// keeps the last-known blob, so a failure never halts the cadence.
+pub type RefreshFn = Arc<dyn Fn() -> Pin<Box<dyn Future<Output = ()> + Send>> + Send + Sync>;
 
 /// Focus proxy: a connected client stands in for an explicit focus signal.
 pub type HasClientsFn = Arc<dyn Fn() -> bool + Send + Sync>;
 
-pub struct ClaudeQuotaSchedulerDeps {
+pub struct QuotaPullSchedulerDeps {
     pub refresh: RefreshFn,
     pub has_clients: HasClientsFn,
-    /// Defaults to `CLAUDE_PULL_INTERVAL_MS` when `None`.
+    /// Defaults to `PULL_INTERVAL_MS` when `None`.
     pub interval_ms: Option<u64>,
 }
 
-pub struct ClaudeQuotaScheduler {
-    deps: Arc<ClaudeQuotaSchedulerDeps>,
+pub struct QuotaPullScheduler {
+    deps: Arc<QuotaPullSchedulerDeps>,
     handle: Option<JoinHandle<()>>,
 }
 
-impl ClaudeQuotaScheduler {
+impl QuotaPullScheduler {
     #[must_use]
-    pub fn new(deps: ClaudeQuotaSchedulerDeps) -> Self {
+    pub fn new(deps: QuotaPullSchedulerDeps) -> Self {
         Self {
             deps: Arc::new(deps),
             handle: None,
@@ -61,30 +59,24 @@ impl ClaudeQuotaScheduler {
     }
 }
 
-impl Drop for ClaudeQuotaScheduler {
+impl Drop for QuotaPullScheduler {
     fn drop(&mut self) {
         self.stop();
     }
 }
 
-async fn run(deps: Arc<ClaudeQuotaSchedulerDeps>) {
-    run_pull(&deps).await;
-    let interval_ms = deps.interval_ms.unwrap_or(CLAUDE_PULL_INTERVAL_MS);
+async fn run(deps: Arc<QuotaPullSchedulerDeps>) {
+    (deps.refresh)().await;
+    let interval_ms = deps.interval_ms.unwrap_or(PULL_INTERVAL_MS);
     let mut ticker = tokio::time::interval(Duration::from_millis(interval_ms));
     ticker.tick().await; // discard the immediate first tick
     loop {
         ticker.tick().await;
         if (deps.has_clients)() {
-            run_pull(&deps).await;
+            (deps.refresh)().await;
         } else {
             tracing::debug!("skipping timer pull — no connected clients");
         }
-    }
-}
-
-async fn run_pull(deps: &ClaudeQuotaSchedulerDeps) {
-    if let Err(err) = (deps.refresh)().await {
-        tracing::warn!(error = %err, "claude quota pull failed");
     }
 }
 

@@ -13,7 +13,7 @@ import { inTranscript, shownHeld } from '@/features/chat/composer/queue/held-bat
 import { withSteer } from '@/features/chat/controller/steer';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
 import type { z } from 'zod';
-import type { embedConfig } from '@qlan-ro/mainframe-client-core/embed/bridge';
+import type { embedConfig, embedPreferences } from '@qlan-ro/mainframe-client-core/embed/bridge';
 import { sessionCommandsFeed, sessionConfigFeed } from './session-list-feeds';
 
 declare global {
@@ -208,7 +208,7 @@ export function installBridge({
   const session: Session = {
     controller: () => controller,
     start: (config) => {
-      showRunningSteps(config.showRunningSteps);
+      applyPreferences(config);
       attach(init(config));
     },
     open: (chatId) => attach(openChat(chatId)),
@@ -232,10 +232,13 @@ export function installBridge({
   if (initialConfig) session.start(initialConfig);
 }
 
-/** The host's choice replaces the page's stored one, and still applies when the page cannot store it. */
-function showRunningSteps(shown: boolean) {
+/**
+ * The host's choice replaces the page's stored one, and still applies when the page cannot store it.
+ * The phone has no Workspace, so its links open in the browser.
+ */
+function applyPreferences({ showRunningSteps, showMentionedFiles }: z.output<typeof embedPreferences>) {
   try {
-    useUiPrefs.setState({ showRunningSteps: shown });
+    useUiPrefs.setState({ showRunningSteps, showMentionedFiles, openLinksIn: 'browser' });
   } catch {
     // zustand persist updates memory before it writes, so only the saved copy failed.
   }
@@ -247,7 +250,7 @@ async function execute(session: Session, command: z.output<typeof embedCommand> 
   try {
     if (command) {
       if (command.type === 'preferences') {
-        showRunningSteps(command.showRunningSteps);
+        applyPreferences(command);
         ok = true;
       } else if (command.type === 'init' && !controller) {
         session.start(command.config);

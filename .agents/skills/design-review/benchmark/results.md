@@ -1,6 +1,6 @@
 # Mainframe design review pilot
 
-On December 20, 2026, six different review roles identified **10 of 12** preselected observations. Six repetitions of a whole-window review identified **8** between them. The first whole-window run identified **4**. Each run saw the same source revision, `896a55f1d`.
+On December 20, 2026, six different review roles identified **10 of 12** preselected observations. Six repetitions of a whole-window review identified **8** between them. The first whole-window run identified **4**. Each run saw the same boards. The [pilot canvas](https://github.com/qlan-ro/mainframe/tree/1bf6756bc/design/canvas/project) preserves that revision.
 
 This was a small test of attention, not a usability study. I chose the targets and checks after seeing the four boards, before the reviewers started. Specific crops and prompts both direct attention. This comparison cannot separate their effects or predict performance across the app.
 
@@ -52,3 +52,26 @@ The two B checks overlap. For the second, the evaluator required an explicit rel
 6. Verify surviving findings against the pictures and implementation. Publish disagreements, scope and misses alongside the counts. Keep raw reviews and images private.
 
 Run `node --test .agents/skills/design-review/scripts/review.test.mjs` to check the static renderer, paired crops and coverage rules. These tests do not start Mainframe or run the end-to-end suite.
+
+## Repeat on refreshed boards
+
+On December 21, the same six roles found 9 of 12 observations on the light desktop captures for [the board refresh](https://github.com/qlan-ro/mainframe/pull/1349/commits/546bc32c2). The first whole-window review found 6. Six whole-window reviews together found 7. The four windows and the scoring key stayed the same. We adjusted crops to preserve complete controls and used the captured PNGs. The sample plan now uses those boxes.
+
+| Observation | Whole-window reviews | Six roles |
+| --- | --- | --- |
+| A · Activity actions | None | Component |
+| B · Stop and Close | All | Component, context, system |
+| C · Selected segments | All | Component, region, system |
+| D · File header competition | None | None |
+| A · Completion order | All | Component, context, product, region, system, window |
+| B · Console chrome | None | Window, region |
+| C · Label pairing | None | Context, window |
+| D · Repeated identity | 1, 2, 3, 6 | Context, region, system, window |
+| A · Empty inspector | All | Product, window, system |
+| B · Console split | None | None |
+| C · Overlapping categories | 2, 3, 4, 5, 6 | None |
+| D · Editor width | All | Product, window, context, region, system |
+
+All 33 sampled units received judgments. A separate evaluator scored 114 shuffled observations. The director's judgment was recorded separately and excluded from both scores. The earlier pilot informed the director and the selected checks. This repeat measures attention on familiar examples. It cannot establish how either approach performs on unseen screens.
+
+The component reviewer defended the saved indicator because its text reinforces the green dot. The context reviewer questioned the repeated filename above it. Keep the explicit save status when testing a shorter header. A missed criticism can reflect a defensible decision.

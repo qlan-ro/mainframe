@@ -92,7 +92,7 @@ The shared bot directory includes `workerName` and `audienceRevision`. Each mess
 
 ## Worker drafts and publication
 
-Worker schema 66 records the origin of each draft. Capturing local files sets `locallyCreated`. Importing a published bundle clears it. Later edits and publication leave the origin intact. For a draft that predates the migration, an existing base means the worker cannot prove local authorship.
+Worker schema 67 records the origin of each draft. Capturing local files sets `locallyCreated`. Importing a published bundle clears it. Later edits and publication leave the origin intact. For a draft that predates the migration, an existing base means the worker cannot prove local authorship.
 
 The desktop matches the account, worker, project and original membership before opening a draft with a published base. A transient sync failure preserves the last verified membership IDs for that account in memory. Confirmed removal hides imports. A locally created original stays private and can still be edited on that worker. Publishing always requires current access.
 

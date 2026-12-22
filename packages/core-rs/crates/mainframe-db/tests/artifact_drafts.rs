@@ -45,7 +45,7 @@ fn upgrade_marks_only_drafts_without_a_base_as_local() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("worker.db");
     let legacy = Connection::open(&path).unwrap();
-    run_migrations(&legacy, 65).unwrap();
+    run_migrations(&legacy, 66).unwrap();
     legacy
         .execute_batch(
             "INSERT INTO projects (id, name, path, created_at, last_opened_at)

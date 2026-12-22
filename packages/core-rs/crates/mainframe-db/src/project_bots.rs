@@ -1,4 +1,4 @@
-//! `project_bots` (migration 53): each project's private bots, its
+//! `project_bots` (migration 54): each project's private bots, its
 //! instructions, and the one direct conversation each bot keeps.
 
 use std::rc::Rc;

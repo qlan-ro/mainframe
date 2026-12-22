@@ -1,4 +1,4 @@
-//! `project_handoff_proposals` (migration 57): questions a Home's coordinator
+//! `project_handoff_proposals` (migration 59): questions a Home's coordinator
 //! proposes for one of the project's private specialists. A proposal never
 //! runs anything; the member approves it once or declines it in Home.
 

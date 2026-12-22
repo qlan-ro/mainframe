@@ -33,6 +33,7 @@ vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({
   useDaemonPort: () => 4321,
   useKnownDaemonPort: () => 4321,
 }));
+vi.mock('@/lib/daemon/use-daemon-is-local', () => ({ useDaemonIsLocal: () => true }));
 vi.mock('@/features/run/use-launch-actions', () => ({
   useLaunchActions: () => ({ configs: [], scopeStatuses: {}, handleLaunch: vi.fn(), handleStop: vi.fn() }),
 }));

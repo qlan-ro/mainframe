@@ -8,21 +8,18 @@ use mainframe_types::acp::update::{CompactionStatus, CompactionUpdate, SessionUp
 use serde_json::{Value, json};
 
 use crate::encoder::EncodedItem;
-use crate::stream::merge_namespace;
+use crate::namespace::merge_namespace;
 
 /// The compaction a transcript item marks, by its ID, or `None` for any other
 /// item. Only a marker-only item is the compaction: a flag riding text or
 /// another marker (which no display container produces) stays a message.
 pub fn marker_id(item: &EncodedItem) -> Option<&str> {
-    let EncodedItem::Message {
-        id, meta, content, ..
-    } = item
-    else {
+    let EncodedItem::Message { id, content, .. } = item else {
         return None;
     };
-    let ns = meta.as_ref()?.get(MAINFRAME_META_NAMESPACE)?;
-    let marked = ns.get("isCompacted") == Some(&Value::Bool(true))
-        || ns.get("compaction").is_some_and(Value::is_object);
+    let ns = item.namespace()?;
+    let marked =
+        item.is_flagged("isCompacted") || ns.get("compaction").is_some_and(Value::is_object);
     let alone = content.is_empty()
         && ["skillLoaded", "providerSwitch", "errorText"]
             .iter()

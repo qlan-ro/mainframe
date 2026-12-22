@@ -57,12 +57,7 @@ pub enum TurnStopReason {
 
 /// One chat-surface event. `chat_id` is on every variant so a single
 /// implementation can multiplex sessions without a second dispatch layer.
-/// `Debug`/`PartialEq` are not derived: `DisplayRevision`'s `DisplayDelta`
-/// carries a `DisplaySnapshot` handle (an `Arc<Mutex<..>>` over the projector's
-/// live container list, foreign to this crate), which implements neither. See
-/// the manual `Debug` impl below; nothing in this crate compares a whole
-/// `ChatSurfaceEvent` for equality.
-#[derive(Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum ChatSurfaceEvent {
     /// The manager accepted a prompt — immediately for a free chat, or
     /// enqueued behind an in-flight turn. Distinct from `TurnStarted`: an
@@ -201,8 +196,3 @@ pub(crate) fn notify(surface: Option<&Arc<dyn ChatSurface>>, event: ChatSurfaceE
         surface.on_chat_surface_event(event);
     }
 }
-
-#[path = "chat_surface_debug.rs"]
-mod debug;
-#[path = "chat_surface_format.rs"]
-mod format;

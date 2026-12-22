@@ -3,10 +3,13 @@
 Redraws an area's product boards from an app the tool starts itself: the real UI against the Rust daemon in mock mode, started by the e2e harness (`packages/e2e`). It never touches the installed Mainframe. Product boards are never drawn by hand.
 
 ```bash
+bash design/canvas/capture/run.sh all                   # refresh every desktop board after a UI change
 bash design/canvas/capture/run.sh shell                 # every board of the area
 bash design/canvas/capture/run.sh shell Shell-TitleBar  # only these boards
 CAPTURE_SKIP_BUILD=1 bash design/canvas/capture/run.sh shell  # reuse the UI bundle of the last run
 ```
+
+Stage new source files before capture. Use individual areas and boards with `CAPTURE_OUTPUT` to preview a recipe. Only a full capture writes the input and output hashes in `../desktop-capture.json`. The full command rebuilds the shared types before building the UI once, collects all areas before writing the canvas and checks the result. A partial refresh after a shared UI change fails the final check. The bundle can only be reused while the UI fingerprint matches.
 
 Each state's DOM is written into `design/canvas/project/<Board>.dc.html` with the app's built CSS in the board's helmet. The board's entry in `canvas.json` keeps its place and page; only its size and title follow the capture, and a new board lands below the others on its page. The script warns when a board has grown into a neighbour.
 
@@ -28,6 +31,12 @@ A run is isolated. It uses ports 31516 (daemon) and 4399 (UI) of its own, a fres
 | `serialise.mts` | Runs in the page: turns the window into static HTML. |
 | `build.py` | Lays the frames out, embeds the CSS, writes the board and `canvas.json`. |
 | `../lib/boards.py` | The page shape and board chrome, shared with `../foundations/`. |
+
+## Reusing a component
+
+Use the app screen wherever possible. For an isolated example, mount the production React component with fixture props in `components/examples.tsx` and register the states in `components/boards.mts`. Share scenarios across areas when they show the same interaction.
+
+For a clickable flow use `addFlow` from `areas/groups/navigation.mts`. Give each state a stable identifier and a `links` map from selectors in that state to destination identifiers. The exporter attaches navigation to the captured controls. The canvas View property also selects a state.
 
 ## Adding a state
 
@@ -70,11 +79,10 @@ node design/canvas/proposals/shot.cjs design/canvas/project/Shell-Window.dc.html
 
 This renders the board in the canvas runtime (`design/canvas/proposals/render/support.js`, see `design/README.md`). Compare it with `.work/<Board>.<state>.png`.
 
-The capture clock uses a fixed UTC instant. Browser-generated UUIDs use a per-group seed, project IDs derive from fixture paths, and seeded Git commits use fixed dates. Daemon turn timings and native content can still vary. See the [design drift check](../../README.md#checking-board-drift) for comparison commands and the list of excluded boards.
+The capture clock uses a fixed UTC instant. The page reports macOS, so shortcuts read the same from a Linux run. Browser-generated UUIDs use a per-group seed, project IDs derive from fixture paths, and seeded Git commits use fixed dates. Daemon turn timings and native content can still vary. See the [design drift check](../../README.md#checking-board-drift) for comparison commands and the list of excluded boards.
 
 ## Known limits
 
-- **Interactive boards are not captured.** A board whose states switch on click (`Shell-Flow` and the other `*-Flow` boards) needs its logic written into the board. `Shell-Flow` is still the 11 Nov capture.
 - `Shell-TitleBar` no longer draws the preview-tab strip, which 2.16 shows only as an italic title; the rail's hover states are one state instead of five.
 - Mock sessions: provider marks and model names are the mock adapter's placeholders, and turns come from `packages/e2e/fixtures/recordings`.
 - Scroll-driven edge fades (`scroll-fade-*`) are not drawn, because animations are off in a frame.

@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use crate::{DisplayProjector, ProjectionInput, RawChanges};
+use crate::{DisplayProjector, ProjectionInput, RawChange, RawChanges};
 use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent, MessageContentNode};
 use mainframe_types::content::LeafContent;
 use mainframe_types::display::{DisplayMessage, ToolCategories};
@@ -101,6 +101,21 @@ impl Harness {
             "projector snapshot diverged from the full pipeline"
         );
     }
+}
+
+pub(super) fn appended() -> RawChanges {
+    RawChanges::from_iter([RawChange::Appended])
+}
+
+pub(super) fn create_input(subject: &str) -> HashMap<String, Value> {
+    HashMap::from([("subject".to_string(), Value::from(subject))])
+}
+
+pub(super) fn update_input(task_id: &str) -> HashMap<String, Value> {
+    HashMap::from([
+        ("taskId".to_string(), Value::from(task_id)),
+        ("status".to_string(), Value::from("completed")),
+    ])
 }
 
 pub(super) fn user(id: &str, text: &str) -> ChatMessage {

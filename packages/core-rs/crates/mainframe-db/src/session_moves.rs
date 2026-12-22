@@ -1,4 +1,4 @@
-//! `session_moves` (migration 61): the destination a coding session moved to.
+//! `session_moves` (migration 62): the destination a coding session moved to.
 //! A row freezes its source chat for good; it is never removed or replaced.
 
 use mainframe_types::time::now_iso8601;

@@ -31,18 +31,12 @@ impl TunnelManager {
         self
     }
 
-    /// Construct with a child registry + spawn-binary path.
-    /// `cloudflared_path` sets the spawned binary (default bare `cloudflared`).
-    pub fn with_options(broadcast: Option<BroadcastFn>, options: TunnelManagerOptions) -> Self {
-        let mut config = TunnelConfig::default();
-        if let Some(path) = options.cloudflared_path {
-            config.cloudflared_bin = path;
-        }
-        let mut manager = Self::with_config(broadcast, config);
-        if let Some(registry) = options.registry {
-            manager.registry = registry;
-        }
-        manager
+    /// Record every spawned cloudflared in `registry`, so a crashed daemon's
+    /// next startup sweep can reap it.
+    #[must_use]
+    pub fn with_registry(mut self, registry: Arc<dyn ChildRegistryPort>) -> Self {
+        self.registry = registry;
+        self
     }
 
     /// Inject the boot-resolved login-shell `PATH` (see

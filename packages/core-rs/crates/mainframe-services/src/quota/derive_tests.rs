@@ -63,6 +63,12 @@ fn a_window_is_trusted_until_its_reset_or_synthesized_ceiling() {
             9_000,
             2_000 + SESSION_WINDOW_DURATION_MS,
         ),
+        (
+            "corrupt observedAt saturates",
+            win(Session, None, Some(i64::MAX)),
+            0,
+            i64::MAX,
+        ),
     ];
     for (name, window, observed_at, reset) in cases {
         assert_eq!(effective_reset_at(&window, observed_at), reset, "{name}");

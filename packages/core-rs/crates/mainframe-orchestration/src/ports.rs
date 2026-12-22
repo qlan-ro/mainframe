@@ -5,7 +5,6 @@
 use mainframe_types::adapter::EffortLevel;
 use mainframe_types::chat::{ChatMessage, ChatStatus};
 use mainframe_types::events::DaemonEvent;
-use mainframe_types::html_preview::HtmlPreview;
 use mainframe_types::model_choice::CliDefaults;
 use mainframe_types::orchestration::{DelegatedTask, QueuedTaskResult};
 use mainframe_types::settings::ExecutionMode;
@@ -17,12 +16,14 @@ use crate::policy::Privileges;
 mod catalog;
 mod drafts;
 mod handoffs;
+mod previews;
 
 pub use catalog::{AdapterView, LaunchDefaults};
 pub use drafts::{CapturedDraft, DraftCapture, DraftCaptureRequest};
 pub(crate) use handoffs::NoHandoffs;
 pub use handoffs::{HandoffProposals, HandoffRequest, ProposedHandoff};
 pub use mainframe_types::BoxFuture;
+pub use previews::{PreviewPublish, PreviewStore};
 
 /// A pending permission or question gate, as `chat_wait` reports it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,6 +66,10 @@ pub struct ChatView {
 }
 
 impl ChatView {
+    pub(crate) fn turn_running(&self) -> bool {
+        self.working && !self.queued_only
+    }
+
     #[must_use]
     pub(crate) fn privileges(&self) -> Privileges {
         Privileges {
@@ -180,29 +185,6 @@ pub enum SteerReceipt {
     /// Gone without a receipt (the provider exited, say): only its own
     /// transcript can tell whether it read the input first.
     Lost,
-}
-
-/// How storing an `html_render` preview ended.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PreviewPublish {
-    Stored(HtmlPreview),
-    /// The chat already holds this preview (a retried call).
-    Existing(HtmlPreview),
-    /// This tool call already published a different preview.
-    CallTaken,
-    /// Storing it would take the chat past `chat_budget` bytes.
-    OverBudget {
-        used: usize,
-    },
-}
-
-/// Persistence for `html_previews`. Failures are internal, like [`TaskStore`].
-pub trait PreviewStore: Send + Sync {
-    fn publish(
-        &self,
-        preview: HtmlPreview,
-        chat_budget: usize,
-    ) -> BoxFuture<'_, Result<PreviewPublish, PortError>>;
 }
 
 pub trait OrchestrationPort: Send + Sync {

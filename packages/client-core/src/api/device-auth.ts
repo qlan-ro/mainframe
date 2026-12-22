@@ -15,6 +15,7 @@ export function createDeviceAuthApi(
     getAuthStatus: () => http.request<{ valid: boolean }>('GET', `${base()}/status`),
     registerPushToken: (deviceId: string, pushToken: string) =>
       http.requestEmpty('POST', `${base()}/register-push`, { deviceId, pushToken }),
+    unregisterPushToken: () => http.requestEmpty('DELETE', `${base()}/register-push`),
   };
 }
 

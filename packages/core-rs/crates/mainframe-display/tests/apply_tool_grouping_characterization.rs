@@ -256,12 +256,17 @@ fn cases() -> Vec<(&'static str, Vec<Value>, Vec<Value>)> {
             ],
         ),
         (
-            "an answered AskUserQuestion shows and a pending one is hidden",
+            "an answered AskUserQuestion shows, nested too, and a pending one is hidden",
             vec![
                 call("q1", "AskUserQuestion", "default"),
                 call("q2", "AskUserQuestion", "hidden"),
+                call("t1", "Task", "subagent"),
+                child("q3", "AskUserQuestion", "default", "t1"),
             ],
-            vec![call("q1", "AskUserQuestion", "default")],
+            vec![
+                call("q1", "AskUserQuestion", "default"),
+                task("t1", vec![child("q3", "AskUserQuestion", "default", "t1")]),
+            ],
         ),
         (
             "adjacent text with no hidden call is unmodified",

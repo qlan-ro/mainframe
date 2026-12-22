@@ -26,3 +26,32 @@ fn re_pairing_keeps_created_at_and_auth_epoch_bumps_return_the_new_value() {
     assert_eq!(found.auth_epoch, 2);
     assert_eq!(devices.increment_auth_epoch("ghost").unwrap(), 0, "unknown");
 }
+
+#[test]
+fn push_tokens_outlive_re_pairing_and_go_with_the_device() {
+    let (db, _) = memory_db();
+    let devices = &db.devices;
+    devices.add("phone", "Phone").unwrap();
+    devices.add("tablet", "Tablet").unwrap();
+    assert!(
+        devices
+            .set_push_token("phone", "ExponentPushToken[a]")
+            .unwrap()
+    );
+    assert!(
+        !devices
+            .set_push_token("ghost", "ExponentPushToken[b]")
+            .unwrap(),
+        "unpaired"
+    );
+
+    devices.add("phone", "Renamed phone").unwrap();
+    let tokens = devices.push_tokens().unwrap();
+    assert_eq!(
+        tokens,
+        [("phone".to_string(), "ExponentPushToken[a]".to_string())]
+    );
+
+    devices.remove("phone").unwrap();
+    assert!(devices.push_tokens().unwrap().is_empty());
+}

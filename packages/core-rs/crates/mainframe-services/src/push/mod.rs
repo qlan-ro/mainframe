@@ -2,4 +2,4 @@
 
 pub mod push_service;
 
-pub use push_service::{PushMessage, PushPriority, PushService};
+pub use push_service::{DroppedTokenFn, PushMessage, PushPriority, PushService};

@@ -155,24 +155,48 @@ fn a_v27_chat_row_survives_the_upgrade_with_new_columns_unset() {
     assert_eq!(objects, vec!["delegated_tasks", "idx_chats_parent_chat_id"]);
 }
 
+// 51 is the schema main shipped before projects, bots and teams.
 #[test]
-fn a_v50_database_upgrades_with_its_projects_ready_for_a_coordinator() {
+fn a_v51_database_upgrades_with_its_data_and_matches_a_fresh_one() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("mainframe.db");
     {
         let db = Connection::open(&path).unwrap();
-        run_migrations(&db, 50).unwrap();
+        db.execute_batch("PRAGMA foreign_keys = ON").unwrap();
+        run_migrations(&db, 51).unwrap();
         seed_project(&db);
-        db.execute(
-            "INSERT INTO chats (id, adapter_id, project_id, status, created_at, updated_at)
-             VALUES ('c1', 'claude', 'p1', 'active', ?, ?)",
-            [NOW, NOW],
-        )
+        db.execute_batch(&format!(
+            "INSERT INTO chats (id, adapter_id, project_id, status, created_at, updated_at, title, claude_session_id)
+               VALUES ('c1', 'claude', 'p1', 'active', '{NOW}', '{NOW}', 'Launch', 'native');
+             INSERT INTO devices (device_id, device_name, created_at, push_token)
+               VALUES ('phone', 'Phone', '{NOW}', 'ExponentPushToken[a]');
+             INSERT INTO todos (id, number, project_id, title, created_at, updated_at)
+               VALUES ('t1', 7, 'p1', 'Ship it', '{NOW}', '{NOW}');"
+        ))
         .unwrap();
     }
 
     let db = mainframe_db::DatabaseManager::open(&path).unwrap();
-    assert_eq!(user_version(db.connection()), LATEST_VERSION);
+    let conn = db.connection();
+    assert_eq!(user_version(conn), LATEST_VERSION);
+    let kept = strings(
+        conn,
+        "SELECT p.id || ' ' || p.path || ' ' || p.kind || ' ' || c.id || ' ' || c.title || ' ' ||
+           c.claude_session_id || ' ' || t.number || ' ' || t.title
+         FROM projects p JOIN chats c ON c.project_id = p.id JOIN todos t ON t.project_id = p.id",
+    );
+    assert_eq!(kept, ["p1 /tmp/p1 path c1 Launch native 7 Ship it"]);
+    assert_eq!(
+        db.devices.push_tokens().unwrap(),
+        [("phone".to_owned(), "ExponentPushToken[a]".to_owned())]
+    );
+    assert!(strings(conn, "SELECT path FROM project_folders").is_empty());
+    assert!(strings(conn, "SELECT \"table\" FROM pragma_foreign_key_check").is_empty());
+    assert_eq!(strings(conn, "PRAGMA integrity_check"), ["ok"]);
+    let fresh = Connection::open_in_memory().unwrap();
+    initialize_schema(&fresh).unwrap();
+    assert_eq!(schema_sql(conn), schema_sql(&fresh));
+
     let directory = db.project_bots.directory("p1").unwrap();
     let names: Vec<_> = directory
         .bots
@@ -180,7 +204,6 @@ fn a_v50_database_upgrades_with_its_projects_ready_for_a_coordinator() {
         .map(|b| (b.name.as_str(), b.coordinator))
         .collect();
     assert_eq!(names, vec![("Atlas", true)]);
-    assert_eq!(strings(db.connection(), "SELECT id FROM chats"), vec!["c1"]);
 }
 
 #[test]
@@ -212,26 +235,9 @@ fn failed_step_rolls_back_ddl_data_and_version_but_keeps_prior_steps() {
 }
 
 #[test]
-fn a_v50_project_keeps_its_id_and_path_and_becomes_a_path_project() {
-    let db = Connection::open_in_memory().unwrap();
-    run_migrations(&db, 50).unwrap();
-    seed_project(&db);
-
-    run_migrations(&db, LATEST_VERSION).unwrap();
-
-    let row = strings(
-        &db,
-        "SELECT id || ' ' || path || ' ' || kind FROM projects WHERE id = 'p1'",
-    );
-    assert_eq!(row, vec!["p1 /tmp/p1 path"]);
-    let links = strings(&db, "SELECT path FROM project_folders");
-    assert!(links.is_empty());
-}
-
-#[test]
 fn existing_named_sessions_keep_the_folder_available_at_upgrade() {
     let db = Connection::open_in_memory().unwrap();
-    run_migrations(&db, 52).unwrap();
+    run_migrations(&db, 53).unwrap();
     seed_project(&db);
     db.execute_batch(&format!(
         "UPDATE projects SET kind = 'named' WHERE id = 'p1';

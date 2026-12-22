@@ -1,4 +1,4 @@
-//! `personal_bots` (migration 68): the owner's personal specialists. Each
+//! `personal_bots` (migration 69): the owner's personal specialists. Each
 //! regular project lists one through its own `project_bots` row, so its direct
 //! conversation, consults and handoffs stay in that project.
 

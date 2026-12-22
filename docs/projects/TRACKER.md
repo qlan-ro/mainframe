@@ -54,11 +54,11 @@ On December 20, the five affected Rust crates passed 2,470 checks together, incl
 | #636 | Choose a working folder from linked folders | Neon high | `task_-o1Gjmbwj-nJFl9WE8jxT` | `feat/projects-folder-choice` | Integrated `bac1a7865`. Folder binding, setup and named project integration tests passed |
 | #640 | Recheck access for each workspace | Astra high | `task_uhQsB8wXCuuBHouhlAPbe` | `feat/projects-worker-access` | Staged patch integrated as `334d1c947`. 78 Cloud checks on branch |
 | #640 | Enforce workspace access on the worker | Opus high | `task_5KgJHI2tTXF7yl9Ne0pvb` | `feat/projects-gateway` | Integrated `93fff1427`. All 11 gateway checks pass including ACP and health |
-| #634 | Review a bot's proposed handoff | Opus high | `task_9W5O6m5GXLohSWyYNbhxg` | `feat/projects-handoffs` | Integrated `f9fd53064` at schema 58. Decision and retry tests passed |
+| #634 | Review a bot's proposed handoff | Opus high | `task_9W5O6m5GXLohSWyYNbhxg` | `feat/projects-handoffs` | Integrated `f9fd53064` at schema 59. Decision and retry tests passed |
 | #636 | Set up a personal worker on a trusted SSH server | Opus high | `task_ZTHZfJpx726d9Avo9Ks6B` | `feat/projects-personal-install` | Integrated `ccd71ec1b`. Native setup tested with simulated hosts |
-| #634 | Choose a project from My Work | Opus high | `task_nT7cULkk0GrGvRSK7UsiR` | `feat/projects-personal-handoffs` | Integrated `e150344f9` at schema 60. All three modes exercised on one worker |
+| #634 | Choose a project from My Work | Opus high | `task_nT7cULkk0GrGvRSK7UsiR` | `feat/projects-personal-handoffs` | Integrated `e150344f9` at schema 61. All three modes exercised on one worker |
 | #640 | Restrict shared bots to worker members | Opus high | `task_UPDHGoqRQC7dx-j-v-WWr` | `feat/projects-shared-directory` | Integrated `30012715c`. Cloud schema 7 and 85 integration tests on branch |
-| #640 | Isolate the shared specialist from private workers | Opus high | `task_jzAJLxxj-i2b2O8BO0OXh` | `feat/projects-shared-runtime` | Integrated `8038c2e36` at schema 59 |
+| #640 | Isolate the shared specialist from private workers | Opus high | `task_jzAJLxxj-i2b2O8BO0OXh` | `feat/projects-shared-runtime` | Integrated `8038c2e36` at schema 60 |
 | #640 | Open a shared bot and follow teammates | Opus high | `task_0ASLlef2EW6chWKn3YpPP` | `feat/projects-shared-bot-ui` | Integrated `f6a68e2dd`. Created Shared Designer on Studio Server as James |
 | #640 | Control own shared bot runs | Opus high | `task_R9XTabEWPEWrgnyLTpHVY` | `feat/projects-shared-control` | Integrated `9df407ac4`. 10 server and 23 UI checks with private tool review |
 | #636 | Use selected Git root before Send | Neon high | `task_dnaTcuQCG2uwd3UUnK67l` | `feat/projects-folder-git` | Integrated `d4c9affa8` and `285bebdbc`. Rechecked the second folder in the app |
@@ -75,7 +75,7 @@ On December 20, the five affected Rust crates passed 2,470 checks together, incl
 | #636 | Resume shared conversations in Pocket | Opus high | `task_8Pp5G8oVAG4ti5lZP00-L` | `feat/projects-pocket-shared` | Integrated `c8d532064`. 719 mobile tests on branch. No device check |
 | #636 | Set up worker providers | Opus high | `task_Xx_l99iMLOj7oAeMBHeBG` | `feat/projects-worker-providers` | Integrated `ceac7be45`. 194 native and 103 desktop tests on branch |
 | #636 | Delegate an explicit build to a Mac specialist | Opus high | `task_cZrs34H-LNgBrKHZEZlJs` | `feat/projects-mac-build` | Integrated `d03ec89fe`. 722 branch checks |
-| #636 | Confirm additional folders on the chosen worker | Opus high | `task_pRbERiIwMrTCjbzcDQxGu` | `feat/projects-extra-folders` | Integrated `043baf8cc` as worker schema 64 |
+| #636 | Confirm additional folders on the chosen worker | Opus high | `task_pRbERiIwMrTCjbzcDQxGu` | `feat/projects-extra-folders` | Integrated `043baf8cc` as worker schema 65 |
 | #636 | One Mac file in a worker job | Opus high | `task_AlrwRtIpD7mDnXCtfjPLd` | `feat/projects-file-ref` | Integrated `6ced045cf`. Verified private context removal with simultaneous extra folders |
 | #636 | Share one bot protocol between Pocket and desktop | Opus medium | `task_IxzUojp2pYViBOlshg_Mn` | `feat/projects-bot-transport` | Integrated `b07d49730`. 1,250 client, 240 mobile and 86 UI tests on branch |
 | #639 | Worker sends a live branch view | Opus high | `task_yhGDEqgEDXd3IJ7jlyJzU` | `feat/projects-live-channel` | Integrated `caa80947e` with coordinator fixes. Eight channel tests. Stopped the redundant probe after integrated loopback interoperability passed |
@@ -87,7 +87,7 @@ On December 20, the five affected Rust crates passed 2,470 checks together, incl
 | #640 | Recheck transient errors and outbound worker matches | Opus high | `task_lXrkexum30ECs4D_ZpPkC` | `feat/projects-workspace-reconnect` | Integrated `c50af2933`. 54 tests on branch. |
 | #641 | Review draft editing and publication | Opus high | `task_WuSqSg8RyGDYIRh7xpBOT` | `a2aca7888` | Addressed in `285a37e49`, `b1c76f155` and `4c1cdc0c3`. Checked offline edits, interrupted linking and removal with two accounts. |
 | #638 | Recover an interrupted publication link | Opus high | `task_0fQDTFPop7cTYG18tKULo` | `feat/projects-publish-recovery` | Integrated `285a37e49`. Reopened and linked the original version after reload |
-| #638 | Distinguish original drafts from imports | Opus medium | `task_2BiXS5IpvADxeIZ1YrMpZ` | `feat/projects-draft-origin` | Integrated `b1c76f155` at worker schema 66. Tested both origins after removal |
+| #638 | Distinguish original drafts from imports | Opus medium | `task_2BiXS5IpvADxeIZ1YrMpZ` | `feat/projects-draft-origin` | Integrated `b1c76f155` at worker schema 67. Tested both origins after removal |
 | #641 | Review worker failure handling | Opus high | `task_tPL-WJlkBRgYhZhcSNWN7` | `b1c76f155` | Fixed in `844b4a780`. Checked offline list and recovery on Home |
 | #640 | Cancel queued prompts across grant loss | Opus high | `task_GO-Leq2mDtZIGhIaB4d28` | `feat/projects-queue-grants` | Integrated `3c9389775` and `ee3e293b5`. Verified J32 with two members and a held prompt. 818 chat, 782 server unit and 504 integration checks passed. |
 | #640 | Report worker availability and denied actions | Opus medium | `task_2FK_BXzkn6vhBcxZBobfZ` | `feat/projects-shared-availability` | Integrated `844b4a780`. 169 desktop checks passed. Verified sidebar status at normal width. |
@@ -173,4 +173,4 @@ On macOS, the Tauri build at `a10952edb` created North star without a folder and
 
 On December 20, the restart check at `cac056525` used a synthetic pending row on a worker with an existing mock provider conversation. No private context was present on disk. A separate artificial row on a chat that had never started a provider session did not appear on reopen. The normal busy queue check used a running first turn. Pocket recovery was checked by component tests.
 
-A disposable schema 50 database upgraded to 69 and reopened. Restoring the backup returned schema 50. Both checks preserved the original project and chat and passed integrity and foreign key checks.
+A disposable schema 50 database upgraded to 69 and reopened. Main has since taken 51, so what was 51 to 69 here is now 52 to 70. Restoring the backup returned schema 50. Both checks preserved the original project and chat and passed integrity and foreign key checks.

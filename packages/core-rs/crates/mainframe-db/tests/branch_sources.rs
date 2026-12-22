@@ -28,13 +28,13 @@ fn ids(sources: Vec<Source>) -> Vec<String> {
 }
 
 #[test]
-fn a_v64_share_upgrades_live_and_outlives_a_removed_project() {
+fn a_v65_share_upgrades_live_and_outlives_a_removed_project() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("mainframe.db");
     {
         let db = Connection::open(&path).unwrap();
         db.execute_batch("PRAGMA foreign_keys = ON").unwrap();
-        run_migrations(&db, 64).unwrap();
+        run_migrations(&db, 65).unwrap();
         db.execute_batch(
             "INSERT INTO projects (id, name, path, created_at, last_opened_at)
              VALUES ('p1', 'proj', '/tmp/p1', 'now', 'now');

@@ -5,7 +5,6 @@ use std::sync::Arc;
 
 use mainframe_adapter_api::{
     AdapterError, AdapterSession, BoxFuture, ContextFiles, ImageInput, SessionSink,
-    StopBackgroundTaskResult,
 };
 use mainframe_types::adapter::{AdapterProcess, ControlResponse, SessionSpawnOptions};
 use mainframe_types::chat::ChatMessage;
@@ -114,11 +113,5 @@ impl AdapterSession for ImportedHistorySession {
     }
     fn extract_skill_files(&self) -> BoxFuture<'_, Result<Vec<SkillFileEntry>, AdapterError>> {
         done(Vec::new())
-    }
-    fn stop_background_task(
-        &self,
-        _task_id: String,
-    ) -> BoxFuture<'_, Result<StopBackgroundTaskResult, AdapterError>> {
-        refused()
     }
 }

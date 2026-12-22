@@ -67,6 +67,17 @@ pub fn is_alive(pid: u32) -> bool {
     })
 }
 
+/// Whether any process still belongs to process group `pgid`, a leader
+/// already reaped or not.
+pub fn is_group_alive(pgid: u32) -> bool {
+    checked_pid(pgid).is_ok_and(|pgid| {
+        !matches!(
+            process::test_kill_process_group(pgid),
+            Err(rustix::io::Errno::SRCH)
+        )
+    })
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Terminated {
     Exited,

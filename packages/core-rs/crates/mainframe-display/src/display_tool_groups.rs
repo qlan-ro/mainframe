@@ -146,15 +146,7 @@ impl Converter<'_> {
                 args,
                 parent_tool_use_id,
                 ..
-            } => {
-                // A top-level call keeps the category its conversion assigned
-                // (an answered AskUserQuestion is `Default`, not `Hidden`).
-                let category = self.sources.get(tool_call_id.as_str()).map_or_else(
-                    || categorize_tool_call(tool_name, Some(self.categories)),
-                    |source| source.category,
-                );
-                Some(self.tool_call(tool_call_id, tool_name, args, parent_tool_use_id, category))
-            }
+            } => Some(self.tool_call(tool_call_id, tool_name, args, parent_tool_use_id)),
             other => Some(self.child(other)),
         }
     }
@@ -177,10 +169,7 @@ impl Converter<'_> {
                 args,
                 parent_tool_use_id,
                 ..
-            } => {
-                let category = categorize_tool_call(tool_name, Some(self.categories));
-                self.tool_call(tool_call_id, tool_name, args, parent_tool_use_id, category)
-            }
+            } => self.tool_call(tool_call_id, tool_name, args, parent_tool_use_id),
             PartEntry::ToolGroup(entry) => self.tool_group(entry),
             PartEntry::TaskGroup(entry) => self.task_group(entry),
             PartEntry::TaskProgress(entry) => self.task_progress(entry),
@@ -193,9 +182,14 @@ impl Converter<'_> {
         name: &str,
         input: &HashMap<String, Value>,
         parent_tool_use_id: &Option<String>,
-        category: ToolCategory,
     ) -> DisplayContent {
         let source = self.sources.get(id);
+        // A call keeps the category its conversion assigned (an answered
+        // AskUserQuestion is `Default`, not `Hidden`).
+        let category = source.map_or_else(
+            || categorize_tool_call(name, Some(self.categories)),
+            |source| source.category,
+        );
         DisplayContent::Node(DisplayNode::ToolCall {
             timing: None,
             command_execution: source
@@ -215,13 +209,11 @@ impl Converter<'_> {
     }
 
     fn grouped_call(&self, item: &ToolGroupItem) -> DisplayContent {
-        let category = categorize_tool_call(&item.tool_name, Some(self.categories));
         self.tool_call(
             &item.tool_call_id,
             &item.tool_name,
             &item.args,
             &item.parent_tool_use_id,
-            category,
         )
     }
 

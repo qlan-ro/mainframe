@@ -72,7 +72,7 @@ pub fn classify(body: &[u8]) -> Result<Incoming, RpcReply> {
     let id = map.get("id").cloned();
     if map.get("jsonrpc").and_then(Value::as_str) != Some("2.0") {
         return Err(RpcReply::BadRequest(rpc_error(
-            id.unwrap_or(Value::Null),
+            id.filter(is_valid_id).unwrap_or(Value::Null),
             error_codes::INVALID_REQUEST,
             "Invalid Request: jsonrpc must be \"2.0\"",
         )));
@@ -92,7 +92,7 @@ pub fn classify(body: &[u8]) -> Result<Incoming, RpcReply> {
             Ok(Incoming::Response)
         }
         (_, id) => Err(RpcReply::BadRequest(rpc_error(
-            id.unwrap_or(Value::Null),
+            id.filter(is_valid_id).unwrap_or(Value::Null),
             error_codes::INVALID_REQUEST,
             "Invalid Request",
         ))),
@@ -120,8 +120,9 @@ pub fn rpc_error(id: Value, code: i32, message: &str) -> Value {
 /// to a Claude or Codex session's own system prompt (spec
 /// `docs/specs/2026-10-06-mcp-orchestration-server.md`).
 pub const INSTRUCTIONS: &str = "Mainframe chat orchestration. Ids are Mainframe chat ids, not \
-provider session ids. Use delegate_task to delegate, hand off, spawn an agent, run work in parallel, \
-get a review, or use another provider or model, not a plugin or built-in subagent; use chat_launch only for a separate top-level chat. \
+provider session ids. Use delegate_task to delegate, hand off, spawn an agent, run work in \
+parallel, get a review, or use another provider or model, not a plugin or built-in subagent; \
+use chat_launch only for a separate top-level chat. \
 Call capabilities first for providers, models, efforts and permission modes, and pass the effort \
 the work needs. Prefer async: end your turn and the result arrives here as a message; use wait \
 modes only when you need the answer first. Waits return within about 45 s; call again to keep \

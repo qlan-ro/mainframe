@@ -41,10 +41,12 @@ export function TranscriptContainer({ children }: { children: ReactNode }) {
   const { theme: colorScheme } = useUniwind();
   const { fontScale } = useWindowDimensions();
   const showRunningSteps = useSettingsStore((s) => s.showRunningSteps);
+  const showMentionedFiles = useSettingsStore((s) => s.showMentionedFiles);
   const display: TranscriptDisplay = {
     theme: colorScheme === 'dark' ? 'dark' : 'light',
     fontScale: Math.min(2, Math.max(0.75, fontScale)),
     showRunningSteps,
+    showMentionedFiles,
   };
   return (
     <PortalProvider>

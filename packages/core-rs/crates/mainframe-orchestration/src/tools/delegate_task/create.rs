@@ -7,14 +7,12 @@ use super::Input;
 use crate::calls::CallCtx;
 use crate::errors::{ToolError, cap_chars};
 use crate::input::WorkspaceMode;
-use crate::ports::{ChatView, LaunchRequest, LaunchWorkspace};
+use crate::ports::{ChatView, LaunchRequest};
 use crate::service::OrchestrationService;
 use crate::state::{AgentMessageKind, wrap_agent_message};
 use crate::tasks::now;
 use crate::tools::effort::resolve_effort;
-use crate::tools::launch_common::{
-    admit_creation, resolve_adapter, resolve_privileges, resolve_workspace,
-};
+use crate::tools::launch_common::{launch, resolve_adapter, resolve_privileges, resolve_workspace};
 
 pub(super) enum Created {
     New(DelegatedTask),
@@ -33,18 +31,14 @@ pub(super) async fn create(
     caller: &ChatView,
 ) -> Result<Created, ToolError> {
     let _guard = svc.tree_locks.acquire(&svc.tree_key(caller).await?).await;
-    // The caller may have been stopped while this call waited for the lock.
-    // The Stop's sweep only cancels tasks that existed when it ran, so a task
-    // inserted now would outlive it.
+    // A Stop's sweep while this call waited for the lock cannot see the task inserted below.
     svc.active_caller(ctx).await?;
     if let Some(existing) = find_existing(svc, input, caller).await? {
         return Ok(Created::Existing(existing));
     }
     let request = build_request(svc, input, caller).await?;
     svc.check_task_limits(&caller.id).await?;
-    admit_creation(svc, caller).await?;
-    let new_worktree = matches!(request.workspace, LaunchWorkspace::NewWorktree { .. });
-    let child = svc.port.launch_chat(request).await?;
+    let (child, new_worktree) = launch(svc, ctx, caller, request).await?;
     let task = match record(svc, input, caller, &child).await {
         Ok(task) => task,
         Err(err) => {
@@ -53,19 +47,31 @@ pub(super) async fn create(
             return Err(err);
         }
     };
+    // A Stop during record can finish its sweep before the task is visible.
+    check_caller(svc, ctx, &task).await?;
     let sent = svc
         .port
         .send(&child.id, &task_prompt(caller, &input.task))
         .await;
-    let task = svc.settle_start(task, sent).await?;
-    // Again: provisioning the worktree and the first send can take a while,
-    // and a Stop landing meanwhile must not leave the new task running.
+    let settled = svc.settle_start(&task, sent).await;
+    let active = check_caller(svc, ctx, &task).await;
+    let task = settled?;
+    active?;
+    Ok(Created::New(task))
+}
+
+async fn check_caller(
+    svc: &OrchestrationService,
+    ctx: &CallCtx,
+    task: &DelegatedTask,
+) -> Result<(), ToolError> {
     if let Err(err) = svc.active_caller(ctx).await {
         let reason = "the caller was stopped while this task was starting";
-        svc.cancel_task(task, Some(reason.to_string())).await;
+        svc.cancel_task(task.clone(), Some(reason.to_string()))
+            .await;
         return Err(err);
     }
-    Ok(Created::New(task))
+    Ok(())
 }
 
 pub(super) async fn find_existing(
@@ -172,7 +178,8 @@ async fn record(
 /// The child's only message: who delegated it and the task itself.
 fn task_prompt(caller: &ChatView, task: &str) -> String {
     let preface = format!(
-        "This is a task delegated by chat {} (\"{}\"). Your final reply is returned to it as the task result.",
+        "This is a task delegated by chat {} (\"{}\"). Your final reply is returned to it as the \
+         task result.",
         caller.id,
         caller.title.as_deref().unwrap_or("untitled")
     );

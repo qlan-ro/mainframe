@@ -39,10 +39,20 @@ pub fn add_column_if_missing(
 
 /// A migration that adds one column through [`add_column_if_missing`].
 macro_rules! column {
-    ($version:expr, $table:literal, $column:literal, $ddl:literal) => {
+    ($version:expr, $table:literal, $column:literal, $definition:literal) => {
         $crate::migrate::Migration {
             version: $version,
-            up: |db| $crate::migrate::add_column_if_missing(db, $table, $column, $ddl),
+            up: |db| {
+                let ddl = concat!(
+                    "ALTER TABLE ",
+                    $table,
+                    " ADD COLUMN ",
+                    $column,
+                    " ",
+                    $definition
+                );
+                $crate::migrate::add_column_if_missing(db, $table, $column, ddl)
+            },
         }
     };
 }

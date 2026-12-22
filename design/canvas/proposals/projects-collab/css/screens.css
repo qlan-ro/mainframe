@@ -1,0 +1,92 @@
+.split { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 420px }
+.split-home { grid-template-columns: minmax(0, 1fr) 440px }
+.pane { min-width: 0; min-height: 0; display: flex; flex-direction: column }
+.pane-scroll { overflow: auto; padding: 18px 24px 24px }
+.pane-full { flex: 1 }
+.pane-chat { border-left: 1px solid var(--hair); background: var(--sheet); padding: 14px 0 0 }
+.pane-chat.pane-full { border-left: 0 }
+.pane-head { display: flex; align-items: baseline; gap: 10px; margin: 0 0 10px; padding: 0 }
+.pane-chat > .pane-head { padding: 0 20px }
+.pane-head h2 { margin: 0; font-size: 15px; font-weight: 600 }
+.pane-head .meta { display: inline-flex; align-items: center; gap: 4px }
+.pane-head-gap { margin-top: 22px }
+.thread { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column-reverse; padding: 0 20px }
+.thread-inner { display: flex; flex-direction: column; gap: 12px; padding: 8px 0 12px }
+.msg-me { align-self: flex-end; max-width: 85%; background: var(--bubble); border-radius: 14px; padding: 8px 12px; font-size: 14px; line-height: 21px; color: var(--ink) }
+.msg-quoted small { display: block; color: var(--meta); font-size: 11.5px }
+.msg-agent { display: flex; flex-direction: column; gap: 4px; max-width: 94% }
+.msg-who { margin: 0; display: flex; gap: 8px; align-items: baseline; font-size: 12px; color: var(--meta) }
+.msg-who b { color: var(--ink); font-weight: 600; font-size: 12.5px }
+.msg-text { margin: 0; font-size: 14px; line-height: 22px; color: var(--ink) }
+.pc .ic.turn-fork { width: 12px; height: 12px; stroke-width: 2; transform: rotate(90deg) }
+.fork-marker { display: inline-flex; align-self: flex-start; align-items: baseline; gap: 6px; margin-left: 6px; font-size: 12px; line-height: 20px; color: var(--meta); text-decoration: none; overflow-wrap: anywhere }
+.fork-marker strong { color: var(--ink2); font-weight: 500 }
+.fork-marker:is(:hover, :focus-visible) strong { color: var(--ink); text-decoration: underline }
+.msg-acts { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 2px }
+.msg-receipt { margin: 0; display: flex; gap: 6px; align-items: center; color: var(--meta); font-size: 12px }
+.msg-note { margin: 0; display: flex; gap: 8px; align-items: flex-start; color: var(--meta); font-size: 12px; padding: 0 4px }
+.msg-note .ic { margin-top: 2px }
+.msg-typing { margin: 0; display: flex; gap: 8px; align-items: center; color: var(--meta); font-size: 12.5px }
+.composer { padding: 8px 16px 16px; display: flex; flex-direction: column; gap: 8px; flex: none }
+.chips { display: flex; flex-wrap: wrap; gap: 6px }
+.chip-btn { height: 26px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--hair2); background: var(--card); color: var(--ink2); font-size: 12px }
+.chip-btn:hover { background: var(--hover) }
+.chip-btn:disabled { opacity: .5 }
+.todo-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px }
+.todo { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 6px; border-radius: 7px }
+.todo:hover { background: var(--hover) }
+.todo label { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; font-size: 13.5px; color: var(--ink) }
+.todo input { width: 15px; height: 15px; accent-color: var(--accent-fill) }
+.todo.is-done label { color: var(--meta); text-decoration: line-through }
+.proj-title { display: flex; align-items: center; gap: 12px; margin-bottom: 16px }
+.proj-title h2 { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -.01em }
+.proj-title .meta { margin: 0 }
+.ov-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px }
+.ov-wide { grid-column: 1 / -1 }
+.task-table { display: flex; flex-direction: column; border: 1px solid var(--hair); border-radius: 12px; overflow: hidden; background: var(--card) }
+.task + .task { border-top: 1px solid var(--hair) }
+.task-row { display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 6px }
+.task-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 30px; padding: 0 8px; border: 0; border-radius: 7px; background: transparent; text-align: left; color: var(--ink); font-size: 13px }
+.task-open:hover { background: var(--hover) }
+.task-open .mono { color: var(--meta) }
+.task-detail { padding: 4px 16px 12px 22px; display: flex; flex-direction: column; gap: 6px }
+.comment { margin: 0; display: flex; gap: 8px; align-items: baseline; font-size: 13px; color: var(--ink2) }
+.comment b { color: var(--ink); font-weight: 600 }
+.folders { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px }
+.art-head { display: flex; align-items: center; gap: 12px }
+.art-head h2 { margin: 0; font-size: 17px; font-weight: 600 }
+.art-head .meta { margin: 2px 0 0 }
+.stable-link { display: flex; align-items: center; gap: 8px; margin: 10px 0 14px; padding: 6px 10px; border-radius: 8px; background: var(--chip); font-size: 12px }
+.stable-link .mono { color: var(--ink) }
+.tab-body { display: flex; flex-direction: column; gap: 10px; min-height: 0 }
+.doc { max-width: 640px; color: var(--ink); font-size: 14px; line-height: 22px }
+.doc-h1 { margin: 0 0 10px; font-size: 20px; font-weight: 600; line-height: 28px }
+.doc-h2 { margin: 16px 0 4px; font-size: 15px; font-weight: 600 }
+.doc-p { margin: 0 0 8px }
+.doc-li { margin: 0 0 2px; padding-left: 16px; position: relative }
+.doc-li::before { content: ""; position: absolute; left: 4px; top: 10px; width: 4px; height: 4px; border-radius: 50%; background: var(--ink2) }
+.proto { border: 1px solid var(--hair2); border-radius: 12px; overflow: hidden; max-width: 680px }
+.proto-bar { margin: 0; display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 12px; background: var(--chip); border-bottom: 1px solid var(--hair) }
+.proto-dots { display: flex; gap: 5px }
+.proto-dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--hair2) }
+.proto-bar .meta { margin-left: auto }
+.proto-page { background: #f6f4ee; color: #1d2a22; padding: 36px 40px 40px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start }
+.proto-logo { margin: 0; font-weight: 600; color: #2f6f4f; font-size: 13px }
+.proto-page h3 { margin: 0; font-size: 26px; line-height: 1.2; font-weight: 600; letter-spacing: -.02em }
+.proto-page p { margin: 0; color: #3e4a42; font-size: 15px }
+.proto-cta { margin-top: 8px; background: #2f6f4f; color: #fff; padding: 9px 16px; border-radius: 8px; font-weight: 500 }
+.files { margin: 8px 0 0 }
+.compare-head { display: flex; align-items: center; gap: 8px; margin-top: 12px }
+.compare-head h3 { margin: 0 8px 0 0; font-size: 13px; font-weight: 600 }
+.editor { width: 100%; max-width: 760px; height: 260px; resize: vertical; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--hair2); background: var(--card); color: var(--ink); font: 12.5px/19px var(--mono) }
+.pane-session > .banner, .pane-session > .steps { margin-left: 20px; margin-right: 20px }
+.pane-session > .steps { padding: 8px 12px; border: 1px solid var(--hair); border-radius: 12px; background: var(--card) }
+.worker { gap: 8px }
+.worker-head { display: flex; align-items: center; gap: 10px }
+.worker-head .meta { margin: 2px 0 0 }
+.prov-row { display: flex; flex-wrap: wrap; gap: 6px }
+.prov { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 2px 8px; border-radius: 6px; background: var(--chip); color: var(--ink2) }
+.prov-warn { color: var(--warn); background: var(--warn-bg) }
+.prov-ok { color: var(--ok) }
+.tab-body > .card + .card { margin-top: 0 }
+.thread-inner, .comment, .todo label, .doc, .task-detail { overflow-wrap: anywhere; min-width: 0 }

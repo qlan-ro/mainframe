@@ -39,15 +39,27 @@ fn classify_sorts_requests_notifications_and_responses() {
 
 #[test]
 fn classify_rejects_parse_errors_batches_and_bad_envelopes() {
-    let code = |r: Result<Incoming, RpcReply>| match r {
-        Err(RpcReply::BadRequest(v)) => v["error"]["code"].as_i64(),
-        _ => None,
-    };
-    assert_eq!(code(classify(b"{not json")), Some(-32700));
-    assert_eq!(code(classify(b"[]")), Some(-32600));
-    assert_eq!(code(classify(br#"{"id":1,"method":"ping"}"#)), Some(-32600));
-    assert_eq!(
-        code(classify(br#"{"jsonrpc":"2.0","id":{},"method":"ping"}"#)),
-        Some(-32600)
-    );
+    for (body, code, id) in [
+        ("{not json", -32700, Value::Null),
+        ("[]", -32600, Value::Null),
+        (r#"{"id":1,"method":"ping"}"#, -32600, json!(1)),
+        (r#"{"jsonrpc":"2.0","id":"a"}"#, -32600, json!("a")),
+        (
+            r#"{"jsonrpc":"2.0","id":{},"method":"ping"}"#,
+            -32600,
+            Value::Null,
+        ),
+        (
+            r#"{"jsonrpc":"2.0","id":1.5,"method":"ping"}"#,
+            -32600,
+            Value::Null,
+        ),
+        (r#"{"id":true,"method":"ping"}"#, -32600, Value::Null),
+    ] {
+        let Err(RpcReply::BadRequest(reply)) = classify(body.as_bytes()) else {
+            panic!("expected bad request for {body}");
+        };
+        assert_eq!(reply["error"]["code"], code, "{body}");
+        assert_eq!(reply.get("id"), Some(&id), "{body}");
+    }
 }

@@ -1,5 +1,5 @@
 import { renderHook } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { useNativeMessageActions } from './useNativeMessageActions';
 import { useComposerQuoteStore } from '../../../store/composer-quote';
 
@@ -10,6 +10,8 @@ vi.mock('react-native', () => ({
   ActionSheetIOS: { showActionSheetWithOptions: show },
 }));
 vi.mock('../../../lib/copy', () => ({ copyText: copy }));
+
+beforeEach(() => vi.clearAllMocks());
 
 it('routes native choices and invalidates a sheet when the chat changes', () => {
   const opened = { current: 'first' };
@@ -41,8 +43,34 @@ it('routes native choices and invalidates a sheet when the chat changes', () => 
   choose(3);
   expect(copy.mock.calls).toEqual([['Plant basil'], ['**Plant basil**']]);
   expect(useComposerQuoteStore.getState().quote).toBe('**Plant basil**');
-  expect(injectJavaScript.mock.calls[0][0]).toContain('mainframeTranscriptBookmark?.("1")');
+  expect(injectJavaScript.mock.calls[0][0]).toContain('mainframeTranscriptAction?.("1", 0)');
   rerender({ chatId: 'second' });
   choose(3);
   expect(injectJavaScript).toHaveBeenCalledTimes(1);
+});
+
+it('titles a held link’s sheet with its path, copies here and runs the rest in the page', () => {
+  const injectJavaScript = vi.fn();
+  const web = { current: { injectJavaScript } } as unknown as Parameters<typeof useNativeMessageActions>[3];
+  const page = 'http://127.0.0.1/transcript.html';
+  const { result } = renderHook(() => useNativeMessageActions(page, 'page', { current: 'chat' }, web, 'chat'));
+  result.current({
+    version: 1,
+    type: 'link-actions',
+    chatId: 'chat',
+    id: '7',
+    title: '/repo/a.ts',
+    items: [{ label: 'Copy absolute path', copy: '/repo/a.ts' }, { label: 'Open file' }],
+  });
+  const [options, choose] = show.mock.lastCall!;
+  expect(options).toEqual({
+    title: '/repo/a.ts',
+    options: ['Copy absolute path', 'Open file', 'Cancel'],
+    cancelButtonIndex: 2,
+  });
+  choose(0);
+  expect(copy.mock.calls).toEqual([['/repo/a.ts']]);
+  expect(injectJavaScript).not.toHaveBeenCalled();
+  choose(1);
+  expect(injectJavaScript.mock.calls[0][0]).toContain('mainframeTranscriptAction?.("7", 1)');
 });

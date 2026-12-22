@@ -24,6 +24,8 @@ pub struct PromptLedger<W> {
 struct SessionPrompts<W> {
     pending: Vec<Pending<W>>,
     inserted: VecDeque<(String, String)>,
+    /// The session is gone: no key is remembered for it any more.
+    released: bool,
 }
 
 struct Pending<W> {
@@ -161,7 +163,7 @@ impl<W> PromptLedger<W> {
             return Settlement::default();
         };
         let pending = prompts.pending.remove(index);
-        if let (Some(key), Some(message_id)) = (pending.key, inserted) {
+        if let (Some(key), Some(message_id), false) = (pending.key, inserted, prompts.released) {
             prompts.inserted.push_back((key, message_id.to_owned()));
             if prompts.inserted.len() > RECENT_KEYS {
                 prompts.inserted.pop_front();
@@ -234,6 +236,7 @@ impl<W> PromptLedger<W> {
         let Some(prompts) = self.sessions.get_mut(session) else {
             return;
         };
+        prompts.released = true;
         prompts.inserted.clear();
         if prompts.pending.is_empty() {
             self.sessions.remove(session);
@@ -246,6 +249,7 @@ impl<W> PromptLedger<W> {
             .or_insert_with(|| SessionPrompts {
                 pending: Vec::new(),
                 inserted: VecDeque::new(),
+                released: false,
             })
     }
 

@@ -1,9 +1,10 @@
 import { DelegatedGateSessions } from '@/features/chat/gates/delegated-gate-sessions';
 import { useDelegatedGateSessions } from './use-delegated-gate-sessions';
 import { NativeSessionNavigation } from '@/features/chat/thread/native-session-navigation';
+import { ChatFileBases } from './ChatFileBases';
+import { NativeActions } from './NativeActions';
+import { EmbedFileDialog } from './EmbedFileDialog';
 import { EmbedFind, applyFindCommand } from './EmbedFind';
-import { useEffect, useRef } from 'react';
-import { NativeMessageActions } from '@/features/chat/messages/native-message-actions';
 import { TranscriptQuoteContext } from '@/features/chat/messages/use-quote-message';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
@@ -14,7 +15,11 @@ import { AcpChatController } from '@/features/chat/controller/acp-chat-controlle
 import { TranscriptThread } from '@/features/chat/thread/TranscriptThread';
 import { useChatThreadRuntime } from '@/features/chat/runtime/use-chat-thread-runtime';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
+import { ActiveDaemonProvider } from '@/features/daemon/active-daemon-context';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
+import { installPortTunnelSubscriber } from '@/store/port-tunnels';
+import { seedPortTunnels } from '@/store/port-tunnels-seed';
+import { reseedOnReconnect } from '../app/reseed-on-reconnect';
 import { seedAdaptersFor } from '@/store/adapters-seed';
 import { daemonWs } from '@/lib/daemon/ws-client';
 import { embedConfig } from '@qlan-ro/mainframe-client-core/embed/bridge';
@@ -27,64 +32,36 @@ import { installTouchTranscript } from './touch-transcript';
 declare global {
   interface Window {
     mainframeTranscriptConfig?: unknown;
-    mainframeTranscriptBookmark?: (id: string) => void;
   }
 }
 
-let actionSequence = 0;
-
 function Transcript({ controller, port }: { controller: AcpChatController; port: number }) {
   const runtime = useChatThreadRuntime(controller, port, { active: true, ownsComposer: false });
-  const items = useDelegatedGateSessions(port, controller.getState().chatId);
-  const pending = useRef<{ id: string; toggle: () => void } | undefined>(undefined);
-  useEffect(() => {
-    window.mainframeTranscriptBookmark = (id) => {
-      if (pending.current?.id !== id) return;
-      const { toggle } = pending.current;
-      pending.current = undefined;
-      toggle();
-    };
-    return () => {
-      delete window.mainframeTranscriptBookmark;
-    };
-  }, []);
+  const { chatId } = controller.getState();
+  const items = useDelegatedGateSessions(port, chatId);
   return (
-    <DaemonPortProvider port={port}>
-      <AssistantRuntimeProvider runtime={runtime}>
-        <TooltipProvider>
-          <TranscriptQuoteContext.Provider
-            value={(text) => post({ type: 'quote', chatId: controller.getState().chatId, text })}
-          >
-            <NativeMessageActions.Provider
-              value={({ text, markdown, bookmark }) => {
-                const id = String(++actionSequence);
-                pending.current = bookmark ? { id, toggle: bookmark.toggle } : undefined;
-                post({
-                  type: 'message-actions',
-                  chatId: controller.getState().chatId,
-                  text,
-                  markdown,
-                  bookmark: bookmark
-                    ? { id, label: bookmark.label === 'Bookmark turn' ? 'Bookmark turn' : 'Remove turn bookmark' }
-                    : undefined,
-                });
-              }}
-            >
-              <NativeSessionNavigation.Provider
-                value={(targetChatId, kind) =>
-                  post({ type: 'open-session', chatId: controller.getState().chatId, targetChatId, kind })
-                }
-              >
-                <DelegatedGateSessions.Provider value={{ chatId: controller.getState().chatId, items }}>
-                  <TranscriptThread header={<EmbedFind chatId={controller.getState().chatId} />} />
-                </DelegatedGateSessions.Provider>
-                <Toaster position="bottom-center" />
-              </NativeSessionNavigation.Provider>
-            </NativeMessageActions.Provider>
-          </TranscriptQuoteContext.Provider>
-        </TooltipProvider>
-      </AssistantRuntimeProvider>
-    </DaemonPortProvider>
+    <ActiveDaemonProvider>
+      <DaemonPortProvider port={port}>
+        <AssistantRuntimeProvider runtime={runtime}>
+          <ChatFileBases />
+          <TooltipProvider>
+            <TranscriptQuoteContext.Provider value={(text) => post({ type: 'quote', chatId, text })}>
+              <NativeActions chatId={chatId}>
+                <NativeSessionNavigation.Provider
+                  value={(targetChatId, kind) => post({ type: 'open-session', chatId, targetChatId, kind })}
+                >
+                  <DelegatedGateSessions.Provider value={{ chatId, items }}>
+                    <TranscriptThread header={<EmbedFind chatId={chatId} />} />
+                    <EmbedFileDialog />
+                  </DelegatedGateSessions.Provider>
+                  <Toaster position="bottom-center" />
+                </NativeSessionNavigation.Provider>
+              </NativeActions>
+            </TranscriptQuoteContext.Provider>
+          </TooltipProvider>
+        </AssistantRuntimeProvider>
+      </DaemonPortProvider>
+    </ActiveDaemonProvider>
   );
 }
 
@@ -125,6 +102,9 @@ function boot() {
       daemonWs.setPort(port);
       daemonWs.connect();
       seedAdaptersFor(port);
+      installPortTunnelSubscriber();
+      seedPortTunnels(port);
+      reseedOnReconnect(daemonWs, () => seedPortTunnels(port));
       return chats.open(config.chatId);
     },
   });

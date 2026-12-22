@@ -13,7 +13,7 @@ The desktop connects to both workers with the caller’s existing access. The de
 
 ## Ownership
 
-The Git library owns review, bundle validation, import and status. Worker schema 61 records the source link. Schema 62 stores the destination import. The desktop orchestrates the two private connections. Neither the conversation nor the Git bundle passes through Mainframe Cloud.
+The Git library owns review, bundle validation, import and status. Worker schema 62 records the source link. Schema 63 stores the destination import. The desktop orchestrates the two private connections. Neither the conversation nor the Git bundle passes through Mainframe Cloud.
 
 A user mention or a model suggestion cannot authorize a move. Omit automation sessions, scratch sessions, bot conversations, child sessions, live shares and busy sessions. Provider credentials and private context never enter the imported history. Treat tool output as inert text. Surface any material already quoted in a reviewed message to the person making the decision.
 
@@ -21,7 +21,7 @@ A user mention or a model suggestion cannot authorize a move. Omit automation se
 
 A personal link stores `worker:<database id>`. Query `GET /api/projects/continuation-worker-id` on the local worker and paired workers to find it. Check the ID again on the connection used for activation or cleanup. A project worker link uses `workspace:<workspace id>` and requires fresh access. Never guess where a legacy link pointed.
 
-If the commit reply is lost, the desktop keeps the attempt IDs and checks the original session while it is open. If the read shows no link, `POST /api/chats/{chat}/move/resolve` with the move ID and fingerprint returns a link that already committed or records the attempt as cancelled and returns null. Schema 67 makes this decision durable. Commit and cancellation each check the opposite table in their write. A timeout leaves the decision unknown. Retry with the same ID. Only discard a staged copy once its commit has been ruled out. A change to that copy still blocks cleanup.
+If the commit reply is lost, the desktop keeps the attempt IDs and checks the original session while it is open. If the read shows no link, `POST /api/chats/{chat}/move/resolve` with the move ID and fingerprint returns a link that already committed or records the attempt as cancelled and returns null. Schema 68 makes this decision durable. Commit and cancellation each check the opposite table in their write. A timeout leaves the decision unknown. Retry with the same ID. Only discard a staged copy once its commit has been ruled out. A change to that copy still blocks cleanup.
 
 If the destination files change after commit, open the continuation from the original session. `POST /api/projects/{project}/continuations/review` returns the path, current commit and staged and unstaged files for the exact prepared worktree. The member can cancel or accept those files. Activation checks the original receipt and the newly reviewed fingerprint again. Changing even one file invalidates the choice. A changed commit or missing worktree requires restoring it on the destination. Nothing overwrites the edited files.
 

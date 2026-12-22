@@ -10,7 +10,6 @@ use std::sync::Mutex;
 
 use mainframe_types::acp::extensions::RevisionCursor as WireRevisionCursor;
 use mainframe_types::acp::update::SessionUpdate;
-use serde_json::Value;
 
 use crate::encoder::EncodedItem;
 use crate::revision_log::{ReplayPlan, RevisionLog};
@@ -29,7 +28,7 @@ pub(super) struct Resolved {
 }
 
 /// Resolve one `session/resume` against `items` (the fresh snapshot),
-/// `replay_from` (the request's raw cursor value), and `revision_log` — the
+/// `from` (the request's cursor), and `revision_log` — the
 /// chat's log (already locked for the duration of this call, under which
 /// the log is seeded if unseeded and `plan` runs) paired with the boundary
 /// `hub.rs::begin_resume` captured BEFORE the snapshot was read, right after
@@ -49,68 +48,47 @@ pub(super) struct Resolved {
 pub(super) fn resolve(
     items: &[EncodedItem],
     containers: &[Vec<EncodedItem>],
-    replay_from: Option<&Value>,
+    from: &ReplayCursor,
     revision_log: Option<(&Mutex<RevisionLog>, WireRevisionCursor)>,
     previews: &HashSet<String>,
 ) -> Resolved {
-    let Some((log_mutex, boundary)) = revision_log else {
-        let resolved = resolve_cursor(items, replay_from);
-        let incremental = matches!(resolved, ResolvedCursor::Found(_));
-        let (updates, full_replay) = replay(items, resolved, previews);
-        return Resolved {
-            updates,
-            full_replay,
-            incremental,
-            cursor: None,
-        };
+    let Some((log, boundary)) = revision_log else {
+        return Resolved::replayed(items, from, previews, None);
     };
-    let mut log = log_mutex.lock_recover();
-    // `seed_containers`, not `seed`: seeds the same flat item baseline `seed`
-    // would, plus the container index the hub's later `record_delta` calls
-    // need.
+    let mut log = log.lock_recover();
     log.seed_containers(containers);
-
-    let Some(cursor) = parse_revision_cursor(replay_from) else {
-        // A legacy-shaped cursor (start/item/none/malformed) from an
-        // opted-in connection: replay exactly as before, but still attach
-        // the boundary so the client can establish its first durable
-        // cursor.
-        let resolved = resolve_cursor(items, replay_from);
-        let incremental = matches!(resolved, ResolvedCursor::Found(_));
-        let (updates, full_replay) = replay(items, resolved, previews);
+    if let ReplayCursor::Revision(cursor) = from
+        && let ReplayPlan::Incremental(updates) = log.plan(cursor, items)
+    {
         return Resolved {
-            updates,
-            full_replay,
-            incremental,
-            cursor: Some(boundary),
-        };
-    };
-    match log.plan(&cursor, items) {
-        ReplayPlan::Incremental(updates) => Resolved {
             updates,
             full_replay: false,
             incremental: true,
             cursor: Some(boundary),
-        },
-        ReplayPlan::Full => {
-            let (updates, _) = replay(items, ResolvedCursor::Unknown, previews);
-            Resolved {
-                updates,
-                full_replay: true,
-                incremental: false,
-                cursor: Some(boundary),
-            }
-        }
+        };
     }
+    // A start or item cursor still gets the boundary, so the client can
+    // establish its first durable cursor.
+    Resolved::replayed(items, from, previews, Some(boundary))
 }
 
-fn parse_revision_cursor(replay_from: Option<&Value>) -> Option<WireRevisionCursor> {
-    let value = replay_from?;
-    match serde_json::from_value::<ReplayCursor>(value.clone()) {
-        Ok(ReplayCursor::Revision { epoch, revision }) => {
-            Some(WireRevisionCursor { epoch, revision })
+impl Resolved {
+    /// The start/item replay; a revision cursor falls back to a full one.
+    fn replayed(
+        items: &[EncodedItem],
+        from: &ReplayCursor,
+        previews: &HashSet<String>,
+        cursor: Option<WireRevisionCursor>,
+    ) -> Self {
+        let resolved = resolve_cursor(items, from);
+        let incremental = matches!(resolved, ResolvedCursor::Found(_));
+        let (updates, full_replay) = replay(items, resolved, previews);
+        Self {
+            updates,
+            full_replay,
+            incremental,
+            cursor,
         }
-        _ => None,
     }
 }
 

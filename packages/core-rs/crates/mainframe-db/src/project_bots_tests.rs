@@ -198,7 +198,7 @@ fn upgrade_never_guesses_a_home_and_reopening_preserves_the_original_credit() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("mainframe.db");
     let old = rusqlite::Connection::open(&path).unwrap();
-    crate::migrations::run_migrations(&old, 55).unwrap();
+    crate::migrations::run_migrations(&old, 56).unwrap();
     old.execute_batch(
         "INSERT INTO projects (id, name, path, created_at, last_opened_at)
              VALUES ('p', 'Test', '/tmp/bots-upgrade', 'now', 'now');

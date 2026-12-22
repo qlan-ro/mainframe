@@ -6,6 +6,9 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { chromium } from '../../../../packages/e2e/node_modules/@playwright/test/index.mjs';
+import { restoreScroll } from './evidence.mjs';
+
 const dir = mkdtempSync(join(tmpdir(), 'mainframe-review-'));
 after(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -56,14 +59,25 @@ test('missing states and misleading crops cannot create a complete evidence inde
   }
 });
 
+test('a clipped sidebar row is expanded to its source viewport', () => {
+  const input = write('row.json', [{ id: 'W', board: 'Shell-SidebarRows', state: 'row-idle' }]);
+  const out = join(dir, 'row');
+  const result = run('../../../../.claude/skills/design-review/scripts/evidence.mjs', input, out);
+  assert.equal(result.status, 0, result.stderr);
+  const png = readFileSync(join(out, 'W.png'));
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1440, 900]);
+  const index = join(out, 'index.json');
+  assert.notEqual(run('coverage.mjs', index).status, 0);
+});
+
 test('a window assessment cannot stand in for an isolated or contextual verdict', () => {
-  const index = write('index.json', [
-    { id: 'W', views: { window: {}, 'control-component': {}, 'control-context': {} } },
-  ]);
+  const views = { window: { sha256: 'a' }, 'control-component': { sha256: 'b' }, 'control-context': { sha256: 'c' } };
+  const index = write('index.json', [{ id: 'W', views }]);
   const ledger = JSON.parse(run('coverage.mjs', index).stdout);
-  for (const key of Object.keys(ledger)) ledger[key] = 'keep Visible indication of selection';
+  for (const entry of Object.values(ledger)) entry.verdict = 'keep Visible indication of selection';
+  const component = ledger['component/W-control'];
   delete ledger['component/W-control'];
-  ledger['context/W-control'] = 'gap Missing neighbor';
+  ledger['context/W-control'].verdict = 'gap Missing neighbor';
   const review = () => run('coverage.mjs', index, write('review.json', ledger));
   const result = review();
   assert.equal(result.status, 1);
@@ -73,9 +87,33 @@ test('a window assessment cannot stand in for an isolated or contextual verdict'
     pending: ['component/W-control'],
     gaps: ['context/W-control'],
   });
-  ledger['component/W-control'] = 'finding Stop and close share the same shape';
-  ledger['context/W-control'] = 'keep Nearby labels clarify which pane will close';
+  ledger['component/W-control'] = component;
+  component.verdict = 'finding Stop and close share the same shape';
+  ledger['context/W-control'].verdict = 'keep Nearby labels clarify which pane will close';
   assert.equal(review().status, 0);
-  ledger['component/other'] = 'keep Visible status';
+  views['control-component'].sha256 = 'd';
+  write('index.json', [{ id: 'W', views }]);
+  assert.deepEqual(JSON.parse(review().stdout).pending, ['component/W-control']);
+  ledger['component/other'] = { verdict: 'keep Visible status' };
   assert.notEqual(review().status, 0);
+});
+
+test('legacy boards retain the visible part of nested scrollers without running page scripts', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ javaScriptEnabled: false, offline: true });
+    await page.setContent(
+      '<main><div style="width:100px;height:80px;overflow:auto" data-mf-scrolltop="1815" data-mf-scrollleft="120"><div style="height:2200px;width:500px;position:relative"><button style="position:absolute;top:1820px;left:125px">Send</button></div></div></main>',
+    );
+    const visible = () =>
+      page.locator('button').evaluate((el) => {
+        const rect = el.getBoundingClientRect();
+        return document.elementFromPoint(rect.x + 2, rect.y + 2) === el;
+      });
+    assert.equal(await visible(), false);
+    await page.locator('main').evaluate(restoreScroll);
+    assert.equal(await visible(), true);
+  } finally {
+    await browser.close();
+  }
 });

@@ -153,7 +153,6 @@ impl SessionStream {
         &mut self,
         start: usize,
         containers: &[Vec<EncodedItem>],
-        _len: usize,
         previews: HashSet<String>,
     ) {
         self.state.prepend_containers(start, containers, previews);
@@ -181,11 +180,7 @@ impl SessionStream {
             return self.windowed_delta(delta, full);
         }
         let canonical = if delta.full {
-            delta
-                .changes
-                .iter()
-                .map(|(_, items)| items.clone())
-                .collect()
+            delta.clone().into_containers()
         } else {
             full()
         };
@@ -250,11 +245,7 @@ fn initialize_floor(
     full: impl FnOnce() -> Vec<Vec<EncodedItem>>,
 ) {
     let containers = if delta.full {
-        delta
-            .changes
-            .iter()
-            .map(|(_, items)| items.clone())
-            .collect()
+        std::mem::take(delta).into_containers()
     } else {
         full()
     };

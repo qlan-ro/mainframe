@@ -34,7 +34,7 @@ pub mod test_support;
 pub use adapter::{
     Adapter, AdapterSession, CollectedHistoryFiles, ContextFiles, FORK_CUT_NOT_FOUND_REASON,
     ForkCut, ForkPinError, ForkPinRequest, HistoryFiles, HistoryPage, HistoryPageFuture,
-    ImageInput, LoadedSkill, SessionSink, StopBackgroundTaskResult, WindowRequest,
+    ImageInput, LoadedSkill, SessionSink, WindowRequest,
 };
 pub use error::AdapterError;
 pub use external_sessions::ExternalSessions;

@@ -260,10 +260,7 @@ impl AdapterSession for ClaudeSession {
     fn extract_skill_files(&self) -> BoxFuture<'_, Result<Vec<SkillFileEntry>, AdapterError>> {
         Box::pin((ClaudeSession::extract_skill_files(self)).instrument(self.span.clone()))
     }
-    fn stop_background_task(
-        &self,
-        task_id: String,
-    ) -> BoxFuture<'_, Result<StopBackgroundTaskResult, AdapterError>> {
+    fn stop_background_task(&self, task_id: String) -> BoxFuture<'_, Result<(), AdapterError>> {
         Box::pin((ClaudeSession::stop_background_task(self, task_id)).instrument(self.span.clone()))
     }
     fn effort(&self) -> mainframe_types::model_choice::SessionEffort {

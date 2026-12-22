@@ -20,13 +20,18 @@ import {
   setAuthToken,
   clearAuth,
   getToken,
+  removePairedServer,
 } from '../auth';
 import { useServersStore } from '../../store/servers';
+
+const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({ success: true })));
 
 beforeEach(() => {
   secure.clear();
   uuidCounter = 0;
   useServersStore.setState({ servers: [], activeId: null, status: {} });
+  fetchMock.mockClear();
+  vi.stubGlobal('fetch', fetchMock);
 });
 
 describe('migrateLegacyAuth', () => {
@@ -115,5 +120,42 @@ describe('clearAuth', () => {
     expect(useServersStore.getState().servers).toHaveLength(0);
     expect(useServersStore.getState().activeId).toBeNull();
     expect(secure.has('daemon_token_s4')).toBe(false);
+  });
+});
+
+describe('removePairedServer', () => {
+  it("asks the daemon to forget this phone's push token with the token it is wiping", async () => {
+    useServersStore.getState().addServer({ label: 'S', host: 'studio.dev', id: 's5' });
+    secure.set('daemon_token_s5', 'tok');
+
+    await removePairedServer('s5');
+
+    expect(useServersStore.getState().servers).toHaveLength(0);
+    expect(secure.has('daemon_token_s5')).toBe(false);
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe('https://studio.dev/api/auth/register-push');
+    expect(init).toMatchObject({ method: 'DELETE', headers: { Authorization: 'Bearer tok' } });
+  });
+
+  it('still removes the server when the daemon cannot be reached', async () => {
+    fetchMock.mockRejectedValueOnce(new Error('offline'));
+    useServersStore.getState().addServer({ label: 'S', host: 'studio.dev', id: 's6' });
+    secure.set('daemon_token_s6', 'tok');
+
+    await removePairedServer('s6');
+
+    expect(useServersStore.getState().servers).toHaveLength(0);
+    expect(secure.has('daemon_token_s6')).toBe(false);
+  });
+
+  it('still removes the server when its token cannot be read', async () => {
+    const SecureStore = await import('expo-secure-store');
+    vi.mocked(SecureStore.getItemAsync).mockRejectedValueOnce(new Error('keychain locked'));
+    useServersStore.getState().addServer({ label: 'S', host: 'studio.dev', id: 's7' });
+
+    await removePairedServer('s7');
+
+    expect(useServersStore.getState().servers).toHaveLength(0);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

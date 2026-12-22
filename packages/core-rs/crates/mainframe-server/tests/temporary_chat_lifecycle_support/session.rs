@@ -9,7 +9,6 @@ static NEXT_SESSION_ID: AtomicUsize = AtomicUsize::new(1);
 
 use mainframe_adapter_api::{
     Adapter, AdapterError, AdapterSession, BoxFuture, ContextFiles, ImageInput, SessionSink,
-    StopBackgroundTaskResult,
 };
 use mainframe_types::adapter::{
     AdapterCapabilities, AdapterModel, AdapterProcess, AdapterProcessStatus, ControlResponse,
@@ -233,17 +232,6 @@ impl AdapterSession for TestSession {
     }
     fn extract_skill_files(&self) -> BoxFuture<'_, Result<Vec<SkillFileEntry>, AdapterError>> {
         Box::pin(async { Ok(Vec::new()) })
-    }
-    fn stop_background_task(
-        &self,
-        _task_id: String,
-    ) -> BoxFuture<'_, Result<StopBackgroundTaskResult, AdapterError>> {
-        Box::pin(async {
-            Ok(StopBackgroundTaskResult {
-                ok: false,
-                error: Some("unsupported".to_string()),
-            })
-        })
     }
     fn apply_tuning(&self, _tuning: ResolvedTuning) -> BoxFuture<'_, Result<(), AdapterError>> {
         ok()

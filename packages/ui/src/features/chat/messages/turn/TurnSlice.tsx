@@ -20,6 +20,7 @@ import { TranscriptScopeProvider, useTranscriptScope } from './transcript-scope'
 import { useTurnSelector } from './turn-context';
 import { useSliceSteps } from './use-slice-steps';
 import { completedRows, endedIn, openerOf } from './slice-late-results';
+import { MentionedFiles } from '../../mentioned-files/MentionedFiles';
 import type { Step } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/group-steps';
 
 function SliceWork({
@@ -122,6 +123,7 @@ function useEntries(slice: MessageSlice): ReactNode[] {
   if (opener) entries.push(opener);
   if (slice.header && turn && !running) entries.push(<WorkHeader key="header" turn={turn} />);
   for (const step of steps) entries.push(...stepEntries(slice, step, open, ended, running, retained));
+  if (slice.footer && !running) entries.push(<MentionedFiles key="files" units={slice.answer} />);
   return entries;
 }
 

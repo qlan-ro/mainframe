@@ -39,6 +39,16 @@ it('sends a changed choice to the open page, without opening the chat again', as
   expect(view.types()).toEqual(['init', 'preferences', 'preferences']);
 });
 
+it('delivers the mentioned-files choice too, with the other as it was', async () => {
+  const view = await page(true);
+  await view.change({ display: { showRunningSteps: true, showMentionedFiles: true } });
+  expect(view.written().at(-1)).toMatchObject({
+    type: 'preferences',
+    showRunningSteps: true,
+    showMentionedFiles: true,
+  });
+});
+
 it('opens a recovered page with the choice made while it loaded, and writes nothing else to it', async () => {
   const view = await page(false);
   await view.choose(false, 'reloaded');

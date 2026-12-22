@@ -1,4 +1,4 @@
-//! A shared specialist's conversations on its project worker (migration 58):
+//! A shared specialist's conversations on its project worker (migration 60):
 //! one direct thread per membership, a separate chat per consult, and the
 //! bot definition its turns read. Session ids never reveal chat ids.
 

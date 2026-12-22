@@ -1,0 +1,442 @@
+<!-- Copied from https://github.com/omnara-ai/omnara/blob/cf78a06b07d6205b22088e5142ef151062ab5a3d/docs/agents/configuration.mdx (Omnara, Apache-2.0 License, copyright holder not named in LICENSE or NOTICE). Relative links point back to that commit. -->
+
+---
+title: Configs & profiles
+description: Define agents with YAML or JSON
+icon: "file-code"
+---
+
+import AgentConfigCreate from '/snippets/agent-config-create.mdx'
+import AgentConfigProfileCreate from '/snippets/agent-config-profile-create.mdx'
+import AgentConfigProfileAdvance from '/snippets/agent-config-profile-advance.mdx'
+
+An agent config is a YAML or JSON document that defines the agent's instruction, model, tools, permissions, and machines.
+
+Configs are immutable: changing the source creates a new config ID (`acfg_…`). Submitting the same source again returns the same ID.
+
+YAML and JSON configs refer to model providers, configured models, BYO machines, and machine pools by their human-readable names. When a config is created, Omnara resolves those names and stores the resources' immutable IDs in the compiled config. Renaming a resource therefore does not change an existing config or an agent already using it. Recompiling saved source resolves its names again against the current resources, so an old name may stop resolving or may resolve to a different resource if that name has since been reused.
+
+Provider names are unique within an organization, model names within a provider, and BYO machine and machine-pool names within an organization. Machine and pool resolution also requires the project to have access to the selected resource.
+
+The example below includes every major section. If you are creating your first agent, start with the smaller config in the [Quickstart](https://docs.omnara.com/quickstart).
+
+```yaml
+version: v1
+instruction: |
+  Help engineers investigate issues in the acme/api repository.
+  Run read-only commands freely; ask before anything destructive.
+model:
+  provider_config: openai-prod
+  name: gpt-6-sol
+  reasoning:
+    effort: high
+tools:
+  web_search: {}
+  ask_question: {}
+  run_command:
+    permission:
+      mode: always_ask
+  write_process: {}
+  read_process: {}
+  stop_process: {}
+  watch_process: {}
+  list_processes: {}
+  list_machines: {}
+  inspect_machine: {}
+  create_ticket:
+    type: custom
+    description: File a ticket in our internal tracker.
+    input_schema:
+      type: object
+      properties:
+        title: { type: string }
+        body: { type: string }
+      required: [title]
+mcp:
+  linear:
+    url: https://mcp.linear.app/mcp
+    auth:
+      type: oauth
+      secret_id: sec_gik7mv4qtrwz3jehcyd5n6a2bf
+machine_sources:
+  - machine_pool_name: default-pool
+    cwd: /workspace
+skills:
+  - skl_ik7mv4qtrwz3jehcyd5n6a2bfg
+subagents:
+  researcher:
+    type: profile
+    profile: research-agent
+    description: Read-only codebase investigation.
+    max_instances: 4
+  fork:
+    type: self
+    instruction:
+      append: You are a subagent. Finish with a concise summary.
+max_subagents: 8
+max_depth: 2
+```
+
+## Instruction and identity
+
+| Field | Required | Notes |
+| --- | --- | --- |
+| `version` | no | Only `v1` today; include it for forward compatibility. |
+| `instruction` | **yes** | The system-level brief. This is the single highest-leverage field you control — be specific about the job, the boundaries, and when to ask a human. |
+
+## Model
+
+`model` selects a model configured in Omnara. `provider_config` is the name of a [model provider](https://docs.omnara.com/organization/model-providers), and `name` must exactly match one of its configured models. The model must also be available to the project.
+
+```yaml
+model:
+  provider_config: openai-prod
+  name: gpt-6-sol
+  cache_retention: short
+  reasoning:
+    effort: high
+```
+
+Most agents can use the configured model's defaults. Override these fields only when needed:
+
+| Field | What it does |
+| --- | --- |
+| `context_window_tokens` | Budget for input and output tokens. Triggers compaction when estimated input exceeds the remaining budget after output and safety reserves. The turn fails if compaction cannot make it fit. |
+| `default_max_output_tokens` | Per-request output-token cap sent to the provider. |
+| `cache_retention` | Prompt-cache preference: `none`, `short` (default), or `long`. |
+| `reasoning.effort` | Reasoning effort for models that support it (for example `low`, `medium`, `high`). |
+
+## Tools
+
+Add a tool under `tools:` to make it available to the agent. Use `{}` to accept its defaults. You can add **built-in tools** that Omnara runs or **custom tools** that your own system runs. MCP tools are configured separately.
+
+### Built-in tools
+
+Enable a built-in tool by name. The [Built-in tools](https://docs.omnara.com/tools/built-in) page explains the available tools and their inputs. You can also change a tool's default permission:
+
+```yaml
+tools:
+  web_search: {}                # enabled, default permission
+  run_command:
+    permission:
+      mode: always_ask          # a human approves every command
+  delete_machine:
+    enabled: false              # explicitly off
+```
+
+Permission modes decide whether a tool runs immediately, asks a person first, or is denied. See [Tools & permissions](https://docs.omnara.com/tools/permissions) for defaults and supported modes.
+
+When `machine_sources` is nonempty, Omnara adds missing entries for `run_command`, `write_process`, `read_process`, `stop_process`, `watch_process`, `list_processes`, `list_machines`, `inspect_machine`, `storage_upload`, and `storage_download` to the compiled config. If any source is a machine pool, it also adds `create_machine` and `delete_machine`, regardless of pool counts or machine availability. Attached skills similarly add `skill`, and [`git_credentials`](https://docs.omnara.com/integrations/github#git-credentials) adds `list_github_repositories`. Compilation leaves your YAML or JSON source unchanged. Explicit disables and permissions take precedence.
+
+The builder displays these defaults under **Tools → Other tools** without writing them into your source. Changing a permission or selecting **Disabled** saves an explicit override. Defaults disappear when their relevant source is removed; explicitly configured tools remain.
+
+Existing machine configs gain missing machine-tool defaults only when saved again. The builder previews that saved result, not the tools currently stored for an existing config.
+
+### Integration capabilities
+
+Create a project integration first, then reference its tools as
+`tools.int__<integration-name>__<operation>`. Tool entries contain enabled state, deferred
+loading and permissions; handler entries use `interaction_handlers: {integration-name: {}}`.
+Incoming subscriptions belong to the integration and are attached through launch requests
+or the integration subscriptions API, not config. Removing a tool or changing config does
+not remove subscriptions.
+
+Integration names resolve to immutable IDs when compiled, while credentials remain live
+on the integration. See [Integrations](https://docs.omnara.com/integrations/overview) for examples and provider launchers.
+Integration tools, subscriptions and interaction handlers are not inherited by spawned subagents.
+
+### Git credentials
+
+Use a connected GitHub integration for HTTPS Git and `gh` authentication in the agent's
+machine processes:
+
+```yaml
+git_credentials:
+  integration: reviews
+  repository_ids: [123456789]  # optional
+  read_only: true              # optional
+```
+
+Compilation pins the integration's immutable
+ID. No assigned PR, integration tool or subscription is required. Credentials
+inherit the connected installation's granted repositories, or only those in `repository_ids`, and are read-only
+unless the integration allows pushing code and `read_only` isn't set; they are not restricted to an assigned PR. Manage those
+grants in GitHub. See [GitHub credentials](https://docs.omnara.com/integrations/github#git-credentials) for
+setup and daemon requirements.
+
+GitHub launchers add this capability automatically. An explicit profile choice
+wins as a whole, even when it references a different GitHub integration. Spawned
+subagents do not receive Git credentials, including those configured in their
+selected profile. Agents bound to the same machine run commands as the same OS user,
+so any of them can reach credentials issued to another.
+
+### Deferred tools
+
+Set `deferred: true` on any tool (built-in, custom, or MCP) to keep its definition out of the model's context until the model asks for it. Deferring a tool implicitly enables the built-in `tool_search` tool, which the model calls with a regular expression to find matching deferred tools by name, description, and argument names. `tool_search` can't be disabled while any tool is deferred; if a config disables it, deferred tools that integrations add at launch load immediately. Keep the tools the agent needs on almost every turn loaded; defer large or rarely used tool sets.
+
+```yaml
+tools:
+  web_search: {}                # always loaded
+  web_fetch:
+    deferred: true              # reached only after a tool_search match
+```
+
+Deferred loading keeps the provider's prompt cache intact on Anthropic Messages and OpenAI Responses. On Chat Completions the model calls loaded tools through `call_deferred_tool` with the tool's name and arguments. The names `tool_search` and `call_deferred_tool` identify protocol operations: search results load tool definitions, and the Chat Completions wrapper routes calls to those tools. Both names are reserved so provider adapters can interpret them unambiguously.
+
+### Code mode
+
+Code mode lets commands started with `run_command` call the agent's tools with [`omnarad call`](https://docs.omnara.com/tools/built-in#calling-tools-from-commands). Results go to the command, not into the model's context, so the agent can loop over a tool, filter what comes back, and print only what it needs.
+
+```yaml
+code_mode:
+  enabled: true                 # default: off
+```
+
+The tools that support code mode are MCP tools, [custom tools](https://docs.omnara.com/tools/custom#calls-from-commands), `storage_read`, `storage_list`, `storage_search`, `web_search`, `web_fetch`, and integration `read` tools. With code mode on, commands can call each of them the agent has, unless you say otherwise:
+
+```yaml
+code_mode:
+  enabled: true
+  default_allowed: false        # default: true
+tools:
+  web_fetch:
+    code_mode: true             # overrides default_allowed for this tool
+mcp:
+  linear:
+    url: https://mcp.linear.app/mcp
+    code_mode: true             # default for this server's tools
+    tools:
+      delete_issue:
+        code_mode: false        # overrides the server's setting
+```
+
+`code_mode.default_allowed` is the default for every tool that supports code mode. A tool's own `code_mode` overrides it; for an MCP tool, the tool's setting overrides its server's, which overrides the default. Setting `code_mode` on a tool that doesn't support it, such as `run_command`, is a config error.
+
+Code mode only decides what commands can call. It is independent of [`deferred`](#deferred-tools) and never changes the model's own tools: the model calls a loaded tool as usual and loads a deferred one with `tool_search`, whether or not commands can call it.
+
+<Warning>
+Agents bound to the same machine run commands as the same OS user, so with code mode on each can call the others' tools. Use it on machines dedicated to one agent or to agents you trust equally.
+</Warning>
+
+Each call is checked against the agent's current config, so a change to its tools or permissions, or turning code mode off, applies to commands that are already running. Turning code mode on applies to commands started afterwards: a command started without it has no `omnarad` to call. A spawned subagent keeps the setting of the config it is built from: its parent's for a `self` subagent, its profile's otherwise. In the Builder, it is **Code mode** under **Advanced**.
+
+### Custom tools
+
+A custom tool uses its configured name directly and declares `type: custom`. An explicit custom definition replaces any ordinary built-in of the same name in that configuration, including tools normally added by default. The routing prefixes `mcp__` and `int__` and the deferred-tool protocol names `tool_search` and `call_deferred_tool` are reserved. A custom tool describes an operation that your system performs. Its `description` tells the model when to use it, and its `input_schema` defines the arguments.
+
+The full example above defines `create_ticket` as a custom tool. When the agent calls it, Omnara waits for your system to submit the result. [Custom tools](https://docs.omnara.com/tools/custom) walks through that workflow.
+
+For calls made directly by the model, `timeout_seconds` (0 to 86400) limits that wait. Calls from commands wait for a result. After that many seconds without a result, the call fails and the agent continues. `0` makes the tool send-only: the call completes immediately and the agent never waits. Leave it out to wait indefinitely. See [Timeouts and send-only tools](https://docs.omnara.com/tools/custom#timeouts-and-send-only-tools).
+
+## MCP servers
+
+`mcp` connects the agent to [Model Context Protocol](https://modelcontextprotocol.io) servers. Each entry sets the server URL, authentication, and permissions. `auth.secret_id` points to the [secret](https://docs.omnara.com/organization/secrets) required by the selected authentication type. [MCP servers](https://docs.omnara.com/tools/mcp) explains the full setup.
+
+## Event webhooks
+
+Manage [event webhook subscriptions](https://docs.omnara.com/events/webhooks) in the project's **Webhooks** tab, separately from agent configuration. Each subscription sends selected events to an HTTPS endpoint and can receive events from all agents in the project, agents using one profile, or one specific agent.
+
+## Machines
+
+For new agents only, the builder preselects a cluster-managed pool granted to the project if one exists; otherwise, it starts without a machine source.
+
+`machine_sources` provides execution environments for tools such as `run_command`. Use a machine you connected yourself or let Omnara create one from a pool:
+
+```yaml
+machine_sources:
+  - machine_name: build-server-1     # a specific BYO machine…
+    cwd: /srv/repo
+    env_overlay:
+      CI: "true"
+    secret_env_overlay:
+      GITHUB_TOKEN: sec_7jehcyd5n6a2bfgik7mv4qtrwz
+  - machine_pool_name: default-pool  # …or capacity from a pool
+    machine_memory_mb: 4096
+    max_machines: 3
+```
+
+`env_overlay` sets environment variables. `secret_env_overlay` references [secrets](https://docs.omnara.com/organization/secrets), whose values are resolved when they are injected. Both apply to every process the agent runs on the machine; for pool sources they also apply to the machine environment at provisioning, so the pool's startup script sees them. Pool sources can also set machine size and limits; supported fields vary by provider. See [Machine pools](https://docs.omnara.com/machines/pools#create-a-pool) and the [config schema](https://docs.omnara.com/api-reference/endpoints/configs-and-profiles/create-agent-config).
+
+If a referenced secret is deleted or its project grant is revoked, subsequent processes and pool provisioning omit that environment variable.
+
+Environment names beginning with `OMNARA_` are reserved case-insensitively and cannot be set through agent or machine configuration. Agent processes receive `OMNARA_HOME` from the daemon as the location for Omnara-managed files.
+
+## Skills
+
+`skills` attaches reusable instructions and files that the agent can load with the `skill` tool. The project must own or hold a [grant](https://docs.omnara.com/tools/skills#grant-it-to-projects) for each referenced skill.
+
+## Agents and subagents
+
+Open **Agents → +** in the builder. There are two ways for an agent to work with another agent.
+
+- Under **Subagents**, choose **Add subagent** to set up a helper this agent can start when it has a task to hand off. The subagent automatically sends its final answer back.
+- Under **Agent messaging**, choose who this agent can contact in the project. It sends a message to an agent that already exists. For that agent to reply, it needs permission to message the sender.
+
+### Subagents
+
+Each entry under `subagents` names a kind of helper the agent can spawn. Once the helper starts, its parent can check its progress, send it more instructions, or stop its work. In this example, `researcher` starts a new subagent from a profile. Choosing `fork` starts one from the parent's own config.
+
+```yaml
+subagents:
+  researcher:
+    type: profile
+    profile: research-agent
+    description: Read-only codebase investigation.
+    model:
+      provider_config: openai-prod
+      name: gpt-6-luna
+    instruction:
+      append: Report findings as a bullet list.
+    max_instances: 4
+    archive_after_idle_minutes: 60
+  fork:
+    type: self
+    model:
+      reasoning:
+        effort: medium
+max_subagents: 8
+max_depth: 2
+```
+
+| Field | What it does |
+|---|---|
+| `type` | `profile` launches from the named profile's current config. `self` launches from a copy of this agent's own config. |
+| `profile` | Profile name; required for `type: profile`, rejected for `type: self`. |
+| `description` | Shown to the model when it chooses a subagent key. |
+| `model` | Set both `provider_config` and `name` to select a model at compilation. Omit both to inherit the parent's model for `self` or the profile's current model for `profile`. Reasoning and token-limit overrides can be set independently. |
+| `instruction.append` | Text appended to the launched config's instruction. |
+| `max_instances` | Cap on active subagents spawned from this key. |
+| `archive_after_idle_minutes` | Archive subagents from this key once they have been idle this long. |
+| `max_subagents` | Top-level cap on active subagents across every key. |
+| `max_depth` | Top-level cap on how many levels of subagents can nest below this agent, at most 8. Defaults to 1, so subagents cannot spawn their own. The value is carried into every subagent config in the tree and cannot be raised by a subagent or by a profile it launches from. |
+
+The subagent starts with the task its parent sends it. It has its own conversation and shares the parent's attached machines, including pool machines. A subagent launched from a profile also uses the parent’s machines. Its profile’s `machine_sources` do not provision additional machines. Questions, failures, and the final answer appear in the parent's timeline. Archiving a parent also archives its subagents.
+
+Declaring a subagent adds the spawn, stop, list, read, and message tools by default. Settings under `tools` take precedence.
+
+<Accordion title="If you remove the last subagent entry">
+  Existing subagents can keep working. To keep managing them, explicitly enable the actions you need under `tools`: `stop_agent`, `list_agents`, `read_agent`, or `send_agent_message`. An **Agent messaging** selection already supplies the last three by default.
+
+  Remove `max_subagents` and any built-in `spawn_agent` entry from the config. Both require at least one subagent entry.
+</Accordion>
+
+In the console and API, a subagent has a `parent_agent_id`. The project’s **List agents** API returns top-level agents by default. Pass `include_subagents` to include their children or `parent_agent_id` to see one parent's children.
+
+For a working example that gives each subagent its own Git worktree on the parent’s machine, see [Coding agent in Slack](https://github.com/omnara-ai/omnara/blob/cf78a06b07d6205b22088e5142ef151062ab5a3d/examples/slack-coding-agent).
+
+### Agent messaging
+
+A message goes into the recipient’s own conversation. Access is one-way. If you want two agents to exchange messages, give each permission to message the other. Only agents launched directly in the project can contact each other this way. A subagent can reach only subagents it spawned itself.
+
+In the builder, choose **Specific agent**, **Agents from a profile**, or **All other agents in this project**. In YAML, these choices go under `agents`. To reach agents launched from a profile, use its ID (`aprf_…`). The `profile` field for spawning a subagent takes the profile’s name.
+
+```yaml
+agents:
+  agent_profile_ids: [aprf_aaaaaaaaaaaaaaaaaaaaaaaaae]
+```
+
+Use `agent_ids` to select individual agents, or `all_project_agents: true` to allow all other agents launched directly in this project. You can combine up to 100 agent IDs and 100 profile IDs. A match in either list grants access.
+
+Choosing a recipient enables three tools by default. This agent can find the recipient with `list_agents`, read its timeline with `read_agent`, and contact it with `send_agent_message`. Under **Tools**, you can disable any of the three or require approval. For example, if you turn off `send_agent_message`, this agent can’t send messages to its own subagents either. See [Agents and subagents in the tool reference](https://docs.omnara.com/tools/built-in#agents-and-subagents).
+
+Each selected agent or profile must belong to this project, and individually selected agents must be active when you save. You can select a profile before any agents have launched from it. If a selected agent is later archived, its timeline stays readable. Remove that agent from the selection before saving again.
+
+## Memory stores
+
+`memory_stores` attaches project-owned stores where agents can keep files between conversations or share them with other agents. Reference each store by name:
+
+```yaml
+memory_stores:
+  - name: engineering
+    access: read_write
+```
+
+Store names are unique within a project and use 1–64 lowercase letters, digits, and single hyphens between groups of letters or digits.
+
+Each attachment requires `access: read` or `access: read_write`. Agent writes require both attachment `access` and store `agent_access` to be `read_write`. Project managers can edit files in read-only stores.
+
+Attached stores are available through the [file tools](https://docs.omnara.com/tools/built-in#files) at `/memory/<store-name>/<file-path>`. Paths can include nested directories. Files keep only their current contents; there is no edit history. Retrieval tools are added automatically; `read_write` attachments also add `storage_write`. Explicit tool disables still apply.
+
+The CLI's `omnara memory-stores` commands manage stores; `omnara memory-stores files` manages their files using a store ID and a path relative to its root. Replacing or deleting a file requires `--expected-digest`, returned by upload and download.
+
+## Create a config
+
+<Tabs>
+<Tab title="API">
+  The examples assume the client, `$ORG`/`orgID`, and `$PROJ`/`projectID` setup from the [quickstart](https://docs.omnara.com/quickstart).
+
+  Send the config in `source` with its `source_format`. With `source_format: json`, `source` can be JSON text or the config as a JSON object. Either way, the source is stored exactly as sent. `POST /agent-configs` returns `201` for a new config or `200` with the existing config when the same source was already saved and still compiles to the same definition. Configs whose sources differ only in formatting get their own IDs but share one compiled definition and the same `effective_definition_hash`. Responses include the saved `source` text and its `source_format`. The CLI has no separate config step: pass the config to the command that uses it — `--file` takes a `.yaml`, `.yml`, or `.json` file, `--source` takes inline YAML or JSON, and `--config` references an existing `acfg_…` ID.
+
+  <AgentConfigCreate />
+
+  The response includes the config ID and final model settings after config overrides and project limits are applied. Validation errors identify the field that needs to be fixed.
+
+  <Info>
+  Full schema and playground: [Create agent config](https://docs.omnara.com/api-reference/endpoints/configs-and-profiles/create-agent-config) · [Get agent config](https://docs.omnara.com/api-reference/endpoints/configs-and-profiles/get-agent-config).
+  </Info>
+</Tab>
+<Tab title="Dashboard">
+  There is no separate config step in the dashboard: writing a config in the **Builder** or **YAML** editor while creating an [agent](https://docs.omnara.com/agents/overview#launch-an-agent) or an [agent profile](#create-a-profile) creates it when you submit. Validation errors surface inline in the editor, pointing at the offending field.
+</Tab>
+</Tabs>
+
+## Profiles
+
+A **profile** gives a config a stable name, such as *Support triage*. Launching from that profile uses the config it currently points to.
+
+Updating a profile points it to a new immutable config. Future launches use the new config; existing agents keep the config they already use.
+
+### Create a profile
+
+<Tabs>
+<Tab title="API">
+  Point a name at an existing config:
+
+  <AgentConfigProfileCreate />
+
+  The response starts with `current_generation: 1`; the generation increases each time the profile moves to a new config. With the CLI, pass `--file agent.yaml` instead of `--config` to create the config and the profile in one step.
+
+  <Info>
+  Full schema and playground: [Create agent profile](https://docs.omnara.com/api-reference/endpoints/configs-and-profiles/create-agent-profile).
+  </Info>
+</Tab>
+<Tab title="Dashboard">
+  Select your project in the project switcher, open **Agents**, and click **New agent**. Enter a **Name**, then define the config in the **Builder** form or the **YAML** editor — the dashboard creates the config and the profile in one step. Click **Create profile**.
+</Tab>
+</Tabs>
+
+### Advance a profile to a new config
+
+<Tabs>
+<Tab title="API">
+  With the REST API and the SDK, create the new config first, then update the profile, sending `expected_current_config_id` so the request fails with `409` if someone changed the profile after you read it. One CLI command does all of that — it creates the new config, reads the profile's current config, and points the profile at the new one:
+
+  <AgentConfigProfileAdvance />
+
+  With the CLI, pass `--expected-current-config-id acfg_…` to pin the expected version yourself.
+
+  <Info>
+  Full schema and playground: [Update agent profile](https://docs.omnara.com/api-reference/endpoints/configs-and-profiles/update-agent-profile).
+  </Info>
+</Tab>
+<Tab title="Dashboard">
+  On **Agents → Profiles**, open the profile and select **Configuration**. Edit it in **Builder** or **YAML**, then click **Save revision**. The dashboard creates a new config and updates the profile. If someone else updated it first, your save fails instead of overwriting their change.
+</Tab>
+</Tabs>
+
+### Use or delete a profile
+
+To launch from a profile, click **Launch** on its card under **Agents → Profiles**, pass `--profile` to `omnara agents launch`, or pass `profile` to the API. Add `config` or `config_source` to run a different config under the profile's name. See [Launch an agent](https://docs.omnara.com/agents/overview#launch-an-agent).
+
+Deleting a profile removes the profile and its version history, but agents launched from it keep running. If the profile has budgets, only an org admin can delete it, and its budgets are deleted with it. In the dashboard, open the profile's **Configuration** tab and click **Delete profile**, or run `omnara profiles delete {agent-profile-id}`. Integration settings can retain its public ID; future launches report the profile as unavailable until you choose an available profile. See [Delete agent profile](https://docs.omnara.com/api-reference/endpoints/configs-and-profiles/delete-agent-profile).
+
+## Next
+
+<CardGroup cols={2}>
+  <Card title="Agents" icon="robot" href="https://docs.omnara.com/agents/overview">
+    Launch agents from the config you just created
+  </Card>
+  <Card title="Tools & permissions" icon="shield-check" href="https://docs.omnara.com/tools/permissions">
+    Control which tools agents can use and which calls need approval
+  </Card>
+</CardGroup>

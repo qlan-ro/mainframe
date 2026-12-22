@@ -10,7 +10,7 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use mainframe_adapter_api::adapter::{ContextFiles, StopBackgroundTaskResult};
+use mainframe_adapter_api::adapter::ContextFiles;
 use mainframe_adapter_api::{
     Adapter, AdapterError, AdapterRegistry, AdapterSession, BoxFuture, ControlResponse,
     RefreshDeps, RunResult, Runner, SessionSink,
@@ -19,7 +19,7 @@ use mainframe_types::adapter::{
     AdapterCapabilities, AdapterModel, AdapterProcess, CatalogSource, SessionOptions,
     SessionSpawnOptions,
 };
-use mainframe_types::chat::{ChatMessage, ResolvedTuning};
+use mainframe_types::chat::ChatMessage;
 use mainframe_types::context::SkillFileEntry;
 use mainframe_types::events::DaemonEvent;
 use mainframe_types::settings::ExecutionMode;
@@ -112,20 +112,6 @@ impl AdapterSession for StubSession {
     }
     fn extract_skill_files(&self) -> BoxFuture<'_, Result<Vec<SkillFileEntry>, AdapterError>> {
         Box::pin(async { Ok(Vec::new()) })
-    }
-    fn stop_background_task(
-        &self,
-        _task_id: String,
-    ) -> BoxFuture<'_, Result<StopBackgroundTaskResult, AdapterError>> {
-        Box::pin(async {
-            Ok(StopBackgroundTaskResult {
-                ok: false,
-                error: Some("unsupported".into()),
-            })
-        })
-    }
-    fn apply_tuning(&self, _tuning: ResolvedTuning) -> BoxFuture<'_, Result<(), AdapterError>> {
-        Box::pin(async { Ok(()) })
     }
 }
 
