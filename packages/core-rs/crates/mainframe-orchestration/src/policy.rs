@@ -120,6 +120,17 @@ pub(crate) fn mode_meaning(adapter_id: &str, mode: ExecutionMode) -> &'static st
             }
             ExecutionMode::Yolo => "no sandbox, no prompts",
         }
+    } else if adapter_id == "agy" {
+        match mode {
+            ExecutionMode::Default => "uses Antigravity's default permissions",
+            ExecutionMode::AcceptEdits => "uses Antigravity's Auto-Edits permissions",
+            ExecutionMode::Auto => {
+                "uses Antigravity's Auto mode, which can still ask for tool approval"
+            }
+            ExecutionMode::Yolo => {
+                "approves tool requests with an allow option outside plan mode. Questions still go to the user"
+            }
+        }
     } else {
         match mode {
             ExecutionMode::Default => "asks before edits, commands, and network",
