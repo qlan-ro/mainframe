@@ -54,7 +54,15 @@ impl RefreshingCredentialStore {
     /// Refreshes and persists an expiring credential before returning it. A
     /// PAT (no `refresh_token`/`expires_at`) passes through unchanged.
     pub async fn get(&self, label: &str) -> Result<Option<Credentials>, CredentialError> {
-        let Some(creds) = self.inner.get(label).await else {
+        let creds = self.fresh(label).await?;
+        if creds.is_some() {
+            self.inner.note_used(label).await;
+        }
+        Ok(creds)
+    }
+
+    async fn fresh(&self, label: &str) -> Result<Option<Credentials>, CredentialError> {
+        let Some(creds) = self.inner.get(label).await? else {
             return Ok(None);
         };
         if !self.needs_refresh(&creds) {
@@ -65,7 +73,7 @@ impl RefreshingCredentialStore {
 
         // Re-read under the lock: a concurrent waiter may already have
         // refreshed and persisted while this call queued behind it.
-        let Some(creds) = self.inner.get(label).await else {
+        let Some(creds) = self.inner.get(label).await? else {
             return Ok(None);
         };
         if !self.needs_refresh(&creds) {
@@ -73,7 +81,7 @@ impl RefreshingCredentialStore {
         }
 
         let refreshed = self.refresh(label, &creds).await?;
-        self.inner.set(label, refreshed.clone()).await?;
+        self.inner.renew(label, refreshed.clone()).await?;
         Ok(Some(refreshed))
     }
 

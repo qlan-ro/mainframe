@@ -107,8 +107,9 @@ async fn poll_and_respond(
                 .await
             {
                 Ok(()) => ok(json!({ "status": "connected" })),
-                Err(err) => crate::respond::fail_internal(
-                    "failed to persist the GitHub device-flow token",
+                Err(err) => crate::routes::automation_admin::storage_failed(
+                    "save",
+                    GITHUB_CREDENTIAL_LABEL,
                     &err,
                     "failed to save the GitHub connection",
                 ),

@@ -89,7 +89,7 @@ async fn concurrent_reads_at_the_expiry_window_share_one_persisted_refresh() {
         assert_eq!(reader.await.unwrap(), fresh);
     }
     assert_eq!(
-        inner.get("github").await,
+        inner.get("github").await.unwrap(),
         fresh,
         "the rotated token must be persisted"
     );

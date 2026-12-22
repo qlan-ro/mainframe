@@ -291,7 +291,7 @@ async fn credentials_round_trip_without_exposing_secrets() {
         .await
         .unwrap();
     assert_eq!(engine.credential_labels().await, vec!["github"]);
-    let kind = engine.credential_kind("github").await.unwrap();
+    let kind = engine.credential_kind("github").await.unwrap().unwrap();
     assert_eq!(
         serde_json::to_value(kind).unwrap(),
         serde_json::json!("token")

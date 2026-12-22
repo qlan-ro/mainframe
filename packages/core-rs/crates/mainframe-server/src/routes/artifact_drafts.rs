@@ -4,17 +4,16 @@ use std::sync::Arc;
 use axum::extract::{DefaultBodyLimit, Path, State, rejection::JsonRejection};
 use axum::http::StatusCode;
 use axum::middleware::from_fn;
-use axum::response::{IntoResponse, Response};
+use axum::response::Response;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use mainframe_db::artifact_drafts::{self as drafts, Draft, Publish, Save};
 use mainframe_types::base64_data;
 use serde::Serialize;
-use serde_json::json;
 
 use crate::ctx::{AppCtx, resolve_scope};
 use crate::db::Db;
-use crate::respond::{ApiError, ok};
+use crate::respond::{ApiError, fail_code, ok};
 
 mod input;
 
@@ -103,8 +102,7 @@ pub(crate) async fn capture(
 }
 
 fn conflict(code: &str, error: &str) -> Response {
-    let body = json!({"success": false, "code": code, "error": error});
-    (StatusCode::CONFLICT, Json(body)).into_response()
+    fail_code(StatusCode::CONFLICT, code, error)
 }
 
 fn stale() -> Response {

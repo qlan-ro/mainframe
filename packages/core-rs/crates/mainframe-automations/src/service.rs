@@ -54,8 +54,7 @@ pub struct AutomationsConfig {
     /// `<dataDir>/mainframe.db`.
     pub db_path: PathBuf,
     /// Built by the caller — production boots via
-    /// `credentials::build_credential_store` (keychain, falling back to the
-    /// legacy `<dataDir>/automation-credentials.json`); tests build a bare
+    /// `credentials::build_credential_store`; tests build a bare
     /// `FileCredentialStore` over a tempdir so they never touch a real
     /// keychain.
     pub credentials: Arc<dyn CredentialStore>,
@@ -191,8 +190,12 @@ impl AutomationsEngine {
         self.credentials.labels().await
     }
 
-    pub async fn credential_kind(&self, label: &str) -> Option<CredentialKind> {
-        self.credentials.get(label).await.map(|creds| creds.kind)
+    pub async fn credential_kind(
+        &self,
+        label: &str,
+    ) -> Result<Option<CredentialKind>, CredentialError> {
+        let creds = self.credentials.get(label).await?;
+        Ok(creds.map(|creds| creds.kind))
     }
 
     pub async fn set_credential(&self, label: &str, token: String) -> Result<(), CredentialError> {
@@ -210,11 +213,9 @@ impl AutomationsEngine {
         expires_at: Option<i64>,
     ) -> Result<(), CredentialError> {
         let creds = Credentials {
-            kind: CredentialKind::Token,
-            token,
-            extra: None,
             refresh_token,
             expires_at,
+            ..Credentials::token(token)
         };
         self.credentials.set(label, creds).await
     }
