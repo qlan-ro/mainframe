@@ -93,20 +93,15 @@ fn refuse_before_initialize(frame: &InboundFrame) -> Option<String> {
 /// The refusal every request but `initialize` gets before the handshake
 /// completes.
 pub fn initialize_required() -> JsonRpcErrorObject {
-    JsonRpcErrorObject {
-        code: error_codes::INVALID_REQUEST,
-        message: "initialize required".into(),
-        data: None,
-    }
+    rpc::error(error_codes::INVALID_REQUEST, "initialize required")
 }
 
 /// The refusal a repeated `initialize` gets once any other request arrived.
 pub fn initialize_too_late() -> JsonRpcErrorObject {
-    JsonRpcErrorObject {
-        code: error_codes::INVALID_REQUEST,
-        message: "initialize must precede every other request".into(),
-        data: None,
-    }
+    rpc::error(
+        error_codes::INVALID_REQUEST,
+        "initialize must precede every other request",
+    )
 }
 
 fn dispatch_request(request: JsonRpcRequest, daemon: &DaemonInfo) -> JsonRpcResponse {

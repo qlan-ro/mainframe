@@ -285,7 +285,7 @@ ctx.logger.warn({ err }, 'Something went wrong');
 
 **Capability required:** `storage`
 
-Each plugin gets its own SQLite database at `<plugin-dir>/data.db`, isolated from Mainframe's internal database and from other plugins.
+The built-in todos plugin uses a dedicated connection to `mainframe.db`. Its attachments stay under the plugin directory.
 
 ### `db.runMigration(sql)`
 
@@ -809,7 +809,6 @@ Each external plugin stores its data alongside its code:
 ~/.mainframe/plugins/my-plugin/
   manifest.json
   index.js
-  data.db             # SQLite database (created on first use)
   attachments/         # File attachments (created on first use)
 ```
 

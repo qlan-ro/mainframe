@@ -132,7 +132,9 @@ function useComposerTriggerConfigs(): { triggers: TriggerConfig[]; refreshSessio
  * registry context one level too high and always see `null`.
  */
 function ComposerInputPluginBridge({ field }: { field: TriggerField }) {
+  const aui = useAui();
   const registry = INTERNAL.useComposerInputPluginRegistryOptional();
+  const { handleKeyDown, setCursorPosition } = field;
   useEffect(() => {
     if (!registry) {
       // An assistant-ui bump that renames this INTERNAL export takes `/` and `@`
@@ -140,9 +142,18 @@ function ComposerInputPluginBridge({ field }: { field: TriggerField }) {
       console.warn('[composer-triggers] assistant-ui composer-input plugin registry missing — / and @ are disabled');
       return;
     }
-    return registry.register({ handleKeyDown: field.handleKeyDown, setCursorPosition: field.setCursorPosition });
-  }, [registry, field.handleKeyDown, field.setCursorPosition]);
+    return registry.register({
+      handleKeyDown,
+      setCursorPosition: (pos) => {
+        if (hasTrigger(aui.composer.getState().text)) setCursorPosition(pos);
+      },
+    });
+  }, [aui, registry, handleKeyDown, setCursorPosition]);
   return null;
+}
+
+function hasTrigger(text: string) {
+  return text.includes('@') || text.includes('/');
 }
 
 export function ComposerTriggers({
@@ -157,7 +168,7 @@ export function ComposerTriggers({
 }) {
   const { triggers, refreshSessions } = useComposerTriggerConfigs();
   const aui = useAui();
-  const text = useAuiState((s) => s.composer.text);
+  const text = useAuiState((s) => (hasTrigger(s.composer.text) ? s.composer.text : ''));
   const masked = useMaskedText(lexical);
   const field = useTriggerField({
     value: masked ?? text,

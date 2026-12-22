@@ -14,10 +14,9 @@ import type { TurnModel } from '@qlan-ro/mainframe-client-core/transcript/view-m
 import { turnPhase } from '../../thread/turn-phase';
 import { runningRows, type LiveChildren } from './live-children';
 import { ProgressLine } from './TurnProgress';
-import { NestedPreviewTurnModel, TurnProvider, type TurnContextValue } from './turn-context';
+import { TurnProvider, type TurnContextValue } from './turn-context';
 import { lastFailure } from './use-failed-open';
 import { encodePhase, useHeldPhase } from './use-turn-progress';
-import { useTranscriptScope } from './transcript-scope';
 import { WorkHeader } from './WorkHeader';
 
 interface NestedTurns {
@@ -68,14 +67,8 @@ export function NestedTurnsProvider({
   children: ReactNode;
 }) {
   const value = useNestedTurnValue(model, liveChildren);
-  const { ancestors } = useTranscriptScope();
   const turns = useMemo(() => ({ value }), [value]);
-  const previewModel = useMemo(() => ({ model, ancestors }), [model, ancestors]);
-  return (
-    <Context.Provider value={turns}>
-      <NestedPreviewTurnModel.Provider value={previewModel}>{children}</NestedPreviewTurnModel.Provider>
-    </Context.Provider>
-  );
+  return <Context.Provider value={turns}>{children}</Context.Provider>;
 }
 
 /**

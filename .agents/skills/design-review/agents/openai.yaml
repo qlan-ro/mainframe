@@ -1,0 +1,4 @@
+interface:
+  display_name: 'Mainframe design review'
+  short_description: 'Review Mainframe screens at multiple visual scales'
+  default_prompt: 'Use $design-review to critique Mainframe boards and their components in isolation and in context.'

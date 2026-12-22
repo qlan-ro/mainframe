@@ -73,6 +73,11 @@ pub async fn build_automations_engine(
     git: GitFactory,
     data_dir: &Path,
 ) -> Option<Arc<AutomationsEngine>> {
+    let db_path = db
+        .call(|db| db.file_path())
+        .await
+        .map_err(|error| tracing::error!(%error, "automation database unavailable"))
+        .ok()?;
     let chat_port = Arc::new(ChatManagerPort::new(chats));
     let agent = Arc::new(DaemonAgentPort::new(
         chat_port,
@@ -91,7 +96,7 @@ pub async fn build_automations_engine(
     };
     let credentials = mainframe_automations::credentials::build_credential_store(data_dir).await;
     let config = AutomationsConfig {
-        db_path: data_dir.join("automations.db"),
+        db_path,
         credentials,
     };
     match AutomationsEngine::new(config, ports).await {

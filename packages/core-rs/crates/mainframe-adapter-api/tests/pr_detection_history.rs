@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use mainframe_adapter_api::pr_detection::{is_scan_relevant, scan_history_for_prs};
+use mainframe_adapter_api::pr_detection::{ScanFilter, scan_history_for_prs};
 use mainframe_types::adapter::{DetectedPr, DetectedPrSource};
 use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent, MessageContentNode};
 
@@ -73,11 +73,14 @@ fn scan_history_for_prs_marks_source_created_when_tool_use_id_matches_a_pending_
 
 #[test]
 fn scan_history_for_prs_marks_source_mentioned_without_a_matching_pending_create() {
-    let history = vec![tool_result_msg(
-        "m1",
-        "tu-unrelated",
-        "See https://github.com/acme/repo/pull/9 for context",
-    )];
+    let history = vec![
+        tool_use_msg("m1", "tu1", "Bash", "gh pr view 9"),
+        tool_result_msg(
+            "m2",
+            "tu1",
+            "See https://github.com/acme/repo/pull/9 for context",
+        ),
+    ];
     let scanned = scan_history_for_prs(&history);
     assert_eq!(
         scanned,
@@ -94,10 +97,25 @@ fn scan_history_for_prs_marks_source_mentioned_without_a_matching_pending_create
 #[test]
 fn scan_history_for_prs_dedupes_the_same_pr_seen_in_two_tool_results() {
     let history = vec![
-        tool_result_msg("m1", "tu1", "https://github.com/acme/repo/pull/3"),
-        tool_result_msg("m2", "tu2", "https://github.com/acme/repo/pull/3 again"),
+        tool_use_msg("m1", "tu1", "Bash", "gh pr view 3"),
+        tool_result_msg("m2", "tu1", "https://github.com/acme/repo/pull/3"),
+        tool_use_msg("m3", "tu2", "Agent", ""),
+        tool_result_msg("m4", "tu2", "https://github.com/acme/repo/pull/3 again"),
     ];
     assert_eq!(scan_history_for_prs(&history).len(), 1);
+}
+
+#[test]
+fn scan_history_for_prs_ignores_results_the_live_scan_does_not_trust() {
+    let link = "Changelog cites https://github.com/acme/lib/pull/42";
+    let history = vec![
+        tool_use_msg("m1", "tu1", "Bash", "cat CHANGELOG.md"),
+        tool_result_msg("m2", "tu1", link),
+        tool_use_msg("m3", "tu2", "Read", "gh pr view 42"),
+        tool_result_msg("m4", "tu2", link),
+        tool_result_msg("m5", "tu-orphan", link),
+    ];
+    assert!(scan_history_for_prs(&history).is_empty());
 }
 
 #[test]
@@ -106,26 +124,37 @@ fn scan_history_for_prs_returns_empty_when_no_pr_url_present() {
     assert!(scan_history_for_prs(&history).is_empty());
 }
 
+fn filtered(history: &[ChatMessage]) -> Vec<ChatMessage> {
+    let mut filter = ScanFilter::default();
+    history.iter().filter(|m| filter.keep(m)).cloned().collect()
+}
+
 #[test]
-fn is_scan_relevant_keeps_only_pr_creates_and_results_with_links() {
+fn scan_filter_keeps_only_messages_that_can_change_the_scan() {
     let create = tool_use_msg("m1", "tu1", "Bash", "gh pr create --title x");
     let other_command = tool_use_msg("m2", "tu2", "Bash", "ls");
     let other_tool = tool_use_msg("m3", "tu3", "Read", "gh pr create");
     let link = tool_result_msg("m4", "tu1", "https://github.com/acme/repo/pull/7\n");
     let plain = tool_result_msg("m5", "tu2", "file.txt\n");
-    assert!(is_scan_relevant(&create));
-    assert!(is_scan_relevant(&link));
-    assert!(!is_scan_relevant(&other_command));
-    assert!(!is_scan_relevant(&other_tool));
-    assert!(!is_scan_relevant(&plain));
     let history = [create, other_command, other_tool, link, plain];
-    let kept: Vec<_> = history
-        .iter()
-        .filter(|m| is_scan_relevant(m))
-        .cloned()
-        .collect();
-    assert_eq!(
-        format!("{:?}", scan_history_for_prs(&kept)),
-        format!("{:?}", scan_history_for_prs(&history))
-    );
+    let kept = filtered(&history);
+    let ids: Vec<&str> = kept.iter().map(|m| m.id.as_str()).collect();
+    assert_eq!(ids, ["m1", "m4"]);
+    assert_eq!(scan_history_for_prs(&kept), scan_history_for_prs(&history));
+}
+
+#[test]
+fn a_call_id_reused_by_another_tool_scans_the_same_filtered_or_whole() {
+    let link = "https://github.com/acme/repo/pull/7";
+    let history = [
+        tool_use_msg("m1", "x", "Bash", "gh pr create --title x"),
+        tool_result_msg("m2", "x", "pull request create failed"),
+        tool_use_msg("m3", "x", "mcp__notes__read", ""),
+        tool_result_msg("m4", "x", link),
+        tool_use_msg("m5", "y", "Bash", "gh pr view 7"),
+        tool_use_msg("m6", "y", "Read", ""),
+        tool_result_msg("m7", "y", link),
+    ];
+    assert!(scan_history_for_prs(&history).is_empty());
+    assert!(scan_history_for_prs(&filtered(&history)).is_empty());
 }

@@ -84,16 +84,28 @@ async fn the_upgrade_seeds_the_mark_from_numbers_still_in_use() {
 /// A version 2 database holding `fixture` (project `P` is the harness
 /// project) plus another project's rows, upgraded to the current version.
 async fn upgraded(fixture: &str) -> Harness {
-    let h = Harness::new().await;
-    let fixture = fixture.replace("'P'", "?1") + &todo_row("o", 50, "other", "[60]");
-    downgrade_to_v2(&h).await;
-    for statement in fixture
-        .split_terminator(';')
-        .filter(|s| !s.trim().is_empty())
-    {
-        raw(&h, statement).await.unwrap();
-    }
-    super::migrations::run(&h.ctx).await.unwrap();
+    let seed = Harness::new().await;
+    downgrade_to_v2(&seed).await;
+    let dir = std::sync::Arc::new(tempfile::tempdir().unwrap());
+    std::fs::create_dir_all(dir.path().join("plugins/todos")).unwrap();
+    let path = dir.path().join("plugins/todos/data.db");
+    seed.ctx
+        .db()
+        .unwrap()
+        .call(move |db| {
+            db.execute("VACUUM INTO ?", [path.to_str().unwrap()])?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let src = rusqlite::Connection::open(dir.path().join("plugins/todos/data.db")).unwrap();
+    src.execute_batch(&fixture.replace("?1", "'P'")).unwrap();
+    src.execute_batch(&todo_row("o", 50, "other", "[60]"))
+        .unwrap();
+    let mut h = Harness::open(dir, &[mainframe_types::plugin::PluginCapability::Storage])
+        .await
+        .unwrap();
+    h.project = "P".into();
     h
 }
 

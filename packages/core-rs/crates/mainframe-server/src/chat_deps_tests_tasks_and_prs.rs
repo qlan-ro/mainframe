@@ -83,11 +83,10 @@ fn scan_and_persist_prs_persists_a_new_pr_and_emits_chat_pr_detected() {
         .unwrap();
     let mut rx = deps.broadcast.subscribe();
 
-    let history = vec![tool_result_msg(
-        "m1",
-        "tu1",
-        "https://github.com/acme/repo/pull/42",
-    )];
+    let history = vec![
+        tool_use_msg("m0", "tu1", "Bash", "gh pr view 42"),
+        tool_result_msg("m1", "tu1", "https://github.com/acme/repo/pull/42"),
+    ];
     deps.scan_and_persist_prs(&chat.id, &history);
 
     let persisted = deps

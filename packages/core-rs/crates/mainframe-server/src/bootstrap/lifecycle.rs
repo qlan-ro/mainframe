@@ -8,7 +8,7 @@ const HISTORY_FLUSH_BUDGET: std::time::Duration = std::time::Duration::from_secs
 pub struct ReadyDaemon {
     daemon: Daemon,
     liveness: mainframe_background_tasks::liveness::LivenessSchedulerHandle,
-    _quota_scheduler: ClaudeQuotaScheduler,
+    _quota_scheduler: QuotaPullScheduler,
 }
 
 impl Daemon {
@@ -30,19 +30,41 @@ impl Daemon {
             self.ctx.core.db.clone(),
             self.ctx.core.background_tasks.clone(),
         );
+        self.spawn_recent_tail_prewarm();
         self.ctx.chat.orchestration.reconcile_boot().await;
         spawn_worktree_backfill(self.ctx.core.db.clone());
         self.start_catalog_refresh();
         if std::env::var_os("E2E_MODE").is_none() {
             tokio::spawn(self.ctx.services.cli_updates.clone().run_periodic_checks());
         }
+        let port_tunnels = self.ctx.infra.port_tunnels.clone();
+        tokio::spawn(async move { port_tunnels.run_idle_checks().await });
         let quota_scheduler = self.start_quota_scheduler();
-        self.start_tunnel().await;
         ReadyDaemon {
             daemon: self,
             liveness,
             _quota_scheduler: quota_scheduler,
         }
+    }
+
+    fn spawn_recent_tail_prewarm(&self) {
+        let manager = self.ctx.chat.chat_manager.clone();
+        let hub = self.ctx.chat.facade_hub.clone();
+        let db = self.ctx.core.db.clone();
+        tokio::spawn(async move {
+            let Ok(chats) = db.call(|db| db.chats.recent(1, true, &[])).await else {
+                return;
+            };
+            let newest = chats
+                .into_iter()
+                .filter(|c| c.status != mainframe_types::chat::ChatStatus::Archived)
+                .max_by(|a, b| a.updated_at.cmp(&b.updated_at));
+            if let Some(chat) = newest
+                && hub.prewarm_tail(&manager, &chat.id).await
+            {
+                tracing::debug!(chat_id = %chat.id, "prewarmed recent transcript tail");
+            }
+        });
     }
 
     fn start_catalog_refresh(&self) {
@@ -63,7 +85,7 @@ impl Daemon {
         });
     }
 
-    fn start_quota_scheduler(&self) -> ClaudeQuotaScheduler {
+    fn start_quota_scheduler(&self) -> QuotaPullScheduler {
         let sources: Vec<_> = crate::wiring::quota::quota_sources(&self.ctx.core.adapter_registry)
             .into_iter()
             .map(|source| (source.id, source.poll))
@@ -75,7 +97,7 @@ impl Daemon {
             .collect();
         let quota = self.handles.quota_manager.clone();
         let clients = self.ctx.infra.ws_clients.clone();
-        let mut scheduler = ClaudeQuotaScheduler::new(ClaudeQuotaSchedulerDeps {
+        let mut scheduler = QuotaPullScheduler::new(QuotaPullSchedulerDeps {
             refresh: Arc::new(move || {
                 let quota = quota.clone();
                 let periodic = periodic.clone();
@@ -83,7 +105,6 @@ impl Daemon {
                     for id in periodic {
                         quota.refresh(&id).await;
                     }
-                    Ok::<(), SeamError>(())
                 })
             }),
             has_clients: Arc::new(move || !clients.is_empty()),
@@ -101,23 +122,22 @@ impl Daemon {
         scheduler
     }
 
-    async fn start_tunnel(&self) {
-        let config = &self.config;
+    async fn start_tunnel(ctx: &AppCtx, config: &MainframeConfig) {
+        let _boot = ctx.infra.tunnel_boot.write().await;
         if config.tunnel == Some(true) {
             let options = config.tunnel_token.clone().map(|token| TunnelStartOptions {
                 token: Some(token),
                 url: config.tunnel_url.clone(),
                 ..TunnelStartOptions::default()
             });
-            match self
-                .ctx
+            match ctx
                 .infra
                 .tunnel_manager
-                .start(self.ctx.core.port, "daemon", options)
+                .start(ctx.core.port, "daemon", options)
                 .await
             {
                 Ok(url) => {
-                    self.ctx.set_tunnel_url(Some(url.clone()));
+                    ctx.set_tunnel_url(Some(url.clone()));
                     info!(tunnel_url = %url, "Daemon tunnel started");
                     tracing::warn!(
                         "Daemon is publicly accessible via tunnel — do not share this URL in untrusted environments"
@@ -128,7 +148,7 @@ impl Daemon {
                 }
             }
         } else if let Some(url) = config.tunnel_url.clone() {
-            self.ctx.set_tunnel_url(Some(url.clone()));
+            ctx.set_tunnel_url(Some(url.clone()));
             info!(tunnel_url = %url, "Using configured tunnel URL (no auto-start)");
         }
     }
@@ -169,10 +189,17 @@ impl ReadyDaemon {
         spawn_broadcast_pump(daemon.ctx.clone());
         let app = build_app(daemon.ctx.clone());
         info!(port = daemon.ctx.core.port, "Daemon ready");
-        crate::wiring::shutdown::serve(daemon.listener, app, signal, async {
+        let ctx = daemon.ctx.clone();
+        let server = crate::wiring::shutdown::serve(daemon.listener, app, signal, async {
             Daemon::shutdown(daemon.ctx, daemon.handles).await;
             self.liveness.stop();
-        })
-        .await
+        });
+        tokio::pin!(server);
+        // Claim the tunnel before accepting control requests, without delaying local chat reads.
+        tokio::select! {
+            biased;
+            () = Daemon::start_tunnel(&ctx, &daemon.config) => server.await,
+            result = &mut server => result,
+        }
     }
 }

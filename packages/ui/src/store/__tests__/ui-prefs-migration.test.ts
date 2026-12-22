@@ -152,6 +152,7 @@ it.each(['invalid', '', null, { mode: 'open' }, ['open'], false, 0])(
     expect(written().state).toEqual({
       ...savedPreferences,
       sidebarWidth: 330,
+      showMentionedFiles: false,
       showRunningSteps: false,
       finishedWork: 'fold',
       openLinksIn: 'workspace',

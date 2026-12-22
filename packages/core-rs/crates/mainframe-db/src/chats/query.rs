@@ -79,6 +79,40 @@ impl ChatsRepository {
         Ok(chats)
     }
 
+    pub fn descendants(&self, root: &str) -> Result<Vec<Chat>, DbError> {
+        let sql = format!(
+            "WITH RECURSIVE tree(id) AS (
+          SELECT id FROM chats WHERE id=? AND deleted_at IS NULL
+          UNION SELECT c.id FROM tree JOIN chats c ON c.parent_chat_id=tree.id
+          WHERE c.deleted_at IS NULL AND c.temporary=0
+        ) SELECT {CHAT_SELECT_FIELDS} FROM chats WHERE id IN (SELECT id FROM tree)"
+        );
+        let mut chats = self.query_chats(&sql, [root])?;
+        self.populate_bulk_tags(&mut chats)?;
+        Ok(chats)
+    }
+
+    pub fn recent(
+        &self,
+        limit: u32,
+        temporary: bool,
+        keep: &[String],
+    ) -> Result<Vec<Chat>, DbError> {
+        let sql = format!(
+            "{} SELECT {CHAT_SELECT_FIELDS} FROM chats WHERE {VISIBLE}
+            AND id IN (SELECT id FROM wanted)
+            AND NOT (temporary=1 AND parent_chat_id IS NOT NULL)
+            ORDER BY pinned DESC, updated_at DESC, rowid DESC",
+            include_str!("recent.sql")
+        );
+        let mut chats = self.query_chats(
+            &sql,
+            rusqlite::params![limit, temporary, serde_json::to_string(keep)?],
+        )?;
+        self.populate_bulk_tags(&mut chats)?;
+        Ok(chats)
+    }
+
     pub fn list_filtered(&self, filters: &ChatListFilters) -> Result<Vec<Chat>, DbError> {
         let mut where_clauses: Vec<String> = vec![VISIBLE.to_string()];
         let mut params: Vec<SqlValue> = Vec::new();

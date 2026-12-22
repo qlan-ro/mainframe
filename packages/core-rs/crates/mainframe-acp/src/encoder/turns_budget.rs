@@ -9,12 +9,11 @@
 
 use std::ops::Range;
 
-use mainframe_types::acp::extensions::MAINFRAME_META_NAMESPACE;
 use mainframe_types::display::DisplayMessage;
 
 use super::super::{EncodedItem, encode_container};
 use super::answers::answer;
-use super::{Fact, budget_fact, classify, covering, turn_spans};
+use super::{Fact, Parts, budget_fact, classify, covering, turn_spans};
 
 /// Per container of `containers` (the stamped encoding of
 /// `messages[start..]`), the bytes its stamps' roles take by the budget's
@@ -68,7 +67,10 @@ fn budget_roles(
     facts: &[Vec<Fact>],
 ) -> Vec<Vec<&'static str>> {
     let last = span.end >= messages.len();
-    let (roles, parts) = classify(messages, span.start, facts);
+    let Parts {
+        roles,
+        steps: parts,
+    } = classify(messages, span.start, facts);
     let mut names: Vec<Vec<&'static str>> = roles
         .iter()
         .map(|container| container.iter().map(|(_, role)| role_name(*role)).collect())
@@ -95,12 +97,5 @@ fn role_name(role: mainframe_types::acp::extensions::TurnRole) -> &'static str {
 
 /// The role `item`'s stamp carries.
 fn written_role(item: &EncodedItem) -> Option<&str> {
-    let (EncodedItem::Message { meta, .. }
-    | EncodedItem::Thought { meta, .. }
-    | EncodedItem::ToolCall { meta, .. }) = item;
-    meta.as_ref()?
-        .get(MAINFRAME_META_NAMESPACE)?
-        .get("turn")?
-        .get("role")?
-        .as_str()
+    item.namespace()?.get("turn")?.get("role")?.as_str()
 }

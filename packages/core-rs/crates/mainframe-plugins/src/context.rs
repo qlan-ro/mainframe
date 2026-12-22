@@ -43,6 +43,7 @@ pub trait PluginUi: Send + Sync {
 /// The host database surface plugins use: creating a chat and reading the
 /// provider defaults for it.
 pub trait PluginHostDb: Send + Sync {
+    fn database_path(&self, plugin_dir: &std::path::Path) -> Result<PathBuf, PluginError>;
     fn create_chat(&self, new_chat: NewChat) -> BoxFuture<'_, Result<Chat, PluginError>>;
     /// The host settings store (provider defaults for `chat:create`).
     fn settings(&self) -> &dyn SettingsKv;
@@ -62,7 +63,7 @@ pub struct PluginContext {
 }
 
 impl PluginContext {
-    /// The actor that owns this plugin's `data.db`. A plugin that does not
+    /// The actor that owns this plugin's `mainframe.db`. A plugin that does not
     /// declare `storage` never opens a database and gets
     /// `CapabilityRequired("storage")` here.
     pub fn db(&self) -> Result<&PluginSqlite, PluginError> {
@@ -106,7 +107,9 @@ pub fn build_plugin_context(deps: PluginContextDeps) -> Result<Arc<PluginContext
 
     let storage = has(PluginCapability::Storage);
     let db = if storage {
-        Some(open_plugin_db(&deps.plugin_dir.join("data.db"))?)
+        Some(open_plugin_db(
+            &deps.host_db.database_path(&deps.plugin_dir)?,
+        )?)
     } else {
         None
     };

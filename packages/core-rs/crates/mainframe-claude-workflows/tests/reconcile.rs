@@ -107,3 +107,37 @@ async fn a_missing_record_leaves_the_stamped_status_and_snapshot_alone() {
     assert_eq!(before.source, after.source);
     assert_eq!(before.total_tokens, after.total_tokens);
 }
+
+#[tokio::test]
+async fn a_known_run_id_names_the_record_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let workflows_dir = dir.path().join("sess-1").join("workflows");
+    std::fs::create_dir_all(&workflows_dir).unwrap();
+    let mut record = fixture();
+    record["runId"] = "wf_abc12345-x1y".into();
+    std::fs::write(
+        workflows_dir.join("wf_abc12345-x1y.json"),
+        serde_json::to_string(&record).unwrap(),
+    )
+    .unwrap();
+
+    let store = Arc::new(ClaudeWorkflowStore::new());
+    store.seed(CHAT, TASK, None);
+    store.link_run_id(CHAT, TASK, "wf_abc12345-x1y", None);
+    let mut rx = store.subscribe();
+    spawn_terminal_reconcile(
+        Arc::clone(&store),
+        CHAT.to_string(),
+        TASK.to_string(),
+        RecordLocation {
+            project_dir: dir.path().to_path_buf(),
+            session_id: "sess-1".to_string(),
+        },
+    );
+
+    let event = tokio::time::timeout(Duration::from_secs(2), rx.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(event.run.source, ClaudeWorkflowRunSource::Record);
+}

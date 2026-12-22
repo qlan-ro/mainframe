@@ -11,8 +11,9 @@
  */
 import { useState, useEffect, useRef } from 'react';
 import { getHost } from '../lib/host';
-import { getActiveDaemon, setActiveDaemon } from '../lib/daemon/active-daemon';
-import { startBootChatPrewarm } from '../features/sessions/runtime/boot-chat-prewarm';
+import { getActiveDaemon } from '../lib/daemon/active-daemon';
+import { consumeBootFetch, getBootDaemonPort, isBootHealthReady } from '../lib/daemon/boot-preflight';
+import { startLocalHistory } from './boot-local';
 import { beginBootRestore } from '../features/sessions/runtime/boot-restore';
 
 export type ConnectionState = 'connecting' | 'connected' | 'disconnected';
@@ -37,6 +38,11 @@ export function healthUrl(port: number): string {
 /** Calls an unauthenticated /health liveness endpoint (any daemon base URL). */
 async function checkHealthUrl(url: string): Promise<boolean> {
   try {
+    const preflight = consumeBootFetch(url);
+    if (preflight) {
+      const res = await preflight;
+      if (res.ok) return true;
+    }
     const controller = new AbortController();
     const id = setTimeout(() => controller.abort(), HEALTH_TIMEOUT_MS);
     // The daemon registers /health (not /api/health) and the auth middleware
@@ -47,6 +53,11 @@ async function checkHealthUrl(url: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+function seedInitialBootTarget(port: number): void {
+  startLocalHistory(port);
+  beginBootRestore();
 }
 
 export function useConnectionState(): {
@@ -63,13 +74,21 @@ export function useConnectionState(): {
    */
   ready: boolean;
 } {
-  const [state, setState] = useState<ConnectionState>('connecting');
+  const bootPort = getBootDaemonPort();
+  const [initialSeeded] = useState(() => {
+    if (bootPort != null && isBootHealthReady(bootPort)) {
+      seedInitialBootTarget(bootPort);
+      return true;
+    }
+    return false;
+  });
+  const [state, setState] = useState<ConnectionState>(initialSeeded ? 'connected' : 'connecting');
   const [daemonStatus, setDaemonStatus] = useState('initializing');
-  const [port, setPort] = useState<number | null>(null);
-  const [ready, setReady] = useState(false);
-  const portRef = useRef<number | null>(null);
+  const [port, setPort] = useState<number | null>(bootPort);
+  const [ready, setReady] = useState(initialSeeded);
+  const portRef = useRef<number | null>(bootPort);
   /** Guards the local target seed — fires setActiveDaemon exactly once. */
-  const seededRef = useRef(false);
+  const seededRef = useRef(initialSeeded);
 
   useEffect(() => {
     let cancelled = false;
@@ -105,31 +124,27 @@ export function useConnectionState(): {
         setReady(true); // one-way latch — never reset to false
         if (!seededRef.current) {
           seededRef.current = true;
-          setActiveDaemon({
-            id: 'local',
-            kind: 'local',
-            label: 'Local',
-            baseUrl: `http://127.0.0.1:${currentPort}`,
-            token: null,
-          });
-          // The earliest the daemon is known to answer: ask for the remembered chat now, not after
-          // the shell has mounted, loaded the session list and picked a chat to open.
-          startBootChatPrewarm(currentPort);
-          // From here until the restore is decided the shell does not paint its session surfaces.
-          // Begun in the same tick as `ready`, so the shell never renders a frame before the hold.
-          beginBootRestore();
+          seedInitialBootTarget(currentPort);
         }
       }
       pollTimer = setTimeout(() => void poll(), nextPollMs());
     }
 
-    // Acquire the daemon port (+ status). A bridge/port reject must NOT pin the
-    // app on "connecting" — show disconnected and retry (the sidecar may still
-    // be spawning), so a slow or restarting daemon recovers on its own.
+    // Acquire the daemon port (+ status). When the native shell injected the port
+    // at document start, poll /health immediately while fetching status in parallel.
     async function acquirePort() {
+      if (portRef.current != null) {
+        void poll();
+        try {
+          const s = await getHost().daemon.status();
+          if (!cancelled) setDaemonStatus(s);
+        } catch (err) {
+          console.warn('[useConnectionState] daemon status unavailable', err);
+        }
+        return;
+      }
       try {
-        const p = await getHost().daemon.port();
-        const s = await getHost().daemon.status();
+        const [p, s] = await Promise.all([getHost().daemon.port(), getHost().daemon.status()]);
         if (cancelled) return;
         setPort(p);
         portRef.current = p;
@@ -145,18 +160,18 @@ export function useConnectionState(): {
     }
 
     async function init() {
-      // Register the daemon:status listener once (NOT in the retry loop). A
-      // failure here is non-fatal — the poll loop still provides liveness.
-      try {
-        unlisten = await getHost().daemon.onStatus((status) => setDaemonStatus(status));
-      } catch (err) {
-        console.warn('[useConnectionState] daemon status listener failed', err);
-      }
-      if (cancelled) {
-        unlisten?.();
-        return;
-      }
+      // Register the daemon:status listener in parallel so it never delays /health.
+      const statusListener = getHost()
+        .daemon.onStatus((status) => setDaemonStatus(status))
+        .then((fn) => {
+          if (cancelled) fn();
+          else unlisten = fn;
+        })
+        .catch((err) => {
+          console.warn('[useConnectionState] daemon status listener failed', err);
+        });
       void acquirePort();
+      await statusListener;
     }
 
     void init();

@@ -1,3 +1,4 @@
+use mainframe_types::acp::extensions::MAINFRAME_META_NAMESPACE;
 use mainframe_types::acp::tool_call::{ToolCallStatus, ToolKind};
 use serde_json::json;
 

@@ -7,6 +7,17 @@ use super::ChatsRepository;
 use crate::DbError;
 
 impl ChatsRepository {
+    pub fn automation_chat_ids(&self, runs: &[String]) -> Result<Vec<String>, DbError> {
+        let mut stmt = self.db.prepare(
+            "SELECT id FROM chats WHERE deleted_at IS NULL
+             AND automation_run_id IN (SELECT value FROM json_each(?1))
+             AND NOT (temporary = 1 AND parent_chat_id IS NOT NULL)
+             ORDER BY rowid DESC",
+        )?;
+        let rows = stmt.query_map([serde_json::to_string(runs)?], |row| row.get(0))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
     /// Whether this call deleted the chat: `false` when it is unknown or
     /// already deleted.
     pub fn mark_deleted(&self, id: &str) -> Result<bool, DbError> {

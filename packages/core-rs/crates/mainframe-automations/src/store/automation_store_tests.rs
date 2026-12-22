@@ -71,7 +71,10 @@ async fn delete_cascades_runs_and_interactions() {
         .await
         .unwrap();
 
-    h.automations.delete(&a.id).await.unwrap();
+    h.automations
+        .delete(&a.id, vec![run.id.clone()])
+        .await
+        .unwrap();
 
     assert!(h.automations.get(&a.id).await.unwrap().is_none());
     assert!(h.runs.get_run(&run.id).await.unwrap().is_none());

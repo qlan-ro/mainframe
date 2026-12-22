@@ -8,7 +8,7 @@ use rusqlite::types::Value as SqlValue;
 
 use crate::PluginError;
 use crate::context::PluginContext;
-use crate::github_port::{IssuePatch, IssueState};
+use crate::github_port::{IssuePatch, IssueState, StateReason};
 use crate::todos_github::reconcile::{LocalWrites, Reconciliation, RemoteWrites};
 use crate::todos_github::store::{self, PairState};
 
@@ -70,7 +70,7 @@ pub(super) fn build_issue_patch(writes: &RemoteWrites) -> Option<IssuePatch> {
                 IssueState::Open
             }
         }),
-        state_reason: closing.then(|| "completed".to_string()),
+        state_reason: closing.then_some(StateReason::Completed),
     })
 }
 

@@ -32,6 +32,7 @@ pub mod chat_side_chat;
 pub mod chat_switch;
 pub mod chat_workflow_runs;
 pub mod chats;
+pub mod cleanup;
 pub mod cli_update;
 pub mod commands;
 pub mod context;
@@ -74,3 +75,6 @@ pub mod worktree_offer;
 pub(crate) mod body;
 
 pub(crate) mod turn_bookmarks;
+
+#[cfg(test)]
+mod cleanup_tests;

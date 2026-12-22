@@ -4,13 +4,8 @@
  * no `resetsAt` is trusted for a synthesized duration from its own observation, a
  * provider with zero trusted windows is `unknown`, and severity flips at 75% / 90%.
  */
+import { windowLabel } from '@qlan-ro/mainframe-client-core/side-band/quota';
 import type { ProviderQuota, QuotaWindow } from '@qlan-ro/mainframe-types';
-
-/** Providers that report plan quota, in display order. */
-export const QUOTA_PROVIDERS: readonly { id: string; label: string }[] = [
-  { id: 'claude', label: 'Claude' },
-  { id: 'codex', label: 'Codex' },
-];
 
 export const QUOTA_AMBER_THRESHOLD = 75;
 export const QUOTA_RED_THRESHOLD = 90;
@@ -65,17 +60,6 @@ export function severityOf(usedPercent: number): QuotaSeverity {
 
 export function formatUsedPercent(usedPercent: number): number {
   return Math.round(usedPercent);
-}
-
-export function windowLabel(window: QuotaWindow): string {
-  switch (window.kind) {
-    case 'session':
-      return '5-hour';
-    case 'weekly':
-      return 'Weekly';
-    case 'weekly-model':
-      return window.label ? `Weekly · ${window.label}` : 'Weekly · model';
-  }
 }
 
 /** Short tag for a compact indicator. */

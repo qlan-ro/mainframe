@@ -1,8 +1,6 @@
 use super::*;
 use crate::test_support::test_chat;
-use mainframe_adapter_api::{
-    ContextFiles, ImageInput, PlanModeActionHandler, SessionSink, StopBackgroundTaskResult,
-};
+use mainframe_adapter_api::{ContextFiles, ImageInput, PlanModeActionHandler, SessionSink};
 use mainframe_types::adapter::{AdapterProcess, ControlResponse, SessionSpawnOptions};
 use mainframe_types::chat::{Chat, ChatStatus, ProcessState};
 use mainframe_types::context::SkillFileEntry;
@@ -237,17 +235,6 @@ impl AdapterSession for RecSession {
     }
     fn extract_skill_files(&self) -> BoxFuture<'_, Result<Vec<SkillFileEntry>, AdapterError>> {
         Box::pin(async { Ok(Vec::new()) })
-    }
-    fn stop_background_task(
-        &self,
-        _task_id: String,
-    ) -> BoxFuture<'_, Result<StopBackgroundTaskResult, AdapterError>> {
-        Box::pin(async {
-            Ok(StopBackgroundTaskResult {
-                ok: false,
-                error: Some("unsupported".to_string()),
-            })
-        })
     }
 }
 

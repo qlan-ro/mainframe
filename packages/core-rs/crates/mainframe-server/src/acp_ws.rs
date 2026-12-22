@@ -8,6 +8,7 @@
 //! heartbeat and the throttle flush.
 
 mod dispatch;
+pub(crate) use dispatch::delete_run_chat;
 pub(crate) mod facade_conn;
 mod hub;
 mod ports;

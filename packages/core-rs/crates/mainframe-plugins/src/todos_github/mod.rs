@@ -8,7 +8,6 @@ pub(crate) mod pairing;
 pub(crate) mod reconcile;
 pub(crate) mod routes;
 pub(crate) mod run;
-pub(crate) mod schema;
 pub(crate) mod store;
 pub(crate) mod touch;
 

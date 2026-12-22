@@ -77,11 +77,10 @@ export function useSessionPanelState(columnId: PanelColumnId = 'main'): SessionP
   const sections = useUiPrefs((s) => s.sessionPanelSections);
   const toggleSessionPanelSection = useUiPrefs((s) => s.toggleSessionPanelSection);
 
-  // Keyed on the host ELEMENT, so the observer attaches whenever the row
-  // (re)mounts — including the cold-boot case where the initializing branch
-  // rendered first and the row only exists on a later commit.
-  useEffect(() => {
-    if (!hostEl) return;
+  const restoring = useBootRestoring();
+  // The draft can be wider than the restored split until the last chat opens.
+  useLayoutEffect(() => {
+    if (!hostEl || restoring) return;
     setSurfaceWidth(hostEl.clientWidth);
     const observer = new ResizeObserver((entries) => {
       const entry = entries[0];
@@ -89,7 +88,7 @@ export function useSessionPanelState(columnId: PanelColumnId = 'main'): SessionP
     });
     observer.observe(hostEl);
     return () => observer.disconnect();
-  }, [hostEl]);
+  }, [hostEl, restoring]);
 
   const gutterFits = columnFitsPanel(surfaceWidth);
   const mode = derivePanelMode({ columnWidth: surfaceWidth, open: panelOpen, overlayOpen });
@@ -106,14 +105,7 @@ export function useSessionPanelState(columnId: PanelColumnId = 'main'): SessionP
     if (overlayOpen && gutterFits) setOverlayOpen(false);
   }, [gutterFits, overlayOpen, setOverlayOpen]);
 
-  // The panel is on by default whenever there is room: the first time the
-  // column fits after boot, it opens — even over a persisted close from a
-  // previous run. Closing it stays honoured within the run (the ref arms once).
-  // The verdict waits for the boot restore: until the last chat is back the
-  // column is measured in a layout built for a draft (no side chat, no workspace
-  // beside it), so it fits, opens the panel, and the real layout then takes the
-  // room back. A layout effect, so the open lands before the first painted frame.
-  const restoring = useBootRestoring();
+  // Open once when the restored column first fits, then respect the user's choice.
   const bootOpened = useRef(false);
   useLayoutEffect(() => {
     if (bootOpened.current || restoring || !gutterFits) return;

@@ -18,7 +18,7 @@ use mainframe_types::transcript_presentation::{PresentationState, PresentationTi
 use serde_json::{Map, Value};
 
 use super::super::{EncodedItem, ItemRole};
-use super::facts::{is_marker_tool, ns};
+use super::facts::is_marker_tool;
 
 pub(crate) const DELEGATE_TOOL: &str = "mcp__mainframe__delegate_task";
 
@@ -113,13 +113,12 @@ pub(super) fn text_of(content: &[ContentBlock]) -> String {
 
 /// What a non-assistant container is, or `None` for an assistant one.
 fn kind_of(items: &[EncodedItem]) -> Option<Kind> {
-    let kind = items.first().and_then(ns).and_then(|ns| ns.get("kind"));
+    let kind = items.first().and_then(|item| item.namespace()?.get("kind"));
     match kind.and_then(Value::as_str) {
         Some("system") => Some(Kind::System {
             skill: items
                 .iter()
-                .filter_map(ns)
-                .find_map(|ns| ns.get("skillLoaded"))
+                .find_map(|item| item.namespace()?.get("skillLoaded"))
                 .and_then(|skill| str_at(skill, "skillName"))
                 .map(bare),
         }),
@@ -150,8 +149,8 @@ pub(crate) fn contribution(items: &[EncodedItem]) -> Contribution {
     }
     let none = Map::new();
     for (index, item) in items.iter().enumerate() {
-        let ns = ns(item).unwrap_or(&none);
-        if let Some(parent) = ns.get("parentToolCallId").and_then(Value::as_str) {
+        let ns = item.namespace().unwrap_or(&none);
+        if let Some(parent) = item.parent() {
             out.children
                 .push(super::scopes::child_item(index, item, ns, parent));
             continue;

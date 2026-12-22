@@ -13,6 +13,7 @@ import type { Chat, ProviderConfig } from '@qlan-ro/mainframe-types';
 import type { TuningDefaults } from '@/lib/model-tuning';
 import { useCliDefaults } from '@/lib/use-cli-defaults';
 import { getProviderSettings } from '@/lib/api/settings';
+import { useAfterFirstPaint } from '@/lib/after-first-paint';
 import { useSettingsStore } from '@/store/settings';
 import { useChatExtras } from '../../runtime/chat-extras';
 
@@ -28,13 +29,14 @@ export function useProviderDefaults(adapterId: string | null): ProviderConfig | 
   const port = extras?.port;
   const config = useSettingsStore((s) => (adapterId != null ? s.providers[adapterId] : undefined));
 
+  const painted = useAfterFirstPaint();
   useEffect(() => {
-    if (port == null) return;
+    if (!painted || port == null) return;
     if (Object.keys(useSettingsStore.getState().providers).length > 0) return;
     getProviderSettings(port)
       .then((data) => useSettingsStore.getState().loadProviders(data))
       .catch((err: unknown) => console.warn('[composer/useProviderDefaults] failed to load provider settings', err));
-  }, [port]);
+  }, [painted, port]);
 
   return config;
 }

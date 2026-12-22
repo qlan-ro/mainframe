@@ -30,15 +30,24 @@ async fn duplicate_dedup_key_loses_the_insert_race() {
         .create_run(&a.id, a.definition.clone(), schedule_trigger(), key.clone())
         .await
         .unwrap();
-    let err = h
-        .runs
-        .create_run(&a.id, a.definition.clone(), schedule_trigger(), key)
-        .await
-        .unwrap_err();
-    assert!(
-        matches!(err, StoreError::DuplicateFire { .. }),
-        "got {err:?}"
-    );
+    for retired in [false, true] {
+        if retired {
+            h.db.call(|db|{
+                db.execute_batch("INSERT INTO retired_triggers SELECT automation_id,trigger_dedup_key FROM automation_runs;
+                    DELETE FROM automation_runs")?;
+                Ok(())
+            }).await.unwrap();
+        }
+        let err = h
+            .runs
+            .create_run(&a.id, a.definition.clone(), schedule_trigger(), key.clone())
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(err, StoreError::DuplicateFire { .. }),
+            "retired={retired}, got {err:?}"
+        );
+    }
 }
 
 #[tokio::test]

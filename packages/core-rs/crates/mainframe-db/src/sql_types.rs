@@ -1,6 +1,6 @@
 use rusqlite::{
     Connection, Params, Row,
-    types::{FromSql, FromSqlError, FromSqlResult, ToSql, ToSqlOutput, Value, ValueRef},
+    types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, ValueRef},
 };
 use serde::{Serialize, de::DeserializeOwned};
 
@@ -107,23 +107,23 @@ impl FromSql for SqlBool {
 }
 
 impl ToSql for SqlBool {
-    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
-        Ok(ToSqlOutput::Owned(Value::Integer(i64::from(self.0))))
+    fn to_sql(&self, assign: Assign<'_>) -> rusqlite::Result<()> {
+        self.0.to_sql(assign)
     }
 }
 
 impl<T: Serialize> ToSql for JsonCol<T> {
-    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
+    fn to_sql(&self, assign: Assign<'_>) -> rusqlite::Result<()> {
         serde_json::to_string(&self.0)
-            .map(|value| ToSqlOutput::Owned(Value::Text(value)))
-            .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))
+            .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?
+            .to_sql(assign)
     }
 }
 
 impl<T: Serialize> ToSql for SqlEnum<T> {
-    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
+    fn to_sql(&self, assign: Assign<'_>) -> rusqlite::Result<()> {
         crate::enum_to_db_string(&self.0)
-            .map(|value| ToSqlOutput::Owned(Value::Text(value)))
-            .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))
+            .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?
+            .to_sql(assign)
     }
 }

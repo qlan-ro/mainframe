@@ -3,15 +3,15 @@
 **Related PRs and patches** (status as of 12 Dec 2026)
 
 - Source: the 10 Dec bug checks in [test-eval.md](test-eval.md), run on the rewrites that became [#1259](https://github.com/qlan-ro/mainframe/pull/1259) and [#1260](https://github.com/qlan-ro/mainframe/pull/1260), both merged 10 Dec.
-- No PR or patch adds tests for these bugs.
+- Lines that name a covering test are closed. No PR or patch adds tests for the rest.
 
 From the bug checks of 10 Dec. Each line is a small change to production code that both the original and the rewritten tests let through. Each one is a candidate for one new test. 104 in total.
 
 ## Daemon: mainframe-acp (part 1 of 3)
 
-- `mainframe-acp/src/capabilities.rs:106`: Windowed history opt-in needs either the windowed-history key or the revision-cursors key, instead of both (&& to ||)
-- `mainframe-acp/src/encoder/result_content.rs:91`: Diff operation is Add for any tool without an original file, not only for Write
-- `mainframe-acp/src/encoder/turns_answers.rs:37`: A segment that ends in a question or plan is read as a finished one, so earlier prose followed by a tool step is marked as the answer
+- `mainframe-acp/src/capabilities.rs:106`: Windowed history opt-in needs either the windowed-history key or the revision-cursors key, instead of both (&& to ||) (covered by `client_options.rs::windowed_history_needs_revision_cursors_too`)
+- `mainframe-acp/src/encoder/result_content.rs:91`: Diff operation is Add for any tool without an original file, not only for Write (since 21 Dec covered by a row in `encoder_tests_tools.rs`)
+- `mainframe-acp/src/encoder/turns_answers.rs:37`: A segment that ends in a question or plan is read as a finished one, so earlier prose followed by a tool step is marked as the answer (since 21 Dec covered by a row in `encoder/turns_tests.rs`)
 
 ## Daemon: mainframe-plugins
 

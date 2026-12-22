@@ -1,12 +1,4 @@
-/**
- * A link to a local server (T1d, #279): one link style, opened through the
- * daemon's tunnel when the daemon is remote.
- *
- * The daemon is the state machine: the start POST is only a trigger, and every
- * transition arrives as a `tunnel:status` event. Tests drive the real
- * `store/port-tunnels` with events and keep the POST pending, which is also how
- * "the UI never gates on the POST resolving" is asserted.
- */
+/** A local server link (#279). Events drive the real store; the start POST stays pending, as the UI must not wait for it. */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -18,6 +10,9 @@ const CHAT = 'chat-1';
 const f = vi.hoisted(() => ({
   openExternal: vi.fn(async (_url: string) => undefined),
   success: vi.fn(),
+  info: vi.fn(),
+  dismiss: vi.fn(),
+  copy: vi.fn(async (_text: string) => true),
   error: vi.fn(),
   start: vi.fn<(port: number, body: unknown) => Promise<{ url: string }>>(),
   stop: vi.fn<(port: number, target: number) => Promise<void>>(),
@@ -27,7 +22,8 @@ const f = vi.hoisted(() => ({
   chatId: 'chat-1' as string | undefined,
 }));
 vi.mock('@/lib/host', () => ({ useHost: () => ({ shell: { openExternal: f.openExternal } }) }));
-vi.mock('@/lib/toast', () => ({ mfToast: { success: f.success, error: f.error } }));
+vi.mock('@/lib/toast', () => ({ mfToast: { success: f.success, error: f.error, info: f.info, dismiss: f.dismiss } }));
+vi.mock('@/lib/editor/copy-reference', () => ({ writeToClipboard: f.copy }));
 vi.mock('@/lib/api/tunnel-ports', () => ({
   startPortTunnel: f.start,
   stopPortTunnel: f.stop,
@@ -42,6 +38,7 @@ vi.mock('@/lib/daemon/use-daemon-is-local', () => ({ useDaemonIsLocal: () => f.i
 vi.mock('@/features/chat/tools/chat-tool-context', () => ({ useChatId: () => f.chatId }));
 vi.mock('@/store/surface-intents', () => ({ emitSurfaceIntent: f.tab }));
 
+import { NativeLinkActions } from '../native-link-actions';
 import { SmartLink } from '../../smart-actions/SmartLink';
 import { Prose } from '../../messages/turn/Prose';
 import {
@@ -56,6 +53,7 @@ import { useUiPrefs } from '@/store/ui-prefs';
 const HREF = 'http://localhost:5173/app';
 const HTTPS = 'https://localhost:8443/app';
 const TUNNEL_URL = 'https://blue-sky-1234.trycloudflare.com';
+const TUNNELLED = `${TUNNEL_URL}/app`;
 
 function renderLink(href = HREF) {
   return render(
@@ -74,6 +72,7 @@ const emit = (event: Status) =>
   act(() => applyPortTunnelEvent({ type: 'tunnel:status', label: 'port:5173', ...event }));
 
 beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
   vi.clearAllMocks();
   Object.assign(f, { knownPort: DAEMON_PORT, isLocal: false, chatId: CHAT });
   // Never settles: the daemon answers over WS long before the start POST resolves.
@@ -82,6 +81,7 @@ beforeEach(() => {
   useUiPrefs.setState({ openLinksIn: 'browser' });
 });
 afterEach(() => {
+  vi.useRealTimers();
   resetPortTunnels();
   useUiPrefs.setState({ openLinksIn: 'workspace' });
 });
@@ -105,7 +105,7 @@ describe('a click', () => {
     ['opens a workspace tab by default, which tunnels for itself', { target: 'workspace', tab: HREF }],
     ['opens the address itself on a local daemon', { seams: { isLocal: true }, external: HREF }],
     ['opens the address itself where no daemon is known', { seams: { knownPort: null }, external: HREF }],
-    ['opens a tunnel that is already up', { held: ready, external: TUNNEL_URL }],
+    ['opens the same page through a tunnel that is already up', { held: ready, external: TUNNELLED }],
     ['starts nothing without a chat to start it for', { seams: { chatId: undefined } }],
     // #438: an HTTPS server is never opened through a plain-HTTP origin.
     ['asks for an HTTPS origin', { href: HTTPS, starts: { port: 8443, chatId: CHAT, scheme: 'https' } }],
@@ -143,7 +143,7 @@ describe('a click', () => {
     expect(tunnelState(8443)).toBe('Tunnel failed');
   });
 
-  it('starts one tunnel, opened once and for the clicked link alone when the daemon says it is ready', async () => {
+  it('starts one tunnel, opened once and for the clicked link alone when its address resolves', async () => {
     const other = 'http://127.0.0.1:5173/other';
     render(
       <TooltipProvider>
@@ -155,14 +155,52 @@ describe('a click', () => {
     expect(link()).toHaveAttribute('aria-busy', 'true');
     await userEvent.click(link());
     expect(f.start.mock.calls).toEqual([[DAEMON_PORT, { port: 5173, chatId: CHAT, scheme: 'http' }]]);
-    expect(f.openExternal).not.toHaveBeenCalled();
+    expect(f.info.mock.calls).toEqual([
+      ['Opening a tunnel to port 5173…', { id: 'port-tunnel-5173', duration: Infinity }],
+    ]);
 
     emit({ state: 'ready', url: TUNNEL_URL });
+    expect(f.openExternal).not.toHaveBeenCalled();
     emit({ state: 'dns_verified', url: TUNNEL_URL, dnsVerified: true });
-    expect(f.openExternal.mock.calls).toEqual([[TUNNEL_URL]]);
+    act(() => void vi.advanceTimersByTime(0));
+    expect(f.openExternal.mock.calls).toEqual([[TUNNELLED]]);
     expect(f.success.mock.calls).toEqual([
-      ['Tunnel open — anyone with this link can reach port 5173 on the daemon machine'],
+      ['Tunnel open — anyone with this link can reach port 5173 on the daemon machine', { id: 'port-tunnel-5173' }],
     ]);
+  });
+
+  it('opens from a tap on the phone, within 15 seconds though the daemon has not seen the address resolve', async () => {
+    render(
+      <NativeLinkActions.Provider value={vi.fn()}>
+        <SmartLink href={HREF}>{HREF}</SmartLink>
+      </NativeLinkActions.Provider>,
+    );
+    await userEvent.click(link());
+    expect(f.start.mock.calls).toEqual([[DAEMON_PORT, { port: 5173, chatId: CHAT, scheme: 'http' }]]);
+    emit({ state: 'ready', url: TUNNEL_URL });
+    act(() => void vi.advanceTimersByTime(14_000));
+    expect(f.openExternal).not.toHaveBeenCalled();
+    act(() => void vi.advanceTimersByTime(1_000));
+    expect(f.openExternal.mock.calls).toEqual([[TUNNELLED]]);
+  });
+
+  it('takes its message away with the link', async () => {
+    const { unmount } = renderLink();
+    await userEvent.click(link());
+    unmount();
+    expect(f.dismiss).toHaveBeenCalledWith('port-tunnel-5173');
+  });
+
+  it('does not call a start the user stopped a failure', async () => {
+    let cancel = (_: Error) => {};
+    f.start.mockReturnValue(new Promise((_, reject) => (cancel = reject)));
+    renderLink();
+    await userEvent.click(link());
+    emit({ state: 'starting' });
+    openMenu();
+    fireEvent.click(stopRow()!);
+    await act(async () => cancel(new Error('Tunnel start cancelled')));
+    expect(f.error).not.toHaveBeenCalled();
   });
 
   it('toasts a failed start once and can be tried again', async () => {
@@ -176,24 +214,36 @@ describe('a click', () => {
       ['Couldn’t tunnel port 5173', { description: 'cloudflared is not installed' }],
     ]);
     expect(link()).not.toHaveAttribute('aria-busy');
+    expect(f.dismiss).toHaveBeenCalledWith('port-tunnel-5173');
     await userEvent.click(link());
     expect(f.start).toHaveBeenCalledTimes(2);
   });
 });
 
-it('says where the link goes and how its tunnel stands, offering to stop only a live one', async () => {
+it('shows and copies the address as written, and the tunnel’s once there is one', async () => {
   renderLink();
   fireEvent.focus(link());
-  const card = screen.getByRole('tooltip', { name: 'Server destination' });
-  const says = (text: string) => {
-    expect(card).toHaveTextContent(text);
-    expect(link()).toHaveAccessibleDescription(text);
+  const copies = async (address: string) => {
+    expect(screen.getByRole('tooltip')).toHaveTextContent(address);
+    f.copy.mockClear();
+    fireEvent.click(screen.getByTestId('chat-link-copy-url'));
+    openMenu();
+    fireEvent.click(screen.getByTestId('chat-link-copy'));
+    await act(async () => {});
+    expect(f.copy.mock.calls).toEqual([[address], [address]]);
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    fireEvent.focus(link());
   };
-  says('Opens through a tunnel');
+  await copies(HREF);
   emit({ state: 'ready', url: TUNNEL_URL });
-  says(TUNNEL_URL);
+  await copies(TUNNELLED);
   emit({ state: 'stopped' });
+  await copies(HREF);
   expect(f.start).not.toHaveBeenCalled();
+});
+
+it('says how its tunnel stands, offering to stop only a live one', async () => {
+  renderLink();
 
   openMenu();
   expect([tunnelState(), stopRow()]).toEqual(['Opens through a tunnel', null]);
@@ -226,7 +276,8 @@ it('says where the link goes and how its tunnel stands, offering to stop only a 
 it('never mentions a tunnel on a local daemon', () => {
   f.isLocal = true;
   renderLink();
-  expect(link()).toHaveAccessibleDescription(HREF);
+  fireEvent.focus(link());
+  expect(screen.getByRole('tooltip')).toHaveTextContent(HREF);
   openMenu();
   expect(screen.getByRole('menu')).not.toHaveTextContent(/tunnel/i);
 });

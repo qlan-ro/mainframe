@@ -33,6 +33,10 @@ impl FacadeHub {
             && store.tail(&manifest).await.is_some()
     }
 
+    pub(crate) async fn prewarm_tail(&self, manager: &ChatManager, chat_id: &str) -> bool {
+        self.initial_history_ready(manager, chat_id).await
+    }
+
     pub(crate) async fn persisted_resume(
         &self,
         manager: &ChatManager,

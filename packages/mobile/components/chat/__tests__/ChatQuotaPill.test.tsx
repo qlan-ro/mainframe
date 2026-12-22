@@ -42,6 +42,15 @@ describe('ChatQuotaPill', () => {
     expect(queryByTestId('chat-quota-pill')).toBeNull();
   });
 
+  it('names the affected Google pool when its weekly limit is tight', () => {
+    applyProviderQuota('agy', {
+      ...quota(12),
+      modelWindows: [{ kind: 'weekly-model', label: 'Claude & GPT', usedPercent: 94, resetsAt: null }],
+    });
+    const { getByTestId } = render(<ChatQuotaPill adapterId="agy" />);
+    expect(getByTestId('chat-quota-pill').textContent).toBe('Weekly · Claude & GPT 94%');
+  });
+
   it('renders nothing without an adapter', () => {
     const { queryByTestId } = render(<ChatQuotaPill adapterId={undefined} />);
     expect(queryByTestId('chat-quota-pill')).toBeNull();

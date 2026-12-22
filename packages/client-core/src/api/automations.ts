@@ -131,7 +131,7 @@ function automationCredentials(http: Http, b: () => string) {
   const deleteAutomationCredential = (label: string): Promise<void> =>
     http.requestEmpty('DELETE', `${b()}/automation-credentials/${encodeURIComponent(label)}`);
 
-  /** Throws (status 501) when no OAuth App client ID is configured yet — see `github_device.rs`. */
+  /** Throws (status 501) when no GitHub App client ID is configured yet — see `mainframe-github/src/device.rs`. */
   const startGithubDeviceFlow = (): Promise<GithubDeviceStart> =>
     http.request('POST', `${b()}/automation-credentials/github/device/start`);
 

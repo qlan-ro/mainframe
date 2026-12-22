@@ -24,7 +24,7 @@
 
 use std::ops::Range;
 
-use mainframe_types::acp::extensions::{TurnItemMeta, TurnRole};
+use mainframe_types::acp::extensions::TurnItemMeta;
 use mainframe_types::display::{DisplayMessage, DisplayMessageType};
 
 use super::EncodedItem;
@@ -127,8 +127,8 @@ pub(crate) fn stamps(
         return Vec::new();
     };
     let id = format!("turn:{}", first.id);
-    let (mut roles, parts) = classify(messages, span.start, facts);
-    let live = mark_answers(&parts, facts, &mut roles);
+    let Parts { mut roles, steps } = classify(messages, span.start, facts);
+    let live = mark_answers(&steps, facts, &mut roles);
     let now = now_ms();
     let mut read = fold::read(contributions, cards, now);
     let mut turn_facts = read.facts.take();
@@ -167,48 +167,21 @@ fn now_ms() -> u64 {
 }
 
 /// Each item's part and provisional role, and each part's own steps.
-fn classify(
-    messages: &[DisplayMessage],
-    start: usize,
-    facts: &[Vec<Fact>],
-) -> (Vec<Vec<(u32, TurnRole)>>, Vec<Steps>) {
-    let mut roles = Vec::with_capacity(facts.len());
-    let mut parts: Vec<Steps> = vec![Vec::new()];
+fn classify(messages: &[DisplayMessage], start: usize, facts: &[Vec<Fact>]) -> Parts {
+    let mut parts = Parts::default();
     let mut open_group: Option<String> = None;
     for (offset, items) in facts.iter().enumerate() {
         let message = &messages[start + offset];
         if starts_part(message, offset, &mut open_group) {
-            parts.push(Vec::new());
+            parts.open();
         }
-        let part = (parts.len() - 1) as u32;
         let system = !matches!(
             message.r#type,
             DisplayMessageType::User | DisplayMessageType::Assistant
         );
-        let container_roles = items
-            .iter()
-            .enumerate()
-            .map(|(index, &item)| {
-                let role = match item {
-                    Fact::Prompt => TurnRole::Prompt,
-                    _ if system || item == Fact::Marker => TurnRole::Marker,
-                    Fact::Ask => {
-                        parts[part as usize].push(None);
-                        TurnRole::Marker
-                    }
-                    _ => {
-                        if item != Fact::Child {
-                            parts[part as usize].push(Some((offset, index)));
-                        }
-                        TurnRole::Work
-                    }
-                };
-                (part, role)
-            })
-            .collect();
-        roles.push(container_roles);
+        parts.read(items, system);
     }
-    (roles, parts)
+    parts
 }
 
 /// Annotate a full per-container encoding of `messages`.
@@ -231,7 +204,7 @@ pub(crate) use facts::{Fact, budget_fact, fact, scope_fact, stamp, stamp_of};
 
 #[path = "turns_parts.rs"]
 mod parts;
-use parts::starts_part;
+use parts::{Parts, starts_part};
 
 #[path = "turns_answers.rs"]
 mod answers;

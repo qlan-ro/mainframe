@@ -22,3 +22,4 @@ pub mod push;
 pub mod quota;
 pub mod settings;
 pub mod workspace;
+mod xml;

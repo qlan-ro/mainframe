@@ -40,9 +40,9 @@ Reserved `stepId`s: `trigger` (trigger context), `builtin` (`today`, `now`),
 
 ## Storage
 
-- `<dataDir>/automations.db` — a separate SQLite file from `mainframe.db`,
-  WAL mode. Tables: `automations`, `automation_runs`,
-  `automation_interactions`.
+- `<dataDir>/mainframe.db` holds automations, runs, interactions and webhook state.
+  Deleting an automation cancels its runs and removes their chats and delegates.
+  Provider transcripts, files and worktrees stay on disk.
 - Action credentials and webhook signing secrets (reserved label
   `webhook:<hookId>`) live in the OS keychain when one is available — the
   daemon logs which backend won at boot. `<dataDir>/automation-credentials.json`

@@ -1,14 +1,13 @@
 //! What the child projection reads of one item frame, live update or seeded
 //! item alike, and the frames it sends.
 
-use mainframe_types::acp::extensions::{
-    CompletionStatus, ITEM_CREATED_META_KEY, MAINFRAME_META_NAMESPACE,
-};
+use mainframe_types::acp::extensions::{CompletionStatus, ITEM_CREATED_META_KEY};
 use mainframe_types::acp::tool_call::{ToolCallContent, ToolCallStatus};
 use mainframe_types::acp::update::{SessionMessage, SessionUpdate};
 use serde_json::{Map, Value};
 
 use crate::encoder::EncodedItem;
+use crate::namespace::namespace;
 
 /// One update and the session it goes out on.
 #[derive(Debug, Clone, PartialEq)]
@@ -114,7 +113,7 @@ impl<'a> View<'a> {
     }
 
     fn namespace(&self) -> Option<&'a Map<String, Value>> {
-        self.meta?.get(MAINFRAME_META_NAMESPACE)?.as_object()
+        namespace(self.meta)
     }
 
     /// The launching tool call this item sits under.

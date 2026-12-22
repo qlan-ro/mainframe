@@ -73,7 +73,7 @@ export function DetailsHeaderActions({ automation }: DetailsHeaderActionsProps) 
     if (deleting) return;
     const confirmed = await requestConfirm({
       title: `Delete "${automation.name}"?`,
-      body: 'The automation and its run history are removed. This cannot be undone.',
+      body: 'This stops active runs and deletes the automation, its run history, run chats and delegated chats. This cannot be undone.',
       confirmLabel: 'Delete',
       destructive: true,
       testid: 'automations-delete-confirm',

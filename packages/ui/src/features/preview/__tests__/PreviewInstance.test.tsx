@@ -6,7 +6,11 @@ import { get, host, mocks, mount, native, query, renderPreview, sandbox, SCOPE, 
 
 const TUNNEL = 'https://web.trycloudflare.com';
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  // jsdom's frame loop stalls if a frame it queued on the fake clock never runs.
+  if (vi.isFakeTimers()) vi.runOnlyPendingTimers();
+  vi.useRealTimers();
+});
 
 it('runs a stopped config, and stops or restarts a running one', async () => {
   const call = [31415, 'proj', 'web', 'chat-1'];

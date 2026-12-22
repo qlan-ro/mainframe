@@ -1,6 +1,8 @@
+import { PREVIEW_DOCUMENTS } from '@qlan-ro/mainframe-client-core/api/html-previews';
 import {
   EMBED_VERSION,
   embedFindState,
+  embedLinkActions,
   embedMessageActions,
   embedOpenSession,
   embedHeldRows,
@@ -24,12 +26,16 @@ export function transcriptDocumentUrl(server: string, sha256: string) {
   return url.href;
 }
 
-export function embedNavigationAllowed(document: string, url: string) {
-  return url === document;
+/** The page itself, and what its HTML previews load in their frames: iOS asks for both. */
+export function embedNavigationAllowed(document: string, { url, isTopFrame }: { url: string; isTopFrame?: boolean }) {
+  if (url === document) return true;
+  if (isTopFrame !== false) return false;
+  return url === 'about:srcdoc' || httpUrl(url)?.pathname.startsWith(PREVIEW_DOCUMENTS) === true;
 }
 
 export function embedExternalLink(value: string, document: string, endpoint: string) {
   try {
+    if (/^mailto:/i.test(value)) return value;
     const url = httpUrl(value);
     if (!url) return;
     if ([new URL(document).origin, endpoint].includes(url.origin)) return;
@@ -41,6 +47,7 @@ export function embedExternalLink(value: string, document: string, endpoint: str
 
 export type BridgeEvent =
   | ReturnType<typeof embedMessageActions.parse>
+  | ReturnType<typeof embedLinkActions.parse>
   | ReturnType<typeof embedOpenSession.parse>
   | ReturnType<typeof embedSessionCommands.parse>
   | ReturnType<typeof embedSessionConfig.parse>
@@ -72,6 +79,8 @@ export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
         return event;
       case 'message-actions':
         return embedMessageActions.safeParse(event).data;
+      case 'link-actions':
+        return embedLinkActions.safeParse(event).data;
       case 'open-session':
         return embedOpenSession.safeParse(event).data;
       case 'commands':

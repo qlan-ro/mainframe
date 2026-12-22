@@ -1,5 +1,6 @@
+import { addNotices } from '../components/boards.mts';
+import { addShellFlow } from './groups/navigation.mts';
 import { graphiteBoard, graphiteGroup } from './groups/shell-graphite.mts';
-// Shell & title bar: Shell-Window, Shell-States, Shell-TitleBar. Shell-Flow is interactive (README, Known limits).
 import { sendMessage, waitForIdle } from '../../../../packages/e2e/helpers/tauri/wait.js';
 import {
   escape,
@@ -10,6 +11,7 @@ import {
   renameChat,
   seedProject,
   seedWorkbench,
+  stubGoogleUsage,
   stubUsage,
   WORKSPACE_FILES,
 } from '../seed.mts';
@@ -125,7 +127,7 @@ const area: CaptureArea = {
           id: 'shortcuts-sheet',
           caption: '**Shortcuts sheet (H1).** ⌘/ lists the app’s registry: Sessions, Chat, Workspace, App.',
           setup: async ({ page }) => {
-            await page.keyboard.press('ControlOrMeta+Slash');
+            await page.keyboard.press('Meta+Slash');
             await page.getByTestId('shortcuts-cheat-sheet').waitFor();
           },
         },
@@ -134,7 +136,7 @@ const area: CaptureArea = {
           caption: '**Workspace open (W1–W3).** Search and the view controls stay in the sidebar title row.',
           setup: async ({ page }) => {
             await escape(page);
-            await openWorkspaceFiles(page, ['use-quota.ts', 'quota.rs', 'SidebarUsage.tsx']);
+            await openWorkspaceFiles(page, ['use-quota.ts', 'quota.rs', 'UsageCapsule.tsx']);
             await parkPointer(page);
           },
           wait: 800,
@@ -154,7 +156,7 @@ const area: CaptureArea = {
           setup: async ({ page }) => {
             await page.getByTestId('surface-rail-chat').click();
             await page.getByTestId('surface-rail-workspace').click();
-            await page.keyboard.press('ControlOrMeta+b');
+            await page.keyboard.press('Meta+b');
             await parkPointer(page);
           },
           wait: 800,
@@ -163,7 +165,7 @@ const area: CaptureArea = {
           id: 'reconnecting',
           caption: '**Daemon lost.** The overlay stays until the daemon answers again.',
           setup: async ({ page }) => {
-            await page.keyboard.press('ControlOrMeta+b');
+            await page.keyboard.press('Meta+b');
             await page.route('**/health', (route) => route.abort());
             await page.getByTestId('connection-overlay').waitFor();
           },
@@ -189,7 +191,7 @@ const area: CaptureArea = {
     {
       board: 'Shell-TitleBar',
       launch: { recordingKey: 'tool-group' },
-      before: stubUsage,
+      before: stubGoogleUsage,
       seed: workbench,
       states: [
         {
@@ -203,7 +205,7 @@ const area: CaptureArea = {
             '**Workspace open (W1–W3).** Its tabs, `+` and Files stand over the panel. Both sidebar toggles are pressed.',
           crop: [0, 0, 1440, 96],
           setup: async ({ page }) => {
-            await openWorkspaceFiles(page, ['use-quota.ts', 'quota.rs', 'SidebarUsage.tsx']);
+            await openWorkspaceFiles(page, ['use-quota.ts', 'quota.rs', 'UsageCapsule.tsx']);
             await page.getByTestId('workspace-files-open').click();
             await parkPointer(page);
           },
@@ -215,7 +217,7 @@ const area: CaptureArea = {
           setup: async ({ page }) => {
             await page.getByTestId('workspace-files-open').click();
             await page.getByTestId('surface-rail-workspace').click();
-            await page.keyboard.press('ControlOrMeta+b');
+            await page.keyboard.press('Meta+b');
             await parkPointer(page);
           },
           wait: 800,
@@ -223,27 +225,29 @@ const area: CaptureArea = {
         {
           ...hover('tab-hover', '**Tab hover.** The close button takes the end of the title.', '', [300, 0, 860, 96]),
           setup: async ({ page, vars }) => {
-            await page.keyboard.press('ControlOrMeta+b');
+            await page.keyboard.press('Meta+b');
             await parkPointer(page);
             await page.getByTestId(`session-tab-${vars['previous']}`).hover();
           },
         },
         {
           id: 'usage-open',
-          caption: '**Usage open.** Selecting a provider reveals all its windows.',
+          caption: '**Usage open.** Google reports separate limits for Gemini and for Claude and GPT.',
           crop: [0, 480, 720, 420],
           setup: async ({ page }) => {
-            await page.getByTestId('usage-provider-claude').locator('summary').click();
+            await page.getByTestId('usage-provider-agy').locator('summary').click();
             await page.mouse.move(1, 1);
           },
         },
         {
           id: 'usage-collapsed',
-          caption: '**Usage collapsed.** The footer shows only the disclosure.',
+          caption:
+            '**Usage collapsed.** Cycles through each provider’s main limit every five seconds, or only limits at 75%+ when any are close to exhaustion.',
           crop: [0, 852, 720, 48],
           setup: async ({ page }) => {
             await escape(page);
-            await page.getByTestId('sidebar-usage').locator(':scope > summary').click();
+            await page.getByTestId('sidebar-usage-toggle').click();
+            await parkPointer(page);
           },
         },
         {
@@ -282,4 +286,6 @@ const area: CaptureArea = {
   ],
 };
 
+addShellFlow(area);
+addNotices(area);
 export default area;

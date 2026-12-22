@@ -99,12 +99,9 @@ async fn poll_and_respond(
     engine: &AutomationsEngine,
 ) -> Response {
     match flow.poll_once(device_code).await {
-        Ok(PollOutcome::Connected {
-            token,
-            expires_in,
-            refresh_token,
-        }) => {
-            let expires_at = expires_in.map(epoch_ms_after);
+        Ok(PollOutcome::Connected(grant)) => {
+            let expires_at = grant.expires_at_ms(mainframe_types::time::now_ms());
+            let (token, refresh_token) = (grant.access_token, grant.refresh_token);
             match engine
                 .set_credential_full(GITHUB_CREDENTIAL_LABEL, token, refresh_token, expires_at)
                 .await
@@ -118,21 +115,15 @@ async fn poll_and_respond(
             }
         }
         Ok(PollOutcome::Pending) => ok(json!({ "status": "pending" })),
-        Ok(PollOutcome::SlowDown { new_interval }) => {
-            ok(json!({ "status": "slow_down", "interval": new_interval }))
-        }
+        Ok(PollOutcome::SlowDown {
+            interval: Some(interval),
+        }) => ok(json!({ "status": "slow_down", "interval": interval })),
+        Ok(PollOutcome::SlowDown { interval: None }) => ok(json!({ "status": "slow_down" })),
         Ok(PollOutcome::Expired) => ok(json!({ "status": "expired" })),
         Ok(PollOutcome::Denied) => ok(json!({ "status": "denied" })),
         Ok(PollOutcome::Other(message)) => ok(json!({ "status": "error", "message": message })),
         Err(err) => device_flow_error_response(&err),
     }
-}
-
-/// Wall-clock ms this many seconds from now, for a GitHub-App token's
-/// `expires_at` — GitHub reports expiry as a duration, not an instant.
-fn epoch_ms_after(seconds: u64) -> i64 {
-    let now_ms = mainframe_types::time::now_ms();
-    now_ms + seconds as i64 * 1000
 }
 
 pub fn router() -> Router<Arc<AppCtx>> {

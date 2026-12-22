@@ -46,7 +46,8 @@ impl RunStore {
                 let checkpoint = AutomationCheckpoint::new(definition, trigger);
                 let inserted = conn.execute(
                     "INSERT INTO automation_runs (id, automation_id, status, trigger_dedup_key, checkpoint, started_at)
-                     VALUES (?1, ?2, 'running', ?3, ?4, ?5)",
+                     SELECT ?1, ?2, 'running', ?3, ?4, ?5 WHERE NOT EXISTS (
+                     SELECT 1 FROM retired_triggers WHERE automation_id=?2 AND trigger_dedup_key=?3)",
                     params![
                         id,
                         automation_id,
@@ -56,6 +57,7 @@ impl RunStore {
                     ],
                 );
                 match inserted {
+                    Ok(0) => Err(StoreError::DuplicateFire {automation_id,dedup_key:dedup_key.unwrap_or_default()}),
                     Ok(_) => require(conn, &id),
                     Err(err) if is_unique_violation(&err) => Err(StoreError::DuplicateFire {
                         automation_id,

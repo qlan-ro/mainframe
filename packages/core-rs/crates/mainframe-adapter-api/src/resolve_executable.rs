@@ -58,7 +58,7 @@ pub struct ResolverDeps<'a> {
 /// `path` is the boot-resolved login-shell `PATH` (see
 /// `mainframe_runtime::ResolvedPath`), so version probes find CLIs installed
 /// outside the packaged app's bare `PATH`.
-pub async fn default_run(
+async fn default_run(
     cmd: &str,
     args: &[String],
     timeout: Duration,

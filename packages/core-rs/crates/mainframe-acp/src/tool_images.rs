@@ -2,6 +2,8 @@ use mainframe_types::acp::update::SessionUpdate;
 use mainframe_types::acp::{content::ContentBlock, tool_call::ToolCallContent};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
+use crate::namespace::namespace;
+
 pub fn reference_images(chat_id: &str, update: &mut SessionUpdate) {
     reference(chat_id, None, update);
 }
@@ -20,8 +22,7 @@ fn reference(chat_id: &str, agent_id: Option<&str>, update: &mut SessionUpdate) 
         .meta
         .as_ref()
         .and_then(Option::as_ref)
-        .and_then(|meta| meta.get(mainframe_types::acp::extensions::MAINFRAME_META_NAMESPACE))
-        .and_then(|meta| meta.get("sourceToolCallId"))
+        .and_then(|meta| namespace(Some(meta))?.get("sourceToolCallId"))
         .and_then(serde_json::Value::as_str)
         .unwrap_or(&tool.tool_call_id);
     if !mainframe_types::ids::is_safe_identifier(chat_id)

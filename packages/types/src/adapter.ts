@@ -290,8 +290,8 @@ export interface AdapterSession {
   extractPlanFiles(): Promise<string[]>;
   extractSkillFiles(): Promise<import('./context.js').SkillFileEntry[]>;
 
-  /** Stop a running background task by id. Adapters that don't support bg tasks may resolve `{ok: false, error: 'unsupported'}`. */
-  stopBackgroundTask(taskId: string): Promise<{ ok: boolean; error?: string }>;
+  /** Stop a running background task by id. Rejects when the adapter cannot stop it. */
+  stopBackgroundTask(taskId: string): Promise<void>;
 
   /** Apply a fully-resolved tuning to a live session. */
   applyTuning?(tuning: import('./chat.js').ResolvedTuning): Promise<void>;

@@ -7,6 +7,7 @@
 //! at `xhigh`).
 
 use mainframe_types::acp::config::{ConfigKind, SelectOptions, SelectValue, SessionConfigOption};
+use mainframe_types::acp::extensions::MAINFRAME_META_NAMESPACE;
 use mainframe_types::adapter::{AdapterCapabilities, AdapterModel, EffortLevel};
 use mainframe_types::chat::ResolvedTuning;
 use mainframe_types::settings::{ExecutionMode, PermissionMode};
@@ -166,8 +167,10 @@ fn mode_option(inputs: &ConfigInputs<'_>) -> SessionConfigOption {
         current.as_str().into(),
         values,
     );
-    if current != requested {
-        option.meta = Some(json!({ "_mainframe.dev": { "requested": requested.as_str() } }));
+    if current != inputs.requested_mode {
+        option.meta = Some(
+            json!({ MAINFRAME_META_NAMESPACE: { "requested": inputs.requested_mode.as_str() } }),
+        );
     }
     option
 }

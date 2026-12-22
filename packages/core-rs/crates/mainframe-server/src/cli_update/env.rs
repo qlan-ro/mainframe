@@ -15,7 +15,6 @@ use tokio::sync::broadcast;
 
 use super::install::{self, CommandSpec, Distribution, InstallPlan, LatestSource, Located};
 use super::run::{OutputSink, RunOutcome};
-use crate::ctx::DefaultRunner;
 use crate::db::Db;
 
 /// A located, runnable CLI.
@@ -60,12 +59,11 @@ impl CliUpdateEnv for DaemonCliUpdateEnv {
 
     fn locate(&self, adapter_id: String, dist: Distribution) -> BoxFuture<'_, Option<Probe>> {
         Box::pin(async move {
-            let runner = DefaultRunner::new(self.resolved_path.clone());
             let resolved = resolve_adapter_executable(
                 &adapter_id,
                 &ResolverDeps {
                     settings: &self.db,
-                    run: &runner,
+                    run: &self.resolved_path,
                     path: &self.resolved_path,
                 },
             )

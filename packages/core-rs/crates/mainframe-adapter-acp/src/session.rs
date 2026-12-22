@@ -1,8 +1,6 @@
 use super::*;
 use crate::{connection::Connection, setup::Config};
-use mainframe_adapter_api::{
-    ContextFiles, ImageInput, SessionSink, StopBackgroundTaskResult, adapter::InputQuiescence,
-};
+use mainframe_adapter_api::{ContextFiles, ImageInput, SessionSink, adapter::InputQuiescence};
 use mainframe_runtime::process::Signal;
 use mainframe_types::{
     adapter::{AdapterProcess, AdapterProcessStatus, ControlResponse, SessionSpawnOptions},
@@ -246,6 +244,23 @@ impl AdapterSession for Session {
     fn set_plan_mode(&self, on: bool) -> Reply<'_, ()> {
         Box::pin(self.mode(None, Some(on)))
     }
+    fn history_sources(&self) -> BoxFuture<'_, Vec<std::path::PathBuf>> {
+        Box::pin(async move {
+            if self.provider.id != "agy" || self.target.fork_source.is_some() {
+                return Vec::new();
+            }
+            let id = self
+                .live
+                .lock_recover()
+                .as_ref()
+                .map(|live| live.id.clone())
+                .or_else(|| self.target.chat_id.clone());
+            match (std::env::home_dir(), id) {
+                (Some(home), Some(id)) => google::history::sources(&home, &id).await,
+                _ => Vec::new(),
+            }
+        })
+    }
     fn load_history(&self) -> Reply<'_, Vec<ChatMessage>> {
         Box::pin(self.history())
     }
@@ -257,9 +272,6 @@ impl AdapterSession for Session {
     }
     fn extract_skill_files(&self) -> Reply<'_, Vec<SkillFileEntry>> {
         Box::pin(async { Ok(vec![]) })
-    }
-    fn stop_background_task(&self, _task: String) -> Reply<'_, StopBackgroundTaskResult> {
-        Box::pin(async { Err(AdapterError::Unsupported("stop individual ACP tasks")) })
     }
     fn cancel_queued_message(&self, _uuid: String) -> Reply<'_, bool> {
         Box::pin(async { Ok(false) })

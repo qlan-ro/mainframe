@@ -24,6 +24,8 @@
  * Imports ONLY RemoteThreadListAdapter and derives the rest — no other named
  * export exists at @assistant-ui/react@0.14.14.
  */
+import { readPersisted } from '../../session-tabs/persisted-tabs';
+import { useLastSessionStore } from '@/store/last-session';
 import type { AssistantStreamChunk } from 'assistant-stream';
 import type { RemoteThreadListAdapter } from '@assistant-ui/react';
 import type { Chat } from '@qlan-ro/mainframe-types';
@@ -49,8 +51,7 @@ type RemoteCustom = RemoteThreadMetadata['custom'];
 
 /**
  * Chat → metadata, reusing the previous `custom` when the chat's projection is
- * structurally unchanged. `chat.updated` reloads the whole list on cost/token
- * churn that never reaches `custom`; aui shallow-memoizes each item's state, so
+ * structurally unchanged. aui shallow-memoizes each item's state, so
  * a reused `custom` keeps every untouched entry (and the sidebar row, the
  * active identity and the shell above them) referentially stable.
  */
@@ -98,18 +99,26 @@ async function archiveWithStagedChoice(port: number, remoteId: string): Promise<
   if (notice) mfToast.warning(notice.title, { description: notice.body });
 }
 
-/** The chats, recording whether the latest request for them failed: a superseded one says nothing. */
+/** The chats, recording whether the latest request for them is out or failed: a superseded one says nothing. */
 function makeLoadChats(port: number): (isCurrent: () => boolean) => Promise<Chat[]> {
   let latest = 0;
   return async (isCurrent) => {
     const mine = ++latest;
+    if (isCurrent()) useSessionListLoadState.getState().markPending();
     const settle = (failed: boolean) => {
       if (mine === latest && isCurrent()) useSessionListLoadState.getState().setFailed(failed);
     };
     try {
       // includeTemporary: the sidebar shows temporary chats (Timer glyph,
       // no pin/tag/archive) rather than hiding them (todo #346).
-      const chats = await listChats(port, { includeTemporary: true });
+      const { limit } = useSessionListLoadState.getState();
+      const last = useLastSessionStore.getState().lastSessionId;
+      const { ids, zones, preview } = readPersisted();
+      const keep = new Set([...ids, ...zones]);
+      if (preview) keep.add(preview);
+      if (last) keep.add(last);
+      const chats = await listChats(port, { includeTemporary: true, recent: limit, keep: [...keep] });
+      if (mine === latest && isCurrent()) useSessionListLoadState.setState({ more: chats.length >= limit });
       settle(false);
       return chats;
     } catch (error) {
@@ -141,15 +150,18 @@ export function makeChatsRemoteAdapter(
       recordSideChatsFromList(chats);
       adapterOf.clear();
       for (const chat of chats) adapterOf.set(chat.id, chat.adapterId);
-      const threads = chats.map((chat) => toMetadata(chat));
+      const threads = chats.map((chat) => toMetadata(chat, chat.automationRunId != null));
       retain(new Set(chats.map((chat) => chat.id)));
       return { threads };
     },
+    // The daemon already persisted the metadata carried by chat.updated.
+    async updateCustom() {},
     async fetch(threadId: string): Promise<RemoteThreadMetadata> {
       const chat = await getChat(port, threadId);
       // A side chat is never a session — refuse the adoption `switchToThread`
       // would otherwise perform via this exact fetch path (todo #344, UI rule 2).
       if (isSideChat(chat)) throw new Error(`Chat ${threadId} is a side chat and cannot be opened as a session`);
+      adapterOf.set(chat.id, chat.adapterId);
       return toMetadata(chat, chat.automationRunId != null);
     },
     async rename(remoteId: string, newTitle: string): Promise<void> {

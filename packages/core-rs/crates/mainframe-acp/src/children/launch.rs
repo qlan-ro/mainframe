@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 use super::frame::View;
 use crate::encoder::turns::agent_launched;
-use crate::stream::merge_namespace;
+use crate::namespace::merge_namespace;
 
 pub(super) struct Launch {
     /// The provider's id for the launching call.

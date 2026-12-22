@@ -77,16 +77,7 @@ async fn delete(ctx: &AppCtx, deleting: Deleting<'_>) -> Result<(), JsonRpcError
         Ok(chat) if is_side_chat(&chat) => Err(rpc::invalid_params(
             "a side session is deleted with its parent session",
         )),
-        Ok(_) => {
-            peers.extend(ctx.chat.facade_hub.deactivate_session(session_id));
-            // Once no connection admits a prompt for it, so this covers every one claimed.
-            let stop = ctx.chat.prompts.delete_session(session_id, place);
-            let deleted = stop.run(stop_then_delete(ctx, session_id, &peers)).await;
-            if deleted.is_ok() {
-                ctx.chat.prompts.release_session(session_id);
-            }
-            deleted
-        }
+        Ok(_) => delete_from_peers(ctx, session_id, place, &mut peers).await,
         Err(error) if error.code == error_codes::RESOURCE_NOT_FOUND => Ok(()),
         Err(error) => Err(error),
     };
@@ -96,6 +87,33 @@ async fn delete(ctx: &AppCtx, deleting: Deleting<'_>) -> Result<(), JsonRpcError
         }
     }
     outcome
+}
+
+pub(crate) async fn delete_run_chat(ctx: &AppCtx, id: &str) -> Result<(), JsonRpcErrorObject> {
+    let place = ctx.chat.prompts.enter_gate(id);
+    let mut peers = Vec::new();
+    let result = delete_from_peers(ctx, id, place, &mut peers).await;
+    if result.is_err() {
+        for peer in peers {
+            peer.reactivate(id);
+        }
+    }
+    result
+}
+
+async fn delete_from_peers(
+    ctx: &AppCtx,
+    session_id: &str,
+    place: SessionLockWait,
+    peers: &mut Vec<Arc<FacadeConnection>>,
+) -> Result<(), JsonRpcErrorObject> {
+    peers.extend(ctx.chat.facade_hub.deactivate_session(session_id));
+    let stop = ctx.chat.prompts.delete_session(session_id, place);
+    let deleted = stop.run(stop_then_delete(ctx, session_id, peers)).await;
+    if deleted.is_ok() {
+        ctx.chat.prompts.release_session(session_id);
+    }
+    deleted
 }
 
 /// Ends a running turn as `session/close` would, then deletes the session.

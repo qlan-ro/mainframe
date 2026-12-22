@@ -19,6 +19,7 @@ import type { Chat } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon } from '../../../lib/daemon/active-daemon';
 import type { ChatActionHost } from './chat-actions';
 import { getChat, getChatWorkflowRuns } from '../../../lib/api/chats';
+import { runAfterFirstPaint } from '@/lib/after-first-paint';
 import type { AcpClientHandle } from './acp-chat-controller';
 import { ReplayCancelledError } from '@qlan-ro/mainframe-client-core/controller/acp-replay-window';
 import type { ChatStateEvent } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
@@ -95,12 +96,15 @@ export class ChatPlaneLoader {
       host.dispatch({ type: 'background.snapshot', tasks: chat.backgroundActivity?.tasks ?? [] });
     }
     // Workflow runs have no facade frame family; their disk backfill is a
-    // dedicated REST read now that the history payload is no longer fetched.
-    void getChatWorkflowRuns(host.getPort(), host.getDaemonId())
-      .then((runs) => {
-        if (!host.isDisposed()) host.dispatch({ type: 'workflow.runs.seeded', runs });
-      })
-      .catch((err: unknown) => console.warn('[acp-chat] workflow-runs seed failed', err));
+    // dedicated REST read, deferred past the first paint so it does not compete with startup.
+    runAfterFirstPaint(() => {
+      if (host.isDisposed()) return;
+      void getChatWorkflowRuns(host.getPort(), host.getDaemonId())
+        .then((runs) => {
+          if (!host.isDisposed()) host.dispatch({ type: 'workflow.runs.seeded', runs });
+        })
+        .catch((err: unknown) => console.warn('[acp-chat] workflow-runs seed failed', err));
+    });
 
     const profile = chat?.adapterId ?? 'claude';
     const client = host.resolveClient(profile);

@@ -7,6 +7,7 @@
  * therefore stores `remoteId ?? id` and restore maps those back to the current
  * boot's runtime ids by matching either field.
  */
+import { threadIndex } from '@qlan-ro/mainframe-client-core/sessions/view-model/thread-index';
 import type { ThreadListEntry } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { canOpenBeside } from '@/features/workspace-chat/open-session';
 
@@ -17,7 +18,7 @@ function isLocalId(id: string): boolean {
 }
 
 function findEntry(items: readonly ThreadListEntry[], id: string): ThreadListEntry | undefined {
-  return items.find((t) => t.id === id || t.remoteId === id);
+  return threadIndex(items).first.get(id);
 }
 
 /** The transient boot draft carries no `custom`; a session the list returned always does. */
@@ -103,9 +104,9 @@ function validTabIds(items: readonly ThreadListEntry[], activeId: string | null)
 
 /** Prefer an existing remote-keyed entry when both identities are listed. */
 export function canonicalTabId(id: string, items: readonly ThreadListEntry[]): string {
-  const remoteId = items.find((t) => t.id === id)?.remoteId;
+  const remoteId = threadIndex(items).byId.get(id)?.remoteId;
   if (remoteId == null || remoteId === id) return id;
-  return items.some((t) => t.id === remoteId) ? remoteId : id;
+  return threadIndex(items).byId.has(remoteId) ? remoteId : id;
 }
 
 /**

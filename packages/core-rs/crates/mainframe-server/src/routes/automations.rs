@@ -42,6 +42,8 @@ pub(crate) fn unavailable() -> Response {
 pub(crate) fn engine_error(err: EngineError) -> Response {
     use mainframe_automations::error::StoreError;
     match err {
+        EngineError::ChatCleanup => fail(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
+        EngineError::NewRun => fail(StatusCode::CONFLICT, err.to_string()),
         EngineError::Validation { errors } => (
             StatusCode::BAD_REQUEST,
             Json(json!({
@@ -134,7 +136,27 @@ async fn remove(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Respo
     let Some(engine) = engine(&ctx) else {
         return unavailable();
     };
-    match engine.delete(&id).await {
+    let cleanup = async |runs: Vec<String>| {
+        if runs.is_empty() {
+            return Ok(());
+        }
+        let chats = ctx
+            .core
+            .db
+            .call(move |db| db.chats.automation_chat_ids(&runs))
+            .await
+            .map_err(|error| {
+                tracing::warn!(%error, "could not list automation chats");
+                EngineError::ChatCleanup
+            })?;
+        for chat in chats {
+            crate::acp_ws::delete_run_chat(&ctx, &chat)
+                .await
+                .map_err(|_| EngineError::ChatCleanup)?;
+        }
+        Ok(())
+    };
+    match engine.delete(&id, cleanup).await {
         Ok(()) => ok_empty(),
         Err(err) => engine_error(err),
     }

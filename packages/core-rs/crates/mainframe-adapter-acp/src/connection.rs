@@ -164,6 +164,7 @@ impl Wire {
             active.stopping = true;
             let id = active.id.clone();
             drop(turn);
+            self.stream.lock_recover().stopping = true;
             self.cancel_gates();
             return Ok(Some(id));
         }
@@ -223,7 +224,7 @@ impl Wire {
             return;
         }
         self.cancel_gates();
-        self.stream.lock_recover().flush(self.sink.as_deref());
+        self.stream.lock_recover().end_turn(self.sink.as_deref());
         *self.turn.lock_recover() = None;
         if let Some(sink) = &self.sink {
             sink.on_result(turn_result(result));

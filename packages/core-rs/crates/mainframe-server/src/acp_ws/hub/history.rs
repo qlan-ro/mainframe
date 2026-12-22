@@ -172,7 +172,7 @@ fn land_page(
             ..HistoryPageResult::default()
         };
     } else if page.result.stale != Some(true) && !page.containers.is_empty() {
-        stream.prepend_history(page.start, &page.containers, page.len, page.previews);
+        stream.prepend_history(page.start, &page.containers, page.previews);
         if let Some(floor) = page.result.history.floor_item_id.as_deref() {
             stream.set_history_floor(floor);
         }

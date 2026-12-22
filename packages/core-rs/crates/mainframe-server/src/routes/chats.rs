@@ -12,7 +12,6 @@ use axum::routing::{get, patch, post};
 use serde::Deserialize;
 
 use mainframe_types::adapter::EffortLevel;
-use mainframe_types::chat::Chat;
 use mainframe_types::chat_patch::ChatPatch;
 
 use crate::ctx::AppCtx;
@@ -24,88 +23,9 @@ use crate::routes::chat_discard::refuse_if_temporary;
 mod chat_tool_result;
 use chat_tool_result::tool_result;
 
-const TAG_ALLOWED: fn(char) -> bool = |c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
-
-fn tag_ok(tag: &str) -> bool {
-    !tag.is_empty() && tag.chars().all(TAG_ALLOWED)
-}
-
-fn split_csv(value: &str) -> Vec<String> {
-    value
-        .split(',')
-        .map(|s| s.trim())
-        .filter(|s| !s.is_empty())
-        .map(|s| s.to_string())
-        .collect()
-}
-
-#[derive(Deserialize)]
-pub(crate) struct ListQuery {
-    pub(crate) project: Option<String>,
-    pub(crate) tags: Option<String>,
-    pub(crate) synthetic: Option<String>,
-    #[serde(rename = "includeTemporary")]
-    pub(crate) include_temporary: Option<bool>,
-}
-
-pub(crate) async fn list(State(ctx): State<Arc<AppCtx>>, Query(q): Query<ListQuery>) -> Response {
-    // Every parsed tag must match [a-z0-9-]+ or the whole query 400s.
-    let tags_all: Option<Vec<String>> = match &q.tags {
-        Some(raw) => {
-            let parts = split_csv(raw);
-            if !parts.iter().all(|t| tag_ok(t)) {
-                return fail(StatusCode::BAD_REQUEST, "Tag values must match [a-z0-9-]+");
-            }
-            Some(parts)
-        }
-        None => None,
-    };
-    let synth: Vec<String> = q.synthetic.as_deref().map(split_csv).unwrap_or_default();
-    let has_worktree = synth.iter().any(|s| s == "has-worktree");
-    let include_temporary = q.include_temporary.unwrap_or(false);
-    crate::respond::storage(ctx.chat.chat_manager.list_filtered(
-        q.project.as_deref(),
-        tags_all.as_deref(),
-        has_worktree,
-        true,
-        include_temporary,
-    ))
-}
-
-#[derive(Deserialize)]
-pub(crate) struct ListForProjectQuery {
-    #[serde(rename = "includeTemporary")]
-    pub(crate) include_temporary: Option<bool>,
-}
-
-/// `ChatsRepository::list` (backing both the facade and db paths here) is the
-/// SAME unfiltered read `remove_project` uses internally, so it must keep
-/// returning temporary chats; this route filters the result itself instead of
-/// adding a filter to that shared read. Also drops a side chat (temporary with
-/// a parent) even with `include_temporary` set — `list`'s DB-layer filter
-/// already excludes it.
-fn filter_temporary(chats: Vec<Chat>, include_temporary: bool) -> Vec<Chat> {
-    let is_side_chat =
-        |c: &Chat| c.temporary && c.parent_chat_id.as_ref().is_some_and(|p| p.is_some());
-    chats
-        .into_iter()
-        .filter(|c| !is_side_chat(c) && (include_temporary || !c.temporary))
-        .collect()
-}
-
-pub(crate) async fn list_for_project(
-    State(ctx): State<Arc<AppCtx>>,
-    Path(project_id): Path<String>,
-    Query(q): Query<ListForProjectQuery>,
-) -> Response {
-    let include_temporary = q.include_temporary.unwrap_or(false);
-    crate::respond::storage(
-        ctx.chat
-            .chat_manager
-            .list_chats(&project_id)
-            .map(|chats| filter_temporary(chats, include_temporary)),
-    )
-}
+#[path = "chat_list.rs"]
+mod chat_list;
+pub(crate) use chat_list::{list, list_for_project};
 
 pub(crate) async fn get_one(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Response {
     match ctx.chat.chat_manager.try_get_chat(&id) {

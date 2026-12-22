@@ -230,6 +230,17 @@ async fn a_prompt_in_text_blocks_is_read_and_anything_else_is_not() {
         .unwrap();
     assert_eq!(other.files, Files::Saved);
     assert_eq!(other.prompt, None);
+
+    // A prompt line cut inside a multi-byte character is no prompt, not an error.
+    std::fs::write(
+        dir.join("agent-ccc333.jsonl"),
+        b"{\"type\":\"user\",\"x\":\"\xe2\x82\n",
+    )
+    .unwrap();
+    let cut = read_agent_files(root.path(), SESSION, RUN, "ccc333")
+        .await
+        .unwrap();
+    assert_eq!((cut.files, cut.prompt), (Files::Saved, None));
 }
 
 #[tokio::test]
