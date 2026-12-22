@@ -1,6 +1,7 @@
-//! Argument lists for the system OpenSSH client. Every call keeps the person's
-//! own config and keys but forces batch mode, strict host-key checking and no
-//! agent, X11 or config-supplied forwarding. Remote commands are fixed strings.
+//! Argument lists for the system OpenSSH client. Every call that connects keeps
+//! the person's own config and keys but forces batch mode, strict host-key
+//! checking and no agent, X11 or config-supplied forwarding. Remote commands
+//! are fixed strings.
 
 use std::path::Path;
 
@@ -44,8 +45,7 @@ fn finish(mut args: Vec<String>, target: &SshTarget, remote: &[&str]) -> Vec<Str
     args
 }
 
-/// Drops forwards from the person's config. Never on `-O forward`, where it
-/// would also drop that call's own `-L`.
+/// Drops forwards from the person's config, and any `-L` of the same call.
 const NO_CONFIG_FORWARDS: &str = "ClearAllForwardings=yes";
 
 /// Runs the worker script read from stdin with fixed, validated arguments.
@@ -100,30 +100,26 @@ pub fn master_args(target: &SshTarget, control: &Path) -> Vec<String> {
     finish(args, target, &[])
 }
 
+/// Sends `op` to the master on `control`. Reads no config: `-O forward` would
+/// also ask for every forward the person configured for this host.
+fn control_args(control: &Path, op: &str) -> Vec<String> {
+    let mut args = vec!["-F".into(), "/dev/null".into()];
+    args.extend(base(&[]));
+    args.extend(["-S".into(), control.display().to_string()]);
+    args.extend(["-O".into(), op.into()]);
+    args
+}
+
 /// Asks the master whether it is up.
 pub fn check_args(target: &SshTarget, control: &Path) -> Vec<String> {
-    let mut args = base(&[]);
-    args.extend([
-        "-S".into(),
-        control.display().to_string(),
-        "-O".into(),
-        "check".into(),
-    ]);
-    finish(args, target, &[])
+    finish(control_args(control, "check"), target, &[])
 }
 
 /// Asks the master to listen on this Mac's loopback only and forward to the
 /// worker's loopback port on the server.
 pub fn forward_args(target: &SshTarget, control: &Path, local: u16, remote: u16) -> Vec<String> {
-    let mut args = base(&[]);
-    args.extend([
-        "-S".into(),
-        control.display().to_string(),
-        "-O".into(),
-        "forward".into(),
-        "-L".into(),
-        format!("127.0.0.1:{local}:127.0.0.1:{remote}"),
-    ]);
+    let mut args = control_args(control, "forward");
+    args.extend(["-L".into(), format!("127.0.0.1:{local}:127.0.0.1:{remote}")]);
     finish(args, target, &[])
 }
 
@@ -206,6 +202,21 @@ mod tests {
         assert!(!option_values(&args).contains(&NO_CONFIG_FORWARDS));
         let master = master_args(&target, Path::new("/tmp/c"));
         assert!(option_values(&master).contains(&NO_CONFIG_FORWARDS));
+    }
+
+    #[test]
+    fn control_commands_read_no_config_so_they_ask_for_no_configured_forward() {
+        let target = SshTarget::parse("box").unwrap();
+        let control = Path::new("/tmp/c");
+        for (args, reads_config) in [
+            (check_args(&target, control), false),
+            (forward_args(&target, control, 50001, 40002), false),
+            (master_args(&target, control), true),
+            (script_args(&target, &["prepare", "1.2.3"]), true),
+        ] {
+            let skips = args.windows(2).any(|pair| pair == ["-F", "/dev/null"]);
+            assert_eq!(skips, !reads_config, "{args:?}");
+        }
     }
 
     #[test]
