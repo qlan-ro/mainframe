@@ -111,7 +111,7 @@ export function SessionContextMenu({
             Tags
           </ContextMenuItem>
         )}
-        {branch && <ShareBranchItem {...branch} />}
+        {branch && <ShareBranchItem chatId={branch.chatId} />}
         {move && <MoveSessionItem {...move} />}
         <ContextMenuItem data-testid="sessions-ctx-open-workspace" onSelect={onOpenBeside}>
           <PanelRight />

@@ -4,35 +4,23 @@ import { Share2 } from 'lucide-react';
 import { ContextMenuItem } from '@/components/ui/context-menu';
 import { mfToast } from '@/lib/toast';
 import { useSharedWork } from '../cloud/workspace';
-import { useCloudAccount, type Account } from '../cloud/account';
+import { useCloudAccount } from '../cloud/account';
 import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { ShareDialog } from '../shared-sessions';
 import { publisher } from './publish';
+import { shareRequests, useShareAction, type ShareRequest } from './use-share-action';
 
-type Target = { localId: string; chatId: string };
-type Request = Target & { member: string; project: string; account: Account };
-const events = new EventTarget();
-export function ShareBranchItem({ localId, chatId }: Target) {
-  const work = useSharedWork(localId);
-  if (!work?.project) return null;
-  const request: Request = {
-    localId,
-    chatId,
-    member: work.project.membershipId,
-    account: work.account,
-    project: work.project.id,
-  };
+export function ShareBranchItem({ chatId }: { chatId: string }) {
+  const { label, state, run } = useShareAction(chatId);
+  if (state.kind === 'unavailable') return null;
   return (
-    <ContextMenuItem
-      data-testid="sessions-ctx-share"
-      onSelect={() => events.dispatchEvent(new CustomEvent('share', { detail: request }))}
-    >
-      <Share2 /> Share…
+    <ContextMenuItem data-testid="sessions-ctx-share" onSelect={run}>
+      <Share2 /> {label}
     </ContextMenuItem>
   );
 }
 
-function Preview({ request, close }: { request: Request; close: () => void }) {
+function Preview({ request, close }: { request: ShareRequest; close: () => void }) {
   const { project, account, localId, member, chatId } = request;
   const daemon = useDaemonPort();
   const api = useMemo(() => createCloudSharesApi(account.transport, project), [account, project]);
@@ -51,16 +39,16 @@ function Preview({ request, close }: { request: Request; close: () => void }) {
 
 export function BranchHost() {
   const account = useCloudAccount((s) => s.account);
-  const [request, setRequest] = useState<Request>();
+  const [request, setRequest] = useState<ShareRequest>();
   const work = useSharedWork(request?.localId);
   useEffect(() => {
     if (!account) return;
     function open(e: Event) {
-      if (e instanceof CustomEvent) setRequest(e.detail as Request);
+      if (e instanceof CustomEvent) setRequest(e.detail as ShareRequest);
     }
-    events.addEventListener('share', open);
+    shareRequests.addEventListener('share', open);
     return () => {
-      events.removeEventListener('share', open);
+      shareRequests.removeEventListener('share', open);
     };
   }, [account]);
   if (!request || request.account !== account || work?.project?.membershipId !== request.member) return null;
