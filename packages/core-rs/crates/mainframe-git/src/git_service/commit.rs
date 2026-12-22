@@ -1,4 +1,4 @@
-//! Staging, committing, and working-tree change counts.
+//! Staging, committing the index, and working-tree change counts.
 
 use std::path::Path;
 
@@ -40,21 +40,9 @@ impl<E: GitExec> GitService<E> {
         self.commit_locked(message).await
     }
 
-    /// Stages every change (tracked edits, new files, and deletions) and
-    /// commits. Fails with [`GitServiceError::NothingToCommit`] on a clean
-    /// tree, where `git commit` itself would fail with an empty stderr.
-    pub async fn commit_all(&self, message: &str) -> Result<String, GitServiceError> {
-        let _guard = acquire_project_lock(&self.project_path).await;
-        self.git(argv!["add", "-A"]).await?;
-        if self.git(argv!["status", "--porcelain"]).await?.is_empty() {
-            return Err(GitServiceError::NothingToCommit);
-        }
-        self.commit_locked(message).await
-    }
-
     /// Reads the sha back from HEAD rather than from git's summary line, which
     /// reads `[detached HEAD <sha>]` on a detached HEAD.
-    async fn commit_locked(&self, message: &str) -> Result<String, GitServiceError> {
+    pub(super) async fn commit_locked(&self, message: &str) -> Result<String, GitServiceError> {
         self.git(argv!["commit", "-m", message]).await?;
         Ok(self.rev_parse("HEAD").await?)
     }

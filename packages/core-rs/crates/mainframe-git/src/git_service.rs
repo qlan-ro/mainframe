@@ -22,6 +22,7 @@ macro_rules! argv {
 
 mod branches;
 mod commit;
+mod commit_all;
 mod operation;
 mod push;
 mod revs;
