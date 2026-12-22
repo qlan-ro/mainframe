@@ -29,7 +29,8 @@ impl<E: GitExec> GitService<E> {
 
     /// Pushes `branch` (default: the checked-out branch) to `remote`, which
     /// defaults to the branch's upstream remote and then to `origin`. See
-    /// [`Self::remote_branch_for`] for the name it gets there.
+    /// [`Self::remote_branch_for`] for the name it gets there. A branch without
+    /// a live upstream gets the pushed branch as its upstream.
     pub async fn push(
         &self,
         branch: Option<&str>,
@@ -41,15 +42,7 @@ impl<E: GitExec> GitService<E> {
             Some(_) => return Err(GitServiceError::NotOnBranch),
             None => self.checked_out_branch().await?,
         };
-        let upstream = match self.tracking_branches().await {
-            Ok(tracking) => tracking
-                .into_iter()
-                .find(|t| t.branch == branch && !t.tracks_local_branch()),
-            Err(err) => {
-                tracing::debug!(error = %err, "upstream lookup failed before push");
-                None
-            }
-        };
+        let (upstream, set_upstream) = self.upstream_for_push(&branch).await;
         let remote = remote
             .or(upstream.as_ref().map(|t| t.remote.as_str()))
             .unwrap_or("origin")
@@ -59,10 +52,12 @@ impl<E: GitExec> GitService<E> {
         // Fully qualified, so a tag with the same name cannot make it ambiguous.
         let refspec = format!("refs/heads/{branch}:refs/heads/{remote_branch}");
 
-        match self
-            .git_unbounded(argv!["push", END_OF_OPTIONS, &remote, refspec])
-            .await
-        {
+        let mut args = argv!["push"];
+        if set_upstream {
+            args.push("--set-upstream".to_string());
+        }
+        args.extend(argv![END_OF_OPTIONS, &remote, refspec]);
+        match self.git_unbounded(args).await {
             Ok(_) => Ok(PushResult::Success {
                 branch,
                 remote,
@@ -77,6 +72,21 @@ impl<E: GitExec> GitService<E> {
                 })
             }
             Err(err) => Err(err.into()),
+        }
+    }
+
+    /// `branch`'s upstream on a remote, and whether a push should set one.
+    async fn upstream_for_push(&self, branch: &str) -> (Option<BranchTracking>, bool) {
+        match self.tracking_branches().await {
+            Ok(tracking) => {
+                let current = tracking.into_iter().find(|t| t.branch == branch);
+                let missing = current.is_none();
+                (current.filter(|t| !t.tracks_local_branch()), missing)
+            }
+            Err(err) => {
+                tracing::debug!(error = %err, "upstream lookup failed before push");
+                (None, false)
+            }
         }
     }
 

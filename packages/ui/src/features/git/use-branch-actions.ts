@@ -127,9 +127,10 @@ export function useBranchActions({ port, projectId, chatId }: BranchActionsProps
           mfToast.error(`Push rejected: ${result.message}`);
         } else {
           mfToast.success(`Pushed to ${result.remote}/${result.remoteBranch}`);
+          await loadBranches();
         }
       }),
-    [port, projectId, chatId, branches, withBusy],
+    [port, projectId, chatId, branches, loadBranches, withBusy],
   );
 
   const handleMerge = useCallback(

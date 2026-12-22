@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use mainframe_types::git::PushResult;
+use mainframe_types::git::{PullResult, PushResult};
 
 use crate::git_service::test_support::{git, origin_and_clone, real_service};
 
@@ -77,4 +77,39 @@ async fn push_uses_a_differently_named_upstream_only_when_configured() {
     let refspec = "refs/heads/feat/*:refs/heads/me/*";
     git(&clone, &["config", "remote.origin.push", refspec]).await;
     assert_eq!(svc.push(None, None).await.unwrap(), pushed("me/x"));
+}
+
+#[tokio::test]
+async fn first_push_sets_the_upstream_so_pull_and_ahead_counts_work() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_origin, clone) = origin_and_clone(tmp.path()).await;
+    git(&clone, &["checkout", "-qb", "feat/x"]).await;
+    let svc = real_service(&clone);
+
+    assert_eq!(svc.push(None, None).await.unwrap(), pushed("feat/x"));
+
+    assert_eq!(upstream(&clone, "feat/x").await, "origin/feat/x");
+    assert_eq!(
+        svc.pull(None, None, None).await.unwrap(),
+        PullResult::UpToDate
+    );
+    git(&clone, &["commit", "--allow-empty", "-m", "unpushed"]).await;
+    let branches = svc.branches().await.unwrap().local;
+    let feature = branches.iter().find(|b| b.name == "feat/x").unwrap();
+    assert_eq!(feature.ahead, Some(1));
+}
+
+#[tokio::test]
+async fn push_keeps_an_upstream_the_branch_already_has() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_origin, clone) = origin_and_clone(tmp.path()).await;
+    let svc = real_service(&clone);
+
+    git(&clone, &["checkout", "-qb", "feat/x", "origin/main"]).await;
+    assert_eq!(svc.push(None, None).await.unwrap(), pushed("feat/x"));
+    assert_eq!(upstream(&clone, "feat/x").await, "origin/main");
+
+    git(&clone, &["branch", "-q", "--set-upstream-to=main"]).await;
+    assert_eq!(svc.push(None, None).await.unwrap(), pushed("feat/x"));
+    assert_eq!(upstream(&clone, "feat/x").await, "main");
 }

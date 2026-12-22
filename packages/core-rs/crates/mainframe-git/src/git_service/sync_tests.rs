@@ -22,6 +22,7 @@ async fn push_falls_back_to_local_name_without_upstream() {
         &calls,
         &[
             "push",
+            "--set-upstream",
             "--end-of-options",
             "origin",
             "refs/heads/new-branch:refs/heads/new-branch"
