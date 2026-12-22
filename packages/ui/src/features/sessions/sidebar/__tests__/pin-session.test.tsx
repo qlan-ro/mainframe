@@ -19,6 +19,7 @@ import { resetSessionListLoadState } from '../../runtime/list-load-state';
 import { SessionSidebar } from '../../SessionSidebar';
 
 const daemon = new Map<string, Chat>();
+const NEWEST = 'chat-newest';
 
 interface Deferred {
   resolve: () => void;
@@ -44,6 +45,7 @@ function save(id: string, patch: Partial<Chat> = {}): Chat {
 
 beforeEach(() => {
   daemon.clear();
+  save(NEWEST, { updatedAt: new Date(Date.now() + 3_600_000).toISOString() });
   vi.mocked(listChats).mockImplementation(async () => [...daemon.values()]);
   vi.mocked(getChat).mockImplementation(async (_port, id) => daemon.get(id) ?? Promise.reject(new Error('404')));
   vi.mocked(createAcpSession).mockImplementation(async () => save('chat-new'));
@@ -65,14 +67,13 @@ const reload = async () => {
   await flush();
 };
 
-/** The group a chat's row sits under, by the nearest header above it. */
-function groupOf(title: string): string | null {
-  const rows = screen.queryAllByTestId('sessions-row').filter((row) => within(row).queryByText(title));
-  if (rows.length !== 1) return rows.length === 0 ? null : `listed ${rows.length} times`;
-  // The first group's label is the section's parked header; the rest head their own rows.
-  const headers = [screen.getByTestId('sessions-section-jump'), ...screen.queryAllByTestId(/^sessions-group-header-/)];
-  const above = headers.filter((h) => h.compareDocumentPosition(rows[0]!) & Node.DOCUMENT_POSITION_FOLLOWING);
-  return above[above.length - 1]?.textContent ?? null;
+/** Where a chat sits in its project: pinned chats come before NEWEST, which is unpinned and always the freshest. */
+function placeOf(title: string): string {
+  const rows = screen.queryAllByTestId('sessions-row');
+  const at = (text: string) => rows.flatMap((row, index) => (within(row).queryByText(text) ? [index] : []));
+  const [mine, newest] = [at(title), at(NEWEST)];
+  if (mine.length !== 1 || newest.length !== 1) return `listed ${mine.length} times, ${NEWEST} ${newest.length} times`;
+  return mine[0]! < newest[0]! ? 'pinned' : 'recent';
 }
 
 async function clickPin(title: string, label: 'Pin' | 'Unpin') {
@@ -102,7 +103,7 @@ it.each([
   ['a chat created in this app run', startNewChat, 'chat-new'],
   ['a saved chat', async () => void (save('chat-saved'), await reload()), 'chat-saved'],
   [
-    'a fork, leaving its unpinned parent in Today',
+    'a fork, leaving its unpinned parent in place',
     async () => void (save('chat-parent'), save('chat-fork', { parentChatId: 'chat-parent' }), await reload()),
     'chat-fork',
   ],
@@ -110,47 +111,47 @@ it.each([
   mount(sidebar);
   await flush();
   await arrange();
-  expect(groupOf(chatId)).toBe('Today');
+  expect(placeOf(chatId)).toBe('recent');
 
   await clickPin(chatId, 'Pin');
   expect(pinChat).toHaveBeenLastCalledWith(expect.anything(), chatId, true);
-  expect(groupOf(chatId)).toBe('Pinned');
-  if (daemon.has('chat-parent')) expect(groupOf('chat-parent')).toBe('Today');
+  expect(placeOf(chatId)).toBe('pinned');
+  if (daemon.has('chat-parent')) expect(placeOf('chat-parent')).toBe('recent');
 
   save('chat-other');
   await reload();
   await switchTo('chat-other');
-  expect(groupOf(chatId)).toBe('Pinned');
+  expect(placeOf(chatId)).toBe('pinned');
   await switchTo(rowIdOf(chatId));
-  expect(groupOf(chatId)).toBe('Pinned');
+  expect(placeOf(chatId)).toBe('pinned');
 
   // What a turn changes on the daemon copy, short of the pin.
   save(chatId, { ...daemon.get(chatId), updatedAt: new Date(Date.now() + 60_000).toISOString(), totalCost: 0.42 });
   await reload();
-  expect(groupOf(chatId)).toBe('Pinned');
+  expect(placeOf(chatId)).toBe('pinned');
   save(chatId, { ...daemon.get(chatId), displayStatus: 'working', isRunning: true });
   await reload();
-  expect(groupOf(chatId)).toBe('Pinned');
+  expect(placeOf(chatId)).toBe('pinned');
 
   await clickPin(chatId, 'Unpin');
   expect(pinChat).toHaveBeenLastCalledWith(expect.anything(), chatId, false);
-  expect(groupOf(chatId)).toBe('Today');
+  expect(placeOf(chatId)).toBe('recent');
 });
 
 const lastAction = (notice: typeof toast.error) =>
   (notice.mock.lastCall![1] as { action: { onClick: () => void } }).action;
 
 it.each([
-  ['Pin', true, 'Couldn’t pin the chat', 'Today'],
-  ['Unpin', false, 'Couldn’t unpin the chat', 'Pinned'],
-] as const)('%s that the daemon rejects stays put, says so and retries', async (label, pinned, title, group) => {
+  ['Pin', true, 'Couldn’t pin the chat', 'recent'],
+  ['Unpin', false, 'Couldn’t unpin the chat', 'pinned'],
+] as const)('%s that the daemon rejects stays put, says so and retries', async (label, pinned, title, place) => {
   save('chat-saved', { pinned: !pinned });
   mount(sidebar);
   await flush();
   vi.mocked(pinChat).mockRejectedValueOnce(new Error('HTTP 500: sqlite busy'));
 
   await clickPin('chat-saved', label);
-  expect(groupOf('chat-saved')).toBe(group);
+  expect(placeOf('chat-saved')).toBe(place);
   expect(toast.warning).not.toHaveBeenCalled();
   expect(toast.error).toHaveBeenCalledTimes(1);
   expect(toast.error).toHaveBeenCalledWith(title, {
@@ -161,7 +162,7 @@ it.each([
 
   await act(async () => lastAction(toast.error).onClick());
   await flush();
-  expect(groupOf('chat-saved')).toBe(group === 'Today' ? 'Pinned' : 'Today');
+  expect(placeOf('chat-saved')).toBe(place === 'recent' ? 'pinned' : 'recent');
   expect(toast.dismissIfActive).toHaveBeenCalledWith('pin-chat-chat-saved');
   expect(toast.error).toHaveBeenCalledTimes(1);
 });
@@ -184,7 +185,7 @@ it('a pin saved before the list fails to refresh is reported as saved, never as 
 
   await act(async () => lastAction(toast.warning).onClick());
   await flush();
-  expect(groupOf('chat-saved')).toBe('Pinned');
+  expect(placeOf('chat-saved')).toBe('pinned');
   expect(toast.dismissIfActive).toHaveBeenCalledWith('pin-chat-chat-saved');
   expect(toast.warning).toHaveBeenCalledTimes(1);
   expect(toast.error).not.toHaveBeenCalled();
