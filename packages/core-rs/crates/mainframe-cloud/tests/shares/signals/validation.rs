@@ -60,7 +60,7 @@ async fn pending_and_answered_links_share_a_limit_until_expiry() {
     let t = team(&h).await;
     let base = share(&t).await;
     answered(&t, &base).await;
-    for _ in 1..128 {
+    for _ in 1..4 {
         offer(&t, &base).await;
     }
     t.olivia

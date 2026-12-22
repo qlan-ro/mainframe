@@ -79,6 +79,18 @@ pub(crate) fn register(
         }
         return Ok(worker);
     }
+    let active: usize = tx.query_row(
+        "SELECT count(*) FROM project_workers WHERE project_id=?1 AND retired_at IS NULL",
+        [&access.project.id],
+        |r| r.get(0),
+    )?;
+    if active >= 32 {
+        return Err(ApiError::new(
+            axum::http::StatusCode::TOO_MANY_REQUESTS,
+            "worker_limit",
+            "This project already has 32 workers. Retire a worker before adding another.",
+        ));
+    }
     let id = new_id();
     let inserted = tx.execute(
         "INSERT INTO project_workers (id, project_id, name, public_id, project_wide)

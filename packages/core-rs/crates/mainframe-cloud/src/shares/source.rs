@@ -46,5 +46,11 @@ pub(crate) fn lookup(
         .optional()?
         .ok_or_else(unavailable)?;
     let project = project_view(tx, &user, &project)?.ok_or_else(unavailable)?;
-    Ok((Access { project }, id))
+    Ok((
+        Access {
+            project,
+            user_id: user,
+        },
+        id,
+    ))
 }

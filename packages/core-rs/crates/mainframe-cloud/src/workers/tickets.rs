@@ -13,7 +13,6 @@ use crate::access::Access;
 use crate::{ApiError, CloudStore};
 
 const LIFETIME: Duration = Duration::from_secs(300);
-const MAX_TICKETS: usize = 4096;
 const MAX_PER_WORKSPACE: usize = 32;
 
 #[derive(Serialize)]
@@ -35,6 +34,7 @@ pub(crate) struct Check {
 
 #[derive(Clone)]
 struct Session {
+    user_id: String,
     project: String,
     worker: String,
     workspace: String,
@@ -84,6 +84,7 @@ impl Session {
             ApiError::not_found("worker_not_found", "This worker is unavailable.")
         })?;
         Ok(Self {
+            user_id: access.user_id.clone(),
             project: project.clone(),
             worker: worker.to_owned(),
             workspace,
@@ -152,7 +153,14 @@ impl Tickets {
             .values()
             .filter(|s| s.workspace == session.workspace)
             .count();
-        if tickets.len() >= MAX_TICKETS || count >= MAX_PER_WORKSPACE {
+        if count >= MAX_PER_WORKSPACE
+            || crate::limits::ticket_limit(
+                access,
+                tickets
+                    .values()
+                    .map(|s| (s.user_id.as_str(), s.project.as_str())),
+            )
+        {
             return Err(ApiError::new(
                 StatusCode::TOO_MANY_REQUESTS,
                 "ticket_limit",

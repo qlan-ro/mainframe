@@ -225,3 +225,34 @@ async fn migration_preserves_active_personal_shares_without_worker_access() {
     assert!(existing.data().get("workerId").is_none());
     assert!(olivia.list(WORKERS).await.is_empty());
 }
+
+#[tokio::test]
+async fn a_full_project_allows_retries_and_replacements() {
+    let h = Harness::new();
+    let owner = team(&h).await.james;
+    let first = owner.post(WORKERS, registration()).await.str("id");
+    for i in 1..32 {
+        let id = format!("worker_{i}");
+        owner
+            .post(
+                WORKERS,
+                json!({"requestId":id,"name":"Worker","publicId":id}),
+            )
+            .await
+            .data();
+    }
+    let next = json!({"requestId":"next","name":"Worker","publicId":"next"});
+    owner
+        .post(WORKERS, next.clone())
+        .await
+        .fails(StatusCode::TOO_MANY_REQUESTS, "worker_limit");
+    assert_eq!(owner.post(WORKERS, registration()).await.str("id"), first);
+    owner
+        .post(
+            &format!("{WORKERS}/{first}/retire"),
+            json!({"revision":1,"requestId":"remove"}),
+        )
+        .await
+        .data();
+    owner.post(WORKERS, next).await.data();
+}

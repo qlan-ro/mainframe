@@ -150,6 +150,17 @@ async fn removal_unassigns_unfinished_issues_and_keeps_attribution() {
     );
     let done_issue = team.james.get(&done).await.data().clone();
     assert_eq!(done_issue["assigneeId"], json!(team.olivia_membership));
+    let edit =
+        json!({"revision": 2, "assigneeId": team.olivia_membership, "description": "Edited"});
+    assert_eq!(
+        team.james.patch(&done, edit).await.str("assigneeId"),
+        team.olivia_membership
+    );
+    let reopened = team
+        .james
+        .patch(&done, json!({"revision": 3, "status": "open"}))
+        .await;
+    assert_eq!(reopened.data()["assigneeId"], Value::Null);
     let authored = team.james.get(&hers).await.data().clone();
     assert_eq!(authored["authorId"], json!(team.olivia_membership));
     let stale = json!({"revision": 2, "assigneeId": team.olivia_membership});

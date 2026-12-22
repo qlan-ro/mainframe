@@ -11,6 +11,7 @@ mod identity;
 mod invitations;
 mod issues;
 mod knowledge;
+mod limits;
 mod model;
 mod projects;
 mod shares;

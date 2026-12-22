@@ -15,7 +15,6 @@ use crate::workers::tickets::{last_revocation, live_grant};
 use crate::{ApiError, CloudStore};
 
 const LIFETIME: Duration = Duration::from_secs(300);
-const MAX_TICKETS: usize = 4096;
 const MAX_PER_BOT: usize = 32;
 
 #[derive(Serialize)]
@@ -69,6 +68,7 @@ struct Definition {
 
 #[derive(Clone)]
 struct Session {
+    user_id: String,
     project: String,
     worker: String,
     bot: String,
@@ -181,6 +181,7 @@ impl BotTickets {
         let revoked = last_revocation(tx, worker, member)?;
         let expires = Utc::now() + LIFETIME;
         let session = Session {
+            user_id: access.user_id.clone(),
             project: project.clone(),
             worker: worker.to_owned(),
             bot: bot.to_owned(),
@@ -200,7 +201,14 @@ impl BotTickets {
             .values()
             .filter(|s| s.member == session.member && s.bot == session.bot)
             .count();
-        if tickets.len() >= MAX_TICKETS || count >= MAX_PER_BOT {
+        if count >= MAX_PER_BOT
+            || crate::limits::ticket_limit(
+                access,
+                tickets
+                    .values()
+                    .map(|s| (s.user_id.as_str(), s.project.as_str())),
+            )
+        {
             return Err(ApiError::new(
                 StatusCode::TOO_MANY_REQUESTS,
                 "ticket_limit",
