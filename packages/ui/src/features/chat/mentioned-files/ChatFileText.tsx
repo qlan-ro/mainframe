@@ -40,7 +40,11 @@ function CodeFile({ path, text, line }: Props) {
         {large
           ? text
           : lines.map((content, index) => (
-              <CodeBlockLine key={index} variant={index === line ? 'highlighted' : 'default'}>
+              <CodeBlockLine
+                key={index}
+                variant={index === line ? 'highlighted' : 'default'}
+                className={index === line ? 'bg-primary/15' : undefined}
+              >
                 {content}
               </CodeBlockLine>
             ))}
