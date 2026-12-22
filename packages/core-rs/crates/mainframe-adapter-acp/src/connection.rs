@@ -25,10 +25,15 @@ struct Turn {
     stopping: bool,
 }
 
+struct PendingCall {
+    send: oneshot::Sender<Result<Value>>,
+    auto_approve: Option<bool>,
+}
+
 pub struct Wire {
     gate_order: Mutex<()>,
     stdin: StdinWriter,
-    pending: Mutex<HashMap<String, oneshot::Sender<Result<Value>>>>,
+    pending: Mutex<HashMap<String, PendingCall>>,
     turn: Mutex<Option<Turn>>,
     pub stream: Mutex<Stream>,
     pub gates: Gates,
@@ -113,9 +118,30 @@ impl Wire {
             .map_err(|_| AdapterError::DeliveryRejected("Cannot write to the ACP agent".into()))
     }
     pub async fn call(&self, method: &str, params: Value) -> Result<Value> {
+        self.call_with_policy(method, params, None).await
+    }
+
+    pub async fn set_mode(&self, session: &str, target: &str, auto_approve: bool) -> Result<()> {
+        self.call_with_policy(
+            "session/set_mode",
+            json!({"sessionId":session,"modeId":target}),
+            Some(auto_approve),
+        )
+        .await?;
+        Ok(())
+    }
+
+    async fn call_with_policy(
+        &self,
+        method: &str,
+        params: Value,
+        auto_approve: Option<bool>,
+    ) -> Result<Value> {
         let id = nanoid::nanoid!();
         let (send, recv) = oneshot::channel();
-        self.pending.lock_recover().insert(id.clone(), send);
+        self.pending
+            .lock_recover()
+            .insert(id.clone(), PendingCall { send, auto_approve });
         let request = json!({"jsonrpc":"2.0","id":id,"method":method,"params":params});
         let result = async {
             self.write(request)?;
@@ -214,8 +240,14 @@ impl Wire {
                 .cloned()
                 .ok_or(AdapterError::Invariant("Invalid ACP reply"))
         };
-        if let Some(send) = self.pending.lock_recover().remove(id) {
-            if send.send(result).is_err() {
+        if let Some(call) = self.pending.lock_recover().remove(id) {
+            // The next frame can carry a permission request before the mode caller wakes.
+            if let Some(auto_approve) = call.auto_approve
+                && result.is_ok()
+            {
+                self.gates.set_auto_approve(auto_approve);
+            }
+            if call.send.send(result).is_err() {
                 tracing::debug!("ACP reply arrived after its caller left");
             }
             return;

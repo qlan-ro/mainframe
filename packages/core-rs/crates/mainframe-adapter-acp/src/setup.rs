@@ -139,13 +139,12 @@ impl Config {
         };
         let target = select(mode, plan)?;
         let current = &self.options["modes"]["currentModeId"];
+        let auto_approve = provider.id == "agy" && mode == ExecutionMode::Yolo && !plan;
         if current != target {
-            wire.call(
-                "session/set_mode",
-                json!({"sessionId":self.session,"modeId":target}),
-            )
-            .await?;
+            wire.set_mode(&self.session, target, auto_approve).await?;
             self.options["modes"] = json!({"currentModeId":target});
+        } else {
+            wire.gates.set_auto_approve(auto_approve);
         }
         self.mode = mode;
         self.plan = plan;
