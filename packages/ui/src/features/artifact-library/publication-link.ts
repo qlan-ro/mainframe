@@ -1,14 +1,20 @@
-import { getArtifactDraft, markArtifactPublished, type ArtifactDraft } from '@/lib/api/artifacts';
+import type { ArtifactDraft } from '@/lib/api/artifacts';
 import { ApiRequestError } from '@/lib/api/http';
-import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import {
   clearReceipt,
   receiptState,
   type PublicationReceipt,
   type ReceiptScope,
 } from '../published-artifacts/publication-receipt';
+import type { DraftSource } from './draft-source';
 
-type Link = { draft: ArtifactDraft; scope: ReceiptScope; receipt: PublicationReceipt; signal: AbortSignal };
+type Link = {
+  source: DraftSource;
+  draft: ArtifactDraft;
+  scope: ReceiptScope;
+  receipt: PublicationReceipt;
+  signal: AbortSignal;
+};
 
 function moved(version: number) {
   return new Error(
@@ -16,16 +22,16 @@ function moved(version: number) {
   );
 }
 
-export async function linkPublication({ draft, scope, receipt, signal }: Link): Promise<ArtifactDraft> {
+export async function linkPublication({ source, draft, scope, receipt, signal }: Link): Promise<ArtifactDraft> {
   const { version } = receipt.base;
   const retry = new Error(
     `Version ${version} is published. Retry the link on the original worker to update your draft.`,
   );
-  const latest = await getArtifactDraft(draft.projectId, draft.id).catch(() => {
+  const latest = await source.get(draft.id).catch(() => {
     throw retry;
   });
   signal.throwIfAborted();
-  if (scope.worker !== getActiveDaemon().id) throw retry;
+  if (!source.reachesWorker()) throw retry;
   const state = receiptState(latest, receipt);
   if (state !== 'missing') {
     clearReceipt(scope);
@@ -33,7 +39,7 @@ export async function linkPublication({ draft, scope, receipt, signal }: Link): 
     return latest;
   }
   try {
-    const updated = await markArtifactPublished(draft.projectId, draft.id, {
+    const updated = await source.markPublished(draft.id, {
       expectedRevision: latest.revision,
       base: receipt.base,
     });

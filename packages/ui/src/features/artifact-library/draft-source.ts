@@ -1,38 +1,57 @@
 /**
- * Where a library reads and saves private drafts. A linked worker is checked
- * again before every request: the binding, its pairing and its live project.
- * Nothing read from it is stored on this host.
+ * Where a private draft lives. The worker that made it serves it, and every
+ * read and save goes there. A linked worker is checked again before each
+ * request: the binding, its pairing and its live project.
  */
 import {
   type ArtifactDraft,
   type ArtifactDraftSummary,
   type EditArtifactDraftInput,
+  type MarkArtifactPublishedInput,
   editArtifactDraft,
   getArtifactDraft,
   listArtifactDrafts,
+  markArtifactPublished,
 } from '@/lib/api/artifacts';
-import { workerApi } from '@/features/projects/placement/worker-client';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { WorkerUnavailable, workerApi } from '@/features/projects/placement/worker-client';
 import type { DraftLink } from './draft-links';
 import { currentDraftLinks } from './linked-workers';
 
 export interface DraftSource {
+  workerId: string;
+  /** The project's id on that worker. */
+  projectId: string;
+  /** False once a request would reach a different worker than the one opened. */
+  reachesWorker(): boolean;
   list(): Promise<ArtifactDraftSummary[]>;
   get(draftId: string): Promise<ArtifactDraft>;
   edit(draftId: string, input: EditArtifactDraftInput): Promise<ArtifactDraft>;
+  markPublished(draftId: string, input: MarkArtifactPublishedInput): Promise<ArtifactDraft>;
 }
 
-export const localDraftSource = (projectId: string): DraftSource => ({
-  list: () => listArtifactDrafts(projectId),
-  get: (draftId) => getArtifactDraft(projectId, draftId),
-  edit: (draftId, input) => editArtifactDraft(projectId, draftId, input),
-});
+/** Drafts on the worker the app is connected to. */
+export function activeDraftSource(workerId: string, projectId: string): DraftSource {
+  return {
+    workerId,
+    projectId,
+    reachesWorker: () => getActiveDaemon().id === workerId,
+    list: () => listArtifactDrafts(projectId),
+    get: (draftId) => getArtifactDraft(projectId, draftId),
+    edit: (draftId, input) => editArtifactDraft(projectId, draftId, input),
+    markPublished: (draftId, input) => markArtifactPublished(projectId, draftId, input),
+  };
+}
 
 /** The worker no longer confirms this project; nothing was read or saved. */
 export class DraftLinkGone extends Error {
   override name = 'DraftLinkGone';
 }
 
-export function workerDraftSource(activeId: string, projectId: string, link: DraftLink): DraftSource {
+/** The draft can't be reached at all, as opposed to one request failing. */
+export const isUnreachable = (e: unknown) => e instanceof WorkerUnavailable || e instanceof DraftLinkGone;
+
+export function linkedDraftSource(activeId: string, projectId: string, link: DraftLink): DraftSource {
   async function ready() {
     const linked = currentDraftLinks(activeId, projectId);
     if (!linked.some((l) => l.workerId === link.workerId && l.projectId === link.projectId))
@@ -41,17 +60,20 @@ export function workerDraftSource(activeId: string, projectId: string, link: Dra
     const projects = await api.projects();
     if (!projects.some((p) => p.id === link.projectId && p.available !== false))
       throw new DraftLinkGone(`The linked project is no longer on ${api.label}.`);
-    return api;
+    return api.drafts;
   }
-  function own<T extends ArtifactDraftSummary>(draft: T, draftId?: string): T {
-    if (draft.projectId !== link.projectId || draft.base || (draftId && draft.id !== draftId))
+  function own(draft: ArtifactDraft, draftId: string) {
+    if (draft.projectId !== link.projectId || draft.id !== draftId)
       throw new DraftLinkGone('The worker returned a different draft. Nothing was opened.');
     return draft;
   }
   return {
-    list: async () =>
-      (await (await ready()).drafts.list(link.projectId)).filter((d) => d.projectId === link.projectId && !d.base),
-    get: async (draftId) => own(await (await ready()).drafts.get(link.projectId, draftId), draftId),
-    edit: async (draftId, input) => own(await (await ready()).drafts.edit(link.projectId, draftId, input), draftId),
+    ...link,
+    reachesWorker: () => true,
+    list: async () => (await (await ready()).list(link.projectId)).filter((d) => d.projectId === link.projectId),
+    get: async (draftId) => own(await (await ready()).get(link.projectId, draftId), draftId),
+    edit: async (draftId, input) => own(await (await ready()).edit(link.projectId, draftId, input), draftId),
+    markPublished: async (draftId, input) =>
+      own(await (await ready()).markPublished(link.projectId, draftId, input), draftId),
   };
 }

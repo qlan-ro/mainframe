@@ -1,7 +1,13 @@
 import { AlertTriangleIcon, RefreshCwIcon, SaveIcon } from 'lucide-react';
 import type { ArtifactDraft } from '@/lib/api/artifacts';
 import { Button } from '@/components/ui/button';
-import { CodeBlock, CodeBlockContent, CodeBlockHeader, CodeBlockLine, CodeBlockTitle } from '@/components/ui/code-block';
+import {
+  CodeBlock,
+  CodeBlockContent,
+  CodeBlockHeader,
+  CodeBlockLine,
+  CodeBlockTitle,
+} from '@/components/ui/code-block';
 import { computeLineDiff, decodeDraftFile } from './draft-files';
 
 export interface StaleConflictState {
