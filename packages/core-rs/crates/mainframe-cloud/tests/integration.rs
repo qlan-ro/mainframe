@@ -2,6 +2,7 @@
 
 mod artifacts;
 mod bots;
+mod handoffs;
 mod invitations;
 mod issues;
 mod knowledge;

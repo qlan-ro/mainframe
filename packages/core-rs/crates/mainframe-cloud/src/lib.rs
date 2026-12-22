@@ -5,6 +5,7 @@ mod access;
 pub mod artifacts;
 mod bots;
 mod error;
+mod handoffs;
 mod http;
 mod identity;
 mod invitations;
@@ -19,6 +20,7 @@ mod validate;
 mod workers;
 
 pub use error::{ApiError, ApiResult, Body, Data};
+pub use handoffs::{HandoffOffer, HandoffStatus, NewHandoffOffer};
 pub use http::{queue_router, router, service_routes};
 pub use identity::{Caller, VerifiedMember};
 pub use issues::{IssuePatch, NewComment, NewIssue};
