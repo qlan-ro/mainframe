@@ -31,15 +31,26 @@ pub(super) fn target(record: &Staging) -> ContinuationTarget {
     }
 }
 
+/// What the member sends for after the import: neither changes the imported files.
+pub(super) struct Arrival {
+    pub(super) branch: Option<String>,
+    pub(super) next_step: Option<String>,
+}
+
 pub(super) async fn register(
     ctx: &AppCtx,
     project: String,
     receipt: &Receipt,
     contents: Contents,
+    arrival: Arrival,
 ) -> Result<ContinuationTarget, ApiError> {
     let root = ctx.require_project(&project).await?.path;
     if let Some(record) = read(ctx, &project, receipt).await? {
-        if record.root != root || record.contents.as_ref() != Some(&contents) {
+        if record.root != root
+            || record.contents.as_ref() != Some(&contents)
+            || record.branch != arrival.branch
+            || record.next_step != arrival.next_step
+        {
             return Err(conflict(
                 "This move already exists with different details or has finished.",
             ));
@@ -58,6 +69,8 @@ pub(super) async fn register(
         root,
         worktree_dir,
         fingerprint: receipt.fingerprint.clone(),
+        branch: arrival.branch,
+        next_step: arrival.next_step,
         contents: Some(contents),
         chat_id: None,
     };

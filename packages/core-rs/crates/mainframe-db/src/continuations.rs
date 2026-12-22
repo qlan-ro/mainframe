@@ -19,17 +19,21 @@ pub struct Staging {
     pub fingerprint: String,
     pub root: String,
     pub worktree_dir: String,
+    /// The branch the source had checked out.
+    pub branch: Option<String>,
+    /// What the agent does first here, when it named a next step.
+    pub next_step: Option<String>,
     pub contents: Option<Contents>,
     pub chat_id: Option<String>,
 }
 
 pub fn find(db: &Connection, project: &str, id: &str) -> Result<Option<Staging>, DbError> {
     let row = db.query_row(
-        "SELECT fingerprint,root,worktree_dir,payload,chat_id FROM continuations WHERE project_id=? AND move_id=?",
+        "SELECT fingerprint,root,worktree_dir,payload,chat_id,branch,next_step FROM continuations WHERE project_id=? AND move_id=?",
         [project,id],
-        |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get::<_,Option<String>>(3)?,r.get(4)?)),
+        |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get::<_,Option<String>>(3)?,r.get(4)?,r.get(5)?,r.get(6)?)),
     ).optional()?;
-    let Some((fingerprint, root, worktree_dir, payload, chat_id)) = row else {
+    let Some((fingerprint, root, worktree_dir, payload, chat_id, branch, next_step)) = row else {
         return Ok(None);
     };
     Ok(Some(Staging {
@@ -39,6 +43,8 @@ pub fn find(db: &Connection, project: &str, id: &str) -> Result<Option<Staging>,
         root,
         worktree_dir,
         chat_id,
+        branch,
+        next_step,
         contents: payload.map(|raw| serde_json::from_str(&raw)).transpose()?,
     }))
 }
@@ -49,10 +55,10 @@ pub fn stage(db: &Connection, record: &Staging) -> Result<(), DbError> {
         .as_ref()
         .ok_or_else(|| DbError::Invalid("Missing continuation history".into()))?;
     db.execute(
-        "INSERT INTO continuations(move_id,project_id,fingerprint,root,worktree_dir,payload,created_at)
-         VALUES (?,?,?,?,?,?,?)",
+        "INSERT INTO continuations(move_id,project_id,fingerprint,root,worktree_dir,payload,created_at,branch,next_step)
+         VALUES (?,?,?,?,?,?,?,?,?)",
         params![record.move_id,record.project_id,record.fingerprint,record.root,record.worktree_dir,
-          serde_json::to_string(contents)?,now_iso8601()],
+          serde_json::to_string(contents)?,now_iso8601(),record.branch,record.next_step],
     )?;
     Ok(())
 }

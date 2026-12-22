@@ -80,3 +80,38 @@ async fn destination_only_edits_can_exceed_the_transfer_limit() {
     assert_eq!(chat["worktreePath"], pair.moved().to_str().unwrap());
     assert!(std::fs::read(path).unwrap() == bytes);
 }
+
+#[tokio::test]
+async fn branch_and_next_step_outlive_activation_and_cannot_change_on_retry() {
+    let mut pair = Pair::start().await;
+    let stage = format!("POST {}/stage", pair.target);
+    pair.staged["branch"] = json!("feat/review");
+    pair.staged["nextStep"] = json!("Run the tests");
+    for (key, value) in [("branch", " "), ("nextStep", "")] {
+        let mut blank = pair.staged.clone();
+        blank[key] = json!(value);
+        assert_eq!(pair.dest.send(&stage, blank).await.0, 400, "{key}");
+    }
+    let receipt = pair.stage().await;
+    for key in ["branch", "nextStep"] {
+        let mut altered = pair.staged.clone();
+        altered[key] = json!("different");
+        assert_eq!(pair.dest.send(&stage, altered).await.0, 409, "{key}");
+    }
+    pair.dest
+        .data(&format!("POST {}/activate", pair.target), &receipt)
+        .await;
+    let project = pair.project.clone();
+    let stored = pair
+        .dest
+        .ctx
+        .core
+        .db
+        .call(move |db| mainframe_db::continuations::find(db.connection(), &project, MOVE_ID))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(stored.contents.is_none());
+    assert_eq!(stored.branch.as_deref(), Some("feat/review"));
+    assert_eq!(stored.next_step.as_deref(), Some("Run the tests"));
+}

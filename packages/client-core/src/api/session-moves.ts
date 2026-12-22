@@ -30,7 +30,16 @@ export interface MoveReview {
 }
 export type MoveCheck = { advert: DestinationAdvert; fingerprint: string; updatedAt: string };
 type Export = { manifest: Manifest; bundle: string };
-type Stage = Export & { moveId: string; adapterId: string; title: string; rows: PrivateForkRow[] };
+type Stage = Export & {
+  moveId: string;
+  adapterId: string;
+  title: string;
+  rows: PrivateForkRow[];
+  /** The branch the source had checked out. */
+  branch?: string;
+  /** What the agent does first on the destination. Only for the owner's own workers. */
+  nextStep?: string;
+};
 export type CheckoutReview = { git: MoveReview['git']; path: string };
 type Receipt = Pick<MoveLink, 'moveId' | 'fingerprint'>;
 

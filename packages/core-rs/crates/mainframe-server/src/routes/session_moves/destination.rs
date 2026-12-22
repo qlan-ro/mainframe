@@ -20,10 +20,13 @@ use mainframe_types::{
         ForkRow, IMPORTED_HISTORY_ADAPTER_ID, MAX_FORK_BODY_BYTES, MAX_FORK_ROWS, NewPrivateFork,
         completed_turns,
     },
+    session_move::MAX_MOVE_NEXT_STEP_CHARS,
 };
 #[path = "staging.rs"]
 mod staging;
-use staging::{read, register, target};
+use staging::{Arrival, read, register, target};
+
+const MAX_BRANCH_CHARS: usize = 255;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -34,6 +37,8 @@ pub(super) struct Stage {
     rows: Vec<ForkRow>,
     manifest: ContinuationManifest,
     bundle: String,
+    branch: Option<String>,
+    next_step: Option<String>,
 }
 
 pub(super) async fn advertise(
@@ -64,6 +69,15 @@ fn validate(ctx: &AppCtx, body: &Stage) -> Result<Contents, ApiError> {
             "Check the session title and size of the conversation.",
         ));
     }
+    let too_long = |text: &Option<String>, max| {
+        text.as_ref()
+            .is_some_and(|text| text.trim().is_empty() || text.chars().count() > max)
+    };
+    if too_long(&body.branch, MAX_BRANCH_CHARS)
+        || too_long(&body.next_step, MAX_MOVE_NEXT_STEP_CHARS)
+    {
+        return Err(invalid("Check the branch name and the next step."));
+    }
     let rows = completed_turns(&body.rows);
     if rows.is_empty() || rows.len() != body.rows.len() {
         return Err(invalid("Move a conversation with completed turns only."));
@@ -89,11 +103,15 @@ pub(super) async fn stage(
     };
     receipt.check()?;
     let contents = validate(&ctx, &body)?;
+    let arrival = Arrival {
+        branch: body.branch.clone(),
+        next_step: body.next_step.clone(),
+    };
     let bundle = STANDARD
         .decode(body.bundle)
         .map_err(|_| invalid("Invalid Git bundle."))?;
     let _guard = ctx.chat.chat_manager.lock_project_folders(&project).await;
-    let destination = register(&ctx, project, &receipt, contents).await?;
+    let destination = register(&ctx, project, &receipt, contents, arrival).await?;
     match continuation_status(&destination, &receipt.fingerprint)
         .await
         .map_err(git_error)?
