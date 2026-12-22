@@ -51,6 +51,8 @@ pub struct SharedSession {
     pub id: String,
     pub membership_id: String,
     pub kind: SharedKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     pub updated_at: String,
 }
 

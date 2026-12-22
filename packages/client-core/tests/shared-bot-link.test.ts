@@ -59,6 +59,15 @@ describe('connectSharedBot', () => {
     ]);
   });
 
+  it.each([
+    ['a worker that names its conversations', { title: 'Hero copy', running: false, waiting: true }],
+    ['an older worker', {}],
+  ])('lists conversations from %s', async (_name, reported) => {
+    const item = { id: 's1', membershipId: 'olivia', kind: 'direct', updatedAt: '2026-12-19T10:00:00Z', ...reported };
+    const send = vi.fn<SharedBotSend>(async () => reply(200, { data: [item] }));
+    await expect(connectSharedBot(cloud('t1'), 'bot_1', ORIGIN, send).sessions()).resolves.toEqual([item]);
+  });
+
   it('refreshes a refused ticket once, then releases the held ticket on close', async () => {
     const api = cloud('old', 'new');
     const send = vi

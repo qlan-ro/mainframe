@@ -75,6 +75,7 @@ impl Worker {
             (&only["id"], &only["membershipId"], &only["kind"]),
             (&json!(session), &json!(member), &json!("direct"))
         );
+        assert_eq!(only["title"], "Shared Designer conversation");
         assert!(only["updatedAt"].is_string());
         listed
     }

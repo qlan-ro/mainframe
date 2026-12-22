@@ -1,6 +1,16 @@
 export type BotSessionKind = 'direct' | 'consult';
 
-export type BotSessionSummary = { id: string; membershipId: string; kind: BotSessionKind; updatedAt: string };
+export type BotSessionSummary = {
+  id: string;
+  membershipId: string;
+  kind: BotSessionKind;
+  /** The conversation's own title. An older worker sends none. */
+  title?: string;
+  /** Absent when the worker's list doesn't report the state. */
+  running?: boolean;
+  waiting?: boolean;
+  updatedAt: string;
+};
 
 export type BotRow = { id: string; role: 'user' | 'assistant' | 'tool'; text: string; complete: boolean };
 

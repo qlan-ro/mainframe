@@ -7,7 +7,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use super::{SharedBotDefinition, SharedKind, SharedSession};
 use crate::DbError;
 
-const VISIBLE: &str = "SELECT s.id, s.membership_id, s.kind, s.updated_at, s.chat_id
+const VISIBLE: &str = "SELECT s.id, s.membership_id, s.kind, s.updated_at, s.chat_id, c.title
      FROM shared_bot_sessions s JOIN chats c ON c.id = s.chat_id
      WHERE s.bot_id = ?1 AND c.deleted_at IS NULL AND c.status <> 'archived'
      AND EXISTS (SELECT 1 FROM shared_bot_requests r
@@ -20,6 +20,7 @@ fn visible_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<(SharedSession, Stri
             id: row.get(0)?,
             membership_id: row.get(1)?,
             kind: SharedKind::parse(&kind),
+            title: row.get(5)?,
             updated_at: row.get(3)?,
         },
         row.get(4)?,

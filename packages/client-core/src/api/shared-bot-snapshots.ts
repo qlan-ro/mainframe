@@ -16,6 +16,10 @@ function text(value: unknown) {
   return typeof value === 'string' ? value : invalid();
 }
 
+function flag(value: unknown) {
+  return value === undefined || typeof value === 'boolean' ? value : invalid();
+}
+
 function summary(value: unknown): BotSessionSummary {
   const item = record(value);
   const kind = text(item.kind);
@@ -24,6 +28,9 @@ function summary(value: unknown): BotSessionSummary {
     id: item.id as string,
     membershipId: item.membershipId as string,
     kind: kind as BotSessionSummary['kind'],
+    title: item.title === undefined ? undefined : text(item.title),
+    running: flag(item.running),
+    waiting: flag(item.waiting),
     updatedAt: text(item.updatedAt),
   };
 }
