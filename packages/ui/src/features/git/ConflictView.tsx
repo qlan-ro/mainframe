@@ -21,6 +21,11 @@ export interface ConflictViewProps {
   aborting: boolean;
 }
 
+export function conflictTitle(hasConflicts: boolean, activeOperation?: 'merge' | 'rebase'): string {
+  if (!activeOperation) return 'Merge / rebase conflicts';
+  return `${activeOperation === 'rebase' ? 'Rebase' : 'Merge'} ${hasConflicts ? 'conflicts' : 'in progress'}`;
+}
+
 async function confirmAbort(label: string, operation: string): Promise<boolean> {
   return requestGitConfirm({
     title: `${label}?`,
@@ -38,10 +43,6 @@ export function ConflictView({ conflictFiles, activeOperation, onAskAgent, onAbo
   const operation = activeOperation ?? 'operation';
   const abortLabel = activeOperation ? `Abort ${activeOperation}` : 'Abort';
 
-  const headerLabel = operationInProgress
-    ? `${activeOperation === 'rebase' ? 'Rebase' : 'Merge'} in progress`
-    : 'Merge / rebase conflicts';
-
   return (
     <div data-testid="git-conflict-view" className="min-w-[280px]">
       {/* No rounded-t here — the parent card (PANEL_CARD_SHELL) is overflow-hidden with
@@ -49,7 +50,7 @@ export function ConflictView({ conflictFiles, activeOperation, onAskAgent, onAbo
           per the design's edge-to-edge danger header (finding 10.1). */}
       <div className="flex items-center gap-2 border-b border-fail/15 bg-fail/6 px-3 py-2">
         <AlertTriangle size={14} className="shrink-0 text-fail" />
-        <span className="text-sm font-semibold text-fail">{headerLabel}</span>
+        <span className="text-sm font-semibold text-fail">{conflictTitle(hasConflicts, activeOperation)}</span>
         {hasConflicts && (
           <span className="shrink-0 rounded-full border border-fail/30 px-1.5 py-0.5 font-mono text-xs font-bold text-fail">
             {conflictFiles.length}
