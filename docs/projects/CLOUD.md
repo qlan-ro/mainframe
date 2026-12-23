@@ -19,6 +19,7 @@ Copy the Cloud entries from [`.env.example`](../../.env.example) to `.env` next 
 | `MAINFRAME_CLOUD_ORIGINS` | Exact desktop webview origins allowed by CORS, separated by commas. Released builds use `tauri://localhost` on macOS and Linux and `http://tauri.localhost` on Windows. |
 | `MAINFRAME_CLOUD_GITHUB_CLIENT_ID` | Client ID from the OAuth app below |
 | `MAINFRAME_CLOUD_TRUSTED_PROXIES` | Addresses or networks of Traefik, separated by commas |
+| `MAINFRAME_CLOUD_STORAGE_GIB` | Optional: how large the database may grow, in whole GiB. The default is 20. Keep it [well below the size of the volume](#storage-limits). |
 | `MAINFRAME_CLOUD_LOG_LEVEL` | Optional: `error`, `warn` or `info`. Debug output is refused because the HTTP libraries could write tokens. |
 | `CLOUD_PROXY_NETWORK` | Docker network that Traefik uses. The default is `coolify`. |
 | `CLOUD_PROXY_ENTRYPOINT`, `CLOUD_CERT_RESOLVER` | Names from the Traefik configuration. The defaults are `https` and `letsencrypt`, as in Coolify. |
@@ -35,7 +36,7 @@ The image sets these three. Set them yourself when you run the binary without th
 
 At startup the service checks every value and names each variable that is missing or unsafe. The public URL must use https unless its host is loopback. An https public URL needs a trusted proxy, also when the service listens on loopback. So does a listener on other addresses. Only one process can use a database file at a time.
 
-Set `VITE_MAINFRAME_CLOUD_URL` for desktop builds and `EXPO_PUBLIC_MAINFRAME_CLOUD_URL` for mobile builds to the public HTTPS origin without a path. Allow outbound HTTPS from the container to `github.com` and `api.github.com`.
+Set `VITE_MAINFRAME_CLOUD_URL` for desktop builds and `EXPO_PUBLIC_MAINFRAME_CLOUD_URL` for mobile builds to the public HTTPS origin without a path. Set `VITE_MAINFRAME_WORKER_DOMAIN` in the environment of the whole desktop build. The Tauri shell also reads it, to allow page previews from project workspaces, and it does not read Vite’s `.env` files. Allow outbound HTTPS from the container to `github.com` and `api.github.com`.
 
 ### Trusted proxy and request limits
 
@@ -180,7 +181,7 @@ CPU is the limit, not memory. An open share costs about one access check per sec
 Use `createCloudAuthApi` from client-core. Use a transport without a bearer token for device authorization, polling and refresh. See [GitHub's device flow](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#device-flow).
 
 1. POST `/v1/auth/device`. Show `userCode` and open `verificationUri` in the system browser. Keep the opaque Cloud `deviceCode` private.
-2. Wait `interval` seconds, then POST `/v1/auth/token` with `{deviceCode}`. Repeat after `authorization_pending`. Add five seconds to the interval on `slow_down`. Stop on cancellation, `access_denied`, `expired_token` or after `expiresIn` seconds. Provider failures return 503 and leave existing Cloud sessions intact. After a 503 or a dropped connection, keep polling with the same `deviceCode` until it expires. A poll sent while another one is running returns `authorization_pending`. After a dropped connection this can last 25 seconds.
+2. Wait `interval` seconds, then POST `/v1/auth/token` with `{deviceCode}`. Repeat after `authorization_pending`. Add five seconds to the interval on `slow_down`. Stop on cancellation, `access_denied`, `expired_token` or after `expiresIn` seconds. Provider failures return 503 and leave existing Cloud sessions intact. After a 503 or a dropped connection, keep polling with the same `deviceCode` until it expires. A poll sent while another one is running returns `authorization_pending`. After a dropped connection this can last 25 seconds. If the final answer got lost, the same `deviceCode` returns new tokens for the same session for 60 seconds, as long as nobody used the first ones. After that it returns `expired_token`.
 3. Success returns `{accessToken,refreshToken,expiresIn,refreshExpiresIn}`. Lifetimes are in seconds. Send the access token as a bearer token for member requests. Keep it in memory. Store the refresh token in the system keychain or mobile secure storage.
 4. Before access expires, POST `/v1/auth/refresh` with `{refreshToken}`. Serialize refreshes per device and replace both credentials together. Access lasts up to 15 minutes. Rotation preserves the original 90-day deadline. Replaying a spent refresh token revokes that device's session, including its newest credentials, except as described under [Lost refresh answers](#lost-refresh-answers).
 5. With a valid access token, POST `/v1/auth/sign-out` for this device or `/v1/auth/sign-out-everywhere` for the whole account. Clear local credentials and abort that account's requests. Personal worker pairings stay independent.
@@ -243,7 +244,7 @@ The proof works on the daemon that created the invitation. A share served by ano
 
 GET `/v1/projects/{id}/invitations` lists pending invitations without links. DELETE `/v1/projects/{id}/invitations/{invitationId}` withdraws one. The service limits preview, accept and decline to 20 attempts per account per minute.
 
-Only the accepting membership can repeat acceptance. Leaving and rejoining never restores access through a used link. When the owner removes someone, every pending link in the project is revoked. When someone leaves, only the links they created are revoked. A link created before the caller’s last membership in that project ended returns 410 `membership_ended`. The owner can create a new link to invite them back.
+Only the accepting membership can repeat acceptance. While that membership is live, preview also answers that person again, so a retry after a lost answer finishes the join. Leaving and rejoining never restores access through a used link. When the owner removes someone, every pending link in the project is revoked. When someone leaves, only the links they created are revoked. A link created before the caller’s last membership in that project ended returns 410 `membership_ended`. The owner can create a new link to invite them back.
 
 Cloud schema 12 removed email invitations, 13 added sessions and 14 added hand-off expiry. Schema 15 adds device keys. Schema 16 adds the proofs and revokes pending links. Send those invitations again.
 
@@ -272,6 +273,25 @@ Both workers must be online. The signed-in devices talk to Cloud and pass each o
 - A viewer can open four connections per share or offer, up to 32 across projects. An owner can serve 64. Both counts include connections in either role. Each share or offer allows 64, each project 256 and the service 4,096. Pending streams count too. Each account can register 64 public keys.
 - A share stream may carry 8 MiB at once and then 2 MiB per second. Cloud slows it down above that. A hand-off stream closes after 51,000,000 bytes in both directions together.
 - Each project can register 32 active workers. Worker tickets allow 32 per workspace. Shared bot tickets allow 32 per membership per bot. Each ticket pool separately allows 64 per account, 512 per project and 16,384 across the service. A full pool returns 429.
+
+### Storage limits
+
+These keep one account from filling the disk that everyone shares. Cloud schema 22 keeps the totals.
+
+| What | Limit | Code |
+| --- | --- | --- |
+| Projects one account owns | 50 | 409 `project_limit` |
+| Artifact versions in one project | 2 GiB | 413 `project_storage_full` |
+| Artifact versions in all projects one account owns | 5 GiB | 413 `owner_storage_full` |
+| Tasks, comments, instructions, templates, bots, shares, hand-offs, invitations and similar records in one project | 100 MiB | 413 `project_records_full` |
+| The whole database | `MAINFRAME_CLOUD_STORAGE_GIB`, 20 GiB by default | 413 `service_storage_full` |
+
+- **What counts.** The size as stored, so an artifact takes about a third more than its files, plus 512 bytes per row. Archived artifacts and ended shares count too. Artifacts count for the project’s owner, whoever published them.
+- **Making room.** Deleting a project frees everything in it at once. Single artifacts and tasks can’t be deleted. A transfer is refused when it would take the next owner over a limit.
+- **When something is full.** Reading, signing in, finishing tasks, ending shares and removing members still work. A retry of a request that already succeeded does too.
+- **The volume.** It also holds the write-ahead log and, by default, the backups. Each backup can be as large as the database, so `--keep 14` needs room for 15 more copies. Move backups elsewhere and keep fewer if the volume is small. The database file doesn’t shrink after a deletion, but Cloud reuses the space.
+
+An account keeps its 100 newest sessions. A further sign-in ends the oldest one.
 
 ## Desktop refresh
 
