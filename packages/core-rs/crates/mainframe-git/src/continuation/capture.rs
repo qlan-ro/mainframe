@@ -7,8 +7,9 @@ use std::path::Path;
 use super::exec::{MoveGit, split_nul};
 use super::guard::reject_filtered_paths;
 use super::repo::{RepoLayout, Scratch, head_commit, require_settled};
+use super::submodules::reject_dirty_submodules;
 use super::target::exists;
-use super::{ContinuationError, ContinuationResult, MAX_CAPTURE_BYTES};
+use super::{ContinuationError, ContinuationResult, MAX_CAPTURE_BYTES, arrived, worktrees};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Snapshot {
@@ -32,10 +33,16 @@ pub(super) async fn snapshot(
     if !tokio::fs::try_exists(&layout.git_dir.join("index")).await? {
         staged.run(&["read-tree", "HEAD"], None).await?;
     }
+    let others = worktrees::excluded(git, layout).await?;
+    // Git compares racy files when it writes an index, which starts filters.
+    reject_filters(&staged, &others).await?;
     let index_tree = write_tree(&staged).await?;
     unhide_edits(&staged, &layout.root).await?;
-    check_worktree_inputs(&staged, &layout.root).await?;
-    staged.run(&["add", "--all", "--", "."], None).await?;
+    arrived::track(&staged, layout).await?;
+    reject_dirty_submodules(git, &layout.root).await?;
+    check_size(&staged, &layout.root, &others).await?;
+    let add = with_paths(&["add", "--all", "--", "."], &others);
+    staged.run(&add, None).await?;
     let worktree_tree = write_tree(&staged).await?;
     let snapshot = Snapshot {
         head,
@@ -45,12 +52,18 @@ pub(super) async fn snapshot(
     Ok((snapshot, staged))
 }
 
+/// Keeps the index's own time. Git compares a file's contents only when the
+/// file is not older than the index, so a later time would hide a fresh edit.
 async fn copy_index(from: &Path, to: &Path) -> ContinuationResult<()> {
-    match tokio::fs::copy(from, to).await {
-        Ok(_) => Ok(()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(error.into()),
-    }
+    let written = match tokio::fs::metadata(from).await {
+        Ok(meta) => meta.modified()?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error.into()),
+    };
+    tokio::fs::copy(from, to).await?;
+    let copy = tokio::fs::File::options().write(true).open(to).await?;
+    copy.into_std().await.set_modified(written)?;
+    Ok(())
 }
 
 async fn write_tree(git: &MoveGit) -> ContinuationResult<String> {
@@ -87,10 +100,22 @@ async fn unhide_edits(git: &MoveGit, root: &Path) -> ContinuationResult<()> {
     Ok(())
 }
 
-/// Bounds the bytes `git add` would hash and refuses filtered paths before
-/// any filter program could run.
-async fn check_worktree_inputs(git: &MoveGit, root: &Path) -> ContinuationResult<()> {
-    let changed = list(git, &["ls-files", "-z", "-m", "-o", "--exclude-standard"]).await?;
+fn with_paths<'a>(args: &[&'a str], paths: &'a [String]) -> Vec<&'a str> {
+    let paths = paths.iter().map(String::as_str);
+    args.iter().copied().chain(paths).collect()
+}
+
+/// Refuses filtered paths before any filter program could run.
+async fn reject_filters(git: &MoveGit, others: &[String]) -> ContinuationResult<()> {
+    let all = ["ls-files", "-z", "-c", "-o", "--exclude-standard", "--"];
+    let all = list(git, &with_paths(&all, others)).await?;
+    reject_filtered_paths(git, &all, None).await
+}
+
+/// Bounds the bytes `git add` would hash.
+async fn check_size(git: &MoveGit, root: &Path, others: &[String]) -> ContinuationResult<()> {
+    let changed = ["ls-files", "-z", "-m", "-o", "--exclude-standard", "--"];
+    let changed = list(git, &with_paths(&changed, others)).await?;
     let mut bytes = 0u64;
     for path in &changed {
         if let Ok(meta) = tokio::fs::symlink_metadata(root.join(path)).await {
@@ -103,8 +128,7 @@ async fn check_worktree_inputs(git: &MoveGit, root: &Path) -> ContinuationResult
             limit: MAX_CAPTURE_BYTES,
         });
     }
-    let all = list(git, &["ls-files", "-z", "-c", "-o", "--exclude-standard"]).await?;
-    reject_filtered_paths(git, &all, None).await
+    Ok(())
 }
 
 pub(super) async fn list(git: &MoveGit, args: &[&str]) -> ContinuationResult<Vec<String>> {
