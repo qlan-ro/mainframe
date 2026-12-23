@@ -11,13 +11,15 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::Response;
 use axum::routing::{get, post, put};
+use mainframe_automations::credentials::CredentialError;
 use mainframe_automations::interactions::InteractionError;
 use mainframe_automations::ports::to_interaction_summary;
 use serde::Deserialize;
 use serde_json::json;
 
+use crate::credentials::storage_status;
 use crate::ctx::AppCtx;
-use crate::respond::{fail, ok, ok_empty};
+use crate::respond::{fail, fail_code, fail_internal_code, ok, ok_empty};
 use crate::routes::automations::{engine, engine_error, unavailable};
 use crate::routes::body::parse_body;
 
@@ -77,6 +79,22 @@ async fn list_actions(State(ctx): State<Arc<AppCtx>>) -> Response {
 
 // ── credentials ─────────────────────────────────────────────────────────────
 
+/// Every failure has a code. Only a state the user can act on is explained;
+/// the detail of any other stays in the log.
+pub(crate) fn storage_failed(
+    action: &str,
+    label: &str,
+    err: &CredentialError,
+    message: &str,
+) -> Response {
+    let status = storage_status(err);
+    if status == StatusCode::INTERNAL_SERVER_ERROR {
+        let context = format!("{action} credential failed label={label}");
+        return fail_internal_code(&context, err, err.code(), message);
+    }
+    fail_code(status, err.code(), err)
+}
+
 async fn list_credentials(State(ctx): State<Arc<AppCtx>>) -> Response {
     match engine(&ctx) {
         Some(engine) => ok(json!({ "labels": engine.credential_labels().await })),
@@ -92,8 +110,9 @@ async fn get_credential(State(ctx): State<Arc<AppCtx>>, Path(label): Path<String
         return invalid_label(&label);
     }
     match engine.credential_kind(&label).await {
-        Some(kind) => ok(json!({ "label": label, "kind": kind })),
-        None => fail(StatusCode::NOT_FOUND, "credential not found"),
+        Ok(Some(kind)) => ok(json!({ "label": label, "kind": kind })),
+        Ok(None) => fail(StatusCode::NOT_FOUND, "credential not found"),
+        Err(err) => storage_failed("read", &label, &err, "failed to read credential"),
     }
 }
 
@@ -118,11 +137,7 @@ async fn put_credential(
     };
     match engine.set_credential(&label, parsed.token).await {
         Ok(()) => ok_empty(),
-        Err(err) => crate::respond::fail_internal(
-            format!("set credential failed label={}", label),
-            &err,
-            "failed to save credential",
-        ),
+        Err(err) => storage_failed("save", &label, &err, "failed to save credential"),
     }
 }
 
@@ -135,11 +150,7 @@ async fn delete_credential(State(ctx): State<Arc<AppCtx>>, Path(label): Path<Str
     }
     match engine.delete_credential(&label).await {
         Ok(()) => ok_empty(),
-        Err(err) => crate::respond::fail_internal(
-            format!("delete credential failed label={}", label),
-            &err,
-            "failed to delete credential",
-        ),
+        Err(err) => storage_failed("delete", &label, &err, "failed to delete credential"),
     }
 }
 

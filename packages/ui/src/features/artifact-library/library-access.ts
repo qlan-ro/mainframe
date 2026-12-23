@@ -20,12 +20,14 @@ function client(account: Account, project: CloudProject) {
   return api;
 }
 
+/** `access` is what Cloud confirms now. `open` stays through an outage, for the artifact already on screen. */
 export function useLibraryAccess(projectId: string) {
   const work = useSharedWork(projectId);
-  if (!work?.project || !work.snapshot) return null;
-  const { account, project, snapshot } = work;
-  const issues = snapshot.issues.filter((i) => i.projectId === project.id);
-  return { account, project, issues, api: client(account, project) };
+  if (!work?.openProject || !work.open) return { access: null, open: null };
+  const { account, openProject: project } = work;
+  const issues = work.open.issues.filter((i) => i.projectId === project.id);
+  const open = { account, project, issues, api: client(account, project) };
+  return { access: work.project ? open : null, open };
 }
 
 /** Why nobody can publish from this project right now; undefined once they can. */
@@ -47,7 +49,7 @@ export function useWaitingForCloud(projectId: string) {
     : 'Sign in again to see the published artifacts.';
 }
 
-export type LibraryAccess = NonNullable<ReturnType<typeof useLibraryAccess>>;
+export type LibraryAccess = NonNullable<ReturnType<typeof useLibraryAccess>['open']>;
 
 export function publishedBase(project: CloudProject, artifactId: string, version: number): ArtifactDraftBase {
   return { cloudProjectId: project.id, membershipId: project.membershipId, artifactId, version };

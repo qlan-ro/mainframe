@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { OverviewError, OverviewList, OverviewNote, OverviewSection } from '../projects/page/OverviewSection';
 import { useProjects } from '../sessions/use-projects';
 import type { Assignment } from './assignments';
@@ -22,6 +22,7 @@ export function TodaySection({ today, taskOf, missingTask, openTask }: Props) {
   const { items, failed, save } = today;
   const { projects } = useProjects();
   const [added, setAdded] = useState<string>();
+  const addField = useRef<HTMLInputElement>(null);
   const open = items.filter((item) => !item.done);
   return (
     <OverviewSection title="Today" testId="today" detail={open.length > 0 ? `${open.length} open` : undefined}>
@@ -46,11 +47,15 @@ export function TodaySection({ today, taskOf, missingTask, openTask }: Props) {
             missingTask={missingTask}
             openTask={openTask}
             update={(next) => save(items.map((entry) => (sameItem(entry, item) ? next : entry)))}
-            remove={() => save(items.filter((entry) => !sameItem(entry, item)))}
+            remove={() => {
+              save(items.filter((entry) => !sameItem(entry, item)));
+              addField.current?.focus();
+            }}
           />
         )}
       </OverviewList>
       <PersonalItemForm
+        titleRef={addField}
         projects={projects}
         save={(item) => {
           save([...items, item]);

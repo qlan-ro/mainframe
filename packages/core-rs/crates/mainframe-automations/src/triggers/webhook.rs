@@ -6,7 +6,7 @@
 
 use serde_json::Value;
 
-use crate::credentials::{CredentialError, CredentialKind, CredentialStore, Credentials};
+use crate::credentials::{CredentialError, CredentialStore, Credentials};
 use crate::domain::WebhookPreset;
 
 /// Deliveries older than this are dropped when a timestamp is
@@ -173,23 +173,14 @@ pub(crate) async fn ensure_webhook_secret(
     hook_id: &str,
 ) -> Result<String, CredentialError> {
     let label = format!("webhook:{hook_id}");
-    if let Some(existing) = credentials.get(&label).await {
+    if let Some(existing) = credentials.get(&label).await? {
         return Ok(existing.token);
     }
     let mut bytes = [0u8; 32];
     rand::Rng::fill_bytes(&mut rand::rng(), &mut bytes);
     let token = hex::encode(bytes);
     credentials
-        .set(
-            &label,
-            Credentials {
-                kind: CredentialKind::Token,
-                token: token.clone(),
-                extra: None,
-                refresh_token: None,
-                expires_at: None,
-            },
-        )
+        .set(&label, Credentials::token(token.clone()))
         .await?;
     Ok(token)
 }

@@ -1,8 +1,9 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { BotSkill } from '@qlan-ro/mainframe-types';
 import { projectBots } from '@/lib/api/project-bots';
+import { useConfirmBridge } from '@/lib/confirm-bridge';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { DaemonPortProvider } from '../../sessions/runtime/daemon-port-context';
 import { resetBotDirectories } from '../bot-directory';
@@ -50,6 +51,10 @@ it('picks real provider skills, marks one the provider dropped, and retries with
   expect(skills).not.toHaveBeenCalled();
   await user.type(screen.getByTestId('bot-name'), 'Finch');
   await user.type(screen.getByTestId('bot-instructions'), 'Review designs.');
+  await user.keyboard('{Escape}');
+  expect(close).not.toHaveBeenCalled();
+  expect(useConfirmBridge.getState().pending?.body).toBe('This bot is not created yet.');
+  act(() => useConfirmBridge.getState().resolve(false));
   for (const name of ['design-review', 'a11y-check']) {
     await user.click(screen.getByTestId('bot-skills-add'));
     await user.click(await screen.findByTestId(`bot-skills-option-${name}`));

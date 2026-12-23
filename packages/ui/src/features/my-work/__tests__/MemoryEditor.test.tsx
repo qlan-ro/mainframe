@@ -1,7 +1,8 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { useConfirmBridge } from '@/lib/confirm-bridge';
 import { MemoryEditor } from '../MemoryEditor';
 import { readGlobalMemory } from '../my-work-storage';
 
@@ -34,6 +35,9 @@ it('keeps preferences per account and supports cancel and clearing', async () =>
   await press('Memory');
   await user.clear(field());
   await press('Cancel');
+  expect(screen.getByRole('dialog')).toBeVisible();
+  await act(async () => useConfirmBridge.getState().resolve(true));
+  expect(screen.queryByRole('dialog')).toBeNull();
   expect(readGlobalMemory('memory-fixture')).toBe('Use short replies');
   await press('Memory');
   await user.clear(field());

@@ -3,7 +3,8 @@
 //! external absolute-path read, and filesystem browse. Every project-scoped path
 //! flows through `resolve_and_validate_path` / `resolve_readable_path` (symlink
 //! containment); the two non-project endpoints guard with a sensitive-path
-//! blocklist and realpath.
+//! blocklist and realpath. File contents never come from Mainframe's own folders
+//! (`own_files`).
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -237,6 +238,9 @@ async fn file_content(
 
     match resolve_readable_path(&base, file_path).await {
         Some((full, contained)) => {
+            if let Err(err) = ctx.core.own_files.check(&full).await {
+                return err.into_response();
+            }
             read_file(&full, file_path, is_base64, Source::Project { contained }).await
         }
         None if missing_project_file(&base, file_path).await => {
@@ -280,6 +284,9 @@ async fn write_file(
     let Some(full) = resolve_and_validate_path(&base, file_path).await else {
         return fail(StatusCode::FORBIDDEN, "Path outside project");
     };
+    if let Err(err) = ctx.core.own_files.check(&full).await {
+        return err.into_response();
+    }
     match tokio::fs::write(&full, content).await {
         Ok(()) => ok(serde_json::json!({ "path": file_path })),
         Err(err) => crate::respond::fail_internal(
@@ -351,50 +358,6 @@ async fn resolve_absolute(base: &str, requested: &str) -> (String, bool) {
     (absolute, false)
 }
 
-// ── GET /api/files/external ──────────────────────────────────────────────────
-
-async fn external_file_content(Query(q): Query<HashMap<String, String>>) -> Response {
-    let requested = match qget(&q, "path") {
-        Some(p) if !p.is_empty() => p.to_string(),
-        Some(_) => {
-            return fail(
-                StatusCode::BAD_REQUEST,
-                "Too small: expected string to have >=1 characters",
-            );
-        }
-        None => {
-            return fail(
-                StatusCode::BAD_REQUEST,
-                "Invalid input: expected string, received undefined",
-            );
-        }
-    };
-    // `encoding` is absent, or exactly "base64".
-    let encoding = qget(&q, "encoding");
-    if let Some(enc) = encoding
-        && enc != "base64"
-    {
-        return fail(
-            StatusCode::BAD_REQUEST,
-            "Invalid option: expected one of \"base64\"",
-        );
-    }
-    let is_base64 = encoding == Some("base64");
-    // Blocklist the raw path first so sensitive targets are rejected even when
-    // the file does not exist.
-    if is_blocked_external(&requested) {
-        return fail(StatusCode::FORBIDDEN, "Access to this path is not allowed");
-    }
-    let Ok(resolved) = tokio::fs::canonicalize(&requested).await else {
-        return fail(StatusCode::NOT_FOUND, "File not found");
-    };
-    let resolved = resolved.to_string_lossy().into_owned();
-    if is_blocked_external(&resolved) {
-        return fail(StatusCode::FORBIDDEN, "Access to this path is not allowed");
-    }
-    read_file(&resolved, &resolved, is_base64, Source::External).await
-}
-
 // ── shared small helpers ─────────────────────────────────────────────────────
 
 fn basename(p: &str) -> String {
@@ -458,7 +421,7 @@ pub fn router() -> Router<Arc<AppCtx>> {
 
 mod browse;
 mod external;
-use external::{Source, read_file};
+use external::{Source, external_file_content, read_file};
 pub(crate) use external::{document_error, is_blocked_external, is_html};
 
 mod search;

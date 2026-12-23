@@ -1,4 +1,6 @@
 use super::*;
+use crate::credentials::CredentialService;
+use crate::voice::{VoiceConfig, VoiceService};
 use crate::worker_role::personal_worker_from_env as from_env;
 
 #[derive(Debug, thiserror::Error)]
@@ -11,14 +13,20 @@ macro_rules! required {
     };
 }
 
+/// The given voice service, or one that reads its key from `credentials`.
+pub(super) fn voice_over(
+    given: Option<Arc<VoiceService>>,
+    credentials: Option<&Arc<CredentialService>>,
+) -> Arc<VoiceService> {
+    let stored = || VoiceService::new(VoiceConfig::default(), credentials.cloned());
+    given.unwrap_or_else(|| Arc::new(stored()))
+}
+
 impl AppCtxBuilder {
     pub(super) fn assemble(self) -> Result<AppCtx, BuildError> {
-        #[cfg(any(test, feature = "test-support"))]
-        if self.test_defaults {
-            return Ok(self.assemble_test());
-        }
         let services = required!(self, services);
         let core = CoreCtx {
+            own_files: self.own_files,
             db: self.db,
             data_dir: self.data_dir,
             git: required!(self, git),
@@ -34,8 +42,18 @@ impl AppCtxBuilder {
             gateway_key: self.gateway_key,
             personal_worker: self.personal_worker.unwrap_or_else(from_env),
         };
-        let cli_updates = crate::cli_update::CliUpdateManager::for_daemon(&core);
+        let credentials = required!(self, credentials);
         Ok(AppCtx {
+            services: ServicesCtx {
+                attachments: services.attachments,
+                push: services.push,
+                watcher: services.watcher,
+                quota: required!(self, quota),
+                cli_updates: crate::cli_update::CliUpdateManager::for_daemon(&core),
+                automations: required!(self, automations),
+                voice: voice_over(self.voice, Some(&credentials)),
+                credentials: Some(credentials),
+            },
             core,
             infra: InfraCtx {
                 tunnel_boot: Default::default(),
@@ -46,15 +64,6 @@ impl AppCtxBuilder {
                 lsp_manager: required!(self, lsp_manager),
                 ws_clients: required!(self, ws_clients),
                 tunnel_url: required!(self, tunnel_url),
-            },
-            services: ServicesCtx {
-                attachments: services.attachments,
-                push: services.push,
-                watcher: services.watcher,
-                quota: required!(self, quota),
-                cli_updates,
-                voice: self.voice.unwrap_or_default(),
-                automations: required!(self, automations),
             },
             chat: ChatCtx::new(
                 required!(self, chat_manager),

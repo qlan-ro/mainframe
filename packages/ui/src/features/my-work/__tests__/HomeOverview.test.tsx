@@ -28,6 +28,7 @@ it('keeps personal items through edits, completion and the first sign-in, and pu
   await user.click(screen.getByRole('button', { name: 'Edit Check the plan' }));
   await user.clear(screen.getByRole('textbox', { name: 'Item title' }));
   await user.type(screen.getByRole('textbox', { name: 'Item title' }), 'Send the plan{Enter}');
+  expect(screen.getByRole('checkbox', { name: 'Complete Send the plan' })).toHaveFocus();
   await user.click(screen.getByRole('checkbox', { name: 'Complete Send the plan' }));
 
   await share({});
@@ -36,6 +37,7 @@ it('keeps personal items through edits, completion and the first sign-in, and pu
   expect(await screen.findByText('Nothing planned for today.')).toBeVisible();
   await share({});
   await user.click(screen.getByRole('button', { name: 'Remove Send the plan from Today' }));
+  expect(screen.getByRole('textbox', { name: 'New item for today' })).toHaveFocus();
   expect(screen.getByText('Nothing planned for today.')).toBeVisible();
 });
 

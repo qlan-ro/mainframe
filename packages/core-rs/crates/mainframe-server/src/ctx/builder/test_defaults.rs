@@ -1,4 +1,5 @@
 use super::*;
+use crate::orchestration_deps::OrchestrationParts;
 use crate::{RegistryLaunchStopper, RegistryScopeTunnelStopper, build_orchestration};
 use mainframe_services::quota::{QuotaManager, QuotaManagerDeps};
 
@@ -19,6 +20,7 @@ impl AppCtxBuilder {
     fn core_defaults(&mut self) -> CoreCtx {
         CoreCtx {
             db: self.db.clone(),
+            own_files: self.own_files.clone(),
             data_dir: self.data_dir.clone(),
             broadcast: self
                 .broadcast
@@ -61,6 +63,8 @@ impl AppCtxBuilder {
                 })),
             }
         });
+        let credentials = self.credentials.take();
+        let voice = assemble::voice_over(self.voice.take(), credentials.as_ref());
         let tx = core.broadcast.clone();
         let manager = Arc::new(QuotaManager::new(QuotaManagerDeps {
             settings: Arc::new(core.db.clone()),
@@ -77,7 +81,8 @@ impl AppCtxBuilder {
                 quota: self.quota.take().unwrap_or_else(|| manager.clone()),
                 cli_updates: crate::cli_update::CliUpdateManager::for_daemon(core),
                 automations: self.automations.take().flatten(),
-                voice: self.voice.take().unwrap_or_default(),
+                credentials,
+                voice,
             },
             manager,
         )
@@ -172,8 +177,12 @@ impl AppCtxBuilder {
                 core.db.clone(),
                 core.adapter_registry.clone(),
                 core.broadcast.clone(),
-                &core.version,
-                core.port,
+                OrchestrationParts {
+                    version: &core.version,
+                    daemon_port: core.port,
+                    own_files: core.own_files.clone(),
+                    credentials: services.credentials.clone(),
+                },
             )
         });
         let heartbeat_interval_ms = self

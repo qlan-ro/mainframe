@@ -1,6 +1,6 @@
 import type { Project } from '@qlan-ro/mainframe-types';
 import { mfToast } from '@/lib/toast';
-import type { useProjectKnowledge } from '../../cloud/project-knowledge';
+import type { ProjectAccess } from '../../cloud/project-knowledge';
 import { openDirectConversation } from '../../shared-bots/api';
 import type { Audience } from '../../shared-bots/audience';
 import { EditSharedBotDialog } from '../../shared-bots/EditSharedBotDialog';
@@ -25,7 +25,7 @@ interface RemoveProps {
 interface DialogsProps {
   asked?: Asked;
   project: Project;
-  access: ReturnType<typeof useProjectKnowledge>;
+  access: ProjectAccess | null;
   origin: Origin;
   audience?: Audience;
   close: () => void;

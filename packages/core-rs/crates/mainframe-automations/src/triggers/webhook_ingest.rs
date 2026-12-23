@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
-use crate::credentials::CredentialStore;
+use crate::credentials::{CredentialStore, Credentials};
 use crate::domain::{Trigger, WebhookTrigger};
 use crate::engine::Interpreter;
 use crate::error::StoreError;
@@ -68,6 +68,26 @@ impl WebhookDecision {
     }
 }
 
+/// The `Err` reason is for the server log only: a hook nobody armed, an
+/// unsigned delivery and a wrong secret are one 401 on the wire but three
+/// different fixes for whoever is wiring the sender up.
+fn verify(
+    secret: Option<Credentials>,
+    headers: &WebhookHeaders,
+    raw_body: &[u8],
+) -> Result<(), &'static str> {
+    let Some(secret) = secret else {
+        return Err("hook is not armed — no signing secret is provisioned");
+    };
+    if headers.signature.is_none() {
+        return Err("delivery carried no signature header");
+    }
+    if !verify_signature(&secret.token, raw_body, headers.signature.as_deref()) {
+        return Err("signature does not match the hook's secret");
+    }
+    Ok(())
+}
+
 pub struct WebhookProcessor {
     automations: AutomationStore,
     credentials: Arc<dyn CredentialStore>,
@@ -110,7 +130,17 @@ impl WebhookProcessor {
             }
         };
 
-        if let Err(reason) = self.verify(hook_id, headers, raw_body).await {
+        let secret = match self.credentials.get(&format!("webhook:{hook_id}")).await {
+            Ok(secret) => secret,
+            // The sender retries a 500; a 401 would tell it the secret is wrong.
+            Err(err) => {
+                tracing::error!(hook_id, error = %err, "webhook secret unreadable");
+                return WebhookDecision::StartFailed {
+                    error: err.to_string(),
+                };
+            }
+        };
+        if let Err(reason) = verify(secret, headers, raw_body) {
             return WebhookDecision::InvalidSignature.rejected(hook_id, reason);
         }
         let Some(payload) = parse_payload(raw_body, headers.github_event.as_deref()) else {
@@ -131,27 +161,6 @@ impl WebhookProcessor {
         }
         self.start_run(automation, &trigger.id, payload, &delivery)
             .await
-    }
-
-    /// The `Err` reason is for the server log only: a hook nobody armed, an
-    /// unsigned delivery and a wrong secret are one 401 on the wire but three
-    /// different fixes for whoever is wiring the sender up.
-    async fn verify(
-        &self,
-        hook_id: &str,
-        headers: &WebhookHeaders,
-        raw_body: &[u8],
-    ) -> Result<(), &'static str> {
-        let Some(secret) = self.credentials.get(&format!("webhook:{hook_id}")).await else {
-            return Err("hook is not armed — no signing secret is provisioned");
-        };
-        if headers.signature.is_none() {
-            return Err("delivery carried no signature header");
-        }
-        if !verify_signature(&secret.token, raw_body, headers.signature.as_deref()) {
-            return Err("signature does not match the hook's secret");
-        }
-        Ok(())
     }
 
     /// Bypasses TriggerFirer so a duplicate (200 no-op) and a start failure

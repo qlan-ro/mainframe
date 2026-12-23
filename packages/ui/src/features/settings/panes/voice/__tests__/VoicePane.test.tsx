@@ -1,7 +1,8 @@
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { DaemonMeta } from '@qlan-ro/mainframe-types';
+import type { CredentialRequestEnded, DaemonMeta } from '@qlan-ro/mainframe-types';
+import { FakeWorker } from '@/features/credentials/__tests__/fake-worker';
 import { reloadRemoteDaemons } from '@/features/daemon/use-daemon-registry';
 import { stopReading } from '@/features/voice/read-aloud';
 import { VOICE_DEFAULTS, useVoicePrefs } from '@/features/voice/voice-prefs';
@@ -15,24 +16,41 @@ const SSH: DaemonMeta = { id: 'ssh:build', kind: 'remote', label: 'Build server'
 
 const reconnect = vi.hoisted(() => vi.fn());
 const paired = vi.hoisted(() => ({ list: [] as unknown[] }));
+const approval = vi.hoisted(() => ({
+  check: vi.fn<(workerId: string) => Promise<void>>(),
+  open: vi.fn<(workerId: string, requestId: string) => Promise<void>>(),
+  listeners: new Set<(ended: unknown) => void>(),
+}));
 vi.mock('@/lib/host', () => ({
   getHost: () => ({
     daemon: { port: async () => 4000 },
     app: { getLocalVoiceToken: async () => 'local-token' },
     daemons: { list: async () => paired.list, getToken: async (id: string) => `${id}-token` },
     personalWorkers: { list: async () => [], reconnect },
+    credentialApproval: {
+      check: approval.check,
+      open: approval.open,
+      onEnded: async (listener: (ended: unknown) => void) => {
+        approval.listeners.add(listener);
+        return () => approval.listeners.delete(listener);
+      },
+    },
   }),
 }));
 
 type Sent = { method: string; url: string; auth: string; body?: unknown };
 let sent: Sent[];
 let keys: Record<string, boolean>;
+let studio: FakeWorker;
 let answer: (request: Sent) => Response | undefined;
 
 beforeEach(async () => {
   sent = [];
   keys = {};
   answer = () => undefined;
+  studio = new FakeWorker();
+  approval.check.mockReset().mockResolvedValue();
+  approval.open.mockReset().mockResolvedValue();
   reconnect.mockReset();
   useVoicePrefs.setState(VOICE_DEFAULTS);
   setActiveDaemon({ id: 'local', kind: 'local', label: 'This Mac', baseUrl: 'http://127.0.0.1:4000', token: null });
@@ -47,9 +65,10 @@ beforeEach(async () => {
     sent.push(request);
     const special = answer(request);
     if (special) return special;
-    const { origin } = new URL(url);
+    const { origin, pathname } = new URL(url);
+    if (pathname.startsWith('/api/credentials')) return studio.fetch(url, init);
     if (request.method === 'GET') return Response.json({ success: true, data: { hasKey: keys[origin] ?? false } });
-    keys[origin] = request.method === 'PUT';
+    keys[origin] = false;
     return Response.json({ success: true });
   });
 });
@@ -69,25 +88,69 @@ async function show(...workers: DaemonMeta[]) {
 const row = (id: string) => screen.getByTestId(`voice-key-${id}`);
 const writes = () => sent.filter(({ method }) => method !== 'GET');
 
-it('shows whether each worker has a key, and gives one to the worker it was entered for', async () => {
+const ended = (outcome: CredentialRequestEnded['outcome']) => {
+  if (outcome === 'approved') keys['https://studio.example'] = true;
+  const requestId = studio.waiting[0]!.id;
+  act(() => approval.listeners.forEach((listener) => listener({ workerId: 'studio', requestId, outcome })));
+};
+
+async function askForKey(id: string) {
+  await userEvent.click(await screen.findByTestId(`voice-key-${id}-add`));
+  await userEvent.click(await screen.findByTestId('voice-key-enter'));
+}
+
+it('shows whether each worker has a key, and asks for one on the worker it is for', async () => {
   keys['http://127.0.0.1:4000'] = true;
   await show(STUDIO);
   await waitFor(() => expect(row('local')).toHaveTextContent('Key set'));
   await waitFor(() => expect(row('studio')).toHaveTextContent('No key'));
-  await userEvent.click(screen.getByTestId('voice-key-studio-add'));
+  await askForKey('studio');
   const dialog = screen.getByRole('dialog', { name: 'Voice key for Studio' });
-  expect(dialog).toHaveTextContent('Stays in memory on Studio until Mainframe quits there.');
-  await userEvent.type(within(dialog).getByLabelText('OpenAI key'), ' sk-new {Enter}');
-  await waitFor(() => expect(row('studio')).toHaveTextContent('Key set'));
-  expect(writes()).toEqual([
+  await waitFor(() => expect(within(dialog).getByRole('status')).toHaveTextContent('Waiting for you'));
+  expect(writes()).toMatchObject([
     {
-      method: 'PUT',
-      url: 'https://studio.example/api/voice/key',
+      method: 'POST',
+      url: 'https://studio.example/api/credentials/requests',
       auth: 'Bearer studio-token',
-      body: { key: 'sk-new' },
+      body: { change: { action: 'create', purpose: 'voice', hosts: ['api.openai.com'] } },
     },
   ]);
-  expect(document.body).not.toHaveTextContent('sk-new');
+  expect(approval.open).toHaveBeenCalledExactlyOnceWith('studio', studio.waiting[0]!.id);
+  expect(document.querySelector('input[type="password"]')).toBeNull();
+  ended('approved');
+  await waitFor(() => expect(row('studio')).toHaveTextContent('Key set'));
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('notices an approval that came after its dialog was closed', async () => {
+  await show(STUDIO);
+  await askForKey('studio');
+  await screen.findByTestId('voice-key-show-window');
+  await userEvent.click(screen.getByTestId('voice-key-close'));
+  expect(row('studio')).toHaveTextContent('No key');
+  ended('approved');
+  await waitFor(() => expect(row('studio')).toHaveTextContent('Key set'));
+});
+
+it('says that a declined request saved nothing', async () => {
+  await show(STUDIO);
+  await askForKey('studio');
+  await screen.findByTestId('voice-key-show-window');
+  ended('declined');
+  expect(within(screen.getByRole('dialog')).getByRole('status')).toHaveTextContent('You declined');
+  expect(screen.getByTestId('voice-key-enter')).toHaveTextContent('Try again');
+});
+
+it('asks before a worker without a keychain saves a key in a file', async () => {
+  studio.refuse['POST /api/credentials/requests'] = 'plaintext_not_accepted';
+  await show(STUDIO);
+  await askForKey('studio');
+  expect(await screen.findByTestId('plaintext-consent')).toHaveTextContent('Studio has no keychain');
+  studio.refuse = {};
+  await userEvent.click(screen.getByRole('button', { name: 'Save in the file' }));
+  await screen.findByTestId('voice-key-show-window');
+  expect(studio.status.storage).toBe('plaintext');
+  expect(studio.waiting).toHaveLength(1);
 });
 
 it('removes a key after asking, and ends the conversation that runs on it', async () => {
@@ -123,11 +186,11 @@ it.each<[string, () => Response, string]>([
   await waitFor(() => expect(row('studio')).toHaveTextContent('No key'));
 });
 
-it('never sends a key over an unencrypted address', async () => {
+it('asks for nothing on a worker with an unencrypted address', async () => {
+  approval.check.mockRejectedValue({ code: 'insecure_transport', message: '' });
   await show(LAN);
-  await userEvent.click(await screen.findByTestId('voice-key-lan-add'));
-  await userEvent.type(screen.getByLabelText('OpenAI key'), 'sk-new{Enter}');
-  expect(await screen.findByRole('alert')).toHaveTextContent('unencrypted address');
+  await askForKey('lan');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Lab is connected without encryption');
   expect(writes()).toEqual([]);
 });
 

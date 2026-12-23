@@ -1,4 +1,6 @@
-import { createHttpClient } from '@qlan-ro/mainframe-client-core/api/http';
+import type { CredentialChange, CredentialRequest } from '@qlan-ro/mainframe-types';
+import { createCredentialsApi } from '@qlan-ro/mainframe-client-core/api/credentials';
+import { ApiRequestError, createHttpClient } from '@qlan-ro/mainframe-client-core/api/http';
 import type { ClientFetch } from '@qlan-ro/mainframe-client-core/api/http-port';
 import { createVoiceApi, type VoiceApi } from '@qlan-ro/mainframe-client-core/api/voice';
 import { LOCAL_WORKER } from '@/features/projects/placement/placement-store';
@@ -11,13 +13,14 @@ const ANSWER_WAIT_MS = 8_000;
 const timedFetch: ClientFetch = (url, init) =>
   browserFetch(url, { ...init, signal: AbortSignal.timeout(ANSWER_WAIT_MS) });
 
-/** This computer's daemon holds the key and pays for voice, whichever worker the chat runs on. */
-async function client(fetcher: ClientFetch = browserFetch): Promise<VoiceApi> {
-  const host = getHost();
-  const [port, token] = await Promise.all([host.daemon.port(), host.app.getLocalVoiceToken()]);
-  const endpoint = { getBaseUrl: () => `http://127.0.0.1:${port}`, getToken: () => token };
-  return createVoiceApi(createHttpClient(endpoint, fetcher));
+async function localHttp(token: string | null, fetcher: ClientFetch) {
+  const port = await getHost().daemon.port();
+  return createHttpClient({ getBaseUrl: () => `http://127.0.0.1:${port}`, getToken: () => token }, fetcher);
 }
+
+/** This computer's daemon holds the key and pays for voice, whichever worker the chat runs on. */
+const client = async (fetcher: ClientFetch = browserFetch): Promise<VoiceApi> =>
+  createVoiceApi(await localHttp(await getHost().app.getLocalVoiceToken(), fetcher));
 
 export const voiceApi: Pick<VoiceApi, 'status' | 'startLive' | 'endLive' | 'transcribe'> = {
   status: async () => (await client()).status(),
@@ -26,38 +29,54 @@ export const voiceApi: Pick<VoiceApi, 'status' | 'startLive' | 'endLive' | 'tran
   transcribe: async (recording) => (await client()).transcribe(recording),
 };
 
-/** A key may cross the network only encrypted. An SSH worker is reached through a port of this computer. */
-export class InsecureWorker extends Error {
-  override name = 'InsecureWorker';
-}
-
-function refuseInsecure(baseUrl: string): void {
-  const { protocol, hostname } = new URL(baseUrl);
-  if (protocol !== 'https:' && hostname !== '127.0.0.1') throw new InsecureWorker();
-}
-
-/** The voice routes of one of this person's own workers, through the pairing it already has. */
-async function keyClient(workerId: string, sendsKey = false): Promise<VoiceApi> {
-  if (workerId === LOCAL_WORKER) return client(timedFetch);
+/** One of this person's other workers, through the pairing it already has. */
+async function pairedHttp(workerId: string) {
   const { endpoint } = await workerApi(workerId);
-  if (sendsKey) refuseInsecure(endpoint.baseUrl);
-  return createVoiceApi(
-    createHttpClient({ getBaseUrl: () => endpoint.baseUrl, getToken: () => endpoint.token }, timedFetch),
-  );
+  return createHttpClient({ getBaseUrl: () => endpoint.baseUrl, getToken: () => endpoint.token }, timedFetch);
 }
+
+const keyClient = async (workerId: string) =>
+  workerId === LOCAL_WORKER ? client(timedFetch) : createVoiceApi(await pairedHttp(workerId));
+
+const credentials = async (workerId: string) =>
+  createCredentialsApi(await (workerId === LOCAL_WORKER ? localHttp(null, timedFetch) : pairedHttp(workerId)));
 
 export const hasVoiceKey = async (workerId: string) => (await (await keyClient(workerId)).status()).hasKey;
 
 export const removeVoiceKey = async (workerId: string) => (await keyClient(workerId)).clearKey();
 
-/** The one place a voice key is handed over, to this computer unless another worker is named. */
-export async function saveVoiceKey(key: string, workerId: string = LOCAL_WORKER): Promise<void> {
-  await (await keyClient(workerId, true)).setKey({ key: key.trim() });
+const VOICE_KEY = {
+  action: 'create',
+  name: 'OpenAI voice',
+  purpose: 'voice',
+  hosts: ['api.openai.com'],
+  access: 'read_write',
+} satisfies CredentialChange;
+
+const savedKey = async (api: ReturnType<typeof createCredentialsApi>) =>
+  (await api.list()).find(({ purpose }) => purpose === 'voice');
+
+/** Asks for a new key, or for another value of the one there is. The approval window takes the key itself. */
+export async function askForVoiceKey(workerId: string): Promise<CredentialRequest> {
+  const api = await credentials(workerId);
+  try {
+    return await api.ask(VOICE_KEY);
+  } catch (error) {
+    if (!(error instanceof ApiRequestError) || error.code !== 'voice_key_exists') throw error;
+    const saved = await savedKey(api);
+    if (!saved) throw error;
+    return api.ask({ action: 'replace_value', credentialId: saved.id });
+  }
 }
 
-/** How long the worker keeps what `saveVoiceKey` gives it: in memory, until it quits. */
-export const KEY_LIFETIME = {
-  here: 'Stays in memory on this Mac until Mainframe quits.',
-  there: (worker: string) => `Stays in memory on ${worker} until Mainframe quits there.`,
-  again: 'Mainframe asks for the key again after it restarts.',
-};
+/** Resolves while the request waits, and rejects with how it ended. */
+export const readVoiceKeyRequest = async (workerId: string, id: string) => (await credentials(workerId)).request(id);
+
+/** Whether the worker saved a key since `request` was made. A replaced key was there before, too. */
+export async function savedSince(workerId: string, request: CredentialRequest): Promise<boolean> {
+  const saved = await savedKey(await credentials(workerId));
+  return saved !== undefined && Date.parse(saved.updatedAt) >= request.createdAt;
+}
+
+/** Lets the worker keep keys in a file without encryption, where it has no keychain. */
+export const acceptPlaintext = async (workerId: string) => (await credentials(workerId)).acceptPlaintext(true);

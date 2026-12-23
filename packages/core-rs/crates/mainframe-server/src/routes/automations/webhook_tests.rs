@@ -6,7 +6,12 @@ use reqwest::StatusCode;
 use serde_json::{Value, json};
 use sha2::Sha256;
 
-use crate::routes::automations_test_support::{AutomationsHarness, automations_ctx, notify_body};
+use mainframe_automations::credentials::KeychainState;
+
+use crate::credentials::test_support::World;
+use crate::routes::automations_test_support::{
+    AutomationsHarness, automations_ctx, automations_over, notify_body,
+};
 use crate::routes::route_test_support::answer;
 
 /// An automation listening on `hook`, with the secret registering handed back.
@@ -35,6 +40,23 @@ async fn deliver(
         request = request.header("x-github-delivery", delivery);
     }
     answer(request).await
+}
+
+#[tokio::test]
+async fn without_a_keychain_a_hook_is_armed_once_the_file_was_accepted() {
+    let world = World::unregistered(KeychainState::Unavailable).await;
+    let store = world.service.for_automations();
+    let h = automations_over(store, tempfile::tempdir().unwrap()).await;
+    let trigger = json!({ "kind": "webhook", "id": "wt", "hookId": "hook-1" });
+    let id = h.create(notify_body("Watch", json!([trigger]))).await;
+    let register = format!("POST /api/automations/{id}/webhooks/wt/register");
+    let (status, body) = h.client.send(&register, "").await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["code"], "plaintext_not_accepted");
+
+    world.service.accept_plaintext(true).await.unwrap();
+    let armed = h.client.data(&register, "").await;
+    assert!(armed["secret"].is_string(), "{armed}");
 }
 
 #[tokio::test]

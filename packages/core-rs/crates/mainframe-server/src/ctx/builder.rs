@@ -5,6 +5,7 @@ pub struct AppCtxBuilder {
     pub(super) test_defaults: bool,
     db: Db,
     data_dir: PathBuf,
+    own_files: OwnFiles,
     git: Option<GitFactory>,
     services: Option<Services>,
     broadcast: Option<broadcast::Sender<DaemonEvent>>,
@@ -21,6 +22,7 @@ pub struct AppCtxBuilder {
     lsp_manager: Option<Arc<LspManager>>,
     plugin_manager: Option<Arc<PluginManager>>,
     automations: Option<Option<Arc<AutomationsEngine>>>,
+    credentials: Option<Arc<crate::credentials::CredentialService>>,
     orchestration: Option<Arc<OrchestrationService>>,
     quota: Option<Arc<dyn QuotaService>>,
     voice: Option<Arc<crate::voice::VoiceService>>,
@@ -40,6 +42,7 @@ impl AppCtxBuilder {
             #[cfg(any(test, feature = "test-support"))]
             test_defaults: false,
             db,
+            own_files: OwnFiles::new([data_dir.clone()]),
             data_dir,
             git: None,
             services: None,
@@ -57,6 +60,7 @@ impl AppCtxBuilder {
             lsp_manager: None,
             plugin_manager: None,
             automations: None,
+            credentials: None,
             orchestration: None,
             quota: None,
             voice: None,
@@ -69,6 +73,11 @@ impl AppCtxBuilder {
             resolved_path: None,
             tunnel_url: None,
         }
+    }
+    /// Where `config.json` is, when that is not the data directory.
+    pub fn config_dir(mut self, value: PathBuf) -> Self {
+        self.own_files = OwnFiles::new([self.data_dir.clone(), value]);
+        self
     }
     pub fn git(mut self, value: GitFactory) -> Self {
         self.git = Some(value);
@@ -134,6 +143,10 @@ impl AppCtxBuilder {
         self.automations = Some(value);
         self
     }
+    pub fn credentials(mut self, value: Arc<crate::credentials::CredentialService>) -> Self {
+        self.credentials = Some(value);
+        self
+    }
     pub fn orchestration(mut self, value: Arc<OrchestrationService>) -> Self {
         self.orchestration = Some(value);
         self
@@ -179,6 +192,10 @@ impl AppCtxBuilder {
         self
     }
     pub fn build(self) -> Result<AppCtx, BuildError> {
+        #[cfg(any(test, feature = "test-support"))]
+        if self.test_defaults {
+            return Ok(self.assemble_test());
+        }
         self.assemble()
     }
 }
