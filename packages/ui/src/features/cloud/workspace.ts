@@ -218,8 +218,12 @@ export function endedBy(person: Person, localId: string) {
 }
 
 /** The Cloud project behind each linked local one, on every worker this person used, by `copyKey`. */
-export const linkedCopies = (person: Person) =>
-  new Map(linkedSeats(person).map(({ workerId, localId, projectId }) => [copyKey(workerId, localId), projectId]));
+export function linkedCopies(person: Person, projects: readonly Binding[]) {
+  const seats = new Map(projects.map((p) => [p.id, p.membershipId]));
+  // Someone who left and joined again has a new copy. The one from before stays private.
+  const live = linkedSeats(person).filter((s) => (seats.get(s.projectId) ?? s.membershipId) === s.membershipId);
+  return new Map(live.map(({ workerId, localId, projectId }) => [copyKey(workerId, localId), projectId]));
+}
 
 export function useDraftMemberships() {
   const account = useCloudAccount((state) => state.account);

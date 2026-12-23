@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { resetHostForTesting } from '@/lib/host';
+import { reloadProjects } from '@/store/projects';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { fakeCloud } from '../../branch-view/__tests__/fake-cloud';
@@ -19,9 +20,9 @@ import { chat, installWorkers, project, show, workers } from './workers-fixture'
 const NORTHWIND = { id: 'proj-northwind', name: 'Northwind', membershipId: 'mem-olivia', role: 'member' };
 const ATLAS = { id: 'proj-atlas', name: 'Atlas', membershipId: 'mem-olivia-2', role: 'member' };
 
-const link = (workerId: string, localId: string) =>
+const link = (workerId: string, localId: string, membershipId = NORTHWIND.membershipId) =>
   localStorage.setItem(
-    `mf:project-link:${JSON.stringify([workerId, 'acc-olivia', NORTHWIND.id, NORTHWIND.membershipId])}`,
+    `mf:project-link:${JSON.stringify([workerId, 'acc-olivia', NORTHWIND.id, membershipId])}`,
     localId,
   );
 
@@ -134,4 +135,15 @@ it('offers a Cloud project no worker has, and not one that is linked', async () 
   expect(await screen.findByTestId('shared-project-proj-atlas')).toHaveTextContent('Not set up here');
   await waitFor(() => expect(screen.queryByTestId('shared-project-proj-northwind')).toBeNull());
   expect(within(await screen.findByTestId('project-home-p-studio')).getByText('Northwind')).toBeInTheDocument();
+});
+
+it('marks only the new copy as shared after someone left a project and joined it again', async () => {
+  workers.local.projects = [project('p-local', 'Northwind before'), project('p-again', 'Northwind')];
+  link('local', 'p-local', 'mem-before-leaving');
+  link('local', 'p-again');
+  show();
+  await act(() => reloadProjects(Number(new URL(workers.local.baseUrl).port)));
+  const again = await screen.findByTestId('project-home-p-again');
+  expect(within(again).getByLabelText('Shared project')).toBeInTheDocument();
+  expect(within(screen.getByTestId('project-home-p-local')).queryByLabelText('Shared project')).toBeNull();
 });
