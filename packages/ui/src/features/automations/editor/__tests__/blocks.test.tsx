@@ -116,6 +116,16 @@ it('Loop: edits the mode and the pass ceiling', async () => {
   expect(steps()).toEqual([{ ...LOOP, mode: 'while', maxIterations: 5 }]);
 });
 
+it('Loop: a condition can read a step of its own body', async () => {
+  const body: AutomationStep = { id: 'poll', kind: 'ask_agent', prompt: [] };
+  const steps = renderRecipe([{ ...LOOP, steps: [body] }]);
+  await click('automations-condition-add-b1');
+  await click('automations-condition-b1-0-token-picker');
+  await click('automations-condition-b1-0-token-picker-option-poll-result');
+  const token = { stepId: 'poll', output: 'result' };
+  expect(steps()).toEqual([{ ...LOOP, conditions: [{ token, comparator: 'is' }], steps: [body] }]);
+});
+
 it('Retry: names the actions a retry would run twice, counting one it cannot look up', () => {
   const catalog = [action('create_pr', 'Open a pull request', false), action('read', 'Read a file', true)];
   renderRecipe([retry('create_pr', 'read', 'deleted.action')], { catalog });

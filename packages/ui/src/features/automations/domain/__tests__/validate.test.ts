@@ -26,6 +26,16 @@ const repeat = (id: string, stepId: string, output: string, ...steps: Automation
   steps,
 });
 
+const untilAgentIsDone = (id: string, ...steps: AutomationStep[]): AutomationStep => ({
+  id,
+  kind: 'loop',
+  mode: 'until',
+  match: 'all',
+  conditions: [{ token: { stepId: 'agent', output: 'result' }, comparator: 'is', value: 'done' }],
+  maxIterations: 3,
+  steps,
+});
+
 const error = (stepId: string | null, msg: string): ValidationIssue => ({ stepId, level: 'error', msg });
 const taken = (stepId: string, name: string) =>
   error(stepId, `Another value in this automation is already called $${name} — rename one of them.`);
@@ -51,6 +61,12 @@ it.each<[string, AutomationStep[], ValidationIssue[]]>([
     'a token used before the step that produces it',
     [notify('n1', token('later', 'result')), agent('later')],
     [error('n1', 'This step uses "Result" from "Ask agent", which isn\'t available here.')],
+  ],
+  ['a loop condition about a step in its own body', [untilAgentIsDone('l1', agent('agent'))], []],
+  [
+    'a loop condition about a step one block deeper',
+    [untilAgentIsDone('l1', untilAgentIsDone('l2', agent('agent')))],
+    [error('l1', 'This step uses "Result" from "Ask agent", which isn\'t available here.')],
   ],
   [
     'a Current-item token outside its Repeat, whose own list token is fine',

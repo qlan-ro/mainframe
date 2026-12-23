@@ -50,13 +50,7 @@ impl TriggerFirer {
             Err(err) => return Err(err),
         };
 
-        let interpreter = self.interpreter.clone();
-        let run_id = run.id.clone();
-        tokio::spawn(async move {
-            if let Err(err) = interpreter.advance(&run_id).await {
-                tracing::error!(run_id, error = %err, "advance failed");
-            }
-        });
+        self.interpreter.spawn_advance(&run.id);
         Ok(Some(run))
     }
 }

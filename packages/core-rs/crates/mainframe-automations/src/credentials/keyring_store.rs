@@ -9,14 +9,16 @@
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use mainframe_types::BoxFuture;
 use tokio::sync::RwLock;
 
 use super::{CredentialError, CredentialStore, Credentials};
 
-/// One secret slot, addressed by label.
-pub(crate) trait KeyringBackend: Send + Sync {
+/// One secret slot, addressed by label. Calls block: the OS may be waiting for
+/// the user to unlock the keychain.
+pub(crate) trait KeyringBackend: Send + Sync + 'static {
     fn get(&self, label: &str) -> Result<Option<String>, keyring::Error>;
     fn set(&self, label: &str, secret: &str) -> Result<(), keyring::Error>;
     /// Deleting an absent label is not an error — `CredentialStore::delete`
@@ -63,7 +65,7 @@ impl KeyringBackend for SystemKeyringBackend {
 /// same information `GET /api/automation-credentials` already exposes, never
 /// a secret — persists beside it to answer `labels()`.
 pub(crate) struct KeyringCredentialStore<B: KeyringBackend> {
-    backend: B,
+    backend: Arc<B>,
     index_path: PathBuf,
     recovery_required: bool,
     labels: RwLock<BTreeSet<String>>,
@@ -72,7 +74,7 @@ pub(crate) struct KeyringCredentialStore<B: KeyringBackend> {
 impl<B: KeyringBackend> KeyringCredentialStore<B> {
     /// Loads the label index the way `FileCredentialStore::load` loads its
     /// file, so a malformed index is kept for recovery rather than replaced.
-    pub(crate) async fn load(backend: B, index_path: PathBuf) -> Self {
+    pub(crate) async fn load(backend: Arc<B>, index_path: PathBuf) -> Self {
         let labels = super::load_json_file(&index_path).await;
         Self {
             backend,
@@ -94,25 +96,40 @@ impl<B: KeyringBackend> KeyringCredentialStore<B> {
     }
 }
 
-impl<B: KeyringBackend + 'static> CredentialStore for KeyringCredentialStore<B> {
-    fn get<'a>(&'a self, label: &'a str) -> BoxFuture<'a, Option<Credentials>> {
+/// Runs one keychain operation off the async workers.
+pub(super) async fn off_thread<B: KeyringBackend, T: Send + 'static>(
+    backend: &Arc<B>,
+    operation: impl FnOnce(&B) -> Result<T, keyring::Error> + Send + 'static,
+) -> Result<T, CredentialError> {
+    let backend = Arc::clone(backend);
+    let result = tokio::task::spawn_blocking(move || operation(&backend))
+        .await
+        .map_err(std::io::Error::other)?;
+    Ok(result?)
+}
+
+impl<B: KeyringBackend> CredentialStore for KeyringCredentialStore<B> {
+    fn get<'a>(
+        &'a self,
+        label: &'a str,
+    ) -> BoxFuture<'a, Result<Option<Credentials>, CredentialError>> {
         Box::pin(async move {
+            if self.recovery_required {
+                return Err(CredentialError::RecoveryRequired);
+            }
             if !self.labels.read().await.contains(label) {
-                return None;
+                return Ok(None);
             }
-            match self.backend.get(label) {
-                Ok(Some(json)) => serde_json::from_str(&json)
-                    .inspect_err(|err| {
-                        let error = super::redacted_json_error(err);
-                        tracing::error!(label, error, "keychain credential is malformed");
-                    })
-                    .ok(),
-                Ok(None) => None,
-                Err(err) => {
-                    tracing::error!(label, error = %err, "keychain credential read failed");
-                    None
-                }
-            }
+            let key = label.to_string();
+            let stored = off_thread(&self.backend, move |backend| backend.get(&key)).await?;
+            let Some(json) = stored else {
+                return Ok(None);
+            };
+            serde_json::from_str(&json).map(Some).map_err(|err| {
+                let error = super::redacted_json_error(&err);
+                tracing::error!(label, error, "keychain credential is malformed");
+                CredentialError::Malformed(label.to_string())
+            })
         })
     }
 
@@ -129,7 +146,8 @@ impl<B: KeyringBackend + 'static> CredentialStore for KeyringCredentialStore<B> 
                 return Err(CredentialError::RecoveryRequired);
             }
             let mut labels = self.labels.write().await;
-            self.backend.set(label, &json)?;
+            let key = label.to_string();
+            off_thread(&self.backend, move |backend| backend.set(&key, &json)).await?;
             let mut next = labels.clone();
             next.insert(label.to_string());
             self.persist_index(&next).await?;
@@ -144,7 +162,8 @@ impl<B: KeyringBackend + 'static> CredentialStore for KeyringCredentialStore<B> 
                 return Err(CredentialError::RecoveryRequired);
             }
             let mut labels = self.labels.write().await;
-            self.backend.delete(label)?;
+            let key = label.to_string();
+            off_thread(&self.backend, move |backend| backend.delete(&key)).await?;
             let mut next = labels.clone();
             next.remove(label);
             self.persist_index(&next).await?;

@@ -8,7 +8,7 @@ use super::scope::{Scope, dig};
 use super::value::TokenValue;
 use super::variables::{NameMap, NameTarget, extract_variable_refs};
 
-pub fn render(parts: &[ChipPart], scope: &Scope<'_>, names: &NameMap) -> String {
+pub fn render(parts: &[ChipPart], scope: &Scope, names: &NameMap) -> String {
     parts
         .iter()
         .map(|part| match part {
@@ -24,7 +24,7 @@ pub fn render(parts: &[ChipPart], scope: &Scope<'_>, names: &NameMap) -> String 
 /// Substitutes `$name` / `$name.path`. A name that is not in scope stays
 /// literal (the user typed a `$` that means nothing here); a resolved name
 /// with a failed dig renders empty, exactly as a field-dug token does.
-fn render_variable_text(text: &str, scope: &Scope<'_>, names: &NameMap) -> String {
+fn render_variable_text(text: &str, scope: &Scope, names: &NameMap) -> String {
     let mut out = String::new();
     let mut cursor = 0;
     for variable in extract_variable_refs(text) {
@@ -46,7 +46,7 @@ fn render_variable_text(text: &str, scope: &Scope<'_>, names: &NameMap) -> Strin
     out
 }
 
-fn resolve(target: &NameTarget, scope: &Scope<'_>) -> Option<TokenValue> {
+fn resolve(target: &NameTarget, scope: &Scope) -> Option<TokenValue> {
     match target {
         NameTarget::Ref(token) => scope.resolve(token),
         NameTarget::CurrentItem => scope.resolve(&TokenRef {

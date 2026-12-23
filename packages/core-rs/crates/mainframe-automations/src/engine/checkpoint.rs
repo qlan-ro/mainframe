@@ -1,12 +1,13 @@
 //! Checkpoint mutation + the per-frame token view.
 
+use std::slice::from_ref;
 use std::sync::Arc;
 
 use serde_json::Value;
 
-use crate::domain::TOKEN_STEP_TRIGGER;
+use crate::domain::{Step, TOKEN_STEP_TRIGGER, find_step_by_id};
 use crate::ports::Clock;
-use crate::store::{AutomationCheckpoint, RunTriggerKind};
+use crate::store::{AutomationCheckpoint, RunTriggerKind, StepStatus};
 use crate::tokens::{Scope, TokenValue};
 
 /// Per-scope walk context: `ref_suffix` turns a plain step id into its
@@ -49,16 +50,84 @@ impl WalkFrame {
     }
 }
 
+/// Whether any of `steps`, or a step nested in them, left an entry in the frame
+/// `ref_suffix` or deeper.
+pub(crate) fn has_begun(
+    checkpoint: &AutomationCheckpoint,
+    steps: &[Step],
+    ref_suffix: &str,
+) -> bool {
+    entries_within(checkpoint, steps, ref_suffix)
+        .next()
+        .is_some()
+}
+
+/// Where a walk of `steps` picks up. Steps run in order, so the ones before the
+/// last that began are finished. A block among them may have left no entry, and
+/// asking it again could change its mind. A run parked before this rule existed can
+/// hold an open step behind a finished one, so an open step comes first.
+pub(crate) fn resume_step(
+    checkpoint: &AutomationCheckpoint,
+    steps: &[Step],
+    ref_suffix: &str,
+) -> usize {
+    let is_open = |step: &Step| {
+        entries_within(checkpoint, from_ref(step), ref_suffix).any(|(_, status)| open(status))
+    };
+    let begun = |step: &Step| has_begun(checkpoint, from_ref(step), ref_suffix);
+    let resumed = steps.iter().position(is_open);
+    resumed
+        .or_else(|| steps.iter().rposition(begun))
+        .unwrap_or(0)
+}
+
+/// `resume_step` for the passes of a loop over `steps`; `None` before the first.
+pub(crate) fn resume_pass(
+    checkpoint: &AutomationCheckpoint,
+    steps: &[Step],
+    ref_suffix: &str,
+) -> Option<usize> {
+    let passes: Vec<(usize, StepStatus)> = entries_within(checkpoint, steps, ref_suffix)
+        .filter_map(|(deeper, status)| Some((deeper.split('#').nth(1)?.parse().ok()?, status)))
+        .collect();
+    let opened = passes.iter().filter(|(_, status)| open(*status));
+    let first_open = opened.map(|(pass, _)| *pass).min();
+    first_open.or_else(|| passes.iter().map(|(pass, _)| *pass).max())
+}
+
+fn open(status: StepStatus) -> bool {
+    matches!(status, StepStatus::Waiting | StepStatus::Running)
+}
+
+/// The entries of `steps` in this frame: how much deeper than `ref_suffix` each
+/// one sits (empty, or `#<i>…`), and its status.
+fn entries_within<'c>(
+    checkpoint: &'c AutomationCheckpoint,
+    steps: &'c [Step],
+    ref_suffix: &'c str,
+) -> impl Iterator<Item = (&'c str, StepStatus)> {
+    checkpoint
+        .steps
+        .iter()
+        .filter_map(move |(step_ref, entry)| {
+            let at = step_ref.find('#').unwrap_or(step_ref.len());
+            let deeper = step_ref[at..].strip_prefix(ref_suffix)?;
+            let inside = deeper.is_empty() || deeper.starts_with('#');
+            (inside && find_step_by_id(steps, &entry.step_id).is_some())
+                .then_some((deeper, entry.status))
+        })
+}
+
 /// Builds the frame's flat token scope: trigger payload keys, every plain-ref
-/// entry's outputs, this frame's own exact-suffix iteration entries under their
-/// plain id (other iterations and deeper-nested entries stay invisible), and
-/// the innermost `current` item.
+/// entry's outputs, the entries of this frame and of every frame around it under
+/// their plain id (other iterations and deeper-nested entries stay invisible),
+/// and the innermost `current` item.
 pub(crate) fn build_scope(
     checkpoint: &AutomationCheckpoint,
     frame: &WalkFrame,
     clock: Arc<dyn Clock>,
-) -> Scope<'static> {
-    let mut scope = Scope::root(clock);
+) -> Scope {
+    let mut scope = Scope::new(clock);
     bind_trigger_tokens(&mut scope, checkpoint);
     for (step_ref, entry) in &checkpoint.steps {
         let Some(plain_id) = visible_plain_id(step_ref, &frame.ref_suffix) else {
@@ -83,7 +152,7 @@ pub(crate) fn build_scope(
 /// `payload` object token (fields dig in — `⟨PR URL⟩` = `payload.pull_request
 /// .html_url`); an event trigger spreads its flat `{result, chatId}` bag;
 /// schedule/manual produce none.
-fn bind_trigger_tokens(scope: &mut Scope<'static>, checkpoint: &AutomationCheckpoint) {
+fn bind_trigger_tokens(scope: &mut Scope, checkpoint: &AutomationCheckpoint) {
     let Some(payload) = &checkpoint.trigger.payload else {
         return;
     };
@@ -107,13 +176,10 @@ fn bind_trigger_tokens(scope: &mut Scope<'static>, checkpoint: &AutomationCheckp
 
 /// The plain step id a checkpoint ref is visible under in this frame, if any.
 fn visible_plain_id<'r>(step_ref: &'r str, ref_suffix: &str) -> Option<&'r str> {
-    if !step_ref.contains('#') {
-        return Some(step_ref);
-    }
-    if ref_suffix.is_empty() {
-        return None;
-    }
-    step_ref
-        .strip_suffix(ref_suffix)
-        .filter(|plain| !plain.contains('#'))
+    let (plain_id, entry_suffix) = match step_ref.find('#') {
+        Some(at) => step_ref.split_at(at),
+        None => (step_ref, ""),
+    };
+    let deeper = ref_suffix.strip_prefix(entry_suffix)?;
+    (deeper.is_empty() || deeper.starts_with('#')).then_some(plain_id)
 }

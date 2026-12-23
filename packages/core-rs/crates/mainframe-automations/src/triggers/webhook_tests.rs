@@ -2,12 +2,15 @@
 //! (timing-safe, uppercase rejected), preset predicates, delivery ids, the
 //! 10-minute staleness window, and one-time secret provisioning.
 
+use std::sync::Arc;
+
 use hmac::{Hmac, KeyInit, Mac};
 use serde_json::json;
 use sha2::Sha256;
 
-use crate::credentials::{CredentialStore, FileCredentialStore};
+use crate::credentials::{FileCredentialStore, RefreshingCredentialStore};
 use crate::domain::WebhookPreset;
+use crate::engine::test_support::fake_clock;
 
 use super::webhook::{
     delivery_id, delivery_timestamp_ms, ensure_webhook_secret, is_stale_delivery, match_preset,
@@ -150,21 +153,19 @@ fn staleness_is_a_ten_minute_window() {
 }
 
 #[tokio::test]
-async fn ensure_webhook_secret_provisions_once_under_the_reserved_label() {
+async fn a_hook_has_one_secret_however_many_callers_arm_it() {
     let dir = tempfile::tempdir().unwrap();
-    let store = FileCredentialStore::load(dir.path().join("automation-credentials.json")).await;
+    let file = FileCredentialStore::load(dir.path().join("automation-credentials.json")).await;
+    let store = Arc::new(RefreshingCredentialStore::new(Arc::new(file), fake_clock()));
 
-    let returned = ensure_webhook_secret(&store, "hook-1").await.unwrap();
-    let first = store.get("webhook:hook-1").await.unwrap();
-    assert_eq!(first.token.len(), 64, "32 random bytes, hex-encoded");
-    assert!(first.token.bytes().all(|b| b.is_ascii_hexdigit()));
-    assert_eq!(
-        returned, first.token,
-        "the caller gets the very secret a sender must sign with"
-    );
+    let arm = || ensure_webhook_secret(&store, "hook-1");
+    let (first, second) = tokio::join!(arm(), arm());
+    let secret = first.unwrap();
+    assert_eq!(secret.len(), 64, "32 random bytes, hex-encoded");
+    assert!(secret.bytes().all(|b| b.is_ascii_hexdigit()));
+    assert_eq!(second.unwrap(), secret);
+    assert_eq!(arm().await.unwrap(), secret);
 
-    // Idempotent: an existing secret is left alone (rotation = explicit delete).
-    let again = ensure_webhook_secret(&store, "hook-1").await.unwrap();
-    assert_eq!(store.get("webhook:hook-1").await.unwrap().token, again);
-    assert_eq!(again, first.token);
+    let stored = store.stored("webhook:hook-1").await.unwrap().unwrap();
+    assert_eq!(stored.token, secret);
 }

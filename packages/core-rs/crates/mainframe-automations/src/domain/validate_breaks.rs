@@ -1,7 +1,6 @@
-//! Whether a `break` has anything coherent to leave (split out of
-//! `validate.rs`, 300-line cap). Checked in its own pass because the
-//! enclosing-block question is structural — it has nothing to do with the
-//! token scope `scoped_walk::walk_scoped` threads.
+//! Whether a `break` has anything coherent to leave. Checked in its own pass
+//! because the enclosing-block question is structural — it has nothing to do
+//! with the token scope `scoped_walk::walk_scoped` threads.
 
 use super::step::{ScopeRule, Step};
 use super::validate::Ctx;

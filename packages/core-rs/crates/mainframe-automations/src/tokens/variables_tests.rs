@@ -241,7 +241,7 @@ fn renders_every_shared_substitution_case() {
 
     for case in cases {
         let name = case["name"].as_str().unwrap();
-        let mut scope = Scope::root(fake_clock());
+        let mut scope = Scope::new(fake_clock());
         let mut names = NameMap::new();
         for (key, value) in case["scope"].as_object().unwrap() {
             if let Some(token_value) = TokenValue::from_json(value) {

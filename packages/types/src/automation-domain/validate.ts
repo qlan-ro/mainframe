@@ -9,7 +9,7 @@ import { TOKEN_STEP_BUILTIN } from '../automation.js';
 import { isTokenPart } from './chip-parts.js';
 import { variableNamesClashingWith } from './output-name.js';
 import { resolveTokenRef } from './resolve.js';
-import { scopeAt } from './token-scope.js';
+import { loopConditionScope, scopeAt } from './token-scope.js';
 import type { TokenDescriptor } from './tokens.js';
 import { extractVariableRefs, variableNamesInScope } from './variables.js';
 
@@ -126,7 +126,8 @@ export function validate(
       const scope = scopeAt(definition, catalog, step.id);
       const namesInScope = variableNamesInScope(scope);
 
-      for (const ref of collectTokenRefs(step)) checkTokenRef(step, scope, ref);
+      const readable = step.kind === 'loop' ? loopConditionScope(step, scope, catalog) : scope;
+      for (const ref of collectTokenRefs(step)) checkTokenRef(step, readable, ref);
       // A warning, not an error: the engine leaves an unresolved `$name`
       // literal (tokens/substitute.rs `render_variable_text`), so a prompt
       // saying `cd $HOME && pnpm build` runs exactly as written. Blocking Save

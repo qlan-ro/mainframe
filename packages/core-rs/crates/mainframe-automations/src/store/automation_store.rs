@@ -119,6 +119,21 @@ impl AutomationStore {
             .await
     }
 
+    /// Whether a run started this chat, or a delegate working for one did. The
+    /// answer is on the chat row, so it outlives the wait and a restart.
+    pub(crate) async fn owns_chat(&self, chat_id: &str) -> Result<bool, StoreError> {
+        let chat_id = chat_id.to_owned();
+        self.db
+            .call(move |conn| {
+                Ok(conn.query_row(
+                    "SELECT EXISTS (SELECT 1 FROM chats WHERE id = ?1 AND automation_run_id IS NOT NULL)",
+                    [chat_id],
+                    |row| row.get(0),
+                )?)
+            })
+            .await
+    }
+
     pub(crate) async fn runs_for_deletion(
         &self,
         id: &str,

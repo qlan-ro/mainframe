@@ -170,9 +170,8 @@ async fn restart_mid_running_nonidempotent_fails_loudly() {
         let run_id = start_manual(&b1.engine, "daily-health-log").await;
         wait_status(&b1.engine, &run_id, RunStatus::Waiting).await;
         let interaction = first_pending(&b1.engine).await;
-        // respond drives the walk synchronously; it blocks at the held gate.
-        let engine = b1.engine.clone();
-        tokio::spawn(async move { engine.respond(&interaction, health_answers()).await.ok() });
+        let answered = b1.engine.respond(&interaction, health_answers()).await;
+        answered.unwrap();
         wait_action(&b1.actions.recorder, "files.append", 1).await;
         assert_eq!(b1.actions.recorder.count("notion.add_row"), 1);
         run_id

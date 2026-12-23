@@ -42,7 +42,10 @@ impl Interpreter {
             .into_iter()
             .filter(|run| run.checkpoint.wake_at.is_some_and(|wake_at| wake_at <= now));
         for run in due {
-            self.resolve_due_step(&run, now).await?;
+            // One run that cannot be written must not hold up the others.
+            if let Err(err) = self.resolve_due_step(&run, now).await {
+                tracing::error!(run_id = run.id, error = %err, "resolving a due step failed");
+            }
         }
         Ok(())
     }
@@ -100,26 +103,10 @@ impl Interpreter {
             return Ok(());
         }
 
-        // No emit here: `advance` emits the whole run record on every park and
-        // terminal, and that payload carries the checkpoint this resume just
-        // settled, so the run view sees the transition without a second,
-        // identical event.
+        // No emit here: `advance` emits the run on its next park or terminal,
+        // and that payload carries what this resume just settled.
         self.spawn_advance(run_id);
         Ok(())
-    }
-
-    /// Detached: `advance` runs to the next park or terminal, which can be a
-    /// multi-minute step. Awaiting it in the sweep would stall every other
-    /// due run behind this one and push out the sweep's own tick.
-    /// `run_manually` spawns its advance for the same reason.
-    fn spawn_advance(self: &Arc<Self>, run_id: &str) {
-        let interpreter = Arc::clone(self);
-        let run_id = run_id.to_string();
-        tokio::spawn(async move {
-            if let Err(err) = interpreter.advance(&run_id).await {
-                tracing::error!(run_id, error = %err, "advance failed");
-            }
-        });
     }
 }
 

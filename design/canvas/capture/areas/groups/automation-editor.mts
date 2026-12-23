@@ -66,6 +66,17 @@ const extras = [
   shot('trigger-once', 'Run once', (p) => suffix(p, 'schedule-mode-once').click()),
   shot('trigger-menu', 'Add a trigger', (p) => click(p, 'when-add')),
 ];
+const loops = [
+  shot('loop-condition', 'A loop condition uses the steps it repeats', async (p) => {
+    await step(p, 'loop');
+    const loop = (end: string) => p.locator('[data-testid^="automations-loop-recipe-"][data-testid$="-' + end + '"]');
+    // The tooltip of the button used last covers the next one, so a click would wait.
+    await loop('add').press('Enter');
+    await loop('add-verb-ask_agent').click();
+    await p.locator('[data-testid^="automations-condition-add-"]').press('Enter');
+    await suffix(p, 'token-picker').click();
+  }),
+];
 const steps = [
   shot('steps', 'Automation steps', async (p) => {
     for (const kind of ['ask_agent', 'run_action', 'ask_me', 'notify']) await step(p, kind);
@@ -93,5 +104,6 @@ export function addEditor(area: CaptureArea) {
   };
   register('Pickers', pickers);
   register('Extras', extras);
+  area.groups.push({ board: 'Automations-Extras', before: stubUsage, seed, states: loops });
   register('Steps', steps);
 }

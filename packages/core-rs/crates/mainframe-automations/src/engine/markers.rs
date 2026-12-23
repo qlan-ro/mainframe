@@ -6,7 +6,7 @@
 //! before it reaches the editor, which has no verb entry for one.
 
 use crate::error::StoreError;
-use crate::store::{AutomationCheckpoint, StepKind, StepStatus};
+use crate::store::{AutomationCheckpoint, StepKind, StepStatus, StepTransition};
 
 use super::walk::WalkCtx;
 
@@ -35,7 +35,7 @@ pub(crate) async fn mark_outcome(
                 &marker,
                 &step_id,
                 kind,
-                crate::store::StepTransition {
+                StepTransition {
                     status,
                     outputs: None,
                     error: error.clone(),

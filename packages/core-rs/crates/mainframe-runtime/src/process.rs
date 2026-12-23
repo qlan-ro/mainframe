@@ -14,7 +14,8 @@ mod pumps;
 mod signal;
 
 pub use capture::{
-    ExecError, RetainedOutput, run_captured, run_captured_limited, run_captured_prefix,
+    ExecError, RetainedOutput, run_captured, run_captured_group, run_captured_limited,
+    run_captured_prefix,
 };
 pub use gated_writer::{FirstWrite, LineAdmission, WriteGate, spawn_gated_writer};
 pub use managed::{ExitLatch, ManagedProcess, TailBuffer};

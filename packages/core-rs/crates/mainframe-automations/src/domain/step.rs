@@ -1,6 +1,6 @@
 //! Do-steps: the `Step` enum and every block type (`if`, `repeat`, `loop`, `retry`, `parallel`).
 //! The leaf verbs (`ask_agent`, `ask_me`, `run_action`, `notify`, `set_variable`, `wait`) live in
-//! `step_verbs.rs`, split out once `ParallelBlock` pushed this file over the 300-line cap.
+//! `step_verbs.rs`.
 
 use mainframe_types::automation::AutomationStepKind;
 use serde::{Deserialize, Serialize};

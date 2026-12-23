@@ -7,14 +7,16 @@
 //!
 //! Migrating at boot (not lazily on a per-label miss) means the plaintext
 //! file is gone as soon as possible rather than lingering for the life of
-//! the process; a partial failure just leaves it in place so the next boot
-//! retries the labels that didn't make it across.
+//! the process. Each label leaves the file as it arrives in the keychain, so a
+//! partial failure keeps only the labels the next boot still has to move.
 
 use std::path::Path;
 use std::sync::Arc;
 
-use super::keyring_store::{KeyringBackend, KeyringCredentialStore, SystemKeyringBackend};
-use super::{CredentialStore, FileCredentialStore};
+use super::keyring_store::{
+    KeyringBackend, KeyringCredentialStore, SystemKeyringBackend, off_thread,
+};
+use super::{CredentialError, CredentialStore, FileCredentialStore};
 
 const LABELS_INDEX_FILE: &str = "automation-credentials-labels.json";
 const LEGACY_FILE: &str = "automation-credentials.json";
@@ -26,12 +28,13 @@ pub async fn build_credential_store(data_dir: &Path) -> Arc<dyn CredentialStore>
     build_with_backend(data_dir, SystemKeyringBackend::new()).await
 }
 
-pub(super) async fn build_with_backend<B: KeyringBackend + 'static>(
+pub(super) async fn build_with_backend<B: KeyringBackend>(
     data_dir: &Path,
     backend: B,
 ) -> Arc<dyn CredentialStore> {
     let legacy_path = data_dir.join(LEGACY_FILE);
-    match probe(&backend) {
+    let backend = Arc::new(backend);
+    match off_thread(&backend, probe).await {
         Ok(()) => {
             let store =
                 KeyringCredentialStore::load(backend, data_dir.join(LABELS_INDEX_FILE)).await;
@@ -58,9 +61,10 @@ fn probe<B: KeyringBackend>(backend: &B) -> Result<(), keyring::Error> {
     backend.delete(PROBE_LABEL)
 }
 
-/// Reads every label out of the legacy file, writes each into the keychain,
-/// and removes the plaintext file only once every write succeeded.
-async fn migrate_legacy_file<B: KeyringBackend + 'static>(
+/// Moves every label from the legacy file into the keychain, then removes the
+/// file once it is empty. A label left in the file after its move would
+/// overwrite a newer keychain value on the next boot.
+async fn migrate_legacy_file<B: KeyringBackend>(
     store: &KeyringCredentialStore<B>,
     legacy_path: &Path,
 ) {
@@ -72,16 +76,13 @@ async fn migrate_legacy_file<B: KeyringBackend + 'static>(
 
     let mut migrated = 0usize;
     for label in &labels {
-        let Some(creds) = legacy.get(label).await else {
-            continue;
-        };
-        match store.set(label, creds).await {
+        match move_label(&legacy, store, label).await {
             Ok(()) => migrated += 1,
             Err(err) => tracing::error!(
                 label,
                 error = %err,
-                "failed to migrate a stored credential into the keychain; leaving \
-                 the plaintext file in place for the next boot to retry"
+                "failed to migrate a stored credential into the keychain; leaving it \
+                 in the plaintext file for the next boot to retry"
             ),
         }
     }
@@ -99,4 +100,15 @@ async fn migrate_legacy_file<B: KeyringBackend + 'static>(
             "migrated credentials into the keychain but could not remove the old plaintext file"
         ),
     }
+}
+
+async fn move_label(
+    from: &FileCredentialStore,
+    to: &impl CredentialStore,
+    label: &str,
+) -> Result<(), CredentialError> {
+    if let Some(creds) = from.get(label).await? {
+        to.set(label, creds).await?;
+    }
+    from.delete(label).await
 }

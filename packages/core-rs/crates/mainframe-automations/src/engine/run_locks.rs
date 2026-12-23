@@ -1,8 +1,7 @@
-//! Per-run mutual exclusion for the advance loop, split from `advance.rs` to
-//! keep the run state machine and its locking concern under the 300-line rule.
-//! Two maps: `in_flight` serializes concurrent `advance()` calls for one run so
-//! a step never executes twice from a race; `cancels` lets `cancel_run` abort a
-//! run's in-flight walk via a `watch` channel.
+//! Per-run mutual exclusion for the advance loop. Two maps: `in_flight`
+//! serializes concurrent `advance()` calls for one run so a step never executes
+//! twice from a race; `cancels` lets `cancel_run` abort a run's in-flight walk
+//! via a `watch` channel.
 
 use mainframe_types::sync::LockExt as _;
 use std::collections::HashMap;

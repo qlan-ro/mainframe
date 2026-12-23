@@ -14,7 +14,7 @@ use super::value::TokenValue;
 use super::variables::NameMap;
 
 /// These cases predate `$name`; an empty namespace keeps them token-only.
-fn render(parts: &[ChipPart], scope: &Scope<'_>) -> String {
+fn render(parts: &[ChipPart], scope: &Scope) -> String {
     super::substitute::render(parts, scope, &NameMap::new())
 }
 
@@ -23,8 +23,8 @@ fn fixed_clock() -> Arc<dyn Clock> {
     Arc::new(FakeClock::at("2026-07-12T21:30:00+02:00").unwrap())
 }
 
-fn root() -> Scope<'static> {
-    Scope::root(fixed_clock())
+fn root() -> Scope {
+    Scope::new(fixed_clock())
 }
 
 fn token(step_id: &str, output: &str) -> ChipPart {
@@ -98,29 +98,4 @@ fn builtins_come_from_the_injected_clock() {
         "2026-07-12T19:30:00.000Z"
     );
     assert_eq!(render(&[token("builtin", "tomorrow")], &scope), "");
-}
-
-#[test]
-fn repeat_iterations_are_isolated_from_the_parent_scope() {
-    let mut scope = root();
-    scope.bind("outer", "result", TokenValue::Text("visible".to_string()));
-
-    {
-        let mut iteration = scope.child_iteration(TokenValue::Text("item-a".to_string()));
-        // Inner steps see outer bindings…
-        assert_eq!(render(&[token("outer", "result")], &iteration), "visible");
-        // …and the innermost `current`.
-        assert_eq!(render(&[token("current", "item")], &iteration), "item-a");
-        iteration.bind("inner", "result", TokenValue::Text("secret".to_string()));
-        assert_eq!(render(&[token("inner", "result")], &iteration), "secret");
-
-        // Nested Repeat: the inner current shadows the outer one.
-        let nested = iteration.child_iteration(TokenValue::Text("item-b".to_string()));
-        assert_eq!(render(&[token("current", "item")], &nested), "item-b");
-        assert_eq!(render(&[token("outer", "result")], &nested), "visible");
-    }
-
-    // After the block, the iteration's bindings and `current` are gone.
-    assert_eq!(render(&[token("inner", "result")], &scope), "");
-    assert_eq!(render(&[token("current", "item")], &scope), "");
 }

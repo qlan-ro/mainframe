@@ -1,8 +1,6 @@
 //! The leaf verbs (`ask_agent`, `ask_me`, `run_action`, `notify`,
-//! `set_variable`, `wait`) — split out of `step.rs` (300-line cap) once
-//! `ParallelBlock` pushed it over. Every block type (`if`, `repeat`, `loop`,
-//! `retry`, `parallel`) stays in `step.rs`, next to the `Step` enum they nest
-//! inside.
+//! `set_variable`, `wait`). Every block type (`if`, `repeat`, `loop`, `retry`,
+//! `parallel`) is in `step.rs`, next to the `Step` enum they nest inside.
 
 use std::collections::BTreeMap;
 

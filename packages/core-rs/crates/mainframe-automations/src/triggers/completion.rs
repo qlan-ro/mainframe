@@ -69,6 +69,7 @@ impl RunFinalizedHook for CompletionEmitter {
                         run_id: run.id.clone(),
                         status,
                         result,
+                        chain: run.checkpoint.trigger.chain.clone(),
                     })
                     .await;
             }
@@ -99,6 +100,7 @@ pub(crate) fn summarize_run_result(run: &RunRecord) -> String {
         .checkpoint
         .steps
         .values()
+        .filter(|entry| !entry.kind.is_engine_marker())
         .max_by_key(|e| (e.finished_at, e.started_at));
     let Some(outputs) = last.and_then(|entry| entry.outputs.as_ref()) else {
         return String::new();

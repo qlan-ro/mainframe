@@ -11,7 +11,9 @@ use serde_json::{Map, Value};
 use tokio::task::JoinHandle;
 
 use crate::actions::{ActionCatalogEntry, ActionRegistry};
-use crate::credentials::{CredentialError, CredentialKind, CredentialStore, Credentials};
+use crate::credentials::{
+    CredentialError, CredentialKind, CredentialStore, Credentials, RefreshingCredentialStore,
+};
 use crate::domain::{AutomationCreateInput, ValidationError, ValidationLevel, validate};
 use crate::engine::{AgentVerb, Interpreter};
 use crate::error::StoreError;
@@ -83,7 +85,7 @@ pub struct AutomationsEngine {
     interaction_service: InteractionService,
     interpreter: Arc<Interpreter>,
     registry: Arc<ActionRegistry>,
-    credentials: Arc<dyn CredentialStore>,
+    credentials: Arc<RefreshingCredentialStore>,
     webhooks: WebhookProcessor,
     /// The durable half of webhook state (the sample index is memory).
     webhook_deliveries: WebhookStateStore,
@@ -191,8 +193,15 @@ impl AutomationsEngine {
         self.credentials.labels().await
     }
 
-    pub async fn credential_kind(&self, label: &str) -> Option<CredentialKind> {
-        self.credentials.get(label).await.map(|creds| creds.kind)
+    pub async fn credential_kind(
+        &self,
+        label: &str,
+    ) -> Result<Option<CredentialKind>, CredentialError> {
+        Ok(self
+            .credentials
+            .stored(label)
+            .await?
+            .map(|creds| creds.kind))
     }
 
     pub async fn set_credential(&self, label: &str, token: String) -> Result<(), CredentialError> {
@@ -210,20 +219,18 @@ impl AutomationsEngine {
         expires_at: Option<i64>,
     ) -> Result<(), CredentialError> {
         let creds = Credentials {
-            kind: CredentialKind::Token,
-            token,
-            extra: None,
             refresh_token,
             expires_at,
+            ..Credentials::token(token)
         };
         self.credentials.set(label, creds).await
     }
 
     /// The store the link dialog writes through (`set_credential` above), for
-    /// callers outside this crate (the GitHub port adapter). The only other
-    /// permitted credential source: a second store built at boot would cache
-    /// its own snapshot and never see a token connected after startup.
-    pub fn credentials(&self) -> Arc<dyn CredentialStore> {
+    /// callers outside this crate (the GitHub port adapter). A second store
+    /// built at boot would never see a token connected after startup, and would
+    /// refresh the same token behind this one's back.
+    pub fn credentials(&self) -> Arc<RefreshingCredentialStore> {
         self.credentials.clone()
     }
 

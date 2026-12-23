@@ -56,19 +56,30 @@ fn correction_message_carries_the_reason_and_the_contract() {
 }
 
 #[test]
-fn parses_the_last_top_level_json_object() {
-    let expects = vec![expect("scope", ExpectedOutputType::Text, None)];
-    let text = "First I considered {\"scope\": \"wrong\"} but concluded:\n{\"scope\": \"right\"}";
-    let outputs = parse_expected(text, &expects).unwrap();
-    assert_eq!(outputs["scope"], json!("right"));
-}
-
-#[test]
-fn braces_inside_strings_do_not_break_extraction() {
+fn the_answer_is_the_last_json_object_whatever_surrounds_it() {
     let expects = vec![expect("note", ExpectedOutputType::Text, None)];
-    let text = "done {\"note\": \"a } tricky { value\"}";
-    let outputs = parse_expected(text, &expects).unwrap();
-    assert_eq!(outputs["note"], json!("a } tricky { value"));
+    for (text, note) in [
+        (
+            r#"First {"note": "wrong"}, then {"note": "right"}"#,
+            "right",
+        ),
+        (
+            r#"done {"note": "a } tricky { value"}"#,
+            "a } tricky { value",
+        ),
+        (r#"{"note": "right", "nested": {"note": "wrong"}}"#, "right"),
+        (
+            r#"The 5" pipe and the { brace: {"note": "right"} "#,
+            "right",
+        ),
+        (
+            r#"{"note": "right"} — closes the `if (x) {` block"#,
+            "right",
+        ),
+    ] {
+        let outputs = parse_expected(text, &expects).unwrap();
+        assert_eq!(outputs["note"], json!(note), "{text}");
+    }
 }
 
 #[test]

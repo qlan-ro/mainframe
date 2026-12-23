@@ -6,4 +6,12 @@
  * across the automations feature keeps working unchanged.
  */
 export type { TokenValueType, TokenSourceKind, TokenDescriptor } from '@qlan-ro/mainframe-types';
-export { builtinTokens, triggerTokens, findStepById, stepLabel, stepProduces, scopeAt } from '@qlan-ro/mainframe-types';
+export {
+  builtinTokens,
+  triggerTokens,
+  findStepById,
+  stepLabel,
+  stepProduces,
+  scopeAt,
+  loopConditionScope,
+} from '@qlan-ro/mainframe-types';

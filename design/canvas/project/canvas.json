@@ -92,7 +92,7 @@
       "y": 0
     },
     "Automations-Extras.dc.html": {
-      "h": 2060,
+      "h": 3032,
       "page": "automations",
       "title": "Automations · Extras",
       "w": 3024,
@@ -722,11 +722,7 @@
     "view": "canvas",
     "page": "overview"
   },
-  "noteOrder": [
-    "proposalsHowTo",
-    "sessionPanelTitle",
-    "sessionPanelGuide"
-  ],
+  "noteOrder": ["proposalsHowTo", "sessionPanelTitle", "sessionPanelGuide"],
   "notes": {
     "proposalsHowTo": {
       "fill": "blue",

@@ -8,7 +8,7 @@ use crate::domain::AutomationDefinition;
 use crate::error::{MAX_STEP_OUTPUT_BYTES, StoreError};
 
 use super::columns::{enum_column, json_column};
-use super::{AutomationCheckpoint, RunRecord, RunTriggerContext, RunTriggerKind, epoch_ms_now};
+use super::{AutomationCheckpoint, RunRecord, RunTriggerContext, epoch_ms_now};
 
 impl FromRow for RunRecord {
     type Error = StoreError;
@@ -92,27 +92,23 @@ pub(crate) fn cancel_pending_interactions(
 }
 
 /// Overwrites a corrupt row's checkpoint with a minimal stub recording the
-/// corruption — the original JSON cannot be parsed, let alone mutated.
-pub(crate) fn finalize_corrupt_run(conn: &Connection, run_id: &str) -> Result<(), StoreError> {
-    let stub = AutomationCheckpoint {
-        definition: AutomationDefinition {
-            triggers: vec![],
-            steps: vec![],
-        },
-        trigger: RunTriggerContext {
-            kind: RunTriggerKind::Manual,
-            trigger_id: None,
-            scheduled_for: None,
-            payload: None,
-        },
-        steps: std::collections::BTreeMap::new(),
-        wake_at: None,
-        error: Some("corrupt checkpoint".to_string()),
+/// corruption — the original JSON cannot be parsed, let alone mutated — and
+/// closes the run's pending forms, which nothing can answer any more.
+pub(crate) fn finalize_corrupt_run(conn: &mut Connection, run_id: &str) -> Result<(), StoreError> {
+    let definition = AutomationDefinition {
+        triggers: vec![],
+        steps: vec![],
     };
-    conn.execute(
+    let mut stub = AutomationCheckpoint::new(definition, RunTriggerContext::manual());
+    stub.error = Some("corrupt checkpoint".to_string());
+    let now = epoch_ms_now();
+    let tx = conn.transaction()?;
+    tx.execute(
         "UPDATE automation_runs SET checkpoint = ?2, status = 'failed', finished_at = ?3 WHERE id = ?1",
-        params![run_id, serde_json::to_string(&stub)?, epoch_ms_now()],
+        params![run_id, serde_json::to_string(&stub)?, now],
     )?;
+    cancel_pending_interactions(&tx, run_id, now)?;
+    tx.commit()?;
     Ok(())
 }
 

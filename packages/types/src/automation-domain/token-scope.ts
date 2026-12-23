@@ -5,7 +5,7 @@
  * right here", including Repeat's `Current item` token, which only exists
  * inside that block's own `steps` (never returned by `stepProduces`).
  */
-import type { ActionCatalogEntry, AutomationDefinition, AutomationStep, TokenRef } from '../automation.js';
+import type { ActionCatalogEntry, AutomationDefinition, AutomationStep, LoopBlock, TokenRef } from '../automation.js';
 import { TOKEN_STEP_CURRENT } from '../automation.js';
 import { builtinTokens, triggerTokens, stepProduces, type TokenDescriptor } from './tokens.js';
 
@@ -67,6 +67,15 @@ function walk(
     }
   }
   return { found: false, scope: running };
+}
+
+/** A loop's conditions are read after a pass, so they see what the body produced as well as what came before the loop. */
+export function loopConditionScope(
+  loop: LoopBlock,
+  before: TokenDescriptor[],
+  catalog: ActionCatalogEntry[],
+): TokenDescriptor[] {
+  return before.concat(loop.steps.flatMap((step) => stepProduces(step, catalog)));
 }
 
 /**

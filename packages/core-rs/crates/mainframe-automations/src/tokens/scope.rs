@@ -1,58 +1,39 @@
-//! Token scope with parent-chain Repeat isolation: a Repeat iteration is a
-//! child scope carrying its own `current` item; bindings made inside it die
-//! with it, while everything above stays visible.
+//! The flat token scope one walk frame resolves against. The interpreter builds
+//! a fresh one per frame, so what an iteration may see is decided there.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use chrono::{SecondsFormat, Utc};
+use chrono::{FixedOffset, SecondsFormat, Utc};
 
 use crate::domain::{TOKEN_STEP_BUILTIN, TOKEN_STEP_CURRENT, TokenRef};
 use crate::ports::Clock;
 
 use super::value::TokenValue;
 
-pub struct Scope<'a> {
-    parent: Option<&'a Scope<'a>>,
-    clock: Option<Arc<dyn Clock>>,
+pub struct Scope {
+    clock: Arc<dyn Clock>,
     bindings: HashMap<(String, String), TokenValue>,
     current_item: Option<TokenValue>,
 }
 
-impl Scope<'_> {
-    pub fn root(clock: Arc<dyn Clock>) -> Scope<'static> {
-        Scope {
-            parent: None,
-            clock: Some(clock),
+impl Scope {
+    pub fn new(clock: Arc<dyn Clock>) -> Self {
+        Self {
+            clock,
             bindings: HashMap::new(),
             current_item: None,
         }
     }
 
-    /// Binds a named output into THIS scope level — the interpreter binds
-    /// trigger tokens and step outputs where they were produced.
     pub fn bind(&mut self, step_id: &str, output: &str, value: TokenValue) {
         self.bindings
             .insert((step_id.to_string(), output.to_string()), value);
     }
 
-    /// Sets `current` on THIS scope level — the interpreter builds one flat
-    /// scope per walk frame (Node `buildTokenContext`) and stamps the
-    /// innermost Repeat item on it.
+    /// The innermost Repeat item, read as `current`.
     pub(crate) fn set_current(&mut self, item: TokenValue) {
         self.current_item = Some(item);
-    }
-
-    /// A Repeat iteration: sees everything above, owns `current`, and drops
-    /// its own bindings when the iteration ends.
-    #[cfg(test)]
-    pub(crate) fn child_iteration(&self, item: TokenValue) -> Scope<'_> {
-        Scope {
-            parent: Some(self),
-            clock: None,
-            bindings: HashMap::new(),
-            current_item: Some(item),
-        }
     }
 
     /// Resolves a token to its raw typed value; `None` means unset (renders
@@ -60,8 +41,11 @@ impl Scope<'_> {
     pub fn resolve(&self, token: &TokenRef) -> Option<TokenValue> {
         let base = match token.step_id.as_str() {
             TOKEN_STEP_BUILTIN => self.builtin(&token.output),
-            TOKEN_STEP_CURRENT => self.current(),
-            _ => self.lookup(&token.step_id, &token.output),
+            TOKEN_STEP_CURRENT => self.current_item.clone(),
+            _ => self
+                .bindings
+                .get(&(token.step_id.clone(), token.output.clone()))
+                .cloned(),
         }?;
         match &token.field {
             Some(field) => dig(&base, field),
@@ -69,23 +53,8 @@ impl Scope<'_> {
         }
     }
 
-    fn lookup(&self, step_id: &str, output: &str) -> Option<TokenValue> {
-        let key = (step_id.to_string(), output.to_string());
-        match self.bindings.get(&key) {
-            Some(value) => Some(value.clone()),
-            None => self.parent.and_then(|p| p.lookup(step_id, output)),
-        }
-    }
-
-    fn current(&self) -> Option<TokenValue> {
-        match &self.current_item {
-            Some(item) => Some(item.clone()),
-            None => self.parent.and_then(|p| p.current()),
-        }
-    }
-
     fn builtin(&self, output: &str) -> Option<TokenValue> {
-        let now = self.clock_now()?;
+        let now = self.clock.now();
         match output {
             // Local calendar date.
             "today" => Some(TokenValue::Text(now.format("%Y-%m-%d").to_string())),
@@ -98,11 +67,9 @@ impl Scope<'_> {
         }
     }
 
-    fn clock_now(&self) -> Option<chrono::DateTime<chrono::FixedOffset>> {
-        match &self.clock {
-            Some(clock) => Some(clock.now()),
-            None => self.parent.and_then(|p| p.clock_now()),
-        }
+    /// The zone a date without an offset is read in.
+    pub(crate) fn local_offset(&self) -> FixedOffset {
+        *self.clock.now().offset()
     }
 }
 

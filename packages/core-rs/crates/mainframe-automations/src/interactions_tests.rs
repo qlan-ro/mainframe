@@ -10,8 +10,9 @@ use crate::domain::{
     AskAgentStep, AskMeStep, AutomationFormField, FormFieldType, NotifyStep, RunActionStep,
     ShowWhen, Step,
 };
+use crate::engine::agent_test_support::wait_for_run;
 use crate::engine::test_support::{
-    FakePorts, completed, definition, empty_outputs, harness, manual, text, token_ref,
+    FakePorts, completed, definition, empty_outputs, harness, manual, notify_step, text, token_ref,
 };
 use crate::engine::{Interpreter, StepOutcome, VerbContext, VerbPorts};
 use crate::interactions::{AskMeVerb, InteractionError, InteractionService, validate_form};
@@ -225,11 +226,7 @@ async fn respond_claims_answers_in_one_transaction_and_resumes() {
     };
     let rig = rig_with(fallback, false).await;
     let mut steps = ask_me_def(form_fields());
-    steps.push(Step::Notify(NotifyStep {
-        id: "done".to_string(),
-        keep_going: false,
-        message: vec![text("x")],
-    }));
+    steps.push(notify_step("done", vec![text("x")]));
     let run = rig
         .engine
         .start_run(&rig.h.automation_id, definition(steps), manual(), None)
@@ -246,7 +243,7 @@ async fn respond_claims_answers_in_one_transaction_and_resumes() {
         .await
         .unwrap();
 
-    let finished = rig.h.store.get_run(&run.id).await.unwrap().unwrap();
+    let finished = wait_for_run(&rig.h.store, &run.id, |r| r.status.is_terminal()).await;
     assert_eq!(finished.status, RunStatus::Succeeded);
     let entry = &finished.checkpoint.steps["form-1"];
     assert_eq!(entry.status, StepStatus::Succeeded);
@@ -267,7 +264,7 @@ async fn respond_claims_answers_in_one_transaction_and_resumes() {
     assert_eq!(resolved_mood.lock().unwrap().as_deref(), Some("great"));
 
     let resolved = rig.h.sink.interactions_resolved();
-    assert_eq!(resolved, vec![(interaction.id.clone(), run.id.clone())]);
+    assert_eq!(resolved, [(interaction.id, run.id)]);
 }
 
 #[tokio::test]

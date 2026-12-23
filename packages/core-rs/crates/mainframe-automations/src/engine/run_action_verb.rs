@@ -18,8 +18,6 @@ use super::{StepOutcome, VerbContext};
 
 pub struct RunActionVerb {
     registry: Arc<ActionRegistry>,
-    /// Wraps the raw store with expiry-refresh — the only consumer that
-    /// needs it (a step is where an expired GitHub App token would 401).
     credentials: Arc<RefreshingCredentialStore>,
     projects: Arc<dyn ProjectRegistry>,
     runs: RunStore,
@@ -66,7 +64,7 @@ impl RunActionVerb {
                 Ok(None) => {
                     return StepOutcome::Failed {
                         error: format!(
-                            "credential '{label}' not found — add it via PUT /api/automation-credentials/{label}"
+                            "credential '{label}' is not connected — open this step in the editor and connect it"
                         ),
                     };
                 }
@@ -130,11 +128,7 @@ impl RunActionVerb {
 /// boundaries. `outputAs` is merged only for the two actions that
 /// declare it — injecting it into every action would corrupt e.g.
 /// notion.add_row's catchall property schema.
-pub(crate) fn build_action_input(
-    step: &RunActionStep,
-    scope: &Scope<'_>,
-    names: &NameMap,
-) -> Value {
+pub(crate) fn build_action_input(step: &RunActionStep, scope: &Scope, names: &NameMap) -> Value {
     let mut input = Map::new();
     for (key, chip_text) in &step.params {
         let value = if step.action_id == "run_command" && key == "script" {
@@ -155,7 +149,7 @@ pub(crate) fn build_action_input(
 
 /// Each token part becomes its own `{chip}` entry — never spliced into a
 /// shared string with literal text. Unset tokens render empty.
-fn script_parts(chip_text: &ChipText, scope: &Scope<'_>) -> Value {
+fn script_parts(chip_text: &ChipText, scope: &Scope) -> Value {
     Value::Array(
         chip_text
             .iter()
