@@ -6,7 +6,7 @@ A user adds a named credential. An agent can later make requests with it and nev
 
 The value stays in the system keychain. No API answer, log line, error or database row holds it. The daemon puts it into a request itself, only for the hosts, methods, chats and bots a person approved.
 
-An agent with full shell access runs as the same user on the same computer. It does not see the value, but it may still find a way to use it: it can read what that user can read, and it can call the local API as the app does. Four consequences:
+An agent with full shell access runs as the same user on the same computer. It does not see the value, but it may still find a way to use it: it can read and change what that user can, including the daemon's database, and it can call the local API as the app does. The signature guards the API, not the files. Four consequences:
 
 - A decision that widens access needs a signature from the Mac app. The daemon cannot tell the app and an agent apart in any other way.
 - Metadata is visible to every local caller. `GET /api/credentials` lists names, hosts and purposes, including the voice key's.
