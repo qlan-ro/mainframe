@@ -271,6 +271,18 @@ describe('the shared bot target', () => {
     expect(sent).toEqual([]);
   });
 
+  it('gives new words back while the worker is offline, but tries again those that may have arrived', async () => {
+    const { target, world, sent, control } = bot([]);
+    await target.audience();
+    control.error = new Error('network');
+    expect(await target.send('hi', 'k1')).toEqual({ kind: 'uncertain' });
+    world.state = { status: 'offline' };
+    expect(await target.send('and this', 'k2')).toEqual({ kind: 'returned' });
+    control.error = null;
+    expect(await target.send('hi', 'k1')).toEqual({ kind: 'sent' });
+    expect(sent.map(({ requestId }) => requestId)).toEqual(['k1', 'k1']);
+  });
+
   it('reports lost access', () => {
     const { target, world } = bot([]);
     world.state = { status: 'lost', message: 'gone' };

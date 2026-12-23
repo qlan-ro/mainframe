@@ -94,6 +94,8 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
             if (images.length) Alert.alert('Images kept in the composer', 'Queued edits can update the text only.');
             return;
           }
+          // What voice cannot take, it gives back to this chat's draft.
+          if (!images.length && !steer && voice.send(text)) return;
           await issue({
             type: 'send',
             text,

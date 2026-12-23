@@ -4,7 +4,7 @@ import { composerDraftKey, updateDraft } from '../../store/composer-drafts';
 import { getActiveServerEpoch, type Server } from '../../store/servers';
 import { chatDirectory } from '../acp-session';
 import { ChatFollower } from './chat-follower';
-import { useVoiceUi, type VoiceSubject } from './voice-session';
+import { reportOnline, type VoiceSubject } from './voice-session';
 
 /** A session, a private bot, a coordinator or the assistant, on the worker this phone is connected to. */
 export function chatSubject(chat: Chat, name: string, server: Server, open: () => void): VoiceSubject {
@@ -19,8 +19,7 @@ export function chatSubject(chat: Chat, name: string, server: Server, open: () =
       const cwd = await chatDirectory(chat, () => {
         if (epoch !== getActiveServerEpoch()) throw new Error('The worker changed.');
       });
-      const onOnline = (workerOnline: boolean) => useVoiceUi.setState({ workerOnline });
-      return createChatVoiceTarget(new ChatFollower({ server, chat, cwd, onOnline }));
+      return createChatVoiceTarget(new ChatFollower({ server, chat, cwd, onOnline: reportOnline }));
     },
     keepDraft: (text) =>
       updateDraft(composerDraftKey(server.id, chat.id), (draft) => ({

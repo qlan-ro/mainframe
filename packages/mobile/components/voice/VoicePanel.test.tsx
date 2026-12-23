@@ -15,6 +15,7 @@ vi.mock('react-native-reanimated', () => ({ default: {} }));
 vi.mock('../ui/spin', () => ({ Spin: () => null }));
 vi.mock('expo-crypto', () => ({ randomUUID: () => 'id' }));
 vi.mock('expo-secure-store', () => ({}));
+vi.mock('expo/fetch', () => ({}));
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: async () => null, setItem: async () => {} },
 }));
@@ -38,6 +39,7 @@ vi.mock('../../lib/voice/voice-platform', () => ({
 const { startVoice, useVoiceUi, voiceEngine } = await import('../../lib/voice/voice-session');
 const { VoiceSlot } = await import('./VoiceSlot');
 const { VoiceBar } = await import('./VoiceBar');
+const { BotComposer } = await import('../shared-bots/BotComposer');
 
 const target = new FakeTarget('chat-1');
 const subject = {
@@ -128,6 +130,38 @@ it('tells blocked content, a lost line and an offline worker apart', async () =>
   await act(async () => fireEvent.click(screen.getByTestId('voice-retry')));
   act(() => far.media.live.events.message({ type: 'session.closed', event_id: 'x', reason: 'content' }));
   expect(detail()).toContain('safety filter');
+});
+
+it('names an offline worker in the bar, which has no room for the details', async () => {
+  phone.focused = false;
+  await open();
+  render(<VoiceBar bottom={0} />);
+  act(() => useVoiceUi.setState({ workerOnline: false }));
+  expect(screen.getByTestId('voice-bar')).toHaveTextContent('Worker offline');
+});
+
+it('sends what is typed to a shared bot, whether or not voice is ready to', async () => {
+  const send = vi.fn(async () => {});
+  const composer = { draft: 'iris', botName: 'Iris', audience: 'Olivia', busy: false, send, voice: subject };
+  render(<BotComposer {...composer} />);
+  const type = async (value: string) => {
+    fireEvent.change(screen.getByTestId('shared-bot-input'), { target: { value } });
+    await act(async () => fireEvent.click(screen.getByTestId('shared-bot-send')));
+    expect(screen.getByTestId('shared-bot-input')).toHaveValue('');
+  };
+
+  far.api.hasKey = false;
+  await act(() => startVoice(subject, 'live'));
+  expect(state()).toBe('No OpenAI key');
+  expect(screen.getByTestId('shared-bot-audience')).toHaveTextContent('Olivia can read this');
+  await type('What broke?');
+  expect(send).toHaveBeenCalledExactlyOnceWith('What broke?', expect.any(String));
+
+  far.api.hasKey = true;
+  await act(async () => fireEvent.click(screen.getByTestId('voice-retry')));
+  await type('And why?');
+  expect(send).toHaveBeenCalledOnce();
+  expect(target.sent.map(({ text }) => text)).toEqual(['And why?']);
 });
 
 it('takes the panel away when the person ends voice, and leaves the agent working', async () => {

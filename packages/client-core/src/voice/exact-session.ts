@@ -112,7 +112,6 @@ export class ExactSession implements VoiceDriver {
 
   activity(): void {}
 
-  /** The person is asking for something new, so its reply is read. */
   resumeReading(): void {
     this.hushed = false;
   }

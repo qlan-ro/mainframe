@@ -11,6 +11,12 @@ interface ReadAloud {
 export const useReadAloud = create<ReadAloud>(() => ({ chatId: null }));
 
 let turn = 0;
+let voiceIsOn = () => false;
+
+/** Reading would take the phone's audio from a voice session. The session module is the one that knows of it. */
+export function refuseReadingWhile(check: () => boolean): void {
+  voiceIsOn = check;
+}
 
 export function stopReading(): void {
   turn++;
@@ -21,6 +27,7 @@ export function stopReading(): void {
 
 /** Reads one reply word for word in the phone's own voice. It needs no key and sends nothing anywhere. */
 export async function readAloud(chatId: string, markdown: string): Promise<void> {
+  if (voiceIsOn()) return showToast('End voice first, then read the reply aloud.');
   stopReading();
   const mine = turn;
   const texts = new ReplyReader().take({ id: 'reply', text: markdown, done: true });

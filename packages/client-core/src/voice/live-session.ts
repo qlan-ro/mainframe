@@ -126,6 +126,10 @@ export class LiveSession implements VoiceDriver {
     this.setSpeaking(false);
   }
 
+  resumeReading(): void {
+    this.hushed = false;
+  }
+
   async close(keepAll: boolean): Promise<void> {
     if (this.stage === 'closed') return;
     this.attempt++;
@@ -198,7 +202,7 @@ export class LiveSession implements VoiceDriver {
     if (!this.link) return;
     const key = voiceSendKey(this.link.sessionId, delegationId);
     this.link.delegations.set(key, delegationId);
-    this.hushed = false;
+    this.resumeReading();
     void this.host.conversation.send(text, key);
   }
 
