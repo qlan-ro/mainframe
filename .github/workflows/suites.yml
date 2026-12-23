@@ -71,6 +71,7 @@ jobs:
         run: |
           pnpm --filter @qlan-ro/mainframe-client-core typecheck
           pnpm --filter @qlan-ro/mainframe-client-core lint
+          pnpm --filter @qlan-ro/mainframe-client-core exec vitest run --maxWorkers=4
 
       - name: Check mobile
         run: pnpm --filter @qlan-ro/mainframe-mobile typecheck

@@ -7,9 +7,8 @@
 name: e2e-mock
 
 # TEMPORARILY DISABLED from automatic PR/push runs (2026-07-06): the suite is too slow to gate
-# PRs right now (~30 min serial; workers:1 because the app is stateful on one daemon port).
-# Re-enable by uncommenting the pull_request / push triggers once the suite is parallelized
-# (multi-worker + per-worker daemon ports).
+# PRs right now. The app is stateful on one daemon port, so a runner tests serially (workers:1);
+# four runners each take a quarter of the spec files.
 #
 # It IS wired into the Release pipeline: release.yml calls this workflow (workflow_call) on every
 # tag push and auto-publishes the draft release when this suite finishes green. Still runnable on
@@ -39,16 +38,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  e2e-mock:
-    if: ${{ inputs.mode != 'skip' }}
+  specs:
+    name: 'specs (${{ matrix.shard }}/4)'
+    if: ${{ inputs.mode != 'skip' && inputs.mode != 'block' }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
-      - name: Require full suites to pass
-        if: inputs.mode == 'block'
-        run: |
-          echo "::error::Full suites failed. Fix the failures and rerun the release gate."
-          exit 1
-
       - uses: actions/checkout@v7
 
       # This job builds the daemon (build:app:tauri), which links libdbus via
@@ -96,12 +94,27 @@ jobs:
       # MF_E2E_SKIP_BUILD: the bundle was built (and port-verified) above — each describe block
       # would otherwise rebuild it in beforeAll. MF_E2E_GLOBAL_TIMEOUT: the whole suite shares
       # one process budget (default 40 min starves the tail when every spec runs back-to-back).
-      - run: E2E_MODE=mock MF_E2E_SKIP_BUILD=1 MF_E2E_GLOBAL_TIMEOUT=5400000 pnpm --filter @qlan-ro/mainframe-e2e exec playwright test --project=tauri
+      - run: E2E_MODE=mock MF_E2E_SKIP_BUILD=1 MF_E2E_GLOBAL_TIMEOUT=5400000 pnpm --filter @qlan-ro/mainframe-e2e exec playwright test --project=tauri --shard=${{ matrix.shard }}/4
 
       - name: Upload Playwright report on failure
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: packages/e2e/playwright-report/
           retention-days: 7
+
+  # The ruleset requires "e2e-mock / e2e-mock". always() makes a cancelled part fail it; a skipped job would pass.
+  e2e-mock:
+    needs: specs
+    if: ${{ always() && inputs.mode != 'skip' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require full suites to pass
+        if: inputs.mode == 'block'
+        run: |
+          echo "::error::Full suites failed. Fix the failures and rerun the release gate."
+          exit 1
+
+      - name: Require every part to pass
+        run: test "${{ needs.specs.result }}" = success
