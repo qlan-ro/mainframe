@@ -31,6 +31,7 @@ import { useDaemonIsLocal } from '@/lib/daemon/use-daemon-is-local';
 import { mfToast } from '@/lib/toast';
 import { WorktreeNotice } from './WorktreeNotice';
 import { WorktreeNewForm } from './WorktreeNewForm';
+import { suggestBranchName } from '../strips/draft-environment';
 import { WorktreeTabBar, WorktreeExistingTab, WorktreeSectionLabel } from './WorktreeExistingTab';
 import type { WorktreeTab } from './WorktreeExistingTab';
 
@@ -266,12 +267,16 @@ export function WorktreePopover({
                 </WorktreeNotice>
               )
             )}
-            <WorktreeSectionLabel>Isolate session</WorktreeSectionLabel>
+            <WorktreeSectionLabel>Move to a worktree</WorktreeSectionLabel>
             <WorktreeTabBar active={tab} onChange={setTab} />
             {tab === 'new' ? (
               <WorktreeNewForm
                 branches={branches}
                 currentBranch={currentBranch}
+                suggestedName={suggestBranchName(
+                  branches,
+                  worktrees.map((wt) => wt.path),
+                )}
                 submitting={submitting}
                 disabled={busy}
                 apiError={apiError}
