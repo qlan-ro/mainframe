@@ -27,7 +27,10 @@ export function TunnelControl({ port, tunnel }: TunnelControlProps): React.React
   if (config === null) return <LoadingLine label="Loading the tunnel…" />;
 
   return (
-    <div className="flex flex-col gap-6">
+    <>
+      {/* With a token, the daemon already runs the named tunnel, and exposing a second control
+          for the same underlying tunnel would be confusing. */}
+      {!config.hasToken && <QuickTunnelSection tunnel={tunnel} />}
       <NamedTunnelSection
         tunnel={tunnel}
         hasConfig={config.hasToken}
@@ -36,12 +39,7 @@ export function TunnelControl({ port, tunnel }: TunnelControlProps): React.React
         onConfigCleared={() => setConfig({ hasToken: false, url: null })}
         onConfigReload={loadConfig}
       />
-
-      {/* Quick tunnel — only relevant when no named config exists. With a token,
-          the daemon already runs the named tunnel, and exposing a second control
-          for the same underlying tunnel would be confusing. */}
-      {!config.hasToken && <QuickTunnelSection tunnel={tunnel} />}
-    </div>
+    </>
   );
 }
 

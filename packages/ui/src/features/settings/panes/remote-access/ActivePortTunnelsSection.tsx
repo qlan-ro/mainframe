@@ -13,6 +13,8 @@ import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
 import { mfToast } from '@/lib/toast';
 import { stopPortTunnel } from '@/lib/api/tunnel-ports';
+import { SettingRow } from '../shared/SettingRow';
+import { SettingsSection } from '../shared/SettingsSection';
 import { usePortTunnelList, type PortTunnelListEntry } from '@/store/port-tunnels';
 
 interface ActivePortTunnelsSectionProps {
@@ -38,17 +40,13 @@ export function ActivePortTunnelsSection({ port }: ActivePortTunnelsSectionProps
   if (tunnels.length === 0) return null;
 
   return (
-    <div data-testid="settings-remote-access-port-tunnels-section" className="flex flex-col gap-3">
+    <SettingsSection title="Active port tunnels" testId="settings-remote-access-port-tunnels-section">
       <div>
-        <h2 className="text-sm font-semibold text-foreground">Active port tunnels</h2>
-      </div>
-
-      <div className="flex flex-col gap-1.5">
         {tunnels.map((tunnel) => (
           <PortTunnelRow key={tunnel.port} tunnel={tunnel} onStop={handleStop} />
         ))}
       </div>
-    </div>
+    </SettingsSection>
   );
 }
 
@@ -62,11 +60,7 @@ function PortTunnelRow({
   const detail = tunnel.url ?? (tunnel.state === 'error' ? (tunnel.error ?? 'Failed') : 'Starting…');
 
   return (
-    <div className="flex items-center justify-between gap-2 p-2.5 bg-card border border-border rounded-md">
-      <div className="min-w-0">
-        <span className="text-xs text-foreground">Port {tunnel.port}</span>
-        <span className="text-xs text-muted-foreground ml-2 break-all">{detail}</span>
-      </div>
+    <SettingRow label={`Port ${tunnel.port}`} description={<span className="break-all">{detail}</span>}>
       <Hint label="Stop tunnel">
         <Button
           variant="ghost"
@@ -79,6 +73,6 @@ function PortTunnelRow({
           <Unplug />
         </Button>
       </Hint>
-    </div>
+    </SettingRow>
   );
 }
