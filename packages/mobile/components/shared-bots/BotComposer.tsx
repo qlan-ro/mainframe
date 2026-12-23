@@ -5,6 +5,9 @@ import { errorText } from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
 import { Btn } from '../ui/btn';
 import { Divider } from '../ui/group';
 import { Text, TextInput } from '../ui/text';
+import { VoiceButton } from '../voice/VoiceButton';
+import { VoiceSlot } from '../voice/VoiceSlot';
+import { useVoiceIsHere, voiceEngine, type VoiceSubject } from '../../lib/voice/voice-session';
 
 type Props = {
   draft: string;
@@ -12,6 +15,7 @@ type Props = {
   audience: string;
   busy: boolean;
   send: (question: string, requestId: string) => Promise<void>;
+  voice: VoiceSubject;
 };
 
 function useSubmit(draft: string, blocked: boolean, send: Props['send']) {
@@ -34,17 +38,27 @@ function useSubmit(draft: string, blocked: boolean, send: Props['send']) {
   return { sending, error, submit };
 }
 
-export function BotComposer({ draft, botName, audience, busy, send }: Props) {
+export function BotComposer({ draft, botName, audience, busy, send, voice }: Props) {
   const text = useDraft(draft);
+  const speaking = useVoiceIsHere(voice.id);
   const { sending, error, submit } = useSubmit(draft, busy || !text.trim(), send);
   const blocked = sending || busy || !text.trim();
+  const press = () => {
+    if (!speaking) return void submit(text);
+    // Through voice, so that the answer is read. What cannot be sent comes back to this box.
+    clearDraft(draft, text);
+    void voiceEngine.sendDraft(text);
+  };
   return (
     <>
       <Divider inset={0} />
       <View className="gap-2 bg-mv-content px-4 pb-6 pt-3">
-        <Text testID="shared-bot-audience" className="text-mv-13 text-mv-text-2">
-          {audience} can read this conversation.
-        </Text>
+        <VoiceSlot subject={voice} />
+        {!speaking && (
+          <Text testID="shared-bot-audience" className="text-mv-13 text-mv-text-2">
+            {audience} can read this conversation.
+          </Text>
+        )}
         <TextInput
           multiline
           value={text}
@@ -61,7 +75,8 @@ export function BotComposer({ draft, botName, audience, busy, send }: Props) {
         ) : null}
         <View className="flex-row items-center justify-between gap-2">
           <Text className="flex-1 text-mv-13 text-mv-text-3">{busy ? `${botName} is replying…` : ''}</Text>
-          <Btn small kind="primary" testID="shared-bot-send" disabled={blocked} onPress={() => void submit(text)}>
+          <VoiceButton subject={voice} />
+          <Btn small kind="primary" testID="shared-bot-send" disabled={blocked} onPress={press}>
             {sending ? 'Sending…' : 'Send'}
           </Btn>
         </View>

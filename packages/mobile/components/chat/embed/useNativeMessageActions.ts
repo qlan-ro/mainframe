@@ -4,6 +4,7 @@ import { selectionAsync } from 'expo-haptics';
 import type { WebView } from 'react-native-webview';
 import type { EmbedEvent } from '@qlan-ro/mainframe-client-core/embed/bridge';
 import { copyText } from '../../../lib/copy';
+import { readAloud } from '../../../lib/voice/read-aloud';
 import { setComposerQuote } from '../../../store/composer-quote';
 
 type Actions = Extract<EmbedEvent, { type: 'message-actions' | 'link-actions' }>;
@@ -50,11 +51,12 @@ function sheetItems(event: Actions, runInPage: (id: string, index: number) => vo
       text: label,
       onPress: () => (copy === undefined ? runInPage(event.id, index) : void copyText(copy)),
     }));
-  const { text, markdown, bookmark } = event;
+  const { chatId, text, markdown, bookmark } = event;
   const items: Item[] = markdown.trim()
     ? [
         { text: 'Copy message', onPress: () => void copyText(text) },
         { text: 'Copy as Markdown', onPress: () => void copyText(markdown) },
+        { text: 'Read aloud', onPress: () => void readAloud(chatId, markdown) },
         { text: 'Quote into composer', onPress: () => setComposerQuote(markdown) },
       ]
     : [];
