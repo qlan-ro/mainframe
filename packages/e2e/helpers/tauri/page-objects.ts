@@ -1,30 +1,20 @@
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { openViewMenu } from './projects.js';
 import { T, WORKSPACE } from './testids.js';
 
 export function sessionsSidebar(page: Page) {
   return {
     row: (chatId: string) => page.locator(`[data-testid="${T.sessionRow}"][data-chat-id="${chatId}"]`),
-    /** The "New session" row (`sidebar-action-new-thread`) — the standalone
-     *  `SessionsNewButton` pill this replaced is gone with the shell redesign. */
     newButton: () => page.getByTestId(T.sessionsNewButton),
-    async openMore() {
-      await page.getByTestId(T.sessionsMoreButton).click();
-    },
     async openImport() {
-      await this.openMore();
+      await openViewMenu(page);
       await page.getByTestId('sessions-more-import').click();
     },
     async openArchived() {
-      await this.openMore();
+      await openViewMenu(page);
       await page.getByTestId('sessions-more-archived').click();
     },
     importProjectOption: (projectId: string) => page.getByTestId(`sessions-import-project-${projectId}`),
-    /** A project's avatar in the scope strip (`ScopeStrip.tsx`). In Chats the strip
-     *  lives in the Projects filter popover (`openProjectFilter`). Click toggles it
-     *  in/out of scope; toggling never switches the active session. */
-    scopeAvatar: (projectId: string) => page.getByTestId(`sessions-scope-avatar-${projectId}`),
-    /** The strip's own summary — "All projects" (empty scope) or "N project(s)". */
-    scopeLabel: () => page.getByTestId('sessions-scope-label'),
   };
 }
 
@@ -32,6 +22,11 @@ export function composer(page: Page) {
   return {
     input: () => page.getByTestId(T.composerInput),
     send: () => page.getByTestId(T.composerSend),
+    /** The unsent message. The box is a text area, or an editor where bots can be mentioned. */
+    async expectText(text: string) {
+      const read = (el: HTMLElement) => (el instanceof HTMLTextAreaElement ? el.value : el.innerText.trim());
+      await expect.poll(() => this.input().evaluate(read)).toBe(text);
+    },
     async type(text: string) {
       await this.input().fill(text);
     },
