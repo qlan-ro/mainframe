@@ -24,7 +24,7 @@ export interface Step0BodyProps {
 
 export function Step0Body({ url, phase, version, onUrlChange, onVerify }: Step0BodyProps) {
   return (
-    <div className="flex flex-col gap-2.5">
+    <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="daemon-add-url">Server URL</Label>
         <div className="relative flex items-center">
@@ -52,7 +52,7 @@ export function Step0Body({ url, phase, version, onUrlChange, onVerify }: Step0B
 
       {phase === 'reachable' && (
         <NoticeCard kind="success" testId="daemon-add-reachable">
-          Daemon reachable{version != null && ` — v${version}`}
+          The server answered{version != null && `. It runs Mainframe ${version}`}.
         </NoticeCard>
       )}
       {phase === 'unreachable' && (
@@ -88,10 +88,13 @@ export type Step1Phase = 'idle' | 'confirming' | 'invalid' | 'done' | 'unreachab
 export interface Step1BodyProps {
   lockedUrl: string;
   code: string;
+  /** Absent for a worker that has a name already. */
+  name?: string;
   device: string;
   phase: Step1Phase;
   pairedLabel?: string;
   onCodeChange: (v: string) => void;
+  onNameChange: (v: string) => void;
   onDeviceChange: (v: string) => void;
 }
 
@@ -100,10 +103,12 @@ const OTP_SLOT = 'h-11 w-9 font-mono text-lg font-bold';
 export function Step1Body({
   lockedUrl,
   code,
+  name,
   device,
   phase,
   pairedLabel,
   onCodeChange,
+  onNameChange,
   onDeviceChange,
 }: Step1BodyProps) {
   const isInvalid = phase === 'invalid';
@@ -111,7 +116,7 @@ export function Step1Body({
   const disabled = phase === 'confirming' || isDone;
 
   return (
-    <div className="flex flex-col gap-2.5">
+    <div className="flex flex-col gap-4">
       <UrlChip url={lockedUrl} />
 
       <div className="flex flex-col gap-1.5">
@@ -165,8 +170,23 @@ export function Step1Body({
 
       {isDone && pairedLabel != null && <NoticeCard kind="success">Paired with {pairedLabel}</NoticeCard>}
 
+      {name !== undefined && (
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="daemon-add-name">Worker name (optional)</Label>
+          <Input
+            id="daemon-add-name"
+            data-testid="daemon-add-name"
+            value={name}
+            maxLength={64}
+            placeholder="Studio"
+            onChange={(e) => onNameChange(e.target.value)}
+            disabled={disabled}
+          />
+        </div>
+      )}
+
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="daemon-add-device">Device name</Label>
+        <Label htmlFor="daemon-add-device">This Mac’s name on the server</Label>
         <Input
           id="daemon-add-device"
           data-testid="daemon-add-device"
@@ -242,7 +262,7 @@ export function FooterStep1({ mode, phase, codeReady, onBack, onCancel, onConfir
       <PairingNote />
       <div className="flex items-center gap-1.5">
         {mode === 'add' ? (
-          <Button variant="ghost" size="sm" data-testid="daemon-add-back" onClick={onBack}>
+          <Button variant="outline" size="sm" data-testid="daemon-add-back" onClick={onBack}>
             Back
           </Button>
         ) : (

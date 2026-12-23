@@ -43,8 +43,8 @@ export function PrivateBots() {
           label="Personal assistant"
           note={
             pinned
-              ? `Stays on ${choiceLabel(choices, pinned.workerId)} after its first message`
-              : 'Where your assistant runs'
+              ? `Your chat started on ${choiceLabel(choices, pinned.workerId)} and stays there.`
+              : 'Where your assistant runs.'
           }
           testId="placement-assistant-worker"
           choices={choices}

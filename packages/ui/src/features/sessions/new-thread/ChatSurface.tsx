@@ -46,6 +46,8 @@ import { useFollowedShare } from '@/features/branch-view/navigation';
 import { SharedBotMain } from '@/features/shared-bots';
 import { OfflineWorker } from '@/features/daemon/OfflineWorker';
 import { cn } from '@/lib/utils';
+import { useAwaySession } from './away-session';
+import { AwaySession } from './AwaySession';
 import { useColumnGuest } from './column-guest';
 import { BotWorkspace } from '../../projects/BotWorkspace';
 import { ChatThread } from '../../chat/thread/ChatThread';
@@ -138,9 +140,12 @@ function FirstRunChat() {
 /** What has the column in place of the open session. */
 function ColumnGuest() {
   const followed = useFollowedShare((s) => s.followed);
+  const away = useAwaySession((s) => s.away);
   return (
     <div data-testid="column-guest" className="absolute inset-0 flex min-h-0 flex-col *:min-h-0 *:flex-1">
-      <SharedBotMain>{followed && <SharedSessionPane {...followed} />}</SharedBotMain>
+      <SharedBotMain>
+        {away ? <AwaySession away={away} /> : followed && <SharedSessionPane {...followed} />}
+      </SharedBotMain>
     </div>
   );
 }

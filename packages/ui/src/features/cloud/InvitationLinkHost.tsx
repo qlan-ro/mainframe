@@ -1,11 +1,8 @@
-import { useCallback, useEffect } from 'react';
+import { useEffect } from 'react';
 import { create } from 'zustand';
 import { useHost } from '@/lib/host';
-import { JoinProjectDialog } from '../cloud-team';
 import { useCloudAccount } from './account';
-import { CloudSignIn } from './CloudAccess';
-import { useVisitSharedProject } from './use-visit-shared-project';
-import { refreshCloud } from './workspace';
+import { JoinProject } from './JoinProject';
 
 /** Outside React: reconnecting to the last worker at launch remounts the app while the link waits. */
 const useOpenedLink = create<{ link: string | null }>(() => ({ link: null }));
@@ -15,8 +12,7 @@ const dismiss = () => useOpenedLink.setState({ link: null });
 export function InvitationLinkHost() {
   const { links } = useHost();
   const link = useOpenedLink((s) => s.link);
-  const { account, restoring } = useCloudAccount();
-  const visit = useVisitSharedProject();
+  const restoring = useCloudAccount((s) => s.restoring);
   useEffect(() => {
     const take = () =>
       void links.take().then(
@@ -27,22 +23,6 @@ export function InvitationLinkHost() {
     take();
     return () => void listening.then((stop) => stop()).catch(() => undefined);
   }, [links]);
-  // CloudSignIn also closes itself on success, when the invitation should take over.
-  const closeSignIn = useCallback(() => {
-    if (!useCloudAccount.getState().account) dismiss();
-  }, []);
   if (!link || restoring) return null;
-  if (!account) return <CloudSignIn close={closeSignIn} />;
-  return (
-    <JoinProjectDialog
-      key={link + account.profile.id}
-      api={account.api}
-      link={link}
-      close={dismiss}
-      onJoined={(project) => {
-        void refreshCloud();
-        void visit(account, project);
-      }}
-    />
-  );
+  return <JoinProject link={link} close={dismiss} />;
 }

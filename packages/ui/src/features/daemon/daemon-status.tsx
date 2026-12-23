@@ -24,7 +24,7 @@ interface StatusMeta {
 export const DAEMON_STATUS: Record<DaemonStatus, StatusMeta> = {
   connected: {
     label: 'Connected',
-    word: 'Ready',
+    word: 'Connected',
     dotClass: 'bg-success',
     wordClass: 'text-success',
   },
@@ -39,7 +39,7 @@ export const DAEMON_STATUS: Record<DaemonStatus, StatusMeta> = {
     label: 'Unreachable',
     word: 'Offline',
     dotClass: 'bg-fail',
-    wordClass: 'text-fail',
+    wordClass: 'text-muted-foreground',
   },
   'needs-repair': {
     label: 'Re-pair needed',

@@ -5,7 +5,7 @@
  * this store is refreshed only by an explicit `reloadProjects(port)` call —
  * every `useProjects()` instance issues one on mount/port-change. The point of
  * moving the list here (out of `useProjects`'s old per-caller `useState`) is
- * that a reload from ANY one call site (e.g. the first-run "Add project" CTA)
+ * that a reload from ANY one call site (e.g. the first-run "Create project" CTA)
  * is now visible to every other mounted consumer without a remount.
  *
  * Because every mounted consumer reloads on mount, a screen with many
@@ -13,7 +13,7 @@
  * `getProjects` HTTP calls at once. `reloadProjects` dedupes same-daemon, same-port calls
  * that overlap an in-flight request onto that request's promise; a call for a
  * different daemon or port, or one that starts after the previous request settled
- * (e.g. after a mutation like "Add project"), always gets a fresh fetch.
+ * (e.g. after a mutation like "Create project"), always gets a fresh fetch.
  *
  * `loading` means "the initial load hasn't resolved yet", not "a fetch is
  * currently in flight" — it flips false on the first settle and stays there. A

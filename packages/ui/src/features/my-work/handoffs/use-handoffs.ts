@@ -41,7 +41,7 @@ export function useHandoffs(conversation: string) {
   }, [port, conversation, worker, refresh]);
 
   async function send(projectId: string, mode: HandoffMode, text: string) {
-    if (worker !== getActiveDaemon()) throw new ConsultRefused('The worker changed. Reopen My Work. Nothing was sent.');
+    if (worker !== getActiveDaemon()) throw new ConsultRefused('The worker changed. Reopen Home. Nothing was sent.');
     const refusal = cloudRefusal(projectId);
     if (refusal) throw new ConsultRefused(refusal);
     const context = await questionContext({ workerId: worker.id, projectId });

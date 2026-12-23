@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Failure } from './settings/Failure';
+import { JoinProject } from '@/features/cloud/JoinProject';
 import { useDirectoryPicker } from '@/features/files/use-directory-picker';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { createNamedProject } from '@/lib/api/projects';
@@ -103,7 +104,34 @@ function useCreateProject(close: () => void) {
   return { create, busy, error };
 }
 
-function ProjectForm({ create, busy, error, close }: ReturnType<typeof useCreateProject> & { close: () => void }) {
+type FormProps = ReturnType<typeof useCreateProject> & { close: () => void; join: () => void };
+
+type ActionsProps = Pick<FormProps, 'busy' | 'close' | 'join'> & { ready: boolean };
+
+function FormActions({ ready, busy, close, join }: ActionsProps) {
+  return (
+    <DialogFooter>
+      <Button
+        type="button"
+        variant="link"
+        className="px-0 sm:mr-auto"
+        data-testid="project-join-link"
+        disabled={busy}
+        onClick={join}
+      >
+        Join with a link…
+      </Button>
+      <Button type="button" data-testid="project-cancel" variant="outline" disabled={busy} onClick={close}>
+        Cancel
+      </Button>
+      <Button data-testid="project-create" type="submit" disabled={!ready || busy}>
+        {busy ? 'Creating…' : 'Create'}
+      </Button>
+    </DialogFooter>
+  );
+}
+
+function ProjectForm({ create, busy, error, close, join }: FormProps) {
   const [name, setName] = useState('');
   const [folders, setFolders] = useState<string[]>([]);
   function link(paths: string[]) {
@@ -133,20 +161,15 @@ function ProjectForm({ create, busy, error, close }: ReturnType<typeof useCreate
         Atlas will coordinate this project.
       </div>
       <Failure>{error}</Failure>
-      <DialogFooter>
-        <Button type="button" data-testid="project-cancel" variant="outline" disabled={busy} onClick={close}>
-          Cancel
-        </Button>
-        <Button data-testid="project-create" type="submit" disabled={!name.trim() || busy}>
-          {busy ? 'Creating…' : 'Create'}
-        </Button>
-      </DialogFooter>
+      <FormActions ready={!!name.trim()} busy={busy} close={close} join={join} />
     </form>
   );
 }
 
 export function CreateProjectDialog({ close }: { close: () => void }) {
   const project = useCreateProject(close);
+  const [joining, setJoining] = useState(false);
+  if (joining) return <JoinProject close={close} />;
   return (
     <Dialog open onOpenChange={(open) => !open && !project.busy && close()}>
       <DialogContent
@@ -158,12 +181,12 @@ export function CreateProjectDialog({ close }: { close: () => void }) {
         }}
       >
         <DialogHeader>
-          <DialogTitle>Add project</DialogTitle>
+          <DialogTitle>Create project</DialogTitle>
           <DialogDescription>
             Type a name, or add a folder to use its name. You can connect more folders later.
           </DialogDescription>
         </DialogHeader>
-        <ProjectForm {...project} close={close} />
+        <ProjectForm {...project} close={close} join={() => setJoining(true)} />
       </DialogContent>
     </Dialog>
   );
