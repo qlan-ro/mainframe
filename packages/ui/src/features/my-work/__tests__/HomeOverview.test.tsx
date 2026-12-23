@@ -1,7 +1,8 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
-import { ownerProject, sampleInvitation } from '../../cloud-team/__tests__/fixtures';
+import { useCloudAccount } from '../../cloud/account';
+import { ownerProject } from '../../cloud-team/__tests__/fixtures';
 import { fake, mine, published, renderHome, share, stored, update } from './home-overview-harness';
 
 const list = (name: string) => within(screen.getByRole('list', { name }));
@@ -114,11 +115,25 @@ it('lists the newest artifacts of every project by name, and drops those of a pr
   ]);
 });
 
-it('offers invitations, and shared projects until this worker has a page for them', async () => {
+it('lists a shared project until this worker has a page for it, and always offers to join another', async () => {
   renderHome();
-  await share({ invitations: [{ ...sampleInvitation, projectName: 'Atlas' }] });
-  expect(await screen.findByText(/Atlas/)).toBeVisible();
-  await userEvent.click(list('Shared projects').getByRole('button', { name: 'Northwind' }));
+  await share({});
+  await userEvent.click(await screen.findByRole('button', { name: 'Northwind' }));
   await waitFor(() => expect(fake.openPage).toHaveBeenCalledWith('made'));
   expect(screen.queryByRole('list', { name: 'Shared projects' })).toBeNull();
+  expect(screen.getByText('Your shared projects are in the sidebar.')).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: 'Join with a link…' }));
+  expect(await screen.findByRole('dialog')).toBeVisible();
+});
+
+it('keeps the day and names unopened projects after the sign-in ends, and asks for a new one', async () => {
+  const user = userEvent.setup();
+  renderHome();
+  await share({});
+  await writeItem(user, 'Call the printer');
+  await act(async () => useCloudAccount.setState({ account: null }));
+  expect(screen.getByText('Call the printer')).toBeVisible();
+  expect(screen.getByTestId('assigned')).toHaveTextContent('Your sign-in ended. Sign in again to see tasks');
+  expect(list('Shared projects').getByText('Northwind')).toBeVisible();
+  expect(list('Shared projects').queryByRole('button', { name: 'Northwind' })).toBeNull();
 });

@@ -9,7 +9,7 @@ export interface ParsedQuery {
   placeholder: string;
 }
 
-const FILE_PLACEHOLDER = 'Search files…  · type > commands  @ symbols  # changes';
+const FILE_PLACEHOLDER = 'Search sessions, projects, bots, files…  · > commands  @ symbols  # changes';
 
 export function parseQuery(raw: string): ParsedQuery {
   if (raw.startsWith('>')) {

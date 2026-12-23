@@ -42,18 +42,24 @@ export function OverviewSection({ title, testId, detail, action, children }: Sec
   );
 }
 
-/** A link in a section's heading to the full view of what it lists. */
-export function SectionLink({
-  testId,
-  onClick,
-  children,
-}: {
+interface SectionLinkProps {
   testId: string;
+  disabled?: boolean;
   onClick: () => void;
   children: ReactNode;
-}) {
+}
+
+/** A link in a section's heading, to the full view of what it lists or to what adds to it. */
+export function SectionLink({ testId, disabled, onClick, children }: SectionLinkProps) {
   return (
-    <Button variant="ghost" size="xs" data-testid={testId} className="text-meta text-ink-secondary" onClick={onClick}>
+    <Button
+      variant="ghost"
+      size="xs"
+      disabled={disabled}
+      data-testid={testId}
+      className="text-meta text-ink-secondary"
+      onClick={onClick}
+    >
       {children}
     </Button>
   );

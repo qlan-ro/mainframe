@@ -46,8 +46,7 @@ function outdatedDrafts(libraries: readonly SharedLibrary[], drafts: readonly Ow
     const library = base && libraries.find(({ project }) => project.id === base.cloudProjectId);
     const latest = library?.artifacts.find((a) => a.id === base?.artifactId)?.latestVersion;
     if (!base || !library || latest === undefined || latest <= base.version) return [];
-    const id = `${own.worker ?? ''}:${own.draft.id}`;
-    return [{ kind: 'conflict', id, own, project: library.project, latestVersion: latest }];
+    return [{ kind: 'conflict', id: own.draft.id, own, project: library.project, latestVersion: latest }];
   });
 }
 

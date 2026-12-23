@@ -11,6 +11,7 @@ import { ConsultReturn } from './consults/ConsultReturn';
 import { ConsultScope } from './consults/ConsultScope';
 import { PageFrame } from './page/PageFrame';
 import { ProjectOverview } from './ProjectOverview';
+import { ProjectSettings } from './ProjectSettings';
 
 interface Props {
   children: ReactNode;
@@ -63,13 +64,18 @@ function ProjectConversation({ projectId, conversation, children }: Props & { pr
   return (
     <BotThread name={bot.name} testId="bot-workspace">
       {bot.coordinator ? (
-        <PageFrame
-          pageId={projectId}
-          conversation={conversation}
-          overview={<ProjectOverview key={projectId} project={project} directory={data} conversation={conversation} />}
-        >
-          {thread}
-        </PageFrame>
+        <>
+          <PageFrame
+            pageId={projectId}
+            conversation={conversation}
+            overview={
+              <ProjectOverview key={projectId} project={project} directory={data} conversation={conversation} />
+            }
+          >
+            {thread}
+          </PageFrame>
+          <ProjectSettings project={project} directory={data} />
+        </>
       ) : (
         thread
       )}

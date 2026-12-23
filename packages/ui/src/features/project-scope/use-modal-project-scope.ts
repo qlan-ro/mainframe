@@ -1,10 +1,10 @@
 /**
  * The project scope one open of a modal holds.
  *
- * Seeds from {@link seedProjectScope} and stops listening: a filter or
+ * Seeds from {@link seedProjectScope} and stops listening: a page-filter or
  * active-session change while the modal is open must not retarget it under the
- * user's cursor. The scope is local state — it is never written back to the
- * filter and never persisted, so every open starts afresh.
+ * user's cursor. The scope is local state, never persisted, so every open
+ * starts afresh.
  *
  * The seed is computed DURING RENDER (React's documented "adjust state while
  * rendering" bailout — compare `open` to the previous render's value, and call
@@ -17,10 +17,10 @@
  * The project list can still be behind at that instant — a fetch in flight,
  * or this open's own reload below (a project added while the modal was
  * closed only reaches the seed once its list is refreshed) — so a follow-up
- * effect reseeds once against a fresher list. It replays the filter/session
- * values CAPTURED at the rising edge, not the live ones — reading live values
- * would let a background filter change that lands inside the fetch window
- * leak into an open modal. A local pick from the modal's own picker latches
+ * effect reseeds once against a fresher list. It replays the page
+ * and session CAPTURED at the rising edge, not the live ones — reading those
+ * would let a change that lands inside the fetch window leak into an open
+ * modal. A local pick from the modal's own picker latches
  * out that follow-up entirely: the reload this hook starts on open must not
  * resolve out from under a choice the user already made.
  */
@@ -35,14 +35,14 @@ export interface ModalProjectScope {
 }
 
 interface SeedRecord {
-  filterProjectId: string | null;
+  pageProjectId: string | null;
   sessionProjectId: string | null;
   /** The project list this record's `projectId` was last checked against. */
   against: readonly { id: string }[];
 }
 
-/** `filterProjectId`: the one project the page behind the modal shows, or null when it shows several. */
-export function useModalProjectScope(open: boolean, filterProjectId: string | null): ModalProjectScope {
+/** `pageProjectId`: the one project the page behind the modal is narrowed to, or null. */
+export function useModalProjectScope(open: boolean, pageProjectId: string | null): ModalProjectScope {
   const sessionProjectId = useActiveIdentity().projectId ?? null;
   const { projects, reloadProjects } = useProjects();
   // `reloadProjects` is a fresh function every render — a ref keeps the
@@ -64,8 +64,8 @@ export function useModalProjectScope(open: boolean, filterProjectId: string | nu
     setPrevOpen(open);
     userPicked.current = false;
     if (open) {
-      setProjectId(seedProjectScope({ filterProjectId, sessionProjectId, projects }));
-      seedRecord.current = { filterProjectId, sessionProjectId, against: projects };
+      setProjectId(seedProjectScope({ pageProjectId, sessionProjectId, projects }));
+      seedRecord.current = { pageProjectId, sessionProjectId, against: projects };
     } else {
       setProjectId(null);
       seedRecord.current = null;
@@ -74,18 +74,12 @@ export function useModalProjectScope(open: boolean, filterProjectId: string | nu
 
   // One follow-up reseed per open, once the list moves past what the rising
   // edge above saw — not on every unrelated change (the deps list only
-  // includes `projects`; filter/session changes replay the captured record).
+  // includes `projects`; session changes replay the captured record).
   useEffect(() => {
     const record = seedRecord.current;
     if (userPicked.current || record === null || projects === record.against) return;
     seedRecord.current = { ...record, against: projects };
-    setProjectId(
-      seedProjectScope({
-        filterProjectId: record.filterProjectId,
-        sessionProjectId: record.sessionProjectId,
-        projects,
-      }),
-    );
+    setProjectId(seedProjectScope({ ...record, projects }));
   }, [projects]);
 
   // Refreshes the project list on the rising edge, so a project added while

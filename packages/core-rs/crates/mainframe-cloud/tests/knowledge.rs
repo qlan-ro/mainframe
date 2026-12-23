@@ -34,12 +34,8 @@ async fn owner_edits_instructions_against_the_current_revision() {
     let first = json!({"revision": 0, "instructions": "Include the issue number in summaries."});
     let forbidden = t.olivia.put(INSTRUCTIONS, first.clone()).await;
     forbidden.fails(StatusCode::FORBIDDEN, "owner_required");
-    let saved = t
-        .james
-        .put(INSTRUCTIONS, first.clone())
-        .await
-        .data()
-        .clone();
+    let response = t.james.put(INSTRUCTIONS, first.clone()).await;
+    let saved = response.data().clone();
     assert_eq!(
         (&saved["revision"], &saved["authorId"]),
         (&json!(1), &json!(t.james_membership))
@@ -147,7 +143,7 @@ async fn removal_ends_access_and_rejoining_grants_a_new_author_identity() {
         "attribution is preserved"
     );
 
-    let invitation = t.james.invite("olivia@example.test").await;
+    let invitation = t.james.invite().await;
     let rejoined = t.olivia.accept(&invitation).await.str("membershipId");
     assert_eq!(t.olivia.get(KNOWLEDGE).await.data(), &kept);
     let reply = t.olivia.delete(&old_entry).await;

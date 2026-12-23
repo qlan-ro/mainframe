@@ -66,8 +66,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(todosApi.listTodos).mockResolvedValue([]);
   vi.mocked(useActiveIdentity).mockReturnValue(identity('proj-1'));
-  // The filter is persisted, so a leftover id would decide the seed.
-  localStorage.clear();
   act(() => {
     useTasksModal.setState({ quickOpen: false });
     useTodosStore.setState({ entries: {}, filters: NO_FILTERS });

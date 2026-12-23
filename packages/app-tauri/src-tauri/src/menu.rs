@@ -9,7 +9,7 @@
 //! Menu structure:
 //!   Mainframe  — About · Check for Updates… · sep · Services · sep · Hide · Hide Others · sep · Quit
 //!   Edit       — Undo · Redo · sep · Cut · Copy · Paste · Select All
-//!   Window     — Minimize · Maximize · Close Tab
+//!   Window     — Minimize · Maximize · Previous Chat
 
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, EventTarget, Manager, Wry};
@@ -73,7 +73,7 @@ pub fn build_menu(app: &AppHandle) -> Result<Menu<Wry>, tauri::Error> {
         &[
             &PredefinedMenuItem::minimize(app, None)?,
             &PredefinedMenuItem::maximize(app, None)?,
-            &MenuItem::with_id(app, CLOSE_TAB_ID, "Close Tab", true, Some("CmdOrCtrl+W"))?,
+            &MenuItem::with_id(app, CLOSE_TAB_ID, "Previous Chat", true, Some("CmdOrCtrl+W"))?,
         ],
     )?;
 
@@ -94,7 +94,7 @@ pub fn handle_menu_event(app: &AppHandle, id: &str) -> bool {
                 "menu:close-tab",
                 (),
             ) {
-                tracing::warn!(%error, "Failed to dispatch Close Tab");
+                tracing::warn!(%error, "Failed to dispatch Previous Chat");
             }
         }
         return true;

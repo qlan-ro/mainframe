@@ -63,27 +63,33 @@ impl QueuedContexts {
 }
 
 impl ChatManager {
+    /// What the provider gets for a queued row, which stores only the attached
+    /// files and the typed text.
     pub(super) fn queued_turn_text(
         &self,
         chat_id: &str,
         input: &QueuedInput,
-    ) -> Result<Option<String>, AdapterError> {
-        if !input.private_context || input.command.is_some() {
-            return Ok(None);
+    ) -> Result<String, AdapterError> {
+        let text = input.prepared_text.clone();
+        if input.command.is_some() {
+            return Ok(text);
         }
-        let context = self
-            .shared
-            .queued_contexts
-            .get(chat_id, &input.uuid)
-            .ok_or_else(|| AdapterError::DeliveryRejected(LOST.to_owned()))?;
+        let context = self.shared.queued_contexts.get(chat_id, &input.uuid);
+        if input.private_context && context.is_none() {
+            return if self.runs_as_command(chat_id, &text) {
+                Ok(text)
+            } else {
+                Err(AdapterError::DeliveryRejected(LOST.to_owned()))
+            };
+        }
         let preamble = self
-            .turn_preamble(chat_id, Some(&context))
+            .turn_preamble(chat_id, context.as_ref())
             .map_err(|error| AdapterError::DeliveryRejected(error.to_string()))?;
-        if !preamble.private {
+        if input.private_context && !preamble.private {
             return Err(AdapterError::DeliveryRejected(
                 "This chat can no longer use the queued message’s private instructions.".into(),
             ));
         }
-        Ok(Some(preamble.apply(input.prepared_text.clone())))
+        Ok(self.preface(chat_id, &preamble, text))
     }
 }

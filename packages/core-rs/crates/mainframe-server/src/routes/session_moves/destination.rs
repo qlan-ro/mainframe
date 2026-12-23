@@ -110,35 +110,47 @@ pub(super) async fn stage(
     let bundle = STANDARD
         .decode(body.bundle)
         .map_err(|_| invalid("Invalid Git bundle."))?;
-    let _guard = ctx.chat.chat_manager.lock_project_folders(&project).await;
-    let destination = register(&ctx, project, &receipt, contents, arrival).await?;
-    match continuation_status(&destination, &receipt.fingerprint)
+    let payload = ContinuationPayload {
+        manifest: body.manifest,
+        bundle,
+    };
+    // Its own task, so a client that goes away can't stop an import halfway.
+    let staged = tokio::spawn(async move {
+        let _guard = ctx.chat.chat_manager.lock_project_folders(&project).await;
+        let destination = register(&ctx, project, &receipt, contents, arrival).await?;
+        place(&destination, &payload, &receipt.fingerprint).await?;
+        Ok(ok(receipt))
+    });
+    staged.await.unwrap_or_else(|error| {
+        tracing::error!(%error, "staging a move stopped");
+        Err(conflict("Couldn’t prepare this checkout."))
+    })
+}
+
+/// Imports `payload` at `destination`, or checks the copy an earlier attempt
+/// finished. One it left unfinished is imported again.
+async fn place(
+    destination: &ContinuationTarget,
+    payload: &ContinuationPayload,
+    fingerprint: &str,
+) -> Result<(), ApiError> {
+    let manifest = &payload.manifest;
+    let status = continuation_status(destination, fingerprint)
         .await
-        .map_err(git_error)?
-    {
-        ContinuationStatus::Absent => {
-            let payload = ContinuationPayload {
-                manifest: body.manifest,
-                bundle,
-            };
-            import_continuation(&destination, &payload, &receipt.fingerprint)
-                .await
-                .map_err(git_error)?;
-        }
-        ContinuationStatus::Ready(imported) => {
-            check_files(
-                &imported.worktree_path,
-                &body.manifest.base,
-                &body.manifest.object_format,
-                &receipt.fingerprint,
-            )
-            .await?;
-        }
-        ContinuationStatus::Incomplete { .. } => {
-            return Err(conflict("The destination folder is already in use."));
-        }
+        .map_err(git_error)?;
+    if let ContinuationStatus::Ready(imported) = status {
+        let (path, format) = (&imported.worktree_path, &manifest.object_format);
+        return check_files(path, &manifest.base, format, fingerprint).await;
     }
-    Ok(ok(receipt))
+    if let ContinuationStatus::Incomplete { .. } = status {
+        discard_continuation(destination, &manifest.base, fingerprint)
+            .await
+            .map_err(git_error)?;
+    }
+    import_continuation(destination, payload, fingerprint)
+        .await
+        .map_err(git_error)?;
+    Ok(())
 }
 
 async fn check_files(

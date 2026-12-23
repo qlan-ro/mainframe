@@ -19,6 +19,8 @@ interface SidebarPrefsState {
   setProjectPinned: (projectId: string, pinned: boolean) => void;
   setProjectsHidden: (projectIds: readonly string[], hidden: boolean) => void;
   setActivityInFolded: (shown: boolean) => void;
+  /** Drops a removed project's choices. */
+  forgetProject: (projectId: string) => void;
   /** Hides what `filter` left out of `projectIds`, once per worker. An empty filter showed everything. */
   convertProjectFilter: (workerId: string, filter: ReadonlySet<string>, projectIds: readonly string[]) => void;
 }
@@ -42,6 +44,14 @@ export const useSidebarPrefs = create<SidebarPrefsState>()(
       setProjectsHidden: (projectIds, hidden) =>
         set((s) => ({ hiddenProjects: withIds(s.hiddenProjects, projectIds, hidden) })),
       setActivityInFolded: (activityInFolded) => set({ activityInFolded }),
+      forgetProject: (projectId) =>
+        set((s) => {
+          return {
+            folded: Object.fromEntries(Object.entries(s.folded).filter(([id]) => id !== projectId)),
+            pinnedProjects: withIds(s.pinnedProjects, [projectId], false),
+            hiddenProjects: withIds(s.hiddenProjects, [projectId], false),
+          };
+        }),
       convertProjectFilter: (workerId, filter, projectIds) =>
         set((s) => {
           if (s.convertedFilters.includes(workerId)) return s;
@@ -54,3 +64,8 @@ export const useSidebarPrefs = create<SidebarPrefsState>()(
     { name: 'mf:sidebar-prefs', version: 1 },
   ),
 );
+
+export function showProject(projectId: string): void {
+  const { hiddenProjects, setProjectsHidden } = useSidebarPrefs.getState();
+  if (hiddenProjects.includes(projectId)) setProjectsHidden([projectId], false);
+}

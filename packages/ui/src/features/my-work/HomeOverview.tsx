@@ -1,5 +1,7 @@
-import { Invitations, SharedProjects } from '../cloud/SharedWork';
+import { SharedProjects } from '../cloud/SharedWork';
 import { useVisitProject } from '../cloud/use-visit-project';
+import { useKnownCloud } from '../cloud/known';
+import { useCloudView } from '../cloud/view';
 import { useSharedWork } from '../cloud/workspace';
 import { assignedIssues } from '../needs-you/needs-you';
 import { NeedsYouSection } from '../needs-you/NeedsYouSection';
@@ -16,8 +18,10 @@ import type { Assignment } from './assignments';
 import { TodaySection } from './TodaySection';
 import { useToday } from './use-today';
 
-function Plan({ work }: { work: ReturnType<typeof useSharedWork> }) {
-  const today = useToday(work?.account.profile.id ?? null);
+function Plan({ accountId }: { accountId: string | null }) {
+  const today = useToday(accountId);
+  const work = useSharedWork();
+  const view = useCloudView();
   const visit = useVisitProject();
   const snapshot = work?.snapshot;
   const onToday = new Set(today.items.flatMap((item) => (item.kind === 'assignment' ? [item.id] : [])));
@@ -29,9 +33,9 @@ function Plan({ work }: { work: ReturnType<typeof useSharedWork> }) {
   }
   return (
     <>
-      <TodaySection today={today} taskOf={taskOf} waiting={!!work && !snapshot && !work.failed} openTask={open} />
+      <TodaySection today={today} taskOf={taskOf} waiting={view.state === 'loading'} openTask={open} />
       <AssignedSection
-        signedIn={!!work}
+        signIn={work || view.state === 'loading' ? undefined : view.state === 'saved' ? 'again' : 'first'}
         assignments={snapshot && assignedIssues(snapshot.projects, snapshot.issues)}
         failed={!!work?.failed}
         onToday={onToday}
@@ -74,14 +78,16 @@ function RecentArtifacts() {
 /** Home: what waits for this person, their day, and the latest artifacts of every project. */
 export function HomeOverview({ conversation }: { conversation: string }) {
   const work = useSharedWork();
+  // Offline or with an ended sign-in, the person still sees their own day.
+  const saved = useKnownCloud((s) => s.known?.profile.id);
+  const accountId = work?.account.profile.id ?? saved ?? null;
   const needs = useNeedsYou().filter(
     (item) => item.kind !== 'session' || (item.session.remoteId ?? item.session.id) !== conversation,
   );
   return (
     <OverviewPage label="Home" testId="home-overview">
-      <Invitations />
       {needs.length > 0 && <NeedsYouSection title="Needs you" items={needs} acrossProjects />}
-      <Plan key={JSON.stringify(work?.account.profile.id ?? null)} work={work} />
+      <Plan key={JSON.stringify(accountId)} accountId={accountId} />
       <RecentArtifacts />
       <SharedProjects />
     </OverviewPage>

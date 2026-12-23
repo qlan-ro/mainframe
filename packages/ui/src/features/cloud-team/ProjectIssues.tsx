@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { CloudApi, CloudIssue, CloudMember, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
+import { rememberMembers } from '../cloud/known';
 import { formatCloudError } from './cloud-errors';
 import { IssueCreateDialog } from './IssueCreateDialog';
 import { IssueDetailDialog } from './IssueDetailDialog';
@@ -49,7 +50,9 @@ function ProjectIssuesScoped({
     let active = true;
     void api.members(project.id).then(
       (list) => {
-        if (active) setMembers(list);
+        if (!active) return;
+        setMembers(list);
+        rememberMembers(project.membershipId, list);
       },
       () => {
         if (active) setMembers([]);
@@ -58,7 +61,7 @@ function ProjectIssuesScoped({
     return () => {
       active = false;
     };
-  }, [api, project.id, createOpen, selectedId]);
+  }, [api, project.id, project.membershipId, createOpen, selectedId]);
 
   const listedIssue = selectedId ? (issues.find((item) => item.id === selectedId) ?? null) : null;
   const fetchedForSelected = selectedId && fetched?.id === selectedId ? fetched : null;

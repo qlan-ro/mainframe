@@ -12,10 +12,11 @@ pub struct Prepared {
     pub installed: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Running {
     pub pid: u32,
     pub port: u16,
+    pub release: String,
 }
 
 /// The reason in a `fail` reply, when the script reported one.
@@ -78,9 +79,10 @@ pub fn parse_installed(stdout: &str, version: &str) -> Result<(), WorkerError> {
 
 pub fn parse_running(stdout: &str, version: &str) -> Result<Running, WorkerError> {
     match ok_fields(stdout, version)?.as_slice() {
-        [state, pid, port] if state == "running" || state == "started" => Ok(Running {
+        [state, pid, port, release] if state == "running" || state == "started" => Ok(Running {
             pid: pid.parse().map_err(|_| unexpected())?,
             port: port.parse().map_err(|_| unexpected())?,
+            release: release.clone(),
         }),
         _ => Err(unexpected()),
     }

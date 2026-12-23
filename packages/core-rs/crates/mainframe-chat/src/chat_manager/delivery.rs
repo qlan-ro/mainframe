@@ -17,6 +17,8 @@ pub(super) struct NewMessage<'a> {
     pub(super) blocks: Option<&'a [LeafContent]>,
     /// The sender's private context, read by the provider and never stored.
     pub(super) context: Option<&'a TurnContext>,
+    /// Refused where it would have to wait in the queue.
+    pub(super) unheld: bool,
 }
 
 impl<'a> NewMessage<'a> {

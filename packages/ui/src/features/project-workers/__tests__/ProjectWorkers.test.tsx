@@ -16,7 +16,6 @@ const project: CloudProject = {
 const member: CloudMember = {
   id: 'account-two',
   name: 'Rae',
-  email: 'rae@example.test',
   membershipId: 'rae-live',
   role: 'member',
 };

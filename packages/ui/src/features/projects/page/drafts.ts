@@ -1,42 +1,44 @@
 import { useMemo } from 'react';
 import type { DaemonMeta } from '@qlan-ro/mainframe-types';
-import { listArtifactDrafts, type ArtifactDraftSummary } from '@/lib/api/artifacts';
 import { useDraftAccess } from '../../artifact-library/availability';
-import { workerDraftSource } from '../../artifact-library/draft-source';
+import { knownDrafts } from '../../artifact-library/draft-names';
+import { activeDraftSource, linkedDraftSource, type DraftSource } from '../../artifact-library/draft-source';
 import { currentDraftLinks } from '../../artifact-library/linked-workers';
+import { readShelf, type DraftEntry, type Shelf } from '../../artifact-library/use-drafts';
 import { useRemoteDaemons } from '../../daemon/use-daemon-registry';
 import { useActiveWorkerId } from '../placement/worker-client';
 import { createShelf, type ShelfSource } from './shelf';
 
-export interface OwnDraft {
-  draft: ArtifactDraftSummary;
+export interface OwnDraft extends DraftEntry {
   /** The project on the active worker it is listed under. */
   projectId: string;
-  /** The linked worker that holds it; absent for the active one. */
-  worker?: string;
-  /** The project's id on the worker that holds it. */
-  owner: string;
 }
 
-type Shelf = Pick<OwnDraft, 'projectId' | 'worker' | 'owner'> & ShelfSource<ArtifactDraftSummary[]>;
+interface Place extends ShelfSource<Shelf> {
+  projectId: string;
+  source: DraftSource;
+}
 
-const shelf = createShelf<ArtifactDraftSummary[]>(60_000);
+const shelf = createShelf<Shelf>(60_000);
 
-function shelvesOf(activeId: string, projectId: string, remotes: DaemonMeta[]): Shelf[] {
-  const links = currentDraftLinks(activeId, projectId, remotes).map((link) => ({
-    key: JSON.stringify([link.workerId, link.projectId, activeId, projectId]),
+async function readPlace(source: DraftSource, activeId: string, projectId: string) {
+  const read = await readShelf(source, activeId, projectId);
+  if (read.error) throw new Error(read.error);
+  return read;
+}
+
+function placesOf(activeId: string, projectId: string, remotes: DaemonMeta[]): Place[] {
+  const links = currentDraftLinks(activeId, projectId, remotes);
+  const sources = [
+    activeDraftSource(activeId, projectId),
+    ...links.map((link) => linkedDraftSource(activeId, projectId, link)),
+  ];
+  return sources.map((source) => ({
+    key: JSON.stringify([source.workerId, source.projectId, activeId, projectId]),
     projectId,
-    worker: link.workerId,
-    owner: link.projectId,
-    load: () => workerDraftSource(activeId, projectId, link).list(),
+    source,
+    load: () => readPlace(source, activeId, projectId),
   }));
-  const here = {
-    key: JSON.stringify([activeId, projectId]),
-    projectId,
-    owner: projectId,
-    load: () => listArtifactDrafts(projectId),
-  };
-  return [here, ...links];
 }
 
 /** This person's private drafts in the given projects, wherever they were made. */
@@ -45,16 +47,20 @@ export function useOwnDrafts(projectIds: readonly string[]) {
   const remotes = useRemoteDaemons();
   const visible = useDraftAccess();
   const listed = JSON.stringify(projectIds);
-  const shelves = useMemo(
-    () => (JSON.parse(listed) as string[]).flatMap((id) => shelvesOf(activeId, id, remotes)),
+  const places = useMemo(
+    () => (JSON.parse(listed) as string[]).flatMap((id) => placesOf(activeId, id, remotes)),
     [activeId, listed, remotes],
   );
-  const { entries, reload } = shelf.useShelf(shelves);
-  const drafts = shelves.flatMap(({ projectId, worker, owner }, i): OwnDraft[] =>
-    (entries[i]?.value ?? [])
-      .filter((draft) => visible(draft, projectId, owner))
-      .map((draft) => ({ draft, projectId, worker, owner })),
-  );
-  const here = entries.filter((_, i) => !shelves[i]?.worker);
+  const { entries, reload } = shelf.useShelf(places);
+  const drafts = places.flatMap(({ projectId, source }, i): OwnDraft[] => {
+    const linked = source.workerId !== activeId;
+    const { drafts: found, offline = false } = entries[i]?.value ?? {
+      drafts: linked ? knownDrafts(activeId, projectId, source.workerId) : [],
+    };
+    return found
+      .filter((draft) => visible(draft, projectId, source.projectId))
+      .map((draft) => ({ draft, projectId, source, offline }));
+  });
+  const here = entries.filter((_, i) => places[i]?.source.workerId === activeId);
   return { drafts, loading: here.some((e) => !e), failed: here.some((e) => e?.failed), reload };
 }

@@ -1,10 +1,7 @@
 // @vitest-environment jsdom
-/** The one-line row: project letter, title, then exactly one trailing value. */
+/** The one-line row: title, then exactly one trailing value. */
 import { render, screen } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
-
-vi.mock('@/features/session-tabs/use-tab-hint-index', () => ({ useTabHintIndex: () => null }));
-
+import { expect, it } from 'vitest';
 import type { SessionCustom } from '../view-model/chat-to-thread-custom';
 import { RowBody } from '../SessionRowBody';
 import { rowItem } from './session-rows-fixture';
@@ -12,59 +9,72 @@ import { rowItem } from './session-rows-fixture';
 interface Row {
   custom?: Partial<SessionCustom>;
   unread?: boolean;
+  offline?: boolean;
   projectName?: string;
-  letter?: string;
   status?: string;
   value?: string;
   /** What assistive tech hears between the title and the trailing value. */
   says: string;
 }
 
+const working = { displayStatus: 'working' } as const;
+
 it.each<[string, Row]>([
   ['idle, with the time', { says: 'mainframe-ui' }],
-  [
-    'running, with a spinner for the time',
-    { custom: { displayStatus: 'working' }, status: 'running', value: 'Running', says: 'mainframe-ui' },
-  ],
+  ['running', { custom: working, status: 'running', value: 'Running', says: 'mainframe-ui' }],
   [
     'waiting, which outranks a running turn',
+    { custom: { ...working, delegatedWaiting: true }, status: 'needs-you', value: 'Needs you', says: 'mainframe-ui' },
+  ],
+  [
+    'waiting on a permission, which outranks unread',
     {
-      custom: { displayStatus: 'working', delegatedWaiting: true },
+      custom: { hasPending: true },
+      unread: true,
       status: 'needs-you',
-      value: 'needs you',
-      says: 'mainframe-ui',
+      value: 'Needs you',
+      says: 'mainframe-ui, unread',
     },
   ],
   [
-    'waiting on a permission',
-    { custom: { hasPending: true }, status: 'needs-you', value: 'needs you', says: 'mainframe-ui' },
+    'of an offline worker, whatever it last did',
+    { custom: { hasPending: true }, offline: true, status: 'offline', value: 'Offline', says: 'mainframe-ui' },
   ],
-  ['without a project, whatever name it was handed', { custom: { noProject: true }, letter: '–', says: 'No project' }],
-  ['of a project not known yet', { projectName: undefined, letter: '–', says: 'No project' }],
+  ['without a project, whatever name it was handed', { custom: { noProject: true }, says: 'No project' }],
+  ['of a project not known yet', { projectName: undefined, says: 'No project' }],
+  ['pinned', { custom: { pinned: true }, says: 'mainframe-ui, pinned' }],
   [
     'unread, with its folder and transcript gone',
     {
       custom: { worktreeMissing: true, transcriptMissing: true },
       unread: true,
+      status: 'unread',
+      value: 'Unread',
       says: 'mainframe-ui, unread, worktree missing, transcript missing',
     },
   ],
-])('draws a row %s', (_row, { custom, unread = false, letter = 'M', status = 'idle', value = '31m', says, ...row }) => {
-  const item = rowItem('Fix the login race', { updatedAt: Date.now() - 31 * 60_000, ...custom });
-  const projectName = 'projectName' in row ? row.projectName : 'mainframe-ui';
-  render(
-    <button type="button">
-      <RowBody item={item} unread={unread} projectName={projectName} renameSlot={null} actionsSlot={null} />
-    </button>,
-  );
-  const tile = screen.getByTestId('sessions-row-project-tile');
-  expect(screen.getByRole('button').firstElementChild).toBe(tile);
-  expect(tile).toHaveTextContent(letter);
-  expect(screen.getByTestId('sessions-row-title').dataset.unread).toBe(unread ? 'true' : undefined);
-
-  const trailing = screen.getByTestId('sessions-row-status');
-  expect(trailing).toHaveAttribute('data-status', status);
-  expect(trailing.textContent).toBe(value);
-  expect(trailing.querySelectorAll('svg')).toHaveLength(status === 'running' ? 1 : 0);
-  expect(screen.getByRole('button').textContent).toBe(`${letter}Fix the login race, ${says},${value}`);
-});
+])(
+  'draws a row %s',
+  (_row, { custom, unread = false, offline = false, status = 'idle', value = '31m', says, ...row }) => {
+    const item = rowItem('chat-1', { updatedAt: Date.now() - 31 * 60_000, ...custom });
+    const projectName = 'projectName' in row ? row.projectName : 'mainframe-ui';
+    render(
+      <button type="button">
+        <RowBody
+          item={item}
+          title="Fix the login race"
+          unread={unread}
+          offline={offline}
+          projectName={projectName}
+          renameSlot={null}
+          actionsSlot={null}
+        />
+      </button>,
+    );
+    expect(screen.getByTestId('sessions-row-title').dataset.unread).toBe(unread ? 'true' : undefined);
+    const trailing = screen.getByTestId('sessions-row-status');
+    expect(trailing).toHaveAttribute('data-status', status);
+    expect(trailing.textContent).toBe(value);
+    expect(screen.getByRole('button').textContent).toBe(`Fix the login race, ${says},${value}`);
+  },
+);

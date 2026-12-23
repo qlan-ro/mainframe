@@ -15,19 +15,20 @@ import { OverviewRow, projectLane } from '../projects/page/OverviewRow';
 import { TaskStatusIcon } from '../projects/page/TaskStatusIcon';
 import type { Assignment } from './assignments';
 
-function SignedOut() {
+function SignedOut({ again }: { again: boolean }) {
   const [asking, setAsking] = useState(false);
   const close = useCallback(() => setAsking(false), []);
   return (
     <OverviewNote>
       <span>
+        {again && 'Your sign-in ended. '}
         <Button
           variant="link"
           className="h-auto p-0 text-body"
           data-testid="home-sign-in"
           onClick={() => setAsking(true)}
         >
-          Sign in
+          {again ? 'Sign in again' : 'Sign in'}
         </Button>{' '}
         to see tasks assigned to you in shared projects.
       </span>
@@ -37,7 +38,8 @@ function SignedOut() {
 }
 
 interface Props {
-  signedIn: boolean;
+  /** Set while shared work needs a sign-in: the first one, or another after it ended. */
+  signIn?: 'first' | 'again';
   /** Undefined until shared work loads. */
   assignments?: readonly Assignment[];
   failed: boolean;
@@ -46,16 +48,16 @@ interface Props {
   add: (issueId: string) => void;
 }
 
-export function AssignedSection({ signedIn, assignments, failed, onToday, open, add }: Props) {
+export function AssignedSection({ signIn, assignments, failed, onToday, open, add }: Props) {
   return (
     <OverviewSection title="Assigned to me" testId="assigned">
-      {!signedIn && <SignedOut />}
+      {signIn && <SignedOut again={signIn === 'again'} />}
       {failed && (
         <OverviewError testId="retry-cloud-sync" retry={() => void refreshCloud()}>
           Couldn’t load shared work.
         </OverviewError>
       )}
-      {signedIn && !assignments && !failed && <OverviewLoading label="Loading shared work" />}
+      {!signIn && !assignments && !failed && <OverviewLoading label="Loading shared work" />}
       {assignments?.length === 0 && <OverviewNote>Nothing assigned to you in your projects.</OverviewNote>}
       <OverviewList label="Assigned to me" testId="assigned" items={assignments ?? []}>
         {(task) => (

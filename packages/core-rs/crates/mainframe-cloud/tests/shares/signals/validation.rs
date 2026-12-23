@@ -60,7 +60,7 @@ async fn pending_and_answered_links_share_a_limit_until_expiry() {
     let t = team(&h).await;
     let base = share(&t).await;
     answered(&t, &base).await;
-    for _ in 1..128 {
+    for _ in 1..4 {
         offer(&t, &base).await;
     }
     t.olivia
@@ -70,4 +70,54 @@ async fn pending_and_answered_links_share_a_limit_until_expiry() {
     tokio::time::advance(std::time::Duration::from_secs(20)).await;
     offer(&t, &base).await;
     assert_eq!(t.james.list(&base).await.len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn full_shares_and_projects_leave_capacity_for_other_projects() {
+    use crate::support::{person, team_on};
+    let h = Harness::new();
+    let app = h.anonymous();
+    let t = team_on(&app).await;
+    let mut viewers = Vec::new();
+    for i in 0..16 {
+        let viewer = app.with_member(&person(&format!("viewer{i}")));
+        viewer.accept(&t.james.invite().await).await.data();
+        viewers.push(viewer);
+    }
+    for i in 0..5 {
+        let body = json!({"requestId":format!("share{i}"),"sourceId":format!("branch_{i:021}"),"audience":"project"});
+        let id = t.james.post(super::SHARES, body).await.str("id");
+        let path = format!("{}/{id}/signals", super::SHARES);
+        if i < 4 {
+            for viewer in &viewers {
+                for _ in 0..4 {
+                    viewer
+                        .post(&path, json!({"sdp":sdp("actpass")}))
+                        .await
+                        .data();
+                }
+            }
+        }
+        t.olivia
+            .post(&path, json!({"sdp":sdp("actpass")}))
+            .await
+            .fails(StatusCode::TOO_MANY_REQUESTS, "connection_limit");
+    }
+    t.olivia
+        .post("/v1/projects", json!({"id":"other","name":"Other"}))
+        .await
+        .data();
+    let base = "/v1/projects/other/shares";
+    let id = t.olivia.post(base, super::grant()).await.str("id");
+    t.olivia
+        .post(&format!("{base}/{id}/source"), json!({}))
+        .await
+        .data();
+    t.olivia
+        .post(
+            &format!("{base}/{id}/signals"),
+            json!({"sdp":sdp("actpass")}),
+        )
+        .await
+        .data();
 }

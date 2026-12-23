@@ -13,7 +13,7 @@ vi.mock('@/store/projects', () => ({
   useProjectsStore: { getState: () => ({ listed: true, projects: [{ id: 'p1' }, { id: 'p2' }] }) },
 }));
 const other = { ...ownerProject, id: 'other', membershipId: 'other-id' };
-const initial = { projects: [ownerProject, other], issues: [], invitations: [] };
+const initial = { projects: [ownerProject, other], issues: [] };
 function setup() {
   const api = createMockCloudApi({ workspace: vi.fn().mockResolvedValue(initial) });
   const account: Account = { api, profile: jamesMember, signal: new AbortController().signal, transport: vi.fn() };
@@ -149,16 +149,4 @@ it('a Cloud outage cannot block an unrelated local project or send stale team in
   const chat = { id: 'a', projectId: 'local-only', noProject: false, temporary: false };
   expect(await getTurnContext('a', chat)).toBeUndefined();
   await expect(getTurnContext('a', { ...chat, projectId: 'p1' })).rejects.toThrow(/project access/);
-});
-
-it('keeps a former member’s private project without offering to publish it again', async () => {
-  const account = setup();
-  const { People } = await import('../SharedWork');
-  const local = { id: 'p1', name: 'Northwind', path: '/private/northwind', createdAt: '', lastOpenedAt: '' };
-  const view = render(<People local={local} />);
-  await view.findByTestId('cloud-team-invite-open');
-  vi.mocked(account.api.workspace).mockResolvedValue({ ...initial, projects: [] });
-  await act(refreshCloud);
-  expect(view.queryByTestId('cloud-team-invite-open')).toBeNull();
-  expect(view.getByText(/no longer have access/i)).toBeVisible();
 });

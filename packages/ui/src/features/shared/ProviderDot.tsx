@@ -1,6 +1,6 @@
 /**
  * ProviderDot — the 8px provider mark for the places a logo is too loud: the
- * session tab pill's lead slot, the composer's model chip and the sidebar's
+ * composer's model chip and the sidebar's
  * usage rows. Brand hue from `provider-avatar.ts`; providers without one read
  * as the muted ink rather than nothing.
  */

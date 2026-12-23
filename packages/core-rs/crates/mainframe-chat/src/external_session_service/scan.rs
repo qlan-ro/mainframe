@@ -15,7 +15,7 @@ pub(super) async fn scan_page_impl<D: ExternalSessionDeps>(
     };
 
     let adapter_ids = deps.external_session_adapter_ids();
-    let exclude_ids = deps.get_imported_session_ids(project_id)?;
+    let exclude_ids = deps.get_imported_session_ids()?;
 
     // Count-only: each adapter returns its total without enriching.
     if limit <= 0 {

@@ -8,28 +8,8 @@ use crate::error::ApiError;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VerifiedMember {
     pub subject: String,
-    pub email: String,
     pub name: String,
-}
-
-impl VerifiedMember {
-    pub(crate) fn normalized_email(&self) -> String {
-        normalize_email(&self.email)
-    }
-}
-
-pub(crate) fn normalize_email(email: &str) -> String {
-    email.trim().to_lowercase()
-}
-
-pub(crate) fn is_plausible_email(email: &str) -> bool {
-    let email = email.trim();
-    match email.split_once('@') {
-        Some((local, domain)) => {
-            !local.is_empty() && !domain.is_empty() && !email.contains(char::is_whitespace)
-        }
-        None => false,
-    }
+    pub session_id: Option<String>,
 }
 
 /// Extracts the verified caller, rejecting the request when the extension is
@@ -45,7 +25,7 @@ impl<S: Send + Sync> FromRequestParts<S> for Caller {
             .extensions
             .get::<VerifiedMember>()
             .ok_or_else(ApiError::unauthenticated)?;
-        if member.subject.trim().is_empty() || !is_plausible_email(&member.email) {
+        if member.subject.trim().is_empty() || member.name.trim().is_empty() {
             return Err(ApiError::unauthenticated());
         }
         Ok(Self(member.clone()))

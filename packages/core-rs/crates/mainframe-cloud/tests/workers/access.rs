@@ -220,3 +220,31 @@ async fn queue_grants_survive_disconnects_but_change_on_revocation_and_restorati
         &json!({"active":true,"epoch":2})
     );
 }
+
+#[tokio::test]
+async fn one_account_cannot_exhaust_tickets_across_projects() {
+    let h = Harness::new();
+    let t = team(&h).await;
+    for n in 0..2 {
+        let body = json!({"requestId":format!("w{n}"),"name":"Worker","publicId":format!("w{n}")});
+        let worker = t.james.post(WORKERS, body).await.str("id");
+        for _ in 0..32 {
+            issue(&t.james, &worker).await;
+        }
+    }
+    t.james
+        .post("/v1/projects", json!({"id":"other","name":"Other"}))
+        .await
+        .data();
+    let workers = "/v1/projects/other/workers";
+    let other = t.james.post(workers, registration()).await.str("id");
+    t.james
+        .post(&format!("{workers}/{other}/access"), json!({}))
+        .await
+        .fails(StatusCode::TOO_MANY_REQUESTS, "ticket_limit");
+    let worker = t.james.post(WORKERS, registration()).await.str("id");
+    grant(&t.james, &worker, &t.olivia_membership, 1, true)
+        .await
+        .data();
+    issue(&t.olivia, &worker).await;
+}

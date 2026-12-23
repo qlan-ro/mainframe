@@ -30,7 +30,13 @@ export function BundlePreview({ bundle }: { bundle: CloudArtifactBundle }) {
           ))}
         </Choice>
       </label>
-      {file ? <BundleFile key={file.path} bundle={bundle} file={file} /> : <p>No files in this bundle.</p>}
+      {file ? (
+        <div className="flex h-72 min-h-0 flex-col overflow-hidden rounded-md border border-border">
+          <BundleFile key={file.path} bundle={bundle} file={file} />
+        </div>
+      ) : (
+        <p>No files in this bundle.</p>
+      )}
     </div>
   );
 }

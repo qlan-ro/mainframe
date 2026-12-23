@@ -2,22 +2,14 @@ import { BotPlacement } from './placement/BotPlacement';
 import { LocalInstructions } from './LocalInstructions';
 import { PrivateMemory, memoryKey } from './PrivateMemory';
 import { TeamInstructions } from '../cloud/TeamInstructions';
-import type { useProjectKnowledge } from '../cloud/project-knowledge';
+import { useProjectKnowledge } from '../cloud/project-knowledge';
 import { useSharedWork } from '../cloud/workspace';
 import { People } from '../cloud/SharedWork';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Settings2 } from 'lucide-react';
 import { reloadProjects } from '@/store/projects';
 import type { Project, BotDirectory } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  DialogDescription,
-  DialogHeader,
-  DialogTrigger,
-} from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogHeader } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { getProjectFolders, setProjectFolders } from '@/lib/api/projects';
 import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
@@ -89,31 +81,15 @@ function Folders({ projectId, close }: { projectId: string; close: () => void })
   );
 }
 
-export function ProjectSettings({
-  project,
-  directory,
-  access,
-}: {
-  project: Project;
-  directory: BotDirectory;
-  access: ReturnType<typeof useProjectKnowledge>;
-}) {
+/** The header and the lists of a project's page open it through `useProjectSettings`. */
+export function ProjectSettings({ project, directory }: { project: Project; directory: BotDirectory }) {
   const work = useSharedWork(project.id);
-
+  const access = useProjectKnowledge(work);
   const key = memoryKey(work?.account.profile.id ?? null, project.id);
-  const { projectId, open, close } = useProjectSettings();
+  const { projectId, close } = useProjectSettings();
   useEffect(() => close, [close]);
   return (
-    <Dialog
-      key={project.id}
-      open={projectId === project.id}
-      onOpenChange={(next) => (next ? open(project.id) : close())}
-    >
-      <DialogTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label="Project settings" data-testid="project-settings">
-          <Settings2 />
-        </Button>
-      </DialogTrigger>
+    <Dialog key={project.id} open={projectId === project.id} onOpenChange={(next) => !next && close()}>
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Project settings</DialogTitle>

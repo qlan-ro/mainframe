@@ -21,14 +21,12 @@ import {
 } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { withoutTaskChats } from '@/features/sessions/view-model/task-chats';
 import { archivedRowProjectName, filterArchivedSessions } from '@/features/sessions/view-model/archived-sessions';
-import { soleProjectId } from '@/store/session-filters';
 import { formatRelativeTime } from '@/features/sessions/view-model/relative-time';
 
 interface ArchivedRowProps {
   id: string;
   title: string;
-  /** Null under a project filter, where every row shares one project. */
-  projectName: string | null;
+  projectName: string;
   updatedAt: number;
   /** The id currently restoring, if any — locks every row's action. */
   restoring: string | null;
@@ -41,9 +39,7 @@ function ArchivedSessionRow({ id, title, projectName, updatedAt, restoring, onRe
     <div data-testid="archived-session-item" className="flex items-start gap-2 rounded-md px-2 py-2 hover:bg-muted">
       <div className="min-w-0 flex-1">
         <TruncatedWithTooltip text={title} side="left" className="block font-medium" />
-        {projectName !== null && (
-          <TruncatedWithTooltip text={projectName} side="left" className="mt-0.5 block text-xs text-muted-foreground" />
-        )}
+        <TruncatedWithTooltip text={projectName} side="left" className="mt-0.5 block text-xs text-muted-foreground" />
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1">
         <Button
@@ -75,17 +71,12 @@ interface ArchivedSessionsDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   port: number;
-  projects: Project[];
-  filterProjectIds: ReadonlySet<string>;
+  projects: readonly Project[];
 }
 
-export function ArchivedSessionsDialog({
-  open,
-  onOpenChange,
-  port,
-  projects,
-  filterProjectIds,
-}: ArchivedSessionsDialogProps) {
+const EVERY_PROJECT: ReadonlySet<string> = new Set();
+
+export function ArchivedSessionsDialog({ open, onOpenChange, port, projects }: ArchivedSessionsDialogProps) {
   const aui = useAui();
   const [restoring, setRestoring] = useState<string | null>(null);
   const [restoredIds, setRestoredIds] = useState(new Set<string>());
@@ -105,11 +96,10 @@ export function ArchivedSessionsDialog({
       archivedThreadItemsToSessionItems(threadItems),
       threadItemsToSessionItems(threadItems),
     );
-    return filterArchivedSessions(
-      history?.filter((item) => item.status === 'archived') ?? all,
-      filterProjectIds,
-    ).filter((item) => !restoredIds.has(item.id));
-  }, [open, aui, filterProjectIds, restoredIds, history]);
+    return filterArchivedSessions(history?.filter((item) => item.status === 'archived') ?? all, EVERY_PROJECT).filter(
+      (item) => !restoredIds.has(item.id),
+    );
+  }, [open, aui, restoredIds, history]);
 
   const handleRestore = useCallback(
     async (chatId: string) => {
@@ -146,9 +136,7 @@ export function ArchivedSessionsDialog({
               <ArchivedSessionRow
                 id={item.id}
                 title={item.title ?? 'Untitled session'}
-                projectName={
-                  soleProjectId(filterProjectIds) === null ? archivedRowProjectName(item, projectNames) : null
-                }
+                projectName={archivedRowProjectName(item, projectNames)}
                 updatedAt={item.custom.updatedAt}
                 restoring={restoring}
                 onRestore={(id) => void handleRestore(id)}

@@ -32,14 +32,14 @@ export function artifactEntries(libraries: readonly SharedLibrary[], drafts: rea
       };
     }),
   );
-  const own = drafts.map(({ draft, projectId, worker }): ArtifactEntry => ({
-    key: `${worker ?? ''}:${draft.id}`,
+  const own = drafts.map(({ draft, projectId, source, offline }): ArtifactEntry => ({
+    key: draft.id,
     title: draft.title,
-    detail: 'Private draft',
+    detail: offline ? 'Private draft · Worker offline' : 'Private draft',
     at: Date.parse(draft.updatedAt) || 0,
     own: true,
     projectId,
-    target: { projectId, draftId: draft.id, worker },
+    target: { projectId, draftId: draft.id, worker: source.workerId },
   }));
   return [...published, ...own].sort((a, b) => b.at - a.at);
 }

@@ -6,9 +6,9 @@ import { signOutOfCloud, useCloudAccount } from '../../cloud/account';
 import { refreshCloud } from '../../cloud/workspace';
 import { AddWorkerDialog, useOwnedProjects } from '../AddWorkerDialog';
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
-  signOutOfCloud();
+  await signOutOfCloud();
 });
 
 const STUDIO: CloudProject = {
@@ -41,14 +41,14 @@ function cloud(initial: CloudProject[]) {
   const transport = vi.fn<CloudTransport>(async ({ path, body }) => {
     if (path === '/v1/workspace')
       return projects
-        ? { status: 200, body: { data: { projects, invitations: [], issues: [] } } }
+        ? { status: 200, body: { data: { projects, issues: [] } } }
         : { status: 503, body: { code: 'unavailable', error: 'down' } };
     return { status: 201, body: { data: { id: 'w1', ...(body as object) } } };
   });
   const controller = new AbortController();
   useCloudAccount.setState({
     account: {
-      profile: { id: 'u1', email: 'owner@example.com', name: 'Owner' },
+      profile: { id: 'u1', name: 'Owner' },
       api: createCloudApi(transport),
       signal: controller.signal,
       transport,
@@ -139,7 +139,7 @@ it.each([
 it('closes when the member signs out mid-registration', async () => {
   const { user, close } = await setup([STUDIO]);
   await registerFor(user, 'Studio');
-  act(() => signOutOfCloud());
+  await act(() => signOutOfCloud());
   expect(screen.queryByLabelText('Public worker ID')).toBeNull();
   expect(close).toHaveBeenCalled();
 });

@@ -5,6 +5,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 import { useProjectsStore } from '@/store/projects';
 import { useCloudAccount, type Account } from '../../cloud/account';
+import { useKnownCloud } from '../../cloud/known';
 import { CloudSync, refreshCloud } from '../../cloud/workspace';
 import { createMockCloudApi, jamesMember, ownerProject, sampleIssue } from '../../cloud-team/__tests__/fixtures';
 import { HomeOverview } from '../HomeOverview';
@@ -52,7 +53,7 @@ let workspace: CloudWorkspace;
 
 /** Signs in to a Cloud that serves `next`, or signs out without one. */
 async function share(next?: Partial<CloudWorkspace>, artifacts: Record<string, unknown[]> = {}) {
-  workspace = { projects: [ownerProject], issues: [], invitations: [], ...next };
+  workspace = { projects: [ownerProject], issues: [], ...next };
   const account: Account = {
     api: createMockCloudApi({ workspace: async () => workspace }),
     profile: jamesMember,
@@ -62,7 +63,10 @@ async function share(next?: Partial<CloudWorkspace>, artifacts: Record<string, u
       return { status: 200, body: { data: path.endsWith('/artifacts') && id ? artifacts[id] : [] } };
     },
   };
-  await act(async () => useCloudAccount.setState({ account: next ? account : null }));
+  await act(async () => {
+    useCloudAccount.setState({ account: next ? account : null });
+    if (!next) useKnownCloud.setState({ known: null });
+  });
 }
 
 async function update(next: Partial<CloudWorkspace>) {
@@ -70,8 +74,12 @@ async function update(next: Partial<CloudWorkspace>) {
   await act(refreshCloud);
 }
 
+/** What Today keeps on this device. */
 const stored = () =>
-  Array.from({ length: localStorage.length }, (_, i) => localStorage.getItem(localStorage.key(i) ?? '')).join();
+  Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i) ?? '')
+    .filter((key) => key.startsWith('mf:my-work:today'))
+    .map((key) => localStorage.getItem(key))
+    .join();
 
 function renderHome() {
   return render(
@@ -93,6 +101,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   useCloudAccount.setState({ account: null });
+  useKnownCloud.setState({ known: null });
   localStorage.clear();
 });
 

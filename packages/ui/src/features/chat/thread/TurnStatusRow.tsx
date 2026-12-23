@@ -13,6 +13,7 @@ import { useAuiState } from '@assistant-ui/react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { PanelColumnContext, usePanelControl } from '@/features/session-panel/panel-control-store';
+import { useHasSessionDetails } from '@/features/session-panel/use-has-session-details';
 import { runningCount } from '@/features/session-panel/activity-view';
 import { useTurnStalled } from '../runtime/use-turn-stalled';
 import { useChatExtras } from '../runtime/chat-extras';
@@ -119,11 +120,12 @@ function useFinishedFlash(count: number): number {
 
 function BackgroundTasks({ count, finished }: { count: number; finished: number }) {
   const columnId = useContext(PanelColumnContext);
+  const hasDetails = useHasSessionDetails(useChatExtras()?.state.chatId);
   const revealActivity = usePanelControl((s) => s.revealActivity);
   if (count > 0) {
     const label = runningTasksLabel(count);
-    // Outside a panel column (side chats) there is no Activity to reveal.
-    if (!columnId)
+    // Outside a panel column (side chats), and on Home and project pages, there is no Activity to reveal.
+    if (!columnId || !hasDetails)
       return (
         <span data-testid="chat-thread-running-tasks" className={cn('text-muted-foreground', ENTER)}>
           {label}

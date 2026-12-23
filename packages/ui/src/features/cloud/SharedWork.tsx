@@ -1,21 +1,18 @@
-import { useState, useCallback, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { Cloud } from 'lucide-react';
 import type { Project } from '@qlan-ro/mainframe-types';
 import type { CloudIssue, CloudMember, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { Button } from '@/components/ui/button';
-import { OverviewList, OverviewSection } from '../projects/page/OverviewSection';
-import { OverviewRow } from '../projects/page/OverviewRow';
 import { useProjectsStore } from '@/store/projects';
-import { TeamSettings, InvitationInbox, ProjectIssues } from '../cloud-team';
+import { ProjectIssues, TeamSettings } from '../cloud-team';
+import { OverviewRow } from '../projects/page/OverviewRow';
+import { OverviewList, OverviewNote, OverviewSection } from '../projects/page/OverviewSection';
+import { JoinProject } from './JoinProject';
+import { rememberProject } from './known';
+import { SavedNotice } from './SavedNotice';
 import { useVisitProject } from './use-visit-project';
-import {
-  dismissIssue,
-  bindLocalProject,
-  boundProject,
-  hasLocalBinding,
-  refreshCloud,
-  useSharedWork,
-} from './workspace';
+import { useCloudView, type CloudView } from './view';
+import { dismissIssue, bindLocalProject, boundProject, hasBinding, refreshCloud, useSharedWork } from './workspace';
 import { CloudSignIn } from './CloudAccess';
 
 function SyncStatus({ failed }: { failed: boolean }) {
@@ -30,39 +27,60 @@ function SyncStatus({ failed }: { failed: boolean }) {
   );
 }
 
-export function People({ local }: { local: Project }) {
+function SignInFirst() {
   const [login, setLogin] = useState(false);
   const close = useCallback(() => setLogin(false), []);
-  const work = useSharedWork(local.id);
-  if (!work)
-    return (
-      <div className="py-2">
-        <Button size="sm" variant="outline" data-testid="project-sign-in" onClick={() => setLogin(true)}>
-          <Cloud />
-          Sign in to invite people
-        </Button>
-        {login && <CloudSignIn close={close} />}
-      </div>
-    );
-  if (!work.snapshot) return <SyncStatus failed={work.failed} />;
-  if (!work.project && hasLocalBinding(local.id))
-    return (
-      <p role="status" className="py-2 text-sm text-muted-foreground">
-        You no longer have access to the shared project. Your local files and private sessions are still here.
-      </p>
-    );
   return (
-    <TeamSettings
-      key={work.account.profile.id}
-      api={work.account.api}
-      local={{ id: local.id, name: local.name }}
-      project={work.project ?? null}
-      onChanged={() => void refreshCloud()}
-      onPromoted={(project) => {
-        bindLocalProject(work.account, project, local.id);
-        void refreshCloud();
-      }}
-    />
+    <div className="py-2">
+      <Button size="sm" variant="outline" data-testid="project-sign-in" onClick={() => setLogin(true)}>
+        <Cloud />
+        Sign in to invite people
+      </Button>
+      {login && <CloudSignIn close={close} />}
+    </div>
+  );
+}
+
+/** The Members tab of one local project, in every state of the Cloud connection. */
+export function People({ local }: { local: Pick<Project, 'id' | 'name'> }) {
+  const view = useCloudView();
+  const account = view.state === 'live' ? view.account : null;
+  if (view.state === 'signed-out') return <SignInFirst />;
+  if (view.state === 'loading' || view.state === 'failed') return <SyncStatus failed={view.state === 'failed'} />;
+  const { known } = view;
+  const project = known.projects.find((p) => boundProject(known, p) === local.id) ?? null;
+  if (!project && hasBinding(known, local.id)) return <AccessEnded />;
+  const saved = project ? known.members[project.membershipId] : undefined;
+  return (
+    <div className="grid grid-cols-1 gap-3">
+      {view.state === 'saved' && <SavedNotice reason={view.reason} savedAt={saved?.savedAt ?? known.savedAt} />}
+      <TeamSettings
+        key={known.profile.id}
+        api={account?.api ?? null}
+        saved={saved}
+        local={{ id: local.id, name: local.name }}
+        project={project}
+        onChanged={() => void refreshCloud()}
+        onPromoted={(created) => {
+          if (!account) return;
+          bindLocalProject(account, created, local.id);
+          rememberProject(created);
+          void refreshCloud();
+        }}
+      />
+    </div>
+  );
+}
+
+function AccessEnded() {
+  return (
+    <div role="status" className="grid gap-1 py-2 text-sm" data-testid="cloud-access-ended">
+      <p className="font-medium">You no longer have access to the shared project</p>
+      <p className="text-muted-foreground">
+        Its issues, artifacts and shared sessions are gone from this app. Your forks, private sessions and local files
+        are still here and still yours. To come back, ask the owner for a new invitation link.
+      </p>
+    </div>
   );
 }
 
@@ -100,31 +118,41 @@ export function SharedIssues({
   );
 }
 
-export function Invitations() {
-  const work = useSharedWork();
-  const visit = useVisitProject();
-  if (!work?.snapshot?.invitations.length) return null;
-  return (
-    <InvitationInbox
-      api={work.account.api}
-      invitations={work.snapshot.invitations}
-      onChanged={() => void refreshCloud()}
-      onJoined={(project) => void visit(work.account, project)}
-    />
-  );
+function unopenedState(view: CloudView) {
+  if (view.state !== 'saved') return 'Not opened on this worker yet';
+  return view.reason === 'expired' ? 'Sign in again to open it' : 'Opens when Mainframe Cloud is reachable';
 }
 
-/** Shared projects this worker has no page for yet. Once opened, they are in the sidebar. */
+/** Shared projects this worker has no page for yet, and the way into another. Once opened, they are in the sidebar. */
 export function SharedProjects() {
-  const work = useSharedWork();
+  const view = useCloudView();
   const visit = useVisitProject();
   const local = useProjectsStore((s) => s.projects);
-  if (!work?.snapshot) return null;
-  const { account, snapshot } = work;
-  const unopened = snapshot.projects.filter((p) => !local.some(({ id }) => id === boundProject(account, p)));
-  if (!unopened.length) return null;
+  const known = 'known' in view ? view.known : undefined;
+  const shared = known?.projects ?? [];
+  const unopened = shared.filter((p) => !local.some(({ id }) => known && id === boundProject(known, p)));
+  const account = view.state === 'live' ? view.account : undefined;
   return (
-    <OverviewSection title="Shared projects" testId="shared-projects">
+    <OverviewSection
+      title="Shared projects"
+      testId="shared-projects"
+      action={
+        <JoinProject
+          disabled={view.state === 'saved' && view.reason === 'offline'}
+          onJoined={(joiner, project) => {
+            void refreshCloud();
+            void visit(joiner, project);
+          }}
+        />
+      }
+    >
+      {unopened.length === 0 && (
+        <OverviewNote>
+          {shared.length > 0
+            ? 'Your shared projects are in the sidebar.'
+            : 'When someone invites you to a project, they send you a link to join it.'}
+        </OverviewNote>
+      )}
       <OverviewList label="Shared projects" testId="shared-projects" items={unopened}>
         {(project) => (
           <OverviewRow
@@ -132,8 +160,8 @@ export function SharedProjects() {
             testId={`shared-home-${project.id}`}
             icon={<Cloud aria-hidden />}
             title={project.name}
-            lanes={[{ id: 'state', text: 'Not opened on this worker yet', className: '' }]}
-            onOpen={() => void visit(account, project)}
+            lanes={[{ id: 'state', text: unopenedState(view), className: '' }]}
+            onOpen={account && (() => void visit(account, project))}
           />
         )}
       </OverviewList>

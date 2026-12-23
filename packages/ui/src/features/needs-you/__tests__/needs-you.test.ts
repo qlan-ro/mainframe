@@ -1,13 +1,7 @@
 import { expect, it } from 'vitest';
 import type { AutomationInteractionSummary } from '@qlan-ro/mainframe-types';
 import type { CloudArtifact, CloudArtifactReview } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
-import {
-  jamesMember,
-  oliviaMember,
-  ownerProject,
-  sampleInvitation,
-  sampleIssue,
-} from '../../cloud-team/__tests__/fixtures';
+import { jamesMember, oliviaMember, ownerProject, pendingLink, sampleIssue } from '../../cloud-team/__tests__/fixtures';
 import type { OwnDraft } from '../../projects/page/drafts';
 import type { SharedLibrary } from '../../projects/page/shared-library';
 import type { SessionItem } from '../../sessions/view-model/chat-to-thread-custom';
@@ -34,7 +28,7 @@ const library = (review: object = asked): SharedLibrary => ({
 });
 const draft = (version: number) => {
   const base = { cloudProjectId: ownerProject.id, artifactId: 'a', version };
-  return { draft: { id: 'd', title: 'My copy', base }, projectId: 'local', owner: 'local' } as OwnDraft;
+  return { draft: { id: 'd', title: 'My copy', base }, projectId: 'local' } as OwnDraft;
 };
 const mine = { ...sampleIssue, assigneeId: ownerProject.membershipId };
 const shared = { projects: [ownerProject], libraries: [{ ...library(), reviews: [] }] };
@@ -98,10 +92,10 @@ it('puts stopped work first, then what teammates wait for, then the person’s o
 });
 
 it('tells an expired invitation link from one that still works', () => {
-  const old = { ...sampleInvitation, id: 'old', expiresAt: '2026-12-21T12:00:00Z' };
-  const asks = sentInvitations(ownerProject, [sampleInvitation, old], NOW).map((i) => describeNeed(i, names));
+  const old = { ...pendingLink, id: 'old', expiresAt: '2026-12-21T12:00:00Z' };
+  const asks = sentInvitations(ownerProject, [pendingLink, old], NOW).map((i) => describeNeed(i, names));
   expect(asks.map(({ title, ask }) => [title, ask])).toEqual([
-    ['An invitation link is unused', 'Expires Dec 25'],
+    ['An invitation link is unused', 'Expires Dec 30'],
     ['An invitation link expired', 'Expired Dec 21'],
   ]);
 });

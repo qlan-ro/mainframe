@@ -231,18 +231,13 @@ impl ChatStore for Db {
         self.call_blocking(move |d| d.segments.set_session_file_path(&id, &path))
             .map_err(store_error)
     }
-    fn get_imported_session_ids(&self, project_id: &str) -> Result<Vec<String>, SeamError> {
-        let id = project_id.to_string();
-        self.call_blocking(move |d| d.chats.get_imported_session_ids(&id))
+    fn get_imported_session_ids(&self) -> Result<Vec<String>, SeamError> {
+        self.call_blocking(|d| d.chats.get_imported_session_ids())
             .map_err(store_error)
     }
-    fn find_by_external_session_id(
-        &self,
-        session_id: &str,
-        project_id: &str,
-    ) -> Result<Option<Chat>, SeamError> {
-        let (sid, pid) = (session_id.to_string(), project_id.to_string());
-        self.call_blocking(move |d| d.chats.find_by_external_session_id(&sid, &pid))
+    fn find_by_external_session_id(&self, session_id: &str) -> Result<Option<Chat>, SeamError> {
+        let id = session_id.to_string();
+        self.call_blocking(move |d| d.chats.find_by_external_session_id(&id))
             .map_err(store_error)
     }
 }

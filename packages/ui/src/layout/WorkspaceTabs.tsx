@@ -17,7 +17,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useLaunchActions } from '@/features/run/use-launch-actions';
-import { keepFocusOnTabPress, onTabListKeyDown } from '@/features/session-tabs/tab-shape';
+import { keepFocusOnTabPress, onTabListKeyDown } from './tab-shape';
 import { WorkspaceAddMenu } from './WorkspaceAddMenu';
 import { WorkspaceTabPill } from './WorkspaceTabPill';
 import { WorkspaceUrlEntry } from './WorkspaceUrlEntry';

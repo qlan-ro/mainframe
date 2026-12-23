@@ -1,101 +1,133 @@
+/** The sidebar's projects under their own title line, or one project's bots in their place. */
 import { useState } from 'react';
-import { FolderPlus } from 'lucide-react';
-import { ProjectTree, ProjectActions } from '../projects/ProjectTree';
-import { CreateProjectDialog } from '../projects/CreateProjectDialog';
-import type { Project, SYNTHETIC_TAGS } from '@qlan-ro/mainframe-types';
-import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
+import { FolderPlus, Plus } from 'lucide-react';
+import type { Project } from '@qlan-ro/mainframe-types';
+import { Button } from '@/components/ui/button';
 import { FadeLabel } from '@/components/ui/fade-label';
-import { useProjectsStore } from '@/store/projects';
-import type { TagRegistry } from '@/features/sessions/tags/use-tag-registry';
-import { SidebarJumpSection } from '../shared/SidebarJumpSection';
+import { Hint } from '@/components/ui/hint';
+import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import type { SessionGroupResult } from '@/features/sessions/view-model/group-sessions';
 import type { DraftRowState } from '@/features/sessions/sidebar/use-draft-row';
+import { useProjectsStore } from '@/store/projects';
 import { useSessionFilters } from '@/store/session-filters';
+import { useSidebarPrefs } from '@/store/sidebar-prefs';
+import { BotList } from '../projects/BotList';
+import { CreateProjectDialog } from '../projects/CreateProjectDialog';
+import { ProjectTree } from '../projects/ProjectTree';
+import { SidebarScrollRegion } from '../shared/SidebarScrollRegion';
 import { DraftSessionRow } from './DraftSessionRow';
-import { SessionList } from './SessionList';
-import { SessionSortMenu } from './SessionSortMenu';
-import { SessionsMoreMenu } from './SessionsMoreMenu';
-import { SessionsFilterMenu } from './SessionsFilterMenu';
+import { useSessionsFiltered, type TagChoices } from './view-menu/SessionOptions';
+import { ViewMenu } from './view-menu/ViewMenu';
+
+/** The height of a parked project name, which a focused row must scroll clear of. */
+const HEAD = 42;
 
 interface SessionsSectionProps {
-  projects?: readonly Project[];
+  projects: readonly Project[];
   groups: SessionGroupResult[];
-  /** Project id → name, for the row letters, hover cards and the draft row. */
-  projectNames: Record<string, string>;
   draft: DraftRowState;
-  /** True when any filter narrows the list — changes the empty copy. */
-  hasFilters: boolean;
-  /** Tag names in use / synthetic kinds present — what the filter menu offers. */
-  tagNames: string[];
-  syntheticTags: (typeof SYNTHETIC_TAGS)[number][];
-  registry: TagRegistry;
+  tags: TagChoices;
 }
 
-export function SessionsSection({
-  groups,
+function ProjectsLine({
   projects,
-  projectNames,
-  draft,
-  hasFilters,
-  tagNames,
-  syntheticTags,
-  registry,
-}: SessionsSectionProps) {
-  const sortMode = useSessionFilters((s) => s.sortMode);
-  const setSortMode = useSessionFilters((s) => s.setSortMode);
-  const listed = useProjectsStore((s) => s.listed);
-  const [creating, setCreating] = useState(false);
-  const create = () => setCreating(true);
-
-  // The session controls reveal on hover or focus; the project controls never hide.
-  const actions = (
-    <>
-      <SessionsFilterMenu inUse={tagNames} synthetic={syntheticTags} registry={registry} />
-      <SessionSortMenu mode={sortMode} onChange={setSortMode} />
-      <SessionsMoreMenu />
-      {projects && <ProjectActions create={create} />}
-    </>
-  );
-
+  tags,
+  create,
+}: Pick<SessionsSectionProps, 'projects' | 'tags'> & { create: () => void }) {
+  const shown = useSidebarPrefs((s) => projects.filter((p) => !s.hiddenProjects.includes(p.id)).length);
   return (
-    <SidebarJumpSection
-      label={projects ? 'Projects' : (groups[0]?.label ?? 'Sessions')}
-      testId="sessions-section"
-      sticky="top-0"
-      actions={actions}
-    >
-      <>
-        {creating && <CreateProjectDialog close={() => setCreating(false)} />}
-        {projects?.length === 0 && listed && <FirstProjectRow create={create} />}
-        {draft.visible && draft.model != null && (
-          <SidebarMenu>
-            <DraftSessionRow
-              projectId={draft.model.projectId}
-              projectName={
-                draft.model.projectId != null
-                  ? (projectNames[draft.model.projectId] ?? draft.model.projectId)
-                  : 'No project'
-              }
-              selected={draft.selected}
-              onSelect={draft.onSelect}
-              onDiscard={draft.onDiscard}
-            />
-          </SidebarMenu>
+    <div className="flex h-9 shrink-0 items-center gap-0.5 pt-1.5 pr-3.5 pl-4 text-meta font-medium text-muted-foreground">
+      <span className="flex min-w-0 flex-1 items-center gap-1.5">
+        Projects
+        {shown < projects.length && (
+          <span data-testid="sidebar-projects-tally" className="font-normal tabular-nums">
+            {shown} of {projects.length}
+          </span>
         )}
+      </span>
+      <ViewMenu projects={projects} tags={tags} />
+      <Hint label="Add project">
+        <Button
+          size="icon-xs"
+          variant="ghost"
+          className="text-muted-foreground"
+          aria-label="Add project"
+          data-testid="project-add"
+          data-tut="add-project"
+          onClick={create}
+        >
+          <Plus className="size-3.5" />
+        </Button>
+      </Hint>
+    </div>
+  );
+}
 
-        {projects ? (
-          <ProjectTree groups={groups} projects={projects} colorOf={registry.colorOf} />
-        ) : (
-          <SessionList groups={groups} projectNames={projectNames} colorOf={registry.colorOf} hasFilters={hasFilters} />
+function DraftRow({ draft, projects }: Pick<SessionsSectionProps, 'draft' | 'projects'>) {
+  if (draft.model == null) return null;
+  const { projectId } = draft.model;
+  const name = projectId == null ? 'No project' : (projects.find((p) => p.id === projectId)?.name ?? projectId);
+  return (
+    <SidebarMenu className="px-2 pb-1">
+      <DraftSessionRow
+        projectId={projectId}
+        projectName={name}
+        selected={draft.selected}
+        onSelect={draft.onSelect}
+        onDiscard={draft.onDiscard}
+      />
+    </SidebarMenu>
+  );
+}
+
+function NoMatches() {
+  return (
+    <div
+      data-testid="sidebar-sessions-empty"
+      className="flex flex-col items-center gap-1 px-2 py-6 text-center text-meta text-muted-foreground"
+    >
+      No sessions match these filters.
+      <Button variant="link" size="xs" onClick={useSessionFilters((s) => s.clearSessionFilters)}>
+        Clear filters
+      </Button>
+    </div>
+  );
+}
+
+export function SessionsSection({ projects, groups, draft, tags }: SessionsSectionProps) {
+  const listed = useProjectsStore((s) => s.listed);
+  const sort = useSessionFilters((s) => s.sortMode);
+  const filtered = useSessionsFiltered();
+  const [creating, setCreating] = useState(false);
+  const [bots, setBots] = useState<string>();
+  const create = () => setCreating(true);
+  if (bots && projects.some((p) => p.id === bots)) return <BotList id={bots} close={() => setBots(undefined)} />;
+  return (
+    <>
+      <ProjectsLine projects={projects} tags={tags} create={create} />
+      {creating && <CreateProjectDialog close={() => setCreating(false)} />}
+      <SidebarScrollRegion className="@container/tree" tut="sessions-list" memoryKey="chats" scrollPaddingTop={HEAD}>
+        {listed && projects.length === 0 && <FirstProjectRow create={create} />}
+        <DraftRow draft={draft} projects={projects} />
+        {filtered && groups.every((group) => group.items.length === 0) && <NoMatches />}
+        {listed && (
+          <ProjectTree
+            projects={projects}
+            groups={groups}
+            sort={sort}
+            filtered={filtered}
+            colorOf={tags.registry.colorOf}
+            showBots={setBots}
+          />
         )}
-      </>
-    </SidebarJumpSection>
+      </SidebarScrollRegion>
+    </>
   );
 }
 
 function FirstProjectRow({ create }: { create: () => void }) {
   return (
-    <SidebarMenu>
+    <SidebarMenu className="px-2">
       <SidebarMenuItem>
         <SidebarMenuButton className="gap-2.5 pr-1.5 text-body" data-testid="project-create-first" onClick={create}>
           <FolderPlus className="text-ink-secondary" />

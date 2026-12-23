@@ -35,7 +35,7 @@ export function useOpenNeed() {
         return void openArtifact({
           projectId: item.own.projectId,
           draftId: item.own.draft.id,
-          worker: item.own.worker,
+          worker: item.own.source.workerId,
         });
       case 'assigned':
         return account && void visit(account, item.project, item.issue.id);
