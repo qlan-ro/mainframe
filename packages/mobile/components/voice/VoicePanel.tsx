@@ -121,6 +121,8 @@ function VoiceModeSwitch({ snapshot, subject }: { snapshot: VoiceSnapshot; subje
   );
 }
 
+type CardProps = { subject: VoiceSubject; snapshot: VoiceSnapshot; view: VoiceView };
+
 /** The voice session of the chat on screen, at the top of its message box. */
 export function VoicePanel({ subject }: { subject: VoiceSubject }) {
   const snapshot = useVoiceSnapshot();
@@ -129,6 +131,10 @@ export function VoicePanel({ subject }: { subject: VoiceSubject }) {
     useVoiceUi.setState((s) => ({ panels: s.panels + 1 }));
     return () => useVoiceUi.setState((s) => ({ panels: s.panels - 1 }));
   }, []);
+  return <VoiceCard {...{ subject, snapshot, view }} />;
+}
+
+export function VoiceCard({ subject, snapshot, view }: CardProps) {
   return (
     <View
       testID="voice-panel"

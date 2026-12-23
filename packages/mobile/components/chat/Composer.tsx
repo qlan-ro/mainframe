@@ -2,7 +2,7 @@ import { useReplyPlaceholder } from '../conversations/OpenedConversation';
 import { useComposerImages } from './composer/useComposerImages';
 import { ApiRequestError } from '../../lib/api';
 import { UnconfirmedSend } from '../../lib/unconfirmed-send';
-import { memo, useState, useRef, useCallback, useEffect } from 'react';
+import { memo, useState, useRef, useCallback, useEffect, type ReactNode } from 'react';
 import { Alert, View, Keyboard } from 'react-native';
 import { TextInput, type TextInputHandle } from '../ui/text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -27,8 +27,6 @@ import type { PickerItem } from '../../hooks/useContextPicker';
 import { clearSentDraft, isDraftSending, setDraftSending, useDraftSending } from '../../store/composer-drafts';
 import { useComposerQuoteStore } from '../../store/composer-quote';
 import { formatQuotedMessage } from '../../lib/message-text';
-import type { VoiceSubject } from '../../lib/voice/voice-session';
-import { VoiceSlot } from '../voice/VoiceSlot';
 
 export interface SelectedImage {
   uri: string;
@@ -67,7 +65,7 @@ interface ComposerProps {
   isStopping?: boolean;
   onStop?: () => void;
   /** Offers voice in this conversation. */
-  voice?: VoiceSubject;
+  voice?: { panel: ReactNode; button: ReactNode };
 }
 
 export const Composer = memo(function Composer({
@@ -213,7 +211,7 @@ export const Composer = memo(function Composer({
               shadowRadius: shared ? 5 : 22,
             }}
           >
-            {voice && <VoiceSlot subject={voice} />}
+            {voice?.panel}
             {isEditing ? <EditingBanner onCancel={() => onEndEdit?.()} /> : null}
 
             {quote ? <QuotePill quote={quote} onDismiss={clearQuote} /> : null}
@@ -270,7 +268,7 @@ export const Composer = memo(function Composer({
               isStopping={isStopping}
               onStop={onStop}
               isSending={sending || saving}
-              voice={voice}
+              voiceButton={voice?.button}
             />
           </View>
         </View>

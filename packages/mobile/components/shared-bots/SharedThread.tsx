@@ -16,7 +16,7 @@ import { BotComposer } from './BotComposer';
 import { RunControls } from './RunControls';
 import { ReadingBar } from '../voice/ReadingBar';
 import { readAloud } from '../../lib/voice/read-aloud';
-import { sharedBotSubject } from '../../lib/voice/subjects';
+import { sharedBotSubject } from '../../lib/voice/shared-bot-subject';
 
 type Props = { account: Account; entry: SharedProject; bot: SharedBot; sessionId?: string };
 
