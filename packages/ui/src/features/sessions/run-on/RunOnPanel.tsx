@@ -78,7 +78,9 @@ function Body({ view, threadId, back }: BodyProps) {
       return (
         <>
           <Location project={state.project} path={state.path} checkout={state.checkout} />
-          <RevisionSummary view={view} workerCheckout={state.checkout} comparison={state.comparison} />
+          {!view.handoff.origin.project?.folderless && (
+            <RevisionSummary view={view} workerCheckout={state.checkout} comparison={state.comparison} />
+          )}
           {threadId != null && <RunOnInputs view={view} threadId={threadId} />}
           {back && <Actions>{back}</Actions>}
         </>
