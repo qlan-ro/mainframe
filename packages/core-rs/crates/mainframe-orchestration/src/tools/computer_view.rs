@@ -200,7 +200,7 @@ const fn advice(reason: Reason) -> Option<&'static str> {
             "A save panel is open, and only the person can choose where to save. Ask them to."
         }
         Reason::NothingChanged => {
-            "It was tried and had no visible effect. Don't just repeat it. The actions after it didn't happen. If the view already shows what it was for, such as 0 after Clear, send those now."
+            "It had no visible effect, but it may still have worked or take effect late. Don't repeat it or do the same thing another way unless the view shows it didn't work. Any actions after it didn't happen. If the view already shows what it was for, such as 0 after Clear, send those now."
         }
         Reason::AppHidden => "The person has to show the app's window first. Ask them to.",
         Reason::PersonTookOver => {

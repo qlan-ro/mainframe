@@ -86,15 +86,13 @@ import Testing
     }
 
     @Test func anAppThatDoesNotStartOrIsAnotherOneGetsNoGrant() async throws {
-        let shop = FakeApps.shop
-        let closed = MacApp(
-            name: shop.name, bundleId: shop.bundleId, path: shop.path, signer: shop.signer, codeHash: shop.codeHash,
-            process: nil)
-        let swapped = MacApp(
-            name: shop.name, bundleId: shop.bundleId, path: shop.path, signer: shop.signer, codeHash: Data([2]),
-            process: shop.process)
-        rig.apps.found = .app(closed)
-        for opened in [nil, swapped] {
+        let slices: Set = [Data([1]), Data([3])]
+        rig.apps.found = .app(shop(runs: nil, slices, isOpen: false))
+        let refused = [
+            nil, shop(runs: Data([2]), [Data([2])]), shop(runs: Data([1]), [Data([1])]), shop(runs: Data([9]), slices),
+            shop(runs: nil, slices),
+        ]
+        for opened in refused {
             rig.apps.opened = opened
             let id = rig.ask()
             try await rig.untilPanel()
@@ -102,10 +100,34 @@ import Testing
             #expect(try await rig.answer(id) == .notRunning)
         }
         #expect(!rig.sign.isShown)
-        rig.apps.opened = MacApp(
-            name: shop.name, bundleId: shop.bundleId, path: shop.path, signer: shop.signer, codeHash: Data([3]),
-            fileHash: shop.codeHash, process: shop.process)
+        rig.apps.opened = shop(runs: Data([3]), slices)
         _ = try await rig.grant()
+    }
+
+    @Test func aRunningAppThatIsNotTheOneInItsFileIsNotAskedFor() async throws {
+        for hash in [nil, Data([9])] {
+            rig.apps.found = .app(shop(runs: hash, [Data([1])]))
+            #expect(try await rig.answer(rig.ask()) == .notRunning)
+        }
+        #expect(rig.panels.count == 0)
+    }
+
+    @Test func anAppWithoutASignatureCanStillBeAllowed() async throws {
+        rig.apps.found = .app(shop(runs: nil, [], isOpen: false))
+        rig.apps.opened = shop(runs: Data([1]), [])
+        let id = rig.ask()
+        try await rig.untilPanel()
+        rig.panels.press(.seeOnly)
+        #expect(try await rig.answer(id) == .notRunning)
+        rig.apps.opened = shop(runs: nil, [])
+        _ = try await rig.grant()
+    }
+
+    private func shop(runs hash: Data?, _ slices: Set<Data>, isOpen: Bool = true) -> MacApp {
+        let shop = FakeApps.shop
+        return MacApp(
+            name: shop.name, bundleId: shop.bundleId, path: shop.path, signer: shop.signer, codeHash: hash,
+            fileHashes: slices, process: isOpen ? shop.process : nil)
     }
 
     @Test func aYesFromMacOSIsTriedAndNotBelieved() async throws {

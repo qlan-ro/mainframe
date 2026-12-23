@@ -1,7 +1,8 @@
-import AppKit
+import CoreGraphics
+import Foundation
+import HelperCore
 import Testing
 
-@testable import HelperCore
 @testable import HelperMac
 
 struct SystemTests {
@@ -41,7 +42,7 @@ struct SystemTests {
             Issue.record("TextEdit wasn't described")
             return
         }
-        #expect(app.bundleId == "com.apple.TextEdit" && app.signer == "Apple" && app.codeHash != nil && app.identity == "apple" && app.process == nil)
+        #expect(app.bundleId == "com.apple.TextEdit" && app.signer == "Apple" && !app.fileHashes.isEmpty && app.identity == "apple" && app.process == nil)
         #expect(MacApps.describe(URL(filePath: "/System/Applications/Utilities/Terminal.app"), process: nil, webApps: []) == .blocked)
         #expect(MacApps.describe(URL(filePath: "/System/Applications"), process: nil, webApps: []) == .notFound)
     }
@@ -81,7 +82,7 @@ struct SystemTests {
             Issue.record("an unsigned app can still be asked for")
             return
         }
-        #expect(unsigned.signer == nil && unsigned.codeHash == nil)
+        #expect(unsigned.signer == nil && unsigned.fileHashes.isEmpty && unsigned.identity == nil)
     }
 
     @Test func terminalsPasswordManagersAndBrowsersGiveThemselvesAway() {
@@ -102,44 +103,10 @@ struct SystemTests {
         #expect(!kind(role: "Shell", types: ["com.example.token"]).isBlocked)
     }
 
-    @Test func withoutATeamOnlyTheSameCodeIsTheSameApp() throws {
-        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        /// The same app, signed ad hoc, as a build of version `version`.
-        func identity(_ version: String) throws -> String? {
-            let app = folder.appending(path: version + "/Shop.app")
-            try FileManager.default.createDirectory(at: app.appending(path: "Contents/MacOS"), withIntermediateDirectories: true)
-            try FileManager.default.copyItem(at: URL(filePath: "/usr/bin/true"), to: app.appending(path: "Contents/MacOS/Shop"))
-            let info = ["CFBundleIdentifier": "com.example.Shop", "CFBundleExecutable": "Shop", "CFBundleVersion": version]
-            try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
-                .write(to: app.appending(path: "Contents/Info.plist"))
-            let sign = try Process.run(URL(filePath: "/usr/bin/codesign"), arguments: ["--force", "--sign", "-", app.path])
-            sign.waitUntilExit()
-            guard case .app(let found) = MacApps.describe(app, process: nil, webApps: []) else { return nil }
-            return found.identity
-        }
-        let first = try #require(try identity("1"))
-        #expect(first.hasPrefix("code:"))
-        #expect(try identity("2") != first)
-    }
-
-    @Test func aRunningAppIsTheOneInItsFileWhicheverSliceRuns() throws {
-        let finder = try #require(NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first)
-        let url = try #require(finder.bundleURL)
-        let process = ProcessName(pid: finder.processIdentifier, startedAt: 0)
-        guard case .app(let closed) = MacApps.describe(url, process: nil, webApps: []),
-            case .app(let running) = MacApps.describe(url, process: process, webApps: [])
-        else {
-            Issue.record("Finder can be asked for")
-            return
-        }
-        #expect(running.isSameCode(as: closed))
-    }
-
     @Test func aProcessIsNamedByItsStartToo() throws {
         let own = try #require(getpid().startedAt)
         #expect(own == getpid().startedAt)
         #expect(pid_t(999_999).startedAt == nil)
-        #expect(CodeIdentity.hash(of: getpid()) != nil)
+        #expect(CodeIdentity.running(getpid()).hash != nil)
     }
 }

@@ -23,7 +23,10 @@ pub enum ComputerError {
     StoppedByPerson,
     #[error("No such app on this Mac.")]
     NotFound,
-    #[error("The app was approved, but it didn't start or quit again.")]
+    #[error(
+        "The app didn't start, quit again, or was replaced on disk while it ran. If it is open, it has \
+         to be restarted before you ask again. Ask the person to do that unless you started it."
+    )]
     NotRunning,
     #[error(
         "Computer Use never works with this app. That goes for Mainframe and other coding agents, \

@@ -151,7 +151,7 @@ The daemon waits 3 seconds for `status`, 10 for `observe`, 5 per action but no m
 | `denied` | The person said no. Nothing else may be sent as `denied`. |
 | `expired` | Nobody answered within 5 minutes. |
 | `notFound` | No such app on this Mac. |
-| `notRunning` | Approved, but the app didn't start within 10 seconds or quit again. |
+| `notRunning` | The app didn't start within 10 seconds, quit again, or doesn't run the code in its file, because it was built anew or updated since it started. An app that already runs is refused for that without a panel. |
 | `blocked` | A [blocked app](#blocked-apps). |
 | `busy` | Another chat has a question or a grant. |
 | `coolingDown` | Somebody said no less than 30 seconds ago. |
@@ -175,6 +175,7 @@ Only `approved`, `denied`, `expired` and `notRunning` come after a panel or an [
 - When several match, the one that was last in front wins, then the one started last.
 - When none runs, the helper opens the app, but only after the person approved. A `bundleId` opens the app macOS would open for it.
 - `grantId` matches `^[A-Za-z0-9_-]{1,64}$`, is never used twice, and is good for this chat, this process and this connection only. Bind the grant to the running process and its signature, so a replaced app needs a new answer. Take `name` from the app itself.
+- An app's file can hold code for several processors, each signed on its own, and macOS picks the one that runs. Read the code hash of every one. The grant is given only when these hashes are still the ones from the question and the running process's hash is among them. An app without any signature has no hash to compare.
 
 The daemon keeps an answer that comes while no tool call waits for it: an approval as the chat's grant, any other for its next call.
 
@@ -193,7 +194,7 @@ With "Always allow this app" the person lets every chat use the app without a pa
 Both requests are answered with `alwaysAllowed` and the list as it is then. Revoking an entry that isn't there changes nothing. `signer` is missing for an app no known developer signed. `allowedAt` is in milliseconds since 1970. The daemon waits 3 seconds.
 
 - **Only the panel adds an entry.** No message does, and none may be added to this protocol. The list lives in the keychain, in a group that only the helper's own signature and provisioning profile open, so neither the daemon nor an agent with a shell can write it. A build without that profile doesn't offer the answer.
-- **An entry is bound** to the bundle ID and to who signed the app: Apple, or the developer's team. An app signed by somebody else asks again. One that no known developer signed is bound to that exact build, so the next build asks again.
+- **An entry is bound** to the bundle ID and to who signed the app: Apple, or the developer's team, which must have signed the code for every processor. An app signed by somebody else asks again. One that no known developer signed is bound to that exact build, for every processor, so the next build asks again.
 - **It covers the `mode` the person allowed.** Asking for more shows the panel.
 - **Blocked apps stay blocked**, and macOS's permissions, one app at a time, Stop and the questions about risky actions stay as they are.
 - **After Stop in the helper** the next request for that app shows the panel once more, whichever chat asks, also when the helper was started again in between.

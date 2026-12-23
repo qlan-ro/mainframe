@@ -40,6 +40,7 @@ extension Session {
 
     private func decide(_ app: MacApp, for request: AppRequest) {
         question?.app = app
+        guard app.process == nil || app.runsItsFile else { return close(with: .notRunning) }
         if alwaysAllowed.covers(app, request.mode) {
             return allow(Allowed(request.mode, isAlways: true), app, for: request)
         }
@@ -170,9 +171,11 @@ extension Session {
 }
 
 extension MacApp {
-    func isSameCode(as other: MacApp) -> Bool {
-        // Without a hash of its own, a running app doesn't match its file.
-        bundleId == other.bundleId && path == other.path && fileHash == other.fileHash
-            && (codeHash == nil) == (other.codeHash == nil)
+    /// Whether the process runs code from the app's file. Nothing can tell that for an unsigned app.
+    var runsItsFile: Bool { codeHash.map(fileHashes.contains) ?? fileHashes.isEmpty }
+
+    /// Whether this running app is the one that was approved.
+    func isSameCode(as approved: MacApp) -> Bool {
+        bundleId == approved.bundleId && path == approved.path && fileHashes == approved.fileHashes && runsItsFile
     }
 }

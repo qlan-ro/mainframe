@@ -15,7 +15,7 @@ import Testing
     ) -> MacApp {
         MacApp(
             name: "Shop", bundleId: bundleId, path: "/Applications/Shop.app", signer: "Example Ltd", codeHash: codeHash,
-            identity: identity, process: FakeApps.shop.process)
+            fileHashes: [codeHash], identity: identity, process: FakeApps.shop.process)
     }
 
     /// Allows the app for good and gives it back.

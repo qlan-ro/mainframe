@@ -10,7 +10,8 @@ public final class FakeApps: Apps {
 
     public static let shop = MacApp(
         name: "Shop", bundleId: "com.example.Shop", path: "/Applications/Shop.app", signer: "Example Ltd (ABCDE12345)",
-        codeHash: Data([1]), identity: "team:ABCDE12345", process: ProcessName(pid: 4_000, startedAt: 1))
+        codeHash: Data([1]), fileHashes: [Data([1])], identity: "team:ABCDE12345",
+        process: ProcessName(pid: 4_000, startedAt: 1))
 
     public init() {}
 

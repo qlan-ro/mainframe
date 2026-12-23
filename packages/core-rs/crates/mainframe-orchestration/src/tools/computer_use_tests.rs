@@ -139,6 +139,8 @@ async fn an_action_that_changed_nothing_doesnt_end_the_task() {
     let args = json!({ "observationId": look, "actions": [press, press] });
     let acted = c.call("chat", "computer_act", args).await;
     let text = first_text(&acted);
+    assert!(text.contains("it may still have worked or take effect late"));
+    assert!(text.contains("unless the view shows it didn't work"));
     assert!(text.contains("If the view already shows what it was for"));
     assert!(!text.contains("may or may not have happened"), "{text}");
 }

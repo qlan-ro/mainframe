@@ -233,7 +233,7 @@ pub enum AppAnswer {
     /// Nobody answered the panel.
     Expired,
     NotFound,
-    /// Approved, but the app didn't start or quit again.
+    /// The app didn't start, quit again, or doesn't run the code in its file.
     NotRunning,
     Blocked,
     /// Another chat has a question or a grant.
