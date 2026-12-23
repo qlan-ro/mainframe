@@ -38,7 +38,7 @@ const scope: Scope = {
     coordinatorRevision: 0,
   },
   account: {
-    profile: { id: 'u1', email: 'james@example.test', name: 'James' },
+    profile: { id: 'u1', name: 'James' },
     api: {} as CloudApi,
     signal: new AbortController().signal,
     transport,

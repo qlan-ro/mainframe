@@ -66,9 +66,7 @@ it('attaches review requests, comments and issue links to the version the reader
   render(
     <PublishedLibrary
       api={api}
-      members={[
-        { id: 'account', membershipId: 'reviewer', name: 'Olivia', email: 'olivia@example.test', role: 'member' },
-      ]}
+      members={[{ id: 'account', membershipId: 'reviewer', name: 'Olivia', role: 'member' }]}
       issues={[
         {
           id: 'issue',

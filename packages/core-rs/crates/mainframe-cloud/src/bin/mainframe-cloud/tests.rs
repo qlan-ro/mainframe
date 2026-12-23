@@ -1,187 +1,289 @@
-use super::*;
-use axum::{Form, Json, routing::post};
-use reqwest::Client;
-use serde_json::{Value, json};
-use std::collections::HashMap;
-use tokio::net::TcpListener;
+mod polling;
+mod sessions;
 
-async fn fixture(router: Router) -> (String, tokio::task::JoinHandle<()>) {
+use super::*;
+use axum::{Form, Json, extract::State, http::HeaderMap, routing::get};
+use polling::{Observed, held};
+use reqwest::{Client, RequestBuilder, Response};
+use serde_json::{Value, json};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+use tokio::{net::TcpListener, sync::Notify, task::JoinHandle};
+
+async fn fixture(router: Router) -> (String, JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let task = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
     (format!("http://{address}"), task)
 }
 
-async fn inspect(Form(params): Form<HashMap<String, String>>) -> Json<Value> {
-    let who = params.get("token").unwrap().as_str();
+struct Fake {
+    profile: Value,
+    mode: &'static str,
+    device: String,
+    token: String,
+    polls: usize,
+    issued: bool,
+    reached: Arc<Notify>,
+    release: Arc<Notify>,
+}
+
+type Shared = Arc<Mutex<Fake>>;
+
+async fn device(
+    State(state): State<Shared>,
+    headers: HeaderMap,
+    Form(params): Form<HashMap<String, String>>,
+) -> Json<Value> {
+    assert_eq!(headers[header::ACCEPT], "application/json");
+    assert!(!headers.contains_key(header::AUTHORIZATION));
+    assert_eq!(params.len(), 1);
+    assert!(!params["client_id"].is_empty());
+    let mut fake = state.lock().unwrap();
+    fake.issued = false;
     Json(
-        json!({"active":who!="revoked","iss":"https://accounts.example/","aud":if who=="other"{"elsewhere"}else{"desktop"},
- "client_id":"cloud","sub":who,"name":who,"email":format!("{who}@example.com"),
- "email_verified":who!="unverified","exp":if who=="expired"{0}else{chrono::Utc::now().timestamp()+120}}),
+        json!({"device_code":fake.device,"user_code":"ABCD-EFGH","verification_uri":"https://github.com/login/device","interval":1,"expires_in":60}),
     )
 }
 
-async fn issuer() -> (Provider, tokio::task::JoinHandle<()>) {
-    let router=Router::new().route("/check",post(inspect))
- .route("/device",post(||async{Json(json!({"device_code":"one","user_code":"1234","verification_uri":"https://accounts.example/login","expires_in":120}))}))
- .route("/token",post(||async{Json(json!({"access_token":"james","token_type":"Bearer","expires_in":120}))}));
-    let (url, task) = fixture(router).await;
-    let provider = Provider {
-        client: Client::new(),
-        issuer: "https://accounts.example/".parse().unwrap(),
-        client_id: "cloud".into(),
-        audience: "desktop".into(),
-        device: format!("{url}/device").parse().unwrap(),
-        token: format!("{url}/token").parse().unwrap(),
-        introspect: format!("{url}/check").parse().unwrap(),
-        secret: String::new(),
-    };
-    (provider, task)
-}
-
-#[tokio::test]
-async fn device_login_and_live_identity_checks_isolate_an_invitation() {
-    let (provider, idp) = issuer().await;
-    let store = CloudStore::open(Path::new(":memory:")).unwrap();
-    let (origin, cloud) = fixture(app(store, provider, vec![])).await;
-    let base = format!("{origin}/v1");
-    let client = Client::new();
-    verify_login(&base, &client).await;
-    invite(&base, &client).await;
-    let projects = format!("{base}/projects");
-    let request = || client.get(&projects).bearer_auth("olivia");
+async fn token(
+    State(state): State<Shared>,
+    headers: HeaderMap,
+    Form(params): Form<HashMap<String, String>>,
+) -> Json<Value> {
+    assert_eq!(headers[header::ACCEPT], "application/json");
+    assert_eq!(params.len(), 3);
     assert_eq!(
-        request()
-            .send()
-            .await
-            .unwrap()
-            .json::<Value>()
-            .await
-            .unwrap()["data"],
-        json!([])
+        params["grant_type"],
+        "urn:ietf:params:oauth:grant-type:device_code"
     );
-    let pending = client
-        .get(format!("{base}/invitations"))
-        .bearer_auth("olivia")
-        .send()
-        .await
-        .unwrap()
-        .json::<Value>()
-        .await
-        .unwrap();
-    let id = pending["data"][0]["id"].as_str().unwrap();
-    let join = client
-        .post(format!("{base}/invitations/{id}/accept"))
-        .bearer_auth("olivia")
-        .send()
-        .await
-        .unwrap();
-    assert!(join.status().is_success());
-    let list = request()
-        .send()
-        .await
-        .unwrap()
-        .json::<Value>()
-        .await
-        .unwrap();
-    assert_eq!(list["data"][0]["id"], "northwind");
-    cloud.abort();
-    idp.abort();
+    let (answer, hold) = {
+        let mut fake = state.lock().unwrap();
+        assert_eq!(params["device_code"], fake.device);
+        assert!(!params["client_id"].is_empty());
+        fake.polls += 1;
+        let answer = match fake.mode {
+            "authorization_pending" | "slow_down" | "access_denied" | "expired_token" => {
+                json!({"error":fake.mode})
+            }
+            _ if fake.issued => json!({"error":"incorrect_device_code"}),
+            _ => {
+                fake.issued = true;
+                json!({"access_token":fake.token,"token_type":"bearer"})
+            }
+        };
+        (answer, fake.hold("hold_exchange"))
+    };
+    held(hold).await;
+    Json(answer)
 }
 
-async fn verify_login(base: &str, client: &Client) {
-    let device = client
-        .post(format!("{base}/auth/device"))
-        .send()
-        .await
-        .unwrap()
-        .json::<Value>()
-        .await
-        .unwrap();
-    assert_eq!(device["data"]["userCode"], "1234");
-    let grant = client
-        .post(format!("{base}/auth/token"))
-        .json(&json!({"deviceCode":device["data"]["deviceCode"]}))
-        .send()
-        .await
-        .unwrap()
-        .json::<Value>()
-        .await
-        .unwrap();
-    assert_eq!(grant["data"]["accessToken"], "james");
-    let me = format!("{base}/me");
-    for invalid in ["other", "expired", "revoked", "unverified"] {
-        let response = client.get(&me).bearer_auth(invalid).send().await.unwrap();
-        assert_eq!(response.status(), 401, "{invalid}");
+async fn profile(State(state): State<Shared>, headers: HeaderMap) -> String {
+    let (mode, data, hold) = {
+        let fake = state.lock().unwrap();
+        assert_eq!(
+            headers[header::AUTHORIZATION],
+            format!("Bearer {}", fake.token)
+        );
+        assert!(headers.contains_key(header::USER_AGENT));
+        (
+            fake.mode,
+            fake.profile.to_string(),
+            fake.hold("hold_profile"),
+        )
+    };
+    held(hold).await;
+    if mode == "slow" {
+        std::future::pending::<()>().await;
+    }
+    if mode == "malformed" {
+        "<html>".into()
+    } else {
+        data
     }
 }
 
-async fn invite(base: &str, client: &Client) {
-    let projects = format!("{base}/projects");
-    let create = client
-        .post(&projects)
-        .bearer_auth("james")
-        .json(&json!({"id":"northwind","name":"Northwind"}))
-        .send()
-        .await
-        .unwrap();
-    assert!(create.status().is_success());
-    let invite = client
-        .post(format!("{projects}/northwind/invitations"))
-        .bearer_auth("james")
-        .json(&json!({"email":"olivia@example.com"}))
-        .send()
-        .await
-        .unwrap();
-    assert!(invite.status().is_success());
+struct Service {
+    base: String,
+    client: Client,
+    app: Router,
+    exchanged: Arc<Notify>,
+    store: CloudStore,
+    fake: Shared,
+    github: JoinHandle<()>,
+    cloud: JoinHandle<()>,
+}
+
+impl Drop for Service {
+    fn drop(&mut self) {
+        self.github.abort();
+        self.cloud.abort();
+    }
+}
+
+impl Service {
+    async fn new() -> Self {
+        let fake = Arc::new(Mutex::new(Fake {
+            profile: json!({"id":123,"login":"first","name":null}),
+            mode: "ok",
+            device: nanoid::nanoid!(),
+            token: nanoid::nanoid!(),
+            polls: 0,
+            issued: false,
+            reached: Arc::default(),
+            release: Arc::default(),
+        }));
+        let router = Router::new()
+            .route("/login/device/code", post(device))
+            .route("/login/oauth/access_token", post(token))
+            .route("/user", get(profile))
+            .with_state(fake.clone());
+        let (origin, github) = fixture(router).await;
+        let exchanged = Arc::new(Notify::new());
+        let provider = Observed {
+            github: github::Github::loopback(&origin, Duration::from_secs(1)),
+            exchanged: exchanged.clone(),
+        };
+        let store = CloudStore::open(Path::new(":memory:")).unwrap();
+        let desktop = HeaderValue::from_static("https://desktop.example");
+        let app = app(store.clone(), provider, vec![desktop]);
+        let (base, cloud) = fixture(app.clone()).await;
+        Self {
+            base: format!("{base}/v1"),
+            client: Client::new(),
+            app,
+            exchanged,
+            store,
+            fake,
+            github,
+            cloud,
+        }
+    }
+
+    fn post(&self, path: &str) -> RequestBuilder {
+        self.client.post(format!("{}{path}", self.base))
+    }
+
+    async fn start(&self) -> Value {
+        let c = data(self.post("/auth/device")).await;
+        assert_eq!(c["userCode"], "ABCD-EFGH");
+        assert_ne!(c["deviceCode"], self.fake.lock().unwrap().device);
+        c["deviceCode"].clone()
+    }
+
+    fn poll(&self, code: &Value) -> RequestBuilder {
+        self.post("/auth/token").json(&json!({"deviceCode":code}))
+    }
+
+    async fn login(&self) -> Value {
+        let code = self.start().await;
+        wait_interval().await;
+        let grant = data(self.poll(&code)).await;
+        assert_eq!(grant["expiresIn"], 900);
+        assert_eq!(grant["refreshExpiresIn"], 90 * 86400);
+        assert!(!grant.to_string().contains(&self.fake.lock().unwrap().token));
+        grant
+    }
+
+    fn me(&self, grant: &Value) -> RequestBuilder {
+        self.client
+            .get(format!("{}/me", self.base))
+            .bearer_auth(access(grant))
+    }
+
+    fn refresh(&self, grant: &Value) -> RequestBuilder {
+        self.post("/auth/refresh")
+            .json(&json!({"refreshToken":grant["refreshToken"]}))
+    }
+}
+
+fn access(grant: &Value) -> &str {
+    grant["accessToken"].as_str().unwrap()
+}
+
+async fn wait_interval() {
+    advance(1).await;
+}
+
+async fn advance(seconds: u64) {
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(seconds)).await;
+    tokio::time::resume();
+}
+
+async fn send(request: RequestBuilder) -> Response {
+    let response = request.send().await.unwrap();
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+    response
+}
+
+async fn data(request: RequestBuilder) -> Value {
+    let response = send(request).await;
+    assert_eq!(response.status(), 200);
+    response.json::<Value>().await.unwrap()["data"].clone()
+}
+
+async fn error(request: RequestBuilder, status: u16, code: &str) {
+    let response = send(request).await;
+    assert_eq!(response.status(), status);
+    assert_eq!(response.json::<Value>().await.unwrap()["code"], code);
 }
 
 #[tokio::test]
-async fn only_the_worker_callback_accepts_a_ticket_without_a_member_session() {
-    let (provider, idp) = issuer().await;
-    let store = CloudStore::open(Path::new(":memory:")).unwrap();
-    let desktop = HeaderValue::from_static("https://desktop.example");
-    let (origin, cloud) = fixture(app(store, provider, vec![desktop.clone()])).await;
-    let base = format!("{origin}/v1");
-    let client = Client::new();
-    invite(&base, &client).await;
-    let workers = format!("{base}/projects/northwind/workers");
-    let worker = client
-        .post(&workers)
-        .bearer_auth("james")
-        .json(&json!({"requestId":"studio","name":"Studio","publicId":"studio"}))
-        .send()
-        .await
-        .unwrap()
-        .json::<Value>()
-        .await
-        .unwrap();
-    let id = worker["data"]["id"].as_str().unwrap();
-    let path = format!("{workers}/{id}/access");
-    let issue = || client.post(&path).json(&json!({}));
-    assert_eq!(issue().send().await.unwrap().status(), 401);
-    let response = issue().bearer_auth("james").send().await.unwrap();
-    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
-    let access = response.json::<Value>().await.unwrap();
-    let check = client
-        .post(format!("{base}/worker-access/check"))
-        .header(header::ORIGIN, desktop)
-        .json(
-            &json!({"ticket":access["data"]["ticket"],"projectId":"northwind",
-          "workerId":id, "workspaceId":worker["data"]["workspaceId"]}),
-        )
-        .send()
-        .await
-        .unwrap();
-    assert!(
-        !check
-            .headers()
-            .contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN)
-    );
-    assert_eq!(
-        check.json::<Value>().await.unwrap(),
-        json!({"data":{"active":true}})
-    );
-    cloud.abort();
-    idp.abort();
+async fn polls_respect_pending_and_longer_intervals() {
+    let s = Service::new().await;
+    let code = s.start().await;
+    error(s.poll(&code), 400, "authorization_pending").await;
+    for mode in ["authorization_pending", "slow_down"] {
+        s.fake.lock().unwrap().mode = mode;
+        wait_interval().await;
+        error(s.poll(&code), 400, mode).await;
+    }
+    wait_interval().await;
+    error(s.poll(&code), 400, "authorization_pending").await;
+    assert_eq!(s.fake.lock().unwrap().polls, 2);
+}
+
+#[tokio::test]
+async fn terminal_answers_end_the_challenge() {
+    let s = Service::new().await;
+    for mode in ["access_denied", "expired_token"] {
+        s.fake.lock().unwrap().mode = mode;
+        let code = s.start().await;
+        wait_interval().await;
+        error(s.poll(&code), 400, mode).await;
+        error(s.poll(&code), 400, "expired_token").await;
+    }
+}
+
+#[tokio::test]
+async fn a_rename_preserves_membership_and_a_recycled_login_cannot_inherit_it() {
+    let s = Service::new().await;
+    let first = s.login().await;
+    let me = data(s.me(&first)).await;
+    assert_eq!(me["name"], "first");
+    data(
+        s.post("/projects")
+            .bearer_auth(access(&first))
+            .json(&json!({"id":"p","name":"Work"})),
+    )
+    .await;
+    s.fake.lock().unwrap().profile = json!({"id":123,"login":"renamed","name":"New name"});
+    let renamed = s.login().await;
+    let updated = data(s.me(&renamed)).await;
+    assert_eq!(updated["id"], me["id"]);
+    assert_eq!(updated["name"], "New name");
+    s.fake.lock().unwrap().profile = json!({"id":456,"login":"first"});
+    let other = s.login().await;
+    assert_ne!(data(s.me(&other)).await["id"], me["id"]);
+    let projects = |grant: &Value| {
+        s.client
+            .get(format!("{}/projects", s.base))
+            .bearer_auth(access(grant))
+    };
+    assert_eq!(data(projects(&renamed)).await[0]["id"], "p");
+    assert_eq!(data(projects(&other)).await, json!([]));
 }
