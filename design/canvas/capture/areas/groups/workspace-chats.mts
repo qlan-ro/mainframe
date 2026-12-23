@@ -119,7 +119,7 @@ export const groups: CaptureArea['groups'] = [
       await sendMessage(page, 'Delegate a long task, I will stop you after');
       await page
         .locator('[data-testid="chat-tool-delegate-task-card-receipt"] [data-status="running"]')
-        .waitFor({ timeout: 60_000 });
+        .waitFor({ state: 'attached', timeout: 60_000 });
       await renameChat(page, id, 'Race review of the diff');
     },
     states: [
