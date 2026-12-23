@@ -94,9 +94,11 @@ export function useFocusReturn(own?: (event: Event) => void) {
 /** A browser moves the focus to the page when the control in use is disabled, as a button is during its work. */
 function holdFocus(content: HTMLElement): () => void {
   let used: Element | null = null;
-  const remember = ({ target }: FocusEvent) => {
+  const remember = (target: EventTarget | null) => {
     if (target !== content) used = target instanceof HTMLElement ? target : null;
   };
+  const onFocus = ({ target }: FocusEvent) => remember(target);
+  if (content.contains(document.activeElement)) remember(document.activeElement);
   const observer = new MutationObserver((changes) => {
     for (const { target } of changes) {
       if (!(target instanceof HTMLElement) || target !== used) continue;
@@ -106,10 +108,10 @@ function holdFocus(content: HTMLElement): () => void {
       if (!off && active === content) target.focus();
     }
   });
-  content.addEventListener('focusin', remember);
+  content.addEventListener('focusin', onFocus);
   observer.observe(content, { attributeFilter: ['disabled'], subtree: true });
   return () => {
-    content.removeEventListener('focusin', remember);
+    content.removeEventListener('focusin', onFocus);
     observer.disconnect();
   };
 }

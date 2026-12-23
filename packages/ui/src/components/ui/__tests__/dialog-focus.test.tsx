@@ -180,10 +180,10 @@ it('leaves the focus where the dialog’s action put it', async () => {
   expect(screen.getByLabelText('Message')).toHaveFocus();
 });
 
-/** A browser moves the focus to the page when its button is disabled. jsdom leaves it there. */
-const disable = (button: HTMLButtonElement) => {
-  button.blur();
-  button.disabled = true;
+/** A browser moves the focus to the page when its control is disabled. jsdom leaves it there. */
+const disable = (control: HTMLButtonElement | HTMLInputElement) => {
+  control.blur();
+  control.disabled = true;
 };
 
 it.each([
@@ -210,6 +210,16 @@ it.each([
   await waitFor(() => expect(dialog).toHaveFocus());
   button.disabled = false;
   await waitFor(() => expect(button).toHaveFocus());
+});
+
+it('gives it back to the field a dialog opened on, too', async () => {
+  render(<Plain open />);
+  const field = screen.getByRole<HTMLInputElement>('textbox');
+  await waitFor(() => expect(field).toHaveFocus());
+  disable(field);
+  await waitFor(() => expect(screen.getByRole('dialog')).toHaveFocus());
+  field.disabled = false;
+  await waitFor(() => expect(field).toHaveFocus());
 });
 
 it('leaves the focus on the field in use, whichever button turns off or on again', async () => {
