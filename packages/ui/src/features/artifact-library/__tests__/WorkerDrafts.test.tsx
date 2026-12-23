@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { DaemonMeta } from '@qlan-ro/mainframe-types';
 import type { ArtifactDraft } from '@/lib/api/artifacts';
@@ -42,6 +42,7 @@ vi.mock('@/features/projects/placement/worker-client', async (original) => {
 });
 
 import { ArtifactLibrary } from '../ArtifactLibrary';
+import { useDrafts } from '../use-drafts';
 import { WorkerUnavailable } from '@/features/projects/placement/worker-client';
 
 const SERVER = 'ssh:studio';
@@ -129,6 +130,19 @@ describe('private drafts on a linked personal worker', () => {
     expect(local.edit).not.toHaveBeenCalled();
     expect(local.create).not.toHaveBeenCalled();
     expect(JSON.stringify({ ...localStorage })).not.toMatch(/Remote brief|Edited from the Mac/);
+  });
+
+  it('says that drafts may be missing until every worker answered, and lists the others meanwhile', async () => {
+    let answer!: (drafts: ArtifactDraft[]) => void;
+    api.drafts.list.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const { result } = renderHook(() => useDrafts(MAC_PROJECT));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.drafts.map((entry) => entry.draft.id)).toEqual(['local-1']);
+    expect(result.current.finding).toBe(true);
+    await waitFor(() => expect(api.drafts.list).toHaveBeenCalled());
+    answer([remoteDraft]);
+    await waitFor(() => expect(result.current.finding).toBe(false));
+    expect(result.current.drafts).toHaveLength(2);
   });
 
   it('refuses to open a draft once the linked project is gone from the server', async () => {

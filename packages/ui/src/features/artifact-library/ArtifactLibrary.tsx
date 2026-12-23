@@ -137,7 +137,7 @@ function SharedPage({
       members={shelf.members ?? []}
       membershipId={access.project.membershipId}
       draft={mine?.draft}
-      findingDraft={drafts.loading}
+      findingDraft={drafts.finding}
       onVersion={(next) => pages.request({ kind: 'shared', artifactId, version: next })}
       onDirtyChange={pages.setDirty}
       onEdit={edit}

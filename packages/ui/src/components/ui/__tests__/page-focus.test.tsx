@@ -96,6 +96,33 @@ it('goes to the text field of the form whose Send turned off, also when the clic
   await waitFor(() => expect(screen.getByLabelText('Text')).toHaveFocus());
 });
 
+it('leaves the text field alone when Send turns on again, for the person types there', async () => {
+  render(<Workers />);
+  const send = button('Send');
+  await userEvent.click(send);
+  setDisabled(send, true);
+  const text = screen.getByLabelText('Text');
+  await waitFor(() => expect(text).toHaveFocus());
+  await userEvent.keyboard('next');
+  setDisabled(send, false);
+  await settled();
+  await userEvent.keyboard(' one');
+  expect(text).toHaveFocus();
+  expect(text).toHaveValue('next one');
+});
+
+it('lets go once the person clicks the page', async () => {
+  render(<Workers />);
+  await userEvent.click(button('Remove Studio'));
+  const list = screen.getByRole('list', { name: 'Workers' });
+  await waitFor(() => expect(list).toHaveFocus());
+  list.blur();
+  await settled();
+  list.append(document.createElement('li'));
+  await settled();
+  expect(document.body).toHaveFocus();
+});
+
 it('leaves the focus where the person or the action put it', async () => {
   render(<Workers />);
   const add = button('Add');

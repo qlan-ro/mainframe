@@ -30,6 +30,8 @@ function createHold() {
       moving = true;
       place = focusAround(used.slice(1));
       moving = false;
+      // The person types there next: the control must not take the focus back.
+      if (place?.matches('input, textarea, [contenteditable]')) follow(place);
     }
   };
   return {
@@ -39,7 +41,8 @@ function createHold() {
     // The person left it for the page, or the browser took the focus from a control that is off.
     onFocusOut: ({ target }: FocusEvent) =>
       setTimeout(() => {
-        if (target === used[0] && !isOff(used[0]!) && nothingFocused()) follow(null);
+        const held = target === used[0] || target === place;
+        if (held && target instanceof Element && !isOff(target) && nothingFocused()) follow(null);
       }),
     // WebKit doesn't focus a clicked button.
     onPress: ({ target }: PointerEvent) => {
