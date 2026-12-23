@@ -45,7 +45,7 @@ function statusText({ state, app, starting, mac }: HelperStatusProps): string {
       return `It has another version than Mainframe. Restart Mainframe on ${mac} to fix that.`;
     case 'permissionMissing':
       return app === 'running'
-        ? 'It needs permission from macOS. Open System Settings and allow the helper:'
+        ? 'It needs permission from macOS. Start with “Show setup”, which asks macOS for it. After that, the helper is listed in System Settings:'
         : `It needs permission from macOS. On ${mac}, open System Settings, then Privacy & Security, and allow the helper:`;
     case 'helperMissing':
     case 'off':

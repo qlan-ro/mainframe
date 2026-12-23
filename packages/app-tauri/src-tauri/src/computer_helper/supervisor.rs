@@ -86,7 +86,7 @@ impl<L: Launcher> Supervisor<L> {
                 Status::Running
             }
             Err(error) => {
-                tracing::warn!(%error, "the Computer Use helper did not start");
+                tracing::warn!("the Computer Use helper did not start: {error}");
                 self.count_quick_end(now);
                 Status::Starting
             }
@@ -104,7 +104,7 @@ impl<L: Launcher> Supervisor<L> {
         if ran >= STEADY {
             self.quick_ends = 0;
         }
-        tracing::info!(seconds = ran.as_secs(), "the Computer Use helper ended");
+        tracing::info!("the Computer Use helper ended after {} s", ran.as_secs());
         self.count_quick_end(now);
     }
 

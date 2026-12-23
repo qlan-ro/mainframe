@@ -109,7 +109,7 @@ fn follow(app: &tauri::AppHandle, port: u16, retries: &std::sync::mpsc::Receiver
         wanted = daemon.wants_helper().unwrap_or(wanted);
         let status = supervisor.tick(Instant::now(), wanted);
         if app.state::<ComputerHelper>().set(status) {
-            tracing::info!(?status, "Computer Use helper");
+            tracing::info!("the Computer Use helper is now {status:?}");
             if let Err(error) = app.emit_to("main", "computer-helper:status", status) {
                 tracing::warn!(%error, "could not tell the window about the Computer Use helper");
             }
