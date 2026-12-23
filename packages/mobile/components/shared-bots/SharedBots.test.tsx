@@ -127,7 +127,7 @@ it('connects Cloud through device sign-in without touching personal workers, and
 
 it('sends in your own direct chat behind the audience notice and retries with the same request ID', async () => {
   const view = await signIn();
-  await openRow(/^Garden, Atlas, Shared bot · Start your conversation/);
+  await openRow(/^Garden, Atlas, Shared bot/);
   view.rerender(<Stack />);
   expect(
     await screen.findByText('Everyone with access to Studio worker: Olivia and James can read this conversation.'),
