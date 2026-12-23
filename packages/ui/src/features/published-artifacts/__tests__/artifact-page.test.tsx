@@ -35,7 +35,9 @@ function cloud(stored: CloudArtifactSnapshot) {
       const comment = { ...stored.version, id: 'comment', body: body.body!, resolvedAt: null, resolvedBy: null };
       stored.comments.push({ ...comment, authorId: ME });
     } else if (path.includes(`${at}/comments/`)) {
-      stored.comments.forEach((comment) => Object.assign(comment, { resolvedAt: comment.createdAt, resolvedBy: ME }));
+      const open = path.endsWith('/reopen');
+      const resolved = (at: string) => ({ resolvedAt: open ? null : at, resolvedBy: open ? null : ME });
+      stored.comments.forEach((comment) => Object.assign(comment, resolved(comment.createdAt)));
     } else {
       stored.issueIds.push(body.issueId!);
     }
@@ -137,7 +139,11 @@ it('attaches a review request, a comment and an issue to the version on screen',
 
   await user.click(screen.getByRole('button', { name: 'Resolve' }));
   expect(await screen.findByText('Resolved by James')).toBeVisible();
-  expect(writes).toHaveLength(4);
+  expect(screen.getByTestId('artifact-view-comments')).not.toHaveTextContent('1');
+  await user.click(screen.getByRole('button', { name: 'Reopen' }));
+  expect(await screen.findByRole('button', { name: 'Resolve' })).toBeVisible();
+  expect(screen.getByTestId('artifact-view-comments')).toHaveTextContent('1');
+  expect(writes).toHaveLength(5);
   for (const { path } of writes) expect(path).toContain('/artifacts/shared/versions/1/');
   expect(writes[0]!.body).toMatchObject({ reviewerId: OTHER, note: 'Check the title' });
 });
