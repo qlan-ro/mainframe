@@ -2,7 +2,7 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { requestConfirm } from '@/lib/confirm-bridge';
 import type { AutomationRunSummary, AutomationSummary } from '../../contract';
 import { createFakeGateway } from '../../data/__tests__/fake-gateway';
@@ -89,8 +89,29 @@ it('opens an automation that never ran on its overview, headed by its name and p
 
 it("shows a not-found state when the automation id doesn't match a definition", () => {
   useAutomationsNav.setState({ detailsAutomationId: 'missing' });
+  useAutomationsStore.setState({ libraries: { all: { ...EMPTY_LIBRARY, loadedAt: 1 } } });
   open();
   expect(screen.getByTestId('automations-details-not-found')).toBeInTheDocument();
+});
+
+it('offers Retry for an automation the list could not load, and for a run history that failed', async () => {
+  const listAutomations = vi.fn<AutomationsGateway['listAutomations']>().mockRejectedValueOnce(new Error('down'));
+  const listRuns = vi.fn<AutomationsGateway['listRuns']>().mockRejectedValueOnce(new Error('locked'));
+  listAutomations.mockResolvedValue([AUTOMATION]);
+  listRuns.mockResolvedValue([run('r1', 500)]);
+  useAutomationsStore.setState({ libraries: {} });
+  open({ listAutomations, listRuns });
+  expect(screen.getByTestId('automations-details-loading')).toBeInTheDocument();
+  await act(() => useAutomationsStore.getState().loadLibrary(null));
+  expect(screen.getByRole('alert')).toHaveTextContent('Could not load this automation.down');
+
+  await click('details-retry');
+  expect(await screen.findByTestId('automations-runs-error')).toHaveTextContent('Could not load the runs.locked');
+  expect(screen.queryByTestId('automations-runs-empty')).not.toBeInTheDocument();
+
+  await click('runs-retry');
+  expect(await screen.findByTestId('automations-runs-row-r1')).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
 
 it('Edit opens the editor on top of details, keeping the automation and run to come back to', async () => {
@@ -158,4 +179,52 @@ it('opens the latest run expanded, an older run collapsed, and stays on Overview
   act(() => useAutomationsStore.getState().patchRun(run('r-newest', 2500)));
   expect(runRows()).toEqual(['r-newest', 'r-new', 'r-old']);
   expect(screen.getByTestId('automations-details-overview')).toBeInTheDocument();
+});
+
+describe('run status in words', () => {
+  const NOW = new Date(2026, 7, 5, 12, 0).getTime();
+  const MINUTE = 60_000;
+  const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const YESTERDAY = new Date(2026, 7, 4, 9, 5).getTime();
+  const LAST_MONTH = new Date(2026, 6, 3, 18, 30).getTime();
+
+  beforeEach(() => void vi.useFakeTimers({ now: NOW, toFake: ['Date'] }));
+  afterEach(() => vi.useRealTimers());
+
+  type Ending = Partial<AutomationRunSummary>;
+  it.each<[string, number, Ending, string, string]>([
+    [
+      'a failed run',
+      NOW - 3 * MINUTE,
+      { status: 'failed', finishedAt: NOW - 3 * MINUTE + 22_000 },
+      '3m agoFailed · 22s',
+      '· failed 2m ago',
+    ],
+    [
+      'a run still going',
+      NOW - 3 * MINUTE,
+      { status: 'running', finishedAt: null },
+      '3m agoRunning',
+      '· running, started 3m ago',
+    ],
+    [
+      "yesterday's run",
+      YESTERDAY,
+      {},
+      `yesterday, ${clock(YESTERDAY)}Done · 5s`,
+      `· done yesterday, ${clock(YESTERDAY)}`,
+    ],
+    ['an old run', LAST_MONTH, {}, `Jul 3, ${clock(LAST_MONTH)}Done · 5s`, `· done Jul 3, ${clock(LAST_MONTH)}`],
+  ])('%s', (_name, startedAt, ending, row, header) => {
+    seed(AUTOMATION, [{ ...run('r1', startedAt), ...ending }]);
+    open();
+    expect(screen.getByTestId('automations-runs-row-r1').textContent).toBe(row);
+    expect(screen.getByTestId('automations-header-slot')).toHaveTextContent(header);
+  });
+});
+
+it('names its icon-only controls', () => {
+  open();
+  for (const name of ['Edit', 'Delete']) expect(screen.getByRole('button', { name })).toBeInTheDocument();
+  expect(screen.getByRole('switch', { name: 'Enabled' })).toBeInTheDocument();
 });
