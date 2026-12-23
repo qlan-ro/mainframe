@@ -43,11 +43,8 @@ impl Stub {
                 );
             }
         }
-        let data = if action == "pending" {
-            json!([])
-        } else {
-            Value::Null
-        };
+        let pending = action == "pending";
+        let data = if pending { json!([]) } else { Value::Null };
         (StatusCode::OK, Json(json!({ "data": data })))
     }
 }
