@@ -13,6 +13,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { CloudAway } from '../cloud/CloudAway';
+import { useDiscardGuard } from '../shared/use-discard-guard';
 import { createRequestId, formatCloudError, UNASSIGNED } from './cloud-errors';
 
 interface IssueCreateDialogProps {
@@ -47,11 +49,15 @@ export function IssueCreateDialog({ open, onOpenChange, api, project, members, o
     requestIdRef.current = createRequestId();
   }
 
-  function handleOpenChange(next: boolean) {
-    if (busy) return;
-    if (!next) resetDraft();
-    onOpenChange(next);
-  }
+  const { leave, keepOpen } = useDiscardGuard({
+    changed: title.trim() !== '' || description.trim() !== '' || assigneeId !== UNASSIGNED,
+    saving: busy,
+    body: 'This task is not created yet.',
+    onClose: () => {
+      resetDraft();
+      onOpenChange(false);
+    },
+  });
 
   async function submit() {
     const trimmed = title.trim();
@@ -78,12 +84,13 @@ export function IssueCreateDialog({ open, onOpenChange, api, project, members, o
   }
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent data-testid="cloud-issues-create-dialog">
+    <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : leave())}>
+      <DialogContent data-testid="cloud-issues-create-dialog" onInteractOutside={keepOpen}>
         <DialogHeader>
           <DialogTitle>New task</DialogTitle>
           <DialogDescription>Shared with all members of {project.name}.</DialogDescription>
         </DialogHeader>
+        <CloudAway />
         <form
           className="grid gap-3"
           onSubmit={(event) => {
@@ -155,7 +162,7 @@ export function IssueCreateDialog({ open, onOpenChange, api, project, members, o
               type="button"
               variant="outline"
               disabled={busy}
-              onClick={() => handleOpenChange(false)}
+              onClick={() => leave()}
               data-testid="cloud-issues-create-cancel"
             >
               Cancel

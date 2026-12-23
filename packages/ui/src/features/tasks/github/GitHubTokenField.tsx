@@ -9,26 +9,33 @@
 import React from 'react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { useSaveValue } from '@/features/credentials/use-save-value';
 import { mfToast } from '@/lib/toast';
 import { useAutomationsStore } from '@/features/automations/data/use-automations-store';
 
 export const GITHUB_CREDENTIAL_LABEL = 'github';
 
-export function useSaveGitHubToken(): { busy: boolean; save: (token: string) => Promise<boolean> } {
+/** Render `consent` next to the field: a computer without a keychain asks before it saves. */
+export function useSaveGitHubToken(): {
+  busy: boolean;
+  save: (token: string) => Promise<boolean>;
+  consent: React.ReactNode;
+} {
   const gateway = useAutomationsStore((s) => s.gateway);
   const addCredential = useAutomationsStore((s) => s.addCredential);
+  const { save: saveValue, explain, consent } = useSaveValue();
   const [busy, setBusy] = React.useState(false);
 
   const save = async (token: string): Promise<boolean> => {
     if (busy) return false;
     setBusy(true);
     try {
-      await gateway.putCredential(GITHUB_CREDENTIAL_LABEL, token);
+      await saveValue(() => gateway.putCredential(GITHUB_CREDENTIAL_LABEL, token));
       addCredential(GITHUB_CREDENTIAL_LABEL);
       return true;
     } catch (err) {
       mfToast.error('Could not save the GitHub token', {
-        description: err instanceof Error ? err.message : undefined,
+        description: explain(err),
       });
       return false;
     } finally {
@@ -36,7 +43,7 @@ export function useSaveGitHubToken(): { busy: boolean; save: (token: string) => 
     }
   };
 
-  return { busy, save };
+  return { busy, save, consent };
 }
 
 export interface GitHubTokenFieldProps {

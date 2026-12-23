@@ -9,7 +9,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { useFocusBack } from '../projects/settings/use-focus-back';
 import { audienceText, personName, type Audience } from './audience';
 
 interface Props {
@@ -33,14 +32,9 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 
 /** What a member sees of a shared bot. */
 export function SharedBotSettings({ bot, runsWith, audience, mine, close, open }: Props) {
-  const focusBack = useFocusBack();
   return (
     <Dialog open onOpenChange={(next) => !next && close()}>
-      <DialogContent
-        onCloseAutoFocus={focusBack}
-        className="max-h-[90vh] overflow-y-auto"
-        data-testid={`shared-bot-settings-${bot.id}`}
-      >
+      <DialogContent className="max-h-[90vh] overflow-y-auto" data-testid={`shared-bot-settings-${bot.id}`}>
         <DialogHeader className="pr-8">
           <DialogTitle>{bot.name}</DialogTitle>
           <DialogDescription>Only the project owner can change this bot.</DialogDescription>

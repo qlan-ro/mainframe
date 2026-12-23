@@ -11,12 +11,12 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { useDiscardGuard } from '../../shared/use-discard-guard';
 import { BotSkillsField } from '../bot-skills/BotSkillsField';
 import type { Origin } from '../placement/placement-store';
 import { useWorkerChoices, WorkerSelect } from '../placement/WorkerSelect';
 import type { BotRow } from './bot-rows';
 import { useBotEdit } from './use-bot-edit';
-import { useFocusBack } from './use-focus-back';
 import { Failure } from './Failure';
 
 interface Props {
@@ -146,14 +146,19 @@ function Fields({ row, edit, draft }: { row: BotRow; edit: Edit; draft: BotEdit 
 export function EditBotDialog({ row, origin, projectName, close, saved }: Props) {
   const edit = useBotEdit(row, origin, projectName, saved);
   const { draft, busy, error } = edit;
-  const focusBack = useFocusBack();
+  const { leave, keepOpen } = useDiscardGuard({
+    changed: edit.changed,
+    saving: busy,
+    body: `Your changes to ${row.name} are not saved.`,
+    onClose: close,
+  });
   return (
-    <Dialog open onOpenChange={(open) => !open && !busy && close()}>
+    <Dialog open onOpenChange={(open) => !open && leave()}>
       <DialogContent
         className="max-h-[90vh] overflow-y-auto sm:max-w-lg"
         showCloseButton={!busy}
         data-testid={`bot-edit-${row.id}`}
-        onCloseAutoFocus={focusBack}
+        onInteractOutside={keepOpen}
       >
         <DialogHeader className="pr-8">
           <DialogTitle>Edit {row.name}</DialogTitle>
@@ -174,7 +179,7 @@ export function EditBotDialog({ row, origin, projectName, close, saved }: Props)
               Reload settings
             </Button>
           )}
-          <Button variant="outline" disabled={busy} data-testid="bot-edit-cancel" onClick={close}>
+          <Button variant="outline" disabled={busy} data-testid="bot-edit-cancel" onClick={() => leave()}>
             Cancel
           </Button>
           <Button disabled={!edit.ready || busy} data-testid="bot-edit-save" onClick={() => void edit.save()}>

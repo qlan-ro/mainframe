@@ -90,7 +90,7 @@ export async function signIn(role: 'owner' | 'member') {
       const { instructions } = request.body as { instructions: string };
       cloud.knowledge = { ...cloud.knowledge, instructions, revision: cloud.knowledge.revision + 1 };
     }
-    if (/\/(knowledge|instructions)$/.test(request.path))
+    if (/\/(knowledge|instructions|entries)$/.test(request.path))
       return { status: 200, body: { data: structuredClone(cloud.knowledge) } };
     if (request.path.includes('/shared-bots/')) return sharedBot(request);
     if (request.path.endsWith('/shared-bots'))

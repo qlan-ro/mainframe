@@ -3,6 +3,7 @@ import { PlusIcon } from 'lucide-react';
 import type { BotDirectory, Project, ProjectBot } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import type { useProjectKnowledge } from '../../cloud/project-knowledge';
+import { useSharedWork } from '../../cloud/workspace';
 import { useDaemonPort } from '../../sessions/runtime/daemon-port-context';
 import { openDirectConversation } from '../../shared-bots/api';
 import { useAudience, type Audience, type Scope } from '../../shared-bots/audience';
@@ -118,7 +119,7 @@ function useChanged(projectId: string, reload: () => void) {
   };
 }
 
-function Bots(props: Props & { audience?: Audience; list?: BotList }) {
+function Bots(props: Props & { scope?: Scope; audience?: Audience; list?: BotList }) {
   const { project, directory, access, waiting, audience, list } = props;
   const open = useOpenRow(project.id);
   const { rows, origin, reload } = useBotRows(project.id, directory, audience);
@@ -164,16 +165,26 @@ function Bots(props: Props & { audience?: Audience; list?: BotList }) {
           localId={project.id}
         />
       )}
-      <BotDialogs {...props} asked={asked} origin={origin} close={() => ask(undefined)} changed={changed} />
+      <BotDialogs
+        {...props}
+        access={access ?? props.scope ?? null}
+        asked={asked}
+        origin={origin}
+        close={() => ask(undefined)}
+        changed={changed}
+      />
     </div>
   );
 }
 
 function SharedProjectBots({ scope, ...props }: Props & { scope: Scope; list?: BotList }) {
-  return <Bots {...props} audience={useAudience(scope)} />;
+  return <Bots {...props} scope={scope} audience={useAudience(scope)} />;
 }
 
 export function BotsTab(props: Props) {
-  const { scope, list } = useSharedBotList(props.project.id);
+  const { scope: live, list } = useSharedBotList(props.project.id);
+  const work = useSharedWork(props.project.id);
+  // An outage hides the shared rows, not a dialog with unsaved text.
+  const scope = live ?? (work?.openProject && { account: work.account, project: work.openProject });
   return scope ? <SharedProjectBots {...props} scope={scope} list={list} /> : <Bots {...props} />;
 }

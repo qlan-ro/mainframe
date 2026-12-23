@@ -50,7 +50,8 @@ function overSshReason(workers: readonly CloudWorker[]) {
 /** What the project owner needs to create a bot for everyone with access to a project worker. */
 export function useSharedCreation(localId: string) {
   const work = useSharedWork(localId);
-  const scope = work?.project?.role === 'owner' ? { account: work.account, project: work.project } : undefined;
+  // An outage must not turn a bot for everyone into a private one while its form is open.
+  const scope = work?.openProject?.role === 'owner' ? { account: work.account, project: work.openProject } : undefined;
   const { status, usable, overSsh } = useWorkers(scope);
   const [picked, pick] = useState<string>();
   const attempt = useRef({ body: '', requestId: '' });

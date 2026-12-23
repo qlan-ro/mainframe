@@ -10,9 +10,10 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useAdapters } from '@/store/adapters';
+import { CloudAway } from '../cloud/CloudAway';
 import { describeModel } from '../projects/settings/bot-rows';
 import { Failure } from '../projects/settings/Failure';
-import { useFocusBack } from '../projects/settings/use-focus-back';
+import { useDiscardGuard } from '../shared/use-discard-guard';
 import { audienceText, type Audience, type Scope } from './audience';
 import { SharedBotFields } from './SharedBotFields';
 import { useSharedBotEdit } from './use-shared-bot-edit';
@@ -59,14 +60,19 @@ export function EditSharedBotDialog({ bot, scope, audience, close, saved }: Prop
   const edit = useSharedBotEdit(scope, bot, saved);
   const { draft, latest, busy, error } = edit;
   const provider = describeModel(useAdapters(), bot.adapterId);
-  const focusBack = useFocusBack();
+  const { leave, keepOpen } = useDiscardGuard({
+    changed: edit.dirty,
+    saving: busy,
+    body: `Your changes to ${bot.name} are not saved.`,
+    onClose: close,
+  });
   return (
-    <Dialog open onOpenChange={(open) => !open && !busy && close()}>
+    <Dialog open onOpenChange={(open) => !open && leave()}>
       <DialogContent
         className="max-h-[90vh] overflow-y-auto sm:max-w-lg"
         showCloseButton={!busy}
         data-testid={`shared-bot-edit-${bot.id}`}
-        onCloseAutoFocus={focusBack}
+        onInteractOutside={keepOpen}
       >
         <DialogHeader className="pr-8">
           <DialogTitle>Edit {bot.name}</DialogTitle>
@@ -74,6 +80,7 @@ export function EditSharedBotDialog({ bot, scope, audience, close, saved }: Prop
             Runs on {bot.workerName} with {provider}. Everyone who can use it can read all its conversations.
           </DialogDescription>
         </DialogHeader>
+        <CloudAway />
         {draft && <SharedBotFields edit={edit} draft={draft} audience={audience} />}
         {!draft && !error && (
           <p role="status" className="text-sm text-muted-foreground">
@@ -88,7 +95,7 @@ export function EditSharedBotDialog({ bot, scope, audience, close, saved }: Prop
               Retry
             </Button>
           )}
-          <Button variant="outline" disabled={busy} data-testid="shared-bot-edit-cancel" onClick={close}>
+          <Button variant="outline" disabled={busy} data-testid="shared-bot-edit-cancel" onClick={() => leave()}>
             Cancel
           </Button>
           <Button

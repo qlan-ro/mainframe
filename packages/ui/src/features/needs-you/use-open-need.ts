@@ -5,6 +5,7 @@ import { useAutomationsNav } from '../automations/data/use-automations-nav';
 import { selectRunById, useAutomationsStore } from '../automations/data/use-automations-store';
 import { boundProject, useSharedWork } from '../cloud/workspace';
 import { useVisitSharedProject } from '../cloud/use-visit-shared-project';
+import { reviewRequest } from '../credentials/review-request';
 import { useOpenArtifact } from '../projects/page/open-artifact';
 import { workerLabel } from '../projects/placement/worker-client';
 import { useProjectSettings } from '../projects/project-settings-store';
@@ -56,6 +57,8 @@ export function useOpenNeed() {
         return openRun(item.interaction.runId);
       case 'proposal':
         return openProposal(item.home);
+      case 'credential':
+        return void reviewRequest(item.id);
       case 'shared':
       case 'published':
         return void openNotice(item);

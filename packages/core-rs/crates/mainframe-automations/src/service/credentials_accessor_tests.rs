@@ -13,7 +13,7 @@ async fn credentials_accessor_sees_writes_made_through_the_engine_instance() {
     let (engine, _sink, _dir) = engine().await;
 
     let store = engine.credentials();
-    assert_eq!(store.get("github").await, None);
+    assert_eq!(store.get("github").await.unwrap(), None);
 
     store
         .set(
@@ -32,7 +32,12 @@ async fn credentials_accessor_sees_writes_made_through_the_engine_instance() {
     // The same accessor call must observe the write — proving it is not a
     // second store built from a stale on-disk snapshot.
     assert_eq!(
-        engine.credentials().get("github").await.map(|c| c.token),
+        engine
+            .credentials()
+            .get("github")
+            .await
+            .unwrap()
+            .map(|c| c.token),
         Some("ghp_test".to_string())
     );
 }

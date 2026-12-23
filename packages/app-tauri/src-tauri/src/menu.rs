@@ -89,6 +89,12 @@ pub fn handle_menu_event(app: &AppHandle, id: &str) -> bool {
     }
     if id == CLOSE_TAB_ID {
         if let Some(window) = app.get_focused_window() {
+            if window.label() == crate::credential_approval::WINDOW_LABEL {
+                if let Err(error) = window.close() {
+                    tracing::warn!(%error, "could not close the approval window");
+                }
+                return true;
+            }
             if let Err(error) = app.emit_to(
                 EventTarget::webview_window(window.label()),
                 "menu:close-tab",

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useCloudAccount } from '../../../cloud/account';
 import { refreshCloud } from '../../../cloud/workspace';
+import { useConfirmBridge } from '@/lib/confirm-bridge';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { confirmWorkerBinding } from '../../../sessions/run-on/worker-bindings';
 import { useProjectSettings } from '../../project-settings-store';
@@ -183,6 +184,37 @@ it.each<[string, () => Promise<void>, string]>([
   expect(screen.getByTestId('shared-bots-waiting')).toBeVisible();
   await openMenu('atlas');
   expect(screen.getByRole('menuitem', { name: /Replace/ })).toHaveAttribute('aria-disabled', 'true');
+});
+
+it('keeps an unsaved bot edit and an unsent note through an outage', async () => {
+  await signIn('owner');
+  showSettings();
+  const lose = async (offline: boolean) => {
+    cloud.offline = offline;
+    await act(refreshCloud);
+  };
+  for (const name of ['Designer', 'Iris']) {
+    await userEvent.click(await screen.findByRole('button', { name: `Edit ${name}` }));
+    const instructions = await screen.findByLabelText('Instructions');
+    await userEvent.type(instructions, ' Use blue.');
+    await lose(true);
+    expect(screen.getByLabelText<HTMLTextAreaElement>('Instructions').value).toMatch(/ Use blue\.$/);
+    await lose(false);
+    fireEvent.keyDown(screen.getByLabelText('Instructions'), { key: 'Escape' });
+    expect(useConfirmBridge.getState().pending?.body).toMatch(/^Your changes to .* are not saved\.$/);
+    act(() => useConfirmBridge.getState().resolve(true));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  }
+
+  act(() => useProjectSettings.getState().open('p', 'general'));
+  await userEvent.type(await screen.findByLabelText('New note'), 'Launch in March');
+  await lose(true);
+  expect(screen.queryByLabelText('New note')).toBeNull();
+  await lose(false);
+  expect(await screen.findByLabelText('New note')).toHaveValue('Launch in March');
+  await userEvent.type(screen.getByLabelText('New note'), '{Enter}');
+  await waitFor(() => expect(screen.getByLabelText('New note')).toHaveValue(''));
+  expect(screen.getByLabelText('New note')).toHaveFocus();
 });
 
 it('keeps what the owner wrote before sharing in view, and shares the instructions only when asked', async () => {

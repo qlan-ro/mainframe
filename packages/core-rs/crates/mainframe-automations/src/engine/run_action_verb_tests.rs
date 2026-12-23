@@ -13,7 +13,7 @@ use crate::domain::{OutputAs, RunActionStep};
 use crate::engine::run_action_verb::{RunActionVerb, build_action_input};
 use crate::engine::test_support::{Harness, definition, fake_clock, harness, manual, text, token};
 use crate::engine::{BoxFuture, StepOutcome, VerbContext};
-use crate::testkit::FixedProjects;
+use crate::testkit::{AnyFile, FixedProjects};
 use crate::tokens::NameMap;
 use crate::tokens::{Scope, TokenValue};
 
@@ -116,6 +116,7 @@ async fn missing_credential_fails_with_an_actionable_error() {
         Arc::new(registry),
         Arc::new(RefreshingCredentialStore::new(credentials, fake_clock())),
         Arc::new(FixedProjects(dir.path().to_string_lossy().into_owned())),
+        Arc::new(AnyFile),
         h.store.clone(),
         automations,
     );
@@ -205,6 +206,7 @@ async fn a_pre_migration_github_step_resolves_the_default_credential_label() {
         Arc::new(registry),
         Arc::new(RefreshingCredentialStore::new(credentials, fake_clock())),
         Arc::new(FixedProjects(dir.path().to_string_lossy().into_owned())),
+        Arc::new(AnyFile),
         h.store.clone(),
         automations,
     );
@@ -247,6 +249,7 @@ async fn a_pre_migration_github_step_with_no_connection_names_the_default_label(
         Arc::new(registry),
         Arc::new(RefreshingCredentialStore::new(credentials, fake_clock())),
         Arc::new(FixedProjects(dir.path().to_string_lossy().into_owned())),
+        Arc::new(AnyFile),
         h.store.clone(),
         automations,
     );

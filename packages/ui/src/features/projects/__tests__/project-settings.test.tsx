@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { useConfirmBridge } from '@/lib/confirm-bridge';
 import { useProjectSettings } from '../project-settings-store';
 import { app, directory, fake } from './home-harness';
 
@@ -114,6 +115,10 @@ it('edits the person’s own instructions and memory apart from the project’s'
   const mine = await screen.findByRole('textbox', { name: 'My instructions' });
   expect(mine).toHaveValue('Private');
   fireEvent.change(mine, { target: { value: 'Reasons first' } });
+  fireEvent.keyDown(mine, { key: 'Escape' });
+  expect(useConfirmBridge.getState().pending?.body).toBe('What you wrote here is not saved.');
+  act(() => useConfirmBridge.getState().resolve(false));
+  expect(mine).toHaveValue('Reasons first');
   fake.save.mockResolvedValueOnce({ ...directory, revision: 4, myInstructions: 'Reasons first' });
   fireEvent.click(screen.getByTestId('my-instructions-save'));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

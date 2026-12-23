@@ -3,6 +3,7 @@ use mainframe_db::artifact_drafts::{self as drafts, AgentWrite, DraftFile, Save}
 use super::input::{capture, too_large, validate_paths};
 use crate::ctx::resolve_scope;
 use crate::db::Db;
+use crate::own_files::OwnFiles;
 use crate::respond::ApiError;
 
 pub(crate) struct AgentRevision {
@@ -19,6 +20,7 @@ pub(crate) struct AgentRevision {
 /// draft changed since the agent read it.
 pub(crate) async fn revise(
     db: &Db,
+    own: &OwnFiles,
     project: String,
     request: AgentRevision,
 ) -> Result<Option<drafts::Summary>, ApiError> {
@@ -29,7 +31,7 @@ pub(crate) async fn revise(
     let base = resolve_scope(db, &project, Some(&request.chat_id))
         .await?
         .path;
-    let mut files = capture(&base, request.paths).await?;
+    let mut files = capture(own, &base, request.paths).await?;
     files.extend(request.texts.into_iter().map(|(path, text)| DraftFile {
         path,
         content: text.into_bytes(),

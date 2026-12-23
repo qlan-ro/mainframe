@@ -1,4 +1,4 @@
-import type { AutomationInteractionSummary } from '@qlan-ro/mainframe-types';
+import type { AutomationInteractionSummary, CredentialRequest } from '@qlan-ro/mainframe-types';
 import type { CloudInvitation, CloudIssue, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { CloudArtifact, CloudArtifactReview } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
 import type { OwnDraft } from '../projects/page/drafts';
@@ -34,6 +34,8 @@ export type NeedsYouItem =
   | WaitingBotChat
   | { kind: 'automation'; id: string; interaction: AutomationInteractionSummary }
   | ({ kind: 'proposal'; id: string } & Proposal)
+  /** A change to a stored credential, or the use of one, that this person has to approve. */
+  | { kind: 'credential'; id: string; request: CredentialRequest }
   | NoticeItem
   | { kind: 'review'; id: string; library: SharedLibrary; artifact: CloudArtifact; review: CloudArtifactReview }
   /** A chat a member hands to this person, until it is theirs. */
@@ -55,6 +57,7 @@ export interface NeedsYouSources {
   libraries?: readonly SharedLibrary[];
   handOffs?: WaitingHandOffs;
   proposals?: readonly Proposal[];
+  credentials?: readonly CredentialRequest[];
   notices?: readonly NoticeItem[];
   drafts?: readonly OwnDraft[];
 }
@@ -125,11 +128,12 @@ export function assignedIssues(projects: readonly CloudProject[], issues: readon
 /** Everything waiting for this person. Stopped work comes first, then what teammates wait for, their own tasks and news. */
 export function needsYou(sources: NeedsYouSources): NeedsYouItem[] {
   const { sessions, elsewhere = [], interactions, projects = [], issues = [], libraries = [], drafts = [] } = sources;
-  const { bots = [], handOffs, proposals = [], notices = [] } = sources;
+  const { bots = [], handOffs, proposals = [], credentials = [], notices = [] } = sources;
   return [
     ...waitingSessions(sessions),
     ...elsewhere,
     ...bots,
+    ...credentials.map((request) => ({ kind: 'credential' as const, id: request.id, request })),
     ...proposals.map((proposal) => ({ kind: 'proposal' as const, id: proposal.row.id, ...proposal })),
     ...interactions.map((interaction) => ({ kind: 'automation' as const, id: interaction.id, interaction })),
     ...requestedReviews(libraries),
@@ -164,6 +168,7 @@ export function neededIn(
     if (item.kind === 'automation') return runProject(item.interaction.runId) === localId;
     if (item.kind === 'taken') return item.held.projectId === sharedId;
     if (item.kind === 'proposal') return !item.elsewhere && item.home.projectId === localId;
+    if (item.kind === 'credential') return item.request.grant?.projectId === localId;
     if (item.kind === 'ended') return false;
     return (item.kind === 'review' ? item.library.project.id : item.project.id) === sharedId;
   });

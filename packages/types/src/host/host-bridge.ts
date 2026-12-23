@@ -156,7 +156,26 @@ export interface WorkerWorkspace {
   cloudUrl: string;
 }
 
+/** A request the approval window is done with. `closed`: nobody decided, so it still waits. */
+export interface CredentialRequestEnded {
+  /** `local`, or the id of a paired worker. */
+  workerId: string;
+  requestId: string;
+  outcome: 'approved' | 'declined' | 'expired' | 'failed' | 'closed';
+}
+
 export interface HostBridge {
+  /**
+   * Credential changes are approved in a window of the Mac app that this page cannot reach. It can only
+   * ask for that window. Rejections are `{ code, message }`.
+   */
+  credentialApproval?: {
+    /** Resolves once this Mac's key controls the worker, and gives a worker without a key this one. */
+    check(workerId: string): Promise<void>;
+    /** Resolves once the window shows the request. */
+    open(workerId: string, requestId: string): Promise<void>;
+    onEnded(callback: (ended: CredentialRequestEnded) => void): Promise<Unsubscribe>;
+  };
   /** Workers this computer installs over SSH, one retryable step at a time. */
   personalWorkers?: {
     /** `projectWorker` is the public ID of a project worker: 32 hex characters chosen here. */

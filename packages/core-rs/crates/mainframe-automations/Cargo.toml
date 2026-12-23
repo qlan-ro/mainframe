@@ -30,10 +30,12 @@ reqwest = { workspace = true }
 nanoid = { workspace = true }
 tracing = { workspace = true }
 keyring = { workspace = true }
+zeroize = { workspace = true }
 mainframe-types = { workspace = true }
 mainframe-github = { workspace = true }
 
 [dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
 mainframe-automations = { workspace = true, features = ["testkit"] }
 mainframe-runtime = { workspace = true, features = ["test-support"] }
 hmac = { workspace = true }

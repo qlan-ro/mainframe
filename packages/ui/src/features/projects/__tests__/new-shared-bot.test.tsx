@@ -11,6 +11,7 @@ import {
 import { signOutOfCloud, useCloudAccount } from '@/features/cloud/account';
 import { bindLocalProject, refreshCloud } from '@/features/cloud/workspace';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
+import { useConfirmBridge } from '@/lib/confirm-bridge';
 import { resetHostForTesting, setHostForTesting } from '@/lib/host';
 import { FakeHostBridge } from '@/lib/host/fake-adapter';
 import { bot, directory, fake } from './home-harness';
@@ -46,11 +47,13 @@ const worker = (name: string, workspaceId: string | null = 'ws') => ({
   revision: 1,
 });
 let posts: CloudRequest[] = [];
+let offline = false;
 const close = vi.fn();
 
 /** Opens the form with the project's workers being `workers`. `answer` replies to each request to create a bot. */
 async function openForm(workers: object[], answer: (attempt: number) => unknown = () => ({ id: 'shop' })) {
   const transport: CloudTransport = async (request) => {
+    if (offline) throw new TypeError('Network down');
     if (request.method === 'POST') {
       posts.push(request);
       return { status: 200, body: { data: await answer(posts.length) } };
@@ -79,6 +82,7 @@ const everyone = (name: string) => screen.findByRole('radio', { name: new RegExp
 
 beforeEach(() => {
   posts = [];
+  offline = false;
   fake.list.mockResolvedValue({ ...directory, bots: [] });
   fake.create.mockResolvedValue({ ...bot, id: 'shop' });
 });
@@ -121,6 +125,18 @@ it('creates a shared bot in one request, and retries it without making a second 
   expect(fake.create).not.toHaveBeenCalled();
 });
 
+it('stays a bot for everyone while Cloud is away', async () => {
+  await openForm([worker('Shop server')]);
+  await userEvent.click(await everyone('Shop server'));
+  offline = true;
+  await act(() => refreshCloud());
+  expect(screen.getByTestId('cloud-away')).toBeVisible();
+  await userEvent.click(screen.getByTestId('bot-create'));
+  expect(await screen.findByText('Network down')).toBeVisible();
+  expect(await everyone('Shop server')).toBeChecked();
+  expect(fake.create).not.toHaveBeenCalled();
+});
+
 it('keeps a bot private unless the owner says otherwise', async () => {
   await openForm([worker('Shop server')]);
   await everyone('Shop server');
@@ -155,6 +171,8 @@ it.each([
   expect(await screen.findByText(reason)).toBeVisible();
   expect(await everyone('a project worker')).toBeDisabled();
   await userEvent.click(screen.getByRole('button', { name: 'Open Workers' }));
-  expect(close).toHaveBeenCalledOnce();
+  expect(close).not.toHaveBeenCalled();
+  act(() => useConfirmBridge.getState().resolve(true));
+  await waitFor(() => expect(close).toHaveBeenCalledOnce());
   expect(useProjectSettings.getState()).toMatchObject({ projectId: 'p', tab: 'workers' });
 });

@@ -12,6 +12,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { CloudAway } from '../cloud/CloudAway';
+import { useDiscardGuard } from '../shared/use-discard-guard';
 import { BotSkillsField } from './bot-skills/BotSkillsField';
 import { BotAudience } from './BotAudience';
 import { BotScope } from './BotScope';
@@ -108,21 +110,30 @@ interface Props {
 export function NewBotDialog({ id, template, close }: Props) {
   const bot = useNewBot(id, template, close);
   const { busy, audience } = bot;
-  const openWorkers = () => {
-    close();
-    useProjectSettings.getState().open(id, 'workers');
-  };
+  const { leave, keepOpen } = useDiscardGuard({
+    changed: bot.text.changed,
+    saving: busy,
+    body: 'This bot is not created yet.',
+    onClose: close,
+  });
+  const openWorkers = () =>
+    leave(() => {
+      close();
+      useProjectSettings.getState().open(id, 'workers');
+    });
   return (
-    <Dialog open onOpenChange={(open) => !open && !busy && close()}>
+    <Dialog open onOpenChange={(open) => !open && leave()}>
       <DialogContent
         showCloseButton={!busy}
         className="max-h-[90vh] overflow-y-auto"
+        onInteractOutside={keepOpen}
         {...(audience && { 'aria-describedby': undefined })}
       >
         <DialogHeader>
           <DialogTitle>New bot</DialogTitle>
           {!audience && <DialogDescription>Only you can see this bot and its conversations.</DialogDescription>}
         </DialogHeader>
+        {bot.everyone && <CloudAway />}
         <form
           className="grid gap-3"
           onSubmit={(e) => {
@@ -134,7 +145,7 @@ export function NewBotDialog({ id, template, close }: Props) {
           {!bot.provider.adapters.length && <p role="status">Install a provider to create a bot.</p>}
           <Failure>{bot.error}</Failure>
           <DialogFooter>
-            <Button data-testid="bot-cancel" type="button" variant="outline" onClick={close} disabled={busy}>
+            <Button data-testid="bot-cancel" type="button" variant="outline" onClick={() => leave()} disabled={busy}>
               Cancel
             </Button>
             <Button data-testid="bot-create" type="submit" disabled={!bot.ready || busy}>

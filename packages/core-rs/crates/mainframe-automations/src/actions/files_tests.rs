@@ -1,14 +1,17 @@
 //! Files.append / files.write / files.read over real files, and `~` expansion.
 
-use std::path::PathBuf;
+use std::os::unix::fs::symlink;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde_json::{Value, json};
 
+use crate::ports::FileGuard;
 use crate::tokens::TokenValue;
 
 use super::files::{FilesAppendAction, FilesReadAction, FilesWriteAction};
 use super::http_tests::ctx;
-use super::{Action, expand_user_path};
+use super::{Action, ActionCtx, expand_user_path};
 
 async fn run(action: &dyn Action, params: Value) -> Result<Value, String> {
     let outputs = action.execute(&params, &ctx("/tmp")).await;
@@ -70,6 +73,56 @@ async fn failures_name_the_action_and_the_cause() {
         unknown.starts_with("invalid input for 'files.write': unknown field `mode`"),
         "{unknown}"
     );
+}
+
+struct Keeps(PathBuf);
+
+impl FileGuard for Keeps {
+    fn refuses(&self, path: &Path) -> bool {
+        path.starts_with(&self.0)
+    }
+}
+
+#[tokio::test]
+async fn no_action_reaches_a_guarded_folder_through_a_link_or_another_spelling() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().canonicalize().unwrap();
+    let own = home.join("own");
+    std::fs::create_dir(&own).unwrap();
+    std::fs::write(own.join("config.json"), "kept").unwrap();
+    symlink(&own, home.join("folder")).unwrap();
+    symlink(own.join("config.json"), home.join("file")).unwrap();
+    symlink(own.join("new.json"), home.join("unborn")).unwrap();
+    let guarded = ActionCtx {
+        files: Arc::new(Keeps(own.clone())),
+        ..ctx("/tmp")
+    };
+    for path in [
+        "own/config.json",
+        "own/a/b/new.json",
+        "folder/config.json",
+        "folder/new.json",
+        "file",
+        "unborn",
+        "gone/../own/config.json",
+    ] {
+        let to = home.join(path);
+        for (action, params) in [
+            (&FilesReadAction as &dyn Action, json!({"path": to})),
+            (&FilesWriteAction, json!({"path": to, "content": "x"})),
+            (&FilesAppendAction, json!({"path": to, "content": "x"})),
+        ] {
+            let error = action.execute(&params, &guarded).await.unwrap_err().0;
+            assert!(error.contains("Mainframe's own folders"), "{path}: {error}");
+        }
+    }
+    let left: Vec<_> = std::fs::read_dir(&own).unwrap().collect();
+    assert_eq!(left.len(), 1, "nothing was created");
+    assert_eq!(
+        std::fs::read_to_string(own.join("config.json")).unwrap(),
+        "kept"
+    );
+    assert!(!home.join("gone").exists());
 }
 
 #[test]

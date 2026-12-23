@@ -1,13 +1,19 @@
 import * as React from 'react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { cn } from '@/lib/utils';
+import { FocusReturnScope, useFocusReturn, useFocusTrigger } from '@/components/ui/dialog-focus';
 import { Button } from '@/components/ui/button';
 import { useDialogResize } from '@/components/ui/dialog-resize';
 import { XIcon } from 'lucide-react';
 function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />;
+  return (
+    <FocusReturnScope open={props.open ?? props.defaultOpen}>
+      <DialogPrimitive.Root data-slot="dialog" {...props} />
+    </FocusReturnScope>
+  );
 }
 function DialogTrigger({ ...props }: React.ComponentProps<typeof DialogPrimitive.Trigger>) {
+  useFocusTrigger();
   return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />;
 }
 function DialogPortal({ ...props }: React.ComponentProps<typeof DialogPrimitive.Portal>) {
@@ -35,6 +41,7 @@ function DialogContent({
   closeButtonClassName,
   overlayClassName,
   resizeKey,
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
@@ -45,6 +52,7 @@ function DialogContent({
   resizeKey?: string;
 }) {
   const { style, dragging, grabber } = useDialogResize(resizeKey);
+  const returnFocus = useFocusReturn(onCloseAutoFocus);
   return (
     <DialogPortal>
       <DialogOverlay className={overlayClassName} />
@@ -56,6 +64,7 @@ function DialogContent({
           className,
           dragging && 'transition-none',
         )}
+        onCloseAutoFocus={returnFocus}
         {...props}
       >
         {children}

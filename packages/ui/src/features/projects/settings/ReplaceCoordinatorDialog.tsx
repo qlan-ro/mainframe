@@ -24,7 +24,6 @@ import { useHoldCoordinator } from '../coordinator-sync';
 import { coordinatorSlot, unpinConversation, type Origin } from '../placement/placement-store';
 import { workerApi } from '../placement/worker-client';
 import { Failure } from './Failure';
-import { useFocusBack } from './use-focus-back';
 
 interface Props {
   coordinator: ProjectBot;
@@ -106,10 +105,9 @@ function ProviderSelect({ form }: { form: ReturnType<typeof useReplacement> }) {
 export function ReplaceCoordinatorDialog(props: Props) {
   const { coordinator, access, close } = props;
   const form = useReplacement(props);
-  const focusBack = useFocusBack();
   return (
     <Dialog open onOpenChange={(open) => !open && !form.busy && close()}>
-      <DialogContent showCloseButton={!form.busy} data-testid="coordinator-replace" onCloseAutoFocus={focusBack}>
+      <DialogContent showCloseButton={!form.busy} data-testid="coordinator-replace">
         <DialogHeader className="pr-8">
           <DialogTitle>Replace {coordinator.name}</DialogTitle>
           <DialogDescription>
