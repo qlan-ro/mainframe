@@ -1,58 +1,16 @@
 //! A proposal or a suggested move marks its chat in the chat list until it is
 //! settled, and tells a paired phone once.
 
-use std::time::Duration;
-
-use mainframe_services::attachment::AttachmentStore;
-use mainframe_services::files::FileWatcherService;
-use mainframe_services::push::PushService;
-use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
-use wiremock::matchers::method;
-use wiremock::{Mock, MockServer, Request, ResponseTemplate};
-
 use super::*;
-
-/// An Expo stand-in, and what it was sent.
-struct Expo {
-    server: MockServer,
-    sent: UnboundedReceiver<Value>,
-}
-
-impl Expo {
-    async fn start() -> Self {
-        let server = MockServer::start().await;
-        let (tell, sent) = unbounded_channel();
-        let take = move |request: &Request| {
-            let mut body: Value = request.body_json().unwrap();
-            tell.send(body[0].take()).unwrap();
-            ResponseTemplate::new(200).set_body_json(json!({ "data": [] }))
-        };
-        Mock::given(method("POST"))
-            .respond_with(take)
-            .mount(&server)
-            .await;
-        Self { server, sent }
-    }
-
-    async fn next(&mut self) -> Value {
-        let next = tokio::time::timeout(Duration::from_secs(10), self.sent.recv());
-        next.await.expect("no push came").unwrap()
-    }
-}
+use crate::routes::expo_test_support::Expo;
 
 /// The bots of a daemon with one paired phone.
 async fn with_phone() -> (Bots, Expo) {
     let expo = Expo::start().await;
-    let push = PushService::with_url(expo.server.uri());
-    push.register_device("phone", "ExponentPushToken[a]");
     let open = || mainframe_db::DatabaseManager::open(std::path::Path::new(":memory:"));
     let dir = tempfile::tempdir().unwrap().keep();
     let ctx = AppCtx::test_builder(crate::Db::spawn(open).unwrap(), dir.clone())
-        .services(crate::ctx::Services {
-            attachments: Arc::new(AttachmentStore::new(dir)),
-            push: Arc::new(push),
-            watcher: Arc::new(FileWatcherService::new(|_| {})),
-        })
+        .services(expo.services(&dir))
         .build()
         .unwrap();
     let bots = Bots::on(Arc::new(ctx), "waiting", StubAdapter::live("claude")).await;

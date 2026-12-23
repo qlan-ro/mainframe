@@ -42,12 +42,20 @@ struct Entry {
     request: PendingRequest,
     change: Change,
     held: Option<SecretValue>,
-    used: bool,
+    decided: Option<Decision>,
+    /// Its time is up, also when the clock was set back since.
+    expired: bool,
     /// The agent that asked knows how it ended.
     told: bool,
 }
 
-/// A request taken out for its approval, which happens once.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Decision {
+    Approved,
+    Declined,
+}
+
+/// A request taken out for its decision, which happens once.
 pub(super) struct Taken {
     pub(super) change: Change,
     pub(super) held: Option<SecretValue>,
@@ -70,14 +78,16 @@ impl PendingRequests {
         entries
     }
 
-    /// Forgets the value of `request` when it expires, even if nobody asks
-    /// about requests any more. A clock set back does not prolong it.
-    pub(super) fn forget_on_expiry(
+    /// Ends `request` and forgets its value when it expires, even if nobody
+    /// asks about requests any more, then calls `undecided` unless a person
+    /// decided before. A clock set back does not prolong it.
+    pub(super) fn on_expiry(
         self: &Arc<Self>,
         request: &PendingRequest,
         clock: impl Fn() -> i64 + Send + 'static,
+        undecided: impl FnOnce() + Send + 'static,
     ) {
-        let requests = Arc::downgrade(self);
+        let (requests, id) = (Arc::downgrade(self), request.id.clone());
         let expires_at = request.expires_at;
         let left = expires_at.saturating_sub(request.created_at);
         let left = Duration::from_millis(u64::try_from(left).unwrap_or_default());
@@ -86,10 +96,21 @@ impl PendingRequests {
             while clock() < expires_at && Instant::now() < latest {
                 tokio::time::sleep_until(latest.min(Instant::now() + CLOCK_CHECK)).await;
             }
-            if let Some(requests) = requests.upgrade() {
-                drop(requests.current(expires_at));
+            let requests = requests.upgrade();
+            if requests.is_some_and(|requests| requests.expire(&id, expires_at)) {
+                undecided();
             }
         });
+    }
+
+    /// Whether the request ended without a decision.
+    fn expire(&self, id: &str, expires_at: i64) -> bool {
+        let mut entries = self.current(expires_at);
+        let Some(entry) = entries.get_mut(id) else {
+            return false;
+        };
+        entry.expired = true;
+        entry.decided.is_none()
     }
 
     pub(super) fn add(
@@ -116,7 +137,8 @@ impl PendingRequests {
             request: request.clone(),
             change,
             held,
-            used: false,
+            decided: None,
+            expired: false,
             told: false,
         };
         entries.insert(request.id.clone(), entry);
@@ -142,13 +164,18 @@ impl PendingRequests {
     }
 
     /// Ends the request; a second call finds it used.
-    pub(super) fn take(&self, id: &str, now_ms: i64) -> Result<Taken, CredentialFailure> {
+    pub(super) fn take(
+        &self,
+        id: &str,
+        now_ms: i64,
+        decision: Decision,
+    ) -> Result<Taken, CredentialFailure> {
         let mut entries = self.current(now_ms);
         let entry = entries
             .get_mut(id)
             .ok_or(CredentialFailure::RequestNotFound)?;
         entry.check(now_ms)?;
-        entry.used = true;
+        entry.decided = Some(decision);
         Ok(Taken {
             change: entry.change.clone(),
             held: entry.held.take(),
@@ -162,10 +189,10 @@ impl Entry {
     }
 
     fn check(&self, now_ms: i64) -> Result<(), CredentialFailure> {
-        if self.used {
+        if self.decided.is_some() {
             return Err(CredentialFailure::RequestUsed);
         }
-        if now_ms >= self.request.expires_at {
+        if self.expired || now_ms >= self.request.expires_at {
             return Err(CredentialFailure::RequestExpired);
         }
         Ok(())
@@ -176,6 +203,11 @@ impl PendingRequest {
     /// The id the request's credential has, or gets once it is created.
     pub(super) fn credential_id(&self) -> &str {
         self.fields.credential.as_ref().map_or("", |c| &c.id)
+    }
+
+    /// The chat whose agent waits for this request.
+    pub(super) fn chat_id(&self) -> Option<&str> {
+        self.fields.grant.as_ref()?.chat_id.as_deref()
     }
 }
 
@@ -212,13 +244,27 @@ mod tests {
         assert_ne!(first.nonce, second.nonce);
         assert_eq!(requests.list(0).len(), 2);
 
-        assert!(requests.take(&first.id, 1).unwrap().held.is_some());
-        let again = requests.take(&first.id, 2).map(|_| ()).unwrap_err();
+        assert!(
+            requests
+                .take(&first.id, 1, Decision::Approved)
+                .unwrap()
+                .held
+                .is_some()
+        );
+        let again = requests
+            .take(&first.id, 2, Decision::Approved)
+            .map(|_| ())
+            .unwrap_err();
         assert_eq!(again.code(), "request_used");
-        let late = requests.take(&second.id, LIFETIME_MS).map(|_| ());
+        let late = requests
+            .take(&second.id, LIFETIME_MS, Decision::Approved)
+            .map(|_| ());
         assert_eq!(late.unwrap_err().code(), "request_expired");
         assert!(requests.list(LIFETIME_MS).is_empty());
-        let unknown = requests.take("other", 0).map(|_| ()).unwrap_err();
+        let unknown = requests
+            .take("other", 0, Decision::Approved)
+            .map(|_| ())
+            .unwrap_err();
         assert_eq!(unknown.code(), "request_not_found");
     }
 
@@ -249,7 +295,7 @@ mod tests {
     async fn an_expired_value_is_forgotten_without_any_read() {
         let requests = Arc::new(PendingRequests::default());
         let asked = add(&requests, 0).unwrap();
-        requests.forget_on_expiry(&asked, || 0);
+        requests.on_expiry(&asked, || 0, || {});
         let lifetime = Duration::from_millis(LIFETIME_MS as u64);
         pass(lifetime - Duration::from_secs(1)).await;
         assert_eq!(held(&requests), 1);
@@ -263,12 +309,33 @@ mod tests {
         let asked = add(&requests, 0).unwrap();
         let clock = Arc::new(AtomicI64::new(0));
         let read = clock.clone();
-        requests.forget_on_expiry(&asked, move || read.load(Ordering::Relaxed));
+        requests.on_expiry(&asked, move || read.load(Ordering::Relaxed), || {});
         pass(CLOCK_CHECK).await;
         assert_eq!(held(&requests), 1);
         clock.store(LIFETIME_MS, Ordering::Relaxed);
         pass(CLOCK_CHECK).await;
         assert_eq!(held(&requests), 0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn only_a_request_nobody_decided_reports_its_expiry() {
+        let requests = Arc::new(PendingRequests::default());
+        let ended = Arc::new(Mutex::new(Vec::new()));
+        for decided in [true, false] {
+            let asked = add(&requests, 0).unwrap();
+            let ended = ended.clone();
+            requests.on_expiry(&asked, || 0, move || ended.lock().unwrap().push(decided));
+            if decided {
+                requests.take(&asked.id, 1, Decision::Declined).unwrap();
+            }
+        }
+        assert_eq!(requests.list(1).len(), 1);
+        pass(Duration::from_millis(LIFETIME_MS as u64)).await;
+        assert_eq!(*ended.lock().unwrap(), [false]);
+        assert!(
+            requests.list(1).is_empty(),
+            "a clock set back changes nothing"
+        );
     }
 
     #[test]
@@ -277,7 +344,7 @@ mod tests {
         let reads: [Read; 3] = [
             |requests, _| drop(requests.list(LIFETIME_MS)),
             |requests, id| drop(requests.find(id, LIFETIME_MS)),
-            |requests, id| drop(requests.take(id, LIFETIME_MS)),
+            |requests, id| drop(requests.take(id, LIFETIME_MS, Decision::Declined)),
         ];
         for read in reads {
             let requests = PendingRequests::default();

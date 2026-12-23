@@ -1,0 +1,37 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { DaemonEvent } from '@qlan-ro/mainframe-types';
+import { getHost, resetHostForTesting } from '@/lib/host';
+import { resetWorkerRetries } from '../runtime/worker-feed';
+import { chat, installWorkers, project, show, workers } from './workers-fixture';
+
+const { studio } = workers;
+
+beforeEach(async () => {
+  resetWorkerRetries();
+  await installWorkers();
+  studio.projects = [project('p-studio', 'Northwind')];
+  studio.chats = [chat('c1', 'Studio landing page', 'p-studio', 10)];
+});
+afterEach(() => {
+  resetHostForTesting();
+  vi.unstubAllGlobals();
+});
+
+it('raises a banner when a session on another worker asks for attention, and for nothing else', async () => {
+  const notify = vi.spyOn(getHost(), 'notify').mockResolvedValue();
+  show();
+  await vi.waitFor(() => expect(studio.sockets.size).toBe(1));
+  const send = (kind: string) =>
+    studio.send({
+      type: 'chat.notification',
+      chatId: 'c1',
+      level: 'success',
+      title: 'Approval needed',
+      body: 'Approve it',
+      kind,
+    } as DaemonEvent);
+  send('task_complete');
+  expect(notify).not.toHaveBeenCalled();
+  send('attention_request');
+  expect(notify).toHaveBeenCalledExactlyOnceWith('Approval needed', 'Approve it');
+});

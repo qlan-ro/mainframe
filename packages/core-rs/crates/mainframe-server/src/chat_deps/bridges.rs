@@ -118,13 +118,22 @@ impl Pusher for DaemonChatDeps {
         let push = Arc::clone(&self.push);
         let db = self.db.clone();
         tokio::spawn(async move {
-            let delegated = match msg.push_type.as_str() {
-                "permission" => {
-                    // This DB await lets later non-permission pushes arrive first; WS events are unaffected.
-                    crate::orchestration_deps::push::delegated_permission_push(&db, &msg.chat_id)
-                        .await
-                }
+            let needs = match msg.push_type.as_str() {
+                "permission" => Some("needs permission"),
+                "credential_request" => Some("needs your approval in Mainframe on your Mac"),
                 _ => None,
+            };
+            let delegated = match needs {
+                // This DB await lets later pushes of other types arrive first; WS events are unaffected.
+                Some(needs) => {
+                    crate::orchestration_deps::push::delegated_permission_push(
+                        &db,
+                        &msg.chat_id,
+                        needs,
+                    )
+                    .await
+                }
+                None => None,
             };
             let (body, data) = match delegated {
                 Some(push) => (

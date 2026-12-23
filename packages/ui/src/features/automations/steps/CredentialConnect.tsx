@@ -14,7 +14,7 @@
  */
 import { useState } from 'react';
 import { X } from 'lucide-react';
-import { problemText } from '@/features/credentials/problems';
+import { removalText } from '@/features/credentials/problems';
 import { useActiveWorkerId, workerLabel } from '@/features/projects/placement/worker-client';
 import { mfToast } from '@/lib/toast';
 import { useAutomationsStore } from '../data/use-automations-store';
@@ -45,7 +45,7 @@ export function CredentialConnect({ service, onChange, testId }: CredentialConne
       onChange(undefined);
     } catch (err) {
       mfToast.error(`Could not disconnect ${providerDisplayName(service)}`, {
-        description: problemText(err, worker),
+        description: removalText(err, worker),
       });
     } finally {
       setBusy(false);

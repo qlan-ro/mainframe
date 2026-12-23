@@ -6,7 +6,8 @@ import { agentRequest, connect, FakeWorker, request } from '../../credentials/__
 import { requestEnded, syncRequests } from '../../credentials/requests';
 import { DaemonPortProvider } from '../../sessions/runtime/daemon-port-context';
 import { useWaitingCount } from '../../sessions/sidebar/use-waiting-count';
-import { neededIn } from '../needs-you';
+import type { SessionItem } from '../../sessions/view-model/chat-to-thread-custom';
+import { neededIn, needsYou } from '../needs-you';
 
 const toast = vi.hoisted(() => ({ error: vi.fn() }));
 vi.mock('@/lib/toast', () => ({ mfToast: toast }));
@@ -68,6 +69,18 @@ it('lists a credential request until it is decided, and opens it in the approval
   act(() => requestEnded({ workerId: 'local', requestId: 'req-agent', outcome: 'approved' }));
   expect(rows()).toEqual([]);
   expect(screen.getByRole('status')).toHaveTextContent('0');
+});
+
+it.each<[string, object, string[]]>([
+  ['its session', { hasPending: true }, ['credential']],
+  ['its side chat', { sideChatId: 'chat-1', sideChatWaiting: true }, ['credential']],
+  ['another session', { hasPending: true, sideChatId: 'chat-1' }, ['session', 'credential']],
+  ['its session with a waiting task', { hasPending: true, delegatedWaiting: true }, ['session', 'credential']],
+])('lists a request once, beside whatever else waits: %s', (_, custom, kinds) => {
+  const id = 'sideChatId' in custom ? 'parent' : 'chat-1';
+  const session = { id, remoteId: id, title: 'Fix login', custom } as SessionItem;
+  const items = needsYou({ sessions: [session], interactions: [], credentials: [agentRequest()] });
+  expect(items.map(({ kind }) => kind)).toEqual(kinds);
 });
 
 it('says why a request cannot be opened', async () => {

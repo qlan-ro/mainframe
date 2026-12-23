@@ -15,7 +15,7 @@ const POLL_MS = 5000;
 /** More than this many at once become one toast that leads to Settings. */
 const MOST_TOASTS = 3;
 
-/** The worker sends no event for a request, so this asks while the window is visible. */
+/** Chat events name the waiting chat but not its request, so this asks while the window is visible. */
 function useRequestPolling(workerId: string) {
   useEffect(() => {
     const approval = getHost().credentialApproval;

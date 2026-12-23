@@ -6,7 +6,7 @@ use super::test_support::{World, bot, code, project};
 use super::*;
 
 impl World {
-    pub(super) async fn delegate(&self, parent: String, child: String) {
+    pub(crate) async fn delegate(&self, parent: String, child: String) {
         let delegated = self.db.call(move |db| {
             db.connection().execute(
                 "INSERT INTO delegated_tasks (id, parent_chat_id, child_chat_id, status, depth,

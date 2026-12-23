@@ -62,6 +62,14 @@ impl Change {
         )
     }
 
+    /// The chat a grant is for.
+    pub(super) fn chat_id(&self) -> Option<&str> {
+        match self {
+            Self::Grant { chat_id, .. } => chat_id.as_deref(),
+            _ => None,
+        }
+    }
+
     pub(super) fn takes_value(&self) -> bool {
         matches!(self, Self::Create { .. } | Self::ReplaceValue { .. })
     }

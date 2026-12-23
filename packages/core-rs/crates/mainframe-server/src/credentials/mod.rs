@@ -2,7 +2,7 @@
 //! can call the same API as the app, so whatever widens access waits for a
 //! decision the Mac app signs. `docs/projects/CREDENTIALS.md` is the contract.
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use mainframe_automations::credentials::{CredentialStore, SecureCredentialStore};
 use mainframe_db::credentials::{self as records, CredentialRecord};
@@ -15,6 +15,7 @@ use mainframe_types::ids::is_safe_identifier;
 use crate::db::Db;
 
 mod agents;
+mod attention;
 mod automation_view;
 mod canonical;
 mod change;
@@ -31,6 +32,7 @@ mod text;
 mod transport;
 mod voice;
 
+pub(crate) use attention::ChatAttention;
 pub use canonical::approval_bytes;
 pub use change::Change;
 pub use decide::{Applied, Approval, SentValue};
@@ -74,6 +76,7 @@ pub struct CredentialService {
     db: Db,
     store: Arc<SecureCredentialStore>,
     pending: Arc<pending::PendingRequests>,
+    attention: OnceLock<Arc<dyn ChatAttention>>,
     /// One change at a time, so a value and its row never come from two.
     changes: tokio::sync::Mutex<()>,
 }
@@ -100,6 +103,7 @@ impl CredentialService {
             db,
             store,
             pending: Arc::default(),
+            attention: OnceLock::new(),
             changes: tokio::sync::Mutex::default(),
         })
     }

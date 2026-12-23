@@ -239,6 +239,7 @@ impl CredentialStore for SecureCredentialStore {
                 // may have none.
                 Err(CredentialError::Unavailable) if !indexed && self.plaintext_allowed => {}
                 Err(CredentialError::Locked | CredentialError::Unanswered) if only_in_file => {}
+                Err(err) if indexed => return Err(self.drop_file_copy(label, err).await),
                 Err(err) => return Err(err),
             }
             if indexed {

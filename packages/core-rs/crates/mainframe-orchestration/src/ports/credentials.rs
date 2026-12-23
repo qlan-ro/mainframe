@@ -76,11 +76,14 @@ pub enum Sent {
     NeedsApproval,
 }
 
+/// How a request ended is told once, so the call after that asks again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Approval {
     Waiting,
-    /// Decided or expired. Told once, so the call after that asks again.
-    Ended,
+    Approved,
+    Declined,
+    /// Nobody decided in time, so perhaps nobody saw it.
+    Expired,
 }
 
 /// Who is asking comes from what is stored about `chat_id`.

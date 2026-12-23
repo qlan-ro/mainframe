@@ -1,4 +1,5 @@
 use super::ChatShared;
+use mainframe_types::events::{ChatNotificationKind, ChatNotificationLevel, DaemonEvent};
 use std::sync::Arc;
 
 pub(crate) enum NotificationGate {
@@ -57,6 +58,34 @@ impl super::ChatManager {
         let gate = NotificationGate::Permission(tool.into());
         self.shared
             .when_notification_enabled(gate, move || shared.deps.send_push(push));
+    }
+
+    /// Tells the user that the chat's agent waits for a stored credential, also
+    /// with a banner on the computer: only Mainframe on a Mac can approve it.
+    pub fn announce_credential_request(&self, chat_id: &str) {
+        const TOOL: &str = "credential_request";
+        const TITLE: &str = "Approval needed on your Mac";
+        const BODY: &str =
+            "An agent wants to use a stored credential. Approve it in Mainframe on your Mac.";
+        self.emit_chat_updated(chat_id);
+        let (shared, chat_id) = (self.shared.clone(), chat_id.to_string());
+        let gate = NotificationGate::Permission(TOOL.into());
+        self.shared.when_notification_enabled(gate, move || {
+            shared.emit(DaemonEvent::ChatNotification {
+                chat_id: chat_id.clone(),
+                title: TITLE.into(),
+                body: BODY.into(),
+                level: ChatNotificationLevel::Success,
+                kind: Some(ChatNotificationKind::AttentionRequest),
+            });
+            shared.deps.send_push(crate::event_handler::PushOut {
+                chat_id,
+                title: TITLE.into(),
+                body: BODY.into(),
+                push_type: TOOL.into(),
+                priority: "high".into(),
+            });
+        });
     }
 
     pub fn set_notification_config(&self, config: mainframe_types::settings::NotificationConfig) {

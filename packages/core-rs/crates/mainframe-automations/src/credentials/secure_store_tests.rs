@@ -238,3 +238,29 @@ async fn a_delete_reports_success_only_once_the_entry_is_gone() {
     store.delete("github").await.unwrap();
     assert!(!keychain.labels().contains(&"github".to_string()));
 }
+
+#[tokio::test]
+async fn a_delete_takes_the_readable_copy_while_the_keychain_may_hold_an_older_one() {
+    for (state, code) in [
+        (KeychainState::Unavailable, "keychain_unavailable"),
+        (KeychainState::Locked, "keychain_locked"),
+    ] {
+        let (store, keychain, _dir) = store_with(KeychainState::Available).await;
+        store.set("github", creds("older")).await.unwrap();
+        keychain.set_state(KeychainState::Unavailable);
+        store.set_plaintext_accepted(true);
+        store.set("github", creds("newer")).await.unwrap();
+
+        keychain.set_state(state);
+        let refused = store.delete("github").await.unwrap_err();
+        assert_eq!(refused.code(), code);
+        assert!(refused.to_string().contains("older value"), "{refused}");
+        assert!(store.plaintext_labels().await.is_empty(), "{state:?}");
+        assert_eq!(store.labels().await, ["github"], "it stays listed");
+
+        keychain.set_state(KeychainState::Available);
+        store.delete("github").await.unwrap();
+        assert!(store.labels().await.is_empty());
+        assert!(keychain.labels().is_empty());
+    }
+}

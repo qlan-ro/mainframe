@@ -60,7 +60,7 @@ function WorkerCredentials({ port, workerId }: { port: number; workerId: string 
         </div>
       );
     case 'other_key':
-      return <OtherKey worker={worker} local={workerId === 'local'} onRetry={retry} />;
+      return <OtherKey worker={worker} workerId={workerId} onRetry={retry} />;
     case 'ready':
       return (
         <>

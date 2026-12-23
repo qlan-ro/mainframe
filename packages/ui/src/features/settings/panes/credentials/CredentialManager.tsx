@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import type { Credential } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
-import { problemText } from '@/features/credentials/problems';
+import { removalText } from '@/features/credentials/problems';
+import { isPersonalSsh } from '@/features/daemon/personal-worker';
 import { ConfirmDialog } from '@/features/shared/ConfirmDialog';
 import { credentialsApi } from '@/lib/api/credentials';
 import { mfToast } from '@/lib/toast';
@@ -36,8 +37,10 @@ export function CredentialManager({ data, workerId, worker, onChanged }: Props) 
 
   return (
     <>
-      {data.blocked !== null && <CannotApprove problem={data.blocked} worker={worker} onRetry={onChanged} />}
-      <StorageNotice status={data.status} worker={worker} onChanged={onChanged} />
+      {data.blocked !== null && (
+        <CannotApprove problem={data.blocked} status={data.status} worker={worker} onRetry={onChanged} />
+      )}
+      <StorageNotice status={data.status} worker={worker} overSsh={isPersonalSsh(workerId)} onChanged={onChanged} />
       <RequestList workerId={workerId} worker={worker} canApprove={canApprove} />
       <section className="grid gap-1">
         <div className="flex items-center justify-between gap-4">
@@ -91,6 +94,7 @@ function OpenDialog({ open, data, worker, onChanged, onClose }: DialogProps) {
           grants={data.grants.get(credential.id) ?? []}
           names={data.names}
           worker={worker}
+          canApprove={data.blocked === null}
           onRemoved={onChanged}
           onClose={onClose}
         />
@@ -113,7 +117,7 @@ function RemoveDialog({ credential, worker, onRemoved, onClose }: RemoveProps) {
     try {
       await credentialsApi.remove(credential.id);
     } catch (error) {
-      mfToast.error('The credential wasn’t removed', { description: problemText(error, worker) });
+      mfToast.error('The credential wasn’t removed', { description: removalText(error, worker) });
     }
     onRemoved();
   }
