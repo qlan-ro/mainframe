@@ -12,7 +12,9 @@ use tokio::task::JoinHandle;
 
 use crate::actions::{ActionCatalogEntry, ActionRegistry};
 use crate::credentials::{CredentialError, CredentialKind, CredentialStore, Credentials};
-use crate::domain::{AutomationCreateInput, ValidationError, ValidationLevel, validate};
+use crate::domain::{
+    AutomationCreateInput, AutomationDefinition, ValidationError, ValidationLevel, validate_save,
+};
 use crate::engine::{AgentVerb, Interpreter};
 use crate::error::StoreError;
 use crate::interactions::{InteractionError, InteractionService};
@@ -144,7 +146,7 @@ impl AutomationsEngine {
         mut input: AutomationCreateInput,
     ) -> Result<AutomationSummary, EngineError> {
         registration::strip(&mut input.definition);
-        validated(&input)?;
+        validated(&input, None)?;
         let record = self.automations.create(input).await?;
         Ok(summary::to_summary(&record))
     }
@@ -155,7 +157,12 @@ impl AutomationsEngine {
         mut input: AutomationCreateInput,
     ) -> Result<AutomationSummary, EngineError> {
         registration::strip(&mut input.definition);
-        validated(&input)?;
+        let saved = self.automations.get(id).await?;
+        let saved = saved.ok_or_else(|| StoreError::NotFound {
+            kind: "automation",
+            id: id.to_string(),
+        })?;
+        validated(&input, Some(&saved.definition))?;
         let record = self.automations.update(id, input).await?;
         Ok(summary::to_summary(&record))
     }
@@ -248,11 +255,14 @@ impl AutomationsEngine {
     }
 }
 
-fn validated(input: &AutomationCreateInput) -> Result<(), EngineError> {
+fn validated(
+    input: &AutomationCreateInput,
+    saved: Option<&AutomationDefinition>,
+) -> Result<(), EngineError> {
     // A rejection carries only what blocks it. Warnings never block — the
     // editor computes and shows its own beside a working Save button, and a
     // client that treats every returned issue as fatal would wedge on one.
-    let errors: Vec<_> = validate(&input.definition)
+    let errors: Vec<_> = validate_save(&input.definition, saved)
         .into_iter()
         .filter(|e| e.level == ValidationLevel::Error)
         .collect();
