@@ -136,11 +136,13 @@ impl VoiceService {
     }
 
     async fn end_running(self: &Arc<Self>) {
-        for session_id in self.sessions.running() {
-            if let Err(error) = self.end(&session_id).await {
+        let running = self.sessions.running();
+        let endings = running.iter().map(async |session_id| {
+            if let Err(error) = self.end(session_id).await {
                 tracing::debug!(session_id, code = error.code(), "voice session ends later");
             }
-        }
+        });
+        futures_util::future::join_all(endings).await;
     }
 
     async fn end(self: &Arc<Self>, session_id: &str) -> Result<(), VoiceError> {
