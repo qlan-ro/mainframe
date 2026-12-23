@@ -152,7 +152,7 @@ pub(crate) struct CliCapabilities {
     pub prompt_snapshot: bool,
 }
 
-type CapabilityCache = Mutex<HashMap<String, Arc<OnceCell<CliCapabilities>>>>;
+type CapabilityCache = Mutex<HashMap<String, Arc<OnceCell<Option<CliCapabilities>>>>>;
 static CAPABILITIES: LazyLock<CapabilityCache> = LazyLock::new(Default::default);
 
 pub(crate) fn invalidate_cli_capabilities(executable: &str) {
@@ -168,19 +168,30 @@ pub(crate) async fn cli_capabilities(executable: &str, resolved_path: &str) -> C
         .entry(executable.to_string())
         .or_insert_with(|| Arc::new(OnceCell::new()))
         .clone();
-    *cell
+    let probed = *cell
         .get_or_init(|| probe_and_log(executable, resolved_path))
-        .await
+        .await;
+    if probed.is_none() {
+        // Callers that waited on this probe share its failure; the next one probes again.
+        let mut cache = CAPABILITIES.lock_recover();
+        if cache
+            .get(executable)
+            .is_some_and(|current| Arc::ptr_eq(current, &cell))
+        {
+            cache.remove(executable);
+        }
+    }
+    probed.unwrap_or_default()
 }
 
-async fn probe_and_log(executable: &str, resolved_path: &str) -> CliCapabilities {
+async fn probe_and_log(executable: &str, resolved_path: &str) -> Option<CliCapabilities> {
     match probe_version(executable, resolved_path).await {
         None => {
             warn!(
                 reason = executable,
-                "Claude version probe failed or timed out. Disabling --include-partial-messages and --system-prompt-snapshot"
+                "Claude version probe failed or timed out. Disabling --include-partial-messages and --system-prompt-snapshot until it succeeds"
             );
-            CliCapabilities::default()
+            None
         }
         Some(version) if !version_at_least(&version, PARTIAL_MESSAGES_MIN_VERSION) => {
             warn!(
@@ -188,7 +199,7 @@ async fn probe_and_log(executable: &str, resolved_path: &str) -> CliCapabilities
                 version,
                 "Claude version lacks --include-partial-messages and --system-prompt-snapshot support"
             );
-            CliCapabilities::default()
+            Some(CliCapabilities::default())
         }
         Some(version) => {
             let prompt_snapshot = version_at_least(&version, PROMPT_SNAPSHOT_MIN_VERSION);
@@ -199,10 +210,10 @@ async fn probe_and_log(executable: &str, resolved_path: &str) -> CliCapabilities
                     "Claude lacks --system-prompt-snapshot support. Resumes may keep earlier prompt additions"
                 );
             }
-            CliCapabilities {
+            Some(CliCapabilities {
                 partial_messages: true,
                 prompt_snapshot,
-            }
+            })
         }
     }
 }

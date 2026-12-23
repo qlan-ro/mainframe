@@ -1281,8 +1281,8 @@ has none.
 
 **Streaming granularity (spec Decision 23).** Text and thought chunks are
 token-granularity when the Claude CLI supports `--include-partial-messages`
-(version-gated ≥ 1.0.109; the adapter probes and caches `claude --version`
-per executable): the in-flight block streams as tail-text chunks while it
+(version-gated ≥ 1.0.109; the adapter probes `claude --version` and caches
+each version it could read per executable): the in-flight block streams as tail-text chunks while it
 generates, throttled adapter-side (~50ms) and coalesced again per
 connection. On an older CLI, or for adapters without partial streaming,
 chunks degrade to one per completed content block — same grammar, coarser

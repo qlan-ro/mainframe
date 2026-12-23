@@ -8,3 +8,5 @@ Commands an agent runs in your project no longer run in production mode when you
 A resumed Claude chat keeps its full task list when Claude adds or updates a task.
 
 Claude chats keep their history and can be resumed and imported when CLAUDE_CONFIG_DIR points to another folder. Projects added through a linked folder list their Claude sessions for import and keep the chat history when a chat moves to a worktree.
+
+Claude replies stream live again after a slow or failed version check, without a restart.
