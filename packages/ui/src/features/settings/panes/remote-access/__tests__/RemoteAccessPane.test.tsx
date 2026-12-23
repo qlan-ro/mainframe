@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { DaemonEvent } from '@qlan-ro/mainframe-types';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { applyPortTunnelEvent, resetPortTunnels } from '@/store/port-tunnels';
+import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
 import { RemoteAccessPane } from '../RemoteAccessPane';
 
 const api = vi.hoisted(() => ({
@@ -36,7 +37,13 @@ const has = (id: string) => screen.queryByTestId(id) !== null;
 const click = (id: string) => act(async () => fireEvent.click(screen.getByTestId(id)));
 /** A fresh mount, which reads the daemon again. */
 async function openPane() {
-  const view = render(<RemoteAccessPane port={31415} />, { wrapper: TooltipProvider });
+  const view = render(
+    <>
+      <RemoteAccessPane port={31415} />
+      <ConfirmDialogHost />
+    </>,
+    { wrapper: TooltipProvider },
+  );
   await act(async () => {});
   return view;
 }
@@ -97,6 +104,11 @@ it.each([
   const view = await openPane();
   expectSaved(true);
   await click('named-tunnel-clear-config');
+  expect(screen.getByRole('alertdialog')).toHaveAccessibleName(`Clear the setup for ${URL}?`);
+  await click('named-tunnel-clear-confirm-cancel');
+  expect(api.stopTunnel).not.toHaveBeenCalled();
+  await click('named-tunnel-clear-config');
+  await click('named-tunnel-clear-confirm-confirm');
   expect(api.stopTunnel).toHaveBeenCalledWith(31415, { clearConfig: true });
   expect(document.querySelector('.text-fail')?.textContent ?? null).toBe(message);
   expectSaved(kept.hasToken);
@@ -148,12 +160,18 @@ it('says why a pairing code could not be made, and clears it on the next try', a
   expect(screen.getByText('ABC123')).toBeInTheDocument();
 });
 
-it('removes a paired device from the list at once', async () => {
+it('asks before it removes a paired device, then drops it from the list at once', async () => {
   api.getDevices.mockResolvedValue([{ deviceId: 'd1', deviceName: 'iPhone', createdAt: '2026-01-01', lastSeen: null }]);
   api.removeDevice.mockReturnValue(new Promise(() => {}));
   await openPane();
   expect(screen.getByText('iPhone')).toBeInTheDocument();
   await click('remote-access-device-remove-d1');
+  expect(screen.getByRole('alertdialog')).toHaveAccessibleName('Remove iPhone?');
+  await click('remote-access-device-remove-confirm-cancel');
+  expect(api.removeDevice).not.toHaveBeenCalled();
+  expect(screen.getByText('iPhone')).toBeInTheDocument();
+  await click('remote-access-device-remove-d1');
+  await click('remote-access-device-remove-confirm-confirm');
   expect(api.removeDevice).toHaveBeenCalledWith(31415, 'd1');
   expect(screen.queryByText('iPhone')).toBeNull();
 });

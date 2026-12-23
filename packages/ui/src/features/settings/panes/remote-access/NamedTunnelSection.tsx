@@ -3,6 +3,7 @@ import { RotateCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { requestConfirm } from '@/lib/confirm-bridge';
 import { TunnelStatusRow } from './TunnelStatusRow';
 import type { UseTunnelStatusResult } from './use-tunnel-status';
 
@@ -55,6 +56,14 @@ export function NamedTunnelSection({
   }, [token, url, tunnel, onConfigSaved]);
 
   const handleClear = useCallback(async () => {
+    const confirmed = await requestConfirm({
+      title: `Clear the configuration for ${savedUrl}?`,
+      body: 'The tunnel stops and its saved token is deleted. To use it again you need the token from Cloudflare.',
+      confirmLabel: 'Clear Configuration',
+      destructive: true,
+      testid: 'named-tunnel-clear-confirm',
+    });
+    if (!confirmed) return;
     setSaveError(null);
     const result = await tunnel.stop({ clearConfig: true });
     // Only a clear the daemon saved removes the configuration. After any
@@ -70,7 +79,7 @@ export function NamedTunnelSection({
     }
     onConfigCleared();
     setUrl('');
-  }, [tunnel, onConfigCleared, onConfigReload]);
+  }, [tunnel, savedUrl, onConfigCleared, onConfigReload]);
 
   const handleStartStop = useCallback(async () => {
     setSaveError(null);

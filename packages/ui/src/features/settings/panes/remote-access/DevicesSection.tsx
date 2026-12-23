@@ -3,6 +3,7 @@ import { RotateCw, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
 import { Label } from '@/components/ui/label';
+import { requestConfirm } from '@/lib/confirm-bridge';
 import { getDevices, removeDevice } from '../../../../lib/api/remote-access';
 import type { Device } from '@qlan-ro/mainframe-types';
 
@@ -30,7 +31,15 @@ export function DevicesSection({ port }: DevicesSectionProps): React.ReactElemen
   }, [refresh]);
 
   const handleRemove = useCallback(
-    async (deviceId: string) => {
+    async ({ deviceId, deviceName }: Device) => {
+      const confirmed = await requestConfirm({
+        title: `Remove ${deviceName}?`,
+        body: 'It loses access to Mainframe until you pair it again.',
+        confirmLabel: 'Remove',
+        destructive: true,
+        testid: 'remote-access-device-remove-confirm',
+      });
+      if (!confirmed) return;
       // Optimistic filter: remove immediately from local state.
       setDevices((prev) => prev.filter((d) => d.deviceId !== deviceId));
       try {
@@ -68,7 +77,7 @@ export function DevicesSection({ port }: DevicesSectionProps): React.ReactElemen
   );
 }
 
-function DeviceRow({ device, onRemove }: { device: Device; onRemove: (id: string) => void }): React.ReactElement {
+function DeviceRow({ device, onRemove }: { device: Device; onRemove: (device: Device) => void }): React.ReactElement {
   return (
     <div className="flex items-center justify-between p-2.5 bg-card border border-border rounded-md">
       <div>
@@ -80,8 +89,8 @@ function DeviceRow({ device, onRemove }: { device: Device; onRemove: (id: string
           variant="ghost"
           size="icon-sm"
           data-testid={`remote-access-device-remove-${device.deviceId}`}
-          onClick={() => onRemove(device.deviceId)}
-          aria-label="Remove device"
+          onClick={() => onRemove(device)}
+          aria-label={`Remove ${device.deviceName}`}
           className="text-muted-foreground hover:text-destructive"
         >
           <Trash2 />
