@@ -24,6 +24,19 @@ struct SystemTests {
         #expect(!Hardware.made(nil))
     }
 
+    @Test func aWindowOverAPanelCoversItWhateverItsLevel() {
+        let panel = ScreenWindow(id: 1, pid: 7, frame: CGRect(x: 100, y: 100, width: 300, height: 300), layer: 8)
+        let over = ScreenWindow(id: 2, pid: 8, frame: CGRect(x: 0, y: 0, width: 101, height: 101), layer: .max)
+        let beside = ScreenWindow(id: 3, pid: 8, frame: CGRect(x: 400, y: 0, width: 50, height: 900), layer: 25)
+        func cover(_ windows: [ScreenWindow], macOS: pid_t = 0) -> ScreenWindow.Cover {
+            ScreenWindow.cover(of: 1, in: windows) { $0 == macOS }
+        }
+        #expect(cover([beside, over, panel]) == .window(over))
+        #expect(cover([over, panel], macOS: 8) == .none)
+        #expect(cover([beside, panel, over]) == .none)
+        #expect(cover([beside]) == .unseen)
+    }
+
     @Test func anAppIsDescribedByItsOwnSignature() throws {
         guard case .app(let app) = MacApps.describe(textEdit, process: nil, webApps: []) else {
             Issue.record("TextEdit wasn't described")

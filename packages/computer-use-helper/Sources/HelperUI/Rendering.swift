@@ -14,11 +14,14 @@ import SwiftUI
         let seeing = Question(chatTitle: title, app: app("Shop", at: "/Users/ada/Projects/shop/build/Debug/Shop.app", running: false), mode: .seeOnly, canBeAlways: true)
         let subject = Subject(label: "Delete account", window: "Account settings")
         let system = OperatingSystemVersion(majorVersion: 27, minorVersion: 3, patchVersion: 0)
+        let covered = MacPanels.confirmation(subject, approval) { _ in }
+        covered.say("“Overlay” has a window over this panel. Close it to answer here.")
         return [
             ("approval-see-and-control", MacPanels.approval(approval) { _ in }),
             ("approval-browser", MacPanels.approval(browser) { _ in }),
             ("approval-see-only-not-running", MacPanels.approval(seeing) { _ in }),
             ("confirm-risky-action", MacPanels.confirmation(subject, approval) { _ in }),
+            ("confirm-covered", covered),
             ("waiting-for-macos", MacPanels.waiting(approval) {}),
         ].map { ($0.0, $0.1.contentView ?? NSView()) } + [
             ("sign", NSHostingView(rootView: SignView(question: approval, icon: open.icon) {})),

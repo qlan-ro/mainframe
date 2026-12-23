@@ -4,14 +4,21 @@ import SwiftUI
 
 /// A panel only the person can answer. It handles every mouse and keyboard event itself, drops
 /// those that aren't from hardware, and gives its buttons no action. So there is nothing a posted
-/// event or an accessibility action could set off.
+/// event or an accessibility action could set off. It takes no answer but a no while another
+/// program's window lies over it.
 final class AnswerPanel: NSPanel {
     /// A panel that comes up under the pointer must not take the click meant for something else.
     static let settling = 0.6
 
+    private static let escape: UInt16 = 53
+
     enum Place { case center, corner }
 
     private let isHardware: (NSEvent) -> Bool
+    /// The name of the app with a window over this one.
+    private let coveredBy: (NSWindow) -> String?
+    private let notice = NSTextField(wrappingLabelWithString: "")
+    private var watch: Timer?
     let buttons: [AnswerButton]
     private var shownAt: TimeInterval?
     /// Where the button went down.
@@ -20,9 +27,11 @@ final class AnswerPanel: NSPanel {
 
     init(
         _ content: some View, options: [AnswerButton] = [], buttons: [AnswerButton],
-        isHardware: @escaping (NSEvent) -> Bool = { Hardware.made($0.cgEvent) }
+        isHardware: @escaping (NSEvent) -> Bool = { Hardware.made($0.cgEvent) },
+        coveredBy: @escaping (NSWindow) -> String? = { PanelCover.name(over: $0.windowNumber) }
     ) {
         self.isHardware = isHardware
+        self.coveredBy = coveredBy
         self.buttons = options + buttons
         super.init(
             contentRect: .zero, styleMask: [.titled, .fullSizeContentView, .nonactivatingPanel], backing: .buffered,
@@ -33,23 +42,27 @@ final class AnswerPanel: NSPanel {
         hidesOnDeactivate = false
         level = .modalPanel
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-        let body = Self.stack(NSHostingView(rootView: content), options, buttons)
+        let body = Self.stack(NSHostingView(rootView: content), options, notice, buttons)
         contentView = body
+        notice.isHidden = true
+        notice.textColor = .systemRed
         setContentSize(body.fittingSize)
     }
 
-    private static func stack(_ content: NSView, _ options: [AnswerButton], _ buttons: [AnswerButton]) -> NSView {
+    private static func stack(
+        _ content: NSView, _ options: [AnswerButton], _ notice: NSView, _ buttons: [AnswerButton]
+    ) -> NSView {
         // One below the other, as macOS lays out its own longer answers.
         let column = NSStackView(views: buttons)
         column.orientation = .vertical
         column.spacing = 8
         for button in buttons { button.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true }
-        let all = NSStackView(views: [content] + options + [column])
+        let all = NSStackView(views: [content] + options + [notice, column])
         all.orientation = .vertical
         all.alignment = .leading
         all.spacing = 16
         all.edgeInsets = NSEdgeInsets(top: 20, left: 20, bottom: 20, right: 20)
-        column.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
+        for view in [notice, column] { view.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true }
         return all
     }
 
@@ -63,6 +76,34 @@ final class AnswerPanel: NSPanel {
         }
         orderFrontRegardless()
         settle()
+        watch = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { _ = self?.isCovered(at: ProcessInfo.processInfo.systemUptime) }
+        }
+    }
+
+    override func orderOut(_ sender: Any?) {
+        watch?.invalidate()
+        super.orderOut(sender)
+    }
+
+    /// Afterwards the panel has to stay clear for as long as a new one.
+    private func isCovered(at now: TimeInterval) -> Bool {
+        let app = coveredBy(self)
+        say(app.map { "\($0.quoted(40)) has a window over this panel. Close it to answer here." })
+        guard app != nil else { return false }
+        tracked?.highlight(false)
+        tracked = nil
+        settle(at: now)
+        return true
+    }
+
+    func say(_ text: String?) {
+        guard notice.stringValue != text ?? "" else { return }
+        notice.stringValue = text ?? ""
+        notice.isHidden = text == nil
+        let top = frame.maxY
+        setContentSize(contentView?.fittingSize ?? frame.size)
+        setFrameOrigin(NSPoint(x: frame.minX, y: top - frame.height))
     }
 
     func settle(at now: TimeInterval = ProcessInfo.processInfo.systemUptime) { shownAt = now }
@@ -72,13 +113,15 @@ final class AnswerPanel: NSPanel {
         case .leftMouseDown, .leftMouseDragged, .leftMouseUp:
             if isFromPerson(event), !track(event) { super.sendEvent(event) }
         case .keyDown:
-            if isFromPerson(event) { press(event) }
+            guard isFromPerson(event, mayBeCovered: event.keyCode == Self.escape) else { return }
+            press(event)
         case .keyUp, .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp: break
         default: super.sendEvent(event)
         }
     }
 
-    private func isFromPerson(_ event: NSEvent) -> Bool {
+    private func isFromPerson(_ event: NSEvent, mayBeCovered: Bool = false) -> Bool {
+        if !mayBeCovered, isCovered(at: event.timestamp) { return false }
         guard let shownAt else { return false }
         return event.timestamp > shownAt + Self.settling && isHardware(event)
     }
@@ -99,7 +142,7 @@ final class AnswerPanel: NSPanel {
     private func press(_ event: NSEvent) {
         let focused = buttons.firstIndex { $0 === firstResponder }
         switch event.keyCode {
-        case 53: onEscape()
+        case Self.escape: onEscape()
         case 49: focused.map { buttons[$0].answer() }
         case 48:
             let step = event.modifierFlags.contains(.shift) ? -1 : 1

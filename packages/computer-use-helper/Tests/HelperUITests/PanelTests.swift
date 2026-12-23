@@ -10,12 +10,15 @@ import Testing
     private final class Box { var answers: [String] = [] }
 
     /// A real panel with "Don't allow" and "Allow for this chat", shown at the time 100.
-    private func approval(_ box: Box, isHardware: ((NSEvent) -> Bool)? = { _ in true }) -> (AnswerPanel, AnswerButton, AnswerButton) {
+    private func approval(
+        _ box: Box, isHardware: ((NSEvent) -> Bool)? = { _ in true }, coveredBy: @escaping (NSWindow) -> String? = { _ in nil }
+    ) -> (AnswerPanel, AnswerButton, AnswerButton) {
         _ = NSApplication.shared
         let no = AnswerButton.push("Don't allow") { box.answers.append("no") }
         let yes = AnswerButton.push("Allow for this chat") { box.answers.append("yes") }
         let content = Text("Allow?").frame(width: 300)
-        let panel = isHardware.map { AnswerPanel(content, buttons: [no, yes], isHardware: $0) } ?? AnswerPanel(content, buttons: [no, yes])
+        let panel = isHardware.map { AnswerPanel(content, buttons: [no, yes], isHardware: $0, coveredBy: coveredBy) }
+            ?? AnswerPanel(content, buttons: [no, yes], coveredBy: coveredBy)
         panel.contentView?.layoutSubtreeIfNeeded()
         panel.settle(at: 100)
         panel.onEscape = { box.answers.append("no") }
@@ -88,6 +91,32 @@ import Testing
         panel.sendEvent(try mouse(.leftMouseDown, yes, at: 100.3))
         panel.sendEvent(try mouse(.leftMouseUp, yes, at: 100.4))
         #expect(box.answers == [])
+    }
+
+    @Test func aCoveredPanelTakesOnlyANoUntilItWasClearForAMoment() throws {
+        let box = Box()
+        var cover: String? = "Overlay"
+        let (panel, _, yes) = approval(box, coveredBy: { _ in cover })
+        func click(_ time: TimeInterval) throws {
+            panel.sendEvent(try mouse(.leftMouseDown, yes, at: time))
+            panel.sendEvent(try mouse(.leftMouseUp, yes, at: time + 0.1))
+        }
+        try click(101)
+        for code: UInt16 in [48, 48, 49] { panel.sendEvent(try key(code)) }
+        #expect(box.answers == [])
+        // It comes between the press and the release.
+        cover = nil
+        panel.sendEvent(try mouse(.leftMouseDown, yes, at: 102))
+        cover = "Overlay"
+        panel.sendEvent(try mouse(.leftMouseUp, yes, at: 102.1))
+        cover = nil
+        try click(102.5)
+        #expect(box.answers == [])
+        try click(103)
+        #expect(box.answers == ["yes"])
+        cover = "Overlay"
+        panel.sendEvent(try key(53, at: 104))
+        #expect(box.answers == ["yes", "no"])
     }
 
     @Test func everyButtonGivesTheAnswerItNames() {
