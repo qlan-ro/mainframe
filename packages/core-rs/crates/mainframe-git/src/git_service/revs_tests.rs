@@ -80,6 +80,35 @@ async fn base_branch_follows_the_default_branch_of_origin() {
     );
 }
 
+/// git leaves `origin/HEAD` and the local `master` behind when origin renames
+/// its default branch.
+#[tokio::test]
+async fn base_branch_ignores_an_origin_head_whose_branch_is_gone() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (origin, _) = origin_and_clone(tmp.path()).await;
+    git(&origin, &["branch", "-m", "main", "master"]).await;
+    let url = origin.to_string_lossy();
+    git(tmp.path(), &["clone", "-q", &url, "other"]).await;
+    let clone = tmp.path().join("other");
+    git(&clone, &["config", "user.email", "test@test.com"]).await;
+    git(&clone, &["config", "user.name", "Test"]).await;
+    git(&origin, &["branch", "-m", "master", "main"]).await;
+    let base = commit(&origin, "after-rename.ts").await;
+    git(&clone, &["fetch", "-q", "--prune"]).await;
+    // Newer git versions may update `origin/HEAD` on fetch.
+    let head = "refs/remotes/origin/HEAD";
+    let gone = "refs/remotes/origin/master";
+    git(&clone, &["symbolic-ref", head, gone]).await;
+    git(
+        &clone,
+        &["checkout", "-qb", "feat/x", "--no-track", "origin/main"],
+    )
+    .await;
+    commit(&clone, "mine.ts").await;
+
+    assert_eq!(detected(&clone).await, Some(("main".to_string(), base)));
+}
+
 #[tokio::test]
 async fn base_branch_without_an_origin_is_the_local_main_or_master() {
     let tmp = tempfile::tempdir().unwrap();

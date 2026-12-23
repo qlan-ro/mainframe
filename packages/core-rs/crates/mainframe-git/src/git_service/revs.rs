@@ -112,13 +112,20 @@ impl<E: GitExec> GitService<E> {
         }
     }
 
+    /// The branch `origin/HEAD` points at, if it still exists. git does not move
+    /// `origin/HEAD` when the default branch is renamed on origin, so it can name
+    /// a branch that is gone there.
     async fn origin_default_branch(&self) -> Option<String> {
         // expected: git exits 1 when `origin/HEAD` is unset
         let target = self
             .git(argv!["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"])
             .await
             .ok()?;
-        let name = target.trim().strip_prefix("refs/remotes/origin/")?;
+        let target = target.trim();
+        let name = target.strip_prefix("refs/remotes/origin/")?;
+        self.git(argv!["rev-parse", "--verify", "--quiet", target])
+            .await
+            .ok()?;
         Some(name.to_string())
     }
 
