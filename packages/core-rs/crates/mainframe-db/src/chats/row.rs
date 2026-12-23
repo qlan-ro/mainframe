@@ -1,103 +1,114 @@
 use crate::DbError;
+use crate::delegated_tasks::open_task_statuses;
+use crate::orchestration::stored_orchestration;
 use crate::sql_types::{FromRow, JsonCol, SqlEnum};
 use mainframe_types::adapter::EffortLevel;
 use mainframe_types::chat::{Chat, ChatStatus, NO_PROJECT_ID, ProcessState};
+use mainframe_types::orchestration::ChatOrchestration;
 use mainframe_types::settings::ExecutionMode;
 use serde::de::DeserializeOwned;
 
-/// The `chats` columns `CHAT_SELECT_FIELDS` reads, as stored (snake_case,
-/// integers for booleans, JSON text for arrays). `into_chat` is the one
-/// mapping onto the wire `Chat`; derived and enrichment fields are filled by
-/// the caller.
-pub(crate) struct ChatRow {
-    id: String,
-    adapter_id: String,
-    project_id: String,
-    title: Option<String>,
-    vendor_session_id: Option<String>,
-    session_file_path: Option<String>,
-    model: Option<String>,
-    permission_mode: Option<String>,
-    plan_mode: i64,
-    status: String,
-    created_at: String,
-    updated_at: String,
-    total_cost: f64,
-    total_tokens_input: i64,
-    total_tokens_output: i64,
-    last_context_tokens_input: i64,
-    last_context_total_tokens: Option<i64>,
-    last_context_max_tokens: Option<i64>,
-    mentions: Option<String>,
-    modified_files: Option<String>,
-    worktree_path: Option<String>,
-    branch_name: Option<String>,
-    base_branch: Option<String>,
-    process_state: Option<String>,
-    transcript_missing: Option<i64>,
-    todos: Option<String>,
-    pinned: Option<i64>,
-    effort: Option<String>,
-    fast: Option<i64>,
-    ultracode: Option<i64>,
-    adaptive_thinking: Option<i64>,
-    detected_prs: Option<String>,
-    automation_run_id: Option<String>,
-    temporary: i64,
-    context_lost_at: Option<String>,
-    vendor_session_ephemeral: Option<i64>,
-    scratch_path: Option<String>,
-    parent_chat_id: Option<String>,
+/// Declares [`ChatRow`] with the SQL each field is read from. The projection
+/// and the reads by position come from this one list, so they cannot disagree.
+macro_rules! chat_row {
+    ($first:ident: $first_ty:ty = $first_sql:expr, $($field:ident: $ty:ty = $sql:expr,)+) => {
+        pub(crate) struct ChatRow {
+            $first: $first_ty,
+            $($field: $ty,)+
+        }
+
+        impl ChatRow {
+            pub(super) const PROJECTION: &str = concat!($first_sql, $(", ", $sql,)+);
+        }
+
+        impl FromRow for ChatRow {
+            type Error = DbError;
+            fn from_row(row: &rusqlite::Row<'_>) -> Result<Self, DbError> {
+                let mut index = 0;
+                Ok(Self {
+                    $first: row.get(index)?,
+                    $($field: {
+                        index += 1;
+                        row.get(index)?
+                    },)+
+                })
+            }
+        }
+    };
 }
 
-impl FromRow for ChatRow {
-    type Error = DbError;
-    fn from_row(row: &rusqlite::Row<'_>) -> Result<Self, DbError> {
-        Ok(Self {
-            id: row.get("id")?,
-            adapter_id: row.get("adapter_id")?,
-            project_id: row.get("project_id")?,
-            title: row.get("title")?,
-            vendor_session_id: row.get("claude_session_id")?,
-            session_file_path: row.get("session_file_path")?,
-            model: row.get("model")?,
-            permission_mode: row.get("permission_mode")?,
-            plan_mode: row.get("plan_mode")?,
-            status: row.get("status")?,
-            created_at: row.get("created_at")?,
-            updated_at: row.get("updated_at")?,
-            total_cost: row.get("total_cost")?,
-            total_tokens_input: row.get("total_tokens_input")?,
-            total_tokens_output: row.get("total_tokens_output")?,
-            last_context_tokens_input: row.get("last_context_tokens_input")?,
-            last_context_total_tokens: row.get("last_context_total_tokens")?,
-            last_context_max_tokens: row.get("last_context_max_tokens")?,
-            mentions: row.get("mentions")?,
-            modified_files: row.get("modified_files")?,
-            worktree_path: row.get("worktree_path")?,
-            branch_name: row.get("branch_name")?,
-            base_branch: row.get("base_branch")?,
-            process_state: row.get("process_state")?,
-            transcript_missing: row.get("transcript_missing")?,
-            todos: row.get("todos")?,
-            pinned: row.get("pinned")?,
-            effort: row.get("effort")?,
-            fast: row.get("fast")?,
-            ultracode: row.get("ultracode")?,
-            adaptive_thinking: row.get("adaptive_thinking")?,
-            detected_prs: row.get("detected_prs")?,
-            automation_run_id: row.get("automation_run_id")?,
-            temporary: row.get("temporary")?,
-            context_lost_at: row.get("context_lost_at")?,
-            vendor_session_ephemeral: row.get("vendor_session_ephemeral")?,
-            scratch_path: row.get("scratch_path")?,
-            parent_chat_id: row.get("parent_chat_id")?,
-        })
-    }
+// Stored as snake_case columns, integers for booleans and JSON text for arrays;
+// `into_chat` is the one mapping onto the wire `Chat`.
+chat_row! {
+    id: String = "id",
+    adapter_id: String = "adapter_id",
+    project_id: String = "project_id",
+    title: Option<String> = "title",
+    vendor_session_id: Option<String> = "claude_session_id",
+    session_file_path: Option<String> = "session_file_path",
+    model: Option<String> = "model",
+    permission_mode: Option<String> = "permission_mode",
+    plan_mode: i64 = "plan_mode",
+    status: String = "status",
+    created_at: String = "created_at",
+    updated_at: String = "updated_at",
+    total_cost: f64 = "total_cost",
+    total_tokens_input: i64 = "total_tokens_input",
+    total_tokens_output: i64 = "total_tokens_output",
+    last_context_tokens_input: i64 = "last_context_tokens_input",
+    last_context_total_tokens: Option<i64> = "last_context_total_tokens",
+    last_context_max_tokens: Option<i64> = "last_context_max_tokens",
+    mentions: Option<String> = "mentions",
+    modified_files: Option<String> = "modified_files",
+    worktree_path: Option<String> = "worktree_path",
+    branch_name: Option<String> = "branch_name",
+    base_branch: Option<String> = "base_branch",
+    process_state: Option<String> = "process_state",
+    transcript_missing: Option<i64> = "transcript_missing",
+    todos: Option<String> = "todos",
+    pinned: Option<i64> = "pinned",
+    effort: Option<String> = "effort",
+    fast: Option<i64> = "fast",
+    ultracode: Option<i64> = "ultracode",
+    adaptive_thinking: Option<i64> = "adaptive_thinking",
+    detected_prs: Option<String> = "detected_prs",
+    automation_run_id: Option<String> = "automation_run_id",
+    temporary: i64 = "temporary",
+    context_lost_at: Option<String> = "context_lost_at",
+    vendor_session_ephemeral: Option<i64> = "vendor_session_ephemeral",
+    scratch_path: Option<String> = "scratch_path",
+    parent_chat_id: Option<String> = "parent_chat_id",
+    side_chat_id: Option<String> = "(SELECT s.id FROM chats s \
+        WHERE s.parent_chat_id = chats.id AND s.temporary = 1 AND s.deleted_at IS NULL)",
+    created_by_chat_id: Option<String> = "created_by_chat_id",
+    delegation: Option<String> = "(SELECT t.id || ' ' || t.role || ' ' || t.status \
+        FROM delegated_tasks t WHERE t.child_chat_id = chats.id)",
+    active_child_ids: Option<String> = concat!(
+        "(WITH RECURSIVE open_tasks(child) AS ( \
+            SELECT t.child_chat_id FROM delegated_tasks t \
+              WHERE t.parent_chat_id = chats.id AND t.status IN ",
+        open_task_statuses!(),
+        " UNION SELECT t.child_chat_id FROM delegated_tasks t JOIN open_tasks o \
+            ON t.parent_chat_id = o.child WHERE t.status IN ",
+        open_task_statuses!(),
+        ") SELECT group_concat(child, ' ') FROM open_tasks)"
+    ),
+    has_running_delegated_task: bool = "EXISTS(SELECT 1 FROM delegated_tasks t \
+        WHERE t.parent_chat_id = chats.id AND t.status = 'running')",
 }
 
 impl ChatRow {
-    pub(super) fn into_chat(self) -> Chat {
+    fn take_orchestration(&mut self) -> ChatOrchestration {
+        stored_orchestration(
+            self.created_by_chat_id.take(),
+            self.delegation.take(),
+            self.active_child_ids.take(),
+            self.has_running_delegated_task,
+        )
+    }
+
+    pub(super) fn into_chat(mut self) -> Chat {
+        let orchestration = self.take_orchestration();
         let no_project = self.project_id == NO_PROJECT_ID;
         Chat {
             id: self.id,
@@ -143,6 +154,8 @@ impl ChatRow {
             vendor_session_ephemeral: self.vendor_session_ephemeral.is_some_and(|n| n != 0),
             scratch_path: self.scratch_path,
             parent_chat_id: Some(self.parent_chat_id),
+            side_chat_id: self.side_chat_id,
+            orchestration,
             ..Chat::default()
         }
     }

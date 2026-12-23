@@ -7,44 +7,9 @@ use rusqlite::types::Value as SqlValue;
 use super::ChatsRepository;
 use super::row::ChatRow;
 use crate::DbError;
-use crate::delegated_tasks::open_task_statuses;
 use crate::sql_types::FromRow;
 
-const CHAT_SELECT_FIELDS: &str = concat!(
-    "id, adapter_id, project_id, \
-  title, claude_session_id, model, \
-  permission_mode, status, \
-  created_at, updated_at, \
-  total_cost, total_tokens_input, \
-  total_tokens_output, last_context_tokens_input, \
-  last_context_total_tokens, last_context_max_tokens, \
-  mentions, modified_files, \
-  worktree_path, branch_name, base_branch, \
-  process_state, todos, pinned, effort, \
-  plan_mode, detected_prs, \
-  session_file_path, \
-  transcript_missing, \
-  fast, ultracode, adaptive_thinking, \
-  automation_run_id, \
-  temporary, vendor_session_ephemeral, \
-  context_lost_at, scratch_path, \
-  parent_chat_id, \
-  (SELECT s.id FROM chats s WHERE s.parent_chat_id = chats.id AND s.temporary = 1 \
-     AND s.deleted_at IS NULL) AS sideChatId, \
-  created_by_chat_id as createdByChatId, \
-  (SELECT t.id || ' ' || t.role || ' ' || t.status FROM delegated_tasks t \
-     WHERE t.child_chat_id = chats.id) AS delegation, \
-  (WITH RECURSIVE open_tasks(child) AS ( \
-       SELECT t.child_chat_id FROM delegated_tasks t \
-         WHERE t.parent_chat_id = chats.id AND t.status IN ",
-    open_task_statuses!(),
-    " UNION SELECT t.child_chat_id FROM delegated_tasks t JOIN open_tasks o \
-         ON t.parent_chat_id = o.child WHERE t.status IN ",
-    open_task_statuses!(),
-    ") SELECT group_concat(child, ' ') FROM open_tasks) AS activeDelegatedChildIds, \
-     EXISTS(SELECT 1 FROM delegated_tasks t WHERE t.parent_chat_id = chats.id \
-       AND t.status = 'running') AS hasRunningDelegatedTask"
-);
+const CHAT_SELECT_FIELDS: &str = ChatRow::PROJECTION;
 
 /// Every chat read skips a row `session/delete` marked.
 const VISIBLE: &str = "chats.deleted_at IS NULL";
@@ -212,7 +177,7 @@ impl ChatsRepository {
         let mut rows = stmt.query(params)?;
         let mut chats = Vec::new();
         while let Some(row) = rows.next()? {
-            chats.push(map_row(row)?);
+            chats.push(ChatRow::from_row(row)?.into_chat());
         }
         Ok(chats)
     }
@@ -228,11 +193,4 @@ impl ChatsRepository {
         }
         Ok(())
     }
-}
-
-fn map_row(row: &rusqlite::Row<'_>) -> Result<Chat, DbError> {
-    let mut chat = ChatRow::from_row(row)?.into_chat();
-    chat.side_chat_id = row.get("sideChatId")?;
-    chat.orchestration = crate::orchestration::map_orchestration(row)?;
-    Ok(chat)
 }

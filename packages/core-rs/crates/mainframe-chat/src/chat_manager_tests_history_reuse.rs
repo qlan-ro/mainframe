@@ -113,3 +113,20 @@ async fn a_reused_history_hands_the_scan_the_files_its_read_collected() {
     assert_eq!(deps.adapters.history_loads.load(Ordering::SeqCst), 1);
     assert_eq!(*deps.adapters.scan.scanned.lock().unwrap(), [Some(files)]);
 }
+
+#[tokio::test]
+async fn a_reader_shares_the_cached_history_and_keeps_it_through_a_live_change() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, manager, _, _) = manager(&dir).await;
+    let read = manager.get_messages("c1").await;
+    let cached = || manager.shared.messages.lock().unwrap().shared("c1").unwrap();
+    assert!(Arc::ptr_eq(&read, &cached()), "a cold load keeps one copy");
+    assert!(Arc::ptr_eq(&manager.get_messages("c1").await, &cached()));
+
+    let mut live = history();
+    live.id = "live".into();
+    let mut cache = manager.shared.messages.lock().unwrap();
+    cache.append("c1", live.clone());
+    assert_eq!(cache.get("c1"), Some(&vec![history(), live]));
+    assert_eq!(*read, vec![history()], "the reader's list does not move");
+}

@@ -153,14 +153,14 @@ impl Session {
                 .any(|flag| metadata.get(*flag) == Some(&json!(true)))
         };
         messages
-            .into_iter()
+            .iter()
             .filter(|m| m.r#type == ChatMessageType::User && !m.metadata.as_ref().is_some_and(hidden))
             .filter(|m| {
                 m.content.iter().any(|c| {
                     matches!(c, MessageContent::Leaf(LeafContent::Text { text: t, .. }) if t == text)
                 })
             })
-            .map(|m| m.id)
+            .map(|m| m.id.clone())
             .collect()
     }
 

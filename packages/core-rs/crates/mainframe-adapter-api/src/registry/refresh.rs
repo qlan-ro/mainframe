@@ -7,15 +7,16 @@ use mainframe_types::adapter::{AdapterInfo, AdapterModel, CatalogSource};
 use mainframe_types::events::DaemonEvent;
 
 use super::{AdapterRegistry, RefreshDeps};
+use crate::resolve_executable::{ExecutableSource, ResolvedExecutable};
 use crate::version::{CliVersion, VERSION_PROBE_TIMEOUT};
 use crate::{Adapter, AdapterError};
 
-/// What one refresh learned about an adapter. `models` is `None` when no live
-/// catalog arrived, so the snapshot keeps the catalog it had.
-struct RefreshPatch {
+/// What one `--version` probe learned about an adapter's CLI.
+#[derive(Clone)]
+struct Installation {
     installed: bool,
     version: Option<String>,
-    models: Option<Vec<AdapterModel>>,
+    source: ExecutableSource,
 }
 
 impl AdapterRegistry {
@@ -46,12 +47,15 @@ impl AdapterRegistry {
         {
             return Ok(());
         }
-        let exe_path = deps.resolve_executable_path(adapter_id.to_string()).await;
-        let (installed, version) =
-            probe_installation(adapter.as_ref(), deps.as_ref(), exe_path.as_deref()).await?;
+        let executable = deps.resolve_executable(adapter_id.to_string()).await;
+        let installation = probe_installation(adapter.as_ref(), deps.as_ref(), &executable).await?;
+        let installed = installation.installed;
+        let exe_path = executable.valid.then_some(executable.path);
         // Before the snapshot is rebuilt: a version-gated capability (Codex's
         // `fork`) reads the observed version synchronously in `capabilities()`.
-        adapter.observe_cli_version(version.as_deref());
+        adapter.observe_cli_version(installation.version.as_deref());
+        // Ahead of the catalog request, which can take many seconds.
+        self.apply_refresh(adapter.as_ref(), &installation, None, deps.as_ref());
         let models = if installed {
             live_catalog(adapter.as_ref(), exe_path.clone())
                 .await
@@ -60,13 +64,8 @@ impl AdapterRegistry {
             None
         };
         let got_live = models.is_some();
-        let patch = RefreshPatch {
-            installed,
-            version,
-            models,
-        };
-        self.apply_refresh(adapter.as_ref(), patch, deps.as_ref());
         if got_live {
+            self.apply_refresh(adapter.as_ref(), &installation, models, deps.as_ref());
             self.succeeded.insert(adapter_id.to_string());
         } else if installed {
             tracing::warn!(
@@ -84,18 +83,27 @@ impl AdapterRegistry {
         Ok(())
     }
 
-    fn apply_refresh(&self, adapter: &dyn Adapter, patch: RefreshPatch, deps: &dyn RefreshDeps) {
+    /// `models` is `None` when no live catalog arrived, so the snapshot keeps
+    /// the catalog it had.
+    fn apply_refresh(
+        &self,
+        adapter: &dyn Adapter,
+        installation: &Installation,
+        models: Option<Vec<AdapterModel>>,
+        deps: &dyn RefreshDeps,
+    ) {
         let adapter_id = adapter.id();
         let Some(prev) = self.snapshots.get(adapter_id).map(|e| e.value().clone()) else {
             return;
         };
-        let next = refreshed_snapshot(&prev, patch, adapter);
+        let next = refreshed_snapshot(&prev, installation, models, adapter);
         let models_changed = next.models_revision != prev.models_revision;
         // Anything a client might act on: the catalog, whether the CLI is
-        // installed, or a capability flip with no model change (Codex's fork
+        // installed and where, or a capability flip with no model change (Codex's fork
         // gate) must all reach an open websocket.
         let changed = models_changed
             || next.installed != prev.installed
+            || next.executable_source != prev.executable_source
             || next.capabilities != prev.capabilities
             || next.fork_unavailable_reason != prev.fork_unavailable_reason;
         // Update the cache before emitting so a blocked subscriber cannot
@@ -117,34 +125,50 @@ impl AdapterRegistry {
                 installed: Some(next.installed),
                 capabilities: Some(next.capabilities),
                 fork_unavailable_reason: next.fork_unavailable_reason,
+                executable_source: next.executable_source,
             });
         }
     }
 }
 
-/// `(installed, version)` from one `--version` spawn of the resolved path.
-/// Plugin-provided adapters have no CLI binary on `PATH`, so a failed spawn
-/// falls back to asking the adapter itself.
+/// One `--version` spawn of the resolved path. Plugin-provided adapters have no
+/// CLI binary on `PATH`, so a failed spawn falls back to asking the adapter
+/// itself. Not for a path the user configured: sessions spawn exactly that
+/// path, so a working CLI on `PATH` says nothing about it.
 async fn probe_installation(
     adapter: &dyn Adapter,
     deps: &dyn RefreshDeps,
-    exe_path: Option<&str>,
-) -> Result<(bool, Option<String>), AdapterError> {
+    executable: &ResolvedExecutable,
+) -> Result<Installation, AdapterError> {
+    let source = executable.source;
+    let found = |installed, version| Installation {
+        installed,
+        version,
+        source,
+    };
+    if source == ExecutableSource::Config && !executable.valid {
+        return Ok(found(false, None));
+    }
+    let command = if executable.valid {
+        executable.path.as_str()
+    } else {
+        adapter.id()
+    };
     let probe = deps
         .run(
-            exe_path.unwrap_or(adapter.id()).to_string(),
+            command.to_string(),
             vec!["--version".to_string()],
             VERSION_PROBE_TIMEOUT,
         )
         .await;
     if probe.ok {
         let version = CliVersion::parse(&probe.stdout).map(|v| v.to_string());
-        return Ok((true, version));
+        return Ok(found(true, version));
     }
     if !adapter.is_installed().await? {
-        return Ok((false, None));
+        return Ok(found(false, None));
     }
-    Ok((true, adapter.get_version().await?))
+    Ok(found(true, adapter.get_version().await?))
 }
 
 /// The adapter's live catalog, or `None` when it has none or the request
@@ -168,21 +192,20 @@ async fn live_catalog(
 
 fn refreshed_snapshot(
     prev: &AdapterInfo,
-    patch: RefreshPatch,
+    installation: &Installation,
+    models: Option<Vec<AdapterModel>>,
     adapter: &dyn Adapter,
 ) -> AdapterInfo {
-    let RefreshPatch {
-        installed,
-        version,
-        models,
-    } = patch;
     let models_changed = models.is_some();
     AdapterInfo {
         id: prev.id.clone(),
         name: prev.name.clone(),
         description: prev.description.clone(),
-        installed,
-        version: version.or_else(|| prev.version.clone()),
+        installed: installation.installed,
+        version: installation
+            .version
+            .clone()
+            .or_else(|| prev.version.clone()),
         models: models.unwrap_or_else(|| prev.models.clone()),
         models_revision: if models_changed {
             Some(prev.models_revision.unwrap_or(1) + 1)
@@ -198,5 +221,6 @@ fn refreshed_snapshot(
         // `observe_cli_version` with no catalog change at all.
         capabilities: adapter.capabilities(),
         fork_unavailable_reason: adapter.fork_unavailable_reason(),
+        executable_source: Some(installation.source),
     }
 }

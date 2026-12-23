@@ -42,7 +42,8 @@ async fn force_refresh_re_probes_an_adapter_past_its_successful_refresh() {
     reg.force_refresh("claude").await.unwrap();
     assert_eq!(a.probe_count(), 2);
     assert_eq!(reg.get_snapshots()[0].models_revision, Some(3));
-    assert_eq!(events.lock().unwrap().len(), 2);
+    // The first refresh announces the install ahead of the catalog.
+    assert_eq!(events.lock().unwrap().len(), 3);
     // Unknown ids are a no-op.
     reg.force_refresh("nope").await.unwrap();
 }
@@ -106,8 +107,8 @@ impl Runner for HeldDeps {
     }
 }
 impl RefreshDeps for HeldDeps {
-    fn resolve_executable_path(&self, _adapter_id: String) -> BoxFuture<'_, Option<String>> {
-        Box::pin(async { None })
+    fn resolve_executable(&self, adapter_id: String) -> BoxFuture<'_, ResolvedExecutable> {
+        Box::pin(async move { not_on_path(&adapter_id) })
     }
     fn emit_event(&self, _event: DaemonEvent) {}
 }
@@ -141,4 +142,76 @@ async fn force_refresh_runs_after_a_refresh_already_in_flight_instead_of_joining
     boot.await.unwrap();
     forced.await.unwrap().unwrap();
     assert_eq!(a.probe_count(), 2);
+}
+
+/// A path the user configured, beside a working CLI on `PATH`.
+struct ConfiguredDeps {
+    works: Arc<std::sync::atomic::AtomicBool>,
+    events: Arc<Mutex<Vec<DaemonEvent>>>,
+}
+impl Runner for ConfiguredDeps {
+    fn run(
+        &self,
+        _cmd: String,
+        _args: Vec<String>,
+        _timeout: std::time::Duration,
+    ) -> BoxFuture<'_, RunResult> {
+        Box::pin(async { ok_run("claude 2.0.0") })
+    }
+}
+impl RefreshDeps for ConfiguredDeps {
+    fn resolve_executable(&self, _adapter_id: String) -> BoxFuture<'_, ResolvedExecutable> {
+        let valid = self.works.load(Ordering::SeqCst);
+        Box::pin(async move {
+            ResolvedExecutable {
+                path: "/custom/claude".into(),
+                source: ExecutableSource::Config,
+                valid,
+                version: None,
+            }
+        })
+    }
+    fn emit_event(&self, event: DaemonEvent) {
+        self.events.lock().unwrap().push(event);
+    }
+}
+
+#[tokio::test]
+async fn a_configured_path_that_does_not_work_is_reported_despite_a_working_cli_on_path() {
+    let mut fa = FakeAdapter::new();
+    fa.probe_result = Some(vec![model("live", "Live")]);
+    let a = Arc::new(fa);
+    let works = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let reg = AdapterRegistry::new();
+    reg.register(a.clone());
+    reg.seed_static_snapshots();
+    reg.configure_refresh(Arc::new(ConfiguredDeps {
+        works: Arc::clone(&works),
+        events: Arc::clone(&events),
+    }));
+    reg.allow_refresh();
+    let verdict = || {
+        let info = reg.get_snapshots()[0].clone();
+        (info.installed, info.executable_source)
+    };
+    let announced = || match events.lock().unwrap().last() {
+        Some(DaemonEvent::AdapterModelsUpdated {
+            installed,
+            executable_source,
+            ..
+        }) => (installed.unwrap(), *executable_source),
+        other => panic!("unexpected event: {other:?}"),
+    };
+
+    reg.refresh_all().await;
+    assert_eq!(verdict(), (false, Some(ExecutableSource::Config)));
+    assert_eq!(announced(), verdict());
+    assert_eq!(a.probe_count(), 0);
+
+    works.store(true, Ordering::SeqCst);
+    reg.force_refresh("claude").await.unwrap();
+    assert_eq!(verdict(), (true, Some(ExecutableSource::Config)));
+    assert_eq!(announced(), verdict());
+    assert_eq!(a.probe_args(), vec![Some("/custom/claude".to_string())]);
 }

@@ -112,6 +112,7 @@ export function DetailsHeaderActions({ automation }: DetailsHeaderActionsProps) 
       <Hint label="Edit">
         <button
           type="button"
+          aria-label="Edit"
           data-testid="automations-details-edit"
           onClick={() => openEditor({ mode: 'edit', automationId: automation.id })}
           className="flex size-[28px] shrink-0 items-center justify-center rounded-[6px] text-muted-foreground hover:bg-accent"
@@ -122,6 +123,7 @@ export function DetailsHeaderActions({ automation }: DetailsHeaderActionsProps) 
       <Hint label="Delete">
         <button
           type="button"
+          aria-label="Delete"
           data-testid="automations-details-delete"
           disabled={deleting}
           onClick={() => void handleDelete()}
@@ -131,6 +133,7 @@ export function DetailsHeaderActions({ automation }: DetailsHeaderActionsProps) 
         </button>
       </Hint>
       <Switch
+        aria-label="Enabled"
         data-testid="automations-details-toggle"
         checked={automation.enabled}
         disabled={toggling}

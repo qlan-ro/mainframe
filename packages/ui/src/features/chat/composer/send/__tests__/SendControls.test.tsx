@@ -10,6 +10,8 @@ import { resetAdapters, seedAdapters } from '@/store/adapters';
 
 interface World {
   running?: boolean;
+  /** The turn waits on an open request: assistant-ui's thread reads as not running. */
+  waiting?: boolean;
   /** The draft holds anything at all. */
   draft?: boolean;
   /** What it holds can be sent; follows `draft` unless set. */
@@ -33,7 +35,10 @@ const { useWorld, cancel, tasks, toast, focusComposerOf, shortcut } = await vi.h
   };
 });
 vi.mock('@assistant-ui/react', () => ({
-  useAuiState: (select: (s: unknown) => unknown) => select({ thread: { isRunning: useWorld().running ?? false } }),
+  useAuiState: (select: (s: unknown) => unknown) => {
+    const { running = false, waiting = false } = useWorld();
+    return select({ thread: { isRunning: running && !waiting } });
+  },
 }));
 vi.mock('../../segments/use-submit-composition', () => ({
   useHasDraft: () => useWorld().draft ?? false,
@@ -49,14 +54,19 @@ vi.mock('../../focus-composer', () => ({ focusComposerOf }));
 vi.mock('../../../orchestration/use-session-items', () => ({ useSessionItems: () => useWorld().delegated ?? [] }));
 vi.mock('@/features/sessions/view-model/agent-provenance', () => ({ delegatedTasksOf: (items: unknown) => items }));
 vi.mock('@/features/shortcuts/action-store', () => ({ useShortcutAction: shortcut }));
-vi.mock('../../../runtime/chat-extras', () => {
+vi.mock('../../../runtime/chat-extras', async (importOriginal) => {
   const useChatExtras = () => {
-    const { adapterId = 'claude', tasks: kinds = [], cancelling } = useWorld();
+    const { adapterId = 'claude', tasks: kinds = [], running, waiting, cancelling } = useWorld();
     const backgroundTasks = Object.fromEntries(kinds.map((kind) => [kind, { id: kind, kind }]));
-    const runState = { type: cancelling ? 'cancelling' : 'idle' };
+    const runState = cancelling ? { type: 'cancelling' } : running ? { type: 'running', waiting } : { type: 'idle' };
     return { cancel, state: { chatId: 'chat-1', chatConfig: { adapterId }, backgroundTasks, runState } };
   };
-  return { useChatExtras, useChatExtrasSelector: (select: (extras: unknown) => unknown) => select(useChatExtras()) };
+  const { isTurnOpen } = await importOriginal<typeof import('../../../runtime/chat-extras')>();
+  return {
+    isTurnOpen,
+    useChatExtras,
+    useChatExtrasSelector: (select: (extras: unknown) => unknown) => select(useChatExtras()),
+  };
 });
 
 import { childOf, connectTaskStops } from '@/features/session-panel/__tests__/task-stop-kit';
@@ -114,6 +124,13 @@ describe('what it shows', () => {
       'a running turn and a draft not ready to send, such as an upload',
       { running: true, draft: true, ready: false },
       ['(Queue message)'],
+    ],
+    ['a turn waiting on your answer', { running: true, waiting: true }, ['Stop the turn']],
+    ['a turn waiting on your answer and a draft', { running: true, waiting: true, draft: true }, ['Send']],
+    [
+      'a turn waiting on your answer and sub-agents',
+      { running: true, waiting: true, delegated: TWO_AGENTS },
+      ['Stop the turn and 2 sub-agents'],
     ],
     ['a turn being stopped', { running: true, cancelling: true }, ['(Stopping)']],
     ['a turn being stopped and a draft', { running: true, draft: true, cancelling: true }, ['(Stopping)']],
@@ -236,8 +253,11 @@ describe('Stop', () => {
     expect(cancel).toHaveBeenCalledOnce();
   });
 
-  it('⌘. stops the turn while the draft hides the Stop button', () => {
-    show({ running: true, draft: true });
+  it.each<[string, World]>([
+    ['runs', { running: true }],
+    ['waits on your answer', { running: true, waiting: true }],
+  ])('⌘. stops a turn that %s while the draft hides the Stop button', (_name, turn) => {
+    show({ ...turn, draft: true });
     expect(screen.queryByTestId('chat-composer-cancel')).not.toBeInTheDocument();
     shortcut.mock.lastCall![1]();
     expect(cancel).toHaveBeenCalledOnce();

@@ -1,6 +1,8 @@
 import type { AdapterModel, ProviderConfig, ProviderConfigUpdate } from '@qlan-ro/mainframe-types';
 import { cn } from '../../../../lib/utils';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { SaveError } from '../shared/SaveError';
+import type { ProviderSaveErrors } from './use-provider-config';
 
 const CLIPROXY_GROUP = 'CLIProxyAPI';
 const AUTO = '__auto__';
@@ -15,6 +17,7 @@ interface CliProxyStatusProps {
   adapterId: string;
   models: AdapterModel[];
   config: ProviderConfig;
+  errors: ProviderSaveErrors;
   onChange: (partial: ProviderConfigUpdate) => void;
 }
 
@@ -26,7 +29,7 @@ interface CliProxyStatusProps {
  * last probe reached the proxy. Neither the config path nor the API key is rendered —
  * the key is read at spawn and never leaves the daemon.
  */
-export function CliProxyStatus({ adapterId, models, config, onChange }: CliProxyStatusProps) {
+export function CliProxyStatus({ adapterId, models, config, errors, onChange }: CliProxyStatusProps) {
   const proxyModels = models.filter((m) => m.group === CLIPROXY_GROUP);
   const detected = proxyModels.length > 0;
 
@@ -70,6 +73,7 @@ export function CliProxyStatus({ adapterId, models, config, onChange }: CliProxy
               ))}
             </SelectContent>
           </Select>
+          <SaveError message={errors.cliproxySmallFastModel} />
           <p className="text-xs text-muted-foreground">
             What the CLI uses for summaries, compaction, and its other background calls on a proxy session — the proxy
             has no Haiku to fall back on.
