@@ -9,7 +9,7 @@ import { FolderPlus } from 'lucide-react';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { cn } from '@/lib/utils';
 import { ComposerHint } from '../composer-card-context';
-import { BOTTOM_STRIP_BUTTON } from './BottomStrip';
+import { BOTTOM_STRIP_BUTTON } from './strip-chrome';
 
 export function SessionInputs({ chat }: { chat: Pick<Chat, 'inputFolders' | 'missingInputFolders'> | null }) {
   const inputs = chat?.inputFolders ?? [];

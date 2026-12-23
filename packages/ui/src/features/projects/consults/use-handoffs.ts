@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import type { HandoffProposal } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { projectBots } from '@/lib/api/project-bots';
-import { useChatController } from '../sessions/runtime/use-chat-controller';
-import { useControllerState } from '../chat/runtime/use-chat-thread-runtime';
-import { isRunningFromState } from '../chat/runtime/chat-extras';
-import type { HomeRef } from './placement/consult-links';
+import { useChatController } from '../../sessions/runtime/use-chat-controller';
+import { useControllerState } from '../../chat/runtime/use-chat-thread-runtime';
+import { isRunningFromState } from '../../chat/runtime/chat-extras';
+import type { HomeRef } from '../placement/consult-links';
 
 /** Home's handoff proposals, reread whenever the coordinator's turn ends. */
 export function useHandoffs(port: number, { workerId, projectId, chatId }: HomeRef) {

@@ -17,7 +17,7 @@ import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { useTasksModal } from '../tasks/use-tasks-modal';
 import { useThreadItems } from '../sessions/runtime/use-thread-items';
 import { listedThreadItemsToSessionItems } from '../sessions/view-model/task-chats';
-import { sessionStatus } from '../sessions/view-model/session-status';
+import { waitingSessions } from '../needs-you/needs-you';
 import type { SessionItem } from '../sessions/view-model/chat-to-thread-custom';
 import { formatCompactTime } from '../sessions/compact-time';
 import { ProjectSettings } from './ProjectSettings';
@@ -118,9 +118,9 @@ export function ProjectOverview({ project, directory }: Props) {
     (item) =>
       item.custom.projectId === projectId && !directory.bots.some((bot) => bot.chatId === (item.remoteId ?? item.id)),
   );
-  const waiting = sessions.filter((item) => sessionStatus(item.custom) === 'needs-you');
+  const waiting = waitingSessions(sessions);
   const recent = sessions
-    .filter((item) => sessionStatus(item.custom) !== 'needs-you')
+    .filter((item) => !waiting.includes(item))
     .sort((a, b) => b.custom.updatedAt - a.custom.updatedAt)
     .slice(0, 3);
   return (

@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
 import type { ConsultRow } from './ConsultReceipt';
-import type { HomeRef } from './placement/consult-links';
+import type { HomeRef } from '../placement/consult-links';
 import { useHandoffs } from './use-handoffs';
 
 interface Props {

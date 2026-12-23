@@ -3,11 +3,11 @@ import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { projectBots } from '@/lib/api/project-bots';
 import type { BotMention } from '@/features/chat/composer/bot-mentions';
 import { consultKey, type ConsultRow } from './ConsultReceipt';
-import type { HomeRef } from './placement/consult-links';
-import { loadRemoteConsults } from './placement/remote-consult';
-import type { RemoteBot } from './placement/placement-store';
-import { workerLabel } from './placement/worker-client';
-import { useRemoteBots } from './placement/mac-bots';
+import type { HomeRef } from '../placement/consult-links';
+import { loadRemoteConsults } from '../placement/remote-consult';
+import type { RemoteBot } from '../placement/placement-store';
+import { workerLabel } from '../placement/worker-client';
+import { useRemoteBots } from '../placement/mac-bots';
 
 function merge(current: ConsultRow[], rows: ConsultRow[]) {
   const keys = new Set(rows.map(consultKey));

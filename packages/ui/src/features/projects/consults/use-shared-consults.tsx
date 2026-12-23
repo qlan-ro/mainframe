@@ -1,13 +1,13 @@
 import { useMemo, useRef, useState } from 'react';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { ConsultRefused } from '../chat/composer/bot-mentions';
-import { projectAccess } from '../cloud/workspace';
-import { sendSharedConsult } from '../shared-bots/api';
-import { useSharedBotList } from '../shared-bots/bots';
-import { useBotSession } from '../shared-bots/use-bot-session';
-import type { Scope } from '../shared-bots/audience';
+import { ConsultRefused } from '../../chat/composer/bot-mentions';
+import { projectAccess } from '../../cloud/workspace';
+import { sendSharedConsult } from '../../shared-bots/api';
+import { useSharedBotList } from '../../shared-bots/bots';
+import { useBotSession } from '../../shared-bots/use-bot-session';
+import type { Scope } from '../../shared-bots/audience';
 import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
-import type { HomeRef } from './placement/consult-links';
+import type { HomeRef } from '../placement/consult-links';
 import type { ConsultRow } from './ConsultReceipt';
 
 type Link = { botId: string; id: string };

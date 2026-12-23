@@ -9,7 +9,7 @@ import { useConsultLinks } from '../consult-links';
 import { isMacBuild, sendMacBuild, type BuildPrompts, type BuildReview } from '../mac-build';
 import { linkMacProject, macSpecialists } from '../mac-bots';
 import { useMacBuild } from '../use-mac-build';
-import { ConsultReceipt } from '../../ConsultReceipt';
+import { ConsultReceipt } from '../../consults/ConsultReceipt';
 
 const LOCAL: DaemonTarget = {
   id: 'local',

@@ -32,6 +32,8 @@ import { create } from 'zustand';
 import type { Project } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { getProjects } from '@/lib/api/projects';
+import { loadPersistedProjectIds } from './session-filters';
+import { useSidebarPrefs } from './sidebar-prefs';
 
 interface ProjectsState {
   projects: Project[];
@@ -64,6 +66,8 @@ export async function reloadProjects(port: number): Promise<void> {
       if (inFlight?.token === token && getActiveDaemon().id === daemonId) {
         loadedFor = { daemonId, port };
         useProjectsStore.setState({ projects, loading: false, listed: true });
+        const ids = projects.map((p) => p.id);
+        useSidebarPrefs.getState().convertProjectFilter(daemonId, loadPersistedProjectIds(), ids);
       }
     } catch (e: unknown) {
       console.warn('[store/projects] getProjects failed', e);

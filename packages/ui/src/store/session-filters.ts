@@ -51,7 +51,8 @@ function persistProjectIds(ids: ReadonlySet<string>): void {
   }
 }
 
-function loadPersistedProjectIds(): ReadonlySet<string> {
+/** The active worker's stored project scope. */
+export function loadPersistedProjectIds(): ReadonlySet<string> {
   const raw = localStorage.getItem(daemonScopedKey(BASE_KEY));
   if (raw !== null) {
     try {
