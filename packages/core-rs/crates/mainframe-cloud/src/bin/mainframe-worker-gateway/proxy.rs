@@ -1,3 +1,4 @@
+use std::pin::Pin;
 use std::time::Duration;
 
 use axum::body::{Body, Bytes};
@@ -12,7 +13,7 @@ use mainframe_runtime::auth::gateway_key::GATEWAY_KEY_HEADER;
 use serde_json::json;
 use tokio::net::UnixStream;
 
-use crate::access::Guard;
+use crate::access::{Denied, Guard};
 use crate::config::Config;
 
 pub(crate) type BoxError = Box<dyn std::error::Error + Send + Sync>;
@@ -50,6 +51,13 @@ pub(crate) fn fail(status: StatusCode, message: &str) -> Response {
         .headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     response
+}
+
+pub(crate) fn refuse(denied: Denied) -> Response {
+    match denied {
+        Denied::Inactive => fail(StatusCode::UNAUTHORIZED, "Unauthorized"),
+        Denied::Unavailable => fail(StatusCode::SERVICE_UNAVAILABLE, "Access check unavailable"),
+    }
 }
 
 pub(crate) fn copy(from: &HeaderMap, to: &mut HeaderMap, names: &[HeaderName]) {
@@ -93,11 +101,9 @@ where
     Ok(sender.send_request(request).await?)
 }
 
-fn guarded(body: Incoming, guard: Option<Guard>) -> Body {
-    let Some(guard) = guard else {
-        return Body::new(body);
-    };
-    let revoked = Box::pin(guard.revoked());
+type Revoked = Pin<Box<dyn Future<Output = Denied> + Send>>;
+
+fn guarded(body: Incoming, revoked: Revoked) -> Body {
     let frames = futures_util::stream::unfold(Some((body, revoked)), |state| async move {
         let (mut body, mut revoked) = state?;
         loop {
@@ -108,14 +114,15 @@ fn guarded(body: Incoming, guard: Option<Guard>) -> Body {
                         return Some((Ok::<Bytes, BoxError>(data), Some((body, revoked))));
                     },
                 },
-                () = &mut revoked => return Some((Err("access ended".into()), None)),
+                _ = &mut revoked => return Some((Err("access ended".into()), None)),
             }
         }
     });
     Body::from_stream(frames)
 }
 
-/// Forwards one ordinary HTTP request, dropping its credentials and identity.
+/// Forwards one ordinary HTTP request, dropping its credentials and identity. A slow upload or
+/// a late answer ends with the access behind it.
 pub(crate) async fn forward(
     request: Request,
     config: &Config,
@@ -136,10 +143,18 @@ pub(crate) async fn forward(
         header::ACCEPT_ENCODING,
         HeaderValue::from_static("identity"),
     );
-    match send(config, upstream).await {
+    let mut revoked: Revoked = match guard {
+        Some(guard) => Box::pin(guard.revoked()),
+        None => Box::pin(std::future::pending()),
+    };
+    let sent = tokio::select! {
+        sent = send(config, upstream) => sent,
+        denied = &mut revoked => return refuse(denied),
+    };
+    match sent {
         Ok(response) => {
             let (parts, body) = response.into_parts();
-            let mut out = Response::new(guarded(body, guard));
+            let mut out = Response::new(guarded(body, revoked));
             *out.status_mut() = parts.status;
             copy(&parts.headers, out.headers_mut(), &RESPONSE_HEADERS);
             out

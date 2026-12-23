@@ -31,7 +31,7 @@ fn splice(client: OnUpgrade, daemon: OnUpgrade, guard: Guard) {
         let (mut client, mut daemon) = (TokioIo::new(client), TokioIo::new(daemon));
         tokio::select! {
             _ = tokio::io::copy_bidirectional(&mut client, &mut daemon) => {}
-            () = guard.revoked() => {}
+            _ = guard.revoked() => {}
         }
     });
 }
