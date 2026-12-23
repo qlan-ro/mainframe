@@ -35,9 +35,15 @@ const STEPS: [&str; 16] = [
 ];
 /// Steps that name the version they reach. 17 and 18 belong to other branches, which append to
 /// `STEPS`. Renumber one here if its number is taken; the numbers only have to rise.
-const NUMBERED: [(i64, &str); 2] = [
+const NUMBERED: [(i64, &str); 3] = [
     (19, include_str!("notices/schema.sql")),
     (20, include_str!("bots/editing.sql")),
+    (
+        21,
+        "ALTER TABLE projects ADD COLUMN shared_bot_voice INTEGER NOT NULL DEFAULT 0
+           CHECK (shared_bot_voice IN (0, 1));
+         ALTER TABLE projects ADD COLUMN settings_revision INTEGER NOT NULL DEFAULT 0;",
+    ),
 ];
 const SCHEMA_VERSION: i64 = NUMBERED[NUMBERED.len() - 1].0;
 const _: () = assert!(NUMBERED[0].0 > STEPS.len() as i64);

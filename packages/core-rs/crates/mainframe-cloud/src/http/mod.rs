@@ -6,6 +6,7 @@ mod issues;
 mod knowledge;
 mod membership;
 mod relay;
+mod settings;
 mod shares;
 mod source;
 mod templates;
@@ -50,6 +51,10 @@ fn routes() -> Router<CloudStore> {
         .route(
             "/v1/projects/{id}/coordinator",
             get(coordinator::read).put(coordinator::replace),
+        )
+        .route(
+            "/v1/projects/{id}/settings",
+            get(settings::read).put(settings::replace),
         )
         .route("/v1/me", get(membership::me))
         .route("/v1/workspace", get(workspace::workspace))

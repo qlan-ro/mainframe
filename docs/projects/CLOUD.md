@@ -250,6 +250,12 @@ The routes are under `/v1/projects/{id}/shared-bots`. Only the current project o
 
 The template a bot came from doesn't change with it. Provider and skills are fixed at creation. Cloud schema 20 stores these fields.
 
+## Project settings
+
+GET `/v1/projects/{id}/settings` returns `{sharedBotVoice,revision}` to every member. The project owner sends PUT with the same shape and the revision they read. A stale one returns 409 `stale_revision`.
+
+`sharedBotVoice` says whether members may use live voice with the project's shared bots. It is false until the owner allows it. Cloud only stores and serves it, so whatever starts a voice session has to check it. Cloud schema 21 adds it.
+
 ## Worker drafts and publication
 
 Worker schema 67 records the origin of each draft. Capturing local files sets `locallyCreated`. Importing a published bundle clears it. Later edits and publication leave the origin intact. For a draft that predates the migration, an existing base means the worker cannot prove local authorship.
