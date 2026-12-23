@@ -7,6 +7,7 @@ import {
   embedOpenSession,
   embedHeldRows,
   embedQueueRows,
+  embedRulesRequest,
   embedSessionCommands,
   embedSessionConfig,
   httpUrl,
@@ -52,6 +53,7 @@ export type BridgeEvent =
   | ReturnType<typeof embedSessionCommands.parse>
   | ReturnType<typeof embedSessionConfig.parse>
   | ReturnType<typeof embedFindState.parse>
+  | ReturnType<typeof embedRulesRequest.parse>
   | { type: 'ready' | 'error' | 'archive-outdated' }
   | { type: 'result'; requestId: string; ok: boolean; code?: EmbedResultCode }
   | { type: 'open-link'; url: string }
@@ -87,6 +89,8 @@ export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
         return embedSessionCommands.safeParse(event).data;
       case 'config':
         return embedSessionConfig.safeParse(event).data;
+      case 'project-rules':
+        return embedRulesRequest.safeParse(event).data;
       case 'find-state':
         return embedFindState.safeParse(event).data;
       case 'quote':

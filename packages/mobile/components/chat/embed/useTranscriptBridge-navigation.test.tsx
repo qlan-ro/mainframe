@@ -5,6 +5,7 @@ import { useSessionCommandsStore } from '../../../store/session-commands';
 import { useSessionConfigStore } from '../../../store/session-config';
 import { chatState, renderTranscriptPage } from './transcript-page.test-utils';
 
+vi.mock('./rules-answer', () => ({ answerRules: vi.fn() }));
 vi.mock('expo-haptics', () => ({ selectionAsync: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('expo-router', () => ({ router: { push: vi.fn() } }));
 vi.mock('../../../lib/copy', () => ({ copyText: vi.fn() }));

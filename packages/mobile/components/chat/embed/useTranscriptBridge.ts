@@ -16,6 +16,7 @@ import {
 import type { EmbedComposerCommand as ChatCommand } from '@qlan-ro/mainframe-client-core/embed/bridge';
 import { parseArtifactLink } from '@qlan-ro/mainframe-client-core/api/artifact-link';
 import { useBridgeRequests } from './bridge-requests';
+import { answerRules, type RulesRequest } from './rules-answer';
 import { usePreferenceDelivery, type Preferences } from './usePreferenceDelivery';
 
 /** How the viewer wants the transcript shown; init carries it, and the host keeps the open page on it. */
@@ -58,6 +59,7 @@ export function useTranscriptBridge(
     acknowledge,
     setState,
     showActions,
+    answerRules: (event) => void answerRules(event, request),
   };
   return {
     web,
@@ -104,6 +106,7 @@ type Receiver = {
   acknowledge: ReturnType<typeof useBridgeRequests>['acknowledge'];
   setState: (state: typeof emptyTranscriptState) => void;
   showActions: ReturnType<typeof useNativeMessageActions>;
+  answerRules: (event: RulesRequest) => void;
 };
 
 function transcriptState(event: Extract<BridgeEvent, { type: 'chat-state' }>): typeof emptyTranscriptState {
@@ -137,6 +140,7 @@ function receiveTranscriptEvent(data: string, context: Receiver) {
     context.setReadyGeneration(generation);
     setFailure((failure) => (failure === 'startup-timeout' ? null : failure));
   }
+  if (event.type === 'project-rules') context.answerRules(event);
   if (event.type === 'result') context.acknowledge(event.requestId, event.ok ? 'accepted' : (event.code ?? 'rejected'));
   if (event.type === 'chat-state' && event.chatId === followed) context.setState(transcriptState(event));
   if ((event.type === 'message-actions' || event.type === 'link-actions') && ready) context.showActions(event);

@@ -31,7 +31,7 @@ const facade = vi.hoisted(() => {
       return behaviour.set(configId, value);
     }
     readonly prompts = {
-      extensions: { delivery: [], attachmentIds: true },
+      extensions: { delivery: [], attachmentIds: true, turnContext: true },
       start: async (request: unknown) => {
         calls.push(['session/prompt', request]);
         return behaviour.prompt();
@@ -53,6 +53,8 @@ vi.mock('../auth', () => ({
   getActiveBaseUrl: vi.fn(async () => 'https://s.example.com'),
   getToken: vi.fn(async () => 'tok'),
 }));
+const context = vi.hoisted(() => ({ read: vi.fn(async (): Promise<object | undefined> => undefined) }));
+vi.mock('../project-rules', () => ({ turnContext: context.read }));
 vi.mock('../api', () => ({
   getChat: vi.fn(async (id: string) => ({ id, projectId: 'garden', adapterId: 'codex' })),
   getProjects: vi.fn(async () => [GARDEN]),
@@ -65,6 +67,7 @@ vi.mock('../../store/projects', () => ({
 vi.mock('../../store/servers', () => ({
   useServersStore: { getState: () => ({ activeId: 'server-a' }) },
   getActiveServerEpoch: () => 1,
+  activeServer: () => ({ id: 'server-a' }),
 }));
 
 import { PromptConnectionLost } from '@qlan-ro/mainframe-client-core';
@@ -125,6 +128,20 @@ it.each<[string, Partial<Chat>, string]>([
     'session/prompt',
     { sessionId: 'seedlings', prompt: [{ type: 'text', text: 'Label the seedlings' }], idempotencyKey: 'key-1' },
   ]);
+});
+
+it('sends the first message with the project’s shared rules, and not without them', async () => {
+  const chat = { id: 'seedlings', projectId: 'garden', adapterId: 'codex', noProject: false } as Chat;
+  const send = () => sendDraftPrompt('server-a', active, chat, 'Label the seedlings', [], { key: 'key-1' });
+  context.read.mockRejectedValueOnce(new Error('Couldn’t load the project instructions.'));
+  await expect(send()).rejects.toThrow('Couldn’t load the project instructions.');
+  expect(methods()).not.toContain('session/prompt');
+  const turnContext = { projectInstructions: 'Use titles' };
+  context.read.mockResolvedValueOnce(turnContext);
+  await send();
+  expect(context.read).toHaveBeenLastCalledWith({ id: 'server-a' }, chat);
+  const [, prompt] = facade.calls.find(([method]) => method === 'session/prompt')!;
+  expect(prompt).toMatchObject({ _meta: { '_mainframe.dev': { turnContext } } });
 });
 
 it('sends no prompt when the daemon refuses to make the chat active', async () => {
