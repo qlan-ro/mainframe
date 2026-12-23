@@ -19,6 +19,7 @@ import { useSideAwareThreadId } from '@/features/side-chat/side-chat-scope';
 import { formatCompactTime } from '../compact-time';
 import { useDaemonPort } from '../runtime/daemon-port-context';
 import { useDraftConfig, type DraftCfg } from '../runtime/draft-config';
+import { useShownProjects } from '../sidebar/use-shown-projects';
 import { useProjects } from '../use-projects';
 import type { SessionItem } from '../view-model/chat-to-thread-custom';
 import { sessionStatus } from '../view-model/session-status';
@@ -235,7 +236,7 @@ function StartFromTask({ projectId }: { projectId: string }) {
 }
 
 function ProjectState({ projectId, draft }: { projectId: string; draft: DraftCfg }) {
-  const { projects } = useProjects();
+  const projects = useShownProjects(useProjects().projects);
   const project = projects.find((p) => p.id === projectId);
   const selectedFolder = draft.boundProjectPath;
   const actualFolder = selectedFolder ?? project?.path;

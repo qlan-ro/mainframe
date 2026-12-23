@@ -8,7 +8,10 @@ export interface ProjectPlace {
   online: boolean;
 }
 
-/** Its own `id` is the active worker's when that worker has it, else the first place's. */
+/**
+ * Its own `id` is the active worker's when that worker has it, else the first place's. Its `name` is the same
+ * whichever worker is active: the shared project's, else the first place's.
+ */
 export interface SidebarProject extends Project {
   /** Where it is, this Mac first. Absent when only the active worker is known. */
   places?: readonly ProjectPlace[];
@@ -26,6 +29,8 @@ interface Links {
   /** The person confirmed that these are one project. */
   confirmed: (a: ProjectPlace, b: ProjectPlace) => boolean;
   cloudOf: (place: ProjectPlace) => string | undefined;
+  /** The name members see. */
+  sharedName: (cloud: string) => string | undefined;
 }
 
 interface Family {
@@ -81,7 +86,8 @@ export function mergeProjects(workers: readonly WorkerProjects[], active: string
   }
   return families.map(({ members, cloud }) => {
     const shown = members.find((m) => m.place.workerId === active) ?? members[0]!;
-    return { ...shown.project, places: members.map((m) => m.place), cloud };
+    const name = (cloud && links.sharedName(cloud)) || members[0]!.project.name;
+    return { ...shown.project, name, places: members.map((m) => m.place), cloud };
   });
 }
 

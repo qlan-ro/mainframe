@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { FadeLabel } from '@/components/ui/fade-label';
+import { useShownProjects } from '@/features/sessions/sidebar/use-shown-projects';
 import { useProjects } from '@/features/sessions/use-projects';
 import { ConversationTitleButton } from './ConversationTitleButton';
 import type { ConversationTitle } from './use-conversation-title';
@@ -25,7 +26,7 @@ interface GuestHeaderProps extends Pick<ConversationTitle, 'kind' | 'name'> {
 /** Names a teammate's session or a shared bot in the window header, from wherever its view is mounted. */
 export function GuestHeader({ kind, name, projectId, note, children }: GuestHeaderProps) {
   const slot = useSlot((s) => s.slot);
-  const projectName = useProjects().projects.find((project) => project.id === projectId)?.name;
+  const projectName = useShownProjects(useProjects().projects).find((project) => project.id === projectId)?.name;
   if (!slot) return null;
   return createPortal(
     <>

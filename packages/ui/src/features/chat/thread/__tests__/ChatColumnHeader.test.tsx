@@ -7,6 +7,7 @@ import type { BotDirectory } from '@qlan-ro/mainframe-types';
 
 const active = vi.hoisted(() => ({ identity: {} as object, titles: {} as Record<string, string> }));
 vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => active.identity }));
+vi.mock('@/features/sessions/sidebar/use-merged-projects', () => ({ useMergedProjects: (own: object[]) => own }));
 vi.mock('@/features/sessions/use-projects', () => ({
   useProjects: () => ({ projects: [{ id: 'p', name: 'Northwind' }] }),
 }));
