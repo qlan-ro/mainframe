@@ -13,7 +13,7 @@ import { DaemonPortProvider } from '../../runtime/daemon-port-context';
 import { clearDraftConfig, setDraftConfig } from '../../runtime/draft-config';
 import { RunOnPanel } from '../RunOnPanel';
 import { useRunOnStore } from '../run-on-handoff';
-import { getWorkerBinding } from '../worker-bindings';
+import { confirmWorkerBinding, getWorkerBinding } from '../worker-bindings';
 
 vi.mock('../../new-thread/draft-carry', () => ({
   holdDraftOpen: vi.fn(),
@@ -126,7 +126,7 @@ it.each([STUDIO, TEAM])('adds a folder picked on $label under the project’s ow
   act(() => useDirectoryPicker.getState().resolve(ADDED.path));
   await waitFor(() => expect(boundOn(worker.id)).toBe('new'));
   expect(changes).toEqual([['POST /api/projects', { path: ADDED.path, name: 'Storefront' }]]);
-  expect(await screen.findByTestId('run-on-accept-checkout')).toBeInTheDocument();
+  expect(await screen.findByTestId('run-on-own-copy')).toBeInTheDocument();
 });
 
 it('clones the origin’s repository there, says why it can’t, and uses it once it can', async () => {
@@ -151,6 +151,24 @@ it('clones the origin’s repository there, says why it can’t, and uses it onc
   expect(changes.map(([request, { url, folder, name }]) => [request, url, folder, name])).toEqual([
     ['POST /api/projects/clones', 'https://git.test/northwind/storefront.git', '~/storefront', 'Storefront'],
     ['POST /api/projects/clones', 'git@git.test:shop/web.git', '~/web', 'Storefront'],
+  ]);
+});
+
+it('puts the clone into the project that stands there without code', async () => {
+  const joined = { id: 'joined', name: 'Storefront', path: '/srv/storefront-1', kind: 'named', git: false } as Project;
+  listed = [DOCS, joined];
+  confirmWorkerBinding({ originWorkerId: 'local', originProjectId: 'p1', workerId: 'studio' }, 'joined');
+  arriveOn(STUDIO);
+  expect(await screen.findByRole('heading', { name: 'Storefront has no code on Studio yet' })).toBeInTheDocument();
+  expect(screen.queryByTestId('run-on-project-docs')).toBeNull();
+  clone = { id: 'c', url: '', folder: '', status: 'done', projectId: 'joined' };
+  await press('run-on-clone');
+  await waitFor(() => expect(screen.getByTestId('run-on-clone-url')).not.toHaveValue(''));
+  listed = [DOCS, { ...joined, path: '/srv/storefront', git: true }];
+  await press('run-on-clone-start');
+  expect(await screen.findByTestId('run-on-location')).toHaveTextContent('Storefront at /srv/storefront');
+  expect(changes.map(([request, { projectId }]) => [request, projectId])).toEqual([
+    ['POST /api/projects/clones', 'joined'],
   ]);
 });
 

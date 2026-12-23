@@ -13,13 +13,16 @@ import { useSelectDraftProject } from '../new-thread/use-select-draft-project';
 import { useProjects } from '../use-projects';
 import { compareCheckouts, readCheckout, type CheckoutComparison, type CheckoutInfo } from './checkout';
 import { acceptRunOnProject, bindingKeyOf, runOnTargetKey, useRunOnHandoff, type RunOnHandoff } from './run-on-handoff';
+import { linkCopy, linkedCopy } from '../../cloud/linked-copy';
+import { lacksCode } from '../../session-moves/landing';
 import { bindWorkspaceProject } from '../../project-workers/workspace-project';
 import { confirmWorkerBinding, getWorkerBinding } from './worker-bindings';
 
 export type RunOnArrival =
   | { kind: 'no-project' }
   | { kind: 'loading' }
-  | { kind: 'choose'; projects: Project[]; missing: boolean; preselect?: string }
+  /** `empty` stands for the origin's project but has no code yet. */
+  | { kind: 'choose'; projects: Project[]; missing: boolean; preselect?: string; empty?: Project }
   | { kind: 'checking'; project: Project }
   | {
       kind: 'confirm-checkout';
@@ -34,7 +37,8 @@ export interface RunOnArrivalView {
   handoff: RunOnHandoff;
   workerLabel: string;
   state: RunOnArrival;
-  confirmProject: (projectId: string) => void;
+  /** `added` when it was made here just now, so it is this worker's copy of a shared project too. */
+  confirmProject: (projectId: string, added?: boolean) => void;
   acceptCheckout: () => void;
 }
 
@@ -83,7 +87,9 @@ export function useRunOnArrival(threadId: string | null): RunOnArrivalView | nul
   const [, rebound] = useReducer((n: number) => n + 1, 0);
 
   const key = handoff ? bindingKeyOf(handoff) : undefined;
-  const boundId = key && getWorkerBinding(key);
+  const originCopy = key && { workerId: key.originWorkerId, projectId: key.originProjectId };
+  const linkedId = originCopy && linkedCopy(key.workerId, originCopy);
+  const boundId = key && (getWorkerBinding(key) ?? linkedId);
   const bound = projects.find((p) => p.id === boundId && p.available !== false);
   const target = draft?.projectId ?? undefined;
   const targetFolder = draft?.boundProjectPath;
@@ -93,7 +99,14 @@ export function useRunOnArrival(threadId: string | null): RunOnArrivalView | nul
   const checkout = useWorkerCheckout(onBound ? target : undefined, targetFolder, targetWorktree);
 
   const origin = handoff?.origin;
-  const applyTo = origin?.project ? bound?.id : origin?.setup?.projectId === null ? null : undefined;
+  const empty = bound && lacksCode(bound) && origin?.project?.checkout?.isGitRepo !== false ? bound : undefined;
+  const applyTo = origin?.project
+    ? empty
+      ? undefined
+      : bound?.id
+    : origin?.setup?.projectId === null
+      ? null
+      : undefined;
   useApplyOnce(handoff, threadId, applyTo);
 
   const workerLabel = getActiveDaemon().label;
@@ -108,14 +121,15 @@ export function useRunOnArrival(threadId: string | null): RunOnArrivalView | nul
     handoff != null &&
     handoff.acceptedProjectId === target &&
     (handoff.acceptedTargetKey === undefined || handoff.acceptedTargetKey === targetKey);
-  const autoAccept = onBound && comparison?.differences.length === 0 && !accepted;
+  const autoAccept = onBound && comparison != null && nothingToConfirm(comparison) && !accepted;
   useEffect(() => {
     if (autoAccept && target) acceptRunOnProject(target, targetKey);
   }, [autoAccept, target, targetKey]);
 
   if (handoff == null || origin == null) return null;
-  const confirmProject = (projectId: string) => {
-    if (key == null) return;
+  const confirmProject = (projectId: string, added = false) => {
+    if (key == null || originCopy == null) return;
+    if (added && !projects.some((p) => p.id === linkedId)) linkCopy(key.workerId, originCopy, projectId);
     bindWorkspaceProject(projectId);
     confirmWorkerBinding(key, projectId);
     rebound();
@@ -129,6 +143,7 @@ export function useRunOnArrival(threadId: string | null): RunOnArrivalView | nul
     projects,
     bound,
     boundId,
+    empty,
     target,
     targetKey,
     targetPath,
@@ -138,12 +153,16 @@ export function useRunOnArrival(threadId: string | null): RunOnArrivalView | nul
   return { handoff, workerLabel, state, confirmProject, acceptCheckout };
 }
 
+/** Folders that can't be compared are not wrong: the panel says that the worker uses its own copy. */
+const nothingToConfirm = ({ status }: CheckoutComparison) => status === 'match' || status === 'unavailable';
+
 export interface StateInputs {
   handoff: RunOnHandoff;
   listed: boolean;
   projects: Project[];
   bound?: Project;
   boundId?: string;
+  empty?: Project;
   target?: string;
   targetKey?: string;
   targetPath?: string;
@@ -157,6 +176,7 @@ export function arrivalState({
   projects,
   bound,
   boundId,
+  empty,
   target,
   targetKey,
   targetPath,
@@ -165,9 +185,10 @@ export function arrivalState({
 }: StateInputs) {
   if (handoff.origin.project == null) return { kind: 'no-project' } as const;
   if (!listed) return { kind: 'loading' } as const;
-  if (bound == null || target !== bound.id) {
+  if (bound == null || empty || target !== bound.id) {
     const usable = projects.filter((p) => p.available !== false);
-    return { kind: 'choose', projects: usable, missing: boundId != null && bound == null, preselect: target } as const;
+    const missing = boundId != null && bound == null;
+    return { kind: 'choose', projects: usable, missing, preselect: target, empty } as const;
   }
   if (checkout == null || comparison == null) return { kind: 'checking', project: bound } as const;
   const accepted =
@@ -175,6 +196,6 @@ export function arrivalState({
     (handoff.acceptedTargetKey === undefined || handoff.acceptedTargetKey === targetKey);
   const path = targetPath ?? bound.path;
   if (accepted) return { kind: 'ready', project: bound, path, checkout: checkout.checkout, comparison } as const;
-  if (comparison.differences.length === 0) return { kind: 'checking', project: bound } as const;
+  if (nothingToConfirm(comparison)) return { kind: 'checking', project: bound } as const;
   return { kind: 'confirm-checkout', project: bound, path, checkout: checkout.checkout, comparison } as const;
 }

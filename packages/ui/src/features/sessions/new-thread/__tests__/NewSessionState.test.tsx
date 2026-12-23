@@ -76,7 +76,7 @@ const rows = (name: 'recent' | 'tasks') =>
 const click = (id: string) => fireEvent.click(screen.getByTestId(`sessions-welcome-${id}`));
 
 const patch = (change: Partial<DraftCfg>) => patchDraftConfig('local-1', change);
-const UNNAMED = ['What’s next for mainframe?', 'Local checkout'] as const;
+const UNNAMED = ['What’s next for mainframe?', 'This Mac'] as const;
 
 async function show() {
   render(<NewSessionState />);
@@ -104,7 +104,7 @@ it('asks what is next for the project on its checkout, and offers nothing it doe
   await show();
   expect(heading()).toBe('What’s next for mainframe?');
   expect(screen.getByTestId('sessions-welcome-tile')).toHaveTextContent('M');
-  expect(where()).toBe('Local checkout on main');
+  expect(where()).toBe('This Mac on main');
   expect(screen.queryAllByRole('button')).toEqual([]);
 });
 
@@ -120,7 +120,7 @@ it.each<[string, () => void, string]>([
   [
     'another branch checked out',
     () => useProjectBranches.setState({ byProject: { p1: 'feat/x' } }),
-    'Local checkout on feat/x',
+    'This Mac on feat/x',
   ],
 ])('follows the pickers to %s', async (_place, change, text) => {
   draft();
@@ -138,23 +138,23 @@ it('updates the checkout branch immediately when the draft switches linked folde
   });
   draft();
   await show();
-  expect(where()).toBe('Local checkout on layout-site');
+  expect(where()).toBe('This Mac on layout-site');
 
   act(() => patch({ boundProjectPath: '/src/layout-print' }));
   await act(async () => {});
   expect(api.getGitBranch).toHaveBeenLastCalledWith(1, 'p1', { folder: '/src/layout-print' });
-  expect(where()).toBe('Local checkout on layout-print');
+  expect(where()).toBe('This Mac on layout-print');
 
   act(() => patch({ boundProjectPath: '/src/layout-notes' }));
   await act(async () => {});
-  expect(where()).toBe('Local checkout');
+  expect(where()).toBe('This Mac');
 });
 
 it.each<[string, () => void, string, string]>([
   ['the branch is not known yet', () => api.getGitBranch.mockReturnValue(new Promise(() => {})), ...UNNAMED],
   ['it could not be read', () => api.getGitBranch.mockRejectedValue(new Error('offline')), ...UNNAMED],
   ['it is not a repository', () => api.getGitBranch.mockResolvedValue({ branch: null }), ...UNNAMED],
-  ['the project list loads', () => (projects.list = []), 'What’s next?', 'Local checkout on main'],
+  ['the project list loads', () => (projects.list = []), 'What’s next?', 'This Mac on main'],
   [
     'no project was chosen',
     () => useDraftConfigStore.setState({ drafts: new Map() }),
@@ -191,16 +191,16 @@ it('updates the checkout branch immediately when the draft switches linked folde
   });
   draft();
   await show();
-  expect(where()).toBe('Local checkout on layout-site');
+  expect(where()).toBe('This Mac on layout-site');
 
   act(() => patch({ boundProjectPath: '/src/layout-print' }));
   await act(async () => {});
   expect(api.getGitBranch).toHaveBeenLastCalledWith(1, 'p1', { folder: '/src/layout-print' });
-  expect(where()).toBe('Local checkout on layout-print');
+  expect(where()).toBe('This Mac on layout-print');
 
   act(() => patch({ boundProjectPath: '/src/layout-notes' }));
   await act(async () => {});
-  expect(where()).toBe('Local checkout');
+  expect(where()).toBe('This Mac');
 });
 
 it('asks for a project without one, and lists nothing', async () => {
