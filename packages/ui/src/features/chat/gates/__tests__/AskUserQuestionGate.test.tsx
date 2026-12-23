@@ -118,6 +118,12 @@ it('asks several questions one at a time, and keys the answers by Codex’s ids'
 
   click('chat-question-option-0-Prod');
   click('chat-question-next');
+  expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
+    'Back',
+    'Skip question',
+    'Skip all',
+    'Submit',
+  ]);
   expect(byId('chat-question-option-0-Prod')).not.toBeVisible();
   expect(byId('chat-question-option-1-Prod')).toBeVisible();
   expect(byId('chat-question-submit')).toBeVisible();

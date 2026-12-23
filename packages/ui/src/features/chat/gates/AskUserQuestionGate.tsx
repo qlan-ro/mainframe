@@ -70,21 +70,21 @@ function GateProgress() {
   );
 }
 
-/** Skip all (the owner's addition, #472), then the kit's Skip, Back, Next and Submit. */
+/** The kit's Back and Skip, Skip all (the owner's addition, #472), then its Next or Submit on the right. */
 function GateActions({ several, waiting, onSkipAll }: { several: boolean; waiting: boolean; onSkipAll: () => void }) {
   return (
     <QuestionnaireActions className={cn('pr-4 pb-3', GATE_BODY_INSET)}>
-      <Button variant="outline" size="sm" className={OUTLINE} data-testid="chat-question-skip" onClick={onSkipAll}>
-        {several ? 'Skip all' : 'Skip'}
-      </Button>
+      <QuestionnairePrevious className={OUTLINE} data-testid="chat-question-back">
+        Back
+      </QuestionnairePrevious>
       {several && (
         <QuestionnaireSkip className={OUTLINE} data-testid="chat-question-skip-one">
           Skip question
         </QuestionnaireSkip>
       )}
-      <QuestionnairePrevious className={OUTLINE} data-testid="chat-question-back">
-        Back
-      </QuestionnairePrevious>
+      <Button variant="outline" size="sm" className={OUTLINE} data-testid="chat-question-skip" onClick={onSkipAll}>
+        {several ? 'Skip all' : 'Skip'}
+      </Button>
       <div data-gate-action-spacer className="flex-1" />
       <QuestionnaireNext className={PRIMARY} data-testid="chat-question-next" disabled={waiting}>
         Next
