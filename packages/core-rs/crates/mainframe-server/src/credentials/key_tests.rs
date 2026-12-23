@@ -6,6 +6,38 @@ use mainframe_types::credential::{CredentialPurpose, GrantDuration};
 use super::test_support::{SECRET, Signer, World, bot, code, create};
 use super::*;
 
+/// The approval waits for its turn while another one replaces the key.
+#[tokio::test]
+async fn an_approval_that_waited_out_a_key_replacement_changes_nothing() {
+    let world = World::new().await;
+    let id = world.credential("Example").await;
+    let rename = Change::Rename {
+        credential_id: id,
+        name: "Renamed".into(),
+    };
+    let request = world.service.ask(rename, None).await.unwrap();
+    let turn = world.service.changes.lock().await;
+    let approve = world
+        .service
+        .approve(&request.id, world.app.sign(&request, None));
+    let mut approve = std::pin::pin!(approve);
+    let verified = tokio::time::timeout(std::time::Duration::from_millis(300), &mut approve);
+    assert!(verified.await.is_err(), "it waits for its turn");
+
+    let next = Signer::new([9; 32]).public_key();
+    let replaced = world
+        .db
+        .call(move |db| records::replace_signing_key(db.connection(), &next));
+    replaced.await.unwrap();
+    drop(turn);
+    assert_eq!(code(approve.await), "signing_key_unknown");
+    assert_eq!(world.service.list().await.unwrap()[0].name, "Example");
+    assert!(
+        world.service.request(&request.id).is_ok(),
+        "the new key may still approve it"
+    );
+}
+
 #[tokio::test]
 async fn a_reset_file_in_the_data_directory_makes_room_for_a_new_key_once() {
     let world = World::new().await;

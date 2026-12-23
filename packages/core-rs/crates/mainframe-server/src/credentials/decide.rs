@@ -120,24 +120,37 @@ impl CredentialService {
         approval: Approval,
     ) -> Result<Applied, CredentialFailure> {
         let request = self.request(id)?;
-        self.verify(&request, &approval).await?;
+        let key_id = self.verify(&request, &approval).await?;
         if request.fields.storage.is_some()
             && Some(self.storage_for_new().await?) != request.fields.storage
         {
             return Err(CredentialFailure::RequestStale);
         }
         let service = Arc::clone(self);
-        let task = tokio::spawn(async move { service.apply(request, approval.value).await });
+        let task =
+            tokio::spawn(async move { service.apply(request, approval.value, &key_id).await });
         task.await.map_err(|err| {
             CredentialFailure::Storage(CredentialError::Io(std::io::Error::other(err)))
         })?
     }
 
+    /// The registered public key, when `key_id` names it.
+    async fn key_named(&self, key_id: &str) -> Result<String, CredentialFailure> {
+        let (public_key, _) = self
+            .query(|db| records::signing_key(db.connection())?.ok_or(CredentialFailure::KeyMissing))
+            .await?;
+        if canonical::key_id(&public_key)? != key_id {
+            return Err(CredentialFailure::KeyUnknown);
+        }
+        Ok(public_key)
+    }
+
+    /// The id of the key that signed.
     async fn verify(
         &self,
         request: &PendingRequest,
         approval: &Approval,
-    ) -> Result<(), CredentialFailure> {
+    ) -> Result<String, CredentialFailure> {
         match (request.fields.value, &approval.value) {
             (ValueSource::WithApproval, None) => return Err(CredentialFailure::ValueMissing),
             (ValueSource::WithApproval, Some(value)) => {
@@ -149,22 +162,21 @@ impl CredentialService {
         let (Some(key_id), Some(signature)) = (&approval.key_id, &approval.signature) else {
             return Err(CredentialFailure::SignatureMissing);
         };
-        let (public_key, _) = self
-            .query(|db| records::signing_key(db.connection())?.ok_or(CredentialFailure::KeyMissing))
-            .await?;
-        if canonical::key_id(&public_key)? != *key_id {
-            return Err(CredentialFailure::KeyUnknown);
-        }
+        let public_key = self.key_named(key_id).await?;
         let bytes = canonical::approval_bytes(request, approval.value.as_ref());
-        canonical::verify(&public_key, &bytes, signature)
+        canonical::verify(&public_key, &bytes, signature)?;
+        Ok(key_id.clone())
     }
 
     async fn apply(
         &self,
         request: PendingRequest,
         sent: Option<SecretValue>,
+        key_id: &str,
     ) -> Result<Applied, CredentialFailure> {
         let _turn = self.changes.lock().await;
+        // An approval that held the lock before may have replaced the key.
+        self.key_named(key_id).await?;
         let Taken { change, held } = self.pending.take(&request.id, now_ms())?;
         let (id, value) = (request.credential_id().to_string(), held.or(sent));
         let (new_id, source) = (id.clone(), request.fields.value);
