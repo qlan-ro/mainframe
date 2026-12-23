@@ -78,10 +78,7 @@ export async function reconcileIncoming(account: Account, asked: Asked[]) {
   }));
 }
 
-/**
- * Taken over for good: only this copy can go on. So can one whose project was deleted, since nobody can say
- * any more whether it was completed.
- */
+/** Taken over for good: only this copy can go on. So can one of a deleted project that Cloud kept no answer for. */
 export function isTakenOver(chat: HeldHandoff, byProject: Record<string, ProjectOffers>) {
   const offer = byProject[chat.projectId]?.offers.find(({ id }) => id === chat.offerId) ?? chat.outcome;
   if (!offer || offer === 'gone') return chat.completed || !!offer;

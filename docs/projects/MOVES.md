@@ -8,7 +8,7 @@ The desktop connects to both workers with the caller’s existing access. The de
 
 1. Fetch the destination Git advertisement. The destination runs `git fetch` first, so work a remote already has does not travel. It reports a failed fetch and carries on, because its clone may already hold the needed base. Read the whole conversation on the source with `GET /api/chats/{chat}/move/conversation`. On the source, review the active session against that advertisement. Show what will move, including staged and unstaged files, new files, unpushed commits and the actual transcript text. List exclusions and the provider that will use the destination account. Include edits to files marked skip-worktree or assume-unchanged. Leave out the project’s own linked worktrees; refuse any other nested repository. Refuse a submodule with uncommitted work, and one with filtered paths, because looking for that work would start its filters. `scheduled` names the timers the chat’s agent set, as far as the conversation shows them. They end with the move. Reject incomplete or changed input. Nothing from the source reaches the destination until confirmation.
 2. On confirmation, stream the reviewed Git bundle from the source to the destination, check the selected conversation again and stage on the destination. The destination imports into a fresh worktree, preserving the existing checkout. It holds reviewed text privately for activation. No destination chat can accept messages yet. If preparation fails the original is still writable.
-3. Recheck access and the reviewed source. End a live share of the session. If Cloud does not confirm the end, nothing moves. Commit one permanent link from the source under the same lock as turn admission. A conflicting link fails. This commit is the only switch of ownership. Under the same lock the source then ends the chat’s provider session, where its timers live. Repeating the commit tries again if that session did not stop. A turn the agent still starts by itself on a moved chat is dropped, and its session ended. The original’s session panel shows those timers as stopped. A lost reply requires reading source status before trying activation or cleanup. Never infer failure from a timeout.
+3. Recheck access and the reviewed source. End a live share of the session. If Cloud does not confirm the end, nothing moves. Commit one permanent link from the source under the same lock as turn admission. A conflicting link fails. This commit is the only switch of ownership. Under the same lock the source then ends the chat’s provider session, where its timers live. Repeating the commit tries again if that session did not stop. The launch processes and tunnels in the chat’s directory end too, unless another open chat runs there. The files stay until the person deletes them. A turn the agent still starts by itself on a moved chat is dropped, and its session ended. The original’s session panel shows those timers as stopped. A lost reply requires reading source status before trying activation or cleanup. Never infer failure from a timeout.
 4. Activate the move using the committed link. The destination creates a chat once with the imported text as completed history. The worktree goes on the source’s branch name, or that name with a short number when it is taken. The chat’s `branchName` holds the final name. Moving that chat on asks for the name without the number, so it returns to the original name wherever that is free and never collects a second number. Repeating activation returns that chat. A destination that goes offline after commit can be opened later from the original session. Losing access never makes the original writable again.
 5. Tell the source which chat the original became, with `POST /api/chats/{chat}/move/arrived` and `{moveId, fingerprint, chatId}`. From then on the source leaves the original out of its lists. See [One entry](#one-entry).
 
@@ -22,7 +22,9 @@ A moved chat carries `moved: {to, chatId?}`. `to` is the link of the committed m
 | `to` and `chatId` | Only the chat on the destination. The sidebar, Home, search, **Continue**, recent sessions and the phone leave the original out. |
 | `to` is `member:<membership>` | The original, marked **With** and the person’s name. The source refuses step 5 for a hand-off to a person. |
 
-The source decides this, so every device shows the same entry. `GET /api/chats?recent=` skips a finished original. `keep`, `ids` and `GET /api/chats/{chat}` still return it, so that an old link or notification can open it. The app then opens the chat named by `chatId` when it knows that worker and the worker answers. Otherwise the original opens read-only and names the worker the chat is on.
+The source decides this, so every device shows the same entry. `GET /api/chats?recent=` skips a finished original. `keep`, `ids` and `GET /api/chats/{chat}` still return it, so that an old link or notification can open it. A finished original no longer counts as a user of its worktree, and its task chats get rows of their own. An agent’s `chat_list` leaves it out too, while `chat_read` still reads it. The app then opens the chat named by `chatId` when it knows that worker and the worker answers. Otherwise the original opens read-only and names the worker the chat is on.
+
+A message the person had typed and not sent goes to the chat on the destination when the app opens it. Notes on code and captures belong to the old checkout and stay behind. A hand-off to a person leaves the unsent message where it is, and the review says so.
 
 If the report in step 5 is lost, the original stays listed as **Moving**. Opening the chat from it reports again. A chat that moves back becomes a new chat with its own row, and the one it left is replaced the same way. An old link then follows each move in turn. Worker schema 84 stores the arrival.
 
@@ -46,6 +48,8 @@ When the destination lacks the project, `GET /api/chats/{chat}/move/remote` give
 
 Staging takes `source`, the link of the owner’s own worker the chat leaves, and activation takes `person`, who handed it over. The destination keeps one of them with the commits and files that came along, and with the branch name when it had to differ. The divider between the copied messages and the new ones shows them as `moved`, so the chat says “Moved from Studio” or “Handed off by Olivia”.
 
+A copied message keeps the time it was said. One whose time the source doesn’t know shows the time of the move.
+
 A copied tool step has only its tool’s name and output. The transcript shows it as an `imported_step`, which no client or provider acts on. Messages carry no sender, so the copy can’t name who wrote each one.
 
 ## Next step
@@ -62,7 +66,7 @@ On the source worker, under `/api/chats/{chat}/move`:
 - `POST /offer` notes what the owner reviewed and agreed to. It copies nothing. The owner can keep working, and what they do until the recipient accepts goes along. `POST /offer/sent` ties the agreement to Cloud's offer.
 - `POST /offer/prepare` makes an accepted chat ready to send, [as it is by then](#what-an-accepted-offer-carries).
 - `POST /offer/serve` sends the prepared copy to the chosen recipient and nobody else.
-- `POST /offer/complete` makes the original read-only, with `member:<membership>` as its destination, and ends its provider session. `POST /offer/release` forgets an offer that ended and drops its copy.
+- `POST /offer/complete` makes the original read-only, with `member:<membership>` as its destination, and ends its provider session, launch processes and tunnels. It works whatever still waits in a chat that already rests. `POST /offer/release` forgets an offer that ended and drops its copy.
 
 The worker keeps its record of an offer when the chat or its project is removed, because only a signed-in device can withdraw the offer in Cloud. It deletes a prepared copy at once, refuses to send it and lists the record with `chatDeleted: true`. The device withdraws the offer and then releases the record. Worker schema 80 lets the record outlive the chat. History cleanup skips a chat with an open offer.
 
@@ -77,7 +81,7 @@ On the recipient's worker:
 
 The desktop asks its workers what they hold every few seconds: the one in use, This Mac, the paired ones and every project worker opened on this device. A sender's project worker therefore stays online for the recipient after they switch away from it. An offer sent from a project worker on another computer waits until that computer runs or this one opens the worker.
 
-When Cloud's list lacks an offer that a worker still holds, the desktop asks for that [offer's outcome](CLOUD.md#hand-offs-between-members) and lets go only when Cloud says it ended. A received copy whose project was deleted can still be opened, since nobody can tell any more whether it was taken over. A copy on one worker is discarded once another worker of the same person completed the offer.
+When Cloud's list lacks an offer that a worker still holds, the desktop asks for that [offer's outcome](CLOUD.md#hand-offs-between-members) and lets go only when Cloud says it ended. Cloud can still answer that after the project was deleted, so the chat goes on in one place only. A received copy of a project deleted before Cloud kept those answers can still be opened. A copy on one worker is discarded once another worker of the same person completed the offer.
 
 ### What an accepted offer carries
 
@@ -102,9 +106,9 @@ What the owner agreed to is stored with the offer: the files that look like secr
 
 `prepare` with a `check` is that word. It covers exactly the state in the check, and any other state needs another look.
 
-A ready chat rests: it takes no message, its provider session and timers end, and a restart doesn't change that. So nothing said after the copy was made can get lost. Cloud's `complete` is still the one switch of ownership. Until then the owner can take the chat back, which removes the copy and frees the chat. Its timers don't come back. Files that someone edits in the folder while the chat rests don't travel. They stay in the folder.
+A ready chat rests: it takes no message, its provider session and timers end, and a restart doesn't change that. So nothing said after the copy was made can get lost. Cloud's `complete` is still the one switch of ownership. Until then the owner can take the chat back, which removes the copy and frees the chat, also from the phone, which shows where the offer stands. Its timers don't come back. Files that someone edits in the folder while the chat rests don't travel. They stay in the folder.
 
-Repeating `prepare` returns the copy that exists. Worker schemas 84 and 85 hold the agreement and the moment the chat began to rest.
+Repeating `prepare` returns the copy that exists. Worker schemas 85 and 86 hold the agreement and the moment the chat began to rest.
 
 ### Moving or offering a chat that is already offered
 

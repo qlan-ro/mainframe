@@ -100,6 +100,30 @@ async fn both_people_learn_how_an_offer_ended_after_they_lost_the_project() {
 }
 
 #[tokio::test]
+async fn deleting_the_project_keeps_the_answer_about_a_chat_that_may_have_arrived() {
+    let h = Harness::new();
+    let t = team(&h).await;
+    let (done, open) = (accepted(&t, "done").await, accepted(&t, "open").await);
+    let complete = format!("{done}/complete");
+    let completed = t.olivia.post(&complete, worker(1)).await.data().clone();
+    let pending =
+        json!({"requestId":"p","sourceId":"p","recipientId":t.olivia_membership,"title":"Fix"});
+    let pending = format!("{OFFERS}/{}", t.james.post(OFFERS, pending).await.str("id"));
+
+    t.james.delete(NORTHWIND).await.data();
+    for person in [&t.james, &t.olivia] {
+        let mut kept = completed.clone();
+        kept["title"] = json!("");
+        assert_eq!(person.get(&done).await.data(), &kept, "without its title");
+        assert_eq!(person.get(&open).await.str("status"), "withdrawn");
+        let gone = person.get(&pending).await;
+        gone.fails(StatusCode::GONE, "project_deleted");
+    }
+    let stranger = h.client(&person("Third")).get(&done).await;
+    stranger.fails(StatusCode::GONE, "project_deleted");
+}
+
+#[tokio::test]
 async fn an_offer_makes_way_for_another_only_while_nobody_accepted_it() {
     let h = Harness::new();
     let t = team(&h).await;

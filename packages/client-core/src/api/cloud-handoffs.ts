@@ -42,8 +42,9 @@ export function createCloudHandoffsApi(transport: CloudTransport, projectId: str
   return {
     list: () => request<CloudHandoffOffer[]>(base),
     /**
-     * How one offer ended, also after this person lost the project. 410 when the project is deleted. 404 only says
-     * that this account has no part in the offer, so it is no reason to drop what a worker keeps for it.
+     * How one offer ended, also after this person lost the project. Of a deleted project Cloud still knows the offers
+     * somebody accepted, without their titles, and answers 410 for the others. 404 only says that this account has no
+     * part in the offer, so it is no reason to drop what a worker keeps for it.
      */
     outcome: (id: string) => request<CloudHandoffOffer>(`${base}/${cloudId(id)}`),
     create: ({ sourceId, recipientId, title, requestId }: NewCloudHandoffOffer) =>

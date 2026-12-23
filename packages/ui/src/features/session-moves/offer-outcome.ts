@@ -4,7 +4,7 @@ import type { CloudHandoffOffer } from '@qlan-ro/mainframe-client-core/api/cloud
 import type { Account } from '../cloud/account';
 import { handoffsApi, isOpenOffer, useOffersStore, type WatchedProject } from './offers';
 
-/** `gone` with its project. Undefined says nothing: Cloud can't be asked, or another account's offer is meant. */
+/** `gone` with its project, before anybody accepted it. Undefined says nothing: Cloud can't be asked, or another account's offer is meant. */
 export type Outcome = CloudHandoffOffer | 'gone' | undefined;
 
 const settled = new WeakMap<Account, Map<string, Outcome>>();
@@ -49,7 +49,8 @@ export async function settleLeft(account: Account, projects: readonly WatchedPro
   if (account.signal.aborted || !outcomes.size) return;
   const settle = (offer: CloudHandoffOffer) => {
     const outcome = outcomes.get(offer.id) ?? offer;
-    return outcome === 'gone' ? [] : [outcome];
+    // A deleted project's outcome comes without the title.
+    return outcome === 'gone' ? [] : [{ ...outcome, title: offer.title }];
   };
   useOffersStore.setState(({ projects: known }) => ({
     projects: Object.fromEntries(
