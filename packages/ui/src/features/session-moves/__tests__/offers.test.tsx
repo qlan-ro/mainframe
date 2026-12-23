@@ -1,6 +1,8 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { CloudHandoffOffer } from '@qlan-ro/mainframe-client-core/api/cloud-handoffs';
+import { refreshCloud } from '../../cloud/workspace';
+import { OfferSync } from '../OfferSync';
 import { refreshOffers } from '../offers';
 import { DaemonPortProvider } from '../../sessions/runtime/daemon-port-context';
 import { devicePeer, fakeCloud, offerOf } from './hand-off-fixtures';
@@ -123,4 +125,21 @@ it('tells the recipient when the sender took the chat back', async () => {
   await act(async () => void (await refreshOffers(cloud.account, cloud.project.id)));
   expect(screen.getByText('Olivia took this chat back.')).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Accept and copy' })).toBeNull();
+});
+
+it('ends an open hand-off when the recipient is removed from the project', async () => {
+  const cloud = fakeCloud([inbound({ status: 'accepted' })]);
+  await signIn(cloud);
+  show(
+    <>
+      <OfferSync />
+      <TakeOverDialog offer={inbound({ status: 'accepted' })} close={vi.fn()} />
+    </>,
+  );
+  cloud.state.offers = [];
+  cloud.state.unlisted = [inbound({ status: 'withdrawn' })];
+  cloud.state.left = true;
+  await act(refreshCloud);
+  expect(await screen.findByText('You’re no longer in this project. The chat stays with Olivia.')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
 });

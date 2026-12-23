@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used, reason = "test assertions")]
 
+mod access;
 mod artifacts;
 mod backup;
 mod bots;

@@ -93,7 +93,10 @@ async fn get_folders(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> 
 
 /// Refuses while a chat runs in the project directory itself; a worktree chat
 /// keeps its own directory whatever the project's links are.
-async fn refuse_moving_running_chats(ctx: &AppCtx, project_id: &str) -> Result<(), Response> {
+pub(super) async fn refuse_moving_running_chats(
+    ctx: &AppCtx,
+    project_id: &str,
+) -> Result<(), Response> {
     let pid = project_id.to_string();
     let chats = ctx
         .core

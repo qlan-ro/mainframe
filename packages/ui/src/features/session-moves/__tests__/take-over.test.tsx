@@ -101,6 +101,17 @@ it('waits for the sender’s worker, and copies once it is back', async () => {
   expect(await screen.findByTestId('take-over-review', {}, { timeout: 7000 })).toBeVisible();
 }, 10_000);
 
+it('doesn’t call a sender offline who only has yet to send', async () => {
+  const { cloud } = await open();
+  await chooseThisMac();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Accept and copy' })).toBeEnabled());
+  cloud.state.unbound = true;
+  press('Accept and copy');
+  expect(await screen.findByTestId('take-over-waiting')).toHaveTextContent(
+    'Waiting for Olivia’s worker to send the chat',
+  );
+});
+
 it('says when the files didn’t arrive, and tries again with a new grant', async () => {
   const mine = recipientWorker({ arrives: { state: 'failed', error: 'The connection closed.' } as never });
   await copy(mine);
@@ -122,6 +133,23 @@ it('clones the project the sender named when this worker lacks it', async () => 
   expect(await screen.findByTestId('take-over-review')).toBeVisible();
   const cloned = network.calls.find((call) => call.key === 'POST /api/projects/clones')!.body;
   expect(cloned).toMatchObject({ url: 'https://example.com/north.git', folder: '~/North' });
+});
+
+it('gives the shared project its first folder when it has none here', async () => {
+  const clone = { id: 'x', url: 'u', folder: 'f', status: 'done', projectId: 'p1' };
+  const other = { id: 'p2', name: 'Notes', path: '/home/ana/projects/notes', kind: 'path' };
+  const { network } = await open(recipientWorker(), inbound(), {
+    'GET /api/projects': [{ id: 'p1', name: 'North', path: '/data/projects/north', kind: 'named' }, other],
+    'GET /api/projects/p1/folders': [],
+    'POST /api/projects/clones': clone,
+  });
+  await chooseThisMac();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Accept and copy' })).toBeEnabled());
+  expect(screen.getByRole('combobox', { name: 'Project on This Mac' })).toHaveTextContent('Clone North there');
+  press('Accept and copy');
+  expect(await screen.findByTestId('take-over-review')).toBeVisible();
+  const cloned = network.calls.find((call) => call.key === 'POST /api/projects/clones')!.body;
+  expect(cloned).toMatchObject({ folder: '/home/ana/projects/North', projectId: 'p1' });
 });
 
 it('continues where it stopped: files that arrived are not sent for again', async () => {

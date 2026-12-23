@@ -71,3 +71,13 @@ it('settles a missed confirmation without requiring the user to reopen the sessi
   expect(screen.queryByTestId('composer')).toBeNull();
   expect(moveRecords.of(sourceId, chatId)).toHaveLength(0);
 });
+
+it('names the worker again after a restart of the app', async () => {
+  const id = `worker:${'d'.repeat(32)}`;
+  localStorage.setItem('mf-worker-labels', JSON.stringify({ state: { [id]: 'Studio' }, version: 0 }));
+  vi.resetModules();
+  const restarted = await import('../MoveAwareComposer');
+  request.mockResolvedValue({ ...link, workerId: id });
+  render(<restarted.MoveAwareComposer variant="main" readOnly={false} />);
+  expect(await screen.findByText(/Continued on Studio · This original is read-only/)).toBeTruthy();
+});

@@ -141,13 +141,13 @@ impl Guard {
     }
 
     /// Resolves once a periodic check stops confirming access.
-    pub(crate) async fn revoked(self) {
+    pub(crate) async fn revoked(self) -> Denied {
         let mut every = tokio::time::interval(self.checker.config().recheck);
         every.tick().await;
         loop {
             every.tick().await;
-            if self.checker.check(&self.proof).await.is_err() {
-                return;
+            if let Err(denied) = self.checker.check(&self.proof).await {
+                return denied;
             }
         }
     }
