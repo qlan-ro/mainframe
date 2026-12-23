@@ -57,7 +57,7 @@ export function NamedTunnelSection({
 
   const handleClear = useCallback(async () => {
     const confirmed = await requestConfirm({
-      title: `Clear the configuration for ${savedUrl}?`,
+      title: savedUrl ? `Clear the configuration for ${savedUrl}?` : 'Clear the tunnel configuration?',
       body: 'The tunnel stops and its saved token is deleted. To use it again you need the token from Cloudflare.',
       confirmLabel: 'Clear Configuration',
       destructive: true,
