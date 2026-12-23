@@ -78,7 +78,7 @@ export function ActiveTasksStrip({ chatId }: { chatId: string }) {
             onPress={() => setSheetOpen(true)}
             style={{ minHeight: TRAY_ROW_HEIGHT, paddingHorizontal: 12, justifyContent: 'center' }}
           >
-            <Text style={{ color: t.accent, fontSize: 13, fontWeight: '600' }}>All tasks</Text>
+            <Text style={{ color: t.accentInk, fontSize: 13, fontWeight: '600' }}>All tasks</Text>
           </Pressable>
         </>
       )}

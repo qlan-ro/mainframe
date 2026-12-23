@@ -1,5 +1,5 @@
 /** What the agent works from: memory files, the session's files and skills, and its attachments. */
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { SessionAttachment, SessionContext } from '@qlan-ro/mainframe-types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -88,6 +88,19 @@ describe('context sections', () => {
     expect(screen.queryByTestId('session-panel-skills-empty')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(state.retry).toHaveBeenCalledOnce();
+  });
+
+  it('gives each attachment tile the focus and its whole file name', async () => {
+    renderSections({
+      attachments: [
+        { id: 'a1', name: 'orders-2026-november-final.csv', mediaType: 'text/csv', sizeBytes: 1, kind: 'file' },
+      ] as SessionAttachment[],
+    });
+    const tile = screen.getByRole('img', { name: 'orders-2026-november-final.csv' });
+    expect(tile).toHaveTextContent('.csv');
+    act(() => tile.focus());
+    expect(tile).toHaveFocus();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('orders-2026-november-final.csv');
   });
 
   it('lists memory files, the global ones first, with an estimated size', () => {

@@ -21,8 +21,6 @@ import {
   CommandSeparator,
 } from '@/components/ui/command';
 import { BranchIcon } from '@/components/ui/glyphs';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { MENU_DETAIL, MENU_ITEM, MENU_SEPARATOR } from '@/components/ui/menu-item';
 import { MenuSearch } from '@/components/ui/menu-search';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -35,7 +33,6 @@ import { patchDraftConfig, type DraftCfg } from '@/features/sessions/runtime/dra
 import { abandonCreateForLocal } from '@/features/sessions/runtime/new-thread-coordinator';
 import { moveDraft } from '@/features/sessions/new-thread/move-draft';
 import { useProjectsStore } from '@/store/projects';
-import { validateBranchName } from '../config-toolbar/WorktreeNewForm';
 import { ComposerHint } from '../composer-card-context';
 import {
   DETACHED_WORKTREE_REASON,
@@ -46,6 +43,7 @@ import {
   type DraftEnvironment,
 } from './draft-environment';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { NewBranchName } from './NewBranchName';
 import { setProjectBranch, useProjectBranch } from './project-branches';
 
 interface BranchData {
@@ -103,7 +101,8 @@ function TriggerLabel({ env, branch }: { env: DraftEnvironment; branch: string |
     case 'new-worktree':
       return (
         <>
-          New worktree <span className="text-muted-foreground">from</span>{' '}
+          New worktree <span className="font-medium text-foreground">{env.branchName}</span>{' '}
+          <span className="text-muted-foreground">from</span>{' '}
           <span className="font-medium text-foreground">{env.base}</span>
         </>
       );
@@ -145,30 +144,6 @@ function TwoLine({ title, detail }: { title: string; detail: string }) {
       <span className="truncate">{title}</span>
       <span className={cn(MENU_DETAIL, 'truncate')}>{detail}</span>
     </span>
-  );
-}
-
-function NewBranchName({ name, onChange }: { name: string; onChange: (name: string) => void }) {
-  const [text, setText] = useState(name);
-  const invalid = validateBranchName(text);
-  return (
-    <div className="flex flex-col gap-1 border-t border-border px-2 py-2" onKeyDown={(e) => e.stopPropagation()}>
-      <Label htmlFor="composer-new-branch-name" className="text-xs text-muted-foreground">
-        New branch
-      </Label>
-      <Input
-        id="composer-new-branch-name"
-        data-testid="composer-worktree-branch-name"
-        value={text}
-        aria-invalid={invalid != null}
-        onChange={(e) => {
-          setText(e.target.value);
-          if (validateBranchName(e.target.value) == null) onChange(e.target.value);
-        }}
-        className="h-7 text-sm"
-      />
-      {invalid && <span className="text-xs text-fail">{invalid}</span>}
-    </div>
   );
 }
 
@@ -221,11 +196,15 @@ export function DraftBranchPicker({
     setOpen(false);
     setManaging(true);
   };
+  const suggested = () =>
+    suggestBranchName(
+      local,
+      worktrees.map((wt) => wt.path),
+    );
   const toggleNewWorktree = () => {
     if (env.kind === 'new-worktree') set({ kind: 'local' });
     else if (canUseGit) {
-      const paths = worktrees.map((wt) => wt.path);
-      set({ kind: 'new-worktree', base: current ?? 'main', branchName: suggestBranchName(local, paths) });
+      set({ kind: 'new-worktree', base: current ?? 'main', branchName: suggested() });
     }
   };
   const toggleTemporary = () => {
@@ -379,7 +358,11 @@ export function DraftBranchPicker({
             </CommandList>
           </Command>
           {env.kind === 'new-worktree' && (
-            <NewBranchName name={env.branchName} onChange={(branchName) => set({ ...env, branchName })} />
+            <NewBranchName
+              name={env.branchName}
+              suggested={data.branches ? suggested() : undefined}
+              onChange={(branchName) => set({ ...env, branchName })}
+            />
           )}
         </PopoverContent>
       </Popover>

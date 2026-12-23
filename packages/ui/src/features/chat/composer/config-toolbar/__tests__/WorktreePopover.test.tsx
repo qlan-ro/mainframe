@@ -102,6 +102,17 @@ describe('a new worktree', () => {
     expect(git.enableWorktree).toHaveBeenCalledExactlyOnceWith(31415, 'c1', base, 'feat/new');
   });
 
+  it('starts with a free name filled in, ready to create', async () => {
+    git.getProjectWorktrees.mockResolvedValueOnce([{ path: '/wt/session-1', branch: 'refs/heads/other' }]);
+    open();
+    expect(await find('branch-name')).toHaveValue('session-2');
+    expect(part('popover')).toHaveTextContent('Move to a worktree');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create and move' }));
+
+    await waitFor(() => expect(git.enableWorktree).toHaveBeenCalledExactlyOnceWith(31415, 'c1', 'main', 'session-2'));
+  });
+
   it('is not made without a valid branch name', async () => {
     open();
     const name = await find('branch-name');

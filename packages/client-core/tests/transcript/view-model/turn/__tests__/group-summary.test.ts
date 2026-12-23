@@ -47,7 +47,8 @@ it('counts a command that only read or searched as what it did', () => {
 
 it('folds a long tail, and counts tools it has no word for', () => {
   const parts = [call('WebFetch', { url: 'a' }), call('mcp__github__get_issue', {}), read('a'), bash('x'), edit('b')];
-  expect(groupSummary(parts).label).toBe('Edited 1 file, read 1 file, ran 1 command, 2 more');
+  const again = [call('WebFetch', { url: 'b' }), call('mcp__github__get_issue', {})];
+  expect(groupSummary([...parts, ...again]).label).toBe('Edited 1 file, read 1 file, ran 1 command, 4 more calls');
   expect(groupSummary([call('TodoWrite', {}), call('NotebookEdit', {})])).toEqual({
     label: 'Called 2 tools',
     kind: 'unknown',

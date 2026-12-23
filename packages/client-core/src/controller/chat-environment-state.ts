@@ -83,7 +83,7 @@ function persistedContextUsage(chat: Chat | null): ChatThreadState['contextUsage
   return { percentage: (total / max) * 100, totalTokens: total, maxTokens: max };
 }
 
-/** True when every composer-toolbar field of two chats is equal (ignores cost/token/updatedAt churn). */
+/** True when every composer-toolbar field of two chats, and a delegated task's status, is equal (ignores cost/token/updatedAt churn). */
 function sameComposerConfig(a: Chat | null, b: Chat): boolean {
   return (
     a !== null &&
@@ -106,7 +106,8 @@ function sameComposerConfig(a: Chat | null, b: Chat): boolean {
     a.baseBranch === b.baseBranch &&
     a.noProject === b.noProject &&
     a.contextLostAt === b.contextLostAt &&
-    a.sideChatId === b.sideChatId
+    a.sideChatId === b.sideChatId &&
+    a.delegation?.status === b.delegation?.status
   );
 }
 

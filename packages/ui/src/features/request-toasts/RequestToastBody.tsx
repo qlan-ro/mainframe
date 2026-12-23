@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { openSessionById } from '@/lib/session-nav';
 import { mfToast } from '@/lib/toast';
@@ -8,18 +9,21 @@ import { buildAskUserQuestionResponse, buildOptionResponse } from '../chat/gates
 import type { ReplyFn } from '../chat/gates/gate-types';
 import { grantLines, readSuggestions } from '../chat/gates/permission-grants';
 import { visibleLine } from '../chat/gates/visible-text';
-import { gateKind, gateKinds, simpleQuestion } from './request-model';
+import { gateKind, gateKinds, requestSummary, simpleQuestion, type RequestKind } from './request-model';
 
 interface Action {
   id: string;
   label: string;
   run: () => void | Promise<void>;
+  /** The answer to lead with, told by what it does and never by its place. */
+  main?: boolean;
   disabled?: boolean;
 }
 
 export interface RequestToast {
   key: string;
   kind: 'gate' | 'worktree';
+  asks: RequestKind;
   chatId: string;
   time: number;
   session: string;
@@ -31,11 +35,16 @@ export interface RequestToast {
 
 const optionLabels: Record<string, string> = {
   allow_once: 'Allow once',
-  allow_always: 'Allow always',
-  reject_once: 'Deny',
+  allow_always: 'Always allow',
+  reject_once: 'Reject',
 };
 
-function toolActions(entry: ChatPermissionEntry, reply: ReplyFn) {
+interface GateBody extends Pick<RequestToast, 'description' | 'storedOrder' | 'actions'> {
+  /** The toast cannot show all that is asked. */
+  hidden: boolean;
+}
+
+function toolActions(entry: ChatPermissionEntry, reply: ReplyFn): GateBody {
   const { input, suggestions } = entry.request;
   const args = Object.entries(input);
   const target = args
@@ -65,20 +74,28 @@ function toolActions(entry: ChatPermissionEntry, reply: ReplyFn) {
     const label = option.kind === 'allow_always' && !grantText ? option.name : optionLabels[option.kind];
     if (!label || (!canShowTarget && option.kind !== 'reject_once')) return [];
     if (option.kind === 'allow_always' && !canShowGrants) return [];
-    return [{ id: option.optionId, label, run: () => reply(buildOptionResponse(entry, option), option.optionId) }];
+    return [
+      {
+        id: option.optionId,
+        label,
+        main: option.kind === 'allow_once',
+        run: () => reply(buildOptionResponse(entry, option), option.optionId),
+      },
+    ];
   });
   const description = [name, canShowTarget ? target : 'Open the session for details.'];
-  if (canShowTarget && canShowGrants && grantText) description.push(`Allow always saves ${grantText}.`);
-  return { description: description.join(' · '), storedOrder: canShowTarget, actions };
+  if (canShowTarget && canShowGrants && grantText) description.push(`Always allow saves ${grantText}.`);
+  return { description: description.join(' · '), storedOrder: canShowTarget, hidden: !canShowTarget, actions };
 }
 
 export function describeGate(entry: ChatPermissionEntry, reply: ReplyFn, chatId: string) {
   const kind = gateKind(entry);
   const question = kind === 'question' ? simpleQuestion(entry.request.input.questions) : undefined;
-  const body =
+  const { hidden, ...body }: GateBody =
     kind === 'tool'
       ? toolActions(entry, reply)
       : {
+          hidden: !question,
           description:
             question?.question ?? (kind === 'plan' ? 'Review the plan in its session.' : 'Answer in the session.'),
           actions:
@@ -95,19 +112,19 @@ export function describeGate(entry: ChatPermissionEntry, reply: ReplyFn, chatId:
                 ),
             })) ?? [],
         };
+  const open: Action = {
+    id: 'open-session',
+    label: 'Open session',
+    main: hidden,
+    run: () => {
+      openSessionById(chatId);
+    },
+  };
   return {
     ...body,
+    asks: kind,
     title: gateKinds[kind],
-    actions: [
-      ...body.actions,
-      {
-        id: 'open-session',
-        label: 'Open session',
-        run: () => {
-          openSessionById(chatId);
-        },
-      },
-    ],
+    actions: hidden ? [open, ...body.actions] : [...body.actions, open],
   };
 }
 
@@ -140,13 +157,14 @@ export function RequestGroupBody({
     if (claimFocus()) summary.current?.focus();
   }, [claimFocus]);
   return (
-    <details>
+    <details className="group/requests">
       <summary
         ref={summary}
         data-testid="request-toast-session-group"
-        className="cursor-pointer rounded-sm focus-visible:focus-line"
+        className="flex cursor-pointer list-none items-center gap-1 rounded-sm focus-visible:focus-line [&::-webkit-details-marker]:hidden"
       >
-        {requests.length} pending requests
+        {requestSummary(requests.map((request) => request.asks))}
+        <ChevronRight aria-hidden className="size-3.5 shrink-0 group-open/requests:rotate-90" />
       </summary>
       <div className="mt-2 flex flex-col gap-3">
         {requests.map((request) => (
@@ -181,12 +199,12 @@ function RequestToastActions({ request }: { request: RequestToast }) {
 
   return (
     <div data-request-actions="" className="flex flex-wrap justify-end gap-1.5">
-      {request.actions.map((action, index) => (
+      {request.actions.map((action) => (
         <button
           key={action.id}
           type="button"
           data-button=""
-          data-cancel={index === 0 ? undefined : ''}
+          data-cancel={action.main ? undefined : ''}
           className="max-w-full disabled:cursor-not-allowed disabled:opacity-50"
           disabled={action.disabled || (answering && action.id !== 'open-session')}
           onClick={() => void invoke(action)}

@@ -5,6 +5,7 @@
  * behind it or not hold the chat at all.
  */
 import { isTerminalTaskStatus, type TaskStatus } from '@qlan-ro/mainframe-types';
+import type { RowStatus } from '../messages/turn/tool-icons';
 
 export interface TaskSources {
   readonly delivered?: TaskStatus;
@@ -26,4 +27,32 @@ export function taskStatusOf({ delivered, listed, launched }: TaskSources): Task
  */
 export function resumed(status: TaskStatus, chatRunning: boolean): boolean {
   return chatRunning && (status === 'completed' || status === 'interrupted');
+}
+
+export const TASK_ROW_STATUS: Record<TaskStatus, RowStatus> = {
+  queued: 'queued',
+  running: 'running',
+  waiting: 'needs-you',
+  completed: 'success',
+  failed: 'failed',
+  cancelled: 'stopped',
+  interrupted: 'interrupted',
+};
+
+/** A task's status in words: on its row in the transcript and in its tab. */
+export const TASK_LABELS: Partial<Record<RowStatus, string>> = {
+  queued: 'queued',
+  running: 'running',
+  'needs-you': 'waiting on you',
+  success: 'completed',
+  failed: 'failed',
+  stopped: 'stopped',
+  interrupted: 'interrupted',
+  unknown: 'no result',
+};
+
+/** `needsYou`: the task's chat, or one below it, has an open request. `going`: its chat runs. */
+export function taskRowStatus(task: TaskStatus, needsYou: boolean, going: boolean): RowStatus {
+  if (needsYou) return 'needs-you';
+  return resumed(task, going) ? 'running' : TASK_ROW_STATUS[task];
 }

@@ -17,7 +17,7 @@ import { ArrowLeftToLine, Bot, MessageSquare, Split } from 'lucide-react';
 import { useIsConnected } from '@/app/ConnectionStatusContext';
 import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
-import { resumed } from '@/features/chat/orchestration/task-standing';
+import { agentOutcome } from '@/features/chat/messages/turn/agent-outcome';
 import { findByChatId } from '@/features/chat/orchestration/use-session-items';
 import { TaskChatSteps } from '@/features/chat/orchestration/TaskChatSteps';
 import { ChatThread } from '@/features/chat/thread/ChatThread';
@@ -33,10 +33,11 @@ import { cancelDelegatedTask } from '@/lib/api/background-tasks';
 import { useAdaptersStore } from '@/store/adapters';
 import { useLayoutStore } from '@/store/layout';
 import type { ChatTabRole, RunTab } from '@/store/run-pane';
-import { AgentStatusLabel, ConversationHeader, StopButton, type AgentStatus } from './ConversationHeader';
+import { ConversationHeader, StopButton } from './ConversationHeader';
 import { ChatHeaderParentLink } from '@/features/chat/thread/ChatHeaderParentLink';
 import { DraftKeeper } from './DraftKeeper';
 import { useDeclareConversation } from './mounted-conversations';
+import { listedTaskStatus, TaskStatusLabel, useUnlistedTaskStatus } from './task-tab';
 import { useConversationThread } from './use-conversation-thread';
 import { OwnFiles } from './OwnFiles';
 
@@ -104,16 +105,7 @@ function Unlisted({ chatId }: { chatId: string }) {
   return <Missing chatId={chatId} />;
 }
 
-/** As the task's row in its parent's transcript says it (T1c). */
-function taskStatus({ delegation, hasPending, delegatedWaiting, isRunning }: SessionCustom): AgentStatus {
-  const status = delegation?.status ?? 'completed';
-  if (hasPending || delegatedWaiting || status === 'waiting') return 'needs-you';
-  if (resumed(status, isRunning === true)) return 'running';
-  return status === 'interrupted' ? 'stopped' : status;
-}
-
 function TaskControls({ chatId, title, custom }: { chatId: string; title: string; custom: SessionCustom }) {
-  const status = taskStatus(custom);
   const { delegation, parentChatId } = custom;
   const { onStop, stopping } = useStop(
     title,
@@ -124,7 +116,7 @@ function TaskControls({ chatId, title, custom }: { chatId: string; title: string
   );
   return (
     <>
-      <AgentStatusLabel status={status} testId={`workspace-chat-status-${chatId}`} />
+      <TaskStatusLabel chatId={chatId} status={listedTaskStatus(custom)} />
       {onStop && <StopButton title={title} busy={stopping} onStop={onStop} testId={`workspace-chat-stop-${chatId}`} />}
     </>
   );
@@ -219,6 +211,7 @@ function Conversation({ tab, chatId, itemId, active }: ChatTabBodyProps & { item
 }
 
 function UnlistedTask({ tab, chatId }: ChatTabBodyProps) {
+  const status = useUnlistedTaskStatus(chatId);
   if (!useIsConnected()) return <Notice chatId={chatId} text="Waiting for the connection…" />;
   return (
     <>
@@ -228,6 +221,7 @@ function UnlistedTask({ tab, chatId }: ChatTabBodyProps) {
         title={tab.title}
         kind="Delegated task"
       >
+        {status !== 'unknown' && <TaskStatusLabel chatId={chatId} status={status} />}
         <PromoteChat chatId={chatId} itemId={chatId} />
       </ConversationHeader>
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
@@ -236,7 +230,7 @@ function UnlistedTask({ tab, chatId }: ChatTabBodyProps) {
           taskId={chatId}
           messageId={tab.id}
           toolCallId={tab.id}
-          outcome="done"
+          outcome={agentOutcome(status)}
           fullTranscript
         />
       </div>

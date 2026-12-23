@@ -9,14 +9,22 @@ export const ROUND =
 export const FILLED = 'border-foreground bg-foreground text-card hover:bg-foreground hover:text-card hover:opacity-85';
 export const IDLE = 'border-input text-faint';
 
-export function SendButton({ ready, testId = "chat-composer-send" }: { ready: boolean; testId?: string }) {
+export function SendButton({
+  ready,
+  label = 'Send',
+  testId = 'chat-composer-send',
+}: {
+  ready: boolean;
+  label?: string;
+  testId?: string;
+}) {
   return (
-    <ComposerHint label="Send ↵">
+    <ComposerHint label={`${label} ↵`}>
       <InputGroupButton
         size="sm"
         type="submit"
         data-testid={testId}
-        aria-label="Send"
+        aria-label={label}
         disabled={!ready}
         className={cn(ROUND, ready ? FILLED : IDLE)}
       >
