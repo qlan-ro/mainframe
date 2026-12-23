@@ -28,6 +28,7 @@ mod chats;
 mod claude_cost;
 #[path = "create_atomicity.rs"]
 mod create_atomicity;
+mod credentials;
 #[path = "delegated_tasks.rs"]
 mod delegated_tasks;
 #[path = "devices.rs"]
