@@ -47,9 +47,6 @@ async fn actions_must_fit_the_latest_observation() {
     rig.grant("chat", ComputerMode::SeeAndControl).await;
     let old = rig.look("chat").await.unwrap();
     let look = rig.look("chat").await.unwrap();
-    let point = |x, y| Action::Press {
-        target: Target::Point { x, y },
-    };
     let text = |text: String| Action::SetText {
         element: "e2".into(),
         text: Private(text),
@@ -64,7 +61,6 @@ async fn actions_must_fit_the_latest_observation() {
         (&look, vec![], ComputerError::InvalidActions),
         (&look, vec![press("e1"); 6], ComputerError::InvalidActions),
         (&look, vec![press("e9")], ComputerError::UnknownElement),
-        (&look, vec![point(800, 1)], ComputerError::OutsideWindow),
         (
             &look,
             vec![text("x".repeat(2_001))],
@@ -79,12 +75,12 @@ async fn actions_must_fit_the_latest_observation() {
     }
     assert_eq!(rig.acts_received(), 0);
 
-    let batch = vec![press("e1"), text("hunter2".into()), key("s"), point(1, 1)];
+    let batch = vec![press("e1"), text("hunter2".into()), key("s"), press("e2")];
     let acted = act(&rig, &look, batch).await.unwrap();
     assert_eq!(statuses(&acted), [OutcomeStatus::Done; 4]);
     assert_eq!(
         acted.row,
-        "Pressed Save, typed text, pressed a key, pressed a spot in Notes"
+        "Pressed Save, typed text, pressed a key, pressed an item in Notes"
     );
     // Everything went as asked, so the same observation still serves.
     let acted = act(&rig, &look, vec![press("e2")]).await.unwrap();

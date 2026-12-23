@@ -23,7 +23,7 @@ import os
         session = Session(
             Session.Parts(
                 engine: MacEngine(), apps: MacApps(), panels: MacPanels(), sign: MacSign(),
-                permissions: MacPermissions(personWatch: personWatch), clock: SystemClock()))
+                permissions: MacPermissions(personWatch: personWatch), clock: SystemClock(), vault: Self.vault))
         super.init()
         personWatch.acted = { [weak self] pid, isHolding in self?.session.personActed(in: pid, isHolding: isHolding) }
     }
@@ -58,6 +58,15 @@ import os
         session.endEverythingForQuit()
         HeldInput.shared.releaseAll()
         server?.stop()
+    }
+
+    private static var vault: any Vault {
+        #if DEVELOPMENT_ACCEPTS_ANY_DAEMON
+            let id = Bundle.main.bundleIdentifier ?? "computer-helper"
+            return FileVault(URL.applicationSupportDirectory.appending(path: "\(id)/always-allowed.json"))
+        #else
+            return KeychainVault()
+        #endif
     }
 
     private static var peer: any PeerCheck {

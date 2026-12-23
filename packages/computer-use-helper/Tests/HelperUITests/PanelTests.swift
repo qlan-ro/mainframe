@@ -90,20 +90,21 @@ import Testing
         #expect(box.answers == [])
     }
 
-    @Test func seeOnlyNarrowsTheAnswer() throws {
+    @Test func everyButtonGivesTheAnswerItNames() {
         let app = MacApp(name: "Shop", bundleId: "a.b", path: "/x", signer: nil, codeHash: nil, process: nil)
-        for (mode, count) in [(Mode.seeAndControl, 3), (.seeOnly, 2)] {
-            var answers: [Mode?] = []
-            let panel = MacPanels.approval(Question(chatTitle: "", app: app, mode: mode)) { answers.append($0) }
-            #expect(panel.buttons.count == count)
-            panel.buttons.last?.answer()
-            #expect(answers == [mode])
-            if count == 3 {
-                panel.buttons[0].answer()
-                panel.buttons[2].answer()
-                #expect(answers == [mode, .seeOnly])
-            }
+        var answers: [Allowed?] = []
+        func press(_ mode: Mode, always: Bool, _ titles: String...) -> [Allowed?] {
+            answers = []
+            let panel = MacPanels.approval(Question(chatTitle: "", app: app, mode: mode, canBeAlways: always)) { answers.append($0) }
+            for title in titles { panel.buttons.first { $0.title == title }?.answer() }
+            return answers
         }
+        let (once, always, no) = ("Allow for this chat", "Always allow this app", "Don’t allow")
+        let less = "See only, no clicking or typing"
+        #expect(press(.seeAndControl, always: true, once, always, no) == [Allowed(.seeAndControl), Allowed(.seeAndControl, isAlways: true), nil])
+        #expect(press(.seeAndControl, always: true, less, once, always) == [Allowed(.seeOnly), Allowed(.seeOnly, isAlways: true)])
+        #expect(press(.seeAndControl, always: false, always).isEmpty)
+        #expect(press(.seeOnly, always: true, less).isEmpty)
     }
 
     @Test func textFromAnAgentStaysAQuoteOnOneLine() {

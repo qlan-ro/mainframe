@@ -41,16 +41,23 @@ public struct MacApp: Equatable, Sendable {
     public let signer: String?
     /// Of the code that was signed, so another build is another app.
     public let codeHash: Data?
+    /// Who signed it, in a form that stays the same in the next version of the app. The code's own
+    /// hash when no team did, and `nil` for an app without a signature.
+    public let identity: String?
+    public let isBrowser: Bool
     public let process: ProcessName?
 
     public init(
-        name: String, bundleId: String, path: String, signer: String?, codeHash: Data?, process: ProcessName?
+        name: String, bundleId: String, path: String, signer: String?, codeHash: Data?, identity: String? = nil,
+        isBrowser: Bool = false, process: ProcessName?
     ) {
         self.name = name
         self.bundleId = bundleId
         self.path = path
         self.signer = signer
         self.codeHash = codeHash
+        self.identity = identity
+        self.isBrowser = isBrowser
         self.process = process
     }
 }
@@ -76,11 +83,25 @@ public struct Question: Equatable, Sendable {
     public let chatTitle: String
     public let app: MacApp
     public let mode: Mode
+    /// Whether the panel offers "Always allow this app".
+    public let canBeAlways: Bool
 
-    public init(chatTitle: String, app: MacApp, mode: Mode) {
+    public init(chatTitle: String, app: MacApp, mode: Mode, canBeAlways: Bool = false) {
         self.chatTitle = chatTitle
         self.app = app
         self.mode = mode
+        self.canBeAlways = canBeAlways
+    }
+}
+
+/// What the person allowed.
+public struct Allowed: Equatable, Sendable {
+    public let mode: Mode
+    public let isAlways: Bool
+
+    public init(_ mode: Mode, isAlways: Bool = false) {
+        self.mode = mode
+        self.isAlways = isAlways
     }
 }
 
@@ -88,7 +109,7 @@ public struct Question: Equatable, Sendable {
 /// person's own mouse or keyboard.
 @MainActor public protocol Panels: AnyObject {
     /// `nil` means no.
-    func ask(_ question: Question, answered: @escaping @MainActor (Mode?) -> Void)
+    func ask(_ question: Question, answered: @escaping @MainActor (Allowed?) -> Void)
     func confirm(_ subject: Subject, _ question: Question, answered: @escaping @MainActor (Bool) -> Void)
     /// Says that macOS now asks about the app too, and lets the person give up.
     func waitForMacOS(_ question: Question, gaveUp: @escaping @MainActor () -> Void)

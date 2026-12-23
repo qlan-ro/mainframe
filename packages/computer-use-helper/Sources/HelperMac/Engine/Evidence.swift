@@ -21,7 +21,6 @@ struct Evidence {
         }
     }
 
-    private static let patience = 1.0
     private let place: Place
     private let element: Element?
     private let before: Trace
@@ -45,31 +44,20 @@ struct Evidence {
         self.restless = restless
     }
 
-    /// Waits for a change, and says whether one came.
-    func isThere(_ work: Work) throws -> Bool {
-        let start = DispatchTime.now()
-        var looks = 0
-        while DispatchTime.now() < start + Self.patience {
-            try work.pause(0.04)
-            if Self.trace(place, element) != before { return true }
-            looks += 1
-            if looks % 4 == 0, hasNewPicture() { return true }
-        }
-        return hasNewPicture()
-    }
-
-    /// Like `isThere`, for a command that saves. It waits a little longer than the first change,
-    /// because a panel slides in after its window noticed the command.
-    func isSaved(_ work: Work) throws -> Bool {
-        var end = DispatchTime.now() + Self.patience
+    /// Waits for a change, and says whether one came. A command that saves is watched a little longer
+    /// than the first change, because a panel slides in after its window noticed the command.
+    func isThere(_ work: Work, within patience: Double = 1, isSave: Bool = false) throws -> Bool {
+        var end = DispatchTime.now() + patience
         var isChanged = false
+        var looks = 0
         while DispatchTime.now() < end {
             try work.pause(0.04)
-            if FilePanel.isOpen(in: place) { throw EngineError.refused(.savePanel) }
-            if !isChanged, Self.trace(place, element) != before {
-                isChanged = true
-                end = .now() + 0.4
-            }
+            if isSave, FilePanel.isOpen(in: place) { throw EngineError.refused(.savePanel) }
+            looks += 1
+            guard !isChanged, Self.trace(place, element) != before || looks % 4 == 0 && hasNewPicture() else { continue }
+            if !isSave { return true }
+            isChanged = true
+            end = .now() + 0.4
         }
         return isChanged || hasNewPicture()
     }

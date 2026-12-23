@@ -35,8 +35,6 @@ pub struct Acted {
 pub(crate) struct Look {
     pub id: String,
     elements: HashMap<String, (String, Private)>,
-    width: u32,
-    height: u32,
 }
 
 impl Look {
@@ -48,8 +46,6 @@ impl Look {
         Self {
             id: observation.observation_id.clone(),
             elements: observation.elements.iter().map(named).collect(),
-            width: observation.image.width,
-            height: observation.image.height,
         }
     }
 
@@ -97,11 +93,8 @@ impl Look {
     }
 
     fn check_target(&self, target: &Target) -> Result<(), ComputerError> {
-        match target {
-            Target::Element(id) => self.check_element(id),
-            Target::Point { x, y } if *x < self.width && *y < self.height => Ok(()),
-            Target::Point { .. } => Err(ComputerError::OutsideWindow),
-        }
+        let Target::Element(id) = target;
+        self.check_element(id)
     }
 }
 

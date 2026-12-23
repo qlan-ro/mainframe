@@ -9,11 +9,12 @@ import Foundation
         public let sign: any Sign
         public let permissions: any Permissions
         public let clock: any Clock
+        public let vault: any Vault
         public var timing = Timing()
 
         public init(
             engine: any Engine, apps: any Apps, panels: any Panels, sign: any Sign,
-            permissions: any Permissions, clock: any Clock, timing: Timing = Timing()
+            permissions: any Permissions, clock: any Clock, vault: any Vault, timing: Timing = Timing()
         ) {
             self.engine = engine
             self.apps = apps
@@ -21,6 +22,7 @@ import Foundation
             self.sign = sign
             self.permissions = permissions
             self.clock = clock
+            self.vault = vault
             self.timing = timing
         }
     }
@@ -29,7 +31,7 @@ import Foundation
         let request: AppRequest
         var app: MacApp?
         /// Set once the person said yes, while the app opens and macOS asks its own question.
-        var allowed: Mode?
+        var allowed: Allowed?
         var isWaitingForMacOS = false
         var expiry: Timer?
     }
@@ -38,6 +40,8 @@ import Foundation
         let name: GrantName
         let requestId: UInt64
         let question: Question
+        /// It stands on the list, so it ends when the app is taken off it.
+        let isAlways: Bool
         var look: Look?
         var consent = Consent()
     }
@@ -57,6 +61,8 @@ import Foundation
     var takeover: Timer?
     var cooledDownAt = -Double.infinity
     var isLocked = false
+    /// Bundle IDs of apps the person stopped an agent in. The next request for one is asked in any case.
+    var stoppedApps: Set<String> = []
     private var send: ((Outgoing) -> Void)?
     private var reported: [Permission]?
     private var lostAccess: Permission?
@@ -88,9 +94,13 @@ import Foundation
         case .observe(let id, let grant): observe(id, grant)
         case .act(let request): act(request)
         case .cancel(let chatId, let requestId): cancel(chatId, requestId)
+        case .listAlwaysAllowed(let id): reply(.alwaysAllowed(id: id, alwaysAllowed.apps))
+        case .revokeAlwaysAllowed(let id, let entryId): revoke(id, entryId)
         case .release(let name): if grant?.name == name { endGrant(.interrupted) }
         }
     }
+
+    var alwaysAllowed: AlwaysAllowed { AlwaysAllowed(vault: parts.vault) }
 
     func reply(_ message: Outgoing) { send?(message) }
 

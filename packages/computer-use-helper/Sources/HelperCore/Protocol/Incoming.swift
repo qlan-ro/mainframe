@@ -8,6 +8,8 @@ public enum Incoming: Equatable, Sendable {
     case act(ActRequest)
     case cancel(chatId: String, requestId: UInt64)
     case release(GrantName)
+    case listAlwaysAllowed(id: UInt64)
+    case revokeAlwaysAllowed(id: UInt64, entryId: String)
     /// From a newer daemon.
     case unknown
 }
@@ -71,7 +73,7 @@ public enum Mode: String, Codable, Sendable {
 
 extension Incoming: Decodable {
     private enum Key: String, CodingKey {
-        case type, id, chatId, chatTitle, app, mode, grantId, observationId, actions, requestId
+        case type, id, chatId, chatTitle, app, mode, grantId, observationId, actions, requestId, entryId
         case `protocol`
     }
 
@@ -120,6 +122,10 @@ extension Incoming: Decodable {
             )
         case "release":
             self = .release(try grant())
+        case "listAlwaysAllowed":
+            self = .listAlwaysAllowed(id: try id())
+        case "revokeAlwaysAllowed":
+            self = .revokeAlwaysAllowed(id: try id(), entryId: try message.decode(String.self, forKey: .entryId))
         default:
             self = .unknown
         }

@@ -37,15 +37,17 @@ final class AnswerPanel: NSPanel {
     }
 
     private static func stack(_ content: NSView, _ options: [AnswerButton], _ buttons: [AnswerButton]) -> NSView {
-        let row = NSStackView(views: buttons)
-        row.distribution = .fillEqually
-        row.spacing = 10
-        let all = NSStackView(views: [content] + options + [row])
+        // One below the other, as macOS lays out its own longer answers.
+        let column = NSStackView(views: buttons)
+        column.orientation = .vertical
+        column.spacing = 8
+        for button in buttons { button.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true }
+        let all = NSStackView(views: [content] + options + [column])
         all.orientation = .vertical
         all.alignment = .leading
         all.spacing = 16
         all.edgeInsets = NSEdgeInsets(top: 20, left: 20, bottom: 20, right: 20)
-        row.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
+        column.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
         return all
     }
 

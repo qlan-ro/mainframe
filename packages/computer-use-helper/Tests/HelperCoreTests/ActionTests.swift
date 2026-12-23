@@ -11,7 +11,7 @@ import Testing
         let cases: [(FakeEngine.Step, Outcome)] = [
             (.refuse(.elementGone), .init(.refused, .elementGone)),
             (.postAndFail(.savePanel), .init(.unknown, .savePanel)),
-            (.post(seen: false), .init(.unknown, .other)),
+            (.post(seen: false), .init(.unknown, .nothingChanged)),
         ]
         let grant = try await rig.grant()
         for (step, outcome) in cases {

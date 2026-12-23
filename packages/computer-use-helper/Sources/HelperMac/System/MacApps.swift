@@ -109,7 +109,8 @@ public final class MacApps: Apps {
         guard let bundle = Bundle(path: path), let bundleId = bundle.bundleIdentifier else { return .notFound }
         let code = process.map { CodeIdentity(pid: $0.pid) } ?? CodeIdentity(path: path)
         let claimed = code.bundleIds.union([bundleId]).union(surroundingIds(of: url))
-        if claimed.contains(where: Blocked.contains) || AppKind(bundle, webApps: webApps).isBlocked { return .blocked }
+        let kind = AppKind(bundle, webApps: webApps)
+        if claimed.contains(where: Blocked.contains) || kind.isBlocked { return .blocked }
         let info = bundle.localizedInfoDictionary ?? [:]
         let plist = bundle.infoDictionary ?? [:]
         let name = [info, plist].lazy
@@ -118,7 +119,8 @@ public final class MacApps: Apps {
         return .app(
             MacApp(
                 name: name ?? url.deletingPathExtension().lastPathComponent, bundleId: bundleId, path: path,
-                signer: code.signer, codeHash: code.codeHash, process: process))
+                signer: code.signer, codeHash: code.codeHash, identity: code.identity, isBrowser: kind.isBrowser,
+                process: process))
     }
 
     /// A helper app inside a blocked one is that app too.

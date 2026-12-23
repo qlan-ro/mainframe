@@ -82,7 +82,7 @@ async fn acting_reports_every_outcome_and_never_the_typed_text() {
         { "kind": "setText", "element": "e2", "text": "hunter2" },
         { "kind": "press", "target": { "element": "e1" } },
         { "kind": "key", "key": "b", "modifiers": ["command"] },
-        { "kind": "scroll", "target": { "point": { "x": 1, "y": 2 } }, "dy": 40 }
+        { "kind": "scroll", "target": { "element": "e2" }, "dy": 40 }
     ]);
     let args = json!({ "observationId": look, "actions": actions });
     let acted = c.call("chat", "computer_act", args).await;
@@ -98,6 +98,7 @@ async fn acting_reports_every_outcome_and_never_the_typed_text() {
     assert!(!acted.to_string().contains("hunter2"));
     for bad in [
         json!({ "observationId": look, "actions": [{ "kind": "hunter2" }] }),
+        json!({ "observationId": look, "actions": [{ "kind": "press", "target": { "point": { "x": 1, "y": 2 } } }] }),
         json!({ "observationId": look, "actions": "hunter2" }),
         json!({ "observationId": look, "actions": [{ "kind": "setText", "element": "e9", "text": "hunter2" }] }),
     ] {

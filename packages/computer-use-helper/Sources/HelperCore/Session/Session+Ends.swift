@@ -52,9 +52,22 @@ extension Session {
     }
 
     func stopPressed(_ name: GrantName) {
-        guard grant?.name == name else { return }
+        guard let grant, grant.name == name else { return }
+        stoppedApps.insert(grant.question.app.bundleId.lowercased())
         endGrant(.interrupted)
         reply(.stopped(name))
+    }
+
+    /// Takes an app off the list, and away from a chat that has it because of the list.
+    func revoke(_ id: UInt64, _ entryId: String) {
+        guard let removed = alwaysAllowed.remove(entryId) else { return reply(.failed(id: id, .other)) }
+        func isRemoved(_ app: MacApp?) -> Bool { removed.contains { entry in app.map { entry.isFor($0.bundleId) } ?? false } }
+        if question?.allowed?.isAlways == true, isRemoved(question?.app) { endQuestion(.interrupted) }
+        if let grant, grant.isAlways, isRemoved(grant.question.app) {
+            endGrant(.interrupted)
+            reply(.stopped(grant.name))
+        }
+        reply(.alwaysAllowed(id: id, alwaysAllowed.apps))
     }
 
     func appChanged(_ name: GrantName) {

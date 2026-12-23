@@ -2,7 +2,7 @@
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use mainframe_types::computer::ComputerApp;
+use mainframe_types::computer::{AlwaysAllowedApp, ComputerApp, ComputerMode};
 
 use crate::blocked::is_blocked;
 use crate::protocol::{
@@ -46,6 +46,19 @@ pub fn window(observation_id: &str) -> Observation {
     }
 }
 
+/// The one app the person always allows.
+#[must_use]
+pub fn always_allowed() -> AlwaysAllowedApp {
+    AlwaysAllowedApp {
+        entry_id: "a_1".into(),
+        name: APP_NAME.into(),
+        bundle_id: "com.apple.Notes".into(),
+        signer: Some("Apple".into()),
+        mode: ComputerMode::SeeAndControl,
+        allowed_at: 1_766_448_000_000,
+    }
+}
+
 /// The default script: grants what is asked, shows [`window`], does everything.
 #[must_use]
 pub fn agreeable(message: &ToHelper) -> Option<FromHelper> {
@@ -72,6 +85,17 @@ pub fn agreeable(message: &ToHelper) -> Option<FromHelper> {
                 },
                 mode: Some(*mode),
             },
+        },
+        ToHelper::ListAlwaysAllowed { id } => FromHelper::AlwaysAllowed {
+            id: *id,
+            apps: vec![always_allowed()],
+        },
+        ToHelper::RevokeAlwaysAllowed { id, entry_id } => FromHelper::AlwaysAllowed {
+            id: *id,
+            apps: [always_allowed()]
+                .into_iter()
+                .filter(|app| app.entry_id != *entry_id)
+                .collect(),
         },
         ToHelper::Observe { id, .. } => FromHelper::Observed {
             id: *id,

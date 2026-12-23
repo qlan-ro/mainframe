@@ -1,7 +1,7 @@
 import Foundation
 
-/// What an app declares about itself. A list of bundle IDs misses the browser that came out last
-/// week, and these three kinds would give an agent the web logins, the Mac or the secrets.
+/// What an app declares about itself. A list of bundle IDs misses the terminal or the password
+/// manager that came out last week. Of a browser the person is told what allowing it means.
 struct AppKind {
     let plist: [String: Any]
     /// The extension points the app's own extensions serve.
@@ -14,12 +14,12 @@ struct AppKind {
     ]
     private static let passwordExtension = "com.apple.authentication-services-credential-provider-ui"
 
-    var isBlocked: Bool { isBrowser || isTerminal || isPasswordManager }
-
-    private var isBrowser: Bool { isListedForWeb || !schemes.isDisjoint(with: ["http", "https"]) }
+    var isBlocked: Bool { isTerminal || isPasswordManager }
+    var isBrowser: Bool { isListedForWeb || !schemes.isDisjoint(with: ["http", "https"]) }
     private var isTerminal: Bool { !schemes.isDisjoint(with: ["ssh", "telnet", "x-man-page"]) || opensShellFiles }
     private var isPasswordManager: Bool {
-        schemes.contains("otpauth") || extensionPoints.contains(Self.passwordExtension)
+        // A browser may bring its own password store along.
+        !isBrowser && (schemes.contains("otpauth") || extensionPoints.contains(Self.passwordExtension))
     }
 
     private var schemes: Set<String> {

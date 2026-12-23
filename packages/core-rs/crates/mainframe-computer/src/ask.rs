@@ -107,6 +107,7 @@ fn not_observed(reply: &Result<FromHelper, NoReply>) -> ComputerError {
         Ok(FromHelper::Failed { reason, .. }) | Err(NoReply::Unseen(reason)) => match reason {
             Reason::PersonTookOver => ComputerError::PersonTookOver,
             Reason::NoGrant => ComputerError::NoGrant,
+            Reason::AppHidden => ComputerError::AppHidden,
             Reason::Interrupted => ComputerError::Cancelled,
             _ => ComputerError::NotObserved,
         },

@@ -48,8 +48,6 @@ struct GeometryTests {
         // The right part of the button is outside the window.
         #expect(shown.frame == [1_170, 15, 30, 30])
         #expect(shown.label.unicodeScalars.count == Limits.elementTextCharacters)
-        let middle = place.toScreen(x: 1_185, y: 30)
-        #expect(abs(middle.x - 890) < 1 && abs(middle.y - 70) < 1)
     }
 
     @Test func textsGoFirstWhenThereAreTooManyElements() {
@@ -63,6 +61,16 @@ struct GeometryTests {
         #expect(kept.count == 300)
         #expect(kept.filter { $0.role == "button" }.count == 200)
         #expect(kept.prefix(3).map(\.label) == ["t0", "b0", "t1"])
+    }
+
+    @Test func aScrollShowsTheItemAboutAsFarAway() {
+        let list = CGRect(x: 0, y: 100, width: 200, height: 100)
+        let rows = (0..<20).map { CGRect(x: 0, y: 40 + CGFloat($0) * 20, width: 200, height: 20) }
+        // Rows 3 to 7 are in sight. Row 10 ends 60 points below them.
+        #expect(Scroll.nearest(rows, to: list, dx: 0, dy: 60).first == 10)
+        #expect(Scroll.nearest(rows, to: list, dx: 0, dy: 5_000).first == 19)
+        #expect(Scroll.nearest(rows, to: list, dx: 0, dy: -40).first == 1)
+        #expect(Scroll.nearest(rows, to: list, dx: 40, dy: 0).isEmpty)
     }
 
     @Test func aScrollMovesByPointsAndStopsAtTheEnds() {
@@ -138,7 +146,10 @@ struct PictureTests {
     }
 
     @Test func aCharacterTheLayoutLacksHasNoKey() throws {
-        #expect(try keymap("Russian").stroke(for: "q", []) == nil)
+        let russian = try keymap("Russian")
+        #expect(russian.stroke(for: "q", []) == nil)
+        // With Command it does.
+        #expect(russian.stroke(for: "s", [.command]) == Stroke(code: 1, modifiers: [.command]))
         #expect(Keymap(layout: nil).stroke(for: "a", []) == nil)
     }
 

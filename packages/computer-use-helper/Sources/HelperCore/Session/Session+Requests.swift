@@ -117,7 +117,7 @@ extension Work {
                 try beginAction()
                 try action.check()
                 let hadEffect = try engine.perform(action, in: look, work: self)
-                finishAction(hadEffect ? Outcome(.done) : Outcome(.unknown, .other))
+                finishAction(hadEffect ? Outcome(.done) : Outcome(.unknown, .nothingChanged))
                 if !hadEffect { return nil }
             } catch {
                 finishAction(outcome(of: error))

@@ -7,7 +7,7 @@ public final class MacPanels: Panels {
 
     public init() {}
 
-    public func ask(_ question: Question, answered: @escaping @MainActor (Mode?) -> Void) {
+    public func ask(_ question: Question, answered: @escaping @MainActor (Allowed?) -> Void) {
         show(Self.approval(question, answered)) { answered(nil) }
     }
 
@@ -19,16 +19,15 @@ public final class MacPanels: Panels {
         show(Self.waiting(question, gaveUp), onEscape: gaveUp)
     }
 
-    static func approval(_ question: Question, _ answered: @escaping (Mode?) -> Void) -> AnswerPanel {
+    static func approval(_ question: Question, _ answered: @escaping (Allowed?) -> Void) -> AnswerPanel {
         let allowance = Allowance(question.mode)
         let less = AnswerButton.checkbox("See only, no clicking or typing") { allowance.mode = $0 ? .seeOnly : question.mode }
+        let always = AnswerButton.push("Always allow this app") { answered(Allowed(allowance.mode, isAlways: true)) }
         return AnswerPanel(
             ApprovalView(question: question, icon: question.app.icon, allowance: allowance),
             options: question.mode == .seeAndControl ? [less] : [],
-            buttons: [
-                .push("Don’t allow") { answered(nil) },
-                .push("Allow for this chat") { answered(allowance.mode) },
-            ])
+            buttons: [.push("Allow for this chat") { answered(Allowed(allowance.mode)) }]
+                + (question.canBeAlways ? [always] : []) + [.push("Don’t allow") { answered(nil) }])
     }
 
     static func confirmation(
@@ -37,7 +36,7 @@ public final class MacPanels: Panels {
         AnswerPanel(
             ConfirmationView(subject: subject, question: question, icon: question.app.icon),
             buttons: [
-                .push("Don’t allow") { answered(false) }, .push("Allow once") { answered(true) },
+                .push("Allow once") { answered(true) }, .push("Don’t allow") { answered(false) },
             ])
     }
 

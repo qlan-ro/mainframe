@@ -72,12 +72,11 @@ pub enum Action {
     },
 }
 
-/// Where an action goes. A point is in the pixels of the latest image.
+/// Where an action goes. The helper can't click at a position.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub enum Target {
     Element(String),
-    Point { x: u32, y: u32 },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -116,15 +115,18 @@ pub enum Reason {
     ElementGone,
     /// The window moved, was resized or replaced since the look.
     WindowChanged,
-    OutsideWindow,
     SecureField,
     NotAllowed,
     /// The helper is asking the person about this one action.
     NeedsApproval,
     /// Command-S brought up a save panel, which only the person can use.
     SavePanel,
+    /// It was posted, and nothing in the app changed.
+    NothingChanged,
     NoGrant,
     NoWindow,
+    /// The app is hidden or all its windows are minimised.
+    AppHidden,
     PersonTookOver,
     /// The call was cancelled or the chat was stopped.
     Interrupted,

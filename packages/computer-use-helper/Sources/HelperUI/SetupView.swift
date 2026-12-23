@@ -31,7 +31,7 @@ struct SetupView: View {
             Text("Set up Computer Use").font(.title2.weight(.semibold))
             Text("An agent can use an app on this Mac only after you approve that app. macOS needs to allow two things first.")
                 .fixedSize(horizontal: false, vertical: true)
-            row(.screenRecording, "Screen recording", "Lets it see the window of an app you approve.")
+            row(.screenRecording, "Screen recording", "macOS allows this for the whole screen. The helper only takes pictures of an app you approve.")
             Divider()
             row(.accessibility, ControlPermission.name(on: system), ControlPermission.hint(on: system))
         }

@@ -69,6 +69,9 @@ public enum Outgoing: Equatable, Sendable {
     case observed(id: UInt64, Seen)
     case acted(id: UInt64, [Outcome])
     case failed(id: UInt64, Reason)
+    case alwaysAllowed(id: UInt64, [AlwaysAllowedApp])
+    /// The person allowed an app for good.
+    case alwaysAllowedChanged
     case stopped(GrantName)
     case targetChanged(GrantName, TargetChange)
     case screenLocked
@@ -79,7 +82,7 @@ public enum Outgoing: Equatable, Sendable {
 extension Outgoing: Encodable {
     private enum Key: String, CodingKey {
         case type, id, helperVersion, missingPermissions, answer, observation, outcomes, reason
-        case chatId, grantId, change
+        case chatId, grantId, change, apps
         case `protocol`
     }
 
@@ -116,6 +119,11 @@ extension Outgoing: Encodable {
         case .failed(let id, let reason):
             try type("failed", id: id)
             try message.encode(reason, forKey: .reason)
+        case .alwaysAllowed(let id, let apps):
+            try type("alwaysAllowed", id: id)
+            try message.encode(apps.map(ListedApp.init), forKey: .apps)
+        case .alwaysAllowedChanged:
+            try type("alwaysAllowedChanged")
         case .stopped(let name):
             try type("stopped")
             try grant(name)
@@ -132,6 +140,19 @@ extension Outgoing: Encodable {
             try type("permissionsChanged")
             try message.encode(missing, forKey: .missingPermissions)
         }
+    }
+}
+
+/// An entry without the identity it is bound to, which is nobody else's business.
+private struct ListedApp: Encodable {
+    let entryId, name, bundleId: String
+    let signer: String?
+    let mode: Mode
+    let allowedAt: Int
+
+    init(_ app: AlwaysAllowedApp) {
+        (entryId, name, bundleId) = (app.id, app.name, app.bundleId)
+        (signer, mode, allowedAt) = (app.signer, app.mode, app.allowedAt)
     }
 }
 

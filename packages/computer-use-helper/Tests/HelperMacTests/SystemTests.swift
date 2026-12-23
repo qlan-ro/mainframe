@@ -29,7 +29,7 @@ struct SystemTests {
             Issue.record("TextEdit wasn't described")
             return
         }
-        #expect(app.bundleId == "com.apple.TextEdit" && app.signer == "Apple" && app.codeHash != nil && app.process == nil)
+        #expect(app.bundleId == "com.apple.TextEdit" && app.signer == "Apple" && app.codeHash != nil && app.identity == "apple" && app.process == nil)
         #expect(MacApps.describe(URL(filePath: "/System/Applications/Utilities/Terminal.app"), process: nil, webApps: []) == .blocked)
         #expect(MacApps.describe(URL(filePath: "/System/Applications"), process: nil, webApps: []) == .notFound)
     }
@@ -44,7 +44,7 @@ struct SystemTests {
             try plist.write(to: app.appending(path: "Contents/Info.plist"))
             return app
         }
-        _ = try app("Outer.app", "com.google.Chrome")
+        _ = try app("Outer.app", "com.apple.Terminal")
         #expect(MacApps.describe(try app("Outer.app/Contents/Helper.app", "com.example.helper"), process: nil, webApps: []) == .blocked)
         #expect(MacApps.describe(try app("Notes.app", "com.googlecode.iterm2"), process: nil, webApps: []) == .blocked)
         guard case .app(let unsigned) = MacApps.describe(try app("Shop.app", "com.example.Shop"), process: nil, webApps: []) else {
@@ -54,20 +54,43 @@ struct SystemTests {
         #expect(unsigned.signer == nil && unsigned.codeHash == nil)
     }
 
-    @Test func browsersTerminalsAndPasswordManagersGiveThemselvesAway() {
-        func isBlocked(_ schemes: [String] = [], role: String = "Editor", types: [String] = [], points: Set<String> = [], web: Bool = false) -> Bool {
+    @Test func terminalsPasswordManagersAndBrowsersGiveThemselvesAway() {
+        let passwords = "com.apple.authentication-services-credential-provider-ui"
+        func kind(_ schemes: [String] = [], role: String = "Editor", types: [String] = [], points: Set<String> = [], web: Bool = false) -> AppKind {
             let plist: [String: Any] = [
                 "CFBundleURLTypes": [["CFBundleURLSchemes": schemes]],
                 "CFBundleDocumentTypes": [["CFBundleTypeRole": role, "LSItemContentTypes": types]],
             ]
-            return AppKind(plist: plist, extensionPoints: points, isListedForWeb: web).isBlocked
+            return AppKind(plist: plist, extensionPoints: points, isListedForWeb: web)
         }
-        #expect(isBlocked(["HTTPS"]) && isBlocked(web: true))
-        #expect(isBlocked(["ssh"]) && isBlocked(role: "Shell", types: ["public.unix-executable"]))
-        #expect(isBlocked(["otpauth"]) && isBlocked(points: ["com.apple.authentication-services-credential-provider-ui"]))
-        #expect(!isBlocked(["shop"], types: ["public.unix-executable"], points: ["com.apple.widgetkit-extension"]))
-        #expect(!isBlocked(role: "Shell", types: ["com.example.token"]))
-        #expect(MacApps.describe(textEdit, process: nil, webApps: [textEdit.path]) == .blocked)
+        for browser in [kind(["HTTPS"]), kind(web: true), kind(["http", "otpauth"], points: [passwords])] {
+            #expect(browser.isBrowser && !browser.isBlocked)
+        }
+        #expect(kind(["ssh"]).isBlocked && kind(role: "Shell", types: ["public.unix-executable"]).isBlocked)
+        #expect(kind(["otpauth"]).isBlocked && kind(points: [passwords]).isBlocked)
+        #expect(!kind(["shop"], types: ["public.unix-executable"], points: ["com.apple.widgetkit-extension"]).isBlocked)
+        #expect(!kind(role: "Shell", types: ["com.example.token"]).isBlocked)
+    }
+
+    @Test func withoutATeamOnlyTheSameCodeIsTheSameApp() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        /// The same app, signed ad hoc, as a build of version `version`.
+        func identity(_ version: String) throws -> String? {
+            let app = folder.appending(path: version + "/Shop.app")
+            try FileManager.default.createDirectory(at: app.appending(path: "Contents/MacOS"), withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: URL(filePath: "/usr/bin/true"), to: app.appending(path: "Contents/MacOS/Shop"))
+            let info = ["CFBundleIdentifier": "com.example.Shop", "CFBundleExecutable": "Shop", "CFBundleVersion": version]
+            try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+                .write(to: app.appending(path: "Contents/Info.plist"))
+            let sign = try Process.run(URL(filePath: "/usr/bin/codesign"), arguments: ["--force", "--sign", "-", app.path])
+            sign.waitUntilExit()
+            guard case .app(let found) = MacApps.describe(app, process: nil, webApps: []) else { return nil }
+            return found.identity
+        }
+        let first = try #require(try identity("1"))
+        #expect(first.hasPrefix("code:"))
+        #expect(try identity("2") != first)
     }
 
     @Test func aProcessIsNamedByItsStartToo() throws {

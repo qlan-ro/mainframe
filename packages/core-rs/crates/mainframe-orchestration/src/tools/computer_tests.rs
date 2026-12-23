@@ -143,7 +143,7 @@ async fn another_chat_a_child_and_a_bot_cannot_use_the_grant() {
 }
 
 #[tokio::test]
-async fn a_mode_without_approvals_and_plan_mode_are_refused_in_words() {
+async fn plan_mode_is_refused_in_words_and_a_mode_without_approvals_still_asks() {
     let c = Computer::start().await;
     let args = |mode| json!({ "app": NOTES, "mode": mode });
     c.port.update("chat", |chat| chat.plan_mode = true);
@@ -170,14 +170,16 @@ async fn a_mode_without_approvals_and_plan_mode_are_refused_in_words() {
         chat.plan_mode = false;
         chat.permission_mode = ExecutionMode::Yolo;
     });
-    for (tool, args) in [
-        ("computer_request_app", args("seeOnly")),
-        ("computer_observe", json!({})),
-        ("computer_act", act),
-    ] {
-        let refused = refusal(&c.call("chat", tool, args).await);
-        assert!(refused.contains("skips all approvals"), "{refused}");
-    }
+    let asked = |all: &[ToHelper]| {
+        let asked = all.iter();
+        asked
+            .filter(|m| matches!(m, ToHelper::RequestApp { .. }))
+            .count()
+    };
+    let before = asked(&c.helper.received());
+    c.approve("seeOnly").await;
+    assert_eq!(asked(&c.helper.received()), before + 1);
+    c.look().await;
 }
 
 #[tokio::test]

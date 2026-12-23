@@ -168,6 +168,10 @@ async fn no_route_gives_or_widens_an_approval() {
                     .send(&format!("{method} {base}{path}"), &wish)
                     .await;
             }
+            for path in ["", "/a_1", "/a_2"] {
+                let route = format!("{method} /api/computer/always-allowed{path}");
+                daemon.client.send(&route, &wish).await;
+            }
         }
         daemon.switch(true).await;
     };
@@ -194,6 +198,23 @@ async fn no_route_gives_or_widens_an_approval() {
     assert_eq!(daemon.state().await, stopped);
     let received = daemon.helper.received();
     assert_eq!(received.iter().filter(|m| asked(m)).count(), 1);
+}
+
+#[tokio::test]
+async fn the_always_allowed_apps_are_listed_and_taken_back() {
+    let mut daemon = Daemon::start(AppCtx::test_ctx()).await;
+    let list = "GET /api/computer/always-allowed";
+    let entry = json!({ "entryId": "a_1", "name": "Notes", "bundleId": "com.apple.Notes",
+        "signer": "Apple", "mode": "seeAndControl", "allowedAt": 1_766_448_000_000_i64 });
+    assert_eq!(daemon.client.data(list, "").await, json!([entry]));
+    let revoke = "DELETE /api/computer/always-allowed/a_1";
+    assert_eq!(daemon.client.data(revoke, "").await, json!([]));
+    daemon.until(None, "ready").await;
+
+    daemon.switch(false).await;
+    let off = "GET /api/computer/always-allowed | | Computer Use is switched off in Mainframe's settings.
+        DELETE /api/computer/always-allowed/a_1 | | Computer Use is switched off in Mainframe's settings.";
+    daemon.client.assert_refused(503, off).await;
 }
 
 #[tokio::test]

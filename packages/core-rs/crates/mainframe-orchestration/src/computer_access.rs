@@ -1,11 +1,11 @@
-//! Which chats may have Computer Use, and what their permission mode allows.
-//! The approval itself is the person's, in the signed helper.
+//! Which chats may have Computer Use, and what plan mode allows. The approval
+//! itself is the person's, in the signed helper, also in a chat that skips
+//! every other approval.
 
 use std::sync::Arc;
 
 use mainframe_computer::{ComputerError, ComputerUse};
 use mainframe_types::computer::{ComputerMode, ComputerState};
-use mainframe_types::settings::ExecutionMode;
 
 use crate::calls::CallCtx;
 use crate::errors::{ErrorCode, PortError, ToolError};
@@ -17,8 +17,6 @@ const DELEGATED: &str = "A delegated chat can't use the computer. Report back wh
     so the chat that delegated this can ask for the app.";
 const AUTOMATION: &str = "An automation run can't use the computer, because nobody is there to \
     approve it.";
-const SKIPS_APPROVALS: &str = "Computer Use doesn't work while this chat skips all approvals. Ask \
-    the user to choose another permission mode.";
 const PLAN_CONTROL: &str = "In plan mode you can only look. Ask with mode seeOnly, and act once \
     the plan is approved.";
 
@@ -41,11 +39,8 @@ fn barred(chat: &ChatView) -> Option<&'static str> {
     chat.automation.then_some(AUTOMATION)
 }
 
-/// Refuses what `chat`'s permission mode rules out for an approval of `mode`.
+/// Refuses what plan mode rules out for an approval of `mode`.
 pub(crate) fn check_mode(chat: &ChatView, mode: ComputerMode) -> Result<(), ToolError> {
-    if chat.permission_mode == ExecutionMode::Yolo {
-        return Err(unavailable(SKIPS_APPROVALS));
-    }
     if chat.plan_mode && mode != ComputerMode::SeeOnly {
         return Err(unavailable(PLAN_CONTROL));
     }
@@ -107,7 +102,7 @@ impl OrchestrationService {
         Ok(computer)
     }
 
-    /// Refuses a look or an action the caller's mode rules out for the
+    /// Refuses a look or an action plan mode rules out for the
     /// approval it holds.
     pub(crate) async fn check_held_mode(
         &self,

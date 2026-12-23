@@ -19,12 +19,10 @@ const BLOCKED: &[&str] = &[
     "net.kovidgoyal.kitty",
     "org.alacritty",
     "org.tabby",
-    // Code editors.
-    "com.apple.dt.xcode",
+    // Editors that have a terminal or run shell commands.
     "com.apple.scripteditor",
     "com.barebones.bbedit",
     "com.exafunction.windsurf",
-    "com.github.atom",
     "com.google.android.studio",
     "com.google.antigravity",
     "com.jetbrains.",
@@ -32,15 +30,20 @@ const BLOCKED: &[&str] = &[
     "com.microsoft.vscode",
     "com.neovide.neovide",
     "com.panic.nova",
-    "com.sublimetext.",
     "com.todesktop.230313mzl4w4u92",
     "com.vscodium",
     "dev.zed.",
     "org.gnu.emacs",
     "org.vim.macvim",
-    // System Settings and Finder.
-    "com.apple.finder",
+    // System Settings, and the dialogs macOS asks for permissions and passwords in.
+    "com.apple.accessibility.universalaccessauthwarn",
+    "com.apple.coreservices.uiagent",
+    "com.apple.localauthentication",
+    "com.apple.loginwindow",
+    "com.apple.notificationcenterui",
+    "com.apple.securityagent",
     "com.apple.systempreferences",
+    "com.apple.usernotificationcenter",
     // Passwords.
     "com.1password.",
     "com.agilebits.onepassword",
@@ -55,26 +58,6 @@ const BLOCKED: &[&str] = &[
     "in.sinew.enpass",
     "me.proton.pass",
     "org.keepassxc.",
-    // Browsers.
-    "ai.perplexity.comet",
-    "app.zen-browser.",
-    "com.apple.safari",
-    "com.brave.browser",
-    "com.duckduckgo.macos.browser",
-    "com.google.chrome",
-    "com.kagi.kagimacos",
-    "com.microsoft.edgemac",
-    "com.openai.atlas",
-    "com.operasoftware.",
-    "com.vivaldi.vivaldi",
-    "company.thebrowser.",
-    "io.gitlab.librewolf",
-    "net.waterfox.",
-    "org.chromium.",
-    "org.mozilla.firefox",
-    "org.mozilla.nightly",
-    "org.torproject.torbrowser",
-    "ru.yandex.desktop.yandex-browser",
 ];
 
 /// macOS compares bundle IDs without case, and so does this.
@@ -98,14 +81,14 @@ mod tests {
             "com.apple.systempreferences",
             "com.1password.1password",
             "com.apple.keychainaccess",
-            "COM.APPLE.FINDER",
-            "com.google.Chrome.canary",
+            "COM.APPLE.SECURITYAGENT",
         ] {
             assert!(is_blocked(app), "{app}");
         }
         for app in [
             "com.apple.Notes",
-            "org.mozilla.thunderbird",
+            "com.apple.finder",
+            "com.google.Chrome",
             "com.example.Shop",
         ] {
             assert!(!is_blocked(app), "{app}");

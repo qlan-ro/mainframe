@@ -9,7 +9,6 @@ public enum Action: Equatable, Sendable {
 
 public enum Target: Equatable, Sendable {
     case element(String)
-    case point(x: Int, y: Int)
 }
 
 public enum Modifier: String, Sendable {
@@ -48,18 +47,11 @@ extension Action: Decodable {
 private struct KnownTarget: Decodable {
     let target: Target?
 
-    private enum Key: String, CodingKey { case element, point }
-    private struct Point: Decodable { let x, y: Int }
+    private enum Key: String, CodingKey { case element }
 
     init(from decoder: any Decoder) throws {
         let keys = try decoder.container(keyedBy: Key.self)
-        if let element = try keys.decodeIfPresent(String.self, forKey: .element) {
-            target = .element(element)
-        } else if let point = try keys.decodeIfPresent(Point.self, forKey: .point) {
-            target = .point(x: point.x, y: point.y)
-        } else {
-            target = nil
-        }
+        target = try keys.decodeIfPresent(String.self, forKey: .element).map(Target.element)
     }
 }
 
@@ -77,6 +69,6 @@ public struct Outcome: Equatable, Sendable, Encodable {
 
 /// Codes instead of sentences, so no text from the screen can travel as one.
 public enum Reason: String, Encodable, Sendable {
-    case elementGone, windowChanged, outsideWindow, secureField, notAllowed, needsApproval, savePanel, noGrant
-    case noWindow, personTookOver, interrupted, timedOut, disconnected, other
+    case elementGone, windowChanged, secureField, notAllowed, needsApproval, savePanel, nothingChanged
+    case noGrant, noWindow, appHidden, personTookOver, interrupted, timedOut, disconnected, other
 }

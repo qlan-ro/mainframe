@@ -19,6 +19,8 @@ struct MessageTests {
             ),
             (#"{ "type": "observe", "id": 3, "chatId": "chat_1", "grantId": "g_81f0" }"#, .observe(id: 3, grant: grant)),
             (#"{ "type": "cancel", "chatId": "chat_1", "requestId": 4 }"#, .cancel(chatId: "chat_1", requestId: 4)),
+            (#"{ "type": "listAlwaysAllowed", "id": 5 }"#, .listAlwaysAllowed(id: 5)),
+            (#"{ "type": "revokeAlwaysAllowed", "id": 6, "entryId": "a_1" }"#, .revokeAlwaysAllowed(id: 6, entryId: "a_1")),
             (#"{ "type": "release", "chatId": "chat_1", "grantId": "g_81f0" }"#, .release(grant)),
         ]
         for (json, message) in cases { #expect(try decode(json) == message) }
@@ -35,7 +37,7 @@ struct MessageTests {
         guard case .act(let request) = message else { throw Unexpected() }
         #expect(
             request.actions == [
-                .setText(element: "e2", text: "Hello"), .press(.point(x: 40, y: 60)), .key("b", modifiers: [.command]),
+                .setText(element: "e2", text: "Hello"), .unknown, .key("b", modifiers: [.command]),
                 .scroll(.element("e2"), dx: 0, dy: 240), .unknown, .unknown, .unknown,
             ])
     }
@@ -47,6 +49,16 @@ struct MessageTests {
         else { throw Unexpected() }
         #expect(request.app == .unknown && request.mode == .unknown)
         #expect(throws: (any Error).self) { try decode(#"{ "type": "observe", "id": 3 }"#) }
+    }
+
+    @Test func theListTellsNothingAboutTheIdentity() throws {
+        let app = AlwaysAllowedApp(
+            id: "a_1", name: "Shop", bundleId: "com.example.Shop", identity: "team:X", signer: nil, mode: .seeOnly, allowedAt: 5)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let json = String(decoding: try encoder.encode(Outgoing.alwaysAllowed(id: 5, [app])), as: UTF8.self)
+        #expect(
+            json == #"{"apps":[{"allowedAt":5,"bundleId":"com.example.Shop","entryId":"a_1","mode":"seeOnly","name":"Shop"}],"id":5,"type":"alwaysAllowed"}"#)
     }
 
     @Test func aFrameIsBigEndianAndABadOneNamesItsFaultOnly() throws {

@@ -7,12 +7,16 @@ import SwiftUI
     public static func views() -> [(name: String, view: NSView)] {
         let open = app("TextEdit", at: "/System/Applications/TextEdit.app", running: true)
         let title = "Fix the login window"
-        let approval = Question(chatTitle: title, app: open, mode: .seeAndControl)
-        let seeing = Question(chatTitle: title, app: app("Shop", at: "/Users/ada/Projects/shop/build/Debug/Shop.app", running: false), mode: .seeOnly)
+        let approval = Question(chatTitle: title, app: open, mode: .seeAndControl, canBeAlways: true)
+        let browser = Question(
+            chatTitle: title, app: app("Safari", at: "/Applications/Safari.app", running: true, isBrowser: true),
+            mode: .seeAndControl, canBeAlways: true)
+        let seeing = Question(chatTitle: title, app: app("Shop", at: "/Users/ada/Projects/shop/build/Debug/Shop.app", running: false), mode: .seeOnly, canBeAlways: true)
         let subject = Subject(label: "Delete account", window: "Account settings")
         let system = OperatingSystemVersion(majorVersion: 27, minorVersion: 3, patchVersion: 0)
         return [
             ("approval-see-and-control", MacPanels.approval(approval) { _ in }),
+            ("approval-browser", MacPanels.approval(browser) { _ in }),
             ("approval-see-only-not-running", MacPanels.approval(seeing) { _ in }),
             ("confirm-risky-action", MacPanels.confirmation(subject, approval) { _ in }),
             ("waiting-for-macos", MacPanels.waiting(approval) {}),
@@ -22,10 +26,11 @@ import SwiftUI
         ]
     }
 
-    private static func app(_ name: String, at path: String, running: Bool) -> MacApp {
+    private static func app(_ name: String, at path: String, running: Bool, isBrowser: Bool = false) -> MacApp {
         MacApp(
             name: name, bundleId: "com.example.\(name.lowercased())", path: path,
             signer: running ? "Example Ltd (ABCDE12345)" : nil, codeHash: nil,
+            identity: running ? "team:ABCDE12345" : "code:00", isBrowser: isBrowser,
             process: running ? ProcessName(pid: 1, startedAt: 1) : nil)
     }
 }

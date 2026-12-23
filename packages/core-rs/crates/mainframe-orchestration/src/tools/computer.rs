@@ -38,11 +38,12 @@ pub(super) fn request_definition() -> ToolDef {
     ToolDef {
         title: "Ask to use a Mac app",
         description: "Ask the user to let this chat see, or see and control, one Mac app, for \
-            example the app this project builds, to test it. The user answers in a macOS panel. \
+            example the app this project builds, to test it. The user answers in a macOS panel, \
+            unless they always allow the app. \
             Only one app at a time: asking again gives back the one you have. Waits under a \
             minute; on waitingForApproval call again with the same arguments, or end your turn. \
             If the user says no, don't ask again. Never possible: Mainframe, terminals, code \
-            editors, browsers, password managers, Finder and System Settings.",
+            editors, password managers, System Settings and macOS's own dialogs.",
         input_schema: object_schema(
             json!({
                 "app": {

@@ -36,12 +36,25 @@ struct ApprovalView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text("The chat \(question.chatTitle.quoted(120)) is asking.")
                 abilities
+                if question.app.isBrowser { Text(browserRisk) }
                 if question.app.process == nil { Text("The app isn’t open yet. Allowing this opens it.") }
                 Divider()
                 facts
                 Text("What it sees is sent to the chat’s AI provider.").foregroundStyle(.secondary)
+                if question.canBeAlways { Text(always).foregroundStyle(.secondary) }
             }
         }
+    }
+
+    private var browserRisk: String {
+        allowance.mode == .seeAndControl
+            ? "The agent can act on sites where you’re signed in." : "The agent can see sites where you’re signed in."
+    }
+
+    private var always: String {
+        let isBoundToBuild = question.app.identity?.hasPrefix("code:") == true
+        return "“Always” covers every chat until you take it back in Mainframe’s settings."
+            + (isBoundToBuild ? " No known developer signed this app, so each new build asks again." : "")
     }
 
     private var abilities: some View {

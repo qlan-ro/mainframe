@@ -9,23 +9,35 @@ struct PressKey {
         let keymap = DispatchQueue.main.sync { Keymap.current() }
         guard let stroke = keymap.stroke(for: key, modifiers) else { throw EngineError.refused(.notAllowed) }
         try checkFocus()
+        try KeyFocus(place: place, work: work).settle()
         let isSave = Shortcuts.isSave(key, modifiers)
         let command = modifiers.contains(.command) ? MenuCommand.find(key, stroke.modifiers, in: place.app) : nil
-        try approve(key, modifiers, command)
-        guard let command else {
-            let evidence = try Evidence(place, about: nil, work: work)
-            try checkFocus()
-            try AppInput(place.pid).press(stroke, work)
-            return try isSave ? evidence.isSaved(work) : evidence.isThere(work)
+        let isRisky = try approve(key, modifiers, command)
+        try command?.checkAllowed()
+        let evidence = try Evidence(place, about: nil, work: work)
+        try checkFocus()
+        try AppInput(place.pid).press(stroke, work)
+        guard let command, !isRisky else { return try evidence.isThere(work, isSave: isSave) }
+        if try evidence.isThere(work, within: 0.4, isSave: isSave) { return true }
+        return try choose(command, evidence, isSave: isSave)
+    }
+
+    /// The shortcut did nothing, as with the standard commands of an app in the background. So the
+    /// menu item itself, first where it is, then with the app in front.
+    private func choose(_ command: MenuCommand, _ evidence: Evidence, isSave: Bool) throws -> Bool {
+        if command.isEnabled {
+            try work.willPost()
+            command.element.press()
+            if try evidence.isThere(work, within: 0.4, isSave: isSave) { return true }
         }
-        try command.checkAllowed()
         return try FrontSwitch.run(place, work) {
-            guard command.element.bool(kAXEnabledAttribute) == true else { throw EngineError.refused(.notAllowed) }
+            guard command.isEnabled else { return false }
+            // Anew: coming to the front changes how a window looks.
             let evidence = try Evidence(place, about: nil, work: work)
             try checkFocus()
             try work.willPost()
             command.element.press()
-            return try isSave ? evidence.isSaved(work) : evidence.isThere(work)
+            return try evidence.isThere(work, within: 0.6, isSave: isSave)
         }
     }
 
@@ -36,7 +48,7 @@ struct PressKey {
         try place.checkOwn(focused)
     }
 
-    private func approve(_ key: String, _ modifiers: Set<Modifier>, _ command: MenuCommand?) throws {
+    private func approve(_ key: String, _ modifiers: Set<Modifier>, _ command: MenuCommand?) throws -> Bool {
         var label = command?.title ?? ""
         if command == nil, modifiers.contains(.command) {
             label = "Command-" + key.prefix(1).uppercased() + key.dropFirst()
@@ -45,6 +57,7 @@ struct PressKey {
         }
         let isRisky = Risk.isRisky(label) || Risk.isRisky(key: key, modifiers)
         try work.approve(Subject(label: label.cut, window: place.title), isRisky: isRisky)
+        return isRisky
     }
 
     /// The button a plain key presses: Return the window's default one, Space the focused one.
@@ -67,6 +80,7 @@ struct MenuCommand {
     init(_ element: Element) { self.element = element }
 
     var title: String { element.string(kAXTitleAttribute) }
+    var isEnabled: Bool { element.bool(kAXEnabledAttribute) == true }
 
     /// The item with this shortcut in the app's menu bar.
     static func find(_ key: String, _ modifiers: Set<Modifier>, in app: Element) -> MenuCommand? {

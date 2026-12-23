@@ -19,7 +19,7 @@ extension Session {
             case .notFound: close(with: .notFound)
             case .app(let app) where Blocked.contains(app.bundleId): close(with: .blocked)
             case .blocked: close(with: .blocked)
-            case .app(let app): show(app, for: request)
+            case .app(let app): decide(app, for: request)
             }
         }
     }
@@ -28,7 +28,6 @@ extension Session {
         let holder = question?.request.chatId ?? grant?.name.chatId
         if case .bundleId(let id) = request.app, Blocked.contains(id) { return .answer(id: request.id, .blocked) }
         if let holder, holder != request.chatId { return .answer(id: request.id, .busy) }
-        if parts.clock.now < cooledDownAt { return .answer(id: request.id, .coolingDown) }
         // Nobody can answer a panel behind the lock screen.
         if isLocked || request.app == .unknown || request.mode == .unknown {
             return .failed(id: request.id, .other)
@@ -38,20 +37,40 @@ extension Session {
 
     private func answer(_ id: UInt64, _ answer: Answer) { reply(.answer(id: id, answer)) }
 
-    private func show(_ app: MacApp, for request: AppRequest) {
+    private func decide(_ app: MacApp, for request: AppRequest) {
         question?.app = app
-        let asked = Question(chatTitle: request.chatTitle, app: app, mode: request.mode)
-        parts.panels.ask(asked) { [weak self] mode in
+        let wasStopped = stoppedApps.contains(app.bundleId.lowercased())
+        if !wasStopped, alwaysAllowed.covers(app, request.mode) {
+            return allow(Allowed(request.mode, isAlways: true), app, for: request)
+        }
+        if parts.clock.now < cooledDownAt { return close(with: .coolingDown) }
+        show(app, for: request)
+    }
+
+    private func show(_ app: MacApp, for request: AppRequest) {
+        let canBeAlways = app.identity != nil && alwaysAllowed.isAvailable
+        let asked = Question(chatTitle: request.chatTitle, app: app, mode: request.mode, canBeAlways: canBeAlways)
+        parts.panels.ask(asked) { [weak self] answer in
             guard let self, question?.request.id == request.id, question?.allowed == nil else { return }
-            guard let mode else {
+            guard let answer else {
                 coolDown()
                 return close(with: .denied)
             }
-            let allowed = request.mode == .seeOnly ? .seeOnly : mode
-            question?.allowed = allowed
-            let granted = Question(chatTitle: request.chatTitle, app: app, mode: allowed)
-            Task { await self.start(granted, for: request) }
+            let mode = request.mode == .seeOnly ? .seeOnly : answer.mode
+            let isAlways = answer.isAlways && canBeAlways
+            stoppedApps.remove(app.bundleId.lowercased())
+            if isAlways {
+                alwaysAllowed.add(app, mode)
+                reply(.alwaysAllowedChanged)
+            }
+            allow(Allowed(mode, isAlways: isAlways), app, for: request)
         }
+    }
+
+    private func allow(_ allowed: Allowed, _ app: MacApp, for request: AppRequest) {
+        question?.allowed = allowed
+        let granted = Question(chatTitle: request.chatTitle, app: app, mode: allowed.mode)
+        Task { await self.start(granted, for: request) }
     }
 
     private func start(_ asked: Question, for request: AppRequest) async {
@@ -102,10 +121,11 @@ extension Session {
 
     private func give(_ asked: Question, for request: AppRequest) {
         guard parts.apps.change(of: asked.app) == nil else { return close(with: .notRunning) }
+        let isAlways = question?.allowed?.isAlways ?? false
         endQuestion(nil)
         let grantId = "g_" + (0..<16).map { _ in String(UInt8.random(in: 0...255), radix: 16) }.joined()
         let name = GrantName(chatId: request.chatId, grantId: grantId)
-        grant = Grant(name: name, requestId: request.id, question: asked)
+        grant = Grant(name: name, requestId: request.id, question: asked, isAlways: isAlways)
         parts.sign.show(asked) { [weak self] in self?.stopPressed(name) }
         parts.apps.watch(asked.app) { [weak self] in self?.appChanged(name) }
         let approved = Answer.approved(

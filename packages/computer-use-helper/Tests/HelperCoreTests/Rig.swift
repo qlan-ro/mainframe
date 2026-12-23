@@ -38,10 +38,11 @@ final class ManualClock: Clock {
     private(set) var sent: [Outgoing] = []
     private var lastId: UInt64 = 0
 
-    init() {
+    init(vault: any Vault = FakeVault()) {
         session = Session(
             Session.Parts(
-                engine: engine, apps: apps, panels: panels, sign: sign, permissions: permissions, clock: clock))
+                engine: engine, apps: apps, panels: panels, sign: sign, permissions: permissions, clock: clock,
+                vault: vault))
         connect()
     }
 
@@ -121,7 +122,9 @@ final class ManualClock: Clock {
 extension Outgoing {
     var id: UInt64? {
         switch self {
-        case .status(let id, _), .answer(let id, _), .observed(let id, _), .acted(let id, _), .failed(let id, _): id
+        case .status(let id, _), .answer(let id, _), .observed(let id, _), .acted(let id, _), .failed(let id, _),
+            .alwaysAllowed(let id, _):
+            id
         default: nil
         }
     }

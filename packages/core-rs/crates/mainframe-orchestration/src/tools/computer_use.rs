@@ -45,23 +45,13 @@ fn scroll_schema(shows: &str) -> Value {
         "type": "integer",
         "minimum": -MAX_SCROLL,
         "maximum": MAX_SCROLL,
-        "description": format!("Pixels of the image. Positive shows what is {shows}.")
+        "description": format!("About how far, in pixels of the image. Positive shows what is {shows}.")
     })
 }
 
 fn actions_schema() -> Value {
     let element = json!({ "type": "string", "description": "An element ID of that observation." });
-    let edge = json!({ "type": "integer", "minimum": 0 });
-    let target = json!({
-        "oneOf": [
-            object_schema(json!({ "element": element }), &["element"]),
-            object_schema(
-                json!({ "point": object_schema(json!({ "x": edge, "y": edge }), &["x", "y"]) }),
-                &["point"],
-            ),
-        ],
-        "description": "An element, or a point in pixels of the image."
-    });
+    let target = object_schema(json!({ "element": element }), &["element"]);
     let kind = |name: &str| json!({ "const": name });
     let (dx, dy) = (
         scroll_schema("further right"),
@@ -103,12 +93,16 @@ fn actions_schema() -> Value {
 pub(super) fn act_definition() -> ToolDef {
     ToolDef {
         title: "Act in the app",
-        description: "Press, set text, press a key or scroll in the approved app. Actions refer \
-            to the latest computer_observe and run in order; the first that doesn't end as done \
-            stops the rest. Each ends as done, refused, cancelled or unknown. After anything but \
-            done you have to look again. needsApproval means the person is being asked about that \
-            one button: wait for them, then look and press it again. savePanel means only the \
-            person can choose where to save. Never enter passwords or other secrets.",
+        description: "Press a control, set a field's text, press a key or scroll in the approved \
+            app. It works only on elements of the latest computer_observe. It can't click at a \
+            position, drag, or use anything the app doesn't list, such as a canvas. Actions run in \
+            order; the first that doesn't end as done stops the rest. Each ends as done, refused, \
+            cancelled or unknown, and after anything but done you have to look again. \
+            nothingChanged means it was tried without a visible effect. needsApproval means the \
+            person is being asked about that one button: wait for them, then look and press it \
+            again. savePanel means only the person can choose where to save. appHidden means the \
+            person has to show the app first. Prefer keyboard shortcuts to menus: a menu command \
+            may bring the app to the front for a moment. Never enter passwords or other secrets.",
         input_schema: object_schema(
             json!({
                 "observationId": { "type": "string", "description": "From computer_observe." },
@@ -203,7 +197,7 @@ fn describe(seen: &Seen) -> String {
     }
     let left = observation.elements.len() - listed;
     let more = if left > 0 || observation.truncated {
-        "The window has more elements than this list. Scroll, or use points in the image.\n"
+        "The window has more elements than this list. Scroll to see others.\n"
     } else {
         ""
     };

@@ -10,22 +10,22 @@ An agent with a shell can call any daemon route on loopback, and Mainframe's own
 |---|---|---|
 | macOS permissions (Screen Recording, Accessibility) | Shows what is missing | Owns them |
 | Approval | Asks, and learns the answer | Shows the panel and keeps the grant |
+| Always allowed apps | Lists them, and can take one back | Adds one, by the person's answer in the panel only |
 | Reading the window, posting input | Never | Always, after checking the grant itself |
 | Limits and blocked apps below | Checks early | Checks again, and decides |
 
-The helper must refuse whatever its own grant doesn't cover, whatever the daemon says. Nothing the daemon sends may count as approval, preselect an answer or make the panel skip.
+The helper must refuse whatever its own grant doesn't cover, whatever the daemon says. Nothing the daemon sends may count as approval, preselect an answer or skip the panel.
 
 ### Blocked apps
 
-Some apps would give an agent the whole Mac, its secrets or Mainframe's own approvals. Nobody is ever asked for these: Mainframe itself, the helper, terminals, code editors, System Settings, password managers and Keychain Access, Finder, and browsers. The list is `src/blocked.rs`: starts of bundle IDs, compared without case. The helper carries the same list and checks it against the bundle ID in the running app's own signature. The daemon refuses early, by bundle ID, and gives back a grant for a blocked app that was named by its path.
+Some apps would give an agent the whole Mac, its secrets or Mainframe's own approvals. Nobody is ever asked for these: Mainframe itself, the helper, terminals, editors that have a terminal or run shell commands, System Settings, password managers and Keychain Access, and macOS's own dialogs for permissions and passwords. No setting and no earlier approval changes that. The list is `src/blocked.rs`: starts of bundle IDs, compared without case. The helper carries the same list and checks it against the bundle ID in the running app's own signature. The daemon refuses early, by bundle ID, and gives back a grant for a blocked app that was named by its path.
 
 A list misses new apps, so the helper also refuses an app that declares itself as one of these:
 
-- **A browser:** it handles `http` or `https`, by its Info.plist or because macOS lists it for them.
 - **A terminal:** it opens shell scripts or executables as a shell, or handles `ssh`, `telnet` or `x-man-page`.
-- **A password manager:** it handles `otpauth`, or brings an extension that fills in passwords.
+- **A password manager:** it handles `otpauth`, or brings an extension that fills in passwords. A browser that does so stays allowed.
 
-Any other app may be asked for, with the person's approval each time.
+Any other app may be asked for, Finder and browsers included. For a browser, which is an app that handles `http` or `https`, the panel also says that the agent can act on sites where the person is signed in.
 
 ## Lifecycle of the helper
 
@@ -123,10 +123,11 @@ The daemon waits 3 seconds for `status`, 10 for `observe`, 2 per action plus 2 f
 | `coolingDown` | Somebody said no less than 30 seconds ago. |
 | `permissionMissing` | macOS permissions are missing. Carries `missingPermissions`. |
 
-Only `approved`, `denied`, `expired` and `notRunning` come after a panel, and `permissionMissing` when the person said yes but macOS, which asks about each app itself, still didn't let the helper in.
+Only `approved`, `denied`, `expired` and `notRunning` come after a panel or an [always allowed](#always-allowed-apps) app, and `permissionMissing` when the person said yes but macOS, which asks about each app itself, still didn't let the helper in.
 
 **The panel**
 
+- Its answers are "Allow for this chat", "Always allow this app" and "Don't allow".
 - It names the app, its bundle ID, its path and who signed it, and says whether the app will be opened.
 - `chatTitle` can be written by an agent. Show it as plain text, clearly as a quote, never as Mainframe's own words.
 - It ignores synthetic input: an answer counts only from a real mouse or keyboard event, never from one another process posted or from an accessibility action.
@@ -141,6 +142,29 @@ Only `approved`, `denied`, `expired` and `notRunning` come after a panel, and `p
 - `grantId` matches `^[A-Za-z0-9_-]{1,64}$`, is never used twice, and is good for this chat, this process and this connection only. Bind the grant to the running process and its signature, so a replaced app needs a new answer. Take `name` from the app itself.
 
 The daemon keeps an answer that comes while no tool call waits for it: an approval as the chat's grant, any other for its next call.
+
+### Always allowed apps
+
+With "Always allow this app" the person lets every chat use the app without a panel. The helper keeps the list, and the daemon gets the same `approved` either way.
+
+```json
+{ "type": "listAlwaysAllowed", "id": 7 }
+{ "type": "revokeAlwaysAllowed", "id": 8, "entryId": "a_1F6C" }
+{ "type": "alwaysAllowed", "id": 8, "apps": [
+  { "entryId": "a_77B0", "name": "Shop", "bundleId": "com.example.Shop", "signer": "Example Ltd (ABCDE12345)",
+    "mode": "seeAndControl", "allowedAt": 1766448000000 } ] }
+```
+
+Both requests are answered with `alwaysAllowed` and the list as it is then. Revoking an entry that isn't there changes nothing. `signer` is missing for an app no known developer signed. `allowedAt` is in milliseconds since 1970. The daemon waits 3 seconds.
+
+- **Only the panel adds an entry.** No message does, and none may be added to this protocol. The list lives in the keychain, in a group that only the helper's own signature and provisioning profile open, so neither the daemon nor an agent with a shell can write it. A build without that profile doesn't offer the answer.
+- **An entry is bound** to the bundle ID and to who signed the app: Apple, or the developer's team. An app signed by somebody else asks again. One that no known developer signed is bound to that exact build, so the next build asks again.
+- **It covers the `mode` the person allowed.** Asking for more shows the panel.
+- **Blocked apps stay blocked**, and macOS's permissions, one app at a time, Stop and the questions about risky actions stay as they are.
+- **After Stop in the helper** the next request for that app shows the panel once more, whichever chat asks.
+- **Revoking** also ends a grant that came from the entry. The helper sends `stopped` for it before the answer.
+
+`alwaysAllowedChanged` tells the daemon that the person added an entry.
 
 ### observe
 
@@ -160,7 +184,7 @@ The daemon keeps an answer that comes while no tool call waits for it: an approv
 - The app's front window, together with its own sheets, open menus and popovers. The image is the smallest rectangle around them, and empty space in it is plain grey.
 - Nothing else: no other app in front of it, no other window of the app, no menu bar, no notifications.
 - An open or save panel belongs to macOS, not to the app. It is neither shown nor operated.
-- A window on another display counts like any other. The helper never moves one, brings it back from the Dock or switches the Space. When every window is minimised, hidden or on another Space, the answer is `failed` with `noWindow`.
+- A window on another display counts like any other. The helper never moves one, brings it back from the Dock or switches the Space. When the app is hidden or all its windows are minimised, the answer is `failed` with `appHidden`: some apps stop drawing then, so the picture would be an old one, and they take no keys. When every window is on another Space it is `noWindow`.
 
 **The answer**
 
@@ -178,25 +202,26 @@ An observation that breaks a limit is thrown away.
 { "type": "act", "id": 4, "chatId": "chat_1", "grantId": "g_81f0", "observationId": "o_5", "actions": [
   { "kind": "setText", "element": "e2", "text": "Hello" },
   { "kind": "press", "target": { "element": "e1" } },
-  { "kind": "press", "target": { "point": { "x": 40, "y": 60 } } },
   { "kind": "key", "key": "b", "modifiers": ["command"] },
   { "kind": "scroll", "target": { "element": "e2" }, "dx": 0, "dy": 240 } ] }
 { "type": "acted", "id": 4, "outcomes": [ { "status": "done" }, { "status": "refused", "reason": "elementGone" },
-  { "status": "cancelled" }, { "status": "cancelled" }, { "status": "cancelled" } ] }
+  { "status": "cancelled" }, { "status": "cancelled" } ] }
 ```
 
 - 1 to 5 actions, in order, each at most 2 seconds. The first that doesn't end as `done` stops the rest, which end as `cancelled`.
 - Actions refer to the latest observation. Refuse any other with `windowChanged`, and an element that is gone or changed with `elementGone`.
 - **When the window moved, was resized or was replaced since the look, refuse with `windowChanged`.** Check right before each action. What an action of the same batch did to the window counts too.
-- A point must be inside the approved window when the input is posted. Check it there and then, also that nothing covers the spot, else `outsideWindow`.
+- **Only elements can be a target.** The helper uses the controls an app describes to macOS. It doesn't click at a position, turn the mouse wheel or drag, because an app in the background ignores all three.
+- **`done` means the helper saw the effect.** macOS reports success for actions that did nothing. An action that was posted without a visible effect ends as `unknown` with `nothingChanged`.
 
 **Input**
 
 - `setText` replaces the element's text, at most 2000 characters.
-- `scroll` moves by pixels of the image, at most 2000 per axis. A positive `dy` shows what is further down, a positive `dx` what is further right, whatever the person's own scroll direction is.
+- `scroll` moves by about that many pixels of the image, at most 2000 per axis: by the scroll bars, or else by bringing the item into view that is nearest to that distance. A positive `dy` shows what is further down, a positive `dx` what is further right, whatever the person's own scroll direction is.
 - `key` is one printable ASCII character or `return`, `tab`, `space`, `escape`, `delete`, `forwardDelete`, `up`, `down`, `left`, `right`, `home`, `end`, `pageUp`, `pageDown` or `help`. `modifiers` are `command`, `shift`, `option` and `control`.
 - A character means itself, not a place on the keyboard. The helper finds its key in the current layout and adds the Shift or Option the layout needs: `A` is Shift and the A key, and so is `a` with `shift`. A character the layout doesn't have is refused with `notAllowed`.
-- Post keys to the app's process, never to the system.
+- Post keys to the app's process, never to the system. Before a key or a text the focus has to rest for 0.2 seconds, and before every character it has to be where it was.
+- **A shortcut that belongs to a menu item** is tried as a key first, then by pressing the item, and last with the app in front for a moment. Each comes only after the one before had no visible effect. A risky one is tried once.
 - **Risky actions need their own yes.** When the label of what an action presses says that it may send, delete, publish or buy something, the helper refuses it with `needsApproval`, answers the request, and shows a panel that names the button and the app. The person's yes allows that one button once, within a minute. Until they answer, every `act` is refused with `needsApproval`. After a no that button stays `notAllowed` for as long as the grant lasts, and the 30 seconds without a panel apply. The agent has to look and act again; nothing is pressed by itself. It works by the label, so a button without one isn't caught.
 - **Nothing goes into a secure text field**: neither `setText`, nor a `key` while one has the focus. Refuse with `secureField`.
 - **No shortcuts out of the app.** Command with C, X, V, O, S, P, Q, Tab or Space is refused with `notAllowed`, whatever other modifiers it has: the clipboard, file and print dialogs, the app's end and the other apps. The same goes for a menu item that has one of these shortcuts. Pressing a button named Save is fine.
@@ -209,7 +234,7 @@ An observation that breaks a limit is thrown away.
 | `cancelled` | It didn't happen, because something before it ended the batch. |
 | `unknown` | It may or may not have happened. |
 
-`reason` is one of `elementGone`, `windowChanged`, `outsideWindow`, `secureField`, `notAllowed`, `needsApproval`, `savePanel`, `noGrant`, `noWindow`, `personTookOver`, `interrupted`, `timedOut`, `disconnected` or `other`. It is a code so that no text from the screen can travel as an error. An action stopped halfway is `unknown`, never `cancelled`.
+`reason` is one of `elementGone`, `windowChanged`, `secureField`, `notAllowed`, `needsApproval`, `savePanel`, `nothingChanged`, `noGrant`, `noWindow`, `appHidden`, `personTookOver`, `interrupted`, `timedOut`, `disconnected` or `other`. It is a code so that no text from the screen can travel as an error. An action stopped halfway is `unknown`, never `cancelled`.
 
 **An `unknown` action is never retried by either side.** Once the daemon has sent `act`, it reports every action it gets no outcome for as `unknown`: when no reply comes in time, when the connection ends, when the app goes away, and when the call is cancelled or stopped meanwhile. It sends nothing again. Only the agent decides what to do, after it has looked again.
 
@@ -229,7 +254,7 @@ The daemon sends `cancel` alone when one tool call is cancelled or times out, an
 
 **The daemon sends both before it gives the place to anyone else.** Messages arrive in order, so the helper has always heard the end of one grant before the next `requestApp`.
 
-After a person's Stop the daemon refuses new requests from that chat until the person writes to it again. A message from another agent or an automation doesn't count. An agent with a shell could still send one over loopback as if it were the person, which leads to a panel and no further. The helper doesn't keep the Stop itself, because no grant comes without a new panel.
+After a person's Stop the daemon refuses new requests from that chat until the person writes to it again. A message from another agent or an automation doesn't count. An agent with a shell could still send one over loopback as if it were the person, which leads to a panel, or to an app the person always allows. The helper doesn't keep that Stop itself.
 
 ## Events
 
@@ -240,6 +265,7 @@ After a person's Stop the daemon refuses new requests from that chat until the p
 | `{ "type": "screenLocked" }` | The screen was locked or the login switched away. | Ends the grant or the open question |
 | `{ "type": "personTookOver", "chatId", "grantId" }` | The person used the mouse or keyboard in the app. | Forgets the observation; the agent has to look again |
 | `{ "type": "permissionsChanged", "missingPermissions" }` | A macOS permission was given or taken away. | Updates the status |
+| `{ "type": "alwaysAllowedChanged" }` | The person allowed an app for good. | Tells the clients to read the list again |
 
 The helper has already ended the grant itself before it sends one of the first three. The daemon ignores a `grantId` that isn't the current one.
 
@@ -251,6 +277,8 @@ The helper has already ended the grant itself before it sends one of the first t
 - The old observation is invalid from the first of these events on, also one whose `observed` is on its way. The grant stays.
 
 ## Privacy
+
+Screen Recording, which macOS asks the person for, covers the whole screen, and no text of ours may say otherwise. The helper itself takes pictures of the approved app's window only.
 
 Images and element text go to the model as the tool's result and nowhere else. The daemon keeps neither, and of an observation only element IDs, roles and labels in memory, to check actions. Typed text only passes through. Transcripts keep one line: "Looked at Shop", "Pressed Save in Shop". The helper must not log or store any of it either.
 

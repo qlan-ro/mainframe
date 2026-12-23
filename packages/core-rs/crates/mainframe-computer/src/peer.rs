@@ -34,10 +34,7 @@ pub trait PeerCheck: Send + Sync {
 pub fn helper_check() -> Arc<dyn PeerCheck> {
     #[cfg(feature = "development-accepts-any-helper")]
     return Arc::new(AcceptAnyHelper);
-    #[cfg(all(
-        target_os = "macos",
-        not(feature = "development-accepts-any-helper")
-    ))]
+    #[cfg(all(target_os = "macos", not(feature = "development-accepts-any-helper")))]
     return Arc::new(crate::signature::SignedHelper);
     #[cfg(not(any(target_os = "macos", feature = "development-accepts-any-helper")))]
     Arc::new(RefuseUnverified)

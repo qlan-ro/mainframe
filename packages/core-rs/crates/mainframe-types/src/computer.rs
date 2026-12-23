@@ -80,8 +80,25 @@ pub enum ComputerState {
     Disconnected,
 }
 
+/// An app the person always allows. Only the helper adds one, by the person's
+/// answer in its panel; the daemon can list and take back.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AlwaysAllowedApp {
+    pub entry_id: String,
+    pub name: String,
+    pub bundle_id: String,
+    /// Who signed the app. `None` for one no known developer signed: that
+    /// entry covers a single build.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signer: Option<String>,
+    pub mode: ComputerMode,
+    /// Milliseconds since 1970.
+    pub allowed_at: i64,
+}
+
 /// `computer.updated`: whose state to read again. Without a chat, everyone's:
-/// the setting, the helper or its permissions changed.
+/// the setting, the helper, its permissions or the always allowed apps changed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ComputerUpdate {

@@ -23,10 +23,8 @@ struct SetText {
     private func type(_ text: String, into element: Element) throws -> Bool {
         // A line break typed into a form or a chat may send it.
         if text.contains(where: \.isNewline) { throw EngineError.refused(.notAllowed) }
-        try work.willPost()
-        element.set(kAXFocusedAttribute, kCFBooleanTrue)
-        for _ in 0..<20 where !isFocused(element) { try work.pause(0.02) }
-        guard isFocused(element) else { return false }
+        let focus = KeyFocus(place: place, work: work)
+        guard try focus.move(to: element) else { return false }
         let length = (element.read(kAXValueAttribute).value as? String)?.utf16.count ?? 0
         guard element.select(CFRange(location: 0, length: length)) else { return false }
         let input = AppInput(place.pid)
@@ -35,20 +33,16 @@ struct SetText {
         } else {
             try input.type(text, work) {
                 try checkOpen(element)
-                guard isFocused(element) else { throw EngineError.refused(.elementGone) }
+                guard focus.isOn(element) else { throw EngineError.refused(.elementGone) }
             }
         }
         return try holds(element, text)
     }
 
     private func checkOpen(_ element: Element) throws {
-        if element.isSecure || place.app.element(kAXFocusedUIElementAttribute)?.isSecure == true && isFocused(element) {
+        if element.isSecure || place.app.element(kAXFocusedUIElementAttribute)?.isSecure == true {
             throw EngineError.refused(.secureField)
         }
-    }
-
-    private func isFocused(_ element: Element) -> Bool {
-        element.bool(kAXFocusedAttribute) == true || place.app.element(kAXFocusedUIElementAttribute) == element
     }
 
     private func holds(_ element: Element, _ text: String) throws -> Bool {

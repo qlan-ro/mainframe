@@ -19,7 +19,7 @@ use crate::protocol::{FromHelper, PROTOCOL_VERSION, ToHelper};
 
 mod script;
 
-pub use script::{APP_NAME, IMAGE_BYTES, agreeable, image_base64, window};
+pub use script::{APP_NAME, IMAGE_BYTES, agreeable, always_allowed, image_base64, window};
 
 /// Accepts any process, for a socket the test itself listens on.
 pub struct AcceptAnyPeer;

@@ -7,15 +7,14 @@ public final class MacEngine: Engine {
 
     public func hasAccess(to app: ProcessName) -> Bool {
         let element = Element.app(app.pid)
-        // Chromium builds its element tree only when asked. Other apps don't know the attribute.
-        element.set("AXManualAccessibility", kCFBooleanTrue)
+        WebPage.request(from: element)
         let (role, error) = element.read(kAXRoleAttribute)
         return error == .success && role is String && element.read(kAXWindowsAttribute).error == .success
     }
 
     public func look(at app: ProcessName, observationId: String, work: Work) throws -> Look {
         var place = try WindowFinder.find(app.pid)
-        try work.checkpoint()
+        try WebPage.wait(in: place, work)
         let camera = try Camera(place)
         place.camera = camera
         place.scale = camera.scale
@@ -59,26 +58,6 @@ extension Place {
         guard isSame else { throw EngineError.refused(.elementGone) }
         guard now.isEnabled else { throw EngineError.refused(.notAllowed) }
         return now
-    }
-
-    /// The point on the screen, when a click there would hit one of these windows.
-    func free(x: Int, y: Int) throws -> CGPoint {
-        let point = toScreen(x: x, y: y)
-        try checkFree(point)
-        return point
-    }
-
-    func checkFree(_ point: CGPoint) throws {
-        let top = ScreenWindow.top(at: point, in: ScreenWindow.onScreen())
-        guard contains(point), let top, windows.contains(where: { $0.id == top.id }) else {
-            throw EngineError.refused(.outsideWindow)
-        }
-    }
-
-    func element(at point: CGPoint) -> Element? {
-        var found: AXUIElement?
-        AXUIElementCopyElementAtPosition(app.ref, Float(point.x), Float(point.y), &found)
-        return found.map(Element.init)
     }
 
     /// Throws when `element` sits in a file panel, which belongs to macOS.

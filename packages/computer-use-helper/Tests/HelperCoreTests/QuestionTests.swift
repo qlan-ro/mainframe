@@ -10,7 +10,7 @@ import Testing
     @Test func aYesGivesAGrantForThisChatAndShowsTheSign() async throws {
         let id = rig.ask()
         try await rig.untilPanel()
-        #expect(rig.panels.shown == .question(Question(chatTitle: "Fix it", app: FakeApps.shop, mode: .seeAndControl)))
+        #expect(rig.panels.shown == .question(Question(chatTitle: "Fix it", app: FakeApps.shop, mode: .seeAndControl, canBeAlways: true)))
         #expect(!rig.sign.isShown)
         rig.panels.press(.seeAndControl)
         guard case .approved(let grantId, "Shop", "com.example.Shop", .seeAndControl) = try await rig.answer(id) else {
@@ -45,7 +45,7 @@ import Testing
         try await rig.untilPanel()
     }
 
-    @Test(arguments: ["com.apple.Terminal", "ro.qlan.mainframe", "COM.APPLE.FINDER", "com.google.Chrome.canary"])
+    @Test(arguments: ["com.apple.Terminal", "ro.qlan.mainframe", "COM.APPLE.SECURITYAGENT", "com.microsoft.VSCodeInsiders"])
     func aBlockedAppIsNeverAsked(_ bundleId: String) async throws {
         #expect(try await rig.answer(rig.ask(app: .bundleId(bundleId))) == .blocked)
         #expect(rig.panels.count == 0)

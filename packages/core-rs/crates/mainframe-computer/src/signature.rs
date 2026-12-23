@@ -32,7 +32,11 @@ impl PeerCheck for SignedHelper {
 fn check(stream: &UnixStream, requirement: &str) -> Result<(), PeerError> {
     let refused = |why| move |_| PeerError::Signature(why);
     let token = getsockopt(stream, LocalPeerToken).map_err(|e| PeerError::Io(e.into()))?;
-    let bytes: Vec<u8> = token.val.iter().flat_map(|part| part.to_ne_bytes()).collect();
+    let bytes: Vec<u8> = token
+        .val
+        .iter()
+        .flat_map(|part| part.to_ne_bytes())
+        .collect();
     let token = CFData::from_buffer(&bytes);
     let mut peer = GuestAttributes::new();
     peer.set_audit_token(token.as_concrete_TypeRef());
@@ -74,7 +78,10 @@ mod tests {
             let refused = check(&stream, other);
             assert!(matches!(refused, Err(PeerError::Signature(_))), "{other}");
         }
-        assert!(matches!(SignedHelper.check(&stream), Err(PeerError::Signature(_))));
+        assert!(matches!(
+            SignedHelper.check(&stream),
+            Err(PeerError::Signature(_))
+        ));
 
         // Its number may belong to another process by now.
         nc.kill().await.unwrap();

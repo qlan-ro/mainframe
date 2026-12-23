@@ -6,6 +6,8 @@
 #
 # SIGN_IDENTITY: the identity to sign with. Without one the app is signed ad hoc, and macOS forgets
 #                its permissions at every build.
+# PROFILE:       the app's Developer ID provisioning profile. It opens the keychain group "Always
+#                allow" is kept in; without it a release doesn't offer that.
 # VERSION:       the version it reports, 0.0.0 by default.
 # ARCHS:         "arm64 x86_64" for both, this Mac's own by default.
 set -euo pipefail
@@ -35,8 +37,23 @@ sed -e "s/@NAME@/$name/" -e "s/@BUNDLE_ID@/$bundle_id/" -e "s/@VERSION@/$version
   Resources/Info.plist > "$app/Contents/Info.plist"
 plutil -lint -s "$app/Contents/Info.plist"
 
+entitlements="build/$kind/helper.entitlements"
+cp Resources/helper.entitlements "$entitlements"
+if [[ -n "${PROFILE:-}" ]]; then
+  cp "$PROFILE" "$app/Contents/embedded.provisionprofile"
+  security cms -D -i "$PROFILE" > "build/$kind/profile.plist"
+  team="$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "build/$kind/profile.plist")"
+  /usr/libexec/PlistBuddy \
+    -c "Add :com.apple.application-identifier string $team.$bundle_id" \
+    -c "Add :com.apple.developer.team-identifier string $team" \
+    -c "Add :keychain-access-groups array" \
+    -c "Add :keychain-access-groups:0 string $team.$bundle_id" "$entitlements"
+elif [[ "$kind" == release ]]; then
+  echo "No PROFILE: this build doesn't offer \"Always allow this app\"." >&2
+fi
+
 identity="${SIGN_IDENTITY:--}"
-sign=(codesign --force --options runtime --entitlements Resources/helper.entitlements --sign "$identity")
+sign=(codesign --force --options runtime --entitlements "$entitlements" --sign "$identity")
 [[ "$identity" == "Developer ID"* ]] && sign+=(--timestamp)
 "${sign[@]}" "$app" >&2
 codesign --verify --strict "$app"

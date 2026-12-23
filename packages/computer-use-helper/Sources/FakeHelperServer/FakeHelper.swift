@@ -12,21 +12,24 @@ import HelperFakes
     private let permissions = FakePermissions()
     /// `nil` leaves panels open.
     private var answersYes: Bool? = true
+    private var isAlways = false
 
     init() {
         session = Session(
             Session.Parts(
-                engine: engine, apps: apps, panels: panels, sign: sign, permissions: permissions, clock: SystemClock()))
+                engine: engine, apps: apps, panels: panels, sign: sign, permissions: permissions, clock: SystemClock(),
+                vault: FakeVault()))
         panels.onShow = { [weak self] _ in
             guard let self, let answersYes else { return }
-            let panels = panels
-            DispatchQueue.main.async { panels.press(answersYes ? .seeAndControl : nil) }
+            let (panels, isAlways) = (panels, isAlways)
+            DispatchQueue.main.async { panels.press(answersYes ? .seeAndControl : nil, always: isAlways) }
         }
     }
 
     func run(_ command: String) {
         switch command {
         case "yes": answersYes = true
+        case "always": isAlways = true
         case "no": answersYes = false
         case "silent": answersYes = nil
         case "stop": sign.pressStop()

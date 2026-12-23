@@ -74,9 +74,9 @@ The router is assembled in
 merges one `Router` per file in `src/routes/` (41 files), nests the plugin
 manager's router under `/api/plugins`, and mounts the two WebSocket upgrade
 routes (`/` and `/lsp/{project_id}/{language}`) outside the compression layer.
-Route method registrations total **150** across the 41 route files, plus
+Route method registrations total **152** across the 41 route files, plus
 `GET /health` and the plugin manager's `GET /api/plugins` and
-`GET /api/plugins/{id}` — **153** first-party HTTP endpoints, not counting
+`GET /api/plugins/{id}` — **155** first-party HTTP endpoints, not counting
 whatever routes a loaded plugin nests under its own id (dynamic; see
 [Plugins](#plugins)).
 
@@ -748,8 +748,10 @@ helper signed with it, which the desktop app doesn't ship yet.
 |---|---|---|
 | `GET /api/chats/{chatId}/computer` | Where Computer Use stands for the chat | `{ state, … }`: `off`, `helperMissing`, `helperIncompatible`, `permissionMissing` (`missing`), `ready`, `waitingForApproval`, `active` (`app`, `mode`), `stopped` (`reason`: `person`, `appQuit`, `appReplaced`, `screenLocked` or `processEnded`) or `disconnected`; `404` for an unknown chat |
 | `POST /api/chats/{chatId}/computer/stop` | The person's Stop: end the running action, the open question and the approval, and refuse new requests until the person writes to the chat again | `okEmpty`, also when there was nothing to end; `404` for an unknown chat |
+| `GET /api/computer/always-allowed` | The apps the person always allows, in every chat | `AlwaysAllowedApp[]`: `{ entryId, name, bundleId, signer?, mode, allowedAt }`; `503` while Computer Use is off or the helper isn't connected |
+| `DELETE /api/computer/always-allowed/{entryId}` | Take one back. A chat that has the app because of it loses it | The apps that are left, also for an unknown `entryId`; `503` as above |
 
-No route asks for an app or approves one: an agent with a shell can call every route
+No route asks for an app, approves one or adds one to the always allowed ones: an agent with a shell can call every route
 on loopback. Only a chat's own MCP credential can ask, and only the person's answer in
 the helper approves.
 
@@ -763,8 +765,8 @@ the helper approves.
 
 They are listed while `computerUse.enabled` is on and this is a person's own Mac, also
 while the helper is away, and never for a shared bot, a delegated chat, an automation run
-or an external MCP client. Side chats and temporary chats have them. Asking, looking and acting are refused in the permission mode that skips all
-approvals. In plan mode a chat can only look, with a `seeOnly` approval. The CLIs read
+or an external MCP client. Side chats and temporary chats have them. A chat in the permission mode that skips all
+approvals has them too, and the helper's panel comes up there as well. In plan mode a chat can only look, with a `seeOnly` approval. The CLIs read
 the tool list when their process starts, so a chat that runs already gets the tools
 with its next process.
 
@@ -827,7 +829,7 @@ reaches everyone.
 | `chat.updated` | `chat: Chat`, `reason?` |
 | `chat.ended` (connection-global) | — |
 | `delegated_task.updated` (no `chatId`) | `task: DelegatedTask` |
-| `computer.updated` | `chatId?`: read [`GET /api/chats/{chatId}/computer`](#computer-use) again, for this chat or, without a `chatId`, for every chat |
+| `computer.updated` | `chatId?`: read [`GET /api/chats/{chatId}/computer`](#computer-use) again, for this chat or, without a `chatId`, for every chat. Without one, the always allowed apps may have changed too |
 | `process.started` | `process: AdapterProcess` |
 | `process.ready` | `processId`, `claudeSessionId` |
 | `process.stopped` | `processId` |

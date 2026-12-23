@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use mainframe_types::computer::{ComputerApp, ComputerMode, ComputerPermission};
+use mainframe_types::computer::{AlwaysAllowedApp, ComputerApp, ComputerMode, ComputerPermission};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -84,6 +84,14 @@ pub enum ToHelper {
         chat_id: String,
         grant_id: String,
     },
+    ListAlwaysAllowed {
+        id: u64,
+    },
+    /// Take an app off the list. There is no message that adds one.
+    RevokeAlwaysAllowed {
+        id: u64,
+        entry_id: String,
+    },
     /// From a newer daemon.
     #[serde(other)]
     Unknown,
@@ -135,6 +143,13 @@ pub enum FromHelper {
         grant_id: String,
         change: TargetChange,
     },
+    /// The list as it is now.
+    AlwaysAllowed {
+        id: u64,
+        #[serde(deserialize_with = "all_known")]
+        apps: Vec<AlwaysAllowedApp>,
+    },
+    AlwaysAllowedChanged,
     ScreenLocked,
     PersonTookOver {
         chat_id: String,
@@ -156,6 +171,7 @@ impl FromHelper {
             | Self::Answer { id, .. }
             | Self::Observed { id, .. }
             | Self::Acted { id, .. }
+            | Self::AlwaysAllowed { id, .. }
             | Self::Failed { id, .. } => Some(*id),
             _ => None,
         }
@@ -206,6 +222,13 @@ pub enum AppAnswer {
 fn known<'de, D: Deserializer<'de>, T: DeserializeOwned>(from: D) -> Result<Option<T>, D::Error> {
     let value = serde_json::Value::deserialize(from)?;
     Ok(serde_json::from_value(value).ok())
+}
+
+/// Leaves out what a newer helper describes in a way this version can't read.
+fn all_known<'de, D: Deserializer<'de>, T: DeserializeOwned>(from: D) -> Result<Vec<T>, D::Error> {
+    let values = Vec::<serde_json::Value>::deserialize(from)?;
+    let known = values.into_iter().map(serde_json::from_value);
+    Ok(known.filter_map(Result::ok).collect())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

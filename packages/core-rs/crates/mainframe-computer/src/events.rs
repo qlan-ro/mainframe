@@ -136,6 +136,7 @@ impl ComputerUse {
             FromHelper::PermissionsChanged {
                 missing_permissions,
             } => self.set_missing(missing_permissions),
+            FromHelper::AlwaysAllowedChanged => (self.config.on_change)(None),
             _ => {}
         }
     }

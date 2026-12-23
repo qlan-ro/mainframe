@@ -56,9 +56,7 @@ fn past(look: &Look, action: &Action) -> String {
 }
 
 fn name(look: &Look, target: &Target) -> String {
-    let Target::Element(id) = target else {
-        return "a spot".into();
-    };
+    let Target::Element(id) = target;
     let Some((role, label)) = look.element(id) else {
         return "an item".into();
     };

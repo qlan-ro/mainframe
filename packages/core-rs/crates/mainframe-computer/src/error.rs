@@ -23,7 +23,7 @@ pub enum ComputerError {
     NotRunning,
     #[error(
         "Computer Use never works with this app. That goes for Mainframe, terminals, code \
-         editors, browsers, password managers, Finder and System Settings."
+         editors, password managers, System Settings and macOS's own dialogs."
     )]
     Blocked,
     #[error("Somebody said no a moment ago. Wait, and ask again only if the person tells you to.")]
@@ -42,14 +42,16 @@ pub enum ComputerError {
     StaleObservation,
     #[error("The latest observation has no such element.")]
     UnknownElement,
-    #[error("The point is outside the app's window.")]
-    OutsideWindow,
     #[error("Shortcuts for copy, paste, files and quitting aren't allowed.")]
     ShortcutNotAllowed,
     #[error("Send 1 to {MAX_ACTIONS} actions of the documented shapes.")]
     InvalidActions,
     #[error("Cancelled.")]
     Cancelled,
+    #[error("The Computer Use helper didn't answer. Try again.")]
+    NoList,
+    #[error("The app is hidden or minimised. Ask the person to show its window, then look again.")]
+    AppHidden,
     #[error("The app's window couldn't be read. Check computer_status, then try again.")]
     NotObserved,
 }

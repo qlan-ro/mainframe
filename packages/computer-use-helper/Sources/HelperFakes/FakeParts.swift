@@ -10,7 +10,7 @@ public final class FakeApps: Apps {
 
     public static let shop = MacApp(
         name: "Shop", bundleId: "com.example.Shop", path: "/Applications/Shop.app", signer: "Example Ltd (ABCDE12345)",
-        codeHash: Data([1]), process: ProcessName(pid: 4_000, startedAt: 1))
+        codeHash: Data([1]), identity: "team:ABCDE12345", process: ProcessName(pid: 4_000, startedAt: 1))
 
     public init() {}
 
@@ -34,11 +34,11 @@ public final class FakePanels: Panels {
     public private(set) var count = 0
     /// Called for every panel, to answer it by itself.
     public var onShow: ((Shown) -> Void)?
-    private var answer: ((Mode?) -> Void)?
+    private var answer: ((Allowed?) -> Void)?
 
     public init() {}
 
-    public func ask(_ question: Question, answered: @escaping @MainActor (Mode?) -> Void) {
+    public func ask(_ question: Question, answered: @escaping @MainActor (Allowed?) -> Void) {
         show(.question(question), answered)
     }
 
@@ -54,9 +54,9 @@ public final class FakePanels: Panels {
     }
 
     /// The person's click.
-    public func press(_ mode: Mode?) { answer?(mode) }
+    public func press(_ mode: Mode?, always: Bool = false) { answer?(mode.map { Allowed($0, isAlways: always) }) }
 
-    private func show(_ panel: Shown, _ answer: @escaping (Mode?) -> Void) {
+    private func show(_ panel: Shown, _ answer: @escaping (Allowed?) -> Void) {
         shown = panel
         count += 1
         self.answer = answer
@@ -81,4 +81,18 @@ public final class FakePermissions: Permissions {
     public init() {}
 
     public func missing() -> [Permission] { isMissing }
+}
+
+public final class FakeVault: Vault {
+    public var data: Data? = Data()
+
+    public init() {}
+
+    public func read() -> Data? { data }
+
+    public func write(_ data: Data) -> Bool {
+        guard self.data != nil else { return false }
+        self.data = data
+        return true
+    }
 }

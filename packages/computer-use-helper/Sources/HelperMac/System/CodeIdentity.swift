@@ -7,6 +7,9 @@ struct CodeIdentity: Equatable {
     var bundleIds: Set<String> = []
     var signer: String?
     var codeHash: Data?
+    /// The team that signed it, checked against its certificate, or Apple. Anything else could be
+    /// signed by anybody under the same name, so there only the same code is the same app.
+    var identity: String?
 
     init(path: String) {
         var code: SecStaticCode?
@@ -47,14 +50,28 @@ struct CodeIdentity: Equatable {
         bundleIds = Set(ids.compactMap(\.self))
         codeHash = info[kSecCodeInfoUnique] as? Data
         signer = Self.signer(of: code, info)
+        identity = Self.identity(of: code, team: info[kSecCodeInfoTeamIdentifier] as? String, codeHash)
+    }
+
+    private static func identity(of code: SecStaticCode, team: String?, _ hash: Data?) -> String? {
+        if fits(code, "anchor apple") { return "apple" }
+        let isPlain = team?.unicodeScalars.allSatisfy(CharacterSet.alphanumerics.contains) == true
+        if let team, isPlain, fits(code, "anchor apple generic and certificate leaf[subject.OU] = \"\(team)\"") {
+            return "team:" + team
+        }
+        return hash.map { "code:" + $0.map { String(format: "%02x", $0) }.joined() }
     }
 
     /// Without the resources, which would take seconds for a large app.
-    private static func signer(of code: SecStaticCode, _ info: [CFString: Any]) -> String? {
-        var apple: SecRequirement?
-        SecRequirementCreateWithString("anchor apple generic" as CFString, [], &apple)
+    private static func fits(_ code: SecStaticCode, _ text: String) -> Bool {
+        var requirement: SecRequirement?
+        SecRequirementCreateWithString(text as CFString, [], &requirement)
         let flags = SecCSFlags(rawValue: kSecCSDoNotValidateResources)
-        guard SecStaticCodeCheckValidity(code, flags, apple) == errSecSuccess,
+        return requirement != nil && SecStaticCodeCheckValidity(code, flags, requirement) == errSecSuccess
+    }
+
+    private static func signer(of code: SecStaticCode, _ info: [CFString: Any]) -> String? {
+        guard fits(code, "anchor apple generic"),
             let certificates = info[kSecCodeInfoCertificates] as? [SecCertificate], let leaf = certificates.first
         else { return nil }
         guard info[kSecCodeInfoTeamIdentifier] is String else { return "Apple" }

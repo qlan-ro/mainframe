@@ -15,11 +15,6 @@ struct Place: @unchecked Sendable {
     var scale: CGFloat = 1
     var elements: [String: Item] = [:]
     var camera: Camera?
-
-    func contains(_ point: CGPoint) -> Bool { windows.contains { $0.frame.contains(point) } }
-    func toScreen(x: Int, y: Int) -> CGPoint {
-        CGPoint(x: area.minX + (CGFloat(x) + 0.5) / scale, y: area.minY + (CGFloat(y) + 0.5) / scale)
-    }
 }
 
 enum WindowFinder {
@@ -42,7 +37,10 @@ enum WindowFinder {
             let area = windows.dropFirst().reduce(shown.frame) { $0.union($1.frame) }
             return Place(app: app, pid: pid, window: window, windows: windows, title: title, area: area)
         }
-        throw EngineError.refused(.noWindow)
+        // A page nobody can see stops drawing, and its picture and its keys would be from before.
+        let isHidden = app.bool(kAXHiddenAttribute) == true
+            || !listed.isEmpty && listed.allSatisfy { $0.bool(kAXMinimizedAttribute) == true }
+        throw EngineError.refused(isHidden ? .appHidden : .noWindow)
     }
 
     /// Whether the same windows are still where `place` says.
