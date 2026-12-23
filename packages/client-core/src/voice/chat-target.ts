@@ -2,6 +2,7 @@ import type { PromptSubmission } from '../controller/acp-prompt-submissions';
 import type { ChatThreadState } from '../controller/chat-thread-state';
 import { NotSentError } from '../not-sent-error';
 import { parseAgentText } from '../transcript/markers/agent-message';
+import { userMessageWireId } from '../transcript/view-model/entity-key';
 import { messageMeta, type TranscriptMessageLike } from '../transcript/view-model/transcript-message';
 import type { SendResult, TargetEvent, VoiceReply, VoiceTarget } from './ports';
 
@@ -57,7 +58,7 @@ function isInjected({ content }: TranscriptMessageLike): boolean {
   return parseAgentText(text) !== null;
 }
 
-/** `keys` maps the id of each message voice sent to its key. What came before the first of them is not voice's. */
+/** `keys` maps the wire id of each message voice sent to its key. What came before the first of them is not voice's. */
 export function voiceReplies({ messages, running }: VoiceChatState, keys: ReadonlyMap<string, string>) {
   const replies: VoiceReply[] = [];
   let sentKey: string | undefined;
@@ -65,7 +66,7 @@ export function voiceReplies({ messages, running }: VoiceChatState, keys: Readon
   messages.forEach((message, index) => {
     if (message.role === 'user' && !isInjected(message)) {
       // A message typed in between is not voice's, and neither is its answer.
-      sentKey = message.id === undefined ? undefined : keys.get(message.id);
+      sentKey = message.id === undefined ? undefined : keys.get(userMessageWireId(message.id));
       steps = 0;
     }
     if (sentKey === undefined || message.role !== 'assistant') return;
