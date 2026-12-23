@@ -139,10 +139,11 @@ export function agentSteps(part: ToolPart): number {
   );
 }
 
-function receipt(part: ToolPart, kind: ToolKind, status: ToolStatus): string | undefined {
+function receipt(part: ToolPart, kind: ToolKind, status: ToolStatus, verb: string): string | undefined {
   if (status === 'failed') {
     const code = kind === 'shell' ? exitCode(part, true) : undefined;
-    return code === undefined ? 'failed' : `exit ${code}`;
+    if (code !== undefined) return `exit ${code}`;
+    return verb.startsWith('Failed to ') ? undefined : 'failed';
   }
   if (status === 'success') return doneReceipt(part, kind);
   if (status === 'stopped') return status;
@@ -192,19 +193,15 @@ export function toolRowFacts(part: ToolPart, status: ToolStatus, options: ToolRo
   const described = kind === 'shell' ? shellWords(part, status, summary, options) : undefined;
   const computer = computerWords(part, status);
   const words = computer ?? described;
+  const verb = words?.verb ?? (kind === 'subagent' ? agentName(part) : verbFor(spoken, status));
   return {
     kind,
     status,
     ...toolTarget(part),
-    verb: kind === 'subagent' ? agentName(part) : verbFor(spoken, status),
-    ...(words && {
-      verb: words.verb,
-      target: words.target,
-      mono: false,
-      where: undefined,
-    }),
+    verb,
+    ...(words && { target: words.target, mono: false, where: undefined }),
     ...(kind === 'subagent' && { strong: true }),
-    receipt: computer?.receipt ?? receipt(part, kind, status),
+    receipt: computer?.receipt ?? receipt(part, kind, status, verb),
     diff: diffStats(part, kind, status),
     timing: suppliedTiming(part.timing),
     ...(status !== 'running' && nonnegative(reported) && { reportedDurationMs: reported }),

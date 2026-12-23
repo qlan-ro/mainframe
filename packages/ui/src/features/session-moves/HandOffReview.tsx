@@ -86,12 +86,12 @@ export function HandOffReview(props: HandOffReviewProps) {
             This withdraws your offer to {props.withdraws}.
           </p>
         )}
-        <p className="text-sm">{branchLine(git)}</p>
         {props.unsent && (
           <p className="text-sm font-medium" data-testid="hand-off-unsent">
             Your unsent message doesn’t go along. Send or copy it first if you still need it.
           </p>
         )}
+        <p className="text-sm">{branchLine(git)}</p>
         {props.nextStep && to.kind === 'worker' && (
           <p className="text-sm" data-testid="hand-off-next-step">
             The agent carries on there with: {props.nextStep}

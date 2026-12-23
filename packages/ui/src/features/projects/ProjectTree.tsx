@@ -21,6 +21,7 @@ import { useOpenProjectHome, useStartElsewhere } from './open-elsewhere';
 import { ChatTreeRow } from './ChatTreeRow';
 import { ProjectHeader } from './ProjectHeader';
 import { chatRows, NO_PROJECT, type ChatRow, type ProjectGroup } from './project-tree';
+import { useKeptFocus } from './use-kept-focus';
 import { useParkedHeads } from './use-parked-heads';
 import { useProjectTree } from './use-project-tree';
 
@@ -103,6 +104,7 @@ export function ProjectTree({ projects, groups, sort, filtered, colorOf, showBot
     [tree, lines],
   );
   useNudgeViewport(parent);
+  useKeptFocus(parent);
   useRowShortcuts(rows, actions.openChat);
   const park = useParkedHeads(parent);
   useEffect(park, [park, tree]);

@@ -111,7 +111,7 @@ export function WorktreeNewForm({
           autoComplete="off"
           // The control styles its own invalid state off aria-invalid.
           aria-invalid={validationError != null}
-          className="h-8 text-xs md:text-xs"
+          className="h-8 text-xs"
         />
         {validationError && <p className="text-xs text-fail">{validationError}</p>}
       </div>

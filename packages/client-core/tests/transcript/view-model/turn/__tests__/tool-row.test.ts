@@ -129,8 +129,16 @@ describe('verb and receipt by status', () => {
 
   it('states the exit code of a failed command when it has one', () => {
     expect(row(bash('x', { result: 'Exit code 2\nboom', isError: true }), 'failed').receipt).toBe('exit 2');
-    expect(row(bash('x', { result: 'boom', isError: true }), 'failed').receipt).toBe('failed');
-    expect(row(call('mcp__a__b', {}, { isError: true }), 'failed').receipt).toBe('failed');
+  });
+
+  it('says once that a call failed: in the verb, or behind a name that leaves it out', () => {
+    const failed = (part: Parameters<typeof row>[0]) => {
+      const { verb, receipt } = row(part, 'failed');
+      return [verb, receipt];
+    };
+    expect(failed(bash('x', { result: 'boom', isError: true }))).toEqual(['Failed to run', undefined]);
+    expect(failed(call('mcp__a__b', {}, { isError: true }))).toEqual(['Failed to call', undefined]);
+    expect(failed(call('Task', { subagent_type: 'Explore' }, { isError: true }))).toEqual(['Explore', 'failed']);
   });
 
   it('claims no change for an edit that failed or was denied', () => {
@@ -219,12 +227,7 @@ describe('Computer Use', () => {
   it.each<[string, ToolPart, ToolStatus, string]>([
     ['a look', tool('observe', {}, 'Looked at Notes'), 'success', 'Looked at Notes'],
     ['a look that runs', tool('observe', {}), 'running', 'Looking at the app'],
-    [
-      'a look that failed',
-      tool('observe', {}, 'computer_unavailable: x', true),
-      'failed',
-      'Failed to look at the app | failed',
-    ],
+    ['a look that failed', tool('observe', {}, 'computer_unavailable: x', true), 'failed', 'Failed to look at the app'],
     ['an action', tool('act', { actionCount: 1 }, 'Pressed Save in Notes'), 'success', 'Pressed Save in Notes'],
     [
       'a refused action',

@@ -32,6 +32,12 @@ function lacksEveryChat({ grantee, access }: CredentialGrant, grants: Credential
 
 type Changes = Pick<Props, 'credential' | 'worker' | 'onRemoved' | 'onClose'>;
 
+/** The first control allows more or removes access, so Enter must not land on it by itself. */
+function focusDialog(event: Event) {
+  event.preventDefault();
+  (event.currentTarget as HTMLElement).focus();
+}
+
 /** Removing needs no approval. Allowing more only asks for it, and the approval window takes over. */
 function useGrantChanges({ credential, worker, onRemoved, onClose }: Changes) {
   const [removing, setRemoving] = useState(false);
@@ -64,7 +70,7 @@ export function GrantsDialog({ credential, grants, names, worker, canApprove, on
   const { allowEveryChat, remove, busy, problem } = useGrantChanges({ credential, worker, onRemoved, onClose });
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent data-testid="credentials-grants">
+      <DialogContent data-testid="credentials-grants" className="sm:max-w-lg" onOpenAutoFocus={focusDialog}>
         <DialogHeader>
           <DialogTitle className="pr-8">
             Who can use <Name text={credential.name} quoted />

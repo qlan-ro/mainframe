@@ -25,12 +25,12 @@ export function useRecipient(): Recipient | undefined {
     return {
       name,
       ask: 'Ask your assistant',
-      about: 'Your personal assistant. Ask it to plan your day or check on a project.',
+      about: 'Ask it to plan your day or check on a project.',
     };
   if (!project) return { name, ask: `Ask ${name}` };
   return {
     name,
     ask: `Ask ${name} about ${project}`,
-    about: `${name} coordinates ${project}. This conversation is private to you.`,
+    about: `Coordinates ${project}.`,
   };
 }

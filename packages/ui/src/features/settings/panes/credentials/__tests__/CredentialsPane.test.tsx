@@ -141,7 +141,8 @@ describe('changes', () => {
     worker.grants = [grant];
     show();
     await choose('grants');
-    fireEvent.click(await screen.findByTestId('credentials-grant-grant-1-always'));
+    expect(await screen.findByTestId('credentials-grants')).toHaveFocus();
+    fireEvent.click(screen.getByTestId('credentials-grant-grant-1-always'));
     const row = await screen.findByTestId(/^credentials-request-/);
     expect(asked()).toEqual([
       {

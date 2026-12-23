@@ -6,7 +6,9 @@ import type { CloudWorker } from '@qlan-ro/mainframe-client-core/api/cloud-worke
 import { resetHostForTesting, setHostForTesting } from '@/lib/host';
 import { FakeHostBridge } from '@/lib/host/fake-adapter';
 import { useKnownCloud } from '../../cloud/known';
+import { runSetup } from '../../worker-setup/run-setup';
 import { removeSetup, saveSetup } from '../../worker-setup/setups';
+import { RUN } from '../../worker-setup/steps';
 import { useSetupView } from '../../worker-setup/view';
 import { ProjectWorkers } from '..';
 
@@ -82,7 +84,7 @@ it('shows members only the visible active workers, without roster reads or admin
   render(<ProjectWorkers project={{ ...project, role: 'member' }} transport={transport} />);
   expect(await screen.findByText(worker.name)).toBeVisible();
   expect(screen.queryByText(second.name)).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Add project worker' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Add project worker…' })).toBeNull();
   await userEvent.click(screen.getByRole('button', { name: 'Manage Build server' }));
   expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Check connection']);
   expect(transport.mock.calls.filter(([req]) => req.path.endsWith('/members'))).toEqual([]);
@@ -139,6 +141,32 @@ it('shows a worker whose setup isn’t finished once, with the way to resume it'
   }
 });
 
+it('keeps the list and the add button in place while a new worker makes it load again', async () => {
+  let answer = () => {};
+  const workers = vi
+    .fn()
+    .mockResolvedValueOnce(data([worker]))
+    .mockReturnValueOnce(new Promise((resolve) => (answer = () => resolve(data([worker, second])))));
+  const transport: CloudTransport = async (req) => (req.path === path ? workers() : data([member]));
+  render(<ProjectWorkers project={project} transport={transport} />);
+  const add = await screen.findByRole('button', { name: 'Add project worker…' });
+  add.focus();
+  vi.spyOn(RUN, 'register').mockResolvedValue({});
+  saveSetup({ id: 's1', name: second.name, project: { id: project.id }, providers: [], done: [] } as never);
+  useSetupView.setState({ view: { kind: 'wizard', setupId: 's1' } });
+  try {
+    await act(async () => void runSetup('s1'));
+    await waitFor(() => expect(workers).toHaveBeenCalledTimes(2));
+    expect(screen.getByText(worker.name)).toBeVisible();
+    expect(add).toHaveFocus();
+    await act(async () => answer());
+    expect(await screen.findByTestId('project-workers-row-test')).toBeVisible();
+  } finally {
+    act(() => removeSetup('s1'));
+    vi.restoreAllMocks();
+  }
+});
+
 it('revokes and grants a live membership on one worker, replaying an uncertain request unchanged', async () => {
   const transport = vi.fn<CloudTransport>().mockImplementation(async (req) => {
     if (req.method === 'GET') return data(req.path === path ? [worker, second] : [member]);
@@ -164,7 +192,7 @@ it('revokes and grants a live membership on one worker, replaying an uncertain r
   expect(writes[1]).toEqual(writes[0]);
   expect(writes[2]).toMatchObject({ path: grantPath, body: { granted: true, revision: 4 } });
   await user.keyboard('{Escape}');
-  await user.click(screen.getByRole('button', { name: 'Add project worker' }));
+  await user.click(screen.getByRole('button', { name: 'Add project worker…' }));
   expect(useSetupView.getState().view).toEqual({ kind: 'wizard', projectId: 'studio' });
 });
 
@@ -211,7 +239,7 @@ it('drops cached owner controls on denial and retries the list', async () => {
   const user = await changeAccess('Remove Rae’s access');
   await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove access' }));
   expect(await screen.findByRole('alert')).toHaveTextContent(/no longer have permission/);
-  expect(screen.queryByRole('button', { name: 'Add project worker' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Add project worker…' })).toBeNull();
   transport.mockResolvedValue(error(404, 'project_not_found'));
   await user.click(screen.getByRole('button', { name: 'Retry' }));
   expect(await screen.findByRole('alert')).toHaveTextContent(/no longer have access/);

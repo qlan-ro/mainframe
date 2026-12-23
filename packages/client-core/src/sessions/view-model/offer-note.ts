@@ -13,7 +13,7 @@ export function offerNote(to: string | undefined, state: 'pending' | HandoffRead
     case 'waiting':
       return `${accepted}. The chat moves while both workers are online.`;
     case 'ready':
-      return `${accepted}. The chat is ready and waits for ${to ?? 'them'} to finish taking it over. To go on here, take it back.`;
+      return `${accepted} and still has to finish taking the chat over. To go on here, take it back.`;
     case 'busy':
       return `${accepted}. The chat goes over ${detail ?? 'once the agent is done'}.`;
     case 'review':
