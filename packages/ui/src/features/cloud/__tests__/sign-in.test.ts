@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FakeHostBridge } from '@/lib/host/fake-adapter';
+import { mfToast } from '@/lib/toast';
 import { resetHostForTesting, setHostForTesting, type HostBridge } from '@/lib/host';
 import { beginCloudSignIn, restoreCloudSession, signOutEverywhere, signOutOfCloud, useCloudAccount } from '../account';
 import { clearKnownCloud, rememberProjects, useKnownCloud } from '../known';
 
 const ORIGIN = 'http://127.0.0.1:43090';
-const KEYRING_ID = 'mainframe-cloud:' + ORIGIN;
 const challenge = {
   deviceCode: 'test-device',
   userCode: 'AABB',
@@ -54,6 +54,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await signOutOfCloud();
   clearKnownCloud();
   resetHostForTesting();
@@ -61,6 +62,8 @@ afterEach(async () => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
+
+const SAVED = JSON.stringify({ profile, accessToken: 'access-1', refreshToken: 'refresh-1', accessUntil: Date.now() });
 
 async function signIn() {
   const { finish } = await beginCloudSignIn();
@@ -81,7 +84,7 @@ it('cancelling while the profile loads prevents a late sign-in', async () => {
   resolve(data(profile));
   await result;
   expect(useCloudAccount.getState().account).toBeNull();
-  expect(await host.daemons.getToken(KEYRING_ID)).toBeNull();
+  expect(await host.cloudSession.get(ORIGIN)).toBeNull();
 });
 
 it('keeps polling with the same code through lost connections, cut-off answers and an outage', async () => {
@@ -145,19 +148,46 @@ it('signs out and clears saved content when Cloud refuses the refresh', async ()
   await expect(api.projects()).rejects.toThrow();
   expect(useCloudAccount.getState().account).toBeNull();
   expect(useKnownCloud.getState().known).toBeNull();
-  await vi.waitFor(async () => expect(await host.daemons.getToken(KEYRING_ID)).toBe(''));
+  await vi.waitFor(async () => expect(await host.cloudSession.get(ORIGIN)).toBeNull());
 });
 
-it('starts signed in from the keyring without a request', async () => {
+it('starts signed in from the keychain without a request', async () => {
   await signIn();
-  const stored = (await host.daemons.getToken(KEYRING_ID))!;
+  const stored = (await host.cloudSession.get(ORIGIN))!;
   await signOutOfCloud();
-  await vi.waitFor(async () => expect(await host.daemons.getToken(KEYRING_ID)).toBe(''));
-  await host.daemons.setToken(KEYRING_ID, stored);
+  await vi.waitFor(async () => expect(await host.cloudSession.get(ORIGIN)).toBeNull());
+  await host.cloudSession.set(ORIGIN, stored);
   calls = [];
   await restoreCloudSession();
   expect(useCloudAccount.getState().account?.profile).toEqual(profile);
   expect(calls).toEqual([]);
+});
+
+it('says so when the keychain can’t be read, keeps what is saved, and signs in on Try again', async () => {
+  await host.cloudSession.set(ORIGIN, SAVED);
+  rememberProjects(profile, []);
+  const read = vi.spyOn(host.cloudSession, 'get').mockRejectedValueOnce({ code: 'keychain-unavailable' });
+  const told = vi.spyOn(mfToast, 'error');
+  await restoreCloudSession();
+  expect(useCloudAccount.getState()).toMatchObject({ account: null, restoring: false });
+  expect(useKnownCloud.getState().known).not.toBeNull();
+  read.mockRestore();
+  told.mock.lastCall![1]!.action!.onClick();
+  await vi.waitFor(() => expect(useCloudAccount.getState().account?.profile).toEqual(profile));
+});
+
+it('says nothing when no session is saved', async () => {
+  const told = vi.spyOn(mfToast, 'error');
+  await restoreCloudSession();
+  expect(told).not.toHaveBeenCalled();
+  expect(useCloudAccount.getState().account).toBeNull();
+});
+
+it('signing out clears the keychain even while another copy of the app holds the session', async () => {
+  await signIn();
+  vi.spyOn(host.cloudSession, 'lock').mockRejectedValue({ code: 'session-busy' });
+  await signOutOfCloud();
+  await vi.waitFor(async () => expect(await host.cloudSession.get(ORIGIN)).toBeNull());
 });
 
 it.each([
@@ -175,7 +205,7 @@ it.each([
   expect(calls[calls.length - 1]).toMatchObject({ path: '/v1/auth/sign-out', token: 'Bearer access-1' });
   expect(useCloudAccount.getState().account).toBeNull();
   expect(useKnownCloud.getState().known).toBeNull();
-  await vi.waitFor(async () => expect(await host.daemons.getToken(KEYRING_ID)).toBe(''));
+  await vi.waitFor(async () => expect(await host.cloudSession.get(ORIGIN)).toBeNull());
   await expect(api.projects()).rejects.toThrow();
   expect(calls[calls.length - 1]?.path).toBe('/v1/auth/sign-out');
 });

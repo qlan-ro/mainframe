@@ -102,7 +102,7 @@ Both workers must be online. Each loads its own `mainframe_branch_channel::Devic
 
 GET `/v1/workspace` reads the verified member’s projects and shared issues in one transaction. The desktop refreshes after a change, on focus, on reconnect and every 15 seconds while visible. A failed refresh hides shared content until access can be checked again. When Cloud can't be reached, the last known project and member names stay readable, marked as offline, and nothing can change. That saved copy never grants access, and sign-out deletes it.
 
-The desktop keeps its session in the system keychain, so a restart stays signed in, with or without a connection. A refresh replaces both tokens, so the desktop stores both and its windows share them. One Web Lock serializes refreshes across windows, and a window that waited uses the session the other one stored. Only a 401 from the refresh ends a session. Sign-out aborts the account’s requests. No personal todo or session is sent to this endpoint.
+The desktop keeps its session in the system keychain, so a restart stays signed in, with or without a connection. A refresh replaces both tokens, so the desktop stores both and its windows share them. A Web Lock serializes refreshes across windows and a file lock across running copies of the app, and a window that waited uses the session the other one stored. If the keychain can’t be read, the desktop reports that and keeps what is saved. Only a 401 from the refresh ends a session. Sign-out aborts the account’s requests. No personal todo or session is sent to this endpoint.
 
 ## Instructions and knowledge
 

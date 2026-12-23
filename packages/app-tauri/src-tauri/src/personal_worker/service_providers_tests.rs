@@ -1,10 +1,10 @@
 use super::error::WorkerError;
 use super::provider_fakes::Cli;
 use super::providers::{Account, Provider};
-use super::service_fakes::Harness;
+use super::service_harness::Harness;
 
 async fn paired(h: &Harness) -> String {
-    let setup = h.service.setup("dev@box.example", None).await.unwrap();
+    let setup = h.setup("dev@box.example", None).await.unwrap();
     h.ports.world().ssh_calls.clear();
     setup.connection.worker_id
 }

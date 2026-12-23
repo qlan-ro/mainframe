@@ -83,7 +83,7 @@ function WorkerRow({ api, worker, members, membershipId, canManage, expanded, on
   return (
     <li className="grid gap-2 py-2" data-testid={`project-workers-row-${worker.id}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="min-w-0 wrap-anywhere text-sm font-medium">{worker.name}</span>
+        <span className="min-w-0 flex-1 wrap-anywhere text-sm font-medium">{worker.name}</span>
         {canManage && (
           <Button
             type="button"

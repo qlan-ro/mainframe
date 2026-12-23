@@ -1,0 +1,23 @@
+import type { CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
+import { mfToast } from '@/lib/toast';
+import { useOpenBot } from '../projects/bot-directory';
+import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
+import type { Account } from './account';
+import { openSharedHome } from './workspace';
+
+/** Opens a shared project's home on this worker, creating it the first time. */
+export function useVisitSharedProject() {
+  const port = useDaemonPort();
+  const home = useOpenBot();
+  return async (account: Account, project: CloudProject, issueId?: string) => {
+    try {
+      const id = await openSharedHome(account, project, port, issueId);
+      if (id) await home(id);
+    } catch (error) {
+      if (!account.signal.aborted)
+        mfToast.error('Couldn’t open shared project', {
+          description: error instanceof Error ? error.message : undefined,
+        });
+    }
+  };
+}

@@ -1,0 +1,200 @@
+import { cleanup, renderHook, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { resetHostForTesting, setHostForTesting } from '@/lib/host';
+import { FakeHostBridge } from '@/lib/host/fake-adapter';
+import {
+  fakeCloud,
+  fakeNetwork,
+  fakeServer,
+  nativeError,
+  press,
+  refuse,
+  renderWizard,
+  reset,
+  stepState,
+  STUDIO,
+  type User,
+} from './fixture';
+import { useOwnedProjects } from '../owned-projects';
+
+const session = vi.hoisted(() => ({ open: vi.fn(async (_: unknown) => {}) }));
+vi.mock('@/features/sessions/new-thread/use-open-new-thread-draft', () => ({
+  useOpenNewThreadDraft: () => session.open,
+}));
+
+const LAB = { ...STUDIO, id: 'lab', name: 'Lab', membershipId: 'm-lab' };
+const GUEST = { ...STUDIO, id: 'guest', name: 'Guest', membershipId: 'm-guest', role: 'member' as const };
+const WORKERS = '/v1/projects/studio/workers';
+const ADDRESS = 'https://6d792d7370616365.workers.example';
+let network: ReturnType<typeof fakeNetwork>;
+
+beforeEach(() => {
+  localStorage.clear();
+  vi.stubEnv('VITE_MAINFRAME_WORKER_DOMAIN', 'workers.example');
+  vi.stubEnv('VITE_MAINFRAME_CLOUD_URL', 'https://cloud.example.com');
+  network = fakeNetwork();
+});
+afterEach(() => {
+  reset();
+  cleanup();
+  resetHostForTesting();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  session.open.mockClear();
+});
+
+async function begin(projects = [STUDIO]) {
+  const cloud = fakeCloud(projects);
+  await cloud.sync(projects);
+  return cloud;
+}
+async function setUpOverSsh(user: User) {
+  await user.type(screen.getByLabelText('SSH login'), 'dev@box');
+  await user.type(screen.getByLabelText('Worker name'), 'Build box');
+  await press(user, 'Continue');
+  await press(user, 'Set up worker');
+}
+async function registerPrepared(user: User) {
+  await user.click(screen.getByRole('radio', { name: /already set up/ }));
+  await user.type(screen.getByLabelText('Public worker ID'), 'build-public');
+  await user.type(screen.getByLabelText('Worker name'), 'Build box');
+  await press(user, 'Register worker');
+}
+
+it.each([
+  ['signed out', undefined, undefined],
+  ['a member of someone else’s project', [GUEST], undefined],
+  ['the owner of a project', [GUEST, STUDIO], ['studio']],
+])('offers a project worker only to %s', async (_name, projects, offered) => {
+  fakeServer();
+  if (projects) await begin(projects);
+  const { result } = renderHook(() => useOwnedProjects());
+  expect(result.current?.projects.map((p) => p.id)).toEqual(offered);
+});
+
+it('installs over SSH, registers for the owner only, and starts their workspace', async () => {
+  const { workers } = fakeServer();
+  const cloud = await begin([STUDIO, LAB, GUEST]);
+  const user = renderWizard();
+  await user.click(screen.getByRole('radio', { name: /Project worker/ }));
+  expect(screen.queryByRole('radio', { name: 'Guest' })).toBeNull();
+  await user.click(screen.getByRole('radio', { name: 'Studio' }));
+  await press(user, 'Continue');
+  await setUpOverSsh(user);
+
+  expect(await screen.findByText('Build box is ready')).toBeVisible();
+  const publicId = workers.checkServer.mock.lastCall![2]!;
+  expect(publicId).toMatch(/^[0-9a-f]{32}$/);
+  expect(cloud.registrations).toMatchObject([{ name: 'Build box', publicId, projectWide: false }]);
+  expect(workers.startWorkspace).toHaveBeenCalledExactlyOnceWith(publicId, {
+    projectId: 'studio',
+    workerId: 'cloud-worker',
+    workspaceId: 'my-space',
+    cloudUrl: 'https://cloud.example.com',
+  });
+  expect(workers.start).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['register', () => {}, 'Couldn’t confirm registration'],
+  [
+    'start',
+    (w: ReturnType<typeof fakeServer>['workers']) => w.startWorkspace.mockRejectedValueOnce(nativeError),
+    nativeError.message,
+  ],
+])('a failure at %s resumes there with the same registration', async (step, breakIt, message) => {
+  const { workers } = fakeServer();
+  const cloud = await begin();
+  breakIt(workers);
+  if (step === 'register') cloud.state.answer[WORKERS] = () => refuse(503);
+  const user = renderWizard({ projectId: 'studio' });
+  await setUpOverSsh(user);
+  expect(await screen.findByRole('alert')).toHaveTextContent(message);
+  expect(stepState(step)).toBe('failed');
+  cloud.state.answer = {};
+  await press(user, 'Retry');
+  expect(await screen.findByText('Build box is ready')).toBeVisible();
+  expect(workers.install).toHaveBeenCalledOnce();
+  expect(new Set(cloud.registrations.map((r) => r.requestId)).size).toBe(1);
+});
+
+it('says which address must reach the worker when it can’t be reached', async () => {
+  fakeServer();
+  await begin();
+  network.mockImplementation(async () => {
+    throw new TypeError('Failed to fetch');
+  });
+  const user = renderWizard({ projectId: 'studio' });
+  await setUpOverSsh(user);
+  const alert = await screen.findByRole('alert');
+  expect(stepState('check')).toBe('failed');
+  expect(alert).toHaveTextContent(`Couldn’t reach ${ADDRESS}. Point that address at port 41234 on the server`);
+});
+
+it('stops before registering when the person no longer owns the project', async () => {
+  fakeServer();
+  const cloud = await begin();
+  cloud.state.answer['/v1/projects/studio'] = () => ({ status: 200, body: { data: { ...STUDIO, role: 'member' } } });
+  await setUpOverSsh(renderWizard({ projectId: 'studio' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Only the project’s owner');
+  expect(cloud.registrations).toEqual([]);
+});
+
+it.each([
+  ['a refusal', 403, /no longer have permission/],
+  ['a taken ID', 409, /already registered/],
+  ['an invalid registration', 422, /didn’t accept/],
+])('a prepared server can be corrected after %s', async (_name, status, message) => {
+  const { workers } = fakeServer();
+  const cloud = await begin();
+  cloud.state.answer[WORKERS] = () => refuse(status);
+  const user = renderWizard({ projectId: 'studio' });
+  await registerPrepared(user);
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent(message);
+  expect(alert).not.toHaveTextContent('raw detail');
+  cloud.state.answer = {};
+  await press(user, 'Back');
+  await user.click(screen.getByRole('checkbox', { name: /future project members/ }));
+  await press(user, 'Register worker');
+  expect(await screen.findByText('Build box is ready')).toBeVisible();
+  const [first, second] = cloud.registrations;
+  expect([first, second]).toMatchObject([{ projectWide: true }, { projectWide: false, publicId: 'build-public' }]);
+  expect(first!.requestId).not.toBe(second!.requestId);
+  expect(workers.checkServer).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['the role changes', [{ ...STUDIO, role: 'member' as const }]],
+  ['the membership is replaced', [{ ...STUDIO, membershipId: 'm-new' }]],
+  ['the project is gone', []],
+  ['membership can’t be confirmed', undefined],
+])('asks again when %s while the questions are open', async (_name, next) => {
+  fakeServer();
+  const cloud = await begin();
+  renderWizard({ projectId: 'studio' });
+  expect(screen.getByRole('dialog', { name: 'Add worker to Studio' })).toBeVisible();
+  await cloud.sync(next);
+  expect(screen.getByRole('alert')).toHaveTextContent(/access to that project changed/);
+  await cloud.sync([STUDIO]);
+  expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
+});
+
+it('Try it opens the owner’s workspace and a session in its project', async () => {
+  fakeServer();
+  await begin();
+  const user = renderWizard({ projectId: 'studio' });
+  await setUpOverSsh(user);
+  await user.click(await screen.findByRole('button', { name: 'Try it' }));
+  await waitFor(() =>
+    expect(session.open).toHaveBeenCalledExactlyOnceWith({ projectId: 'there', adapterId: 'claude' }),
+  );
+  expect(screen.getByTestId('active-worker')).toHaveTextContent('Build box');
+});
+
+it('without SSH, goes straight to pairing by URL', () => {
+  setHostForTesting(new FakeHostBridge());
+  renderWizard();
+  expect(screen.getByTestId('daemon-add-url')).toBeVisible();
+  expect(screen.queryByTestId('worker-setup-dialog')).toBeNull();
+});

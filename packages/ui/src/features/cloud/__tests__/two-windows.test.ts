@@ -18,10 +18,14 @@ function sharedLocks() {
   };
 }
 
-it('two windows whose access runs out together spend each refresh secret once', async () => {
+it.each([
+  ['two windows', () => ({ locks: sharedLocks() })],
+  // Each running copy of the app has locks of its own, so only the native one is shared.
+  ['two running copies of the app', () => ({})],
+])('%s whose access runs out together spend each refresh secret once', async (_name, navigator) => {
   const host = new FakeHostBridge();
   vi.doMock('@/lib/host', () => ({ getHost: () => host }));
-  vi.stubGlobal('navigator', { locks: sharedLocks() });
+  vi.stubGlobal('navigator', navigator());
   const spent: string[] = [];
   const refresh = async (refreshToken: string) => {
     if (spent.includes(refreshToken)) throw new Error('Reused. Cloud ends the session.');
@@ -32,7 +36,7 @@ it('two windows whose access runs out together spend each refresh secret once', 
   };
   const stored = { profile: { id: 'j', name: 'James' }, accessToken: 'access-1', refreshToken: 'refresh-1' };
   const origin = 'https://cloud.example.com';
-  await host.daemons.setToken('mainframe-cloud:' + origin, JSON.stringify({ ...stored, accessUntil: 0 }));
+  await host.cloudSession.set(origin, JSON.stringify({ ...stored, accessUntil: 0 }));
 
   async function openWindow() {
     vi.resetModules();
