@@ -80,12 +80,12 @@ export function AutomationProjectPicker({ projects, value, onChange }: Automatio
                 data-testid={`automations-editor-project-${entry.id ?? ALL_KEY}`}
                 onClick={() => onChange(entry.id)}
                 onKeyDown={(e) => handleKeyDown(e, i)}
-                className="flex items-center justify-center rounded-full focus-visible:focus-line"
+                className="flex items-center justify-center rounded-md focus-visible:focus-line"
               >
                 {entry.id == null ? (
                   <span
                     className={cn(
-                      'flex items-center justify-center rounded-full bg-muted text-muted-foreground',
+                      'flex items-center justify-center rounded-md bg-muted text-muted-foreground',
                       selected && 'ring-2 ring-primary ring-offset-1 ring-offset-background',
                     )}
                     style={{ width: CHIP_SIZE, height: CHIP_SIZE }}

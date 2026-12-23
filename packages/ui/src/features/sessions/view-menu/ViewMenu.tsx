@@ -5,7 +5,7 @@
  * The dialogs are siblings of the popover: closing it unmounts its content.
  */
 import { useId, useMemo, useState } from 'react';
-import { ArchiveIcon, DownloadIcon, SlidersHorizontalIcon, type LucideIcon } from 'lucide-react';
+import { ArchiveIcon, DownloadIcon, Settings2Icon, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -84,7 +84,7 @@ function Trigger({ projects }: Pick<Props, 'projects'>) {
             (hidden > 0 || filtered) && 'text-accent-ink hover:text-accent-ink',
           )}
         >
-          <SlidersHorizontalIcon className="size-3.5" />
+          <Settings2Icon className="size-4" />
         </Button>
       </PopoverTrigger>
     </Hint>
