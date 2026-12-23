@@ -231,18 +231,22 @@ mod tests {
         entries.values().filter(|e| e.held.is_some()).count()
     }
 
+    /// Lets the waiting task run before and after `time` went by.
+    async fn pass(time: Duration) {
+        tokio::task::yield_now().await;
+        tokio::time::advance(time).await;
+        tokio::task::yield_now().await;
+    }
+
     #[tokio::test(start_paused = true)]
     async fn an_expired_value_is_forgotten_without_any_read() {
         let requests = Arc::new(PendingRequests::default());
         let asked = add(&requests, 0).unwrap();
         requests.forget_on_expiry(&asked, || 0);
-        tokio::task::yield_now().await;
         let lifetime = Duration::from_millis(LIFETIME_MS as u64);
-        tokio::time::advance(lifetime - Duration::from_secs(1)).await;
-        tokio::task::yield_now().await;
+        pass(lifetime - Duration::from_secs(1)).await;
         assert_eq!(held(&requests), 1);
-        tokio::time::advance(Duration::from_secs(1)).await;
-        tokio::task::yield_now().await;
+        pass(Duration::from_secs(1)).await;
         assert_eq!(held(&requests), 0);
     }
 
@@ -253,10 +257,10 @@ mod tests {
         let clock = Arc::new(AtomicI64::new(0));
         let read = clock.clone();
         requests.forget_on_expiry(&asked, move || read.load(Ordering::Relaxed));
-        tokio::time::sleep(CLOCK_CHECK * 2).await;
+        pass(CLOCK_CHECK).await;
         assert_eq!(held(&requests), 1);
         clock.store(LIFETIME_MS, Ordering::Relaxed);
-        tokio::time::sleep(CLOCK_CHECK * 2).await;
+        pass(CLOCK_CHECK).await;
         assert_eq!(held(&requests), 0);
     }
 

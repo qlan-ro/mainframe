@@ -45,4 +45,15 @@ impl CredentialService {
         })
         .await
     }
+
+    /// The registered public key, when `key_id` names it.
+    pub(super) async fn key_named(&self, key_id: &str) -> Result<String, CredentialFailure> {
+        let (public_key, _) = self
+            .query(|db| records::signing_key(db.connection())?.ok_or(CredentialFailure::KeyMissing))
+            .await?;
+        if canonical::key_id(&public_key)? != key_id {
+            return Err(CredentialFailure::KeyUnknown);
+        }
+        Ok(public_key)
+    }
 }

@@ -5,7 +5,7 @@ pub struct AppCtxBuilder {
     pub(super) test_defaults: bool,
     db: Db,
     data_dir: PathBuf,
-    config_dir: Option<PathBuf>,
+    own_files: OwnFiles,
     git: Option<GitFactory>,
     services: Option<Services>,
     broadcast: Option<broadcast::Sender<DaemonEvent>>,
@@ -42,8 +42,8 @@ impl AppCtxBuilder {
             #[cfg(any(test, feature = "test-support"))]
             test_defaults: false,
             db,
+            own_files: OwnFiles::new([data_dir.clone()]),
             data_dir,
-            config_dir: None,
             git: None,
             services: None,
             broadcast: None,
@@ -76,15 +76,8 @@ impl AppCtxBuilder {
     }
     /// Where `config.json` is, when that is not the data directory.
     pub fn config_dir(mut self, value: PathBuf) -> Self {
-        self.config_dir = Some(value);
+        self.own_files = OwnFiles::new([self.data_dir.clone(), value]);
         self
-    }
-    pub(super) fn own_files(&self) -> OwnFiles {
-        OwnFiles::new(
-            [self.data_dir.clone()]
-                .into_iter()
-                .chain(self.config_dir.clone()),
-        )
     }
     pub fn git(mut self, value: GitFactory) -> Self {
         self.git = Some(value);
@@ -199,6 +192,10 @@ impl AppCtxBuilder {
         self
     }
     pub fn build(self) -> Result<AppCtx, BuildError> {
+        #[cfg(any(test, feature = "test-support"))]
+        if self.test_defaults {
+            return Ok(self.assemble_test());
+        }
         self.assemble()
     }
 }

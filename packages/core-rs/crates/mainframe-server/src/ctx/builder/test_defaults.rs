@@ -19,7 +19,7 @@ impl AppCtxBuilder {
     fn core_defaults(&mut self) -> CoreCtx {
         CoreCtx {
             db: self.db.clone(),
-            own_files: self.own_files(),
+            own_files: self.own_files.clone(),
             data_dir: self.data_dir.clone(),
             broadcast: self
                 .broadcast

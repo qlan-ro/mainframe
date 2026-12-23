@@ -24,14 +24,9 @@ pub(super) fn voice_over(
 
 impl AppCtxBuilder {
     pub(super) fn assemble(self) -> Result<AppCtx, BuildError> {
-        #[cfg(any(test, feature = "test-support"))]
-        if self.test_defaults {
-            return Ok(self.assemble_test());
-        }
-        let own_files = self.own_files();
         let services = required!(self, services);
         let core = CoreCtx {
-            own_files,
+            own_files: self.own_files,
             db: self.db,
             data_dir: self.data_dir,
             git: required!(self, git),
