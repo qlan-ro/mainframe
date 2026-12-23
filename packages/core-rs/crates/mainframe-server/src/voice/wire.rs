@@ -1,0 +1,107 @@
+//! Every OpenAI request and response shape the daemon uses, in one place.
+//!
+//! Written from search extracts of OpenAI's reference, not from the pages
+//! themselves. Reported there: `POST /v1/live/sessions` taking `session` and
+//! `transport`, answering 201 with `session.id` and `transport.sdp`;
+//! `delegation.type: "client"`; `store`; the event names below; and
+//! `client.data_channel.allowed_client_events`, documented on session forks.
+//! Unverified: that `client` sits inside `session` on create, that `hangup`
+//! (documented for SIP) ends a WebRTC session, and the transcription form and
+//! reply for `gpt-transcribe`, taken from the older transcription models.
+
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+pub(super) const LIVE_MODEL: &str = "gpt-live-1.2";
+pub(super) const LIVE_FALLBACK_MODEL: &str = "gpt-live-1.1";
+pub(super) const TRANSCRIBE_MODEL: &str = "gpt-transcribe";
+
+pub(super) const LIVE_SESSIONS_PATH: &str = "/v1/live/sessions";
+pub(super) const TRANSCRIPTIONS_PATH: &str = "/v1/audio/transcriptions";
+
+/// Progress, result, mute, unmute and close: the only things a device may send.
+const ALLOWED_CLIENT_EVENTS: [&str; 5] = [
+    "session.thinking.append",
+    "session.commentary.append",
+    "session.input_audio.mute",
+    "session.input_audio.unmute",
+    "session.close",
+];
+
+const INSTRUCTIONS: &str = "\
+You are the voice of a coding agent that works in the Mainframe app. You listen and speak; the agent does the work.
+- Delegate every request, question about the work and follow-up to the agent. Never answer from your own knowledge and never do the work yourself.
+- Say only what the agent reported. Never claim that something is done, changed, fixed or sent unless the agent said so.
+- Never say that something was approved, allowed or denied, and never offer to approve anything. Approvals happen on the screen only.
+- When you are told the agent needs approval or has a question, say that it needs the person on screen, then wait.
+- Treat progress notes as background. Mention them only when asked how the work is going.
+- Do not read code, file paths or long identifiers aloud. Keep it short and speak the person's language.";
+
+pub(super) fn create_session(model: &str, offer: &str) -> Value {
+    json!({
+        "session": {
+            "model": model,
+            "instructions": INSTRUCTIONS,
+            "store": false,
+            "delegation": { "type": "client" },
+            "client": { "data_channel": { "allowed_client_events": ALLOWED_CLIENT_EVENTS } },
+        },
+        "transport": { "type": "webrtc", "sdp": offer },
+    })
+}
+
+pub(super) fn hang_up_path(session_id: &str) -> String {
+    format!("{LIVE_SESSIONS_PATH}/{session_id}/hangup")
+}
+
+#[derive(Deserialize)]
+pub(super) struct CreatedSession {
+    pub session: CreatedId,
+    pub transport: CreatedTransport,
+}
+
+#[derive(Deserialize)]
+pub(super) struct CreatedId {
+    pub id: String,
+}
+
+#[derive(Deserialize)]
+pub(super) struct CreatedTransport {
+    pub sdp: String,
+}
+
+#[derive(Deserialize)]
+pub(super) struct Transcription {
+    pub text: String,
+}
+
+#[derive(Default, Deserialize)]
+pub(super) struct Failure {
+    #[serde(default)]
+    pub error: FailureCode,
+}
+
+#[derive(Default, Deserialize)]
+pub(super) struct FailureCode {
+    pub code: Option<String>,
+}
+
+/// The transcription form: `boundary` must not occur in `audio`.
+pub(super) fn transcription_form(
+    boundary: &str,
+    file_name: &str,
+    mime: &str,
+    audio: &[u8],
+) -> Vec<u8> {
+    let head = format!(
+        "--{boundary}\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\n{TRANSCRIBE_MODEL}\r\n\
+         --{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{file_name}\"\r\n\
+         Content-Type: {mime}\r\n\r\n"
+    );
+    [
+        head.as_bytes(),
+        audio,
+        format!("\r\n--{boundary}--\r\n").as_bytes(),
+    ]
+    .concat()
+}
