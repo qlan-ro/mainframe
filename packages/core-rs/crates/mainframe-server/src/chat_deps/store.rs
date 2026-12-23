@@ -2,13 +2,15 @@ use super::*;
 use mainframe_chat::config_transcripts::OwnedNativeSession;
 use mainframe_chat::{chat_manager::ForkCreateInput, fork::PendingForkState};
 use mainframe_db::chats::{ResultTotals, TurnResult};
-use mainframe_db::idle_compaction_queue::{QueuePause, QueuedInput};
+use mainframe_db::idle_compaction::{commands, markers};
+use mainframe_db::idle_compaction_queue::{QueuePause, QueuedInput, pause};
 use mainframe_types::{
     adapter::DetectedPr,
     chat::TodoItem,
     chat_patch::ChatPatch,
+    compaction::NativeCompactionRequest,
     context::{SessionMention, SkillFileEntry},
-    project_bots::TurnInstructions,
+    project_bots::{RemoteSpecialist, TurnInstructions},
 };
 
 impl ChatStore for DaemonChatDeps {
@@ -21,21 +23,26 @@ impl ChatStore for DaemonChatDeps {
         })
     }
 
+    fn keep_remote_specialists(
+        &self,
+        chat_id: &str,
+        specialists: &[RemoteSpecialist],
+    ) -> Result<(), SeamError> {
+        let specialists = specialists.to_vec();
+        super::store_queue::on_chat(&self.db, chat_id, move |d, id| {
+            d.project_bots.set_remote_specialists(id, &specialists)
+        })
+    }
+
     fn idle_markers(&self, chat_id: &str) -> Result<Vec<ChatMessage>, SeamError> {
-        use mainframe_db::idle_compaction::markers;
         super::store_queue::on_chat(&self.db, chat_id, |d, id| markers(d.connection(), id))
     }
 
-    fn idle_commands(
-        &self,
-        chat_id: &str,
-    ) -> Result<Vec<mainframe_types::compaction::NativeCompactionRequest>, SeamError> {
-        use mainframe_db::idle_compaction::commands;
+    fn idle_commands(&self, chat_id: &str) -> Result<Vec<NativeCompactionRequest>, SeamError> {
         super::store_queue::on_chat(&self.db, chat_id, |d, id| commands(d.connection(), id))
     }
 
     fn idle_queue_pause(&self, chat_id: &str) -> Result<Option<QueuePause>, SeamError> {
-        use mainframe_db::idle_compaction_queue::pause;
         super::store_queue::on_chat(&self.db, chat_id, |d, id| pause(d.connection(), id))
     }
     fn idle_queue_admit_results(&self, chat_id: &str) -> Result<(), SeamError> {
@@ -260,12 +267,8 @@ impl ChatStore for DaemonChatDeps {
     fn get_dismissed_worktrees(&self, _chat_id: &str) -> Result<Vec<String>, SeamError> {
         self.db.get_dismissed_worktrees(_chat_id)
     }
-    fn add_dismissed_worktree(
-        &self,
-        _chat_id: &str,
-        _worktree_path: &str,
-    ) -> Result<bool, SeamError> {
-        self.db.add_dismissed_worktree(_chat_id, _worktree_path)
+    fn add_dismissed_worktree(&self, chat_id: &str, path: &str) -> Result<bool, SeamError> {
+        self.db.add_dismissed_worktree(chat_id, path)
     }
     fn chats_clear_session(&self, chat_id: &str) -> Result<(), SeamError> {
         self.db.chats_clear_session(chat_id)

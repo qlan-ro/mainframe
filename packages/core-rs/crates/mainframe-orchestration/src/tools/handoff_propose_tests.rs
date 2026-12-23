@@ -5,7 +5,8 @@ use crate::input::golden::{fixture_keys, schema_properties};
 
 #[test]
 fn schema_matches_the_input_struct() {
-    let accept = json!({ "specialist": "Finch", "question": "Check the dates" });
+    let accept =
+        json!({ "specialist": "Finch", "worker": "Studio", "question": "Check the dates" });
     assert_eq!(
         schema_properties(&definition().input_schema),
         fixture_keys(&accept)

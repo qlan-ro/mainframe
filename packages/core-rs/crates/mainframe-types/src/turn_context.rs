@@ -8,7 +8,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::file_reference::FileReference;
-use crate::project_bots::{TurnInstructions, after_close, bullets, escape_block};
+use crate::project_bots::{RemoteSpecialist, TurnInstructions, after_close, bullets, escape_block};
 
 /// The most text one prompt's context may carry, in bytes across all fields.
 pub const TURN_CONTEXT_MAX_BYTES: usize = 32 * 1024;
@@ -37,6 +37,10 @@ pub struct TurnContext {
     /// Counted against its own limit, not [`TURN_CONTEXT_MAX_BYTES`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub file_reference: Option<FileReference>,
+    /// The specialists on the person's other workers, sent to a coordinator.
+    /// The worker keeps them for its proposals, unlike the rest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote_specialists: Option<Vec<RemoteSpecialist>>,
 }
 
 // Never prints the text, so a logged prompt cannot leak it.

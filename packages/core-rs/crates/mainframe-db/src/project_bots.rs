@@ -254,7 +254,7 @@ impl ProjectBotsRepository {
     /// What a turn of `chat_id` is told, when it is a bot's direct
     /// conversation, one of its consults or a handoff to its coordinator.
     pub fn turn_instructions(&self, chat_id: &str) -> Result<Option<TurnInstructions>, DbError> {
-        Ok(self
+        let turn = self
             .db
             .query_row(
                 "SELECT b.name, b.instructions, COALESCE(b.coordinator AND b.chat_id = ?1, 0), \
@@ -283,7 +283,14 @@ impl ProjectBotsRepository {
                     })
                 },
             )
-            .optional()?)
+            .optional()?;
+        let Some(mut turn) = turn else {
+            return Ok(None);
+        };
+        if turn.personal.is_some() {
+            turn.bot = self.with_remote_specialists(chat_id, turn.bot)?;
+        }
+        Ok(Some(turn))
     }
 }
 

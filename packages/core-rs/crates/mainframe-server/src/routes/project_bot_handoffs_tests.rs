@@ -8,6 +8,8 @@ use super::*;
 
 #[path = "project_bot_agent_access_tests.rs"]
 mod agent_access;
+#[path = "project_bot_remote_handoffs_tests.rs"]
+mod remote;
 
 impl Bots {
     async fn delegate(&self, previous: &str, next: &str) -> (StatusCode, Value) {

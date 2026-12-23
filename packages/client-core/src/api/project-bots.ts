@@ -77,5 +77,12 @@ export function createProjectBotsApi(http: Pick<ReturnType<typeof createHttpClie
         `${directory(port, project)}/handoffs/${encodeURIComponent(id)}/${decision}`,
         input,
       ),
+    /** The chat an approved proposal runs in on another worker. A later report keeps the first one's chat. */
+    handoffStarted: (port: number, project: string, id: string, input: { homeChatId: string; chatId: string }) =>
+      http.request<HandoffProposal>(
+        'POST',
+        `${directory(port, project)}/handoffs/${encodeURIComponent(id)}/started`,
+        input,
+      ),
   };
 }

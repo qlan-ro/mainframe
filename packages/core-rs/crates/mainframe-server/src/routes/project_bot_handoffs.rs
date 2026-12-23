@@ -13,6 +13,9 @@ use mainframe_types::project_bots::BotDelegation;
 use mainframe_types::turn_context::TurnContext;
 use serde::Deserialize;
 
+#[path = "project_bot_remote_handoffs.rs"]
+mod remote;
+
 use super::{
     ConsultBody, Home, check_message_id, check_project, require_bot, start_consult, wrong_home,
 };
@@ -29,6 +32,11 @@ struct Decision {
     /// What the approved consult reads of a shared project.
     project_instructions: Option<String>,
     project_knowledge: Option<Vec<String>>,
+    /// The Home on the bot's worker, for a bot on another one.
+    remote_home_chat_id: Option<String>,
+    /// The bot's worker has no trace of an approved handoff.
+    #[serde(default)]
+    never_started: bool,
 }
 
 /// Only the project's current coordinator conversation decides on handoffs.
@@ -85,6 +93,28 @@ async fn decide(ctx: &AppCtx, id: &str, status: HandoffStatus) -> Result<(), Api
         .await?)
 }
 
+/// A proposal made before the project was set to Manual waits for nobody.
+async fn refuse_manual(
+    ctx: &AppCtx,
+    project: &str,
+    found: &HandoffProposal,
+) -> Result<(), ApiError> {
+    let project = project.to_owned();
+    let delegation = ctx
+        .core
+        .db
+        .call(move |db| db.project_bots.delegation(&project))
+        .await?;
+    if found.status == HandoffStatus::Pending && delegation == BotDelegation::Manual {
+        return Err(ApiError::Conflict(format!(
+            "Delegation is set to Manual in this project. Nothing was sent. Decline this \
+             proposal or ask {} directly.",
+            found.name
+        )));
+    }
+    Ok(())
+}
+
 async fn approve(
     State(ctx): State<Arc<AppCtx>>,
     Path((project, id)): Path<(String, String)>,
@@ -95,6 +125,8 @@ async fn approve(
         message_id,
         project_instructions,
         project_knowledge,
+        remote_home_chat_id,
+        ..
     } = body.0?;
     check_message_id(message_id.as_deref())?;
     let rules = TurnContext {
@@ -111,19 +143,13 @@ async fn approve(
     if found.chat_id.is_some() {
         return Ok(ok(found));
     }
-    let bot = require_bot(&ctx, &project, &found.bot_id).await?;
-    let owner = project.clone();
-    let delegation = ctx
-        .core
-        .db
-        .call(move |db| db.project_bots.delegation(&owner))
-        .await?;
-    if found.status == HandoffStatus::Pending && delegation == BotDelegation::Manual {
-        return Err(ApiError::Conflict(format!(
-            "Delegation is set to Manual in this project. Nothing was sent. Decline this \
-             proposal or ask {} directly.",
-            bot.name
-        )));
+    if found.elsewhere.is_none() {
+        require_bot(&ctx, &project, &found.bot_id).await?;
+    }
+    refuse_manual(&ctx, &project, &found).await?;
+    if found.elsewhere.is_some() {
+        remote::approve(&ctx, &found, remote_home_chat_id, message_id).await?;
+        return Ok(ok(proposal(&ctx, &project, &id, &home).await?));
     }
     decide(&ctx, &id, HandoffStatus::Approved).await?;
     let consult = ConsultBody {
@@ -145,7 +171,11 @@ async fn decline(
     Path((project, id)): Path<(String, String)>,
     body: RequestJson<Decision>,
 ) -> Result<Response, ApiError> {
-    let home = body.0?.home_chat_id;
+    let Decision {
+        home_chat_id: home,
+        never_started,
+        ..
+    } = body.0?;
     let _deciding = ctx.chat.bot_locks.acquire(&format!("handoff:{id}")).await;
     let found = proposal(&ctx, &project, &id, &home).await?;
     if found.chat_id.is_some() {
@@ -153,7 +183,10 @@ async fn decline(
             "This handoff has already started.".into(),
         ));
     }
-    decide(&ctx, &id, HandoffStatus::Declined).await?;
+    match &found.elsewhere {
+        Some(elsewhere) => remote::decline(&ctx, &found, elsewhere, never_started).await?,
+        None => decide(&ctx, &id, HandoffStatus::Declined).await?,
+    }
     Ok(ok(proposal(&ctx, &project, &id, &home).await?))
 }
 
@@ -168,4 +201,5 @@ pub(super) fn router() -> Router<Arc<AppCtx>> {
             "/api/projects/{project_id}/bots/handoffs/{handoff_id}/decline",
             post(decline),
         )
+        .merge(remote::router())
 }
