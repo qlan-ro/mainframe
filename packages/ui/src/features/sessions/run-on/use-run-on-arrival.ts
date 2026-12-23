@@ -22,7 +22,7 @@ import { acceptRunOnProject, bindingKeyOf, runOnTargetKey, useRunOnHandoff, type
 import { linkCopy, linkedCopy } from '../../cloud/linked-copy';
 import { lacksCode } from '../../session-moves/landing';
 import { bindWorkspaceProject } from '../../project-workers/workspace-project';
-import { confirmWorkerBinding, getWorkerBinding } from './worker-bindings';
+import { confirmWorkerBinding, getBindingBack, getWorkerBinding } from './worker-bindings';
 
 export type RunOnArrival =
   | { kind: 'no-project' }
@@ -95,7 +95,7 @@ export function useRunOnArrival(threadId: string | null): RunOnArrivalView | nul
   const key = handoff ? bindingKeyOf(handoff) : undefined;
   const originCopy = key && { workerId: key.originWorkerId, projectId: key.originProjectId };
   const linkedId = originCopy && linkedCopy(key.workerId, originCopy);
-  const boundId = key && (getWorkerBinding(key) ?? linkedId);
+  const boundId = key && (getWorkerBinding(key) ?? getBindingBack(key) ?? linkedId);
   const bound = projects.find((p) => p.id === boundId && p.available !== false);
   const target = draft?.projectId ?? undefined;
   const targetFolder = draft?.boundProjectPath;
