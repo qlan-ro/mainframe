@@ -1,10 +1,10 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { CloudArtifact } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
 import { listArtifactDrafts } from '@/lib/api/artifacts';
 import { useCloudAccount, type Account } from '../../cloud/account';
-import { CloudSync, bindLocalProject } from '../../cloud/workspace';
+import { CloudSync, bindLocalProject, refreshCloud } from '../../cloud/workspace';
 import { createMockCloudApi, jamesMember, oliviaMember, ownerProject } from '../../cloud-team/__tests__/fixtures';
 import { draft, snapshot } from '../../published-artifacts/__tests__/fixtures';
 import { ArtifactLibrary } from '../ArtifactLibrary';
@@ -37,6 +37,7 @@ const transport: Account['transport'] = async ({ method, path, body }) => {
   }
   if (path.endsWith('artifact-folders')) return { status: 200, body: { data: [{ id: 'launch', name: 'Launch' }] } };
   if (path.includes('review')) return { status: 200, body: { data: reviews } };
+  if (id) return { status: 200, body: { data: snapshot(2) } };
   return { status: 200, body: { data: artifacts } };
 };
 
@@ -55,7 +56,7 @@ function open() {
       <ArtifactLibrary projectId="local" onClose={vi.fn()} onChanged={vi.fn()} />
     </>,
   );
-  return userEvent.setup();
+  return { user: userEvent.setup(), api };
 }
 
 beforeEach(() => {
@@ -71,7 +72,7 @@ afterEach(() => {
 });
 
 it('lists shared work by folder beside private drafts, and finds both by name', async () => {
-  const user = open();
+  const { user } = open();
   const folder = await screen.findByRole('region', { name: 'Launch' });
   expect(within(folder).getByTestId('published-item-brief')).toHaveTextContent('Launch brief');
   expect(within(folder).queryByTestId('published-item-faq')).not.toBeInTheDocument();
@@ -100,7 +101,7 @@ it('puts a review waiting for this member first, and leaves out other members’
 });
 
 it('renames, moves and archives from the row menu', async () => {
-  const user = open();
+  const { user } = open();
   await user.click(await screen.findByTestId('artifact-menu-faq'));
   await user.click(await screen.findByTestId('artifact-menu-faq-rename'));
   const title = await screen.findByLabelText('Title');
@@ -125,4 +126,24 @@ it('shows a teammate’s publication when an open library regains focus', async 
   artifacts = [artifact('faq', 'Support FAQ')];
   fireEvent.focus(window);
   expect(await screen.findByTestId('published-item-faq')).toBeVisible();
+});
+
+it('says that published artifacts wait for Cloud while it can’t be reached', async () => {
+  const { user, api } = open();
+  await screen.findByTestId('published-item-faq');
+  const outage = async (failed: boolean) => {
+    if (failed) vi.mocked(api.workspace).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await act(refreshCloud);
+  };
+  const notice = 'Couldn’t reach Mainframe Cloud. Published artifacts are back when it answers.';
+  await outage(true);
+  expect(screen.getByText(notice)).toBeVisible();
+  expect(screen.getByTestId('artifact-library-draft-draft')).toBeVisible();
+
+  await outage(false);
+  await user.click(await screen.findByRole('button', { name: /^Support FAQ/ }));
+  await screen.findByTestId('artifact-view-comments');
+  await outage(true);
+  expect(screen.getAllByText(notice).at(-1)).toBeVisible();
+  expect(screen.queryByText(/Project access is required/)).toBeNull();
 });

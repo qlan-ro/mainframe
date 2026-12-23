@@ -7,7 +7,8 @@ import type { CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { importArtifactDraft, type ArtifactDraftBase } from '@/lib/api/artifacts';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import type { Account } from '../cloud/account';
-import { useSharedWork } from '../cloud/workspace';
+import { useCloudView } from '../cloud/view';
+import { boundProject, useSharedWork } from '../cloud/workspace';
 
 const clients = new WeakMap<Account, Map<string, CloudArtifactsApi>>();
 
@@ -25,6 +26,15 @@ export function useLibraryAccess(projectId: string) {
   const { account, project, snapshot } = work;
   const issues = snapshot.issues.filter((i) => i.projectId === project.id);
   return { account, project, issues, api: client(account, project) };
+}
+
+/** Why a shared project's published artifacts are missing for now, when the person still has a seat in it. */
+export function useWaitingForCloud(projectId: string) {
+  const view = useCloudView();
+  if (view.state !== 'saved' || !view.known.projects.some((p) => boundProject(view.known, p) === projectId)) return;
+  return view.reason === 'offline'
+    ? 'Couldn’t reach Mainframe Cloud. Published artifacts are back when it answers.'
+    : 'Sign in again to see the published artifacts.';
 }
 
 export type LibraryAccess = NonNullable<ReturnType<typeof useLibraryAccess>>;

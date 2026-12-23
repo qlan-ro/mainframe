@@ -136,7 +136,7 @@ it('stays signed in when a refresh fails for lack of a connection, and carries o
   const refresh = routes['/v1/auth/refresh']!;
   await vi.advanceTimersByTimeAsync(900_000);
   routes['/v1/auth/refresh'] = () => Promise.reject(new TypeError('Failed to fetch'));
-  await expect(api.projects()).rejects.toThrow('Failed to fetch');
+  await expect(api.projects()).rejects.toThrow('Couldn’t reach Mainframe Cloud. Check your connection and try again.');
   expect(useCloudAccount.getState().account?.profile).toEqual(profile);
   routes['/v1/auth/refresh'] = refresh;
   await expect(api.projects()).resolves.toEqual([]);

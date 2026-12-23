@@ -8,12 +8,13 @@ import { useNow } from '@/lib/use-now';
 import { ReadState } from '../published-artifacts/Fields';
 import { FolderDialog } from '../published-artifacts/FolderDialog';
 import type { useShelf } from '../published-artifacts/use-shelf';
-import type { LibraryAccess } from './library-access';
+import { type LibraryAccess, useWaitingForCloud } from './library-access';
 import { PrivateSection } from './PrivateSection';
 import { ArchivedSection, SharedSections } from './SharedSections';
 import type { DraftEntry, useDrafts } from './use-drafts';
 
 interface Props {
+  projectId: string;
   access: LibraryAccess | null;
   shelf: ReturnType<typeof useShelf>;
   drafts: ReturnType<typeof useDrafts>;
@@ -126,6 +127,7 @@ export function LibraryList(props: Props) {
   const [search, setSearch] = useState('');
   const query = useDeferredValue(search.trim().toLowerCase());
   const now = useNow();
+  const waiting = useWaitingForCloud(props.projectId);
   const shared = access &&
     shelf.value && {
       api: access.api,
@@ -140,10 +142,15 @@ export function LibraryList(props: Props) {
   return (
     <>
       <ListHeader {...props} search={search} setSearch={setSearch} />
-      {isEmpty(props) ? (
+      {isEmpty(props) && !waiting ? (
         <EmptyLibrary onNewDraft={props.onNewDraft} />
       ) : (
         <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-auto px-2 py-4">
+          {waiting && (
+            <p role="status" className="px-2 text-sm text-muted-foreground">
+              {waiting}
+            </p>
+          )}
           {shared ? (
             <SharedSections {...shared} />
           ) : (
