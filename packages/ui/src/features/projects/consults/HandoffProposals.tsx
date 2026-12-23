@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { ArrowRightLeft, Lock } from 'lucide-react';
+import { isOpenHandoff } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import type { HandoffProposal } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
 import type { ConsultRow } from './ConsultReceipt';
 import type { HomeRef } from '../placement/consult-links';
-import { isOpenHandoff } from './pending-handoffs';
 import { useHandoffs } from './use-handoffs';
 
 interface Props {

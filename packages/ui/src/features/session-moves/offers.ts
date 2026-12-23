@@ -4,7 +4,11 @@
  */
 import { create } from 'zustand';
 import type { CloudMember, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
-import { createCloudHandoffsApi, type CloudHandoffOffer } from '@qlan-ro/mainframe-client-core/api/cloud-handoffs';
+import {
+  createCloudHandoffsApi,
+  isOpenOffer,
+  type CloudHandoffOffer,
+} from '@qlan-ro/mainframe-client-core/api/cloud-handoffs';
 import type { Account } from '../cloud/account';
 
 export interface ProjectOffers {
@@ -24,7 +28,7 @@ export const useOffersStore = create<OffersState>(() => EMPTY);
 export const handoffsApi = (account: Account, projectId: string) =>
   createCloudHandoffsApi(account.transport, projectId);
 
-export const isOpenOffer = (offer: CloudHandoffOffer) => offer.status === 'pending' || offer.status === 'accepted';
+export { isOpenOffer };
 
 /** It never became the recipient's chat, and never will. */
 export const isEndedOffer = ({ status }: CloudHandoffOffer) =>

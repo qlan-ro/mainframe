@@ -1,10 +1,11 @@
 import { useEffect } from 'react';
+import { isOpenHandoff } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import type { HandoffProposal } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useWorkerSessions, type WorkerEntry } from '../../sessions/runtime/worker-sessions';
 import { homeKey, type HomeRef } from '../placement/consult-links';
 import { workerApi } from '../placement/worker-client';
-import { isOpenHandoff, putHandoffs, useAllHandoffs } from './pending-handoffs';
+import { putHandoffs, useAllHandoffs } from './pending-handoffs';
 
 /** A coordinator's conversation. `stamp` moves with everything that happens in it. */
 interface Home extends HomeRef {
