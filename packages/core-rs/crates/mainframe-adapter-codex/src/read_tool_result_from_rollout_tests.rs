@@ -80,3 +80,23 @@ async fn expanding_the_row_reads_no_more_from_the_rollout() {
         assert_eq!(expanded.as_deref(), Some("Pressed Save in Notes"));
     }
 }
+
+#[tokio::test]
+async fn another_tools_output_with_the_same_words_is_read_whole() {
+    let text = "[mainframe computer] Looked at Notes\nand more";
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("rollout.jsonl");
+    for (namespace, name, expected) in [
+        ("mcp__other", "computer_observe", text),
+        ("", "read_file", text),
+        ("mcp__mainframe", "computer_observe", "Looked at Notes"),
+    ] {
+        let call = json!({ "type": "function_call", "call_id": "call_1",
+            "namespace": namespace, "name": name, "arguments": "{}" });
+        let call = json!({ "type": "response_item", "payload": call });
+        let output = output_record("function_call_output", "call_1", json!(text));
+        std::fs::write(&path, format!("{call}\n{output}\n")).unwrap();
+        let read = read_tool_result_from_rollout(path.to_str().unwrap(), "call_1").await;
+        assert_eq!(read.as_deref(), Some(expected), "{namespace} {name}");
+    }
+}

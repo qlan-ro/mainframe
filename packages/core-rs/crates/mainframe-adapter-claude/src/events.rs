@@ -153,6 +153,7 @@ fn handle_rate_limit_event(session: &ClaudeSession, event: &Value, sink: &dyn Se
 }
 
 fn handle_event(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink) {
+    let event = &*session.state.lock_recover().calls.screen(event);
     dispatch_event(session, event, sink);
     crate::live_agent_facts::observe(session, event, sink);
     crate::quiescence::observe(session, event, sink);

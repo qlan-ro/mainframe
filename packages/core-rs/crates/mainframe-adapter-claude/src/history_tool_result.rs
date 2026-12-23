@@ -4,7 +4,6 @@
 //! reused by the history-converters / history-subagents siblings.
 
 use mainframe_types::chat::{DiffHunk, MessageContent, MessageContentNode};
-use mainframe_types::computer::computer_row;
 use mainframe_types::content::ToolResultImage;
 use mainframe_types::shared_slice::SharedSlice;
 use mainframe_types::shared_str::SharedStr;
@@ -57,22 +56,11 @@ pub(crate) fn derive_modified_file(
     None
 }
 
-fn first_text(content: &Value) -> Option<&str> {
-    match content {
-        Value::String(text) => Some(text),
-        Value::Array(blocks) => blocks.iter().find_map(|block| block.get("text")?.as_str()),
-        _ => None,
-    }
-}
-
 pub(crate) fn extract_tool_result_content(content: Option<&Value>) -> String {
     // `JSON.stringify(content ?? '')`: null/absent → '' → `""`.
     let Some(value) = content else {
         return "\"\"".to_string();
     };
-    if let Some(row) = first_text(value).and_then(computer_row) {
-        return row;
-    }
     match value {
         Value::String(s) => s.clone(),
         Value::Array(arr) => {
@@ -105,15 +93,8 @@ pub(crate) fn extract_tool_result_content(content: Option<&Value>) -> String {
 
 /// Extract `source.type == "base64"` image blocks from a `tool_result`
 /// content array, in source order. Non-array content and non-base64 or
-/// malformed image blocks yield nothing, and neither does a look at the screen.
+/// malformed image blocks yield nothing.
 pub(crate) fn extract_tool_result_images(content: Option<&Value>) -> Vec<ToolResultImage> {
-    if content
-        .and_then(first_text)
-        .and_then(computer_row)
-        .is_some()
-    {
-        return Vec::new();
-    }
     let Some(Value::Array(arr)) = content else {
         return Vec::new();
     };

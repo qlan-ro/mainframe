@@ -24,6 +24,7 @@ pub(super) struct HistoryLoad {
     turn_start: usize,
     file_text: SharedFileText,
     rejection_stop: crate::tool_denial::RejectionStop,
+    calls: crate::computer_results::ToolCalls,
 }
 impl HistoryLoad {
     pub(super) fn new(skills: SkillLookup) -> Self {
@@ -34,6 +35,7 @@ impl HistoryLoad {
     }
 
     pub(super) fn entry(&mut self, entry: &Value, session_id: &str, is_subagent_file: bool) {
+        let entry = &*self.calls.screen(entry);
         if !is_subagent_file {
             self.observe_turn_boundary(entry, session_id);
         }

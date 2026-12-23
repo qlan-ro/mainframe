@@ -90,26 +90,3 @@ fn image_only_content_yields_one_image_and_empty_text() {
         }]
     );
 }
-
-/// Live, reloaded and expanded results all come through these two functions.
-#[test]
-fn a_look_at_the_screen_leaves_only_its_row() {
-    let text = "[mainframe computer] Looked at Notes\n\n{\"value\":\"hunter2\"}";
-    let content = json!([
-        { "type": "text", "text": text },
-        { "type": "image", "source": { "type": "base64", "media_type": "image/png", "data": "PIXELS" } }
-    ]);
-    for content in [content, json!(text)] {
-        let message = json!({
-            "content": [{ "type": "tool_result", "tool_use_id": "toolu_1", "content": content }]
-        });
-        let sidecar = json!(content);
-        let blocks = build_tool_result_blocks(&json!({}), &message, Some(&sidecar));
-        let kept = serde_json::to_string(&blocks).unwrap();
-        assert!(kept.contains("\"content\":\"Looked at Notes\""), "{kept}");
-        assert!(
-            !kept.contains("hunter2") && !kept.contains("PIXELS"),
-            "{kept}"
-        );
-    }
-}
