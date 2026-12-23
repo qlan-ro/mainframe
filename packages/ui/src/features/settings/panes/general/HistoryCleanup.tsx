@@ -76,7 +76,7 @@ function useCleanup(port: number, scope: Scope, days: number) {
       if (!data.chats && !data.runs && !data.todos) return;
       const confirmed = await requestConfirm({
         title: 'Delete this history?',
-        body: `${scopes[scope]} older than ${days} days across all projects on ${target.label}. ${totals} You cannot undo this.`,
+        body: `${scopes[scope]} older than ${days} days across all projects on ${workerInSentence(target.label)}. ${totals} You cannot undo this.`,
         confirmLabel: 'Delete history',
         destructive: true,
         testid: 'cleanup-confirm',

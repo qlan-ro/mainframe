@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { formatCommitPair } from '@/features/sessions/run-on/checkout';
+import { workerInSentence } from '@/lib/daemon/local-target';
 import type { HomeRef } from './consult-links';
 import { cancelled, sendMacBuild, type BuildReview } from './mac-build';
 import type { RemoteBot } from './placement-store';
@@ -43,13 +44,13 @@ function Review({ pending }: { pending: Extract<Pending, { kind: 'review' }> }) 
         ))}
       </ul>
       <p>
-        {bot} would build {review.macLabel} at <code className="font-mono">{mac}</code>
+        {bot} would build {workerInSentence(review.macLabel)} at <code className="font-mono">{mac}</code>
         {review.mac.uncommitted > 0 && ` with ${plural(review.mac.uncommitted, 'uncommitted file')}`}. Nothing from{' '}
         {review.homeLabel} is copied.
       </p>
       <div className="flex flex-wrap gap-2">
         <Button size="xs" data-testid="mac-build-use" onClick={() => answer(true)}>
-          Build {review.macLabel}’s checkout
+          Build {workerInSentence(review.macLabel)}’s checkout
         </Button>
         <Button size="xs" variant="outline" data-testid="mac-build-cancel" onClick={() => answer(false)}>
           Cancel
@@ -63,8 +64,8 @@ function Waiting({ pending }: { pending: Extract<Pending, { kind: 'waiting' }> }
   return (
     <div data-testid="mac-build-waiting" className="flex flex-wrap items-center gap-2">
       <span>
-        Waiting for {pending.macLabel}. The build starts when it reconnects and both checkouts still match what you
-        approved.
+        Waiting for {workerInSentence(pending.macLabel)}. The build starts when it reconnects and both checkouts still
+        match what you approved.
       </span>
       <Button size="xs" variant="outline" data-testid="mac-build-cancel" onClick={pending.cancel}>
         Cancel

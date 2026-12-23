@@ -69,7 +69,7 @@ function Body({ view, threadId, back }: BodyProps) {
           </ul>
           <Actions>
             <Button size="sm" data-testid="run-on-accept-checkout" onClick={view.acceptCheckout}>
-              Use {workerLabel}’s checkout
+              Use {workerInSentence(workerLabel)}’s checkout
             </Button>
             {back}
           </Actions>
@@ -97,7 +97,8 @@ function heading({ state, workerLabel, handoff }: RunOnArrivalView): string {
       ? `${name} isn’t on ${workerInSentence(workerLabel)} yet`
       : `Which project on ${workerInSentence(workerLabel)} is ${name}?`;
   }
-  if (state.kind === 'confirm-checkout') return `${workerLabel} may not have what ${handoff.origin.worker.label} has`;
+  if (state.kind === 'confirm-checkout')
+    return `${workerLabel} may not have what ${workerInSentence(handoff.origin.worker.label)} has`;
   return `Runs on ${workerInSentence(workerLabel)}`;
 }
 

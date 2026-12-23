@@ -1,6 +1,7 @@
 'use client';
 
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { workerInSentence } from '@/lib/daemon/local-target';
 import { useActiveThreadId } from '../runtime/use-active-thread-id';
 import { DraftTile, ExtensionLead, RemoveTileButton } from '../composer/draft-content/DraftTile';
 import { useFileReferences } from './file-reference-store';
@@ -18,7 +19,7 @@ export function FileReferenceTile() {
       lead={<ExtensionLead name={name} />}
       title={name}
       detail={`Next message · ${worker}`}
-      full={`Only ${name} goes to your agent on ${worker}, with your next message. Nothing else on this Mac.`}
+      full={`Only ${name} goes to your agent on ${workerInSentence(worker)}, with your next message. Nothing else on this Mac.`}
       remove={
         <RemoveTileButton
           data-testid="composer-file-reference-remove"

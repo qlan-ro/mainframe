@@ -280,6 +280,6 @@ it('shows on the receipt the revision a build was sent against, and the one it r
   const row = { botId: 'finch', name: 'Finch', chatId: 'child-1', question, link };
   render(<ConsultReceipt consult={row} history={[row]} select={() => {}} />);
   expect(screen.getByTestId('consult-build-revision')).toHaveTextContent(
-    `Sent to build This Mac at ${B.slice(0, 12)} on main, 2 uncommitted files, chosen instead of ${A.slice(0, 12)}`,
+    `Sent to build this Mac at ${B.slice(0, 12)} on main, 2 uncommitted files, chosen instead of ${A.slice(0, 12)}`,
   );
 });

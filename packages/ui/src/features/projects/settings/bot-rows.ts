@@ -113,7 +113,7 @@ function remoteRow({ reads, adapters, workerName }: BotSources, remote: RemoteBo
     runsWith: bot ? describeModel(adapters, bot.adapterId, bot.model) : '',
     worker,
     state,
-    blocked: state === 'loading' ? `Checking ${worker}…` : read?.failed,
+    blocked: state === 'loading' ? `Checking ${workerInSentence(worker)}…` : read?.failed,
     audience: 'Only you',
     everywhere: !!remote.personal,
     bot,
