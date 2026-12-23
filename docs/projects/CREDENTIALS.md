@@ -145,6 +145,16 @@ If the private key is lost, or step 3 finds a key nobody knows, the API offers n
 
 Credentials stay with their values, hosts and access. Approve the grants again. If the unknown key may have approved something, review the credentials first.
 
+## In the Mac app
+
+The code is in `packages/app-tauri/src-tauri/src/credential_approval`, the page of its window in `packages/ui/src/approval`.
+
+- The private key is in the login keychain under the service `ro.qlan.mainframe.credential-approval`. Debug and QA builds use another entry, so they never touch the released app's key.
+- The main window can say which request to open, by worker and request id, and ask whether this Mac's key controls a worker. It cannot see the token or the key, sign or approve. Only the window `credential-approval` may call the commands that do, through its own capability file.
+- The app fetches the request itself, and again right before it signs. A different worker, key or field ends it without a signature.
+- A worker reached over SSH or HTTPS can be approved for. One paired over plain HTTP cannot. A worker without strict auth takes its first key only from the app on that computer, so its changes are approved there.
+- On Linux and Windows the app has no approval window yet. Settings lists credentials there and can remove them, decline requests and take grants away.
+
 ## Canonical bytes
 
 The signature is Ed25519 over the bytes below, in standard base64 with padding. Build them from the fields on screen.
