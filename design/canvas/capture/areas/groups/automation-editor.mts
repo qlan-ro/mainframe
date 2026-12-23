@@ -68,12 +68,12 @@ const extras = [
 ];
 const loops = [
   shot('loop-condition', 'A loop condition uses the steps it repeats', async (p) => {
-    await click(p, add);
-    await click(p, add + '-verb-loop');
+    await step(p, 'loop');
     const loop = (end: string) => p.locator('[data-testid^="automations-loop-recipe-"][data-testid$="-' + end + '"]');
-    await loop('add').click();
+    // The tooltip of the button used last covers the next one, so a click would wait.
+    await loop('add').press('Enter');
     await loop('add-verb-ask_agent').click();
-    await p.locator('[data-testid^="automations-condition-add-"]').click();
+    await p.locator('[data-testid^="automations-condition-add-"]').press('Enter');
     await suffix(p, 'token-picker').click();
   }),
 ];
