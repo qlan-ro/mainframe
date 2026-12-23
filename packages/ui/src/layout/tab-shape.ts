@@ -34,14 +34,13 @@ export const TAB_KEYS_ATTR = { 'aria-keyshortcuts': 'Delete Backspace' } as cons
 /**
  * Keyboard for a `role="tablist"`: arrows, Home and End move focus between tabs,
  * Enter and Space select, Delete or Backspace closes and moves focus to the tab
- * that takes its place, or after the last one to `afterLast` (by default the strip's
- * `+`). Ignores keys from controls nested in a tab, which handle their own.
+ * that takes its place, or after the last one to `afterLast`. Ignores keys from controls nested in a tab, which handle their own.
  *
  * Closing can kill a process and never asks, so it takes a deliberate press: one
  * unmodified key, not a held one (focus moves to the neighbour, which the repeat
  * would close too), on a tab whose focus is visible.
  */
-export function onTabListKeyDown(event: KeyboardEvent<HTMLElement>, afterLast?: () => HTMLElement | null): void {
+export function onTabListKeyDown(event: KeyboardEvent<HTMLElement>, afterLast: () => HTMLElement | null): void {
   const tab = event.target as HTMLElement;
   if (tab.getAttribute('role') !== 'tab') return;
   if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
@@ -63,8 +62,8 @@ export function onTabListKeyDown(event: KeyboardEvent<HTMLElement>, afterLast?: 
     event.preventDefault();
     if (event.repeat || !tab.matches(':focus-visible')) return;
     // Before the close: the closing tab takes focus with it, and the neighbour survives the render.
-    const next = tabs[index + 1] ?? tabs[index - 1] ?? afterLast?.() ?? event.currentTarget.nextElementSibling;
-    if (next instanceof HTMLElement) next.focus();
+    const next = tabs[index + 1] ?? tabs[index - 1] ?? afterLast();
+    next?.focus();
     tab.querySelector<HTMLElement>('[data-tab-close]')?.click();
   }
 }
@@ -72,7 +71,7 @@ export function onTabListKeyDown(event: KeyboardEvent<HTMLElement>, afterLast?: 
 /**
  * For a `role="tablist"`: a mouse press selects a tab without focusing it, so a
  * later stray key cannot reach it. Focus arrives by keyboard only, so a press on
- * another tab also takes keyboard focus off the tab that held it, in either strip: left
+ * another tab also takes keyboard focus off the tab that held it: left
  * there, the next Backspace would close a tab the user has moved away from.
  */
 export function keepFocusOnTabPress(event: { target: EventTarget; preventDefault: () => void }): void {
