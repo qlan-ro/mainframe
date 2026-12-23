@@ -132,10 +132,13 @@ export function reduceEnvironmentEvent(state: ChatThreadState, event: Environmen
       // context totals are adopted separately: they keep the meter truthful on
       // controller seed and after turns completed while this chat was dormant
       // (usage_update only reaches attached facade sessions; chat.updated is ungated).
+      // A first snapshot without totals can be older than a live report. A later
+      // one means they were reset: a provider switch or a cleared context.
       const persisted = persistedContextUsage(event.chat);
       const sameUsage =
-        persisted == null ||
-        (state.contextUsage != null &&
+        (persisted == null && (state.contextUsage == null || state.chatConfig == null)) ||
+        (persisted != null &&
+          state.contextUsage != null &&
           state.contextUsage.totalTokens === persisted.totalTokens &&
           state.contextUsage.maxTokens === persisted.maxTokens);
       const sameConfig = sameComposerConfig(state.chatConfig, event.chat);

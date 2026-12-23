@@ -79,6 +79,16 @@ describe('context usage', () => {
     expect(reduce([config(chat)], before).contextUsage).toBe(before.contextUsage);
     expect(reduce([config(chat)]).contextUsage).toBeNull();
   });
+
+  it.each([
+    ['the chat moves to a provider that has not reported yet', { ...chat, adapterId: 'codex' } as Chat],
+    ['the context of the same provider is cleared', chat],
+  ])('drops the old totals when %s', (_name, next) => {
+    const cleared = reduce([config(persisted), live(16, 155_000), config(next)]);
+    expect(cleared.contextUsage).toBeNull();
+    expect(reduce([config({ ...next })], cleared)).toBe(cleared);
+    expect(reduce([live(5, 50_000)], cleared).contextUsage?.percentage).toBe(5);
+  });
 });
 
 describe('background tasks', () => {
