@@ -122,7 +122,7 @@ export const Composer = memo(function Composer({
     focus: focusInput,
   });
   const { text, images, setText, setImages } = edit;
-  const { handlePaste, pickFromLibrary, openCamera, removeImage } = useComposerImages(setImages);
+  const { handlePaste, pickFromLibrary, openCamera, removeImage } = useComposerImages(images, setImages);
 
   const quote = useComposerQuoteStore((s) => s.quote);
   const clearQuote = useComposerQuoteStore((s) => s.clearQuote);
@@ -135,11 +135,6 @@ export const Composer = memo(function Composer({
   const picker = useContextPicker({ text, chatId, projectId, projectPath, adapterId });
 
   const handleSelectItem = useCallback((item: PickerItem) => setText(picker.selectItem(item)), [picker, setText]);
-
-  const pickFiles = useCallback(() => {
-    // No document-picker dependency wired up yet — placeholder to match the attach sheet's 3-tile layout.
-    console.warn('[Composer] file attachment is not implemented yet');
-  }, []);
 
   const handleSend = async (steer?: boolean) => {
     if (!hasContent || sendDisabled || savingEdit.current || isDraftSending(draftKey)) return;
@@ -225,6 +220,7 @@ export const Composer = memo(function Composer({
                 <TextInput
                   ref={inputRef}
                   testID="composer-input"
+                  accessibilityLabel="Message"
                   keyboardAppearance={t.name}
                   style={{
                     fontSize: shared ? 17 : 16,
@@ -281,7 +277,6 @@ export const Composer = memo(function Composer({
         onClose={() => setSheetVisible(false)}
         onPickPhoto={pickFromLibrary}
         onOpenCamera={openCamera}
-        onPickFiles={pickFiles}
       />
 
       <ImageLightbox

@@ -116,9 +116,12 @@ export const Pressable = ({
   accessibilityLabel,
   accessibilityRole,
   accessibilityState,
+  accessible,
 }: BaseProps) => (
   <button
     data-testid={testID}
+    data-accessible={accessible as boolean | undefined}
+    aria-checked={(accessibilityState as { checked?: boolean } | undefined)?.checked}
     aria-label={accessibilityLabel as string | undefined}
     role={accessibilityRole as string | undefined}
     aria-expanded={(accessibilityState as { expanded?: boolean } | undefined)?.expanded}
@@ -291,4 +294,4 @@ export const Alert = { alert: (_title: string, _message?: string) => {} };
 
 export const Share = { share: async () => ({ action: 'sharedAction' }) };
 
-export const Linking = { openURL: async (_url: string) => undefined };
+export const Linking = { openURL: async (_url: string) => undefined, openSettings: async () => undefined };
