@@ -60,6 +60,7 @@ mod project_bot_chats;
 pub mod project_bot_edits;
 pub(crate) mod project_bot_skills;
 pub mod project_bots;
+mod project_cloud_link;
 pub(crate) mod project_folders;
 pub mod projects;
 mod projects_named;
