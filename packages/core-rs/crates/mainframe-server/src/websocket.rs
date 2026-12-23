@@ -54,9 +54,8 @@ pub(crate) async fn authenticate_ws_upgrade(
     headers: &HeaderMap,
     token: Option<String>,
 ) -> Result<(), Response> {
-    let strict = ctx.core.strict_auth;
     let secret = ctx.core.auth_secret.clone();
-    if !strict && (secret.is_none() || is_loopback_request(*peer, headers)) {
+    if !ctx.core.strict_auth && (secret.is_none() || is_loopback_request(*peer, headers)) {
         return Ok(());
     }
     if let (Some(token), Some(secret)) = (token, secret)
