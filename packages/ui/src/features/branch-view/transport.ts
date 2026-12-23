@@ -1,11 +1,11 @@
-import { createCloudSignalsApi } from '@qlan-ro/mainframe-client-core/api/cloud-signals';
+import type { RelayRefusal } from '@qlan-ro/mainframe-client-core/api/cloud-relay-device';
 import type { CloudShareDetail } from '@qlan-ro/mainframe-client-core/api/cloud-shares';
 import type { Account } from '../cloud/account';
 import type { SharedFrame } from '../shared-sessions';
 import { follow } from './connection';
 
-/** `lost` can be retried. `key-changed` can't: the sharer's device is no longer the one the viewer trusted. */
-export type CloseReason = 'lost' | 'key-changed';
+/** `lost` can be retried. A refusal names the device that one of the two people has to trust first. */
+export type CloseReason = 'lost' | RelayRefusal;
 
 export interface ShareReceiver {
   /** The whole visible conversation, each time it changes. */
@@ -22,9 +22,6 @@ export interface ShareTransport {
 
 export function shareTransport(account: Account): ShareTransport {
   return {
-    open(share, receiver) {
-      const signals = createCloudSignalsApi(account.transport, share.projectId, share.id);
-      return follow(signals, share.viewerMembershipId, receiver.frame, () => receiver.closed('lost'));
-    },
+    open: (share, receiver) => follow(account, share, receiver.frame, (refusal) => receiver.closed(refusal ?? 'lost')),
   };
 }

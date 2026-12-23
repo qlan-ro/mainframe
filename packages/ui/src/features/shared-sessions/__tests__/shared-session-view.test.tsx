@@ -17,6 +17,7 @@ function open(options: { onOpenFork?: () => void; fork?: () => Promise<void> } =
       return () => undefined;
     },
     fork,
+    trust: async () => undefined,
   };
   render(
     <TooltipProvider>
@@ -58,7 +59,6 @@ it.each<[FollowStatus, string]>([
   ['disconnected', 'Can’t reach Mainframe Cloud'],
   ['ended', 'James no longer shares this session with you.'],
   ['removed', 'You no longer have access'],
-  ['key-changed', 'This worker’s key changed'],
 ])('hides the title and the conversation when %s, and says why', (status, text) => {
   const { send } = open();
   send(makeFrame());

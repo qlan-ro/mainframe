@@ -21,33 +21,22 @@ const schema = z
 export type Frame = z.infer<typeof schema>;
 
 const limit = 2 * 1024 * 1024;
-const chunk = 16 * 1024;
 export function decoder(receive: (frame: Frame) => void) {
-  let bytes = 0;
-  let parts: Uint8Array[] = [];
-  return (data: unknown) => {
-    if (data === 'end') {
-      const payload = new Uint8Array(bytes);
-      let offset = 0;
-      for (const part of parts) {
-        payload.set(part, offset);
-        offset += part.length;
-      }
-      bytes = 0;
-      parts = [];
-      const json = new TextDecoder('utf-8', { fatal: true }).decode(payload);
-      receive(schema.parse(JSON.parse(json)));
-      return;
+  const line = new Uint8Array(limit);
+  const utf8 = new TextDecoder('utf-8', { fatal: true });
+  let used = 0;
+  return (data: Uint8Array) => {
+    let start = 0;
+    while (start < data.length) {
+      const end = data.indexOf(10, start);
+      const part = data.subarray(start, end === -1 ? data.length : end);
+      if (used + part.length > limit) throw new Error('Invalid shared message.');
+      line.set(part, used);
+      used += part.length;
+      if (end === -1) return;
+      if (used) receive(schema.parse(JSON.parse(utf8.decode(line.subarray(0, used)))));
+      used = 0;
+      start = end + 1;
     }
-    if (
-      !(data instanceof ArrayBuffer) ||
-      !data.byteLength ||
-      data.byteLength > chunk ||
-      bytes + data.byteLength > limit ||
-      parts.length >= limit / chunk
-    )
-      throw new Error('Invalid shared message.');
-    bytes += data.byteLength;
-    parts.push(new Uint8Array(data));
   };
 }

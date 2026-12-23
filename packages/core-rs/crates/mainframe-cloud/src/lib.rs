@@ -14,6 +14,7 @@ mod knowledge;
 mod limits;
 mod model;
 mod projects;
+mod relay;
 mod secret;
 mod sessions;
 mod shares;

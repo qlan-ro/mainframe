@@ -8,6 +8,7 @@ import {
 } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { createCloudAuthApi } from '@qlan-ro/mainframe-client-core/api/cloud-auth';
 import { clearKnownCloud, forgetOtherAccounts, KNOWN_KEY, reloadKnownCloud } from './known';
+import { relayDevice } from './relay-device';
 import { createSession, fromGrant } from './session';
 import { exclusively, loadSession, saveSession, type StoredSession } from './session-store';
 import { startSignIn } from './sign-in';
@@ -121,7 +122,12 @@ function openAccount(origin: string, stored: StoredSession, controller: AbortCon
     return transport(origin, signal, await session.renew(token).catch(refused))(request);
   };
   forgetOtherAccounts(stored.profile.id);
-  const account = { profile: stored.profile, api: createCloudApi(authorized), signal, transport: authorized };
+  const account = {
+    profile: stored.profile,
+    api: createCloudApi(authorized, relayDevice),
+    signal,
+    transport: authorized,
+  };
   useCloudAccount.setState({ account, restoring: false });
 }
 
@@ -150,7 +156,8 @@ export async function beginCloudSignIn() {
   };
   async function finish() {
     const grant = await attempt.grant();
-    const { id, name } = await createCloudApi(transport(origin, signal, grant.accessToken)).me();
+    const signedIn = createCloudApi(transport(origin, signal, grant.accessToken), relayDevice);
+    const { id, name } = await signedIn.me();
     signal.throwIfAborted();
     if (!id || !name) throw new Error('Couldn’t verify this account.');
     const stored = fromGrant({ id, name }, grant);
