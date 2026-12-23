@@ -44,23 +44,24 @@ impl ThreadRequest {
     }
 }
 
-/// `thread/fork` params: only `threadId` is required; `lastTurnId` forks
-/// "through, inclusive" when present. Every override field (`cwd`, `model`,
-/// `sandbox`, `approvalPolicy`…) is deliberately omitted so the fork inherits
-/// the parent's — omission reads as inherit, not reset (verified live), and
+/// `thread/fork` params: `lastTurnId` forks "through, inclusive" when present.
+/// `cwd` is the fork's own folder, which can be a worktree its parent does not
+/// use; `turn/start` never names one. The other overrides (`model`, `sandbox`,
+/// `approvalPolicy`…) are deliberately omitted so the fork inherits the
+/// parent's — omission reads as inherit, not reset (verified live), and
 /// `turn/start` re-supplies policy and model on every turn anyway
 /// (CONSUMED-SURFACE CODEX-RPC-03). No `ephemeral`, no `excludeTurns`.
 pub(crate) fn build_fork_request(
     source_thread_id: &str,
     last_turn_id: Option<&str>,
+    base: Map<String, Value>,
 ) -> ThreadRequest {
-    let mut p = Map::new();
+    let mut p = base;
+    p.remove("model");
     p.insert("threadId".into(), json!(source_thread_id));
     if let Some(id) = last_turn_id {
         p.insert("lastTurnId".into(), json!(id));
     }
-    p.insert("persistExtendedHistory".into(), json!(true));
-    p.insert("persistFullHistory".into(), json!(true));
     ThreadRequest::Fork(p)
 }
 
@@ -80,7 +81,7 @@ pub(crate) fn thread_request_for(
             source_id,
             last_turn_id,
         } => {
-            let request = build_fork_request(&source_id, last_turn_id.as_deref());
+            let request = build_fork_request(&source_id, last_turn_id.as_deref(), base);
             (request, Some(source_id))
         }
         ThreadTarget::Resume(id) => (

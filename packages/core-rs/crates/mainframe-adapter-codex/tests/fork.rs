@@ -90,7 +90,9 @@ async fn a_forks_first_message_sends_thread_fork_and_the_new_id_flows_through() 
     assert_eq!(params["lastTurnId"], Value::String("turn-9".to_string()));
     assert_eq!(params["persistExtendedHistory"], Value::Bool(true));
     assert_eq!(params["persistFullHistory"], Value::Bool(true));
-    for key in ["cwd", "model", "sandbox", "approvalPolicy"] {
+    let folder = project_dir.path().to_str();
+    assert_eq!(params["cwd"].as_str(), folder, "the fork's own folder");
+    for key in ["model", "sandbox", "approvalPolicy"] {
         assert!(
             params.get(key).is_none(),
             "fork params must omit override key {key}, got {params:?}"
