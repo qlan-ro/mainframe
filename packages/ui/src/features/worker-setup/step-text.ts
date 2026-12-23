@@ -10,6 +10,8 @@ export class SetupError extends Error {
   constructor(
     message: string,
     readonly without?: WorkerProvider,
+    /** The address that didn't answer, shown on a line of its own. */
+    readonly address?: string,
   ) {
     super(message);
   }
@@ -27,7 +29,7 @@ export function stepLabel(step: SetupStep, setup: WorkerSetup): string {
     case 'pair':
       return `Pair ${setupName(setup)} with this Mac`;
     case 'register':
-      return `Register ${setupName(setup)} with ${setup.project?.name}`;
+      return `Add ${setupName(setup)} to ${setup.project?.name}`;
     case 'start':
       return 'Start your private workspace';
     case 'providers':
@@ -37,6 +39,15 @@ export function stepLabel(step: SetupStep, setup: WorkerSetup): string {
     case 'check':
       return 'Check that the worker responds';
   }
+}
+
+/** What is going on, under the title of the setup. */
+export function setupSummary(setup: WorkerSetup): string {
+  if (setup.target) return 'This can take a few minutes. You can close this and finish later.';
+  const project = setup.project?.name;
+  return setup.done.includes('register')
+    ? `It’s in ${project}. What’s left is to check that it answers.`
+    : `Adding it to ${project}.`;
 }
 
 const FALLBACK: Record<SetupStep, string> = {
@@ -52,9 +63,9 @@ const FALLBACK: Record<SetupStep, string> = {
 
 const REGISTER: Record<WorkerFailure, string> = {
   denied: 'You no longer have permission to add workers to this project.',
-  changed: 'This worker ID is already registered or the project changed. Check the ID and retry.',
-  rejected: 'Cloud didn’t accept this registration. Check the name and ID.',
-  uncertain: 'Couldn’t confirm registration. Retry to finish it. It can’t be registered twice.',
+  changed: 'A worker with this ID was already added, or the project changed. Check the ID and retry.',
+  rejected: 'Mainframe Cloud didn’t accept this worker. Check the name and ID.',
+  uncertain: 'Couldn’t confirm that the worker was added. Retry to finish it. It can’t be added twice.',
 };
 
 const TOO_MANY = 'This project has as many workers as it can have. Remove one before you add another.';

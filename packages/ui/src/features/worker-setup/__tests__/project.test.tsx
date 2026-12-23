@@ -56,11 +56,11 @@ async function setUpOverSsh(user: User) {
   await press(user, 'Continue');
   await press(user, 'Set up worker');
 }
-async function registerPrepared(user: User) {
+async function addPrepared(user: User) {
   await user.click(screen.getByRole('radio', { name: /already set up/ }));
   await user.type(screen.getByLabelText('Public worker ID'), 'build-public');
   await user.type(screen.getByLabelText('Worker name'), 'Build box');
-  await press(user, 'Register worker');
+  await press(user, 'Add worker');
 }
 
 it.each([
@@ -98,7 +98,7 @@ it('installs over SSH, registers for the owner only, and starts their workspace'
 });
 
 it.each([
-  ['register', () => {}, 'Couldn’t confirm registration'],
+  ['register', () => {}, 'Couldn’t confirm that the worker was added'],
   [
     'start',
     (w: ReturnType<typeof fakeServer>['workers']) => w.startWorkspace.mockRejectedValueOnce(nativeError),
@@ -132,7 +132,22 @@ it('says which address must reach the worker when it can’t be reached', async 
   const alert = await screen.findByRole('alert');
   expect(stepState('check')).toBe('failed');
   expect(alert).toHaveTextContent(
-    `Couldn’t reach ${ADDRESS}. Ask whoever runs your Mainframe Cloud to route that address to port 41234 on dev@box, with HTTPS and WebSocket forwarding`,
+    `Build box didn’t answer. Ask whoever runs your Mainframe Cloud to route this address to port 41234 on dev@box, with HTTPS and WebSocket forwarding, then retry.${ADDRESS}`,
+  );
+});
+
+it('says how far a prepared server got, and what to do while it doesn’t answer', async () => {
+  fakeServer();
+  await begin();
+  network.mockImplementation(async () => {
+    throw new TypeError('Failed to fetch');
+  });
+  await addPrepared(renderWizard({ projectId: 'studio' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    `Build box didn’t answer. Check that it is running, then retry.${ADDRESS}`,
+  );
+  expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
+    'It’s in Studio. What’s left is to check that it answers.',
   );
 });
 
@@ -147,21 +162,21 @@ it('stops before registering when the person no longer owns the project', async 
 
 it.each([
   ['a refusal', 403, /no longer have permission/],
-  ['a taken ID', 409, /already registered/],
+  ['a taken ID', 409, /already added/],
   ['an invalid registration', 422, /didn’t accept/],
 ])('a prepared server can be corrected after %s', async (_name, status, message) => {
   const { workers } = fakeServer();
   const cloud = await begin();
   cloud.state.answer[WORKERS] = () => refuse(status);
   const user = renderWizard({ projectId: 'studio' });
-  await registerPrepared(user);
+  await addPrepared(user);
   const alert = await screen.findByRole('alert');
   expect(alert).toHaveTextContent(message);
   expect(alert).not.toHaveTextContent('raw detail');
   cloud.state.answer = {};
   await press(user, 'Back');
   await user.click(screen.getByRole('checkbox', { name: /future project members/ }));
-  await press(user, 'Register worker');
+  await press(user, 'Add worker');
   expect(await screen.findByText('Build box is ready')).toBeVisible();
   const [first, second] = cloud.registrations;
   expect([first, second]).toMatchObject([{ projectWide: true }, { projectWide: false, publicId: 'build-public' }]);
@@ -177,7 +192,7 @@ it.each([
   const cloud = await begin();
   const error = 'Delete some shared work first.';
   cloud.state.answer[WORKERS] = () => ({ status, body: { code, error } });
-  await registerPrepared(renderWizard({ projectId: 'studio' }));
+  await addPrepared(renderWizard({ projectId: 'studio' }));
   expect(await screen.findByRole('alert')).toHaveTextContent(message);
 });
 

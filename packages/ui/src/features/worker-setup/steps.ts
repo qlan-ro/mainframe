@@ -53,7 +53,7 @@ const pair: Run = async (setup) => {
 const register: Run = async ({ project, name, publicId = '', projectWide, requestId }) => {
   const { api } = await ownedProject(project!);
   const { id, workspaceId } = await api.register({ name, publicId, projectWide, requestId });
-  if (!workspaceId) throw new SetupError('Cloud registered this worker without a workspace for you. Retry.');
+  if (!workspaceId) throw new SetupError('The worker was added without a workspace for you. Retry.');
   return { cloudWorker: { id, workspaceId } };
 };
 
@@ -116,11 +116,10 @@ async function checkProject(setup: WorkerSetup) {
   const ticket = await obtain(api, worker);
   try {
     const installed = await installedAdapters(origin, ticket.ticket).catch(() => {
-      throw new SetupError(
-        setup.gatewayPort
-          ? `Couldn’t reach ${origin}. Ask whoever runs your Mainframe Cloud to route that address to port ${setup.gatewayPort} on ${setup.target}, with HTTPS and WebSocket forwarding, then retry.`
-          : `Couldn’t reach ${origin}. Ask whoever prepared the server to check it, then retry.`,
-      );
+      const next = setup.gatewayPort
+        ? `Ask whoever runs your Mainframe Cloud to route this address to port ${setup.gatewayPort} on ${setup.target}, with HTTPS and WebSocket forwarding, then retry.`
+        : 'Check that it is running, then retry.';
+      throw new SetupError(`${setupName(setup)} didn’t answer. ${next}`, undefined, origin);
     });
     if (setup.target) requireChosen(installed, setup.providers);
   } finally {
