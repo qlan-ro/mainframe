@@ -19,7 +19,7 @@ impl ChatManager {
             .handoff_locks
             .acquire(&format!("maintenance:{chat_id}"))
             .await;
-        self.refuse_input(chat_id)?;
+        self.admit_message(chat_id)?;
         self.shared.restore_queue_pause(chat_id)?;
         let outgoing = self.prepare_typed(chat_id, content, None, None).await;
         let mut input = self.build_maintenance_input(chat_id, content, None, None, outgoing, None);

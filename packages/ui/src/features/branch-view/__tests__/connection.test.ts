@@ -49,7 +49,7 @@ it('keeps a slow first frame alive while progress arrives and gives up when it s
   let body!: ReadableStreamDefaultController<Uint8Array>;
   let aborted = false;
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
-    if (url.endsWith('/device')) return Response.json({ data: { publicKey: 'local' } });
+    if (url.endsWith('/device')) return Response.json({ data: { publicKey: grant.binding.viewer.publicKey } });
     init.signal?.addEventListener('abort', () => {
       aborted = true;
       body.error(new Error('aborted'));

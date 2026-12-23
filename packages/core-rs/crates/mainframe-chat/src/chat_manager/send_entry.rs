@@ -48,7 +48,7 @@ impl ChatManager {
             .handoff_locks
             .acquire(&format!("maintenance:{chat_id}"))
             .await;
-        self.refuse_input(chat_id)?;
+        self.admit_message(chat_id)?;
         if !plan_restart
             && let Some(queued_id) = self
                 .enqueue_when_reserved(

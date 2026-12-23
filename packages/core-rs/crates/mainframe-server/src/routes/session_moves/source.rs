@@ -12,7 +12,6 @@ use mainframe_db::session_moves::{self, SourceMove};
 use mainframe_git::{
     ContinuationPayload, DestinationAdvert, prepare_continuation, recheck_source, source_remote,
 };
-use mainframe_types::chat::ChatStatus;
 use serde_json::json;
 use std::path::PathBuf;
 
@@ -73,25 +72,6 @@ pub(super) async fn resolve(
     Ok(ok(link))
 }
 
-async fn check_source_links(ctx: &AppCtx, id: &str) -> Result<(), ApiError> {
-    if load(ctx, id).await?.is_some() {
-        return Err(conflict("This session already moved."));
-    }
-    let key = id.to_owned();
-    let bot = ctx
-        .core
-        .db
-        .call(move |db| {
-            Ok(db.project_bots.turn_instructions(&key)?.is_some()
-                || mainframe_db::shared_bots::turn_instructions(db.connection(), &key)?.is_some())
-        })
-        .await?;
-    if bot {
-        return Err(conflict("Bot conversations stay on their worker."));
-    }
-    Ok(())
-}
-
 pub(super) async fn source(
     ctx: &AppCtx,
     id: &str,
@@ -99,35 +79,12 @@ pub(super) async fn source(
 ) -> Result<(PathBuf, String), ApiError> {
     let manager = &ctx.chat.chat_manager;
     let chat = manager.get_chat(id).ok_or_else(ApiError::chat_not_found)?;
-    if chat.no_project
-        || chat.temporary
-        || chat.automation_run_id.is_some()
-        || chat.status == ChatStatus::Archived
-    {
-        return Err(conflict("Only a private coding session can move."));
-    }
-    if chat
-        .orchestration
-        .delegation
-        .is_some_and(|task| !task.status.is_terminal())
-    {
-        return Err(conflict(
-            "This delegated task hasn’t finished. Move its session once it has.",
-        ));
-    }
-    if chat
-        .input_folders
-        .as_ref()
-        .is_some_and(|inputs| !inputs.is_empty())
-    {
-        return Err(conflict(
-            "Sessions with additional folders cannot move yet. Start a new session on the other worker instead.",
-        ));
+    if let Some(reason) = eligible::refusal(&ctx.core.db, &chat).await? {
+        return Err(conflict(reason));
     }
     if expected.is_some_and(|stamp| stamp != chat.updated_at) {
         return Err(conflict("The conversation changed. Review it again."));
     }
-    check_source_links(ctx, id).await?;
     let root = manager
         .get_effective_path(id)
         .ok_or_else(|| conflict("The session folder is unavailable."))?;

@@ -45,7 +45,7 @@ fn repos(dir: &TempDir) -> (PathBuf, PathBuf) {
     (mac, root.join("server"))
 }
 
-async fn worker(dir: &Path) -> (RouteClient, String) {
+pub(super) async fn worker(dir: &Path) -> (RouteClient, String) {
     let db = dir.with_extension("db");
     let store = crate::Db::spawn(move || mainframe_db::DatabaseManager::open(&db)).unwrap();
     let ctx = std::sync::Arc::new(

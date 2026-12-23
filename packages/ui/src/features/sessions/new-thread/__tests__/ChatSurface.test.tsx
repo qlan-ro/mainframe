@@ -31,8 +31,8 @@ vi.mock('../../../chat/thread/ChatThread', () => ({
     </div>
   ),
 }));
-vi.mock('@/features/projects/consults/ConsultScope', () => ({
-  ConsultScope: ({ children }: { children: ReactNode }) => children,
+vi.mock('../../../projects/BotWorkspace', () => ({
+  BotWorkspace: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock('@/features/chat/find/DaemonFind', () => ({ DaemonFind: () => null }));
 vi.mock('../NewSessionState', () => ({ NewSessionState: () => <div data-testid="welcome" /> }));

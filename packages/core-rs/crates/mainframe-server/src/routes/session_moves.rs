@@ -15,7 +15,9 @@ use std::sync::Arc;
 mod clones;
 mod conversation;
 mod destination;
+pub(crate) mod eligible;
 mod next_step;
+mod requests;
 mod source;
 mod transfer;
 pub(crate) use transfer::MOVE_CONTENT_TYPE;
@@ -122,6 +124,15 @@ fn source_routes() -> Router<Arc<AppCtx>> {
         .route("/api/chats/{chat}/move/remote", get(source::remote))
         .route("/api/chats/{chat}/move/commit", post(source::commit))
         .route("/api/chats/{chat}/move/resolve", post(source::resolve))
+        .route("/api/chats/{chat}/move/requests", get(requests::list))
+        .route(
+            "/api/chats/{chat}/move/requests/{request}/decline",
+            post(requests::decline),
+        )
+        .route(
+            "/api/chats/{chat}/move/requests/{request}/accept",
+            post(requests::accept),
+        )
 }
 
 fn destination_routes() -> Router<Arc<AppCtx>> {
@@ -155,5 +166,7 @@ fn destination_routes() -> Router<Arc<AppCtx>> {
         )
 }
 
+#[cfg(test)]
+mod requests_tests;
 #[cfg(test)]
 mod tests;

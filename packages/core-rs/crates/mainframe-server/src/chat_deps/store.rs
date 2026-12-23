@@ -129,6 +129,10 @@ impl ChatStore for DaemonChatDeps {
     fn removed_bot(&self, chat_id: &str) -> Result<Option<String>, SeamError> {
         super::store_queue::on_chat(&self.db, chat_id, |d, id| d.project_bots.removed_bot(id))
     }
+    fn withdraw_move_request(&self, chat_id: &str) -> Result<bool, SeamError> {
+        use mainframe_db::session_move_requests::withdraw;
+        super::store_queue::on_chat(&self.db, chat_id, |d, id| withdraw(d.connection(), id))
+    }
     fn idle_run_claim(
         &self,
         chat_id: &str,

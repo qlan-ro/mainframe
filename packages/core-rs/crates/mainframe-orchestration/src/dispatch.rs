@@ -47,7 +47,12 @@ impl OrchestrationService {
                     .is_home(&caller.chat_id)
                     .await
                     .unwrap_or(false);
-                rpc_result(id, json!({ "tools": tools::list(home) }))
+                let bot = self
+                    .move_requests
+                    .is_bot(&caller.chat_id)
+                    .await
+                    .unwrap_or(true);
+                rpc_result(id, json!({ "tools": tools::list(home, bot) }))
             }
             "tools/call" => self.on_tools_call(caller, id, params).await,
             _ => rpc_error(id, error_codes::METHOD_NOT_FOUND, "Method not found"),
