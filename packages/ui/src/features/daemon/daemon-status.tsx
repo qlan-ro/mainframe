@@ -24,13 +24,13 @@ interface StatusMeta {
 export const DAEMON_STATUS: Record<DaemonStatus, StatusMeta> = {
   connected: {
     label: 'Connected',
-    word: 'Connected',
+    word: 'Ready',
     dotClass: 'bg-success',
-    wordClass: 'text-muted-foreground',
+    wordClass: 'text-success',
   },
   connecting: {
     label: 'Connecting…',
-    word: 'Connecting',
+    word: 'Connecting…',
     spin: true,
     dotClass: 'border-muted-foreground',
     wordClass: 'text-muted-foreground',
@@ -43,7 +43,7 @@ export const DAEMON_STATUS: Record<DaemonStatus, StatusMeta> = {
   },
   'needs-repair': {
     label: 'Re-pair needed',
-    word: 'Re-pair',
+    word: 'Pairing expired',
     lock: true,
     dotClass: 'text-fail',
     wordClass: 'text-fail',

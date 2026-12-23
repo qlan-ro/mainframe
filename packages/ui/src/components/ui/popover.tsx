@@ -7,6 +7,9 @@ function Popover({ ...props }: React.ComponentProps<typeof PopoverPrimitive.Root
 function PopoverTrigger({ ...props }: React.ComponentProps<typeof PopoverPrimitive.Trigger>) {
   return <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />;
 }
+function PopoverClose({ ...props }: React.ComponentProps<typeof PopoverPrimitive.Close>) {
+  return <PopoverPrimitive.Close data-slot="popover-close" {...props} />;
+}
 function PopoverContent({
   className,
   align = 'center',
@@ -40,4 +43,13 @@ function PopoverTitle({ className, ...props }: React.ComponentProps<'h2'>) {
 function PopoverDescription({ className, ...props }: React.ComponentProps<'p'>) {
   return <p data-slot="popover-description" className={cn('text-muted-foreground', className)} {...props} />;
 }
-export { Popover, PopoverAnchor, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger };
+export {
+  Popover,
+  PopoverAnchor,
+  PopoverClose,
+  PopoverContent,
+  PopoverDescription,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger,
+};

@@ -78,7 +78,7 @@ it.each<[keyof typeof clamped, number, number]>([
   ['historyTurns', Number.NaN, 10],
   ['transcriptWidth', 100, 480],
   ['transcriptWidth', 5000, 1600],
-  ['sidebarWidth', 99999, 480],
+  ['sidebarWidth', 99999, 536],
 ])('clamps a %s of %j to %j', async (field, value, expected) => {
   const store = await reloadStore();
   store.getState()[clamped[field]](value);

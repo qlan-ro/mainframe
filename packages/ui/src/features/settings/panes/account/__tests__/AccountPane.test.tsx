@@ -1,0 +1,146 @@
+/** The account page: the workers, the account and where private bots run. */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { CloudTransport } from '@qlan-ro/mainframe-client-core/api/cloud';
+import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
+import { markAuthFailure } from '@/lib/daemon/auth-failure-store';
+import { useCloudAccount, type Account } from '@/features/cloud/account';
+import { useKnownCloud, type KnownCloud } from '@/features/cloud/known';
+import { ASSISTANT, usePlacement } from '@/features/projects/placement/placement-store';
+import { useUnreadStore } from '@/store/unread-store';
+import { OLD_TOKEN, LOCAL, FakeSocket, network, host, app, click, openMenu, pick } from './account-harness';
+
+describe('Personal workers', () => {
+  it('shows another worker’s sessions and goes back, moving the socket and dropping the old state', async () => {
+    useUnreadStore.setState({ unread: new Set(['chat-of-this-mac']) });
+    render(app());
+    expect(await screen.findByTestId('worker-row-studio')).toHaveTextContent('studio.example.com');
+    expect(screen.getByTestId('worker-row-local')).toHaveTextContent('127.0.0.1:31415');
+
+    await pick('studio', 'show');
+    expect(getActiveDaemon()).toEqual({
+      id: 'studio',
+      kind: 'remote',
+      label: 'Studio Mac',
+      baseUrl: 'https://studio.example.com',
+      token: OLD_TOKEN,
+    });
+    expect(useUnreadStore.getState().unread.size).toBe(0);
+    await openMenu('studio');
+    expect(screen.queryByTestId('worker-row-studio-show')).toBeNull();
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+
+    // The port in context is the remote's by now; the local entry must keep its own.
+    await pick('local', 'show');
+    expect(getActiveDaemon()).toEqual(LOCAL);
+    expect(FakeSocket.opened.map(({ url, close }) => [url, close.mock.calls.length])).toEqual([
+      [`wss://studio.example.com?token=${OLD_TOKEN}`, 1],
+      ['ws://127.0.0.1:31415', 0],
+    ]);
+  });
+
+  it('says which workers answer, and offers a new pairing where the token was refused', async () => {
+    network.mockImplementation(async (url) => {
+      if (url.includes('31500')) throw new TypeError('offline');
+      return Response.json({ version: '1.2.3' });
+    });
+    render(app());
+    await waitFor(() => expect(screen.getByTestId('worker-row-studio')).toHaveTextContent('Ready'));
+    await waitFor(() => expect(screen.getByTestId('worker-row-qa')).toHaveTextContent('Offline'));
+    act(() => markAuthFailure('studio'));
+    expect(screen.getByTestId('worker-row-studio')).toHaveTextContent('Pairing expired');
+    await click('worker-row-studio-pair');
+    expect(await screen.findByText('https://studio.example.com')).toBeInTheDocument();
+  });
+
+  it('renames a worker and removes it', async () => {
+    render(app());
+    await pick('qa', 'rename');
+    fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'Build box' } });
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
+    await waitFor(() => expect(screen.getByTestId('worker-row-qa')).toHaveTextContent('Build box'));
+    await pick('qa', 'remove');
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /^Remove/ }));
+    });
+    await waitFor(() => expect(screen.queryByTestId('worker-row-qa')).toBeNull());
+    expect((await host.daemons.list()).map((d) => d.id)).toEqual(['studio', 'lan']);
+  });
+});
+
+it('marks the avatar while the worker in use needs attention, and covers the app when a remote one is lost', async () => {
+  // Active, but not listed by the registry.
+  setActiveDaemon({ ...LOCAL, id: 'new', kind: 'remote', label: 'New Mac' });
+  const { rerender } = render(app());
+  const state = () => screen.getByTestId('sidebar-account').querySelector('[aria-label]')?.getAttribute('aria-label');
+  await waitFor(() => expect(state()).toBe('Connected'));
+  act(() => markAuthFailure('new'));
+  expect(state()).toBe('Re-pair needed');
+  expect(screen.queryByTestId('daemon-unreachable-switchlocal')).toBeNull();
+  rerender(app('disconnected'));
+  expect(state()).toBe('Unreachable');
+  await click('daemon-unreachable-switchlocal');
+  expect(getActiveDaemon()).toEqual(LOCAL);
+});
+
+describe('Mainframe Cloud', () => {
+  const signIn = () => {
+    const transport = vi.fn<CloudTransport>(async () => ({ status: 200, body: { data: null } }));
+    const profile = { id: 'u1', name: 'Sam' };
+    useCloudAccount.setState({ account: { profile, transport } as unknown as Account });
+    return transport;
+  };
+  afterEach(() => useKnownCloud.setState({ known: null }));
+
+  it('shows who is signed in, and signs out here', async () => {
+    signIn();
+    render(app());
+    expect(await screen.findByText('Sam')).toBeInTheDocument();
+    await click('cloud-sign-out');
+    await waitFor(() => expect(screen.queryByText('Sam')).toBeNull());
+    expect(screen.getByTestId('cloud-sign-in')).toHaveTextContent('Sign in…');
+  });
+
+  it('asks before signing out everywhere', async () => {
+    const transport = signIn();
+    render(app());
+    fireEvent.keyDown(await screen.findByTestId('cloud-menu'), { key: 'Enter' });
+    await click('cloud-sign-out-everywhere');
+    expect(transport).not.toHaveBeenCalled();
+    await click('cloud-sign-out-everywhere-confirm');
+    await waitFor(() => expect(screen.getByTestId('cloud-sign-in')).toBeInTheDocument());
+  });
+
+  it('offers a new sign-in, by name, once the session has ended', async () => {
+    useKnownCloud.setState({ known: { profile: { id: 'u1', name: 'Sam' } } as KnownCloud });
+    render(app());
+    expect(await screen.findByText('Sam')).toBeInTheDocument();
+    expect(screen.getByTestId('cloud-sign-in')).toHaveTextContent('Sign in again…');
+    expect(screen.getByTestId('cloud-sign-out')).toBeInTheDocument();
+    expect(screen.getByTestId('sidebar-account')).toHaveAccessibleName(/Signed out/);
+  });
+});
+
+describe('Private bots', () => {
+  it('starts new ones on the chosen worker, which the assistant follows until it has its own', async () => {
+    usePlacement.setState({ pins: {}, opened: {}, assistantWorker: undefined, defaultWorker: undefined });
+    render(app());
+    const choose = async (select: string, option: string) => {
+      fireEvent.keyDown(await screen.findByTestId(select), { key: 'Enter' });
+      fireEvent.click(await screen.findByRole('option', { name: option }));
+    };
+    await screen.findByTestId('worker-row-studio');
+    await choose('placement-default-worker', 'Studio Mac');
+    expect(screen.getByTestId('placement-assistant-worker')).toHaveTextContent('Default · Studio Mac');
+    await choose('placement-assistant-worker', 'QA daemon');
+    expect(usePlacement.getState()).toMatchObject({ defaultWorker: 'studio', assistantWorker: 'qa' });
+  });
+
+  it('holds the assistant where its conversation started', async () => {
+    usePlacement.setState({ pins: { [ASSISTANT]: { workerId: 'studio', projectId: 'p', chatId: 'c' } } });
+    render(app());
+    await screen.findByTestId('worker-row-studio');
+    expect(screen.getByTestId('placement-assistant-worker')).toBeDisabled();
+    expect(screen.getByText('Stays on Studio Mac after its first message')).toBeInTheDocument();
+  });
+});

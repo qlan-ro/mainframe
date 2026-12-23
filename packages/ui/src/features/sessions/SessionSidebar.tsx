@@ -7,8 +7,7 @@
  */
 import { useMemo } from 'react';
 import { SYNTHETIC_TAGS } from '@qlan-ro/mainframe-types';
-import { Hint } from '@/components/ui/hint';
-import { SidebarHeader, SidebarTrigger } from '@/components/ui/sidebar';
+import { SidebarHeader } from '@/components/ui/sidebar';
 import { useStableList } from '@/lib/use-stable-list';
 import { useToday } from '@/lib/use-today';
 import { useSessionFilters } from '@/store/session-filters';
@@ -78,11 +77,6 @@ export function SessionSidebar() {
     <>
       <ProjectSources projects={projects} />
       <SidebarHeader className="gap-0 pt-0 pb-0">
-        <div className="flex justify-end">
-          <Hint label="Hide sidebar">
-            <SidebarTrigger className="size-8 rounded-md" data-testid="sidebar-collapse" />
-          </Hint>
-        </div>
         <SidebarNav />
       </SidebarHeader>
       <SessionLineageProvider value={lineage}>

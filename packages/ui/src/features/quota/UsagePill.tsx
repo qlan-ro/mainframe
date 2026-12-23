@@ -1,7 +1,8 @@
 import { QUOTA_PROVIDERS, visibleQuotaProviders } from '@qlan-ro/mainframe-client-core/side-band/quota';
 import { useState } from 'react';
-import { ChevronDown, ChevronRight, RotateCw } from 'lucide-react';
+import { RotateCw, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Popover, PopoverClose, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
 import { Progress } from '@/components/ui/progress';
 import { ProviderLogo } from '@/features/shared/ProviderLogo';
 import { refreshQuota } from '@/lib/api/quota';
@@ -102,14 +103,10 @@ function ProviderUsage({ id, label, items, now }: { id: string; label: string; i
   }
   return (
     <details data-testid={`usage-provider-${selected.providerId}`}>
-      <summary className="cursor-pointer list-none rounded-md px-2 py-1.5 hover:bg-sidebar-accent focus-visible:focus-line-inset [&::-webkit-details-marker]:hidden">
+      <summary className="cursor-pointer list-none rounded-md px-2 py-1.5 hover:bg-accent focus-visible:focus-line-inset [&::-webkit-details-marker]:hidden">
         <ProviderSummaryRow id={id} label={label} item={selected} now={now} />
       </summary>
-      <div
-        aria-label={`${label} limits`}
-        role="group"
-        className="mx-2 my-1 grid gap-2 rounded-md border bg-popover p-2"
-      >
+      <div aria-label={`${label} limits`} role="group" className="mb-1 grid gap-2 py-1 pr-2 pl-9.5">
         {items.map((item) => (
           <SubLimit
             key={item.key}
@@ -145,7 +142,7 @@ function RefreshUsageButton() {
       data-testid="sidebar-usage-refresh"
       aria-label="Refresh usage"
       title="Refresh usage"
-      className="ml-auto shrink-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+      className="text-muted-foreground"
       disabled={pending}
       onClick={refresh}
     >
@@ -154,86 +151,67 @@ function RefreshUsageButton() {
   );
 }
 
-function UsageHeader({
-  expanded,
-  onToggle,
-  collapsedItems,
-  seeded,
-  now,
-}: {
-  expanded: boolean;
-  onToggle: () => void;
-  collapsedItems: UsageWindow[];
-  seeded: boolean;
-  now: number;
-}) {
+function UsageDetails({ items, seeded, now }: { items: UsageWindow[]; seeded: boolean; now: number }) {
+  const byId = useQuotaStore((state) => state.byId);
+  if (!seeded && items.length === 0) return <p className="px-2 py-1 text-xs text-muted-foreground">Loading usage</p>;
   return (
-    <div className="flex items-center gap-1">
-      <button
-        type="button"
-        data-testid="sidebar-usage-toggle"
-        aria-expanded={expanded}
-        onClick={onToggle}
-        className={cn(
-          'flex min-w-0 cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-sm font-medium @container/usage hover:bg-sidebar-accent focus-visible:focus-line-inset',
-          expanded ? 'text-foreground' : 'flex-1',
-        )}
-      >
-        {expanded ? (
-          <>
-            <span>Usage</span>
-            <ChevronDown aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-          </>
-        ) : collapsedItems.length ? (
-          <>
-            <CollapsedUsage items={collapsedItems} now={now} />
-            <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-          </>
-        ) : (
-          <>
-            <span className="text-muted-foreground">{seeded ? 'Usage unknown' : 'Loading usage'}</span>
-            <ChevronRight aria-hidden className="ml-auto size-3.5 shrink-0 text-muted-foreground" />
-          </>
-        )}
-      </button>
-      {expanded && <RefreshUsageButton />}
+    <div className="grid gap-0.5">
+      {visibleQuotaProviders(byId).map(({ id, label }) => (
+        <ProviderUsage
+          key={id}
+          id={id}
+          label={label}
+          items={items.filter((item) => item.providerId === id)}
+          now={now}
+        />
+      ))}
     </div>
   );
 }
 
-export function SidebarUsage() {
-  const [expanded, setExpanded] = useState(true);
+/** One rolling line in the sidebar's footer; every provider's limits open above it. */
+export function UsagePill() {
   const now = useNow();
   const byId = useQuotaStore((state) => state.byId);
   const seeded = useQuotaStore((state) => state.seeded);
   const items = deriveUsageWindows(byId, now);
-  const collapsedItems = selectCollapsedUsageWindows(items);
+  const rolling = selectCollapsedUsageWindows(items);
   return (
-    <section
-      data-testid="sidebar-usage"
-      aria-label="Usage"
-      className={cn('max-h-[45%] shrink-0 overflow-auto border-t px-2', expanded ? 'py-2' : 'py-1.5')}
-    >
-      <UsageHeader
-        expanded={expanded}
-        onToggle={() => setExpanded((open) => !open)}
-        collapsedItems={collapsedItems}
-        seeded={seeded}
-        now={now}
-      />
-      <div hidden={!expanded} className="mt-1 grid gap-0.5">
-        {!seeded && items.length === 0 && <p className="px-2 py-1 text-xs text-muted-foreground">Loading usage</p>}
-        {(seeded || items.length > 0) &&
-          visibleQuotaProviders(byId).map(({ id, label }) => (
-            <ProviderUsage
-              key={id}
-              id={id}
-              label={label}
-              items={items.filter((item) => item.providerId === id)}
-              now={now}
-            />
-          ))}
-      </div>
-    </section>
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button
+          variant="ghost"
+          size="sm"
+          data-testid="sidebar-usage"
+          className="@container/usage w-full justify-start px-1.5 font-normal"
+        >
+          {rolling.length > 0 ? (
+            <CollapsedUsage items={rolling} now={now} />
+          ) : (
+            <span className="truncate text-meta text-muted-foreground">
+              {seeded ? 'Usage unknown' : 'Loading usage'}
+            </span>
+          )}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        side="top"
+        align="start"
+        aria-label="Usage"
+        data-testid="sidebar-usage-details"
+        className="max-h-(--radix-popover-content-available-height) w-75 gap-1 overflow-auto p-1.5"
+      >
+        <div className="flex h-8 shrink-0 items-center gap-1 pl-2">
+          <PopoverTitle className="flex-1">Usage</PopoverTitle>
+          <RefreshUsageButton />
+          <PopoverClose asChild>
+            <Button variant="ghost" size="icon-xs" aria-label="Close" className="text-muted-foreground">
+              <X className="size-3.5" />
+            </Button>
+          </PopoverClose>
+        </div>
+        <UsageDetails items={items} seeded={seeded} now={now} />
+      </PopoverContent>
+    </Popover>
   );
 }
