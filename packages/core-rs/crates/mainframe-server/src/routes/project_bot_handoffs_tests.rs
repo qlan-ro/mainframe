@@ -179,6 +179,7 @@ async fn declined_refused_and_misaddressed_proposals_run_nothing() {
 
     let unknown = bots.propose(&token, "Wren", "Q").await;
     refused(&unknown, "Choose one of: Finch.");
+    refused(&unknown, "they can ask it here with @");
     let outsider = bots.propose(&direct_token, "Finch", "Q").await;
     refused(&outsider, "Only the coordinator");
 

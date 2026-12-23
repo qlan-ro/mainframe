@@ -15,14 +15,14 @@ it('addresses each bot change to its own route', async () => {
     },
   );
   const api = createProjectBotsApi(http);
-  const previous = { instructions: 'Review.', skills: [], memory: '' };
+  const previous = { name: 'Finch', instructions: 'Review.', skills: [], memory: '' };
   await api.edit(1, 'p/1', 'b#1', { previous, next: { ...previous, memory: 'Navy' } });
   await api.remove(1, 'p/1', 'b#1');
   await api.setDelegation(1, 'p/1', { previous: 'ask', next: 'manual' });
   await api.replaceCoordinator(1, 'p/1', { previousId: 'a', name: 'Scout', cloudRevision: 2 });
   await api.decideHandoff(1, 'p/1', 'h1', 'approve', { homeChatId: 'home', messageId: 'm4' });
   const edited =
-    '{"previous":{"instructions":"Review.","skills":[],"memory":""},"next":{"instructions":"Review.","skills":[],"memory":"Navy"}}';
+    '{"previous":{"name":"Finch","instructions":"Review.","skills":[],"memory":""},"next":{"name":"Finch","instructions":"Review.","skills":[],"memory":"Navy"}}';
   expect(requests).toEqual([
     `PUT /b%231 ${edited}`,
     'DELETE /b%231 ',

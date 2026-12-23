@@ -28,6 +28,7 @@ export interface ProjectBot {
 
 /** What a member edits on one bot in one save, checked against the last read values. */
 export interface BotEdit {
+  name: string;
   instructions: string;
   skills: string[];
   memory: string;

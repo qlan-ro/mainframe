@@ -80,6 +80,10 @@ it('saves an edit on the bot’s own worker over the values it read', async () =
   expect(screen.getByTestId('bot-edit-worker')).toHaveTextContent('Runs onStudio');
   expect(screen.getByTestId('bot-edit-provider')).toHaveTextContent('ProviderClaude');
   fireEvent.change(input, { target: { value: 'Review copy.' } });
+  const name = screen.getByLabelText('Name');
+  fireEvent.change(name, { target: { value: ' ' } });
+  expect(screen.getByTestId('bot-edit-save')).toBeDisabled();
+  fireEvent.change(name, { target: { value: 'Wren ' } });
   fireEvent.click(screen.getByTestId('bot-edit-save'));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(writes()).toEqual([
@@ -88,8 +92,8 @@ it('saves an edit on the bot’s own worker over the values it read', async () =
       method: 'PUT',
       path: '/api/projects/sp/bots/finch',
       body: {
-        previous: { instructions: 'Review designs.', skills: [], memory: '' },
-        next: { instructions: 'Review copy.', skills: [], memory: '' },
+        previous: { name: 'Finch', instructions: 'Review designs.', skills: [], memory: '' },
+        next: { name: 'Wren', instructions: 'Review copy.', skills: [], memory: '' },
       },
     },
   ]);

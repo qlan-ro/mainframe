@@ -8,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { BotSkillsField } from '../bot-skills/BotSkillsField';
@@ -102,6 +103,15 @@ function Fields({ row, edit, draft }: { row: BotRow; edit: Edit; draft: BotEdit 
   const change = (part: Partial<BotEdit>) => edit.setDraft({ ...draft, ...part });
   return (
     <>
+      <Label className="grid gap-2">
+        Name
+        <Input
+          data-testid="bot-edit-name"
+          value={draft.name}
+          disabled={edit.busy}
+          onChange={(event) => change({ name: event.target.value })}
+        />
+      </Label>
       <TextField
         label="Instructions"
         testId="bot-edit-instructions"

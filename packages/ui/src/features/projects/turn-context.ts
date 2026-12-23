@@ -1,4 +1,4 @@
-import { isSharedConversation } from './bot-listings';
+import { directBot, isSharedConversation, useDirectory } from './bot-listings';
 import { fitTurnContext, NotSentError, turnContextBytes, utf8Bytes } from '@qlan-ro/mainframe-client-core';
 import { createCloudKnowledgeApi } from '@qlan-ro/mainframe-client-core/api/cloud-knowledge';
 import { TURN_CONTEXT_MAX_BYTES, type Chat, type ProjectContext, type TurnContext } from '@qlan-ro/mainframe-types';
@@ -6,7 +6,8 @@ import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { isWorkspace } from '@/lib/daemon/workspace';
 import { notesOwner, useCloudAccount } from '../cloud/account';
 import { readGlobalMemory } from '../my-work/my-work-storage';
-import type { Origin } from './placement/placement-store';
+import { originKey, usePlacement, type Origin } from './placement/placement-store';
+import { workerLabel } from './placement/worker-client';
 import { memoryKey } from './PrivateMemory';
 import { tellShortened } from './context-shortened';
 import { readLocalKnowledge } from './knowledge-command';
@@ -68,6 +69,15 @@ export async function questionContext(asking: Origin, bot?: Origin): Promise<Pro
   return withOwnNotes(known, readLocalKnowledge(asking.projectId));
 }
 
+/** For the coordinator alone: its worker doesn't know the bots its person placed on another one. */
+function botsElsewhere(chatId: string, origin: Origin): string[] {
+  if (isWorkspace(origin.workerId) || !directBot(useDirectory.getState().entries, chatId)?.coordinator) return [];
+  const bots = usePlacement.getState().remoteBots[originKey(origin)] ?? [];
+  if (!bots.length) return [];
+  const places = bots.map(({ name, workerId }) => `${name} on ${workerLabel(workerId)}`).join(', ');
+  return [`Private bots on other workers, which only the user can ask, here with @: ${places}.`];
+}
+
 export async function getTurnContext(chatId: string, chat?: Target | null): Promise<TurnContext | undefined> {
   if (!chat || chat.id !== chatId || chat.automationRunId || chat.delegation || chat.temporary) return;
   const workerId = getActiveDaemon().id;
@@ -78,6 +88,9 @@ export async function getTurnContext(chatId: string, chat?: Target | null): Prom
   if (workerId !== getActiveDaemon().id || account !== useCloudAccount.getState().account)
     throw new NotSentError('The account or worker changed. Reopen the session before sending.');
   const known = isWorkspace(workerId) ? rules : { ...rules, ...personal(notesOwner(), project) };
-  const context = withOwnNotes(fitted(known, [project ?? null]), project ? readLocalKnowledge(project) : []);
+  const notes = project
+    ? [...readLocalKnowledge(project), ...botsElsewhere(chatId, { workerId, projectId: project })]
+    : [];
+  const context = withOwnNotes(fitted(known, [project ?? null]), notes);
   return Object.keys(context).length ? context : undefined;
 }

@@ -7,12 +7,16 @@ use mainframe_types::project_bots::{
 use rusqlite::{OptionalExtension, params};
 
 use crate::DbError;
-use crate::project_bots::ProjectBotsRepository;
+use crate::project_bots::{NameHolder, ProjectBotsRepository};
 
 /// The result of saving a bot's settings over the ones last read.
 pub enum BotSettingsSave {
     Saved(ProjectBot),
     Stale(ProjectBot),
+    NameTaken {
+        name: String,
+        holder: NameHolder,
+    },
     /// No active bot with that id in the project takes this edit.
     Missing,
 }
@@ -31,7 +35,7 @@ impl ProjectBotsRepository {
             .flatten())
     }
 
-    /// Saves a bot's instructions, skills and memory together.
+    /// Saves a bot's name, instructions, skills and memory together.
     pub fn save_bot_edit(
         &self,
         project_id: &str,
@@ -44,6 +48,7 @@ impl ProjectBotsRepository {
             return Ok(BotSettingsSave::Missing);
         };
         let stored = BotEdit {
+            name: bot.name.clone(),
             instructions: bot.instructions.clone(),
             skills: bot.skills.clone(),
             memory: bot.memory.clone(),
@@ -52,10 +57,18 @@ impl ProjectBotsRepository {
             return Ok(BotSettingsSave::Stale(bot));
         }
         let next = &update.next;
+        if next.name != bot.name {
+            let own = self.personal_id(bot_id)?;
+            if let Some(holder) = self.name_holder(&next.name, bot.personal, own.as_deref())? {
+                let name = next.name.clone();
+                return Ok(BotSettingsSave::NameTaken { name, holder });
+            }
+        }
         self.write(
             bot_id,
-            "instructions = ?2, skills = ?3, memory = ?4",
+            "name = ?2, instructions = ?3, skills = ?4, memory = ?5",
             &[
+                &next.name,
                 &next.instructions,
                 &serde_json::to_string(&next.skills)?,
                 &next.memory,
@@ -88,6 +101,17 @@ impl ProjectBotsRepository {
             )?;
         }
         Ok(())
+    }
+
+    /// The bot's own conversations, a personal one's in every project, that still carry `name`.
+    pub fn conversations_named(&self, bot_id: &str, name: &str) -> Result<Vec<String>, DbError> {
+        let mut stmt = self.connection().prepare(
+            "SELECT c.id FROM project_bots b JOIN chats c ON c.id = b.chat_id \
+             WHERE (b.id = ?1 OR b.personal_id = (SELECT personal_id FROM project_bots \
+             WHERE id = ?1)) AND c.title = ?2",
+        )?;
+        let rows = stmt.query_map([bot_id, name], |row| row.get(0))?;
+        Ok(rows.collect::<Result<_, _>>()?)
     }
 
     fn saved(&self, project_id: &str, bot_id: &str) -> Result<BotSettingsSave, DbError> {

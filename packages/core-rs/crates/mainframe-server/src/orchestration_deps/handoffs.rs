@@ -15,6 +15,10 @@ use crate::db::Db;
 /// until the member decides.
 const MAX_PENDING: i64 = 4;
 
+/// Only the app knows which bots run on another worker, and names them in the coordinator's context.
+const ELSEWHERE: &str = "A proposal can't reach a bot on another worker, so nothing was sent. \
+    If the bot runs on one, tell the user where, and that they can ask it here with @ and its name.";
+
 pub struct DbHandoffs {
     db: Db,
 }
@@ -42,11 +46,13 @@ fn pick(bots: Vec<ProjectBot>, name: &str) -> Result<ProjectBot, String> {
         return Ok(bot.clone());
     }
     if specialists.is_empty() {
-        return Err("This project has no private specialists to propose a handoff to.".into());
+        return Err(format!(
+            "This project has no private specialists on this worker. {ELSEWHERE}"
+        ));
     }
     let names: Vec<&str> = specialists.iter().map(|b| b.name.as_str()).collect();
     Err(format!(
-        "No private specialist named {name} in this project. Choose one of: {}.",
+        "No private specialist named {name} runs on this worker. Choose one of: {}. {ELSEWHERE}",
         names.join(", ")
     ))
 }
