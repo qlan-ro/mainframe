@@ -36,8 +36,12 @@ export function createCloudWorkersApi(transport: CloudTransport, projectId: stri
   return {
     list: () => request<CloudWorker[]>(base),
     get: (id: string) => request<CloudWorker>(worker(id)),
-    access: (id: string) => request<CloudWorkerAccess>(`${worker(id)}/access`, 'POST', {}),
-    release: (id: string, ticket: string) => request<null>(`${worker(id)}/access/release`, 'POST', { ticket }),
+    /** `renews` is the ticket the new one replaces, so that the connections it opened stay. */
+    access: (id: string, renews?: string) =>
+      request<CloudWorkerAccess>(`${worker(id)}/access`, 'POST', renews ? { renews } : {}),
+    /** Ends the ticket's connections too, unless another ticket already `renewed` it. */
+    release: (id: string, ticket: string, renewed = false) =>
+      request<null>(`${worker(id)}/access/release`, 'POST', renewed ? { ticket, renewed } : { ticket }),
     register: ({ name, publicId, projectWide, requestId }: Registration) => {
       if (!validWorkerId(publicId) || /[/\\]/.test(name)) {
         throw new Error('Use a display name and a public worker ID.');

@@ -47,8 +47,9 @@ export function workspaceOrigin(id: string) {
   return 'https://' + label + '.' + domain;
 }
 
-export function release(api: CloudWorkersApi, worker: KnownWorker, access: CloudWorkerAccess) {
-  void api.release(worker.id, access.ticket).catch(() => undefined);
+/** Ends the connections this ticket opened too, unless another one `renewed` it. */
+export function release(api: CloudWorkersApi, worker: KnownWorker, access: CloudWorkerAccess, renewed = false) {
+  void api.release(worker.id, access.ticket, renewed).catch(() => undefined);
 }
 
 /** Rechecks, with Cloud, that this member still holds the open workspace's grant. */
@@ -67,8 +68,8 @@ export async function confirmWorkspaceGrant(id: string) {
     throw new Error('Your access to this project worker changed.');
 }
 
-export async function obtain(api: CloudWorkersApi, worker: KnownWorker) {
-  const access = await api.access(worker.id);
+export async function obtain(api: CloudWorkersApi, worker: KnownWorker, renews?: CloudWorkerAccess) {
+  const access = await api.access(worker.id, renews?.ticket);
   const remaining = Date.parse(access.expiresAt) - Date.now();
   if (access.workspaceId !== worker.workspaceId || !access.ticket || !Number.isFinite(remaining) || remaining < 10000) {
     release(api, worker, access);
@@ -112,13 +113,13 @@ function monitor(lease: Lease) {
   });
   account.signal.addEventListener('abort', stop, { once: true });
   async function renew() {
-    const access = await obtain(api, worker);
-    if (current !== lease) return release(api, worker, access);
     const old = lease.access;
+    const access = await obtain(api, worker, old);
+    if (current !== lease) return release(api, worker, access);
     lease.access = access;
     arm();
     updateActiveDaemonToken(id, access.ticket);
-    release(api, worker, old);
+    release(api, worker, old, true);
   }
   async function check() {
     try {

@@ -30,6 +30,7 @@ function rig() {
   let granted = true;
   let outage: Outage | undefined;
   let refusal: number | undefined;
+  let issued = 0;
   const transport: CloudTransport = vi.fn(async ({ path }) => {
     if (outage && !path.endsWith('/release')) {
       if (outage === 'offline') throw new TypeError('Failed to fetch');
@@ -40,7 +41,9 @@ function rig() {
     if (path.endsWith('/access'))
       return {
         status: 200,
-        body: { data: { ticket: 'current', workspaceId, expiresAt: new Date(Date.now() + 300000).toISOString() } },
+        body: {
+          data: { ticket: `ticket-${++issued}`, workspaceId, expiresAt: new Date(Date.now() + 300000).toISOString() },
+        },
       };
     if (path.endsWith('/release')) return { status: 200, body: { data: null } };
     return granted
@@ -66,6 +69,12 @@ function rig() {
     refuse(status: number) {
       refusal = status;
     },
+    /** What Cloud was told about tickets, in order. */
+    tickets: () =>
+      vi
+        .mocked(transport)
+        .mock.calls.filter(([r]) => /\/access(\/release)?$/.test(r.path))
+        .map(([r]) => r.body),
     renewals: () => vi.mocked(transport).mock.calls.filter(([r]) => r.path.endsWith('/access')).length,
   };
 }
@@ -121,6 +130,20 @@ it('recovers from a brief outage and keeps renewing the ticket', async () => {
   await vi.advanceTimersByTimeAsync(600000);
   expect(getActiveDaemon().id).toBe(id);
   expect(test.renewals()).toBeGreaterThan(2);
+});
+
+it('tells Cloud a renewal from a sign-out, so only the sign-out ends open connections', async () => {
+  const test = rig();
+  await test.connect();
+  await vi.advanceTimersByTimeAsync(260000);
+  expect(getActiveDaemon().token).toBe('ticket-2');
+  test.stop.abort();
+  expect(test.tickets()).toEqual([
+    {},
+    { renews: 'ticket-1' },
+    { ticket: 'ticket-1', renewed: true },
+    { ticket: 'ticket-2' },
+  ]);
 });
 
 it('leaves when renewed access names another workspace', async () => {
