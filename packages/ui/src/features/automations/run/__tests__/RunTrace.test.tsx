@@ -114,7 +114,7 @@ it('says it is loading until the first answer, then offers Retry in place of the
   render(<RunTrace runId="run-1" />);
   expect(screen.getByRole('status')).toHaveTextContent('Loading this run…');
 
-  expect(await screen.findByRole('alert')).toHaveTextContent('Could not load this run.Timed out');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load this run.Timed out');
   expect(screen.queryByText('No steps have run yet.')).not.toBeInTheDocument();
 
   await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
