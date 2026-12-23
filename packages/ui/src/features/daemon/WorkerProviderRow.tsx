@@ -66,7 +66,7 @@ export function WorkerProviderRow({ provider, state, fixed }: Props) {
         ) : (
           <Label htmlFor={id}>{PROVIDER_NAMES[provider]}</Label>
         )}
-        <span data-testid={`worker-providers-${provider}-status`} className={cn('truncate text-xs', tone)}>
+        <span data-testid={`worker-providers-${provider}-status`} className={cn('truncate text-meta', tone)}>
           {text}
         </span>
       </span>

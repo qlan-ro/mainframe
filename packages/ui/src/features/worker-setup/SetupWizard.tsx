@@ -7,7 +7,7 @@ import { draftFrom, newDraft, ownedChoice, startSetup, type SetupDraft } from '.
 import { useOwnedProjects } from './owned-projects';
 import { ProvidersPage } from './ProvidersPage';
 import { ReadyPage } from './ReadyPage';
-import { resumeSetup, useSetupRun } from './run-setup';
+import { resumeSetup, unfinishedToast, useSetupRun } from './run-setup';
 import { ServerPage } from './ServerPage';
 import { SetupPage } from './SetupPage';
 import { findSetup, setupName, useUnfinishedSetups, type WorkerSetup } from './setups';
@@ -66,6 +66,7 @@ function close(setupId?: string) {
   const setup = setupId && findSetup(setupId);
   if (!setup) return;
   mfToast.info(setupName(setup) + ' isn’t finished', {
+    id: unfinishedToast(setup.id),
     description: 'You can finish it later from Add worker.',
     action: { label: 'Resume', onClick: () => resumeSetup(setup.id) },
   });

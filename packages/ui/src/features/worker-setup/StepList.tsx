@@ -31,29 +31,34 @@ interface Props {
 export function StepList({ setup, run, detail }: Props) {
   const current = run && run.state !== 'finished' ? run.step : undefined;
   return (
-    <ol aria-label="Setup progress" className="grid min-w-0 gap-3">
-      {setupSteps(setup).map((step) => {
-        const state = stateOf(step, setup, run);
-        const { text, icon } = STATES[state];
-        return (
-          <li
-            key={step}
-            data-testid={`worker-setup-step-${step}`}
-            data-state={state}
-            aria-current={step === current ? 'step' : undefined}
-            className="grid min-w-0 gap-2"
-          >
-            <div className="flex min-w-0 items-start gap-2.5 [&_svg]:mt-0.5 [&_svg]:size-4 [&_svg]:shrink-0">
-              {icon}
-              <span className={cn('min-w-0 flex-1 wrap-anywhere', state === 'todo' && 'text-muted-foreground')}>
-                {stepLabel(step, setup)}
-              </span>
-              <span className="shrink-0 text-meta text-muted-foreground">{text}</span>
-            </div>
-            {step === current && detail && <div className="min-w-0 pl-6.5">{detail}</div>}
-          </li>
-        );
-      })}
-    </ol>
+    <>
+      <p role="status" className="sr-only">
+        {current && `${stepLabel(current, setup)}: ${STATES[stateOf(current, setup, run)].text}`}
+      </p>
+      <ol aria-label="Setup progress" className="grid min-w-0 gap-3">
+        {setupSteps(setup).map((step) => {
+          const state = stateOf(step, setup, run);
+          const { text, icon } = STATES[state];
+          return (
+            <li
+              key={step}
+              data-testid={`worker-setup-step-${step}`}
+              data-state={state}
+              aria-current={step === current ? 'step' : undefined}
+              className="grid min-w-0 gap-2"
+            >
+              <div className="flex min-w-0 items-start gap-2.5 [&_svg]:mt-0.5 [&_svg]:size-4 [&_svg]:shrink-0">
+                {icon}
+                <span className={cn('min-w-0 flex-1 wrap-anywhere', state === 'todo' && 'text-muted-foreground')}>
+                  {stepLabel(step, setup)}
+                </span>
+                <span className="shrink-0 text-meta text-muted-foreground">{text}</span>
+              </div>
+              {step === current && detail && <div className="min-w-0 pl-6.5">{detail}</div>}
+            </li>
+          );
+        })}
+      </ol>
+    </>
   );
 }

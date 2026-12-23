@@ -68,7 +68,10 @@ export async function runSetup(id: string) {
   }
 }
 
+export const unfinishedToast = (id: string) => 'worker-setup-' + id;
+
 export function resumeSetup(id: string) {
+  mfToast.dismiss(unfinishedToast(id));
   showSetup(id);
   void runSetup(id);
 }

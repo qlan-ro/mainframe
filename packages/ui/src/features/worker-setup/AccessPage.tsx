@@ -47,7 +47,7 @@ export function AccessPage({ draft, edit, owned, lost, next }: Props) {
   return (
     <WizardPage
       title="Add worker"
-      description="A worker is a computer that runs your sessions. Choose who can use this one."
+      description="A worker runs your sessions. Choose who can use it."
       next={{ label: 'Continue', disabled: project ? !ownedChoice(draft, owned) : !draft.access, run: next }}
     >
       <UnfinishedSetups />

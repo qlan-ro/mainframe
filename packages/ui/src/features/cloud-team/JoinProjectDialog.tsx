@@ -77,7 +77,15 @@ export function JoinProjectDialog(props: JoinProjectDialogProps) {
   const action = preview ? 'Join project' : busy ? 'Checking…' : 'Continue';
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && props.close()}>
-      <DialogContent data-testid="cloud-team-join-dialog">
+      <DialogContent
+        data-testid="cloud-team-join-dialog"
+        onOpenAutoFocus={(event) => {
+          // The field is busy while an opened link is checked, which would leave focus on Close.
+          if (!props.link) return;
+          event.preventDefault();
+          (event.currentTarget as HTMLElement).focus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{preview ? `Join ${preview.projectName}?` : 'Join a shared project'}</DialogTitle>
           <DialogDescription>

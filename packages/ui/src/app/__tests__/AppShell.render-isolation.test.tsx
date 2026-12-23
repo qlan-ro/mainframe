@@ -79,6 +79,8 @@ vi.mock('@/features/sessions/ArchiveWorktreeDialog', () => ({
 }));
 vi.mock('@/features/sessions/TagPopoverHost', () => ({ TagPopoverHost: counted('TagPopoverHost') }));
 vi.mock('../../features/files/FilePickerDialog', () => ({ FilePickerDialog: counted('FilePickerDialog') }));
+vi.mock('../../features/worker-setup/WorkerSetupHost', () => ({ WorkerSetupHost: counted('WorkerSetupHost') }));
+vi.mock('../../features/cloud/InvitationLinkHost', () => ({ InvitationLinkHost: counted('InvitationLinkHost') }));
 vi.mock('../../features/tasks/TasksModalHost', () => ({ TasksModalHost: counted('TasksModalHost') }));
 vi.mock('../../features/tasks/TasksSurface', () => ({ TasksSurface: counted('TasksSurface') }));
 vi.mock('../../features/automations/AutomationsHost', () => ({ AutomationsHost: counted('AutomationsHost') }));

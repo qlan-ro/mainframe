@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { CloudMember, CloudProject, CloudTransport } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { CloudWorker } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
+import { resetHostForTesting, setHostForTesting } from '@/lib/host';
+import { FakeHostBridge } from '@/lib/host/fake-adapter';
 import { useSetupView } from '../../worker-setup/view';
 import { ProjectWorkers } from '..';
 
@@ -186,6 +188,37 @@ it('checks only the current member’s workspace and releases the ticket even wh
     expect(screen.queryByText(/Installed on your workspace/)).toBeNull();
     expect(held).toBe(false);
   } finally {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  }
+});
+
+it('starts a worker this Mac installed again before checking it, and says why when it can’t', async () => {
+  vi.stubEnv('VITE_MAINFRAME_WORKER_DOMAIN', 'workers.example');
+  let running = false;
+  const startWorkspace = vi.fn(async (): Promise<{ gatewayPort: number }> => {
+    running = true;
+    return { gatewayPort: 41234 };
+  });
+  const list = async () => [{ workerId: 'native', cloudWorkerId: worker.id }];
+  setHostForTesting(Object.assign(new FakeHostBridge(), { personalWorkers: { list, startWorkspace } }) as never);
+  vi.stubGlobal('fetch', async () =>
+    running ? Response.json({ data: [{ name: 'Codex', installed: true }] }) : new Response(null, { status: 502 }),
+  );
+  const expiresAt = new Date(Date.now() + 300000).toISOString();
+  const transport: CloudTransport = async (req) =>
+    data(req.path === path ? [worker] : { workspaceId: worker.workspaceId, ticket: 'temporary', expiresAt });
+  try {
+    render(<ProjectWorkers project={{ ...project, role: 'member' }} transport={transport} />);
+    const check = await screen.findByRole('button', { name: 'Check setup on Build server' });
+    await userEvent.click(check);
+    expect(await screen.findByText('Installed on your workspace · Codex')).toBeVisible();
+    expect(startWorkspace).toHaveBeenCalledWith('native');
+    startWorkspace.mockRejectedValueOnce({ code: 'host-unreachable', message: 'The server could not be reached.' });
+    await userEvent.click(check);
+    expect(await screen.findByText('The server could not be reached.')).toBeVisible();
+  } finally {
+    resetHostForTesting();
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
   }
