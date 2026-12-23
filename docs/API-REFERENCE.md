@@ -403,6 +403,7 @@ Sources: `routes/artifact_drafts.rs`, `routes/bundle_previews.rs`. Shapes: `pack
 |---|---|---|---|
 | `PATCH {draft}` | Rename a draft, or replace files in it | `{ title }`, or `{ expectedRevision, files }` | `ArtifactDraft`. A rename keeps the revision. |
 | `DELETE {draft}` | Delete a private draft. Published versions stay. | — | Empty success |
+| `GET {draft}/previous` | Read the files the agent's change replaced, to compare | — | `{ revision, files }`, or 409 `no_agent_change` |
 | `POST {draft}/undo` | Restore the files from before the agent's change, as a new revision | `{ expectedRevision }` | `ArtifactDraft`, or 409 `no_agent_change` |
 | `POST {draft}/keep` | Accept the agent's change. Safe to repeat. | `{ expectedRevision }` | `ArtifactDraft` |
 | `GET {preview}/permissions` | Read what this version may do | — | `{ network, savedData, actions }`, all false by default |
@@ -413,11 +414,11 @@ Sources: `routes/artifact_drafts.rs`, `routes/bundle_previews.rs`. Shapes: `pack
 
 A stale `expectedRevision` returns 409 `stale_draft_revision`.
 
-An agent changes a draft with the `artifact_update` tool, after reading it with `artifact_read`. Undo returns to the last revision before any change the person has not decided on, so several agent writes in a row undo together. Saving an edit of your own keeps the agent's change. Agents cannot read or change a draft imported from a shared artifact, because this worker cannot check that membership.
+An agent changes a draft with the `artifact_update` tool, after reading it with `artifact_read`. Undo returns to the last revision before any change the person has not decided on, so several agent writes in a row undo together. Saving an edit of your own leaves the previous files in place and sets `agentChange.editedSince`, because undo then drops that edit too. Only undo and keep end the change. Agents cannot read or change a draft imported from a shared artifact, because this worker cannot check that membership.
 
 The permissions belong to one version on this worker. They are never part of a draft or a publication, and a new version starts with none.
 
-- **Network** adds `https:` and `wss:` sources. Without it `connect-src` is `'none'`.
+- **Network** adds `https:` and `wss:` sources. Without it `connect-src` is `'none'`, and the page loses what its policy can't cover: peer connections, nested frames, embedded objects and links. Bundled stylesheets still load. Treat this as a strong barrier, not a guarantee: browsers have no switch that takes a running page fully offline.
 - **Saved data** gives the page a `localStorage` kept on the worker. The page posts each change to the window that embeds it, and that window sends it to `PUT {preview}/data`. Turning the permission off erases the data.
 - **Actions** lets the page submit forms to its own scripts, show dialogs and download files. It never adds network access or popups.
 
