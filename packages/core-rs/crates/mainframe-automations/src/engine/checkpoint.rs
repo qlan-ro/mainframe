@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
-use crate::domain::TOKEN_STEP_TRIGGER;
+use crate::domain::{Step, TOKEN_STEP_TRIGGER, find_step_by_id};
 use crate::ports::Clock;
 use crate::store::{AutomationCheckpoint, RunTriggerKind};
 use crate::tokens::{Scope, TokenValue};
@@ -47,6 +47,21 @@ impl WalkFrame {
             current_items: self.current_items.clone(),
         }
     }
+}
+
+/// Whether any of `steps`, or a step nested in them, left an entry in the frame
+/// `ref_suffix` or deeper.
+pub(crate) fn has_begun(
+    checkpoint: &AutomationCheckpoint,
+    steps: &[Step],
+    ref_suffix: &str,
+) -> bool {
+    checkpoint.steps.iter().any(|(step_ref, entry)| {
+        let at = step_ref.find('#').unwrap_or(step_ref.len());
+        let inside = step_ref[at..].strip_prefix(ref_suffix);
+        inside.is_some_and(|deeper| deeper.is_empty() || deeper.starts_with('#'))
+            && find_step_by_id(steps, &entry.step_id).is_some()
+    })
 }
 
 /// Builds the frame's flat token scope: trigger payload keys, every plain-ref

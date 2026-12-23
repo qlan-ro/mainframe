@@ -267,7 +267,7 @@ async fn bad_input_is_refused_before_anything_is_sent() {
         ["github.create_pr", {"repo": "o/..", "title": "t", "head": "h", "base": "b"}, "'owner/name'"],
         ["notion.add_row", {"databaseId": "db-1", "Count": 3}, "expected a string"],
         ["ado.create_item", {"org": "o", "project": "p", "type": "Bug", "title": "t", "no": 1}, "field `no`"],
-        ["http.request", {"url": "not a url"}, "'not a url' is not a valid URL"],
+        ["http.request", {"url": "not a url"}, "url is not a valid URL"],
         ["http.request", {"url": "http://localhost:1", "timeoutMs": 0}, "between 1 and 120000"],
         ["http.request", {"url": "http://localhost:1", "timeoutMs": 120_001}, "between 1 and 120000"],
         ["http.request", {"url": "http://localhost:1", "timeoutMs": "soon"}, "whole number of milliseconds"],

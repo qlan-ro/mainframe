@@ -65,13 +65,8 @@ impl RefreshingCredentialStore {
             return Ok(Some(creds));
         }
 
-        // Detached: once GitHub has answered, the old refresh token is dead, so a
-        // caller that goes away must not take the new one with it.
-        let store = Arc::clone(self);
-        let owned_label = label.to_string();
-        tokio::spawn(async move { store.refresh_stored(&owned_label).await })
-            .await
-            .unwrap_or_else(|err| Err(refresh_failed(label, err.to_string())))
+        let (store, label) = (Arc::clone(self), label.to_string());
+        detached(async move { store.refresh_stored(&label).await }).await
     }
 
     /// What is stored under `label`, as it is, without a refresh.
@@ -79,34 +74,49 @@ impl RefreshingCredentialStore {
         self.inner.get(label).await
     }
 
-    pub async fn set(&self, label: &str, creds: Credentials) -> Result<(), CredentialError> {
-        let _guard = self.label_locks.acquire(label).await;
-        self.inner.set(label, creds).await
+    pub async fn set(
+        self: &Arc<Self>,
+        label: &str,
+        creds: Credentials,
+    ) -> Result<(), CredentialError> {
+        let (store, label) = (Arc::clone(self), label.to_string());
+        detached(async move {
+            let _guard = store.label_locks.acquire(&label).await;
+            store.inner.set(&label, creds).await
+        })
+        .await
     }
 
-    pub(crate) async fn delete(&self, label: &str) -> Result<(), CredentialError> {
-        let _guard = self.label_locks.acquire(label).await;
-        self.inner.delete(label).await
+    pub(crate) async fn delete(self: &Arc<Self>, label: &str) -> Result<(), CredentialError> {
+        let (store, label) = (Arc::clone(self), label.to_string());
+        detached(async move {
+            let _guard = store.label_locks.acquire(&label).await;
+            store.inner.delete(&label).await
+        })
+        .await
     }
 
     pub(crate) async fn labels(&self) -> Vec<String> {
         self.inner.labels().await
     }
 
-    /// The secret under `label`, stored from `make` first if there is none.
-    /// Two callers at once get the same one.
-    pub(crate) async fn get_or_create(
-        &self,
+    /// The secret under `label`, which becomes `fresh` if there is none. Two
+    /// callers at once get the same one.
+    pub(crate) async fn get_or_insert(
+        self: &Arc<Self>,
         label: &str,
-        make: impl FnOnce() -> Credentials,
+        fresh: Credentials,
     ) -> Result<Credentials, CredentialError> {
-        let _guard = self.label_locks.acquire(label).await;
-        if let Some(existing) = self.inner.get(label).await? {
-            return Ok(existing);
-        }
-        let created = make();
-        self.inner.set(label, created.clone()).await?;
-        Ok(created)
+        let (store, label) = (Arc::clone(self), label.to_string());
+        detached(async move {
+            let _guard = store.label_locks.acquire(&label).await;
+            if let Some(existing) = store.inner.get(&label).await? {
+                return Ok(existing);
+            }
+            store.inner.set(&label, fresh.clone()).await?;
+            Ok(fresh)
+        })
+        .await
     }
 
     async fn refresh_stored(&self, label: &str) -> Result<Option<Credentials>, CredentialError> {
@@ -155,6 +165,15 @@ impl RefreshingCredentialStore {
             refresh_token: grant.refresh_token.or_else(|| creds.refresh_token.clone()),
         })
     }
+}
+
+/// Runs a write to its end even if the caller goes away. A keychain call cannot
+/// be stopped once it starts, so one left behind without its lock could land on
+/// top of a newer credential. After a refresh the old token is already dead.
+async fn detached<T: Send + 'static>(
+    write: impl Future<Output = Result<T, CredentialError>> + Send + 'static,
+) -> Result<T, CredentialError> {
+    tokio::spawn(write).await.map_err(std::io::Error::other)?
 }
 
 /// GitHub's own description for a refused refresh; the error's text otherwise.

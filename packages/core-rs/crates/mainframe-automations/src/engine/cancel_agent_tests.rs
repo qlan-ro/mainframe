@@ -8,7 +8,7 @@ use mainframe_runtime::test_support::poll_until;
 use crate::ports::AgentOutcome;
 use crate::store::{RunStatus, StepStatus};
 
-use super::agent_test_support::{agent_rig, wait_for_run};
+use super::agent_test_support::agent_rig;
 use super::test_support::{
     FakePorts, ask_agent_step, completed, definition, empty_outputs, manual, notify_step, text,
 };
@@ -94,14 +94,15 @@ async fn a_chat_still_starting_when_its_run_is_cancelled_is_stopped() {
         .await
         .unwrap();
 
+    rig.engine.cancel_run(&run_id).await.unwrap();
     let engine = rig.engine.clone();
     let cancelled = run_id.clone();
-    let drained = tokio::spawn(async move { engine.cancel_and_drain(&cancelled).await });
-    wait_for_run(&rig.h.store, &run_id, |r| r.status == RunStatus::Cancelled).await;
+    let drained = tokio::spawn(async move { engine.drain(&cancelled).await });
+    tokio::task::yield_now().await;
     assert!(!drained.is_finished(), "a chat may still appear");
 
     rig.port.hold_starts(false);
-    drained.await.unwrap().unwrap();
+    drained.await.unwrap();
     tokio::time::timeout(limit, rig.port.wait_for_cancel("chat-1"))
         .await
         .unwrap();

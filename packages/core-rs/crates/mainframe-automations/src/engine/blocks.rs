@@ -3,7 +3,8 @@
 //! the nested walk short-circuits on already-terminal steps.
 
 use crate::domain::{
-    ConditionRow, IfBlock, LoopBlock, LoopMode, MAX_REPEAT_ITEMS, RepeatBlock, RetryBlock,
+    ConditionMatch, ConditionRow, IfBlock, LoopBlock, LoopMode, MAX_REPEAT_ITEMS, RepeatBlock,
+    RetryBlock, Step, find_step_by_id,
 };
 use crate::error::StoreError;
 use crate::store::{AutomationCheckpoint, StepKind, StepStatus};
@@ -11,7 +12,7 @@ use crate::tokens::{Scope, TokenValue, evaluate};
 
 use super::WalkResult;
 use super::blocks_concurrent_repeat;
-use super::checkpoint::{WalkFrame, build_scope};
+use super::checkpoint::{WalkFrame, build_scope, has_begun};
 use super::markers::mark_outcome;
 use super::walk::{StepsResult, WalkCtx, walk_frame};
 
@@ -21,10 +22,14 @@ pub(crate) async fn run_if(
     ctx: &WalkCtx<'_>,
     frame: &WalkFrame,
 ) -> Result<StepsResult, StoreError> {
-    let matched = {
-        let scope = build_scope(&checkpoint, frame, ctx.clock.clone());
-        evaluate(&block.conditions, block.match_mode, &scope)
-    };
+    // An arm that has begun is finished: `now` moves on, so asking again after a
+    // park could run the other one as well.
+    let begun = |arm: &[Step]| has_begun(&checkpoint, arm, &frame.ref_suffix);
+    let matched = begun(&block.then)
+        || !begun(&block.otherwise) && {
+            let scope = build_scope(&checkpoint, frame, ctx.clock.clone());
+            evaluate(&block.conditions, block.match_mode, &scope)
+        };
     let branch = if matched {
         &block.then
     } else {
@@ -180,6 +185,9 @@ pub(crate) async fn run_loop(
         }
     }
 
+    if !loop_continues(block, &current, ctx, frame, block.max_iterations) {
+        return Ok(StepsResult::new(WalkResult::Done, current));
+    }
     // Bound exhausted with the condition still unmet. Failing is the honest
     // report — a poll that never went green must not read as one that did.
     let error = format!(
@@ -196,19 +204,34 @@ fn loop_continues(
     frame: &WalkFrame,
     index: u32,
 ) -> bool {
+    let pass = frame.iteration_suffix(index as usize);
+    if has_begun(checkpoint, &block.steps, &pass) {
+        return true;
+    }
     // The test reads the previous pass's outputs, so it is built in that pass's
     // frame: a body step writes `probe#0`, which the block's own frame cannot see.
     let Some(previous) = index.checked_sub(1) else {
-        // A `while` about the body has nothing to read before the first pass, so
-        // the pass runs. An `until` whose goal is already met runs none.
         let scope = build_scope(checkpoint, frame, ctx.clock.clone());
-        let unread = |row: &ConditionRow| scope.resolve(&row.token).is_none();
-        return wants_another_pass(block, &scope)
-            || (block.mode == LoopMode::While && block.conditions.iter().any(unread));
+        return wants_first_pass(block, &scope);
     };
     let test_frame = frame.pass(previous as usize);
     let scope = build_scope(checkpoint, &test_frame, ctx.clock.clone());
     wants_another_pass(block, &scope)
+}
+
+/// Nothing in the body has run yet, so a `while` takes what it asks about the
+/// body as true and lets the other rows decide.
+fn wants_first_pass(block: &LoopBlock, scope: &Scope) -> bool {
+    if block.mode == LoopMode::Until {
+        return wants_another_pass(block, scope);
+    }
+    let (open, known): (Vec<ConditionRow>, Vec<ConditionRow>) =
+        block.conditions.iter().cloned().partition(|row| {
+            scope.resolve(&row.token).is_none()
+                && find_step_by_id(&block.steps, &row.token.step_id).is_some()
+        });
+    let assumed = block.match_mode == ConditionMatch::Any && !open.is_empty();
+    assumed || evaluate(&known, block.match_mode, scope)
 }
 
 fn wants_another_pass(block: &LoopBlock, scope: &Scope) -> bool {

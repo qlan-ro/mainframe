@@ -4,6 +4,8 @@
 //! (webhook_ingest.rs) sequences these and the route maps its decisions onto
 //! HTTP statuses.
 
+use std::sync::Arc;
+
 use serde_json::Value;
 
 use crate::credentials::{CredentialError, Credentials, RefreshingCredentialStore};
@@ -169,17 +171,14 @@ pub(crate) fn is_stale_delivery(timestamp_ms: i64, now_ms: i64) -> bool {
 /// (that route's label rule forbids the colon), so a secret nobody returns
 /// is a secret nobody can sign with.
 pub(crate) async fn ensure_webhook_secret(
-    credentials: &RefreshingCredentialStore,
+    credentials: &Arc<RefreshingCredentialStore>,
     hook_id: &str,
 ) -> Result<String, CredentialError> {
-    let secret = credentials
-        .get_or_create(&secret_label(hook_id), || {
-            let mut bytes = [0u8; 32];
-            rand::Rng::fill_bytes(&mut rand::rng(), &mut bytes);
-            Credentials::token(hex::encode(bytes))
-        })
-        .await?;
-    Ok(secret.token)
+    let mut bytes = [0u8; 32];
+    rand::Rng::fill_bytes(&mut rand::rng(), &mut bytes);
+    let fresh = Credentials::token(hex::encode(bytes));
+    let label = secret_label(hook_id);
+    Ok(credentials.get_or_insert(&label, fresh).await?.token)
 }
 
 pub(crate) fn secret_label(hook_id: &str) -> String {

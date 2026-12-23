@@ -89,12 +89,16 @@ impl fmt::Debug for Credentials {
 
 #[derive(Debug, thiserror::Error)]
 pub enum CredentialError {
-    #[error("credential file recovery failed; restore the file and reload before writing")]
+    #[error(
+        "the stored credentials cannot be read; restore the credential file and restart the daemon"
+    )]
     RecoveryRequired,
     #[error("credential store write failed: {0}")]
     Io(#[from] std::io::Error),
     #[error("credential store serialization failed: {0}")]
     Json(#[from] serde_json::Error),
+    #[error("credential '{0}' is stored but malformed; connect it again")]
+    Malformed(String),
     #[error("the OS keychain could not be used: {0}")]
     Keyring(#[from] keyring::Error),
     /// A `RefreshingCredentialStore` couldn't renew an expired GitHub-App
@@ -161,7 +165,12 @@ impl CredentialStore for FileCredentialStore {
         &'a self,
         label: &'a str,
     ) -> BoxFuture<'a, Result<Option<Credentials>, CredentialError>> {
-        Box::pin(async move { Ok(self.cache.read().await.get(label).cloned()) })
+        Box::pin(async move {
+            if self.recovery_required {
+                return Err(CredentialError::RecoveryRequired);
+            }
+            Ok(self.cache.read().await.get(label).cloned())
+        })
     }
 
     fn set<'a>(

@@ -114,6 +114,9 @@ impl<B: KeyringBackend> CredentialStore for KeyringCredentialStore<B> {
         label: &'a str,
     ) -> BoxFuture<'a, Result<Option<Credentials>, CredentialError>> {
         Box::pin(async move {
+            if self.recovery_required {
+                return Err(CredentialError::RecoveryRequired);
+            }
             if !self.labels.read().await.contains(label) {
                 return Ok(None);
             }
@@ -122,12 +125,11 @@ impl<B: KeyringBackend> CredentialStore for KeyringCredentialStore<B> {
             let Some(json) = stored else {
                 return Ok(None);
             };
-            Ok(serde_json::from_str(&json)
-                .inspect_err(|err| {
-                    let error = super::redacted_json_error(err);
-                    tracing::error!(label, error, "keychain credential is malformed");
-                })
-                .ok())
+            serde_json::from_str(&json).map(Some).map_err(|err| {
+                let error = super::redacted_json_error(&err);
+                tracing::error!(label, error, "keychain credential is malformed");
+                CredentialError::Malformed(label.to_string())
+            })
         })
     }
 

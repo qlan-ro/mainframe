@@ -41,14 +41,12 @@ impl Interpreter {
         }
     }
 
-    /// Cancels, then waits until neither the walk nor a chat start is left
-    /// running, so the caller can delete what the run created.
-    pub(crate) async fn cancel_and_drain(&self, run_id: &str) -> Result<(), StoreError> {
-        self.cancel_run(run_id).await?;
+    /// Waits until neither the walk nor a chat start is left running, so the
+    /// caller can delete what the run created.
+    pub(crate) async fn drain(&self, run_id: &str) {
         let _idle = self.locks.lease(run_id).lock_owned().await;
         if let Some(waits) = &self.deps.agent_waits {
             waits.starts_settled(run_id).await;
         }
-        Ok(())
     }
 }

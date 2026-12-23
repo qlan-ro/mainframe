@@ -2,12 +2,14 @@
 //! at boot, migrating the plaintext file into it, and what survives a restart.
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use super::boot::build_with_backend;
 use super::keyring_store::KeyringBackend;
 use super::{
-    CredentialKind, CredentialStore, Credentials, FileCredentialStore, RefreshingCredentialStore,
+    CredentialError, CredentialKind, CredentialStore, Credentials, FileCredentialStore,
+    RefreshingCredentialStore,
 };
 use crate::engine::test_support::fake_clock;
 use crate::triggers::webhook::ensure_webhook_secret;
@@ -17,8 +19,17 @@ use crate::triggers::webhook::ensure_webhook_secret;
 struct FakeKeychain {
     secrets: Arc<Mutex<BTreeMap<String, String>>>,
     unusable: bool,
-    /// A label the user has refused access to.
-    refused: Option<&'static str>,
+    /// Labels the keychain will not hand over, or not store.
+    unreadable: Option<&'static str>,
+    unwritable: Option<&'static str>,
+    stall: Arc<Stall>,
+}
+
+/// Holds the write of the token `stalled` until `released`.
+#[derive(Default)]
+struct Stall {
+    entered: AtomicBool,
+    released: AtomicBool,
 }
 
 impl FakeKeychain {
@@ -30,31 +41,33 @@ impl FakeKeychain {
         }
         Ok(self.secrets.lock().unwrap())
     }
-
-    fn secret(
-        &self,
-        label: &str,
-    ) -> Result<std::sync::MutexGuard<'_, BTreeMap<String, String>>, keyring::Error> {
-        if self.refused == Some(label) {
-            return Err(keyring::Error::NoStorageAccess("refused (fake)".into()));
-        }
-        self.secrets()
-    }
 }
 
 impl KeyringBackend for FakeKeychain {
     fn get(&self, label: &str) -> Result<Option<String>, keyring::Error> {
-        Ok(self.secret(label)?.get(label).cloned())
+        if self.unreadable == Some(label) {
+            return Err(keyring::Error::NoStorageAccess("refused (fake)".into()));
+        }
+        Ok(self.secrets()?.get(label).cloned())
     }
 
     fn set(&self, label: &str, secret: &str) -> Result<(), keyring::Error> {
-        self.secret(label)?
+        if self.unwritable == Some(label) {
+            return Err(keyring::Error::NoStorageAccess("refused (fake)".into()));
+        }
+        if secret.contains("stalled") {
+            self.stall.entered.store(true, Ordering::SeqCst);
+            while !self.stall.released.load(Ordering::SeqCst) {
+                std::thread::yield_now();
+            }
+        }
+        self.secrets()?
             .insert(label.to_string(), secret.to_string());
         Ok(())
     }
 
     fn delete(&self, label: &str) -> Result<(), keyring::Error> {
-        self.secret(label)?.remove(label);
+        self.secrets()?.remove(label);
         Ok(())
     }
 }
@@ -136,7 +149,7 @@ async fn a_half_finished_migration_leaves_only_the_labels_still_to_move() {
     }
 
     let mut keychain = FakeKeychain {
-        refused: Some("notion"),
+        unwritable: Some("notion"),
         ..FakeKeychain::default()
     };
     let store = build_with_backend(dir.path(), keychain.clone()).await;
@@ -144,7 +157,7 @@ async fn a_half_finished_migration_leaves_only_the_labels_still_to_move() {
     let left = FileCredentialStore::load(legacy_path.clone()).await;
     assert_eq!(left.labels().await, ["notion"]);
 
-    keychain.refused = None;
+    keychain.unwritable = None;
     let store = build_with_backend(dir.path(), keychain).await;
     assert_eq!(store.get("ado").await.unwrap(), Some(creds("new")));
     assert_eq!(store.get("notion").await.unwrap(), Some(creds("old")));
@@ -158,17 +171,49 @@ async fn a_webhook_secret_the_keychain_will_not_hand_over_is_never_replaced() {
     let mut keychain = FakeKeychain::default();
     let boot = async |keychain: FakeKeychain| {
         let store = build_with_backend(dir.path(), keychain).await;
-        RefreshingCredentialStore::new(store, fake_clock())
+        Arc::new(RefreshingCredentialStore::new(store, fake_clock()))
     };
     let secret = ensure_webhook_secret(&boot(keychain.clone()).await, "hook-1")
         .await
         .unwrap();
 
-    keychain.refused = Some("webhook:hook-1");
+    keychain.unreadable = Some("webhook:hook-1");
     let refused = ensure_webhook_secret(&boot(keychain.clone()).await, "hook-1").await;
     assert!(refused.is_err());
 
-    keychain.refused = None;
-    let again = ensure_webhook_secret(&boot(keychain).await, "hook-1").await;
+    keychain.unreadable = None;
+    let again = ensure_webhook_secret(&boot(keychain.clone()).await, "hook-1").await;
     assert_eq!(again.unwrap(), secret);
+
+    let label = "webhook:hook-1".to_string();
+    let garbled = keychain.secrets.clone();
+    garbled.lock().unwrap().insert(label, "{broken".to_string());
+    let malformed = ensure_webhook_secret(&boot(keychain).await, "hook-1").await;
+    assert!(matches!(malformed, Err(CredentialError::Malformed(_))));
+}
+
+/// A keychain write cannot be stopped once it starts, only outlived.
+#[tokio::test]
+async fn an_abandoned_write_never_lands_on_top_of_a_newer_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let keychain = FakeKeychain::default();
+    let store = build_with_backend(dir.path(), keychain.clone()).await;
+    let store = Arc::new(RefreshingCredentialStore::new(store, fake_clock()));
+
+    let write = |token: &'static str| {
+        let store = store.clone();
+        tokio::spawn(async move { store.set("github", creds(token)).await })
+    };
+    let abandoned = write("stalled");
+    while !keychain.stall.entered.load(Ordering::SeqCst) {
+        tokio::task::yield_now().await;
+    }
+    abandoned.abort();
+    assert!(abandoned.await.unwrap_err().is_cancelled());
+
+    let newer = write("newer");
+    tokio::task::yield_now().await;
+    keychain.stall.released.store(true, Ordering::SeqCst);
+    newer.await.unwrap().unwrap();
+    assert_eq!(store.get("github").await.unwrap(), Some(creds("newer")));
 }

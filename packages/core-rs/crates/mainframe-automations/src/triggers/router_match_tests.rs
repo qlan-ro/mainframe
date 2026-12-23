@@ -16,6 +16,7 @@ fn an_automation_runs_once_per_chain() {
     let bindings = [
         binding("loop", None),
         binding("self-named", Some("self-named")),
+        binding("watcher", Some("loop")),
         binding("watcher", None),
     ];
     for (earlier, source, expected) in [

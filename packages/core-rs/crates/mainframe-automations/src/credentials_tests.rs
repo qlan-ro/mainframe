@@ -93,7 +93,12 @@ async fn a_malformed_file_that_cannot_be_moved_is_never_overwritten() {
     std::fs::set_permissions(dir.path(), permissions).unwrap();
 
     let tok = creds(json!({"kind": "token", "token": "tok"}));
-    for outcome in [store.set("github", tok).await, store.delete("github").await] {
+    let read = store.get("github").await.map(|_| ());
+    for outcome in [
+        read,
+        store.set("github", tok).await,
+        store.delete("github").await,
+    ] {
         assert!(
             matches!(outcome, Err(CredentialError::RecoveryRequired)),
             "{outcome:?}"
@@ -105,13 +110,14 @@ async fn a_malformed_file_that_cannot_be_moved_is_never_overwritten() {
 #[tokio::test]
 async fn a_failed_write_leaves_the_live_credentials_unchanged() {
     let dir = tempdir().unwrap();
-    // The store's parent is a regular file, so every persist fails.
-    let blocker = dir.path().join("blocker");
-    std::fs::write(&blocker, "").unwrap();
-    let store = FileCredentialStore::load(blocker.join("creds.json")).await;
+    let parent = dir.path().join("data");
+    let store = FileCredentialStore::load(parent.join("creds.json")).await;
+    // Its parent is now a regular file, so every persist fails.
+    std::fs::write(&parent, "").unwrap();
 
     let tok = creds(json!({"kind": "token", "token": "tok"}));
-    assert!(store.set("github", tok).await.is_err());
+    let failed = store.set("github", tok).await;
+    assert!(matches!(failed, Err(CredentialError::Io(_))), "{failed:?}");
     assert_eq!(store.get("github").await.unwrap(), None);
 }
 

@@ -8,6 +8,7 @@ use mainframe_types::BoxFuture;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::domain::MAX_REPEAT_ITEMS;
 use crate::tokens::TokenValue;
 
 use super::super::http::{ActionClient, send_json};
@@ -17,9 +18,10 @@ use super::super::manifest::{
 };
 use super::super::{Action, ActionCtx, ActionError, ActionOutputs, parse_input};
 
-/// The most the search API returns per page, and in total.
+/// The most the search API returns per page.
 const PAGE_SIZE: usize = 100;
-const MAX_PAGES: usize = 10;
+/// A `repeat` refuses a longer list than this.
+const MAX_PAGES: usize = MAX_REPEAT_ITEMS / PAGE_SIZE;
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]

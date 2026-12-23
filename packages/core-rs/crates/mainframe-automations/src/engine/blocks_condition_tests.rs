@@ -97,6 +97,7 @@ async fn a_loop_reads_its_condition_again_before_every_pass() {
         loop_step("poll", LoopMode::Until, green, passes, body)
     };
     let busy = vec![cond_is("probe", "state", "busy")];
+    let guarded = [busy.clone(), vec![cond_is("trigger", "enabled", "yes")]].concat();
     let seeded = vec![cond_is("seed", "value", "green")];
     let either = [seeded.clone(), vec![cond_is("probe", "state", "green")]].concat();
     let mut until_either = loop_step("poll", LoopMode::Until, either, 10, vec![probe()]);
@@ -142,6 +143,26 @@ async fn a_loop_reads_its_condition_again_before_every_pass() {
             vec![loop_step("spin", LoopMode::While, busy, 10, vec![probe()])],
             &["busy", "busy", "idle"],
             &["probe#0 check", "probe#1 check", "probe#2 check"],
+            None,
+        ),
+        (
+            "met on the last pass it may run",
+            vec![until_green(2, vec![probe()])],
+            &["pending", "green"],
+            &["probe#0 check", "probe#1 check"],
+            None,
+        ),
+        (
+            "while, with a row about the body and one that is already false",
+            vec![loop_step(
+                "spin",
+                LoopMode::While,
+                guarded,
+                10,
+                vec![probe()],
+            )],
+            &["busy"],
+            &[],
             None,
         ),
         (

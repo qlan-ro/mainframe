@@ -27,8 +27,10 @@ impl AutomationsEngine {
         let mut ids = Vec::with_capacity(count);
         for (run_id, live) in runs {
             if live {
-                self.interpreter.cancel_and_drain(&run_id).await?;
+                self.interpreter.cancel_run(&run_id).await?;
             }
+            // Also for a run that already ended: its chat may still be starting.
+            self.interpreter.drain(&run_id).await;
             ids.push(run_id);
         }
         // Keep the run IDs available for retry until every chat has stopped.

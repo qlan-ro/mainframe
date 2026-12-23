@@ -3,6 +3,10 @@
 //! late agent completion for a cancelled run is a NO-OP.
 //! Single-engine (no boot sweep), so the only run is the one under test.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use mainframe_runtime::test_support::poll_until;
 use serde_json::json;
 
 use crate::harness::{Rig, answers, wait_action};
@@ -95,4 +99,33 @@ async fn cancel_before_finalize_aborts_a_running_action() {
     rig.actions.gate("files.append").release();
     let run = rig.engine.get_run(&run_id).await.unwrap().unwrap();
     assert_eq!(run.status, RunStatus::Cancelled);
+}
+
+/// Cleanup deletes the chats it finds, so a chat that appears after it would belong to nothing.
+#[tokio::test]
+async fn deleting_a_cancelled_automation_waits_for_a_chat_that_is_still_starting() {
+    let rig = Rig::manual_agent().await;
+    rig.agent.hold_starts(true);
+    let run_id = rig.start("daily-standup").await;
+    let (limit, step) = (Duration::from_secs(10), Duration::from_millis(5));
+    let starting = poll_until(limit, step, async || rig.agent.start_count() == 1);
+    starting.await.unwrap();
+    rig.engine.cancel_run(&run_id).await.unwrap();
+
+    let run = rig.engine.get_run(&run_id).await.unwrap().unwrap();
+    let cleaned = AtomicBool::new(false);
+    let delete = rig.engine.delete(&run.automation_id, async |_| {
+        cleaned.store(true, Ordering::SeqCst);
+        Ok(())
+    });
+    let release = async {
+        for _ in 0..50 {
+            rig.engine.get_run(&run_id).await.unwrap();
+        }
+        assert!(!cleaned.load(Ordering::SeqCst), "a chat may still appear");
+        rig.agent.hold_starts(false);
+    };
+    let (deleted, ()) = tokio::join!(delete, release);
+    deleted.unwrap();
+    rig.wait_chat_cancel("chat-1").await;
 }

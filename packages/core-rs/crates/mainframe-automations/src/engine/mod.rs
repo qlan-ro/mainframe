@@ -133,6 +133,9 @@ pub(crate) mod agent_test_support;
 mod agent_tests;
 
 #[cfg(test)]
+mod blocks_clock_tests;
+
+#[cfg(test)]
 mod blocks_concurrent_tests;
 
 #[cfg(test)]

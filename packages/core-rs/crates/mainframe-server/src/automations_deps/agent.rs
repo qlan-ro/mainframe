@@ -246,6 +246,7 @@ impl AgentPort for DaemonAgentPort {
 
     fn cancel<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, Result<(), AgentPortError>> {
         Box::pin(async move {
+            self.pending.lock_recover().remove(chat_id);
             self.chats.interrupt(chat_id).await;
             Ok(())
         })

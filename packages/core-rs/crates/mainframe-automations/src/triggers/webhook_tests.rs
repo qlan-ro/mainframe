@@ -156,7 +156,7 @@ fn staleness_is_a_ten_minute_window() {
 async fn a_hook_has_one_secret_however_many_callers_arm_it() {
     let dir = tempfile::tempdir().unwrap();
     let file = FileCredentialStore::load(dir.path().join("automation-credentials.json")).await;
-    let store = RefreshingCredentialStore::new(Arc::new(file), fake_clock());
+    let store = Arc::new(RefreshingCredentialStore::new(Arc::new(file), fake_clock()));
 
     let arm = || ensure_webhook_secret(&store, "hook-1");
     let (first, second) = tokio::join!(arm(), arm());

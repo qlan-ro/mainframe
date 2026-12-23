@@ -22,7 +22,7 @@ Steps come from seven verbs, plus five block types for structure:
 |---|---|
 | `if` | Structured `⟨token⟩ · comparator · value` conditions, `then`/`otherwise` branches. |
 | `repeat` | Iterate a list-typed token; steps inside see `⟨current⟩`. `concurrency` (`2`–`32`) runs that many iterations at once instead of one at a time; absent or `1` is sequential. |
-| `loop` | Repeat `while`/`until` a condition, re-tested each pass. Requires `maxIterations` (≤ 500); exhausting it **fails** the block. |
+| `loop` | Repeat `while`/`until` a condition, tested before the first pass and after every pass. Requires `maxIterations` (≤ 500); a loop that still wants another pass after the last one **fails**. |
 | `retry` | Re-run the body from the top on failure, up to `maxAttempts`. Every attempt re-runs side effects — there is no idempotence guard. |
 | `parallel` | Run 2–32 authored branches (each its own step list) at once, wait-for-all. A failed branch does not stop its siblings; the reported error is the lowest-indexed branch's. `break` cannot cross into or out of a branch. |
 
@@ -43,15 +43,18 @@ deeply the block is nested. Nothing a `repeat`, `loop`, `retry` or `parallel`
 body produces is visible after the block. A `loop`'s conditions are read after
 each pass, so they can also use the values its own body produces directly. `<`
 and `>` compare two numbers, or else two dates. A date without a time zone is
-read in the daemon's local zone.
+read in the daemon's local zone. Once an `if` arm or a loop pass has begun, the
+run finishes it, even if a condition about `now` gives another answer after a
+wait.
 
 ## Event triggers
 
 - "A chat session finishes" ignores chats a run started, including the delegates
   those chats started. Their own step already acts on the ending.
 - "An automation finishes" and "an automation fails" can chain. An automation
-  runs at most once per chain, so two automations that trigger each other each
-  run once and stop. Use a `retry` or `loop` block to run something again.
+  runs at most once per chain, so two automations that trigger each other each run
+  once and stop. One event starts an automation once, even if several of its
+  triggers match. Use a `retry` or `loop` block to run something again.
 
 ## Storage
 
@@ -66,7 +69,7 @@ read in the daemon's local zone.
   the keychain automatically the first time a usable one is found. Each
   credential leaves the file as it moves, and the empty file is deleted.
   A stored credential the keychain refuses to hand over fails the step that
-  needs it. It is never treated as missing.
+  needs it, and so does a malformed one. Neither is treated as missing.
 - A run's `wakeAt` is resolved by a 30-second sweep, which is why it is also a
   `wait` step's resolution — a wait resumes on the first sweep at or after its
   deadline, so short waits round up. The same sweep enforces `ask_agent`'s
@@ -211,8 +214,8 @@ the wire; a no-output action has an empty outputs list.
 number; a saved step carries both as text. A body that is a JSON object or array
 is sent as `application/json` unless `headers` sets a `Content-Type`. Its errors
 leave out the URL's query string and userinfo, where API keys travel.
-`github.list_prs` reads up to 1,000 pull requests, the most GitHub's search API
-returns.
+`github.list_prs` returns at most 500 pull requests, the longest list a `repeat`
+accepts.
 
 The two `github.*` actions call the GitHub REST API directly (`POST
 /repos/:repo/pulls`, `GET /search/issues`) with a bearer token stored under

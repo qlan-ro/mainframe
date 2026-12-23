@@ -5,6 +5,7 @@
 //! a `CuratedEvent` directly, so the `EventSource` port stays app-events-only
 //! (`session.finished`).
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
@@ -64,49 +65,42 @@ pub(crate) fn match_event_triggers(
     bindings: &[EventTriggerBinding],
     event: &CuratedEvent,
 ) -> Vec<EventTriggerMatch> {
-    let (wanted, tokens, dedup_source) = match event {
+    let (wanted, tokens, dedup_source, source, chain) = match event {
         CuratedEvent::SessionFinished { chat_id, reason } => (
             AutomationEventName::SessionFinished,
             json!({"result": reason, "chatId": chat_id}),
-            chat_id.clone(),
+            chat_id,
+            None,
+            Vec::new(),
         ),
         CuratedEvent::AutomationCompleted {
+            automation_id,
             run_id,
             status,
             result,
-            ..
-        } => {
-            let wanted = match status {
+            chain,
+        } => (
+            match status {
                 CompletedStatus::Succeeded => AutomationEventName::AutomationFinished,
                 CompletedStatus::Failed => AutomationEventName::AutomationFailed,
-            };
-            (wanted, json!({"result": result}), run_id.clone())
-        }
+            },
+            json!({"result": result}),
+            run_id,
+            Some(automation_id),
+            [chain.as_slice(), std::slice::from_ref(automation_id)].concat(),
+        ),
     };
 
-    let (source_automation, chain) = match event {
-        CuratedEvent::AutomationCompleted {
-            automation_id,
-            chain,
-            ..
-        } => {
-            let mut chain = chain.clone();
-            chain.push(automation_id.clone());
-            (Some(automation_id.as_str()), chain)
-        }
-        CuratedEvent::SessionFinished { .. } => (None, Vec::new()),
-    };
+    let mut fired = HashSet::new();
     bindings
         .iter()
         .filter(|binding| binding.event == wanted)
         .filter(|binding| !chain.contains(&binding.automation_id))
-        .filter(
-            |binding| match (&binding.automation_filter, source_automation) {
-                (Some(filter), Some(source)) => filter == source,
-                (Some(_), None) => false,
-                (None, _) => true,
-            },
-        )
+        .filter(|binding| {
+            binding.automation_filter.is_none() || binding.automation_filter.as_ref() == source
+        })
+        // One event starts an automation once, however many of its triggers match.
+        .filter(|binding| fired.insert(binding.automation_id.as_str()))
         .map(|binding| EventTriggerMatch {
             automation_id: binding.automation_id.clone(),
             trigger_id: binding.trigger_id.clone(),

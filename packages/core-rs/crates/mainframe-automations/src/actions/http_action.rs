@@ -147,10 +147,9 @@ impl Action for HttpRequestAction {
     ) -> BoxFuture<'a, Result<ActionOutputs, ActionError>> {
         Box::pin(async move {
             let input: HttpInput = parse_input("http.request", params)?;
-            let url = reqwest::Url::parse(&input.url).map_err(|err| {
-                let shown = input.url.split('?').next().unwrap_or_default();
-                invalid(format!("url '{shown}' is not a valid URL ({err})"))
-            })?;
+            // The text itself stays out of the error: it can carry a password.
+            let url = reqwest::Url::parse(&input.url)
+                .map_err(|err| invalid(format!("url is not a valid URL ({err})")))?;
             let shown_url = without_secrets(&url);
             let timeout_ms = input.timeout_ms.unwrap_or(DEFAULT_TIMEOUT_MS);
             if timeout_ms == 0 || timeout_ms > MAX_TIMEOUT_MS {

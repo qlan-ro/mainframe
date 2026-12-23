@@ -1,6 +1,8 @@
 //! `http.request` as a saved step sends it, where every param is text, and what its errors leave
 //! out. Also `github.list_prs` over more than one page.
 
+use std::time::Duration;
+
 use serde_json::{Value, json};
 use wiremock::matchers::{any, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -57,6 +59,16 @@ async fn text_params_set_the_headers_the_timeout_and_the_body_type() {
     }
 }
 
+#[tokio::test]
+async fn a_text_timeout_cuts_a_slow_answer_short() {
+    let server = MockServer::start().await;
+    let slow = ResponseTemplate::new(200).set_delay(Duration::from_secs(20));
+    Mock::given(any()).respond_with(slow).mount(&server).await;
+    let params = json!({"url": server.uri(), "timeoutMs": "100"});
+    let error = execute("http.request", "", params).await.unwrap_err();
+    assert!(error.starts_with("HTTP request to "), "{error}");
+}
+
 /// A step error is stored with the run and shown, and keys travel in query strings and userinfo.
 #[tokio::test]
 async fn a_failed_request_never_repeats_the_secrets_in_its_url() {
@@ -70,13 +82,13 @@ async fn a_failed_request_never_repeats_the_secrets_in_its_url() {
     for url in [
         format!("{with_user}/hook?key=s3cret#s3cret"),
         "http://user:s3cret@127.0.0.1:1/hook?key=s3cret".to_string(),
-        "not a url?key=s3cret".to_string(),
+        "https://user:s3cret@example.com:bad/hook?key=s3cret".to_string(),
     ] {
         let error = execute("http.request", "", json!({"url": url})).await;
         let error = error.unwrap_err();
         assert!(!error.contains("s3cret"), "{error}");
         assert!(
-            error.contains("/hook") || error.contains("not a url"),
+            error.contains("/hook") || error.contains("not a valid URL"),
             "{error}"
         );
     }
