@@ -34,10 +34,27 @@ const MIN_REFRESH_INTERVAL: Duration = Duration::from_secs(30);
 #[cfg(test)]
 const MIN_REFRESH_INTERVAL: Duration = Duration::from_millis(400);
 
+/// Spacing by cost keeps a busy large chat refreshing about 1% of the time.
+const COST_SPACING: u32 = 100;
+/// Bounds how stale the snapshot of a busy chat gets, should the daemon die.
+const MAX_REFRESH_INTERVAL: Duration = Duration::from_secs(5 * 60);
+
+#[derive(Clone, Copy)]
+struct LastRefresh {
+    started: Instant,
+    took: Duration,
+}
+
+impl LastRefresh {
+    fn interval(self) -> Duration {
+        (self.took * COST_SPACING).clamp(MIN_REFRESH_INTERVAL, MAX_REFRESH_INTERVAL)
+    }
+}
+
 /// How long to wait before refreshing a chat whose turn just ended.
-fn refresh_delay(last_started: Option<Instant>, now: Instant) -> Duration {
-    let remaining = last_started
-        .map(|started| (started + MIN_REFRESH_INTERVAL).saturating_duration_since(now))
+fn refresh_delay(last: Option<LastRefresh>, now: Instant) -> Duration {
+    let remaining = last
+        .map(|last| (last.started + last.interval()).saturating_duration_since(now))
         .unwrap_or_default();
     REFRESH_DELAY.max(remaining)
 }
@@ -58,8 +75,7 @@ pub(crate) struct HistoryRefresher {
     /// One refresh at a time: each holds a whole parsed transcript.
     running: tokio::sync::Mutex<()>,
     windows: DashMap<String, TailWindow>,
-    /// When each chat's last refresh began, for [`MIN_REFRESH_INTERVAL`].
-    started: DashMap<String, Instant>,
+    last: DashMap<String, LastRefresh>,
     /// Set once shutdown begins: nothing new starts after it.
     closing: AtomicBool,
     /// Fires when the shutdown budget is spent, to drop a refresh still running.
@@ -74,7 +90,7 @@ impl Default for HistoryRefresher {
             tickets: AtomicU64::new(0),
             running: tokio::sync::Mutex::new(()),
             windows: DashMap::new(),
-            started: DashMap::new(),
+            last: DashMap::new(),
             closing: AtomicBool::new(false),
             cancel: tokio::sync::watch::channel(false).0,
         }
@@ -108,7 +124,10 @@ impl FacadeHub {
         }
         let ticket = refresher.tickets.fetch_add(1, Ordering::Relaxed) + 1;
         refresher.stale.insert(chat_id.to_owned(), ticket);
-        let delay = refresh_delay(refresher.started.get(chat_id).map(|at| *at), Instant::now());
+        let delay = refresh_delay(
+            refresher.last.get(chat_id).map(|last| *last),
+            Instant::now(),
+        );
         let store = self.history_tails.clone();
         let chat_id = chat_id.to_owned();
         tokio::spawn(async move {
@@ -126,7 +145,7 @@ impl FacadeHub {
 
     #[cfg(test)]
     pub(super) fn history_refresh_started(&self, chat_id: &str) -> bool {
-        self.history_refresh.started.contains_key(chat_id)
+        self.history_refresh.last.contains_key(chat_id)
     }
 
     /// Forgets a deleted chat, so its entries do not outlive it and a refresh
@@ -135,7 +154,7 @@ impl FacadeHub {
         let refresher = &self.history_refresh;
         refresher.stale.remove(chat_id);
         refresher.windows.remove(chat_id);
-        refresher.started.remove(chat_id);
+        refresher.last.remove(chat_id);
     }
 
     /// Finishes every refresh still pending, within `budget`. Called once at
@@ -195,7 +214,14 @@ impl HistoryRefresher {
         let Some(manager) = self.manager.get().and_then(Weak::upgrade) else {
             return;
         };
-        self.started.insert(chat_id.to_owned(), Instant::now());
+        let started = Instant::now();
+        self.last
+            .entry(chat_id.to_owned())
+            .and_modify(|last| last.started = started)
+            .or_insert(LastRefresh {
+                started,
+                took: Duration::ZERO,
+            });
         let refreshed = manager.refresh_history_cache_as(chat_id, background).await;
         if refreshed.is_none() && manager.is_chat_working(chat_id) {
             // A new turn started; its own end schedules the next refresh.
@@ -214,6 +240,9 @@ impl HistoryRefresher {
             if let Some(window) = window {
                 write_tail(&manager, store, chat_id, window, refreshed).await;
             }
+        }
+        if let Some(mut last) = self.last.get_mut(chat_id) {
+            last.took = started.elapsed();
         }
         self.stale
             .remove_if(chat_id, |_, current| *current == ticket);
