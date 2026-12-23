@@ -19,7 +19,7 @@ const notice = (over: Partial<CloudNotice> = {}): CloudNotice => ({
   createdAt: new Date().toISOString(),
   ...over,
 });
-const needs = () => within(screen.getByTestId('needs-you'));
+const news = () => within(screen.getByTestId('news'));
 const account = () => useCloudAccount.getState().account!;
 const asked = () => vi.spyOn(account().api, 'workspace');
 
@@ -32,30 +32,31 @@ it('keeps news across refreshes and a reopened window until it is dismissed, and
   const user = userEvent.setup();
   const { unmount } = renderHome();
   await share({ notices: [notice()], noticesCursor: 4, issues: [mine()] });
-  expect(await needs().findByText('Olivia shared it with you')).toBeVisible();
+  expect(await news().findByText('Olivia shared it with you')).toBeVisible();
   const cloud = asked();
   cloud.mockResolvedValue(workspaceAnswer({ projects: [ownerProject], issues: [mine()], noticesCursor: 4 }));
   unmount();
   renderHome();
   await waitFor(() => expect(cloud).toHaveBeenCalled());
   expect(cloud).toHaveBeenLastCalledWith({ revision: undefined, since: 4 });
-  expect(await needs().findByText('Olivia shared it with you')).toBeVisible();
-  await user.click(needs().getByRole('button', { name: 'Dismiss Pricing copy' }));
-  expect(needs().queryByText('Olivia shared it with you')).toBeNull();
-  expect(needs().getByText('Finalize launch brief')).toBeVisible();
+  expect(await news().findByText('Olivia shared it with you')).toBeVisible();
+  await user.click(news().getByRole('button', { name: 'Dismiss Pricing copy' }));
+  expect(screen.queryByTestId('news')).toBeNull();
+  expect(within(screen.getByTestId('needs-you')).getByText('Finalize launch brief')).toBeVisible();
 });
 
-it('counts only what waits for an answer', async () => {
+it('lists news apart from what waits for an answer, and counts exactly the rows that wait', async () => {
   renderHome();
+  const notices = [notice(), notice({ id: 5, kind: 'artifact', itemId: 'guide' })];
   await share(
-    { notices: [notice({ kind: 'artifact', itemId: 'guide' })], noticesCursor: 1, issues: [mine()] },
-    {
-      [ownerProject.id]: [published(ownerProject, 'guide', 'Brand guide', 20)],
-    },
+    { notices, noticesCursor: 5, issues: [mine(), mine({ id: 'second', title: 'Check the prices' })] },
+    { [ownerProject.id]: [published(ownerProject, 'guide', 'Brand guide', 20)] },
   );
-  expect(await needs().findByText('Olivia published it')).toBeVisible();
-  expect(needs().getByText('Brand guide')).toBeVisible();
-  expect(needs().getByText('1')).toBeVisible();
+  expect(await news().findByText('Olivia published it')).toBeVisible();
+  expect(news().getAllByRole('listitem')).toHaveLength(2);
+  const needs = within(screen.getByTestId('needs-you'));
+  expect(needs.getAllByRole('listitem')).toHaveLength(2);
+  expect(needs.getByText('2')).toBeVisible();
 });
 
 it('says that access to a project ended, and leaves the row until it is dismissed', async () => {
@@ -64,8 +65,8 @@ it('says that access to a project ended, and leaves the row until it is dismisse
   renderHome();
   await share({});
   await update({ projects: [] });
-  expect(await needs().findByText('You no longer have access')).toBeVisible();
-  const dismiss = needs().getByRole('button', { name: 'Dismiss Northwind' });
+  expect(await news().findByText('You no longer have access')).toBeVisible();
+  const dismiss = news().getByRole('button', { name: 'Dismiss Northwind' });
   // Nothing else in the row takes the focus, so a hidden button would be out of the keyboard's reach.
   expect(dismiss.closest('.hidden')).toBeNull();
   dismiss.focus();
@@ -78,7 +79,7 @@ it('opens the shared session and treats it as read', async () => {
   renderHome();
   await share({ notices: [notice()], noticesCursor: 4 });
   bindLocalProject(account(), ownerProject, 'desk');
-  await user.click(await needs().findByText('Pricing copy'));
+  await user.click(await news().findByText('Pricing copy'));
   await waitFor(() => expect(useFollowedShare.getState().followed).toEqual({ localId: 'desk', share: shares[0] }));
   expect(screen.queryByText('Olivia shared it with you')).toBeNull();
 });
@@ -89,7 +90,7 @@ it('says so when the session is no longer shared', async () => {
   renderHome();
   await share({ notices: [notice()], noticesCursor: 4 });
   bindLocalProject(account(), ownerProject, 'desk');
-  const row = await needs().findByText('Pricing copy');
+  const row = await news().findByText('Pricing copy');
   shares.length = 0;
   await user.click(row);
   await waitFor(() => expect(told).toHaveBeenCalledWith('Olivia stopped sharing this session'));
@@ -104,7 +105,7 @@ it('keeps projects and tasks on screen when Cloud answers that nothing changed',
   cloud.mockResolvedValueOnce({ unchanged: true, revision: 'r1', noticesCursor: 0, projectRevisions: {} });
   await update({});
   expect(cloud).toHaveBeenLastCalledWith({ revision: 'r1', since: 0 });
-  expect(needs().getByText('Finalize launch brief')).toBeVisible();
+  expect(within(screen.getByTestId('needs-you')).getByText('Finalize launch brief')).toBeVisible();
   cloud.mockResolvedValueOnce({ ...workspaceAnswer({ projects: [ownerProject] }), revision: 'r2' });
   await update({});
   await act(async () => undefined);

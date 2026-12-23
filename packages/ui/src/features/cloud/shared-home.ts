@@ -1,4 +1,5 @@
 /** A shared project's private home: a local project on one of this person's own workers, made the first time it opens. */
+import { workerInSentence } from '@/lib/daemon/local-target';
 import type { CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { createNamedProject } from '@/lib/api/projects';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -35,7 +36,7 @@ async function leaveOtherProject(account: Account, project: CloudProject, to: Ho
   account.signal.throwIfAborted();
   await to.switchToWorker(api.workerId, to.isCurrent);
   if (to.isCurrent?.() !== false && getActiveDaemon().id !== api.workerId)
-    throw new Error(`Couldn’t switch to ${api.label}.`);
+    throw new Error(`Couldn’t switch to ${workerInSentence(api.label)}.`);
 }
 
 /** Gives a person who joined again the homes they had before, on each of their own workers. */

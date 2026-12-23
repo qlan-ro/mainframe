@@ -6,7 +6,7 @@ pub(super) fn base(artifact: &str, version: i64) -> Value {
 }
 
 pub(super) fn bundle(base: Value) -> Value {
-    json!({"title":"Brief","entrypoint":"index.html","base":base,"files":[
+    json!({"title":"Brief","entrypoint":"index.html","base":base,"sameFiles":true,"files":[
         {"path":"index.html","contentBase64":"aGk="},
         {"path":"assets/logo.png","contentBase64":"/wD+"}
     ]})
@@ -73,7 +73,51 @@ async fn local_draft(server: &TestServer) -> (tempfile::TempDir, String, String)
 fn mark(url: &str, id: &str, revision: i64, base: Value) -> reqwest::RequestBuilder {
     Client::new()
         .post(format!("{url}/{id}/published"))
-        .json(&json!({"expectedRevision":revision,"base":base}))
+        .json(&json!({"expectedRevision":revision,"publishedRevision":revision,"base":base}))
+}
+
+#[tokio::test]
+async fn a_draft_says_which_of_its_revisions_is_published() {
+    let server = spawn_test_server(None).await;
+    let (_dir, url, id) = local_draft(&server).await;
+    let client = Client::new();
+    let item = format!("{url}/{id}");
+    let revision = async || {
+        let listed = data(client.get(&url)).await[0]["publishedRevision"].clone();
+        assert_eq!(data(client.get(&item)).await["publishedRevision"], listed);
+        listed
+    };
+    let publish = async |expected: i64, published: i64, version: i64| {
+        let body = json!({"expectedRevision":expected,"publishedRevision":published,"base":base("a", version)});
+        status(client.post(format!("{item}/published")).json(&body))
+            .await
+            .0
+    };
+    assert_eq!(revision().await, Value::Null);
+    assert_eq!(publish(1, 2, 1).await, 400);
+    assert_eq!(publish(1, 0, 1).await, 400);
+    assert_eq!(publish(1, 1, 1).await, 200);
+    assert_eq!(revision().await, 1);
+    data(client.patch(&item).json(&edit("note", "Yg=="))).await;
+    assert_eq!(revision().await, 1);
+    // Revision 2 went out, and an edit landed before the worker heard of it.
+    let mut later = edit("note", "Yw==");
+    later["expectedRevision"] = json!(2);
+    data(client.patch(&item).json(&later)).await;
+    assert_eq!(publish(3, 2, 2).await, 200);
+    assert_eq!(revision().await, 2);
+}
+
+#[tokio::test]
+async fn an_import_counts_as_published_unless_it_restores_an_older_version() {
+    let server = spawn_test_server(None).await;
+    let (_dir, url) = project(&server).await;
+    for (same, expected) in [(true, json!(1)), (false, Value::Null)] {
+        let mut body = bundle(base("a", 2));
+        body["sameFiles"] = json!(same);
+        let draft = data(Client::new().post(format!("{url}/import")).json(&body)).await;
+        assert_eq!(draft["publishedRevision"], expected, "same files: {same}");
+    }
 }
 
 async fn conflict(request: reqwest::RequestBuilder) -> Option<String> {
@@ -179,7 +223,7 @@ async fn invalid_imports_and_bases_create_or_change_nothing() {
     )
     .await;
     let published = format!("{url}/{}/published", draft["id"].as_str().unwrap());
-    let invalid = json!({"expectedRevision":1,"base":base("", 2)});
+    let invalid = json!({"expectedRevision":1,"publishedRevision":1,"base":base("", 2)});
     assert_eq!(status(client.post(&published).json(&invalid)).await.0, 400);
     assert_eq!(data(client.get(&url)).await[0]["base"], base("a", 1));
 }

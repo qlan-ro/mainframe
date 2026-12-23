@@ -163,7 +163,7 @@ it('always shows pairing, and says why it is off until the tunnel works', async 
   status({ state: 'dns_verified', dnsVerified: false });
   expectOff('Pairing is off until the tunnel address can be reached.');
   status({ state: 'dns_verified', dnsVerified: true });
-  expect(section).toHaveTextContent('Generate a code to pair a mobile device.');
+  expect(section).toHaveTextContent('Generate a code and enter it on your phone.');
   expect(button).toBeEnabled();
 });
 

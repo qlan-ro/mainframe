@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
-import { RotateCw } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { SettingRow } from '../shared/SettingRow';
 import { TunnelStatusRow } from './TunnelStatusRow';
+import { TunnelToggle } from './TunnelToggle';
 import type { UseTunnelStatusResult } from './use-tunnel-status';
 
 interface QuickTunnelSectionProps {
@@ -15,34 +15,18 @@ export function QuickTunnelSection({ tunnel }: QuickTunnelSectionProps): React.R
   }, [tunnel]);
 
   return (
-    <div data-testid="settings-remote-access-quick-tunnel-section" className="flex flex-col gap-3">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-sm font-semibold text-foreground">Quick tunnel</h2>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Ephemeral tunnel via trycloudflare.com (new URL each start).
-          </p>
-        </div>
-        <Button
-          size="sm"
-          variant={tunnel.running ? 'outline' : 'default'}
-          data-testid="quick-tunnel-toggle"
-          onClick={handleToggle}
-          disabled={tunnel.togglingAction !== null}
-        >
-          {tunnel.togglingAction ? (
-            <span className="flex items-center gap-1.5">
-              <RotateCw className="animate-spin" />
-              {tunnel.togglingAction === 'stop' ? 'Stopping...' : 'Starting...'}
-            </span>
-          ) : tunnel.running ? (
-            'Stop'
-          ) : (
-            'Start'
-          )}
-        </Button>
-      </div>
-
+    <div data-testid="settings-remote-access-quick-tunnel-section">
+      <SettingRow
+        label="Quick tunnel"
+        description="Goes through trycloudflare.com and has a new address each time it starts."
+      >
+        <TunnelToggle
+          tunnel={tunnel}
+          variant="outline"
+          testId="quick-tunnel-toggle"
+          onClick={() => void handleToggle()}
+        />
+      </SettingRow>
       <TunnelStatusRow state={tunnel.state} url={tunnel.url} onRetryVerify={tunnel.retryVerify} />
       {tunnel.state === 'error' && tunnel.errorMsg && <p className="text-xs text-fail">{tunnel.errorMsg}</p>}
     </div>

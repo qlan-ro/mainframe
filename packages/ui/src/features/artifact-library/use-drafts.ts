@@ -73,13 +73,14 @@ function useShelves(sources: DraftSource[], projectId: string) {
         ? undefined
         : { source, drafts: knownDrafts(activeId, projectId, source.workerId) }),
   );
-  return { shelves, load };
+  const finding = sources.some((source) => !read.some((s) => s.source === source));
+  return { shelves, finding, load };
 }
 
 export function useDrafts(projectId: string) {
   const sources = useDraftSources(projectId);
   const visible = useDraftVisibility(projectId);
-  const { shelves, load } = useShelves(sources, projectId);
+  const { shelves, finding, load } = useShelves(sources, projectId);
   const drafts = shelves
     .flatMap((shelf): DraftEntry[] =>
       shelf
@@ -94,6 +95,8 @@ export function useDrafts(projectId: string) {
     drafts,
     visible,
     loading: shelves[0] === undefined,
+    /** A worker has not answered yet, so a draft may be missing from the list. */
+    finding,
     error: shelves.find((s) => s?.error)?.error,
     reload: load,
   };

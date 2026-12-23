@@ -1,3 +1,4 @@
+import { workerInSentence } from '@/lib/daemon/local-target';
 import { useRef, useState, type ReactNode } from 'react';
 import { useActiveWorkerId, workerLabel } from '@/features/projects/placement/worker-client';
 import { ConfirmDialog } from '@/features/shared/ConfirmDialog';
@@ -45,7 +46,7 @@ export function useSaveValue(target?: Target): {
       open={asking}
       testid="plaintext-consent"
       title="Save without encryption?"
-      body={`Mainframe has no keychain on ${worker}, so the value would go into a file that isn’t encrypted. Only your user account can open it, but every program that runs as you can read it, agents included. This then applies to every credential you save there.`}
+      body={`Mainframe has no keychain on ${workerInSentence(worker)}, so the value would go into a file that isn’t encrypted. Only your user account can open it, but every program that runs as you can read it, agents included. This then applies to every credential you save there.`}
       confirmLabel="Save in the file"
       onConfirm={() => answer.current?.(true)}
       onCancel={() => answer.current?.(false)}

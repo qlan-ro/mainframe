@@ -1,3 +1,4 @@
+import { workerInSentence } from '@/lib/daemon/local-target';
 import type { ReactNode } from 'react';
 import { approveText } from '@qlan-ro/mainframe-client-core/computer/notice';
 import { formatShortDate, memberNameByMembership } from '../cloud-team/cloud-errors';
@@ -5,7 +6,6 @@ import { RequestTitle } from '../credentials/RequestTitle';
 import type { IncomingOffer } from '../session-moves/offers';
 import { botChatTitle } from '../shared-bots/listed-chats';
 import type { NeedsYouItem } from './needs-you';
-import { describeNotice, isNotice } from './notices';
 
 export interface Names {
   /** A project on the active worker. */
@@ -26,14 +26,13 @@ const offerAsk = ({ offer, from }: IncomingOffer) =>
   offer.status === 'pending' ? `${from} handed you this chat` : `Finish taking over from ${from}`;
 
 function sessionAsk({ session, elsewhere }: Extract<NeedsYouItem, { kind: 'session' }>, names: Names): string {
-  const where = elsewhere && names.worker(elsewhere.workerId);
+  const where = elsewhere && workerInSentence(names.worker(elsewhere.workerId));
   const { computerWaiting, hasPending } = session.custom;
   if (computerWaiting && !hasPending) return approveText(computerWaiting, where ? `${where}’s` : 'the Mac’s');
   return where ? `Waiting for you on ${where}` : 'Waiting for your answer';
 }
 
 export function describeNeed(item: NeedsYouItem, names: Names): NeedsYouText {
-  if (isNotice(item)) return describeNotice(item);
   switch (item.kind) {
     case 'session': {
       const { session, elsewhere } = item;

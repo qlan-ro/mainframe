@@ -1,5 +1,5 @@
 /**
- * StepCard — leaf card: grip, icon, title, summary, issue strip, "Set up"
+ * StepCard — leaf card: grip, icon, title, summary while closed, issue strip, "Set up"
  * disclosure (ts153 wf2-editor.jsx `WfStepCard`'s non-block branch).
  *
  * ts153 gave every step an editable free-text `title`; the contract only
@@ -95,7 +95,7 @@ export function StepCard({ step, onChange, tokens, catalog, issues, onDragStart,
         bad ? 'border-fail/55' : 'border-border',
       )}
     >
-      <div className="flex items-start gap-[9px] px-2.5 py-[9px]">
+      <div className={cn('flex gap-[9px] px-2.5 py-[9px]', open ? 'items-center' : 'items-start')}>
         <button
           type="button"
           draggable
@@ -103,7 +103,7 @@ export function StepCard({ step, onChange, tokens, catalog, issues, onDragStart,
           onDragEnd={onDragEnd}
           data-testid={`automations-step-grip-${step.id}`}
           aria-label="Drag to reorder"
-          className="mt-0.5 flex shrink-0 cursor-grab items-center text-muted-foreground"
+          className="flex shrink-0 cursor-grab items-center text-muted-foreground"
         >
           <GripVertical size={14} aria-hidden />
         </button>
@@ -124,9 +124,11 @@ export function StepCard({ step, onChange, tokens, catalog, issues, onDragStart,
           ) : (
             <span className="block text-sm font-semibold tracking-tight text-foreground">{meta.label}</span>
           )}
-          <div className="mt-0.5">
-            <StepSummary step={step} tokens={tokens} catalog={catalog} />
-          </div>
+          {!open && (
+            <div className="mt-0.5">
+              <StepSummary step={step} tokens={tokens} catalog={catalog} />
+            </div>
+          )}
         </div>
         <button
           type="button"
@@ -134,7 +136,7 @@ export function StepCard({ step, onChange, tokens, catalog, issues, onDragStart,
           onClick={() => setOpen((o) => !o)}
           aria-expanded={open}
           className={cn(
-            'mt-0.5 inline-flex h-[26px] shrink-0 items-center gap-[5px] rounded-md border-[0.5px] px-2.5 text-xs font-semibold',
+            'inline-flex h-[26px] shrink-0 items-center gap-[5px] rounded-md border-[0.5px] px-2.5 text-xs font-semibold',
             open
               ? 'border-primary/40 bg-primary/10 text-accent-ink'
               : 'border-border text-muted-foreground hover:bg-accent',
@@ -148,7 +150,7 @@ export function StepCard({ step, onChange, tokens, catalog, issues, onDragStart,
           data-testid={`automations-step-delete-${step.id}`}
           onClick={() => onChange(null)}
           aria-label="Remove step"
-          className="mt-0.5 flex size-[28px] shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted"
+          className="flex size-[28px] shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted"
         >
           <Trash2 size={12} aria-hidden />
         </button>

@@ -1,3 +1,4 @@
+import { SettingsSection } from '../shared/SettingsSection';
 import { ActivePortTunnelsSection } from './ActivePortTunnelsSection';
 import { DevicesSection } from './DevicesSection';
 import { PairingSection } from './PairingSection';
@@ -31,13 +32,17 @@ export function RemoteAccessPane({ port }: RemoteAccessPaneProps): React.ReactEl
   const tunnel = useTunnelStatus(port);
 
   return (
-    <div data-testid="settings-pane-remote-access" className="flex flex-col gap-6">
-      <p className="text-sm text-muted-foreground">
-        Use Mainframe from your phone. Paired devices reach this computer through a Cloudflare tunnel.
-      </p>
-      <TunnelControl tunnel={tunnel} port={port} />
-      <PairingSection port={port} offReason={pairingOffReason(tunnel)} />
-      <DevicesSection port={port} />
+    <div data-testid="settings-pane-remote-access">
+      <SettingsSection
+        title="Tunnel"
+        description="Use Mainframe from your phone. Paired devices reach this computer through a Cloudflare tunnel."
+      >
+        <TunnelControl tunnel={tunnel} port={port} />
+      </SettingsSection>
+      <SettingsSection title="Devices">
+        <PairingSection port={port} offReason={pairingOffReason(tunnel)} />
+        <DevicesSection port={port} />
+      </SettingsSection>
       <ActivePortTunnelsSection port={port} />
     </div>
   );

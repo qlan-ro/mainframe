@@ -52,14 +52,14 @@ afterEach(() => {
   resetHostForTesting();
 });
 
-it('covers the session while its worker is lost, and goes to This Mac from there', async () => {
+it('covers the session while its worker is lost, and goes to this Mac from there', async () => {
   const { rerender } = render(view('connected'));
   act(() => setActiveDaemon(STUDIO));
   rerender(view('connecting'));
   expect(usable()).toBe(true);
   rerender(view('disconnected'));
   expect(screen.getByTestId('daemon-unreachable')).toHaveTextContent(
-    'Studio is offlineIts sessions stay there and open again when Studio is back.Switch to This Mac',
+    'Studio is offlineIts sessions stay there and open again when Studio is back.Switch to this Mac',
   );
   expect(usable()).toBe(false);
   fireEvent.click(screen.getByTestId('daemon-unreachable-switchlocal'));

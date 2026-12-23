@@ -185,6 +185,7 @@ impl ChatManager {
         let chat_ids: Vec<&str> = chats.iter().map(|chat| chat.id.as_str()).collect();
         let _closing = self.lifecycle.claim_closing(&chat_ids).await;
         for chat in &chats {
+            self.end_agent_calls(&chat.id).await;
             self.stop_live_chat(chat).await.map_err(|source| {
                 RemoveProjectError::SessionWouldNotStop {
                     chat_id: chat.id.clone(),

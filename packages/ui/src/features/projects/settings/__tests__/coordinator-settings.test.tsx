@@ -42,7 +42,7 @@ it('changes how the coordinator hands out work, and goes back when the worker re
   net.answer = ({ path }) => (path.endsWith('/delegation') ? refuse(404) : undefined);
   showSettings();
   fireEvent.click(await screen.findByRole('radio', { name: 'Manual' }));
-  expect(await screen.findByText('Update Mainframe on This Mac to make this change.')).toBeVisible();
+  expect(await screen.findByText('Update Mainframe on this Mac to make this change.')).toBeVisible();
   expect(screen.getByRole('radio', { name: 'Ask first' })).toBeChecked();
 
   net.answer = ({ path }) => {
@@ -85,7 +85,7 @@ it.each<[string, () => void]>([
   expect(screen.queryByTestId('my-instructions-edit')).toBeNull();
   expect(screen.queryByTestId('delegation')).toBeNull();
   fireEvent.click(screen.getByTestId('project-memory-edit'));
-  expect(await screen.findByRole('dialog')).toHaveTextContent('this project’s chats on This Mac');
+  expect(await screen.findByRole('dialog')).toHaveTextContent('this project’s chats on this Mac');
   fireEvent.click(screen.getByTestId('project-memory-cancel'));
 });
 

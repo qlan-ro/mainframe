@@ -124,7 +124,7 @@ test.describe('§overlay-scrollbars', () => {
   test('dragging the thumb of the floating session panel keeps the panel open', async () => {
     const { page } = app;
     await createTauriChat(page, project.projectId);
-    await page.setViewportSize({ width: 1150, height: 330 });
+    await page.setViewportSize({ width: 1150, height: 430 });
     await page.getByTestId('session-panel-toggle').click();
     const panel = page.getByTestId('session-panel-overlay');
     const card = panel.getByTestId('session-panel-card-activity');

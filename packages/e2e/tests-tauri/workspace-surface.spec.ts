@@ -104,6 +104,7 @@ import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriPro
 import { daemonFetch } from '../fixtures/daemon.js';
 import { WORKSPACE } from '../helpers/tauri/testids.js';
 import { workspace } from '../helpers/tauri/page-objects.js';
+import { dismissOverlayWithEscape } from '../helpers/tauri/session-panel.js';
 
 /** Write a `.mainframe/launch.json` with the three configs this spec exercises. */
 function seedLaunchConfigs(projectPath: string): void {
@@ -167,13 +168,9 @@ async function openSessionPanel(page: Page) {
   return root;
 }
 
-/**
- * Close the whole session panel so the next test starts without it.
- *
- * Docked or floated, the header toggle closes it: the float starts under the header.
- */
+/** Close the floated session panel so the next test starts without it. */
 async function closeSessionPanel(page: Page): Promise<void> {
-  await page.getByTestId('session-panel-toggle').click();
+  await dismissOverlayWithEscape(page);
   await expect(page.getByTestId('session-panel-root')).toHaveCount(0, { timeout: 5_000 });
 }
 

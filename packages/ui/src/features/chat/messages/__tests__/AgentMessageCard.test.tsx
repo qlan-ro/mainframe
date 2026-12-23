@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import type { ParsedAgentText } from '@qlan-ro/mainframe-client-core/transcript/markers/agent-message';
+import { parseAgentText, type ParsedAgentText } from '@qlan-ro/mainframe-client-core/transcript/markers/agent-message';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { AgentMessageCard } from '../AgentMessageCard';
 
@@ -20,7 +20,7 @@ const showMessage = (message: AgentMessage) => show({ type: 'agent-message', mes
 
 describe('AgentMessageCard', () => {
   it.each([
-    ['launch', 'chat_1', 'Started by chat chat_1'],
+    ['launch', 'chat_1', 'Started by another chat'],
     ['task', 'parent_1', 'From Fix the login flow'],
     ['send', 'parent_1', 'From Fix the login flow'],
   ] as const)('draws a %s from %s as an attributed user bubble', (kind, fromChatId, attribution) => {
@@ -31,6 +31,19 @@ describe('AgentMessageCard', () => {
     expect(screen.getByTestId('chat-agent-message-attribution').textContent).toBe(attribution);
     expect(screen.getByTestId('chat-user-bubble')).toHaveTextContent('Do this');
     expect(screen.getByText('this').tagName).toBe('STRONG');
+  });
+
+  it.each([
+    ['parent_1', 'From Fix the login flow'],
+    ['gone_1', 'From Say "hi" (twice)'],
+  ])('says who delegated a task once, by title, never by the id %s', (id, attribution) => {
+    const preface = `This is a task delegated by chat ${id} ("Say "hi" (twice)"). Your final reply is returned to it as the task result.`;
+    show(
+      parseAgentText(
+        `<mainframe-agent-message from="${id}" kind="task">\n${preface}\n\nReview it.\n</mainframe-agent-message>`,
+      )!,
+    );
+    expect(screen.getByTestId('chat-agent-message-card-m').textContent).toBe(`${attribution}Review it.`);
   });
 
   it('clamps a long task prompt and expands it on demand', () => {

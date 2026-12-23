@@ -1,3 +1,4 @@
+import { workerInSentence } from '@/lib/daemon/local-target';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -29,7 +30,7 @@ export function ReviewCheckout({ change, busy, close, confirm }: Props) {
     >
       <DialogContent className="flex max-h-[85vh] flex-col wrap-anywhere">
         <DialogHeader>
-          <DialogTitle>Files changed on {change.label}</DialogTitle>
+          <DialogTitle>Files changed on {workerInSentence(change.label)}</DialogTitle>
           <DialogDescription>
             Review the current worktree before opening the continuation. Your edits will stay in place.
           </DialogDescription>
@@ -42,7 +43,7 @@ export function ReviewCheckout({ change, busy, close, confirm }: Props) {
         >
           {change.changedAgain && (
             <p role="alert" className="text-sm text-warning">
-              The files changed again. Check their contents on {change.label} before continuing.
+              The files changed again. Check their contents on {workerInSentence(change.label)} before continuing.
             </p>
           )}
           <p className="font-mono text-xs">
@@ -52,7 +53,7 @@ export function ReviewCheckout({ change, busy, close, confirm }: Props) {
           {!git.staged.total && !git.unstaged.total && <p className="text-sm">The worktree is clean.</p>}
           {partial && (
             <p role="alert" className="text-sm text-fail">
-              There are too many changes to review. Check the files on {change.label} first.
+              There are too many changes to review. Check the files on {workerInSentence(change.label)} first.
             </p>
           )}
         </div>

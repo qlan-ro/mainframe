@@ -1,5 +1,5 @@
 use super::*;
-use mainframe_db::artifact_drafts::{self, Base, DraftFile};
+use mainframe_db::artifact_drafts::{self, Base, DraftFile, Origin};
 use mainframe_types::chat::NewChat;
 
 #[tokio::test]
@@ -148,11 +148,14 @@ async fn a_session_on_one_worker_asks_a_bot_on_another_through_that_workers_home
 impl Bots {
     async fn draft(&self, files: Vec<Vec<u8>>, cloud: bool) -> String {
         let project = self.project.clone();
-        let base = cloud.then(|| Base {
-            cloud_project_id: "published".into(),
-            artifact_id: "design".into(),
-            version: 1,
-            membership_id: "member".into(),
+        let origin = cloud.then(|| Origin {
+            base: Base {
+                cloud_project_id: "published".into(),
+                artifact_id: "design".into(),
+                version: 1,
+                membership_id: "member".into(),
+            },
+            same_files: true,
         });
         let files = files
             .into_iter()
@@ -162,23 +165,15 @@ impl Bots {
                 content,
             })
             .collect();
-        self.client
-            .ctx
-            .core
-            .db
-            .call(move |db| {
-                let draft = artifact_drafts::create(
-                    db,
-                    &project,
-                    "Brief",
-                    "private/source-0.txt",
-                    files,
-                    base.as_ref(),
-                )?;
-                Ok(draft.summary.id)
-            })
-            .await
-            .unwrap()
+        let db = &self.client.ctx.core.db;
+        db.call(move |db| {
+            let path = "private/source-0.txt";
+            let draft =
+                artifact_drafts::create(db, &project, "Brief", path, files, origin.as_ref())?;
+            Ok(draft.summary.id)
+        })
+        .await
+        .unwrap()
     }
 
     async fn edit_draft(&self, id: &str) {

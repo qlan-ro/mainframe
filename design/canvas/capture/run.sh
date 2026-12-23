@@ -35,6 +35,8 @@ fi
 # Ports of its own, so a capture never meets a dev app or an e2e run.
 export MF_E2E_DAEMON_PORT=${MF_E2E_DAEMON_PORT:-31516}
 export MF_E2E_PREVIEW_PORT=${MF_E2E_PREVIEW_PORT:-4399}
+# The boards show the app with its account features, as a build with a Cloud address does. Nothing listens there.
+export VITE_MAINFRAME_CLOUD_URL=http://127.0.0.1:4398
 export E2E_MODE=mock
 export TZ=UTC
 # The seeded repositories are made with git's own defaults, not this machine's config.

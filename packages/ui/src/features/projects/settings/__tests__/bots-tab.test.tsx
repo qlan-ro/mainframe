@@ -147,7 +147,7 @@ it('says that both copies exist when the first one couldn’t be removed after a
   };
   await moveIris();
   expect(await screen.findByRole('alert')).toHaveTextContent(
-    'Iris is now on Studio, but the first copy is still on This Mac. Disk is full.',
+    'Iris is now on Studio, but the first copy is still on this Mac. Disk is full.',
   );
 });
 

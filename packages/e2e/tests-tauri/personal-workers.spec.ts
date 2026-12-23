@@ -18,6 +18,7 @@ import {
   openAddWorker,
   openWorkers,
   pairWorker,
+  renameWorker,
   stubWorker,
   switchWorker,
   workerRow,
@@ -139,10 +140,7 @@ test.describe('§personal-workers', () => {
   test('renaming a worker changes its row and not which one is in use', async () => {
     const { page } = app;
     await openWorkers(page);
-    await chooseInRowMenu(page, workerRow(page, HOST), 'rename');
-    await page.getByTestId('daemon-dialog-input').fill('Studio');
-    await page.getByTestId('daemon-dialog-confirm').click();
-    await expect(page.getByTestId('daemon-dialog-rename')).toHaveCount(0);
+    await renameWorker(page, HOST, 'Studio');
     await expect(workerRow(page, HOST)).toContainText('Studio');
     await expectInUse(page, LOCAL);
   });

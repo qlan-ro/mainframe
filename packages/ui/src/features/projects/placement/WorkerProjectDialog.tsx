@@ -3,6 +3,7 @@
  * starts or is created there. Always mounted by WorkerHost, so the
  * question survives the surface that asked it.
  */
+import { workerInSentence } from '@/lib/daemon/local-target';
 import { useEffect, useState } from 'react';
 import type { Project } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
@@ -52,7 +53,7 @@ function Choices({ question, listing: { projects, error }, picked, pick }: Choic
   if (!projects)
     return (
       <p role="status" className="text-sm text-muted-foreground">
-        Loading projects on {label}…
+        Loading projects on {workerInSentence(label)}…
       </p>
     );
   if (!projects.length)
@@ -62,7 +63,12 @@ function Choices({ question, listing: { projects, error }, picked, pick }: Choic
       </p>
     );
   return (
-    <RadioGroup value={picked} onValueChange={pick} aria-label={`Projects on ${label}`} className="gap-2">
+    <RadioGroup
+      value={picked}
+      onValueChange={pick}
+      aria-label={`Projects on ${workerInSentence(label)}`}
+      className="gap-2"
+    >
       {projects.map((p) => (
         <label key={p.id} className="flex min-w-0 items-center gap-2" data-testid={`placement-project-${p.id}`}>
           <RadioGroupItem value={p.id} />
@@ -103,8 +109,8 @@ function useOtherwise(question: Pending) {
   }
   const label =
     otherwise === 'create'
-      ? `Create it on ${workerLabel(question.workerId)}`
-      : `Run it on ${workerLabel(question.origin.workerId)}`;
+      ? `Create it on ${workerInSentence(workerLabel(question.workerId))}`
+      : `Run it on ${workerInSentence(workerLabel(question.origin.workerId))}`;
   const run = () => (otherwise === 'create' ? void create() : runHere(question));
   return { choice: otherwise && { label, run }, busy, error };
 }
@@ -159,11 +165,12 @@ function Question({ question }: { question: Pending }) {
       <DialogContent data-testid="placement-project-dialog" showCloseButton={!otherwise.busy}>
         <DialogHeader>
           <DialogTitle>
-            Which project on {label} is {question.originName}?
+            Which project on {workerInSentence(label)} is {question.originName}?
           </DialogTitle>
           <DialogDescription>
-            {question.missing && `The project chosen before is no longer on ${label}. `}
-            The bot runs in that project on {label}. Nothing is copied from {workerLabel(question.origin.workerId)}.
+            {question.missing && `The project chosen before is no longer on ${workerInSentence(label)}. `}
+            The bot runs in that project on {workerInSentence(label)}. Nothing is copied from{' '}
+            {workerInSentence(workerLabel(question.origin.workerId))}.
           </DialogDescription>
         </DialogHeader>
         <Choices question={question} listing={listing} picked={picked} pick={setPicked} />

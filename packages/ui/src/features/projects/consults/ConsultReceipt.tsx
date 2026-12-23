@@ -1,3 +1,4 @@
+import { workerInSentence } from '@/lib/daemon/local-target';
 import { useContext } from 'react';
 import type { HomeConsult } from '@qlan-ro/mainframe-types';
 import {
@@ -26,7 +27,8 @@ export type ConsultRow = HomeConsult & { link?: ConsultLink; shared?: SharedTarg
 
 export const consultKey = ({ chatId, link, shared, botId }: ConsultRow) =>
   shared ? sharedKey(botId, chatId) : link ? JSON.stringify([link.workerId, chatId]) : chatId;
-export const creditOf = ({ name, link }: ConsultRow) => (link ? `${name} on ${workerLabel(link.workerId)}` : name);
+export const creditOf = ({ name, link }: ConsultRow) =>
+  link ? `${name} on ${workerInSentence(workerLabel(link.workerId))}` : name;
 
 interface ReceiptProps {
   consult: ConsultRow;
@@ -86,7 +88,8 @@ export function BuildRevision({ link: { build, workerId } }: { link: ConsultLink
   if (!build) return null;
   return (
     <p data-testid="consult-build-revision" className="text-meta text-muted-foreground">
-      Sent to build {workerLabel(workerId)} at <code className="font-mono">{build.commit.slice(0, 12)}</code>
+      Sent to build {workerInSentence(workerLabel(workerId))} at{' '}
+      <code className="font-mono">{build.commit.slice(0, 12)}</code>
       {build.branch && ` on ${build.branch}`}, {files(build.uncommitted)}
       {build.instead && `, chosen instead of ${build.instead.slice(0, 12)}`}
     </p>

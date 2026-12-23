@@ -1,5 +1,6 @@
 import { openView } from '../../../../../packages/e2e/helpers/tauri/navigation.js';
 import { escape, parkPointer, seedWorkbench, stubUsage } from '../../seed.mts';
+import { TYPE_NAMES } from '../../../../../packages/ui/src/features/tasks/task-names.js';
 import type { CaptureArea, CaptureContext, CaptureState } from '../../types.mts';
 type Page = CaptureContext['page'];
 const click = (p: Page, id: string) => p.getByTestId('tasks-' + id).click();
@@ -23,7 +24,7 @@ async function populated(ctx: CaptureContext) {
   await page.getByTestId('tasks-card-1').waitFor();
   await create(page, 'Document the callback URL');
   await click(page, 'edit-status');
-  await page.getByRole('option', { name: 'in progress', exact: true }).click();
+  await page.getByRole('option', { name: 'In progress', exact: true }).click();
   await click(page, 'edit-save');
   await page.getByTestId('tasks-card-2').waitFor();
   await parkPointer(page);
@@ -51,6 +52,7 @@ const details = [
   shot('filter-priority', 'Filter by priority', async (p) => {
     await click(p, 'edit-title');
     await p.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await p.getByRole('button', { name: 'Discard' }).click();
     await click(p, 'filter-priority');
   }),
   shot('sort-menu', 'Sort tasks', async (p) => {
@@ -67,7 +69,7 @@ const details = [
     await p.getByTestId('tasks-filter-search').fill('deployment');
   }),
 ];
-const types = ['bug', 'feature', 'enhancement', 'documentation', 'question', 'wont_fix', 'duplicate', 'invalid'];
+const types = Object.keys(TYPE_NAMES) as (keyof typeof TYPE_NAMES)[];
 export function addTasks(area: CaptureArea) {
   area.boards.push({ file: 'Tasks-Board', title: 'Tasks board', width: 1440, bare: true });
   for (const name of ['Details', 'Cards', 'Types'])
@@ -80,26 +82,27 @@ export function addTasks(area: CaptureArea) {
     { id: 'cards-window', caption: 'Task cards' },
     shot('cards-window-hover', 'Card actions', (p) => p.getByTestId('tasks-card-1').hover()),
   ]);
-  group('Details', open, [
-    { id: 'empty-columns', caption: 'Before the first task' },
-    { id: 'empty-column', caption: 'Empty column', crop: 'tasks-column-open', pad: 8 },
+  group('Details', open, [{ id: 'empty-columns', caption: 'Before the first task' }]);
+  group('Details', populated, [
+    { id: 'empty-column', caption: 'Empty column', crop: 'tasks-column-done', pad: 8 },
+    ...details,
   ]);
-  group('Details', populated, details);
   group(
     'Types',
     open,
-    types.map((type, i) =>
-      shot(
+    types.map((type, i) => ({
+      ...shot(
         'type-' + type,
-        type.replace('_', ' '),
+        TYPE_NAMES[type],
         async (p) => {
           if (!i) await create(p, 'Update the release notes');
           await click(p, 'edit-type');
-          await p.getByRole('option', { name: type.replace('_', ' '), exact: true }).click();
+          await p.getByRole('option', { name: TYPE_NAMES[type], exact: true }).click();
           await parkPointer(p);
         },
         'tasks-edit-type',
       ),
-    ),
+      pad: 4,
+    })),
   );
 }

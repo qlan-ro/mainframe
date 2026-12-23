@@ -13,7 +13,7 @@ import { offerOf } from '../../session-moves/__tests__/hand-off-fixtures';
 import type { WaitingHandOffs } from '../../session-moves/waiting-hand-offs';
 import { describeNeed } from '../describe';
 import { neededIn, needsYou, sentInvitations, waitingElsewhere, type NeedsYouSources } from '../needs-you';
-import { noticeItems } from '../notices';
+import { describeNotice, noticeItems, type NoticeItem } from '../notices';
 
 const NOW = Date.parse('2026-12-23T12:00:00Z');
 const session = (custom: object) =>
@@ -59,14 +59,13 @@ const handOffs = (over: Partial<WaitingHandOffs>) => ({
 });
 const from = { membershipId: 'mem-olivia', name: 'Olivia' };
 const news = { id: 7, projectId: ownerProject.id, itemId: 'share', from, createdAt: '2026-12-22T00:00:00Z' };
-const arrived = (notice: Partial<Notice>[], known = {}) => ({
-  notices: noticeItems(notice as Notice[], {
+const arrived = (notice: Partial<Notice>, known = {}) =>
+  noticeItems([notice as Notice], {
     projects: [ownerProject],
     libraries: [],
     sharesOf: () => undefined,
     ...known,
-  }),
-});
+  });
 const lost = { kind: 'ended', id: 'ended:old', itemId: 'old', projectName: 'Harbor' } as const;
 const proposal = {
   home: { workerId: 'here', projectId: 'local', chatId: 'home' },
@@ -90,6 +89,16 @@ it.each<[string, Partial<NeedsYouSources>, (string | undefined)[][]]>([
     'a session that asks',
     { sessions: [session({ hasPending: true })] },
     [['Check the export', 'Waiting for your answer', 'Fieldnotes']],
+  ],
+  [
+    'a chat whose question only the Computer Use helper can take',
+    { sessions: [session({ computerWaiting: 'app' })] },
+    [['Check the export', 'Approve an app on the Mac’s screen', 'Fieldnotes']],
+  ],
+  [
+    'a chat whose next press of a risky button waits there',
+    { sessions: [session({ computerWaiting: 'press' })] },
+    [['Check the export', 'Approve one press on the Mac’s screen', 'Fieldnotes']],
   ],
   [
     'a shared bot that asks, by the bot’s name',
@@ -147,43 +156,34 @@ it.each<[string, Partial<NeedsYouSources>, (string | undefined)[][]]>([
     { proposals: [proposal] },
     [['Check the launch dates', 'Atlas proposes asking Finch', 'Fieldnotes']],
   ],
+])('lists %s', (_, sources, expected) => {
+  const items = needsYou({ sessions: [], interactions: [], ...sources });
+  expect(items.map((item) => Object.values(describeNeed(item, names)))).toEqual(expected);
+});
+
+it.each<[string, NoticeItem[], (string | undefined)[][]]>([
   [
     'a shared session by its title',
-    arrived([{ ...news, kind: 'session' }], { sharesOf: () => [{ id: 'share', title: 'Pricing copy' }] }),
+    arrived({ ...news, kind: 'session' }, { sharesOf: () => [{ id: 'share', title: 'Pricing copy' }] }),
     [['Pricing copy', 'Olivia shared it with you', 'Northwind']],
   ],
   [
     'a shared session whose title isn’t known',
-    arrived([{ ...news, kind: 'session' }]),
+    arrived({ ...news, kind: 'session' }),
     [['Shared session', 'Olivia shared it with you', 'Northwind']],
   ],
-  ['no session they stopped sharing', arrived([{ ...news, kind: 'session' }], { sharesOf: () => [] }), []],
+  ['no session they stopped sharing', arrived({ ...news, kind: 'session' }, { sharesOf: () => [] }), []],
   [
     'a published artifact by its title once that is known',
-    arrived([{ ...news, kind: 'artifact', itemId: 'a' }], { libraries: [library()] }),
+    arrived({ ...news, kind: 'artifact', itemId: 'a' }, { libraries: [library()] }),
     [['Brand guide', 'Olivia published it', 'Northwind']],
   ],
-  [
-    'no artifact that is gone',
-    arrived([{ ...news, kind: 'artifact', itemId: 'gone' }], { libraries: [library()] }),
-    [],
-  ],
-  ['a project they lost', arrived([lost]), [['Harbor', 'You no longer have access', undefined]]],
-  ['no loss of a project they are back in', arrived([{ ...lost, itemId: ownerProject.id }]), []],
-  ['no news from a project they lost', arrived([{ ...news, kind: 'session' }], { projects: [] }), []],
-  [
-    'a chat whose question only the Computer Use helper can take',
-    { sessions: [session({ computerWaiting: 'app' })] },
-    [['Check the export', 'Approve an app on the Mac’s screen', 'Fieldnotes']],
-  ],
-  [
-    'a chat whose next press of a risky button waits there',
-    { sessions: [session({ computerWaiting: 'press' })] },
-    [['Check the export', 'Approve one press on the Mac’s screen', 'Fieldnotes']],
-  ],
-])('lists %s', (_, sources, expected) => {
-  const items = needsYou({ sessions: [], interactions: [], ...sources });
-  expect(items.map((item) => Object.values(describeNeed(item, names)))).toEqual(expected);
+  ['no artifact that is gone', arrived({ ...news, kind: 'artifact', itemId: 'gone' }, { libraries: [library()] }), []],
+  ['a project they lost', arrived(lost), [['Harbor', 'You no longer have access', undefined]]],
+  ['no loss of a project they are back in', arrived({ ...lost, itemId: ownerProject.id }), []],
+  ['no news from a project they lost', arrived({ ...news, kind: 'session' }, { projects: [] }), []],
+])('tells the news of %s', (_, items, expected) => {
+  expect(items.map((item) => Object.values(describeNotice(item)))).toEqual(expected);
 });
 
 it('puts stopped work first, then what teammates wait for, then the person’s own tasks', () => {

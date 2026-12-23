@@ -1,3 +1,4 @@
+import { workerInSentence } from '@/lib/daemon/local-target';
 import { useMemo } from 'react';
 import { CornerUpLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -31,7 +32,9 @@ export function ConsultReturn({ conversation }: { conversation: string }) {
   const here = useAskingHere(conversation, workerId);
   const openSession = useOpenSession();
   // A question from another worker is asked here through this worker's own Home, so that link comes first.
-  const asked = home ? { session: home, from: `Home on ${workerLabel(home.workerId)}`, place: 'Home' } : here;
+  const asked = home
+    ? { session: home, from: `Home on ${workerInSentence(workerLabel(home.workerId))}`, place: 'Home' }
+    : here;
   if (!asked) return null;
   const back = (session: SessionRef) =>
     openSession(session).catch((error: unknown) =>

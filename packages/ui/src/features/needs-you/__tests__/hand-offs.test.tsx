@@ -39,6 +39,10 @@ vi.mock('@assistant-ui/react', async (original) => ({
   useAui: () => ({ threads: { switchToThread: fake.thread } }),
 }));
 
+// MoveHost loads these on demand, which can outlast a query's one-second wait on a busy machine.
+await Promise.all(
+  ['MoveDialog', 'CheckDialog', 'TakeOverDialog'].map((name) => import(`../../session-moves/${name}.tsx`)),
+);
 const { MoveHost } = await import('../../session-moves/MoveHost');
 const { MoveAwareComposer } = await import('../../session-moves/MoveAwareComposer');
 const { NeedsYouSection } = await import('../NeedsYouSection');
@@ -50,7 +54,7 @@ const inbound = (over: Partial<CloudHandoffOffer> = {}) =>
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
 const row = (kind: string) => screen.findByTestId(`needs-you-${kind}-o1`);
 const nothing = () => waitFor(() => expect(screen.getByText('Nothing needs you right now.')).toBeVisible());
-const Needs = () => <NeedsYouSection title="Needs you" items={useNeedsYou()} acrossProjects />;
+const Needs = () => <NeedsYouSection items={useNeedsYou()} acrossProjects />;
 
 beforeEach(() => {
   fake.paired = [];

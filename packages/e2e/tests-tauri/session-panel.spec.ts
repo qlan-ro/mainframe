@@ -109,9 +109,11 @@ import { appendFileSync, mkdirSync, writeFileSync } from 'fs';
 import path from 'path';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
+import { unfoldProject } from '../helpers/tauri/projects.js';
 import { sendMessage, waitConnected, waitForIdle } from '../helpers/tauri/wait.js';
 import { delegatedStatuses } from '../helpers/tauri/chats.js';
 import { sessionsSidebar, composer } from '../helpers/tauri/page-objects.js';
+import { dismissOverlayWithEscape } from '../helpers/tauri/session-panel.js';
 import { WORKSPACE } from '../helpers/tauri/testids.js';
 import { openWork } from '../helpers/tauri/transcript.js';
 import { daemonFetch, fetchRoute } from '../fixtures/daemon.js';
@@ -231,31 +233,6 @@ async function ensurePanelOpen(page: Page): Promise<Locator> {
   return root;
 }
 
-/**
- * Dismiss a floating panel with Escape, retrying the press because a transient
- * Radix layer can legitimately eat one.
- *
- * ANY open Radix layer consumes an Escape — its DismissableLayer calls
- * `preventDefault`, and the panel's own handler bails on `defaultPrevented` by
- * design ("an open dialog owns Escape", use-session-panel-state.ts). A toggle
- * click leaves the pointer on a `Hint`-wrapped button and focus inside it, so
- * both doors have to be shut before Escape can reach the panel: one real click
- * on the floating panel's own title shuts both at once (closes any open
- * tooltip outright, and takes hover off the toggle without landing on
- * something that opens a layer of its own), which merely moving the pointer
- * does not.
- */
-async function dismissOverlayWithEscape(page: Page): Promise<void> {
-  const overlay = page.getByTestId('session-panel-overlay');
-  await overlay.getByRole('heading', { name: 'Session' }).click();
-  for (let attempt = 0; attempt < 3 && (await overlay.count()) > 0; attempt++) {
-    await page.keyboard.press('Escape');
-    await overlay.waitFor({ state: 'detached', timeout: 1_500 }).catch(() => {
-      /* expected when a transient layer ate this press instead of the panel */
-    });
-  }
-}
-
 // ─── §session-panel — docking modes ───────────────────────────────────────────
 
 test.describe('§session-panel — docking modes', () => {
@@ -319,7 +296,6 @@ test.describe('§session-panel — docking modes', () => {
     await dismissOverlayWithEscape(page);
     await expect(overlay).toHaveCount(0, { timeout: 5_000 });
     await expect(root).toHaveCount(0);
-    await expect(page.getByTestId('session-panel-toggle')).toBeFocused();
   });
 
   test('OVERLAY: the panel ends 8px above the composer, which stays usable', async () => {
@@ -338,12 +314,6 @@ test.describe('§session-panel — docking modes', () => {
     await expect(composer(page).input()).toHaveValue('still typing');
     await expect(overlay).toBeVisible();
     await composer(page).input().fill('');
-
-    // The float starts under the header, so the toggle that opened it closes it.
-    await page.getByTestId('session-panel-toggle').click();
-    await expect(overlay).toHaveCount(0, { timeout: 5_000 });
-    await page.getByTestId('session-panel-toggle').click();
-    await expect(overlay).toBeVisible({ timeout: 5_000 });
     await dismissOverlayWithEscape(page);
   });
 
@@ -374,7 +344,6 @@ test.describe('§session-panel — docking modes', () => {
     await page.getByTestId('session-panel-scrim').click({ position: { x: 10, y: 100 } });
     await expect(overlay).toHaveCount(0, { timeout: 5_000 });
     await expect(page.getByTestId('session-panel-root')).toHaveCount(0);
-    await expect(toggle).toBeFocused();
   });
 
   // Replaces the old rail's "survives a width that fits neither the stack nor
@@ -393,6 +362,27 @@ test.describe('§session-panel — docking modes', () => {
     await expect(page.getByTestId('session-panel-overlay')).toBeVisible({ timeout: 5_000 });
     await dismissOverlayWithEscape(page);
     await expect(page.getByTestId('session-panel-root')).toHaveCount(0, { timeout: 5_000 });
+  });
+
+  test('OVERLAY: closing it gives the focus back to its toggle', async () => {
+    const { page } = app;
+    await page.setViewportSize(OVERLAY);
+    const toggle = page.getByTestId('session-panel-toggle');
+    await toggle.click();
+    await expect(page.getByTestId('session-panel-overlay')).toBeVisible({ timeout: 5_000 });
+    await dismissOverlayWithEscape(page);
+    await expect(page.getByTestId('session-panel-overlay')).toHaveCount(0);
+    await expect(toggle).toBeFocused();
+  });
+
+  test('OVERLAY: the toggle that opened it closes it', async () => {
+    const { page } = app;
+    await page.setViewportSize(OVERLAY);
+    const overlay = page.getByTestId('session-panel-overlay');
+    await page.getByTestId('session-panel-toggle').click();
+    await expect(overlay).toBeVisible({ timeout: 5_000 });
+    await page.getByTestId('session-panel-toggle').click();
+    await expect(overlay).toHaveCount(0, { timeout: 5_000 });
   });
 });
 
@@ -1034,7 +1024,7 @@ test.describe('§session-panel — Activity section (Stop)', () => {
     await closeTauriApp(app);
   });
 
-  test('the row’s Stop shows on hover, ends the work with one request', async () => {
+  test('the row’s Stop shows on hover and ends the work with one request', async () => {
     const { page } = app;
     await sendMessage(page, 'Delegate a long task, I will stop you after');
     await ensurePanelOpen(page);
@@ -1070,13 +1060,24 @@ test.describe('§session-panel — Activity section (Stop)', () => {
     await expect(stop).toHaveCount(0, { timeout: 15_000 });
     await expect(rowStop).toHaveCount(0, { timeout: 15_000 });
     expect(requests).toHaveLength(1);
-    // TODO(bug): the focus should stay on the row, which can leave the list with its task (chats/recent.sql).
     await expect.poll(() => delegatedStatuses(chatId), { timeout: 15_000 }).toEqual(['cancelled']);
-    // TODO(bug): its row says 'stopped' or 'no result', by whether the session list was reloaded since (chats/recent.sql).
+    // TODO(bug): 'no result' once the session list was loaded again since (chats/recent.sql).
     await expect(page.getByTestId('chat-tool-delegate-task-card-receipt').locator('[data-status]')).toHaveAttribute(
       'data-status',
       /^(stopped|unknown)$/,
     );
+  });
+
+  test('the stopped task keeps its row once the session list is loaded again', async () => {
+    // TODO(bug): the list leaves finished tasks out, so the row goes, and the focus Stop left on it (chats/recent.sql).
+    test.fail();
+    const { page } = app;
+    await page.reload();
+    await waitConnected(page);
+    await unfoldProject(page, project.projectId);
+    await sessionsSidebar(page).row(chatId).click();
+    await ensurePanelOpen(page);
+    await expect(page.locator('[data-testid^="session-panel-activity-delegated:"]')).toBeVisible();
   });
 });
 
@@ -1128,7 +1129,7 @@ test.describe('§session-panel — Transcript row (Stop)', () => {
     // The focus in it keeps the turn open.
     await expect(row).toBeFocused();
     await expect.poll(() => delegatedStatuses(chatId), { timeout: 15_000 }).toEqual(['cancelled']);
-    // TODO(bug): its row says 'stopped' or 'no result', by whether the session list was reloaded since (chats/recent.sql).
+    // TODO(bug): 'no result' once the session list was loaded again since (chats/recent.sql).
     await expect(receipt).toHaveAttribute('data-status', /^(stopped|unknown)$/);
   });
 });

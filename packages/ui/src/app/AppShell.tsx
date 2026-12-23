@@ -28,12 +28,12 @@ import { useActiveIdentity } from '../features/sessions/use-active-identity';
 import { useActiveBasesStore } from '../store/active-bases-store';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { activeLaunchScope } from '../lib/launch-scope';
-import { useSettingsStore } from '../store/settings';
 import { useUiPrefs, type SidebarView } from '../store/ui-prefs';
 import { AppSidebar } from '../layout/AppSidebar';
 import { ContentCard } from '../layout/ContentCard';
 import { useSurfaceShortcuts } from '../layout/surface-navigation';
 import { GraphiteEffect } from '../layout/GraphiteEffect';
+import { useHeldPageFocus } from '../components/ui/page-focus';
 import { SidebarToggle, TitleBar } from '../layout/TitleBar';
 import { useReturnToChatsOnActivate } from '../layout/use-return-to-chats-on-activate';
 import { takeTurn } from '../features/sessions/navigation-turn';
@@ -83,10 +83,8 @@ const VIEW_TITLES: Record<Exclude<SidebarView, 'chats'>, { label: string; icon: 
 /** The header of every view but the chats, whose surfaces bring their own. */
 function AuxiliaryHeader() {
   const view = useUiPrefs((s) => s.sidebarView);
-  const onAccount = useSettingsStore((s) => s.activeTab === 'account') && view === 'settings';
   if (view === 'chats') return null;
-  const { icon: Icon } = VIEW_TITLES[view];
-  const label = onAccount ? 'Account and workers' : VIEW_TITLES[view].label;
+  const { icon: Icon, label } = VIEW_TITLES[view];
   return (
     <header
       data-testid="view-header"
@@ -209,6 +207,7 @@ function RuntimeBody({ port }: { port: number }) {
   const sidebarWidth = useUiPrefs((s) => s.sidebarWidth);
   const setSidebarWidth = useUiPrefs((s) => s.setSidebarWidth);
   const painted = useAfterFirstPaint();
+  useHeldPageFocus();
 
   return (
     <SidebarProvider

@@ -61,7 +61,7 @@ function open(stored: CloudArtifactSnapshot, props: Partial<ComponentProps<typeo
       folders={[]}
       members={[jamesMember, oliviaMember]}
       membershipId={ME}
-      hasDraft={false}
+      findingDraft={false}
       onVersion={onVersion}
       onDirtyChange={vi.fn()}
       onEdit={onEdit}
@@ -208,7 +208,7 @@ it('counts the comments on earlier versions and opens them there', async () => {
         folders={[]}
         members={[jamesMember, oliviaMember]}
         membershipId={ME}
-        hasDraft={false}
+        findingDraft={false}
         onVersion={setVersion}
         onEdit={nothing}
         onChanged={nothing}

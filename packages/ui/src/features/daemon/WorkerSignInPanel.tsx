@@ -1,5 +1,6 @@
 import { Button } from '@/components/ui/button';
 import { TerminalInstance } from '@/features/terminal/TerminalInstance';
+import { workerInSentence } from '@/lib/daemon/local-target';
 import type { WorkerProvidersState } from './use-worker-providers';
 import { PROVIDER_NAMES } from './worker-providers';
 
@@ -13,8 +14,8 @@ export function WorkerSignInPanel({ state, label }: { state: WorkerProvidersStat
   return (
     <section ref={reveal} data-testid="worker-providers-sign-in" className="flex min-w-0 flex-col gap-2">
       <p className="text-sm">
-        Sign in to {PROVIDER_NAMES[signIn.provider]} on {label}. Follow the prompts and finish in your browser. The
-        sign-in stays on the worker; Mainframe doesn’t read this terminal.
+        Sign in to {PROVIDER_NAMES[signIn.provider]} on {workerInSentence(label)}. Follow the prompts and finish in your
+        browser. The sign-in stays on the worker; Mainframe doesn’t read this terminal.
       </p>
       <div className="relative h-56 min-h-0 overflow-hidden rounded-md border">
         <TerminalInstance terminalId={signIn.terminalId} visible />

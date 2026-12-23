@@ -84,3 +84,10 @@ export async function pairWorker(page: Page, origin: string): Promise<void> {
   await page.getByTestId('daemon-add-device').fill('E2E device');
   await page.getByTestId('daemon-add-confirm').click();
 }
+
+export async function renameWorker(page: Page, host: string, name: string): Promise<void> {
+  await chooseInRowMenu(page, workerRow(page, host), 'rename');
+  await page.getByTestId('daemon-dialog-input').fill(name);
+  await page.getByTestId('daemon-dialog-confirm').click();
+  await expect(page.getByTestId('daemon-dialog-rename')).toHaveCount(0);
+}

@@ -9,6 +9,7 @@ import { InstructionNotice } from '../cloud/InstructionNotice';
 import { useVisitSharedProject } from '../cloud/use-visit-shared-project';
 import { useSharedWork } from '../cloud/workspace';
 import { NeedsYouSection } from '../needs-you/NeedsYouSection';
+import { NewsSection } from '../needs-you/NewsSection';
 import { showProjectTasks } from '../tasks/show-project-tasks';
 import { useTasksModal } from '../tasks/use-tasks-modal';
 import type { ActivityEntry } from './page/activity';
@@ -65,7 +66,7 @@ interface Props {
 export function ProjectOverview({ project, directory, conversation }: Props) {
   const work = useSharedWork(project.id);
   const access = useProjectKnowledge(work);
-  const { needs, todos, issues, artifacts, activity } = useProjectPage(project.id, work, directory, conversation);
+  const { needs, news, todos, issues, artifacts, activity } = useProjectPage(project.id, work, directory, conversation);
   const openArtifact = useOpenArtifact();
   const openActivity = useOpenActivity(project.id, work);
   const decided = useStartingTab(project.id, {
@@ -81,7 +82,8 @@ export function ProjectOverview({ project, directory, conversation }: Props) {
       {access?.value && (
         <InstructionNotice key={access.project.membershipId} access={{ ...access, value: access.value }} />
       )}
-      <NeedsYouSection title="Needs attention" items={needs} />
+      <NeedsYouSection items={needs} />
+      <NewsSection items={news} />
       <Tasks projectId={project.id} todos={todos} />
       <ArtifactsSection
         entries={artifacts.entries.slice(0, FIRST_ROWS)}

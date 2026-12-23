@@ -11,6 +11,7 @@ Lead with live Activity. Keep finished work under Earlier, with kind icons and t
 
 - Measure the restored split before docking at 1044 px of chat width. Below that, float above the composer. Follow the session panel dimensions and float shadow in DESIGN.md.
 - Until Activity, Skills or Project tasks has its first answer, show a loading line. If it fails, show the error with Retry. Say there is nothing only when that is known, and leave out Earlier’s counts until every task was read.
+- Project tasks lists what is still open: the shared tasks first, each with its assignee, then the person's own with their number.
 - Only workflows expand inline. Open agents in workspace tabs. For transcript jumps, load history if needed, find the exact `data-activity-id`, open the disclosure and highlight it. Indicate pending jumps on the row. Cancel on a newer action or session change.
 - Follow focused rows into Earlier, or move to the next neighbour. Keep actions in tab order after the row.
 - Show Stop over the trailing value on hover or keyboard focus when available. Recovered commands keep their transcript title and output without Stop.

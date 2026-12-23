@@ -10,6 +10,7 @@ import { FolderDialog } from '../published-artifacts/FolderDialog';
 import type { useShelf } from '../published-artifacts/use-shelf';
 import { type LibraryAccess, useWaitingForCloud } from './library-access';
 import { LibraryHeader } from './LibraryHeader';
+import { draftOf } from './own-draft';
 import { PrivateSection } from './PrivateSection';
 import { ArchivedSection, SharedSections } from './SharedSections';
 import type { DraftEntry, useDrafts } from './use-drafts';
@@ -92,6 +93,13 @@ function EmptyLibrary({ onNewDraft }: Pick<Props, 'onNewDraft'>) {
   );
 }
 
+/** The drafts that no published row leads to. */
+function ownRows({ shelf, drafts }: Props) {
+  const { active = [], archived = [] } = shelf.value ?? {};
+  const merged = new Set([...active, ...archived].map((a) => draftOf(a.id, drafts.drafts)));
+  return drafts.drafts.filter((entry) => !merged.has(entry));
+}
+
 function isEmpty({ shelf, drafts }: Props) {
   const shared = shelf.value;
   return (
@@ -103,13 +111,9 @@ function isEmpty({ shelf, drafts }: Props) {
   );
 }
 
-function hasMatch({ shelf, drafts }: Props, query: string) {
+function hasMatch({ shelf }: Props, rows: readonly DraftEntry[], query: string) {
   const { active = [], archived = [] } = shelf.value ?? {};
-  const titles = [
-    ...drafts.drafts.map((d) => d.draft.title),
-    ...active.map((a) => a.title),
-    ...archived.map((a) => a.title),
-  ];
+  const titles = [...rows.map((d) => d.draft.title), ...active.map((a) => a.title), ...archived.map((a) => a.title)];
   return titles.some((title) => title.toLowerCase().includes(query));
 }
 
@@ -119,6 +123,7 @@ export function LibraryList(props: Props) {
   const query = useDeferredValue(search.trim().toLowerCase());
   const now = useNow();
   const waiting = useWaitingForCloud(props.projectId);
+  const rows = ownRows(props);
   const shared = access &&
     shelf.value && {
       api: access.api,
@@ -127,6 +132,7 @@ export function LibraryList(props: Props) {
       shelf: shelf.value,
       query,
       now,
+      drafts: drafts.drafts,
       onOpen: onOpenShared,
       onChanged,
     };
@@ -152,14 +158,15 @@ export function LibraryList(props: Props) {
             )
           )}
           <PrivateSection
-            drafts={drafts}
+            drafts={{ ...drafts, drafts: rows }}
+            othersAbove={rows.length < drafts.drafts.length}
             published={shelf.value?.active ?? []}
             query={query}
             now={now}
             onOpen={onOpenDraft}
           />
           {shared && <ArchivedSection {...shared} />}
-          {query && !drafts.loading && !hasMatch(props, query) && (
+          {query && !drafts.loading && !hasMatch(props, rows, query) && (
             <p role="status" className="px-2 text-sm text-muted-foreground">
               No artifacts match “{search.trim()}”.
             </p>

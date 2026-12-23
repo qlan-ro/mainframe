@@ -1,5 +1,5 @@
 /**
- * Quote reference and Add agent context run against a real CM6 state and the real stores;
+ * Quote reference and Add to message run against a real CM6 state and the real stores;
  * only the app around them is stubbed.
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
@@ -56,7 +56,7 @@ describe('EditorContextMenu — Quote reference', () => {
   });
 });
 
-describe('EditorContextMenu — Add agent context', () => {
+describe('EditorContextMenu — Add to message', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     __threadId = 'thread-1';

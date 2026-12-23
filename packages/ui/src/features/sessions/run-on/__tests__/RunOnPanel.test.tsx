@@ -194,7 +194,7 @@ describe('RunOnPanel', () => {
     renderPanel();
 
     expect(await screen.findByTestId('run-on-own-copy')).toHaveTextContent(
-      'build-01 uses its own copy of the files. Nothing is copied from This Mac.',
+      'build-01 uses its own copy of the files. Nothing is copied from this Mac.',
     );
     expect(screen.queryByTestId('run-on-accept-checkout')).toBeNull();
     await waitFor(() => expect(runOnBlocks(THREAD)).toBe(false));

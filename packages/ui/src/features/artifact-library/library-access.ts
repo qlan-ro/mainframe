@@ -67,6 +67,7 @@ export async function startDraft(access: LibraryAccess, projectId: string, artif
   const draft = await importArtifactDraft(projectId, {
     ...bundle,
     base: publishedBase(project, artifact.id, artifact.latestVersion),
+    sameFiles: version === artifact.latestVersion,
   });
   account.signal.throwIfAborted();
   return draft;

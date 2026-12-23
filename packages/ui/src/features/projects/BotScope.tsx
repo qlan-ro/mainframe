@@ -1,3 +1,4 @@
+import { workerInSentence } from '@/lib/daemon/local-target';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
@@ -20,8 +21,8 @@ export function BotScope({ personal, change, worker, disabled }: Props) {
       </Label>
       <p className="text-meta text-muted-foreground">
         {personal
-          ? `All your projects on ${worker} use these settings. Each has its own private conversation.`
-          : `Your private conversation stays on ${worker}.`}
+          ? `All your projects on ${workerInSentence(worker)} use these settings. Each has its own private conversation.`
+          : `Your private conversation stays on ${workerInSentence(worker)}.`}
       </p>
     </div>
   );

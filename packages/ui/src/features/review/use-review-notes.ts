@@ -26,7 +26,7 @@ function locate(note: ReviewNote, texts: Texts): LocatedNote {
 
 const TOLD: Record<NoteLocation['state'], string> = {
   here: '',
-  changed: '\n\n(This code has changed since the note was written. The quote is the old code.)',
+  changed: '\n\n(This code has changed since the comment was written. The quote is the old code.)',
   gone: '\n\n(This code is no longer in the file.)',
 };
 

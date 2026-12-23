@@ -1,5 +1,5 @@
 /**
- * NotesSubmitBar — the lifted-tab "N of M agent notes filled" submit bar.
+ * NotesSubmitBar — the lifted-tab "N of M comments written" submit bar.
  *
  * Shown once per file tab (markdown, CSV, SVG), in every mode that tab
  * offers, regardless of which mode or surface created each note. Reuses the
@@ -24,7 +24,7 @@ export function NotesSubmitBar({ total, filled, onSubmit }: NotesSubmitBarProps)
     >
       <MessageSquare className="size-3 shrink-0 text-accent-ink" aria-hidden />
       <span className="text-xs text-muted-foreground">
-        {filled} of {total} agent {total === 1 ? 'note' : 'notes'} filled
+        {filled} of {total} {total === 1 ? 'comment' : 'comments'} written
       </span>
       <div className="flex-1" />
       <Button

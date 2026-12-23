@@ -1,4 +1,5 @@
 /** Adds the origin's project to this worker by cloning its repository. */
+import { workerInSentence } from '@/lib/daemon/local-target';
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import type { CloneProgress } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
@@ -101,7 +102,7 @@ export function CloneMissing({
         onChange={setUrl}
       />
       <Field
-        label={`Folder on ${view.workerLabel}`}
+        label={`Folder on ${workerInSentence(view.workerLabel)}`}
         testId="run-on-clone-folder"
         value={folder}
         disabled={busy}

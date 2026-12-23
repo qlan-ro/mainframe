@@ -1,3 +1,4 @@
+import { workerInSentence } from '@/lib/daemon/local-target';
 import { useEffect, useState } from 'react';
 import type { DisplayMessage } from '@qlan-ro/mainframe-types';
 import type { ConsultLink } from './consult-links';
@@ -23,7 +24,12 @@ async function read(workerId: string, chatId: string): Promise<ConsultResult> {
   const [chat, history] = await Promise.all([api.chat(chatId), api.messages(chatId)]);
   const { text: answer, failed } = consultAnswer(history.messages);
   if (chat.displayStatus === 'waiting')
-    return { answer, status: `Needs your attention on ${api.label}`, tone: 'warning', settled: false };
+    return {
+      answer,
+      status: `Needs your attention on ${workerInSentence(api.label)}`,
+      tone: 'warning',
+      settled: false,
+    };
   if (chat.isRunning || chat.displayStatus === 'working') return { answer, status: 'Working…', settled: false };
   if (failed) return { answer, status: 'Failed', tone: 'fail', settled: true };
   if (answer) return { answer, settled: true };

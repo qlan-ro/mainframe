@@ -5,6 +5,7 @@ import type { WorkerChoice } from '@/features/projects/placement/WorkerSelect';
 import { ConfirmDialog } from '@/features/projects/settings/ConfirmDialog';
 import { removeVoiceKey } from '@/features/voice/voice-client';
 import { voiceEngine } from '@/features/voice/voice-session';
+import { workerInSentence } from '@/lib/daemon/local-target';
 import { SettingRow } from '../shared/SettingRow';
 import { KeyDialog } from './KeyDialog';
 import { useVoiceKeys, workerFailure, type KeyState, type VoiceKeyRow } from './use-voice-keys';
@@ -92,7 +93,7 @@ export function VoiceKeys() {
       )}
       {opened?.kind === 'remove' && (
         <ConfirmDialog
-          title={`Remove the voice key from ${opened.worker.label}?`}
+          title={`Remove the voice key from ${workerInSentence(opened.worker.label)}?`}
           action="Remove key"
           testId="voice-key-remove-dialog"
           confirm={async () => {
@@ -103,7 +104,7 @@ export function VoiceKeys() {
         >
           {opened.worker.id === LOCAL_WORKER
             ? 'Voice conversations on this Mac need a key again. A running one ends. Reading aloud keeps working. A phone that used this key then uses the key of another paired worker, if there is one.'
-            : `A phone connected to ${opened.worker.label} then uses the key of another paired worker, if there is one.`}
+            : `A phone connected to ${workerInSentence(opened.worker.label)} then uses the key of another paired worker, if there is one.`}
         </ConfirmDialog>
       )}
     </div>

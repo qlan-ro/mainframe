@@ -41,7 +41,7 @@ impl ChatManager {
                 }
             })?;
         }
-        self.lifecycle.orchestration().stopping(chat_id).await;
+        self.end_agent_calls(chat_id).await;
         stopped.await;
         if !self.shared.deps.chats_mark_deleted(chat_id)? {
             return Ok(false);

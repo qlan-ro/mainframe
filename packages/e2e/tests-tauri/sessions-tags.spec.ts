@@ -446,7 +446,7 @@ test.describe('§sessions-tags After a restart', () => {
   });
 
   test('an applied tag is still on the session', async () => {
-    // The daemon keeps an open chat's old tags in memory and announces those (routes/tags.rs, set_chat_tags).
+    // TODO(bug): the daemon keeps an open chat's old tags in memory and announces those (routes/tags.rs, set_chat_tags).
     test.fail();
     const { page } = app;
     const row = sessionsSidebar(page).row(chatId);

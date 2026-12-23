@@ -1,4 +1,5 @@
 /** The origin's commit next to this worker's, before the draft runs here. */
+import { workerInSentence } from '@/lib/daemon/local-target';
 import type { CheckoutComparison, CheckoutInfo, CheckoutSummaryStatus } from './checkout';
 import { Mono } from './panel-parts';
 import type { RunOnArrivalView } from './use-run-on-arrival';
@@ -55,7 +56,8 @@ export function RevisionSummary({
   if (status === 'unavailable')
     return (
       <p data-testid="run-on-own-copy" className="text-muted-foreground">
-        {view.workerLabel} uses its own copy of the files. Nothing is copied from {view.handoff.origin.worker.label}.
+        {view.workerLabel} uses its own copy of the files. Nothing is copied from{' '}
+        {workerInSentence(view.handoff.origin.worker.label)}.
       </p>
     );
   const tone =

@@ -2,8 +2,11 @@ import { useState, useEffect, useCallback } from 'react';
 import { RotateCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { requestConfirm } from '@/lib/confirm-bridge';
+import { SettingRow } from '../shared/SettingRow';
 import { TunnelStatusRow } from './TunnelStatusRow';
+import { TunnelToggle } from './TunnelToggle';
 import type { UseTunnelStatusResult } from './use-tunnel-status';
 
 function notSavedMessage(what: string, saveError: string | undefined): string {
@@ -44,7 +47,7 @@ export function NamedTunnelSection({
       setSaveError(result.error);
       return;
     }
-    // Running is not saved: keep the form, token included, so Save & start
+    // Running is not saved: keep the form, token included, so Save and start
     // can be pressed again.
     if (!result.saved) {
       setSaveError(notSavedMessage('The tunnel is running, but its configuration wasn’t saved', result.saveError));
@@ -96,12 +99,7 @@ export function NamedTunnelSection({
   }, [tunnel, savedUrl]);
 
   return (
-    <div data-testid="settings-remote-access-named-tunnel-section" className="flex flex-col gap-3">
-      <div>
-        <h2 className="text-sm font-semibold text-foreground">Named tunnel</h2>
-        <p className="text-xs text-muted-foreground mt-0.5">Use a Cloudflare connector token for a persistent URL.</p>
-      </div>
-
+    <div data-testid="settings-remote-access-named-tunnel-section">
       {hasConfig && savedUrl ? (
         <NamedTunnelConfigured
           tunnel={tunnel}
@@ -139,7 +137,22 @@ function NamedTunnelConfigured({
   onClear: () => void;
 }): React.ReactElement {
   return (
-    <div className="flex flex-col gap-2">
+    <>
+      <SettingRow label="Named tunnel" description="Keeps its address each time it starts.">
+        <div className="flex items-center gap-2">
+          <Button
+            size="sm"
+            variant="ghost"
+            data-testid="named-tunnel-clear-config"
+            onClick={onClear}
+            disabled={tunnel.togglingAction === 'stop'}
+            className="text-muted-foreground"
+          >
+            Clear configuration
+          </Button>
+          <TunnelToggle tunnel={tunnel} variant="default" testId="named-tunnel-toggle" onClick={onStartStop} />
+        </div>
+      </SettingRow>
       {tunnel.state === 'idle' || tunnel.state === 'error' ? (
         <div className="flex items-center gap-2 p-2.5 bg-card border border-border rounded-md">
           <span className="size-2 rounded-full bg-muted-foreground shrink-0" />
@@ -151,39 +164,9 @@ function NamedTunnelConfigured({
       ) : (
         <TunnelStatusRow state={tunnel.state} url={tunnel.url ?? savedUrl} onRetryVerify={tunnel.retryVerify} />
       )}
-      {tunnel.state === 'error' && tunnel.errorMsg && <p className="text-xs text-fail">{tunnel.errorMsg}</p>}
-      {saveError && <p className="text-xs text-fail">{saveError}</p>}
-      <div className="flex items-center gap-2">
-        <Button
-          size="sm"
-          variant={tunnel.running ? 'outline' : 'default'}
-          data-testid="named-tunnel-toggle"
-          onClick={onStartStop}
-          disabled={tunnel.togglingAction !== null}
-        >
-          {tunnel.togglingAction ? (
-            <span className="flex items-center gap-1.5">
-              <RotateCw className="animate-spin" />
-              {tunnel.togglingAction === 'stop' ? 'Stopping...' : 'Starting...'}
-            </span>
-          ) : tunnel.running ? (
-            'Stop'
-          ) : (
-            'Start'
-          )}
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          data-testid="named-tunnel-clear-config"
-          onClick={onClear}
-          disabled={tunnel.togglingAction === 'stop'}
-          className="text-muted-foreground"
-        >
-          Clear configuration
-        </Button>
-      </div>
-    </div>
+      {tunnel.state === 'error' && tunnel.errorMsg && <p className="mt-2 text-xs text-fail">{tunnel.errorMsg}</p>}
+      {saveError && <p className="mt-2 text-xs text-fail">{saveError}</p>}
+    </>
   );
 }
 
@@ -205,39 +188,45 @@ function NamedTunnelSetup({
   onSave: () => void;
 }): React.ReactElement {
   return (
-    <div className="flex flex-col gap-2">
-      <Input
-        data-testid="named-tunnel-token-input"
-        type="password"
-        value={token}
-        onChange={(e) => onTokenChange(e.target.value)}
-        placeholder="Cloudflare connector token"
-        className="h-8"
+    <>
+      <SettingRow
+        label="Named tunnel"
+        description="Keeps its address each time it starts. It needs a connector token from Cloudflare."
       />
-      <Input
-        data-testid="named-tunnel-url-input"
-        type="text"
-        value={url}
-        onChange={(e) => onUrlChange(e.target.value)}
-        placeholder="https://mainframe.example.com"
-        className="h-8"
-      />
-      {saveError && <p className="text-xs text-fail">{saveError}</p>}
-      <Button
-        size="sm"
-        data-testid="named-tunnel-save"
-        onClick={onSave}
-        disabled={togglingStart || !token.trim() || !url.trim()}
-      >
-        {togglingStart ? (
-          <span className="flex items-center gap-1.5">
-            <RotateCw className="animate-spin" />
-            Saving...
-          </span>
-        ) : (
-          'Save & start'
-        )}
-      </Button>
-    </div>
+      <div className="flex flex-col gap-3 pb-1">
+        <div className="grid gap-2">
+          <Label htmlFor="named-tunnel-token">Connector token</Label>
+          <Input
+            id="named-tunnel-token"
+            data-testid="named-tunnel-token-input"
+            type="password"
+            value={token}
+            onChange={(e) => onTokenChange(e.target.value)}
+          />
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="named-tunnel-url">Address</Label>
+          <Input
+            id="named-tunnel-url"
+            data-testid="named-tunnel-url-input"
+            type="text"
+            value={url}
+            onChange={(e) => onUrlChange(e.target.value)}
+            placeholder="https://mainframe.example.com"
+          />
+        </div>
+        {saveError && <p className="text-xs text-fail">{saveError}</p>}
+        <Button
+          size="sm"
+          className="self-start"
+          data-testid="named-tunnel-save"
+          onClick={onSave}
+          disabled={togglingStart || !token.trim() || !url.trim()}
+        >
+          {togglingStart && <RotateCw className="animate-spin" />}
+          {togglingStart ? 'Saving…' : 'Save and start'}
+        </Button>
+      </div>
+    </>
   );
 }

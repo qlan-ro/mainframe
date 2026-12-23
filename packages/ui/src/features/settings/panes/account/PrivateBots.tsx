@@ -1,4 +1,5 @@
 /** Where new private bot conversations start (D57). A choice here never moves one that already has a message. */
+import { workerInSentence } from '@/lib/daemon/local-target';
 import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { useDirectoryEntries } from '@/features/projects/bot-directory';
 import {
@@ -43,7 +44,7 @@ export function PrivateBots() {
           label="Personal assistant"
           note={
             pinned
-              ? `Your chat started on ${choiceLabel(choices, pinned.workerId)} and stays there.`
+              ? `Your chat started on ${workerInSentence(choiceLabel(choices, pinned.workerId))} and stays there.`
               : 'Where your assistant runs.'
           }
           testId="placement-assistant-worker"

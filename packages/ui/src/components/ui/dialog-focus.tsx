@@ -1,10 +1,9 @@
 import * as React from 'react';
-
-/** The control that opened a dialog, then what was around it, for when it is gone by the time the dialog closes. */
-type Opener = readonly Element[];
+import { focusAround, focusPath, tabOf, type FocusPath } from './focus-place';
 
 interface FocusReturn {
-  opener: Opener;
+  /** The control that opened the dialog, then what was around it, for when it is gone by the time the dialog closes. */
+  opener: FocusPath;
   /** A mounted trigger gets the focus back from Radix. */
   hasTrigger: () => boolean;
   /** Returns its own undo. */
@@ -14,26 +13,21 @@ interface FocusReturn {
 const FocusReturnContext = React.createContext<FocusReturn | null>(null);
 const DIALOG = '[role=dialog], [role=alertdialog]';
 
-const byId = (id: string | null) => (id ? document.getElementById(id) : null);
-
-/** The control in use now. A menu item gives way to its menu's button, which outlives it. */
-function readOpener(): Opener {
-  let control = document.activeElement;
-  for (let menu = control?.closest('[role=menu]'); menu; menu = control?.closest('[role=menu]')) {
-    control = byId(menu.getAttribute('aria-labelledby'));
-  }
-  const path: Element[] = [];
-  for (let at = control; at && at !== document.body; at = at.parentElement) path.push(at);
-  return path;
-}
-
-function* targets([control, ...around]: Opener) {
+function* targets([control, ...around]: FocusPath) {
   if (control?.isConnected) yield control;
   for (const element of around) {
-    const tab = element.matches('[role=tabpanel]') && byId(element.getAttribute('aria-labelledby'));
+    const tab = tabOf(element);
     if (tab) yield tab;
     if (element.isConnected && element.matches(DIALOG)) yield element;
   }
+}
+
+function returnFocus(opener: FocusPath): boolean {
+  for (const target of targets(opener)) {
+    if (target instanceof HTMLElement) target.focus();
+    if (document.activeElement === target) return true;
+  }
+  return focusAround(opener.slice(1)) !== undefined;
 }
 
 /** Whether something outside the closed dialog took the focus, such as the chat its action opened. */
@@ -59,10 +53,10 @@ function createTriggers() {
 /** Around a dialog's root. Reads the opener in the render that opens it, before a menu it came from unmounts. */
 export function FocusReturnScope({ open = false, children }: { open?: boolean; children: React.ReactNode }) {
   const [wasOpen, setWasOpen] = React.useState(false);
-  const [opener, setOpener] = React.useState<Opener>([]);
+  const [opener, setOpener] = React.useState<FocusPath>([]);
   if (open !== wasOpen) {
     setWasOpen(open);
-    if (open) setOpener(readOpener());
+    if (open) setOpener(focusPath(document.activeElement));
   }
   const [{ hasTrigger, addTrigger }] = React.useState(createTriggers);
   const value = React.useMemo(() => ({ opener, hasTrigger, addTrigger }), [opener, hasTrigger, addTrigger]);
@@ -81,13 +75,7 @@ export function useFocusReturn(own?: (event: Event) => void) {
   return (event: Event) => {
     own?.(event);
     if (event.defaultPrevented || !scope || scope.hasTrigger() || focusMoved(event.target)) return;
-    for (const target of targets(scope.opener)) {
-      if (!(target instanceof HTMLElement)) continue;
-      target.focus();
-      if (document.activeElement !== target) continue;
-      event.preventDefault();
-      return;
-    }
+    if (returnFocus(scope.opener)) event.preventDefault();
   };
 }
 

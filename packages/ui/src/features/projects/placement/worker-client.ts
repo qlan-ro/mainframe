@@ -2,6 +2,7 @@
  * Requests to one of this person's workers without switching to it, through
  * the pairing it already has. Nothing here pairs, signs in or falls back.
  */
+import { workerInSentence } from '@/lib/daemon/local-target';
 import { createRelayDevice, type TrustedPeer } from '@qlan-ro/mainframe-client-core/api/cloud-relay-device';
 import { ApiRequestError, createHttpClient } from '@qlan-ro/mainframe-client-core/api/http';
 import { createAdaptersApi } from '@qlan-ro/mainframe-client-core/api/adapters';
@@ -79,7 +80,7 @@ async function projectWorker(workerId: string, label: string) {
   const target = await workspaceTarget(workerId).catch(() => {
     throw new WorkerOffline(label);
   });
-  if (!target) throw new WorkerUnavailable(`You no longer have access to ${label}.`);
+  if (!target) throw new WorkerUnavailable(`You no longer have access to ${workerInSentence(label)}.`);
   return target;
 }
 
@@ -121,7 +122,7 @@ function explain(workerId: string, label: string, error: unknown): never {
 export function explainMissing(label: string, error: unknown): never {
   const missing = error instanceof ApiRequestError && (error.status === 404 || error.status === 405);
   if (missing && error.message.includes(`(HTTP ${error.status})`))
-    throw new Error(`Update Mainframe on ${label} to make this change.`);
+    throw new Error(`Update Mainframe on ${workerInSentence(label)} to make this change.`);
   throw error;
 }
 

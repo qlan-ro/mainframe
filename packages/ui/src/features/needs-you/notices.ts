@@ -11,12 +11,6 @@ export type NoticeItem =
   | { kind: 'published'; id: string; notice: CloudNotice; project: CloudProject; title?: string }
   | { kind: 'ended'; id: string; notice: Notice; projectName: string };
 
-const KINDS: readonly string[] = ['shared', 'published', 'ended'] satisfies NoticeItem['kind'][];
-export const isNotice = (item: { kind: string }): item is NoticeItem => KINDS.includes(item.kind);
-
-/** News that asks nothing of the person stays out of the count of what waits for them. */
-export const isWaiting = ({ kind }: { kind: string }) => kind !== 'published' && kind !== 'ended';
-
 interface Known {
   projects: readonly CloudProject[];
   libraries: readonly SharedLibrary[];
@@ -47,9 +41,9 @@ export function noticeItems(notices: readonly Notice[], { projects, libraries, s
 }
 
 export function describeNotice(item: NoticeItem) {
-  if (item.kind === 'ended') return { title: item.projectName, ask: 'You no longer have access', project: undefined };
+  if (item.kind === 'ended') return { title: item.projectName, news: 'You no longer have access', project: undefined };
   const { from } = item.notice;
   if (item.kind === 'shared')
-    return { title: shareTitle(item), ask: `${from.name} shared it with you`, project: item.project.name };
-  return { title: item.title ?? 'New artifact', ask: `${from.name} published it`, project: item.project.name };
+    return { title: shareTitle(item), news: `${from.name} shared it with you`, project: item.project.name };
+  return { title: item.title ?? 'New artifact', news: `${from.name} published it`, project: item.project.name };
 }

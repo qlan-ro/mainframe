@@ -3,6 +3,7 @@
  * among this worker's linked folders of the destination project (J40). Only
  * the origin folder's name is shown; nothing is copied, matched or sent.
  */
+import { workerInSentence } from '@/lib/daemon/local-target';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { folderLabel, useNamedProjectFolders } from '@/features/chat/composer/strips/DraftFolderPicker';
 import { useDaemonPort } from '../runtime/daemon-port-context';
@@ -19,7 +20,8 @@ export function RunOnInputs({ view, threadId }: { view: RunOnArrivalView; thread
   const projectId = draft?.projectId ?? '';
   const folders = useNamedProjectFolders(port, projectId, projectId !== '' && origins.length > 0, projectId);
   if (origins.length === 0 || projectId === '') return null;
-  if (folders == null) return <p className="text-muted-foreground">Loading folders on {view.workerLabel}…</p>;
+  if (folders == null)
+    return <p className="text-muted-foreground">Loading folders on {workerInSentence(view.workerLabel)}…</p>;
 
   const primary = draft?.boundProjectPath ?? folders[0];
   const candidates = folders.filter((folder) => folder !== primary);
@@ -28,12 +30,13 @@ export function RunOnInputs({ view, threadId }: { view: RunOnArrivalView; thread
   return (
     <div data-testid="run-on-inputs" className="flex min-w-0 flex-col gap-1.5">
       <p className="text-muted-foreground">
-        Choose the folder on {view.workerLabel} for each additional folder. Nothing is copied from{' '}
+        Choose the folder on {workerInSentence(view.workerLabel)} for each additional folder. Nothing is copied from{' '}
         {view.handoff.origin.worker.label}.
       </p>
       {candidates.length < origins.length && (
         <p role="alert" className="text-warning">
-          This project links too few folders on {view.workerLabel}. Link them in project settings, or go back.
+          This project links too few folders on {workerInSentence(view.workerLabel)}. Link them in project settings, or
+          go back.
         </p>
       )}
       {originNames.map((name, index) => {
@@ -46,7 +49,7 @@ export function RunOnInputs({ view, threadId }: { view: RunOnArrivalView; thread
               <SelectTrigger
                 size="sm"
                 data-testid={`run-on-input-${index}`}
-                aria-label={`Folder on ${view.workerLabel} for ${name}`}
+                aria-label={`Folder on ${workerInSentence(view.workerLabel)} for ${name}`}
               >
                 <SelectValue placeholder="Choose a folder" />
               </SelectTrigger>

@@ -7,7 +7,7 @@ use axum::middleware::from_fn;
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use mainframe_db::artifact_drafts::{self as drafts, Draft, Publish, Save};
+use mainframe_db::artifact_drafts::{self as drafts, Draft, Origin, Publish, Save};
 use mainframe_types::base64_data;
 use serde::Serialize;
 
@@ -126,6 +126,10 @@ async fn import(
         .await
         .map_err(|error| ApiError::internal("decode draft import", error))?;
     let (request, files) = files?;
+    let origin = Origin {
+        base: request.base,
+        same_files: request.same_files,
+    };
     let draft = ctx
         .core
         .db
@@ -136,7 +140,7 @@ async fn import(
                 &request.title,
                 &request.entrypoint,
                 files,
-                Some(&request.base),
+                Some(&origin),
             )
         })
         .await?;
@@ -149,13 +153,11 @@ async fn published(
     body: Result<Json<input::Published>, JsonRejection>,
 ) -> Result<Response, ApiError> {
     let Json(request) = body.map_err(invalid)?;
-    input::validate_base(&request.base)?;
+    let revisions = request.revisions()?;
     let marked = ctx
         .core
         .db
-        .call(move |db| {
-            drafts::mark_published(db, &project, &id, request.expected_revision, &request.base)
-        })
+        .call(move |db| drafts::mark_published(db, &project, &id, revisions, &request.base))
         .await?;
     match marked {
         Publish::Marked(draft) => document(*draft).await,

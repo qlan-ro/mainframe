@@ -9,6 +9,7 @@ import { composer, sessionsSidebar } from './page-objects.js';
 import type { seedWindowedHistory } from './windowed-history.js';
 import { HistoryPerformanceWire } from './history-performance-wire.js';
 import { createHeadlessChat } from './headless-chat.js';
+import { unfoldProject } from './projects.js';
 import { armHistoryPaint, historyPaintMs, installHistoryPaintProbe } from './history-paint.js';
 
 type Seed = Awaited<ReturnType<typeof seedWindowedHistory>>;
@@ -48,7 +49,7 @@ function historyLoadMs(dataDir: string, chatId: string): number {
         if (event.fields?.chat_id === chatId && event.fields.history_load_ms !== undefined)
           return event.fields.history_load_ms;
       } catch {
-        if (!line.includes('chat history loaded')) continue;
+        if (!line.includes('chat history load finished')) continue;
         const id = /chat_id=(?:"([^"]+)"|(\S+))/.exec(line);
         const duration = /history_load_ms=([\d.eE+-]+)/.exec(line);
         if ((id?.[1] ?? id?.[2]) === chatId && duration) return Number(duration[1]);
@@ -145,6 +146,8 @@ export async function measureHistory(
   const wire = new HistoryPerformanceWire(legacy);
   const { app, other } = await launchMeasurement(seed, dataDir, wire, warm);
   try {
+    app.page.setDefaultTimeout(30_000);
+    await unfoldProject(app.page, seed.project.projectId);
     await sessionsSidebar(app.page).row(other).click();
     await wire.waitForReplay(other, 0);
     await expect(app.page.getByTestId('chat-user-message')).toHaveCount(0);

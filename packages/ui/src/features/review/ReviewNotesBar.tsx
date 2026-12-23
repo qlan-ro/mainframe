@@ -13,7 +13,7 @@ import type { WorkingChangeFile } from './use-working-changes';
 function whyApart({ filePath, startLine, endLine, location }: LocatedNote, listed: ReadonlySet<string> | null) {
   const [lines, has, is] =
     startLine === endLine ? [`Line ${startLine}`, 'has', 'is'] : [`Lines ${startLine}–${endLine}`, 'have', 'are'];
-  if (location.state === 'changed') return `${lines} ${has} changed since you wrote this note.`;
+  if (location.state === 'changed') return `${lines} ${has} changed since you wrote this comment.`;
   if (location.state === 'gone') return `${lines} ${is} gone.`;
   if (listed && !listed.has(filePath)) return 'This file is not among the changes shown.';
   return null;
@@ -74,7 +74,7 @@ export function ReviewNotesBar({ session, files, notes, sending, send }: ReviewN
         data-testid="review-notes-hint"
         className="shrink-0 border-t border-border bg-card px-3 py-2 text-xs text-muted-foreground"
       >
-        To add a note for the agent, point at a line and click the button beside it.
+        To comment on a line for the agent, point at it and click the button beside it.
       </p>
     );
   }

@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { mfToast } from '@/lib/toast';
+import { workerInSentence } from '@/lib/daemon/local-target';
 import { useWorkerProviders, type WorkerProvidersState } from './use-worker-providers';
 import { PROVIDERS } from './worker-providers';
 import { WorkerProviderRow } from './WorkerProviderRow';
@@ -61,7 +62,7 @@ export function WorkerProvidersDialog({ worker, close }: Props) {
     >
       <DialogContent showCloseButton={!busy} data-testid="worker-providers-dialog">
         <DialogHeader>
-          <DialogTitle>AI providers on {worker.label}</DialogTitle>
+          <DialogTitle>AI providers on {workerInSentence(worker.label)}</DialogTitle>
           <DialogDescription>
             Choose the providers this worker runs. Each one uses its own account, signed in on the worker.
           </DialogDescription>

@@ -1,3 +1,4 @@
+import { workerInSentence } from '@/lib/daemon/local-target';
 import type { BotEdit } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import {
@@ -69,8 +70,8 @@ function Fact({ label, testId, children }: { label: string; testId: string; chil
 
 /** Why the bot stays where it is, or nothing while it can still move. */
 function fixedReason(row: BotRow, started: boolean) {
-  if (row.everywhere) return `All your projects on ${row.worker} use this bot, so it stays there.`;
-  if (started) return `Your chat with this bot is on ${row.worker}, so it stays there.`;
+  if (row.everywhere) return `All your projects on ${workerInSentence(row.worker)} use this bot, so it stays there.`;
+  if (started) return `Your chat with this bot is on ${workerInSentence(row.worker)}, so it stays there.`;
   return undefined;
 }
 
@@ -164,7 +165,9 @@ export function EditBotDialog({ row, origin, projectName, close, saved }: Props)
         <DialogHeader className="pr-8">
           <DialogTitle>Edit {row.name}</DialogTitle>
           <DialogDescription>
-            {row.everywhere ? `Changes apply in all your projects on ${row.worker}.` : 'Only you can use this bot.'}
+            {row.everywhere
+              ? `Changes apply in all your projects on ${workerInSentence(row.worker)}.`
+              : 'Only you can use this bot.'}
           </DialogDescription>
         </DialogHeader>
         {draft && <Fields row={row} edit={edit} draft={draft} />}

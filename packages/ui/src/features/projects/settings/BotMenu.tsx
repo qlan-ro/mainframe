@@ -1,3 +1,4 @@
+import { workerInSentence } from '@/lib/daemon/local-target';
 import type { ReactNode } from 'react';
 import { InfoIcon, PencilIcon, RefreshCwIcon, ShareIcon, Trash2Icon } from 'lucide-react';
 import type { ProjectBot } from '@qlan-ro/mainframe-types';
@@ -75,7 +76,7 @@ function Actions({ row, role, ask, share }: MenuProps & { share: (bot: ProjectBo
         About
       </Action>
     );
-  const gone = row.state === 'missing' ? `It’s no longer on ${row.worker}.` : undefined;
+  const gone = row.state === 'missing' ? `It’s no longer on ${workerInSentence(row.worker)}.` : undefined;
   return (
     <>
       <Action

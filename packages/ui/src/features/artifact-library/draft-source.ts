@@ -3,6 +3,7 @@
  * read and save goes there. A linked worker is checked again before each
  * request: the binding, its pairing and its live project.
  */
+import { workerInSentence } from '@/lib/daemon/local-target';
 import {
   type ArtifactDraft,
   type ArtifactDraftPrevious,
@@ -86,7 +87,7 @@ export function linkedDraftSource(activeId: string, projectId: string, link: Dra
     const api = await workerApi(link.workerId);
     const projects = await api.projects();
     if (!projects.some((p) => p.id === link.projectId && p.available !== false))
-      throw new DraftLinkGone(`The linked project is no longer on ${api.label}.`);
+      throw new DraftLinkGone(`The linked project is no longer on ${workerInSentence(api.label)}.`);
     return api.drafts;
   }
   function own(draft: ArtifactDraft, draftId: string) {

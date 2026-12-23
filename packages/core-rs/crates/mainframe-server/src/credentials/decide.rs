@@ -294,5 +294,6 @@ impl CredentialService {
             Ok(Some(credential_grants::insert(db, &new)?))
         })
         .await
+        .inspect(|grant| self.settle_covered(grant.as_ref()))
     }
 }

@@ -52,7 +52,11 @@ async fn a_chat_that_became_a_bots_ends_the_request_and_the_grant() {
     let world = World::new().await;
     let id = world.credential("Example").await;
     let change = for_project(&world, &id, &world.chat);
-    let request = world.service.ask(change.clone(), None).await.unwrap();
+    let mut wider = change.clone();
+    if let Change::Grant { access, .. } = &mut wider {
+        *access = CredentialAccess::ReadWrite;
+    }
+    let request = world.service.ask(wider, None).await.unwrap();
     world.approved(change, None).await.unwrap();
     let (finch, chat) = (world.finch.0.clone(), world.chat.clone());
     let moved = world.db.call(move |db| {

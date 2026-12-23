@@ -6,12 +6,12 @@ it('keeps the overview alongside Home, and lets every session but a bot’s own 
   const { rerender } = render(app());
   await screen.findByText('Ask Finch');
   expect(await screen.findByText('Private brief')).toBeVisible();
-  expect(screen.getByText('Needs attention')).toBeVisible();
+  expect(screen.getByText('Needs you')).toBeVisible();
   fake.chat = 'specialist';
   rerender(app());
   expect(screen.getByRole('region', { name: 'Conversation with Finch' })).toBeVisible();
   expect(screen.queryByRole('tab', { name: 'Overview' })).not.toBeInTheDocument();
-  expect(screen.queryByText('Needs attention')).not.toBeInTheDocument();
+  expect(screen.queryByText('Needs you')).not.toBeInTheDocument();
   expect(screen.queryByText('Ask Finch')).not.toBeInTheDocument();
   fake.chat = 'regular';
   rerender(app());

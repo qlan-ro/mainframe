@@ -17,6 +17,15 @@ impl ChatManager {
         Ok(())
     }
 
+    /// Cancels the calls and delegated work of a chat that is being stopped,
+    /// then withdraws the credential requests those calls waited for.
+    pub(super) async fn end_agent_calls(&self, chat_id: &str) {
+        self.lifecycle.orchestration().stopping(chat_id).await;
+        if let Some(waits) = self.shared.credential_waits.get() {
+            waits.withdraw_chat(chat_id);
+        }
+    }
+
     /// Kills the chat's tasks, then its session.
     pub(super) async fn stop_live_chat(&self, chat: &Chat) -> Result<(), AdapterError> {
         let cell = self.get_active(&chat.id);
@@ -74,7 +83,7 @@ impl ChatManager {
             Box::pin(self.discard_chat(&side_chat_id)).await?;
         }
 
-        self.lifecycle.orchestration().stopping(chat_id).await;
+        self.end_agent_calls(chat_id).await;
         self.teardown_live_chat(&chat)
             .await
             .map_err(DiscardError::SessionWouldNotStop)?;

@@ -25,6 +25,8 @@ export interface ArtifactDraftSummary {
   locallyCreated?: boolean;
   /** Absent until the draft is imported from, or first published as, a Cloud version. */
   base?: ArtifactDraftBase;
+  /** The revision whose files are a published version. Absent when none is known to be. */
+  publishedRevision?: number;
   /** Present until a person undoes the agent's change or keeps it. */
   agentChange?: ArtifactDraftAgentChange;
 }
@@ -86,10 +88,14 @@ export interface ImportArtifactDraftInput {
   files: ArtifactDraftFile[];
   /** The artifact's latest version, even when restoring an older one. */
   base: ArtifactDraftBase;
+  /** The files are the base version's own, not an older version's being restored. */
+  sameFiles: boolean;
 }
 
-/** Records the version a person just published from this draft revision. */
+/** Records the version a person just published from this draft. */
 export interface MarkArtifactPublishedInput {
   expectedRevision: number;
+  /** What was published: an earlier revision than the expected one when an edit landed in between. */
+  publishedRevision: number;
   base: ArtifactDraftBase;
 }

@@ -1,3 +1,4 @@
+import { workerInSentence } from '@/lib/daemon/local-target';
 import type { BotEdit, NewProjectBot, ProjectBot } from '@qlan-ro/mainframe-types';
 import { addSpecialist } from '../bot-directory';
 import { boundProject } from '../placement/choose-project';
@@ -66,7 +67,7 @@ export async function moveBot(move: Move): Promise<boolean> {
   } catch (error) {
     const reason = error instanceof Error ? error.message : '';
     throw new Error(
-      `${next.name} is now on ${workerLabel(target)}, but the first copy is still on ${row.worker}. ${reason}`.trim(),
+      `${next.name} is now on ${workerInSentence(workerLabel(target))}, but the first copy is still on ${workerInSentence(row.worker)}. ${reason}`.trim(),
     );
   }
   return true;

@@ -13,6 +13,7 @@ import type { DraftSource } from './draft-source';
 import { dropKeptEdits } from './kept-edits';
 import { LibraryList } from './LibraryList';
 import { startDraft, useLibraryAccess, usePublishBlock, useWaitingForCloud } from './library-access';
+import { draftOf } from './own-draft';
 import { type DraftEntry, useDrafts } from './use-drafts';
 
 export interface ArtifactLibraryProps {
@@ -108,7 +109,7 @@ function SharedPage({
   const { open: access, shelf, drafts, pages } = library;
   const waiting = useWaitingForCloud(projectId);
   const { artifactId, version } = page;
-  const mine = drafts.drafts.find(({ draft }) => draft.base?.artifactId === artifactId);
+  const mine = draftOf(artifactId, drafts.drafts);
   const nav = { onBack: () => pages.request(null), onClose: () => pages.request('close') };
   if (!access)
     return (
@@ -135,7 +136,8 @@ function SharedPage({
       folders={shelf.value?.folders ?? []}
       members={shelf.members ?? []}
       membershipId={access.project.membershipId}
-      hasDraft={!!mine}
+      draft={mine?.draft}
+      findingDraft={drafts.finding}
       onVersion={(next) => pages.request({ kind: 'shared', artifactId, version: next })}
       onDirtyChange={pages.setDirty}
       onEdit={edit}

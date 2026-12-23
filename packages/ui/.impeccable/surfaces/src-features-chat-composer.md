@@ -61,6 +61,14 @@ request details. Actions wrap, primary question and plan actions get a full row,
 and interactive controls have a minimum 44 CSS pixel target. The Other field and
 plan feedback use at least 16 CSS pixels to avoid WebKit focus zoom.
 
+## Voice
+
+- The voice button beside Send opens a panel in the message box. Leaving the chat while voice is on moves its controls to a bar of their own.
+- The first use asks for Live or Exact, and says what OpenAI receives and that it bills the person. Live talks and sums up. In Exact the person presses to talk and the computer reads the answer word for word.
+- In a shared bot's chat, Exact is the default and the words wait in the box until Send.
+- Unsent words go after what the box already holds. Words that may not have arrived can be sent again without a second message.
+- Read aloud is under an agent's reply. It uses the computer's own voice and needs no key.
+
 ## Bot mentions and worker choices
 
 Reuse the inline mention picker for bots. Show a people icon and Shared on a shared chip, and identify the readers before Send. Revalidate the selected bot and audience when restoring a draft. Keep an unverified question unsent. Send a selected request once, without an approval dialog. Reserve Approve once and Decline for a coordinator’s proposals.

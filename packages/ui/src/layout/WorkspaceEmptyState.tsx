@@ -257,9 +257,6 @@ export function WorkspaceEmptyState() {
           <Separator className="my-1" />
           <FileRows />
         </div>
-        <div className="shrink-0 border-t border-border px-3 py-1.5 font-mono text-xs text-muted-foreground">
-          files, terminals, and previews share this surface
-        </div>
       </Card>
     </div>
   );

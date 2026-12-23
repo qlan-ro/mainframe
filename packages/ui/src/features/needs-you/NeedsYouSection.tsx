@@ -2,11 +2,8 @@ import {
   ArrowRightLeft,
   BotMessageSquare,
   CircleUserRound,
-  CloudOff,
-  Eye,
   FileClock,
   FileSearch,
-  FileText,
   KeyRound,
   Link,
   MessageCircleMore,
@@ -20,9 +17,7 @@ import { OverviewRow, projectLane } from '../projects/page/OverviewRow';
 import { workerLabel } from '../projects/placement/worker-client';
 import { useProjects } from '../sessions/use-projects';
 import { describeNeed } from './describe';
-import { DismissNotice } from './DismissNotice';
 import type { NeedsYouItem } from './needs-you';
-import { describeNotice, isNotice, isWaiting } from './notices';
 import { useOpenNeed } from './use-open-need';
 import { useRunProject } from './use-run-project';
 
@@ -32,9 +27,6 @@ const ICONS: Record<NeedsYouItem['kind'], LucideIcon> = {
   automation: Zap,
   proposal: BotMessageSquare,
   credential: KeyRound,
-  shared: Eye,
-  published: FileText,
-  ended: CloudOff,
   review: FileSearch,
   offer: ArrowRightLeft,
   taken: ArrowRightLeft,
@@ -45,34 +37,34 @@ const ICONS: Record<NeedsYouItem['kind'], LucideIcon> = {
   invitation: Link,
 };
 
+const TITLE = 'Needs you';
+
 interface Props {
-  title: string;
   items: readonly NeedsYouItem[];
   /** Names each item's project, for a list that spans several. */
   acrossProjects?: boolean;
 }
 
-export function NeedsYouSection({ title, items, acrossProjects = false }: Props) {
+export function NeedsYouSection({ items, acrossProjects = false }: Props) {
   const { projects } = useProjects();
   const run = useRunProject(items);
   const names = { local: (id: string) => projects.find((p) => p.id === id)?.name, run, worker: workerLabel };
   const open = useOpenNeed();
-  const waiting = items.filter(isWaiting).length;
   return (
     <OverviewSection
-      title={title}
+      title={TITLE}
       testId="needs-you"
       detail={
-        waiting > 0 && (
+        items.length > 0 && (
           <span className="inline-flex items-center gap-1.5 text-warning">
             <span aria-hidden className="size-1.5 rounded-full bg-warning-dot" />
-            {waiting}
+            {items.length}
           </span>
         )
       }
     >
       {items.length === 0 && <OverviewNote>Nothing needs you right now.</OverviewNote>}
-      <OverviewList label={title} testId="needs-you" items={items}>
+      <OverviewList label={TITLE} testId="needs-you" items={items}>
         {(item) => {
           const { title: text, ask, project } = describeNeed(item, names);
           const Icon = ICONS[item.kind];
@@ -84,8 +76,7 @@ export function NeedsYouSection({ title, items, acrossProjects = false }: Props)
               icon={<Icon aria-hidden />}
               title={text}
               lanes={acrossProjects ? [asked, projectLane(project ?? '')] : [asked]}
-              onOpen={item.kind === 'ended' ? undefined : () => open(item)}
-              actions={isNotice(item) && <DismissNotice item={item} name={describeNotice(item).title} />}
+              onOpen={() => open(item)}
             />
           );
         }}

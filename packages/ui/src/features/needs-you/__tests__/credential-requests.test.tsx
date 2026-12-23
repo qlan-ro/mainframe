@@ -29,7 +29,7 @@ function Needs({ project }: { project?: string }) {
   return (
     <>
       <output>{useWaitingCount()}</output>
-      <NeedsYouSection title="Needs you" items={items} acrossProjects />
+      <NeedsYouSection items={items} acrossProjects />
     </>
   );
 }

@@ -417,6 +417,8 @@ Sources: `routes/artifact_drafts.rs`, `routes/bundle_previews.rs`. Shapes: `pack
 |---|---|---|---|
 | `PATCH {draft}` | Rename a draft, or replace files in it | `{ title }`, or `{ expectedRevision, files }` | `ArtifactDraft`. A rename keeps the revision. |
 | `DELETE {draft}` | Delete a private draft. Published versions stay. | — | Empty success |
+| `POST /api/projects/{id}/artifact-drafts/import` | Start a draft from a published version | `{ title, entrypoint, files, base, sameFiles }`. `sameFiles` is false when the files are an older version's than `base`. | `ArtifactDraft` |
+| `POST {draft}/published` | Record that a person published the draft | `{ expectedRevision, publishedRevision, base }`. The two revisions differ when an edit landed after publishing. | `ArtifactDraft`, or 409 `artifact_draft_base_conflict` |
 | `GET {draft}/previous` | Read the files the agent's change replaced, to compare | — | `{ revision, files }`, or 409 `no_agent_change` |
 | `POST {draft}/undo` | Restore the files from before the agent's change, as a new revision | `{ expectedRevision }` | `ArtifactDraft`, or 409 `no_agent_change` |
 | `POST {draft}/keep` | Accept the agent's change. Safe to repeat. | `{ expectedRevision }` | `ArtifactDraft` |
@@ -427,6 +429,8 @@ Sources: `routes/artifact_drafts.rs`, `routes/bundle_previews.rs`. Shapes: `pack
 | `GET /api/html-preview-document/artifact/page?ticket=` | Load the page once, within 60 seconds | — | Sandboxed HTML (not the JSON envelope) |
 
 A stale `expectedRevision` returns 409 `stale_draft_revision`.
+
+A draft holds changes that aren't published when its `publishedRevision` differs from its `revision`. It is absent for a draft that was never published, and for one published before the worker recorded it.
 
 An agent changes a draft with the `artifact_update` tool, after reading it with `artifact_read`. Undo returns to the last revision before any change the person has not decided on, so several agent writes in a row undo together. Saving an edit of your own leaves the previous files in place and sets `agentChange.editedSince`, because undo then drops that edit too. Only undo and keep end the change. Agents cannot read or change a draft imported from a shared artifact, because this worker cannot check that membership.
 

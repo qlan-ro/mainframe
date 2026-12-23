@@ -79,6 +79,20 @@ async fn a_running_session_ends_with_the_daemon() {
 }
 
 #[tokio::test]
+async fn the_daemon_ends_a_reconnected_session_while_the_replaced_one_stays_silent() {
+    let voice = VoiceHarness::with_key().await;
+    voice.mock_once(LIVE, created("live_1")).await;
+    voice.mock("POST", LIVE, created("live_2")).await;
+    voice.start().await;
+    voice.on_end(Ending::Silent);
+    voice.start().await;
+    tokio::select! {
+        () = voice.server.ctx.stop_work() => panic!("nothing asked live_2 to end"),
+        () = voice.wait_for("/v1/live/sessions/live_2/attach") => {}
+    }
+}
+
+#[tokio::test]
 async fn a_session_is_kept_until_its_end_is_confirmed() {
     for (ending, code) in [
         (Ending::Refused, "voice_provider_unavailable"),

@@ -1,3 +1,4 @@
+import { workerInSentence } from '@/lib/daemon/local-target';
 import { useEffect, useState } from 'react';
 import type { BotEdit, ProjectBot } from '@qlan-ro/mainframe-types';
 import { useAdapters } from '@/store/adapters';
@@ -27,7 +28,7 @@ function useCurrentBot(row: BotRow) {
       .then(({ bots }) => {
         const found = bots.find((b) => b.id === row.id && !b.removedAt);
         if (!live) return;
-        if (!found) return setError(`${row.name} is no longer on ${row.worker}.`);
+        if (!found) return setError(`${row.name} is no longer on ${workerInSentence(row.worker)}.`);
         setBot(found);
         setDraft(editOf(found));
       })
@@ -55,7 +56,7 @@ function useSkillsOn(
     `${worker}|${place.projectId}|${adapterId}`,
     async () => {
       const there = worker === place.workerId ? place.projectId : await workerProject(worker, origin, projectName);
-      if (!there) throw new Error(`Choose a project on ${workerLabel(worker)} to list its skills.`);
+      if (!there) throw new Error(`Choose a project on ${workerInSentence(workerLabel(worker))} to list its skills.`);
       return (await workerApi(worker)).skills(there, adapterId);
     },
     needed,

@@ -23,6 +23,19 @@ impl Base {
     }
 }
 
+/// Where an imported draft comes from.
+pub struct Origin {
+    pub base: Base,
+    /// The draft starts with the files of `base` itself, not of an older version being restored.
+    pub same_files: bool,
+}
+
+/// The draft's revision now, and the one that was published. An edit can land between the two.
+pub struct Revisions {
+    pub current: i64,
+    pub published: i64,
+}
+
 pub enum Publish {
     Marked(Box<Draft>),
     Stale,
@@ -42,34 +55,41 @@ pub(super) fn from_row(row: &Row<'_>, start: usize) -> rusqlite::Result<Option<B
     }))
 }
 
-pub(super) fn store(db: &Connection, draft: &str, base: &Base) -> Result<(), DbError> {
+pub(super) fn store(
+    db: &Connection,
+    draft: &str,
+    base: &Base,
+    published_revision: Option<i64>,
+) -> Result<(), DbError> {
     db.execute(
         "INSERT INTO artifact_draft_bases
-         (draft_id, cloud_project_id, membership_id, artifact_id, version)
-         VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT(draft_id) DO UPDATE SET version = excluded.version",
+         (draft_id, cloud_project_id, membership_id, artifact_id, version, published_revision)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(draft_id) DO UPDATE SET version = excluded.version,
+             published_revision = excluded.published_revision",
         params![
             draft,
             base.cloud_project_id,
             base.membership_id,
             base.artifact_id,
-            base.version
+            base.version,
+            published_revision
         ],
     )?;
     Ok(())
 }
 
-/// Records that a person published `expected` of the draft as `base`, so later publishing targets it.
+/// Records that a person published the draft as `base`, so later publishing targets it.
 pub fn mark_published(
     db: &DatabaseManager,
     project: &str,
     id: &str,
-    expected: i64,
+    revisions: Revisions,
     base: &Base,
 ) -> Result<Publish, DbError> {
     let tx = db.connection().unchecked_transaction()?;
     let current = lookup(&tx, project, id)?;
-    if current.revision != expected {
+    if current.revision != revisions.current {
         return Ok(Publish::Stale);
     }
     if let Some(known) = &current.base
@@ -77,7 +97,7 @@ pub fn mark_published(
     {
         return Ok(Publish::Retarget);
     }
-    store(&tx, id, base)?;
+    store(&tx, id, base, Some(revisions.published))?;
     tx.execute(
         "UPDATE artifact_drafts SET updated_at = ? WHERE id = ?",
         params![now_iso8601(), id],

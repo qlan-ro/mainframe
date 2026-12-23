@@ -5,6 +5,7 @@
  * the person to choose the Mac's checkout or cancel. The receipt keeps the
  * revision the build was sent against.
  */
+import { workerInSentence } from '@/lib/daemon/local-target';
 import type { GitCheckoutStatus } from '@qlan-ro/mainframe-types';
 import { ConsultRefused } from '@/features/chat/composer/bot-mentions';
 import { compareCheckouts } from '@/features/sessions/run-on/checkout';
@@ -88,7 +89,9 @@ async function readHome(home: HomeRef): Promise<Checkout> {
   try {
     return await (await workerApi(home.workerId)).checkout(home.projectId);
   } catch {
-    throw new ConsultRefused(`Couldn’t read the checkout on ${workerLabel(home.workerId)}. Nothing was sent.`);
+    throw new ConsultRefused(
+      `Couldn’t read the checkout on ${workerInSentence(workerLabel(home.workerId))}. Nothing was sent.`,
+    );
   }
 }
 
@@ -97,7 +100,7 @@ async function onMac<T>(api: WorkerApi, read: () => Promise<T>): Promise<T> {
     return await read();
   } catch (error) {
     if (error instanceof WorkerUnavailable) throw new ConsultUnreachable(error.message);
-    throw new ConsultRefused(`Couldn’t read the checkout on ${api.label}. Nothing was sent.`);
+    throw new ConsultRefused(`Couldn’t read the checkout on ${workerInSentence(api.label)}. Nothing was sent.`);
   }
 }
 

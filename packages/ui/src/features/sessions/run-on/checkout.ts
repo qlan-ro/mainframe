@@ -3,6 +3,7 @@
  * comparison between origin and destination revisions. Full commit hashes are
  * used for equality; same commit never assumes identical working-tree files.
  */
+import { workerInSentence } from '@/lib/daemon/local-target';
 import type { GitCheckoutStatus } from '@qlan-ro/mainframe-types';
 import { getGitCheckoutStatus } from '@/lib/api/git';
 
@@ -88,7 +89,7 @@ function leftOn(name: string, { ahead, uncommitted }: CheckoutInfo): CheckoutDif
     { kind: 'mismatch', message: `${name} has ${plural(ahead, 'commit')} not pushed.`, staysBehind: true },
     {
       kind: 'uncommitted',
-      message: `${plural(uncommitted, 'uncommitted file')} ${stays} on ${name}.`,
+      message: `${plural(uncommitted, 'uncommitted file')} ${stays} on ${workerInSentence(name)}.`,
       staysBehind: true,
     },
   ];
@@ -105,14 +106,14 @@ function compareGitRepos(
   if (origin.branch !== worker.branch) {
     out.push({
       kind: 'mismatch',
-      message: `${names.origin} is on ${origin.branch ?? 'detached HEAD'}; ${names.worker} is on ${worker.branch ?? 'detached HEAD'}.`,
+      message: `${names.origin} is on ${origin.branch ?? 'detached HEAD'}; ${workerInSentence(names.worker)} is on ${worker.branch ?? 'detached HEAD'}.`,
       staysBehind: true,
     });
   }
   if (origin.commit == null && worker.commit == null) {
     out.push({
       kind: 'unavailable',
-      message: `Neither ${names.origin} nor ${names.worker} has a commit yet, so revisions can’t be compared.`,
+      message: `Neither ${workerInSentence(names.origin)} nor ${workerInSentence(names.worker)} has a commit yet, so revisions can’t be compared.`,
     });
   } else if (origin.commit == null) {
     out.push({ kind: 'unavailable', message: `${names.origin} has no commits yet.` });
@@ -121,7 +122,7 @@ function compareGitRepos(
   } else if (origin.commit !== worker.commit) {
     out.push({
       kind: 'mismatch',
-      message: `${names.origin} is at ${commits[0]}; ${names.worker} is at ${commits[1]}.`,
+      message: `${names.origin} is at ${commits[0]}; ${workerInSentence(names.worker)} is at ${commits[1]}.`,
       staysBehind: true,
     });
   }
@@ -149,9 +150,15 @@ export function compareCheckouts(
   const [originCommit, workerCommit] = displayCommits(origin, worker);
   const differences: CheckoutDifference[] = [];
   if (worker == null) {
-    differences.push({ kind: 'unavailable', message: `Couldn’t read the checkout on ${names.worker}.` });
+    differences.push({
+      kind: 'unavailable',
+      message: `Couldn’t read the checkout on ${workerInSentence(names.worker)}.`,
+    });
   } else if (origin == null) {
-    differences.push({ kind: 'unavailable', message: `Couldn’t read the checkout on ${names.origin} to compare.` });
+    differences.push({
+      kind: 'unavailable',
+      message: `Couldn’t read the checkout on ${workerInSentence(names.origin)} to compare.`,
+    });
     if (!worker.isGitRepo)
       differences.push({ kind: 'unavailable', message: `${names.worker} is not a Git repository.` });
     else {
@@ -169,7 +176,7 @@ export function compareCheckouts(
   } else if (!origin.isGitRepo || !worker.isGitRepo) {
     const message =
       !origin.isGitRepo && !worker.isGitRepo
-        ? `Neither ${names.origin} nor ${names.worker} is a Git repository, so revisions can’t be compared.`
+        ? `Neither ${workerInSentence(names.origin)} nor ${workerInSentence(names.worker)} is a Git repository, so revisions can’t be compared.`
         : `${!origin.isGitRepo ? names.origin : names.worker} is not a Git repository, so revisions can’t be compared.`;
     differences.push({ kind: 'unavailable', message });
     if (origin.isGitRepo) differences.push(...leftOn(names.origin, origin));

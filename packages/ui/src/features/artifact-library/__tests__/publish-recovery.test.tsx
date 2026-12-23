@@ -94,6 +94,7 @@ describe('PublishDraft link recovery', () => {
     await waitFor(() => expect(onUpdate).toHaveBeenCalledWith({ ...edited, base: landed }));
     expect(markArtifactPublishedMock).toHaveBeenLastCalledWith(fixture.projectId, fixture.id, {
       expectedRevision: 2,
+      publishedRevision: 1,
       base: landed,
     });
     expect(posts).toHaveLength(1);
@@ -113,6 +114,7 @@ describe('PublishDraft link recovery', () => {
     await waitFor(() => expect(onUpdate).toHaveBeenCalledWith({ ...edited, base: landed }));
     expect(markArtifactPublishedMock).toHaveBeenLastCalledWith(fixture.projectId, fixture.id, {
       expectedRevision: 2,
+      publishedRevision: 1,
       base: landed,
     });
     expect(posts).toHaveLength(1);

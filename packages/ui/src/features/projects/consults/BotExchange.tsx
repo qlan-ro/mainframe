@@ -1,3 +1,4 @@
+import { workerInSentence } from '@/lib/daemon/local-target';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, Bot, Square, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -49,7 +50,11 @@ function Credit({ consult, onOpen }: { consult: ConsultRow; onOpen: () => void }
       <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
       <FadeLabel className="font-medium">{name}</FadeLabel>
       {shared && <span className="shrink-0 text-meta text-muted-foreground">Shared</span>}
-      {link && <FadeLabel className="text-meta text-muted-foreground">on {workerLabel(link.workerId)}</FadeLabel>}
+      {link && (
+        <FadeLabel className="text-meta text-muted-foreground">
+          on {workerInSentence(workerLabel(link.workerId))}
+        </FadeLabel>
+      )}
       <Button
         variant="ghost"
         size="xs"

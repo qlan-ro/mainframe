@@ -138,7 +138,7 @@ impl ChatManager {
             .acquire(&format!("queue-control:{chat_id}"))
             .await;
         let hold = self.hold_queue_for_stop(chat_id)?;
-        self.lifecycle.orchestration().stopping(chat_id).await;
+        self.end_agent_calls(chat_id).await;
         let stopped = self.lifecycle.interrupt_scoped(chat_id, scope).await;
         self.settle_stop(chat_id, hold, stopped.is_ok()).await;
         Ok(stopped?)
@@ -200,7 +200,7 @@ impl ChatManager {
         let written = storage_event!(
             self.shared, Some(chat_id); self.close_maintenance_queue(chat_id).await, Ok(None)
         );
-        self.lifecycle.orchestration().stopping(chat_id).await;
+        self.end_agent_calls(chat_id).await;
         if let Some(side_chat_id) = side_chat_id
             && let Err(err) = self.discard_chat(&side_chat_id).await
         {

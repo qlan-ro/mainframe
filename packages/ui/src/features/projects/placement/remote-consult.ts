@@ -2,6 +2,7 @@
  * A Home here asking a private specialist on another paired worker (J03, D58).
  * Only the question and the project's rules travel; the consult runs there or not at all.
  */
+import { workerInSentence } from '@/lib/daemon/local-target';
 import type { ConsultDraft, HomeConsult } from '@qlan-ro/mainframe-types';
 import { ApiRequestError } from '@/lib/api/http';
 import { ConsultRefused } from '@/features/chat/composer/bot-mentions';
@@ -56,13 +57,15 @@ async function remoteHomeFor(api: WorkerApi, home: HomeRef, bot: RemoteBot): Pro
     boundProject(bot.workerId, origin) !== bot.projectId ||
     !projects.some((p) => p.id === bot.projectId && p.available !== false)
   )
-    throw new ConsultRefused(`${bot.name}’s project on ${api.label} isn’t linked to this one. Nothing was sent.`);
+    throw new ConsultRefused(
+      `${bot.name}’s project on ${workerInSentence(api.label)} isn’t linked to this one. Nothing was sent.`,
+    );
   const { bots } = await api.directory(bot.projectId);
   const target = bots.find((b) => b.id === bot.botId);
   const coordinator = bots.find((b) => b.coordinator);
   if (!target) removeRemoteBot(origin, bot.workerId, bot.botId);
   if (!target || target.coordinator || target.shared || !coordinator)
-    throw new ConsultRefused(`${bot.name} is no longer a private bot on ${api.label}. Choose again.`);
+    throw new ConsultRefused(`${bot.name} is no longer a private bot on ${workerInSentence(api.label)}. Choose again.`);
   return (await api.open(bot.projectId, coordinator.id)).id;
 }
 
@@ -138,7 +141,8 @@ export async function sendRemoteConsult(
   draft?: ConsultDraft,
 ): Promise<RemoteConsult> {
   const label = workerLabel(bot.workerId);
-  if (draft) throw new ConsultRefused(`Drafts can’t go to ${label} yet. Remove the draft to ask ${bot.name}.`);
+  if (draft)
+    throw new ConsultRefused(`Drafts can’t go to ${workerInSentence(label)} yet. Remove the draft to ask ${bot.name}.`);
   return dispatchConsult(home, bot, question, await reachConsultHome(home, bot));
 }
 

@@ -10,7 +10,6 @@ import type { Proposal } from '../projects/consults/use-pending-proposals';
 import type { WorkerEntry } from '../sessions/runtime/worker-sessions';
 import type { SessionItem } from '../sessions/view-model/chat-to-thread-custom';
 import { sessionStatus } from '../sessions/view-model/session-status';
-import type { NoticeItem } from './notices';
 
 interface WaitingSession {
   kind: 'session';
@@ -28,7 +27,6 @@ export type NeedsYouItem =
   | ({ kind: 'proposal'; id: string } & Proposal)
   /** A change to a stored credential, or the use of one, that this person has to approve. */
   | { kind: 'credential'; id: string; request: CredentialRequest }
-  | NoticeItem
   | { kind: 'review'; id: string; library: SharedLibrary; artifact: CloudArtifact; review: CloudArtifactReview }
   /** A chat a member hands to this person, until it is theirs. */
   | ({ kind: 'offer'; id: string } & WaitingHandOffs['offers'][number])
@@ -51,7 +49,6 @@ export interface NeedsYouSources {
   handOffs?: WaitingHandOffs;
   proposals?: readonly Proposal[];
   credentials?: readonly CredentialRequest[];
-  notices?: readonly NoticeItem[];
   drafts?: readonly OwnDraft[];
 }
 
@@ -118,10 +115,10 @@ function waitsOnlyFor(requests: readonly CredentialRequest[], { id, remoteId, cu
   return (!custom.hasPending || asks(remoteId ?? id)) && (!custom.sideChatWaiting || asks(custom.sideChatId));
 }
 
-/** Everything waiting for this person. Stopped work comes first, then what teammates wait for, their own tasks and news. */
+/** Everything waiting for this person. Stopped work comes first, then what teammates wait for, then their own tasks. */
 export function needsYou(sources: NeedsYouSources): NeedsYouItem[] {
   const { sessions, elsewhere = [], interactions, projects = [], issues = [], libraries = [], drafts = [] } = sources;
-  const { handOffs, botChats = [], proposals = [], credentials = [], notices = [] } = sources;
+  const { handOffs, botChats = [], proposals = [], credentials = [] } = sources;
   return [
     ...waitingSessions(sessions).filter(({ session }) => !waitsOnlyFor(credentials, session)),
     ...elsewhere,
@@ -133,7 +130,6 @@ export function needsYou(sources: NeedsYouSources): NeedsYouItem[] {
     ...(handOffs ? waitingHandOffs(handOffs) : []),
     ...outdatedDrafts(libraries, drafts),
     ...assignedIssues(projects, issues).map((found) => ({ kind: 'assigned' as const, id: found.issue.id, ...found })),
-    ...notices,
   ];
 }
 
@@ -162,7 +158,6 @@ export function neededIn(
     if (item.kind === 'taken') return item.held.projectId === sharedId;
     if (item.kind === 'proposal') return !item.elsewhere && item.home.projectId === localId;
     if (item.kind === 'credential') return item.request.grant?.projectId === localId;
-    if (item.kind === 'ended') return false;
     return (item.kind === 'review' ? item.library.project.id : item.project.id) === sharedId;
   });
 }

@@ -63,11 +63,12 @@ test.describe('§sessions-list Long list', () => {
       expect(await parked(page)).toBeDefined();
     }).toPass({ timeout: 10_000 });
     const buttons = page.locator('[data-testid="sessions-row"] [data-sidebar="menu-button"]');
-    const start = await buttons.evaluateAll((els) => {
+    // In one step: the list draws only the rows near the view, so a row's index changes with the next draw.
+    await buttons.evaluateAll((els) => {
       const { top } = document.querySelector('[data-testid="sidebar-scroll"]')!.getBoundingClientRect();
-      return els.findIndex((el) => el.getBoundingClientRect().top - top > 90);
+      const row = els.find((el) => el.getBoundingClientRect().top - top > 90) as HTMLElement;
+      row.focus({ preventScroll: true });
     });
-    await buttons.nth(start).focus();
 
     for (let i = 0; i < 12; i++) {
       const before = await page.evaluateHandle(() => document.activeElement);

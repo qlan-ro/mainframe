@@ -7,12 +7,12 @@
  * useInlineComments.
  *
  * Anatomy:
- *   Header row: "Review comment" + range label
+ *   Header row: "Comment" + range label
  *     (mono) + close button
  *   Snippet block (when lineContent provided): a standalone Code Block of SnippetLines
  *   Card: shadow-md, focus line when editing (focus-within:focus-line-inset)
  *   Textarea: ⌘↩ to submit
- *   Footer: "⌘↩ to add" hint + Remove + Cancel + "Add context" + Send
+ *   Footer: "⌘↩ to add" hint + Remove + Cancel + "Add comment" + Send
  *
  * Props:
  *   text          — current textarea value (controlled)
@@ -20,7 +20,7 @@
  *   endLine       — 1-based end line for a multi-line range (optional)
  *   lineContent   — preview of the annotated code line(s) (optional context)
  *   onTextChange  — controlled input handler
- *   onSave        — called on ⌘↩ or "Add context" button click (when text is non-empty)
+ *   onSave        — called on ⌘↩ or "Add comment" button click (when text is non-empty)
  *   onClose       — called on Escape or Cancel button click
  *   notice        — a line above the text, such as that the code has changed
  *   onDelete      — if provided, shows Remove
@@ -99,7 +99,7 @@ export function InlineCommentWidget({
       <div className="flex-1 overflow-hidden rounded-md border border-border bg-card shadow-md focus-within:focus-line-inset">
         {/* Header */}
         <div className="flex items-center gap-1.5 border-b border-border px-2.5 py-1.5">
-          <span className="text-xs font-semibold text-muted-foreground">Review comment</span>
+          <span className="text-xs font-semibold text-muted-foreground">Comment</span>
           {lineLabel !== null && <span className="font-mono text-xs text-muted-foreground">{lineLabel}</span>}
           <div className="flex-1" />
           <Hint label="Close">
@@ -154,7 +154,7 @@ export function InlineCommentWidget({
             Cancel
           </Button>
           <Button data-testid="editor-comment-widget-save" size="xs" onClick={handleSave} disabled={!text.trim()}>
-            Add context
+            Add comment
           </Button>
           {onSend !== undefined && (
             <Button data-testid="editor-comment-widget-send" size="xs" onClick={handleSend} disabled={!text.trim()}>

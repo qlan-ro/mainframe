@@ -10,7 +10,9 @@ import { LibraryRow, LibrarySection, ON_HOVER } from './LibraryRow';
 import type { DraftEntry, useDrafts } from './use-drafts';
 
 interface Props {
-  drafts: ReturnType<typeof useDrafts>;
+  drafts: Pick<ReturnType<typeof useDrafts>, 'drafts' | 'loading' | 'error' | 'reload'>;
+  /** Some drafts are found through the row of what was published from them. */
+  othersAbove: boolean;
   published: CloudArtifact[];
   /** Lowercase; empty shows everything. */
   query: string;
@@ -27,9 +29,9 @@ function draftMeta({ draft, source, offline }: DraftEntry, published: CloudArtif
   return `${latest > version ? `v${latest} is newer · ` : ''}From v${version} · ${time}`;
 }
 
-export function PrivateSection({ drafts, published, query, now, onOpen }: Props) {
+export function PrivateSection({ drafts, othersAbove, published, query, now, onOpen }: Props) {
   const rows = drafts.drafts.filter(({ draft }) => draft.title.toLowerCase().includes(query));
-  if (query && !rows.length && !drafts.error) return null;
+  if ((query || othersAbove) && !rows.length && !drafts.error) return null;
   return (
     <LibrarySection title="Private" note="Only you">
       {drafts.error && (

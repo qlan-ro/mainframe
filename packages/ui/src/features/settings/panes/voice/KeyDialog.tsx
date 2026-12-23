@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/dialog';
 import type { WorkerChoice } from '@/features/projects/placement/WorkerSelect';
 import { VoiceKeyStep } from '@/features/voice/VoiceKeyStep';
+import { workerInSentence } from '@/lib/daemon/local-target';
 
 interface Props {
   worker: WorkerChoice;
@@ -22,7 +23,7 @@ export function KeyDialog({ worker, saved, close }: Props) {
     <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogContent data-testid="voice-key-dialog" className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Voice key for {worker.label}</DialogTitle>
+          <DialogTitle>Voice key for {workerInSentence(worker.label)}</DialogTitle>
           <DialogDescription>It is only used for voice, and Mainframe never shows it again.</DialogDescription>
         </DialogHeader>
         <VoiceKeyStep

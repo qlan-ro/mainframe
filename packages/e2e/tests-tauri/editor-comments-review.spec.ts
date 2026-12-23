@@ -64,16 +64,16 @@
  *     widget content root.
  *   editor-comment-widget-snippet  — quoted code preview inside the widget
  *   editor-comment-widget-input    — the comment textarea
- *   editor-comment-widget-save     — "Add context" (save) button
+ *   editor-comment-widget-save     — "Add comment" (save) button
  *   editor-comment-widget-cancel   — Cancel button
  *   editor-comment-widget-close    — header "X" close button
- *   editor-submit-review           — SubmitReviewBar root ("{n} agent notes")
+ *   editor-submit-review           — SubmitReviewBar root ("{n} comments")
  *   editor-submit-review-btn       — "Submit review (N)" button (disabled until any comment has text)
  *   editor-context-menu            — ContextMenuTrigger wrapper (right-click target)
  *   editor-context-menu-content    — ContextMenuContent root
  *   editor-context-menu-copy       — Copy (selection → clipboard)
  *   editor-context-menu-copy-ref   — Copy reference ("path:line" → clipboard)
- *   editor-context-menu-add-context — Add agent context (→ composer code annotation)
+ *   editor-context-menu-add-context — Add to message (→ composer code annotation)
  *   editor-context-menu-quote-ref  — Quote reference ("path:line" → composer quote)
  *   editor-context-menu-go-to-def  — Go to definition (disabled unless LSP ready)
  *   editor-context-menu-find-refs  — Find all references (disabled unless LSP ready)
@@ -179,7 +179,7 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
     await expect(page.getByTestId('editor-comment-widget-input')).toHaveValue('');
   });
 
-  test('typing text and clicking "Add context" saves the comment and closes the widget, leaving the ● marker', async () => {
+  test('typing text and clicking "Add comment" saves the comment and closes the widget, leaving the ● marker', async () => {
     const { page } = app;
     await page.getByTestId('editor-comment-widget-input').fill('Should this handle negative numbers?');
     await page.getByTestId('editor-comment-widget-save').click();
@@ -266,7 +266,7 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
     // gates the enabled/disabled state.
     const bar = page.getByTestId('editor-submit-review');
     await expect(bar).toBeVisible();
-    await expect(bar).toContainText('3 agent notes');
+    await expect(bar).toContainText('3 comments');
     const submitBtn = page.getByTestId('editor-submit-review-btn');
     await expect(submitBtn).toHaveText('Submit review (3)');
     await expect(submitBtn).toBeEnabled();
@@ -310,7 +310,7 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
     expect(clipboardText).toBe('review.ts:2 (return)');
   });
 
-  test('right-click → Add agent context adds the line to the message as a code annotation', async () => {
+  test('right-click → Add to message adds the line to the message as a code annotation', async () => {
     const { page } = app;
     const line2 = page.getByTestId('editor-code').locator('.cm-line').nth(1);
     await line2.click();

@@ -54,6 +54,7 @@ export function BotComposer({ draft, botName, readers, busy, send, stop, voice }
   return (
     <form
       className="grid gap-2"
+      data-focus-home="textarea"
       onSubmit={(event) => {
         event.preventDefault();
         press();

@@ -7,10 +7,10 @@ related_targets: ["src/layout/AppSidebar.tsx"]
 
 # Sidebar
 
-Keep the virtualised list scannable by project and status. The Chats header is 44 px tall. Its icon buttons and New session row are 32 px tall.
+Keep the virtualised list scannable by project and status.
 
 - Start with 100 recent sessions plus pins, restored tabs, active tasks and their parents. Load older sessions extends the list by 100. Search and Archived sessions look beyond the loaded rows.
-- Keep each session on one line. Lead with the project letter. Replace the time with a spinner or "needs you" when applicable. Retain the project tile, including on busy rows. Use `sidebar-accent` for hover and `chrome-selected` for selection.
+- Keep each session on one line. It has a title and one trailing value: the time, a spinner, an unread dot or a mark that it waits for the person. Use `sidebar-accent` for hover and `chrome-selected` for selection.
 - Nest a fork under its parent as soon as it appears, even when both chats are new. If a filter or pin separates them, keep the parent link in the fork's hover card.
 - Keep branch, PR, tags, provider, lineage and missing-checkout warnings in the hover card.
 - Keep permission and activity changes that arrive while the first page loads. Refresh after a disconnect to catch missed events.
@@ -23,10 +23,14 @@ Keep the virtualised list scannable by project and status. The Chats header is 4
 - Archiving a session with a worktree asks first: archive and keep the worktree, or archive and delete it. The dialog lists what is kept either way.
 - Find (⌘F) belongs to the active chat. From workspace-only mode, reveal chat first and preserve the selected workspace tab.
 
-## Projects and My Work
+## Projects
 
-Place My Work just below New session. Its rail shortcut stays available with the sidebar collapsed. Keep the assistant out of the session list even before the first project exists. The global action always opens the project picker with No project as an explicit choice. The plus beside a project’s sessions starts there. Keep loose sessions visible by title. The header, filter and empty project list all open the same dialog. A name is enough.
+Home, Tasks and New session come first, then Projects. Home shows how many things wait. Search is in the title row above.
 
-Open a project to see its overview beside the coordinator. Keep the cards in place while the conversation grows. List the coordinator and specialists under Bots. Each opens one existing conversation when available. Mark shared bots with the people icon and Shared. Keep requests in their own sessions.
-
-New bot starts private in this project. Align Provider, Runs on and Available in. A personal specialist reuses its settings across projects on one worker. Keep each project’s conversation separate and show the project beside the specialist’s name, even with the sidebar closed. In a shared project, its owner chooses in the same form who can use the bot: only them, or everyone with access to a project worker.
+- A project's name opens its page. Only its chevron folds it. A new project starts folded and then still lists pinned chats and the ones that want attention.
+- The project used last comes first, below the pinned ones. When the order changes, the keyboard stays on the control it was on.
+- Hovering a name, or focusing something in it, shows its bots, a new session and the pin. Hide and Remove are in its context menu.
+- Chats without a project stand under No project, which shows only while there are any.
+- View next to Projects decides what is listed: projects, session filters, order, archived and imported sessions. While projects are hidden, the heading counts the shown ones.
+- A bot's conversation has no row, except while it is working or waiting.
+- New session asks for the project, with No project as one of the choices. The plus on a project's name starts there.

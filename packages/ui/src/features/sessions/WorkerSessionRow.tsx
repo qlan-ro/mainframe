@@ -3,6 +3,7 @@
  * other row; its worker is named in the menu and to assistive tech. Nothing can
  * change on a worker that can't be reached, so an offline row only opens.
  */
+import { workerInSentence } from '@/lib/daemon/local-target';
 import { useRef, useState, type ReactNode } from 'react';
 import { ArchiveIcon, CopyIcon, PencilIcon, PinIcon, PinOffIcon, TagIcon } from 'lucide-react';
 import {
@@ -131,7 +132,7 @@ export function WorkerSessionRow({ row, session }: { row: LinkedTreeRow; session
   const [renaming, setRenaming] = useState(false);
   const picked = useIsPicked(session);
   const actions = actionsOf(session);
-  const where = `on ${workerLabel(workerId)}${row.offline ? ', offline' : ''}${item.custom.pinned ? ', pinned' : ''}`;
+  const where = `on ${workerInSentence(workerLabel(workerId))}${row.offline ? ', offline' : ''}${item.custom.pinned ? ', pinned' : ''}`;
   return (
     <Menu session={session} offline={row.offline} onRename={() => setRenaming(true)}>
       <SidebarMenuItem

@@ -4,12 +4,15 @@
 use std::sync::Arc;
 
 use mainframe_orchestration::ports::{Approval, CredentialUse as _};
+use mainframe_types::chat::NewChat;
+use mainframe_types::credential::{CredentialAccess, GrantDuration, Grantee};
 use mainframe_types::events::DaemonEvent;
 use serde_json::{Value, json};
 use tokio::sync::broadcast::Receiver;
 
 use crate::credential_http::test_support::call;
-use crate::credentials::test_support::{HOST, World};
+use crate::credentials::Change;
+use crate::credentials::test_support::{HOST, World, bot, project};
 use crate::ctx::AppCtx;
 use crate::orchestration_deps::DaemonCredentialUse;
 use crate::routes::expo_test_support::Expo;
@@ -17,6 +20,7 @@ use crate::routes::route_test_support::RouteClient;
 
 struct Desk {
     world: World,
+    ctx: Arc<AppCtx>,
     client: RouteClient,
     expo: Expo,
     events: Receiver<DaemonEvent>,
@@ -33,9 +37,11 @@ impl Desk {
             .build()
             .unwrap();
         let events = ctx.core.broadcast.subscribe();
-        let client = RouteClient::start(Arc::new(ctx)).await;
+        let ctx = Arc::new(ctx);
+        let client = RouteClient::start(ctx.clone()).await;
         Self {
             world,
+            ctx,
             client,
             expo,
             events,
@@ -58,6 +64,32 @@ impl Desk {
         let rows = self.client.data("GET /api/chats?recent=100", "").await;
         let mut rows = rows.as_array().unwrap().iter();
         rows.find(|row| row["id"] == chat).unwrap().clone()
+    }
+
+    async fn another_chat(&self) -> String {
+        let new = NewChat {
+            project_id: self.world.project.clone(),
+            adapter_id: "claude".into(),
+            ..Default::default()
+        };
+        let created = self.world.db.call(move |db| db.chats.create(&new));
+        created.await.unwrap().id
+    }
+
+    /// Whether approving `granted` also ends the request for `asked`, and its
+    /// chat shows that.
+    async fn covers(&mut self, asked: &Change, granted: Change) -> bool {
+        let service = self.world.service.clone();
+        let request = service.ask(asked.clone(), None).await.unwrap();
+        let chat = request.fields.grant.unwrap().chat_id.unwrap();
+        self.told("chat.updated", &chat);
+        self.world.approved(granted, None).await.unwrap();
+        if !service.requests().is_empty() {
+            service.decline(&request.id).unwrap();
+            return false;
+        }
+        let shown = self.told("chat.updated", &chat);
+        shown.last().unwrap()["chat"]["displayStatus"] == "idle"
     }
 
     /// The events of `kind` about `chat` since the last look.
@@ -103,6 +135,82 @@ async fn a_chat_waits_like_at_a_permission_prompt_until_its_request_is_decided()
         let last = &shown.last().expect("nobody was told")["chat"];
         assert_eq!(last["displayStatus"], "idle", "approved: {approve}");
         assert_eq!(desk.row(&chat).await["displayStatus"], "idle");
+    }
+}
+
+#[tokio::test]
+async fn a_stopped_chat_stops_waiting_and_its_next_turn_asks_afresh() {
+    for way in ["stop", "archive", "delete", "discard", "project", "move"] {
+        let mut desk = Desk::new().await;
+        let chat = desk.world.chat.clone();
+        desk.agent_asks(&chat).await;
+        desk.told("chat.updated", &chat);
+        let manager = &desk.ctx.chat.chat_manager;
+        match way {
+            "stop" => drop(manager.stop_chat(&chat).await.unwrap()),
+            "archive" => drop(manager.try_archive_chat(&chat, false).await.unwrap()),
+            "delete" => assert!(manager.delete_chat(&chat, async {}).await.unwrap()),
+            "discard" => manager.discard_chat(&chat).await.unwrap(),
+            "project" => manager.remove_project(&desk.world.project).await.unwrap(),
+            _ => {
+                let held = manager.lock_moved_source(&chat).await;
+                manager.stop_resting_source(&chat, &held).await;
+            }
+        }
+        assert!(desk.world.service.requests().is_empty(), "{way}");
+        if way == "stop" {
+            let shown = desk.told("chat.updated", &chat);
+            assert_eq!(shown.last().unwrap()["chat"]["displayStatus"], "idle");
+            let tools = DaemonCredentialUse::new(desk.world.service.clone());
+            let get = call("GET", &format!("https://{HOST}/v1/items"));
+            assert_eq!(tools.ask(&chat, &get).await.unwrap(), Approval::Waiting);
+        }
+    }
+}
+
+fn grant(
+    credential: &str,
+    grantee: &Grantee,
+    access: CredentialAccess,
+    duration: GrantDuration,
+    chat: Option<&str>,
+) -> Change {
+    Change::Grant {
+        credential_id: credential.into(),
+        grantee: grantee.clone(),
+        access,
+        duration,
+        chat_id: chat.map(str::to_string),
+    }
+}
+
+#[tokio::test]
+async fn a_grant_ends_the_requests_it_covers_and_no_others() {
+    use CredentialAccess::{Read, ReadWrite};
+    use GrantDuration::{Always, Chat, Once};
+    let mut desk = Desk::new().await;
+    let example = desk.world.service.list().await.unwrap()[0].id.clone();
+    let other = desk.world.credential("Other").await;
+    let (second, plain) = (desk.another_chat().await, desk.world.chat.clone());
+    let (finch, direct) = (bot(&desk.world.finch.0), desk.world.finch.1.clone());
+    let (atlas, home) = (bot(&desk.world.atlas.0), project(&desk.world.project));
+    let always = |credential, grantee, access| grant(credential, grantee, access, Always, None);
+    let finchs = |access, duration| grant(&example, &finch, access, duration, Some(&direct));
+    let homes = |access, chat| grant(&example, &home, access, Chat, Some(chat));
+
+    let reads = finchs(Read, Chat);
+    let covering = [finchs(ReadWrite, Chat), always(&example, &finch, Read)];
+    for granted in covering {
+        assert!(desk.covers(&reads, granted.clone()).await, "{granted:?}");
+    }
+    for (asked, granted) in [
+        (&finchs(ReadWrite, Chat), always(&example, &finch, Read)),
+        (&reads, finchs(ReadWrite, Once)),
+        (&reads, always(&example, &atlas, ReadWrite)),
+        (&reads, always(&other, &finch, ReadWrite)),
+        (&homes(Read, &plain), homes(ReadWrite, &second)),
+    ] {
+        assert!(!desk.covers(asked, granted.clone()).await, "{granted:?}");
     }
 }
 

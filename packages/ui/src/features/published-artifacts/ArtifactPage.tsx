@@ -8,9 +8,11 @@ import { Hint } from '@/components/ui/hint';
 import { InputGroupButton } from '@/components/ui/input-group';
 import { Toggle } from '@/components/ui/toggle';
 import type { ArtifactPreviewsApi } from '@/lib/api/artifact-previews';
+import type { ArtifactDraftSummary } from '@/lib/api/artifacts';
 import { ArtifactBar } from '../artifact-library/ArtifactBar';
 import { DraftPreview } from '../artifact-library/DraftPreview';
 import { decodeDraftFile } from '../artifact-library/draft-files';
+import { isChanged } from '../artifact-library/own-draft';
 import type { PageRun } from '../artifact-library/RunningPage';
 import { InteractiveToggle, useInteractive } from '../artifact-library/use-interactive';
 import { ArtifactBanners } from './ArtifactBanners';
@@ -30,8 +32,10 @@ interface Props extends ArtifactActions {
   /** The latest version when absent. */
   version?: number;
   issues: CloudIssue[];
-  /** This member already has a private draft of the artifact. */
-  hasDraft: boolean;
+  /** This member's private draft of the artifact. */
+  draft?: ArtifactDraftSummary;
+  /** Whether there is one isn't known yet. */
+  findingDraft: boolean;
   onVersion: (version?: number) => void;
   /** Whether a comment is written and not posted. */
   onDirtyChange: (dirty: boolean) => void;
@@ -126,7 +130,7 @@ function PageBar({
   file: ReturnType<typeof useFile>;
   edit: { busy: boolean; run: () => void };
 }) {
-  const { snapshot, hasDraft } = props;
+  const { snapshot, draft } = props;
   const { artifact, version, bundle, comments } = snapshot;
   const views = [
     { value: 'preview' as const, label: 'Preview', icon: Eye },
@@ -155,9 +159,15 @@ function PageBar({
       {view === 'preview' && file.isHtml && !file.source && <InteractiveToggle {...file.running} />}
       {view === 'preview' && file.isHtml && <SourceToggle {...file} />}
       {version.version === artifact.latestVersion && (
-        <Button size="xs" variant="outline" data-testid="artifact-edit" disabled={edit.busy} onClick={edit.run}>
+        <Button
+          size="xs"
+          variant="outline"
+          data-testid="artifact-edit"
+          disabled={edit.busy || props.findingDraft}
+          onClick={edit.run}
+        >
           <Pencil aria-hidden />
-          {hasDraft ? 'Open your draft' : 'Edit privately'}
+          {!draft ? 'Edit privately' : isChanged(draft) ? 'Open changed draft' : 'Open your draft'}
         </Button>
       )}
       <ArtifactMenu {...props} artifact={artifact} version={version.version} />

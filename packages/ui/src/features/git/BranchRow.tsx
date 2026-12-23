@@ -1,6 +1,6 @@
 /**
  * BranchRow — one branch as a native DropdownMenuSub: the SubTrigger row shows
- * checkmark gutter (current marker), status dot, name, ahead/behind divergence
+ * checkmark gutter (current marker), name, ahead/behind divergence
  * or "not pushed" (the primitive appends the chevron); the flyout is BranchSubmenu.
  */
 import { ArrowDown, ArrowUp, Check } from 'lucide-react';
@@ -51,11 +51,7 @@ export function BranchRow({ branch, isCurrent, isRemote = false, grouped = false
         <span className="inline-flex w-3.5 shrink-0 items-center justify-center">
           {isCurrent && <Check className="size-3 text-accent-ink" />}
         </span>
-        {/* Status dot — 6px */}
-        <span className={cn('size-1.5 shrink-0 rounded-full', isCurrent ? 'bg-success' : 'bg-muted-foreground/40')} />
-        <FadeLabel className={cn('flex-1 text-sm text-foreground', isCurrent ? 'font-semibold' : 'font-medium')}>
-          {displayName}
-        </FadeLabel>
+        <FadeLabel className="flex-1 text-sm font-medium text-foreground">{displayName}</FadeLabel>
         {!isRemote && <BranchDivergence tracking={tracking} ahead={ahead} behind={behind} />}
       </DropdownMenuSubTrigger>
       <BranchSubmenu

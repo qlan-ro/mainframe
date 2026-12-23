@@ -44,7 +44,7 @@ export function DaemonUnreachableBody({ label, onSwitchLocal }: DaemonUnreachabl
 
       <Button data-testid="daemon-unreachable-switchlocal" className="w-full" onClick={onSwitchLocal}>
         <LaptopIcon aria-hidden />
-        Switch to This Mac
+        Switch to this Mac
       </Button>
     </div>
   );

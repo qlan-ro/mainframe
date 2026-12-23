@@ -67,7 +67,7 @@ describe('checkout comparison', () => {
       { ...same, uncommitted: 2 },
       same,
       'uncommitted',
-      ['2 uncommitted files stay on This Mac.'],
+      ['2 uncommitted files stay on this Mac.'],
     ],
     [
       'same commit with uncommitted files on worker does not assume same files',
@@ -94,7 +94,7 @@ describe('checkout comparison', () => {
     ['unpushed commits', { ...same, ahead: 1 }, same, 'mismatch', ['This Mac has 1 commit not pushed.']],
     ['worker behind', same, { ...same, behind: 2 }, 'mismatch', ['build-01 is 2 commits behind its upstream.']],
     ['worker unreadable', same, undefined, 'unavailable', ['Couldn’t read the checkout on build-01.']],
-    ['origin unreadable', undefined, same, 'unavailable', ['Couldn’t read the checkout on This Mac to compare.']],
+    ['origin unreadable', undefined, same, 'unavailable', ['Couldn’t read the checkout on this Mac to compare.']],
     [
       'worker is not a git repo',
       same,
@@ -107,7 +107,7 @@ describe('checkout comparison', () => {
       { ...same, uncommitted: 1 },
       { ...same, isGitRepo: false, branch: null, commit: null },
       'uncommitted',
-      ['build-01 is not a Git repository, so revisions can’t be compared.', '1 uncommitted file stays on This Mac.'],
+      ['build-01 is not a Git repository, so revisions can’t be compared.', '1 uncommitted file stays on this Mac.'],
     ],
     [
       'unborn repo has no commits yet',

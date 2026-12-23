@@ -1,3 +1,4 @@
+import { workerInSentence } from '@/lib/daemon/local-target';
 import { useState, type ReactNode, type Ref } from 'react';
 import { TURN_CONTEXT_LIMITS, type BotDirectory, type Project, type ProjectBot } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
@@ -85,7 +86,7 @@ function KeptElsewhere({ project, coordinator, worker, firstRef }: RowProps & { 
     <SettingRow
       label="My instructions and delegation"
       testId="coordinator-elsewhere"
-      description={`${coordinator.name} runs on ${worker} and reads these there. Switch to ${worker} to change them.`}
+      description={`${coordinator.name} runs on ${workerInSentence(worker)} and reads these there. Switch to ${workerInSentence(worker)} to change them.`}
     >
       <Button
         ref={firstRef}
@@ -104,7 +105,7 @@ function memoryUse({ coordinator, origin }: RowProps, elsewhere?: string) {
   const kept = 'It’s kept on this Mac and read only in your private chats.';
   if (!elsewhere) return `What ${coordinator.name} keeps in mind about you in this project. ${kept}`;
   const here = workerLabel(origin.workerId);
-  return `What bots keep in mind about you in this project’s chats on ${here}. ${coordinator.name} runs on ${elsewhere} and doesn’t read it. ${kept}`;
+  return `What bots keep in mind about you in this project’s chats on ${workerInSentence(here)}. ${coordinator.name} runs on ${workerInSentence(elsewhere)} and doesn’t read it. ${kept}`;
 }
 
 function Memory(props: RowProps & { elsewhere?: string }) {
