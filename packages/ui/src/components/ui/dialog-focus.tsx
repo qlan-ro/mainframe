@@ -1,0 +1,92 @@
+import * as React from 'react';
+
+/** The control that opened a dialog, then what was around it, for when it is gone by the time the dialog closes. */
+type Opener = readonly Element[];
+
+interface FocusReturn {
+  opener: Opener;
+  /** A mounted trigger gets the focus back from Radix. */
+  hasTrigger: () => boolean;
+  /** Returns its own undo. */
+  addTrigger: () => () => void;
+}
+
+const FocusReturnContext = React.createContext<FocusReturn | null>(null);
+const DIALOG = '[role=dialog], [role=alertdialog]';
+
+const byId = (id: string | null) => (id ? document.getElementById(id) : null);
+
+/** The control in use now. A menu item gives way to its menu's button, which outlives it. */
+function readOpener(): Opener {
+  let control = document.activeElement;
+  for (let menu = control?.closest('[role=menu]'); menu; menu = control?.closest('[role=menu]')) {
+    control = byId(menu.getAttribute('aria-labelledby'));
+  }
+  const path: Element[] = [];
+  for (let at = control; at && at !== document.body; at = at.parentElement) path.push(at);
+  return path;
+}
+
+function* targets([control, ...around]: Opener) {
+  if (control?.isConnected) yield control;
+  for (const element of around) {
+    const tab = element.matches('[role=tabpanel]') && byId(element.getAttribute('aria-labelledby'));
+    if (tab) yield tab;
+    if (element.isConnected && element.matches(DIALOG)) yield element;
+  }
+}
+
+/** Whether something outside the closed dialog took the focus, such as the chat its action opened. */
+function focusMoved(closed: EventTarget | null) {
+  const active = document.activeElement;
+  if (!active || active === document.body || active.matches(DIALOG)) return false;
+  return !(closed instanceof Node && closed.contains(active));
+}
+
+function createTriggers() {
+  let count = 0;
+  return {
+    hasTrigger: () => count > 0,
+    addTrigger: () => {
+      count++;
+      return () => {
+        count--;
+      };
+    },
+  };
+}
+
+/** Around a dialog's root. Reads the opener in the render that opens it, before a menu it came from unmounts. */
+export function FocusReturnScope({ open = false, children }: { open?: boolean; children: React.ReactNode }) {
+  const [wasOpen, setWasOpen] = React.useState(false);
+  const [opener, setOpener] = React.useState<Opener>([]);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setOpener(readOpener());
+  }
+  const [{ hasTrigger, addTrigger }] = React.useState(createTriggers);
+  const value = React.useMemo(() => ({ opener, hasTrigger, addTrigger }), [opener, hasTrigger, addTrigger]);
+  return <FocusReturnContext value={value}>{children}</FocusReturnContext>;
+}
+
+/** Marks the dialog as having a trigger while the calling component is mounted. */
+export function useFocusTrigger() {
+  const addTrigger = React.use(FocusReturnContext)?.addTrigger;
+  React.useEffect(() => addTrigger?.(), [addTrigger]);
+}
+
+/** `onCloseAutoFocus` for a dialog's content. The caller's own handler goes first and can prevent the default. */
+export function useFocusReturn(own?: (event: Event) => void) {
+  const scope = React.use(FocusReturnContext);
+  return (event: Event) => {
+    own?.(event);
+    if (event.defaultPrevented || !scope || scope.hasTrigger() || focusMoved(event.target)) return;
+    for (const target of targets(scope.opener)) {
+      if (!(target instanceof HTMLElement)) continue;
+      target.focus();
+      if (document.activeElement !== target) continue;
+      event.preventDefault();
+      return;
+    }
+  };
+}
