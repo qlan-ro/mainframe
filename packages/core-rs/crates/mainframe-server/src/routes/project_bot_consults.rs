@@ -20,7 +20,6 @@ use super::{create_chat, provider, require_bot};
 use crate::ctx::AppCtx;
 use crate::respond::{ApiError, ok};
 use crate::routes::body::RequestJson;
-use crate::routes::project_bots::check_text;
 
 const MAX_REQUEST_ID: usize = 200;
 
@@ -33,8 +32,11 @@ struct Home {
 #[path = "project_consult_drafts.rs"]
 mod context;
 use context::{DraftRef, drafts, prompt};
+#[path = "project_consult_checks.rs"]
+mod checks;
 #[path = "project_bot_handoffs.rs"]
 mod handoffs;
+use checks::{check_consult, check_message_id};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -45,6 +47,17 @@ struct ConsultBody {
     message_id: Option<String>,
     draft: Option<DraftRef>,
     file_reference: Option<FileReference>,
+    project_instructions: Option<String>,
+}
+
+impl ConsultBody {
+    fn turn_context(&self) -> TurnContext {
+        TurnContext {
+            file_reference: self.file_reference.clone(),
+            project_instructions: self.project_instructions.clone(),
+            ..TurnContext::default()
+        }
+    }
 }
 
 /// Clients match this text, so every chat a bot can't be asked from gets it.
@@ -82,49 +95,14 @@ async fn list(
     rows.map(ok).ok_or_else(wrong_home)
 }
 
-fn check_message_id(id: Option<&str>) -> Result<(), ApiError> {
-    if id.is_some_and(|id| id.is_empty() || id.len() > MAX_REQUEST_ID) {
-        return Err(ApiError::BadRequest(
-            "A messageId needs 1 to 200 characters".into(),
-        ));
-    }
-    Ok(())
-}
-
-fn check_consult(body: &ConsultBody, bot: &ProjectBot) -> Result<(), ApiError> {
-    let bad = |message: &str| ApiError::new(StatusCode::BAD_REQUEST, message);
-    if bot.coordinator {
-        return Err(bad("Only a specialist can be consulted"));
-    }
-    if bot.shared {
-        return Err(bad("Choose a private bot for a consult."));
-    }
-    let id = body.request_id.as_str();
-    if id.trim().is_empty() || id.len() > MAX_REQUEST_ID {
-        return Err(bad("A consult needs a requestId of 1 to 200 characters"));
-    }
-    check_message_id(body.message_id.as_deref())?;
-    if body.question.trim().is_empty() {
-        return Err(bad("A consult needs a question"));
-    }
-    if let Some(problem) = body
-        .file_reference
-        .as_ref()
-        .and_then(FileReference::problem)
-    {
-        return Err(bad(problem));
-    }
-    check_text(&body.question, "question")
-}
-
 /// Sends `prompt` as the chat's message keyed by `key` unless it already went.
-/// A referenced file reaches the provider on that turn only.
+/// `turn_context` reaches the provider on that turn only.
 pub(super) async fn ask_once(
     ctx: &AppCtx,
     chat_id: &str,
     key: &str,
     prompt: String,
-    file_reference: Option<FileReference>,
+    turn_context: TurnContext,
 ) -> Result<(), ApiError> {
     if was_asked(ctx, chat_id, key).await? {
         return Ok(());
@@ -140,10 +118,7 @@ pub(super) async fn ask_once(
         invocation: None,
         route: PromptRoute::Hold,
         message_id: Some(message_id),
-        turn_context: file_reference.map(|file_reference| TurnContext {
-            file_reference: Some(file_reference),
-            ..TurnContext::default()
-        }),
+        turn_context: Some(turn_context),
     };
     ctx.chat
         .chat_manager
@@ -274,7 +249,7 @@ async fn start_consult(
     let key = format!("bot-consult:{}", body.request_id);
     if !was_asked(ctx, &chat_id, &key).await? {
         let text = draft_once(&mut text, ctx, project, body).await?;
-        ask_once(ctx, &chat_id, &key, text, body.file_reference.clone()).await?;
+        ask_once(ctx, &chat_id, &key, text, body.turn_context()).await?;
     }
     let accepted = chat_id.clone();
     ctx.core

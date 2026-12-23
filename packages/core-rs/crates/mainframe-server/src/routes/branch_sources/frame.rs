@@ -1,3 +1,4 @@
+use super::history::Reviewed;
 use super::rows::{Row, project_rows};
 use crate::{ctx::AppCtx, respond::ApiError};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -39,12 +40,13 @@ impl Frame {
         encode(self)
     }
 
+    /// The first `count` rows as the owner reviewed them, for [`Self::reviewed`].
     pub fn anchor(&self, count: usize) -> Result<String, ApiError> {
         let rows = self
             .rows
             .get(..count)
             .ok_or_else(|| ApiError::Conflict("Shared history is incomplete.".into()))?;
-        fingerprint(rows.iter().map(|r| (r.role, &r.text)).collect::<Vec<_>>())
+        serde_json::to_string(&Reviewed::of(rows)).map_err(|_| unreadable())
     }
 
     pub fn count(&self) -> usize {
@@ -59,8 +61,8 @@ impl Frame {
     }
 
     pub fn reviewed(&self, source: &Source) -> bool {
-        self.anchor(source.count)
-            .is_ok_and(|value| value == source.prefix)
+        serde_json::from_str::<Reviewed>(&source.prefix)
+            .is_ok_and(|reviewed| reviewed.holds(&self.rows))
     }
 }
 

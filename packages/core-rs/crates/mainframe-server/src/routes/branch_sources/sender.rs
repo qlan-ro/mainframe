@@ -1,6 +1,6 @@
 use super::{
     cloud::{Cloud, Failure},
-    health::{Health, inspect},
+    health::{Ending, Health, inspect},
 };
 use crate::ctx::AppCtx;
 use mainframe_branch_channel::{Channel, Device, Grant, Kind, Side, transcript::Snapshot};
@@ -54,35 +54,39 @@ fn listed(
 }
 
 async fn serve(ctx: Weak<AppCtx>, cloud: Cloud, source: Arc<Source>, ended: bool) {
-    if !ended {
-        watch(&ctx, &cloud, &source).await;
-    }
-    while !finish(&ctx, &cloud, &source).await {
+    let ending = if ended {
+        Ending::Stopped
+    } else {
+        watch(&ctx, &cloud, &source).await
+    };
+    while !finish(&ctx, &cloud, &source, ending).await {
         tokio::time::sleep(TICK).await;
     }
 }
 
 /// Serves viewers until the share must end, or Cloud says it is gone.
-async fn watch(ctx: &Weak<AppCtx>, cloud: &Cloud, source: &Arc<Source>) {
+async fn watch(ctx: &Weak<AppCtx>, cloud: &Cloud, source: &Arc<Source>) -> Ending {
     let mut peers = HashMap::new();
     let mut tasks = JoinSet::new();
     let mut seen = None;
     loop {
         while let Some(done) = tasks.try_join_next() {
-            if done.is_ok_and(|end| end) {
-                return;
+            if let Ok(Some(ending)) = done {
+                return ending;
             }
         }
         peers.retain(|_, peer: &mut tokio::task::AbortHandle| !peer.is_finished());
-        let Some(app) = ctx.upgrade() else { return };
+        let Some(app) = ctx.upgrade() else {
+            return Ending::Stopped;
+        };
         if matches!(enabled(&app, source).await, Ok(false)) {
-            return;
+            return Ending::Stopped;
         }
         let health = inspect(&app, source, &mut seen, false).await;
         let dir = app.core.data_dir.clone();
         drop(app);
         match health {
-            Health::End => return,
+            Health::End(ending) => return ending,
             Health::Retry => {
                 tokio::time::sleep(TICK).await;
                 continue;
@@ -97,7 +101,7 @@ async fn watch(ctx: &Weak<AppCtx>, cloud: &Cloud, source: &Arc<Source>) {
                     });
                 }
             }
-            Err(Failure::Gone) => return,
+            Err(Failure::Gone) => return Ending::Stopped,
             Err(_) => tasks.abort_all(),
         }
         tokio::time::sleep(TICK).await;
@@ -105,7 +109,8 @@ async fn watch(ctx: &Weak<AppCtx>, cloud: &Cloud, source: &Arc<Source>) {
 }
 
 /// Records the end, asks Cloud to end the share, then forgets it. False means try again.
-async fn finish(ctx: &Weak<AppCtx>, cloud: &Cloud, source: &Arc<Source>) -> bool {
+/// An end recorded earlier keeps its own reason.
+async fn finish(ctx: &Weak<AppCtx>, cloud: &Cloud, source: &Arc<Source>, ending: Ending) -> bool {
     let Some(app) = ctx.upgrade() else {
         return true;
     };
@@ -113,14 +118,15 @@ async fn finish(ctx: &Weak<AppCtx>, cloud: &Cloud, source: &Arc<Source>) -> bool
     drop(app);
     let (id, ticket) = (source.source_id.clone(), source.ticket.clone());
     let marked = db
-        .call(move |db| branch_sources::end(db.connection(), &id, &ticket))
+        .call(move |db| branch_sources::end(db.connection(), &id, &ticket, ending.reason()))
         .await;
-    if marked.is_err()
-        || matches!(
-            cloud.end(source).await,
-            Err(Failure::Unavailable | Failure::Closed)
-        )
-    {
+    let Ok(reason) = marked else {
+        return false;
+    };
+    if matches!(
+        cloud.end(source, reason.as_deref()).await,
+        Err(Failure::Unavailable | Failure::Closed)
+    ) {
         return false;
     }
     let (id, ticket) = (source.source_id.clone(), source.ticket.clone());
@@ -129,24 +135,27 @@ async fn finish(ctx: &Weak<AppCtx>, cloud: &Cloud, source: &Arc<Source>) -> bool
         .is_ok()
 }
 
-async fn connect(ctx: Weak<AppCtx>, cloud: Cloud, source: Arc<Source>, offer: Grant) -> bool {
+async fn connect(
+    ctx: Weak<AppCtx>,
+    cloud: Cloud,
+    source: Arc<Source>,
+    offer: Grant,
+) -> Option<Ending> {
     if offer.binding.kind != Kind::Share || offer.binding.source_id != source.source_id {
-        return false;
+        return None;
     }
-    let Some(app) = ctx.upgrade() else {
-        return false;
-    };
+    let app = ctx.upgrade()?;
     let Ok(device) = Device::load(&app.core.data_dir).await else {
-        return false;
+        return None;
     };
     drop(app);
     let mut channel = match device.connect(&cloud.endpoint, &offer, Side::Owner).await {
         Ok(channel) => channel,
         Err(mainframe_branch_channel::Error::Unverified(_)) => {
             tracing::info!("viewer device waits for confirmation");
-            return false;
+            return None;
         }
-        Err(_) => return false,
+        Err(_) => return None,
     };
     stream(ctx, &cloud, &source, &offer, &mut channel).await
 }
@@ -163,14 +172,14 @@ async fn enabled(app: &AppCtx, source: &Source) -> Result<bool, mainframe_db::Db
         .await
 }
 
-/// True when the share must end for everyone.
+/// Why the share must end for everyone, or `None` when only this viewer left.
 async fn stream(
     ctx: Weak<AppCtx>,
     cloud: &Cloud,
     source: &Source,
     offer: &Grant,
     channel: &mut Channel,
-) -> bool {
+) -> Option<Ending> {
     let mut last = Snapshot::default();
     let mut seen = None;
     while let Ok(request) = channel.request().await {
@@ -178,7 +187,7 @@ async fn stream(
         let health = inspect(&app, source, &mut seen, true).await;
         let current = match health {
             Health::Live(Some(current)) => current,
-            Health::End => return true,
+            Health::End(ending) => return Some(ending),
             Health::Live(None) | Health::Retry => break,
         };
         if cloud.check(source, offer).await.is_err()
@@ -202,7 +211,7 @@ async fn stream(
         }
         tokio::time::sleep(Duration::from_millis(850)).await;
     }
-    false
+    None
 }
 
 #[cfg(test)]

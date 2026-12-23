@@ -90,3 +90,26 @@ fn attached_file_path_tags_decode_names_and_strip_tags_and_image_notes() {
         assert_eq!(out.clean_text, clean, "{name}");
     }
 }
+
+#[test]
+fn a_reloaded_prompt_shows_what_was_typed() {
+    let command =
+        "<mainframe-command name=\"launch-config\" id=\"cmd_1\">\nWrite it\n</mainframe-command>";
+    let file = "<attached_file_path name=\"a.md\" path=\"/data/a.md\" />";
+    let provider = "<command-message>review</command-message>\n<command-name>/review</command-name>\n<command-args>the API</command-args>";
+    for (sent, shown) in [
+        ("Fix it", Some("Fix it".to_owned())),
+        (&format!("{file}\n\nFix it"), Some("Fix it".to_owned())),
+        (command, Some("/launch-config".to_owned())),
+        (
+            &format!("{file}\n\n{command}"),
+            Some("/launch-config".to_owned()),
+        ),
+        (provider, Some("/review the API".to_owned())),
+        ("<command-name>/clear</command-name>", None),
+        (file, None),
+        ("", None),
+    ] {
+        assert_eq!(crate::shown_prompt(sent), shown, "{sent}");
+    }
+}

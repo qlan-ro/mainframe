@@ -30,7 +30,8 @@ pub struct TurnContext {
     pub project_memory: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_knowledge: Option<Vec<String>>,
-    /// Replaces the project's stored instructions for this turn only.
+    /// The team instructions of a shared project, empty when the team has none.
+    /// They replace the ones stored on this worker for this turn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_instructions: Option<String>,
     /// Counted against its own limit, not [`TURN_CONTEXT_MAX_BYTES`].
@@ -106,20 +107,19 @@ pub(crate) fn after_block(text: &str) -> Option<&str> {
 }
 
 /// What a turn's provider reads before the typed text: the bot block, the
-/// private block, then the referenced file. `context` overrides the project's
-/// instructions on this turn only. A consult takes only the referenced file,
-/// and a shared bot's turn never takes it.
+/// private block, then the referenced file. Supplied project instructions
+/// replace the stored ones on every turn of the sender's own bots, a consult
+/// included. A consult takes nothing else but the file, and a shared bot's turn
+/// takes none of it.
 #[must_use]
 pub fn turn_preamble(
     instructions: Option<TurnInstructions>,
     context: Option<&TurnContext>,
 ) -> Option<String> {
-    let reference = context
-        .and_then(|c| c.file_reference.as_ref())
-        .filter(|_| instructions.as_ref().is_none_or(|turn| !turn.shared));
-    let context = context.filter(|_| takes_private_context(instructions.as_ref()));
+    let own = context.filter(|_| instructions.as_ref().is_none_or(|turn| !turn.shared));
+    let context = own.filter(|_| takes_private_context(instructions.as_ref()));
     let bot = instructions.map(|mut turn| {
-        if let Some(project) = context.and_then(|c| c.project_instructions.as_ref()) {
+        if let Some(project) = own.and_then(|c| c.project_instructions.as_ref()) {
             turn.project.clone_from(project);
         }
         turn
@@ -127,7 +127,8 @@ pub fn turn_preamble(
     let blocks: Vec<String> = [
         bot.as_ref().and_then(TurnInstructions::render),
         context.and_then(|c| c.render(bot.is_none())),
-        reference.map(FileReference::render),
+        own.and_then(|c| c.file_reference.as_ref())
+            .map(FileReference::render),
     ]
     .into_iter()
     .flatten()
@@ -137,9 +138,18 @@ pub fn turn_preamble(
 
 /// Whether a turn of this chat reads the sender's private context: never a
 /// consult's or a shared bot's.
-#[must_use]
-pub fn takes_private_context(instructions: Option<&TurnInstructions>) -> bool {
+fn takes_private_context(instructions: Option<&TurnInstructions>) -> bool {
     instructions.is_none_or(|turn| !turn.consult && !turn.shared)
+}
+
+/// Whether the turn would read something else without `context`, its file
+/// aside, so a queued one must keep it.
+#[must_use]
+pub fn needs_context(instructions: Option<&TurnInstructions>, context: &TurnContext) -> bool {
+    if takes_private_context(instructions) {
+        return !context.is_empty();
+    }
+    context.project_instructions.is_some() && instructions.is_some_and(|turn| !turn.shared)
 }
 
 #[cfg(test)]

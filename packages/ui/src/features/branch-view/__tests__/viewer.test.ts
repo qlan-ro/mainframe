@@ -60,6 +60,7 @@ afterEach(() => vi.useRealTimers());
 
 it.each([
   ['the owner stopped sharing', new CloudError(404, 'share_not_found', ''), 'ended'],
+  ['the session became another conversation', new CloudError(410, 'share_history_changed', ''), 'changed'],
   ['the viewer left the project', new CloudError(404, 'project_not_found', ''), 'removed'],
 ])('says so when the connection drops because %s, and stops trying', async (_, refusal, status) => {
   vi.useFakeTimers();

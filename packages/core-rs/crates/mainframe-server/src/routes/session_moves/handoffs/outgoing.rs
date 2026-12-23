@@ -124,6 +124,7 @@ pub(super) async fn review(
         .await
         .map_err(git_error)?;
     parcel.check_size(&prepared.payload)?;
+    let losses = bot_exchanges::losses(&bot_exchanges::read(&ctx, &id).await?);
     let chat = id.clone();
     let shared = ctx
         .core
@@ -134,6 +135,7 @@ pub(super) async fn review(
         "git": prepared.review,
         "updatedAt": updated_at,
         "shared": shared,
+        "losses": losses,
         "advert": advert,
     })))
 }

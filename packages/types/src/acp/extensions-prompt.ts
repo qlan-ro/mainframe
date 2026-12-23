@@ -29,8 +29,9 @@ export type FileReference = z.infer<typeof FileReferenceSchema>;
 
 /**
  * The sender's private context for one turn: the provider reads it, Mainframe never stores or shows it.
- * `projectInstructions` replaces the project's stored instructions on that turn. `fileReference` has its
- * own limit and reaches a private consult too, never a shared bot.
+ * `projectInstructions` holds a shared project's team instructions, also when they are empty. They replace
+ * the ones stored on the worker on that turn. `fileReference` has its own limit. Both reach a private
+ * consult too, never a shared bot.
  */
 export const TurnContextSchema = z
   .object({
