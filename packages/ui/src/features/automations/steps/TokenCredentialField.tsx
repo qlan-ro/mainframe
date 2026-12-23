@@ -10,6 +10,7 @@ import { useState } from 'react';
 import { ExternalLink, Plug } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useSaveValue } from '@/features/credentials/use-save-value';
 import { mfToast } from '@/lib/toast';
 import { useAutomationsStore } from '../data/use-automations-store';
 import { PROVIDER_COPY, providerDisplayName } from './provider-copy';
@@ -22,13 +23,10 @@ export interface TokenCredentialFieldProps {
   connectLabel?: string;
 }
 
-function errorMessage(err: unknown): string | undefined {
-  return err instanceof Error ? err.message : undefined;
-}
-
 export function TokenCredentialField({ service, onChange, testId, connectLabel }: TokenCredentialFieldProps) {
   const gateway = useAutomationsStore((s) => s.gateway);
   const addCredential = useAutomationsStore((s) => s.addCredential);
+  const { save, explain, consent } = useSaveValue();
   const [open, setOpen] = useState(false);
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState(false);
@@ -40,13 +38,13 @@ export function TokenCredentialField({ service, onChange, testId, connectLabel }
     if (busy || !trimmed) return;
     setBusy(true);
     try {
-      await gateway.putCredential(service, trimmed);
+      await save(() => gateway.putCredential(service, trimmed));
       addCredential(service);
       onChange(service);
       setToken('');
       setOpen(false);
     } catch (err) {
-      mfToast.error(`Could not connect ${displayName}`, { description: errorMessage(err) });
+      mfToast.error(`Could not connect ${displayName}`, { description: explain(err) });
     } finally {
       setBusy(false);
     }
@@ -106,6 +104,7 @@ export function TokenCredentialField({ service, onChange, testId, connectLabel }
           Save
         </Button>
       </div>
+      {consent}
     </div>
   );
 }

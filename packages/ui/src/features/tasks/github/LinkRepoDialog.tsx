@@ -36,7 +36,7 @@ function RemoteRow({ remote }: { remote: GitHubRemote }): React.ReactElement {
 export function LinkRepoDialog(): React.ReactElement {
   const { port, projectId, linkRepo, closeDialog } = useGitHubSyncStore();
   const gateway = useAutomationsStore((s) => s.gateway);
-  const { busy, save } = useSaveGitHubToken();
+  const { busy, save, consent } = useSaveGitHubToken();
 
   const [remotes, setRemotes] = React.useState<GitHubRemote[]>([]);
   const [loadError, setLoadError] = React.useState<string | null>(null);
@@ -156,6 +156,7 @@ export function LinkRepoDialog(): React.ReactElement {
                 testId="tasks-github-credential"
               />
             )}
+            {consent}
           </div>
         </div>
 
