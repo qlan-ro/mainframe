@@ -14,4 +14,4 @@ Archiving a session, changing its worktree or running a Git action finishes even
 
 Approving a plan with Clear context removes the plan card on every device and shows the Stop button while the plan runs. Forking a chat that was compacted while idle no longer shows a /compact message you didn't send.
 
-A side chat moves with its session when you change the session's worktree, so its edits no longer land in the old folder.
+A side chat moves with its session when you change the session's worktree, so its edits no longer land in the old folder. Sending /clear first in an imported chat no longer hides its earlier messages after a restart.

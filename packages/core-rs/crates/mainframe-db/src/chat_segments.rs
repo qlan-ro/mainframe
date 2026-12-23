@@ -69,20 +69,16 @@ pub enum RecordOutcome {
     /// The provider replaced its session in-process (Claude `/clear`): a
     /// `context_reset` segment now runs on a new native row with this id.
     Reset { segment_id: String },
-    /// The active segment had not run a turn yet, so a differing id was the
-    /// adapter still resolving its own native id for this spawn (Codex
-    /// reports a local placeholder immediately, then the real thread id once
-    /// `thread/started` names it) rather than a genuine context reset: the
-    /// same native row and segment were rebound to the new id in place.
+    /// The stored id was not final yet (see `id_is_provisional`), so this is
+    /// no context reset: the same native row and segment were rebound to the
+    /// new id in place.
     Rebound,
     /// The chat has no segment rows (it does not exist).
     NoChat,
 }
 
 /// The `record_native_id` rule: set when empty, ignore when equal, rebind in
-/// place when different but the active segment never ran a turn (#772 live
-/// QA: Codex's spawn-time placeholder resolving into the real thread id from
-/// `thread/started` must not look like a context reset), and otherwise open a
+/// place when the stored id was provisional, and otherwise open a
 /// `context_reset` segment — an id closed segments rely on is never
 /// overwritten.
 pub(crate) fn record_native_id(
@@ -106,7 +102,7 @@ pub(crate) fn record_native_id(
             }
             RecordOutcome::Unchanged
         }
-        Some(_) if active(db, chat_id)?.is_some_and(|s| s.turn_count == 0) => {
+        Some(_) if id_is_provisional(db, chat_id, &native.adapter_id)? => {
             natives::set_native_id(db, &native.id, Some(native_id), path)?;
             RecordOutcome::Rebound
         }
@@ -123,6 +119,18 @@ pub(crate) fn record_native_id(
     };
     natives::write_mirror(db, chat_id)?;
     Ok(outcome)
+}
+
+/// A fork's id settles with its first result, and Codex reports a placeholder
+/// first. Claude's id is final at zero turns too: an imported chat has none.
+fn id_is_provisional(db: &Connection, chat_id: &str, adapter_id: &str) -> Result<bool, DbError> {
+    let forking: bool = db.query_row(
+        "SELECT pending_fork IS NOT NULL FROM chats WHERE id = ?",
+        [chat_id],
+        |row| row.get(0),
+    )?;
+    let empty = active(db, chat_id)?.is_some_and(|s| s.turn_count == 0);
+    Ok(forking || (empty && adapter_id != "claude"))
 }
 
 /// Plan "clear context", degraded recovery and `/clear`: the same adapter

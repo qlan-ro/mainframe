@@ -83,3 +83,22 @@ fn migration_repairs_the_parent_before_its_nested_fork() {
     assert_eq!(native.native_session_id.as_deref(), Some("nested-session"));
     assert_eq!(native.borrowed_from_chat_id, None);
 }
+
+#[test]
+fn a_forks_first_codex_thread_replaces_its_placeholder_in_place() {
+    let (_dir, db, pid) = open();
+    let (parent, _) = claude_then_codex(&db, &pid);
+    let ran = mainframe_db::SegmentResultDelta::default();
+    db.segments.add_result(&parent.id, &ran).unwrap();
+    let layout = db.segments.layout(&parent.id).unwrap();
+    let fork = fork_of(&db, &parent, Some(&plan_for(&layout)));
+
+    set_session(&db, &fork.id, "placeholder");
+    set_session(&db, &fork.id, "thread");
+
+    let copied = db.segments.layout(&fork.id).unwrap();
+    assert_eq!(copied.segments.len(), 2, "no context reset");
+    let active = copied.active().unwrap();
+    let native = copied.native(&active.native_session_ref).unwrap();
+    assert_eq!(native.native_session_id.as_deref(), Some("thread"));
+}
