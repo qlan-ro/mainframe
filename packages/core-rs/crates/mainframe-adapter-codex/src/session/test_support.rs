@@ -1,6 +1,7 @@
 //! A Codex session with no process behind it, and a sink that keeps what it
 //! draws.
 use super::*;
+use crate::session_state::SubAgentCard;
 use mainframe_adapter_api::ControlRequest;
 use mainframe_types::adapter::MessageMetadata;
 use mainframe_types::chat::MessageContent;
@@ -42,6 +43,19 @@ pub(super) fn connected() -> (CodexSession, Arc<JsonRpcClient>, mpsc::Receiver<V
     session.state.lock().unwrap().thread_id = Some("thread".into());
     session.config.lock().unwrap().model = Some("gpt-5.5".into());
     (session, client, lines)
+}
+
+/// A helper of the session, on the thread `child`.
+pub(super) fn open_child_card(session: &CodexSession) {
+    let card = SubAgentCard {
+        card_id: "call_1".into(),
+        title: "Helper".into(),
+        open: true,
+        resolved: false,
+        last_message: None,
+    };
+    let mut state = session.state.lock().unwrap();
+    state.sub_agent_cards.insert("child".into(), card);
 }
 
 /// The line `call` queues while it still waits for its answer.

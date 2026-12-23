@@ -45,13 +45,18 @@ impl ChatLifecycleManager {
         cell: &Arc<Mutex<ActiveChat>>,
         session: Arc<dyn mainframe_adapter_api::AdapterSession>,
     ) -> Result<InterruptOutcome, AdapterError> {
+        use mainframe_adapter_api::adapter::InputQuiescence;
+
         let Ok(_claim) = self.guards.lock_recover().interrupting.claim(chat_id) else {
             return Err(AdapterError::Message("Stop is already in progress".into()));
         };
         self.pause_interrupted_queue(chat_id, session.adapter_id());
+        // A helper that outlives the turn marks the chat working, and no result clears that.
+        let busy = session.input_quiescence() == InputQuiescence::Busy;
         let outcome = session.interrupt_with_outcome().await?;
         match outcome {
             InterruptOutcome::NothingToStop => self.repair_stale_working(chat_id, cell),
+            InterruptOutcome::Stopped if busy => self.repair_stale_working(chat_id, cell),
             InterruptOutcome::ForceStopped => {
                 let mut chat = cell.lock_recover().chat.clone();
                 self.mark_context_lost_if_needed(chat_id, &mut chat);

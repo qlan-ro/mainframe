@@ -1,6 +1,5 @@
-use super::test_support::{connected, handlers, next_line};
+use super::test_support::{connected, handlers, next_line, open_child_card};
 use super::*;
-use crate::session_state::SubAgentCard;
 use InputQuiescence::{Busy, Quiet};
 use mainframe_adapter_api::adapter::{FirstWrite, InputQuiescence, QueuedWriteGuard};
 use std::sync::atomic::{AtomicBool, AtomicUsize};
@@ -14,18 +13,6 @@ async fn send_queued(session: &CodexSession) -> Result<(), AdapterError> {
             Some("queued".into()),
         )
         .await
-}
-
-fn open_child_card(session: &CodexSession) {
-    let card = SubAgentCard {
-        card_id: "call_1".into(),
-        title: "Helper".into(),
-        open: true,
-        resolved: false,
-        last_message: None,
-    };
-    let mut state = session.state.lock().unwrap();
-    state.sub_agent_cards.insert("child".into(), card);
 }
 
 fn turn_started(handlers: &JsonRpcHandlers, thread: &str) {
