@@ -194,7 +194,7 @@ it('cuts very long turns before the count, and always keeps the newest two', asy
 
   expect(await h.history.trim()).toBe(true);
 
-  expect(h.liveIds()[0]).toBe('u3');
+  expect(h.liveIds()?.[0]).toBe('u3');
   expect(h.liveIds()).toHaveLength(1204);
 });
 
