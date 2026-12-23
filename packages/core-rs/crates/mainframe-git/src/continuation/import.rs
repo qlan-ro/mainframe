@@ -96,6 +96,8 @@ async fn build_worktree(
     let add = [
         "worktree",
         "add",
+        // Git still lists the path after someone deleted the folder by hand.
+        "--force",
         "--quiet",
         "--detach",
         "--no-checkout",

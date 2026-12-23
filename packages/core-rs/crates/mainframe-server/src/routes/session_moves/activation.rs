@@ -41,11 +41,11 @@ pub(in crate::routes::session_moves) async fn review(
 }
 
 async fn ready(
-    record: &Staging,
+    checkout: mainframe_git::ImportedContinuation,
     contents: &Contents,
+    fingerprint: &str,
     reviewed: Option<&str>,
 ) -> Result<String, ApiError> {
-    let checkout = imported(record).await?;
     if let Some(accepted) = reviewed {
         let latest = snapshot(&checkout, contents).await?;
         if latest.manifest.fingerprint != accepted {
@@ -58,7 +58,7 @@ async fn ready(
             &checkout.worktree_path,
             &contents.base,
             &contents.format,
-            &record.fingerprint,
+            fingerprint,
         )
         .await?;
     }
@@ -112,7 +112,6 @@ pub(in crate::routes::session_moves) async fn activate(
     };
     // Its own task, so a client that goes away can't lose a claimed next step.
     let activated = tokio::spawn(async move {
-        remember_completed(&ctx, &project, &receipt.move_id).await?;
         let chat = open(&ctx, &project, &receipt, reviewed_fingerprint.as_deref()).await?;
         let (move_id, chat_id) = (receipt.move_id, chat.id.clone());
         let next_step = next_step::deliver(ctx, project, move_id, chat_id).await?;
@@ -124,7 +123,8 @@ pub(in crate::routes::session_moves) async fn activate(
     })
 }
 
-/// A client opens a handed-over chat only after Cloud completed the offer.
+/// A client opens a handed-over chat only after Cloud completed the offer. A copy
+/// without its worktree is never marked, or nothing could replace it any more.
 async fn remember_completed(ctx: &AppCtx, project: &str, move_id: &str) -> Result<(), ApiError> {
     let (project, move_id) = (project.to_owned(), move_id.to_owned());
     let mark = move |db: &mainframe_db::DatabaseManager| {
@@ -162,7 +162,9 @@ async fn open(
         .as_ref()
         .ok_or_else(|| conflict("Missing conversation."))?;
     require_adapter(ctx, &data.adapter_id)?;
-    let worktree_path = ready(&record, data, reviewed).await?;
+    let checkout = imported(&record).await?;
+    remember_completed(ctx, project, &receipt.move_id).await?;
+    let worktree_path = ready(checkout, data, &record.fingerprint, reviewed).await?;
     let branch = match &record.branch {
         Some(name) => Some(
             check_out_branch(&target(&record), name)
@@ -208,8 +210,17 @@ pub(in crate::routes::session_moves) async fn drop_copy(
     project: &str,
     receipt: Receipt,
 ) -> Result<bool, ApiError> {
-    let _guard = ctx.chat.chat_manager.lock_project_folders(project).await;
     transfer::forget(ctx, &receipt.move_id).await;
+    unprepare(ctx, project, receipt).await
+}
+
+/// [`drop_copy`] that leaves what arrived, to prepare it again or elsewhere.
+pub(in crate::routes::session_moves) async fn unprepare(
+    ctx: &AppCtx,
+    project: &str,
+    receipt: Receipt,
+) -> Result<bool, ApiError> {
+    let _guard = ctx.chat.chat_manager.lock_project_folders(project).await;
     let Some(record) = read(ctx, project, &receipt).await? else {
         return Ok(false);
     };

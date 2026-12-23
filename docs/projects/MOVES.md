@@ -36,10 +36,12 @@ On the source worker, under `/api/chats/{chat}/move`:
 - `POST /offer/serve` sends the copy to the chosen recipient and nobody else.
 - `POST /offer/complete` makes the original read-only, with `member:<membership>` as its destination. `POST /offer/release` drops the copy of an offer that ended.
 
+The worker keeps its record of an offer when the chat or its project is removed, because only a signed-in device can withdraw the offer in Cloud. It deletes the copy at once, refuses to send it and lists the record with `chatDeleted: true`. The device withdraws the offer and then releases the record. Worker schema 81 lets the record outlive the chat. History cleanup skips a chat with an open offer.
+
 On the recipient's worker:
 
 - `POST /api/projects/handoffs/receive` opens the stream and receives in the background. `GET /api/projects/handoffs/{offer}` tells how far it is.
-- `POST /api/projects/{project}/continuations/take-over` prepares a worktree. The recipient looks through it with `continuations/review`. No agent starts until they send a message.
+- `POST /api/projects/{project}/continuations/take-over` prepares a worktree. The recipient looks through it with `continuations/review`. No agent starts until they send a message. If the worktree can't be prepared, what arrived stays and the recipient can try again or pick another project.
 - Cloud's `complete` comes first, then `continuations/activate`.
 - `POST /api/projects/handoffs/{offer}/discard` stops a transfer and removes the copy when the owner takes the chat back.
 

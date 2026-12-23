@@ -23,7 +23,24 @@ fn offered(chat: &str, recipient: &str) -> Outgoing {
         recipient_id: recipient.into(),
         fingerprint: "f".into(),
         offer_id: None,
+        chat_deleted: false,
     }
+}
+
+#[test]
+fn an_offer_outlives_its_chat_and_its_project_until_it_is_released() {
+    let (db, project, chat) = open();
+    let conn = db.connection();
+    keep(conn, &offered(&chat, "bo")).unwrap();
+    sent(conn, &chat, "one").unwrap();
+    let listed = || outgoing(conn).unwrap().pop().unwrap();
+    assert!(!listed().chat_deleted);
+    db.chats.mark_deleted(&chat).unwrap();
+    assert!(listed().chat_deleted);
+    db.projects.remove(&project).unwrap();
+    assert_eq!(listed().offer_id.as_deref(), Some("one"));
+    assert!(listed().chat_deleted);
+    assert!(release(conn, &chat, Some("one")).unwrap());
 }
 
 #[test]
@@ -73,8 +90,12 @@ fn a_received_copy_is_listed_until_it_becomes_a_chat() {
     let listed = incoming(conn).unwrap();
     assert_eq!(listed.len(), 1);
     assert_eq!(
-        (listed[0].title.as_str(), listed[0].completed),
-        ("Fix sign-in", true)
+        (
+            listed[0].title.as_str(),
+            listed[0].adapter_id.as_str(),
+            listed[0].completed
+        ),
+        ("Fix sign-in", "mock", true)
     );
     conn.execute("UPDATE continuations SET chat_id=?1, payload=NULL", [&chat])
         .unwrap();

@@ -19,6 +19,7 @@ mod parcel;
 mod serve;
 
 pub(super) use arriving::Arrivals;
+pub(crate) use kept::watch_kept;
 pub(super) use outgoing::refuse_offered;
 
 /// The accepted offer, as the signed-in device read it from Cloud.
@@ -70,6 +71,8 @@ struct Listed {
     chat_id: String,
     project_id: String,
     recipient_id: String,
+    /// The offer has to be withdrawn and then released: nothing is sent any more.
+    chat_deleted: bool,
     #[serde(flatten)]
     source: Source,
 }
@@ -84,6 +87,7 @@ async fn list(State(ctx): State<Arc<AppCtx>>) -> Result<Response, ApiError> {
                 chat_id: row.chat_id,
                 project_id: row.project_id,
                 recipient_id: row.recipient_id,
+                chat_deleted: row.chat_deleted,
                 source: Source {
                     source_id,
                     offer_id: row.offer_id,
