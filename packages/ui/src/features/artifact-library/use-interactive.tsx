@@ -13,11 +13,20 @@ function isInteractive(html: string) {
   return [...doc.querySelectorAll('*')].some((node) => [...node.attributes].some(({ name }) => /^on/i.test(name)));
 }
 
-/** One version at a time runs, when the person looking asks for it. `unsaved` text can't run: only a saved version does. */
-export function useInteractive(version: string, file: DecodedDraftFile | null, unsaved = false) {
+interface Page {
+  /** The version on screen. One at a time runs, when the person looking asks for it. */
+  version: string;
+  file: DecodedDraftFile | null;
+  /** False on a worker that can't run pages. */
+  runnable: boolean;
+  /** Changed text can't run: only a saved version does. */
+  unsaved?: boolean;
+}
+
+export function useInteractive({ version, file, runnable, unsaved = false }: Page) {
   const [allowed, setAllowed] = useState('');
   const html = file?.previewKind === 'html' ? file.text : null;
-  const offered = useMemo(() => !!html && isInteractive(html), [html]);
+  const offered = useMemo(() => runnable && !!html && isInteractive(html), [runnable, html]);
   const interactive = offered && !unsaved && allowed === version;
   return { offered, unsaved, interactive, toggle: () => setAllowed(interactive ? '' : version) };
 }

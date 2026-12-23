@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { CloudArtifact } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
+import type { CloudArtifact, CloudArtifactSnapshot } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
 import { getArtifactDraft, listArtifactDrafts, markArtifactPublished } from '@/lib/api/artifacts';
 import { useCloudAccount, type Account } from '../../cloud/account';
 import { CloudSync, bindLocalProject, refreshCloud } from '../../cloud/workspace';
@@ -13,6 +13,7 @@ import {
   workspaceAnswer,
 } from '../../cloud-team/__tests__/fixtures';
 import { draft, snapshot } from '../../published-artifacts/__tests__/fixtures';
+import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useProjectsStore } from '@/store/projects';
 import { ArtifactLibrary } from '../ArtifactLibrary';
 import { ArtifactLibraryDialog } from '../ArtifactLibraryDialog';
@@ -37,6 +38,12 @@ const artifact = (id: string, title: string, more: Partial<CloudArtifact> = {}):
 let artifacts: CloudArtifact[];
 let reviews: object[];
 let reachable: boolean;
+let bundle: CloudArtifactSnapshot['bundle'] | undefined;
+
+const read = (version: number) => {
+  const stored = snapshot(version);
+  return { ...stored, bundle: bundle ?? stored.bundle };
+};
 
 const transport: Account['transport'] = async ({ method, path, body }) => {
   if (!reachable) throw new TypeError('Couldn’t reach Mainframe Cloud.');
@@ -48,7 +55,7 @@ const transport: Account['transport'] = async ({ method, path, body }) => {
   if (method === 'POST') return { status: 201, body: { data: snapshot(1).version } };
   if (path.endsWith('artifact-folders')) return { status: 200, body: { data: [{ id: 'launch', name: 'Launch' }] } };
   if (path.includes('review')) return { status: 200, body: { data: reviews } };
-  if (id || /\/versions\/\d+$/.test(path)) return { status: 200, body: { data: snapshot(id ? 2 : 1) } };
+  if (id || /\/versions\/\d+$/.test(path)) return { status: 200, body: { data: read(id ? 2 : 1) } };
   return { status: 200, body: { data: artifacts } };
 };
 
@@ -75,6 +82,7 @@ beforeEach(() => {
   artifacts = [artifact('faq', 'Support FAQ'), artifact('brief', 'Launch brief', { folderId: 'launch' })];
   reviews = [];
   reachable = true;
+  bundle = undefined;
   vi.mocked(listArtifactDrafts).mockResolvedValue([{ ...draft, projectId: 'local', title: 'Interview notes' }]);
 });
 
@@ -154,6 +162,26 @@ it('shows the published version once a draft is published', async () => {
   await user.click(screen.getByTestId('published-submit'));
   expect(await screen.findByText('Published v1')).toBeVisible();
   expect(screen.queryByTestId('draft-publish')).toBeNull();
+});
+
+it.each([
+  ['This Mac', 'local', 1],
+  ['a personal worker', 'ssh:studio', 1],
+  ['a project worker, whose gateway serves no running page', 'workspace:build', 0],
+])('offers to run a draft and a published page on %s', async (_, workerId, buttons) => {
+  const before = getActiveDaemon();
+  onTestFinished(() => setActiveDaemon(before));
+  setActiveDaemon({ ...before, id: workerId });
+  const files = [{ path: 'index.html', contentBase64: btoa('<button>Order</button>') }];
+  bundle = { title: 'Order form', entrypoint: 'index.html', files };
+  vi.mocked(getArtifactDraft).mockResolvedValue({ ...draft, ...bundle, projectId: 'local' });
+  const { user } = open();
+  for (const name of [/^Private ?Interview notes/, /^Support FAQ/]) {
+    await user.click(await screen.findByRole('button', { name }));
+    expect(await screen.findByTestId('artifact-library-html-iframe')).toBeVisible();
+    expect(screen.queryAllByRole('button', { name: 'Interactive' })).toHaveLength(buttons);
+    await user.click(screen.getByTestId('artifact-back'));
+  }
 });
 
 it('says whose artifacts it shows and can be closed while it still loads', async () => {

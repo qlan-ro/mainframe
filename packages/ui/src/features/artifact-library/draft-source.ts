@@ -21,6 +21,7 @@ import {
 } from '@/lib/api/artifacts';
 import { type ArtifactPreviewsApi, artifactPreviews } from '@/lib/api/artifact-previews';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { isWorkspace } from '@/lib/daemon/workspace';
 import { WorkerUnavailable, workerApi } from '@/features/projects/placement/worker-client';
 import type { DraftLink } from './draft-links';
 import { currentDraftLinks } from './linked-workers';
@@ -43,7 +44,8 @@ export interface DraftSource {
   keep(draftId: string, input: DecideArtifactDraftInput): Promise<ArtifactDraft>;
   /** The title of a chat on that worker. */
   chatTitle(chatId: string): Promise<string | undefined>;
-  previews: ArtifactPreviewsApi;
+  /** Runs a page there. Absent on a project worker, whose gateway keeps running pages closed. */
+  previews?: ArtifactPreviewsApi;
 }
 
 const chatTitle = (workerId: string) => async (chatId: string) =>
@@ -64,7 +66,7 @@ export function activeDraftSource(workerId: string, projectId: string): DraftSou
     undo: (draftId, input) => undoAgentChange(projectId, draftId, input),
     keep: (draftId, input) => keepAgentChange(projectId, draftId, input),
     chatTitle: chatTitle(workerId),
-    previews: artifactPreviews(projectId),
+    previews: isWorkspace(workerId) ? undefined : artifactPreviews(projectId),
   };
 }
 
