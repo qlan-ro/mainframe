@@ -36,6 +36,7 @@ pub struct VoiceService {
     key: StoredKey,
     provider: Provider,
     live_limit: Duration,
+    limit_grace: Duration,
     end_retry: Duration,
     sessions: Sessions,
     /// Held while a session starts, so each one ends its predecessor.
@@ -47,6 +48,7 @@ impl VoiceService {
         Self {
             key: StoredKey(credentials),
             live_limit: config.live_limit,
+            limit_grace: config.limit_grace,
             end_retry: config.end_retry,
             provider: Provider::new(config),
             sessions: Sessions::default(),
@@ -185,7 +187,7 @@ impl VoiceService {
     /// The client ends its session at the limit; this covers one that is gone.
     fn end_at_limit(self: &Arc<Self>, session_id: String) {
         let service: Weak<Self> = Arc::downgrade(self);
-        let limit = self.live_limit;
+        let limit = self.live_limit + self.limit_grace;
         tokio::spawn(async move {
             tokio::time::sleep(limit).await;
             let Some(service) = service.upgrade() else {

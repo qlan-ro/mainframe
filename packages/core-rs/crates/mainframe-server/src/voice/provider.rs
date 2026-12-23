@@ -35,6 +35,8 @@ pub struct VoiceConfig {
     pub end_retry: Duration,
     /// How long one Live session may run.
     pub live_limit: Duration,
+    /// How much longer the daemon waits, so a client that is there ends its session first and says why.
+    pub limit_grace: Duration,
 }
 
 impl Default for VoiceConfig {
@@ -47,6 +49,7 @@ impl Default for VoiceConfig {
             end_timeout: Duration::from_secs(10),
             end_retry: Duration::from_secs(1),
             live_limit: Duration::from_secs(30 * 60),
+            limit_grace: Duration::from_secs(60),
         }
     }
 }

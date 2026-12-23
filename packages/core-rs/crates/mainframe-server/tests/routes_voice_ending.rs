@@ -1,6 +1,6 @@
 //! `/api/voice/live`: a paid session is ended, or the daemon keeps trying.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use reqwest::Method;
 use serde_json::{Value, json};
@@ -50,11 +50,22 @@ async fn a_session_ends_on_request_at_the_limit_and_with_its_key() {
     assert_eq!(status["data"]["activeSessionId"], Value::Null);
     assert_eq!(status["data"]["hasKey"], false);
 
-    let short = VoiceHarness::with(|config| config.live_limit = Duration::from_millis(50)).await;
+    let short = VoiceHarness::with(|config| {
+        config.live_limit = Duration::from_millis(50);
+        config.limit_grace = Duration::from_millis(400);
+    })
+    .await;
     short.set_key().await;
     short.mock("POST", LIVE, created("live_9")).await;
+    let asked = Instant::now();
     short.start().await;
+    let (_, status) = short.call(Method::GET, "/status", None).await;
+    assert_eq!(status["data"]["liveLimitMs"], 50);
     short.wait_for("/v1/live/sessions/live_9/attach").await;
+    assert!(
+        asked.elapsed() >= Duration::from_millis(450),
+        "the daemon ended it before a client that keeps the limit could"
+    );
     short.wait_for_active(Value::Null).await;
 }
 
