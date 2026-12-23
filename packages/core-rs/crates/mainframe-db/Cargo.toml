@@ -21,6 +21,7 @@ tracing = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 nanoid = { workspace = true }
+icu_normalizer = { workspace = true }
 mainframe-types = { workspace = true }
 
 [dev-dependencies]

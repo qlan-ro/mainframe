@@ -15,7 +15,11 @@ pub(super) fn name(raw: &str) -> Result<String, CredentialFailure> {
     let name = raw.trim();
     let length = name.chars().count();
     let refused = |c| text::is_unseen(c) || text::is_odd_space(c);
-    if length == 0 || length > MAX_CREDENTIAL_NAME_CHARS || name.chars().any(refused) {
+    if length == 0
+        || length > MAX_CREDENTIAL_NAME_CHARS
+        || name.contains("  ")
+        || name.chars().any(refused)
+    {
         return Err(CredentialFailure::InvalidName);
     }
     Ok(name.to_string())
@@ -147,6 +151,7 @@ mod tests {
                 assert!(!kept, "{:?}", hidden.escape_unicode());
             }
         }
+        assert!(name("Release  API").is_err(), "two spaces look like one");
     }
 
     #[test]

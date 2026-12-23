@@ -2,6 +2,7 @@
 //! about each credential. The value stays in the credential store, in the slot
 //! `label` names, and never reaches this database.
 
+use icu_normalizer::ComposingNormalizerBorrowed;
 use mainframe_types::credential::{CredentialAccess, CredentialPurpose};
 use mainframe_types::time::now_iso8601;
 use rusqlite::{Connection, Row, params};
@@ -80,31 +81,47 @@ pub fn find(db: &Connection, id: &str) -> Result<Option<CredentialRecord>, DbErr
     query_opt(db, &format!("{SELECT} WHERE id = ?"), [id])
 }
 
-/// An agent credential by id, or by name in any letter case. A credential of
-/// another purpose is not found.
+/// An agent credential by id, or by name as [`agent_name_taken`] compares it. A
+/// credential of another purpose is not found.
 pub fn find_for_agent(db: &Connection, key: &str) -> Result<Option<CredentialRecord>, DbError> {
-    query_opt(
-        db,
-        &format!(
-            "{SELECT} WHERE purpose = 'agent' AND (id = ?1 OR name = ?1 COLLATE NOCASE) \
-             ORDER BY id = ?1 DESC LIMIT 1"
-        ),
-        [key],
-    )
+    let mut agents = for_agents(db)?;
+    let name = folded(key);
+    let found = agents
+        .iter()
+        .position(|one| one.id == key)
+        .or_else(|| agents.iter().position(|one| folded(&one.name) == name));
+    Ok(found.map(|at| agents.swap_remove(at)))
+}
+
+pub fn for_agents(db: &Connection) -> Result<Vec<CredentialRecord>, DbError> {
+    let sql = format!("{SELECT} WHERE purpose = 'agent' ORDER BY created_at, rowid");
+    query_all(db, &sql, [])
+}
+
+/// A name without the differences a person can miss: letter case, and several
+/// ways to write the same letter.
+fn folded(name: &str) -> String {
+    let nfkc = ComposingNormalizerBorrowed::new_nfkc();
+    let lower: String = nfkc
+        .normalize(name)
+        .chars()
+        .flat_map(char::to_lowercase)
+        .collect();
+    nfkc.normalize(&lower).into_owned()
 }
 
 pub fn find_voice(db: &Connection) -> Result<Option<CredentialRecord>, DbError> {
     query_opt(db, &format!("{SELECT} WHERE purpose = 'voice'"), [])
 }
 
-/// Whether an agent credential other than `id` already has the name.
+/// Whether an agent credential other than `id` already has the name, or one
+/// that looks like it.
 pub fn agent_name_taken(db: &Connection, name: &str, id: &str) -> Result<bool, DbError> {
-    Ok(db.query_row(
-        "SELECT EXISTS (SELECT 1 FROM credentials
-         WHERE purpose = 'agent' AND name = ?1 COLLATE NOCASE AND id <> ?2)",
-        [name, id],
-        |row| row.get(0),
-    )?)
+    let name = folded(name);
+    let agents = for_agents(db)?;
+    Ok(agents
+        .iter()
+        .any(|one| one.id != id && folded(&one.name) == name))
 }
 
 pub fn rename(db: &Connection, id: &str, name: &str) -> Result<bool, DbError> {
@@ -248,4 +265,36 @@ pub fn replace_signing_key(db: &Connection, public_key: &str) -> Result<(), DbEr
         params![public_key, now_iso8601()],
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_that_looks_like_another_is_taken() {
+        let conn = &Connection::open_in_memory().unwrap();
+        crate::migrations::run_migrations(conn, crate::migrations::LATEST_VERSION).unwrap();
+        let new = NewCredential {
+            id: "c1".into(),
+            name: "B\u{fc}ro API".into(),
+            purpose: CredentialPurpose::Agent,
+            hosts: vec!["api.example.com".into()],
+            access: CredentialAccess::Read,
+            label: "credential:c1".into(),
+        };
+        insert(conn, &new).unwrap();
+        for (name, same) in [
+            ("b\u{fc}ro api", true),
+            ("BU\u{308}RO API", true),
+            ("B\u{fc}ro \u{ff21}\u{ff30}\u{ff29}", true),
+            ("Buro API", false),
+        ] {
+            let taken = agent_name_taken(conn, name, "c2").unwrap();
+            assert_eq!(taken, same, "{name}");
+            let found = find_for_agent(conn, name).unwrap();
+            assert_eq!(found.is_some(), same, "{name}");
+            assert!(!agent_name_taken(conn, name, "c1").unwrap());
+        }
+    }
 }

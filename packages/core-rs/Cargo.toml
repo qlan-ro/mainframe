@@ -62,6 +62,8 @@ base64 = "0.23"
 zeroize = "1"
 # Ed25519 signatures of credential approvals; the same library TLS already links.
 aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys", "alloc"] }
+# Unicode normalization of names; already in the tree through `url`.
+icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
 cssparser = "0.38"
 html5ever = "0.40"
 percent-encoding = "2"

@@ -2126,6 +2126,7 @@ dependencies = [
 name = "mainframe-db"
 version = "0.0.0"
 dependencies = [
+ "icu_normalizer",
  "mainframe-runtime",
  "mainframe-types",
  "nanoid",
