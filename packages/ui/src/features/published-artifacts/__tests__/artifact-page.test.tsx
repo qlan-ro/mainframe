@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import type { CloudRequest } from '@qlan-ro/mainframe-client-core/api/cloud';
@@ -135,7 +135,8 @@ it('attaches a review request, a comment and an issue to the version on screen',
   expect(await screen.findByText('This version needs a title', { selector: 'p' })).toBeVisible();
   expect(screen.getByTestId('artifact-view-comments')).toHaveTextContent('1');
 
-  await user.selectOptions(screen.getByLabelText('Issue', { exact: true }), sampleIssue.id);
+  fireEvent.keyDown(screen.getByRole('combobox', { name: 'Issue' }), { key: 'Enter' });
+  await user.click(await screen.findByRole('option', { name: sampleIssue.title }));
   await user.click(screen.getByRole('button', { name: 'Link issue' }));
   expect(await screen.findByText(sampleIssue.title, { selector: 'li' })).toBeVisible();
 

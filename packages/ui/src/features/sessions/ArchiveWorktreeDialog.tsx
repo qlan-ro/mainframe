@@ -23,6 +23,21 @@ import {
 } from '@/components/ui/alert-dialog';
 import { useArchivePrompt } from '@/features/sessions/runtime/archive-confirm-bridge';
 
+function WhatIsKept() {
+  return (
+    <AlertDialogDescription asChild>
+      <div className="text-left">
+        <p>You can also delete its worktree. These are always kept:</p>
+        <ul className="mt-1.5 list-disc space-y-1 pl-4">
+          <li>The conversation, in Archived sessions</li>
+          <li>A worktree with uncommitted changes, or used by another open session</li>
+          <li>A branch with commits that are nowhere else</li>
+        </ul>
+      </div>
+    </AlertDialogDescription>
+  );
+}
+
 export function ArchiveWorktreeDialog() {
   const pending = useArchivePrompt((s) => s.pending);
   const resolve = useArchivePrompt((s) => s.resolve);
@@ -31,14 +46,10 @@ export function ArchiveWorktreeDialog() {
   // modal while it is still open leaves `pointer-events: none` on <body>.
   return (
     <AlertDialog open={pending != null} onOpenChange={(o) => !o && resolve('cancel')}>
-      <AlertDialogContent data-testid="sessions-archive-confirm-dialog">
+      <AlertDialogContent data-testid="sessions-archive-confirm-dialog" className="sm:max-w-lg">
         <AlertDialogHeader>
-          <AlertDialogTitle>Archive session</AlertDialogTitle>
-          <AlertDialogDescription>
-            This session has an associated worktree. Delete it too, or keep it on disk? A worktree that another open
-            session uses, or that has uncommitted changes, is kept either way. If its branch has commits nowhere else,
-            the worktree goes but the branch stays.
-          </AlertDialogDescription>
+          <AlertDialogTitle>Archive this session?</AlertDialogTitle>
+          <WhatIsKept />
         </AlertDialogHeader>
         <AlertDialogFooter>
           {/* preventDefault stops Radix's own close — otherwise onOpenChange
@@ -61,7 +72,7 @@ export function ArchiveWorktreeDialog() {
               resolve({ deleteWorktree: false });
             }}
           >
-            Keep worktree
+            Archive, keep worktree
           </AlertDialogAction>
           <AlertDialogAction
             data-testid="sessions-archive-delete-worktree"
@@ -71,7 +82,7 @@ export function ArchiveWorktreeDialog() {
               resolve({ deleteWorktree: true });
             }}
           >
-            Delete worktree
+            Archive and delete worktree
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

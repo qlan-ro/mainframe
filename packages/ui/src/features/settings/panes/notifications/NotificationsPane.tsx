@@ -45,7 +45,7 @@ function ChatNotifications({ port }: { port: number }) {
   return (
     <SettingGroup title="Chat">
       <ToggleRow
-        label="Task Complete"
+        label="Task complete"
         description="Notify when a task finishes"
         checked={chat.taskComplete}
         onChange={(v) => patchChat('taskComplete', v)}
@@ -59,7 +59,7 @@ function ChatNotifications({ port }: { port: number }) {
         testId="settings-notify-delegated-chat-results-toggle"
       />
       <ToggleRow
-        label="Session Error"
+        label="Session error"
         description="Notify when a session encounters an error"
         checked={chat.sessionError}
         onChange={(v) => patchChat('sessionError', v)}
@@ -86,21 +86,21 @@ function PermissionNotifications({ port }: { port: number }) {
     <SettingGroup title="Permissions">
       <RequestToastSettings />
       <ToggleRow
-        label="Tool Request"
+        label="Tool request"
         description="Notify when the agent requests a tool permission"
         checked={permission.toolRequest}
         onChange={(v) => patchPermission('toolRequest', v)}
         testId="settings-notify-tool-request-toggle"
       />
       <ToggleRow
-        label="User Question"
+        label="User question"
         description="Notify when the agent asks a question"
         checked={permission.userQuestion}
         onChange={(v) => patchPermission('userQuestion', v)}
         testId="settings-notify-user-question-toggle"
       />
       <ToggleRow
-        label="Plan Approval"
+        label="Plan approval"
         description="Notify when a plan requires approval"
         checked={permission.planApproval}
         onChange={(v) => patchPermission('planApproval', v)}

@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { Failure } from './settings/Failure';
 import { useAdapters } from '@/store/adapters';
 import { useSettingsStore } from '@/store/settings';
 import { resolveDefaultAdapterId } from '../sessions/new-thread/default-adapter';
@@ -205,18 +206,14 @@ export function NewBotDialog({ id, close }: { id: string; close: () => void }) {
             disabled={busy}
           />
           {!adapters.length && <p role="status">Install a provider to create a bot.</p>}
-          {error && (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          )}
+          <Failure>{error}</Failure>
           <DialogFooter>
             {visibility.choose && (
               <Button variant="ghost" className="mr-auto" type="button" disabled={busy} onClick={visibility.choose}>
                 Create shared bot…
               </Button>
             )}
-            <Button data-testid="bot-cancel" type="button" variant="secondary" onClick={close} disabled={busy}>
+            <Button data-testid="bot-cancel" type="button" variant="outline" onClick={close} disabled={busy}>
               Cancel
             </Button>
             <Button data-testid="bot-create" type="submit" disabled={!valid || busy}>

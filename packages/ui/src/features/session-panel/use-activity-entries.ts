@@ -5,7 +5,12 @@ import { useChatExtras } from '@/features/chat/runtime/chat-extras';
 import { useLiveMessages } from '@/features/chat/runtime/use-live-messages';
 import { useSessionItems } from '@/features/chat/orchestration/use-session-items';
 import { delegatedTasksOf } from '@/features/sessions/view-model/agent-provenance';
-import { type ActivityTaskSnapshot, subscribeActivityTasks, updateActivityTasks } from './activity-task-poll';
+import {
+  type ActivityTaskSnapshot,
+  retryActivityTasks,
+  subscribeActivityTasks,
+  updateActivityTasks,
+} from './activity-task-poll';
 import {
   agentsAwaiting,
   anchorEntries,
@@ -58,6 +63,9 @@ function reconcileTasks(snapshot: ActivityTaskSnapshot | undefined, liveTasks: P
 
 const identity = (messages: readonly TranscriptMessage[]) => messages;
 
+/** A chat the daemon does not have yet has no tasks to read. */
+const isSaved = (chatId: string | undefined): chatId is string => !!chatId && !chatId.startsWith('__LOCALID_');
+
 export function useActivityEntries() {
   const messages = useLiveMessages(identity);
   const extras = useChatExtras();
@@ -73,7 +81,7 @@ export function useActivityEntries() {
   const moved = useHasMoved(useActiveWorkerId(), chatId ?? '');
 
   useEffect(() => {
-    if (!chatId || chatId.startsWith('__LOCALID_')) return;
+    if (!isSaved(chatId)) return;
     return subscribeActivityTasks(chatId, setLoaded);
   }, [chatId]);
 
@@ -97,11 +105,15 @@ export function useActivityEntries() {
     ).sort((a, b) => b.startedAt - a.startedAt);
   }, [messages, loaded, chatId, liveTasks, delegated, permissions, hasMore, moved]);
 
+  const snapshot = loaded?.chatId === chatId ? loaded : undefined;
   return {
     entries,
     chatId,
     adapterId: extras?.state.chatConfig?.adapterId,
-    loadError: loaded?.chatId === chatId ? (loaded?.error ?? null) : null,
+    /** Whether the task list has been read, so what `entries` holds is all there is. */
+    known: !isSaved(chatId) || snapshot?.tasks !== undefined,
+    loadError: snapshot?.error ?? null,
+    retry: () => retryActivityTasks(chatId ?? ''),
     now,
   };
 }

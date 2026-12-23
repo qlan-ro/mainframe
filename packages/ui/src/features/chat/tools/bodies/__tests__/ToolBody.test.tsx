@@ -168,7 +168,8 @@ it('prints a command and what it wrote without escape sequences, whole or cut sh
   ].join('\n');
   const args = { command: 'ls', description: 'List files' };
   const { rerender } = render(body(part('Bash', args, printed)));
-  expect(screen.getByTestId('chat-bash-description')).toHaveTextContent('List files');
+  // The row above is named by it already.
+  expect(screen.queryByText('List files')).toBeNull();
   expect(screen.getByRole('region', { name: 'Command output' })).toHaveAttribute('tabindex', '0');
   expect(screen.getByTestId('chat-bash-output').textContent).toBe('$ lsokdocsplain\nlast');
 

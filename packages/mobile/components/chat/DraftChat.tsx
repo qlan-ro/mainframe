@@ -9,6 +9,8 @@ import { useServersStore } from '../../store/servers';
 import { useProjectsStore } from '../../store/projects';
 import { ChatHeader } from './ChatHeader';
 import { Composer } from './Composer';
+import { ComposerNotes } from './composer/ComposerNotes';
+import { useProjectBots } from '../../hooks/useProjectBots';
 import { useNewSessionVoice } from '../voice/useNewSessionVoice';
 
 export function DraftChat() {
@@ -19,6 +21,7 @@ export function DraftChat() {
   const [draftKey] = useState(() =>
     composerDraftKey(useServersStore.getState().activeId, DRAFT_CHAT_ID, projectId ?? ''),
   );
+  const bots = useProjectBots(projectId);
   const open = useRef(true);
   useEffect(() => {
     open.current = true;
@@ -40,6 +43,7 @@ export function DraftChat() {
     <View className="flex-1 bg-mv-content">
       <ChatHeader chat={undefined} isWorking={false} title="New session" />
       <View className="flex-1" />
+      <ComposerNotes chatId={DRAFT_CHAT_ID} draftKey={draftKey} projectId={projectId ?? undefined} bots={bots} />
       <Composer
         shared
         voice={voice}

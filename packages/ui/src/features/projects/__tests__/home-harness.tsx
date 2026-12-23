@@ -17,6 +17,9 @@ const fake = vi.hoisted(() => ({
   tasks: vi.fn(),
   attached: new Set<string>(),
   open: vi.fn(),
+  openOn: vi.fn(),
+  askedBy: undefined as string | undefined,
+  threads: [] as { id: string; title: string }[],
   consults: vi.fn(),
   list: vi.fn(),
   drafts: vi.fn(),
@@ -59,19 +62,24 @@ vi.mock('@/features/chat/runtime/chat-extras', () => ({
     select({
       state: {
         chatId: fake.chat,
-        chatConfig: { id: fake.chat, projectId: fake.project, noProject: fake.chat.startsWith('scratch') },
+        chatConfig: {
+          id: fake.chat,
+          projectId: fake.project,
+          noProject: fake.chat.startsWith('scratch'),
+          askedByChatId: fake.askedBy,
+        },
       },
     }),
 }));
 vi.mock('../../sessions/use-projects', () => ({
   useProjects: () => ({ projects: [{ id: fake.project, name: 'Northwind', path: '/studio/northwind', kind: 'path' }] }),
 }));
-vi.mock('../../sessions/runtime/use-thread-items', () => ({ useThreadItems: () => [] }));
+vi.mock('../../sessions/runtime/use-thread-items', () => ({ useThreadItems: () => fake.threads }));
 vi.mock('@assistant-ui/react', async (original) => ({
   ...(await original<typeof import('@assistant-ui/react')>()),
   useAui: () => ({ threads: {} }),
 }));
-vi.mock('@/lib/session-nav', () => ({ openSessionById: fake.open }));
+vi.mock('@/lib/session-nav', () => ({ openSessionById: fake.open, openSessionOn: fake.openOn }));
 vi.mock('@/features/sessions/runtime/use-chat-controller', () => ({
   useChatController: (id: string) => {
     const state = {
@@ -157,6 +165,8 @@ function app() {
 beforeEach(() => {
   fake.chat = 'home';
   fake.project = 'p';
+  fake.askedBy = undefined;
+  fake.threads = [];
   fake.tasks.mockResolvedValue([]);
   fake.drafts.mockResolvedValue([{ id: 'draft', projectId: 'p', title: 'Private brief' }]);
   fake.consults.mockResolvedValue([]);

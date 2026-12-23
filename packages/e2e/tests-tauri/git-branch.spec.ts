@@ -663,8 +663,9 @@ test.describe('§git-branch — session branch popover', () => {
     await expect(conflictView).toContainText('conflict.txt');
     await expect(page.getByTestId('git-branch-search')).toHaveCount(0);
 
-    // Abort closes the dialog outright — it does not fall back to the branch list.
+    // Abort asks first, then closes the dialog outright — it does not fall back to the branch list.
     await page.getByTestId('git-conflict-abort').click();
+    await page.getByTestId('git-confirm-dialog-confirm').click();
     await expect(conflictView).toHaveCount(0, { timeout: 10_000 });
 
     expect(git(worktreePath, ['status', '--porcelain']).trim()).toBe('');

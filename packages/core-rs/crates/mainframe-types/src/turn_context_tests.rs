@@ -98,16 +98,23 @@ fn a_shared_bot_takes_nothing_from_the_sender() {
 }
 
 #[test]
-fn a_consult_and_an_empty_context_add_no_private_block() {
-    let consult = turn_preamble(Some(bot(true)), Some(&context(Some("Cloud rule")))).unwrap();
-    for private in [OPEN, "metric", "Northwind", "navy"] {
+fn a_consult_reads_the_projects_knowledge_and_no_memory() {
+    let sent = context(None);
+    let consult = turn_preamble(Some(bot(true)), Some(&sent)).unwrap();
+    assert!(consult.contains("Project knowledge:\n- Use navy for launch buttons."));
+    for private in [OPEN, "metric", "Northwind"] {
         assert!(!consult.contains(private), "{private}: {consult}");
     }
-    assert!(needs_context(
-        Some(&bot(true)),
-        &context(Some("Cloud rule"))
-    ));
-    assert!(!needs_context(Some(&bot(true)), &context(None)));
+    assert!(needs_context(Some(&bot(true)), &sent));
+    let memory = TurnContext {
+        project_knowledge: None,
+        ..sent
+    };
+    assert!(!needs_context(Some(&bot(true)), &memory));
+}
+
+#[test]
+fn an_empty_context_adds_no_block() {
     assert_eq!(turn_preamble(None, Some(&TurnContext::default())), None);
     assert_eq!(turn_preamble(None, None), None);
 }

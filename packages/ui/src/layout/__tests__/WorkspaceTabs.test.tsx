@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { LaunchConfiguration, LaunchProcessStatus } from '@qlan-ro/mainframe-types';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { claimTerminalFocus } from '@/features/terminal/terminal-focus';
+import { editorBufferKey, htmlBufferKey, useEditorStore } from '@/store/editor';
 import { useLayoutStore } from '@/store/layout';
 import type { RunTab } from '@/store/run-pane';
 import { onSurfaceIntent } from '@/store/surface-intents';
@@ -210,4 +211,21 @@ it('scrolls to the selected tab, and to the next one when the selection moves', 
   expect(scrolled()).toEqual(['workspace-tab-shell']);
   act(() => useLayoutStore.getState().activateRunTab('pane-1', 'web'));
   expect(scrolled()).toEqual(['workspace-tab-shell', 'workspace-tab-web']);
+});
+
+it('marks a file tab with unsaved edits until they are saved, an HTML file by where the daemon found it', () => {
+  const htmlIdentity = JSON.stringify(['project', '/p/page.html']);
+  openTabs(
+    { id: 'ts', kind: 'code', title: 'a.ts', path: 'a.ts', mode: 'permanent' },
+    { id: 'html', kind: 'code', title: 'page.html', path: 'page.html', mode: 'permanent', htmlIdentity },
+  );
+  render();
+  const marked = () => screen.queryAllByRole('img', { name: 'Unsaved' }).map((dot) => dot.dataset.testid);
+  expect(marked()).toEqual([]);
+  const { setBuffer } = useEditorStore.getState();
+  const keys = [editorBufferKey('a.ts', { projectId: 'proj-1' }), htmlBufferKey(htmlIdentity, 'proj-1')];
+  act(() => keys.forEach((key) => setBuffer(key, 'x', true)));
+  expect(marked()).toEqual(['workspace-tab-unsaved-ts', 'workspace-tab-unsaved-html']);
+  act(() => keys.forEach((key) => setBuffer(key, 'x', false)));
+  expect(marked()).toEqual([]);
 });

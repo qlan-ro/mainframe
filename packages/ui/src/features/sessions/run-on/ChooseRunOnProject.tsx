@@ -2,7 +2,6 @@
 import { useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { inProjectWorkspace } from '@/lib/daemon/workspace';
 import { useAddProject } from '../use-add-project';
 import { useProjects } from '../use-projects';
 import { CloneMissing } from './CloneMissing';
@@ -19,17 +18,14 @@ function AddHere({ view, onClone }: { view: RunOnArrivalView; onClone: () => voi
   const { reloadProjects } = useProjects();
   const addProject = useAddProject(reloadProjects);
   async function addFolder() {
-    const projectId = await addProject();
+    const projectId = await addProject(view.handoff.origin.project?.name);
     if (projectId) view.confirmProject(projectId);
   }
   return (
     <>
-      {/* A project worker doesn't let a member browse its folders. */}
-      {!inProjectWorkspace() && (
-        <Button size="sm" variant="outline" data-testid="run-on-add-folder" onClick={() => void addFolder()}>
-          Add folder…
-        </Button>
-      )}
+      <Button size="sm" variant="outline" data-testid="run-on-add-folder" onClick={() => void addFolder()}>
+        Add folder…
+      </Button>
       <Button size="sm" variant="outline" data-testid="run-on-clone" onClick={onClone}>
         Clone…
       </Button>

@@ -24,7 +24,7 @@ import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
 import { ZoomableImage } from '@/features/chat/parts/ZoomableImage';
 import { ViewerShell } from './ViewerShell';
-import { Segmented } from './Segmented';
+import { Segmented } from '@/components/ui/segmented';
 import { checkerStyle } from './viewer-checker';
 import { splitImageStatus } from './viewer-status';
 
@@ -116,8 +116,9 @@ export function ImageViewer({ src, alt = '', path }: ImageViewerProps) {
         </Button>
       </Hint>
       <Segmented
+        size="sm"
         value={fitMode}
-        onChange={(id) => handleFitToggle(id as FitMode)}
+        onChange={handleFitToggle}
         options={[
           { id: 'fit', label: 'Fit', icon: <Maximize2 aria-hidden />, testId: 'viewer-image-fit-toggle' },
           { id: 'actual', label: '100%', testId: 'viewer-image-actual-toggle' },

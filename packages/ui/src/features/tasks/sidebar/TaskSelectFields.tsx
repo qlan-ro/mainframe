@@ -5,29 +5,18 @@
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { TodoPriority, TodoStatus, TodoType } from '@/lib/api/todos';
-
-const TYPES: TodoType[] = [
-  'bug',
-  'feature',
-  'enhancement',
-  'documentation',
-  'question',
-  'wont_fix',
-  'duplicate',
-  'invalid',
-];
-const PRIORITIES: TodoPriority[] = ['low', 'medium', 'high', 'critical'];
-const STATUSES: TodoStatus[] = ['open', 'in_progress', 'done'];
+import { PRIORITIES, PRIORITY_NAMES, STATUSES, STATUS_NAMES, TYPES, TYPE_NAMES } from '../task-names';
 
 interface EnumFieldProps<T extends string> {
   label: string;
   testId: string;
   options: readonly T[];
+  names: Record<T, string>;
   value: T;
   onChange: (value: T) => void;
 }
 
-function EnumField<T extends string>({ label, testId, options, value, onChange }: EnumFieldProps<T>) {
+function EnumField<T extends string>({ label, testId, options, names, value, onChange }: EnumFieldProps<T>) {
   return (
     <div className="flex flex-col gap-1.5">
       <Label>{label}</Label>
@@ -38,7 +27,7 @@ function EnumField<T extends string>({ label, testId, options, value, onChange }
         <SelectContent>
           {options.map((option) => (
             <SelectItem key={option} value={option}>
-              {option.replace('_', ' ')}
+              {names[option]}
             </SelectItem>
           ))}
         </SelectContent>
@@ -66,11 +55,19 @@ export function TaskSelectFields({
 }: TaskSelectFieldsProps) {
   return (
     <div className="grid grid-cols-3 gap-3">
-      <EnumField label="Type" testId="tasks-edit-type" options={TYPES} value={type} onChange={onTypeChange} />
+      <EnumField
+        label="Type"
+        testId="tasks-edit-type"
+        options={TYPES}
+        names={TYPE_NAMES}
+        value={type}
+        onChange={onTypeChange}
+      />
       <EnumField
         label="Priority"
         testId="tasks-edit-priority"
         options={PRIORITIES}
+        names={PRIORITY_NAMES}
         value={priority}
         onChange={onPriorityChange}
       />
@@ -78,6 +75,7 @@ export function TaskSelectFields({
         label="Status"
         testId="tasks-edit-status"
         options={STATUSES}
+        names={STATUS_NAMES}
         value={status}
         onChange={onStatusChange}
       />

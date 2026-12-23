@@ -1,14 +1,16 @@
 import { useState, type Ref } from 'react';
 import { TURN_CONTEXT_LIMITS, type BotDirectory, type Project, type ProjectBot } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { Segmented } from '@/components/ui/segmented';
+import { isWorkspace } from '@/lib/daemon/workspace';
 import { useDaemonPort } from '../../sessions/runtime/daemon-port-context';
 import { SettingRow } from '../../settings/panes/shared/SettingRow';
 import { SettingsSection } from '../../settings/panes/shared/SettingsSection';
-import { refreshBots, saveInstructions } from '../bot-directory';
+import { refreshBots, saveInstructions, useOpenBot } from '../bot-directory';
 import { MacBotsLink } from '../placement/MacBotsLink';
 import {
   coordinatorSlot,
+  coordinatorWorker,
   defaultWorkerOf,
   originKey,
   setCoordinatorWorker,
@@ -17,7 +19,7 @@ import {
 } from '../placement/placement-store';
 import { useStartedLock } from '../placement/use-started-lock';
 import { choiceLabel, useWorkerChoices, WorkerPicker } from '../placement/WorkerSelect';
-import { workerApi } from '../placement/worker-client';
+import { workerApi, workerLabel } from '../placement/worker-client';
 import { readMemory, writeMemory } from '../PrivateMemory';
 import { TextDialog } from './TextDialog';
 
@@ -69,9 +71,41 @@ function MyInstructions({ project, directory, coordinator, reload, firstRef }: P
   );
 }
 
-function Memory({ memoryKey, coordinator }: Props) {
+/** Its instructions and delegation live on the worker it runs on, so they can't be changed from here. */
+function KeptElsewhere({ project, coordinator, worker, firstRef }: Props & { worker: string }) {
+  const openBot = useOpenBot();
+  return (
+    <SettingRow
+      label="My instructions and delegation"
+      testId="coordinator-elsewhere"
+      description={`${coordinator.name} runs on ${worker} and reads these there. Switch to ${worker} to change them.`}
+    >
+      <Button
+        ref={firstRef}
+        variant="outline"
+        size="xs"
+        data-testid="coordinator-elsewhere-open"
+        onClick={() => void openBot(project.id)}
+      >
+        Open {coordinator.name}
+      </Button>
+    </SettingRow>
+  );
+}
+
+function memoryUse({ coordinator, origin }: Props, elsewhere?: string) {
+  const kept = 'It’s kept on this Mac and read only in your private chats.';
+  if (!elsewhere) return `What ${coordinator.name} keeps in mind about you in this project. ${kept}`;
+  const here = workerLabel(origin.workerId);
+  return `What bots keep in mind about you in this project’s chats on ${here}. ${coordinator.name} runs on ${elsewhere} and doesn’t read it. ${kept}`;
+}
+
+function Memory(props: Props & { elsewhere?: string }) {
+  const { memoryKey, origin, elsewhere } = props;
   const [editing, edit] = useState(false);
   const [memory, setMemory] = useState(() => readMemory(memoryKey));
+  if (isWorkspace(origin.workerId))
+    return <SettingRow label="Memory" testId="project-memory-off" description="Never sent to a project worker." />;
   return (
     <SettingRow label="Memory" description={preview(memory, 'Nothing yet')}>
       <Button variant="outline" size="xs" data-testid="project-memory-edit" onClick={() => edit(true)}>
@@ -80,7 +114,7 @@ function Memory({ memoryKey, coordinator }: Props) {
       {editing && (
         <TextDialog
           title="Memory"
-          description={`What ${coordinator.name} keeps in mind about you in this project. It stays on this Mac and is read only in your private chats.`}
+          description={memoryUse(props, elsewhere)}
           value={memory}
           maxBytes={TURN_CONTEXT_LIMITS.projectMemory}
           testId="project-memory"
@@ -163,21 +197,13 @@ function HandingWork(props: Props) {
         </>
       }
     >
-      <ToggleGroup
-        type="single"
-        aria-label="Handing work to other bots"
-        variant="outline"
-        size="sm"
+      <Segmented
+        label="Handing work to other bots"
+        options={MODES.map(([id, label]) => ({ id, label, testId: `delegation-${id}` }))}
         value={mode}
         disabled={saving}
-        onValueChange={(next) => next && void choose(next as Delegation)}
-      >
-        {MODES.map(([value, label]) => (
-          <ToggleGroupItem key={value} value={value} data-testid={`delegation-${value}`} className="flex-none px-3">
-            {label}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
+        onChange={(next) => void choose(next)}
+      />
     </SettingRow>
   );
 }
@@ -185,6 +211,9 @@ function HandingWork(props: Props) {
 /** What only the coordinator has: your instructions, its memory, its worker and how it hands out work. */
 export function CoordinatorSettings(props: Props) {
   const { coordinator, origin, project, showGeneral } = props;
+  const choices = useWorkerChoices();
+  const runsOn = usePlacement((p) => coordinatorWorker(p, origin));
+  const elsewhere = runsOn === origin.workerId ? undefined : choiceLabel(choices, runsOn);
   return (
     <SettingsSection
       title={`How ${coordinator.name} works with you`}
@@ -200,10 +229,10 @@ export function CoordinatorSettings(props: Props) {
       }
     >
       <div className="divide-y divide-border">
-        <MyInstructions {...props} />
-        <Memory key={props.memoryKey} {...props} />
+        {elsewhere ? <KeptElsewhere {...props} worker={elsewhere} /> : <MyInstructions {...props} />}
+        <Memory key={props.memoryKey} {...props} elsewhere={elsewhere} />
         <RunsOn {...props} />
-        <HandingWork {...props} />
+        {!elsewhere && <HandingWork {...props} />}
         <MacBotsLink origin={origin} projectName={project.name} />
       </div>
     </SettingsSection>

@@ -108,3 +108,16 @@ it('stops listing the timers of a session that moved, since they ended with it',
   act(() => keepMoved([movedKey('local', 'parent')]));
   expect(view.result.current.entries).toEqual([]);
 });
+
+it('knows nothing until the first read answers, and reads again when asked after a failure', async () => {
+  data.list.mockRejectedValueOnce(new Error('offline'));
+  const view = renderHook(useActivityEntries);
+  expect(view.result.current).toMatchObject({ known: false, loadError: null });
+  await act(async () => {});
+  expect(view.result.current).toMatchObject({ known: false, loadError: 'offline' });
+  act(() => view.result.current.retry());
+  expect(view.result.current.loadError).toBeNull();
+  await act(async () => {});
+  expect(view.result.current).toMatchObject({ known: true, loadError: null });
+  expect(data.list).toHaveBeenCalledTimes(2);
+});

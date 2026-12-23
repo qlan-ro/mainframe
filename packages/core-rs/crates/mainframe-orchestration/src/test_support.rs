@@ -110,8 +110,8 @@ pub(crate) fn service_with_all(
 /// A live call context for another chat on the same service.
 pub(crate) fn call_ctx(svc: &OrchestrationService, chat_id: &str) -> CallCtx {
     let token = svc
-        .issue_launch(chat_id, &format!("session-{chat_id}"))
-        .token;
+        .credentials()
+        .issue(chat_id, &format!("session-{chat_id}"));
     let caller = svc
         .credentials()
         .resolve(token.expose())

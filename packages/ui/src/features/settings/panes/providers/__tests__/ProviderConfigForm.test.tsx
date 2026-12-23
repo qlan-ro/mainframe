@@ -1,3 +1,4 @@
+import { PERMISSION_MODES } from '@/features/chat/composer/config-toolbar/permission-modes';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { AdapterInfo, ProviderConfig } from '@qlan-ro/mainframe-types';
@@ -165,6 +166,13 @@ it('shows one readable context choice while preserving the saved provider alias'
   expect(byId('model-option-opus[1m]')).toHaveTextContent('Opus 5.5 · 1M');
   expect(screen.queryByTestId('settings-claude-model-option-opus')).not.toBeInTheDocument();
   expect(stored()?.defaultModel).toBe('opus[1m]');
+});
+
+it('calls the session modes what the composer calls them', () => {
+  show({ autoMode: true, models: [opus] });
+  expect(screen.getAllByRole('radio').map((radio) => radio.closest('label')?.textContent)).toEqual(
+    PERMISSION_MODES.map((mode) => `${mode.label}${mode.description}`),
+  );
 });
 
 it.each([

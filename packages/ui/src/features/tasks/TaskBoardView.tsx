@@ -18,6 +18,8 @@ interface Props {
   todos: Todo[];
   shared?: readonly SharedTask[];
   filtersActive?: boolean;
+  /** Some tasks did not load: the columns show no counts and do not claim to be empty. */
+  incomplete?: boolean;
   /** Only needed when `multi` is true — resolves each card's project avatar. */
   projects?: Project[];
   /** More than one project in scope — shows each card's project avatar. */
@@ -35,6 +37,7 @@ export function TaskBoardView({
   todos,
   shared = [],
   filtersActive,
+  incomplete,
   projects = [],
   multi = false,
   onEdit,
@@ -61,6 +64,7 @@ export function TaskBoardView({
           todos={todos.filter((t) => t.status === status)}
           shared={shared.filter(({ issue }) => issue.status === status)}
           filtersActive={filtersActive}
+          incomplete={incomplete}
           projects={projects}
           multi={multi}
           onDrop={handleDrop}

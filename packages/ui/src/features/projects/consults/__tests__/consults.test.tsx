@@ -1,8 +1,10 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { app, bot, directory, fake } from '../../__tests__/home-harness';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { attentionSession } from '../consult-chats';
+
+afterEach(() => vi.unstubAllGlobals());
 
 it('does not send if a specialist became shared after selection', async () => {
   render(app());
@@ -71,7 +73,7 @@ it('reviews a coordinator handoff inline, approves it once and stops the child f
   fireEvent.click(screen.getByTestId('handoff-approve-h1'));
   fireEvent.click(screen.getByTestId('handoff-approve-h1'));
   expect(await screen.findByLabelText('Reply from Finch')).toHaveTextContent('Answer in child');
-  expect(fake.decideHandoff.mock.calls).toEqual([[42231, 'p', 'h1', 'approve', 'home']]);
+  expect(fake.decideHandoff.mock.calls).toEqual([[42231, 'p', 'h1', 'approve', { homeChatId: 'home' }]]);
   expect(screen.queryByLabelText('Proposed handoff to Finch')).toBeNull();
   fireEvent.click(screen.getByTestId('consult-stop-child'));
   expect(fake.cancel).toHaveBeenCalledWith('child');
@@ -94,6 +96,24 @@ it('shows a declined handoff as declined and can still decline an approval that 
   fake.decideHandoff.mockResolvedValue({ ...proposal, id: 'h2', status: 'declined' });
   fireEvent.click(screen.getByTestId('handoff-decline-h2'));
   expect(await screen.findByTestId('handoff-declined')).toBeInTheDocument();
-  expect(fake.decideHandoff).toHaveBeenLastCalledWith(42231, 'p', 'h2', 'decline', 'home');
+  expect(fake.decideHandoff).toHaveBeenLastCalledWith(42231, 'p', 'h2', 'decline', { homeChatId: 'home' });
   expect(fake.consult).not.toHaveBeenCalled();
+});
+
+it('leads from the answer back to the session that asked, by its title when it is listed', async () => {
+  fake.chat = 'child';
+  const first = render(app());
+  await waitFor(() => expect(fake.list).toHaveBeenCalled());
+  expect(screen.queryByTestId('consult-return')).toBeNull();
+  first.unmount();
+  fake.askedBy = 'ordinary';
+  const untitled = render(app());
+  expect(screen.getByText('Private consult asked from another session')).toBeVisible();
+  fake.threads = [{ id: 'ordinary', title: 'Launch plan' }];
+  untitled.unmount();
+  render(app());
+  expect(screen.getByText('Private consult asked from “Launch plan”')).toBeVisible();
+  vi.stubGlobal('fetch', async () => Response.json({ success: true, data: { id: 'ordinary', projectId: 'p' } }));
+  fireEvent.click(screen.getByRole('button', { name: 'Back to session' }));
+  await waitFor(() => expect(fake.openOn).toHaveBeenCalledWith(getActiveDaemon().id, 'ordinary'));
 });

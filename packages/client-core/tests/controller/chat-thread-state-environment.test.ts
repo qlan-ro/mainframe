@@ -28,6 +28,7 @@ describe('chat config', () => {
     noProject: true,
     contextLostAt: '2026-09-24T00:00:00.000Z',
     sideChatId: 'side-1',
+    delegation: { taskId: 'task-1', role: 'review', status: 'completed' },
   };
   it.each(Object.entries(COMPOSER_FIELDS))('adopts a chat that differs only in %s, then back', (field, value) => {
     const changed = { ...chat, [field]: value };

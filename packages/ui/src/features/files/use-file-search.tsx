@@ -48,6 +48,14 @@ export function FileRow({
   );
 }
 
+interface Answer {
+  /** The query these results are for. */
+  query: string | null;
+  results: FileResult[];
+  failed: boolean;
+}
+const NO_ANSWER: Answer = { query: null, results: [], failed: false };
+
 /**
  * Debounced project file search. Returns [] for queries shorter than `minLength`
  * chars (default 2; FilePickerDialog passes 1 for single-keystroke search).
@@ -60,38 +68,26 @@ export function useFileSearch(
   minLength = 2,
 ) {
   const debounced = useDebounce(query, 300);
-  const [results, setResults] = useState<FileResult[]>([]);
-  const [searched, setSearched] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [answer, setAnswer] = useState<Answer>(NO_ANSWER);
   const reqIdRef = useRef(0);
   useEffect(() => {
+    // Bumped before the length check too, so a late response cannot land.
+    const reqId = ++reqIdRef.current;
     if (!projectId || debounced.trim().length < minLength) {
-      // Invalidate any in-flight request so a late response cannot land.
-      reqIdRef.current++;
-      setResults([]);
-      setSearched(false);
-      setLoading(false);
+      setAnswer(NO_ANSWER);
       return;
     }
-    const reqId = ++reqIdRef.current;
-    setLoading(true);
     searchFiles(port, projectId, debounced, chatId)
-      .then((r) => {
-        if (reqId === reqIdRef.current) {
-          setResults(r);
-          setSearched(true);
-        }
+      .then((results) => {
+        if (reqId === reqIdRef.current) setAnswer({ query: debounced, results, failed: false });
       })
       .catch((err) => {
-        if (reqId === reqIdRef.current) {
-          console.warn('[use-file-search] searchFiles failed', err);
-          setResults([]);
-          setSearched(true);
-        }
-      })
-      .finally(() => {
-        if (reqId === reqIdRef.current) setLoading(false);
+        if (reqId !== reqIdRef.current) return;
+        console.warn('[use-file-search] searchFiles failed', err);
+        setAnswer({ query: debounced, results: [], failed: true });
       });
   }, [port, projectId, chatId, debounced, minLength]);
-  return { results, searched, loading };
+  const wanted = Boolean(projectId) && query.trim().length >= minLength;
+  const { results, failed } = answer;
+  return { results, failed, searched: answer.query !== null, loading: wanted && answer.query !== query };
 }

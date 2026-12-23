@@ -14,6 +14,7 @@ import {
   type CommandOutcome,
 } from '../../../lib/transcript-bridge';
 import type { EmbedComposerCommand as ChatCommand } from '@qlan-ro/mainframe-client-core/embed/bridge';
+import { parseArtifactLink } from '@qlan-ro/mainframe-client-core/api/artifact-link';
 import { useBridgeRequests } from './bridge-requests';
 import { usePreferenceDelivery, type Preferences } from './usePreferenceDelivery';
 
@@ -145,6 +146,7 @@ function receiveTranscriptEvent(data: string, context: Receiver) {
   }
   if (event.type === 'quote' && current && event.chatId === chatId) setComposerQuote(event.text);
   if (event.type === 'open-link' && current && chatId && endpoint.current) {
+    if (parseArtifactLink(event.url)) router.push({ pathname: '/artifact', params: { link: event.url } });
     const url = embedExternalLink(event.url, document, endpoint.current);
     if (url) void Linking.openURL(url).catch(() => undefined);
   }
@@ -230,11 +232,11 @@ function initFailure(outcome: CommandOutcome): BridgeFailure {
 }
 
 async function daemonConnection() {
-  const { baseUrl, token } = await getActiveDaemonTarget();
+  const { baseUrl, token, label } = await getActiveDaemonTarget();
   if (!baseUrl || !token) throw new Error('Pairing required');
   const url = new URL(baseUrl);
   if (!['http:', 'https:'].includes(url.protocol) || url.href !== url.origin + '/') {
     throw new Error('Invalid daemon origin');
   }
-  return { endpoint: url.origin, token };
+  return { endpoint: url.origin, token, label: label || undefined };
 }

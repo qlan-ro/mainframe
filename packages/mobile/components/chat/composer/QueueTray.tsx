@@ -20,7 +20,8 @@ interface QueueTrayProps {
   editingId: string | null;
   /** An ordinary send is out: Edit would take the composer from under it. */
   editLocked?: boolean;
-  onEdit: (row: TrayRow) => void;
+  /** Absent in a chat that takes no message: its rows can only be copied or removed. */
+  onEdit?: (row: TrayRow) => void;
   onCopy: (row: TrayRow) => void;
   onRemove: (row: TrayRow) => void;
   /** The held rows shown when the user pressed Send: the page sends exactly these, or none. */
@@ -71,7 +72,7 @@ export function QueueTray({ chatId, rows: queued, heldRows = [], editingId, edit
           />
         </View>
         {holding && onSendHeld && <HeldSend rows={heldRows} onSend={onSendHeld} />}
-        {!holding && queued[0] && <QueueHeadAction chatId={chatId} head={queued[0]} />}
+        {!holding && onEdit && queued[0] && <QueueHeadAction chatId={chatId} head={queued[0]} />}
       </View>
       {holding && <QueueLine chatId={chatId} rows={queued} />}
       {expanded && (
@@ -94,7 +95,7 @@ export function QueueTray({ chatId, rows: queued, heldRows = [], editingId, edit
                 queueHead={row === queued[0]}
                 editing={row.messageId === editingId}
                 editLocked={editLocked === true}
-                onEdit={fold(onEdit)}
+                onEdit={onEdit && fold(onEdit)}
                 onCopy={fold(onCopy)}
                 onRemove={onRemove}
               />
@@ -112,7 +113,7 @@ interface QueuedMessageProps {
   queueHead: boolean;
   editing: boolean;
   editLocked: boolean;
-  onEdit: (row: TrayRow) => void;
+  onEdit?: (row: TrayRow) => void;
   onCopy: (row: TrayRow) => void;
   onRemove: (row: TrayRow) => void;
 }
@@ -157,7 +158,7 @@ function QueuedMessage({ row, index, queueHead, editing, editLocked, onEdit, onC
         ))}
       </View>
       <View className="flex-row justify-end">
-        {!lostContext(row) && (
+        {onEdit && !lostContext(row) && (
           <RowAction
             icon={Pencil}
             label="Edit"

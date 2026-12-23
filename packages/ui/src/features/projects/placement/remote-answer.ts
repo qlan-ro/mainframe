@@ -31,12 +31,12 @@ async function read(workerId: string, chatId: string): Promise<ConsultResult> {
   return { answer, status: replied ? 'No answer' : 'Waiting for an answer…', settled: replied };
 }
 
-function unread(workerId: string, error: unknown): ConsultResult {
+function unread(workerId: string, error: unknown, answer: string): ConsultResult {
   const status =
     error instanceof WorkerUnavailable
       ? `${workerLabel(workerId)} is offline. The answer stays there.`
       : 'Couldn’t load the answer';
-  return { answer: '', status, tone: 'fail', settled: false };
+  return { answer, status, tone: 'fail', settled: false };
 }
 
 /** Polls the worker that runs the consult until its answer settles. */
@@ -45,15 +45,20 @@ export function useRemoteAnswer({ workerId, chatId }: ConsultLink): ConsultResul
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let active = true;
+    const later = () => {
+      timer = setTimeout(poll, POLL_MS);
+    };
     const poll = () =>
       void read(workerId, chatId).then(
         (next) => {
           if (!active) return;
           setResult(next);
-          if (!next.settled) timer = setTimeout(poll, POLL_MS);
+          if (!next.settled) later();
         },
         (error: unknown) => {
-          if (active) setResult(unread(workerId, error));
+          if (!active) return;
+          setResult((last) => unread(workerId, error, last.answer));
+          later();
         },
       );
     poll();

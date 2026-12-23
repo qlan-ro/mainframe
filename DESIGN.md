@@ -384,7 +384,7 @@ Use neutrals for the work area. Give colour a specific meaning.
 
 ### Primary
 - **System Blue** (`accent`): the caret, range accents and the gate-card outline tint. It is the "go" colour and appears only on things that can act.
-- **Blue Ink** (`accent-ink`): blue as readable text and icons, such as the active Filter button, the Plan status ("Planning · then Auto-Edits"), gate tiles, "Recommended" tags, the pressed segmented control, and keywords in code views. Use it whenever blue must pass 4.5:1 as text.
+- **Blue Ink** (`accent-ink`): blue as readable text and icons, such as the active Filter button, the Plan status ("Planning · then Auto-Edits"), gate tiles, "Recommended" tags, and keywords in code views. Use it whenever blue must pass 4.5:1 as text.
 - **Deep Blue Fill** (`accent-fill`): solid filled buttons with white text (gate primary, confirm primary, the selected radio). It is darker than System Blue so white text passes.
 - **Focus Blue** (`focus`): the 2 px focus line on every focusable element, the composer card's focused outline and the resize grip highlight. Its job is focus only.
 - **Live Blue** (`live`): running spinners and dots (session tab dot, sidebar spinner, activity strip, panel rows). It means "an agent is working right now".
@@ -405,7 +405,7 @@ Use neutrals for the work area. Give colour a specific meaning.
 - **Chip** (`chip`): search fields, the URL bar, title bar toggles and segmented-control wells.
 - **Well** (`q`) and **Bubble** (`bubble`): queued-message rows, attachment chips, panel tiles, selected gate options and keycaps (`q`), and the user's message bubble (`bubble`).
 - **Hairlines** (`hair`, `hair2`): `hair` for every divider and resting outline, and `hair2` for stronger outlines (outline buttons, the idle Send ring, title bar separators, radio rings).
-- **Selection and interaction fills** (`sel`, `hover`, `press`): the selected sidebar row and current menu item (`sel`), hover (`hover`), and open or pressed states (`press`).
+- **Selection and interaction fills** (`sel`, `hover`, `press`): the selected row of any list and the current menu item (`sel`), hover (`hover`), and open or pressed states (`press`).
 - **Ink scale** (`ink`, `ink2`, `meta`, `faint`): primary text (`ink`), body and control text (`ink2`), and labels, times, values and icons (`meta`, the lowest colour allowed for text). `faint` is only for the disabled Send arrow, never for text.
 - **Tooltip** (`tipbg`, `tipink`) is the inverted palette shared by tooltips and toasts.
 - **Code tint** (`code`): inline code, code blocks, keyboard hints in menus and the gate's JSON details. Text a gate asks the user to approve uses `stored-order`: left to right, in the order it is stored, whatever its script.
@@ -527,6 +527,8 @@ Native and restrained throughout. Controls are quiet text until hovered, fills c
 - **Outline:** card fill with a `hair2` outline and `ink` text, hover `hover`. Used for "Always allow `rule`" and "Cancel".
 - **Danger:** `red` text on an 11 % red tint (19 % on hover). Used for "Reject".
 - **Warn:** `warn` text on `warn-bg` with a `warn-bd` outline. Used only for "Run unattended".
+- **Cancel:** always the outline button.
+- **Segmented control** (`components/ui/segmented.tsx`): one choice of a few. The chosen option is a white pill with `ink` text and a small shadow on a grey track, and the others are `meta`. Options are as wide as their labels. 28 px in forms and settings, 24 px in viewer headers and cards. Never blue text.
 - **Disabled:** 50 % opacity and no hover. In the toolbar, `aria-disabled` keeps the label at full contrast with a tooltip explaining why.
 
 ### Send, Stop and Queue (signature)
@@ -557,6 +559,8 @@ A 16 px progress ring in a 28 px quiet button, immediately before the model name
 ### Cards / Containers
 - **Gate card:** shadcn's Item (`variant="outline"`), never a Trace line: a pending request is a question for the user, not a step the agent took. 12 px radius, `card` fill, an accent outline at 40 % with a 3 px halo at 15 % (amber for permission gates), and a 24 px tinted icon tile (`ItemMedia`). Content aligns to a 50 px text column, and the answers are the Item's actions. Pinned above the composer, one gate at a time.
 - **Session panel:** 14 px radius, `sheet` fill (in dark, card at 55 % over the sheet), a real 1 px `hair` border, and a sticky 44 px header ("Session" plus a "Sections" button). Sections are separated by inset hairlines.
+- **Dialog close:** the X is centred on the title line. In a dialog with a ruled header, that is the middle of the header.
+- **Leaving a form:** an unchanged form closes at once. A changed one ignores outside clicks and asks “Discard changes?” on Escape, Cancel or X. Deleting asks first and names the item.
 - **Confirm dialog:** a 300 px card with 12 px radius and the float shadow, title at 14 px 600, body in `ink2`, buttons right-aligned.
 - **Shortcuts sheet:** 448 px, centred over a scrim, grouped Sessions / Chat / Workspace / App, with 4 px keycaps in mono on `q`.
 
@@ -575,7 +579,7 @@ When Thinking takes over a command group, its Trace disclosure keeps the title's
 ### Inputs / Fields
 - **Input Group:** shadcn Input Group combines a control with inline or stacked addons. The composer uses stacked addons for draft context above the editor and actions below it. Clicking addon padding focuses the editor. Input Group normally draws the inset focus line when its control has keyboard focus. The composer draws that line on the outer card so the scrollable draft cannot clip it.
 - **Style:** borderless `chip` fields, 30 px tall with 8 px radius and 13 px text (sidebar search, menu search, URL bar). Gate text fields and "Other…" use a `hair2` outline on `card`.
-- **Focus:** a solid 2 px Focus Blue line. Controls (`focus-line`) wear it 2 px off their edge. Fields, full-width rows, tabs and anything a scroll area would clip (`focus-line-inset`) wear it on their own edge, as the composer card does. Menu search lines its container instead.
+- **Focus:** a solid 2 px Focus Blue line. Controls (`focus-line`) wear it 2 px off their edge. Fields, full-width rows, tabs and anything a scroll area would clip (`focus-line-inset`) wear it on their own edge, as the composer card does. A search field in a menu, popover or palette (`components/ui/menu-search.tsx`) wears it around the whole field, icon included.
 - **Invalid:** the border turns `fail`, and the message under the field is `fail`.
 - **Caret:** System Blue. Placeholders use `meta` at full opacity.
 

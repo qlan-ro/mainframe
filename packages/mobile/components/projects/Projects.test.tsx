@@ -67,3 +67,25 @@ it('disconnects one worker, blocks only its chats and connects it again from the
   await status('south', 'connected');
   expect(await screen.findByText('Transcript ideas')).toBeVisible();
 });
+
+it('says which bot waits: a request in its chat, or a proposal its coordinator made', async () => {
+  world.offline = 'south';
+  world.sessions = [session('ideas', 'Iris', 3, { displayStatus: 'waiting' })];
+  const view = render(<ProjectsScreen />);
+  expect(await screen.findByRole('button', { name: /Garden north, Iris, Needs you · north/ })).toBeVisible();
+  expect(screen.getByRole('button', { name: /Home · Atlas, north/ })).toBeVisible();
+  view.unmount();
+  world.proposals = [{ id: 'h1', status: 'pending', chatId: null }];
+  render(<ProjectsScreen />);
+  expect(await screen.findByRole('button', { name: /Home · Atlas, Needs you · north/ })).toBeVisible();
+});
+
+it('lists a session that waits before newer ones', async () => {
+  world.offline = 'south';
+  world.sessions = [
+    ...Array.from({ length: 6 }, (_, n) => session(`s${n}`, `Bed ${n}`, 20 + n)),
+    session('asks', 'Asks first', 2, { displayStatus: 'waiting' }),
+  ];
+  render(<ProjectsScreen />);
+  expect(await screen.findByRole('button', { name: /Asks first, Needs you/ })).toBeVisible();
+});

@@ -10,7 +10,7 @@ import { useRemoteBots } from '../placement/mac-bots';
 import { choiceLabel, useWorkerChoices } from '../placement/WorkerSelect';
 import {
   coordinatorSlot,
-  preferredWorker,
+  coordinatorWorker,
   usePlacement,
   type Origin,
   type RemoteBot,
@@ -67,13 +67,13 @@ export function useBotRows(projectId: string, directory: BotDirectory, audience?
   const shared = useSharedBots(projectId);
   const remote = useRemoteBots(origin);
   const { reads, reload } = useWorkerReads(remote);
-  const pinned = usePlacement((p) => p.pins[coordinatorSlot(origin)]?.workerId);
-  const preferred = usePlacement((p) => preferredWorker(p, origin));
+  const pinned = usePlacement((p) => !!p.pins[coordinatorSlot(origin)]);
+  const runsOn = usePlacement((p) => coordinatorWorker(p, origin));
   const rows = botRows({
     origin,
     directory,
-    coordinatorWorker: pinned ?? preferred,
-    coordinatorPinned: !!pinned,
+    coordinatorWorker: runsOn,
+    coordinatorPinned: pinned,
     remote,
     reads,
     shared,

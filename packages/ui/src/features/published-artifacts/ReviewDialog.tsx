@@ -39,17 +39,14 @@ export function ReviewDialog({ api, artifact, version, reviewers, onChanged, onC
       <label className="flex flex-col gap-1.5">
         Reviewer
         <Choice
-          data-testid="artifact-review-reviewer"
+          label="Reviewer"
+          testId="artifact-review-reviewer"
+          className="w-full"
+          placeholder="Select a member"
+          options={reviewers.map((member) => ({ value: member.membershipId, label: member.name }))}
           value={reviewerId}
-          onChange={(event) => setReviewer(event.target.value)}
-        >
-          <option value="">Select a member</option>
-          {reviewers.map((member) => (
-            <option key={member.membershipId} value={member.membershipId}>
-              {member.name}
-            </option>
-          ))}
-        </Choice>
+          onChange={setReviewer}
+        />
       </label>
       <label className="flex flex-col gap-1.5">
         Note

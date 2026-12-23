@@ -134,6 +134,9 @@ export function createSessionMovesApi(
     export: (chatId: string, check: MoveCheck) => http.request<Export>('POST', origin(chatId) + '/export', check),
     conversation: (chatId: string) => http.request<MoveConversation>('GET', origin(chatId) + '/conversation'),
     remote: (chatId: string) => http.request<MoveRemote>('GET', origin(chatId) + '/remote'),
+    /** `remote` for a project, when no session of it is chosen yet. */
+    projectRemote: (projectId: string) =>
+      http.request<MoveRemote>('GET', `${root}/projects/${encodeURIComponent(projectId)}/clone-source`),
     startClone: (body: CloneStart) => http.request<ProjectClone>('POST', clones, body),
     cloneStatus: (cloneId: string) => http.request<ProjectClone>('GET', `${clones}/${encodeURIComponent(cloneId)}`),
     /** Asks it to stop. It reads `cancelled` once its files are gone. */

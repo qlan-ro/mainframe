@@ -6,20 +6,12 @@
  * a name and a sentence carry each mode; amber only adds to them. Unattended asks first: the
  * outline marks the request until the question is answered.
  */
-import { useId, type ReactNode } from 'react';
-import { Bot, Hand, Pencil, Zap } from 'lucide-react';
+import { useId } from 'react';
 import type { ExecutionMode } from '@qlan-ro/mainframe-types';
 import { cn } from '@/lib/utils';
 import { PERMISSION_MODES, permissionLabel } from '../permission-modes';
 import { StepSlider, type SliderStop } from './StepSlider';
 import type { PermissionControl } from './picker-props';
-
-const ICONS: Record<string, ReactNode> = {
-  default: <Hand className="size-3.5" strokeWidth={1.5} />,
-  acceptEdits: <Pencil className="size-3.5" strokeWidth={1.5} />,
-  auto: <Bot className="size-3.5" strokeWidth={1.5} />,
-  yolo: <Zap className="size-3.5" strokeWidth={1.5} />,
-};
 
 const description = (mode: ExecutionMode) =>
   PERMISSION_MODES.find((m) => m.id === mode)?.description ?? permissionLabel(mode);
@@ -29,7 +21,7 @@ export function PermissionSection({ control, className }: { control: PermissionC
   const stops: SliderStop[] = PERMISSION_MODES.filter((m) => m.id !== 'auto' || control.autoAllowed).map((m) => ({
     id: m.id,
     label: m.label,
-    icon: ICONS[m.id],
+    icon: <m.Icon className="size-3.5" strokeWidth={1.5} />,
     tone: m.tone ? 'warning' : undefined,
   }));
   const differs = control.mode !== control.requested || control.planning !== control.requestedPlanning;

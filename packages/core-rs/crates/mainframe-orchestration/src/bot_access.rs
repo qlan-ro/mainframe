@@ -11,6 +11,12 @@ pub(crate) const BOT_TARGET: &str = "This is a bot’s conversation, so agents c
     interrupt it. A project’s coordinator can suggest a question with handoff_propose. Otherwise \
     ask the user to consult the bot.";
 
+/// Why no agent and no external client may drive a bot's conversation.
+#[must_use]
+pub fn bot_target_refusal() -> ToolError {
+    ToolError::new(ErrorCode::ChatNotSendable, BOT_TARGET)
+}
+
 impl OrchestrationService {
     /// A shared bot's conversations are ordinary chats of one project, so the
     /// project scope alone would let one member reach another's.
@@ -32,13 +38,20 @@ impl OrchestrationService {
         Ok(())
     }
 
+    /// The bot whose catalogue `chat_id` gets. While bots can't be read it
+    /// gets the smallest one.
+    pub(crate) async fn catalogue_bot(&self, chat_id: &str) -> Option<BotKind> {
+        let bot = self.move_requests.bot_kind(chat_id).await;
+        bot.unwrap_or(Some(BotKind::Shared))
+    }
+
     pub(crate) async fn is_bot(&self, chat_id: &str) -> Result<bool, PortError> {
         Ok(self.move_requests.bot_kind(chat_id).await?.is_some())
     }
 
     pub(crate) async fn refuse_bot_target(&self, chat_id: &str) -> Result<(), ToolError> {
         if self.is_bot(chat_id).await? {
-            return Err(ToolError::new(ErrorCode::ChatNotSendable, BOT_TARGET));
+            return Err(bot_target_refusal());
         }
         Ok(())
     }

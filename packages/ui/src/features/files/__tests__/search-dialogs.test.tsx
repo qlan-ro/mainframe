@@ -85,6 +85,14 @@ describe('FilePickerDialog', () => {
     expect(useFilesStore.getState().pickerOpen).toBe(false);
   });
 
+  it('says when the search failed', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    searchFiles.mockRejectedValueOnce(new Error('offline'));
+    await type('zzz');
+    expect(screen.getByText('Search failed')).toBeInTheDocument();
+    expect(screen.queryByText('No matching files')).toBeNull();
+  });
+
   it('with no match, Enter does nothing and Escape closes', async () => {
     searchFiles.mockResolvedValueOnce([]);
     await type('zzz');
@@ -111,7 +119,7 @@ it('useFileSearch waits for two characters by default and drops a response that 
   rerender({ q: 'a' });
   await debounce();
   await settle([found('a.ts')]);
-  expect(result.current).toEqual({ results: [], searched: false, loading: false });
+  expect(result.current).toEqual({ results: [], failed: false, searched: false, loading: false });
 });
 
 describe('FindInPathModal', () => {
@@ -143,6 +151,17 @@ describe('FindInPathModal', () => {
       character: 3,
     });
     expect(useOverlaysStore.getState().findInPath).toBeNull();
+  });
+
+  it('says it is searching until the answer for what is typed arrives, then that nothing matches', async () => {
+    open('src', 'directory');
+    const settle = hold(searchContent);
+    await type('zz');
+    expect(screen.getByText('Searching…')).toBeInTheDocument();
+    expect(screen.queryByText('No matches')).toBeNull();
+    await settle([]);
+    expect(screen.getByText('No matches')).toBeInTheDocument();
+    expect(screen.queryByText('Searching…')).toBeNull();
   });
 
   it('searches a file from two characters and drops a response that lands after the query is cleared', async () => {

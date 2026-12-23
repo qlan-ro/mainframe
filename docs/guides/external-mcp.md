@@ -1,10 +1,10 @@
 # External MCP clients
 
-Mainframe exposes local chat control at `http://127.0.0.1:<daemon-port>/mcp/external`. Copy the URL from Settings → External Clients. The installed app normally uses port 31415; development instances have their own port.
+Mainframe exposes local chat control at `http://127.0.0.1:<daemon-port>/mcp/external`. Copy the URL from Settings → External clients. The installed app normally uses port 31415; development instances have their own port.
 
 ## Connect a client
 
-1. Open Settings → External Clients on the Mac running Mainframe.
+1. Open Settings → External clients on the Mac running Mainframe.
 2. Enter a client name and select the projects it may access.
 3. Choose Read only, or Control chats with a maximum permission level. A control client can also be allowed to answer prompts.
 4. Add the client and save its one-time key in the MCP client's private configuration.
@@ -39,7 +39,7 @@ Provide the key through `MAINFRAME_EXTERNAL_MCP_TOKEN` in the environment of the
 | `chat_configure` | Control | Change an idle chat's model, provider or permission mode |
 | `chat_answer` | Control, with Answer prompts | Answer the chat's pending prompt once |
 
-Control tools refuse chats above the client's permission ceiling. Changing providers and permission mode takes separate calls. Unsupported Auto mode is rejected. Concurrent configuration changes may be refused; read the chat again before retrying. Changes requiring a process restart take effect when the next message starts the session.
+Control tools refuse chats above the client's permission ceiling. They also refuse a project bot’s conversation, private or shared, including its pending prompts. The user consults the bot or answers it in Mainframe. Reading stays open, and `answerable` is false there. Changing providers and permission mode takes separate calls. Unsupported Auto mode is rejected. Concurrent configuration changes may be refused; read the chat again before retrying. Changes requiring a process restart take effect when the next message starts the session.
 
 Sent prompts identify the external client in the transcript. A launch can create a chat but fail to send its prompt; inspect the returned `chatId` and `sent` before retrying.
 

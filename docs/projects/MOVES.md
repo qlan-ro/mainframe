@@ -27,7 +27,7 @@ A client that still puts the bundle in JSON is limited to 16 MB.
 
 ## Cloning a missing project
 
-When the destination lacks the project, `GET /api/chats/{chat}/move/remote` gives the address of the source’s Git remote. Only https and ssh addresses qualify, and credentials are removed first. The member names a folder and starts the clone as a separate step with `POST /api/projects/clones`. With `projectId` the clone becomes the folder of that named project if it has none yet, as with a shared project someone joined without its code. Otherwise it becomes a project of its own. The destination uses its own Git sign-in. Poll `GET /api/projects/clones/{id}` for progress and cancel with `POST …/{id}/cancel`. A failed or cancelled clone leaves the folder as it was. The worker keeps these jobs in memory, so a restart forgets them.
+When the destination lacks the project, `GET /api/chats/{chat}/move/remote` gives the address of the source’s Git remote. `GET /api/projects/{project}/clone-source` answers the same for a project without a chosen session, which Run on uses. Only https and ssh addresses qualify, and credentials are removed first. The member names a folder and starts the clone as a separate step with `POST /api/projects/clones`. With `projectId` the clone becomes the folder of that named project if it has none yet, as with a shared project someone joined without its code. Otherwise it becomes a project of its own. The destination uses its own Git sign-in. Poll `GET /api/projects/clones/{id}` for progress and cancel with `POST …/{id}/cancel`. A failed or cancelled clone leaves the folder as it was. The worker keeps these jobs in memory, so a restart forgets them.
 
 ## Next step
 

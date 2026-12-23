@@ -70,6 +70,13 @@ function TaskResultLine({ result }: { result: TaskResultMarker }) {
   );
 }
 
+/** Notes the daemon wrote before it named chats hold the raw id. */
+function DroppedBody({ chatId, body }: { chatId: string; body: string }) {
+  const title = useChatTitle(chatId);
+  const named = body.split(`${chatId}'s`).join("that chat's").split(chatId);
+  return <Body text={named.join(title ? `“${title}”` : 'another chat')} />;
+}
+
 export function AgentMessageCard({ parsed, messageId }: { parsed: ParsedAgentText; messageId: string }) {
   if (parsed.type === 'task-results') {
     return (
@@ -88,7 +95,7 @@ export function AgentMessageCard({ parsed, messageId }: { parsed: ParsedAgentTex
     return (
       <CardShell testId={`chat-agent-message-card-${messageId}`}>
         <Header icon={<TriangleAlert className="size-3.5 shrink-0 text-fail" />}>Message not delivered</Header>
-        <Body text={message.body} />
+        <DroppedBody chatId={message.fromChatId} body={message.body} />
       </CardShell>
     );
   }

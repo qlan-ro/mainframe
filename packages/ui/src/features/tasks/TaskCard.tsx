@@ -2,24 +2,24 @@
  * TaskCard — kanban board card for a single Todo.
  *
  * Draggable: writes todo.id to dataTransfer as 'todo-id' (numbers repeat across projects).
- * Hover actions: Start session (open/in_progress only), Edit, Delete.
+ * The card opens its task. Start session, Edit and Delete show on hover or keyboard focus.
  * Memoized with React.memo.
  *
  * Port of packages/app-electron/src/renderer/components/todos/TodoCard.tsx,
  * rebuilt on app-tauri shadcn/ui + warm-chrome theme tokens.
  */
 import React from 'react';
-import { Play, Edit, Trash2, Paperclip, Clock } from 'lucide-react';
+import { Paperclip, Clock } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 import { Hint } from '@/components/ui/hint';
 import type { Project } from '@qlan-ro/mainframe-types';
 import type { Todo } from '@/lib/api/todos';
 import { relativeTime } from './relative-time';
 import { typeTint, priorityTint, priorityDotClass } from './task-palettes';
+import { TaskCardActions } from './TaskCardActions';
+import { PRIORITY_NAMES, TYPE_NAMES } from './task-names';
 import { TaskProjectBadge } from './TaskProjectBadge';
 import { PairGlyph } from './github/PairGlyph';
-import { UnlinkPairButton } from './github/UnlinkPairButton';
 import { useGitHubSyncStore } from './github/use-github-sync-store';
 
 interface Props {
@@ -95,13 +95,20 @@ export const TaskCard = React.memo(function TaskCard({
   return (
     <div
       data-testid={`tasks-card-${todo.number}`}
+      role="button"
+      tabIndex={0}
       draggable
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
       onClick={() => onEdit(todo)}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return;
+        event.preventDefault();
+        onEdit(todo);
+      }}
       className={cn(
         'group flex cursor-pointer flex-col gap-1.5 rounded-md border-[0.5px] border-border bg-card shadow-xs px-[11px] py-[10px]',
-        'transition-colors hover:border-border/80',
+        'transition-colors hover:border-border/80 focus-visible:focus-line-inset',
         isDragging && 'opacity-50',
       )}
     >
@@ -123,10 +130,8 @@ export const TaskCard = React.memo(function TaskCard({
             {todo.title}
           </span>
         </span>
-        <span
-          className={cn('shrink-0 text-xs font-medium px-1.5 py-0.5 rounded capitalize leading-4', typeTint(todo.type))}
-        >
-          {todo.type.replace('_', ' ')}
+        <span className={cn('shrink-0 text-xs font-medium px-1.5 py-0.5 rounded leading-4', typeTint(todo.type))}>
+          {TYPE_NAMES[todo.type]}
         </span>
       </div>
 
@@ -141,7 +146,7 @@ export const TaskCard = React.memo(function TaskCard({
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <span
           className={cn(
-            'inline-flex items-center gap-1 text-xs font-medium px-1.5 py-0.5 rounded capitalize leading-4',
+            'inline-flex items-center gap-1 text-xs font-medium px-1.5 py-0.5 rounded leading-4',
             priorityTint(todo.priority),
           )}
         >
@@ -149,7 +154,7 @@ export const TaskCard = React.memo(function TaskCard({
             className={cn('w-1.5 h-1.5 rounded-full shrink-0 inline-block', priorityDotClass(todo.priority))}
             aria-hidden
           />
-          {todo.priority}
+          {PRIORITY_NAMES[todo.priority]}
         </span>
         <Hint label={`Updated ${new Date(todo.updated_at).toLocaleDateString()}`}>
           <span className="inline-flex items-center gap-1 text-xs text-muted-foreground shrink-0 whitespace-nowrap">
@@ -160,7 +165,7 @@ export const TaskCard = React.memo(function TaskCard({
       </div>
 
       {/* Row 3: labels + attachments + hover actions */}
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <div className="flex flex-wrap items-center gap-1 min-w-0">
           {todo.labels.map((l) => (
             <span key={l} className="text-xs bg-muted px-1.5 py-0.5 rounded text-muted-foreground">
@@ -175,63 +180,11 @@ export const TaskCard = React.memo(function TaskCard({
           )}
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="ml-auto flex items-center gap-1 shrink-0">
           {/* GitHub pairing — absent entirely until the project is linked */}
           {linked && <PairGlyph todo={todo} />}
 
-          <div className="flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
-            <UnlinkPairButton todo={todo} />
-            {(todo.status === 'open' || todo.status === 'in_progress') && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <button
-                    data-testid={`tasks-card-start-${todo.number}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onStartSession(todo);
-                    }}
-                    className="p-1.5 rounded text-accent-ink hover:bg-accent transition-colors"
-                    aria-label="Start in new session"
-                  >
-                    <Play size={14} />
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent>Start session</TooltipContent>
-              </Tooltip>
-            )}
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button
-                  data-testid={`tasks-card-edit-${todo.number}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onEdit(todo);
-                  }}
-                  className="p-1.5 rounded text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
-                  aria-label="Edit task"
-                >
-                  <Edit size={14} />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent>Edit</TooltipContent>
-            </Tooltip>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button
-                  data-testid={`tasks-card-delete-${todo.number}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onDelete(todo.id);
-                  }}
-                  className="p-1.5 rounded text-muted-foreground hover:text-destructive hover:bg-accent transition-colors"
-                  aria-label="Delete task"
-                >
-                  <Trash2 size={14} />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent>Delete</TooltipContent>
-            </Tooltip>
-          </div>
+          <TaskCardActions todo={todo} onEdit={onEdit} onDelete={onDelete} onStartSession={onStartSession} />
         </div>
       </div>
     </div>

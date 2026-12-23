@@ -23,9 +23,11 @@
  * you. Closing one keeps the chat.
  *
  * A file tab in `preview` mode renders its title italic (the single replace-me
- * slot); double-clicking the pill promotes it to permanent.
+ * slot); double-clicking the pill promotes it to permanent. A dot on the glyph
+ * says it has unsaved edits.
  *
- * data-testid: workspace-tab-<id> / workspace-tab-title-<id> / workspace-tab-stop-<id> / workspace-tab-close-<id>.
+ * data-testid: workspace-tab-<id> / workspace-tab-title-<id> / workspace-tab-stop-<id> / workspace-tab-close-<id> /
+ * workspace-tab-unsaved-<id>.
  */
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { Bot, Code, Diff, Eye, FileText, Globe, Split, Square, SquareTerminal, Terminal, X } from 'lucide-react';
@@ -48,6 +50,7 @@ import { isLaunchStatusLive } from '@/features/run/derive-launch-control';
 import { requestTerminalFocus } from '@/features/terminal/terminal-focus';
 import { ConversationTabDot, useConversationTitle } from '@/features/workspace-chat/conversation-tab-state';
 import { workspaceTabAttr } from '@/features/workspace-chat/tab-focus';
+import { UnsavedDot } from './UnsavedDot';
 import { isConversationTab, type ChatTabRole, type RunPane, type RunTab } from '@/store/run-pane';
 
 const GLYPHS: Record<Exclude<RunTab['kind'], 'chat'>, typeof Eye> = {
@@ -133,6 +136,7 @@ function TabPill({ pane, tab, title, configs, scopeStatuses, onStop }: Workspace
       <span className="relative inline-flex shrink-0">
         <Glyph className={cn('size-3', isActive ? 'text-foreground' : 'text-muted-foreground', glyphClass)} />
         {tab.kind === 'chat' && <ConversationTabDot tab={tab} />}
+        {(tab.kind === 'code' || tab.kind === 'skill') && tab.path && <UnsavedDot tab={tab} path={tab.path} />}
       </span>
       <FadeLabel
         data-testid={`workspace-tab-title-${tab.id}`}

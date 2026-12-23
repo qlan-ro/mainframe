@@ -1,7 +1,10 @@
 import { CloudError, type CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { Peer } from '@qlan-ro/mainframe-client-core/api/cloud-relay';
+import { listNames, memberName } from '@qlan-ro/mainframe-client-core/api/shared-bot-audience';
 import type { RelayRefusal } from '@qlan-ro/mainframe-client-core/api/cloud-relay-device';
 import type { CloudShare, CloudShareAudience } from '@qlan-ro/mainframe-client-core/api/cloud-shares';
+
+export { listNames, memberName };
 
 export interface SharedRow {
   id: string;
@@ -63,16 +66,7 @@ export function shareOutdated(error: unknown): boolean {
   return error instanceof CloudError && ['stale_revision', 'share_not_found'].includes(error.code);
 }
 
-export function memberName(members: readonly CloudMember[], membershipId: string): string | undefined {
-  return members.find((m) => m.membershipId === membershipId)?.name;
-}
-
 type Audience = Pick<CloudShare, 'audience' | 'membershipIds'>;
-
-export function listNames(names: readonly string[]): string {
-  if (names.length < 3) return names.join(' and ');
-  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-}
 
 function readers({ membershipIds = [] }: Audience, members: readonly CloudMember[]): string {
   const names = membershipIds.map((id) => memberName(members, id)).filter((name) => name !== undefined);

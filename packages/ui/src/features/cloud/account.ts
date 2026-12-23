@@ -8,6 +8,7 @@ import {
 } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { createCloudAuthApi } from '@qlan-ro/mainframe-client-core/api/cloud-auth';
 import { clearKnownCloud, forgetOtherAccounts, KNOWN_KEY, reloadKnownCloud } from './known';
+import { claimNotes, OWNER_KEY, releaseNotes, reloadNotesOwner, useLastOwner } from './notes-owner';
 import { forgetNotices } from './notices';
 import { relayDevice } from './relay-device';
 import { withSharedMembers } from './shared-members';
@@ -21,6 +22,15 @@ import { forgetWorkers } from '@/lib/unsent-shelf';
 export type Account = { profile: CloudProfile; api: CloudApi; signal: AbortSignal; transport: CloudTransport };
 /** `restoring` is true while the keychain is read at launch, before it's known whether anyone is signed in. */
 export const useCloudAccount = create<{ account: Account | null; restoring?: boolean }>(() => ({ account: null }));
+
+/** The account whose notes this device shows: the open one, or the last one until the person signs out. */
+export const notesOwner = () => useCloudAccount.getState().account?.profile.id ?? useLastOwner.getState().id;
+export function useNotesOwner() {
+  const open = useCloudAccount((s) => s.account?.profile.id);
+  const last = useLastOwner((s) => s.id);
+  return open ?? last;
+}
+
 const SIGN_OUT_WAIT_MS = 4000;
 let active: AbortController | undefined;
 
@@ -58,9 +68,10 @@ function configuredOrigin() {
   }
 }
 
-/** The person signed out: what they wrote on project workers goes too. A session that only expired keeps it. */
+/** The person signed out: drafts on project workers go too and notes are put away. An expired session keeps both. */
 function leaveCloud() {
   forgetSession(configuredOrigin());
+  releaseNotes();
   forgetWorkers(isWorkspace);
 }
 
@@ -87,6 +98,7 @@ export async function signOutEverywhere() {
 /** Another window deleted the saved copy, which means the person signed out or changed accounts there. */
 export function followOtherWindows() {
   const changed = (event: StorageEvent) => {
+    if (event.key === OWNER_KEY) return reloadNotesOwner();
     if (event.key !== KNOWN_KEY || event.newValue !== null) return;
     endSession();
     reloadKnownCloud();
@@ -136,6 +148,7 @@ function openAccount(origin: string, stored: StoredSession, controller: AbortCon
     return transport(origin, signal, await session.renew(token).catch(refused))(request);
   };
   forgetOtherAccounts(stored.profile.id);
+  claimNotes(stored.profile.id);
   const account = {
     profile: stored.profile,
     api: withSharedMembers(createCloudApi(authorized, relayDevice)),

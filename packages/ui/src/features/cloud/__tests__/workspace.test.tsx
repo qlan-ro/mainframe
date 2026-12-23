@@ -164,6 +164,7 @@ it('keeps this person’s own notes and memory applying to their bots once the p
   vi.mocked(account.transport).mockResolvedValue({ status: 200, body: { data: none } });
   const chat = { id: 'a', projectId: 'p1', noProject: false, temporary: false };
   expect(await getTurnContext('a', chat)).toEqual({
+    projectInstructions: '',
     projectKnowledge: ['Blue', 'Launch in March', 'Written signed out'],
     projectMemory: 'One paragraph',
   });
@@ -183,7 +184,7 @@ it('a Cloud outage cannot block an unrelated local project or send stale team in
 });
 
 it('sends within the limit whatever was saved before, and says once what is cut short', async () => {
-  const { getTurnContext } = await import('../../projects/turn-context');
+  const { getTurnContext, questionContext } = await import('../../projects/turn-context');
   const { memoryKey } = await import('../../projects/PrivateMemory');
   const { writeGlobalMemory } = await import('../../my-work/my-work-storage');
   const { mfToast } = await import('@/lib/toast');
@@ -212,4 +213,8 @@ it('sends within the limit whatever was saved before, and says once what is cut 
   writeGlobalMemory(jamesMember.id, 'Metric');
   await getTurnContext('a', chat);
   expect(warning).toHaveBeenCalledTimes(2);
+
+  const question = await questionContext({ workerId: getActiveDaemon().id, projectId: 'p1' });
+  expect(turnContextBytes(question)).toBeLessThanOrEqual(TURN_CONTEXT_MAX_BYTES);
+  expect(question.projectKnowledge!.slice(-1)[0]).toBe(entries[31]!.text);
 });

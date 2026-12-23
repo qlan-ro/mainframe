@@ -83,6 +83,27 @@ describe('ActivitySection', () => {
   });
 });
 
+describe('ActivitySection — tasks that are not known', () => {
+  const claims = () => screen.queryByTestId('session-panel-activity-empty');
+
+  it('says it is loading, and gives Earlier no counts', () => {
+    state.known = false;
+    renderSection(row('done', { state: 'failed', endedAt: 1 }));
+    expect(screen.getByRole('status')).toHaveTextContent('Loading activity…');
+    expect(claims()).toBeNull();
+    expect(button('Earlier')).toHaveTextContent(/^Earlier$/);
+  });
+
+  it('says why they could not be loaded, and loads them again', () => {
+    Object.assign(state, { known: false, loadError: 'offline' });
+    renderSection();
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load all activity: offline');
+    expect(claims()).toBeNull();
+    fireEvent.click(button('Retry'));
+    expect(state.retry).toHaveBeenCalledOnce();
+  });
+});
+
 describe('ActivitySection — row clicks', () => {
   it('goes to the transcript row of work that shows nowhere else, a workflow without its run included', () => {
     const kinds = ['monitor', 'command', 'scheduled', 'workflow'] as const;

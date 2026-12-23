@@ -3,7 +3,8 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useOverlaysStore } from '@/store/overlays';
 
-const { listChats, searchFiles, emit, switchToThread, openBot, lsp } = vi.hoisted(() => ({
+const { getGitStatus, listChats, searchFiles, emit, switchToThread, openBot, lsp } = vi.hoisted(() => ({
+  getGitStatus: vi.fn(),
   listChats: vi.fn(),
   searchFiles: vi.fn(),
   emit: vi.fn(),
@@ -14,10 +15,7 @@ const { listChats, searchFiles, emit, switchToThread, openBot, lsp } = vi.hoiste
 vi.mock('@/lib/api/chats', () => ({ listChats }));
 vi.mock('@/lib/api/files', () => ({ searchFiles }));
 vi.mock('@/lib/api/git', () => ({
-  getGitStatus: async () => [
-    { path: 'src/a.ts', status: 'M' },
-    { path: 'docs/b.md', status: '??' },
-  ],
+  getGitStatus,
 }));
 vi.mock('@/lib/lsp', () => ({
   lspClientManager: lsp,
@@ -67,6 +65,10 @@ const open = () => act(() => useOverlaysStore.getState().setPaletteOpen(true));
 beforeEach(() => {
   vi.resetAllMocks();
   listChats.mockResolvedValue(threadItems.map(({ id, title }) => ({ id, title, projectId: 'p', status: 'active' })));
+  getGitStatus.mockResolvedValue([
+    { path: 'src/a.ts', status: 'M' },
+    { path: 'docs/b.md', status: '??' },
+  ]);
   searchFiles.mockResolvedValue([{ name: 'z.ts', path: 'src/z.ts', type: 'file', exact: false }]);
   lsp.hasClient.mockReturnValue(true);
   lsp.getWorkspaceSymbols.mockResolvedValue([{ name: 'Foo', kind: 12, path: 'src/Foo.ts', line: 4 }]);
@@ -119,7 +121,7 @@ it('searches files by default, says so while it waits, and lists what the daemon
   type(' zzz ');
   expect(screen.queryByTestId('search-palette-mode-chip')).toBeNull();
   expect(await screen.findByTestId('search-palette-loading')).toBeInTheDocument();
-  expect(searchFiles).toHaveBeenCalledExactlyOnceWith(1, 'p', 'zzz', 'c1');
+  await waitFor(() => expect(searchFiles).toHaveBeenCalledExactlyOnceWith(1, 'p', 'zzz', 'c1'));
   await act(async () => found([]));
   expect(get('empty')).toHaveTextContent('No matches');
 
@@ -127,6 +129,27 @@ it('searches files by default, says so while it waits, and lists what the daemon
   await waitFor(() => expect(rows()).toEqual(['Build paletteAlpha', 'z.tssrc']));
   fireEvent.click(get('file-row-src/z.ts'));
   expect(emit).toHaveBeenCalledExactlyOnceWith({ type: 'open-file', path: 'src/z.ts', resolved: true });
+});
+
+it.each<[string, string, () => void]>([
+  ['@', 'Type a symbol name', () => {}],
+  ['#', 'No changed files', () => getGitStatus.mockResolvedValue([])],
+  ['#zzz', 'No matches', () => {}],
+  ['#', 'Search failed', () => getGitStatus.mockRejectedValue(new Error('offline'))],
+  ['@Foo', 'Search failed', () => lsp.getWorkspaceSymbols.mockRejectedValue(new Error('no server'))],
+  ['zzz', 'Search failed', () => searchFiles.mockRejectedValue(new Error('offline'))],
+])('typing "%s" with nothing to list says "%s"', async (query, text, arrange) => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  arrange();
+  type(query);
+  expect(await screen.findByText(text)).toBeInTheDocument();
+  expect(rows()).toEqual([]);
+});
+
+it('draws every command icon as an outline', () => {
+  type('>');
+  const icons = screen.getAllByTestId(/^search-palette-command-row-/).map((row) => row.querySelector('svg')!);
+  for (const icon of icons) expect(icon).toHaveAttribute('fill', 'none');
 });
 
 it('asks the TypeScript server for symbols once one is named', async () => {

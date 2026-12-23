@@ -66,7 +66,7 @@ it.each([
   expect(delegated()).toBeChecked();
   if (offers) fireEvent.click(worktrees());
   if (!results) fireEvent.click(delegated());
-  expect(screen.getByRole('switch', { name: 'Task Complete' })).toBeChecked();
+  expect(screen.getByRole('switch', { name: 'Task complete' })).toBeChecked();
   expect(update).not.toHaveBeenCalled();
   view.unmount();
 
@@ -74,6 +74,6 @@ it.each([
   render(<NotificationsPane port={43101} />);
   expect(worktrees()).toHaveAttribute('aria-checked', String(offers));
   expect(delegated()).toHaveAttribute('aria-checked', String(results));
-  expect(screen.getByRole('combobox', { name: 'Tool Request' })).toHaveValue('toast');
-  expect(screen.getByRole('combobox', { name: 'Plan Approval' })).toHaveValue('session');
+  expect(screen.getByRole('combobox', { name: 'Tool request' })).toHaveValue('toast');
+  expect(screen.getByRole('combobox', { name: 'Plan approval' })).toHaveValue('session');
 });

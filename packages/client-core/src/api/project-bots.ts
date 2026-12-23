@@ -6,6 +6,7 @@ import type {
   ConsultRequest,
   CoordinatorReplacement,
   DelegationUpdate,
+  HandoffDecision,
   HandoffProposal,
   HomeConsult,
   Chat,
@@ -16,6 +17,10 @@ import type {
 import type { createHttpClient } from './http';
 
 export const MY_WORK = 'mainframe-no-project';
+
+/** Undecided, or approved without the bot having started. */
+export const isOpenHandoff = ({ status, chatId }: HandoffProposal) =>
+  status === 'pending' || (status === 'approved' && !chatId);
 
 export function createProjectBotsApi(http: Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'request'>) {
   function directory(port: number, project: string) {
@@ -65,13 +70,12 @@ export function createProjectBotsApi(http: Pick<ReturnType<typeof createHttpClie
       project: string,
       id: string,
       decision: 'approve' | 'decline',
-      homeChatId: string,
-      messageId?: string,
+      input: HandoffDecision,
     ) =>
       http.request<HandoffProposal>(
         'POST',
         `${directory(port, project)}/handoffs/${encodeURIComponent(id)}/${decision}`,
-        { homeChatId, messageId },
+        input,
       ),
   };
 }
