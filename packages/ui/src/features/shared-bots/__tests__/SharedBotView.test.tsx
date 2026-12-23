@@ -9,6 +9,10 @@ import { DaemonPortProvider } from '../../sessions/runtime/daemon-port-context';
 import { SharedBotView } from '../SharedBotView';
 
 vi.mock('../../sessions/use-projects', () => ({ useProjects: () => ({ projects: [] }) }));
+vi.mock('../../sessions/runtime/use-worker-index', async (original) => ({
+  ...(await original<object>()),
+  useOwnListReady: () => true,
+}));
 
 const onAsk = vi.fn();
 

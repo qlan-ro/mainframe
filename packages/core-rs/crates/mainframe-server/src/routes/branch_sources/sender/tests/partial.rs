@@ -42,6 +42,6 @@ async fn a_viewer_reads_a_reply_while_it_is_written_and_a_new_share_waits_for_it
         (&shown[1]["text"], &shown[1]["complete"]),
         (&json!("Hi th"), &json!(false))
     );
-    let reviewed = frame::snapshot(&w.ctx, &w.chat, None, None).await.unwrap();
+    let reviewed = frame::snapshot(&w.ctx, &w.chat, None).await.unwrap();
     assert_eq!(rows(&reviewed).as_array().unwrap().len(), 1);
 }
