@@ -91,6 +91,8 @@ export interface CredentialRequest {
     (Pick<Credential, 'id' | 'name' | 'purpose' | 'hosts' | 'access'> & { previousName: string | null }) | null;
   /** `held`: the daemon already has the value. `with_approval`: the approval brings it. */
   value: 'none' | 'held' | 'with_approval';
+  /** The paired device a `held` value came from, otherwise null. */
+  valueFrom: { deviceId: string; deviceName: string } | null;
   /** Where the value goes. Null for a change without one. */
   storage: Credential['storedIn'] | null;
   /** `projectId` and `projectName` are the grantee itself or the project its bot belongs to. */
@@ -99,11 +101,17 @@ export interface CredentialRequest {
         granteeName: string;
         projectId: string;
         projectName: string;
+        /** The chat works on a task another chat delegated to it. */
+        delegated: boolean;
       })
     | null;
   newPublicKey: string | null;
 }
 
+/**
+ * What native code sends to approve a request. The daemon refuses an approval and a key registration
+ * from a web view, so the shared client has no call for either.
+ */
 export interface CredentialApproval {
   keyId: string;
   signature: string;
@@ -131,6 +139,8 @@ export type CredentialErrorCode =
   | 'value_missing'
   | 'value_unexpected'
   | 'insecure_transport'
+  | 'app_token_required'
+  | 'device_token_required'
   | 'origin_not_allowed'
   | 'host_not_allowed'
   | 'json_required'
@@ -148,6 +158,7 @@ export type CredentialErrorCode =
   | 'too_many_requests'
   | 'name_taken'
   | 'voice_key_exists'
+  | 'voice_not_offered'
   | 'automation_managed'
   | 'keychain_present'
   | 'plaintext_unsupported'

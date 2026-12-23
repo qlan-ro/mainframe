@@ -19,7 +19,7 @@ it('sends a value only where one was given', async () => {
   await api.ask({ action: 'replace_value', credentialId: 'c1' });
   await api.ask({ action: 'replace_value', credentialId: 'c1' }, 'typed');
   await api.ask({ action: 'rename', credentialId: 'c1', name: 'New' });
-  await api.approve('r/1', { keyId: 'k', signature: 's' });
+  await api.decline('r/1');
   await api.removeGrant('c1', 'g#1');
 
   const change = '"change":{"action":"replace_value","credentialId":"c1"}';
@@ -27,7 +27,7 @@ it('sends a value only where one was given', async () => {
     `POST https://worker.test/api/credentials/requests {${change}}`,
     `POST https://worker.test/api/credentials/requests {${change},"value":"typed"}`,
     'POST https://worker.test/api/credentials/requests {"change":{"action":"rename","credentialId":"c1","name":"New"}}',
-    'POST https://worker.test/api/credentials/requests/r%2F1/approve {"keyId":"k","signature":"s"}',
+    'DELETE https://worker.test/api/credentials/requests/r%2F1',
     'DELETE https://worker.test/api/credentials/c1/grants/g%231',
   ]);
 });
