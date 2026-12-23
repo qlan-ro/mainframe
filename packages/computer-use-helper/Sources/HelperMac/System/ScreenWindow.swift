@@ -34,6 +34,11 @@ struct ScreenWindow: Equatable, Sendable {
         return (list as? [[CFString: Any]] ?? []).compactMap(ScreenWindow.init)
     }
 
+    /// The windows of `pid` that were there beside `own`. One that opens later isn't among them.
+    static func others(of pid: pid_t, than own: [ScreenWindow], in windows: [ScreenWindow]) -> Set<CGWindowID> {
+        Set(windows.filter { $0.pid == pid }.map(\.id)).subtracting(own.map(\.id))
+    }
+
     /// What a click at `point` would hit. The pointer itself is a window too.
     static func top(at point: CGPoint, in windows: [ScreenWindow]) -> ScreenWindow? {
         let cursor = Int(CGWindowLevelForKey(.cursorWindow))

@@ -11,28 +11,38 @@ struct PressKey {
         try checkFocus(key)
         try KeyFocus(place: place, work: work).settle()
         let isSave = Shortcuts.isSave(key, modifiers)
-        let command = modifiers.contains(.command) ? place.memory.command(key, stroke.modifiers, in: place.app) : nil
-        let isRisky = try approve(key, modifiers, command)
+        let command = modifiers.isDisjoint(with: [.command, .control]) ? nil : place.memory.command(key, stroke.modifiers, in: place.app)
+        func effect() -> KeyEffect {
+            KeyReader(place: place).situation(command: command, for: key, modifiers).effect(of: key, modifiers)
+        }
+        let approved = effect()
+        let subject = Subject(label: approved.label.cut, window: place.title, element: approved.element)
+        try work.approve(subject, isRisky: approved.isRisky)
         try command?.checkAllowed()
         let evidence = try Evidence(place, work: work)
-        try checkFocus(key)
+        func checkUnchanged() throws {
+            try checkFocus(key)
+            // The person's yes was for this and nothing else.
+            guard effect() == approved else { throw EngineError.refused(.elementGone) }
+        }
+        try checkUnchanged()
         // Asked before the key, which may switch the item off itself.
         let needsFront = command.map { !$0.isEnabled || MenuCommand.isEditing(key, modifiers) } ?? false
         try AppInput(place).press(stroke, work)
-        guard let command, needsFront, !isRisky else { return try evidence.isThere(work, isSave: isSave) }
+        guard let command, needsFront, !approved.isRisky else { return try evidence.isThere(work, isSave: isSave) }
         if try evidence.isThere(work, within: 0.4, isSave: isSave) { return true }
-        return try chooseInFront(command, key, isSave: isSave)
+        return try chooseInFront(command, isSave: isSave, check: checkUnchanged)
     }
 
     /// A background app keeps its standard commands switched off, or leaves them on and does nothing.
     /// Only for those: any other command may have worked unseen, and must not run twice.
-    private func chooseInFront(_ command: MenuCommand, _ key: String, isSave: Bool) throws -> Bool {
+    private func chooseInFront(_ command: MenuCommand, isSave: Bool, check: () throws -> Void) throws -> Bool {
         try FrontSwitch.run(place, work) {
             for _ in 0..<40 where !command.isEnabled { try work.pause(0.01) }
             guard command.isEnabled else { return false }
             // Anew: coming to the front changes how a window looks.
             let evidence = try Evidence(place, work: work)
-            try checkFocus(key)
+            try check()
             try place.memory.willPost(work, isPress: true)
             command.element.press()
             return try evidence.isThere(work, within: 0.6, isSave: isSave)
@@ -44,30 +54,6 @@ struct PressKey {
         guard let focused = try place.memory.focus.look(in: place.app, place.window) else { return }
         if focused.isSecure, !["tab", "escape"].contains(key) { throw EngineError.refused(.secureField) }
         try place.checkOwn(focused)
-    }
-
-    private func approve(_ key: String, _ modifiers: Set<Modifier>, _ command: MenuCommand?) throws -> Bool {
-        var label = command?.title ?? ""
-        if command == nil, modifiers.contains(.command) {
-            label = "Command-" + key.prefix(1).uppercased() + key.dropFirst()
-        } else if command == nil, modifiers.isEmpty, let button = pressedBy(key) {
-            label = button.label
-        }
-        let isRisky = Risk.isRisky(label) || Risk.isRisky(key: key, modifiers)
-        try work.approve(Subject(label: label.cut, window: place.title), isRisky: isRisky)
-        return isRisky
-    }
-
-    /// The button a plain key presses: Return the window's default one, Space the focused one.
-    private func pressedBy(_ key: String) -> Item? {
-        let focused = place.focused.flatMap(ElementReader.item)
-        switch key {
-        case "space": return focused
-        case "return":
-            if focused?.role == "button" { return focused }
-            return place.window.element(kAXDefaultButtonAttribute).flatMap(ElementReader.item)
-        default: return nil
-        }
     }
 }
 

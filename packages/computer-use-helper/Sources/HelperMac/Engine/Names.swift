@@ -5,16 +5,18 @@ struct Names {
     private var count = 0
 
     mutating func name(_ items: [Item]) -> [String] {
-        let names = items.map { item in
-            if let known = ids[item.element], known.axRole == item.axRole { return known.id }
-            count += 1
-            ids[item.element] = ("e\(count)", item.axRole)
-            return "e\(count)"
-        }
+        let names = items.map { name($0) }
         if ids.count > 4_000 {
             let present = Set(items.map(\.element))
             ids = ids.filter { present.contains($0.key) }
         }
         return names
+    }
+
+    mutating func name(_ item: Item) -> String {
+        if let known = ids[item.element], known.axRole == item.axRole { return known.id }
+        count += 1
+        ids[item.element] = ("e\(count)", item.axRole)
+        return "e\(count)"
     }
 }

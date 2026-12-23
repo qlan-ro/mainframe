@@ -24,6 +24,8 @@ struct Evidence {
     }
 
     private let place: Place
+    /// The app's other windows, which may change for their own reasons.
+    private let others: Set<CGWindowID>
     private let element: Element?
     private let isPress: Bool
     private let before: Trace
@@ -47,7 +49,8 @@ struct Evidence {
         let earlier = memory.idlePicture(of: place)
         // Taken while the app is asked how it is.
         let snapshot = (try? memory.camera(for: place)).map { Snapshot($0, scale: Self.scale(place)) }
-        before = Self.trace(place, element, isPress)
+        others = ScreenWindow.others(of: place.pid, than: place.windows, in: ScreenWindow.onScreen())
+        before = Self.trace(place, others, element, isPress)
         uncertain = Self.uncertain(place, element, before, isPress).map { Self.pixels($0, in: place) }
         let taken = snapshot?.wait()
         picture = taken?.picture
@@ -67,7 +70,7 @@ struct Evidence {
         var nextPicture = DispatchTime.now() + 0.12
         while DispatchTime.now() < end {
             try work.pause(0.005)
-            if hasSignal() || Self.trace(place, element, isPress) != before { return true }
+            if hasSignal() || Self.trace(place, others, element, isPress) != before { return true }
             guard DispatchTime.now() > nextPicture else { continue }
             if try hasNewPicture(work) { return true }
             nextPicture = .now() + 0.12
@@ -85,7 +88,7 @@ struct Evidence {
         while DispatchTime.now() < end {
             try work.pause(0.04)
             if FilePanel.isOpen(in: place) { throw EngineError.refused(.savePanel) }
-            let now = Self.trace(place, element, isPress)
+            let now = Self.trace(place, others, element, isPress)
             if now.isEdited == true { wasEdited = true }
             let isDone = if let file = before.file { now.file != file } else {
                 now.isEdited == nil ? now != before : wasEdited && now.isEdited == false
@@ -131,12 +134,13 @@ struct Evidence {
         return before.selection == nil ? [] : [before.focused?.frame].compactMap(\.self)
     }
 
-    private static func trace(_ place: Place, _ element: Element?, _ isPress: Bool) -> Trace {
+    private static func trace(_ place: Place, _ others: Set<CGWindowID>, _ element: Element?, _ isPress: Bool) -> Trace {
         let focused = isPress ? nil : place.focused
         let isSecret = focused?.isSecure ?? false
         let item = element.flatMap(ElementReader.item)
         return Trace(
-            windows: ScreenWindow.onScreen().filter { $0.pid == place.pid }, title: place.window.string(kAXTitleAttribute),
+            windows: ScreenWindow.onScreen().filter { $0.pid == place.pid && !others.contains($0.id) },
+            title: place.window.string(kAXTitleAttribute),
             isEdited: place.window.bool("AXIsEdited"), file: SavedFile(of: place.window),
             children: place.window.children.count, focused: focused,
             focusedText: isSecret ? nil : focused?.read(kAXValueAttribute).value as? String,

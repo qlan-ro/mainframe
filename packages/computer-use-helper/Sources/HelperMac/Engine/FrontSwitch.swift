@@ -27,15 +27,22 @@ enum FrontSwitch {
 
     /// Unless the person is in the app now or went somewhere else meanwhile.
     private static func giveBack(to front: NSRunningApplication, from place: Place, _ work: Work) {
-        // One request is sometimes ignored for about a second.
-        for _ in 0..<12 {
-            guard !work.isPersonThere, frontApp()?.processIdentifier == place.pid else { return }
+        insist(while: { !work.isPersonThere && frontApp()?.processIdentifier == place.pid }, work) {
             // Not through accessibility: macOS would ask the person about that app too.
             DispatchQueue.main.sync {
                 let approved = NSRunningApplication(processIdentifier: place.pid)
                 _ = approved.map { front.activate(from: $0) } ?? front.activate()
             }
-            for _ in 0..<15 where frontApp()?.processIdentifier == place.pid { usleep(10_000) }
+        }
+    }
+
+    /// One request is sometimes ignored for about a second. After a stop there is only the first one.
+    static func insist(while isWanted: () -> Bool, _ work: Work, _ request: () -> Void) {
+        for _ in 0..<12 {
+            guard isWanted() else { return }
+            request()
+            for _ in 0..<15 where !work.isOver && isWanted() { usleep(10_000) }
+            if work.isOver { return }
         }
     }
 

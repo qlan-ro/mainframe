@@ -154,11 +154,16 @@ extension Place {
         guard let seen = elements[id], let now = ElementReader.item(seen.element) else {
             throw EngineError.refused(.elementGone)
         }
-        let isSame = now.axRole == seen.axRole && now.label == seen.label && now.isSecure == seen.isSecure
-            && now.frame.isNear(seen.frame)
-        guard isSame else { throw EngineError.refused(.elementGone) }
+        guard now.isSame(as: seen, orDisabled: true), now.frame.isNear(seen.frame) else {
+            throw EngineError.refused(.elementGone)
+        }
         guard now.isEnabled else { throw EngineError.refused(.notAllowed) }
         return now
+    }
+
+    /// Has to come right before a press: the person's yes was for what `item` said then.
+    func checkUnchanged(_ item: Item) throws {
+        guard ElementReader.item(item.element)?.isSame(as: item) == true else { throw EngineError.refused(.elementGone) }
     }
 
     /// Throws when `element` sits in a file panel, which belongs to macOS.

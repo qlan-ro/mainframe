@@ -228,6 +228,11 @@ enum ElementReader {
 }
 
 extension Item {
+    func isSame(as other: Item, orDisabled: Bool = false) -> Bool {
+        axRole == other.axRole && label == other.label && isSecure == other.isSecure
+            && (orDisabled || isEnabled == other.isEnabled)
+    }
+
     /// In pixels of the image, and only the part that is in it.
     func shown(as id: String, in place: Place) -> Seen.Element {
         let visible = frame.intersection(place.area).offsetBy(dx: -place.area.minX, dy: -place.area.minY)

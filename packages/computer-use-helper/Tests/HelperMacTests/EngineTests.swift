@@ -1,9 +1,9 @@
 import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
-import HelperCore
 import Testing
 
+@testable import HelperCore
 @testable import HelperMac
 
 struct GeometryTests {
@@ -26,6 +26,12 @@ struct GeometryTests {
             to: window, in: [foreign, menu, second, sheet, window, behind], others: [second.frame],
             parts: [sheet.frame, second.frame])
         #expect(found == [sheet, menu])
+    }
+
+    @Test func theAppsOtherWindowsProveNothingAndANewOneDoes() {
+        let other = ScreenWindow(id: 2, pid: 7, frame: CGRect(x: 0, y: 0, width: 300, height: 300))
+        let foreign = ScreenWindow(id: 3, pid: 8, frame: window.frame)
+        #expect(ScreenWindow.others(of: 7, than: [window], in: [foreign, other, window]) == [2])
     }
 
     @Test func aPointHitsWhatIsOnTop() {
@@ -55,6 +61,24 @@ struct GeometryTests {
         Item(
             element: Element.app(pid), axRole: "AX" + role, role: role, label: label, value: value, frame: .zero,
             isEnabled: true, isSecure: false)
+    }
+
+    @Test func aButtonThatChangedItsWordsIsAnotherOne() {
+        #expect(item("button", "Save", "1").isSame(as: item("button", "Save", "2")))
+        #expect(!item("button", "Delete all").isSame(as: item("button", "Save")))
+        #expect(!item("link", "Save").isSame(as: item("button", "Save")))
+    }
+
+    @Test func afterAStopTheFrontIsGivenBackOnce() {
+        func requests(_ work: Work) -> Int {
+            var count = 0
+            FrontSwitch.insist(while: { count < 3 }, work) { count += 1 }
+            return count
+        }
+        let work = Work()
+        #expect(requests(work) == 3)
+        _ = work.end(.interrupted)
+        #expect(requests(work) == 1)
     }
 
     @Test func anElementKeepsItsNameAndNoneIsUsedTwice() {

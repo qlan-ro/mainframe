@@ -75,6 +75,9 @@ public final class Work: @unchecked Sendable {
     /// The person is in the app, so whatever would take it away from them has to stay undone.
     public var isPersonThere: Bool { lock.withLock { endReason == .personTookOver } }
 
+    /// It was answered or stopped, so nothing may happen in the app any more.
+    public var isOver: Bool { lock.withLock { ended } }
+
     private func check() throws {
         if ended || DispatchTime.now() > deadline { throw EngineError.stopped }
     }

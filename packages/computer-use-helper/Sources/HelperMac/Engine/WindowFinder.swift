@@ -74,7 +74,7 @@ enum WindowFinder {
         }.reversed()
     }
 
-    private static let menuLayer = Int(CGWindowLevelForKey(.popUpMenuWindow))
+    static let menuLayer = Int(CGWindowLevelForKey(.popUpMenuWindow))
 
     private static func parts(of window: Element) -> [CGRect] {
         window.children.filter { [kAXSheetRole, kAXPopoverRole].contains($0.role) && !FilePanel.owns($0) }
