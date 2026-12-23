@@ -1,5 +1,5 @@
 /** The editor shell, driven through the nav and data stores and judged by what it sends to the gateway. */
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useProjects } from '@/features/sessions/use-projects';
@@ -286,4 +286,19 @@ it('opening another automation or a new draft asks too, and a new draft starts e
   act(() => nav().openEditor({ mode: 'new' }));
   await waitFor(() => expect(screen.getByTestId('automations-editor-name')).toHaveValue(''));
   expect(nav().editorDirty).toBe(false);
+});
+
+it('changes survive a visit to another view, and still count as unsaved', async () => {
+  open([NOTIFY]);
+  vi.mocked(requestConfirm).mockResolvedValueOnce(true);
+  await type('!');
+  cleanup();
+  render(<AutomationEditor />);
+  expect(screen.getByTestId('automations-editor-name')).toHaveValue('Daily standup!');
+
+  cleanup();
+  act(() => nav().openDetails('auto-1'));
+  await waitFor(() => expect(nav().editorTarget).toBeNull());
+  expect(requestConfirm).toHaveBeenCalledOnce();
+  expect(nav().parkedEditor).toBeNull();
 });

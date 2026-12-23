@@ -25,6 +25,7 @@ import { create } from 'zustand';
 import { requestConfirm } from '@/lib/confirm-bridge';
 import { useUiPrefs } from '@/store/ui-prefs';
 import type { AutomationCreateInput } from '../contract';
+import type { DraftState } from '../editor/draft';
 
 /**
  * `draft` lets Describe-it's "Open in editor" hand its canned draft straight
@@ -33,6 +34,18 @@ import type { AutomationCreateInput } from '../contract';
  */
 export type AutomationsEditorTarget =
   { mode: 'new'; draft?: AutomationCreateInput } | { mode: 'edit'; automationId: string };
+
+export interface EditorState {
+  draft: DraftState;
+  projectId: string | null;
+}
+
+/** Unsaved changes of an editor that is off screen because another view is showing. */
+export interface ParkedEditor {
+  target: AutomationsEditorTarget;
+  opened: EditorState;
+  state: EditorState;
+}
 
 interface AutomationsNavState {
   editorTarget: AutomationsEditorTarget | null;
@@ -43,6 +56,9 @@ interface AutomationsNavState {
   /** Whether the open editor holds changes nobody saved. While it does, anything that replaces the editor asks first. */
   editorDirty: boolean;
   setEditorDirty: (dirty: boolean) => void;
+  parkedEditor: ParkedEditor | null;
+  /** Keeps the leaving editor's changes for its return; nothing once the editor was closed or replaced. */
+  parkEditor: (editor: ParkedEditor | null) => void;
   openHost: () => void;
   openEditor: (target: AutomationsEditorTarget) => void;
   /** Closes without asking: the draft was saved. */
@@ -73,7 +89,7 @@ export const useAutomationsNav = create<AutomationsNavState>((set, get) => {
       destructive: true,
       testid: 'automations-discard-confirm',
     }).then((discard) => {
-      if (discard) set({ ...next, editorDirty: false });
+      if (discard) set({ ...next, editorDirty: false, parkedEditor: null });
     });
   }
 
@@ -85,8 +101,13 @@ export const useAutomationsNav = create<AutomationsNavState>((set, get) => {
     openHost: () => useUiPrefs.getState().setSidebarView('automations'),
     editorDirty: false,
     setEditorDirty: (editorDirty) => set({ editorDirty }),
+    parkedEditor: null,
+    parkEditor: (editor) => {
+      const parkedEditor = editor && editor.target === get().editorTarget ? editor : null;
+      set({ parkedEditor, editorDirty: parkedEditor != null });
+    },
     openEditor: (editorTarget) => leaveEditor({ editorTarget, describeOpen: false }),
-    closeEditor: () => set({ editorTarget: null, editorDirty: false }),
+    closeEditor: () => set({ editorTarget: null, editorDirty: false, parkedEditor: null }),
     cancelEditor: () => leaveEditor({ editorTarget: null }),
     openDescribe: () => leaveEditor({ describeOpen: true, editorTarget: null }),
     closeDescribe: () => set({ describeOpen: false }),
