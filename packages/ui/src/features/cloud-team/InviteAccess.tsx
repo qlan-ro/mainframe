@@ -19,7 +19,7 @@ export function InviteAccess({ project, first, children }: InviteAccessProps) {
           </h3>
           <ul className="list-disc space-y-1 pl-4 text-meta text-muted-foreground">
             <li>Project name: {project.name}</li>
-            <li>Members, shared issues and comments</li>
+            <li>Members, shared tasks and comments</li>
             <li>Published artifacts, bot templates, team instructions and project knowledge</li>
             <li>Sessions shared with the whole project</li>
           </ul>

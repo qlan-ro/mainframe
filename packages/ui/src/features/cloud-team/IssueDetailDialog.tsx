@@ -40,17 +40,15 @@ export function IssueDetailDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg" data-testid="cloud-issues-detail-dialog">
-        <DialogHeader>
-          <DialogTitle>{issue ? issue.title : 'Issue'}</DialogTitle>
+        <DialogHeader className="pr-8">
+          <DialogTitle className="wrap-anywhere">{issue ? issue.title : 'Task'}</DialogTitle>
           <DialogDescription>
-            {issue
-              ? `Revision ${issue.revision} · Created by ${memberNameByMembership(members, issue.authorId)}`
-              : 'Shared project issue'}
+            {issue ? `Created by ${memberNameByMembership(members, issue.authorId)}` : 'Shared task'}
           </DialogDescription>
         </DialogHeader>
         {loadingIssue && (
           <p role="status" className="text-sm text-muted-foreground" data-testid="cloud-issues-detail-loading">
-            Loading issue…
+            Loading task…
           </p>
         )}
         {loadError && (
@@ -126,7 +124,7 @@ function IssueDetailBody({
       onChanged();
     } catch {
       if (mountedRef.current) {
-        setSaveError(formatCloudError(err, 'This issue changed. Reload it and try again.'));
+        setSaveError(formatCloudError(err, 'This task changed. Reload it and try again.'));
       }
     }
   }

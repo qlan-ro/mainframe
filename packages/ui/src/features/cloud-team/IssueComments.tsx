@@ -111,7 +111,7 @@ function CommentList({
     return <p className="text-meta text-muted-foreground">No comments yet.</p>;
   }
   return (
-    <ul aria-label="Issue comments" className="grid gap-2">
+    <ul aria-label="Task comments" className="grid gap-2">
       {comments.map((comment) => (
         <li
           key={comment.id}

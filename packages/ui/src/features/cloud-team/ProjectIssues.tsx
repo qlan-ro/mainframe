@@ -78,7 +78,7 @@ function ProjectIssuesScoped({
       },
       (err) => {
         if (active)
-          setFetched({ id: selectedId, issue: null, error: formatCloudError(err, 'This issue is unavailable.') });
+          setFetched({ id: selectedId, issue: null, error: formatCloudError(err, 'This task is unavailable.') });
       },
     );
     return () => {
