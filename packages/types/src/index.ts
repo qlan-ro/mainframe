@@ -73,4 +73,5 @@ export * from './orchestration.js';
 
 export * from './compaction.js';
 export * from './external-mcp.js';
+export * from './voice.js';
 export * from './workspace-html.js';
