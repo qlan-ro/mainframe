@@ -37,6 +37,7 @@ export async function linkPublication({ source, draft, scope, receipt, signal }:
   try {
     const updated = await source.markPublished(draft.id, {
       expectedRevision: latest.revision,
+      publishedRevision: receipt.revision,
       base: receipt.base,
     });
     clearReceipt(scope);

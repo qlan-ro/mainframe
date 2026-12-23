@@ -164,6 +164,27 @@ it('shows the published version once a draft is published', async () => {
   expect(screen.queryByTestId('draft-publish')).toBeNull();
 });
 
+it('leads from the one row of a published artifact to its changed draft, and keeps other drafts of it', async () => {
+  const base = {
+    cloudProjectId: ownerProject.id,
+    membershipId: ownerProject.membershipId,
+    artifactId: 'faq',
+    version: 1,
+  };
+  const own = { ...draft, projectId: 'local', title: 'Support FAQ', locallyCreated: true, base };
+  const changed = { ...own, id: 'changed', revision: 2, publishedRevision: 1, updatedAt: '2026-12-20T10:00:00Z' };
+  vi.mocked(listArtifactDrafts).mockResolvedValue([{ ...own, id: 'older', publishedRevision: 1 }, changed]);
+  vi.mocked(getArtifactDraft).mockResolvedValue(changed);
+  const { user } = open();
+  expect(await screen.findByTestId('artifact-library-draft-older')).toHaveTextContent('From v1');
+  expect(await screen.findByText(/^v2 · Olivia.* · Draft changed · /)).toBeVisible();
+  expect(screen.queryByTestId('artifact-library-draft-changed')).toBeNull();
+  await user.click(screen.getByTestId('published-item-faq'));
+  await user.click(await screen.findByRole('button', { name: 'Open changed draft' }));
+  expect(await screen.findByTestId('draft-publish')).toBeInTheDocument();
+  expect(getArtifactDraft).toHaveBeenCalledWith('local', 'changed');
+});
+
 it.each([
   ['This Mac', 'local', 1],
   ['a personal worker', 'ssh:studio', 1],

@@ -36,7 +36,7 @@ export function ArtifactsSection({ entries, loading, failed, retry, action, proj
             icon={entry.own ? <Lock role="img" aria-label="Private" /> : <FileText aria-hidden />}
             title={entry.title}
             lanes={[
-              { id: 'detail', text: entry.detail, className: projectName ? 'w-40' : 'max-w-60' },
+              { id: 'detail', text: entry.detail, className: projectName ? 'w-52' : 'max-w-60' },
               ...(projectName ? [projectLane(projectName(entry))] : []),
             ]}
             onOpen={() => void open(entry.target)}

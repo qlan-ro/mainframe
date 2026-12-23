@@ -235,6 +235,8 @@ const MIGRATIONS: &[Migration] = &[
     column!(85, "outgoing_handoffs", "agreed", "TEXT"),
     // Since when the chat rests, because its accepted copy is on its way.
     column!(86, "outgoing_handoffs", "prepared_at", "TEXT"),
+    // The draft revision last published. Unknown for a draft published before this column.
+    column!(87, "artifact_draft_bases", "published_revision", "INTEGER"),
 ];
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS

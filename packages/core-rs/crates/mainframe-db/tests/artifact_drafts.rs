@@ -63,12 +63,62 @@ fn upgrade_marks_only_drafts_without_a_base_as_local() {
     let origins: Vec<_> = artifact_drafts::list(&db, "p")
         .unwrap()
         .into_iter()
-        .map(|d| (d.id, d.locally_created))
+        .map(|d| (d.id, d.locally_created, d.published_revision))
         .collect();
+    let unknown = None;
     assert_eq!(
         origins,
-        [("based".to_owned(), false), ("local".to_owned(), true)]
+        [
+            ("based".to_owned(), false, unknown),
+            ("local".to_owned(), true, unknown)
+        ]
     );
+}
+
+#[test]
+fn undoing_an_agents_change_makes_the_published_files_current_again() {
+    use mainframe_db::artifact_drafts::{AgentWrite, Base, Publish, Revisions};
+
+    let (db, project) = crate::support::memory_db();
+    let files = |content: &[u8]| {
+        let content = content.to_vec();
+        vec![DraftFile {
+            path: "a.html".into(),
+            content,
+        }]
+    };
+    let draft = artifact_drafts::create(&db, &project, "A", "a.html", files(b"1"), None).unwrap();
+    let id = draft.summary.id;
+    let base = Base {
+        cloud_project_id: "cp".into(),
+        membership_id: "m".into(),
+        artifact_id: "a".into(),
+        version: 1,
+    };
+    let revisions = Revisions {
+        current: 1,
+        published: 1,
+    };
+    let marked = artifact_drafts::mark_published(&db, &project, &id, revisions, &base).unwrap();
+    assert!(matches!(marked, Publish::Marked(_)));
+    let standing = || {
+        let draft = artifact_drafts::find(&db, &project, &id).unwrap();
+        (draft.revision, draft.published_revision)
+    };
+    let write = |expected_revision, content| AgentWrite {
+        chat_id: "c",
+        expected_revision,
+        files: files(content),
+        remove: Vec::new(),
+    };
+    artifact_drafts::write_as_agent(&db, &project, &id, &write(1, b"2")).unwrap();
+    assert_eq!(standing(), (2, Some(1)));
+    artifact_drafts::undo_agent_change(&db, &project, &id, 2).unwrap();
+    assert_eq!(standing(), (3, Some(3)));
+    artifact_drafts::edit(&db, &project, &id, 3, files(b"mine")).unwrap();
+    artifact_drafts::write_as_agent(&db, &project, &id, &write(4, b"4")).unwrap();
+    artifact_drafts::undo_agent_change(&db, &project, &id, 5).unwrap();
+    assert_eq!(standing(), (6, Some(3)));
 }
 
 #[test]

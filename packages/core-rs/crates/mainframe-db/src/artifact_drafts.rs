@@ -7,7 +7,7 @@ use crate::{DatabaseManager, DbError};
 mod base;
 mod previous;
 
-pub use base::{Base, Publish, mark_published};
+pub use base::{Base, Origin, Publish, Revisions, mark_published};
 pub use previous::{
     AgentChange, AgentWrite, Decision, keep_agent_change, previous_files, undo_agent_change,
     write_as_agent,
@@ -30,6 +30,9 @@ pub struct Summary {
     pub locally_created: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub base: Option<Base>,
+    /// The revision whose files are a published version. Absent when no revision is known to be.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub published_revision: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent_change: Option<AgentChange>,
 }
@@ -65,6 +68,7 @@ pub enum Save {
 
 const SELECT: &str = "SELECT d.id, d.project_id, d.title, d.entrypoint, d.revision,
     d.created_at, d.updated_at, d.locally_created, b.cloud_project_id, b.membership_id, b.artifact_id, b.version,
+    b.published_revision,
     p.revision, p.chat_id, p.changed_at, p.edited_since
     FROM artifact_drafts d LEFT JOIN artifact_draft_bases b ON b.draft_id = d.id
     LEFT JOIN artifact_draft_previous p ON p.draft_id = d.id";
@@ -80,7 +84,8 @@ fn summary(row: &Row<'_>) -> rusqlite::Result<Summary> {
         updated_at: row.get(6)?,
         locally_created: row.get(7)?,
         base: base::from_row(row, 8)?,
-        agent_change: previous::from_row(row, 12)?,
+        published_revision: row.get(12)?,
+        agent_change: previous::from_row(row, 13)?,
     })
 }
 
@@ -147,7 +152,7 @@ pub fn create(
     title: &str,
     entrypoint: &str,
     files: Vec<DraftFile>,
-    base: Option<&Base>,
+    origin: Option<&Origin>,
 ) -> Result<Draft, DbError> {
     let tx = db.connection().unchecked_transaction()?;
     let id = nanoid::nanoid!();
@@ -156,7 +161,7 @@ pub fn create(
         "INSERT INTO artifact_drafts
          (id, project_id, title, entrypoint, revision, created_at, updated_at, locally_created)
          VALUES (?, ?, ?, ?, 1, ?, ?, ?)",
-        params![id, project, title, entrypoint, now, now, base.is_none()],
+        params![id, project, title, entrypoint, now, now, origin.is_none()],
     )?;
     for file in &files {
         tx.execute(
@@ -164,8 +169,8 @@ pub fn create(
             params![id, file.path, file.content],
         )?;
     }
-    if let Some(base) = base {
-        base::store(&tx, &id, base)?;
+    if let Some(Origin { base, same_files }) = origin {
+        base::store(&tx, &id, base, same_files.then_some(1))?;
     }
     let summary = lookup(&tx, project, &id)?;
     tx.commit()?;

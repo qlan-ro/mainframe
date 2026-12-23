@@ -3,7 +3,7 @@ use std::path::Path;
 
 use axum::http::StatusCode;
 use base64::{Engine, engine::general_purpose::STANDARD};
-use mainframe_db::artifact_drafts::{Base, DraftFile, MAX_BYTES, MAX_FILES};
+use mainframe_db::artifact_drafts::{Base, DraftFile, MAX_BYTES, MAX_FILES, Revisions};
 use mainframe_runtime::fs::resolve_and_validate_path;
 use serde::{Deserialize, Serialize};
 
@@ -57,13 +57,26 @@ pub(super) struct Import {
     pub entrypoint: String,
     files: Vec<File>,
     pub base: Base,
+    pub same_files: bool,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct Published {
     pub expected_revision: i64,
+    pub published_revision: i64,
     pub base: Base,
+}
+
+impl Published {
+    pub fn revisions(&self) -> Result<Revisions, ApiError> {
+        validate_base(&self.base)?;
+        let (current, published) = (self.expected_revision, self.published_revision);
+        if !(1..=current).contains(&published) {
+            return Err(ApiError::BadRequest("Invalid published revision".into()));
+        }
+        Ok(Revisions { current, published })
+    }
 }
 
 pub(super) fn too_large() -> ApiError {

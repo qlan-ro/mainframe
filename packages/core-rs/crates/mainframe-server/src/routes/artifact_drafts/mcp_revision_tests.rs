@@ -1,6 +1,6 @@
 //! `artifact_read` and `artifact_update` over `/mcp`, and what the person does with the change.
 
-use mainframe_db::artifact_drafts::{self as drafts, Base, DraftFile};
+use mainframe_db::artifact_drafts::{self as drafts, Base, DraftFile, Origin};
 use serde_json::{Value, json};
 
 use super::artifact_capture_tests::{Caller, call_tool, caller};
@@ -15,11 +15,15 @@ async fn draft(server: &Server, project: &str, base: Option<Base>) -> String {
         content: content.to_vec(),
     };
     let files = vec![file("page.html", b"<p>old</p>\r\n"), file("logo.png", LOGO)];
+    let origin = base.map(|base| Origin {
+        base,
+        same_files: true,
+    });
     server
         .ctx
         .core
         .db
-        .call(move |db| drafts::create(db, &project, "Report", "page.html", files, base.as_ref()))
+        .call(move |db| drafts::create(db, &project, "Report", "page.html", files, origin.as_ref()))
         .await
         .unwrap()
         .summary

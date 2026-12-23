@@ -4,6 +4,8 @@ import { ArtifactMenu, type ArtifactActions } from '../published-artifacts/Artif
 import { memberName } from '../published-artifacts/members';
 import type { Shelf } from '../published-artifacts/use-shelf';
 import { formatCompactTime } from '../sessions/compact-time';
+import { draftOf, isChanged } from './own-draft';
+import type { DraftEntry } from './use-drafts';
 import { LibraryRow, LibrarySection, ON_HOVER } from './LibraryRow';
 import { FadeLabel } from '@/components/ui/fade-label';
 
@@ -12,10 +14,23 @@ interface Props extends Omit<ArtifactActions, 'folders'> {
   /** Lowercase; empty shows everything. */
   query: string;
   now: number;
+  drafts: readonly DraftEntry[];
   onOpen: (artifactId: string, version?: number) => void;
 }
 
-function ArtifactRows({ items, shelf, now, onOpen, ...actions }: Omit<Props, 'query'> & { items: CloudArtifact[] }) {
+function artifactMeta(artifact: CloudArtifact, { members, membershipId, drafts, now }: Omit<Props, 'query'>) {
+  const by = artifact.authorId === membershipId ? 'You' : memberName(members, artifact.authorId);
+  const own = draftOf(artifact.id, drafts);
+  return [
+    `v${artifact.latestVersion}`,
+    by,
+    ...(own && isChanged(own.draft) ? ['Draft changed'] : []),
+    formatCompactTime(Date.parse(artifact.publishedAt), now),
+  ].join(' · ');
+}
+
+function ArtifactRows({ items, ...props }: Omit<Props, 'query'> & { items: CloudArtifact[] }) {
+  const { shelf, onOpen } = props;
   return (
     <ul>
       {items.map((artifact) => (
@@ -23,10 +38,10 @@ function ArtifactRows({ items, shelf, now, onOpen, ...actions }: Omit<Props, 'qu
           key={artifact.id}
           icon={FileText}
           title={artifact.title}
-          meta={`v${artifact.latestVersion} · ${memberName(actions.members, artifact.authorId)} · ${formatCompactTime(Date.parse(artifact.publishedAt), now)}`}
+          meta={artifactMeta(artifact, props)}
           testId={`published-item-${artifact.id}`}
           onOpen={() => onOpen(artifact.id)}
-          menu={<ArtifactMenu {...actions} folders={shelf.folders} artifact={artifact} className={ON_HOVER} />}
+          menu={<ArtifactMenu {...props} folders={shelf.folders} artifact={artifact} className={ON_HOVER} />}
         />
       ))}
     </ul>

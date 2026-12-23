@@ -178,9 +178,9 @@ pub fn undo_agent_change(
     if current.revision != expected {
         return Ok(Decision::Stale);
     }
-    if current.agent_change.is_none() {
+    let Some(change) = current.agent_change else {
         return Ok(Decision::NothingToUndo);
-    }
+    };
     tx.execute("DELETE FROM artifact_draft_files WHERE draft_id = ?", [id])?;
     tx.execute(
         "INSERT INTO artifact_draft_files (draft_id, path, content)
@@ -189,6 +189,12 @@ pub fn undo_agent_change(
     )?;
     discard(&tx, id)?;
     bump(&tx, id)?;
+    // The new revision has the files of an earlier one, and with them its place as the published one.
+    tx.execute(
+        "UPDATE artifact_draft_bases SET published_revision = ?
+         WHERE draft_id = ? AND published_revision = ?",
+        params![expected + 1, id, change.previous_revision],
+    )?;
     let draft = load(&tx, project, id)?;
     tx.commit()?;
     Ok(Decision::Done(Box::new(draft)))

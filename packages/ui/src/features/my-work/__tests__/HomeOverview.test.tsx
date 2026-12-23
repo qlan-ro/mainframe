@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { useCloudAccount } from '../../cloud/account';
+import { bindLocalProject } from '../../cloud/workspace';
 import { ownerProject } from '../../cloud-team/__tests__/fixtures';
 import { fake, mine, published, renderHome, share, stored, update } from './home-overview-harness';
 
@@ -117,6 +118,34 @@ it('lists the newest artifacts of every project by name, and drops those of a pr
     'Seed listv4 · YouGarden',
   ]);
 });
+
+it.each([
+  ['', 'nothing changed since', { revision: 3, publishedRevision: 3 }],
+  [' · Draft changed', 'an edit since', { revision: 4, publishedRevision: 3 }],
+  [' · Draft changed', 'a publish from before revisions were recorded', { revision: 3 }],
+])(
+  'lists a published artifact and its draft as one row that says “v4 · You%s” after %s',
+  async (said, _, revisions) => {
+    const base = {
+      cloudProjectId: ownerProject.id,
+      membershipId: ownerProject.membershipId,
+      artifactId: 'a',
+      version: 4,
+    };
+    const draft = { projectId: 'desk', locallyCreated: true, updatedAt: '2026-12-13T09:00:00Z' };
+    fake.drafts.mockResolvedValue([
+      { ...draft, ...revisions, id: 'd', title: 'Brand guide', base },
+      { ...draft, revision: 1, id: 'other', title: 'Interview notes' },
+    ]);
+    renderHome();
+    await share({}, { [ownerProject.id]: [published(ownerProject, 'a', 'Brand guide', 12)] });
+    bindLocalProject(useCloudAccount.getState().account!, ownerProject, 'desk');
+    await update({});
+    await waitFor(() => expect(list('Artifacts').getByText(`v4 · You${said}`)).toBeVisible());
+    expect(rows('Artifacts')).toHaveLength(2);
+    expect(list('Artifacts').getByText('Interview notes')).toBeVisible();
+  },
+);
 
 it('shows Shared projects only while this worker has no page for one, with a way to join another', async () => {
   const user = userEvent.setup();
