@@ -1,8 +1,9 @@
 import { NEEDS_YOU, NOT_SENT, type DriverHost, type DriverPhase, type VoiceDriver } from './driver';
-import { LATE_WORDS_MS, LIVE_LIMIT_MS, PROGRESS_EVERY_MS, QUIET_IDLE_MS, QUIET_WORKING_MS } from './limits';
+import { LATE_WORDS_MS, LIVE_LIMIT_MS, QUIET_IDLE_MS, QUIET_WORKING_MS } from './limits';
 import { connectLive, endUpstream, type LiveLine } from './live-connect';
 import { LiveRequests } from './live-requests';
 import { contextEvent, muteEvent, sayEvent, type LiveServerEvent } from './live-wire';
+import { ProgressNotes, STILL_WORKING } from './progress-notes';
 import { voiceSendKey } from './send-key';
 import { voicePieces } from './speakable';
 
@@ -33,7 +34,7 @@ export class LiveSession implements VoiceDriver {
   private cancelLimit = () => {};
   private cancelQuiet = () => {};
   private lastVoiceAt = 0;
-  private progressAt = -Infinity;
+  private readonly progress = new ProgressNotes();
   private wasRunning = false;
 
   constructor(private readonly host: DriverHost) {}
@@ -100,13 +101,8 @@ export class LiveSession implements VoiceDriver {
 
   activity(running: boolean): void {
     const { conversation, deps } = this.host;
-    const now = deps.clock.now();
-    if (running && conversation.steps > 0 && this.link && now - this.progressAt >= PROGRESS_EVERY_MS) {
-      this.progressAt = now;
-      this.link.connection.send(
-        contextEvent(`The agent is still working. Steps taken so far: ${conversation.steps}.`, null),
-      );
-    }
+    const note = this.progress.next(running, conversation.steps, deps.clock.now());
+    if (note) this.link?.connection.send(contextEvent(note, null));
     if (running === this.wasRunning) return this.watchQuiet();
     this.wasRunning = running;
     this.touch();
@@ -157,6 +153,7 @@ export class LiveSession implements VoiceDriver {
     this.applyMicrophone();
     this.touch();
     if (this.host.conversation.waiting) connection.send(sayEvent(NEEDS_YOU, null));
+    else if (this.host.conversation.running) connection.send(contextEvent(STILL_WORKING, null));
     for (const { text, sentKey } of this.backlog.splice(0)) this.append(text, sentKey);
   }
 
@@ -164,7 +161,7 @@ export class LiveSession implements VoiceDriver {
     const requests = this.link?.requests;
     if (!requests) return;
     this.touch();
-    if (event.type === 'closed') return this.lose(event.reason === 'expired' ? 'paused' : 'lost');
+    if (event.type === 'closed') return this.lose('lost');
     const { waiting } = this.host.conversation;
     if (event.type === 'heard') {
       requests.heard(event.fragment);

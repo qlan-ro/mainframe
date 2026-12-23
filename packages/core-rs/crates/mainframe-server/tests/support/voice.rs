@@ -109,6 +109,16 @@ impl VoiceHarness {
             .await;
     }
 
+    /// The first answer at `at`; mocks added later give the ones after it.
+    pub async fn mock_once(&self, at: &str, reply: ResponseTemplate) {
+        Mock::given(method("POST"))
+            .and(path(at))
+            .respond_with(reply)
+            .up_to_n_times(1)
+            .mount(&self.openai)
+            .await;
+    }
+
     pub fn data_dir(&self) -> &std::path::Path {
         self.server.data_dir.path()
     }
@@ -157,6 +167,18 @@ impl VoiceHarness {
         )
         .await;
         assert!(reached.is_ok(), "activeSessionId never became {expected}");
+    }
+
+    /// Until the daemon answers a client that this session is gone.
+    pub async fn wait_until_unknown(&self, session: &str) {
+        let at = format!("/live/{session}");
+        let gone = mainframe_runtime::test_support::poll_until(
+            Duration::from_secs(5),
+            Duration::from_millis(10),
+            async || self.call(Method::DELETE, &at, None).await.0 == 404,
+        )
+        .await;
+        assert!(gone.is_ok(), "{session} is still known");
     }
 
     pub async fn wait_for(&self, at: &str) {

@@ -144,9 +144,12 @@ async fn a_client_cannot_name_instructions_model_or_events() {
 #[tokio::test]
 async fn an_unavailable_model_falls_back_once() {
     let voice = VoiceHarness::with_key().await;
-    let missing = ResponseTemplate::new(400).set_body_json(
-        json!({ "error": { "code": "model_not_found", "message": "secret words" } }),
-    );
+    let missing = ResponseTemplate::new(400).set_body_json(json!({ "error": {
+        "type": "invalid_request_error",
+        "code": "invalid_model",
+        "param": null,
+        "message": "Model \"gpt-live-1.2\" is not supported in realtime mode.",
+    } }));
     for (model, reply) in [
         ("gpt-live-1.2", missing),
         ("gpt-live-1.1", created("live_old")),
@@ -212,6 +215,11 @@ async fn provider_errors_become_stable_codes_without_their_body() {
             "voice_rate_limited",
         ),
         (404, json!({}), "voice_model_unavailable"),
+        (
+            400,
+            json!({ "code": "invalid_model" }),
+            "voice_model_unavailable",
+        ),
         (400, json!({}), "voice_provider_refused"),
         (302, json!({}), "voice_provider_unavailable"),
         (500, json!({}), "voice_provider_unavailable"),

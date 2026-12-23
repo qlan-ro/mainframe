@@ -1,6 +1,6 @@
 import type { VoiceRecording } from '@qlan-ro/mainframe-types';
 import { NEEDS_YOU, NOT_SENT, type DriverHost, type DriverPhase, type VoiceDriver } from './driver';
-import { RECORDING_LIMIT_MS } from './limits';
+import { RECORDING_LIMIT_MS, RECORDING_MIN_MS } from './limits';
 import type { ActiveRecording } from './ports';
 
 /** Exact mode: one recording at a time in, whole paragraphs out in the device's own voice. */
@@ -70,6 +70,7 @@ export class ExactSession implements VoiceDriver {
     try {
       const audio = await recording.stop();
       this.release();
+      if (audio.durationMs < RECORDING_MIN_MS) return this.host.notice('nothing-heard');
       await this.transcribe(audio, waits);
     } catch {
       this.release();

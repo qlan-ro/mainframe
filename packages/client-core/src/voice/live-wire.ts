@@ -1,8 +1,8 @@
 /**
  * Every OpenAI Live event shape the clients use, in one place.
  *
- * They follow OpenAI's Live reference: every event read here carries an `event_id`, and an append takes
- * at most 500 tokens and a nullable `delegation_id`. No real session has confirmed them yet.
+ * They follow OpenAI's Live reference and real sessions of December 2026: every event read here carries an
+ * `event_id`, and an append takes at most 500 tokens and a nullable `delegation_id`.
  */
 export interface TranscriptFragment {
   readonly id?: string;
@@ -16,7 +16,10 @@ export type LiveServerEvent =
   | { readonly type: 'delegation'; readonly id: string; readonly offsetMs: number }
   | { readonly type: 'error' }
   /** `content`: the provider's safety filter ended it. */
-  | { readonly type: 'closed'; readonly reason: 'expired' | 'content' | 'other' };
+  | { readonly type: 'closed'; readonly reason: 'content' | 'other' };
+
+/** Comes just before a session closes with something still unsaid. The close itself is the news. */
+const CUT_SHORT = 'context_injection_incomplete';
 
 const record = (value: unknown): Record<string, unknown> | undefined =>
   typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : undefined;
@@ -45,12 +48,9 @@ export function parseLiveEvent(data: unknown): LiveServerEvent | undefined {
     case 'session.delegation.created':
       return delegation(event);
     case 'session.closed':
-      return {
-        type: 'closed',
-        reason: event.reason === 'expired' || event.reason === 'content' ? event.reason : 'other',
-      };
+      return { type: 'closed', reason: event.reason === 'content' ? 'content' : 'other' };
     case 'error':
-      return { type: 'error' };
+      return record(event.error)?.code === CUT_SHORT ? undefined : { type: 'error' };
     default:
       return undefined;
   }

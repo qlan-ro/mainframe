@@ -1,6 +1,5 @@
 //! Ends a Live session over its sideband WebSocket. OpenAI documents the
 //! `hangup` endpoint for SIP calls only, and the sideband for WebRTC as well.
-//! Written from the documentation: no real session has confirmed it yet.
 
 use futures_util::{SinkExt as _, StreamExt as _};
 use reqwest::header::{
