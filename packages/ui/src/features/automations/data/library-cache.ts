@@ -22,6 +22,8 @@ export function scopeKeyOf(projectId: string | null | undefined): ScopeKey {
 export interface LibraryEntry {
   definitions: AutomationSummary[];
   runs: AutomationRunSummary[];
+  /** Automations whose run history failed to load: no runs here means "unknown" for them, not "never ran". */
+  runsUnknown: string[];
   loading: boolean;
   error: string | null;
   /** When the last successful fetch landed; null until the first one. */
@@ -33,6 +35,7 @@ export type LibraryCache = Record<ScopeKey, LibraryEntry>;
 export const EMPTY_LIBRARY: LibraryEntry = Object.freeze({
   definitions: [],
   runs: [],
+  runsUnknown: [],
   loading: false,
   error: null,
   loadedAt: null,

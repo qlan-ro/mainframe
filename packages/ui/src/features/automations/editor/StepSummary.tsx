@@ -12,6 +12,7 @@ import type {
   AskAgentStep,
   AskMeStep,
   ChipText,
+  ConditionRow,
   NotifyStep,
   RunActionStep,
   BreakStep,
@@ -19,9 +20,11 @@ import type {
   TokenRef,
   WaitStep,
 } from '../contract';
+import { comparatorNeedsValue } from '../domain/comparators';
 import { isTokenPart } from '../domain/chip-parts';
 import type { TokenDescriptor } from '../domain/tokens';
 import { TokenChip } from '../fields/TokenChip';
+import { COMPARATOR_LABELS } from './comparator-labels';
 
 export type LeafStep = AskAgentStep | AskMeStep | RunActionStep | NotifyStep | SetVariableStep | WaitStep | BreakStep;
 
@@ -35,13 +38,49 @@ function resolve(tokens: TokenDescriptor[], ref: TokenRef): TokenDescriptor | nu
   return tokens.find((t) => t.ref.stepId === ref.stepId && t.ref.output === ref.output) ?? null;
 }
 
+export function TokenRefChip({ tokens, tokenRef }: { tokens: TokenDescriptor[]; tokenRef: TokenRef }) {
+  return <TokenChip descriptor={resolve(tokens, tokenRef)} field={tokenRef.field} />;
+}
+
+export interface ConditionSummaryProps {
+  conditions: ConditionRow[];
+  match: 'all' | 'any';
+  tokens: TokenDescriptor[];
+  lead?: string;
+  tail?: string;
+}
+
+/** A block's test as one sentence: `until ⟨Status⟩ is done and ⟨Count⟩ > 3 · at most 5 times`. */
+export function ConditionSummary({ conditions, match, tokens, lead, tail }: ConditionSummaryProps) {
+  const quiet = 'text-xs text-muted-foreground';
+  return (
+    <span className="inline-flex max-w-full flex-wrap items-center gap-1 leading-6">
+      {lead && <span className={quiet}>{lead}</span>}
+      {conditions.length === 0 && <span className={quiet}>No condition yet</span>}
+      {conditions.map(({ token, comparator, value }, i) => (
+        <span key={i} className="inline-flex max-w-full flex-wrap items-center gap-1">
+          {i > 0 && <span className={quiet}>{match === 'any' ? 'or' : 'and'}</span>}
+          <TokenRefChip tokens={tokens} tokenRef={token} />
+          <span className={quiet}>{COMPARATOR_LABELS[comparator]}</span>
+          {comparatorNeedsValue(comparator) && (
+            <span className="text-xs wrap-anywhere text-foreground">
+              {Array.isArray(value) ? value.join(', ') : (value ?? '…')}
+            </span>
+          )}
+        </span>
+      ))}
+      {tail && <span className={quiet}>· {tail}</span>}
+    </span>
+  );
+}
+
 function ChipTextPreview({ value, tokens, empty }: { value: ChipText; tokens: TokenDescriptor[]; empty: string }) {
   if (value.length === 0) return <span className="text-xs text-muted-foreground">{empty}</span>;
   return (
-    <span className="inline-flex flex-wrap items-center gap-1 leading-6">
+    <span className="inline-flex max-w-full flex-wrap items-center gap-1 leading-6">
       {value.map((part, i) =>
         isTokenPart(part) ? (
-          <TokenChip key={i} descriptor={resolve(tokens, part.token)} field={part.token.field} />
+          <TokenRefChip key={i} tokens={tokens} tokenRef={part.token} />
         ) : (
           <span key={i} className="whitespace-pre-wrap text-xs text-foreground">
             {part}

@@ -8,15 +8,7 @@ const CATALOG: ActionCatalogEntry[] = [
 ];
 
 const TODAY = { stepId: 'builtin', output: 'today' };
-const STEP: AutomationStep = { id: 'inner', kind: 'notify', message: [] };
-const EMPTY_IF: Extract<AutomationStep, { kind: 'if' }> = {
-  id: 'if-empty',
-  kind: 'if',
-  match: 'all',
-  conditions: [],
-  then: [],
-  otherwise: [],
-};
+const notify = (id: string): AutomationStep => ({ id, kind: 'notify', message: [] });
 const NIGHTLY: AutomationTrigger = {
   id: 't1',
   kind: 'schedule',
@@ -44,24 +36,6 @@ const ROWS: Array<[step: AutomationStep, verb: string, summary: string]> = [
   [{ id: 'action', kind: 'run_action', actionId: 'run_command', params: {} }, 'Run an action', 'Run a command'],
   [{ id: 'no-action', kind: 'run_action', actionId: '', params: {} }, 'Run an action', 'Pick an action'],
   [{ id: 'value', kind: 'set_variable', name: 'headline', value: [] }, 'Set value', 'Set $headline'],
-  [{ id: 'split', kind: 'parallel', branches: [[], []] }, 'Run in parallel', '2 branches running at once'],
-  [EMPTY_IF, 'If … otherwise', 'No steps yet'],
-  [
-    { ...EMPTY_IF, id: 'if', then: [STEP, STEP], otherwise: [STEP] },
-    'If … otherwise',
-    '2 steps in "then", 1 step in "otherwise"',
-  ],
-  [{ id: 'repeat', kind: 'repeat', items: TODAY, steps: [STEP] }, 'Repeat for each', '1 step per item'],
-  [
-    { id: 'retry', kind: 'retry', maxAttempts: 3, steps: [STEP, STEP] },
-    'Retry on failure',
-    '2 steps, tried up to 3 times',
-  ],
-  [
-    { id: 'loop', kind: 'loop', mode: 'until', match: 'all', conditions: [], maxIterations: 20, steps: [] },
-    'Repeat while / until',
-    '0 steps, repeated until the condition holds (max 20)',
-  ],
 ];
 
 it('renders the description, the triggers, and every step with its verb and a one-line summary', () => {
@@ -71,4 +45,83 @@ it('renders the description, the triggers, and every step with its verb and a on
   expect(screen.getByText('Every day at 21:00')).toBeInTheDocument();
   const shown = ROWS.map(([step]) => screen.getByTestId(`automations-details-step-${step.id}`).textContent);
   expect(shown).toEqual(ROWS.map(([, verb, summary]) => verb + summary));
+});
+
+const PRS = { stepId: 'list', output: 'prs' };
+const LIST_CATALOG: ActionCatalogEntry[] = [
+  { ...CATALOG[0]!, id: 'list', title: 'List PRs', outputs: [{ name: 'prs', type: 'list' }] },
+  { ...CATALOG[0]!, id: 'status', title: 'Build status', outputs: [{ name: 'status', type: 'text' }] },
+];
+const LIST: AutomationStep = { id: 'list', kind: 'run_action', actionId: 'list', params: {} };
+
+it.each<[string, AutomationStep, string]>([
+  [
+    'an if, with both arms',
+    {
+      id: 'b',
+      kind: 'if',
+      match: 'any',
+      conditions: [
+        { token: PRS, comparator: 'is_empty' },
+        { token: TODAY, comparator: 'is_one_of', value: ['Mon', 'Tue'] },
+      ],
+      then: [notify('x')],
+      otherwise: [notify('y')],
+    },
+    'If … otherwise|Open PRs|is empty|or|Today|is one of|Mon, Tue|Then|Notify me|No message yet|Otherwise|Notify me|No message yet',
+  ],
+  [
+    'an if that is still empty',
+    { id: 'b', kind: 'if', match: 'all', conditions: [], then: [], otherwise: [] },
+    'If … otherwise|No condition yet|Then|No steps yet.',
+  ],
+  [
+    'a loop, whose condition reads a step inside it',
+    {
+      id: 'b',
+      kind: 'loop',
+      mode: 'until',
+      match: 'all',
+      conditions: [{ token: { stepId: 'poll', output: 'status' }, comparator: 'is', value: 'green' }],
+      maxIterations: 20,
+      steps: [{ id: 'poll', kind: 'run_action', actionId: 'status', params: {} }],
+    },
+    'Repeat while / until|until|Status|is|green|· at most 20 times|Run an action|Build status',
+  ],
+  [
+    'a repeat, whose steps use the current item',
+    {
+      id: 'b',
+      kind: 'repeat',
+      items: PRS,
+      steps: [{ id: 'x', kind: 'notify', message: [{ token: { stepId: 'current', output: 'item' } }] }],
+    },
+    'Repeat for each|For each item in|Open PRs|Notify me|Current item',
+  ],
+  [
+    'a retry around a parallel block',
+    {
+      id: 'b',
+      kind: 'retry',
+      maxAttempts: 3,
+      steps: [{ id: 'split', kind: 'parallel', branches: [[notify('x')], [notify('y')]] }],
+    },
+    'Retry on failure|Tried up to 3 times|Run in parallel|2 branches running at once|Branch 1|Notify me|No message yet|Branch 2|Notify me|No message yet',
+  ],
+])('spells out %s', (_name, step, text) => {
+  render(<DetailsOverview definition={{ triggers: [], steps: [LIST, step] }} catalog={LIST_CATALOG} />);
+  const walker = document.createTreeWalker(screen.getByTestId('automations-details-step-b'), NodeFilter.SHOW_TEXT);
+  const words: string[] = [];
+  let line = '';
+  let parent: Node | null = null;
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    if (node.parentNode === parent) line += node.textContent;
+    else {
+      if (line) words.push(line.trim());
+      line = node.textContent!;
+    }
+    parent = node.parentNode;
+  }
+  expect([...words, line.trim()].join('|')).toBe(text);
 });
