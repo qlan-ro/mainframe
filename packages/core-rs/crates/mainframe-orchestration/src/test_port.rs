@@ -160,18 +160,7 @@ impl OrchestrationPort for FakePort {
             // insert race a correct caller must close with its own lock.
             tokio::task::yield_now().await;
             let mut state = self.lock();
-            let id = format!("launched{}", state.launched.len() + 1);
-            let mut chat = chat_view(&id);
-            chat.project_id = request.project_id.clone();
-            chat.adapter_id = request.adapter_id.clone();
-            chat.model = request.model.clone();
-            chat.permission_mode = request.permission_mode;
-            chat.plan_mode = request.plan_mode;
-            chat.title = request.title.clone();
-            chat.created_by_chat_id = Some(request.created_by_chat_id.clone());
-            chat.parent_chat_id = request.parent_chat_id.clone();
-            state.chats.insert(id, chat.clone());
-            state.launched.push(request);
+            let chat = state.launch(request);
             let hook = state.after_launch.clone();
             drop(state);
             if let Some(hook) = hook {
@@ -190,7 +179,11 @@ impl OrchestrationPort for FakePort {
             let mut state = self.lock();
             if state.send_fails.contains(chat_id) {
                 state.failed_sends += 1;
-                return Err(PortError::Internal("spawn failed".into()));
+                let internal = || PortError::Internal("spawn failed".into());
+                return Err(state
+                    .send_refusal
+                    .clone()
+                    .map_or_else(internal, PortError::Public));
             }
             state.sent.push((chat_id.into(), text.into()));
             let (working, effort) = (state.send_marks_working, state.send_runs_at);
@@ -282,6 +275,10 @@ impl OrchestrationPort for FakePort {
 
     fn subscribe(&self) -> broadcast::Receiver<DaemonEvent> {
         self.tx.subscribe()
+    }
+
+    fn notice(&self, chat_id: &str, text: &str) {
+        self.lock().notices.push((chat_id.into(), text.into()));
     }
 
     fn emit(&self, event: DaemonEvent) {

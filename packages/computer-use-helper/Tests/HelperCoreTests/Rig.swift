@@ -82,7 +82,9 @@ final class ManualClock: Clock {
         _ chat: String = "chat", app: AppTarget = .bundleId("com.example.Shop"), mode: Mode = .seeAndControl
     ) -> UInt64 {
         let id = nextId()
-        session.handle(.requestApp(AppRequest(id: id, chatId: chat, chatTitle: "Fix it", app: app, mode: mode)))
+        session.handle(
+            .requestApp(
+                AppRequest(id: id, chatId: chat, chatTitle: "Fix it", provider: "Codex", reportsTo: "Claude", app: app, mode: mode)))
         return id
     }
 

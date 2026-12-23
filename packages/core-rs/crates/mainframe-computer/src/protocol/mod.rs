@@ -63,6 +63,11 @@ pub enum ToHelper {
         id: u64,
         chat_id: String,
         chat_title: String,
+        /// Who gets the pictures, by name.
+        provider: String,
+        /// Who else gets the account of a goal, by name.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        reports_to: Option<String>,
         app: AppTarget,
         mode: ComputerMode,
     },

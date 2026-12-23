@@ -123,6 +123,7 @@ pub struct LaunchRequest {
     pub adapter_id: String,
     pub model: Option<String>,
     pub effort: Option<EffortLevel>,
+    pub fast: Option<bool>,
     pub permission_mode: ExecutionMode,
     pub plan_mode: bool,
     pub title: Option<String>,
@@ -287,6 +288,8 @@ pub trait OrchestrationPort: Send + Sync {
     /// transition between the read and the subscription is lost.
     fn subscribe(&self) -> broadcast::Receiver<DaemonEvent>;
     fn emit(&self, event: DaemonEvent);
+    /// Shows the person one line of Mainframe's own in the chat.
+    fn notice(&self, chat_id: &str, text: &str);
     /// `chat_id`'s derived orchestration state changed (its task, its
     /// children's tasks, or the messages held for it): refresh the chat and
     /// re-announce it with `chat.updated`.

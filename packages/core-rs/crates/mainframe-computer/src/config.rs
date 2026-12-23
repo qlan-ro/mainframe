@@ -9,6 +9,8 @@ use crate::peer::PeerCheck;
 /// The row in the settings store: `"true"` switches Computer Use on.
 pub const SETTING_CATEGORY: &str = "general";
 pub const SETTING_KEY: &str = "computerUse.enabled";
+/// A [`mainframe_types::settings::ComputerModel`] as JSON; no row is the chat's own.
+pub const SETTING_MODEL_KEY: &str = "computerUse.model";
 
 #[derive(Debug, Clone, Copy)]
 pub struct Timing {

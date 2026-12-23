@@ -5,12 +5,15 @@ import { useHelperApp } from '@/features/computer-use/use-helper-app';
 import { updateGeneralSettings } from '@/lib/api/settings';
 import { useDaemonIsLocal } from '@/lib/daemon/use-daemon-is-local';
 import { errorMessage } from '@/lib/error-message';
+import { useAdapters } from '@/store/adapters';
 import { useSettingsStore } from '@/store/settings';
 import { LoadError, LoadingLine } from '../shared/LoadState';
 import { saveErrorMessage } from '../shared/SaveError';
 import { ToggleRow } from '../shared/ToggleRow';
 import { AlwaysAllowedApps } from './AlwaysAllowedApps';
 import { HelperStatus } from './HelperStatus';
+import { ModelRow } from './ModelRow';
+import { standingOf } from './computer-model';
 
 /** The daemon looks for the helper every 3 seconds. */
 const HELPER_START_MS = 10_000;
@@ -18,8 +21,17 @@ const HELPER_START_MS = 10_000;
 /** Only a connected helper can say which apps are always allowed. */
 const AWAY: ComputerState['state'][] = ['off', 'helperMissing', 'helperIncompatible', 'unconfirmed'];
 
+const pictures = (receiver: string | undefined) =>
+  receiver
+    ? `Pictures of the app’s window go to ${receiver} and stay in the transcript of the chat it works in. Its report goes to the provider of the chat that asked.`
+    : 'Pictures of the app’s window go to the chat’s provider and stay in its transcript.';
+
+const MODEL_FACTS = [
+  'If you change the model, running chats follow when their session next starts.',
+  'Temporary and side chats always use their own model.',
+];
+
 const FACTS = [
-  'Pictures of the app’s window go to the chat’s provider and stay in its transcript.',
   'When an agent uses an app’s menu, that app can come to the front for up to a second.',
   'In a browser, an agent can act on the sites where you’re signed in.',
   'Always blocked: Mainframe and its helper, other coding agents, terminals, code editors, automation, launcher and remote desktop apps, System Settings and password managers.',
@@ -47,7 +59,8 @@ export function ComputerUsePane({ port }: { port: number }) {
 }
 
 function SupportedPane({ port, state }: { port: number; state: ComputerState }) {
-  const isSet = useSettingsStore((s) => s.general.computerUse.enabled);
+  const { enabled: isSet, model } = useSettingsStore((s) => s.general.computerUse);
+  const standing = standingOf(model, useAdapters());
   const mac = useDaemonIsLocal() ? 'this Mac' : 'that Mac';
   const app = useHelperApp();
   const [starting, setStarting] = useState(false);
@@ -67,8 +80,13 @@ function SupportedPane({ port, state }: { port: number; state: ComputerState }) 
     <div data-testid="settings-pane-computer-use" className="flex flex-col">
       <section className="flex flex-col gap-1 pb-5">
         <ComputerSwitch port={port} mac={mac} enabled={enabled} onSwitched={setStarting} />
+        {enabled && <ModelRow port={port} />}
         <ul className="flex list-disc flex-col gap-1 pl-4 text-xs text-muted-foreground">
-          {FACTS.map((fact) => (
+          {[
+            pictures(standing?.missing ? undefined : standing?.receiver),
+            ...(enabled ? MODEL_FACTS : []),
+            ...FACTS,
+          ].map((fact) => (
             <li key={fact}>{fact}</li>
           ))}
         </ul>

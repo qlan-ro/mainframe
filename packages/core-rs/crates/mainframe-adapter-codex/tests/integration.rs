@@ -75,6 +75,8 @@ mod live_vs_history_id_parity;
 mod load_scan_records;
 #[path = "model_probe_cleanup.rs"]
 mod model_probe_cleanup;
+#[path = "only_these_tools.rs"]
+mod only_these_tools;
 #[path = "orchestration_prompt.rs"]
 mod orchestration_prompt;
 #[path = "question_history.rs"]

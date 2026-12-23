@@ -6,7 +6,9 @@ use std::time::Duration;
 
 use mainframe_computer::fake::{AcceptAnyPeer, FakeHelper};
 use mainframe_computer::protocol::{AppTarget, FromHelper, ToHelper};
-use mainframe_computer::{AppRequest, ComputerConfig, ComputerError, ComputerUse, Timing};
+use mainframe_computer::{
+    AppRequest, ComputerConfig, ComputerError, ComputerUse, Provider, Timing,
+};
 use mainframe_types::computer::{ComputerMode, ComputerPermission, ComputerState, ComputerUpdate};
 use mainframe_types::events::DaemonEvent;
 use serde_json::{Value, json};
@@ -105,6 +107,8 @@ impl Daemon {
         let request = AppRequest {
             chat_id: chat.into(),
             chat_title: "Test the app".into(),
+            provider: Provider::new("claude", "Claude Code"),
+            reports_to: None,
             app: AppTarget::BundleId("com.apple.Notes".into()),
             mode: ComputerMode::SeeOnly,
             process,

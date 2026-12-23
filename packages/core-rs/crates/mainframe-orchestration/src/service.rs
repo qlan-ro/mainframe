@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use mainframe_computer::ComputerUse;
 use mainframe_runtime::sync::KeyedMutex;
-use mainframe_types::orchestration::OrchestrationMcpLaunch;
+use mainframe_types::settings::ComputerModel;
 use mainframe_types::sync::LockExt as _;
 
 use crate::calls::CallCtx;
@@ -21,6 +21,7 @@ use crate::ports::{
 use crate::state::{ChatState, derive_state};
 
 mod attach;
+mod launch;
 
 pub struct OrchestrationService {
     pub(crate) port: Arc<dyn OrchestrationPort>,
@@ -57,6 +58,8 @@ pub struct OrchestrationService {
     /// Steers whose provider transcript failed to read, and when to retry.
     pub(crate) steer_backoff: crate::steer_backoff::SteerBackoff,
     pub(crate) computer: OnceLock<Arc<ComputerUse>>,
+    /// Chats that heard why the chosen Computer Use model can't run.
+    pub(crate) told_fallbacks: Mutex<HashSet<(String, ComputerModel)>>,
     version: String,
     endpoint_url: String,
 }
@@ -95,6 +98,7 @@ impl OrchestrationService {
             delivering: Mutex::new(None),
             steer_backoff: crate::steer_backoff::SteerBackoff::default(),
             computer: OnceLock::new(),
+            told_fallbacks: Mutex::default(),
             version: version.to_string(),
             // The daemon binds 127.0.0.1 only, so loopback is always right.
             endpoint_url: format!("http://127.0.0.1:{daemon_port}/mcp"),
@@ -109,26 +113,6 @@ impl OrchestrationService {
     #[must_use]
     pub fn version(&self) -> &str {
         &self.version
-    }
-
-    /// The credential for one spawn of `chat_id` (revoking any earlier one).
-    pub async fn issue_launch(&self, chat_id: &str, session_id: &str) -> OrchestrationMcpLaunch {
-        let system_prompt = crate::system_prompt(self.catalogue_bot(chat_id).await);
-        self.release(chat_id);
-        OrchestrationMcpLaunch {
-            url: self.endpoint_url.clone(),
-            token: self.credentials.issue(chat_id, session_id),
-            system_prompt,
-        }
-    }
-
-    pub fn revoke(&self, chat_id: &str) {
-        self.credentials.revoke_chat(chat_id);
-    }
-
-    /// The process of `session_id` ended.
-    pub fn revoke_session(&self, session_id: &str) {
-        self.credentials.revoke_by_session_id(session_id);
     }
 
     pub async fn reserve_idle_close(&self, chat_id: &str) -> Option<Box<dyn Send>> {

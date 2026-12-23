@@ -1,5 +1,5 @@
 /** The rows of the Computer Use tools. The app's window and typed text are in none of them. Pure. */
-import { isComputerRowTool, type ComputerState } from '@qlan-ro/mainframe-types';
+import { COMPUTER_RUN_TOOL, isComputerRowTool, type ComputerState } from '@qlan-ro/mainframe-types';
 import { resolveResultText } from '../../tools/shared/result';
 import type { ToolPart, ToolStatus } from './types';
 import { displayText, record } from './values';
@@ -96,8 +96,13 @@ const PLAIN: Record<string, readonly [running: string, past: string, failed: str
   release: ['Giving back', 'Gave back', 'Failed to give back', 'the app'],
 };
 
+/** A goal that hasn't started: the app isn't allowed (yet), or the call was refused. */
+const askedOnly = (part: ToolPart): boolean =>
+  part.toolName === COMPUTER_RUN_TOOL && part.result !== undefined && resultState(part)?.taskId === undefined;
+
 /** The words of a computer tool's row, in place of its tool name; undefined for any other tool. */
 export function computerWords(part: ToolPart, status: ToolStatus): Words | undefined {
+  if (askedOnly(part)) return requestWords(part, status);
   if (!COMPUTER_TOOLS.includes(part.toolName)) return undefined;
   const kept = keptRow(part);
   if (kept) {

@@ -31,13 +31,22 @@ public struct AppRequest: Equatable, Sendable {
     public let id: UInt64
     public let chatId: String
     public let chatTitle: String
+    /// Who gets what the agent sees. `nil` from an older daemon.
+    public let provider: String?
+    /// Who else gets the account of what was done.
+    public let reportsTo: String?
     public let app: AppTarget
     public let mode: Mode
 
-    public init(id: UInt64, chatId: String, chatTitle: String, app: AppTarget, mode: Mode) {
+    public init(
+        id: UInt64, chatId: String, chatTitle: String, provider: String? = nil, reportsTo: String? = nil, app: AppTarget,
+        mode: Mode
+    ) {
         self.id = id
         self.chatId = chatId
         self.chatTitle = chatTitle
+        self.provider = provider
+        self.reportsTo = reportsTo
         self.app = app
         self.mode = mode
     }
@@ -79,7 +88,8 @@ public enum Mode: String, Codable, Sendable {
 
 extension Incoming: Decodable {
     private enum Key: String, CodingKey {
-        case type, id, chatId, chatTitle, app, mode, grantId, observationId, actions, requestId, entryId, image, switchId
+        case type, id, chatId, chatTitle, provider, reportsTo, app, mode, grantId, observationId, actions, requestId, entryId
+        case image, switchId
         case `protocol`
     }
 
@@ -111,6 +121,8 @@ extension Incoming: Decodable {
                     id: try id(),
                     chatId: try message.decode(String.self, forKey: .chatId),
                     chatTitle: try message.decode(String.self, forKey: .chatTitle),
+                    provider: try message.decodeIfPresent(String.self, forKey: .provider),
+                    reportsTo: try message.decodeIfPresent(String.self, forKey: .reportsTo),
                     app: try message.decode(AppTarget.self, forKey: .app),
                     mode: try message.decode(Mode.self, forKey: .mode)
                 )

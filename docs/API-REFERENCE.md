@@ -536,7 +536,7 @@ Source: `routes/settings.rs`, `routes/quota.rs`.
 
 | Method & Path | Purpose | Request | Response |
 |---|---|---|---|
-| `GET /api/settings/general` | General app settings (worktree dir, update channel, default adapter, notification prefs, idle compaction, idle history release, `computerUse.enabled`) | — | Settings object |
+| `GET /api/settings/general` | General app settings (worktree dir, update channel, default adapter, notification prefs, idle compaction, idle history release, `computerUse`: `{ enabled, model? }`) | — | Settings object |
 | `PUT /api/settings/general` | Update general settings. `historyRelease.idleMinutes` takes whole minutes from 1 to 1440, or `null` for never ([idle display release](specs/2026-11-28-todo-522-idle-display-release.md)) | Partial patch (`worktreeDir?`, `notifications?`, `historyRelease?`, ...) | `ok_empty` |
 | `GET /api/settings/providers` | Per-adapter provider settings, keyed by adapter id, each with a live-resolved `resolvedExecutable` | — | `{ [adapterId]: {...} }` |
 | `PUT /api/settings/providers/{adapterId}` | Update one provider's settings | Partial patch | `ok_empty` |
@@ -705,7 +705,7 @@ bearer token the daemon puts in the child's `MAINFRAME_MCP_TOKEN` env var.
 Tools: `capabilities`, `chat_list`, `chat_read`, `chat_wait`,
 `chat_launch`, `chat_send`, `chat_interrupt`, `delegate_task`,
 `task_status`, `task_cancel`, and on a Mac with a connected helper the
-five [Computer Use](#computer-use) tools. Every id is a Mainframe chat id. A tool
+[Computer Use](#computer-use) tools. Every id is a Mainframe chat id. A tool
 failure is a tool result with `isError: true` and `structuredContent.error
 = { code, message }`; an unknown tool name is JSON-RPC `-32602`.
 
@@ -779,9 +779,17 @@ the helper approves.
 | `computer_observe` | The window's elements as text marked as untrusted, with an image when `image` is true or the list isn't enough |
 | `computer_act` | 1 to 20 presses, texts, keys or scrolls, each ending as `done`, `refused`, `cancelled` or `unknown`, and what changed in the window. One that was sent and then interrupted is `unknown` |
 | `computer_release` | Gives the app back |
+| `computer_run` | Gives a goal in one app to the model in `computerUse.model`: asks for the app as above if the chat doesn't have it, starts a delegated task with the role `computer`, and waits up to 45 seconds altogether. Returns the task as `delegate_task` does, or the state while the person hasn't answered. One goal at a time |
+
+`computerUse.model` is `{ adapterId, model, effort?, fast? }`, with `claude` or `codex` as the adapter.
+`PUT /api/settings/general` changes `enabled` and `model` apart, and `model: null` removes it.
+While it is set and can run, a chat has `computer_status`, `computer_release` and
+`computer_run`. Without it, a chat has the first five. The task's own chat has only
+`computer_observe` and `computer_act`, which work with the approval of the chat that gave the goal
+([how](guides/computer-use-protocol.md#a-model-for-computer-use)).
 
 They are listed while `computerUse.enabled` is on and this is a person's own Mac, also
-while the helper is away, and never for a shared bot, a delegated chat, an automation run
+while the helper is away, and never for a shared bot, any other delegated chat, an automation run
 or an external MCP client. Side chats and temporary chats have them. A chat in the permission mode that skips all
 approvals has them too, and the helper's panel comes up there as well. In plan mode a chat can only look, with a `seeOnly` approval. The CLIs read
 the tool list when their process starts, so a chat that runs already gets the tools

@@ -21,6 +21,7 @@ mod chat_send;
 mod chat_wait;
 mod computer;
 mod computer_input;
+mod computer_run;
 mod computer_use;
 mod computer_view;
 mod credential_list;

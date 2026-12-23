@@ -20,6 +20,7 @@ use crate::ctx::AppCtx;
 use crate::respond::{fail, ok, ok_empty};
 use crate::routes::body::parse_body;
 
+mod computer_use;
 mod idle_settings;
 
 const GENERAL: &str = "general";
@@ -55,6 +56,7 @@ fn general_body(mut raw: HashMap<String, String>) -> Result<Value, serde_json::E
         notifications: parse_notification_config(raw.remove("notifications").as_deref()),
         computer_use: ComputerUseConfig {
             enabled: raw.remove(mainframe_computer::SETTING_KEY).as_deref() == Some("true"),
+            model: computer_use::stored_model(raw.remove(mainframe_computer::SETTING_MODEL_KEY)),
         },
         idle_compaction: mainframe_types::settings::IdleCompactionConfig {
             enabled: raw.remove("idleCompaction.enabled").as_deref() == Some("true"),
@@ -86,7 +88,7 @@ struct GeneralPatch {
         deserialize_with = "idle_settings::deserialize_history_release"
     )]
     history_release: Option<mainframe_types::settings::HistoryReleaseConfig>,
-    computer_use: Option<ComputerUseConfig>,
+    computer_use: Option<computer_use::Patch>,
     worktree_dir: Option<String>,
     notifications: Option<NotificationConfigPatch>,
     update_channel: Option<String>,
@@ -190,9 +192,7 @@ fn write_general(settings: &SettingsRepository, patch: GeneralPatch) -> Result<(
         )?;
     }
     if let Some(config) = patch.computer_use {
-        let value = config.enabled.to_string();
-        let key = mainframe_computer::SETTING_KEY;
-        set_or_delete(settings, GENERAL, key, &value, !config.enabled)?;
+        computer_use::write(settings, config)?;
     }
     if let Some(config) = patch.history_release {
         let is_default = config == defaults.history_release;

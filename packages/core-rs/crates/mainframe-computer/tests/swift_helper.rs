@@ -113,12 +113,13 @@ impl Rig {
         let request = AppRequest {
             chat_id: chat.into(),
             chat_title: "Test the app".into(),
+            provider: mainframe_computer::Provider::new("claude", "Claude Code"),
+            reports_to: None,
             app: AppTarget::BundleId("com.example.Shop".into()),
             mode: ComputerMode::SeeAndControl,
             process: self.process.clone(),
         };
-        let wait = Duration::from_secs(10);
-        let never = CancellationToken::new();
+        let (wait, never) = (Duration::from_secs(10), CancellationToken::new());
         soon(self.computer.request_app(request, wait, &never)).await
     }
 
@@ -137,10 +138,9 @@ impl Rig {
     async fn press(&self, elements: &[&str]) -> Vec<Outcome> {
         let look = self.look().await.unwrap();
         let never = CancellationToken::new();
-        let act = self
-            .computer
-            .act(CHAT, &look, press(elements), false, &never);
-        soon(act).await.unwrap().outcomes
+        let (computer, elements) = (&self.computer, press(elements));
+        let act = soon(computer.act(CHAT, &look, elements, false, &never));
+        act.await.unwrap().outcomes
     }
 }
 

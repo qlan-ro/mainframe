@@ -34,6 +34,12 @@ const host = (state: ComputerState) => ({ supported: true, state });
 const switchedOn = (enabled: boolean) =>
   useSettingsStore.setState({ general: { ...GENERAL_DEFAULTS, computerUse: { enabled } } });
 
+/** Every button but the choice of the model. */
+const buttons = () => {
+  const all = screen.queryAllByRole('button');
+  return all.filter((b) => b.dataset.testid !== 'computer-use-model-trigger').map((b) => b.textContent);
+};
+
 /** The desktop app on this Mac, with its helper. */
 function desktopApp(first: ComputerHelperStatus) {
   const told = new Set<(status: ComputerHelperStatus) => void>();
@@ -131,7 +137,7 @@ it('removes an always allowed app, keeps it when that fails, and has no way to a
   fireEvent.click(screen.getByRole('button', { name: 'Remove Notes' }));
   await waitFor(() => expect(screen.queryByTestId('computer-use-app-a_1')).toBeNull());
   expect(daemon.remove).toHaveBeenLastCalledWith('a_1');
-  expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Remove']);
+  expect(buttons()).toEqual(['Remove']);
 });
 
 it('explains itself in place of the switch on a worker that cannot have it', async () => {
@@ -184,5 +190,5 @@ it('offers nothing to open for the helper of another Mac', async () => {
   desktopApp('running');
   render(<ComputerUsePane port={1} />);
   expect(await screen.findByTestId('computer-use-helper')).toHaveTextContent('On that Mac, open System Settings');
-  expect(screen.queryAllByRole('button').filter((b) => b.dataset.testid !== 'computer-use-enabled')).toEqual([]);
+  expect(buttons()).toEqual([]);
 });

@@ -6,6 +6,7 @@ use mainframe_types::settings::ExecutionMode;
 use mainframe_types::settings_kv::SettingsKv as _;
 
 use super::*;
+use crate::computer_access::ComputerTools;
 use crate::ports::BotKind;
 use crate::test_computer::Computer;
 use crate::test_support::{service_with, wire_chat};
@@ -26,7 +27,8 @@ async fn the_tools_are_listed_while_the_setting_is_on_also_without_a_helper() {
 
     c.port.add_chat("plain");
     let (without, _) = service_with(c.port.clone(), "plain");
-    assert!(!without.computer_offered("plain", None).await);
+    let tools = without.computer_tools("plain", None).await;
+    assert_eq!(tools, ComputerTools::None);
 
     c.helper.kill();
     while c.computer.state_of("chat").await != ComputerState::HelperMissing {

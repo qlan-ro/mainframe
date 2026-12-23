@@ -54,6 +54,8 @@ pub struct OrchestrationMcpLaunch {
     /// Goes into the session's own system prompt; describes only the tools
     /// this chat has.
     pub system_prompt: String,
+    /// The session gets these tools and none of the CLI's own.
+    pub only_these_tools: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -122,6 +124,8 @@ pub enum TaskRole {
     Design,
     Test,
     General,
+    /// Drives one Mac app for its parent. Only `computer_run` starts one.
+    Computer,
 }
 
 impl TaskRole {
@@ -134,6 +138,7 @@ impl TaskRole {
             Self::Design => "design",
             Self::Test => "test",
             Self::General => "general",
+            Self::Computer => "computer",
         }
     }
 
@@ -146,6 +151,7 @@ impl TaskRole {
             "design" => Self::Design,
             "test" => Self::Test,
             "general" => Self::General,
+            "computer" => Self::Computer,
             _ => return None,
         })
     }
@@ -287,6 +293,7 @@ mod tests {
             url: "http://127.0.0.1:1/mcp".into(),
             token: SecretToken::new("raw-secret".into()),
             system_prompt: String::new(),
+            only_these_tools: false,
         };
         let printed = format!("{launch:?}");
         assert!(!printed.contains("raw-secret"));

@@ -1,5 +1,6 @@
 import type { BackgroundTask } from '@qlan-ro/mainframe-types';
 import { parseDelegateResult } from '@qlan-ro/mainframe-client-core/transcript/orchestration/delegate-result';
+import { toolKind } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-kind';
 import { resolveResultText } from '@/features/chat/tools/shared';
 import type { DelegatedTaskRow } from '@/features/sessions/view-model/agent-provenance';
 import { resultRecord, string, type ToolRef } from './activity-tools';
@@ -127,7 +128,7 @@ function delegatedState(row: DelegatedTaskRow): ActivityState {
 export function delegatedEntries(rows: readonly DelegatedTaskRow[], tools: readonly ToolRef[]): ActivityEntry[] {
   const sources = new Map<string, ToolRef>();
   for (const tool of tools) {
-    if (!tool.toolName.endsWith('delegate_task')) continue;
+    if (toolKind(tool.toolName) !== 'delegate') continue;
     const parsed = parseDelegateResult(resolveResultText(tool.result).text);
     if (parsed) sources.set(parsed.taskId, tool);
   }
@@ -145,7 +146,7 @@ export function delegatedEntries(rows: readonly DelegatedTaskRow[], tools: reado
       state,
       startedAt: tool?.createdAt ?? row.createdAt ?? row.updatedAt,
       endedAt: isOngoing(state) ? undefined : row.updatedAt,
-      prompt: string(tool?.args.task) || undefined,
+      prompt: string(tool?.args.task) || string(tool?.args.goal) || undefined,
       source,
       delegated: row,
     };

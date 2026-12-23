@@ -1,7 +1,9 @@
 use serde::{Deserialize, Serialize};
 
+mod computer_use;
 mod history_release;
 mod provider_update;
+pub use computer_use::{COMPUTER_USE_ADAPTERS, ComputerModel, ComputerUseConfig};
 pub use history_release::{
     HISTORY_RELEASE_DEFAULT_MINUTES, HISTORY_RELEASE_MAX_MINUTES, HISTORY_RELEASE_NEVER,
     HistoryReleaseConfig,
@@ -161,14 +163,6 @@ pub enum UpdateChannel {
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IdleCompactionConfig {
-    pub enabled: bool,
-}
-
-/// Whether chats may ask to see and control a Mac app. Each app still needs
-/// the person's approval in the helper.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ComputerUseConfig {
     pub enabled: bool,
 }
 

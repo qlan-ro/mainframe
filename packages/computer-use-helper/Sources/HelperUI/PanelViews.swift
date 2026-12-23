@@ -40,10 +40,17 @@ struct ApprovalView: View {
                 if question.app.process == nil { Text("The app isn’t open yet. Allowing this opens it.") }
                 Divider()
                 facts
-                Text("What it sees is sent to the chat’s AI provider.").foregroundStyle(.secondary)
+                Text(receivers).foregroundStyle(.secondary)
                 if question.canBeAlways { Text(always).foregroundStyle(.secondary) }
             }
         }
+    }
+
+    var receivers: String {
+        let provider = question.provider?.plain(40) ?? ""
+        let seen = "What it sees is sent to \(provider.isEmpty ? "the chat’s AI provider" : provider)"
+        let other = question.reportsTo?.plain(40) ?? ""
+        return other.isEmpty ? "\(seen)." : "\(seen), and its report to \(other)."
     }
 
     private var browserRisk: String {

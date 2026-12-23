@@ -10,7 +10,10 @@ import Testing
     @Test func aYesGivesAGrantForThisChatAndShowsTheSign() async throws {
         let id = rig.ask()
         try await rig.untilPanel()
-        #expect(rig.panels.shown == .question(Question(chatTitle: "Fix it", app: FakeApps.shop, mode: .seeAndControl, canBeAlways: true)))
+        let asked = Question(
+            chatTitle: "Fix it", app: FakeApps.shop, mode: .seeAndControl, canBeAlways: true, provider: "Codex",
+            reportsTo: "Claude")
+        #expect(rig.panels.shown == .question(asked))
         #expect(!rig.sign.isShown)
         rig.panels.press(.seeAndControl)
         guard case .approved(let grantId, "Shop", "com.example.Shop", .seeAndControl) = try await rig.answer(id) else {

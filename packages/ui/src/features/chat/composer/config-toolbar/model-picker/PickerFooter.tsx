@@ -35,13 +35,17 @@ interface PickerFooterProps {
 
 export function PickerFooter({ props, model, catalog, busy, permissionsOpen, onPermissions }: PickerFooterProps) {
   const offered = TUNABLE_FEATURES.filter((f) => [model, ...catalog].some((m) => m[f.capability]));
-  const { requested, requestedPlanning } = props.permissions;
+  const { requested, requestedPlanning } = props.permissions ?? {};
+  if (offered.length === 0 && !onPermissions) return null;
   return (
-    <div data-testid="composer-model-footer" className="flex h-[41px] shrink-0 items-center gap-2 pr-3 pl-3.5">
+    <div
+      data-testid="composer-model-footer"
+      className="flex h-[42px] shrink-0 items-center gap-2 border-t border-picker-hair pr-3 pl-3.5"
+    >
       {offered.map((feature) => (
         <FeatureChip key={feature.key} props={props} model={model} feature={feature} busy={busy} />
       ))}
-      {onPermissions && (
+      {onPermissions && requested && (
         <>
           <span className="flex-1" />
           <button

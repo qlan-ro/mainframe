@@ -105,6 +105,7 @@ fn launch() -> OrchestrationMcpLaunch {
         url: "http://127.0.0.1:31415/mcp".into(),
         token: SecretToken::new("tok".into()),
         system_prompt: "How to delegate.".into(),
+        only_these_tools: false,
     }
 }
 
