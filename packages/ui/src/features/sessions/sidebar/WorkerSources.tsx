@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useSessionFilters } from '@/store/session-filters';
 import { NO_PROJECT } from '../../projects/no-project';
+import { useWithoutConsults } from '../../projects/consults/consult-chats';
 import type { LinkedTreeRow } from '../../projects/project-tree';
 import { applySessionFilters } from '../filter/apply-session-filters';
 import type { SessionRef } from '../navigation-turn';
@@ -46,6 +47,7 @@ function Publish({ source, projectId, rows }: { source: string; projectId: strin
 function WorkerSource({ workerId, projects }: { workerId: string; projects: readonly SidebarProject[] }) {
   const entry = useWorkerSessions((s) => s.workers[workerId]);
   const open = useOpenWorkerSession();
+  const withoutConsults = useWithoutConsults(workerId);
   const { statusFilter, selectedTags, selectedSynthetic } = useSessionFilters();
   const rowOf = useMemo(() => {
     const map = new Map<string, string>();
@@ -57,13 +59,13 @@ function WorkerSource({ workerId, projects }: { workerId: string; projects: read
     const out = new Map<string, LinkedTreeRow[]>();
     if (!entry) return out;
     const filters = { filterProjectIds: EVERY_PROJECT, statusFilter, selectedTags, selectedSynthetic };
-    for (const item of applySessionFilters(entry.items, filters)) {
+    for (const item of applySessionFilters(withoutConsults(entry.items), filters)) {
       const id = (!item.custom.noProject && rowOf.get(item.custom.projectId)) || NO_PROJECT;
       const rows = toRow(workerId, entry, item, open);
       if (rows.length > 0) out.set(id, [...(out.get(id) ?? []), ...rows]);
     }
     return out;
-  }, [entry, rowOf, open, workerId, statusFilter, selectedTags, selectedSynthetic]);
+  }, [entry, withoutConsults, rowOf, open, workerId, statusFilter, selectedTags, selectedSynthetic]);
   return [...byRow].map(([id, rows]) => (
     <Publish key={id} source={`worker:${workerId}:${id}`} projectId={id} rows={rows} />
   ));
