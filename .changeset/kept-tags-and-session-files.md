@@ -11,3 +11,5 @@ Archiving a session keeps the files and pasted text you sent in it, so they are 
 Approving a plan with Clear context no longer ends background agents and commands that are still running. Mainframe says that they are running and asks about the plan again.
 
 Archiving a session, changing its worktree or running a Git action finishes even if the device that started it loses its connection. Pinning or unpinning a session shows up right away on your other connected devices.
+
+Approving a plan with Clear context removes the plan card on every device and shows the Stop button while the plan runs. Forking a chat that was compacted while idle no longer shows a /compact message you didn't send.
