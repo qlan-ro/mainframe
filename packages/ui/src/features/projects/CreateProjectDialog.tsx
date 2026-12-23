@@ -104,7 +104,14 @@ export function CreateProjectDialog({ close }: { close: () => void }) {
         if (!v && !busy) close();
       }}
     >
-      <DialogContent className="sm:max-w-md" showCloseButton={!busy}>
+      <DialogContent
+        className="sm:max-w-md"
+        showCloseButton={!busy}
+        onEscapeKeyDown={(event) => {
+          // The folder picker opening on top takes a moment to claim the key.
+          if (useDirectoryPicker.getState().pending) event.preventDefault();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>Add project</DialogTitle>
           <DialogDescription>
