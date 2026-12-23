@@ -1,8 +1,15 @@
 import { z } from 'zod';
 import type { Device, Peer } from './cloud-relay';
 
-/** A device that asked for a stream before anyone on this daemon trusted its key. */
+/** A device whose stream waits for a person to compare the code. Entries expire after seven days. */
 export type UnverifiedPeer = Peer & {
+  /** What this person is to the daemon that lists them: the viewer of its session, or the owner of one it follows. */
+  role: 'viewer' | 'owner';
+  projectId: string;
+  /** The shared session. Null for a hand-off. */
+  sourceId: string | null;
+  /** True when this daemon already trusts the key and only the other person still has to compare the code. */
+  trusted: boolean;
   /** Twelve groups of five digits. Both people must see the same ones. */
   code: string;
   firstSeenAt: string;
@@ -41,7 +48,9 @@ export function createRelayDevice(request: RelayRequest) {
   };
   return {
     ...device,
+    /** Works on this computer's daemon and, signed in as its owner, on a paired remote worker. */
     unverified: () => call<UnverifiedPeer[]>('unverified'),
+    /** Confirms a listed device. For one already trusted it only clears the entry. */
     trust: ({ userId, membershipId, publicKey }: Peer) => call<void>('trust', { userId, membershipId, publicKey }),
   };
 }
