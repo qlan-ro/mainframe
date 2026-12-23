@@ -11,7 +11,10 @@ import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { isWorkspace } from '@/lib/daemon/workspace';
 import { useProjectsStore } from '@/store/projects';
 import { getDraftConfig, patchDraftConfig, useDraftConfig, type DraftCfg } from '../runtime/draft-config';
-import { useCarriedThread, holdDraftOpen, isCarriedDraft, returnToDaemonDraft } from '../new-thread/draft-carry';
+import type { DaemonSwitch, SwitchOptions } from '@/features/daemon/switch-options';
+import { NOTHING_LOCAL, type LocalRest } from '@/features/chat/composer/draft-content/draft-rest';
+import { takeTurn } from '../navigation-turn';
+import { isCarriedDraft, useCarriedThread, watchDraft, type LeftDraft } from '../new-thread/draft-carry';
 import { readCheckout, type CheckoutInfo } from './checkout';
 import type { BindingKey } from './worker-bindings';
 
@@ -20,6 +23,8 @@ export interface RunOnOrigin {
   worker: DaemonTarget;
   setup?: DraftCfg;
   project?: { id: string; name: string; path: string; checkout?: CheckoutInfo };
+  /** What of the draft belongs there. */
+  local?: LocalRest;
 }
 
 export interface RunOnHandoff {
@@ -67,44 +72,43 @@ export interface StartRunOnArgs {
   port: number;
   workerId: string;
   /** The registry's switch: the draft's prose goes along with it. */
-  switchToWorker: (id: string) => Promise<void>;
+  switchToWorker: (id: string, options: SwitchOptions) => Promise<void>;
 }
 
-/** Opens the draft on `workerId`. Existing chats never move; only the open draft does. */
+/**
+ * Opens the draft on `workerId`. Existing chats never move; only the open draft does, and only while it is
+ * still the last thing the person picked.
+ */
 export async function startRunOn({ threadId, port, workerId, switchToWorker }: StartRunOnArgs): Promise<void> {
   const from = getActiveDaemon();
   if (from.id === workerId) return;
+  const [isLatest, isOpen] = [takeTurn(), watchDraft(threadId)];
+  const isCurrent = () => isLatest() && isOpen() && getActiveDaemon().id === from.id;
   const setup = getDraftConfig(threadId);
   const project = await snapshotOrigin(port, setup);
-  if (getActiveDaemon().id !== from.id) return;
+  if (!isCurrent()) return;
   // Leaving a project workspace releases its ticket; Back never reuses it.
   const worker = isWorkspace(from.id) ? { ...from, token: null } : from;
-  useRunOnStore.setState({ handoff: { origin: { worker, setup, project }, workerId } });
-  holdDraftOpen(true);
+  const onLeave = (left?: LeftDraft) =>
+    useRunOnStore.setState({ handoff: { origin: { worker, setup, project, local: left?.local }, workerId } });
   try {
-    await switchToWorker(workerId);
+    await switchToWorker(workerId, { carry: 'always', isCurrent, onLeave });
   } catch (error) {
-    if (getActiveDaemon().id === from.id && useRunOnStore.getState().handoff?.workerId === workerId)
-      useRunOnStore.setState({ handoff: null });
-    throw error;
-  } finally {
-    holdDraftOpen(false);
+    if (isCurrent()) throw error;
+    console.warn('[run-on] a switch the person had moved on from failed', error);
   }
 }
-
-const EMPTY_PROSE = { text: '', items: [], attachments: [], references: {} };
-const NO_BOUND = { items: [], references: {}, waiting: [] };
 
 /** A project workspace's access ended when the draft left it, so there is nothing safe to go back to. */
 export const canReturnFrom = (handoff: RunOnHandoff): boolean => !isWorkspace(handoff.origin.worker.id);
 
 /** Back to the origin with what is in the draft now, in the project it had there. */
-export function cancelRunOn(switchTo: (t: DaemonTarget) => Promise<void>): void {
+export function cancelRunOn(switchTo: DaemonSwitch): void {
   const handoff = useRunOnStore.getState().handoff;
   if (handoff == null || !canReturnFrom(handoff)) return;
   useRunOnStore.setState({ handoff: null });
-  void switchTo(handoff.origin.worker);
-  returnToDaemonDraft({ prose: EMPTY_PROSE, bound: NO_BOUND, setup: handoff.origin.setup });
+  const { worker, setup, local = NOTHING_LOCAL } = handoff.origin;
+  void switchTo(worker, { carry: 'always', backTo: { local, setup } });
 }
 
 export function acceptRunOnProject(workerProjectId: string, targetKey?: string): void {

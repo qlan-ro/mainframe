@@ -67,9 +67,6 @@ vi.mock('../../features/projects/coordinator-sync', () => ({
 vi.mock('../../features/sessions/new-thread/arriving-draft', () => ({
   useArrivingDraft: () => useChurn('useArrivingDraft'),
 }));
-vi.mock('../../features/sessions/new-thread/parked-message', () => ({
-  useParkedMessage: () => useChurn('useParkedMessage'),
-}));
 vi.mock('../../features/sessions/runtime/use-offload-release', () => ({ useOffloadRelease: () => undefined }));
 vi.mock('../../features/sessions/new-thread/use-start-new-session', () => ({ useStartNewSession: () => () => {} }));
 vi.mock('../../features/tour/use-first-run-tour', () => ({ useFirstRunTour: () => false }));

@@ -18,6 +18,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { handoffDraft, takeStash } from '@/features/chat/runtime/draft-stash';
 import { CHAT_ATTACHMENT_ADAPTER } from '@/features/chat/runtime/use-chat-thread-runtime';
+import { leaveWorker } from '@/features/sessions/new-thread/draft-carry';
+import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useLayoutStore } from '@/store/layout';
 import { openChatTab } from '../conversation-tabs';
 import { DraftKeeper } from '../DraftKeeper';
@@ -112,6 +114,21 @@ it('leaves the message for the chat column, with its files', async () => {
   const draft = takeStash('chat-1');
   expect(draft?.text).toBe('see the log');
   expect(draft?.attachments.map((file) => file.name)).toEqual(['build.log']);
+});
+
+it('keeps a tab’s message for its own worker when another becomes active', async () => {
+  const here = getActiveDaemon();
+  const { rerender } = render(app('chat-1'));
+  type('for this worker');
+  act(() => {
+    leaveWorker('den');
+    setActiveDaemon({ ...here, id: 'den' });
+  });
+  rerender(app());
+  expect(takeStash('chat-1')).toBeUndefined();
+  setActiveDaemon(here);
+  rerender(app('chat-1'));
+  await reads('for this worker');
 });
 
 it('takes every draft the chat column hands over, however late, under what was typed meanwhile', async () => {

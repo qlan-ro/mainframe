@@ -37,7 +37,14 @@ vi.mock('../../../project-workers/use-workspaces', () => ({
   useWorkspaces: () => ({ options: [STUDIO], open: vi.fn() }),
 }));
 
+// The picker alone: no sessions runtime says which draft is on screen.
+vi.mock('../../new-thread/draft-carry', async (original) => ({
+  ...(await original<typeof import('../../new-thread/draft-carry')>()),
+  watchDraft: () => () => true,
+}));
+
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
+import type { SwitchOptions } from '@/features/daemon/switch-options';
 import { DaemonPortProvider } from '../../runtime/daemon-port-context';
 import { clearDraftConfig, setDraftConfig } from '../../runtime/draft-config';
 import { RunOnPicker } from '../RunOnPicker';
@@ -54,7 +61,10 @@ afterEach(() => {
 
 it('sends a draft from a project worker to a personal worker through project and checkout review', async () => {
   setActiveDaemon(STUDIO);
-  switchTo.mockImplementation(async () => setActiveDaemon(LOCAL));
+  switchTo.mockImplementation(async (_id: string, { onLeave }: SwitchOptions) => {
+    onLeave?.(undefined);
+    setActiveDaemon(LOCAL);
+  });
   setDraftConfig(THREAD, { projectId: 'p1', adapterId: 'claude' });
   render(
     <DaemonPortProvider port={2}>

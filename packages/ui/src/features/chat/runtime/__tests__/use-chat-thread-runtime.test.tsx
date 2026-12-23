@@ -226,7 +226,7 @@ it('keeps the draft of a released chat for its next mount, once, and no other ch
   mount(makeController('other')).unmount();
   expect(composer.text).toBe('elsewhere');
   expect(takeStash('other')).toBeUndefined();
-
+  composer.text = ''; // the next mount has its own
   const after = mount(controller);
   expect([composer.text, composer.files]).toEqual(['unsent', [A]]);
   expect(takeStash('released')).toBeUndefined();

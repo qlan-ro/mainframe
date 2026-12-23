@@ -29,6 +29,12 @@ export function takeTurn(session: SessionRef | null = null): () => boolean {
   return () => turn === latest;
 }
 
+/** Whether anything has been picked since, without picking. */
+export function watchTurn(): () => boolean {
+  const turn = latest;
+  return () => turn === latest;
+}
+
 /** Something else was picked and is already on screen. */
 export function endTurn(): void {
   latest++;

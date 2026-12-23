@@ -8,10 +8,9 @@ vi.mock('@/lib/api/git', () => ({ getGitCheckoutStatus }));
 const getProjectFolders = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/api/projects', () => ({ getProjectFolders }));
 vi.mock('../../new-thread/draft-carry', () => ({
-  holdDraftOpen: vi.fn(),
   useCarriedThread: () => true,
   isCarriedDraft: () => true,
-  returnToDaemonDraft: vi.fn(),
+  watchDraft: () => () => true,
 }));
 vi.mock('../../new-thread/use-select-draft-project', () => ({
   useSelectDraftProject: () => vi.fn(),

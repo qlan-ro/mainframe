@@ -20,7 +20,7 @@ export function SettingsWorker() {
     const { selectedProvider, setSelectedProvider } = useSettingsStore.getState();
     setNext(id);
     try {
-      await switchTo(id);
+      await switchTo(id, undefined, { carry: 'written' });
       setSelectedProvider(selectedProvider);
     } catch (error) {
       mfToast.error(`Couldn’t connect to ${workerLabel(id)}`, {

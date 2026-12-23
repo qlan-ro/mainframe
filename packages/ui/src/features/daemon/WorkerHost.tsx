@@ -27,7 +27,10 @@ export function WorkerHost() {
       <WorkerProjectDialog />
       {/* A lost local daemon is App's reconnect overlay. */}
       <ConnectionOverlay open={active.kind === 'remote' && state === 'disconnected'}>
-        <DaemonUnreachableBody target={active} onSwitchLocal={() => void registry.switchTo('local')} />
+        <DaemonUnreachableBody
+          target={active}
+          onSwitchLocal={() => void registry.switchTo('local', { carry: 'written' })}
+        />
       </ConnectionOverlay>
     </>
   );

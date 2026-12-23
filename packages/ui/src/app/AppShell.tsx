@@ -36,7 +36,6 @@ import { SidebarToggle, TitleBar } from '../layout/TitleBar';
 import { useReturnToChatsOnActivate } from '../layout/use-return-to-chats-on-activate';
 import { takeTurn } from '../features/sessions/navigation-turn';
 import { useArrivingDraft } from '../features/sessions/new-thread/arriving-draft';
-import { useParkedMessage } from '../features/sessions/new-thread/parked-message';
 import { useColumnGuests } from '../features/sessions/new-thread/use-column-guests';
 import { useCoordinatorSync } from '../features/projects/coordinator-sync';
 import { useWorkerIndex } from '../features/sessions/runtime/use-worker-index';
@@ -149,7 +148,6 @@ function ShellRuntime({ port }: { port: number }) {
   useWorkerIndex();
   useCoordinatorSync();
   useArrivingDraft();
-  useParkedMessage();
 
   const aui = useAui();
   useEffect(() => {
