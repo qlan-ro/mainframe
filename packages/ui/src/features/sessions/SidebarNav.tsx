@@ -70,7 +70,13 @@ export function SidebarNav() {
   return (
     <SidebarMenu className="gap-0">
       <HomeRow />
-      <NavRow icon={ListChecks} label="Tasks" data-testid="sidebar-action-tasks" onClick={() => setView('tasks')} />
+      <NavRow
+        icon={ListChecks}
+        label="Tasks"
+        data-testid="sidebar-action-tasks"
+        data-tut="kanban"
+        onClick={() => setView('tasks')}
+      />
       <NewSessionRow />
     </SidebarMenu>
   );
