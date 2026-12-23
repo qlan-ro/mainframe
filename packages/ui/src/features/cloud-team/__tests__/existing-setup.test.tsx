@@ -74,7 +74,7 @@ it('makes no link until they are shared, and tries that again', async () => {
 it('keeps instructions private that are too long for a team, and says so', async () => {
   const { user, steps } = open({ instructions: 'a'.repeat(8001) });
   expect(screen.getByTestId('cloud-team-share-instructions')).toBeDisabled();
-  expect(screen.getByTestId('cloud-team-setup')).toHaveTextContent('longer than the 8,000 characters');
+  expect(screen.getByTestId('cloud-team-setup')).toHaveTextContent('longer than team instructions can be');
   await user.click(create());
   await screen.findByTestId('cloud-team-invite-link');
   expect(steps).toEqual(['promote', 'invite']);

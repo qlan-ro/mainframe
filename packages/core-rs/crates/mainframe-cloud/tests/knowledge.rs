@@ -160,9 +160,11 @@ async fn shared_knowledge_stays_within_a_prompt_budget() {
     let too_long = json!({"text": "a".repeat(501), "requestId": "over"});
     let reply = t.olivia.post(ENTRIES, too_long).await;
     reply.fails(StatusCode::BAD_REQUEST, "invalid_request");
-    let oversized = json!({"revision": 0, "instructions": "x".repeat(8_001)});
-    let reply = t.james.put(INSTRUCTIONS, oversized).await;
-    reply.fails(StatusCode::BAD_REQUEST, "invalid_request");
+    for text in ["x".repeat(8_001), "é".repeat(4_001)] {
+        let oversized = json!({"revision": 0, "instructions": text});
+        let reply = t.james.put(INSTRUCTIONS, oversized).await;
+        reply.fails(StatusCode::BAD_REQUEST, "invalid_request");
+    }
     let outsider = harness.client(&person("Mallory"));
     for uri in [KNOWLEDGE, REVISIONS] {
         outsider
@@ -211,4 +213,26 @@ async fn version_two_database_gains_empty_knowledge_after_upgrade() {
     assert_eq!(james.get(KNOWLEDGE).await.data()["revision"], 0);
     let edit = json!({"revision": 0, "instructions": "Be brief."});
     assert_eq!(james.put(INSTRUCTIONS, edit).await.data()["authorId"], "m");
+}
+
+#[tokio::test]
+async fn knowledge_counts_bytes_and_a_longer_text_from_before_still_loads() {
+    let harness = Harness::new();
+    let t = team(&harness).await;
+    let wide = |n: usize| json!({"text": "字".repeat(500), "requestId": format!("w{n}")});
+    for n in 0..10 {
+        t.olivia.post(ENTRIES, wide(n)).await.data();
+    }
+    let reply = t.olivia.post(ENTRIES, wide(10)).await;
+    reply.fails(StatusCode::CONFLICT, "knowledge_full");
+
+    let short = json!({"revision": 0, "instructions": "Short"});
+    t.james.put(INSTRUCTIONS, short).await.data();
+    let before = "字".repeat(8_000);
+    harness.sql(
+        "UPDATE knowledge_revisions SET instructions = ?1",
+        &[&before],
+    );
+    let loaded = t.olivia.get(KNOWLEDGE).await;
+    assert_eq!(loaded.data()["instructions"], json!(before));
 }

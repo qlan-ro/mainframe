@@ -1,5 +1,5 @@
 import { isSharedConversation } from './bot-listings';
-import { NotSentError } from '@qlan-ro/mainframe-client-core';
+import { fitTurnContext, NotSentError, turnContextBytes, utf8Bytes } from '@qlan-ro/mainframe-client-core';
 import { createCloudKnowledgeApi } from '@qlan-ro/mainframe-client-core/api/cloud-knowledge';
 import { TURN_CONTEXT_MAX_BYTES, type Chat, type TurnContext } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -7,6 +7,7 @@ import { useCloudAccount } from '../cloud/account';
 import { hasLocalBinding, projectAccess } from '../cloud/workspace';
 import { readGlobalMemory } from '../my-work/my-work-storage';
 import { memoryKey } from './PrivateMemory';
+import { tellShortened } from './context-shortened';
 import { readLocalKnowledge } from './knowledge-command';
 
 type Target = Pick<Chat, 'id' | 'projectId' | 'noProject' | 'temporary' | 'automationRunId' | 'delegation'>;
@@ -22,15 +23,11 @@ function personal(accountId: string | null, project?: string) {
   return { ...(globalMemory && { globalMemory }), ...(projectMemory && { projectMemory }) };
 }
 
-const size = (text = '') => new TextEncoder().encode(text).length;
-
 /** This person's own notes after everyone's, as many as fit. */
 function withOwnNotes(context: TurnContext, notes: readonly string[]): TurnContext {
-  const { projectKnowledge = [], projectInstructions, projectMemory } = context;
-  let room =
-    TURN_CONTEXT_MAX_BYTES -
-    [projectInstructions, projectMemory, ...projectKnowledge].reduce((sum, t) => sum + size(t), 0);
-  const kept = notes.filter((note) => (room -= size(note)) >= 0);
+  const { projectKnowledge = [] } = context;
+  let room = TURN_CONTEXT_MAX_BYTES - turnContextBytes(context);
+  const kept = notes.filter((note) => (room -= utf8Bytes(note)) >= 0);
   return kept.length ? { ...context, projectKnowledge: [...projectKnowledge, ...kept] } : context;
 }
 
@@ -65,6 +62,8 @@ export async function getTurnContext(chatId: string, chat?: Target | null): Prom
   if (worker !== getActiveDaemon() || account !== useCloudAccount.getState().account)
     throw new NotSentError('The account or worker changed. Reopen the session before sending.');
   const known = { ...rules, ...personal(account?.profile.id ?? null, project) };
-  const context = withOwnNotes(known, project ? readLocalKnowledge(project) : []);
+  const { context: fitted, shortened } = fitTurnContext(known);
+  tellShortened(JSON.stringify([account?.profile.id ?? null, project ?? null]), shortened);
+  const context = withOwnNotes(fitted, project ? readLocalKnowledge(project) : []);
   return Object.keys(context).length ? context : undefined;
 }

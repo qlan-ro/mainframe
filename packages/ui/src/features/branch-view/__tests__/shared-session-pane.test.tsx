@@ -1,3 +1,4 @@
+import { createCloudApi } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -64,6 +65,7 @@ beforeEach(() => {
   world.account = {
     profile: { id: 'acc-olivia' },
     signal: new AbortController().signal,
+    api: createCloudApi(daemon.transport),
     transport: daemon.transport,
   };
   vi.stubGlobal(
