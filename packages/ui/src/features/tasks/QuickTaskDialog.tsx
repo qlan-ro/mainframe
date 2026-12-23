@@ -15,7 +15,9 @@ import { Zap } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ProjectChip } from '@/components/ui/project-chip';
 import { ProjectPickList } from '@/features/project-scope/ProjectPickList';
+import { useDiscardGuard } from '@/features/shared/use-discard-guard';
 import { QuickTaskForm } from './QuickTaskForm';
+import { useQuickTask } from './use-quick-task';
 
 interface Props {
   port: number;
@@ -29,16 +31,24 @@ interface Props {
 
 export function QuickTaskDialog({ port, projectId, projects, onSelectProject, open, onClose }: Props) {
   const projectName = projects.find((project) => project.id === projectId)?.name ?? projectId ?? '';
+  const draft = useQuickTask({ port, projectId, open, onClose });
+  const { leave, keepOpen } = useDiscardGuard({
+    changed: draft.changed,
+    saving: draft.saving,
+    body: 'What you wrote in this task is not saved.',
+    onClose,
+  });
 
   return (
     <Dialog
       open={open}
       onOpenChange={(o) => {
-        if (!o) onClose();
+        if (!o) leave();
       }}
     >
       <DialogContent
         data-testid="tasks-quick-dialog"
+        onInteractOutside={keepOpen}
         resizeKey={projectId !== null ? 'tasks-quick' : undefined}
         className={projectId === null ? 'sm:max-w-sm' : 'max-w-md w-full max-h-[90vh] flex flex-col p-0 gap-0'}
         closeButtonClassName={projectId === null ? undefined : 'top-1.5'}
@@ -48,7 +58,7 @@ export function QuickTaskDialog({ port, projectId, projects, onSelectProject, op
           <div className="flex min-w-0 items-center gap-2">
             <DialogTitle className="flex shrink-0 items-center gap-1.5">
               <Zap size={13} className="text-accent-ink shrink-0" aria-hidden />
-              Quick Task
+              Quick task
             </DialogTitle>
             {projectId !== null && (
               <ProjectChip data-testid="tasks-quick-project" projectId={projectId} name={projectName} size={18} />
@@ -60,7 +70,7 @@ export function QuickTaskDialog({ port, projectId, projects, onSelectProject, op
         {projectId === null ? (
           <ProjectPickList surface="tasks-quick" projects={projects} onSelect={onSelectProject} />
         ) : (
-          <QuickTaskForm port={port} projectId={projectId} open={open} onClose={onClose} />
+          <QuickTaskForm draft={draft} />
         )}
       </DialogContent>
     </Dialog>

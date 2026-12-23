@@ -27,14 +27,8 @@ const ITEM_ICON = 'size-3.5 shrink-0 text-muted-foreground';
 
 function LinkButton({ onClick }: { onClick: () => void }): React.ReactElement {
   return (
-    <Button
-      data-testid="tasks-github-link"
-      variant="outline"
-      size="sm"
-      onClick={onClick}
-      className="gap-1.5 border-[0.5px] bg-card font-semibold text-accent-ink"
-    >
-      <CircleDot size={12} aria-hidden />
+    <Button data-testid="tasks-github-link" variant="outline" size="sm" onClick={onClick}>
+      <CircleDot aria-hidden />
       Link GitHub repo
     </Button>
   );

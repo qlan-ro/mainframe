@@ -17,9 +17,11 @@
 import React from 'react';
 import { useProjects } from '@/features/sessions/use-projects';
 import { useMergedTodos, useTodosStore } from './use-todos-store';
-import { extractAllLabels, hasActiveFilters, inProjects, matchesFilters, sortTodos } from './todos-filters';
+import { extractAllLabels, hasActiveFilters, inProjects, matchesFilters, NO_FILTERS, sortTodos } from './todos-filters';
 import { SharedTaskDialog } from './shared/SharedTaskDialog';
 import { filterShared, useSharedTasks, type SharedTask } from './shared/use-shared-tasks';
+import { confirmDeleteTask } from './confirm-delete-task';
+import { TasksEmpty } from './TasksEmpty';
 import { TasksLoadError } from './TasksLoadError';
 import { projectOptions } from './project-options';
 import { TasksFilterBar } from './TasksFilterBar';
@@ -77,16 +79,18 @@ export function TasksBoard({ port, projectIds, onStartSession }: Props): React.R
     todos.filter((t) => matchesFilters(t, filters)),
     sort,
   );
+  const sharedShown = filterShared(shared.tasks, filters);
+  const nothingShown = filtered.length + sharedShown.length === 0;
+  const hidden = all.length + shared.tasks.length > 0;
   const empty = todos.length === 0 && !shared.tasks.some((t) => inProjects(t.projectId, filters));
 
   function handleEdit(todo: Todo) {
     openEdit({ projectId: todo.project_id, todoId: todo.id });
   }
 
-  function handleDelete(id: string) {
+  async function handleDelete(id: string) {
     const todo = todos.find((t) => t.id === id);
-    if (!todo) return;
-    void remove(port, id, todo.project_id);
+    if (todo && (await confirmDeleteTask(todo))) void remove(port, id, todo.project_id);
   }
 
   function handleMove(port: number, id: string, status: Todo['status'], moveProjectId: string) {
@@ -129,16 +133,18 @@ export function TasksBoard({ port, projectIds, onStartSession }: Props): React.R
         >
           Loading tasks…
         </div>
+      ) : nothingShown && error === null && !shared.failed ? (
+        <TasksEmpty projectIds={projectIds} filtered={hidden} onClearFilters={() => setFilters(NO_FILTERS)} />
       ) : (
         <TaskBoardView
           port={port}
           todos={filtered}
-          shared={filterShared(shared.tasks, filters)}
+          shared={sharedShown}
           filtersActive={hasActiveFilters(filters)}
           projects={projects}
           multi={options.length > 1 && filters.projects.length !== 1}
           onEdit={handleEdit}
-          onDelete={handleDelete}
+          onDelete={(id) => void handleDelete(id)}
           onStartSession={handleStart}
           onMove={handleMove}
           onOpenShared={openShared}
