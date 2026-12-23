@@ -53,7 +53,7 @@ export interface RevealTarget {
 }
 
 /** Maximum number of entries kept in the buffers and viewStates caches. */
-const CACHE_CAP = 50;
+export const CACHE_CAP = 50;
 
 /**
  * Evict the oldest (first-inserted) entry from a Map when its size exceeds
