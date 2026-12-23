@@ -43,6 +43,7 @@ describe('cloud-templates API', () => {
       model: 'claude-sonnet-4-5',
       chatId: 'chat-private-99',
       shared: false,
+      personal: false,
       memory: 'secret memory',
       removedAt: null,
       myInstructions: 'personal pref',

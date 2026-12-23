@@ -11,6 +11,7 @@ const session = (over: Partial<BotSession> = {}): BotSession => ({
   updatedAt: 't',
   running: false,
   waiting: false,
+  revision: '',
   rows: [],
   ...over,
 });

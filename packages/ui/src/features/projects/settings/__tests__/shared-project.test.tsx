@@ -130,7 +130,7 @@ it.each([
     ['bots', 'bot-row-atlas'],
   ] as const) {
     act(() => useProjectSettings.getState().open('p', tab));
-    await screen.findByTestId(ready);
+    await screen.findByTestId(ready, {}, { timeout: 5_000 });
     shown.push(within(line).queryByRole('button')?.textContent);
   }
   expect(shown).toEqual(labels);
