@@ -70,6 +70,15 @@ async fn a_session_ends_on_request_at_the_limit_and_with_its_key() {
 }
 
 #[tokio::test]
+async fn a_running_session_ends_with_the_daemon() {
+    let voice = VoiceHarness::with_key().await;
+    voice.mock("POST", LIVE, created("live_1")).await;
+    voice.start().await;
+    voice.server.ctx.stop_work().await;
+    assert_eq!(voice.active().await, Value::Null);
+}
+
+#[tokio::test]
 async fn a_session_is_kept_until_its_end_is_confirmed() {
     for (ending, code) in [
         (Ending::Refused, "voice_provider_unavailable"),
