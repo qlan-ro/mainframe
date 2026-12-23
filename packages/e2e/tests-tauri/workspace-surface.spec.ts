@@ -171,12 +171,12 @@ async function openSessionPanel(page: Page) {
 }
 
 /**
- * Close the whole session panel so the next test starts without it.
- *
- * Docked or floated, the header toggle closes it: the float starts under the header.
+ * Close the floated session panel so the next test starts without it. By Escape: the toggle
+ * that opened it opens it again (TODO(bug) in session-panel.spec.ts).
  */
 async function closeSessionPanel(page: Page): Promise<void> {
-  await page.getByTestId('session-panel-toggle').click();
+  await page.getByTestId('session-panel-root').getByRole('heading', { name: 'Session' }).click();
+  await page.keyboard.press('Escape');
   await expect(page.getByTestId('session-panel-root')).toHaveCount(0, { timeout: 5_000 });
 }
 
