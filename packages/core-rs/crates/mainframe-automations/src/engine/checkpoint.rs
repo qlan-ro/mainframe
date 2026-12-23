@@ -1,12 +1,13 @@
 //! Checkpoint mutation + the per-frame token view.
 
+use std::slice::from_ref;
 use std::sync::Arc;
 
 use serde_json::Value;
 
 use crate::domain::{Step, TOKEN_STEP_TRIGGER, find_step_by_id};
 use crate::ports::Clock;
-use crate::store::{AutomationCheckpoint, RunTriggerKind};
+use crate::store::{AutomationCheckpoint, RunTriggerKind, StepStatus};
 use crate::tokens::{Scope, TokenValue};
 
 /// Per-scope walk context: `ref_suffix` turns a plain step id into its
@@ -61,24 +62,50 @@ pub(crate) fn has_begun(
         .is_some()
 }
 
-/// The last pass of a loop over `steps` that left an entry. Passes run in order,
-/// so every pass before it is finished.
-pub(crate) fn last_begun_pass(
+/// Where a walk of `steps` picks up. Steps run in order, so the ones before the
+/// last that began are finished. A block among them may have left no entry, and
+/// asking it again could change its mind. A run parked before this rule existed can
+/// hold an open step behind a finished one, so an open step comes first.
+pub(crate) fn resume_step(
+    checkpoint: &AutomationCheckpoint,
+    steps: &[Step],
+    ref_suffix: &str,
+) -> usize {
+    let is_open = |step: &Step| {
+        entries_within(checkpoint, from_ref(step), ref_suffix).any(|(_, status)| open(status))
+    };
+    let begun = |step: &Step| has_begun(checkpoint, from_ref(step), ref_suffix);
+    let resumed = steps.iter().position(is_open);
+    resumed
+        .or_else(|| steps.iter().rposition(begun))
+        .unwrap_or(0)
+}
+
+/// `resume_step` for the passes of a loop over `steps`; `None` before the first.
+pub(crate) fn resume_pass(
     checkpoint: &AutomationCheckpoint,
     steps: &[Step],
     ref_suffix: &str,
 ) -> Option<usize> {
-    entries_within(checkpoint, steps, ref_suffix)
-        .filter_map(|deeper| deeper.split('#').nth(1)?.parse().ok())
-        .max()
+    let passes: Vec<(usize, StepStatus)> = entries_within(checkpoint, steps, ref_suffix)
+        .filter_map(|(deeper, status)| Some((deeper.split('#').nth(1)?.parse().ok()?, status)))
+        .collect();
+    let opened = passes.iter().filter(|(_, status)| open(*status));
+    let first_open = opened.map(|(pass, _)| *pass).min();
+    first_open.or_else(|| passes.iter().map(|(pass, _)| *pass).max())
 }
 
-/// How much deeper than `ref_suffix` each entry of `steps` sits: empty, or `#<i>…`.
+fn open(status: StepStatus) -> bool {
+    matches!(status, StepStatus::Waiting | StepStatus::Running)
+}
+
+/// The entries of `steps` in this frame: how much deeper than `ref_suffix` each
+/// one sits (empty, or `#<i>…`), and its status.
 fn entries_within<'c>(
     checkpoint: &'c AutomationCheckpoint,
     steps: &'c [Step],
     ref_suffix: &'c str,
-) -> impl Iterator<Item = &'c str> {
+) -> impl Iterator<Item = (&'c str, StepStatus)> {
     checkpoint
         .steps
         .iter()
@@ -86,7 +113,8 @@ fn entries_within<'c>(
             let at = step_ref.find('#').unwrap_or(step_ref.len());
             let deeper = step_ref[at..].strip_prefix(ref_suffix)?;
             let inside = deeper.is_empty() || deeper.starts_with('#');
-            (inside && find_step_by_id(steps, &entry.step_id).is_some()).then_some(deeper)
+            (inside && find_step_by_id(steps, &entry.step_id).is_some())
+                .then_some((deeper, entry.status))
         })
 }
 

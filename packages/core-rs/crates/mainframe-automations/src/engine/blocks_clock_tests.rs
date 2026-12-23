@@ -3,13 +3,13 @@
 use std::sync::{Arc, Mutex};
 
 use crate::domain::{Comparator, ConditionRow, ConditionValue, LoopMode, Step};
-use crate::store::{RunRecord, RunStatus, StepStatus};
+use crate::store::{RunRecord, RunStatus, StepKind, StepStatus};
 
 use super::advance::Interpreter;
 use super::agent_test_support::wait_for_run;
 use super::test_support::{
-    FakeClock, FakePorts, break_step, completed, definition, empty_outputs, harness, if_step,
-    loop_step, manual, notify_step, token_ref, wait_step,
+    FakeClock, FakePorts, ask_me_step, break_step, completed, definition, empty_outputs, harness,
+    if_step, loop_step, manual, notify_step, token_ref, wait_step,
 };
 
 fn now(comparator: Comparator, time: &str) -> Vec<ConditionRow> {
@@ -117,4 +117,41 @@ async fn a_block_that_did_nothing_before_a_park_stays_done() {
     let passes = loop_step("poll", LoopMode::Until, until, 5, body);
     let sent = notified_across_noon(vec![passes], "pause#1").await;
     assert_eq!(sent, ["late#1"]);
+}
+
+/// Before a resumed run kept its decisions, it could go back and park on a step it
+/// had passed. Such a run may still be waiting when the daemon is upgraded.
+#[tokio::test]
+async fn an_open_step_behind_a_finished_one_is_not_skipped() {
+    let approval = || {
+        let morning = now(Comparator::Lt, NOON);
+        if_step("gate", morning, vec![ask_me_step("approve")], vec![])
+    };
+    let pause = || wait_step("pause", 100);
+    let all_day = now(Comparator::Gt, "2026-07-12T00:00:00+02:00");
+    let body = vec![approval(), pause()];
+    let passes = loop_step("poll", LoopMode::While, all_day, 2, body);
+    for (steps, open, finished) in [
+        (vec![approval(), pause()], "approve", "pause"),
+        (vec![passes], "approve#0", "pause#1"),
+    ] {
+        let h = harness().await;
+        let mut deps = h.deps(FakePorts::default());
+        deps.clock = Arc::new(FakeClock::at("2026-07-12T13:00:00+02:00").unwrap());
+        let engine = Interpreter::new(deps);
+        let steps = [steps, vec![notify_step("deploy", vec![])]].concat();
+        let started = engine.start_run(&h.automation_id, definition(steps), manual(), None);
+        let run = started.await.unwrap();
+        let parked = h.store.patch_checkpoint(&run.id, move |cp| {
+            cp.park_step(open, "approve", StepKind::AskMe, None);
+            cp.park_step(finished, "pause", StepKind::Wait, None);
+            cp.succeed_waiting_step(finished, None);
+        });
+        parked.await.unwrap();
+
+        engine.advance(&run.id).await.unwrap();
+        let run = h.store.get_run(&run.id).await.unwrap().unwrap();
+        assert_eq!(run.status, RunStatus::Waiting);
+        assert!(!run.checkpoint.steps.contains_key("deploy"));
+    }
 }

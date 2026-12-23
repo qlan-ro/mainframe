@@ -12,7 +12,7 @@ use crate::tokens::{Scope, TokenValue, evaluate};
 
 use super::WalkResult;
 use super::blocks_concurrent_repeat;
-use super::checkpoint::{WalkFrame, build_scope, has_begun, last_begun_pass};
+use super::checkpoint::{WalkFrame, build_scope, has_begun, resume_pass};
 use super::markers::mark_outcome;
 use super::walk::{StepsResult, WalkCtx, walk_frame};
 
@@ -167,7 +167,7 @@ pub(crate) async fn run_loop(
     ctx: &WalkCtx<'_>,
     frame: &WalkFrame,
 ) -> Result<StepsResult, StoreError> {
-    let begun = last_begun_pass(&checkpoint, &block.steps, &frame.ref_suffix);
+    let begun = resume_pass(&checkpoint, &block.steps, &frame.ref_suffix);
     let begun = begun.and_then(|pass| u32::try_from(pass).ok());
     let mut current = checkpoint;
     for index in begun.unwrap_or(0)..block.max_iterations {
@@ -247,7 +247,7 @@ async fn repeat_sequential(
     ctx: &WalkCtx<'_>,
     frame: &WalkFrame,
 ) -> Result<StepsResult, StoreError> {
-    let begun = last_begun_pass(&checkpoint, &block.steps, &frame.ref_suffix).unwrap_or(0);
+    let begun = resume_pass(&checkpoint, &block.steps, &frame.ref_suffix).unwrap_or(0);
     let mut current = checkpoint;
     for (index, item) in items.into_iter().enumerate().skip(begun) {
         let iter_frame = frame.iteration(index, item);
