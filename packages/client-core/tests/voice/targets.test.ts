@@ -7,7 +7,7 @@ import { createChatThreadState } from '../../src/controller/chat-thread-state';
 import { NotSentError } from '../../src/not-sent-error';
 import type { TranscriptMessageLike, TranscriptPart } from '../../src/transcript/view-model/transcript-message';
 import { AGENT_ERROR, createChatVoiceTarget, voiceChatState, type VoiceChatState } from '../../src/voice/chat-target';
-import type { TargetEvent, VoiceReply } from '../../src/voice/ports';
+import { VoiceNotAllowed, type TargetEvent, type VoiceReply } from '../../src/voice/ports';
 import { SharedBotVoiceTarget } from '../../src/voice/shared-bot-target';
 
 const text = (value: string, extra: object = {}) => ({ type: 'text', text: value, ...extra }) as TranscriptPart;
@@ -172,15 +172,16 @@ function bot(rows: BotRow[] | null) {
       ...extra,
     },
   });
-  const world = { revision: 3, state: rows ? ready(rows) : ({ status: 'loading' } as SessionState) };
+  const world = { revision: 3, allowed: true, state: rows ? ready(rows) : ({ status: 'loading' } as SessionState) };
   const sent: BotMessage[] = [];
-  const control = { error: null as unknown };
+  const control = { error: null as unknown, onSend: () => {} };
   let events: TargetEvent[] = [];
   const target = new SharedBotVoiceTarget({
     botId: 'b1',
     link: {
       send: async (message) => {
         sent.push(message);
+        control.onSend();
         if (control.error) throw control.error;
         return { id: 's1' };
       },
@@ -190,6 +191,7 @@ function bot(rows: BotRow[] | null) {
     subscribe: () => () => {},
     refresh: () => {},
     audience: async () => ({ revision: world.revision, readers: 'Everyone' }),
+    allowed: async () => world.allowed,
   });
   const show = (list: BotRow[], extra = {}) => {
     world.state = ready(list, extra);
@@ -218,7 +220,7 @@ describe('the shared bot target', () => {
   });
 
   it.each([
-    [new CloudError(409, 'x', 'changed'), 'audience-changed'],
+    [new CloudError(409, 'x', 'busy'), 'returned'],
     [new CloudError(403, 'x', 'no'), 'returned'],
     [new CloudError(502, 'x', 'down'), 'uncertain'],
     [new Error('network'), 'uncertain'],
@@ -227,6 +229,25 @@ describe('the shared bot target', () => {
     await target.audience();
     control.error = error;
     expect((await target.send('hi', 'k1')).kind).toBe(kind);
+  });
+
+  it('tells a changed audience from a bot that is still busy', async () => {
+    const { target, control, world } = bot([]);
+    await target.audience();
+    control.error = new CloudError(409, 'x', 'changed');
+    control.onSend = () => (world.revision = 4);
+    expect(await target.send('hi', 'k1')).toEqual({ kind: 'audience-changed' });
+  });
+
+  it('refuses to begin, and to go on, without the project’s permission', async () => {
+    const { target, world, sent } = bot([]);
+    world.allowed = false;
+    await expect(target.audience()).rejects.toBeInstanceOf(VoiceNotAllowed);
+    world.allowed = true;
+    await target.audience();
+    world.allowed = false;
+    expect(await target.send('hi', 'k1')).toEqual({ kind: 'not-allowed' });
+    expect(sent).toEqual([]);
   });
 
   it('answers the new question, not an earlier one with the same words', async () => {

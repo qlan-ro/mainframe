@@ -1,4 +1,5 @@
 import { createCloudBotsApi, type SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
+import { createCloudProjectSettingsApi } from '@qlan-ro/mainframe-client-core/api/cloud-project-settings';
 import { poller, type SessionState } from '@qlan-ro/mainframe-client-core/api/shared-bot-poller';
 import type { VoiceSharedBotSource } from '@qlan-ro/mainframe-client-core/voice/shared-bot-target';
 import type { Account } from '../cloud/account';
@@ -9,6 +10,7 @@ import { connectBot } from '../shared-bots/gateway';
 /** Voice polls the bot by itself: the bot's screen may be gone while the person still talks. */
 export function sharedBotSource(account: Account, entry: SharedProject, bot: SharedBot): VoiceSharedBotSource {
   const bots = createCloudBotsApi(account.transport, entry.project.id);
+  const settings = createCloudProjectSettingsApi(account.transport, entry.project.id);
   const link = connectBot(bots, bot.id, botOrigin(bot.id));
   const listeners = new Set<() => void>();
   let state: SessionState = { status: 'loading' };
@@ -47,5 +49,6 @@ export function sharedBotSource(account: Account, entry: SharedProject, bot: Sha
       if (!current) throw new Error('This shared bot is no longer shared with you.');
       return { revision: current.audienceRevision, readers: audienceText(entry, current.workerId) };
     },
+    allowed: async () => (await settings.read()).sharedBotVoice,
   };
 }
