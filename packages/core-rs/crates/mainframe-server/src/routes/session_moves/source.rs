@@ -11,6 +11,9 @@ use mainframe_types::chat::ChatStatus;
 use serde_json::json;
 use std::path::PathBuf;
 
+/// What a client that predates the streamed bundle can carry inside JSON.
+const INLINE_BUNDLE_BYTES: u64 = 16 * 1024 * 1024;
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Check {
@@ -168,8 +171,16 @@ pub(super) async fn export(
     if payload.manifest.fingerprint != check.fingerprint {
         return Err(conflict("The checkout changed. Review it again."));
     }
+    if payload.bundle.bytes() > INLINE_BUNDLE_BYTES {
+        return Err(conflict(
+            "This move is too large for this version of the app. Update Mainframe, then try again.",
+        ));
+    }
+    let bundle = tokio::fs::read(payload.bundle.path())
+        .await
+        .map_err(|error| git_error(error.into()))?;
     Ok(ok(
-        json!({"manifest":payload.manifest,"bundle":STANDARD.encode(payload.bundle)}),
+        json!({"manifest":payload.manifest,"bundle":STANDARD.encode(bundle)}),
     ))
 }
 

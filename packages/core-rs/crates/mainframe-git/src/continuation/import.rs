@@ -22,14 +22,14 @@ const MARKER: &str = "mainframe-continuation";
 const IMPORTING: &str = "importing";
 
 /// A destination repository and the continuation path inside it.
-struct Destination {
-    scratch: Scratch,
-    git: MoveGit,
-    layout: RepoLayout,
-    place: TargetPath,
+pub(super) struct Destination {
+    pub(super) scratch: Scratch,
+    pub(super) git: MoveGit,
+    pub(super) layout: RepoLayout,
+    pub(super) place: TargetPath,
 }
 
-async fn open(target: &ContinuationTarget) -> ContinuationResult<Destination> {
+pub(super) async fn open(target: &ContinuationTarget) -> ContinuationResult<Destination> {
     let scratch = Scratch::new()?;
     let git = MoveGit::new(&target.repo_root, &scratch.hooks());
     let layout = inspect(&git, &target.repo_root).await?;
@@ -62,7 +62,7 @@ pub async fn import_continuation(
         return Err(ContinuationError::TargetExists(dest.place.path.clone()));
     }
     dest.scratch.init(&manifest.object_format).await?;
-    receive(&dest.git, &dest.scratch, payload).await?;
+    receive(&dest.git, payload).await?;
     let created = prepare_dirs(&dest.place).await?;
     let result = build_worktree(&dest, manifest).await;
     if result.is_err() {
@@ -73,9 +73,8 @@ pub async fn import_continuation(
 
 fn check_manifest(payload: &ContinuationPayload, expected: &str) -> ContinuationResult<()> {
     let manifest = &payload.manifest;
-    if payload.bundle.len() > MAX_PAYLOAD_BYTES {
+    if payload.bundle.bytes() > MAX_PAYLOAD_BYTES as u64 {
         return Err(ContinuationError::PayloadTooLarge {
-            bytes: payload.bundle.len(),
             limit: MAX_PAYLOAD_BYTES,
         });
     }
@@ -162,7 +161,7 @@ async fn remove_worktree(dest: &Destination, path: &Path) {
 }
 
 /// The admin directory of the worktree at `path`, if it belongs to `dest`'s repository.
-async fn owned_admin_dir(dest: &Destination) -> ContinuationResult<Option<PathBuf>> {
+pub(super) async fn owned_admin_dir(dest: &Destination) -> ContinuationResult<Option<PathBuf>> {
     let wt = dest.git.at(&dest.place.path);
     let Ok(out) = wt
         .text(&[

@@ -10,7 +10,7 @@ use axum::{
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use mainframe_db::continuations::{self, Contents, Staging};
 use mainframe_git::{
-    ContinuationManifest, ContinuationPayload, ContinuationStatus, ContinuationTarget,
+    BundleFile, ContinuationManifest, ContinuationPayload, ContinuationStatus, ContinuationTarget,
     DestinationAdvert, advertise_destination, continuation_status, discard_continuation,
     import_continuation, recheck_source,
 };
@@ -110,6 +110,9 @@ pub(super) async fn stage(
     let bundle = STANDARD
         .decode(body.bundle)
         .map_err(|_| invalid("Invalid Git bundle."))?;
+    let bundle = BundleFile::temporary(&bundle[..])
+        .await
+        .map_err(git_error)?;
     let payload = ContinuationPayload {
         manifest: body.manifest,
         bundle,
