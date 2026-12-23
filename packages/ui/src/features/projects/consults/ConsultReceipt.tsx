@@ -1,3 +1,4 @@
+import { useContext } from 'react';
 import type { HomeConsult } from '@qlan-ro/mainframe-types';
 import {
   DropdownMenu,
@@ -9,6 +10,7 @@ import { MessageCircle, Square } from 'lucide-react';
 import { mfToast } from '@/lib/toast';
 import { Button } from '@/components/ui/button';
 import { openSessionById } from '@/lib/session-nav';
+import { NativeSessionNavigation } from '../../chat/thread/native-session-navigation';
 import { useOpenSession } from '../../sessions/open-session';
 import type { ConsultLink } from '../placement/consult-links';
 import { useRemoteAnswer } from '../placement/remote-answer';
@@ -103,11 +105,13 @@ function Result({ text }: { text: string }) {
   return <p className="line-clamp-3 text-body whitespace-pre-wrap wrap-anywhere">{text}</p>;
 }
 
+/** On the phone the app opens the bot's session over this one. */
 export function useOpenConsult() {
+  const native = useContext(NativeSessionNavigation);
   const openSession = useOpenSession();
   return ({ chatId, link, shared, botId }: ConsultRow) => {
     if (shared) return openSharedSession(shared.localId, botId, chatId);
-    if (!link) return void openSessionById(chatId);
+    if (!link) return native ? native(chatId, 'consult') : void openSessionById(chatId);
     openSession({ workerId: link.workerId, projectId: link.projectId, chatId }).catch((error: unknown) =>
       mfToast.error('Couldn’t open the bot’s chat', {
         description: error instanceof Error ? error.message : undefined,

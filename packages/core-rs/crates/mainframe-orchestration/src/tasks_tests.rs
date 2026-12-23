@@ -180,7 +180,7 @@ async fn owed_results_survive_a_restart_and_flush_when_the_parent_spawns() {
     restarted.reconcile_boot().await;
     announce(&restarted, "parent").await;
     assert_eq!(port.lock().sent.len(), sent);
-    let _launch = restarted.issue_launch("parent", "session");
+    let _launch = restarted.issue_launch("parent", "session").await;
     announce(&restarted, "parent").await;
     assert_eq!(port.lock().sent.len(), sent + 1);
 }

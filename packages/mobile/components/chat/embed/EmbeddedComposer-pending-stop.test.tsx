@@ -7,6 +7,7 @@ import { EmbeddedComposer } from './EmbeddedComposer';
 
 const { request, getQueuedAttachment } = vi.hoisted(() => ({ request: vi.fn(), getQueuedAttachment: vi.fn() }));
 
+vi.mock('../../../lib/shared-bots/directory', () => ({ useSharedDirectory: () => undefined }));
 vi.mock('../../voice/useChatVoice', () => ({ useChatVoice: () => ({ send: () => false, expect() {} }) }));
 vi.mock('react-native', async (original) => {
   const rn = await original<typeof import('react-native')>();

@@ -78,7 +78,11 @@ async fn result(
     let still_waiting = !matched && remaining_ms > 0;
     let text = last_assistant_text(&ctx.chat.chat_manager.get_messages(&chat.id).await);
     let prompt = match ctx.chat.chat_manager.get_pending_permission(&chat.id).await {
-        Some(request) => prompt::view(client, chat, &request),
+        Some(request) => {
+            // A failed read hides the option to answer; `chat_answer` checks again.
+            let bot = reads::is_bot(ctx, &chat.id).await.unwrap_or(true);
+            prompt::view(client, chat, &request, bot)
+        }
         None => Value::Null,
     };
     json!({

@@ -83,6 +83,9 @@ chat_row! {
     side_chat_id: Option<String> = "(SELECT s.id FROM chats s \
         WHERE s.parent_chat_id = chats.id AND s.temporary = 1 AND s.deleted_at IS NULL)",
     created_by_chat_id: Option<String> = "created_by_chat_id",
+    asked_by_chat_id: Option<String> = "(SELECT a.id FROM project_bot_consults r \
+        JOIN chats a ON a.id = r.home_chat_id WHERE r.chat_id = chats.id \
+        AND a.project_id = chats.project_id AND a.deleted_at IS NULL)",
     delegation: Option<String> = "(SELECT t.id || ' ' || t.role || ' ' || t.status \
         FROM delegated_tasks t WHERE t.child_chat_id = chats.id)",
     active_child_ids: Option<String> = concat!(
@@ -103,6 +106,7 @@ impl ChatRow {
     fn take_orchestration(&mut self) -> ChatOrchestration {
         stored_orchestration(
             self.created_by_chat_id.take(),
+            self.asked_by_chat_id.take(),
             self.delegation.take(),
             self.active_child_ids.take(),
             self.has_running_delegated_task,

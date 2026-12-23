@@ -28,6 +28,8 @@ const mocks = vi.hoisted(() => ({
 /** The idempotency key each prompt went out under. */
 const sentKeys = () => mocks.send.mock.calls.map((call) => call[5].key);
 
+vi.mock('../../../hooks/useProjectBots', () => ({ useProjectBots: () => undefined }));
+vi.mock('../composer/ComposerNotes', () => ({ ComposerNotes: () => null }));
 vi.mock('expo-router', () => ({ router: { setParams: mocks.setParams } }));
 vi.mock('../../../lib/acp-session', () => ({ createSession: mocks.createSession }));
 vi.mock('../../../lib/send-draft-prompt', () => ({ sendDraftPrompt: mocks.send }));

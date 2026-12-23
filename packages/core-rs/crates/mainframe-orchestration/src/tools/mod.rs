@@ -79,7 +79,7 @@ pub(crate) enum Tool {
 }
 
 impl Tool {
-    const ALL: [Self; 16] = [
+    pub(crate) const ALL: [Self; 16] = [
         Self::Capabilities,
         Self::ChatList,
         Self::ChatRead,

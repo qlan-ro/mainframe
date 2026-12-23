@@ -1,6 +1,11 @@
 import { create } from 'zustand';
 import type { CloudMember, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { createCloudBotsApi, type SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
+import {
+  createCloudHandoffsApi,
+  isOpenOffer,
+  type CloudHandoffOffer,
+} from '@qlan-ro/mainframe-client-core/api/cloud-handoffs';
 import { createCloudWorkersApi, type CloudWorker } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
 import { useCloudAccount, type Account } from '../cloud/account';
 import { keepDrafts } from './drafts';
@@ -9,6 +14,10 @@ import { accessLost } from './gateway';
 export type SharedProject = {
   project: CloudProject;
   bots: SharedBot[];
+  /** Bots the owner removed, whose conversations can still be read. */
+  removed: SharedBot[];
+  /** Chats offered to this person, until they are theirs. */
+  offers: CloudHandoffOffer[];
   members: CloudMember[];
   workers: CloudWorker[];
 };
@@ -33,12 +42,23 @@ async function loadProject(account: Account, project: CloudProject): Promise<Sha
   const bots = createCloudBotsApi(account.transport, project.id);
   const workers = createCloudWorkersApi(account.transport, project.id);
   try {
-    const [list, members, granted] = await Promise.all([
+    const [list, removed, offers, members, granted] = await Promise.all([
       bots.list(),
+      bots.removed().catch(() => []),
+      createCloudHandoffsApi(account.transport, project.id)
+        .list()
+        .catch(() => []),
       account.api.members(project.id).catch(() => []),
       workers.list().catch(() => []),
     ]);
-    return { project, bots: list.filter((b) => b.projectId === project.id), members, workers: granted };
+    return {
+      project,
+      bots: list.filter((b) => b.projectId === project.id && !b.removedAt),
+      removed: removed.filter((b) => b.projectId === project.id && b.removedAt),
+      offers: offers.filter((offer) => offer.recipientId === project.membershipId && isOpenOffer(offer)),
+      members,
+      workers: granted,
+    };
   } catch (error) {
     if (accessLost(error)) return null;
     throw error;
@@ -81,7 +101,9 @@ export function findSharedBot(
   botId: string,
 ) {
   const entry = projects.find((p) => p.project.id === projectId && p.project.membershipId === membershipId);
-  const bot = entry?.bots.find((b) => b.id === botId && b.projectId === projectId);
+  const bot = [...(entry?.bots ?? []), ...(entry?.removed ?? [])].find(
+    (b) => b.id === botId && b.projectId === projectId,
+  );
   return entry && bot ? { entry, bot } : undefined;
 }
 
@@ -90,11 +112,12 @@ export function personName(entry: SharedProject, membershipId: string) {
   return entry.members.find((m) => m.membershipId === membershipId)?.name ?? 'Project member';
 }
 
-export function audienceText(entry: SharedProject, workerId: string) {
-  const worker = entry.workers.find((w) => w.id === workerId);
-  const base = `Everyone with access to ${worker?.name ?? 'its project worker'}`;
-  const ids = worker?.grantedMembershipIds;
-  if (!ids?.length) return base;
-  const names = ids.map((id) => entry.members.find((m) => m.membershipId === id)?.name ?? 'Project member');
-  return `${base}: ${names.join(', ')}`;
+export async function declineOffer({ projectId, id }: CloudHandoffOffer) {
+  const account = useCloudAccount.getState().account;
+  if (!account) throw new Error('Sign in to Mainframe Cloud first.');
+  try {
+    await createCloudHandoffsApi(account.transport, projectId).decline(id);
+  } finally {
+    void refreshSharedDirectory();
+  }
 }

@@ -14,10 +14,12 @@ import { ChatHeader } from '../ChatHeader';
 import { ChatFindBar } from '../ChatFindBar';
 import { KeyboardDock } from '../KeyboardDock';
 import { ReadOnlyFooter } from '../ReadOnlyFooter';
+import { ReadOnlyChat } from './ReadOnlyChat';
 import { useChatsStore } from '../../../store/chats';
 import { MV_DARK, MV_LIGHT } from '../../../theme/tokens';
 import { useTranscriptHost } from './TranscriptHost';
 import { useTaskResultToasts } from '../../../hooks/useTaskResultToasts';
+import { useChatStanding } from '../../../hooks/useChatStanding';
 import { useChatFind } from './useChatFind';
 import { ReadingBar } from '../../voice/ReadingBar';
 
@@ -87,6 +89,7 @@ function ChatDock({
   search: ReturnType<typeof useChatFind>;
   command: ReturnType<typeof useTranscriptHost>['find']['command'];
 }) {
+  const { readOnly: stopped, ...standing } = useChatStanding(readOnly ? undefined : chat);
   return (
     <KeyboardDock>
       {search.searching && (
@@ -102,8 +105,14 @@ function ChatDock({
       <View style={search.searching ? styles.hidden : styles.dockBody}>
         <ActiveTasksStrip chatId={chatId} />
         <ReadingBar chatId={chatId} />
-        {!readOnly && <AgentOutboxChip chatId={chatId} />}
-        {readOnly ? <ReadOnlyFooter /> : <EmbeddedComposer chatId={chatId} chat={chat} />}
+        {!readOnly && !stopped && <AgentOutboxChip chatId={chatId} />}
+        {readOnly ? (
+          <ReadOnlyFooter />
+        ) : stopped ? (
+          <ReadOnlyChat chatId={chatId} note={stopped} />
+        ) : (
+          <EmbeddedComposer chatId={chatId} chat={chat} {...standing} />
+        )}
       </View>
     </KeyboardDock>
   );
