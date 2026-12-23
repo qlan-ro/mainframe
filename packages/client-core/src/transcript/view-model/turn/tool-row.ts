@@ -137,10 +137,11 @@ export function agentSteps(part: ToolPart): number {
   );
 }
 
-function receipt(part: ToolPart, kind: ToolKind, status: ToolStatus): string | undefined {
+function receipt(part: ToolPart, kind: ToolKind, status: ToolStatus, verb: string): string | undefined {
   if (status === 'failed') {
     const code = kind === 'shell' ? exitCode(part, true) : undefined;
-    return code === undefined ? 'failed' : `exit ${code}`;
+    if (code !== undefined) return `exit ${code}`;
+    return verb.startsWith('Failed to ') ? undefined : 'failed';
   }
   if (status === 'success') return doneReceipt(part, kind);
   if (status === 'stopped') return status;
@@ -188,18 +189,15 @@ export function toolRowFacts(part: ToolPart, status: ToolStatus, options: ToolRo
   const reported = record(part.providerMetadata?.codex)?.reportedDurationMs;
   // A command that says what it is for is named by that, not by its command line, which the row's body shows.
   const described = kind === 'shell' ? shellWords(part, status, summary, options) : undefined;
+  const verb = described?.verb ?? (kind === 'subagent' ? agentName(part) : verbFor(spoken, status));
   return {
     kind,
     status,
     ...toolTarget(part),
-    verb: kind === 'subagent' ? agentName(part) : verbFor(spoken, status),
-    ...(described && {
-      verb: described.verb,
-      target: described.target,
-      mono: false,
-    }),
+    verb,
+    ...(described && { target: described.target, mono: false }),
     ...(kind === 'subagent' && { strong: true }),
-    receipt: receipt(part, kind, status),
+    receipt: receipt(part, kind, status, verb),
     diff: diffStats(part, kind, status),
     timing: suppliedTiming(part.timing),
     ...(status !== 'running' && nonnegative(reported) && { reportedDurationMs: reported }),

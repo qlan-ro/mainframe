@@ -225,7 +225,7 @@ it.each<[string, object, string]>([
   expect(screen.getByLabelText('Reply')).toBeVisible();
 });
 
-const READY = /^Olivia accepted\. The chat is ready and waits for Olivia to finish taking it over\./;
+const READY = /^Olivia accepted and still has to finish taking the chat over\./;
 
 it('takes no message in a chat that rests for its recipient, until it is taken back', async () => {
   offered('accepted', {}, { prepared: true });
