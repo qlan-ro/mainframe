@@ -84,6 +84,8 @@ pub(super) struct Failure {
 #[derive(Default, Deserialize)]
 pub(super) struct FailureCode {
     pub code: Option<String>,
+    #[serde(rename = "type")]
+    pub kind: Option<String>,
 }
 
 /// The transcription form: `boundary` must not occur in `audio`.

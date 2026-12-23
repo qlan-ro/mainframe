@@ -234,6 +234,11 @@ async fn provider_errors_become_stable_codes_without_their_body() {
             json!({ "code": "insufficient_quota" }),
             "voice_quota_exceeded",
         ),
+        (
+            429,
+            json!({ "type": "insufficient_quota", "code": "credit_balance_exhausted" }),
+            "voice_quota_exceeded",
+        ),
         (429, json!({}), "voice_rate_limited"),
         (404, json!({}), "voice_model_unavailable"),
         (400, json!({}), "voice_provider_refused"),

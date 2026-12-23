@@ -157,7 +157,7 @@ async fn send(request: RequestBuilder) -> Result<Response, VoiceError> {
         return Ok(response);
     }
     let failure: wire::Failure = parse(response).await.unwrap_or_default();
-    let error = refusal(status, failure.error.code.as_deref());
+    let error = refusal(status, &failure.error);
     tracing::warn!(
         status = status.as_u16(),
         code = error.code(),
@@ -174,8 +174,12 @@ fn transport(error: reqwest::Error) -> VoiceError {
     VoiceError::ProviderUnavailable
 }
 
-fn refusal(status: StatusCode, code: Option<&str>) -> VoiceError {
-    match (status, code) {
+fn refusal(status: StatusCode, failure: &wire::FailureCode) -> VoiceError {
+    // An empty balance is a 429 too, under a code of its own; only the type is shared.
+    if failure.kind.as_deref() == Some("insufficient_quota") {
+        return VoiceError::QuotaExceeded;
+    }
+    match (status, failure.code.as_deref()) {
         (_, Some("model_not_found")) => VoiceError::ModelUnavailable,
         (_, Some("insufficient_quota")) => VoiceError::QuotaExceeded,
         (StatusCode::UNAUTHORIZED, _) => VoiceError::KeyRejected,
