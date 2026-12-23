@@ -129,6 +129,10 @@ export class FakeWorker {
       const { change } = body as { change: CredentialChange };
       const made = request({ id: `req-${this.calls.length}`, action: change.action });
       if (change.action === 'create') made.credential = { ...made.credential!, name: change.name };
+      if (change.action === 'grant') {
+        const { grantee, access, duration, chatId = null } = change;
+        made.grant = { ...agentRequest().grant!, grantee, access, duration, chatId };
+      }
       this.waiting.push(made);
       return { data: made };
     }

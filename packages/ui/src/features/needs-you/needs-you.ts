@@ -111,12 +111,19 @@ export function assignedIssues(projects: readonly CloudProject[], issues: readon
   );
 }
 
+/** Whether a listed credential request is all this session waits for, so one decision has one row. */
+function waitsOnlyFor(requests: readonly CredentialRequest[], { id, remoteId, custom }: SessionItem): boolean {
+  const asks = (chatId?: string | null) => !!chatId && requests.some(({ grant }) => grant?.chatId === chatId);
+  if (custom.delegatedWaiting) return false;
+  return (!custom.hasPending || asks(remoteId ?? id)) && (!custom.sideChatWaiting || asks(custom.sideChatId));
+}
+
 /** Everything waiting for this person. Stopped work comes first, then what teammates wait for, their own tasks and news. */
 export function needsYou(sources: NeedsYouSources): NeedsYouItem[] {
   const { sessions, elsewhere = [], interactions, projects = [], issues = [], libraries = [], drafts = [] } = sources;
   const { handOffs, botChats = [], proposals = [], credentials = [], notices = [] } = sources;
   return [
-    ...waitingSessions(sessions),
+    ...waitingSessions(sessions).filter(({ session }) => !waitsOnlyFor(credentials, session)),
     ...elsewhere,
     ...botChats.map((chat) => ({ kind: 'bot' as const, id: chat.entry.id, ...chat })),
     ...credentials.map((request) => ({ kind: 'credential' as const, id: request.id, request })),

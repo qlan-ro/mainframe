@@ -145,7 +145,7 @@ it('asks before a worker without a keychain saves a key in a file', async () => 
   studio.refuse['POST /api/credentials/requests'] = 'plaintext_not_accepted';
   await show(STUDIO);
   await askForKey('studio');
-  expect(await screen.findByTestId('plaintext-consent')).toHaveTextContent('Studio has no keychain');
+  expect(await screen.findByTestId('plaintext-consent')).toHaveTextContent('Mainframe has no keychain on Studio');
   studio.refuse = {};
   await userEvent.click(screen.getByRole('button', { name: 'Save in the file' }));
   await screen.findByTestId('voice-key-show-window');

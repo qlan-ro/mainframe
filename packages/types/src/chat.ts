@@ -148,8 +148,8 @@ export interface Chat {
    */
   sideChatId?: string | null;
   /**
-   * True when this chat's side chat has a pending permission or question. Set
-   * only when `sideChatId` is present. `displayStatus`/`isRunning` stay this
+   * True when this chat's side chat has a pending permission, question or
+   * credential request. Set only when `sideChatId` is present. `displayStatus`/`isRunning` stay this
    * chat's own — this field alone carries the side chat's waiting state onto
    * the parent's badge (todo #344).
    */
@@ -171,8 +171,8 @@ export interface Chat {
   delegation?: ChatDelegation;
   /**
    * Set on a chat with unfinished delegated tasks: whether any of those
-   * children, or any unfinished task below them, waits on a permission or
-   * question gate. Same pattern as `sideChatWaiting` — this chat's own
+   * children, or any unfinished task below them, waits on a permission,
+   * question or credential request. Same pattern as `sideChatWaiting` — this chat's own
    * `displayStatus` is unaffected.
    */
   delegatedWaiting?: boolean;

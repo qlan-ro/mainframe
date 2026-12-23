@@ -19,6 +19,12 @@ export function RequestTitle({ request }: { request: CredentialRequest }) {
     case 'change_rules':
       return <>Change where {name} can be used</>;
     case 'grant':
+      if (grant?.duration === 'always')
+        return (
+          <>
+            Let <Name text={grant.granteeName} /> use {name} in every chat
+          </>
+        );
       return (
         <>
           {grant?.grantee.kind === 'bot' ? <Name text={grant.granteeName} /> : 'A chat'} wants to use {name}

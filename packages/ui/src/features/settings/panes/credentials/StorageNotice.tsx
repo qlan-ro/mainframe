@@ -9,11 +9,13 @@ import { mfToast } from '@/lib/toast';
 interface Props {
   status: CredentialStatus;
   worker: string;
+  /** Mainframe runs apart from the person's desktop there, so it never reaches a keychain. */
+  overSsh: boolean;
   onChanged: () => void;
 }
 
 /** Where values go on this worker, when that needs saying. */
-export function StorageNotice({ status, worker, onChanged }: Props) {
+export function StorageNotice({ status, worker, overSsh, onChanged }: Props) {
   const where = worker === 'This Mac' ? 'this Mac' : worker;
   switch (status.storage) {
     case 'keychain':
@@ -27,7 +29,7 @@ export function StorageNotice({ status, worker, onChanged }: Props) {
       );
     case 'unavailable':
       return status.plaintextAllowed ? (
-        <Offer status={status} where={where} worker={worker} onChanged={onChanged} />
+        <Offer status={status} where={where} worker={worker} overSsh={overSsh} onChanged={onChanged} />
       ) : (
         <Warning testId="credentials-no-keychain" title={`Mainframe can’t use the keychain on ${where}`}>
           <p>Every Mac has one, so it was probably turned off for Mainframe. Until it works, nothing new is saved.</p>
@@ -47,13 +49,16 @@ export function StorageNotice({ status, worker, onChanged }: Props) {
 const EXPOSED =
   'They are in a file that only your user account can open. Every program that runs as you can read it, agents included.';
 
-function Offer({ status, where, worker, onChanged }: Props & { where: string }) {
+function Offer({ status, where, worker, overSsh, onChanged }: Props & { where: string }) {
   return (
-    <Warning testId="credentials-offer-plaintext" title={`${where} has no keychain`}>
+    <Warning testId="credentials-offer-plaintext" title={`Mainframe has no keychain on ${where}`}>
       <p>
-        Mainframe can save values in a file instead. It isn’t encrypted. Only your user account can open it, but every
-        program that runs as you can read it, agents included. Set up a keychain if you can, for example GNOME Keyring
-        or KWallet.
+        {overSsh
+          ? 'On a worker added over SSH, Mainframe can only save values in a file, even if that computer has a keychain. '
+          : 'Mainframe can save values in a file instead. '}
+        It isn’t encrypted. Only your user account can open it, but every program that runs as you can read it, agents
+        included.
+        {!overSsh && ' Set up a keychain if you can, for example GNOME Keyring or KWallet.'}
       </p>
       {status.plaintextEntries > 0 && (
         <p className="mt-1">
