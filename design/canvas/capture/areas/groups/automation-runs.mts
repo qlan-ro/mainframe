@@ -1,3 +1,4 @@
+import { openView } from '../../../../../packages/e2e/helpers/tauri/navigation.js';
 import { readFileSync } from 'node:fs';
 import type { AutomationCreateInput } from '../../../../../packages/ui/src/features/automations/contract.js';
 import { buildDemoRuns } from '../../../../../packages/ui/src/features/automations/fixtures/run-seeds.js';
@@ -95,7 +96,7 @@ async function fixture(page: Page) {
 }
 async function seed({ page }: CaptureContext) {
   await seedWorkbench(page);
-  await page.getByTestId('shell-rail-automations').click();
+  await openView(page, 'automations');
   await page.getByTestId(row(review.id)).waitFor();
   await parkPointer(page);
 }

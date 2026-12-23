@@ -44,13 +44,13 @@ A group is one running app: a `launch` (the recording to replay, as in the specs
 
 ```ts
 {
-  id: 'tab-menu',
-  caption: '**Tab menu.** Right-click a session tab.',
-  crop: [300, 0, 720, 420],   // or a test id, or nothing for the whole window
-  setup: async ({ page, vars }) => {
+  id: 'more-menu',
+  caption: '**More.** Automations and the Setup Advisor open from here.',
+  crop: [0, 0, 720, 240],     // or a test id, or nothing for the whole window
+  setup: async ({ page }) => {
     await escape(page);       // close what the previous state opened
-    await page.getByTestId(`session-tab-${vars['last']}`).click({ button: 'right' });
-    await page.getByTestId('session-tab-ctx-close').waitFor();
+    await page.getByTestId('title-bar-more').click();
+    await page.getByTestId('title-bar-more-menu').waitFor();
   },
 },
 ```
@@ -83,7 +83,6 @@ The capture clock uses a fixed UTC instant. The page reports macOS, so shortcuts
 
 ## Known limits
 
-- `Shell-TitleBar` no longer draws the preview-tab strip, which 2.16 shows only as an italic title; the rail's hover states are one state instead of five.
 - Mock sessions: provider marks and model names are the mock adapter's placeholders, and turns come from `packages/e2e/fixtures/recordings`.
 - Scroll-driven edge fades (`scroll-fade-*`) are not drawn, because animations are off in a frame.
 - A frame is static HTML at one window size: media queries see the canvas's width, not the frame's. Container queries are right.
