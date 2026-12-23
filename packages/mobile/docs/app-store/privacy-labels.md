@@ -8,12 +8,15 @@ acting for the developer). Voice sends audio to OpenAI under the person's
 own OpenAI account. OpenAI keeps Live conversations for up to 30 days to
 check for abuse, so we declare it. The one part of a chat that Mainframe
 Cloud stores is the title of a session its owner shares with teammates.
+Signing in to Cloud is optional and stores the person's name and IDs.
 
 ## Data collection: YES (minimal)
 
 | Data type | Collected? | Linked to identity? | Used for tracking? | Purpose |
 |-----------|-----------|--------------------|--------------------|---------|
 | Identifiers → Device ID | Yes (Expo push token + app-generated device UUID) | No | No | App Functionality |
+| Contact Info → Name | Yes (the GitHub profile name or login, only after signing in to Mainframe Cloud) | Yes (the person's Cloud account) | No | App Functionality |
+| Identifiers → User ID | Yes (the numeric GitHub user ID and a Cloud account ID, only after signing in) | Yes (the person's Cloud account) | No | App Functionality |
 | User Content → Audio Data | Yes (only while voice is on) | Yes (the person's own OpenAI account) | No | App Functionality |
 | User Content → Other User Content | Yes (in Live voice, the agent's answers) | Yes (the person's own OpenAI account) | No | App Functionality |
 | User Content → Other User Content | Yes (the title of a session shared with teammates, stored in Mainframe Cloud until sharing stops) | Yes (the owner's Cloud account) | No | App Functionality |
