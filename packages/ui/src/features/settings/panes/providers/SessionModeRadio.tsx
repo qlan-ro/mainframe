@@ -1,18 +1,21 @@
 import { MODE_OPTIONS } from '../../settings-tabs';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Label } from '@/components/ui/label';
+import { SaveError } from '../shared/SaveError';
+import type { ProviderSaveErrors } from './use-provider-config';
 import type { AdapterInfo, ProviderConfig, ProviderConfigUpdate } from '@qlan-ro/mainframe-types';
 
 interface SessionModeRadioProps {
   adapterId: string;
   adapter: AdapterInfo;
   config: ProviderConfig;
+  errors: ProviderSaveErrors;
   onChange: (patch: ProviderConfigUpdate) => void;
 }
 
 /** Radio group for the provider's default session mode.
  *  Auto is offered only for adapters advertising the `autoMode` capability. */
-export function SessionModeRadio({ adapterId, adapter, config, onChange }: SessionModeRadioProps) {
+export function SessionModeRadio({ adapterId, adapter, config, errors, onChange }: SessionModeRadioProps) {
   const modes = MODE_OPTIONS.filter((m) => m.id !== 'auto' || adapter.capabilities.autoMode === true);
   return (
     <div className="flex flex-col gap-1.5">
@@ -39,6 +42,7 @@ export function SessionModeRadio({ adapterId, adapter, config, onChange }: Sessi
           </label>
         ))}
       </RadioGroup>
+      <SaveError message={errors.defaultMode} />
     </div>
   );
 }

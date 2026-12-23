@@ -80,16 +80,21 @@ function entryOf(libraries: LibraryCache, scope: ScopeKey): LibraryEntry {
 async function fetchRuns(
   gateway: AutomationsGateway,
   definitions: AutomationSummary[],
-): Promise<{ runs: AutomationRunSummary[]; error: string | null }> {
+): Promise<Pick<LibraryEntry, 'runs' | 'runsUnknown' | 'error'>> {
   const results = await Promise.allSettled(definitions.map((d) => gateway.listRuns(d.id)));
   const runs: AutomationRunSummary[] = [];
+  const runsUnknown: string[] = [];
   let error: string | null = null;
-  for (const result of results) {
-    if (result.status === 'fulfilled') runs.push(...result.value);
-    else error = result.reason instanceof Error ? result.reason.message : 'Failed to load run history';
-  }
+  results.forEach((result, i) => {
+    if (result.status === 'fulfilled') {
+      runs.push(...result.value);
+      return;
+    }
+    runsUnknown.push(definitions[i]!.id);
+    error = result.reason instanceof Error ? result.reason.message : 'Failed to load run history';
+  });
   runs.sort((a, b) => b.startedAt - a.startedAt);
-  return { runs, error };
+  return { runs, runsUnknown, error };
 }
 
 export const useAutomationsStore = create<AutomationsState>((set, get) => ({
@@ -135,10 +140,10 @@ export const useAutomationsStore = create<AutomationsState>((set, get) => ({
         gateway.listCredentialLabels(),
       ]);
       if (!isCurrent()) return;
-      const { runs, error } = await fetchRuns(gateway, definitions);
+      const history = await fetchRuns(gateway, definitions);
       if (!isCurrent()) return;
       set({ catalog, credentials });
-      patchEntry({ definitions, runs, loading: false, error, loadedAt: Date.now() });
+      patchEntry({ definitions, ...history, loading: false, loadedAt: Date.now() });
     } catch (err) {
       if (!isCurrent()) return;
       patchEntry({ loading: false, error: err instanceof Error ? err.message : 'Failed to load automations' });

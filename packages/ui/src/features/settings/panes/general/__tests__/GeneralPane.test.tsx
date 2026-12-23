@@ -44,6 +44,12 @@ it('titles its sections but not itself, since the settings surface owns the titl
   ]);
 });
 
+it('gives every General choice a line of help', () => {
+  for (const choice of [...screen.getAllByRole('radiogroup'), ...screen.getAllByRole('switch')]) {
+    expect(choice).toHaveAccessibleDescription(/\w+ .*\.$/);
+  }
+});
+
 it.each([
   ['Mode', 'Light', 'Dark', () => useTheme.getState().mode, 'dark'],
   ['UI Size', 'Normal', 'Large', () => useTheme.getState().uiScale, 'large'],
@@ -71,6 +77,15 @@ it('saves the update channel', async () => {
   await act(async () => fireEvent.click(pick('Channel', 'Pre-release (RC)')));
   expect(update).toHaveBeenCalledExactlyOnceWith(9999, { updateChannel: 'prerelease' });
   expect(checked('Channel')).toEqual(['Pre-release (RC)']);
+});
+
+it('keeps the old update channel and says why when saving a new one fails', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const save = holdSave();
+  fireEvent.click(pick('Channel', 'Pre-release (RC)'));
+  await save.fail('Save unavailable');
+  expect(checked('Channel')).toEqual(['Stable']);
+  expect(screen.getByRole('alert')).toHaveTextContent('Save unavailable');
 });
 
 it('saves a changed worktree directory without undoing a toggle saved meanwhile', async () => {

@@ -11,17 +11,28 @@
  * props — `AutomationsView` only decides WHETHER to mount this.
  */
 import { useEffect, useMemo } from 'react';
-import { formatRelativeTime } from '@/features/sessions/view-model/relative-time';
 import { useNow } from '@/lib/use-now';
+import type { AutomationRunSummary } from '../contract';
 import { useAutomationsNav } from '../data/use-automations-nav';
 import { selectAutomationById, useAutomationsStore } from '../data/use-automations-store';
 import { runsForAutomation } from '../data/library-cache';
+import { useAutomationsLibraryView, useReloadLibrary } from '../data/use-automations-scope';
+import { LoadState } from '../parts/LoadState';
 import { RUN_STATUS_LABEL } from '../library/LastRunPill';
 import { DetailsOverview } from './DetailsOverview';
 import { DetailsHeaderActions } from './DetailsHeaderActions';
 import { RunsColumn } from './RunsColumn';
+import { formatRunMoment } from './run-moment';
 import { RunTrace } from '../run/RunTrace';
 import { AutomationsHeaderPortal } from '../header-slot';
+
+/** "failed 2m ago" once a run is over; "running, started 2m ago" until then. */
+function runSummary(run: AutomationRunSummary, now: number): string {
+  const status = RUN_STATUS_LABEL[run.status].toLowerCase();
+  return run.finishedAt == null
+    ? `${status}, started ${formatRunMoment(run.startedAt, now)}`
+    : `${status} ${formatRunMoment(run.finishedAt, now)}`;
+}
 
 export function AutomationDetails() {
   const automationId = useAutomationsNav((s) => s.detailsAutomationId);
@@ -30,6 +41,8 @@ export function AutomationDetails() {
   const automation = useAutomationsStore(selectAutomationById(automationId));
   const libraries = useAutomationsStore((s) => s.libraries);
   const catalog = useAutomationsStore((s) => s.catalog);
+  const library = useAutomationsLibraryView();
+  const reload = useReloadLibrary();
   const now = useNow();
 
   const runs = useMemo(
@@ -48,6 +61,14 @@ export function AutomationDetails() {
   }, [automationId]);
 
   if (!automationId) return null;
+
+  if (!automation && (library.error != null || library.loadedAt == null)) {
+    return (
+      <div className="grid h-full place-items-center p-[32px]">
+        <LoadState what="this automation" error={library.error} onRetry={reload} testId="automations-details" />
+      </div>
+    );
+  }
 
   if (!automation) {
     return (
@@ -69,15 +90,20 @@ export function AutomationDetails() {
         <span className="min-w-0 flex-1 truncate text-base font-semibold tracking-tight text-foreground">
           {automation.name}
           {selectedRun && (
-            <span className="ml-1.5 text-sm font-normal text-muted-foreground">
-              · {RUN_STATUS_LABEL[selectedRun.status].toLowerCase()} {formatRelativeTime(selectedRun.startedAt, now)}
-            </span>
+            <span className="ml-1.5 text-sm font-normal text-muted-foreground">· {runSummary(selectedRun, now)}</span>
           )}
         </span>
         <DetailsHeaderActions automation={automation} />
       </AutomationsHeaderPortal>
 
-      <RunsColumn runs={runs} selectedRunId={selectedRunId} onSelect={selectRun} />
+      <RunsColumn
+        runs={runs}
+        runsUnknown={library.runsUnknown.includes(automation.id)}
+        loadError={library.error}
+        onRetry={reload}
+        selectedRunId={selectedRunId}
+        onSelect={selectRun}
+      />
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         {selectedRun ? (

@@ -86,6 +86,8 @@ export type DaemonEvent =
       capabilities?: import('./adapter.js').AdapterInfo['capabilities'];
       /** Mirrors `AdapterInfo.forkUnavailableReason`, attached under the same rule as `capabilities`. */
       forkUnavailableReason?: string;
+      /** Mirrors `AdapterInfo.executableSource`, attached under the same rule as `installed`. */
+      executableSource?: import('./adapter.js').AdapterInfo['executableSource'];
     }
   | {
       type: 'provider.quota.updated';
