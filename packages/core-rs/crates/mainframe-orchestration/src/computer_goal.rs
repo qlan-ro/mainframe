@@ -49,7 +49,7 @@ fn usable(mut chosen: ComputerModel, adapters: &[AdapterView]) -> Result<Driver,
         .filter(|effort| efforts.is_some_and(|all| all.contains(effort)));
     chosen.fast &= model.is_some_and(|m| m.supports_fast == Some(true));
     Ok(Driver {
-        provider: Provider::new(&adapter.id, &adapter.name),
+        provider: receiver(adapter, Some(&chosen.model)),
         chosen: Some(chosen),
     })
 }
@@ -196,7 +196,16 @@ impl OrchestrationService {
 }
 
 fn provider_of(chat: &ChatView, adapters: &[AdapterView]) -> Provider {
-    let adapter = adapters.iter().find(|a| a.id == chat.adapter_id);
-    let name = adapter.map_or(&chat.adapter_id, |a| &a.name);
-    Provider::new(&chat.adapter_id, name)
+    match adapters.iter().find(|a| a.id == chat.adapter_id) {
+        Some(adapter) => receiver(adapter, chat.model.as_deref()),
+        None => Provider::new(&chat.adapter_id, &chat.adapter_id),
+    }
+}
+
+/// Who gets what `model` sees: an endpoint the person added carries its own
+/// name, as in the model picker.
+fn receiver(adapter: &AdapterView, model: Option<&str>) -> Provider {
+    let model = adapter.models.iter().find(|m| Some(m.id.as_str()) == model);
+    let endpoint = model.and_then(|m| m.group.as_ref());
+    Provider::new(&adapter.id, endpoint.unwrap_or(&adapter.name))
 }

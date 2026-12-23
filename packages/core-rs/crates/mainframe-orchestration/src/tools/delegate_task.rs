@@ -103,7 +103,7 @@ struct Input {
 struct Goal {
     /// How the child may use the caller's approval.
     lends: ComputerMode,
-    fast: bool,
+    fast: Option<bool>,
 }
 
 impl Validate for Input {
@@ -182,7 +182,7 @@ pub(super) async fn start_goal(
         role: Some(TaskRole::Computer),
         goal: Some(Goal {
             lends,
-            fast: chosen.as_ref().is_some_and(|model| model.fast),
+            fast: chosen.as_ref().map(|model| model.fast),
         }),
         effort,
         adapter_id: chosen.as_ref().map(|model| model.adapter_id.clone()),

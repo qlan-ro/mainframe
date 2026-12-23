@@ -150,7 +150,7 @@ async fn build_request(
         adapter_id: target.adapter.id,
         model: target.model,
         effort,
-        fast: input.goal.is_some_and(|goal| goal.fast),
+        fast: input.goal.and_then(|goal| goal.fast),
         permission_mode: privileges.mode,
         plan_mode: privileges.plan,
         title: Some(title),

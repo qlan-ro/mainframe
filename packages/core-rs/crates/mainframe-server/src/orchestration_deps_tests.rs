@@ -52,7 +52,7 @@ fn request(project_id: &str, caller: &str, workspace: LaunchWorkspace) -> Launch
         adapter_id: "claude".into(),
         model: None,
         effort: None,
-        fast: false,
+        fast: None,
         permission_mode: ExecutionMode::AcceptEdits,
         plan_mode: true,
         title: Some("Review".into()),
@@ -113,10 +113,12 @@ async fn delegate(
 #[tokio::test]
 async fn a_launched_chat_keeps_its_provenance_and_holds_a_credential_only_while_started() {
     let (ctx, port, project_id, caller) = setup().await;
-    let chat = port
-        .launch_chat(request(&project_id, &caller, LaunchWorkspace::ProjectRoot))
-        .await
-        .unwrap();
+    let mut launch = request(&project_id, &caller, LaunchWorkspace::ProjectRoot);
+    launch.fast = Some(false);
+    let chat = port.launch_chat(launch).await.unwrap();
+    // Said, not left to the provider's default.
+    let stored = ctx.chat.chat_manager.get_chat(&chat.id).unwrap();
+    assert_eq!(stored.tuning.fast, Some(Some(false)));
     assert_eq!(chat.created_by_chat_id.as_deref(), Some(caller.as_str()));
     assert_eq!(chat.permission_mode, ExecutionMode::AcceptEdits);
     assert!(chat.plan_mode);

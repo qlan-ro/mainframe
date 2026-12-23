@@ -38,7 +38,7 @@ async fn a_goal_runs_on_the_chosen_model_and_the_next_one_does_not_ask_again() {
     );
     assert_eq!(
         (launched.effort, launched.fast),
-        (Some(EffortLevel::Low), true)
+        (Some(EffortLevel::Low), Some(true))
     );
     assert_eq!(launched.permission_mode, ExecutionMode::Default);
     assert!(c.port.lock().sent[0].1.contains("Save the note"));

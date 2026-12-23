@@ -123,7 +123,7 @@ pub struct LaunchRequest {
     pub adapter_id: String,
     pub model: Option<String>,
     pub effort: Option<EffortLevel>,
-    pub fast: bool,
+    pub fast: Option<bool>,
     pub permission_mode: ExecutionMode,
     pub plan_mode: bool,
     pub title: Option<String>,

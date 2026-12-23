@@ -162,7 +162,7 @@ impl DaemonOrchestrationPort {
     async fn finish(&self, chat_id: &str, request: &LaunchRequest) -> Result<ChatView, PortError> {
         let tuning = SessionTuning {
             effort: request.effort.map(Some),
-            fast: request.fast.then_some(Some(true)),
+            fast: request.fast.map(Some),
             ..Default::default()
         };
         if tuning != SessionTuning::default()

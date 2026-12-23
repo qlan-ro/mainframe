@@ -81,7 +81,7 @@ async fn orchestration_launch_persists_the_creation_base() {
             adapter_id: "claude".into(),
             model: None,
             effort: None,
-            fast: false,
+            fast: None,
             permission_mode: ExecutionMode::Default,
             plan_mode: false,
             title: None,

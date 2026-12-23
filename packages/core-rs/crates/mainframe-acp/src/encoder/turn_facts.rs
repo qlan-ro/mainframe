@@ -20,7 +20,11 @@ use serde_json::{Map, Value};
 use super::super::{EncodedItem, ItemRole};
 use super::facts::is_marker_tool;
 
-pub(crate) const DELEGATE_TOOL: &str = "mcp__mainframe__delegate_task";
+/// The tools whose call is the card of a delegated task.
+pub(crate) const TASK_TOOLS: [&str; 2] = [
+    "mcp__mainframe__delegate_task",
+    "mcp__mainframe__computer_run",
+];
 
 /// What a container is to the turn facts.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -241,7 +245,7 @@ fn tool(
     };
     let child = match name {
         "Task" | "CollabAgent" => Some(TurnChildKind::Agent),
-        DELEGATE_TOOL => Some(TurnChildKind::Task),
+        name if TASK_TOOLS.contains(&name) => Some(TurnChildKind::Task),
         "Workflow" | "RunWorkflow" => Some(TurnChildKind::Workflow),
         _ => None,
     };
@@ -261,7 +265,7 @@ fn tool(
         } else {
             0
         },
-        task: (name == DELEGATE_TOOL && status == Status::Success)
+        task: (TASK_TOOLS.contains(&name) && status == Status::Success)
             .then(|| delegate_task_id(result.get()))
             .flatten(),
     }

@@ -155,7 +155,7 @@ async fn build_request(
         adapter_id: target.adapter.id,
         model: target.model,
         effort,
-        fast: false,
+        fast: None,
         permission_mode: privileges.mode,
         plan_mode: privileges.plan,
         title: input.title.clone(),
