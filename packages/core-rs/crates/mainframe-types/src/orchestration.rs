@@ -245,6 +245,10 @@ pub struct ChatOrchestration {
     /// `parent_chat_id`; a launched chat does not.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created_by_chat_id: Option<String>,
+    /// Set on a chat a project bot answers a consult in: the chat that asked,
+    /// while it is still there in the same project.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked_by_chat_id: Option<String>,
     /// Set on a delegated child: the task it runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delegation: Option<ChatDelegation>,
