@@ -1,15 +1,21 @@
 import { useMemo } from 'react';
+import { loadOnOpen, usePreload } from '@/lib/load-on-open';
 import { mfToast } from '@/lib/toast';
 import { useChatTitle } from '../chat/orchestration/use-session-items';
 import { useCloudAccount } from '../cloud/account';
 import { useSharedWork } from '../cloud/workspace';
 import { useWaitingDevices } from '../device-trust';
 import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
-import { ShareDialog, type ShareOutcome } from '../shared-sessions';
+import type { ShareOutcome } from '../shared-sessions';
 import { useChatShareStatus } from './chat-status';
 import { closeShareDialog, useShareRequest, type ShareRequest } from './navigation';
 import { shareControls } from './publish';
 import { refreshShares, shareOfChat, useProjectShares } from './shares';
+
+const ShareDialog = loadOnOpen(
+  () => import('../shared-sessions/ShareDialog').then((m) => m.ShareDialog),
+  closeShareDialog,
+);
 
 const DONE: Record<ShareOutcome, string> = {
   shared: 'Shared read-only.',
@@ -51,6 +57,7 @@ function RequestedShare({ request }: { request: ShareRequest }) {
 
 /** The app's one Share dialog. It closes by itself when the person signs out or loses the project. */
 export function BranchHost() {
+  usePreload(ShareDialog);
   const account = useCloudAccount((s) => s.account);
   const request = useShareRequest((s) => s.request);
   const projects = useSharedWork()?.snapshot?.projects;

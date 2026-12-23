@@ -38,7 +38,7 @@ vi.mock('@assistant-ui/react', async (original) => ({
   useAui: () => ({ threads: { switchToThread: fake.thread } }),
 }));
 
-const { MoveHost } = await import('../../session-moves/MoveDialog');
+const { MoveHost } = await import('../../session-moves/MoveHost');
 const { MoveAwareComposer } = await import('../../session-moves/MoveAwareComposer');
 const { NeedsYouSection } = await import('../NeedsYouSection');
 const { useNeedsYou } = await import('../use-needs-you');

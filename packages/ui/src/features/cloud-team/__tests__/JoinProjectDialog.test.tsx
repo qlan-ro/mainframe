@@ -5,7 +5,7 @@ import { createCloudApi, type CloudTransport } from '@qlan-ro/mainframe-client-c
 import { resetHostForTesting, setHostForTesting } from '@/lib/host';
 import { FakeHostBridge } from '@/lib/host/fake-adapter';
 import { relayDevice } from '../../cloud/relay-device';
-import { JoinProjectDialog } from '../index';
+import { JoinProjectDialog } from '../JoinProjectDialog';
 import { cloudLink, invitationUrl, memberProject, pendingLink } from './fixtures';
 
 afterEach(() => {

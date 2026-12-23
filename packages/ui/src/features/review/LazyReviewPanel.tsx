@@ -16,6 +16,7 @@
 import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { useOverlaysStore } from '@/store/overlays';
 import { mfToast } from '@/lib/toast';
+import { whenIdle } from '@/lib/when-idle';
 
 let importPromise: Promise<{ default: typeof import('./ReviewPanel').ReviewPanel }> | undefined;
 
@@ -55,16 +56,6 @@ class ChunkLoadBoundary extends Component<BoundaryProps, { failed: boolean }> {
   }
 }
 
-function prefetchWhenIdle(): () => void {
-  const run = () => void loadReviewPanel().catch(() => undefined);
-  if (typeof requestIdleCallback === 'function') {
-    const id = requestIdleCallback(run, { timeout: 3000 });
-    return () => cancelIdleCallback(id);
-  }
-  const id = setTimeout(run, 2000);
-  return () => clearTimeout(id);
-}
-
 export function LazyReviewPanel() {
   // The compiler would cache the `<ReviewPanel />` element; the binding is
   // reassigned after a failed import, so it must be read on every render.
@@ -74,7 +65,7 @@ export function LazyReviewPanel() {
   const [attempt, setAttempt] = useState(0);
   if (reviewOpen && !opened) setOpened(true);
 
-  useEffect(() => prefetchWhenIdle(), []);
+  useEffect(() => whenIdle(() => void loadReviewPanel().catch(() => undefined)), []);
 
   if (!opened) return null;
   return (

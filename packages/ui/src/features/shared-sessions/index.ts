@@ -1,4 +1,3 @@
-export { ShareDialog, type ShareDialogProps } from './ShareDialog';
 export { SharedSessions, type SharedSessionsProps } from './SharedSessions';
 export { SharedSessionView, type SharedSessionViewProps } from './SharedSessionView';
 export type { ShareOutcome } from './use-share-form';
