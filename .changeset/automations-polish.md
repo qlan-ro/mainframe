@@ -11,3 +11,5 @@ The automation editor asks before it discards unsaved changes, and its extra Bac
 When automations, a run or the run history fail to load, the view says so and offers Retry instead of looking empty.
 
 The run list and header say how each run ended, and older runs show a clock time. The Run again button is gone; Run now does the same. Icon buttons and form fields in Automations have accessible names.
+
+The automation overview spells out conditions and the steps inside blocks. The missed-run switch keeps one label, and the welcome screen no longer shows the unavailable Describe it card.

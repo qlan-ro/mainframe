@@ -21,21 +21,7 @@ import { comparatorNeedsValue, comparatorsFor, isMultiValue } from '../domain/co
 import type { TokenDescriptor } from '../domain/tokens';
 import { TokenChip } from '../fields/TokenChip';
 import { TokenPicker } from '../fields/TokenPicker';
-
-// A mapped type over the exact `Comparator` union (not `Record<string, string>`)
-// so indexed access below stays `string`, never `string | undefined`.
-const COMPARATOR_LABELS: Record<Comparator, string> = {
-  is: 'is',
-  is_not: 'is not',
-  contains: 'contains',
-  starts_with: 'starts with',
-  eq: '=',
-  lt: '<',
-  gt: '>',
-  is_empty: 'is empty',
-  not_empty: 'is not empty',
-  is_one_of: 'is one of',
-};
+import { COMPARATOR_LABELS } from './comparator-labels';
 
 function resolve(tokens: TokenDescriptor[], ref: TokenRef): TokenDescriptor | null {
   return tokens.find((t) => t.ref.stepId === ref.stepId && t.ref.output === ref.output) ?? null;

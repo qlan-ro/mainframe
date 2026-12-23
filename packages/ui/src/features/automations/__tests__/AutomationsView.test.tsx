@@ -1,4 +1,4 @@
-import { act, fireEvent, render as rtlRender, screen } from '@testing-library/react';
+import { act, fireEvent, render as rtlRender, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useSessionFilters } from '@/store/session-filters';
@@ -41,10 +41,11 @@ beforeEach(() => {
   useAutomationsStore.setState({ libraries: { all: { ...EMPTY_LIBRARY, definitions: [DEFINITION] } }, catalog: [] });
 });
 
-it('offers the two creation cards when the scope has no automations at all', () => {
+it('offers only the creation card that works when the scope has no automations at all', () => {
   useAutomationsStore.setState({ libraries: { all: { ...EMPTY_LIBRARY, loadedAt: 1 } } });
   render();
-  expect(screen.getByTestId('automations-blank')).toBeInTheDocument();
+  const blank = within(screen.getByTestId('automations-blank'));
+  expect(blank.getAllByRole('button').map((card) => card.dataset.testid)).toEqual(['automations-blank-build']);
   expect(screen.queryByTestId('automations-empty')).toBeNull();
 });
 

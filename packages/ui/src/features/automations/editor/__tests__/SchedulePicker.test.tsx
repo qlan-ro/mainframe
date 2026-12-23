@@ -142,10 +142,11 @@ it('offers only every-N-hours presets that divide a day, and saves the one picke
   expect(onChange).toHaveBeenCalledExactlyOnceWith(trigger({ type: 'every_n_hours', n: 4 }));
 });
 
-it('switching on the missed-run policy saves it', async () => {
+it('switching on the missed-run policy saves it, under the same label either way', async () => {
   const onChange = setup(DAILY);
-  expect(field('onmissed')).not.toBeChecked();
+  const missed = () => screen.getByRole('switch', { name: 'If my Mac was off, run when it starts' });
+  expect(missed()).not.toBeChecked();
   await click('onmissed');
   expect(onChange).toHaveBeenCalledExactlyOnceWith({ ...trigger(DAILY), onMissed: 'run_once' });
-  expect(field('onmissed')).toBeChecked();
+  expect(missed()).toBeChecked();
 });
