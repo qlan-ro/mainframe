@@ -46,7 +46,6 @@
         "packages/ui/src/layout/ContentCard",
         "packages/ui/src/layout/surface-icons",
         "packages/ui/src/layout/use-return-to-chats-on-activate",
-        "packages/ui/src/features/session-tabs/",
         "packages/ui/src/features/quota/",
         "packages/ui/src/features/shortcuts/",
         "packages/ui/src/features/tour/"

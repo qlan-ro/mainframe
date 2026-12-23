@@ -36,19 +36,19 @@ export const SHORTCUTS = [
   {
     id: 'sessions.tab-next',
     chord: { code: 'Tab', ctrl: true },
-    label: 'Next session tab',
+    label: 'Previous chat (also ⌘W in the desktop app)',
     group: 'Sessions',
   },
   {
     id: 'sessions.tab-prev',
     chord: { code: 'Tab', ctrl: true, shift: true },
-    label: 'Previous session tab',
+    label: 'Step forward again through recent chats',
     group: 'Sessions',
   },
   {
     id: 'sessions.open-beside',
     chord: { code: 'Backslash', mod: true, shift: true },
-    label: 'Open next tab in the workspace',
+    label: 'Open the last chat in the workspace',
     group: 'Sessions',
     editorYielding: true,
   },
