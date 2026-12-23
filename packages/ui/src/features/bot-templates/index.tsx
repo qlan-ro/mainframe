@@ -82,13 +82,7 @@ export function BotTemplates(props: BotTemplatesProps) {
       testId="bot-templates-section"
       description="Bots the owner shares as a starting point. Creating one gives you your own private copy."
     >
-      <TemplateList
-        {...state}
-        isOwner={isOwner}
-        onRetry={reload}
-        onCopy={setCopyTarget}
-        onReplace={setReplaceTarget}
-      />
+      <TemplateList {...state} isOwner={isOwner} onRetry={reload} onCopy={setCopyTarget} onReplace={setReplaceTarget} />
       {isOwner && (
         <PublishTemplateDialog
           open={!!sharing || !!replaceTarget}
