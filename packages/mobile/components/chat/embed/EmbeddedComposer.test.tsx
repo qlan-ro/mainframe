@@ -74,7 +74,8 @@ beforeEach(() => {
 });
 
 it('prefills the selected queued message and submits its edit', () => {
-  const { getByRole, getByText } = render(<EmbeddedComposer chatId="chat-1" />);
+  const wrote = vi.fn();
+  const { getByRole, getByText } = render(<EmbeddedComposer chatId="chat-1" onWrote={wrote} />);
   fireEvent.click(getByRole('button', { name: 'Show queued messages' }));
   fireEvent.click(getByRole('button', { name: 'Edit queued message 2' }));
 
@@ -90,6 +91,7 @@ it('prefills the selected queued message and submits its edit', () => {
     messageId: 'message-2',
     text: 'Revised draft',
   });
+  expect(wrote).not.toHaveBeenCalled();
 });
 
 it('removes the selected queued message', () => {
@@ -167,9 +169,12 @@ it.each([
 
 it('sends typed text through voice while voice takes it, so that its answer is read', () => {
   voice.send.mockReturnValue(true);
-  const { getByRole } = render(<EmbeddedComposer chatId="chat-1" chat={{ adapterId: 'codex' } as Chat} />);
+  const wrote = vi.fn();
+  const chat = { adapterId: 'codex' } as Chat;
+  const { getByRole } = render(<EmbeddedComposer chatId="chat-1" chat={chat} onWrote={wrote} />);
   fireEvent.click(getByRole('button', { name: 'Submit draft' }));
   expect(voice.send.mock.calls).toEqual([['Revised draft']]);
+  expect(wrote).toHaveBeenCalledOnce();
   expect(request).not.toHaveBeenCalled();
 });
 

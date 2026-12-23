@@ -64,3 +64,9 @@ it('counts the calls to each integration server, so repeated calls read apart fr
   expect(groupSummary([issue(), issue()]).label).toBe('Called Linear 2 times');
   expect(groupSummary([issue()]).label).toBe('Called Linear');
 });
+
+it('counts looks and actions in a Mac app apart from the calls that ask for one', () => {
+  const app = (name: string) => call(`mcp__mainframe__computer_${name}`, {}, { result: 'Looked at Notes' });
+  const steps = [app('request_app'), app('observe'), app('act'), app('release')];
+  expect(groupSummary(steps)).toEqual({ label: 'Used a Mac app 2 times', kind: 'computer' });
+});

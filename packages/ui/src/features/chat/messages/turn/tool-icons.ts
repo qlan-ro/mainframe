@@ -11,6 +11,7 @@ import {
   Globe,
   Layers,
   Lock,
+  MousePointerClick,
   Plug,
   Search,
   ShieldAlert,
@@ -68,6 +69,7 @@ export const KIND_ICONS: Record<ToolKind, RowIcon> = {
   'html-preview': AppWindow,
   'artifact-draft': Lock,
   'move-request': ArrowRightLeft,
+  computer: MousePointerClick,
   mcp: Plug,
   unknown: Wrench,
 };

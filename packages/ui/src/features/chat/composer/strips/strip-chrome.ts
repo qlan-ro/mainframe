@@ -4,3 +4,8 @@ export const TOP_STRIP =
 
 export const BOTTOM_STRIP_BUTTON =
   'inline-flex h-6 min-w-0 items-center gap-1.5 rounded-sm px-1.5 text-small whitespace-nowrap text-ink-secondary hover:bg-sidebar-accent focus-visible:focus-line';
+
+/** The list's columns: icon, title, action and status, which every row takes over as a subgrid. */
+export const STRIP_COLUMNS = 'grid min-w-0 auto-rows-min grid-cols-[auto_minmax(0,1fr)_auto_auto] gap-x-2';
+export const STRIP_ROW = 'min-h-7 min-w-0 items-center rounded-md pr-0.5 pl-2 text-small text-ink-secondary';
+export const STRIP_ACTION = 'h-6 shrink-0 rounded-sm px-[7px] text-meta/[1.45] hover:bg-sidebar-accent';

@@ -6,12 +6,12 @@ import type { ToolTiming } from '../transcript-message';
 import { resolveToolDiff } from '../../tools/shared/diff-data';
 import { resolveResultText, resultImages } from '../../tools/shared/result';
 import { commandWords } from './command-words';
+import { computerWords } from './computer-row';
 import { toolKind, type ToolKind } from './tool-kind';
 import {
   agentName,
   argText,
   commandSummary,
-  computerWords,
   createsFile,
   describedWords,
   exitCode,
@@ -56,6 +56,7 @@ const verbs: Record<ToolKind, Verb> = {
   'html-preview': ['Publishing', 'Published', 'publish'],
   'artifact-draft': ['Saving draft', 'Saved draft', 'save the draft'],
   'move-request': ['Suggesting a hand-off', 'Suggested a hand-off', 'suggest a hand-off'],
+  computer: ['Using', 'Used', 'use'],
   mcp: ['Calling', 'Called', 'call'],
   unknown: ['Calling', 'Called', 'call'],
 };
@@ -189,20 +190,22 @@ export function toolRowFacts(part: ToolPart, status: ToolStatus, options: ToolRo
   const spoken = summary && status !== 'failed' ? summary.kind : kind;
   const reported = record(part.providerMetadata?.codex)?.reportedDurationMs;
   // A command that says what it is for is named by that, not by its command line, which the row's body shows.
-  const described = kind === 'shell' ? shellWords(part, status, summary, options) : computerWords(part);
+  const described = kind === 'shell' ? shellWords(part, status, summary, options) : undefined;
+  const computer = computerWords(part, status);
+  const words = computer ?? described;
   return {
     kind,
     status,
     ...toolTarget(part),
     verb: kind === 'subagent' ? agentName(part) : verbFor(spoken, status),
-    ...(described && {
-      verb: described.verb,
-      target: described.target,
+    ...(words && {
+      verb: words.verb,
+      target: words.target,
       mono: false,
       where: undefined,
     }),
     ...(kind === 'subagent' && { strong: true }),
-    receipt: receipt(part, kind, status),
+    receipt: computer?.receipt ?? receipt(part, kind, status),
     diff: diffStats(part, kind, status),
     timing: suppliedTiming(part.timing),
     ...(status !== 'running' && nonnegative(reported) && { reportedDurationMs: reported }),

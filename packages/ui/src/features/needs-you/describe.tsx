@@ -23,6 +23,13 @@ export interface NeedsYouText {
 const offerAsk = ({ offer, from }: IncomingOffer) =>
   offer.status === 'pending' ? `${from} handed you this chat` : `Finish taking over from ${from}`;
 
+function sessionAsk({ session, elsewhere }: Extract<NeedsYouItem, { kind: 'session' }>, names: Names): string {
+  const where = elsewhere && names.worker(elsewhere.workerId);
+  const { computerWaiting, hasPending } = session.custom;
+  if (computerWaiting && !hasPending) return `Approve an app on ${where ? `${where}’s` : 'the Mac’s'} screen`;
+  return where ? `Waiting for you on ${where}` : 'Waiting for your answer';
+}
+
 export function describeNeed(item: NeedsYouItem, names: Names): NeedsYouText {
   if (isNotice(item)) return describeNotice(item);
   switch (item.kind) {
@@ -32,7 +39,7 @@ export function describeNeed(item: NeedsYouItem, names: Names): NeedsYouText {
       const project = elsewhere ? elsewhere.project : names.local(projectId);
       return {
         title: session.title || 'Untitled session',
-        ask: elsewhere ? `Waiting for you on ${names.worker(elsewhere.workerId)}` : 'Waiting for your answer',
+        ask: sessionAsk(item, names),
         project: noProject ? 'No project' : project,
       };
     }

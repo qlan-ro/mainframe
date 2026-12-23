@@ -3,6 +3,7 @@
  * weight, then its failures ("Ran 2 commands, 1 failed", "Edited 2 files, called Linear 2 times"). A file counts once
  * however often it was touched, and a command that only read or searched counts as what it did. Pure.
  */
+import { isComputerRowTool } from '@qlan-ro/mainframe-types';
 import { normalizedPath } from './file-summary';
 import { toolKind, type ToolKind } from './tool-kind';
 import { commandSummary, mcpName } from './tool-values';
@@ -11,8 +12,8 @@ import { displayText, record } from './values';
 
 const MAX_PARTS = 3;
 
-type Category = 'edit' | 'read' | 'grep' | 'list' | 'shell' | 'fetch' | 'web' | 'tool';
-const ORDER: readonly Category[] = ['edit', 'read', 'grep', 'list', 'shell', 'fetch', 'web', 'tool'];
+type Category = 'edit' | 'read' | 'grep' | 'list' | 'shell' | 'fetch' | 'web' | 'computer' | 'tool';
+const ORDER: readonly Category[] = ['edit', 'read', 'grep', 'list', 'shell', 'fetch', 'web', 'computer', 'tool'];
 /** The kind whose icon the row shows when the category leads. */
 const KINDS: Record<Category, ToolKind> = {
   edit: 'edit',
@@ -22,6 +23,7 @@ const KINDS: Record<Category, ToolKind> = {
   shell: 'shell',
   fetch: 'fetch',
   web: 'web-search',
+  computer: 'computer',
   tool: 'unknown',
 };
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -33,6 +35,7 @@ const phrases: Record<Category, (n: number) => string> = {
   shell: (n) => `ran ${plural(n, 'command')}`,
   fetch: (n) => `fetched ${plural(n, 'page')}`,
   web: (n) => `searched the web${n === 1 ? '' : ` ${plural(n, 'time')}`}`,
+  computer: (n) => `used a Mac app${n === 1 ? '' : ` ${plural(n, 'time')}`}`,
   tool: (n) => `called ${plural(n, 'tool')}`,
 };
 
@@ -58,6 +61,8 @@ function classify(part: ToolPart): { key: Category | `mcp:${string}`; target?: s
       return { key: 'grep', target: displayText(args.pattern ?? args.glob) || undefined };
     case 'list':
       return { key: kind };
+    case 'computer':
+      return isComputerRowTool(part.toolName) ? { key: kind } : undefined;
     case 'shell': {
       const summary = commandSummary(part);
       return summary ? { key: summary.kind, target: summary.target } : { key: 'shell' };

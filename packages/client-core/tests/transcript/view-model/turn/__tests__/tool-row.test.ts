@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { rowName, toolRowFacts } from '../../../../../src/transcript/view-model/turn/tool-row';
+import { settledStatus } from '../../../../../src/transcript/view-model/turn/tool-status';
 import type { ToolPart, ToolStatus } from '../../../../../src/transcript/view-model/turn/types';
 import { bash, call } from './fixtures';
 
@@ -55,16 +56,6 @@ describe('verb, target and receipt by tool', () => {
       'moved to the background by the CLI',
       bash('pnpm dev', { result: 'Command running in background with ID: b1. Output is being written to: /tmp/o' }),
       { receipt: 'in the background' },
-    ],
-    [
-      'a Mac app',
-      call('mcp__mainframe__computer_act', { actionCount: 1 }, { result: 'Pressed Save in Notes' }),
-      { verb: 'Pressed', target: 'Save in Notes', mono: false, where: undefined },
-    ],
-    [
-      'a Mac app nobody allowed',
-      call('mcp__mainframe__computer_observe', {}, { result: 'computer_unavailable: no', isError: true }),
-      { target: 'computer_observe', where: 'on Mainframe' },
     ],
     ['web search', call('WebSearch', { query: 'codex' }), { verb: 'Searched the web', target: '"codex"' }],
     ['fetch', call('WebFetch', { url: 'https://example.com/a' }), { verb: 'Fetched', target: 'example.com/a' }],
@@ -201,5 +192,67 @@ describe('a bare command line on a touch screen', () => {
     ],
   ])('prefers %s', (_what, part, name) => {
     expect(rowName(toolRowFacts(part, 'success', touch))).toBe(name);
+  });
+});
+
+describe('Computer Use', () => {
+  const tool = (name: string, args: Record<string, unknown>, result?: unknown, isError = false) =>
+    call(`mcp__mainframe__computer_${name}`, args, {
+      result: (typeof result === 'string' ? result : JSON.stringify(result)) as ToolPart['result'],
+      isError,
+      ...(result === undefined && { status: { type: 'running' } }),
+    });
+  const notes = { name: 'Notes', bundleId: 'com.apple.Notes' };
+  const ask = { app: 'com.apple.Notes', mode: 'seeAndControl' };
+  const no = "computer_unavailable: The person said no. Don't ask again unless they tell you to.";
+
+  it.each<[string, ToolPart, ToolStatus, string]>([
+    ['a look', tool('observe', {}, 'Looked at Notes'), 'success', 'Looked at Notes'],
+    ['a look that runs', tool('observe', {}), 'running', 'Looking at the app'],
+    [
+      'a look that failed',
+      tool('observe', {}, 'computer_unavailable: x', true),
+      'failed',
+      'Couldn’t look at the app | failed',
+    ],
+    ['an action', tool('act', { actionCount: 1 }, 'Pressed Save in Notes'), 'success', 'Pressed Save in Notes'],
+    [
+      'a refused action',
+      tool('act', {}, 'Tried an action in Notes: refused'),
+      'failed',
+      'Tried an action in Notes | refused',
+    ],
+    [
+      'an unknown result',
+      tool('act', {}, 'Typed text, pressed Save in Notes, then result unknown'),
+      'unknown',
+      'Typed text, pressed Save in Notes | result unknown',
+    ],
+    ['a question', tool('request_app', ask), 'running', 'Asking to see and control com.apple.Notes'],
+    ['a question by path', tool('request_app', { app: '/Applications/My App.app' }), 'running', 'Asking to see My App'],
+    [
+      'an open question',
+      tool('request_app', ask, { state: 'waitingForApproval' }),
+      'success',
+      'Asked to see and control com.apple.Notes | not answered yet',
+    ],
+    [
+      'an approval for less than was asked',
+      tool('request_app', ask, { state: 'active', app: notes, mode: 'seeOnly' }),
+      'success',
+      'Allowed to see Notes',
+    ],
+    ['a no', tool('request_app', ask, no, true), 'failed', 'Asked to see and control com.apple.Notes | you said no'],
+    [
+      'a status',
+      tool('status', {}, { state: 'helperMissing' }),
+      'success',
+      'Checked Computer Use | helper not running',
+    ],
+    ['a release', tool('release', {}, { released: true }), 'success', 'Gave back the app'],
+  ])('%s', (_name, part, status, expected) => {
+    expect(settledStatus(part, new Set(), status === 'running')).toBe(status);
+    const facts = toolRowFacts(part, status);
+    expect([rowName(facts), facts.receipt].filter(Boolean).join(' | ')).toBe(expected);
   });
 });

@@ -594,7 +594,7 @@ When Thinking takes over a command group, its Trace disclosure keeps the title's
 A `card` surface with 10 px radius, the float shadow and 4 px padding. Items have 7 × 10 px padding with 6 px radius, a 16 px leading icon in `meta`, a 13 px 500 label, an optional 12 px `meta` description, and a trailing check, keycap or action word. Hover and keyboard focus fill `hover`. Group labels are 11.5 px 600 `meta`, and separators are 1 px `hair` inset 6 px. Menus open with a 4 px rise over 0.14 s.
 
 ### Activity strip rows
-28 px rows inside the top drawer, 12.5 px. Needs-you rows come first, with an amber icon and value and an "Open" action in Blue Ink. Running rows follow, with a Live Blue spinner, tabular elapsed time and an immediate "Stop" (a toast confirms it afterwards). A chevron on the first row collapses the strip to one row plus "+N".
+28 px rows inside the top drawer, 12.5 px. Needs-you rows come first, with an amber icon and value and an "Open" action in Blue Ink. Running rows follow, with a Live Blue spinner, tabular elapsed time and an immediate "Stop" (a toast confirms it afterwards). A chevron on the first row collapses the strip to one row plus "+N". A Mac app under Computer Use has a row above all of these that never collapses, with "See only" or "See and control" in place of a time.
 
 ### Transcript
 - **User bubbles:** right-aligned and neutral (`bubble`), 14 px radius, at most 85 % wide.

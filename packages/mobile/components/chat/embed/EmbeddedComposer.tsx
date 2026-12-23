@@ -20,9 +20,11 @@ interface Props {
   chat?: Chat;
   bots?: BotDirectory;
   notice?: string;
+  /** The person wrote to the chat, not to a queued message. */
+  onWrote?: () => void;
 }
 
-export function EmbeddedComposer({ chatId, chat, bots, notice }: Props) {
+export function EmbeddedComposer({ chatId, chat, bots, notice, onWrote }: Props) {
   const { request, state, failure } = useTranscriptHost();
   const supportsSteer = useAdaptersStore((s) => adapterCanSteer(s.adapters, chat?.adapterId));
   const project = useProjectsStore((s) => s.projects.find((item) => item.id === chat?.projectId));
@@ -103,6 +105,7 @@ export function EmbeddedComposer({ chatId, chat, bots, notice }: Props) {
             if (images.length) Alert.alert('Images kept in the composer', 'Queued edits can update the text only.');
             return;
           }
+          onWrote?.();
           // What voice cannot take, it gives back to this chat's draft.
           if (!images.length && !steer && voice.send(text)) return;
           voice.expect(text);

@@ -1,0 +1,109 @@
+import { useEffect, useRef, useState } from 'react';
+import type { ComputerHost } from '@qlan-ro/mainframe-client-core/api/computer';
+import { useComputerHost } from '@/features/computer-use/use-computer';
+import { updateGeneralSettings } from '@/lib/api/settings';
+import { useDaemonIsLocal } from '@/lib/daemon/use-daemon-is-local';
+import { errorMessage } from '@/lib/error-message';
+import { useSettingsStore } from '@/store/settings';
+import { LoadError, LoadingLine } from '../shared/LoadState';
+import { saveErrorMessage } from '../shared/SaveError';
+import { ToggleRow } from '../shared/ToggleRow';
+import { AlwaysAllowedApps } from './AlwaysAllowedApps';
+import { HelperStatus } from './HelperStatus';
+
+/** The daemon looks for the helper every 3 seconds. */
+const HELPER_START_MS = 10_000;
+
+const FACTS = [
+  'Pictures of the app’s window go to the chat’s provider and stay in its transcript.',
+  'When an agent uses an app’s menu, that app can come to the front for up to a second.',
+  'In a browser, an agent can act on the sites where you’re signed in.',
+  'Always blocked: Mainframe, terminals, editors with a built-in terminal, System Settings and password managers.',
+  'Automations can’t use it.',
+];
+
+export function ComputerUsePane({ port }: { port: number }) {
+  const { host, error, refresh } = useComputerHost();
+  if (error)
+    return (
+      <LoadError
+        message={`Could not load Computer Use. ${errorMessage(error)}`}
+        onRetry={() => void refresh()}
+        testId="computer-use-retry"
+      />
+    );
+  if (!host) return <LoadingLine label="Loading Computer Use…" />;
+  if (!host.supported)
+    return (
+      <p className="text-sm text-muted-foreground" data-testid="computer-use-unsupported">
+        Computer Use needs a Mac of your own as the worker. This worker can’t have it.
+      </p>
+    );
+  return <SupportedPane port={port} host={host} refresh={refresh} />;
+}
+
+function SupportedPane({ port, host, refresh }: { port: number; host: ComputerHost; refresh: () => Promise<void> }) {
+  const enabled = useSettingsStore((s) => s.general.computerUse.enabled);
+  const [starting, setStarting] = useState(false);
+  useEffect(() => {
+    if (!starting) return;
+    const timer = setTimeout(() => setStarting(false), HELPER_START_MS);
+    return () => clearTimeout(timer);
+  }, [starting]);
+  return (
+    <div data-testid="settings-pane-computer-use" className="flex flex-col">
+      <section className="flex flex-col gap-1 pb-5">
+        <ComputerSwitch port={port} enabled={enabled} onSwitched={setStarting} />
+        <ul className="flex list-disc flex-col gap-1 pl-4 text-xs text-muted-foreground">
+          {FACTS.map((fact) => (
+            <li key={fact}>{fact}</li>
+          ))}
+        </ul>
+        {enabled && <HelperStatus state={host.state} starting={starting} />}
+      </section>
+      {enabled && host.alwaysAllowed && <AlwaysAllowedApps apps={host.alwaysAllowed} onRemoved={refresh} />}
+    </div>
+  );
+}
+
+interface SwitchProps {
+  port: number;
+  enabled: boolean;
+  onSwitched: (enabled: boolean) => void;
+}
+
+function ComputerSwitch({ port, enabled, onSwitched }: SwitchProps) {
+  const where = useDaemonIsLocal() ? 'this Mac' : 'that Mac';
+  const [pending, setPending] = useState<boolean | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const saving = useRef(false);
+
+  async function save(next: boolean) {
+    if (saving.current) return;
+    saving.current = true;
+    setPending(next);
+    setError(null);
+    try {
+      await updateGeneralSettings(port, { computerUse: { enabled: next } });
+      useSettingsStore.getState().patchGeneral({ computerUse: { enabled: next } });
+      onSwitched(next);
+    } catch (e: unknown) {
+      setError(saveErrorMessage(e));
+    } finally {
+      saving.current = false;
+      setPending(null);
+    }
+  }
+
+  return (
+    <ToggleRow
+      label="Computer Use"
+      description={`An agent can see and control one app at a time on ${where}, after you allow it there.`}
+      checked={pending ?? enabled}
+      disabled={pending !== null}
+      error={error}
+      onChange={(next) => void save(next)}
+      testId="computer-use-enabled"
+    />
+  );
+}

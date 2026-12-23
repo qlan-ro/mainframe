@@ -156,6 +156,11 @@ it.each<[string, Partial<NeedsYouSources>, (string | undefined)[][]]>([
   ['a project they lost', arrived([lost]), [['Harbor', 'You no longer have access', undefined]]],
   ['no loss of a project they are back in', arrived([{ ...lost, itemId: ownerProject.id }]), []],
   ['no news from a project they lost', arrived([{ ...news, kind: 'session' }], { projects: [] }), []],
+  [
+    'a chat whose question only the Computer Use helper can take',
+    { sessions: [session({ computerWaiting: true })] },
+    [['Check the export', 'Approve an app on the Mac’s screen', 'Fieldnotes']],
+  ],
 ])('lists %s', (_, sources, expected) => {
   const items = needsYou({ sessions: [], interactions: [], ...sources });
   expect(items.map((item) => Object.values(describeNeed(item, names)))).toEqual(expected);

@@ -12,6 +12,7 @@ export type SettingsTab =
   | 'notifications'
   | 'remote-access'
   | 'external-clients'
+  | 'computer-use'
   | 'credentials'
   | 'about';
 

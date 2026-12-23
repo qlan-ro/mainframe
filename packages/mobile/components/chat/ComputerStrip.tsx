@@ -1,0 +1,67 @@
+import { useState } from 'react';
+import { View } from 'react-native';
+import { MousePointerClick } from 'lucide-react-native';
+import type { ComputerNotice } from '@qlan-ro/mainframe-client-core/computer/notice';
+import type { ChatComputer } from '../../hooks/useChatComputer';
+import { showToast } from '../../store/toast';
+import { Btn } from '../ui/btn';
+import { Text } from '../ui/text';
+import { TRAY_ROW_HEIGHT, TrayCard, useTrayTheme } from './activity/ComposerTray';
+
+function words(notice: ComputerNotice): { title: string; detail?: string } {
+  if (notice.kind === 'ended') return { title: notice.text };
+  if (notice.kind === 'active') return { title: `Using ${notice.app} on the Mac`, detail: notice.mode };
+  return { title: 'Waiting for approval on the Mac’s screen', detail: 'You can only approve it there.' };
+}
+
+/** Above the composer: the Mac app the chat uses or asks for. The phone can stop it, never approve it. */
+export function ComputerStrip({ notice, stop, dismiss }: ChatComputer) {
+  const t = useTrayTheme();
+  const [stopping, setStopping] = useState(false);
+  if (!notice) return null;
+  const { title, detail } = words(notice);
+  const ended = notice.kind === 'ended';
+
+  async function stopNow() {
+    setStopping(true);
+    try {
+      await stop();
+    } catch (error) {
+      console.warn('[chat] could not stop Computer Use', error);
+      showToast('Could not stop Computer Use');
+    }
+    setStopping(false);
+  }
+
+  return (
+    <TrayCard testID="chat-computer-strip">
+      <View
+        className="flex-row items-center"
+        style={{ gap: 8, minHeight: TRAY_ROW_HEIGHT, paddingHorizontal: 12, paddingVertical: 6 }}
+      >
+        <MousePointerClick size={14} color={notice.kind === 'waiting' ? t.amber : t.text3} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text accessibilityLiveRegion="polite" style={{ color: ended ? t.text2 : t.text, fontSize: ended ? 13 : 14 }}>
+            {title}
+          </Text>
+          {detail && <Text style={{ color: t.text3, fontSize: 12.5 }}>{detail}</Text>}
+        </View>
+        {ended ? (
+          <Btn small testID="chat-computer-dismiss" onPress={dismiss}>
+            Dismiss
+          </Btn>
+        ) : (
+          <Btn
+            small
+            testID="chat-computer-stop"
+            accessibilityLabel="Stop Computer Use"
+            disabled={stopping}
+            onPress={() => void stopNow()}
+          >
+            {stopping ? 'Stopping' : 'Stop'}
+          </Btn>
+        )}
+      </View>
+    </TrayCard>
+  );
+}
