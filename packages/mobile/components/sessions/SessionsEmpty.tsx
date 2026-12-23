@@ -18,7 +18,7 @@ export interface SessionsEmptyProps {
 }
 
 function copy({ failed, filtered, canCreate, paired }: SessionsEmptyProps) {
-  if (!paired) return { title: 'No worker paired', hint: 'Pair one in Settings to see its sessions.' };
+  if (!paired) return { title: 'No worker paired', hint: 'Add one in Settings to see its sessions.' };
   if (failed) return { title: 'Couldn’t load sessions', hint: 'Check that the worker is running.' };
   if (filtered) return { title: 'No sessions match these filters.' };
   return {

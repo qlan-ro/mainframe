@@ -64,7 +64,7 @@ export const MV_DAEMON_STATUS: Record<GalleryDaemon['status'], { word: string; t
   connected: { word: 'Connected', tone: 'green' },
   connecting: { word: 'Connecting…', tone: 'amber' },
   unreachable: { word: 'Offline', tone: 'red' },
-  'needs-repair': { word: 'Re-pair needed', tone: 'amber' },
+  'needs-repair': { word: 'Pair again', tone: 'amber' },
 };
 
 /** Seeds `useServersStore` from `GalleryDaemon` fixtures for the daemon gallery pages;

@@ -145,7 +145,7 @@ export function DaemonSheet({
               onPress: () => menuId && onRename?.(menuId),
             },
             {
-              label: 'Re-pair',
+              label: 'Pair again',
               icon: <Lock size={18} color={t.text3} />,
               onPress: () => menuId && onRepair?.(menuId),
             },
@@ -172,11 +172,11 @@ export function DaemonSheet({
             No workers yet
           </Text>
           <Text className="mt-1.5 max-w-[268px] text-center text-[14px] leading-5 text-mv-text-3">
-            Pair a Mainframe worker you control and its agents show up here. Nothing runs on this phone.
+            Add a Mainframe worker you control and its agents show up here. Nothing runs on this phone.
           </Text>
           <View className="mt-[22px] w-full">
             <Btn testID={`${testID}-pair-first`} kind="primary" onPress={onAddServer}>
-              Pair your first worker
+              Add your first worker
             </Btn>
           </View>
         </View>
