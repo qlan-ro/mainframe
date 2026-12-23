@@ -1,10 +1,14 @@
-//! The voice key and where it is kept.
+//! The voice key: its form, and the credential store it comes from.
 
 use std::fmt;
-use std::sync::RwLock;
+use std::sync::Arc;
 
-use mainframe_types::sync::RwLockExt as _;
+use mainframe_automations::credentials::CredentialError;
+use reqwest::Url;
 use zeroize::Zeroizing;
+
+use super::error::VoiceError;
+use crate::credentials::{CredentialFailure, CredentialService, Refusal};
 
 const KEY_CHARS: std::ops::RangeInclusive<usize> = 20..=512;
 
@@ -31,36 +35,52 @@ impl fmt::Debug for VoiceKey {
     }
 }
 
-/// The store could not be read or written. It carries no detail, so nothing
-/// about the key can travel in it.
-#[derive(Debug, thiserror::Error)]
-#[error("voice key store unavailable")]
-pub struct KeyStoreUnavailable;
+/// The one stored voice key. `None` is a daemon without a credential store.
+pub(super) struct StoredKey(pub(super) Option<Arc<CredentialService>>);
 
-/// Where the voice key lives. Called off the async threads, so it may block.
-pub trait VoiceKeyStore: Send + Sync {
-    fn get(&self) -> Result<Option<VoiceKey>, KeyStoreUnavailable>;
-    fn set(&self, key: VoiceKey) -> Result<(), KeyStoreUnavailable>;
-    fn clear(&self) -> Result<(), KeyStoreUnavailable>;
+impl StoredKey {
+    fn service(&self) -> Result<&CredentialService, VoiceError> {
+        self.0.as_deref().ok_or(VoiceError::KeyStore)
+    }
+
+    pub(super) async fn exists(&self) -> Result<bool, VoiceError> {
+        Ok(self.service()?.has_voice_key().await?)
+    }
+
+    pub(super) async fn delete(&self) -> Result<(), VoiceError> {
+        Ok(self.service()?.delete_voice_key().await?)
+    }
+
+    /// The key, for a request to `address`.
+    pub(super) async fn read(&self, address: &str) -> Result<VoiceKey, VoiceError> {
+        let url = Url::parse(address).map_err(|_| VoiceError::KeyStore)?;
+        let value = self.service()?.voice_key(&url).await?;
+        VoiceKey::parse(value.expose().to_owned()).ok_or(VoiceError::KeyStore)
+    }
 }
 
-/// Held for the life of the daemon process and written nowhere.
-#[derive(Default)]
-pub struct MemoryKeyStore(RwLock<Option<VoiceKey>>);
-
-impl VoiceKeyStore for MemoryKeyStore {
-    fn get(&self) -> Result<Option<VoiceKey>, KeyStoreUnavailable> {
-        Ok(self.0.read_recover().clone())
+impl From<Refusal> for VoiceError {
+    fn from(refusal: Refusal) -> Self {
+        match refusal {
+            Refusal::Missing => Self::NoKey,
+            Refusal::WrongHost => Self::KeyWrongHost,
+            Refusal::Locked => Self::KeyLocked,
+            _ => Self::KeyStore,
+        }
     }
+}
 
-    fn set(&self, key: VoiceKey) -> Result<(), KeyStoreUnavailable> {
-        *self.0.write_recover() = Some(key);
-        Ok(())
-    }
-
-    fn clear(&self) -> Result<(), KeyStoreUnavailable> {
-        *self.0.write_recover() = None;
-        Ok(())
+impl From<CredentialFailure> for VoiceError {
+    fn from(failure: CredentialFailure) -> Self {
+        match failure {
+            CredentialFailure::Storage(CredentialError::Locked | CredentialError::Unanswered) => {
+                Self::KeyLocked
+            }
+            failure => {
+                tracing::error!(error = %failure, "voice key store failed");
+                Self::KeyStore
+            }
+        }
     }
 }
 

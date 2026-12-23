@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef } from 'react';
 import type { CloudArtifactsApi, CloudArtifactSnapshot } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
 import type { CloudIssue, CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { Button } from '@/components/ui/button';
@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils';
 import { ActionError } from './Fields';
 import { LinkedIssues } from './LinkedIssues';
 import { memberName } from './members';
-import { useAction, useRequestIds } from './requests';
+import { type CommentDraft, useAction } from './requests';
 
 export interface VersionProps {
   api: CloudArtifactsApi;
@@ -20,6 +20,7 @@ export interface VersionProps {
   onChanged: () => void;
 }
 
+type Props = VersionProps & { comment: CommentDraft };
 type Comment = CloudArtifactSnapshot['comments'][number];
 
 function CommentRow({
@@ -55,17 +56,20 @@ function CommentRow({
   );
 }
 
-function Comments({ snapshot, api, members, onChanged }: VersionProps) {
-  const [body, setBody] = useState('');
+function Comments({ snapshot, api, members, onChanged, comment: draft }: Props) {
+  const { body, setBody, ids } = draft;
   const action = useAction();
-  const ids = useRequestIds();
+  const field = useRef<HTMLTextAreaElement>(null);
   const ref = snapshot.version;
   function submit() {
     const message = body.trim();
     if (!message) return;
+    // The button is disabled while it posts, which would drop the focus.
+    field.current?.focus();
+    const key = JSON.stringify([ref.version, message]);
     void action.run(async () => {
-      await api.comment(ref, message, ids.id(message));
-      ids.clear(message);
+      await api.comment(ref, message, ids.id(key));
+      ids.clear(key);
       setBody('');
       onChanged();
     });
@@ -91,10 +95,11 @@ function Comments({ snapshot, api, members, onChanged }: VersionProps) {
         ))}
       </ul>
       <Textarea
+        ref={field}
         aria-label="Comment"
         placeholder={`Comment on v${ref.version}`}
         data-testid="published-comment"
-        disabled={action.busy}
+        readOnly={action.busy}
         value={body}
         onChange={(event) => setBody(event.target.value)}
       />
@@ -128,7 +133,7 @@ function Reviews({ snapshot, members }: Pick<VersionProps, 'snapshot' | 'members
   );
 }
 
-export function VersionComments(props: VersionProps) {
+export function VersionComments(props: Props) {
   return (
     <div className="min-h-0 flex-1 overflow-auto px-6 py-4 text-sm">
       <div className="mx-auto flex max-w-[72ch] flex-col gap-6">

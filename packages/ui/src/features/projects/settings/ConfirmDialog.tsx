@@ -10,7 +10,6 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Failure } from './Failure';
-import { useFocusBack } from './use-focus-back';
 
 interface ConfirmDialogProps {
   title: string;
@@ -25,7 +24,6 @@ interface ConfirmDialogProps {
 export function ConfirmDialog({ title, children, action, testId, confirm, close }: ConfirmDialogProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const focusBack = useFocusBack();
   async function run() {
     setBusy(true);
     setError('');
@@ -39,7 +37,7 @@ export function ConfirmDialog({ title, children, action, testId, confirm, close 
   }
   return (
     <AlertDialog open onOpenChange={(open) => !open && !busy && close()}>
-      <AlertDialogContent data-testid={testId} onCloseAutoFocus={focusBack}>
+      <AlertDialogContent data-testid={testId}>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{children}</AlertDialogDescription>

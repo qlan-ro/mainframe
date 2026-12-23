@@ -249,6 +249,23 @@ describe('TaskEditModal — labels', () => {
     expect(labels()).toEqual(['UI', 'api']);
   });
 
+  it('saves typed labels that exist, and asks about one that doesn’t', async () => {
+    const onClose = vi.fn();
+    renderModal({ todo: { ...TODO, labels: ['ui'] }, allLabels: ['Backend', 'ui'], onClose });
+    await userEvent.type(field(), 'backend, api');
+    await userEvent.click(screen.getByTestId('tasks-edit-save'));
+    expect(screen.getByRole('alert')).toHaveTextContent('or clear the text.');
+    expect(field()).toHaveFocus();
+    expect(rows()).toContain("Create 'Backend', 'api'");
+    expect(todosApi.updateTodo).not.toHaveBeenCalled();
+
+    await userEvent.type(field(), '{Backspace>5}');
+    expect(screen.queryByRole('alert')).toBeNull();
+    await userEvent.click(screen.getByTestId('tasks-edit-save'));
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(vi.mocked(todosApi.updateTodo).mock.calls[0]?.[2]).toMatchObject({ labels: ['ui', 'Backend'] });
+  });
+
   it('closes the list with Escape and leaves the form open', async () => {
     const onClose = vi.fn();
     renderModal({ onClose });

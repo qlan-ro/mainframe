@@ -37,6 +37,8 @@ const PROBLEMS: Record<NonNullable<VoiceSnapshot['notice']>, Problem> = {
   voice_access_denied: { text: 'Voice needs one of your own workers. This one belongs to a project.' },
   voice_no_key: { text: NO_KEY },
   voice_key_store: { text: 'Your worker could not read your OpenAI key.' },
+  voice_key_locked: { text: 'The keychain on your computer is locked. Unlock it there and try again.' },
+  voice_key_wrong_host: { text: 'Your OpenAI key is not allowed for OpenAI’s address.' },
   voice_key_rejected: { text: 'OpenAI did not accept your key. Change it in Mainframe on your computer.' },
   voice_quota_exceeded: { text: 'Your OpenAI account has no credit left. Add credit first.', fix: 'billing' },
   voice_rate_limited: { text: 'OpenAI is limiting your requests. Wait a minute first.' },

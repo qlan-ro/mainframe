@@ -40,6 +40,8 @@ mod chat_tags;
 pub mod chats;
 pub mod cleanup;
 pub mod continuations;
+pub mod credential_grants;
+pub mod credentials;
 mod delegated_tasks;
 mod devices;
 mod external_mcp;

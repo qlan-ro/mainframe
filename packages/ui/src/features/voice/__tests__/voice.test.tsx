@@ -10,7 +10,7 @@ import { setSessionNavigator } from '@/lib/session-nav';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { connectLive } from '../platform/live-connection';
 import { startRecording } from '../platform/recorder';
-import { saveVoiceKey, voiceApi } from '../voice-client';
+import { voiceApi } from '../voice-client';
 import { VoiceHost } from '../VoiceHost';
 import { VoicePanel } from '../VoicePanel';
 import { askForVoice, startVoice, useVoiceIsHere, useVoiceUi, voiceEngine } from '../voice-session';
@@ -28,7 +28,6 @@ vi.mock('../platform/system-speech', () => ({
 vi.mock('../voice-client', async (original) => ({
   ...(await original<typeof import('../voice-client')>()),
   voiceApi: { status: vi.fn(), startLive: vi.fn(), endLive: vi.fn(), transcribe: vi.fn() },
-  saveVoiceKey: vi.fn(),
 }));
 
 const device = vi.hoisted(() => ({ log: [] as string[] }));
@@ -64,7 +63,6 @@ beforeEach(() => {
   status(true);
   vi.mocked(voiceApi.endLive).mockResolvedValue();
   vi.mocked(voiceApi.transcribe).mockResolvedValue({ text: 'Run the tests' });
-  vi.mocked(saveVoiceKey).mockResolvedValue();
   vi.mocked(connectLive).mockImplementation(async (events) => ((live = events), connection));
   vi.mocked(startRecording).mockImplementation(async () => {
     device.log.push('microphone on');
@@ -88,20 +86,15 @@ const heard = (delta: string, at: number) =>
 const state = () => screen.getByTestId('voice-state').textContent;
 
 describe('first use', () => {
-  it('asks before the first sound, takes the key, and then starts in the chosen mode', async () => {
-    status(false);
+  it('asks before the first sound and then starts in the chosen mode', async () => {
     const chat = fakeChat();
     render(<App chat={chat} />);
     await act(() => askForVoice(chat.subject));
     expect(screen.getByTestId('voice-setup-consent').textContent).toMatch(/OpenAI receives what you say/);
-    expect(screen.getByTestId('voice-setup-start')).toHaveProperty('disabled', true);
-    await userEvent.type(screen.getByTestId('voice-setup-key'), 'sk-something');
     expect([connectLive, startRecording, voiceApi.startLive].some((call) => vi.mocked(call).mock.calls.length)).toBe(
       false,
     );
-    status(true);
     await userEvent.click(screen.getByTestId('voice-setup-start'));
-    expect(saveVoiceKey).toHaveBeenCalledWith('sk-something');
     await waitFor(() => expect(state()).toBe('Listening'));
     await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('voice-panel')));
   });
@@ -114,17 +107,6 @@ describe('first use', () => {
     expect(screen.queryByTestId('voice-setup')).toBeNull();
     await act(() => askForVoice(chat.subject));
     expect(screen.getByTestId('voice-setup')).toBeTruthy();
-    expect(connectLive).not.toHaveBeenCalled();
-  });
-
-  it('keeps the dialog open and says so when the key is not usable', async () => {
-    status(false);
-    vi.mocked(saveVoiceKey).mockRejectedValue(new ApiRequestError('no', [], 400, 'voice_invalid_request'));
-    const chat = fakeChat();
-    render(<App chat={chat} />);
-    await act(() => askForVoice(chat.subject));
-    await userEvent.type(screen.getByTestId('voice-setup-key'), 'hello{Enter}');
-    expect((await screen.findByTestId('voice-setup-error')).textContent).toMatch(/does not look like/);
     expect(connectLive).not.toHaveBeenCalled();
   });
 });

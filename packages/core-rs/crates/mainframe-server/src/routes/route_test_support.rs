@@ -59,7 +59,10 @@ impl RouteClient {
     }
 
     pub(crate) async fn send(&self, route: &str, body: impl ToString) -> (StatusCode, Value) {
-        answer(self.request(route).body(body.to_string())).await
+        let request = self
+            .request(route)
+            .header("content-type", "application/json");
+        answer(request.body(body.to_string())).await
     }
 
     /// The `data` of a request that must succeed.

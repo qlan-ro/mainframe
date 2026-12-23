@@ -56,7 +56,7 @@ function Panels({ project, showGeneral }: { project: Project; showGeneral: () =>
   const { data: directory, error, reload } = useBotDirectory(project.id);
   const waiting = useWaiting(project.id);
   const memory = memoryKey(useNotesOwner(), project.id);
-  const scope = JSON.stringify([memory, access?.project.membershipId]);
+  const scope = JSON.stringify([memory, work?.openProject?.membershipId]);
   if (!directory) return null;
   const shared = { project, directory, access, waiting, reload };
   return (

@@ -2,7 +2,6 @@ import type { CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { CloudWorker } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { useFocusBack } from '../projects/settings/use-focus-back';
 import { SettingRow } from '../settings/panes/shared/SettingRow';
 
 interface AccessDialogProps {
@@ -45,10 +44,9 @@ function MemberAccess({
 }
 
 export function AccessDialog({ worker, members, membershipId, ask, close }: AccessDialogProps) {
-  const focusBack = useFocusBack();
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
-      <DialogContent className="sm:max-w-lg" data-testid="project-workers-access" onCloseAutoFocus={focusBack}>
+      <DialogContent className="sm:max-w-lg" data-testid="project-workers-access">
         <DialogHeader>
           <DialogTitle className="wrap-anywhere">Who can use {worker.name}</DialogTitle>
           <DialogDescription>

@@ -1,19 +1,23 @@
 //! A voice service pointed at a local stand-in for OpenAI.
 #![allow(dead_code, reason = "Each target uses a subset of these helpers")]
 
+#[path = "voice_credentials.rs"]
+pub mod voice_credentials;
+
 use std::sync::Arc;
 use std::time::Duration;
 
 use mainframe_runtime::auth::local_voice::local_voice_token;
-use mainframe_server::voice::{MemoryKeyStore, VoiceConfig, VoiceService};
+use mainframe_server::voice::{VoiceConfig, VoiceService};
 use reqwest::{Method, RequestBuilder};
 use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
+use self::voice_credentials::{VoiceCredentials, create_voice_key};
 pub use super::voice_provider::Ending;
 use super::voice_provider::OpenAiFront;
-use super::{TestServer, TestServerOptions, spawn_test_server_with};
+use super::{TestServer, TestServerOptions, VoiceServices, spawn_test_server_with};
 
 pub const SECRET: &str = "voice-secret-key-at-least-32-chars-long";
 pub const KEY: &str = "sk-test-0123456789abcdefghij";
@@ -22,6 +26,7 @@ pub const OFFER: &str = "v=0\r\no=- offer\r\n";
 pub struct VoiceHarness {
     pub openai: MockServer,
     pub server: TestServer,
+    pub credentials: VoiceCredentials,
     front: OpenAiFront,
 }
 
@@ -45,15 +50,17 @@ impl VoiceHarness {
         let openai = MockServer::start().await;
         let front = OpenAiFront::spawn(openai.uri()).await;
         let mut config = VoiceConfig {
-            base_url: front.url.clone(),
+            stand_in: Some(front.url.clone()),
             end_retry: Duration::from_millis(20),
             ..VoiceConfig::default()
         };
         tune(&mut config);
-        let voice = VoiceService::new(config, Arc::new(MemoryKeyStore::default()));
+        let credentials = VoiceCredentials::new().await;
+        let service = credentials.service.clone();
+        let voice = VoiceService::new(config, Some(service.clone()));
         let server = spawn_test_server_with(TestServerOptions {
             auth_secret: Some(SECRET.into()),
-            voice: Arc::new(voice),
+            voice: VoiceServices(Some((Arc::new(voice), service))),
             personal_worker: personal,
             ..TestServerOptions::default()
         })
@@ -61,6 +68,7 @@ impl VoiceHarness {
         Self {
             openai,
             server,
+            credentials,
             front,
         }
     }
@@ -72,10 +80,25 @@ impl VoiceHarness {
     }
 
     pub async fn set_key(&self) {
-        let (status, _) = self
-            .call(Method::PUT, "/key", Some(json!({ "key": KEY })))
-            .await;
-        assert_eq!(status, 200);
+        self.set_key_for("api.openai.com").await;
+    }
+
+    /// Asks for the voice key and approves it, as the Mac app does.
+    pub async fn set_key_for(&self, host: &str) {
+        let ask = json!({ "change": create_voice_key(host) });
+        let (_, asked) = self.credentials_call("/requests", &ask).await;
+        let id = asked["data"]["id"].as_str().unwrap();
+        let approval = self.credentials.approval(id, Some(KEY));
+        let approve = format!("/requests/{id}/approve");
+        let (status, body) = self.credentials_call(&approve, &approval).await;
+        assert_eq!(status, 200, "{body}");
+    }
+
+    pub async fn credentials_call(&self, at: &str, body: &Value) -> (u16, Value) {
+        let url = self.server.http_url(&format!("/api/credentials{at}"));
+        let request = reqwest::Client::new().post(url).json(body);
+        let response = request.send().await.unwrap();
+        (response.status().as_u16(), response.json().await.unwrap())
     }
 
     pub async fn mock(&self, verb: &str, at: &str, reply: ResponseTemplate) {

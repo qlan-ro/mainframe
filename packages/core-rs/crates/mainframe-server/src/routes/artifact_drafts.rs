@@ -4,17 +4,17 @@ use std::sync::Arc;
 use axum::extract::{DefaultBodyLimit, Path, State, rejection::JsonRejection};
 use axum::http::StatusCode;
 use axum::middleware::from_fn;
-use axum::response::{IntoResponse, Response};
+use axum::response::Response;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use mainframe_db::artifact_drafts::{self as drafts, Draft, Publish, Save};
 use mainframe_types::base64_data;
 use serde::Serialize;
-use serde_json::json;
 
 use crate::ctx::{AppCtx, resolve_scope};
 use crate::db::Db;
-use crate::respond::{ApiError, ok, ok_empty};
+use crate::own_files::OwnFiles;
+use crate::respond::{ApiError, fail_code, ok, ok_empty};
 
 mod agent;
 mod decisions;
@@ -81,6 +81,7 @@ async fn read(
 /// Snapshots files from the chat's directory, or the project root, into a new draft.
 pub(crate) async fn capture(
     db: &Db,
+    own: &OwnFiles,
     project: String,
     mut request: Capture,
 ) -> Result<Draft, ApiError> {
@@ -88,7 +89,7 @@ pub(crate) async fn capture(
     let base = resolve_scope(db, &project, request.chat_id.as_deref())
         .await?
         .path;
-    let files = input::capture(&base, paths).await?;
+    let files = input::capture(own, &base, paths).await?;
     Ok(db
         .call(move |db| {
             drafts::create(
@@ -104,8 +105,7 @@ pub(crate) async fn capture(
 }
 
 fn conflict(code: &str, error: &str) -> Response {
-    let body = json!({"success": false, "code": code, "error": error});
-    (StatusCode::CONFLICT, Json(body)).into_response()
+    fail_code(StatusCode::CONFLICT, code, error)
 }
 
 fn stale() -> Response {
@@ -173,7 +173,7 @@ async fn create(
     body: Result<Json<Capture>, JsonRejection>,
 ) -> Result<Response, ApiError> {
     let Json(request) = body.map_err(invalid)?;
-    document(capture(&ctx.core.db, project, request).await?).await
+    document(capture(&ctx.core.db, &ctx.core.own_files, project, request).await?).await
 }
 
 async fn edit(

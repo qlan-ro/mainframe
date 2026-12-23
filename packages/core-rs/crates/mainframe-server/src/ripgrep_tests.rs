@@ -91,3 +91,18 @@ async fn a_listing_applies_the_requested_ignore_rules() {
         assert_eq!(files, expected, "{opts:?}");
     }
 }
+
+#[tokio::test]
+async fn a_search_does_not_enter_mainframes_own_folder() {
+    let dir = tree(&[(".mainframe/config.json", "word"), ("notes.txt", "word")]);
+    let everything = |own_files| RipgrepOptions {
+        include_ignored: true,
+        own_files,
+        ..Default::default()
+    };
+    let found = search(&dir, "word", everything(OwnFiles::default())).await;
+    assert_eq!(found.len(), 2);
+    let own = OwnFiles::new([dir.path().join(".mainframe")]);
+    let found = search(&dir, "word", everything(own)).await;
+    assert_eq!(found, ["notes.txt:1:1:word"]);
+}

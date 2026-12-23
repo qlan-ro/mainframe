@@ -25,6 +25,7 @@ use serde_json::json;
 
 use crate::ctx::AppCtx;
 use crate::fs_utils::relative_within;
+use crate::own_files::OwnFiles;
 use crate::respond::{ApiError, ok};
 use crate::routes::git::resolve_chat_path;
 use crate::session_edits::{file_edits, reconstruct};
@@ -49,7 +50,7 @@ async fn exists(base: &str, file: &str) -> Result<bool, ApiError> {
 /// The file on disk now, `None` when it no longer exists. Confined lexically
 /// first, since a missing file cannot be canonicalized, then by its real path
 /// when it exists, so a symlink cannot lead outside the project.
-async fn read_working(base: &str, file: &str) -> Result<Option<String>, ApiError> {
+async fn read_working(own: &OwnFiles, base: &str, file: &str) -> Result<Option<String>, ApiError> {
     let base = tokio::fs::canonicalize(base)
         .await
         .map_err(|err| ApiError::internal("Failed to resolve session directory", &err))?;
@@ -61,6 +62,7 @@ async fn read_working(base: &str, file: &str) -> Result<Option<String>, ApiError
     if !is_within_base(&base, &resolved) {
         return Err(ApiError::new(StatusCode::FORBIDDEN, "Path outside project"));
     }
+    own.check(&resolved).await?;
     match tokio::fs::read_to_string(&resolved).await {
         Ok(content) => Ok(Some(content)),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -104,7 +106,7 @@ async fn session_diff(
         .ok_or_else(ApiError::chat_not_found)?;
     let path = relative_within(&base, &q.file)
         .ok_or_else(|| ApiError::new(StatusCode::FORBIDDEN, "Path outside project"))?;
-    let working = read_working(&base, &path).await?;
+    let working = read_working(&ctx.core.own_files, &base, &path).await?;
     let edits = file_edits(&messages, &base)
         .into_iter()
         .find_map(|(edited_path, edits)| (edited_path == path).then_some(edits))

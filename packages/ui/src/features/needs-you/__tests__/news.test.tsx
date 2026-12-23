@@ -65,7 +65,11 @@ it('says that access to a project ended, and leaves the row until it is dismisse
   await share({});
   await update({ projects: [] });
   expect(await needs().findByText('You no longer have access')).toBeVisible();
-  await user.click(needs().getByRole('button', { name: 'Dismiss Northwind' }));
+  const dismiss = needs().getByRole('button', { name: 'Dismiss Northwind' });
+  // Nothing else in the row takes the focus, so a hidden button would be out of the keyboard's reach.
+  expect(dismiss.closest('.hidden')).toBeNull();
+  dismiss.focus();
+  await user.keyboard('{Enter}');
   expect(screen.queryByText('You no longer have access')).toBeNull();
 });
 

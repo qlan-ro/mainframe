@@ -23,6 +23,7 @@ import type {
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import * as bridge from '@/lib/tauri/bridge';
 import { cloudSession, links } from '@/lib/tauri/cloud';
+import { credentialApproval } from '@/lib/tauri/credentials';
 import { personalWorkers } from '@/lib/tauri/personal-workers';
 import { createTerminal } from '@/lib/tauri/terminal';
 import { mountTauriPreview } from './tauri-preview';
@@ -96,6 +97,7 @@ export class TauriAdapter implements HostBridge {
 
   personalWorkers = personalWorkers;
   cloudSession = cloudSession;
+  credentialApproval = credentialApproval;
   links = links;
 
   daemons = {
