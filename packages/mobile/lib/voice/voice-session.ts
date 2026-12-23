@@ -112,6 +112,11 @@ export function useVoiceIsHere(id: string): boolean {
   return phase !== 'off' && subject?.id === id;
 }
 
+/** Sends typed text through the session in this conversation, so its answer is read. False when it cannot take it. */
+export function sendAloud(id: string, text: string): boolean {
+  return voiceEngine.getSnapshot().targetId === id && voiceEngine.sendDraft(text);
+}
+
 /** The start under way until the engine takes over. Nothing on screen shows it yet, so it may be tapped again. */
 let starting: { readonly id: string; readonly mode: VoiceMode } | null = null;
 let starts = 0;

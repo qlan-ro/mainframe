@@ -1,4 +1,4 @@
-import { createHarness, FakeTarget } from '@qlan-ro/mainframe-client-core/test/voice-fakes';
+import { createHarness, FakeTarget, settle } from '@qlan-ro/mainframe-client-core/test/voice-fakes';
 import type { VoiceMode } from '@qlan-ro/mainframe-types';
 import { beforeEach, expect, it, vi } from 'vitest';
 
@@ -39,7 +39,7 @@ vi.mock('../voice-platform', () => {
   };
 });
 
-const { startVoice, voiceEngine } = await import('../voice-session');
+const { sendAloud, startVoice, voiceEngine } = await import('../voice-session');
 const { readAloud } = await import('../read-aloud');
 const { useToastStore } = await import('../../../store/toast');
 
@@ -104,4 +104,13 @@ it('reads nothing aloud from the voice button on until voice ends', async () => 
   await voiceEngine.end();
   await readAloud('chat-2', 'All done.');
   expect(phone.read).toEqual(['All done.']);
+});
+
+it('takes typed text only in the chat voice is on in', async () => {
+  const { subject, target } = talkTo('chat-1');
+  await startVoice(subject, 'live');
+  expect(sendAloud('chat-2', 'Elsewhere')).toBe(false);
+  expect(sendAloud('chat-1', 'Here')).toBe(true);
+  await settle();
+  expect(target.sent.map(({ text }) => text)).toEqual(['Here']);
 });
