@@ -83,10 +83,7 @@ pub(crate) async fn continue_here(
     kill_spawned_session(shared, chat_id).await;
     shared.deps.chats_clear_session(chat_id)?;
     if let Some(cell) = shared.active(chat_id) {
-        let mut active = cell.lock_recover();
-        active.chat.vendor_session_id = None;
-        active.chat.session_file_path = None;
-        active.chat.transcript_missing = Some(false);
+        cell.lock_recover().clear_session();
     }
     shared.messages.lock_recover().delete(chat_id);
     event_handler.clear_display_state(chat_id);

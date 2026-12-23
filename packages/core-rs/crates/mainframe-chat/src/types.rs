@@ -74,6 +74,17 @@ impl ActiveChat {
             inherited_model: None,
         }
     }
+
+    /// The live cell's half of `chats_clear_session`.
+    pub(crate) fn clear_session(&mut self) {
+        self.chat.vendor_session_id = None;
+        self.chat.session_file_path = None;
+        self.chat.transcript_missing = Some(false);
+        self.chat.last_context_tokens_input = 0;
+        self.chat.last_context_total_tokens = None;
+        self.chat.last_context_max_tokens = None;
+        self.context_breakdown = None;
+    }
 }
 
 use mainframe_types::time::now_ms;

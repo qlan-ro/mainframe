@@ -58,12 +58,15 @@ fn text_message(text: &str) -> ChatMessage {
 
 #[test]
 fn approval_actions_touch_only_their_own_request_and_chat() {
-    for (answered, clear_session, left, session) in [
-        ("r2", false, "r1", Some("sess-1")),
-        ("r1", true, "r2", None),
+    for (answered, clear_session, left, session, context) in [
+        ("r2", false, "r1", Some("sess-1"), (90, Some(90), Some(100))),
+        ("r1", true, "r2", None, (0, None, None)),
     ] {
         let mut chat = test_chat("c1");
         chat.vendor_session_id = Some("sess-1".to_string());
+        chat.last_context_tokens_input = 90;
+        chat.last_context_total_tokens = Some(90);
+        chat.last_context_max_tokens = Some(100);
         let deps = FakeDeps::with_chats(vec![chat.clone()]);
         let shared = ChatShared::new(deps.clone());
         let active = Arc::new(Mutex::new(ActiveChat::new(chat, None)));
@@ -97,6 +100,20 @@ fn approval_actions_touch_only_their_own_request_and_chat() {
         assert_eq!(stored.vendor_session_id.as_deref(), session);
         let live = active.lock().unwrap().chat.clone();
         assert_eq!(live.vendor_session_id.as_deref(), session);
+        let events = deps.events();
+        let Some(DaemonEvent::ChatUpdated { chat: sent, .. }) = events.last() else {
+            panic!("the change must be broadcast: {events:?}");
+        };
+        for chat in [&live, sent] {
+            assert_eq!(
+                (
+                    chat.last_context_tokens_input,
+                    chat.last_context_total_tokens,
+                    chat.last_context_max_tokens,
+                ),
+                context
+            );
+        }
 
         assert_eq!(ctx.recover_latest_plan_file(), None);
         let plans = ["old", "new"]

@@ -128,7 +128,7 @@ impl PlanActionContext for ChatPlanActionCtx {
                 guard.chat.permission_mode = Some(mode);
             }
             if patch.clear_vendor_session_id {
-                guard.chat.vendor_session_id = None;
+                guard.clear_session();
             }
             let chat = guard.chat.clone();
             drop(guard);
