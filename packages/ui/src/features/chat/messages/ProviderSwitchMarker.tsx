@@ -51,7 +51,11 @@ function MovedNote({ moved, segmentId }: { moved: MovedFrom; segmentId: string }
     .join(' ');
   return (
     <div data-testid={`chat-moved-note-${segmentId}`} className="flex flex-col gap-1">
-      <Checkpoint className="mf-tr-divider select-none" iconClassName="size-3" icon={<ArrowRightLeft className="size-3" strokeWidth={1.5} />}>
+      <Checkpoint
+        className="mf-tr-divider select-none"
+        iconClassName="size-3"
+        icon={<ArrowRightLeft className="size-3" strokeWidth={1.5} />}
+      >
         {movedLabel(moved, worker)}
       </Checkpoint>
       {about && <p className="text-center text-xs text-balance break-words text-muted-foreground">{about}</p>}
