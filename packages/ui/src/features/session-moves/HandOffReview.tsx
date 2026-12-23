@@ -53,7 +53,6 @@ export function HandOffReview(props: HandOffReviewProps) {
           </p>
         )}
         <TravelReview git={git} rows={props.rows} scheduled={props.scheduled} />
-        <p className="text-xs text-muted-foreground">Your sign-ins and private memory are not copied.</p>
       </div>
       {phase && (
         <p role="status" className="text-sm text-muted-foreground">

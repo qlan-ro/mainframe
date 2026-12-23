@@ -1,5 +1,6 @@
 import { useWorkspaces } from '../../project-workers/use-workspaces';
 import { isWorkspace } from '../../project-workers/workspace-access';
+import type { DaemonMeta } from '@qlan-ro/mainframe-types';
 import { mfToast } from '@/lib/toast';
 import { ChevronDown } from 'lucide-react';
 import {
@@ -12,8 +13,30 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { DaemonGlyph } from '@/features/daemon/daemon-status';
 import { useDaemonRegistry, useRemoteDaemons } from '@/features/daemon/use-daemon-registry';
+import { useWorkerOffline } from '../runtime/worker-sessions';
 import { useDaemonPort } from '../runtime/daemon-port-context';
 import { startRunOn } from './run-on-handoff';
+
+/** One that doesn't answer says so and can't be chosen. The one in use can always be left. */
+function WorkerItem({
+  worker: { id, kind, label },
+  active,
+}: {
+  worker: Pick<DaemonMeta, 'id' | 'kind' | 'label'>;
+  active: boolean;
+}) {
+  const offline = useWorkerOffline(id) && !active;
+  const note = offline ? 'Offline' : isWorkspace(id) ? 'Project' : undefined;
+  return (
+    <DropdownMenuRadioItem value={id} disabled={offline} data-testid={`composer-run-on-${id}`}>
+      <DaemonGlyph kind={kind} />
+      <span className="min-w-0 flex-1 truncate" title={label}>
+        {label}
+      </span>
+      {note && <span className="text-meta text-muted-foreground">{note}</span>}
+    </DropdownMenuRadioItem>
+  );
+}
 
 export function RunOnPicker({ threadId }: { threadId: string }) {
   const workspaces = useWorkspaces(threadId);
@@ -61,13 +84,7 @@ function RunOnMenu({ threadId, workspaces }: { threadId: string; workspaces: Ret
         <DropdownMenuLabel className="text-muted-foreground">Run on</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={activeId} onValueChange={choose}>
           {daemons.map((d) => (
-            <DropdownMenuRadioItem key={d.id} value={d.id} data-testid={`composer-run-on-${d.id}`}>
-              <DaemonGlyph kind={d.kind} />
-              <span className="min-w-0 flex-1 truncate" title={d.label}>
-                {d.label}
-              </span>
-              {isWorkspace(d.id) && <span className="text-meta text-muted-foreground">Project</span>}
-            </DropdownMenuRadioItem>
+            <WorkerItem key={d.id} worker={d} active={d.id === activeId} />
           ))}
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>

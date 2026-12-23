@@ -51,6 +51,10 @@ function readSaved(): Entries {
 
 export const useWorkerSessions = create<{ workers: Entries }>(() => ({ workers: readSaved() }));
 
+/** The worker didn't answer the last time it was asked. One that was never asked isn't offline. */
+export const useWorkerOffline = (workerId: string): boolean =>
+  useWorkerSessions((s) => s.workers[workerId]?.online === false);
+
 function lean(item: SessionItem): SessionItem {
   const { agentOutbox: _held, ...custom } = item.custom;
   return { ...item, custom };

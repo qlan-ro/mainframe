@@ -28,6 +28,7 @@ import {
 } from './use-hand-off-targets';
 import type { MoveChoice } from './use-move-dialog';
 import { Field, WorkerFailed, WorkerFields, workerChoice, type Picked } from './WorkerFields';
+import { WorkerOption } from './WorkerOption';
 
 interface MoveChooseProps {
   request: HandOffRequest;
@@ -47,11 +48,17 @@ function TargetGroup({ label, targets }: { label: string; targets: Target[] }) {
   return (
     <SelectGroup>
       <SelectLabel>{label}</SelectLabel>
-      {targets.map((target) => (
-        <SelectItem key={targetId(target)} value={targetId(target)} data-testid={`hand-off-to-${targetId(target)}`}>
-          <span className="truncate">{targetLabel(target)}</span>
-        </SelectItem>
-      ))}
+      {targets.map((target) => {
+        const id = targetId(target);
+        const testId = `hand-off-to-${id}`;
+        return target.kind === 'worker' ? (
+          <WorkerOption key={id} worker={target.worker} value={id} testId={testId} />
+        ) : (
+          <SelectItem key={id} value={id} data-testid={testId}>
+            <span className="truncate">{targetLabel(target)}</span>
+          </SelectItem>
+        );
+      })}
     </SelectGroup>
   );
 }

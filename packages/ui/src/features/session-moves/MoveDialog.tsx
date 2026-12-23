@@ -8,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import type { HandOffRequest } from './hand-off-request';
 import { HandOffReview } from './HandOffReview';
 import { MoveChoose } from './MoveChoose';
@@ -21,6 +22,7 @@ type Person = ReturnType<typeof usePersonHandOff>;
 
 function Done({ step, move }: { step: MoveStep & { kind: 'done' }; move: Move }) {
   const { outcome } = step;
+  const here = getActiveDaemon().label;
   const [busy, setBusy] = useState(false);
   const confirmed = useMoveStatus(step.plan.chatId);
   const committed = outcome.kind === 'committed' || confirmed?.moveId === outcome.link.moveId;
@@ -34,7 +36,7 @@ function Done({ step, move }: { step: MoveStep & { kind: 'done' }; move: Move })
       <DialogDescription data-testid="hand-off-done">
         {committed
           ? 'The chat was handed off, but it didn’t open yet. You can open it from the original at any time.'
-          : 'The connection dropped during the hand-off. Check the original worker before you continue.'}
+          : `The connection to ${here} dropped, so it isn’t clear yet whether the chat moved. Nothing is lost. Check again when ${here} is back.`}
       </DialogDescription>
       <DialogFooter>
         <Button variant="outline" onClick={move.cancel} data-testid="hand-off-close">

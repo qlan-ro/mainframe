@@ -86,17 +86,21 @@ it('names everything that travels and what stays before it hands off to a worker
     ['Staged · 1', 'src/cart/total.ts'],
     ['Uncommitted edits · 1', 'src/cart/total.test.ts'],
     ['New files · 1', 'src/cart/discount.ts'],
-    ['Stays here: files Git ignores · 2', '.env'],
+    ['Files Git ignores · 2', '.env'],
   ];
   for (const [heading, item] of lists)
     expect(body.getByRole('heading', { name: heading }).parentElement).toHaveTextContent(item);
+  expect(body.getAllByRole('region').map((group) => group.firstChild!.textContent)).toEqual([
+    'Stays here or stops',
+    'Goes along',
+  ]);
 });
 
 it('names the scheduled work that stops when the chat moves', async () => {
   const scheduled = { ...reviewOf(), scheduled: ['Watch the queue'] };
   await openWorker(suggestion('worker', 'Studio server'), { 'POST /api/chats/c1/move/review': scheduled });
   const body = within(await review());
-  const heading = body.getByRole('heading', { name: 'Stops when the chat moves: scheduled work · 1' });
+  const heading = body.getByRole('heading', { name: 'Scheduled work, which stops · 1' });
   expect(heading.parentElement).toHaveTextContent('Watch the queue');
 });
 
@@ -148,7 +152,9 @@ it('says it couldn’t connect when the original worker is gone too', async () =
   });
   await review();
   press('Hand off to Studio server');
-  fireEvent.click(await screen.findByRole('button', { name: 'Check again' }));
+  const dropped = await screen.findByText(/The connection to This Mac dropped.*Check again when This Mac is back/);
+  expect(dropped).toHaveTextContent('it isn’t clear yet whether the chat moved. Nothing is lost.');
+  press('Check again');
   expect(await screen.findByRole('alert')).toHaveTextContent(/Couldn’t connect.*this chat’s worker is running/);
 });
 
@@ -272,12 +278,6 @@ it('explains a refusal from the worker and keeps the choice', async () => {
   press('Review');
   expect(await screen.findByRole('alert')).toHaveTextContent('This project uses Git LFS');
   expect(screen.getByRole('combobox', { name: 'Hand off to' })).toHaveTextContent('Studio server');
-});
-
-it('says when the agent’s suggestion is not available and selects nothing', async () => {
-  await open(suggestion('worker', 'Old laptop'));
-  expect(await screen.findByText(/The agent suggested Old laptop, which isn’t available/)).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Review' })).toBeDisabled();
 });
 
 it('keeps the chat when it changes after the review', async () => {

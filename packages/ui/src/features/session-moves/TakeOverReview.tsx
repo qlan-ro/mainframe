@@ -2,7 +2,7 @@ import { Button } from '@/components/ui/button';
 import { DialogFooter } from '@/components/ui/dialog';
 import { DeclineOffer } from './DeclineOffer';
 import type { OfferFacts } from './TakeOverDialog';
-import { GitChanges, SecretWarning } from './TravelReview';
+import { Commits, GitChanges, SecretWarning } from './TravelReview';
 import type { Arrived } from './use-take-over';
 
 interface TakeOverReviewProps {
@@ -35,6 +35,7 @@ export function TakeOverReview({ arrived, facts, taken, busy, finish, close }: T
         </p>
         <p className="font-mono text-xs text-muted-foreground">{path}</p>
         <SecretWarning git={git} arrived />
+        <Commits title="Commits" git={git} />
         <GitChanges git={git} />
         {clean && <p className="text-xs text-muted-foreground">No uncommitted changes came along.</p>}
         <p className="text-xs text-muted-foreground">Your agent starts when you send a message.</p>
