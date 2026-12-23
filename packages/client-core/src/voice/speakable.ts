@@ -4,14 +4,41 @@ import { VOICE_APPEND_MAX_TOKENS } from './limits';
 export const CODE_BLOCK = 'Code block.';
 
 const FENCE = /^\s*(?:[-*+]\s+|\d+[.)]\s+)?(`{3,}|~{3,})/;
-const INDENTED_CODE = /^(?: {4}|\t)/;
 const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+/;
+const CODE_INDENT = 4;
 const TABLE_RULE = /^\s*\|?\s*:?-{2,}:?\s*(?:\|\s*:?-*:?\s*)*$/;
 const LINE_START = /^\s*(?:[-*+]\s|\d+[.)]\s|\||#{1,6}\s)/;
 
 interface Block {
   readonly text: string;
-  readonly code: boolean;
+  readonly fenced: boolean;
+  /** Code by its indentation, counted from the list item it belongs to. */
+  readonly indented: boolean;
+}
+
+const indentOf = (line: string) => /^\s*/.exec(line)![0].replace(/\t/g, ' '.repeat(CODE_INDENT)).length;
+
+/** The list items still open at a line, each as the column its own text starts in. */
+class OpenItems {
+  private columns: number[] = [];
+
+  /** Reads a block's lines, and says whether the block is indented code. */
+  read(lines: readonly string[]): boolean {
+    this.leave(indentOf(lines[0]!));
+    const code = (this.columns.at(-1) ?? 0) + CODE_INDENT;
+    if (!LIST_ITEM.test(lines[0]!) && lines.every((line) => indentOf(line) >= code)) return true;
+    for (const line of lines) {
+      const item = LIST_ITEM.exec(line)?.[0];
+      if (item === undefined) continue;
+      this.leave(indentOf(line));
+      this.columns.push(item.length);
+    }
+    return false;
+  }
+
+  private leave(indent: number): void {
+    this.columns = this.columns.filter((column) => column <= indent);
+  }
 }
 
 /** Splits at blank lines and around fences. The last block is unfinished until the text is. */
@@ -19,8 +46,14 @@ function blocksOf(markdown: string): Block[] {
   const blocks: Block[] = [];
   let lines: string[] = [];
   let fence: string | null = null;
-  const flush = (code: boolean) => {
-    if (lines.length) blocks.push({ text: lines.join('\n'), code });
+  const items = new OpenItems();
+  const flush = (fenced: boolean) => {
+    if (lines.length)
+      blocks.push({
+        text: lines.join('\n'),
+        fenced,
+        indented: items.read(fenced ? lines.slice(0, 1) : lines) && !fenced,
+      });
     lines = [];
   };
   for (const line of markdown.split('\n')) {
@@ -86,11 +119,10 @@ function lineText(line: string): string {
 const silent = (line: string) =>
   TABLE_RULE.test(line) || /^\s*(?:[-*_]\s*){3,}$/.test(line) || /^\s*\[[^\]]+\]:\s*\S+/.test(line);
 
-function speak({ text, code }: Block): string {
-  const lines = text.split('\n');
-  if (code || (lines.every((line) => INDENTED_CODE.test(line)) && !LIST_ITEM.test(lines[0]!))) return CODE_BLOCK;
+function speak({ text, fenced, indented }: Block): string {
+  if (fenced || indented) return CODE_BLOCK;
   let spoken = '';
-  for (const line of lines) {
+  for (const line of text.split('\n')) {
     if (silent(line)) continue;
     // A line wrapped inside a sentence is read on; a list item, row or heading starts afresh.
     spoken += (spoken ? (LINE_START.test(line) ? '\n' : ' ') : '') + lineText(line);
@@ -120,7 +152,7 @@ export class ReplyReader {
 }
 
 function isOpenFence(block: Block | undefined): boolean {
-  if (!block?.code) return false;
+  if (!block?.fenced) return false;
   const lines = block.text.split('\n');
   const mark = FENCE.exec(lines[0]!)?.[1];
   const last = lines[lines.length - 1]!.trim();
