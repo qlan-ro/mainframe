@@ -4,6 +4,7 @@
  */
 import { createRelayDevice, type TrustedPeer } from '@qlan-ro/mainframe-client-core/api/cloud-relay-device';
 import { ApiRequestError, createHttpClient } from '@qlan-ro/mainframe-client-core/api/http';
+import { createAdaptersApi } from '@qlan-ro/mainframe-client-core/api/adapters';
 import { createProjectsApi } from '@qlan-ro/mainframe-client-core/api/projects';
 import { createProjectBotsApi } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { createArtifactsApi } from '@qlan-ro/mainframe-client-core/api/artifacts';
@@ -13,6 +14,7 @@ import { createGitApi } from '@qlan-ro/mainframe-client-core/api/git';
 import type { GitHubRemote } from '@qlan-ro/mainframe-client-core/api/git-types';
 import type { ClientFetch } from '@qlan-ro/mainframe-client-core/api/http-port';
 import type {
+  AdapterInfo,
   ArtifactDraft,
   ArtifactDraftPrevious,
   ArtifactDraftSummary,
@@ -129,6 +131,8 @@ export interface WorkerApi {
   pairing: string;
   /** Where its event stream listens. Kept in memory only, like `pairing`. */
   endpoint: { baseUrl: string; token: string | null };
+  /** The AI providers it knows, installed or not. */
+  adapters(): Promise<AdapterInfo[]>;
   projects(): Promise<Project[]>;
   createProject(name: string): Promise<Project>;
   directory(projectId: string): Promise<BotDirectory>;
@@ -185,6 +189,7 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
     label: target.label,
     pairing: `${target.baseUrl}\n${target.token ?? ''}`,
     endpoint: { baseUrl: target.baseUrl, token: target.token },
+    adapters: () => call(createAdaptersApi(http, browserQuery).getAdapters(0)),
     projects: () => call(projects.getProjects(0)),
     createProject: (name) => call(projects.createNamedProject(0, name, [])),
     directory: (projectId) => call(bots.list(0, projectId)),

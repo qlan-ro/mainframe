@@ -1,6 +1,6 @@
 /** Pairing a worker by address from the account page, and pairing one again. */
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitForElementToBeRemoved } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, waitForElementToBeRemoved } from '@testing-library/react';
 import type { DaemonMeta } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { hasAuthFailure, markAuthFailure, subscribeAuthFailures } from '@/lib/daemon/auth-failure-store';
@@ -77,6 +77,20 @@ describe('pairing a new daemon', () => {
     expect(getActiveDaemon()).toEqual(LOCAL);
   });
 
+  it.each([
+    ['its name', 'Shed', 'Shed127.0.0.1:31600'],
+    ['its address once, without a name', ' ', '127.0.0.1:31600'],
+  ])('lists the new worker by %s', async (_, name, row) => {
+    render(app());
+    await verifyUrl('http://127.0.0.1:31600');
+    await click('daemon-add-continue');
+    await type('daemon-add-name', name);
+    await submitCode();
+    await waitFor(() =>
+      expect(screen.getAllByTestId(/^worker-row-[\w-]+$/).map((r) => r.textContent)).toContain(`${row}Connected`),
+    );
+  });
+
   it('tells a refused URL from an unreachable one, and retries only the latter', async () => {
     render(app());
     await verifyUrl('http://192.168.1.10:31415');
@@ -115,7 +129,7 @@ describe('re-pairing the active daemon', () => {
     const stop = subscribeAuthFailures(() => tokenWhenCleared.push(getActiveDaemon().token));
     await openRepair(daemon.id);
     expect(await screen.findByText(origin)).toBeInTheDocument();
-    expect(screen.queryByTestId('daemon-add-url')).toBeNull();
+    for (const absent of ['daemon-add-url', 'daemon-add-name']) expect(screen.queryByTestId(absent)).toBeNull();
     await submitCode();
 
     expect(await screen.findByText(`Paired with ${daemon.label}`)).toBeInTheDocument();

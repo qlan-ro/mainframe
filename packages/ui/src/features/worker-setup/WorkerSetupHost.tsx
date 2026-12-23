@@ -20,7 +20,7 @@ export function WorkerSetupHost() {
   return (
     <>
       {view?.kind === 'wizard' && !pairing && <SetupWizard {...view} />}
-      {pairing && <AddRemoteDialog open mode="add" onClose={closeWorkerSetup} onDone={() => undefined} />}
+      {pairing && <AddRemoteDialog mode="add" onClose={closeWorkerSetup} />}
     </>
   );
 }

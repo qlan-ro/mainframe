@@ -67,12 +67,38 @@ describe('Personal workers', () => {
       return Response.json({ version: '1.2.3' });
     });
     render(app());
-    await waitFor(() => expect(screen.getByTestId('worker-row-studio')).toHaveTextContent('Ready'));
+    await waitFor(() => expect(screen.getByTestId('worker-row-studio')).toHaveTextContent('Connected'));
     await waitFor(() => expect(screen.getByTestId('worker-row-qa')).toHaveTextContent('Offline'));
     act(() => markAuthFailure('studio'));
     expect(screen.getByTestId('worker-row-studio')).toHaveTextContent('Pairing expired');
     await click('worker-row-studio-pair');
     expect(await screen.findByText('https://studio.example.com')).toBeInTheDocument();
+  });
+
+  const cli = (provider: string, account: string) => ({ provider, installed: account !== 'missing', account });
+  it.each([
+    ['Ready', [cli('claude', 'signed-in'), cli('codex', 'signed-out')]],
+    ['Needs sign-in', [cli('claude', 'signed-out'), cli('codex', 'missing')]],
+    ['No AI provider', [cli('claude', 'missing'), cli('codex', 'missing')]],
+    ['Connected', [cli('claude', 'unknown'), cli('codex', 'missing')]],
+  ])('says "%s" for the worker in use that this Mac set up, from its providers', async (word, found) => {
+    const target = 'sam@studio';
+    const providers = vi.fn(async () => found);
+    const list = async () => [{ workerId: 'w', target, baseUrl: LOCAL.baseUrl }];
+    Object.assign(host, { personalWorkers: { list, providers, onDisconnected: async () => () => {} } });
+    await host.daemons.upsert({ id: 'ssh:w', kind: 'remote', label: 'Shed', host: target });
+    setActiveDaemon({ ...LOCAL, id: 'ssh:w', kind: 'remote', label: 'Shed' });
+    render(app());
+    await waitFor(() => expect(providers).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByTestId('worker-row-ssh:w')).toHaveTextContent(`Shed${target}${word}`));
+  });
+
+  it('says that a paired worker has no AI provider', async () => {
+    network.mockImplementation(async (url) =>
+      Response.json({ success: true, data: url.endsWith('/api/adapters') ? [{ id: 'codex', installed: false }] : [] }),
+    );
+    render(app());
+    await waitFor(() => expect(screen.getByTestId('worker-row-studio')).toHaveTextContent('No AI provider'));
   });
 
   it('renames a worker and removes it', async () => {
@@ -157,6 +183,6 @@ describe('Private bots', () => {
     render(app());
     await screen.findByTestId('worker-row-studio');
     expect(screen.getByTestId('placement-assistant-worker')).toBeDisabled();
-    expect(screen.getByText('Stays on Studio Mac after its first message')).toBeInTheDocument();
+    expect(screen.getByText('Your chat started on Studio Mac and stays there.')).toBeInTheDocument();
   });
 });

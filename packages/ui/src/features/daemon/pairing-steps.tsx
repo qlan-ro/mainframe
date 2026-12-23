@@ -88,10 +88,13 @@ export type Step1Phase = 'idle' | 'confirming' | 'invalid' | 'done' | 'unreachab
 export interface Step1BodyProps {
   lockedUrl: string;
   code: string;
+  /** Absent for a worker that has a name already. */
+  name?: string;
   device: string;
   phase: Step1Phase;
   pairedLabel?: string;
   onCodeChange: (v: string) => void;
+  onNameChange: (v: string) => void;
   onDeviceChange: (v: string) => void;
 }
 
@@ -100,10 +103,12 @@ const OTP_SLOT = 'h-11 w-9 font-mono text-lg font-bold';
 export function Step1Body({
   lockedUrl,
   code,
+  name,
   device,
   phase,
   pairedLabel,
   onCodeChange,
+  onNameChange,
   onDeviceChange,
 }: Step1BodyProps) {
   const isInvalid = phase === 'invalid';
@@ -165,8 +170,23 @@ export function Step1Body({
 
       {isDone && pairedLabel != null && <NoticeCard kind="success">Paired with {pairedLabel}</NoticeCard>}
 
+      {name !== undefined && (
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="daemon-add-name">Worker name (optional)</Label>
+          <Input
+            id="daemon-add-name"
+            data-testid="daemon-add-name"
+            value={name}
+            maxLength={64}
+            placeholder="Studio"
+            onChange={(e) => onNameChange(e.target.value)}
+            disabled={disabled}
+          />
+        </div>
+      )}
+
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="daemon-add-device">Device name</Label>
+        <Label htmlFor="daemon-add-device">This Mac’s name on the server</Label>
         <Input
           id="daemon-add-device"
           data-testid="daemon-add-device"
