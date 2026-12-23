@@ -64,8 +64,7 @@ export class VoiceEngine {
   async resume(): Promise<void> {
     const run = this.run;
     if (!run) return;
-    run.blocked = null;
-    run.notice = null;
+    this.clearTrouble(run);
     await this.begin(run);
   }
 
@@ -93,7 +92,7 @@ export class VoiceEngine {
   }
 
   record(): Promise<void> {
-    if (this.run?.ready) Object.assign(this.run, { notice: null, blocked: null });
+    if (this.run?.ready) this.clearTrouble(this.run);
     return this.exact()?.record() ?? Promise.resolve();
   }
 
@@ -106,7 +105,7 @@ export class VoiceEngine {
   }
 
   retryRecording(): Promise<void> {
-    if (this.run) this.run.notice = null;
+    if (this.run?.ready) this.clearTrouble(this.run);
     return this.exact()?.retry() ?? Promise.resolve();
   }
 
@@ -123,6 +122,12 @@ export class VoiceEngine {
     this.unconfirmed = [];
     this.republish();
     for (const { conversation, message } of messages) await conversation.resend(message);
+  }
+
+  /** The person is trying again: what stopped them last time may be gone. */
+  private clearTrouble(run: Run): void {
+    run.blocked = null;
+    run.notice = null;
   }
 
   private exact(): ExactSession | undefined {
@@ -145,6 +150,7 @@ export class VoiceEngine {
     const conversation = new Conversation(target, {
       paragraphs: (texts, sentKey) => run.driver.paragraphs(texts, sentKey),
       attention: (waiting) => run.driver.attention(waiting),
+      notSent: (sentKey) => run.driver.notSent(sentKey),
       activity: (running) => run.driver.activity(running),
       cut: end,
       notice,

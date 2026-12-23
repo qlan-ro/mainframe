@@ -8,7 +8,9 @@ type Delegation = Extract<LiveServerEvent, { type: 'delegation' }>;
 interface RequestsHost {
   readonly clock: VoiceClock;
   send(text: string, delegationId: string): void;
-  /** No words arrived for the request. */
+  /** No new words came with the request, and earlier ones are with the agent already. */
+  alreadySent(delegationId: string): void;
+  /** No words arrived at all. */
   nothingHeard(delegationId: string): void;
 }
 
@@ -16,6 +18,7 @@ interface RequestsHost {
 export class LiveRequests {
   private readonly log = new TranscriptLog();
   private readonly seen = new Set<string>();
+  private sent = false;
   private readonly pending = new Map<string, { readonly offsetMs: number; readonly cancel: () => void }>();
 
   constructor(private readonly host: RequestsHost) {}
@@ -35,11 +38,16 @@ export class LiveRequests {
     this.seen.add(delegation.id);
   }
 
+  /** Cancels what waits and keeps its words for `drain`. */
+  hold(): void {
+    this.pending.forEach(({ cancel }) => cancel());
+    this.pending.clear();
+  }
+
   /** Cancels what waits and hands back its words, or every unsent word. */
   drain(all: boolean): string {
     const offsets = [...this.pending.values()].map(({ offsetMs }) => offsetMs);
-    this.pending.forEach(({ cancel }) => cancel());
-    this.pending.clear();
+    this.hold();
     if (all) return this.log.takeAll();
     return offsets.length ? this.log.takeUntil(Math.max(...offsets)) : '';
   }
@@ -48,8 +56,11 @@ export class LiveRequests {
     const cancel = this.host.clock.schedule(() => {
       this.pending.delete(delegation.id);
       const text = this.log.takeUntil(delegation.offsetMs);
-      if (text) this.host.send(text, delegation.id);
-      else if (round < LATE_WORDS_ROUNDS) this.wait(delegation, round + 1);
+      if (text) {
+        this.sent = true;
+        this.host.send(text, delegation.id);
+      } else if (round < LATE_WORDS_ROUNDS) this.wait(delegation, round + 1);
+      else if (this.sent) this.host.alreadySent(delegation.id);
       else this.host.nothingHeard(delegation.id);
     }, LATE_WORDS_MS);
     this.pending.set(delegation.id, { offsetMs: delegation.offsetMs, cancel });

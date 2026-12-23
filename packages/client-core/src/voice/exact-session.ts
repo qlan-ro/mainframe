@@ -1,5 +1,5 @@
 import type { VoiceRecording } from '@qlan-ro/mainframe-types';
-import { NEEDS_YOU, type DriverHost, type DriverPhase, type VoiceDriver } from './driver';
+import { NEEDS_YOU, NOT_SENT, type DriverHost, type DriverPhase, type VoiceDriver } from './driver';
 import { RECORDING_LIMIT_MS } from './limits';
 import type { ActiveRecording } from './ports';
 
@@ -42,6 +42,8 @@ export class ExactSession implements VoiceDriver {
     if (this.microphoneBusy || this.closed || this.host.conversation.waiting) return;
     this.microphoneBusy = true;
     this.failed = null;
+    // Before the stop, which would otherwise move the reading on to the next paragraph.
+    this.queue = [];
     this.host.deps.speech.stop();
     try {
       const recording = await this.host.deps.media.record();
@@ -99,6 +101,12 @@ export class ExactSession implements VoiceDriver {
     void this.finish();
     this.waits++;
     this.queue.push(NEEDS_YOU);
+    void this.readOn();
+  }
+
+  notSent(): void {
+    if (this.closed) return;
+    this.queue.push(NOT_SENT);
     void this.readOn();
   }
 

@@ -51,13 +51,19 @@ export class FakeConnection {
   microphone = true;
   playbackStops = 0;
   closed = false;
+  /** Whether the far end answers `session.close`. */
+  confirmsClose = true;
 
   constructor(
     readonly events: LiveConnectionEvents,
     private readonly log: string[],
   ) {}
 
-  send = (message: object) => void this.sent.push(message as WireMessage);
+  send = (message: object) => {
+    this.sent.push(message as WireMessage);
+    if ((message as WireMessage).type !== 'session.close' || !this.confirmsClose) return;
+    queueMicrotask(() => this.events.message({ type: 'session.closed', event_id: 'end', reason: 'close_requested' }));
+  };
   setMicrophone = (on: boolean) => void (this.microphone = on);
   stopPlayback = () => void this.playbackStops++;
   close = () => {
@@ -72,6 +78,14 @@ export class FakeConnection {
       delta: text,
       start_ms: startMs,
       end_ms: startMs + 100,
+    });
+  }
+
+  fail(code: string) {
+    this.events.message({
+      type: 'error',
+      event_id: `error-${code}`,
+      error: { type: 'server_error', code, message: 'raw' },
     });
   }
 

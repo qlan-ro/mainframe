@@ -4,6 +4,7 @@ import type { VoiceEngineDeps } from './ports';
 import type { VoiceEnd, VoiceNotice } from './conversation';
 
 export const NEEDS_YOU = 'The agent needs you on screen before it can go on.';
+export const NOT_SENT = 'That was not sent. It is back in the message box.';
 
 /** What a mode is doing, apart from what the agent is doing. */
 export type DriverPhase = 'connecting' | 'lost' | 'paused' | 'speaking' | 'muted' | 'busy' | 'listening' | 'ready';
@@ -15,6 +16,8 @@ export interface VoiceDriver {
   start(): Promise<void>;
   paragraphs(texts: readonly string[], sentKey: string): void;
   attention(waiting: boolean): void;
+  /** The chat refused a message. Its words are a draft again. */
+  notSent(sentKey: string): void;
   activity(running: boolean): void;
   /** Stops the sound. The agent keeps working. */
   interrupt(): void;
