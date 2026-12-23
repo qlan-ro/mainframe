@@ -1,13 +1,11 @@
-import { type ReactNode } from 'react';
-import { Card, CardTitle } from '@/components/ui/card';
+import type { ReactNode } from 'react';
+import { OverviewSection } from './page/OverviewSection';
+
+/** A section of a project's Overview for a list that brings its own rows. */
 export function OverviewCard({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <Card className="gap-1 rounded-lg p-2 shadow-none">
-      <CardTitle className="flex min-h-6 items-center justify-between gap-2 px-1 text-body">
-        {title}
-        {action}
-      </CardTitle>
-      {children}
-    </Card>
+    <OverviewSection title={title} testId="overview-card" action={action}>
+      <div className="-mx-1 grid">{children}</div>
+    </OverviewSection>
   );
 }

@@ -1,0 +1,64 @@
+import { CircleUserRound, FileClock, FileSearch, Link, MessageCircleMore, Zap, type LucideIcon } from 'lucide-react';
+import { OverviewList, OverviewNote, OverviewSection } from '../projects/page/OverviewSection';
+import { OverviewRow, projectLane } from '../projects/page/OverviewRow';
+import { useProjects } from '../sessions/use-projects';
+import { describeNeed } from './describe';
+import type { NeedsYouItem } from './needs-you';
+import { useOpenNeed } from './use-open-need';
+import { useRunProject } from './use-run-project';
+
+const ICONS: Record<NeedsYouItem['kind'], LucideIcon> = {
+  session: MessageCircleMore,
+  automation: Zap,
+  review: FileSearch,
+  conflict: FileClock,
+  assigned: CircleUserRound,
+  invitation: Link,
+};
+
+interface Props {
+  title: string;
+  items: readonly NeedsYouItem[];
+  /** Names each item's project, for a list that spans several. */
+  acrossProjects?: boolean;
+}
+
+export function NeedsYouSection({ title, items, acrossProjects = false }: Props) {
+  const { projects } = useProjects();
+  const run = useRunProject(items);
+  const names = { local: (id: string) => projects.find((p) => p.id === id)?.name, run };
+  const open = useOpenNeed();
+  return (
+    <OverviewSection
+      title={title}
+      testId="needs-you"
+      detail={
+        items.length > 0 && (
+          <span className="inline-flex items-center gap-1.5 text-warning">
+            <span aria-hidden className="size-1.5 rounded-full bg-warning-dot" />
+            {items.length}
+          </span>
+        )
+      }
+    >
+      {items.length === 0 && <OverviewNote>Nothing needs you right now.</OverviewNote>}
+      <OverviewList label={title} testId="needs-you" items={items}>
+        {(item) => {
+          const { title: name, ask, project } = describeNeed(item, names);
+          const Icon = ICONS[item.kind];
+          const asked = { id: 'ask', text: ask, className: acrossProjects ? 'w-52' : 'max-w-72' };
+          return (
+            <OverviewRow
+              key={`${item.kind}:${item.id}`}
+              testId={`needs-you-${item.kind}-${item.id}`}
+              icon={<Icon aria-hidden />}
+              title={name}
+              lanes={acrossProjects ? [asked, projectLane(project ?? '')] : [asked]}
+              onOpen={() => open(item)}
+            />
+          );
+        }}
+      </OverviewList>
+    </OverviewSection>
+  );
+}

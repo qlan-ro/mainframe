@@ -1,21 +1,94 @@
 import type { AutomationInteractionSummary } from '@qlan-ro/mainframe-types';
+import type { CloudInvitation, CloudIssue, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
+import type { CloudArtifact, CloudArtifactReview } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
+import type { OwnDraft } from '../projects/page/drafts';
+import type { SharedLibrary } from '../projects/page/shared-library';
 import type { SessionItem } from '../sessions/view-model/chat-to-thread-custom';
 import { sessionStatus } from '../sessions/view-model/session-status';
 
 export type NeedsYouItem =
   | { kind: 'session'; id: string; session: SessionItem }
-  | { kind: 'automation'; id: string; interaction: AutomationInteractionSummary };
+  | { kind: 'automation'; id: string; interaction: AutomationInteractionSummary }
+  | { kind: 'review'; id: string; library: SharedLibrary; artifact: CloudArtifact; review: CloudArtifactReview }
+  | { kind: 'conflict'; id: string; own: OwnDraft; project: CloudProject; latestVersion: number }
+  | { kind: 'assigned'; id: string; project: CloudProject; issue: CloudIssue }
+  /** One the owner sent. It waits on somebody else, so only the project's own page lists it. */
+  | { kind: 'invitation'; id: string; project: CloudProject; invitation: CloudInvitation; expired: boolean };
 
-export const waitingSessions = (sessions: readonly SessionItem[]) =>
-  sessions.filter((item) => sessionStatus(item.custom) === 'needs-you');
+export interface NeedsYouSources {
+  sessions: readonly SessionItem[];
+  interactions: readonly AutomationInteractionSummary[];
+  projects?: readonly CloudProject[];
+  issues?: readonly CloudIssue[];
+  libraries?: readonly SharedLibrary[];
+  drafts?: readonly OwnDraft[];
+}
 
-/** Everything waiting for this person: sessions first, then automations. */
-export function needsYou(
-  sessions: readonly SessionItem[],
-  interactions: readonly AutomationInteractionSummary[],
-): NeedsYouItem[] {
+const waitingSessions = (sessions: readonly SessionItem[]): NeedsYouItem[] =>
+  sessions
+    .filter((item) => sessionStatus(item.custom) === 'needs-you')
+    .map((session) => ({ kind: 'session', id: session.id, session }));
+
+function requestedReviews(libraries: readonly SharedLibrary[]): NeedsYouItem[] {
+  return libraries.flatMap((library) =>
+    library.reviews.flatMap((review): NeedsYouItem[] => {
+      const artifact = library.artifacts.find((a) => a.id === review.artifactId);
+      if (!artifact || review.reviewedAt || review.reviewerId !== library.project.membershipId) return [];
+      return [{ kind: 'review', id: review.id, library, artifact, review }];
+    }),
+  );
+}
+
+/** Drafts whose artifact got a newer version since they were taken from it. */
+function outdatedDrafts(libraries: readonly SharedLibrary[], drafts: readonly OwnDraft[]): NeedsYouItem[] {
+  return drafts.flatMap((own): NeedsYouItem[] => {
+    const { base } = own.draft;
+    const library = base && libraries.find(({ project }) => project.id === base.cloudProjectId);
+    const latest = library?.artifacts.find((a) => a.id === base?.artifactId)?.latestVersion;
+    if (!base || !library || latest === undefined || latest <= base.version) return [];
+    const id = `${own.worker ?? ''}:${own.draft.id}`;
+    return [{ kind: 'conflict', id, own, project: library.project, latestVersion: latest }];
+  });
+}
+
+export function assignedIssues(projects: readonly CloudProject[], issues: readonly CloudIssue[]) {
+  return projects.flatMap((project) =>
+    issues
+      .filter((i) => i.projectId === project.id && i.assigneeId === project.membershipId && i.status !== 'done')
+      .map((issue) => ({ project, issue })),
+  );
+}
+
+/** Everything waiting for this person. Stopped work comes first, then what teammates wait for, then their own tasks. */
+export function needsYou(sources: NeedsYouSources): NeedsYouItem[] {
+  const { sessions, interactions, projects = [], issues = [], libraries = [], drafts = [] } = sources;
   return [
-    ...waitingSessions(sessions).map((session) => ({ kind: 'session' as const, id: session.id, session })),
+    ...waitingSessions(sessions),
     ...interactions.map((interaction) => ({ kind: 'automation' as const, id: interaction.id, interaction })),
+    ...requestedReviews(libraries),
+    ...outdatedDrafts(libraries, drafts),
+    ...assignedIssues(projects, issues).map((found) => ({ kind: 'assigned' as const, id: found.issue.id, ...found })),
   ];
+}
+
+/** Links the owner sent that nobody used, those past their date included. */
+export function sentInvitations(project: CloudProject, sent: readonly CloudInvitation[], now: number): NeedsYouItem[] {
+  return sent.map((invitation) => {
+    const expired = Date.parse(invitation.expiresAt) <= now;
+    return { kind: 'invitation', id: invitation.id, project, invitation, expired };
+  });
+}
+
+/** The part of the list that belongs to one project on the active worker. */
+export function neededIn(
+  items: readonly NeedsYouItem[],
+  localId: string,
+  sharedId: string | undefined,
+  runProject: (runId: string) => string | undefined,
+) {
+  return items.filter((item) => {
+    if (item.kind === 'session') return !item.session.custom.noProject && item.session.custom.projectId === localId;
+    if (item.kind === 'automation') return runProject(item.interaction.runId) === localId;
+    return (item.kind === 'review' ? item.library.project.id : item.project.id) === sharedId;
+  });
 }

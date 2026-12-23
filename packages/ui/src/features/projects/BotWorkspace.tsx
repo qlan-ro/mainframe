@@ -1,16 +1,15 @@
 import type { ReactNode } from 'react';
-import { Bot, Lock, Sparkles, Users } from 'lucide-react';
-import type { ProjectBot } from '@qlan-ro/mainframe-types';
 import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { useChatExtrasSelector } from '@/features/chat/runtime/chat-extras';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { BotThreadName } from '../chat/messages/bot-thread-context';
-import { PersonalWork } from '../cloud/SharedWork';
+import { HomeOverview } from '../my-work/HomeOverview';
 import { PersonalHandoffs } from '../my-work/handoffs/PersonalHandoffs';
 import { useProjects } from '../sessions/use-projects';
 import { useBotDirectory } from './bot-directory';
 import { ConsultReturn } from './consults/ConsultReturn';
 import { ConsultScope } from './consults/ConsultScope';
+import { PageFrame } from './page/PageFrame';
 import { ProjectOverview } from './ProjectOverview';
 
 interface Props {
@@ -18,21 +17,28 @@ interface Props {
   conversation: string;
 }
 
-function BotTitle({ bot, projectName }: { bot: ProjectBot; projectName: string }) {
-  const Icon = bot.coordinator ? Sparkles : Bot;
-  const Audience = bot.shared ? Users : Lock;
-  const worker = getActiveDaemon();
+function BotThread({ name, testId, children }: { name: string; testId: string; children: ReactNode }) {
   return (
-    <header className="flex items-center gap-2 border-b border-border px-4 py-3">
-      <Icon className="size-4" />
-      <h2 className="truncate text-sm font-medium">
-        {bot.name} {!bot.coordinator && <span className="font-normal text-muted-foreground">· {projectName}</span>}
-      </h2>
-      <span className="flex shrink-0 items-center gap-1 text-meta text-muted-foreground">
-        <Audience className="size-3" />
-        {bot.shared ? 'Shared' : 'Private'} · {worker.kind === 'local' ? 'This Mac' : worker.label}
-      </span>
-    </header>
+    <section
+      aria-label={`Conversation with ${name}`}
+      data-testid={testId}
+      data-bot-thread
+      className="flex min-h-0 min-w-0 flex-1 flex-col"
+    >
+      <BotThreadName value={name}>{children}</BotThreadName>
+    </section>
+  );
+}
+
+function Home({ name, conversation, children }: Props & { name: string }) {
+  return (
+    <PersonalHandoffs key={JSON.stringify([getActiveDaemon().id, conversation])} conversation={conversation}>
+      <BotThread name={name} testId="home">
+        <PageFrame pageId={MY_WORK} conversation={conversation} overview={<HomeOverview conversation={conversation} />}>
+          {children}
+        </PageFrame>
+      </BotThread>
+    </PersonalHandoffs>
   );
 }
 
@@ -43,39 +49,31 @@ function ProjectConversation({ projectId, conversation, children }: Props & { pr
   const project = projects.find((p) => p.id === projectId);
   if (projectId === MY_WORK && bot?.coordinator)
     return (
-      <PersonalWork>
-        <PersonalHandoffs key={JSON.stringify([getActiveDaemon().id, conversation])} conversation={conversation}>
-          <BotThreadName value={bot.name}>
-            <div data-bot-thread className="flex min-h-0 flex-1 flex-col">
-              {children}
-            </div>
-          </BotThreadName>
-        </PersonalHandoffs>
-      </PersonalWork>
-    );
-  if (!bot)
-    return (
-      <ConsultScope projectId={projectId} conversation={conversation} directory={data}>
+      <Home name={bot.name} conversation={conversation}>
         {children}
-      </ConsultScope>
+      </Home>
     );
+  const thread = (
+    <ConsultScope projectId={projectId} conversation={conversation} directory={data}>
+      {children}
+    </ConsultScope>
+  );
+  if (!bot) return thread;
   if (!data || !project) return children;
   return (
-    <div data-testid="bot-workspace" className="flex min-h-0 min-w-0 flex-1">
-      {bot.coordinator && <ProjectOverview key={projectId} project={project} directory={data} />}
-      <section
-        aria-label={`Conversation with ${bot.name}`}
-        data-bot-thread
-        className="flex min-h-0 min-w-0 flex-1 flex-col"
-      >
-        <BotTitle bot={bot} projectName={project.name} />
-        <BotThreadName value={bot.name}>
-          <ConsultScope projectId={projectId} conversation={conversation} directory={data}>
-            {children}
-          </ConsultScope>
-        </BotThreadName>
-      </section>
-    </div>
+    <BotThread name={bot.name} testId="bot-workspace">
+      {bot.coordinator ? (
+        <PageFrame
+          pageId={projectId}
+          conversation={conversation}
+          overview={<ProjectOverview key={projectId} project={project} directory={data} conversation={conversation} />}
+        >
+          {thread}
+        </PageFrame>
+      ) : (
+        thread
+      )}
+    </BotThread>
   );
 }
 

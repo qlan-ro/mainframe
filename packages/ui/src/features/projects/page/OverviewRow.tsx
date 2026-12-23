@@ -1,0 +1,125 @@
+import type { ReactNode } from 'react';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { cn } from '@/lib/utils';
+
+export interface Lane {
+  id: string;
+  text: string;
+  /** The lane's width on a wide page. One with another lane after it needs a fixed one to line up from row to row. */
+  className: string;
+}
+
+/** Every list that names a project gives it the same lane. */
+export const projectLane = (text: string): Lane => ({ id: 'project', text, className: 'w-36' });
+
+interface OverviewRowProps {
+  testId: string;
+  icon?: ReactNode;
+  title: ReactNode;
+  titleClassName?: string;
+  lanes?: readonly Lane[];
+  /** Shown while the row is hovered or focused. They take the title's width, never a lane's. */
+  actions?: ReactNode;
+  /** Absent for a row that opens nothing. */
+  onOpen?: () => void;
+  /** Ties a leading checkbox to its text, so the whole row checks it. */
+  labelFor?: string;
+}
+
+const STRETCHED = "after:absolute after:inset-0 after:rounded-[7px] after:content-['']";
+
+const NARROW_WRAP = '@max-[34rem]/overview:whitespace-normal @max-[34rem]/overview:wrap-anywhere';
+
+function RowTitle({ testId, title, titleClassName, onOpen, labelFor }: OverviewRowProps) {
+  const text = (
+    <FadeLabel tooltipDelay={600} className={cn('relative z-1 block', NARROW_WRAP, titleClassName)}>
+      {title}
+    </FadeLabel>
+  );
+  if (onOpen)
+    return (
+      <button
+        type="button"
+        data-testid={`${testId}-open`}
+        onClick={onOpen}
+        className={cn('min-w-0 text-left outline-none focus-visible:after:focus-line-inset', STRETCHED)}
+      >
+        {text}
+      </button>
+    );
+  if (labelFor)
+    return (
+      <label htmlFor={labelFor} className={cn('min-w-0', STRETCHED)}>
+        {text}
+      </label>
+    );
+  return <span className="min-w-0">{text}</span>;
+}
+
+const GRID = {
+  icon: 'grid-cols-[1rem_minmax(0,1fr)_auto_auto] @max-[34rem]/overview:grid-cols-[1rem_minmax(0,1fr)_auto]',
+  plain: 'grid-cols-[minmax(0,1fr)_auto_auto] @max-[34rem]/overview:grid-cols-[minmax(0,1fr)_auto]',
+};
+
+function Lanes({
+  lanes,
+  onOpen,
+  className,
+}: Pick<OverviewRowProps, 'onOpen'> & { lanes: readonly Lane[]; className: string }) {
+  return (
+    <span
+      className={cn(
+        'col-[-2/-1] row-start-1 flex min-w-0 gap-3 text-meta text-muted-foreground tabular-nums @max-[34rem]/overview:row-start-2 @max-[34rem]/overview:block',
+        className,
+      )}
+    >
+      {lanes.map(({ id, text, className: width }) => (
+        <FadeLabel
+          key={id}
+          tooltipDelay={600}
+          onClick={onOpen}
+          className={cn(
+            "relative z-1 text-right @max-[34rem]/overview:inline @max-[34rem]/overview:not-first:not-empty:before:mx-1 @max-[34rem]/overview:not-first:not-empty:before:content-['·']",
+            NARROW_WRAP,
+            width,
+          )}
+        >
+          {text}
+        </FadeLabel>
+      ))}
+    </span>
+  );
+}
+
+/** One line on a wide page. On a narrow one the lanes move under the title, so nothing is cut or dropped. */
+export function OverviewRow(props: OverviewRowProps) {
+  const { testId, icon, lanes = [], actions, onOpen, labelFor } = props;
+  const plain = icon === undefined;
+  return (
+    <li
+      data-testid={testId}
+      className={cn(
+        'group/row relative -mx-2 grid min-h-7.5 items-center gap-x-2.5 rounded-[7px] px-2 text-body @max-[34rem]/overview:py-1',
+        plain ? GRID.plain : GRID.icon,
+        (onOpen || labelFor || actions) && 'hover:bg-sidebar-accent',
+      )}
+    >
+      {!plain && (
+        <span className="flex h-5 items-center justify-center self-start text-muted-foreground @min-[34rem]/overview:self-center [&>svg]:size-4">
+          {icon}
+        </span>
+      )}
+      <RowTitle {...props} />
+      <span className="relative z-2 hidden items-center gap-0.5 group-focus-within/row:flex group-hover/row:flex">
+        {actions}
+      </span>
+      {lanes.some(({ text }) => text) && (
+        <Lanes
+          lanes={lanes}
+          onOpen={onOpen}
+          className={plain ? '@max-[34rem]/overview:col-[1/-1]' : '@max-[34rem]/overview:col-[2/-1]'}
+        />
+      )}
+    </li>
+  );
+}

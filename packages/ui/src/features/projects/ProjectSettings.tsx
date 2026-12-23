@@ -191,7 +191,7 @@ function SettingsBody({
   storageKey: string;
   close: () => void;
 }) {
-  const [tab, select] = useState('instructions');
+  const [tab, select] = useState(() => useProjectSettings.getState().tab ?? 'instructions');
   const scope = JSON.stringify([storageKey, access?.project.membershipId]);
   return (
     <Tabs value={tab === 'workers' && !access ? 'people' : tab} onValueChange={select}>

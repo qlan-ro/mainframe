@@ -58,7 +58,7 @@ export function InvitationInbox({ api, invitations, onChanged, onJoined }: Invit
   }
 
   return (
-    <section aria-label="Invitations" className="mt-6 border-t border-border pt-4" data-testid="cloud-team-invitations">
+    <section aria-label="Invitations" className="py-4" data-testid="cloud-team-invitations">
       <header className="mb-2 flex flex-wrap items-center gap-2">
         <h2 className="text-title font-semibold">Invitations</h2>
         <span className="text-meta text-muted-foreground">Shared projects</span>

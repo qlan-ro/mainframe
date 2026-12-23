@@ -1,0 +1,107 @@
+import { expect, it } from 'vitest';
+import type { AutomationInteractionSummary } from '@qlan-ro/mainframe-types';
+import type { CloudArtifact, CloudArtifactReview } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
+import {
+  jamesMember,
+  oliviaMember,
+  ownerProject,
+  sampleInvitation,
+  sampleIssue,
+} from '../../cloud-team/__tests__/fixtures';
+import type { OwnDraft } from '../../projects/page/drafts';
+import type { SharedLibrary } from '../../projects/page/shared-library';
+import type { SessionItem } from '../../sessions/view-model/chat-to-thread-custom';
+import { describeNeed } from '../describe';
+import { neededIn, needsYou, sentInvitations, type NeedsYouSources } from '../needs-you';
+
+const NOW = Date.parse('2026-12-23T12:00:00Z');
+const session = (custom: object) =>
+  ({ id: 's', title: 'Check the export', custom: { projectId: 'local', ...custom } }) as SessionItem;
+const artifact = { id: 'a', title: 'Brand guide', latestVersion: 3 } as CloudArtifact;
+const asked = {
+  id: 'r',
+  artifactId: 'a',
+  version: 2,
+  authorId: 'mem-olivia',
+  reviewerId: 'mem-james',
+  reviewedAt: null,
+};
+const library = (review: object = asked): SharedLibrary => ({
+  project: ownerProject,
+  artifacts: [artifact],
+  reviews: [review as CloudArtifactReview],
+  members: [jamesMember, oliviaMember],
+});
+const draft = (version: number) => {
+  const base = { cloudProjectId: ownerProject.id, artifactId: 'a', version };
+  return { draft: { id: 'd', title: 'My copy', base }, projectId: 'local', owner: 'local' } as OwnDraft;
+};
+const mine = { ...sampleIssue, assigneeId: ownerProject.membershipId };
+const shared = { projects: [ownerProject], libraries: [{ ...library(), reviews: [] }] };
+const interaction = { id: 'form', runId: 'run', title: 'Approve the release' } as AutomationInteractionSummary;
+const names = { local: (id: string) => (id === 'local' ? 'Fieldnotes' : undefined), run: () => 'local' };
+
+it.each<[string, Partial<NeedsYouSources>, string[][]]>([
+  [
+    'a session that asks',
+    { sessions: [session({ hasPending: true })] },
+    [['Check the export', 'Waiting for your answer', 'Fieldnotes']],
+  ],
+  ['no working session', { sessions: [session({ displayStatus: 'working' })] }, []],
+  [
+    'an automation’s question',
+    { interactions: [interaction] },
+    [['Approve the release', 'Automation waiting for you', 'Fieldnotes']],
+  ],
+  [
+    'a review asked of this person',
+    { libraries: [library()] },
+    [['Brand guide v2', 'Olivia asked for your review', 'Northwind']],
+  ],
+  ['no review they already did', { libraries: [library({ ...asked, reviewedAt: '2026-12-20T00:00:00Z' })] }, []],
+  ['no review asked of a teammate', { libraries: [library({ ...asked, reviewerId: 'mem-olivia' })] }, []],
+  [
+    'a draft whose artifact moved on',
+    { ...shared, drafts: [draft(2)] },
+    [['My copy', 'v3 is newer than your draft', 'Northwind']],
+  ],
+  ['no draft of the latest version', { ...shared, drafts: [draft(3)] }, []],
+  [
+    'a task assigned to them',
+    { ...shared, issues: [mine] },
+    [['Finalize launch brief', 'Assigned to you', 'Northwind']],
+  ],
+  ['no finished task', { ...shared, issues: [{ ...mine, status: 'done' }] }, []],
+  ['no task of a teammate', { ...shared, issues: [sampleIssue] }, []],
+])('lists %s', (_, sources, expected) => {
+  const items = needsYou({ sessions: [], interactions: [], ...sources });
+  expect(items.map((item) => Object.values(describeNeed(item, names)))).toEqual(expected);
+});
+
+it('puts stopped work first, then what teammates wait for, then the person’s own tasks', () => {
+  const items = needsYou({
+    sessions: [session({ hasPending: true })],
+    interactions: [interaction],
+    projects: [ownerProject],
+    issues: [mine],
+    libraries: [library()],
+    drafts: [draft(2)],
+  });
+  expect(items.map(({ kind }) => kind)).toEqual(['session', 'automation', 'review', 'conflict', 'assigned']);
+  expect(neededIn(items, 'local', ownerProject.id, () => 'elsewhere').map(({ kind }) => kind)).toEqual([
+    'session',
+    'review',
+    'conflict',
+    'assigned',
+  ]);
+  expect(neededIn(items, 'elsewhere', undefined, () => 'elsewhere').map(({ kind }) => kind)).toEqual(['automation']);
+});
+
+it('tells an expired invitation link from one that still works', () => {
+  const old = { ...sampleInvitation, id: 'old', expiresAt: '2026-12-21T12:00:00Z' };
+  const asks = sentInvitations(ownerProject, [sampleInvitation, old], NOW).map((i) => describeNeed(i, names));
+  expect(asks.map(({ title, ask }) => [title, ask])).toEqual([
+    ['An invitation link is unused', 'Expires Dec 25'],
+    ['An invitation link expired', 'Expired Dec 21'],
+  ]);
+});
