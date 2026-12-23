@@ -6,6 +6,7 @@
  * `requestEmpty` for routes that return `okEmpty` (no data field).
  */
 import type {
+  AbortResult,
   BranchListResult,
   FetchResult,
   GitCheckoutStatus,
@@ -200,11 +201,8 @@ function branchChanges(http: Http, projGit: (port: number, projectId: string) =>
   ): Promise<RebaseResult> =>
     http.request('POST', `${projGit(port, projectId)}/rebase`, { branch, ...gitScopeBody(scope) });
 
-  // NOTE: the abort route returns ok(res, data) but the shape is only {aborted:boolean}.
-  // We consume it as empty — the popover never reads the field.
-  // Do NOT "fix" to http.request<{aborted:boolean}> and assert on a field nothing uses.
-  const gitAbort = (port: number, projectId: string, scope?: string | GitScope): Promise<void> =>
-    http.requestEmpty('POST', `${projGit(port, projectId)}/abort`, gitScopeBody(scope));
+  const gitAbort = (port: number, projectId: string, scope?: string | GitScope): Promise<AbortResult> =>
+    http.request('POST', `${projGit(port, projectId)}/abort`, gitScopeBody(scope));
 
   const gitRenameBranch = (
     port: number,

@@ -20,7 +20,7 @@
  *   CommentGutterCallbacks — callback interface for gutter interaction
  *   buildCommentGutter    — factory that returns the full CM6 Extension array
  */
-import { GutterMarker, gutter, EditorView } from '@codemirror/view';
+import { GutterMarker, gutter, EditorView, ViewPlugin } from '@codemirror/view';
 import { StateField, StateEffect } from '@codemirror/state';
 import type { Extension } from '@codemirror/state';
 import { commentField } from './comment-gutter-state';
@@ -136,6 +136,30 @@ export class AddCommentMarker extends GutterMarker {
   }
 }
 
+// ── Card width ───────────────────────────────────────────────────────────────
+
+/**
+ * The content is as wide as its longest line, so a card sized by it runs out of
+ * sight. This gives the card the width that shows, whatever is scrolled.
+ */
+const visibleWidth = ViewPlugin.define((view) => {
+  const measure = () =>
+    view.requestMeasure({
+      key: visibleWidth,
+      read: () => ({ gutters: view.contentDOM.offsetLeft, pane: view.scrollDOM.clientWidth }),
+      write: ({ gutters, pane }) => {
+        view.dom.style.setProperty('--note-left', `${gutters}px`);
+        view.dom.style.setProperty('--note-width', `${pane - gutters}px`);
+      },
+    });
+  measure();
+  return {
+    update: (update) => {
+      if (update.geometryChanged) measure();
+    },
+  };
+});
+
 // ── Extension factory ────────────────────────────────────────────────────────
 
 export interface CommentGutterCallbacks {
@@ -162,6 +186,7 @@ export function buildCommentGutter(callbacks: CommentGutterCallbacks): Extension
   return [
     hoveredLineField,
     commentField,
+    visibleWidth,
     // Track hovered line number via domEventHandlers on the scroller.
     EditorView.domEventHandlers({
       mousemove(event, view) {
@@ -210,6 +235,11 @@ export function buildCommentGutter(callbacks: CommentGutterCallbacks): Extension
       },
     }),
     EditorView.theme({
+      '.cm-comment-widget-host': {
+        position: 'sticky',
+        left: 'var(--note-left, 0)',
+        width: 'var(--note-width, 100%)',
+      },
       '.cm-comment-gutter': {
         width: '22px',
         borderRight: '1px solid var(--border)',

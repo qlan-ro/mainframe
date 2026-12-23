@@ -20,6 +20,7 @@ vi.mock('@/features/sessions/runtime/new-thread-coordinator', () => ({
   abandonCreateForLocal: (...a: unknown[]) => abandon(...a),
   isCreatePending: () => false,
 }));
+vi.mock('../../thread-composer', () => ({ useThreadComposer: () => vi.fn() }));
 vi.mock('@/lib/toast', () => ({ mfToast: { info: vi.fn(), error: vi.fn() } }));
 vi.mock('@/features/git/use-branch-actions', () => ({
   useBranchActions: (args: unknown) => {
@@ -28,9 +29,11 @@ vi.mock('@/features/git/use-branch-actions', () => ({
   },
 }));
 vi.mock('@/features/git/BranchPopover', () => ({
-  BranchPopover: ({ open, folder }: { open: boolean; folder?: string }) => {
+  BranchPopover: ({ open, folder, agentComposer }: { open: boolean; folder?: string; agentComposer?: object }) => {
     popoverFolder(folder);
-    return open ? <div data-testid="git-branch-popover" data-folder={folder ?? ''} /> : null;
+    return open ? (
+      <div data-testid="git-branch-popover" data-folder={folder ?? ''} data-agent={agentComposer != null} />
+    ) : null;
   },
 }));
 
@@ -139,6 +142,17 @@ it.each<[string, Partial<DraftCfg>, Partial<DraftCfg>, number]>([
   expect(patch).toHaveBeenCalledExactlyOnceWith('local-1', { ...NONE, ...next });
   expect(draftItemsOf('local-1')).toHaveLength(notes);
   expect(checkout).not.toHaveBeenCalled();
+});
+
+it.each<[string, Partial<DraftCfg>, boolean]>([
+  ['this checkout', {}, true],
+  ['this checkout, for a while', { temporary: true }, true],
+  ['a new worktree', PENDING, false],
+  ['another worktree', ATTACHED, false],
+])('lets the branch menu hand conflicts to a session that will run in %s: %j', async (_where, draft, offered) => {
+  await openPicker(draft);
+  pick('branch-manage');
+  expect(screen.getByTestId('git-branch-popover').dataset.agent).toBe(String(offered));
 });
 
 it('disables detached-HEAD worktrees and says why in the row', async () => {

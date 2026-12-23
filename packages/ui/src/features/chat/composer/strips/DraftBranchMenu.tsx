@@ -15,19 +15,10 @@ import { MenuSearch } from '@/components/ui/menu-search';
 import { cn } from '@/lib/utils';
 import type { WorktreeEntry } from '@/lib/api/git';
 import { listedBranches, matchesSearch } from './branch-menu-list';
-import { DETACHED_WORKTREE_REASON, worktreeFolder, type DraftEnvironment } from './draft-environment';
+import { worktreeNames } from './draft-branch-labels';
+import { DETACHED_WORKTREE_REASON, type DraftEnvironment } from './draft-environment';
 import { NewBranchName } from './NewBranchName';
 import type { BranchData } from './use-branch-data';
-
-/** A detached worktree has no branch: its folder is the only name it has. */
-function worktreeNames({ branch, path }: WorktreeEntry): { name: string | null; label: string; title: string } {
-  if (branch) {
-    const name = branch.replace('refs/heads/', '');
-    return { name, label: name, title: name };
-  }
-  const folder = worktreeFolder(path) ?? path;
-  return { name: null, label: `${folder} (detached)`, title: folder };
-}
 
 const GROUP =
   'p-0 **:[[cmdk-group-heading]]:px-2.5 **:[[cmdk-group-heading]]:pt-2 **:[[cmdk-group-heading]]:pb-[3px] **:[[cmdk-group-heading]]:text-caption/[1.45] **:[[cmdk-group-heading]]:font-semibold';

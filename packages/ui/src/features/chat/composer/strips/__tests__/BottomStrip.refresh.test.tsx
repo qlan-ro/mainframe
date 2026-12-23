@@ -8,6 +8,7 @@ import { BottomStrip } from '../BottomStrip';
 const readBranch = vi.fn<(port: number, projectId: string, chatId?: string) => Promise<{ branch: string | null }>>();
 let chat: Partial<Chat>;
 
+vi.mock('../../thread-composer', () => ({ useThreadComposer: () => vi.fn() }));
 vi.mock('@assistant-ui/react', () => ({
   useAuiState: (select: (state: unknown) => unknown) =>
     select({ thread: { messages: [], isRunning: false }, threads: { threadItems: [], mainThreadId: 'main' } }),

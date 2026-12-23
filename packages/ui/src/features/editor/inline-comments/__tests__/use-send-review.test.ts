@@ -14,16 +14,17 @@ vi.mock('@assistant-ui/react', () => ({
   useAui: () => ({ threadListItem: () => ({ initialize: mockInitialize }) }),
 }));
 const mockSendMessage = vi.fn();
+const chatConfig = { directoryMissing: false };
 const mockGetOrCreate = vi.fn();
 vi.mock('@/features/sessions/runtime/chat-controller-registry', () => ({
   chatControllerRegistry: { getOrCreate: (...args: unknown[]) => mockGetOrCreate(...args) },
 }));
-vi.mock('@/lib/editor/format-line-comment', () => ({ formatReview: () => 'formatted review text' }));
+vi.mock('@/lib/editor/format-line-comment', () => ({ formatReviews: () => 'formatted review text' }));
 
 import { useSendReview } from '../use-send-review';
 
 const ITEMS: LineCommentInput[] = [{ startLine: 1, endLine: 1, lineContent: 'const x = 1;', comment: 'Use let here' }];
-const send = (items = ITEMS) => renderHook(() => useSendReview()).result.current('src/foo.ts', items);
+const send = (items = ITEMS) => renderHook(() => useSendReview()).result.current([{ filePath: 'src/foo.ts', items }]);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -31,7 +32,8 @@ beforeEach(() => {
   draft.current = { projectId: 'proj-1' };
   mockInitialize.mockResolvedValue({ remoteId: 'chat-new', externalId: undefined });
   mockSendMessage.mockResolvedValue(undefined);
-  mockGetOrCreate.mockReturnValue({ sendMessage: mockSendMessage });
+  chatConfig.directoryMissing = false;
+  mockGetOrCreate.mockReturnValue({ sendMessage: mockSendMessage, getState: () => ({ chatConfig }) });
 });
 
 describe('useSendReview', () => {
@@ -53,6 +55,12 @@ describe('useSendReview', () => {
     expect(mockInitialize).toHaveBeenCalledTimes(1);
     expect(mockGetOrCreate).toHaveBeenCalledWith('chat-new', PORT);
     expect(mockSendMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not claim a send the chat refuses because its directory is missing', async () => {
+    identity.chatId = 'chat-abc';
+    chatConfig.directoryMissing = true;
+    await expect(send()).resolves.toBe('refused');
   });
 
   it.each([

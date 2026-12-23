@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::git_exec::GitExecError;
 
 mod branch;
+mod push_config;
 mod remote;
 mod status;
 mod summary;
@@ -15,6 +16,8 @@ pub use branch::{BranchList, parse_branch_list};
 pub(crate) use branch::{
     BranchTracking, COMMIT_TIME_FORMAT, TRACKING_FORMAT, parse_branch_tracking, parse_commit_times,
 };
+pub(crate) use push_config::PushConfig;
+pub(crate) use remote::without_url_credentials;
 pub use remote::{
     GitHubRepoRef, RemoteUrl, github_repo_from_url, is_valid_repo_segment, parse_remote_urls,
     parse_remotes,

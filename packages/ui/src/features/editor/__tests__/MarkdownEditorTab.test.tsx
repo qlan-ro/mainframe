@@ -12,7 +12,7 @@ vi.mock('@/store/surface-intents', () => ({
   emitSurfaceIntent: vi.fn(),
 }));
 
-const mockSendReview = vi.fn<(filePath: string, items: unknown[]) => Promise<'sent' | 'no-session'>>();
+const mockSendReview = vi.fn<(reviews: { items: unknown[] }[]) => Promise<'sent' | 'no-session'>>();
 
 vi.mock('../inline-comments/use-send-review', () => ({
   useSendReview: () => mockSendReview,
@@ -102,7 +102,7 @@ describe('MarkdownEditorTab — cross-surface notes', () => {
     });
 
     expect(mockSendReview).toHaveBeenCalledTimes(1);
-    const [, items] = mockSendReview.mock.calls[0]!;
+    const [{ items }] = mockSendReview.mock.calls[0]![0] as [{ items: unknown[] }];
     expect(items).toEqual([
       expect.objectContaining({ startLine: 1, endLine: 1, comment: 'source note' }),
       expect.objectContaining({ startLine: 5, endLine: 5, comment: 'preview note' }),
@@ -147,7 +147,7 @@ describe('MarkdownEditorTab — cross-surface notes', () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId('editor-submit-review-btn'));
     });
-    const [, items] = mockSendReview.mock.calls[0]!;
+    const [{ items }] = mockSendReview.mock.calls[0]![0] as [{ items: unknown[] }];
     expect(items).toEqual([
       expect.objectContaining({
         startLine: 5,

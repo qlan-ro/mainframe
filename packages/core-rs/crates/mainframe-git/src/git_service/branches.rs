@@ -156,18 +156,56 @@ impl<E: GitExec> GitService<E> {
         start_point: Option<&str>,
     ) -> Result<(), GitServiceError> {
         let _guard = acquire_project_lock(&self.project_path).await;
-        // Git 2.39 and 2.43 refuse `--end-of-options` after `-b <name>`.
         let mut args = argv!["checkout", "-b", name];
-        if let Some(start) = start_point {
-            if start.starts_with('-') {
-                return Err(GitServiceError::InvalidStartPoint(start.to_string()));
+        if let Some(start_point) = start_point {
+            // git 2.43.0 reads `--end-of-options` here as a path.
+            if start_point.starts_with('-') {
+                return Err(GitServiceError::InvalidStartPoint(start_point.to_string()));
             }
-            args.push(start.to_string());
+            if self.is_other_remote_branch(name, start_point).await {
+                args.push("--no-track".to_string());
+            }
+            args.push(start_point.to_string());
         }
         self.git(args).await?;
         Ok(())
     }
 
+    /// Whether `start_point` is a remote branch with a name other than `name`.
+    /// git would make it the upstream of a branch created from it, so pulls and
+    /// pushes of `name` would go to that other branch.
+    pub async fn is_other_remote_branch(&self, name: &str, start_point: &str) -> bool {
+        let resolved = self
+            .git(argv![
+                "rev-parse",
+                "--symbolic-full-name",
+                "--verify",
+                END_OF_OPTIONS,
+                start_point
+            ])
+            .await;
+        // expected: creating the branch reports a start point that does not resolve
+        let Ok(full_name) = resolved else {
+            return false;
+        };
+        let Some(remote_ref) = full_name.trim().strip_prefix("refs/remotes/") else {
+            return false;
+        };
+        let remotes = match self.git(argv!["remote"]).await {
+            Ok(out) => parse_remotes(&out),
+            Err(err) => {
+                tracing::debug!(error = %err, "git remote failed");
+                Vec::new()
+            }
+        };
+        !remotes
+            .iter()
+            .any(|remote| remote_ref == format!("{remote}/{name}"))
+    }
+
+    /// Renames a local branch. The branch on the remote keeps the old name, so an
+    /// upstream of that name is dropped: the next push creates the new name there
+    /// and tracks it.
     pub async fn rename_branch(
         &self,
         old_name: &str,
@@ -176,7 +214,28 @@ impl<E: GitExec> GitService<E> {
         let _guard = acquire_project_lock(&self.project_path).await;
         self.git(argv!["branch", "-m", END_OF_OPTIONS, old_name, new_name])
             .await?;
+        if old_name != new_name {
+            self.drop_upstream_named(old_name, new_name).await;
+        }
         Ok(())
+    }
+
+    /// Unsets `branch`'s upstream if its name on the remote is `upstream_name`.
+    /// `branch.<name>.remote` stays, unlike with `git branch --unset-upstream`,
+    /// so the next push still goes to the same remote.
+    async fn drop_upstream_named(&self, upstream_name: &str, branch: &str) {
+        let key = format!("branch.{branch}.merge");
+        // expected: git exits 1 when the branch has no upstream
+        let Ok(merge) = self.git(argv!["config", "--get", &key]).await else {
+            return;
+        };
+        if merge.trim() != format!("refs/heads/{upstream_name}") {
+            return;
+        }
+        // The rename itself succeeded, so this does not fail it.
+        if let Err(err) = self.git(argv!["config", "--unset-all", &key]).await {
+            tracing::warn!(error = %err, "unsetting the old upstream after a branch rename failed");
+        }
     }
 
     /// Deletes a local branch, or with `is_remote` a `<remote>/<branch>` ref on
@@ -220,3 +279,7 @@ impl<E: GitExec> GitService<E> {
 #[cfg(test)]
 #[path = "branches_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "rename_tests.rs"]
+mod rename_tests;

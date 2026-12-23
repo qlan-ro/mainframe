@@ -109,3 +109,19 @@ fn github_repo_from_url_rejects_dot_segments() {
     assert!(!is_valid_repo_segment(".."));
     assert!(is_valid_repo_segment(".github"));
 }
+
+#[test]
+fn without_url_credentials_keeps_everything_but_the_user_and_password() {
+    for (text, expected) in [
+        ("https://user:p@ss@h.com/o/r.git", "https://h.com/o/r.git"),
+        (
+            "push https://token@h.com/a ssh://git@h.com:22/b\nfatal: 'https://t@h.com'",
+            "push https://h.com/a ssh://h.com:22/b\nfatal: 'https://h.com'",
+        ),
+        ("https://h.com/o/r@v1", "https://h.com/o/r@v1"),
+        ("git@h.com:o/r.git", "git@h.com:o/r.git"),
+        ("file:///tmp/a@b", "file:///tmp/a@b"),
+    ] {
+        assert_eq!(without_url_credentials(text), expected);
+    }
+}

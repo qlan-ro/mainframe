@@ -8,7 +8,7 @@
  * one it checks the branch out, as today's branch menu does, asking first when
  * the checkout has uncommitted changes.
  */
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ChevronDown, FolderGit2, FolderPlus, Timer } from 'lucide-react';
 import { BranchIcon } from '@/components/ui/glyphs';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -21,33 +21,12 @@ import { abandonCreateForLocal } from '@/features/sessions/runtime/new-thread-co
 import { moveDraft } from '@/features/sessions/new-thread/move-draft';
 import { useProjectsStore } from '@/store/projects';
 import { ComposerHint } from '../composer-card-context';
+import { useComposerHandoff } from '../use-composer-handoff';
 import { draftEnvironment, environmentPatch, suggestBranchName, type DraftEnvironment } from './draft-environment';
+import { TriggerLabel } from './draft-branch-labels';
 import { DraftBranchMenu } from './DraftBranchMenu';
 import { useProjectBranch } from './project-branches';
 import { useBranchData } from './use-branch-data';
-
-function TriggerLabel({ env, branch }: { env: DraftEnvironment; branch: string | null | undefined }) {
-  switch (env.kind) {
-    case 'temporary':
-      return 'Temporary';
-    case 'new-worktree':
-      return (
-        <>
-          New worktree <span className="font-medium text-foreground">{env.branchName}</span>{' '}
-          <span className="text-muted-foreground">from</span>{' '}
-          <span className="font-medium text-foreground">{env.base}</span>
-        </>
-      );
-    case 'worktree':
-      return (
-        <>
-          {env.branch} <span className="text-muted-foreground">worktree</span>
-        </>
-      );
-    case 'local':
-      return branch ?? 'Branch';
-  }
-}
 
 const ENV_ICON = { local: BranchIcon, temporary: Timer, 'new-worktree': FolderPlus, worktree: FolderGit2 } as const;
 
@@ -69,7 +48,10 @@ export function DraftBranchPicker({
   const data = useBranchData(port, projectId, selectedFolder, actualFolder, open);
   const { branch: current, reload } = useProjectBranch(port, projectId, actualFolder, selectedFolder);
   const { handleCheckout } = useBranchActions({ port, projectId, folder: selectedFolder });
+  const anchor = useRef<HTMLButtonElement>(null);
+  const composer = useComposerHandoff(anchor);
   const env = draftEnvironment(draft);
+  const runsHere = env.kind === 'local' || env.kind === 'temporary';
   const Icon = ENV_ICON[env.kind];
   const canUseGit = data.branches != null && data.error == null;
 
@@ -126,8 +108,9 @@ export function DraftBranchPicker({
         open={managing}
         onOpenChange={setManaging}
         onBranchChanged={reload}
+        agentComposer={runsHere ? composer : undefined}
       >
-        <button type="button" tabIndex={-1} aria-hidden className="pointer-events-none -mr-1 h-7 w-0" />
+        <button ref={anchor} type="button" tabIndex={-1} aria-hidden className="pointer-events-none -mr-1 h-7 w-0" />
       </BranchPopover>
       <Popover open={open} onOpenChange={setOpen}>
         <ComposerHint label="Branch and worktree">

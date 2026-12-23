@@ -102,3 +102,21 @@ async fn rebase_conflict_is_reported_and_abortable_in_a_real_repo() {
     assert_eq!(svc.abort().await.unwrap(), AbortResult { aborted: true });
     assert_eq!(svc.branches().await.unwrap().active_operation, None);
 }
+
+#[tokio::test]
+async fn abort_reports_why_git_refused_and_leaves_the_merge_active() {
+    let tmp = tempfile::tempdir().unwrap();
+    diverged_repo(tmp.path()).await;
+    let svc = real_service(tmp.path());
+    svc.merge("feature").await.unwrap();
+    // Another git process holding the index lock.
+    let lock = tmp.path().join(".git/index.lock");
+    tokio::fs::write(&lock, "").await.unwrap();
+
+    let err = svc.abort().await.unwrap_err();
+    assert!(err.to_string().contains("index.lock"), "{err}");
+    assert_eq!(
+        svc.branches().await.unwrap().active_operation,
+        Some(ActiveOperation::Merge)
+    );
+}

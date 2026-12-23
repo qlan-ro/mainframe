@@ -12,7 +12,7 @@
  *   Snippet block (when lineContent provided): a standalone Code Block of SnippetLines
  *   Card: shadow-md, focus line when editing (focus-within:focus-line-inset)
  *   Textarea: ⌘↩ to submit
- *   Footer: "⌘↩ to add" hint + Cancel + "Add context" + Send
+ *   Footer: "⌘↩ to add" hint + Remove + Cancel + "Add context" + Send
  *
  * Props:
  *   text          — current textarea value (controlled)
@@ -22,7 +22,8 @@
  *   onTextChange  — controlled input handler
  *   onSave        — called on ⌘↩ or "Add context" button click (when text is non-empty)
  *   onClose       — called on Escape or Cancel button click
- *   onDelete      — if provided, the widget supports deletion
+ *   notice        — a line above the text, such as that the code has changed
+ *   onDelete      — if provided, shows Remove
  *   onSend        — if provided, shows a Send button that fires when text is non-empty
  */
 import { useEffect, useRef } from 'react';
@@ -38,6 +39,7 @@ export interface InlineCommentWidgetProps {
   lineNumber?: number;
   endLine?: number;
   lineContent?: string;
+  notice?: string;
   onTextChange: (text: string) => void;
   onSave: () => void;
   onClose: () => void;
@@ -50,6 +52,7 @@ export function InlineCommentWidget({
   lineNumber,
   endLine,
   lineContent,
+  notice,
   onTextChange,
   onSave,
   onClose,
@@ -57,9 +60,6 @@ export function InlineCommentWidget({
   onSend,
 }: InlineCommentWidgetProps) {
   const ref = useRef<HTMLTextAreaElement>(null);
-
-  // Silence unused-variable warning: onDelete is wired for callers that need it.
-  void onDelete;
 
   useEffect(() => {
     ref.current?.focus();
@@ -91,7 +91,11 @@ export function InlineCommentWidget({
   const lineLabel = lineNumber !== undefined ? rangeLabel({ start: lineNumber, end: endLine }) : null;
 
   return (
-    <div data-testid="editor-comment-widget" className="flex py-[5px] pl-[14px] pr-[14px] font-sans">
+    <div
+      data-testid="editor-comment-widget"
+      data-note-editor
+      className="flex whitespace-normal py-[5px] pl-[14px] pr-[14px] font-sans"
+    >
       {/* Sparkles gutter indicator */}
       <div className="mr-[10px] flex w-[12px] shrink-0 items-start pt-[9px]">
         <Sparkles size={12} className="text-accent-ink" aria-hidden />
@@ -124,6 +128,15 @@ export function InlineCommentWidget({
           </div>
         )}
 
+        {notice && (
+          <p
+            data-testid="editor-comment-widget-notice"
+            className="border-b border-border px-2.5 py-1.5 text-xs text-muted-foreground"
+          >
+            {notice}
+          </p>
+        )}
+
         {/* Textarea — chromeless by design: the card IS the field's frame. */}
         <Textarea
           data-testid="editor-comment-widget-input"
@@ -136,9 +149,13 @@ export function InlineCommentWidget({
         />
 
         {/* Footer */}
-        <div className="flex items-center gap-1.5 border-t border-border px-2.5 py-1.5">
-          <span className="font-mono text-xs text-muted-foreground">⌘↩ to add</span>
-          <div className="flex-1" />
+        <div className="flex flex-wrap items-center justify-end gap-1.5 border-t border-border px-2.5 py-1.5">
+          <span className="mr-auto font-mono text-xs text-muted-foreground">⌘↩ to add</span>
+          {onDelete !== undefined && (
+            <Button data-testid="editor-comment-widget-remove" variant="ghost" size="xs" onClick={onDelete}>
+              Remove
+            </Button>
+          )}
           <Button data-testid="editor-comment-widget-cancel" variant="outline" size="xs" onClick={onClose}>
             Cancel
           </Button>

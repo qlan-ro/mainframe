@@ -14,29 +14,19 @@ const git = vi.hoisted(() => ({
   gitCommit: vi.fn(),
 }));
 const files = vi.hoisted(() => ({ getSessionFiles: vi.fn(), getSessionDiff: vi.fn() }));
-const append = vi.hoisted(() => vi.fn());
-const toast = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/toast', () => ({ mfToast: { success: toast } }));
 const identity = vi.hoisted(() => ({ current: {} }));
 
 vi.mock('@/lib/api/git', () => git);
 vi.mock('@/lib/api/files', async (orig) => ({ ...(await orig<object>()), ...files }));
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
 vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => identity.current }));
-vi.mock('@assistant-ui/react', async (orig) => ({
-  ...(await orig<object>()),
-  useAui: () => ({ threads: { thread: (id: string) => ({ main: { append } })[id] } }),
-}));
-// A click on the stub is a click on line 3 of the diff.
+vi.mock('@/features/chat/runtime/use-active-thread-id', () => ({ useActiveThreadId: () => 'chat-1' }));
+vi.mock('@/features/editor/inline-comments/use-send-review', () => ({ useSendReview: () => vi.fn() }));
 vi.mock('@/features/editor/CmDiffEditor', () => ({
-  CmDiffEditor: (props: {
-    original: string;
-    modified: string;
-    onLineSelect: (selection: { line: number; text: string }) => void;
-  }) => (
-    <button data-testid="diff" onClick={() => props.onLineSelect({ line: 3, text: 'const x = 1;' })}>
+  CmDiffEditor: (props: { original: string; modified: string }) => (
+    <div data-testid="diff">
       {props.original} → {props.modified}
-    </button>
+    </div>
   ),
 }));
 
@@ -171,20 +161,6 @@ it('counts the viewed files, marks them in the list and warns about the rest', a
   await click('viewed-toggle');
   expect(byId('viewed-counter')).toHaveTextContent('2/2 viewed');
   missing('review-commit-unviewed-warning');
-});
-
-it('sends a comment with its file, line and code once a line and a text are chosen', async () => {
-  await openReview();
-  expect(byId('comment-submit')).toBeDisabled();
-  await userEvent.click(screen.getByTestId('diff'));
-  expect(byId('comment-selected-line')).toHaveTextContent('Line 3');
-  expect(byId('comment-submit')).toBeDisabled();
-  await userEvent.type(byId('comment-input'), 'looks off');
-  expect(byId('comment-submit')).toHaveTextContent('Send to agent');
-  await click('comment-submit');
-  const text = 'Diff of `src/a.ts`\n\nAt line 3:\n```\nconst x = 1;\n```\nlooks off';
-  expect(append).toHaveBeenCalledExactlyOnceWith({ role: 'user', content: [{ type: 'text', text }] });
-  expect(toast).toHaveBeenCalledExactlyOnceWith('Sent to the agent');
 });
 
 it('commits with the typed message, showing progress, a failure and the committed state', async () => {

@@ -131,7 +131,13 @@ pub enum RebaseResult {
 #[serde(tag = "status")]
 pub enum PushResult {
     #[serde(rename = "success")]
-    Success { branch: String, remote: String },
+    Success {
+        branch: String,
+        remote: String,
+        /// The branch on `remote` that received the commits.
+        #[serde(rename = "remoteBranch")]
+        remote_branch: String,
+    },
     #[serde(rename = "rejected")]
     Rejected { message: String },
 }

@@ -17,7 +17,7 @@ vi.mock('@assistant-ui/react', async (importOriginal) => ({
 }));
 const sendMessage = vi.fn();
 vi.mock('@/features/sessions/runtime/chat-controller-registry', () => ({
-  chatControllerRegistry: { getOrCreate: () => ({ sendMessage }) },
+  chatControllerRegistry: { getOrCreate: () => ({ sendMessage, getState: () => ({}) }) },
 }));
 
 let editor: ComponentProps<typeof CmEditorWithComments>;
