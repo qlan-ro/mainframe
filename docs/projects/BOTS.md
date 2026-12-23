@@ -6,9 +6,13 @@ These routes use the existing daemon authentication and success envelope. The pa
 - POST on the prefix accepts `{name, instructions, adapterId, model?, skills?, delegation?, personal?}` and returns the created private `ProjectBot`. A specialist starts without a conversation. On a personal worker, `personal: true` shares the definition and delegation setting across the owner’s projects. Each project has a distinct bot ID, private chat and consult history. Resolve that ID in the linked project on the selected worker.
 - GET on `/skills?adapterId=…` returns the skill names and descriptions the chosen provider offers in this project. Creation validates the names on the selected worker. The specialist receives the names in its instructions. Selecting a skill grants no extra permissions.
 - PUT on `/{botId}/settings` accepts `{previous: {instructions, delegation}, instructions, delegation}`. A concurrent edit returns 409. Editing a personal specialist updates the definition for all its projects on that worker. The next turn uses the new settings in the existing conversation.
+- PUT on `/{botId}` accepts `{previous, next}`, each `{instructions, skills, memory}`, and returns the saved `ProjectBot`. If any stored value differs from `previous`, nothing is saved and it returns 409. Only skills added by the edit are checked against the provider. The coordinator takes its instructions from the project, so changing them here returns 400. Memory is refused on a project worker, which other people use.
+- DELETE on `/{botId}` marks a specialist removed and returns it. Removing it again returns the same bot. A personal specialist goes from every project on the worker. Its waiting proposals are declined, its name is free again, and the coordinator returns 400, because it is replaced instead. Its conversations and consults stay readable. Every message, steer or new question to them is refused. A turn that is already running finishes.
+- PUT on `/delegation` accepts `{previous, next}` and returns the coordinator, which holds the project's one setting. A stale `previous` returns 409. A specialist's own `delegation` has no effect.
+- POST on `/coordinator` accepts `{previousId, name, adapterId?, model?, cloudRevision?}`. It archives the old coordinator's conversation, opens a new one and returns the new coordinator with its `chatId`. Project instructions, My instructions and delegation stay. The old coordinator's memory stays with it. A repeated request returns the same coordinator. If another replacement came first, it returns 409.
 - PUT on `/instructions` accepts `{revision, projectInstructions, myInstructions}` and returns the updated directory. Reject a stale revision with 409. This is the single-user worker. Cloud project ownership checks are required before exposing writes outside that scope.
 - POST on `/{botId}/conversation` accepts `{adapterId?, model?}` for first use and returns the standard `Chat`. Concurrent requests must resolve to one chat. Opening never submits a prompt. Respect the configured provider and permission defaults. The user's ordinary send goes through the normal ACP runtime.
-- POST on `/{botId}/consult` accepts `{homeChatId, requestId, question, draft?, fileReference?}` for a private specialist. A draft belongs to this project and worker. Its exact revision must still exist. Return `{chatId}` after initiating one normal provider turn in a separate chat. Retries with the same request ID must not run twice. A different question under the same ID conflicts. No private Home history is passed. The coordinator client follows this chat for results. Ordinary tool permission requests still apply.
+- POST on `/{botId}/consult` accepts `{homeChatId, requestId, messageId?, question, draft?, fileReference?}` for a private specialist. `homeChatId` is any of the user's open, saved chats in this project. Another project's chat, or a temporary, archived, moved or removed bot's chat, returns 409. `messageId` names the message the answer belongs under. GET on `/consults?homeChatId=…` returns it, also after that chat is archived. A draft belongs to this project and worker. Its exact revision must still exist. Return `{chatId}` after initiating one normal provider turn in a separate chat. Retries with the same request ID must not run twice. A different question under the same ID conflicts. No private Home history is passed. The coordinator client follows this chat for results. Ordinary tool permission requests still apply.
 
 ```ts
 interface BotDirectory {
@@ -16,6 +20,8 @@ interface BotDirectory {
   projectInstructions: string
   myInstructions: string
   bots: ProjectBot[]
+  removed?: ProjectBot[]
+  coordinatorRevision?: number
 }
 interface ProjectBot {
   id: string
@@ -28,10 +34,16 @@ interface ProjectBot {
   model: string | null
   chatId: string | null
   shared: boolean
+  memory: string
+  removedAt: string | null
 }
 ```
 
-Project instructions and the bot's own instructions apply to actual turns. My instructions apply to the user's coordinator only. Never copy provider secrets, unrelated transcripts or memory into consults. Only a selected bot with an explicit request initiates a direct consult. Sending text that happens to contain a name is ordinary chat.
+## Replacing the coordinator of a shared project
+
+Cloud's `coordinatorName` and `coordinatorRevision` reach every member. The owner publishes the name first, then sends the same name to their worker with the revision Cloud returned as `cloudRevision`. When a member's client reads a Cloud revision above 0 that differs from the directory's `coordinatorRevision`, it sends the same request to that member's worker. The worker applies each revision once, so two devices can't replace the coordinator twice, and a replacement that keeps the name still starts a new conversation.
+
+Project instructions and the bot's own instructions, skills and memory apply to its own turns, consults included. No other bot's turn carries its memory. My instructions apply to the user's coordinator only. Never copy provider secrets, unrelated transcripts or memory into consults. Only a selected bot with an explicit request initiates a direct consult. Sending text that happens to contain a name is ordinary chat.
 
 ## Personal assistant
 
@@ -41,7 +53,7 @@ GET /api/my-work returns the private assistant directory on a personal worker. P
 
 An explicit mention in Home sends the typed question once. A shared bot chip identifies the audience before Send. Give the worker only the question and a request ID for this consult. Exclude attachments, quotes, private drafts, memories and earlier messages. A grant change or unavailable worker leaves the text unsent. Save only IDs on this device to reopen the request from the same Home and membership.
 
-A coordinator proposing work uses `handoff_propose` with a specialist and question. A proposal runs nothing. Manual specialists reject proposals. An approved request uses the existing consult route with a stable request ID. A declined request stays declined. Switching to Manual blocks approval of pending requests. Decline the proposal or ask directly. A retry of an already approved request keeps its original approval. Provider permission checks apply to every path.
+A coordinator proposing work uses `handoff_propose` with a specialist and question. A proposal runs nothing. While the project's delegation is Manual, every proposal is rejected. An approved request uses the existing consult route with a stable request ID. A declined request stays declined. Switching to Manual blocks approval of pending requests. Decline the proposal or ask directly. A retry of an already approved request keeps its original approval. An approval may carry the `messageId` its answer belongs under. Provider permission checks apply to every path.
 
 ## Queued prompts
 

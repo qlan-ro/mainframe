@@ -137,6 +137,26 @@ export function addRemoteBot(origin: Origin, bot: RemoteBot): void {
   });
 }
 
+export function removeRemoteBot(origin: Origin, workerId: string, botId: string): void {
+  const key = originKey(origin);
+  save(({ remoteBots }) => ({
+    remoteBots: {
+      ...remoteBots,
+      [key]: (remoteBots[key] ?? []).filter((b) => b.workerId !== workerId || b.botId !== botId),
+    },
+  }));
+}
+
+/** A replaced coordinator starts a new conversation, which may run on any worker. */
+export function unpinConversation(slot: string): void {
+  save(({ pins, opened }) => {
+    const [nextPins, nextOpened] = [{ ...pins }, { ...opened }];
+    delete nextPins[slot];
+    delete nextOpened[slot];
+    return { pins: nextPins, opened: nextOpened };
+  });
+}
+
 /** The worker a coordinator or the assistant would start on now. */
 export function preferredWorker(p: Placement, origin?: Origin): string {
   return (origin ? p.coordinators[originKey(origin)] : p.assistantWorker) ?? defaultWorkerOf(p);

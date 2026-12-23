@@ -1,5 +1,8 @@
 use crate::DbError;
-use mainframe_types::{private_fork::ImportedRow, time::now_iso8601};
+use mainframe_types::{
+    private_fork::{ImportedRow, MovedCheckout},
+    time::now_iso8601,
+};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
@@ -21,7 +24,7 @@ pub struct Staging {
     pub worktree_dir: String,
     /// The branch the source had checked out.
     pub branch: Option<String>,
-    /// What the agent does first here, when it named a next step.
+    /// What the agent does first here. Cleared when it is claimed for sending.
     pub next_step: Option<String>,
     pub contents: Option<Contents>,
     pub chat_id: Option<String>,
@@ -78,19 +81,56 @@ pub fn discard(
 pub(crate) fn activate(
     db: &Connection,
     project: &str,
-    move_id: &str,
     chat_id: &str,
-    worktree: &str,
+    checkout: &MovedCheckout,
 ) -> Result<(), DbError> {
     if db.execute(
        "UPDATE continuations SET chat_id=?,payload=NULL WHERE project_id=? AND move_id=? AND chat_id IS NULL",
-       [chat_id,project,move_id],
+       [chat_id,project,&checkout.move_id],
     )?!=1 {
         return Err(DbError::Invalid("The prepared continuation is no longer available.".into()));
     }
     db.execute(
-        "UPDATE chats SET worktree_path=? WHERE id=?",
-        [worktree, chat_id],
+        "UPDATE chats SET worktree_path=?, branch_name=? WHERE id=?",
+        params![checkout.worktree_path, checkout.branch, chat_id],
+    )?;
+    Ok(())
+}
+
+/// Takes the next step of an activated move, so only one caller ever sends it.
+pub fn claim_next_step(
+    db: &Connection,
+    project: &str,
+    id: &str,
+) -> Result<Option<String>, DbError> {
+    let tx = db.unchecked_transaction()?;
+    let step = tx
+        .query_row(
+            "SELECT next_step FROM continuations
+             WHERE project_id=? AND move_id=? AND chat_id IS NOT NULL AND next_step IS NOT NULL",
+            [project, id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    tx.execute(
+        "UPDATE continuations SET next_step=NULL
+         WHERE project_id=? AND move_id=? AND chat_id IS NOT NULL",
+        [project, id],
+    )?;
+    tx.commit()?;
+    Ok(step)
+}
+
+/// Puts back a claimed step that certainly never reached the agent.
+pub fn restore_next_step(
+    db: &Connection,
+    project: &str,
+    id: &str,
+    step: &str,
+) -> Result<(), DbError> {
+    db.execute(
+        "UPDATE continuations SET next_step=? WHERE project_id=? AND move_id=?",
+        [step, project, id],
     )?;
     Ok(())
 }

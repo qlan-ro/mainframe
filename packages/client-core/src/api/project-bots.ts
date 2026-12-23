@@ -1,9 +1,12 @@
 import type {
   BotDirectory,
+  BotEditUpdate,
   BotSkill,
   BotSettingsUpdate,
   ConsultDraftChoice,
   ConsultRequest,
+  CoordinatorReplacement,
+  DelegationUpdate,
   HandoffProposal,
   HomeConsult,
   Chat,
@@ -33,6 +36,14 @@ export function createProjectBotsApi(http: Pick<ReturnType<typeof createHttpClie
       http.request<BotDirectory>('PUT', `${directory(port, project)}/instructions`, input),
     saveSettings: (port: number, project: string, bot: string, input: BotSettingsUpdate) =>
       http.request<ProjectBot>('PUT', `${recipient(port, project, bot)}/settings`, input),
+    edit: (port: number, project: string, bot: string, input: BotEditUpdate) =>
+      http.request<ProjectBot>('PUT', recipient(port, project, bot), input),
+    remove: (port: number, project: string, bot: string) =>
+      http.request<ProjectBot>('DELETE', recipient(port, project, bot)),
+    setDelegation: (port: number, project: string, input: DelegationUpdate) =>
+      http.request<ProjectBot>('PUT', `${directory(port, project)}/delegation`, input),
+    replaceCoordinator: (port: number, project: string, input: CoordinatorReplacement) =>
+      http.request<ProjectBot>('POST', `${directory(port, project)}/coordinator`, input),
     open: (port: number, project: string, bot: string, options: { adapterId?: string; model?: string }) =>
       http.request<Chat>('POST', `${recipient(port, project, bot)}/conversation`, options),
     consults: (port: number, project: string, homeChatId: string) =>
@@ -52,11 +63,18 @@ export function createProjectBotsApi(http: Pick<ReturnType<typeof createHttpClie
         'GET',
         `${directory(port, project)}/handoffs?homeChatId=${encodeURIComponent(homeChatId)}`,
       ),
-    decideHandoff: (port: number, project: string, id: string, decision: 'approve' | 'decline', homeChatId: string) =>
+    decideHandoff: (
+      port: number,
+      project: string,
+      id: string,
+      decision: 'approve' | 'decline',
+      homeChatId: string,
+      messageId?: string,
+    ) =>
       http.request<HandoffProposal>(
         'POST',
         `${directory(port, project)}/handoffs/${encodeURIComponent(id)}/${decision}`,
-        { homeChatId },
+        { homeChatId, messageId },
       ),
   };
 }

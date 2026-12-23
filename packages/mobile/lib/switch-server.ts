@@ -1,7 +1,7 @@
 import { daemonClient } from './daemon-client';
 import { refreshChatWindow } from './chat-window';
 import { getProjects, getAdapters, getProviderSettings } from './api';
-import { useServersStore } from '../store/servers';
+import { isDisconnected, useServersStore } from '../store/servers';
 import { useProjectsStore } from '../store/projects';
 import { useChatsStore, emptyChatsState } from '../store/chats';
 import { useAdaptersStore } from '../store/adapters';
@@ -10,6 +10,10 @@ import { loadProviderInfo, resetProviderInfo } from './provider-info';
 
 /** Load projects, chats, and adapters for the active server. A chat's open gate shows through `displayStatus`. */
 export function loadInitialData(): void {
+  if (isDisconnected(useServersStore.getState().activeId)) {
+    useChatsStore.setState({ chatsLoaded: true });
+    return;
+  }
   getProjects()
     .then((projects) => {
       useProjectsStore.getState().setProjects(projects);
@@ -31,19 +35,20 @@ export function loadInitialData(): void {
   loadProviderInfo();
 }
 
-/** Switch the connected server: teardown, clear stores, reconnect, refetch. */
+/** Switch the connected server: teardown, clear stores, reconnect, refetch. Picking a disconnected one connects it. */
 export async function switchServer(id: string): Promise<void> {
   const store = useServersStore.getState();
   const target = store.servers.find((s) => s.id === id);
   if (!target) return;
 
+  store.setDisconnected(id, false);
   store.setActive(id);
   store.setStatus(id, 'connecting');
 
   daemonClient.disconnect();
 
   useChatsStore.setState(emptyChatsState());
-  useProjectsStore.setState({ projects: [], activeProjectId: null });
+  useProjectsStore.setState({ projects: [] });
   useAdaptersStore.setState({ adapters: [] });
   useProviderSettingsStore.setState({ settings: {} });
   resetProviderInfo();
@@ -57,4 +62,15 @@ export async function switchServer(id: string): Promise<void> {
     throw error;
   }
   loadInitialData();
+}
+
+/** Stops using a worker on this phone without unpairing it. */
+export function disconnectWorker(id: string): void {
+  useServersStore.getState().setDisconnected(id, true);
+  if (useServersStore.getState().activeId === id) daemonClient.disconnect();
+}
+
+export function connectWorker(id: string): void {
+  useServersStore.getState().setDisconnected(id, false);
+  if (useServersStore.getState().activeId === id) void daemonClient.connect().catch(() => {});
 }

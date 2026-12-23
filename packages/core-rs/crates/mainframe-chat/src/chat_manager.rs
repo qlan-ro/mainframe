@@ -92,6 +92,7 @@ mod maintenance_queue_recovery;
 mod maintenance_queue_stop;
 pub use maintenance_queue_stop::PendingStop;
 mod maintenance_queue_write;
+mod move_requests;
 pub(crate) mod notifications;
 mod plan_host;
 mod prompt_submit;

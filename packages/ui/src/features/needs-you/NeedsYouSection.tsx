@@ -1,6 +1,7 @@
 import { CircleUserRound, FileClock, FileSearch, Link, MessageCircleMore, Zap, type LucideIcon } from 'lucide-react';
 import { OverviewList, OverviewNote, OverviewSection } from '../projects/page/OverviewSection';
 import { OverviewRow, projectLane } from '../projects/page/OverviewRow';
+import { workerLabel } from '../projects/placement/worker-client';
 import { useProjects } from '../sessions/use-projects';
 import { describeNeed } from './describe';
 import type { NeedsYouItem } from './needs-you';
@@ -26,7 +27,7 @@ interface Props {
 export function NeedsYouSection({ title, items, acrossProjects = false }: Props) {
   const { projects } = useProjects();
   const run = useRunProject(items);
-  const names = { local: (id: string) => projects.find((p) => p.id === id)?.name, run };
+  const names = { local: (id: string) => projects.find((p) => p.id === id)?.name, run, worker: workerLabel };
   const open = useOpenNeed();
   return (
     <OverviewSection

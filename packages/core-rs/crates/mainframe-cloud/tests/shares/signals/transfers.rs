@@ -118,3 +118,46 @@ async fn a_short_read_requires_a_fresh_stream_on_the_same_offer() {
     assert_eq!(received.unwrap(), 8);
     assert_eq!(fresh, b"complete");
 }
+
+#[tokio::test]
+async fn taking_back_an_accepted_offer_cuts_the_running_transfer() {
+    let live = Live::new().await;
+    let (a, b) = transfer(&live).await;
+    let offers = format!("{NORTHWIND}/handoffs");
+    let id = live.team.james.list(&offers).await[0]["id"].clone();
+    let withdraw = format!("{offers}/{}/withdraw", id.as_str().unwrap());
+    let mut output = Vec::new();
+    let mut running = Box::pin(async {
+        tokio::join!(
+            a.send_transfer(tokio::io::repeat(1).take(49_000_000), 49_000_000),
+            b.receive_transfer(&mut output)
+        )
+    });
+    let early = timeout(Duration::from_millis(50), &mut running).await;
+    assert!(early.is_err(), "the transfer must still be running");
+    let reply = live.team.james.post(&withdraw, json!({})).await;
+    let (sent, received) = timeout(Duration::from_secs(5), running).await.unwrap();
+    assert_eq!(reply.str("status"), "withdrawn");
+    assert!(sent.is_err() && received.is_err());
+    assert!(output.len() < 49_000_000);
+}
+
+#[tokio::test]
+async fn a_source_poll_writes_only_the_first_key() {
+    let live = Live::new().await;
+    drop(transfer(&live).await);
+    let offers = format!("{NORTHWIND}/handoffs");
+    let id = live.team.james.list(&offers).await[0]["id"].clone();
+    let source = format!("{offers}/{}/source", id.as_str().unwrap());
+    let changes = || live.h.store.transact(|tx| Ok(tx.total_changes()));
+    let before = changes().await.unwrap();
+    let key = json!({"publicKey":live.owner.public_key()});
+    live.team.james.post(&source, key).await.data();
+    assert_eq!(changes().await.unwrap(), before);
+    let other = json!({"publicKey":live.viewer.public_key()});
+    live.team
+        .james
+        .post(&source, other)
+        .await
+        .fails(StatusCode::NOT_FOUND, "handoff_not_found");
+}

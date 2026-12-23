@@ -7,7 +7,7 @@ import { emitSurfaceIntent, type SurfaceIntent } from '@/store/surface-intents';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { useWorkspaceSlide } from '@/store/workspace-slide';
 
-vi.mock('@/layout/TitleBar', () => ({ ShowSidebar: () => null }));
+vi.mock('@/layout/TitleBar', () => ({ SidebarToggle: () => null }));
 vi.mock('@/layout/TitleBarWorkspace', () => ({ TitleBarWorkspace: () => null }));
 vi.mock('@/features/chat/thread/ChatColumnHeader', () => ({ ChatColumnHeader: () => null }));
 vi.mock('@/features/sessions/new-thread/ChatSurface', () => ({ ChatSurface: () => <textarea aria-label="Draft" /> }));

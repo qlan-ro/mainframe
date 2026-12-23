@@ -10,7 +10,7 @@ import { NavBar } from '../ui/nav-bar';
 import { Group, GroupRow, Divider } from '../ui/group';
 import { SegmentedControl } from '../ui/segmented';
 import { ServerChip, ConnDot, type ConnStatus } from '../ui/chips';
-import { STATUS_COPY, statusTone } from '../daemon/status';
+import { STATUS_COPY, statusTone, useServerStatus } from '../daemon/status';
 import { DaemonSheet } from '../daemon/DaemonSheet';
 import { AddServerSheet } from '../daemon/AddServerSheet';
 import { RenameSheet } from '../daemon/RenameSheet';
@@ -29,22 +29,22 @@ function ServersGroup() {
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const servers = useServersStore((s) => s.servers);
   const activeId = useServersStore((s) => s.activeId);
-  const status = useServersStore((s) => s.status);
+  const statusOf = useServerStatus();
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [addServerOpen, setAddServerOpen] = useState(false);
   const [renameTarget, setRenameTarget] = useState<Server | null>(null);
   const [repairTarget, setRepairTarget] = useState<Server | null>(null);
 
   const active = servers.find((s) => s.id === activeId) ?? null;
-  const activeStatus: ConnStatus = active ? (status[active.id] ?? 'connecting') : 'unreachable';
+  const activeStatus: ConnStatus = active ? statusOf(active.id) : 'unreachable';
   const findServer = (id: string) => servers.find((s) => s.id === id) ?? null;
 
   return (
     <>
       <Group
         testID="settings-servers-group"
-        header="Servers"
-        footer="Agents and code run on the server you pick — one connected at a time. This phone runs nothing locally."
+        header="Workers"
+        footer="Sessions shows the worker you pick. Projects lists them all. This phone runs nothing locally."
       >
         {active ? (
           <Pressable
@@ -69,7 +69,7 @@ function ServersGroup() {
         ) : (
           <GroupRow
             testID="settings-servers-active-row"
-            label="No servers paired"
+            label="No workers paired"
             onPress={() => setAddServerOpen(true)}
             chevron
           />
@@ -77,7 +77,7 @@ function ServersGroup() {
         <Divider inset={60} />
         <GroupRow
           testID="settings-servers-manage-row"
-          label="Manage Servers"
+          label="Manage Workers"
           value={String(servers.length)}
           chevron
           onPress={() => setSwitcherOpen(true)}

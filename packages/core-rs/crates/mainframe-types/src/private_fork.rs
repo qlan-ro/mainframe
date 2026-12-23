@@ -48,10 +48,18 @@ pub struct ImportedRow {
     pub text: String,
 }
 
+/// The worktree a moved chat opens in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MovedCheckout {
+    pub move_id: String,
+    pub worktree_path: String,
+    pub branch: Option<String>,
+}
+
 /// What the store needs to create the fork; `rows` are already completed turns.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewPrivateFork {
-    pub continuation: Option<(String, String)>,
+    pub continuation: Option<MovedCheckout>,
     pub request_id: String,
     pub title: String,
     pub rows: Vec<ImportedRow>,

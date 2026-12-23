@@ -6,7 +6,7 @@ import type { OwnDraft } from '../../projects/page/drafts';
 import type { SharedLibrary } from '../../projects/page/shared-library';
 import type { SessionItem } from '../../sessions/view-model/chat-to-thread-custom';
 import { describeNeed } from '../describe';
-import { neededIn, needsYou, sentInvitations, type NeedsYouSources } from '../needs-you';
+import { neededIn, needsYou, sentInvitations, waitingElsewhere, type NeedsYouSources } from '../needs-you';
 
 const NOW = Date.parse('2026-12-23T12:00:00Z');
 const session = (custom: object) =>
@@ -33,7 +33,11 @@ const draft = (version: number) => {
 const mine = { ...sampleIssue, assigneeId: ownerProject.membershipId };
 const shared = { projects: [ownerProject], libraries: [{ ...library(), reviews: [] }] };
 const interaction = { id: 'form', runId: 'run', title: 'Approve the release' } as AutomationInteractionSummary;
-const names = { local: (id: string) => (id === 'local' ? 'Fieldnotes' : undefined), run: () => 'local' };
+const names = {
+  local: (id: string) => (id === 'local' ? 'Fieldnotes' : undefined),
+  run: () => 'local',
+  worker: () => 'Studio',
+};
 
 it.each<[string, Partial<NeedsYouSources>, string[][]]>([
   [
@@ -89,6 +93,17 @@ it('puts stopped work first, then what teammates wait for, then the person’s o
     'assigned',
   ]);
   expect(neededIn(items, 'elsewhere', undefined, () => 'elsewhere').map(({ kind }) => kind)).toEqual(['automation']);
+});
+
+it('lists sessions that wait on other workers, by their own project, while those workers answer', () => {
+  const list = { items: [session({ hasPending: true }), session({})], projects: [{ id: 'local', name: 'Garden' }] };
+  const entry = { ...list, bots: {}, unread: [], online: true } as never;
+  const workers = { here: entry, studio: entry, den: { ...list, online: false } as never };
+  const items = needsYou({ sessions: [], elsewhere: waitingElsewhere(workers, 'here'), interactions: [] });
+  expect(items.map((item) => Object.values(describeNeed(item, names)))).toEqual([
+    ['Check the export', 'Waiting for you on Studio', 'Garden'],
+  ]);
+  expect(neededIn(items, 'local', undefined, () => undefined)).toEqual([]);
 });
 
 it('tells an expired invitation link from one that still works', () => {

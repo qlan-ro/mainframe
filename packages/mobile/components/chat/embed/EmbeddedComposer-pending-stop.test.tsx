@@ -2,6 +2,7 @@
 import { act, fireEvent, render, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { Alert } from 'react-native';
+import { useComposerDrafts } from '../../../store/composer-drafts';
 import { EmbeddedComposer } from './EmbeddedComposer';
 
 const { request, getQueuedAttachment } = vi.hoisted(() => ({ request: vi.fn(), getQueuedAttachment: vi.fn() }));
@@ -61,6 +62,7 @@ vi.mock('./TranscriptHost', () => ({
 const image = { name: 'a.png', mediaType: 'image/png', data: 'aGVsbG8=' };
 
 beforeEach(() => {
+  useComposerDrafts.setState({ drafts: {}, sending: {} });
   request.mockReset();
   vi.mocked(Alert.alert).mockReset();
   getQueuedAttachment.mockResolvedValue(image);

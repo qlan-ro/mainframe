@@ -1,7 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowRightLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { ContextMenuItem } from '@/components/ui/context-menu';
 import {
   Dialog,
   DialogContent,
@@ -10,102 +8,132 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { useMoveStatus } from './status';
+import { handOffDialogs, type HandOffDialogRequest, type HandOffRequest } from './hand-off-request';
+import { HandOffReview } from './HandOffReview';
 import { MoveChoose } from './MoveChoose';
-import { MoveReview } from './MoveReview';
+import { OfferSync } from './OfferSync';
+import { ProblemAlert } from './ProblemAlert';
+import { useMoveStatus } from './status';
+import { TakeOverDialog } from './TakeOverDialog';
 import { useMoveDialog, type MoveStep } from './use-move-dialog';
+import { usePersonHandOff } from './use-person-hand-off';
+import { useSourceSession } from './use-source-session';
 
-export type MoveRequest = { chatId: string; localId: string; title?: string; adapterId?: string };
-const events = new EventTarget();
+type Move = ReturnType<typeof useMoveDialog>;
+type Person = ReturnType<typeof usePersonHandOff>;
 
-export function MoveSessionItem(request: MoveRequest) {
-  return (
-    <ContextMenuItem
-      data-testid="sessions-ctx-move"
-      onSelect={() => events.dispatchEvent(new CustomEvent('move', { detail: request }))}
-    >
-      <ArrowRightLeft />
-      Continue on another worker…
-    </ContextMenuItem>
-  );
-}
-
-function Done({ step, ...actions }: { step: MoveStep & { kind: 'done' } } & ReturnType<typeof useMoveDialog>) {
+function Done({ step, move }: { step: MoveStep & { kind: 'done' }; move: Move }) {
   const { outcome } = step;
   const confirmed = useMoveStatus(step.plan.chatId);
   const committed = outcome.kind === 'committed' || confirmed?.moveId === outcome.link.moveId;
   return (
     <>
-      <p className="text-sm" data-testid="session-move-done">
+      <DialogDescription data-testid="hand-off-done">
         {committed
-          ? 'The session moved. The continuation didn’t open yet. You can open it from the original at any time.'
-          : 'We lost the connection during the move. Check the original worker before continuing.'}
-      </p>
+          ? 'The chat was handed off, but it didn’t open yet. You can open it from the original at any time.'
+          : 'The connection dropped during the hand-off. Check the original worker before you continue.'}
+      </DialogDescription>
       <DialogFooter>
-        <Button variant="outline" onClick={actions.cancel} data-testid="session-move-close">
+        <Button variant="outline" onClick={move.cancel} data-testid="hand-off-close">
           Close
         </Button>
         <Button
-          onClick={() => void (committed ? actions.open(outcome.link) : actions.recheck(outcome.link))}
-          data-testid="session-move-retry"
+          onClick={() => void (committed ? move.open(outcome.link) : move.recheck(outcome.link))}
+          data-testid="hand-off-retry"
         >
-          {committed ? 'Open continuation' : 'Check again'}
+          {committed ? 'Open chat' : 'Check again'}
         </Button>
       </DialogFooter>
     </>
   );
 }
 
-function MoveDialog({ request, close }: { request: MoveRequest; close: () => void }) {
-  const dialog = useMoveDialog(request.chatId, request.localId, close, request.title);
-  const { step, error, client } = dialog;
-  const label = client?.label ?? 'another worker';
+function PersonReview({ person, close }: { person: Person; close: () => void }) {
+  const { plan } = person;
+  if (!plan) return null;
   return (
-    <Dialog open onOpenChange={(open) => !open && dialog.cancel()}>
-      <DialogContent className="flex max-h-[85vh] flex-col wrap-anywhere" data-testid="session-move-dialog">
+    <HandOffReview
+      to={{ kind: 'member', name: plan.member.name }}
+      git={plan.review.git}
+      rows={plan.source.rows}
+      busy={person.busy}
+      confirm={() => void person.send(plan)}
+      back={person.back}
+      cancel={close}
+    />
+  );
+}
+
+function MoveReviewStep({ move, step }: { move: Move; step: MoveStep & { kind: 'review' | 'moving' } }) {
+  const { plan } = step;
+  return (
+    <HandOffReview
+      to={{ kind: 'worker', name: move.client?.label ?? 'the other worker' }}
+      git={plan.review.git}
+      rows={plan.rows}
+      nextStep={plan.nextStep}
+      phase={step.kind === 'moving' ? step.phase : undefined}
+      confirm={() => void move.confirm(plan)}
+      back={move.back}
+      cancel={move.cancel}
+    />
+  );
+}
+
+/** What the step means for the chat, which has to be in view before it is confirmed. */
+function intro({ step, client }: Move, { plan }: Person): string {
+  if (plan)
+    return `${plan.member.name} gets the whole conversation, including anything private quoted in it. When they accept, the original becomes read-only and any sharing stops.`;
+  if (step.kind === 'choose')
+    return 'Continue this chat on another of your workers, or give it to someone in the project.';
+  return `The chat continues in a fresh worktree on ${client?.label ?? 'the other worker'}. The original becomes read-only and any sharing stops.`;
+}
+
+export function HandOffDialog({ request, close }: { request: HandOffRequest; close: () => void }) {
+  const read = useSourceSession(request.chatId, request.title);
+  const move = useMoveDialog(request, read, close);
+  const person = usePersonHandOff(request, read, close);
+  const { step } = move;
+  return (
+    <Dialog open onOpenChange={(open) => !open && move.cancel()}>
+      <DialogContent className="flex max-h-[85vh] flex-col gap-4 wrap-anywhere" data-testid="hand-off-dialog">
         <DialogHeader>
-          <DialogTitle>Continue on another worker</DialogTitle>
-          <DialogDescription>
-            Move this conversation and its current Git changes once. The original stays here, read-only.
-          </DialogDescription>
+          <DialogTitle className="pr-6">Hand off “{request.title}”</DialogTitle>
+          {step.kind !== 'done' && <DialogDescription>{intro(move, person)}</DialogDescription>}
         </DialogHeader>
-        {error && (
-          <p role="alert" className="text-sm text-fail" data-testid="session-move-error">
-            {error}
-          </p>
-        )}
-        {step.kind === 'choose' && (
+        <ProblemAlert problem={move.error ?? person.error} />
+        {person.plan && <PersonReview person={person} close={close} />}
+        {!person.plan && step.kind === 'choose' && (
           <MoveChoose
-            localId={request.localId}
-            sourceAdapterId={request.adapterId}
-            client={client}
-            connect={dialog.connect}
-            review={dialog.review}
-            cancel={dialog.cancel}
+            request={request}
+            client={move.client}
+            busy={person.busy}
+            connect={move.connect}
+            reviewMove={move.review}
+            reviewPerson={person.review}
+            cancel={move.cancel}
           />
         )}
-        {(step.kind === 'review' || step.kind === 'moving') && (
-          <MoveReview
-            plan={step.plan}
-            label={label}
-            phase={step.kind === 'moving' ? step.phase : undefined}
-            confirm={() => void dialog.confirm(step.plan)}
-            cancel={dialog.cancel}
-          />
-        )}
-        {step.kind === 'done' && <Done {...dialog} step={step} />}
+        {(step.kind === 'review' || step.kind === 'moving') && <MoveReviewStep move={move} step={step} />}
+        {step.kind === 'done' && <Done step={step} move={move} />}
       </DialogContent>
     </Dialog>
   );
 }
 
 export function MoveHost() {
-  const [request, setRequest] = useState<MoveRequest>();
+  const [open, setOpen] = useState<HandOffDialogRequest>();
   useEffect(() => {
-    const open = (e: Event) => e instanceof CustomEvent && setRequest(e.detail as MoveRequest);
-    events.addEventListener('move', open);
-    return () => events.removeEventListener('move', open);
+    const show = (e: Event) => e instanceof CustomEvent && setOpen(e.detail as HandOffDialogRequest);
+    handOffDialogs.addEventListener('open', show);
+    return () => handOffDialogs.removeEventListener('open', show);
   }, []);
-  if (!request) return null;
-  return <MoveDialog key={request.chatId} request={request} close={() => setRequest(undefined)} />;
+  const close = () => setOpen(undefined);
+  return (
+    <>
+      <OfferSync />
+      {open?.kind === 'hand-off' && <HandOffDialog key={open.request.chatId} request={open.request} close={close} />}
+      {open?.kind === 'take-over' && <TakeOverDialog key={open.offer.id} offer={open.offer} close={close} />}
+    </>
+  );
 }

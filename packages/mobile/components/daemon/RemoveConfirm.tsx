@@ -9,7 +9,7 @@ import { removePairedServer } from '../../lib/auth';
 export function confirmRemoveServer(server: Server, onRemoved?: () => void): void {
   Alert.alert(
     `Remove ${server.label}?`,
-    'This deletes the entry and erases its token from the keychain. The server keeps running — you can pair it again later.',
+    'This deletes the entry and erases its token from the keychain. The worker keeps running — you can pair it again later.',
     [
       { text: 'Cancel', style: 'cancel' },
       {

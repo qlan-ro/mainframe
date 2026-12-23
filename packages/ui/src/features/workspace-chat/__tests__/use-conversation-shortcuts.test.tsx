@@ -112,7 +112,9 @@ it('⌘⇧\\ opens the chats visited before this one, latest first, and stops wh
     item('old', 'archived'),
     { id: '__LOCALID_1', status: 'new' },
   ];
-  useRecentChats.setState({ ids: ['main', '__LOCALID_1', 'old', 'c', 'b'] });
+  useRecentChats.setState({
+    chats: ['main', '__LOCALID_1', 'old', 'c', 'b'].map((id) => ({ workerId: 'local', id })),
+  });
   useLayoutStore.setState({
     sessions: new Map(),
     activeSessionId: 'main',

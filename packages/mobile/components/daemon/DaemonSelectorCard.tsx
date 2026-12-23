@@ -4,8 +4,8 @@ import { ChevronDown } from 'lucide-react-native';
 import { useUniwind } from 'uniwind';
 import { useServersStore } from '../../store/servers';
 import { MV_DARK, MV_LIGHT, MV_MONO, hexAlpha, serverTint } from '../../theme/tokens';
-import { ConnDot, ServerChip, type ConnStatus } from '../ui/chips';
-import { STATUS_COPY, statusTone } from './status';
+import { ConnDot, ServerChip } from '../ui/chips';
+import { STATUS_COPY, statusTone, useServerStatus } from './status';
 
 interface DaemonSelectorCardProps {
   onPress: () => void;
@@ -22,12 +22,12 @@ export function DaemonSelectorCard({ onPress, testID = 'daemon-selector' }: Daem
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const servers = useServersStore((s) => s.servers);
   const activeId = useServersStore((s) => s.activeId);
-  const statusMap = useServersStore((s) => s.status);
+  const statusOf = useServerStatus();
 
   const active = servers.find((s) => s.id === activeId);
   if (!active) return null;
 
-  const status: ConnStatus = statusMap[active.id] ?? 'connecting';
+  const status = statusOf(active.id);
   const c = serverTint(active.id);
 
   return (

@@ -28,6 +28,8 @@ export function follow(
     const response = await localRelay('view', grant, signal);
     const reader = response.body?.getReader();
     if (!reader) throw new Error('Connection closed.');
+    // Pairing used part of the first wait. From here every line, even an empty one, is progress.
+    reset(22000);
     const read = decoder(receive);
     for (;;) {
       const { value, done } = await reader.read();

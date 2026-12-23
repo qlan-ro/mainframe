@@ -142,8 +142,8 @@ async fn connect(ctx: Weak<AppCtx>, cloud: Cloud, source: Arc<Source>, offer: Gr
     drop(app);
     let mut channel = match device.connect(&cloud.endpoint, &offer, Side::Owner).await {
         Ok(channel) => channel,
-        Err(mainframe_branch_channel::Error::KeyChanged) => {
-            tracing::warn!("Viewer key changed. Verify the device before sharing again.");
+        Err(mainframe_branch_channel::Error::Unverified(_)) => {
+            tracing::info!("viewer device waits for confirmation");
             return false;
         }
         Err(_) => return false,

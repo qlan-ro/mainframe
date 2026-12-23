@@ -1,0 +1,177 @@
+/**
+ * Keeps one worker's entry in the index current while another worker is active.
+ * Its event stream says when something changed; a slow refresh catches what the
+ * stream missed. A worker that doesn't answer is asked less and less often.
+ */
+import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import {
+  isSideChat,
+  sessionAttentionId,
+  sessionListNeedsReload,
+} from '@qlan-ro/mainframe-client-core/side-band/session-events';
+import type { Chat, DaemonEvent } from '@qlan-ro/mainframe-types';
+import { openWorkerEvents, type WorkerEvents } from '@/lib/daemon/worker-events';
+import { isDraftSessionId } from '@/store/layout-persist';
+import { recentIds } from '../../recent-chats/recent-chats';
+import { workerApi, type WorkerApi } from '../../projects/placement/worker-client';
+import { chatToSessionItem } from '../view-model/chat-to-thread-custom';
+import { withoutTaskChats } from '../view-model/task-chats';
+import {
+  markOffline,
+  markWorkerUnread,
+  patchWorkerItem,
+  recordWorker,
+  useWorkerSessions,
+  type WorkerBot,
+} from './worker-sessions';
+
+const RECENT = 200;
+const COALESCE_MS = 1500;
+const WITH_EVENTS_MS = 60_000;
+const WITHOUT_EVENTS_MS = 30_000;
+const RETRY_MS = 5000;
+const RETRY_MAX_MS = 60_000;
+
+/** Outlives a remount: moving between workers must not restart the wait of one that is offline. */
+const retries = new Map<string, { count: number; at: number }>();
+
+function failed(workerId: string): void {
+  const count = (retries.get(workerId)?.count ?? 0) + 1;
+  retries.set(workerId, { count, at: Date.now() + Math.min(RETRY_MS * 2 ** (count - 1), RETRY_MAX_MS) });
+}
+
+export const resetWorkerRetries = () => retries.clear();
+
+/** Project bots by their chat. A worker too old to have bots has none. */
+async function botsOf(api: WorkerApi, projectIds: string[]): Promise<Record<string, WorkerBot>> {
+  const lists = await Promise.all(
+    [...projectIds, MY_WORK].map((id) =>
+      api.directory(id).then(
+        ({ bots }) => bots,
+        () => [],
+      ),
+    ),
+  );
+  return Object.fromEntries(
+    lists
+      .flat()
+      .flatMap(({ chatId, removedAt, name, coordinator }) =>
+        chatId && !removedAt ? [[chatId, { name, coordinator }]] : [],
+      ),
+  );
+}
+
+function listed(chats: readonly Chat[]) {
+  const own = chats.filter((chat) => chat.automationRunId == null && !isSideChat(chat)).map(chatToSessionItem);
+  return withoutTaskChats(own).filter((item) => item.status === 'regular');
+}
+
+class WorkerFeed {
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private due = 0;
+  private events: WorkerEvents | undefined;
+  /** Every chat the last read returned, listed or not. */
+  private known: ReadonlySet<string> = new Set();
+  private bots: Record<string, WorkerBot> | undefined;
+  private reading = false;
+  private stale = false;
+  private readAt = 0;
+  private stopped = false;
+
+  constructor(private readonly workerId: string) {
+    document.addEventListener('visibilitychange', this.onVisible);
+    void this.refresh();
+  }
+
+  stop(): void {
+    this.stopped = true;
+    clearTimeout(this.timer);
+    this.events?.close();
+    document.removeEventListener('visibilitychange', this.onVisible);
+  }
+
+  private onVisible = () => this.plan(Math.max(0, this.readAt + RETRY_MS - Date.now()));
+
+  private plan(delay: number): void {
+    clearTimeout(this.timer);
+    this.due = Date.now() + delay;
+    if (!this.stopped && !document.hidden) this.timer = setTimeout(() => void this.refresh(), delay);
+  }
+
+  private async refresh(): Promise<void> {
+    if (this.stopped || this.reading || document.hidden) return;
+    const wait = (retries.get(this.workerId)?.at ?? 0) - Date.now();
+    if (wait > 0) return this.plan(wait);
+    this.reading = true;
+    this.stale = false;
+    try {
+      await this.read();
+      retries.delete(this.workerId);
+    } catch {
+      if (!this.stopped) this.lose();
+    }
+    this.reading = false;
+    this.readAt = Date.now();
+    const retry = retries.get(this.workerId);
+    if (retry) this.plan(retry.at - Date.now());
+    else if (this.stale) this.plan(COALESCE_MS);
+    else this.plan(this.events?.connected ? WITH_EVENTS_MS : WITHOUT_EVENTS_MS);
+  }
+
+  private async read(): Promise<void> {
+    const api = await workerApi(this.workerId);
+    const kept = recentIds(this.workerId).filter((id) => !isDraftSessionId(id));
+    const [chats, projects] = await Promise.all([api.sessions.list(RECENT, kept), api.projects()]);
+    if (this.stopped) return;
+    if (!this.bots || chats.some((chat) => !this.known.has(chat.id)))
+      this.bots = await botsOf(
+        api,
+        projects.map(({ id }) => id),
+      );
+    if (this.stopped) return;
+    this.known = new Set(chats.map((chat) => chat.id));
+    const items = listed(chats);
+    const unread = useWorkerSessions.getState().workers[this.workerId]?.unread ?? [];
+    const ids = new Set(items.map((item) => item.id));
+    recordWorker(this.workerId, { items, projects, bots: this.bots, unread: unread.filter((id) => ids.has(id)) });
+    if (this.events?.connected) return;
+    this.events?.close();
+    this.events = openWorkerEvents(api.endpoint, {
+      onOpen: this.reload,
+      onEvent: this.onEvent,
+      onLost: () => void this.refresh(),
+    });
+  }
+
+  private lose(): void {
+    this.events?.close();
+    this.events = undefined;
+    failed(this.workerId);
+    markOffline(this.workerId);
+  }
+
+  private onEvent = (event: DaemonEvent) => {
+    const attention = sessionAttentionId(event, () => false);
+    if (attention) markWorkerUnread(this.workerId, attention);
+    if (!sessionListNeedsReload(event)) return;
+    if (event.type !== 'chat.updated' || !this.known.has(event.chat.id)) return this.reload();
+    this.patch(event.chat);
+    // The read under way may be older than this.
+    if (this.reading) this.stale = true;
+  };
+
+  private reload = () => {
+    if (this.reading) this.stale = true;
+    else if (this.due > Date.now() + COALESCE_MS) this.plan(COALESCE_MS);
+  };
+
+  private patch(chat: Chat): void {
+    const next = chatToSessionItem(chat);
+    patchWorkerItem(this.workerId, chat.id, () => (next.status === 'regular' ? next : null));
+  }
+}
+
+export function followWorker(workerId: string): () => void {
+  const feed = new WorkerFeed(workerId);
+  return () => feed.stop();
+}

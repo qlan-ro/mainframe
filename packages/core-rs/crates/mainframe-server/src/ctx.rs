@@ -128,6 +128,7 @@ pub struct ServicesCtx {
     pub automations: Option<Arc<AutomationsEngine>>,
     pub quota: Arc<dyn QuotaService>,
     pub cli_updates: Arc<crate::cli_update::CliUpdateManager>,
+    pub voice: Arc<crate::voice::VoiceService>,
 }
 
 mod builder;

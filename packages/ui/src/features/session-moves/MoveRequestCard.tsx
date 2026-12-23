@@ -1,0 +1,86 @@
+/** The agent asks to hand the chat off. Nothing moves until the owner confirms in the dialog. */
+import { useState } from 'react';
+import { ArrowRightLeft } from 'lucide-react';
+import type { MoveRequest } from '@qlan-ro/mainframe-types';
+import { Button } from '@/components/ui/button';
+import { Hint } from '@/components/ui/hint';
+import {
+  GATE_BODY_INSET,
+  GATE_BUTTON,
+  GATE_OUTLINE,
+  GATE_PRIMARY,
+  GateActions,
+  GateCardShell,
+  GateHead,
+} from '../chat/gates/shared/GateShell';
+import { useHandOffAction } from '../session-actions/use-hand-off-action';
+import { decideMoveRequest } from './move-requests';
+
+function question({ target }: MoveRequest): string {
+  if (!target) return 'Continue this chat somewhere else?';
+  return target.kind === 'member' ? `Hand this chat to ${target.name}?` : `Continue this chat on ${target.name}?`;
+}
+
+function HandOffButton({ request, busy }: { request: MoveRequest; busy: boolean }) {
+  const { id: requestId, target, nextStep } = request;
+  const action = useHandOffAction(request.chatId);
+  const reason = action?.reason;
+  return (
+    <Hint label={reason}>
+      <Button
+        className={`${GATE_BUTTON} ${GATE_PRIMARY} aria-disabled:opacity-50`}
+        aria-disabled={reason ? true : undefined}
+        aria-label={reason ? `Hand off. ${reason}` : undefined}
+        disabled={busy || !action}
+        onClick={reason ? undefined : () => action?.run({ requestId, target, nextStep })}
+        data-testid="move-request-hand-off"
+      >
+        Hand off…
+      </Button>
+    </Hint>
+  );
+}
+
+export default function MoveRequestCard({ request }: { request: MoveRequest }) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  async function decline() {
+    setBusy(true);
+    setFailed(false);
+    await decideMoveRequest(request.chatId, request.id, 'declined').catch(() => setFailed(true));
+    setBusy(false);
+  }
+  return (
+    <GateCardShell data-testid={`move-request-${request.id}`}>
+      <GateHead
+        icon={<ArrowRightLeft className="size-4 text-accent-ink" />}
+        eyebrow="Hand off"
+        title={question(request)}
+        titleClassName="wrap-anywhere"
+        subtitle={request.reason}
+      />
+      {request.nextStep && (
+        <p className={`${GATE_BODY_INSET} pr-4 pb-2 text-meta/[1.45] text-foreground wrap-anywhere`}>
+          Next step there: {request.nextStep}
+        </p>
+      )}
+      {failed && (
+        <p role="alert" className={`${GATE_BODY_INSET} pr-4 pb-2 text-meta/[1.45] text-fail`}>
+          Couldn’t save your answer. Try again.
+        </p>
+      )}
+      <GateActions>
+        <HandOffButton request={request} busy={busy} />
+        <Button
+          variant="outline"
+          className={`${GATE_BUTTON} ${GATE_OUTLINE}`}
+          disabled={busy}
+          onClick={() => void decline()}
+          data-testid="move-request-not-now"
+        >
+          Not now
+        </Button>
+      </GateActions>
+    </GateCardShell>
+  );
+}

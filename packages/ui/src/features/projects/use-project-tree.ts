@@ -1,17 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuiState } from '@assistant-ui/react';
-import type { Project } from '@qlan-ro/mainframe-types';
 import { useIsConnected } from '@/app/ConnectionStatusContext';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { useUnreadStore } from '@/store/unread-store';
+import { useColumnGuest } from '../sessions/new-thread/column-guest';
+import { useIsSelectionElsewhere } from '../sessions/navigation-turn';
+import type { SidebarProject } from '../sessions/sidebar/sidebar-projects';
 import { linkedByProject, useLinkedChats } from '../sessions/sidebar/linked-chats';
 import type { SessionGroupResult, SortMode } from '../sessions/view-model/group-sessions';
 import { isSessionUnread } from '../sessions/view-model/session-unread';
 import { useDirectoryEntries } from './bot-directory';
-import { isActive, NO_PROJECT, projectTree, type ProjectGroup } from './project-tree';
+import { isActive, NO_PROJECT, projectTree, type LinkedTreeRow, type ProjectGroup } from './project-tree';
 
-const NONE = new Map<string, never[]>();
-const allOpen = (projects: readonly Project[]) =>
+/** Filters are about the person's own sessions. Each worker's rows were filtered where they were made. */
+const ownSessions = (linked: ReadonlyMap<string, readonly LinkedTreeRow[]>) =>
+  new Map([...linked].map(([id, rows]) => [id, rows.filter((row) => row.session)]));
+const allOpen = (projects: readonly SidebarProject[]) =>
   Object.fromEntries([...projects.map((p) => p.id), NO_PROJECT].map((id) => [id, false]));
 
 /**
@@ -40,7 +44,7 @@ function useFollowOpenChat(groups: readonly ProjectGroup[], active: string | und
 }
 
 export function useProjectTree(
-  projects: readonly Project[],
+  projects: readonly SidebarProject[],
   groups: SessionGroupResult[],
   sort: SortMode,
   filtered: boolean,
@@ -54,6 +58,8 @@ export function useProjectTree(
   const hiddenProjects = useSidebarPrefs((s) => s.hiddenProjects);
   const activityInFolded = useSidebarPrefs((s) => s.activityInFolded);
   const active = useAuiState((s) => s.threadListItem?.remoteId);
+  const guest = useColumnGuest();
+  const shown = useIsSelectionElsewhere(active) ? undefined : active;
   const [held, setHeld] = useState<string>();
   const linked = useMemo(() => linkedByProject(sources), [sources]);
   const bots = useMemo(() => new Map([...entries].map(([id, entry]) => [id, entry.data?.bots ?? []])), [entries]);
@@ -62,12 +68,13 @@ export function useProjectTree(
       projects,
       groups,
       bots,
-      linked: filtered ? NONE : linked,
+      linked: filtered ? ownSessions(linked) : linked,
       prefs: { folded: filtered ? allOpen(projects) : folded, pinnedProjects, hiddenProjects, activityInFolded },
       isUnread: (item) => isSessionUnread(item, unread),
       isOffline: () => !connected,
-      active,
+      active: shown,
       held,
+      guest: guest?.row,
       byTime: sort === 'recent' || sort === 'project',
     });
     return filtered ? tree.filter((group) => !group.empty) : tree;
@@ -82,8 +89,9 @@ export function useProjectTree(
     activityInFolded,
     unread,
     connected,
-    active,
+    shown,
     held,
+    guest?.row,
     sort,
     filtered,
   ]);

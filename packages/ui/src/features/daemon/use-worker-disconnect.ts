@@ -21,7 +21,7 @@ export function useWorkerDisconnect({ activeId, switchTo }: UseDaemonRegistryRes
       dropped.add(worker.id);
       void switchTo('local');
       mfToast.error('Lost the connection to ' + worker.label, {
-        description: 'Choose the worker again to reconnect. Running jobs can continue on the server.',
+        description: 'Reconnect in Settings → Account and workers. Running jobs can continue on the server.',
       });
     };
     const dispose = api.onDisconnected(lost);

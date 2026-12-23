@@ -1,8 +1,9 @@
 import { useIsConnected } from '@/app/ConnectionStatusContext';
 import { useNeedsYou } from '../../needs-you/use-needs-you';
 
-/** How many things wait for the person. Nothing on a worker that can't be reached can be answered, so it doesn't count. */
+/** How many things Home lists as waiting. Without the active worker, only what waits on the others can be answered. */
 export function useWaitingCount(): number {
-  const waiting = useNeedsYou().length;
-  return useIsConnected() ? waiting : 0;
+  const needs = useNeedsYou();
+  const connected = useIsConnected();
+  return needs.filter((item) => connected || (item.kind === 'session' && item.elsewhere)).length;
 }

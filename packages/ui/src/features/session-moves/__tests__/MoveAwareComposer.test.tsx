@@ -36,8 +36,8 @@ describe('MoveAwareComposer', () => {
   ])('replaces the composer with a read-only marker for %s', async (_case, workerId) => {
     request.mockResolvedValue({ ...link, workerId });
     render(<MoveAwareComposer variant="main" readOnly={false} />);
-    expect(await screen.findByText(/Continued on another worker · this original is read-only/)).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Open continuation/ })).toBeTruthy();
+    expect(await screen.findByText(/Continued on another worker · This original is read-only/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Open chat/ })).toBeTruthy();
     expect(screen.queryByTestId('composer')).toBeNull();
   });
 

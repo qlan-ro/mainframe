@@ -56,7 +56,7 @@ async fn moves_unpushed_staged_unstaged_deleted_and_new_files_once() {
         ]
     );
     assert_eq!(review.ignored.items, vec!["local.env"]);
-    assert!(review.payload_bytes <= MAX_PAYLOAD_BYTES);
+    assert!(review.payload_bytes <= MAX_PAYLOAD_BYTES as u64);
 
     let fingerprint = review.manifest.fingerprint.clone();
     let imported = import_continuation(&fx.target("m1"), &prepared.payload, &fingerprint)

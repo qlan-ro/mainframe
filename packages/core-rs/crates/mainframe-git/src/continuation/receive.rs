@@ -1,11 +1,10 @@
 //! Checks an incoming bundle and fetches its objects into the destination
 //! without writing any ref or `FETCH_HEAD`.
 
-use super::bundle::parse_header;
+use super::bundle::read_header;
 use super::capture::list;
 use super::exec::{MoveGit, is_exit_one};
 use super::guard::{reject_filtered_paths, reject_special_entries};
-use super::repo::Scratch;
 use super::{ContinuationError, ContinuationManifest, ContinuationPayload, ContinuationResult};
 
 pub(super) const BUNDLE_REF: &str = "refs/mainframe/continuation";
@@ -18,18 +17,15 @@ fn invalid(reason: &str) -> ContinuationError {
 /// the content rules.
 pub(super) async fn receive(
     git: &MoveGit,
-    scratch: &Scratch,
     payload: &ContinuationPayload,
 ) -> ContinuationResult<()> {
     let manifest = &payload.manifest;
-    let header = parse_header(&payload.bundle)?;
+    let header = read_header(payload.bundle.path()).await?;
     let expected_ref = (manifest.worktree_commit.clone(), BUNDLE_REF.to_string());
     if !header.prerequisites.contains(&manifest.base) || header.refs != [expected_ref] {
         return Err(invalid("unexpected bundle contents"));
     }
-    let file = scratch.path("incoming.bundle");
-    tokio::fs::write(&file, &payload.bundle).await?;
-    fetch(git, &file.to_string_lossy()).await?;
+    fetch(git, &payload.bundle.path().to_string_lossy()).await?;
     check_prerequisites(git, &manifest.base, &header.prerequisites).await?;
     check_chain(git, manifest).await?;
     check_content(git, manifest).await

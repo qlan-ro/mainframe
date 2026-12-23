@@ -89,6 +89,40 @@ pub fn propose(
     )?)
 }
 
+/// The chat's requests, oldest first.
+pub fn list(db: &Connection, chat_id: &str) -> Result<Vec<MoveRequest>, DbError> {
+    let mut stmt = db.prepare(&format!(
+        "{SELECT} WHERE chat_id = ? ORDER BY created_at, rowid"
+    ))?;
+    Ok(stmt.query_map([chat_id], read)?.collect::<Result<_, _>>()?)
+}
+
+/// Withdraws the chat's waiting request, if any; returns whether one waited.
+pub fn withdraw(db: &Connection, chat_id: &str) -> Result<bool, DbError> {
+    let changed = db.execute(
+        "UPDATE session_move_requests SET status = 'withdrawn', decided_at = ?2
+         WHERE chat_id = ?1 AND status = 'pending'",
+        params![chat_id, now_iso8601()],
+    )?;
+    Ok(changed == 1)
+}
+
+/// Accepts the waiting request `id` for move `move_id`. Repeating the same
+/// accept succeeds; a request that ended any other way is left alone.
+pub fn accept(db: &Connection, chat_id: &str, id: &str, move_id: &str) -> Result<bool, DbError> {
+    db.execute(
+        "UPDATE session_move_requests SET status = 'accepted', decided_at = ?4, move_id = ?3
+         WHERE chat_id = ?1 AND id = ?2 AND status = 'pending'",
+        params![chat_id, id, move_id, now_iso8601()],
+    )?;
+    Ok(db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM session_move_requests
+         WHERE chat_id = ?1 AND id = ?2 AND status = 'accepted' AND move_id = ?3)",
+        [chat_id, id, move_id],
+        |row| row.get(0),
+    )?)
+}
+
 pub fn find(db: &Connection, chat_id: &str, id: &str) -> Result<Option<MoveRequest>, DbError> {
     Ok(db
         .query_row(

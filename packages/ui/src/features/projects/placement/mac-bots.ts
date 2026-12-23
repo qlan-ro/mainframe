@@ -50,6 +50,7 @@ export function useMacProject(origin: Origin) {
 export function useMacSpecialists({ workerId, projectId }: Origin): RemoteBot[] {
   const linked = useMacProject({ workerId, projectId });
   const key = JSON.stringify([originKey({ workerId, projectId }), linked]);
+  const placed = usePlacement((p) => p.remoteBots);
   const [read, setRead] = useState<{ key: string; bots: RemoteBot[] }>();
   useEffect(() => {
     if (!linked) return;
@@ -66,7 +67,7 @@ export function useMacSpecialists({ workerId, projectId }: Origin): RemoteBot[] 
     return () => {
       live = false;
     };
-  }, [workerId, projectId, linked, key]);
+  }, [workerId, projectId, linked, key, placed]);
   if (!linked) return NONE;
   return read?.key === key ? read.bots : (lastRead.get(key) ?? NONE);
 }

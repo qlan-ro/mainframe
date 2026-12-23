@@ -31,5 +31,40 @@
       "createdAt": "2026-12-23T10:00:00.000Z",
       "decidedAt": "2026-12-23T10:01:00.000Z"
     }
-  ]
+  ],
+  "fetches": [
+    { "status": "updated", "reason": null },
+    { "status": "noRemote", "reason": null },
+    { "status": "failed", "reason": "offline" }
+  ],
+  "clones": [
+    {
+      "id": "clone_123456789012345678901",
+      "url": "https://example.com/team/app.git",
+      "folder": "/home/james/app",
+      "status": "running",
+      "progress": { "phase": "receiving", "percent": 45 }
+    },
+    {
+      "id": "clone_123456789012345678902",
+      "url": "git@example.com:team/app.git",
+      "folder": "/home/james/app",
+      "status": "done",
+      "projectId": "project_1"
+    },
+    {
+      "id": "clone_123456789012345678903",
+      "url": "https://example.com/team/app.git",
+      "folder": "/home/james/app",
+      "status": "failed",
+      "failure": { "reason": "noAccess", "message": "This worker can’t open the repository." }
+    },
+    {
+      "id": "clone_123456789012345678904",
+      "url": "https://example.com/team/app.git",
+      "folder": "/home/james/app",
+      "status": "cancelled"
+    }
+  ],
+  "nextSteps": [{ "status": "sent" }, { "status": "failed", "error": "The provider is not signed in." }]
 }

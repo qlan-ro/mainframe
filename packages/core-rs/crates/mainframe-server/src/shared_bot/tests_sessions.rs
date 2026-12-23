@@ -77,6 +77,10 @@ impl Worker {
         );
         assert_eq!(only["title"], "Shared Designer conversation");
         assert!(only["updatedAt"].is_string());
+        assert_eq!(
+            (&only["running"], &only["waiting"]),
+            (&json!(true), &json!(false))
+        );
         listed
     }
 
@@ -270,4 +274,25 @@ async fn changed_audience_keeps_the_request_unsent() {
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(worker.chat_count().await, 0);
     assert!(worker.live.sent().is_empty());
+}
+
+#[tokio::test]
+async fn a_question_from_any_session_opens_its_own_chat_and_never_names_that_session() {
+    let worker = Worker::start("shared-bot-any-session").await;
+    worker.answer("t-a", 200, grant("m-a")).await;
+    let mut body = json!({"kind": "consult", "requestId": "r1", "question": "Check the logo", "audienceRevision": 1});
+    let ask = |body: &Value| worker.call(Some("t-a"), "POST /shared-bot/messages", body.clone());
+    body["homeChatId"] = json!("private-session");
+    let (status, _) = ask(&body).await;
+    assert!(status.is_client_error(), "{status}");
+    assert_eq!(worker.chat_count().await, 0);
+
+    body.as_object_mut().unwrap().remove("homeChatId");
+    let session = id(ask(&body).await);
+    let asked = worker.questions_by_chat(1).await;
+    assert_eq!(asked.into_values().next().unwrap(), ["Check the logo"]);
+    let read = worker
+        .read_until("t-a", &session, |data| data["rows"][0].is_object())
+        .await;
+    assert_eq!(read["kind"], "consult");
 }

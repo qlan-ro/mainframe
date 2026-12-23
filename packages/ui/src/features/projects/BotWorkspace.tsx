@@ -11,14 +11,14 @@ import { ConsultReturn } from './consults/ConsultReturn';
 import { ConsultScope } from './consults/ConsultScope';
 import { PageFrame } from './page/PageFrame';
 import { ProjectOverview } from './ProjectOverview';
-import { ProjectSettings } from './ProjectSettings';
+import { WithProjectSettings } from './settings/WithProjectSettings';
 
 interface Props {
   children: ReactNode;
   conversation: string;
 }
 
-function BotThread({ name, testId, children }: { name: string; testId: string; children: ReactNode }) {
+function BotThread({ name, testId, children }: { name: string; testId?: string; children: ReactNode }) {
   return (
     <section
       aria-label={`Conversation with ${name}`}
@@ -56,9 +56,9 @@ function ProjectConversation({ projectId, conversation, children }: Props & { pr
     );
   if (!projectId || !data || !bot || !project) return children;
   return (
-    <BotThread name={bot.name} testId="bot-workspace">
-      {bot.coordinator ? (
-        <>
+    <WithProjectSettings project={project} home={bot.coordinator}>
+      <BotThread name={bot.name}>
+        {bot.coordinator ? (
           <PageFrame
             pageId={projectId}
             conversation={conversation}
@@ -68,12 +68,11 @@ function ProjectConversation({ projectId, conversation, children }: Props & { pr
           >
             {children}
           </PageFrame>
-          <ProjectSettings project={project} directory={data} />
-        </>
-      ) : (
-        children
-      )}
-    </BotThread>
+        ) : (
+          children
+        )}
+      </BotThread>
+    </WithProjectSettings>
   );
 }
 

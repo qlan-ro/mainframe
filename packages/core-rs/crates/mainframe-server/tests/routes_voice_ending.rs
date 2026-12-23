@@ -1,0 +1,104 @@
+//! `/api/voice/live`: a paid session is ended, or the daemon keeps trying.
+
+use std::time::Duration;
+
+use reqwest::Method;
+use serde_json::{Value, json};
+use wiremock::Mock;
+use wiremock::matchers::{method, path};
+
+use crate::support::voice::{Ending, OFFER, VoiceHarness, created};
+
+const LIVE: &str = "/v1/live/sessions";
+
+#[tokio::test]
+async fn starting_a_second_session_ends_the_first() {
+    let voice = VoiceHarness::with_key().await;
+    Mock::given(method("POST"))
+        .and(path(LIVE))
+        .respond_with(created("live_1"))
+        .up_to_n_times(1)
+        .mount(&voice.openai)
+        .await;
+    voice.mock("POST", LIVE, created("live_2")).await;
+    voice.start().await;
+    voice.start().await;
+
+    let paths: Vec<String> = voice.sent().await.into_iter().map(|(at, _)| at).collect();
+    assert_eq!(paths, [LIVE, "/v1/live/sessions/live_1/attach", LIVE]);
+    let (_, status) = voice.call(Method::GET, "/status", None).await;
+    assert_eq!(status["data"]["activeSessionId"], "live_2");
+    // The replaced one is gone: its client cannot end its successor.
+    let (code, _) = voice.call(Method::DELETE, "/live/live_1", None).await;
+    assert_eq!(code, 404);
+}
+
+#[tokio::test]
+async fn a_session_ends_on_request_at_the_limit_and_with_its_key() {
+    let voice = VoiceHarness::with_key().await;
+    voice.mock("POST", LIVE, created("live_1")).await;
+    voice.start().await;
+    let (code, _) = voice.call(Method::DELETE, "/live/live_1", None).await;
+    assert_eq!(code, 200);
+    voice.start().await;
+    let (code, _) = voice.call(Method::DELETE, "/key", None).await;
+    assert_eq!(code, 200);
+    let (_, status) = voice.call(Method::GET, "/status", None).await;
+    assert_eq!(status["data"]["activeSessionId"], Value::Null);
+    assert_eq!(status["data"]["hasKey"], false);
+
+    let short = VoiceHarness::with(|config| config.live_limit = Duration::from_millis(50)).await;
+    short.set_key().await;
+    short.mock("POST", LIVE, created("live_9")).await;
+    short.start().await;
+    short.wait_for("/v1/live/sessions/live_9/attach").await;
+    short.wait_for_active(Value::Null).await;
+}
+
+#[tokio::test]
+async fn a_session_is_kept_until_its_end_is_confirmed() {
+    for (ending, code) in [
+        (Ending::Refused, "voice_provider_unavailable"),
+        (Ending::Dropped, "voice_provider_unavailable"),
+        (Ending::Silent, "voice_provider_timeout"),
+    ] {
+        let voice =
+            VoiceHarness::with(|config| config.end_timeout = Duration::from_millis(100)).await;
+        voice.set_key().await;
+        voice.mock("POST", LIVE, created("live_1")).await;
+        voice.start().await;
+        voice.on_end(ending);
+        let (_, body) = voice.call(Method::DELETE, "/live/live_1", None).await;
+        assert_eq!(body["code"], code, "{ending:?}");
+        assert_eq!(voice.active().await, "live_1", "{ending:?}");
+        // Nobody asks again: the daemon does, and with the key it started with.
+        voice.call(Method::DELETE, "/key", None).await;
+        voice.on_end(Ending::Confirmed);
+        voice.wait_for_active(Value::Null).await;
+    }
+}
+
+#[tokio::test]
+async fn a_session_the_provider_no_longer_knows_has_ended() {
+    let voice = VoiceHarness::with_key().await;
+    voice.mock("POST", LIVE, created("live_1")).await;
+    voice.start().await;
+    voice.on_end(Ending::Unknown);
+    let (code, _) = voice.call(Method::DELETE, "/live/live_1", None).await;
+    assert_eq!((code, voice.active().await), (200, Value::Null));
+}
+
+#[tokio::test]
+async fn a_session_whose_caller_hung_up_while_it_started_is_known() {
+    let voice = VoiceHarness::with_key().await;
+    let slow = created("live_1").set_delay(Duration::from_millis(300));
+    voice.mock("POST", LIVE, slow).await;
+    let gone = voice
+        .request(Method::POST, "/live")
+        .json(&json!({ "sdp": OFFER }))
+        .timeout(Duration::from_millis(100))
+        .send()
+        .await;
+    assert!(gone.is_err());
+    voice.wait_for_active(json!("live_1")).await;
+}

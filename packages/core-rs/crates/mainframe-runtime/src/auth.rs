@@ -2,6 +2,7 @@
 
 pub mod hmac;
 pub mod local_pairing;
+pub mod local_voice;
 pub mod token;
 pub mod validate_authed_token;
 

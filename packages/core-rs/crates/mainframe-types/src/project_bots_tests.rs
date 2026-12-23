@@ -12,6 +12,7 @@ fn instructions(project: &str, bot: &str, personal: Option<&str>) -> TurnInstruc
         knowledge: Vec::new(),
         shared: false,
         skills: Vec::new(),
+        memory: String::new(),
     }
 }
 
@@ -44,6 +45,15 @@ fn renders_only_the_sections_that_have_text() {
             },
             vec!["Skills to use when they help:\n- design-review\n- figma:inspect\n"],
             vec!["Bot instructions:", "- \n"],
+        ),
+        (
+            "memory",
+            TurnInstructions {
+                memory: "Launch buttons are navy.".into(),
+                ..instructions("", "Review designs.", None)
+            },
+            vec!["Bot memory:\nLaunch buttons are navy."],
+            vec!["My instructions:"],
         ),
     ] {
         let block = given.render().unwrap();
@@ -99,8 +109,10 @@ fn bot_requests_read_what_the_clients_send_and_refuse_anything_else() {
         serde_json::from_value(json!({"previous": "ask", "next": "manual"})).unwrap();
     assert_eq!(delegation.next, BotDelegation::Manual);
     let replacement: CoordinatorReplacement =
-        serde_json::from_value(json!({"previousId": "b1", "name": "Nova"})).unwrap();
+        serde_json::from_value(json!({"previousId": "b1", "name": "Nova", "cloudRevision": 2}))
+            .unwrap();
     assert_eq!((replacement.adapter_id, replacement.model), (None, None));
+    assert_eq!(replacement.cloud_revision, Some(2));
 
     let mut with_delegation = edit("");
     with_delegation["delegation"] = json!("ask");

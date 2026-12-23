@@ -14,6 +14,7 @@ mod capabilities;
 mod chat_interrupt;
 mod chat_launch;
 mod chat_list;
+mod chat_move_propose;
 mod chat_read;
 pub mod chat_read_items;
 mod chat_send;
@@ -69,10 +70,11 @@ pub(crate) enum Tool {
     HtmlRender,
     ArtifactCreate,
     HandoffPropose,
+    ChatMovePropose,
 }
 
 impl Tool {
-    const ALL: [Self; 13] = [
+    const ALL: [Self; 14] = [
         Self::Capabilities,
         Self::ChatList,
         Self::ChatRead,
@@ -86,6 +88,7 @@ impl Tool {
         Self::HtmlRender,
         Self::ArtifactCreate,
         Self::HandoffPropose,
+        Self::ChatMovePropose,
     ];
 
     pub(crate) fn name(self) -> &'static str {
@@ -103,6 +106,7 @@ impl Tool {
             Self::HtmlRender => "html_render",
             Self::ArtifactCreate => "artifact_create",
             Self::HandoffPropose => "handoff_propose",
+            Self::ChatMovePropose => "chat_move_propose",
         }
     }
 
@@ -125,6 +129,7 @@ impl Tool {
             Self::HtmlRender => html_render::definition(),
             Self::ArtifactCreate => artifact_create::definition(),
             Self::HandoffPropose => handoff_propose::definition(),
+            Self::ChatMovePropose => chat_move_propose::definition(),
         }
     }
 
@@ -148,16 +153,19 @@ impl Tool {
             Self::HtmlRender => html_render::run(svc, ctx, args).await,
             Self::ArtifactCreate => artifact_create::run(svc, ctx, args).await,
             Self::HandoffPropose => handoff_propose::run(svc, ctx, args).await,
+            Self::ChatMovePropose => chat_move_propose::run(svc, ctx, args).await,
         }
     }
 }
 
-/// The catalogue a caller sees: `handoff_propose` only in a project's Home.
+/// The catalogue a caller sees: `handoff_propose` only in a project's Home,
+/// `chat_move_propose` anywhere but a bot's conversation.
 #[must_use]
-pub(crate) fn list(home: bool) -> Vec<Value> {
+pub(crate) fn list(home: bool, bot: bool) -> Vec<Value> {
     Tool::ALL
         .into_iter()
         .filter(|tool| home || *tool != Tool::HandoffPropose)
+        .filter(|tool| !bot || *tool != Tool::ChatMovePropose)
         .map(|tool| tool.definition().to_json(tool.name()))
         .collect()
 }
@@ -210,7 +218,7 @@ mod tests {
 
     #[test]
     fn every_tool_is_listed_once_with_closed_schemas_and_annotations() {
-        let tools = list(true);
+        let tools = list(true, false);
         let names: HashSet<_> = tools.iter().map(|t| t["name"].as_str()).collect();
         assert_eq!(names.len(), tools.len());
         for tool in &tools {

@@ -25,6 +25,12 @@ With an active project, `>open file` offers "Open file…" and opens the same fi
 
 ## Project settings
 
-Separate project instructions, bot settings, membership and workers. Show who can read each setting. Keep personal project memory here and global memory in My Work. Before a first invitation, show which project details will be shared and which files and sessions stay private.
+A page over the project’s Home with General, Members, Workers and Bots. The conversation stays open underneath, and Back returns to it. Workers appears once the project is shared. The active tab puts its add button on the tab line.
+
+- **General.** One Project instructions field for every bot, the coordinator included. Save appears with the first edit, and an edit survives leaving the page. Notes and folders follow. In a shared project only the owner edits the instructions; members read them as text.
+- **Bots.** One table: bot, model, worker and who can use it, with the coordinator first. A row opens the bot’s chat. The pencil edits it, and rare actions sit in a menu shown on hover or focus. A shared bot has details instead of a pencil. An action that isn’t possible says why. A bot on an offline worker stays in the table.
+- **How the coordinator works with you.** The person’s own instructions, its memory, its worker and how it hands out work, below the table. The coordinator’s pencil and the chat header lead here. Global memory stays in My Work.
+
+Say who can read each setting. Before a first invitation, show which project details will be shared and which files and sessions stay private.
 
 A personal worker can pair while signed out. Project worker access belongs to a membership. Keep provider sign-in on the worker that runs the session.

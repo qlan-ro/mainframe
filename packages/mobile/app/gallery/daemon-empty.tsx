@@ -6,7 +6,7 @@ import { useForceColorScheme } from '../../gallery/use-force-color-scheme';
 
 const PROJECT_FILTERS = ['All', 'mainframe', 'mainframe-mobile', 'dotfiles'];
 
-/** Empty switcher — "Pair your first server" state, no servers registered. */
+/** Empty switcher — "Pair your first worker" state, no servers registered. */
 export default function GalleryDaemonEmpty() {
   useForceColorScheme('light');
   useSeedServers([], null);

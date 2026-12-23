@@ -5,13 +5,17 @@
     reason = "Test assertions and scenarios"
 )]
 #![allow(clippy::too_many_lines, reason = "Shared test helpers")]
+#![allow(unused_imports, reason = "Only the tunnel tests choose a stub")]
 
 pub mod barrier_adapter;
 pub mod facade;
+mod options;
 pub mod raw_http;
 pub mod settings_http;
 pub mod tool_timing_adapter;
 pub mod tunnel_stub;
+pub mod voice;
+pub mod voice_provider;
 
 use std::net::SocketAddr;
 use std::path::Path;
@@ -27,6 +31,8 @@ use mainframe_services::attachment::AttachmentStore;
 use mainframe_services::files::FileWatcherService;
 use mainframe_services::push::PushService;
 use mainframe_types::events::DaemonEvent;
+use options::build_port_tunnels;
+pub use options::{TestServerOptions, TunnelStub};
 use tempfile::TempDir;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
@@ -35,40 +41,6 @@ pub struct TestServer {
     pub addr: SocketAddr,
     pub ctx: Arc<AppCtx>,
     data_dir: TempDir,
-}
-
-/// Which stand-in `cloudflared` a tunnel-enabled harness spawns.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum TunnelStub {
-    /// Prints a distinct URL per invocation and appends to `spawns.log`, so tests
-    /// can count spawns and tell a reused tunnel from a respawned one.
-    Counting,
-    /// Never prints a URL, so the tunnel stays mid-start.
-    Silent,
-}
-
-pub struct TestServerOptions {
-    pub auth_secret: Option<String>,
-    /// `Some` wires a `PortTunnelRegistry` over a `TunnelManager` driving the stub.
-    pub tunnel: Option<TunnelStub>,
-    /// `AppCtx::port`. The tunnel routes gate on it being non-zero and report it
-    /// as `daemonPort`.
-    pub port: u16,
-    /// `AppCtx::facade_heartbeat_interval_ms`. Defaults to the production
-    /// cadence; facade heartbeat tests shrink this so they observe multiple
-    /// ticks inside a bounded timeout.
-    pub facade_heartbeat_interval_ms: u64,
-}
-
-impl Default for TestServerOptions {
-    fn default() -> Self {
-        Self {
-            auth_secret: None,
-            tunnel: None,
-            port: 0,
-            facade_heartbeat_interval_ms: mainframe_acp::DEFAULT_HEARTBEAT_INTERVAL_MS,
-        }
-    }
 }
 
 /// Spawn `build_app` on `127.0.0.1:0` with a fully real AppCtx (in-memory SQLite
@@ -88,6 +60,8 @@ pub async fn spawn_test_server_with(opts: TestServerOptions) -> TestServer {
         tunnel,
         port,
         facade_heartbeat_interval_ms,
+        voice,
+        personal_worker,
     } = opts;
     let data_dir = tempfile::tempdir().unwrap();
     let db = Db::spawn(|| DatabaseManager::open(Path::new(":memory:"))).unwrap();
@@ -119,6 +93,8 @@ pub async fn spawn_test_server_with(opts: TestServerOptions) -> TestServer {
                 )))
             }))
             .automations(None)
+            .voice(voice)
+            .personal_worker(personal_worker)
             .version("0.0.0-test".to_string())
             .port(port)
             .auth_secret(auth_secret)
@@ -150,48 +126,6 @@ pub async fn spawn_test_server_with(opts: TestServerOptions) -> TestServer {
         ctx,
         data_dir,
     }
-}
-
-/// `PortTunnelRegistry` over a `TunnelManager` pointed at a stub script. The
-/// stubs mirror `mainframe-launch`'s own, which are `cfg(test)`-private to that
-/// crate and unreachable here.
-fn build_port_tunnels(
-    dir: &Path,
-    stub: TunnelStub,
-    broadcast: &tokio::sync::broadcast::Sender<DaemonEvent>,
-) -> Arc<mainframe_launch::PortTunnelRegistry> {
-    let log = dir.join("spawns.log");
-    let (name, body) = match stub {
-        TunnelStub::Counting => (
-            "counting-cloudflared.sh",
-            format!(
-                "#!/bin/sh\necho \"spawn $*\" >> {log}\nn=$(wc -l < {log} | tr -d ' ')\necho \"https://abc-def$n.trycloudflare.com\"\necho 'Registered tunnel connection'\nsleep 100\n",
-                log = log.to_string_lossy()
-            ),
-        ),
-        TunnelStub::Silent => (
-            "silent-cloudflared.sh",
-            "#!/bin/sh\nsleep 100\n".to_string(),
-        ),
-    };
-    let script = dir.join(name);
-    mainframe_runtime::test_support::write_shell_script(&script, &body).unwrap();
-
-    let tx = broadcast.clone();
-    let manager = mainframe_launch::TunnelManager::with_config(
-        Some(Arc::new(move |event| {
-            let _ = tx.send(event);
-        })),
-        mainframe_launch::TunnelConfig {
-            cloudflared_bin: script.to_string_lossy().into_owned(),
-            dns_poll: Duration::from_millis(20),
-            dns_timeout: Duration::from_millis(100),
-            start_timeout: Duration::from_millis(3_000),
-            ..Default::default()
-        },
-    );
-    let manager = tunnel_stub::stub_network(manager);
-    Arc::new(mainframe_launch::PortTunnelRegistry::new(Arc::new(manager)))
 }
 
 impl TestServer {

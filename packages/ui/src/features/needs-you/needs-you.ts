@@ -3,11 +3,20 @@ import type { CloudInvitation, CloudIssue, CloudProject } from '@qlan-ro/mainfra
 import type { CloudArtifact, CloudArtifactReview } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
 import type { OwnDraft } from '../projects/page/drafts';
 import type { SharedLibrary } from '../projects/page/shared-library';
+import type { WorkerEntry } from '../sessions/runtime/worker-sessions';
 import type { SessionItem } from '../sessions/view-model/chat-to-thread-custom';
 import { sessionStatus } from '../sessions/view-model/session-status';
 
+interface WaitingSession {
+  kind: 'session';
+  id: string;
+  session: SessionItem;
+  /** Set when the session is on a worker other than the active one. */
+  elsewhere?: { workerId: string; project?: string };
+}
+
 export type NeedsYouItem =
-  | { kind: 'session'; id: string; session: SessionItem }
+  | WaitingSession
   | { kind: 'automation'; id: string; interaction: AutomationInteractionSummary }
   | { kind: 'review'; id: string; library: SharedLibrary; artifact: CloudArtifact; review: CloudArtifactReview }
   | { kind: 'conflict'; id: string; own: OwnDraft; project: CloudProject; latestVersion: number }
@@ -17,6 +26,7 @@ export type NeedsYouItem =
 
 export interface NeedsYouSources {
   sessions: readonly SessionItem[];
+  elsewhere?: readonly WaitingSession[];
   interactions: readonly AutomationInteractionSummary[];
   projects?: readonly CloudProject[];
   issues?: readonly CloudIssue[];
@@ -24,10 +34,22 @@ export interface NeedsYouSources {
   drafts?: readonly OwnDraft[];
 }
 
-const waitingSessions = (sessions: readonly SessionItem[]): NeedsYouItem[] =>
+const waitingSessions = (sessions: readonly SessionItem[]): WaitingSession[] =>
   sessions
     .filter((item) => sessionStatus(item.custom) === 'needs-you')
     .map((session) => ({ kind: 'session', id: session.id, session }));
+
+/** Sessions that ask something on the other workers. A worker that can't be reached can't take an answer. */
+export function waitingElsewhere(workers: Readonly<Record<string, WorkerEntry>>, active: string): WaitingSession[] {
+  return Object.entries(workers).flatMap(([workerId, { online, items, projects }]) =>
+    workerId === active || !online
+      ? []
+      : waitingSessions(items).map((item) => {
+          const project = projects.find((p) => p.id === item.session.custom.projectId)?.name;
+          return { ...item, id: `${workerId}:${item.id}`, elsewhere: { workerId, project } };
+        }),
+  );
+}
 
 function requestedReviews(libraries: readonly SharedLibrary[]): NeedsYouItem[] {
   return libraries.flatMap((library) =>
@@ -60,9 +82,10 @@ export function assignedIssues(projects: readonly CloudProject[], issues: readon
 
 /** Everything waiting for this person. Stopped work comes first, then what teammates wait for, then their own tasks. */
 export function needsYou(sources: NeedsYouSources): NeedsYouItem[] {
-  const { sessions, interactions, projects = [], issues = [], libraries = [], drafts = [] } = sources;
+  const { sessions, elsewhere = [], interactions, projects = [], issues = [], libraries = [], drafts = [] } = sources;
   return [
     ...waitingSessions(sessions),
+    ...elsewhere,
     ...interactions.map((interaction) => ({ kind: 'automation' as const, id: interaction.id, interaction })),
     ...requestedReviews(libraries),
     ...outdatedDrafts(libraries, drafts),
@@ -86,7 +109,10 @@ export function neededIn(
   runProject: (runId: string) => string | undefined,
 ) {
   return items.filter((item) => {
-    if (item.kind === 'session') return !item.session.custom.noProject && item.session.custom.projectId === localId;
+    if (item.kind === 'session') {
+      const { noProject, projectId } = item.session.custom;
+      return !item.elsewhere && !noProject && projectId === localId;
+    }
     if (item.kind === 'automation') return runProject(item.interaction.runId) === localId;
     return (item.kind === 'review' ? item.library.project.id : item.project.id) === sharedId;
   });

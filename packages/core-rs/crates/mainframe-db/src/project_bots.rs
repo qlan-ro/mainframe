@@ -10,7 +10,7 @@ use mainframe_types::project_bots::{
 use mainframe_types::time::now_iso8601;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
-use crate::DbError;
+use crate::{DbError, SettingsRepository};
 
 const SELECT: &str = "SELECT id, name, coordinator, instructions, skills, delegation, adapter_id, \
      model, chat_id, personal_id, memory, removed_at FROM project_bots";
@@ -74,6 +74,10 @@ impl ProjectBotsRepository {
         &self.db
     }
 
+    pub(crate) fn settings_store(&self) -> SettingsRepository {
+        SettingsRepository::new(Rc::clone(&self.db))
+    }
+
     /// The project's directory. A project without a coordinator gets Atlas;
     /// nothing else is created.
     pub fn directory(&self, project_id: &str) -> Result<BotDirectory, DbError> {
@@ -103,14 +107,18 @@ impl ProjectBotsRepository {
         let mut stmt = self.db.prepare(&format!(
             "{SELECT} WHERE project_id = ? ORDER BY coordinator DESC, created_at, rowid"
         ))?;
-        let bots = stmt
+        let (bots, removed) = stmt
             .query_map([project_id], row_to_bot)?
-            .collect::<Result<Vec<_>, _>>()?;
+            .collect::<Result<Vec<_>, _>>()?
+            .into_iter()
+            .partition(|bot| bot.removed_at.is_none());
         Ok(BotDirectory {
             revision,
             project_instructions,
             my_instructions,
             bots,
+            removed,
+            coordinator_revision: self.cloud_revision(project_id)?,
         })
     }
 
@@ -228,7 +236,8 @@ impl ProjectBotsRepository {
     /// the chat that holds it.
     pub fn bind_conversation(&self, bot_id: &str, chat_id: &str) -> Result<String, DbError> {
         self.db.execute(
-            "UPDATE project_bots SET chat_id = ? WHERE id = ? AND chat_id IS NULL",
+            "UPDATE project_bots SET chat_id = ? WHERE id = ? AND chat_id IS NULL \
+             AND removed_at IS NULL",
             [chat_id, bot_id],
         )?;
         let bound: Option<String> = self.db.query_row(
@@ -250,12 +259,12 @@ impl ProjectBotsRepository {
             .query_row(
                 "SELECT b.name, b.instructions, COALESCE(b.coordinator AND b.chat_id = ?1, 0), \
                  COALESCE(s.project_instructions, ''), COALESCE(s.my_instructions, ''), \
-                 COALESCE(b.chat_id = ?1, 0), b.skills \
+                 COALESCE(b.chat_id = ?1, 0), b.skills, b.memory \
                  FROM project_bots b LEFT JOIN project_bot_settings s ON s.project_id = b.project_id \
                  WHERE b.chat_id = ?1 OR b.id = (SELECT bot_id FROM project_bot_consults \
                  WHERE chat_id = ?1) OR b.id = (SELECT x.id FROM assistant_handoffs h \
                  JOIN project_bots x ON x.project_id = h.project_id AND x.coordinator = 1 \
-                 WHERE h.chat_id = ?1) LIMIT 1",
+                 AND x.removed_at IS NULL WHERE h.chat_id = ?1) LIMIT 1",
                 [chat_id],
                 |row| {
                     let personal: bool = row.get(2)?;
@@ -270,6 +279,7 @@ impl ProjectBotsRepository {
                         knowledge: Vec::new(),
                         shared: false,
                         skills: serde_json::from_str(&skills).unwrap_or_default(),
+                        memory: row.get(7)?,
                     })
                 },
             )

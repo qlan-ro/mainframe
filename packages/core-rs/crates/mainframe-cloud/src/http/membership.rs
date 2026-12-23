@@ -14,10 +14,10 @@ pub(super) struct CreateProject {
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct Invite {
-    #[serde(rename = "publicKey")]
     public_key: String,
+    proof: String,
 }
 
 #[derive(Deserialize)]
@@ -137,7 +137,7 @@ pub(super) async fn invite(
     Body(input): Body<Invite>,
 ) -> ApiResult<invitations::Created> {
     store
-        .transact(move |tx| invitations::create(tx, &member, &id, &input.public_key))
+        .transact(move |tx| invitations::create(tx, &member, &id, &input.public_key, &input.proof))
         .await
         .map(Data)
 }
@@ -170,10 +170,10 @@ pub(super) async fn preview(
     State(store): State<CloudStore>,
     caller: Caller,
     Body(input): Body<Link>,
-) -> ApiResult<Invitation> {
-    check_attempt(&store, caller).await?;
+) -> ApiResult<invitations::Preview> {
+    let member = check_attempt(&store, caller).await?;
     store
-        .transact(move |tx| invitations::preview(tx, &input.link))
+        .transact(move |tx| invitations::preview(tx, &member, &input.link))
         .await
         .map(Data)
 }
@@ -181,11 +181,11 @@ pub(super) async fn preview(
 pub(super) async fn accept(
     State(store): State<CloudStore>,
     caller: Caller,
-    Body(input): Body<Link>,
+    Body(input): Body<invitations::Acceptance>,
 ) -> ApiResult<Project> {
     let member = check_attempt(&store, caller).await?;
     store
-        .transact(move |tx| invitations::accept(tx, &member, &input.link))
+        .transact(move |tx| invitations::accept(tx, &member, &input))
         .await
         .map(Data)
 }

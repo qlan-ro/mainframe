@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use std::time::Duration;
 
 #[derive(Clone)]
-pub(super) struct Cloud {
+pub(crate) struct Cloud {
     client: Client,
     pub endpoint: String,
 }
@@ -42,7 +42,6 @@ impl Cloud {
             .ok()?;
         Some(Self {
             client,
-
             endpoint: format!("{}/v1/branch-source", url.as_str().trim_end_matches('/')),
         })
     }
@@ -77,7 +76,11 @@ impl Cloud {
         }
     }
 
-    pub async fn pending(&self, s: &Source, dir: &std::path::Path) -> Result<Vec<Grant>, Failure> {
+    pub(super) async fn pending(
+        &self,
+        s: &Source,
+        dir: &std::path::Path,
+    ) -> Result<Vec<Grant>, Failure> {
         let device = Device::load(dir).await.map_err(|_| Failure::Unavailable)?;
         let data = self
             .call(
@@ -88,7 +91,7 @@ impl Cloud {
         serde_json::from_value(data).map_err(|_| Failure::Unavailable)
     }
 
-    pub async fn check(&self, s: &Source, offer: &Grant) -> Result<(), Failure> {
+    pub(super) async fn check(&self, s: &Source, offer: &Grant) -> Result<(), Failure> {
         let data = self
             .call(
                 s,
@@ -101,7 +104,7 @@ impl Cloud {
         Ok(())
     }
 
-    pub async fn end(&self, s: &Source) -> Result<(), Failure> {
+    pub(super) async fn end(&self, s: &Source) -> Result<(), Failure> {
         self.call(s, json!({"action":"end"})).await?;
         Ok(())
     }

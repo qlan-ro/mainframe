@@ -2,7 +2,7 @@
  * ui-prefs — the single persisted store for global UI chrome.
  *
  * Owns sidebar visibility, the committed sidebar width, which list the
- * sidebar shows (`sidebarView`, chosen on the nav rail), the session panel's
+ * sidebar shows (`sidebarView`), the session panel's
  * open bit and per-section open state, and committed sizes for opt-in
  * resizable dialogs. Persisted to localStorage under
  * `mf:ui-prefs` via zustand's persist middleware (mirrors store/tutorial.ts).
@@ -38,9 +38,7 @@ export {
 } from './ui-prefs-migrations';
 
 /**
- * Which list the sidebar hosts; the nav rail selects, the sidebar renders.
- * 'settings' is reachable (⌘, the rail's Settings button, every
- * `useSettingsStore`-adjacent open path) but never restored on boot — see
+ * Which list the sidebar hosts. 'settings' is never restored on boot — see
  * `sanitizeBootSidebarView`.
  */
 export type SidebarView = 'chats' | 'tasks' | 'automations' | 'advisor' | 'settings';

@@ -8,6 +8,7 @@ import type { Chat, NewProjectBot, ProjectBot } from '@qlan-ro/mainframe-types';
 import { ApiRequestError } from '@/lib/api/http';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { openSessionOn } from '@/lib/session-nav';
+import { useOpening } from '@/features/sessions/navigation-turn';
 import { peekRemoteDaemons } from '@/features/daemon/use-daemon-registry';
 import { askWorkerProject, boundProject, forgetBoundProject } from './choose-project';
 import {
@@ -26,7 +27,8 @@ import {
 } from './placement-store';
 import { WorkerUnavailable, conversationStarted, workerApi } from './worker-client';
 
-export type SwitchToWorker = (workerId: string) => Promise<void>;
+/** Does nothing once `isCurrent` says the person has picked something else. */
+export type SwitchToWorker = (workerId: string, isCurrent?: () => boolean) => Promise<void>;
 
 export interface Destination {
   workerId: string;
@@ -36,24 +38,36 @@ export interface Destination {
   adapterId?: string;
 }
 
-const inProject = (chat: Chat, projectId: string) =>
+export const inProject = (chat: Chat, projectId: string) =>
   projectId === MY_WORK ? chat.noProject : chat.projectId === projectId;
 
 export const isPaired = (workerId: string) =>
   workerId === LOCAL_WORKER || peekRemoteDaemons().some((m) => m.id === workerId);
 
 /** Checked on the worker before switching to it, and again on the worker after. */
-export async function openOnWorker(dest: Destination, switchToWorker: SwitchToWorker): Promise<Placed> {
+export async function openOnWorker(
+  dest: Destination,
+  switchToWorker: SwitchToWorker,
+  isCurrent?: () => boolean,
+): Promise<Placed> {
+  const superseded = () => {
+    if (isCurrent?.() === false) throw new Error('Something else was opened.');
+  };
   const api = await workerApi(dest.workerId);
   const { bots } = await api.directory(dest.projectId);
   const bot = bots.find((b) => (dest.botId ? b.id === dest.botId : b.coordinator));
   if (!bot) throw new Error(`This bot is no longer on ${api.label}.`);
+  superseded();
   const opened = await api.open(dest.projectId, bot.id, bot.adapterId ?? dest.adapterId);
-  if (getActiveDaemon().id !== dest.workerId) await switchToWorker(dest.workerId);
+  superseded();
+  useOpening.setState({ session: { workerId: dest.workerId, projectId: dest.projectId, chatId: opened.id } });
+  if (getActiveDaemon().id !== dest.workerId) await switchToWorker(dest.workerId, isCurrent);
+  superseded();
   if (getActiveDaemon().id !== dest.workerId) throw new WorkerUnavailable(`Couldn’t switch to ${api.label}.`);
   const chat = await (await workerApi(dest.workerId)).chat(opened.id);
   if (chat.id !== opened.id || !inProject(chat, dest.projectId))
     throw new Error(`${api.label} didn’t confirm this conversation. Nothing was opened.`);
+  superseded();
   openSessionOn(dest.workerId, chat.id);
   return { workerId: dest.workerId, projectId: dest.projectId, chatId: chat.id };
 }
@@ -79,12 +93,13 @@ export interface HomeArgs {
   /** The existing path: opens the conversation on the active worker. */
   openHere: () => Promise<void>;
   switchToWorker: SwitchToWorker;
+  isCurrent?: () => boolean;
 }
 
 async function goTo(placed: Placed, slot: string, args: HomeArgs) {
   if (placed.workerId === getActiveDaemon().id) return args.openHere();
   const dest = { workerId: placed.workerId, projectId: placed.projectId, adapterId: args.adapterId };
-  pinConversation(slot, await openOnWorker(dest, args.switchToWorker));
+  pinConversation(slot, await openOnWorker(dest, args.switchToWorker, args.isCurrent));
 }
 
 async function chatOn(workerId: string, chatId: string): Promise<Chat | undefined> {
@@ -139,13 +154,20 @@ export async function openHome(args: HomeArgs): Promise<void> {
   if (await startedHere(slot, origin, args)) return;
   const projectId = myWork ? MY_WORK : await workerProject(workerId, origin, args.originName);
   if (!projectId) return;
-  recordOpened(slot, await openOnWorker({ workerId, projectId, adapterId: args.adapterId }, args.switchToWorker));
+  const dest = { workerId, projectId, adapterId: args.adapterId };
+  recordOpened(slot, await openOnWorker(dest, args.switchToWorker, args.isCurrent));
 }
 
-export async function openRemoteBot(bot: RemoteBot, origin: Origin, switchToWorker: SwitchToWorker): Promise<Placed> {
+export async function openRemoteBot(
+  bot: RemoteBot,
+  origin: Origin,
+  switchToWorker: SwitchToWorker,
+  isCurrent?: () => boolean,
+): Promise<Placed> {
   if (boundProject(bot.workerId, origin) !== bot.projectId)
     throw new WorkerUnavailable('This project link changed. Confirm the project on that worker again.');
-  return openOnWorker({ workerId: bot.workerId, projectId: bot.projectId, botId: bot.botId }, switchToWorker);
+  const dest = { workerId: bot.workerId, projectId: bot.projectId, botId: bot.botId };
+  return openOnWorker(dest, switchToWorker, isCurrent);
 }
 
 /** A private specialist on another worker: its definition goes there, and only a reference stays here. */

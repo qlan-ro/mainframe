@@ -45,3 +45,17 @@ it('converts each worker once, so later choices and new projects stay', async ()
   await list('studio', 's1', 's2');
   expect(hidden()).toEqual(['s2']);
 });
+
+it('treats a project that two workers have as one, whichever of its ids a choice names', () => {
+  const prefs = useSidebarPrefs.getState;
+  prefs().setFolded('web-mac', false);
+  prefs().setProjectPinned('web-studio', true);
+  prefs().joinProjects([['web-mac', 'web-studio']]);
+  expect(prefs().folded).toEqual({ 'web-mac': false, 'web-studio': false });
+  expect([...prefs().pinnedProjects].sort()).toEqual(['web-mac', 'web-studio']);
+
+  prefs().setProjectPinned('web-mac', false);
+  prefs().setProjectsHidden(['web-studio'], true);
+  expect(prefs().pinnedProjects).toEqual([]);
+  expect([...hidden()].sort()).toEqual(['web-mac', 'web-studio']);
+});

@@ -1,4 +1,5 @@
-//! Freezing the source of a coding session that moves to another worker.
+//! Chats that stay readable and take no more input: the source of a session
+//! that moved to another worker, and a removed bot's conversations.
 use super::*;
 use mainframe_types::sync::LockExt as _;
 
@@ -20,12 +21,15 @@ impl ChatManager {
         Ok(guard)
     }
 
-    pub(super) fn refuse_if_moved(&self, chat_id: &str) -> Result<(), SendError> {
-        if self.shared.deps.session_move(chat_id)?.is_none() {
+    pub(super) fn refuse_if_read_only(&self, chat_id: &str) -> Result<(), SendError> {
+        let message = if self.shared.deps.session_move(chat_id)?.is_some() {
+            "This session moved to another worker. Continue it there.".to_owned()
+        } else if let Some(bot) = self.shared.deps.removed_bot(chat_id)? {
+            format!("{bot} was removed. You can still read this conversation.")
+        } else {
             return Ok(());
-        }
-        let message = "This session moved to another worker. Continue it there.";
-        Err(AdapterError::DeliveryRejected(message.to_owned()).into())
+        };
+        Err(AdapterError::DeliveryRejected(message).into())
     }
 
     fn move_blocker(&self, chat_id: &str) -> Result<Option<&'static str>, SendError> {

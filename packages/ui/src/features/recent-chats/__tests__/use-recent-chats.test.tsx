@@ -38,10 +38,9 @@ vi.mock('@/lib/tauri/bridge', async (original) => ({
   },
 }));
 
-import { readPersisted } from '@/features/session-tabs/persisted-tabs';
 import { getDraftConfig, setDraftConfig, useDraftConfigStore } from '@/features/sessions/runtime/draft-config';
 import { useShortcutDispatcher } from '@/features/shortcuts/use-shortcut-dispatcher';
-import { useRecentChats } from '../recent-chats';
+import { recentIds, useRecentChats } from '../recent-chats';
 import { useRecentChatNavigation } from '../use-recent-chats';
 
 function App({ dialog }: { dialog?: 'dialog' | 'alertdialog' }) {
@@ -59,7 +58,7 @@ const tabKey = (shiftKey = false) =>
   act(() => void fireEvent.keyDown(window, { code: 'Tab', key: 'Tab', ctrlKey: true, shiftKey }));
 
 beforeEach(() => {
-  useRecentChats.setState({ ids: [] });
+  useRecentChats.setState({ chats: [] });
   useDraftConfigStore.setState({ drafts: new Map() });
   app.set({ mainThreadId: 'a', threadItems: ['a', 'b', 'c'].map((id) => chat(id)) });
 });
@@ -110,19 +109,11 @@ it('knows a sent draft by its chat, so it is one stop and not two', () => {
   render(<App />);
   visit(DRAFT);
   act(() => app.set({ threadItems: [chat('a'), { id: DRAFT, remoteId: 'sent', status: 'regular' }] }));
-  expect(useRecentChats.getState().ids).toEqual(['sent', 'a']);
+  expect(recentIds()).toEqual(['sent', 'a']);
   closeKey();
   expect(onScreen()).toBe('a');
   closeKey();
   expect(onScreen()).toBe(DRAFT);
-});
-
-it('keeps every visited chat in the session list after going back, but no unsent one', () => {
-  app.set({ threadItems: [chat('a'), chat('b'), { id: DRAFT, status: 'new' }] });
-  render(<App />);
-  visit('b', DRAFT);
-  closeKey();
-  expect([...readPersisted().ids].sort()).toEqual(['a', 'b']);
 });
 
 it.each<[string, Item[], 'dialog' | 'alertdialog' | undefined]>([

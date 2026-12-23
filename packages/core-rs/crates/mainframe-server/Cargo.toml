@@ -18,6 +18,10 @@ path = "tests/chat_model_resume.rs"
 name = "routes_attachments_logging"
 path = "tests/routes_attachments_logging.rs"
 
+[[test]]
+name = "routes_voice_secrets"
+path = "tests/routes_voice_secrets.rs"
+
 [lints]
 workspace = true
 
@@ -25,7 +29,6 @@ workspace = true
 test-support = []
 
 [dependencies]
-futures-util = "0.3"
 cssparser.workspace = true
 html5ever.workspace = true
 percent-encoding.workspace = true
@@ -35,6 +38,9 @@ sha2 = { workspace = true }
 axum = { workspace = true }
 tower-http = { workspace = true }
 tokio = { workspace = true }
+tempfile = { workspace = true }
+tokio-util = { workspace = true, features = ["io"] }
+futures-util = "0.3"
 tracing = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -68,12 +74,15 @@ mainframe-launch = { workspace = true }
 mainframe-plugins = { workspace = true }
 mainframe-lsp = { workspace = true }
 reqwest = { workspace = true }
+zeroize = { workspace = true }
+tokio-tungstenite = { workspace = true }
 ignore = { workspace = true }
 grep-searcher = { workspace = true }
 grep-regex = { workspace = true }
 grep-matcher = { workspace = true }
 
 [dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
 tokio = { workspace = true, features = ["test-util"] }
 
 base64 = { workspace = true }
@@ -81,7 +90,6 @@ mainframe-adapter-api = { workspace = true, features = ["test-support"] }
 mainframe-chat = { workspace = true, features = ["test-support"] }
 mainframe-server = { path = ".", features = ["test-support"] }
 mainframe-automations = { workspace = true, features = ["testkit"] }
-tempfile = { workspace = true }
 hmac = { workspace = true }
 sha2 = { workspace = true }
 hex = { workspace = true }

@@ -10,10 +10,9 @@ import {
   oliviaMember,
   ownerProject,
 } from '../../cloud-team/__tests__/fixtures';
-import { DropdownMenu, DropdownMenuContent } from '@/components/ui/dropdown-menu';
 import { mfToast } from '@/lib/toast';
 import { useCloudAccount, type Account } from '../account';
-import { CloudMenuItem } from '../CloudAccess';
+import { CloudAccount } from '../../settings/panes/account/CloudAccount';
 import { useKnownCloud } from '../known';
 import { People } from '../SharedWork';
 import { bindLocalProject, CloudSync, projectAccess, refreshCloud } from '../workspace';
@@ -107,11 +106,7 @@ it('clears saved shared content on sign-out, even without a live session', async
   expect(localStorage.getItem(STORED)).toContain('Olivia');
   render(
     <>
-      <DropdownMenu open>
-        <DropdownMenuContent>
-          <CloudMenuItem onSignIn={vi.fn()} onSignOutEverywhere={vi.fn()} />
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <CloudAccount />
       <People local={local} />
     </>,
   );

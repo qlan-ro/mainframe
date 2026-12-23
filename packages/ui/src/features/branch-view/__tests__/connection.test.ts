@@ -5,7 +5,10 @@ import { follow } from '../connection';
 import { CODE, relayGrant } from './fake-daemon';
 
 vi.mock('@/lib/host', () => ({ getHost: () => ({ daemon: { port: async () => 38001 } }) }));
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 const share = makeDetail();
 const grant = relayGrant(share);
@@ -38,4 +41,34 @@ it.each([
   expect(urls).toEqual(['http://127.0.0.1:38001/api/relay/device', 'http://127.0.0.1:38001/api/relay/view']);
   expect(failed).toHaveBeenCalledWith(expected);
   expect(receive.mock.calls).toEqual(expected ? [] : [[makeFrame()]]);
+});
+
+it('keeps a slow first frame alive while progress arrives and gives up when it stops', async () => {
+  vi.useFakeTimers();
+  const frame = makeFrame();
+  let body!: ReadableStreamDefaultController<Uint8Array>;
+  let aborted = false;
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('/device')) return Response.json({ data: { publicKey: grant.binding.viewer.publicKey } });
+    init.signal?.addEventListener('abort', () => {
+      aborted = true;
+      body.error(new Error('aborted'));
+    });
+    await new Promise((resolve) => setTimeout(resolve, 15_000));
+    return new Response(new ReadableStream({ start: (controller) => void (body = controller) }));
+  });
+  const receive = vi.fn();
+  const failed = vi.fn();
+  follow(account, share, receive, failed);
+  await vi.advanceTimersByTimeAsync(25_000);
+  for (let part = 0; part < 6; part++) {
+    body.enqueue(new TextEncoder().encode('\n'));
+    await vi.advanceTimersByTimeAsync(5000);
+  }
+  expect(aborted).toBe(false);
+  body.enqueue(new TextEncoder().encode(JSON.stringify(frame) + '\n'));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(receive).toHaveBeenCalledExactlyOnceWith(frame);
+  await vi.advanceTimersByTimeAsync(7000);
+  expect(failed).toHaveBeenCalledOnce();
 });

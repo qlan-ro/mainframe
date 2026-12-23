@@ -1,5 +1,5 @@
 mod answer;
-mod auth;
+pub(crate) mod auth;
 #[cfg(test)]
 mod auth_tests;
 pub mod clients;

@@ -1,5 +1,6 @@
 mod access;
 pub(crate) mod keys;
+mod meter;
 pub(crate) mod socket;
 
 use crate::{ApiError, access::Access, secret, store::new_id};
@@ -98,6 +99,7 @@ impl Relay {
             Kind::Handoff => access::handoff,
         };
         let binding = read(tx, access, id, viewer)?;
+        let introduction = access::introduction(tx, &binding.viewer, &binding.owner)?;
         let mut links = self.lock()?;
         capacity(&links, &binding)?;
         let connection_id = new_id();
@@ -120,6 +122,7 @@ impl Relay {
         );
         tokio::spawn(socket::pair(
             Arc::downgrade(self),
+            kind,
             connection_id.clone(),
             w,
             v,
@@ -129,9 +132,12 @@ impl Relay {
             connection_id,
             ticket,
             binding,
+            introduction,
         })
     }
 
+    /// Every stream the owner has not answered, even before the viewer connects. A viewer that
+    /// first has to confirm the owner's key never pairs, and the owner needs to hear of it.
     pub(crate) fn pending(
         &self,
         tx: &Transaction<'_>,
@@ -148,7 +154,6 @@ impl Relay {
                 && b.resource_id == id
                 && b.owner == owner
                 && link.worker.is_some()
-                && link.viewer.is_none()
                 && link.verify(tx).is_ok()
             {
                 link.owner_session = access.session_id.clone();
@@ -156,6 +161,7 @@ impl Relay {
                     connection_id: connection_id.clone(),
                     ticket: link.worker_ticket.clone(),
                     binding: b.clone(),
+                    introduction: access::introduction(tx, &b.owner, &b.viewer)?,
                 });
             }
         }

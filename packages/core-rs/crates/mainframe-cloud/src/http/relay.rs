@@ -1,4 +1,4 @@
-use crate::{ApiError, ApiResult, Body, Caller, CloudStore, relay::keys};
+use crate::{ApiResult, Body, Caller, CloudStore, handoffs, relay::keys};
 use axum::{
     Router,
     extract::{Path, State},
@@ -64,17 +64,7 @@ async fn source(
     let relay = store.relay.clone();
     super::project(store, caller, id, move |tx, a| {
         let owner = keys::register(tx, a, &input.public_key)?;
-        let updated = tx.execute(
-            "UPDATE handoff_offers SET public_key=?1 WHERE id=?2 AND project_id=?3
-            AND owner_id=?4 AND status='accepted' AND (public_key IS NULL OR public_key=?1)",
-            rusqlite::params![input.public_key, offer, a.project.id, a.membership_id()],
-        )?;
-        if updated != 1 {
-            return Err(ApiError::not_found(
-                "handoff_not_found",
-                "This hand-off is unavailable.",
-            ));
-        }
+        handoffs::bind(tx, a, &offer, &input.public_key)?;
         relay.pending(tx, a, Kind::Handoff, &offer, owner)
     })
     .await

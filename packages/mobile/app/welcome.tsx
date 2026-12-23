@@ -4,6 +4,7 @@ import { KeyboardAvoidingView, Platform, View } from 'react-native';
 import { router } from 'expo-router';
 import { Uniwind } from 'uniwind';
 import { setAuthToken, setDaemonUrl, setDeviceId } from '../lib/auth';
+import { cloudOrigin } from '../lib/cloud/account';
 import { daemonClient } from '../lib/daemon-client';
 import { getDeviceUuid } from '../lib/device-id';
 import { useSettingsStore } from '../store/settings';
@@ -103,7 +104,14 @@ export default function WelcomeScreen() {
     <KeyboardAvoidingView className="flex-1 bg-mv-window-bg" behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <View testID="welcome-screen" className="flex-1">
         {step === 'url' ? (
-          <UrlStep url={url} onChangeUrl={setUrl} error={error} loading={loading} onConnect={handleConnect} />
+          <UrlStep
+            url={url}
+            onChangeUrl={setUrl}
+            error={error}
+            loading={loading}
+            onConnect={handleConnect}
+            onInvitation={cloudOrigin() ? () => router.push('/invite') : undefined}
+          />
         ) : (
           <CodeStep
             code={code}

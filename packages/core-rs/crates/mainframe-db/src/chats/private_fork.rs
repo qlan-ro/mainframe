@@ -64,8 +64,8 @@ impl ChatsRepository {
                 now
             ],
         )?;
-        if let Some((move_id, path)) = &fork.continuation {
-            crate::continuations::activate(&tx, &new_chat.project_id, move_id, &id, path)?;
+        if let Some(checkout) = &fork.continuation {
+            crate::continuations::activate(&tx, &new_chat.project_id, &id, checkout)?;
         }
         let chat = self.get_inserted(&id)?;
         tx.commit()?;

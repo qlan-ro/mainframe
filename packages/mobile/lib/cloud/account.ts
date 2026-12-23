@@ -1,107 +1,139 @@
 import { create } from 'zustand';
 import {
-  CloudError,
   createCloudApi,
-  cloudRequester,
   type CloudApi,
   type CloudProfile,
   type CloudTransport,
 } from '@qlan-ro/mainframe-client-core/api/cloud';
-import { ensureLive, httpsOrigin, requestJson } from './https';
+import type { CloudGrant } from '@qlan-ro/mainframe-client-core/api/cloud-auth';
+import { httpsOrigin } from './https';
+import { isTransient, pause } from './retry';
+import { accessFrom, CloudSession } from './session';
+import { forget, load, save, type SavedSession } from './vault';
 
 export type Account = { profile: CloudProfile; api: CloudApi; signal: AbortSignal; transport: CloudTransport };
-export const useCloudAccount = create<{ account: Account | null }>(() => ({ account: null }));
 
-let active: AbortController | undefined;
-let expiry: ReturnType<typeof setTimeout> | undefined;
+/** `ended` is set when Cloud, not the person, closed the session. */
+export const useCloudAccount = create<{ account: Account | null; restoring: boolean; ended: boolean }>(() => ({
+  account: null,
+  restoring: false,
+  ended: false,
+}));
+
+const PROFILE_RETRY = 5000;
+let active: CloudSession | undefined;
 
 export function cloudOrigin() {
   return httpsOrigin(process.env.EXPO_PUBLIC_MAINFRAME_CLOUD_URL);
 }
 
-export function signOutOfCloud() {
-  const old = active;
+function clear(ended: boolean) {
+  const session = active;
   active = undefined;
-  clearTimeout(expiry);
-  useCloudAccount.setState({ account: null });
-  old?.abort();
+  void forget('cloud_session');
+  useCloudAccount.setState({ account: null, restoring: false, ended });
+  session?.close();
+  return session;
 }
 
-function transport(origin: string, signal: AbortSignal, token?: string): CloudTransport {
-  return async ({ method, path, body }) => {
-    const releasing = method === 'POST' && path.endsWith('/access/release');
-    if (!releasing) ensureLive(signal);
-    const url = new URL(path, origin);
-    if (url.origin !== origin || !url.pathname.startsWith('/v1/')) throw new Error('Invalid Cloud request.');
-    const reply = await requestJson(url.href, { method, token, body }, releasing ? undefined : signal);
-    if (!releasing) ensureLive(signal);
-    if (reply.status === 401 && active?.signal === signal) signOutOfCloud();
-    return reply;
-  };
+function open(saved: SavedSession, grant?: CloudGrant) {
+  const { origin } = saved;
+  const session: CloudSession = new CloudSession(
+    origin,
+    saved.refreshToken,
+    {
+      rotated: async (refreshToken) => {
+        if (active !== session) return;
+        saved.refreshToken = refreshToken;
+        await save('cloud_session', saved);
+      },
+      ended: () => active === session && clear(true),
+    },
+    grant && accessFrom(grant),
+  );
+  active = session;
+  return session;
 }
 
-type Challenge = { userCode: string; verificationUri: string; deviceCode: string; interval: number; expiresIn: number };
-type Grant = { accessToken: string; expiresIn: number };
-
-function pause(ms: number, signal: AbortSignal) {
-  ensureLive(signal);
-  return new Promise<void>((resolve, reject) => {
-    const cancel = () => {
-      clearTimeout(timer);
-      reject(signal.reason);
-    };
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', cancel);
-      resolve();
-    }, ms);
-    signal.addEventListener('abort', cancel, { once: true });
-  });
+function show(session: CloudSession, profile: CloudProfile) {
+  const { transport, signal } = session;
+  const account = { profile, api: createCloudApi(transport), signal, transport };
+  useCloudAccount.setState({ account, restoring: false, ended: false });
 }
 
-async function waitForGrant(origin: string, signal: AbortSignal, challenge: Challenge) {
-  const request = cloudRequester(transport(origin, signal));
-  const deadline = Date.now() + challenge.expiresIn * 1000;
-  let interval = Math.max(1, challenge.interval || 5) * 1000;
-  while (Date.now() + interval < deadline) {
-    await pause(interval, signal);
+/** Cloud issued the session already, so a lost reply here is retried rather than starting sign-in again. */
+async function readProfile(session: CloudSession) {
+  const api = createCloudApi(session.transport);
+  for (;;) {
     try {
-      return await request<Grant>('/v1/auth/token', 'POST', { deviceCode: challenge.deviceCode });
+      return await api.me();
     } catch (error) {
-      if (!(error instanceof CloudError)) throw error;
-      if (error.code === 'slow_down') interval += 5000;
-      else if (error.code !== 'authorization_pending') throw error;
+      if (session.signal.aborted || !isTransient(error)) throw error;
+      await pause(PROFILE_RETRY, session.signal);
     }
   }
-  throw new Error('The code expired. Start sign-in again.');
 }
 
-function validChallenge(challenge: Challenge) {
-  return Boolean(challenge.userCode && challenge.deviceCode && httpsOrigin(challenge.verificationUri));
-}
-
-export async function beginCloudSignIn() {
-  const origin = cloudOrigin();
-  if (!origin) throw new Error('Mainframe Cloud is unavailable in this build.');
-  signOutOfCloud();
-  const pending = new AbortController();
-  active = pending;
-  const { signal } = pending;
-  const challenge = await cloudRequester(transport(origin, signal))<Challenge>('/v1/auth/device', 'POST');
-  ensureLive(signal);
-  if (!validChallenge(challenge)) throw new Error('Invalid sign-in link.');
-  const cancel = () => {
-    if (active === pending && !useCloudAccount.getState().account) signOutOfCloud();
-  };
-  async function finish() {
-    const { accessToken, expiresIn } = await waitForGrant(origin!, signal, challenge);
-    if (!accessToken || !Number.isFinite(expiresIn) || expiresIn <= 0) throw new Error('Sign-in expired.');
-    const connection = transport(origin!, signal, accessToken);
-    const api = createCloudApi(connection);
-    const profile = await api.me();
-    ensureLive(signal);
-    if (!profile.id || !profile.email) throw new Error('Couldn’t verify this account.');
-    expiry = setTimeout(signOutOfCloud, Math.min(expiresIn * 1000, 2147483647));
-    useCloudAccount.setState({ account: { profile, api, signal, transport: connection } });
+async function identify(session: CloudSession, saved: SavedSession) {
+  try {
+    const { id, name } = await readProfile(session);
+    if (!id) throw new Error('Couldn’t verify this account.');
+    if (active !== session) return;
+    saved.profile = { id, name };
+    void save('cloud_session', saved);
+    show(session, saved.profile);
+  } catch (error) {
+    if (active === session) void signOutOfCloud();
+    throw error;
   }
-  return { code: challenge.userCode, url: challenge.verificationUri, cancel, finish };
+}
+
+export async function adoptGrant(origin: string, grant: CloudGrant, cancelled: AbortSignal) {
+  const { refreshToken, refreshExpiresIn } = grant;
+  const saved: SavedSession = { origin, refreshToken, expiresAt: Date.now() + refreshExpiresIn * 1000 };
+  const session = open(saved, grant);
+  const cancel = () => active === session && void signOutOfCloud();
+  cancelled.addEventListener('abort', cancel);
+  try {
+    if (cancelled.aborted) return cancel();
+    await save('cloud_session', saved);
+    await identify(session, saved);
+  } finally {
+    cancelled.removeEventListener('abort', cancel);
+  }
+}
+
+/** Brings the last session back without waiting for the network. True when someone is signed in. */
+export async function restoreCloudAccount() {
+  const origin = cloudOrigin();
+  if (!origin || active) return Boolean(active);
+  useCloudAccount.setState({ restoring: true });
+  const saved = await load('cloud_session', origin);
+  if (!saved || active) {
+    useCloudAccount.setState({ restoring: false });
+    return Boolean(active);
+  }
+  const session = open(saved);
+  if (saved.profile) show(session, saved.profile);
+  else void identify(session, saved).catch(() => {});
+  return true;
+}
+
+/** Signs out here at once. Resolves false when Cloud could not be told. */
+export async function signOutOfCloud() {
+  const session = clear(false);
+  return session
+    ? session.revoke().then(
+        () => true,
+        () => false,
+      )
+    : true;
+}
+
+/** Signs out here only once Cloud confirms every device is out. */
+export async function signOutEverywhere() {
+  const session = active;
+  if (!session) return;
+  await session.revoke(true);
+  if (active === session) clear(false);
 }

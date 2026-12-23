@@ -6,6 +6,7 @@ export interface Names {
   local: (projectId: string) => string | undefined;
   /** The id of the project an automation run belongs to, once known. */
   run: (runId: string) => string | undefined;
+  worker: (workerId: string) => string;
 }
 
 export interface NeedsYouText {
@@ -18,9 +19,14 @@ export interface NeedsYouText {
 export function describeNeed(item: NeedsYouItem, names: Names): NeedsYouText {
   switch (item.kind) {
     case 'session': {
-      const { title, custom } = item.session;
-      const project = custom.noProject ? 'No project' : names.local(custom.projectId);
-      return { title: title || 'Untitled session', ask: 'Waiting for your answer', project };
+      const { session, elsewhere } = item;
+      const { noProject, projectId } = session.custom;
+      const project = elsewhere ? elsewhere.project : names.local(projectId);
+      return {
+        title: session.title || 'Untitled session',
+        ask: elsewhere ? `Waiting for you on ${names.worker(elsewhere.workerId)}` : 'Waiting for your answer',
+        project: noProject ? 'No project' : project,
+      };
     }
     case 'automation': {
       const projectId = names.run(item.interaction.runId);

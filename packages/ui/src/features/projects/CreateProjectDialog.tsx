@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FolderPlus, Sparkles, X } from 'lucide-react';
+import { Brain, FolderPlus, X } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -18,6 +18,7 @@ import { useCreationWorker } from './use-creation-worker';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { reloadProjects } from '@/store/projects';
 import { useOpenBot } from './bot-directory';
+import { folderName } from './folder-name';
 
 interface FoldersProps {
   folders: string[];
@@ -25,7 +26,7 @@ interface FoldersProps {
   disabled: boolean;
 }
 
-export function FolderLinks({ folders, change, disabled }: FoldersProps) {
+function FolderLinks({ folders, change, disabled }: FoldersProps) {
   const pick = useDirectoryPicker((s) => s.pickDirectory);
   async function add() {
     const path = await pick({ mode: 'directory' });
@@ -76,6 +77,11 @@ export function CreateProjectDialog({ close }: { close: () => void }) {
   const daemon = useCreationWorker(close);
   const port = useDaemonPort();
   const openHome = useOpenBot();
+  function link(paths: string[]) {
+    const added = paths.find((path) => !folders.includes(path));
+    if (added) setName((typed) => (typed.trim() ? typed : folderName(added)));
+    setFolders(paths);
+  }
   async function submit() {
     if (!name.trim() || busy) return;
     setBusy(true);
@@ -101,7 +107,9 @@ export function CreateProjectDialog({ close }: { close: () => void }) {
       <DialogContent className="sm:max-w-md" showCloseButton={!busy}>
         <DialogHeader>
           <DialogTitle>Add project</DialogTitle>
-          <DialogDescription>Start with a name. You can connect folders now or later.</DialogDescription>
+          <DialogDescription>
+            Type a name, or add a folder to use its name. You can connect more folders later.
+          </DialogDescription>
         </DialogHeader>
         <form
           className="grid gap-4"
@@ -120,9 +128,9 @@ export function CreateProjectDialog({ close }: { close: () => void }) {
               disabled={busy}
             />
           </Label>
-          <FolderLinks folders={folders} change={setFolders} disabled={busy} />
+          <FolderLinks folders={folders} change={link} disabled={busy} />
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Sparkles className="size-4" />
+            <Brain className="size-4" />
             Atlas will coordinate this project.
           </div>
           {error && (

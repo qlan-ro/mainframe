@@ -7,6 +7,7 @@ import { useDraftReturnTarget } from '../new-thread/use-draft-return-target';
 import { useDraftConfigStore } from '../runtime/draft-config';
 import { resetNewThreadDraft } from '../new-thread/reset-new-thread-draft';
 import { markDraftDiscarded } from '../new-thread/discarded-drafts';
+import { takeTurn, useIsSelectionElsewhere } from '../navigation-turn';
 import { useDraftNavigationCleanup } from './use-draft-navigation-cleanup';
 
 export interface DraftRowState {
@@ -25,12 +26,15 @@ export function useDraftRow(allItems: SessionItem[]): DraftRowState {
 
   const model: DraftRowModel | null =
     draftCfg != null && draftId != null ? { newThreadId: draftId, projectId: draftCfg.projectId } : null;
-  const selected = model != null && mainThreadId === model.newThreadId;
+  const elsewhere = useIsSelectionElsewhere();
+  const selected = model != null && mainThreadId === model.newThreadId && !elsewhere;
 
   useDraftNavigationCleanup(newThreadId, mainThreadId);
 
   const onSelect = useCallback(() => {
-    if (model != null) aui.threads.switchToThread(model.newThreadId);
+    if (model == null) return;
+    takeTurn();
+    aui.threads.switchToThread(model.newThreadId);
   }, [model, aui]);
 
   const onDiscard = useCallback(() => {

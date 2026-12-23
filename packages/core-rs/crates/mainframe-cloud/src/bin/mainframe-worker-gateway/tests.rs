@@ -8,9 +8,9 @@ use std::time::Duration;
 
 use axum::Json;
 use axum::body::Bytes;
-use axum::extract::{Request, State};
+use axum::extract::{DefaultBodyLimit, Request, State};
 use axum::response::Response;
-use axum::routing::{any, get, post};
+use axum::routing::{get, post};
 use hyper_util::rt::TokioIo;
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -87,6 +87,10 @@ async fn echo(State(daemon): State<Arc<Mutex<Daemon>>>, request: Request) -> Res
     response
 }
 
+async fn size(body: Bytes) -> String {
+    body.len().to_string()
+}
+
 async fn stream() -> Response {
     let every = tokio::time::interval(Duration::from_millis(20));
     let ticks = futures_util::stream::unfold((every, 0_u32), |(mut every, n)| async move {
@@ -147,6 +151,7 @@ pub(super) async fn harness() -> Harness {
         Router::new()
             .route("/", any(socket_echo))
             .route("/api/chats/stream", get(stream))
+            .route(MOVE_ROUTE, any(size).layer(DefaultBodyLimit::disable()))
             .fallback(echo)
             .with_state(daemon.clone()),
     )
