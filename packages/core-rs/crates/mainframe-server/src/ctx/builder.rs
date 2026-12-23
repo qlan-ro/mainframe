@@ -23,6 +23,7 @@ pub struct AppCtxBuilder {
     automations: Option<Option<Arc<AutomationsEngine>>>,
     orchestration: Option<Arc<OrchestrationService>>,
     quota: Option<Arc<dyn QuotaService>>,
+    voice: Option<Arc<crate::voice::VoiceService>>,
     version: Option<String>,
     port: Option<u16>,
     auth_secret: Option<Option<String>>,
@@ -57,6 +58,7 @@ impl AppCtxBuilder {
             automations: None,
             orchestration: None,
             quota: None,
+            voice: None,
             version: None,
             port: None,
             auth_secret: None,
@@ -136,6 +138,10 @@ impl AppCtxBuilder {
     }
     pub fn quota(mut self, value: Arc<dyn QuotaService>) -> Self {
         self.quota = Some(value);
+        self
+    }
+    pub fn voice(mut self, value: Arc<crate::voice::VoiceService>) -> Self {
+        self.voice = Some(value);
         self
     }
     pub fn version(mut self, value: String) -> Self {

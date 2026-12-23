@@ -76,7 +76,11 @@ impl Cloud {
         }
     }
 
-    pub async fn pending(&self, s: &Source, dir: &std::path::Path) -> Result<Vec<Grant>, Failure> {
+    pub(super) async fn pending(
+        &self,
+        s: &Source,
+        dir: &std::path::Path,
+    ) -> Result<Vec<Grant>, Failure> {
         let device = Device::load(dir).await.map_err(|_| Failure::Unavailable)?;
         let data = self
             .call(
@@ -87,7 +91,7 @@ impl Cloud {
         serde_json::from_value(data).map_err(|_| Failure::Unavailable)
     }
 
-    pub async fn check(&self, s: &Source, offer: &Grant) -> Result<(), Failure> {
+    pub(super) async fn check(&self, s: &Source, offer: &Grant) -> Result<(), Failure> {
         let data = self
             .call(
                 s,
