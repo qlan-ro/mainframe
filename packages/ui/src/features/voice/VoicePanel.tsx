@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { VoiceMode } from '@qlan-ro/mainframe-types';
 import type { CaptionPiece } from '@qlan-ro/mainframe-client-core/voice/captions';
 import { Button } from '@/components/ui/button';
@@ -12,6 +12,21 @@ import { VoiceStateIcon } from './VoiceStateIcon';
 import type { VoiceView } from './voice-view';
 
 const CAPTION_CHARS = 160;
+
+/** Waits a frame, as a chat that opens focuses its message box first, and stays away once the person typed or clicked. */
+function focusUnlessUsed(panel: RefObject<HTMLElement | null>): void {
+  const used = new AbortController();
+  const frame = requestAnimationFrame(() => {
+    used.abort();
+    panel.current?.focus();
+  });
+  for (const input of ['keydown', 'pointerdown'])
+    window.addEventListener(input, () => cancelAnimationFrame(frame), {
+      capture: true,
+      once: true,
+      signal: used.signal,
+    });
+}
 
 /** The end of a caption: the newest words are the ones to read. */
 function tail(text: string): string {
@@ -106,8 +121,7 @@ function usePanelPresence(name: string) {
   useEffect(() => {
     if (focus !== 'panel') return;
     useVoiceUi.setState({ focus: null });
-    // A chat that opens focuses its message box first.
-    requestAnimationFrame(() => panel.current?.focus());
+    focusUnlessUsed(panel);
   }, [focus]);
   return panel;
 }
