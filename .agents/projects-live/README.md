@@ -59,6 +59,14 @@ To see an agent do something else, write its turns as JSON and `play` the file. 
 ]
 ```
 
+`{ "ask": "npm publish" }` stops the turn until the person answers a permission request on screen. The script goes on whatever they answer.
+
+### Voice
+
+The page gets the local voice token from its daemon's `config.json`, as the desktop app would hand it over. The browser is muted and has a fake microphone, so nothing is recorded or played on the Mac. It plays `<run>/microphone-<person>.wav` once, from the moment the microphone opens. The file must be there before `up`. Without it the fake microphone beeps. For more than one sentence, replace `getUserMedia` in the page. Keep that track from going quiet altogether: OpenAI's clock stops while it gets no audio.
+
+Voice calls the real OpenAI service with the key you enter in Settings, and it costs money.
+
 Each person's checkout has the `origin` remote `https://localhost:<port + 3>/git/storefront.git`, which `front` serves, so a clone or a hand-off can use it.
 
 ## What keeps it apart from the installed app

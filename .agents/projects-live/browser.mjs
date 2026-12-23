@@ -29,6 +29,11 @@ const context = await chromium.launchPersistentContext(path.join(RUN, 'browser',
     `--remote-debugging-port=${person.browser}`,
     `--host-resolver-rules=MAP github.com:443 127.0.0.1:${PORTS.tls}, MAP *.${WORKER_DOMAIN}:443 127.0.0.1:${PORTS.tls}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost`,
     '--ignore-certificate-errors',
+    // Never the real microphone: it hears this file from the start each time the app opens it.
+    '--use-fake-device-for-media-stream',
+    '--use-fake-ui-for-media-stream',
+    `--use-file-for-fake-audio-capture=${path.join(RUN, `microphone-${person.key}.wav`)}%noloop`,
+    '--mute-audio',
   ],
 });
 /** What the window complains about goes to `logs/browser-<person>.log`. */
@@ -58,7 +63,7 @@ await context.addInitScript(() => {
 const drawn = path.join(RUN, `drawn-${person.key}`);
 rmSync(drawn, { force: true });
 const page = context.pages()[0] ?? (await context.newPage());
-await page.goto(`http://localhost:${person.ui}`);
+await page.goto(`http://localhost:${person.ui}`, { timeout: 120_000 });
 await page.locator('#root button').first().waitFor({ timeout: 120_000 });
 writeFileSync(drawn, '');
 context.on('close', () => process.exit(0));
