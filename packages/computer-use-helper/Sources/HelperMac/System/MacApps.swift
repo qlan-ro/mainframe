@@ -108,9 +108,9 @@ public final class MacApps: Apps {
         let path = url.resolvingSymlinksInPath().path
         guard let bundle = Bundle(path: path), let bundleId = bundle.bundleIdentifier else { return .notFound }
         let code = process.map { CodeIdentity(pid: $0.pid) } ?? CodeIdentity(path: path)
-        let claimed = code.bundleIds.union([bundleId]).union(surroundingIds(of: url))
+        let claimed = code.bundleIds.union([bundleId]).union(surroundingIds(of: url, bundleId))
         let kind = AppKind(bundle, webApps: webApps)
-        if claimed.contains(where: Blocked.contains) || kind.isBlocked { return .blocked }
+        if claimed.contains(where: Blocked.contains) || kind.isBlocked || isPartOfMacOS(path) { return .blocked }
         let info = bundle.localizedInfoDictionary ?? [:]
         let plist = bundle.infoDictionary ?? [:]
         let name = [info, plist].lazy
@@ -123,8 +123,19 @@ public final class MacApps: Apps {
                 process: process))
     }
 
+    /// The Dock, the installer and everything else that acts for macOS itself. Finder is an app for people.
+    nonisolated static func isPartOfMacOS(_ path: String) -> Bool {
+        let folder = "/system/library/coreservices/"
+        let path = path.lowercased()
+        return path.hasPrefix(folder) && path != folder + "finder.app"
+    }
+
+    /// The iOS Simulator, and Device Hub, which shows it since Xcode 27. Both are in Xcode and stay allowed.
+    nonisolated private static let simulators = ["com.apple.iphonesimulator", "com.apple.dt.devices"]
+
     /// A helper app inside a blocked one is that app too.
-    nonisolated private static func surroundingIds(of url: URL) -> [String] {
+    nonisolated private static func surroundingIds(of url: URL, _ bundleId: String) -> [String] {
+        if simulators.contains(bundleId.lowercased()) { return [] }
         var ids: [String] = []
         var folder = url.resolvingSymlinksInPath().deletingLastPathComponent()
         while folder.path != "/" {

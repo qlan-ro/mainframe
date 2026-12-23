@@ -47,6 +47,19 @@ struct SystemTests {
         #expect(MacApps.describe(URL(filePath: "/System/Applications"), process: nil, webApps: []) == .notFound)
     }
 
+    @Test func whatActsForMacOSIsBlockedAndFinderIsNot() {
+        let folder = "/System/Library/CoreServices/"
+        for name in ["Installer.app", "Spotlight.app", "Applications/Directory Utility.app", "Finder.app/Contents/Helper.app"] {
+            #expect(MacApps.isPartOfMacOS(folder + name), "\(name)")
+        }
+        #expect(!MacApps.isPartOfMacOS(folder + "Finder.app") && !MacApps.isPartOfMacOS("/Applications/Shop.app"))
+        #expect(MacApps.describe(URL(filePath: folder + "Dock.app"), process: nil, webApps: []) == .blocked)
+        guard case .app = MacApps.describe(URL(filePath: folder + "Finder.app"), process: nil, webApps: []) else {
+            Issue.record("Finder can be asked for")
+            return
+        }
+    }
+
     @Test func aRenamedOrNestedBlockedAppIsStillBlocked() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -59,6 +72,11 @@ struct SystemTests {
         }
         _ = try app("Outer.app", "com.apple.Terminal")
         #expect(MacApps.describe(try app("Outer.app/Contents/Helper.app", "com.example.helper"), process: nil, webApps: []) == .blocked)
+        _ = try app("Xcode.app", "com.apple.dt.Xcode")
+        for id in ["com.apple.iphonesimulator", "com.apple.dt.Devices"] {
+            #expect(MacApps.describe(try app("Xcode.app/Contents/\(id).app", id), process: nil, webApps: []) != .blocked)
+        }
+        #expect(MacApps.describe(try app("Xcode.app/Contents/Tool.app", "com.example.tool"), process: nil, webApps: []) == .blocked)
         #expect(MacApps.describe(try app("Notes.app", "com.googlecode.iterm2"), process: nil, webApps: []) == .blocked)
         guard case .app(let unsigned) = MacApps.describe(try app("Shop.app", "com.example.Shop"), process: nil, webApps: []) else {
             Issue.record("an unsigned app can still be asked for")

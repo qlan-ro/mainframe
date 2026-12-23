@@ -45,7 +45,7 @@ import Testing
         try await rig.untilPanel()
     }
 
-    @Test(arguments: ["com.apple.Terminal", "ro.qlan.mainframe", "COM.APPLE.SECURITYAGENT", "com.microsoft.VSCodeInsiders"])
+    @Test(arguments: ["com.apple.Terminal", "ro.qlan.mainframe", "COM.APPLE.SECURITYAGENT", "com.microsoft.VSCodeInsiders", "com.apple.Automator", "com.raycast.macos"])
     func aBlockedAppIsNeverAsked(_ bundleId: String) async throws {
         #expect(try await rig.answer(rig.ask(app: .bundleId(bundleId))) == .blocked)
         #expect(rig.panels.count == 0)
