@@ -70,6 +70,7 @@ export function daemonEnv(key, port) {
     E2E_MOCK_SWITCH: '1',
     E2E_RECORDING_KEY_MOCK_CLI_B: 'actions',
     E2E_MOCK_FORK: '1',
+    E2E_MOCK_MAX_DELAY_MS: '60000',
   };
 }
 
