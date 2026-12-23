@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { problemText } from '@/features/credentials/problems';
@@ -20,28 +20,37 @@ const ENDED: Record<Exclude<RequestState, 'waiting'>, { label: string; text: str
   answered: { label: 'Answered', text: 'It was approved or declined on another device.' },
 };
 
-/** The requests of this worker: waiting ones first, then what became of the last ones. */
-export function RequestList({
-  workerId,
-  worker,
-  canApprove,
-}: {
+interface Props {
   workerId: string;
   worker: string;
   canApprove: boolean;
-}) {
+}
+
+/** The requests of this worker: the waiting ones, then what became of the last ones. */
+export function RequestList({ workerId, ...row }: Props) {
   const { workerId: owner, items } = useCredentialRequests();
-  if (owner !== workerId || !items.length) return null;
+  if (owner !== workerId) return null;
   const waiting = items.filter((item) => item.state === 'waiting');
   const ended = items.filter((item) => item.state !== 'waiting').reverse();
   return (
-    <section className="grid gap-1" data-testid="credentials-requests" aria-labelledby="credentials-requests-title">
-      <h2 id="credentials-requests-title" className="text-sm font-semibold">
-        {waiting.length ? 'Waiting for your approval' : 'Recent requests'}
+    <>
+      <Group title="Waiting for your approval" items={waiting} {...row} />
+      <Group title="Recent requests" items={ended} {...row} />
+    </>
+  );
+}
+
+function Group({ title, items, ...row }: Omit<Props, 'workerId'> & { title: string; items: TrackedRequest[] }) {
+  const id = useId();
+  if (!items.length) return null;
+  return (
+    <section className="grid gap-1" aria-labelledby={id}>
+      <h2 id={id} className="text-sm font-semibold">
+        {title}
       </h2>
       <ul className="divide-y divide-border">
-        {[...waiting, ...ended].map((item) => (
-          <RequestRow key={item.request.id} item={item} worker={worker} canApprove={canApprove} />
+        {items.map((item) => (
+          <RequestRow key={item.request.id} item={item} {...row} />
         ))}
       </ul>
     </section>
@@ -89,9 +98,9 @@ function RequestRow({ item, worker, canApprove }: { item: TrackedRequest; worker
           {ended.label}
         </Badge>
       ) : (
-        <div className="flex gap-2">
+        <div className="flex gap-1">
           <Button
-            variant="outline"
+            variant="ghost"
             size="sm"
             disabled={busy}
             data-testid={`credentials-decline-${request.id}`}
@@ -101,6 +110,7 @@ function RequestRow({ item, worker, canApprove }: { item: TrackedRequest; worker
           </Button>
           {canApprove && (
             <Button
+              variant="outline"
               size="sm"
               disabled={busy}
               data-testid={`credentials-review-${request.id}`}

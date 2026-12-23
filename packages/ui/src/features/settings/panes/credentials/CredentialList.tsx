@@ -55,7 +55,7 @@ function Row({ credential, grants, names, ...menu }: RowProps) {
           <Name text={name} />
         </p>
         <p className="mt-0.5 text-xs wrap-anywhere text-muted-foreground">
-          {access === 'read' ? 'Read only' : 'Read and write'} on {hosts.join(', ')}
+          {access === 'read' ? 'Read only' : 'Read and write'} on <Hosts hosts={hosts} />
         </p>
         <p className="mt-0.5 text-xs text-muted-foreground">
           {purpose === 'voice' ? 'Only for voice conversations' : <Users grants={grants} names={names} />}
@@ -66,6 +66,24 @@ function Row({ credential, grants, names, ...menu }: RowProps) {
       </div>
       <Menu credential={credential} {...menu} />
     </li>
+  );
+}
+
+const MOST_HOSTS = 3;
+
+/** The first few; the rest stand in "Change hosts and access". A name breaks only when it fills a line. */
+function Hosts({ hosts }: { hosts: string[] }) {
+  const rest = hosts.length - MOST_HOSTS;
+  return (
+    <>
+      {hosts.slice(0, MOST_HOSTS).map((host, index) => (
+        <span key={host}>
+          {index > 0 && ', '}
+          <span className="inline-block max-w-full">{host}</span>
+        </span>
+      ))}
+      {rest > 0 && ` and ${rest} more`}
+    </>
   );
 }
 

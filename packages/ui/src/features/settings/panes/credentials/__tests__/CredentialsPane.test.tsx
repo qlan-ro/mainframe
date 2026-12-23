@@ -70,7 +70,7 @@ describe('changes', () => {
     worker.credentials.push(credential({ id: 'cred-2', name: 'New API' }));
     act(() => requestEnded({ workerId: 'local', requestId: id, outcome: 'approved' }));
     expect(await screen.findByTestId('credentials-row-cred-2')).toHaveTextContent('Nobody can use it yet');
-    expect(row).toHaveTextContent('Approved');
+    expect(screen.getByTestId(`credentials-request-${id}`)).toHaveTextContent('Approved');
   });
 
   it.each([
@@ -164,11 +164,12 @@ describe('requests', () => {
     connect(worker);
     worker.waiting = [agentRequest()];
     show();
-    const row = await screen.findByTestId('credentials-request-req-agent');
+    await screen.findByTestId('credentials-review-req-agent');
     await act(end);
-    await waitFor(() => expect(row).toHaveTextContent(label));
-    expect(row).toHaveTextContent('Nothing was changed');
-    expect(within(row).queryByRole('button')).toBeNull();
+    const row = () => screen.getByTestId('credentials-request-req-agent');
+    await waitFor(() => expect(row()).toHaveTextContent(label));
+    expect(row()).toHaveTextContent('Nothing was changed');
+    expect(within(row()).queryByRole('button')).toBeNull();
   });
 });
 

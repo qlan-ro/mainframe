@@ -37,7 +37,7 @@ export function CredentialManager({ data, port, workerId, worker, onChanged }: P
 
   return (
     <>
-      {data.blocked !== null && <CannotApprove problem={data.blocked} worker={worker} />}
+      {data.blocked !== null && <CannotApprove problem={data.blocked} worker={worker} onRetry={onChanged} />}
       <StorageNotice status={data.status} worker={worker} onChanged={onChanged} />
       <RequestList workerId={workerId} worker={worker} canApprove={canApprove} />
       <section className="grid gap-1">

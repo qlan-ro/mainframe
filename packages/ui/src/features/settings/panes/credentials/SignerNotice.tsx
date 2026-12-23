@@ -1,5 +1,5 @@
 import { Button } from '@/components/ui/button';
-import { problemText } from '@/features/credentials/problems';
+import { problemCode, problemText } from '@/features/credentials/problems';
 import { Warning } from '@/features/credentials/Warning';
 
 const Code = ({ children }: { children: string }) => (
@@ -48,11 +48,22 @@ export function OtherKey({ worker, local, onRetry }: { worker: string; local: bo
   );
 }
 
+interface CannotApproveProps {
+  problem: unknown;
+  worker: string;
+  onRetry: () => void;
+}
+
 /** Why changes can't be approved from here. Looking and removing still work. */
-export function CannotApprove({ problem, worker }: { problem: unknown; worker: string }) {
+export function CannotApprove({ problem, worker, onRetry }: CannotApproveProps) {
   return (
     <Warning testId="credentials-cannot-approve" title="You can look and remove, but not change">
-      {problemText(problem, worker)}
+      <p>{problemText(problem, worker)}</p>
+      {problemCode(problem) !== 'mac_only' && (
+        <Button variant="outline" size="sm" className="mt-2" data-testid="credentials-signer-retry" onClick={onRetry}>
+          Check again
+        </Button>
+      )}
     </Warning>
   );
 }

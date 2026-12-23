@@ -5,6 +5,8 @@ import { openSettings } from '@/features/settings/open-settings';
 import { isWorkspace } from '@/lib/daemon/workspace';
 import { getHost } from '@/lib/host';
 import { mfToast } from '@/lib/toast';
+import { useSettingsStore } from '@/store/settings';
+import { useUiPrefs } from '@/store/ui-prefs';
 import { problemText } from './problems';
 import { openRequest, putOff, requestEnded, syncRequests, useCredentialRequests } from './requests';
 import { RequestOrigin, RequestTitle } from './RequestTitle';
@@ -109,12 +111,14 @@ function RequestNotice({ requests }: { requests: CredentialRequest[] }) {
   return null;
 }
 
-/** Notices requests from agents and paired devices on the active worker, wherever the person is in the app. */
+/** Notices requests from agents and paired devices on the active worker, except on the page that lists them. */
 export function CredentialRequestToasts() {
   const workerId = useActiveWorkerId();
   useRequestPolling(workerId);
   const { workerId: owner, items } = useCredentialRequests();
-  if (owner !== workerId) return null;
+  const inSettings = useUiPrefs((s) => s.sidebarView === 'settings');
+  const onPage = useSettingsStore((s) => s.activeTab === 'credentials') && inSettings;
+  if (owner !== workerId || onPage || !getHost().credentialApproval) return null;
   const unseen = items.filter((item) => item.state === 'waiting' && !item.known).map((item) => item.request);
   if (unseen.length > MOST_TOASTS) return <RequestNotice requests={unseen} />;
   return unseen.map((request) => <RequestNotice key={request.id} requests={[request]} />);

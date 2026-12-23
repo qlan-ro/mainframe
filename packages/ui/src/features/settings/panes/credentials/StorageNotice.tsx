@@ -44,7 +44,7 @@ export function StorageNotice({ status, worker, onChanged }: Props) {
   }
 }
 
-export const EXPOSED =
+const EXPOSED =
   'They are in a file that only your user account can open. Every program that runs as you can read it, agents included.';
 
 function Offer({ status, where, worker, onChanged }: Props & { where: string }) {

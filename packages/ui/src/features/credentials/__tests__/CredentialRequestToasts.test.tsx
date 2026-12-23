@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Toaster } from '@/components/ui/sonner';
 import { resetHostForTesting } from '@/lib/host';
 import { useSettingsStore } from '@/store/settings';
+import { useUiPrefs } from '@/store/ui-prefs';
 import { CredentialRequestToasts } from '../CredentialRequestToasts';
 import { askFor, useCredentialRequests } from '../requests';
 import { agentRequest, connect, FakeWorker } from './fake-worker';
@@ -11,6 +12,7 @@ let worker: FakeWorker;
 beforeEach(() => {
   vi.useFakeTimers();
   worker = new FakeWorker();
+  useUiPrefs.setState({ sidebarView: 'chats' });
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -90,7 +92,20 @@ it('folds many requests into one toast that leads to Settings', async () => {
   fireEvent.click(screen.getByTestId('credential-toast-review'));
   await wait(500);
   expect(useSettingsStore.getState().activeTab).toBe('credentials');
+  expect(useUiPrefs.getState().sidebarView).toBe('settings');
   expect(titles()).toEqual([]);
+});
+
+it('stays quiet on the page that lists the requests', async () => {
+  connect(worker);
+  worker.waiting = [agentRequest()];
+  useSettingsStore.setState({ activeTab: 'credentials' });
+  useUiPrefs.setState({ sidebarView: 'settings' });
+  await show();
+  expect(titles()).toEqual([]);
+  act(() => useUiPrefs.setState({ sidebarView: 'chats' }));
+  await wait(100);
+  expect(titles()).toHaveLength(1);
 });
 
 it('asks a project worker nothing', async () => {

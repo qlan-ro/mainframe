@@ -61,22 +61,22 @@ export function GrantsDialog({ credential, grants, names, port, worker, onRemove
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent data-testid="credentials-grants">
         <DialogHeader>
-          <DialogTitle>
+          <DialogTitle className="pr-8">
             Who can use <Name text={credential.name} quoted />
           </DialogTitle>
-          <DialogDescription>Removing access counts from the next request.</DialogDescription>
+          <DialogDescription>
+            {grants.length
+              ? 'Once you remove one, its next request is refused.'
+              : 'Nobody yet. An agent that needs it asks, and Mainframe shows you the request.'}
+          </DialogDescription>
         </DialogHeader>
         {problem && (
           <p role="alert" className="text-sm text-fail">
             {problem}
           </p>
         )}
-        {grants.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            Nobody yet. An agent that needs it asks, and Mainframe shows you the request.
-          </p>
-        ) : (
-          <ul className="max-h-80 divide-y divide-border overflow-y-auto">
+        {grants.length > 0 && (
+          <ul className="-mx-1 max-h-80 divide-y divide-border overflow-y-auto px-1">
             {grants.map((grant) => (
               <li
                 key={grant.id}
