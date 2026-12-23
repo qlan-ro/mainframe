@@ -96,7 +96,7 @@ export function HomeOverview({ conversation }: { conversation: string }) {
   const news = useNews();
   return (
     <OverviewPage label="Home" testId="home-overview">
-      {needs.length > 0 && <NeedsYouSection title="Needs you" items={needs} acrossProjects />}
+      {needs.length > 0 && <NeedsYouSection items={needs} acrossProjects />}
       <NewsSection items={news} acrossProjects />
       <Plan key={JSON.stringify(accountId)} accountId={accountId} />
       <RecentArtifacts />

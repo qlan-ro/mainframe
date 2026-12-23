@@ -162,8 +162,8 @@ it('moves a note with its line, and says when its line has changed or is gone', 
   const rows = () => within(apart).getAllByTestId(/^review-note-(?!edit|remove)/);
   // One line replaced the two, and a diff cannot tell which of them it came from.
   expect(rows().map((row) => row.querySelector('p')!.textContent)).toEqual([
-    'a.ts · Line 2 has changed since you wrote this note.',
-    'a.ts · Line 3 has changed since you wrote this note.',
+    'a.ts · Line 2 has changed since you wrote this comment.',
+    'a.ts · Line 3 has changed since you wrote this comment.',
   ]);
   await openLine('a.ts', 2);
   expect(byId('editor-comment-widget-input')).toHaveValue('on one');
@@ -171,7 +171,7 @@ it('moves a note with its line, and says when its line has changed or is gone', 
 
   await click('editor-submit-review-btn');
   expect(sentText()).toContain('At line 2:\n```\na one\n```\non one\n\n---');
-  expect(sentText()).toContain('```\na two\n```\non two\n\n(This code has changed since the note was written.');
+  expect(sentText()).toContain('```\na two\n```\non two\n\n(This code has changed since the comment was written.');
   expect(sentText()).toMatch(/on b$/);
 });
 

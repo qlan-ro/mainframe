@@ -30,7 +30,7 @@ it('retries the same request after a lost response and leaves the overview visib
     { requestId: expect.any(String), homeChatId: 'home', question: 'Which date?' },
   ]);
   expect(fake.consult.mock.calls[1]).toEqual(fake.consult.mock.calls[0]);
-  expect(screen.getByText('Needs attention')).toBeVisible();
+  expect(screen.getByText('Needs you')).toBeVisible();
 });
 
 it('restores every credited answer after reopening Home, oldest first, and lets go of the settled sessions', async () => {

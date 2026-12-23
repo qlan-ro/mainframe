@@ -7,7 +7,7 @@ import { useReviewNotesStore, useSessionReviewNotes } from './review-notes-store
 /** Typed text goes straight into the note, so there are no drafts beside it. */
 const NO_DRAFTS: Record<string, string> = {};
 
-export const CHANGED_NOTICE = 'This code has changed since you wrote the note.';
+export const CHANGED_NOTICE = 'This code has changed since you wrote the comment.';
 
 interface FileNotesOptions {
   session: string;

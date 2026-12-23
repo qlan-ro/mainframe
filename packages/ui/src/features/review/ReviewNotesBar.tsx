@@ -13,7 +13,7 @@ import type { WorkingChangeFile } from './use-working-changes';
 function whyApart({ filePath, startLine, endLine, location }: LocatedNote, listed: ReadonlySet<string> | null) {
   const [lines, has, is] =
     startLine === endLine ? [`Line ${startLine}`, 'has', 'is'] : [`Lines ${startLine}–${endLine}`, 'have', 'are'];
-  if (location.state === 'changed') return `${lines} ${has} changed since you wrote this note.`;
+  if (location.state === 'changed') return `${lines} ${has} changed since you wrote this comment.`;
   if (location.state === 'gone') return `${lines} ${is} gone.`;
   if (listed && !listed.has(filePath)) return 'This file is not among the changes shown.';
   return null;

@@ -37,21 +37,22 @@ const ICONS: Record<NeedsYouItem['kind'], LucideIcon> = {
   invitation: Link,
 };
 
+const TITLE = 'Needs you';
+
 interface Props {
-  title: string;
   items: readonly NeedsYouItem[];
   /** Names each item's project, for a list that spans several. */
   acrossProjects?: boolean;
 }
 
-export function NeedsYouSection({ title, items, acrossProjects = false }: Props) {
+export function NeedsYouSection({ items, acrossProjects = false }: Props) {
   const { projects } = useProjects();
   const run = useRunProject(items);
   const names = { local: (id: string) => projects.find((p) => p.id === id)?.name, run, worker: workerLabel };
   const open = useOpenNeed();
   return (
     <OverviewSection
-      title={title}
+      title={TITLE}
       testId="needs-you"
       detail={
         items.length > 0 && (
@@ -63,7 +64,7 @@ export function NeedsYouSection({ title, items, acrossProjects = false }: Props)
       }
     >
       {items.length === 0 && <OverviewNote>Nothing needs you right now.</OverviewNote>}
-      <OverviewList label={title} testId="needs-you" items={items}>
+      <OverviewList label={TITLE} testId="needs-you" items={items}>
         {(item) => {
           const { title: text, ask, project } = describeNeed(item, names);
           const Icon = ICONS[item.kind];

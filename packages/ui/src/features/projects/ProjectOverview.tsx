@@ -82,7 +82,7 @@ export function ProjectOverview({ project, directory, conversation }: Props) {
       {access?.value && (
         <InstructionNotice key={access.project.membershipId} access={{ ...access, value: access.value }} />
       )}
-      <NeedsYouSection title="Needs attention" items={needs} />
+      <NeedsYouSection items={needs} />
       <NewsSection items={news} />
       <Tasks projectId={project.id} todos={todos} />
       <ArtifactsSection
