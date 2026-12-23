@@ -1,5 +1,5 @@
 //! Files a capture could miss or refuse by mistake: racy edits, dirty
-//! submodules, the project's own worktrees and personal ignore rules.
+//! submodules, the project's own worktrees and personal Git settings.
 
 use std::path::{Path, PathBuf};
 
@@ -143,6 +143,30 @@ async fn the_projects_own_worktrees_stay_behind_and_a_foreign_one_is_refused() {
     assert!(nested.exists());
     let expected = ("trees/other".to_string(), UnsupportedKind::Submodule);
     assert_eq!(refused(prepare(&fx).await), expected);
+}
+
+#[tokio::test]
+async fn a_signed_commit_is_listed_by_its_id_when_the_log_shows_signatures() {
+    let fx = Fixture::new().await;
+    git(&fx.mac, &["config", "log.showSignature", "true"]).await;
+    let tree = git(&fx.mac, &["rev-parse", "HEAD^{tree}"]).await;
+    let parent = git(&fx.mac, &["rev-parse", "HEAD"]).await;
+    let who = "Test <test@test.com> 1 +0000";
+    let signature = "-----BEGIN SSH SIGNATURE-----\n U1NIU0lH\n -----END SSH SIGNATURE-----";
+    let commit = format!(
+        "tree {tree}\nparent {parent}\nauthor {who}\ncommitter {who}\ngpgsig {signature}\n\nsigned\n"
+    );
+    write(&fx.mac, ".git/signed", &commit).await;
+    let store = ["hash-object", "-t", "commit", "-w", ".git/signed"];
+    let signed = git(&fx.mac, &store).await;
+    git(&fx.mac, &["update-ref", "HEAD", &signed]).await;
+
+    let listed = prepare(&fx).await.unwrap().review.commits.items;
+    let expected = CommitSummary {
+        sha: signed,
+        subject: "signed".into(),
+    };
+    assert_eq!(listed, [expected]);
 }
 
 #[tokio::test]

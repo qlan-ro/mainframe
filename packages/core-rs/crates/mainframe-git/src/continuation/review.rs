@@ -42,9 +42,15 @@ pub(super) async fn commits(
     let range = format!("{base}..{head}");
     let count = git.text(&["rev-list", "--count", &range]).await?;
     let limit = format!("--max-count={MAX_REVIEW_ITEMS}");
-    let out = git
-        .run(&["log", "-z", "--format=%H%x1f%s", &limit, &range], None)
-        .await?;
+    let log = [
+        "log",
+        "-z",
+        "--no-show-signature",
+        "--format=%H%x1f%s",
+        &limit,
+        &range,
+    ];
+    let out = git.run(&log, None).await?;
     let items = split_nul(&out)
         .into_iter()
         .filter_map(|record| {
