@@ -24,6 +24,7 @@
  * when sessions exist. Fires only while the user is still on the boot draft —
  * never yanks them off a thread they opened or a new chat they started.
  */
+import { fullReloads, lendNamedRead } from './refresh-chats';
 import { sessionUpdates } from './update-session';
 import { useEffect, useMemo, useRef } from 'react';
 import { useAui, useAuiState } from '@assistant-ui/react';
@@ -124,27 +125,12 @@ export function useSessionListRouter(): void {
 
   // Static WS → list wiring; created once, disposed on unmount.
   useEffect(() => {
-    let cooling: ReturnType<typeof setTimeout> | null = null;
-    let trailing = false;
-    const scheduleReload = (): void => {
-      if (cooling != null) {
-        trailing = true;
-        return;
-      }
-      void threads.reload();
-      cooling = setTimeout(() => {
-        cooling = null;
-        if (trailing) {
-          trailing = false;
-          scheduleReload();
-        }
-      }, 200);
-    };
-
-    const updates = sessionUpdates(threads, port, scheduleReload);
+    const reloads = fullReloads(threads);
+    const updates = sessionUpdates(threads, port, reloads.run);
+    const takeBackNamedRead = lendNamedRead(updates.named);
     flushUpdates.current = updates.flush;
     const router = createSessionListRouter(daemonWs, {
-      onChatsNamed: updates.named,
+      onChatsNamed: (ids) => void updates.named(ids),
       onChatUpdated: (chat: Chat) => {
         chatControllerRegistry.get(chat.id)?.observeChat(chat);
         updates.receive(chat);
@@ -178,7 +164,8 @@ export function useSessionListRouter(): void {
       if (connected) updates.reconnect();
     });
     return () => {
-      if (cooling != null) clearTimeout(cooling);
+      reloads.dispose();
+      takeBackNamedRead();
       flushUpdates.current = null;
       unsubscribeConnection();
       updates.dispose();

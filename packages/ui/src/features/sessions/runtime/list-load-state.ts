@@ -46,7 +46,7 @@ export function resetSessionListLoadState(): void {
   useSessionListLoadState.setState({ limit: 100, more: false, loaded: false, failed: false, pending: false });
 }
 
-type ListOutcome = 'refreshed' | 'failed' | 'stale';
+export type ListOutcome = 'refreshed' | 'failed' | 'stale';
 
 /** How the latest list request of connection `since` went, once none is out; `stale` once the connection changed. */
 export function latestListOutcome(since: number): Promise<ListOutcome> {
