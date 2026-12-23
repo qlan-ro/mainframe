@@ -56,6 +56,10 @@ export function parseSessions(value: unknown): BotSessionSummary[] {
   return value.map(summary).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
+export function isUnchanged(value: unknown): boolean {
+  return record(value).unchanged === true;
+}
+
 export function parseSession(value: unknown): BotSession {
   const item = record(value);
   if (typeof item.running !== 'boolean' || !Array.isArray(item.rows)) invalid();
@@ -64,6 +68,7 @@ export function parseSession(value: unknown): BotSession {
     running: item.running,
     waiting: item.waiting === true,
     permission: permission(item.permission),
+    ...(item.revision === undefined ? {} : { revision: text(item.revision) }),
     rows: item.rows.map(row),
   };
 }

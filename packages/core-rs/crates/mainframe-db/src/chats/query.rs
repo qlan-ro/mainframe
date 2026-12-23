@@ -78,6 +78,26 @@ impl ChatsRepository {
         Ok(chats)
     }
 
+    /// The listed chats among `ids`, with the chats they were delegated from: a
+    /// task without its parent would show as a session of its own.
+    pub fn named(&self, ids: &[String], temporary: bool) -> Result<Vec<Chat>, DbError> {
+        let sql = format!(
+            "WITH RECURSIVE wanted(id) AS (
+               SELECT value FROM json_each(?1)
+               UNION SELECT c.parent_chat_id FROM chats c JOIN wanted w ON c.id=w.id
+                 WHERE c.parent_chat_id IS NOT NULL AND c.deleted_at IS NULL
+             ) SELECT {CHAT_SELECT_FIELDS} FROM chats WHERE {VISIBLE}
+             AND id IN (SELECT id FROM wanted)
+             AND (temporary=0 OR (?2 AND parent_chat_id IS NULL))"
+        );
+        let mut chats = self.query_chats(
+            &sql,
+            rusqlite::params![serde_json::to_string(ids)?, temporary],
+        )?;
+        self.populate_bulk_tags(&mut chats)?;
+        Ok(chats)
+    }
+
     pub fn list_filtered(&self, filters: &ChatListFilters) -> Result<Vec<Chat>, DbError> {
         let mut where_clauses: Vec<String> = vec![VISIBLE.to_string()];
         let mut params: Vec<SqlValue> = Vec::new();

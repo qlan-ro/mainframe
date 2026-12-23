@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use axum::extract::{Query, State, rejection::QueryRejection};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use rusqlite::Transaction;
@@ -6,7 +8,7 @@ use sha2::{Digest, Sha256};
 
 use crate::model::{Issue, Project};
 use crate::notices::{self, News, Notice};
-use crate::store::ensure_user;
+use crate::store::{ensure_user, now};
 use crate::{ApiError, ApiResult, Caller, CloudStore, Data, access, projects};
 
 /// What the client already has.
@@ -25,11 +27,13 @@ pub(super) enum Workspace {
         unchanged: bool,
         revision: String,
         notices_cursor: i64,
+        project_revisions: BTreeMap<String, String>,
     },
     #[serde(rename_all = "camelCase")]
     Snapshot {
         revision: String,
         notices_cursor: i64,
+        project_revisions: BTreeMap<String, String>,
         notices: Vec<Notice>,
         projects: Vec<Project>,
         issues: Vec<Issue>,
@@ -47,6 +51,26 @@ fn revision(tx: &Transaction<'_>, projects: &[Project], latest: i64) -> Result<S
     Ok(URL_SAFE_NO_PAD.encode(&Sha256::digest(seen)[..18]))
 }
 
+/// Changes with anything the apps read per project besides its issues. An offer that ran out
+/// counts before a read of the hand-offs marks it.
+fn project_revisions(
+    tx: &Transaction<'_>,
+    projects: &[Project],
+) -> Result<BTreeMap<String, String>, ApiError> {
+    let mut stmt = tx.prepare_cached(
+        "SELECT activity || '.' || (SELECT COUNT(*) FROM handoff_offers h
+           WHERE h.project_id = p.id AND h.status = 'pending' AND h.expires_at <= ?2)
+         FROM projects p WHERE p.id = ?1",
+    )?;
+    let now = now();
+    let mut revisions = BTreeMap::new();
+    for Project { id, .. } in projects {
+        let revision = stmt.query_row([id, &now], |row| row.get(0))?;
+        revisions.insert(id.clone(), revision);
+    }
+    Ok(revisions)
+}
+
 pub(super) async fn workspace(
     State(store): State<CloudStore>,
     Caller(member): Caller,
@@ -60,12 +84,14 @@ pub(super) async fn workspace(
             let projects = projects::list(tx, &member)?;
             let latest = notices::latest(tx, &user)?;
             let revision = revision(tx, &projects, latest)?;
+            let project_revisions = project_revisions(tx, &projects)?;
             let caught_up = known.since.is_none_or(|since| since >= latest);
             if caught_up && known.revision.as_ref() == Some(&revision) {
                 return Ok(Workspace::Unchanged {
                     unchanged: true,
                     revision,
                     notices_cursor: latest,
+                    project_revisions,
                 });
             }
             let News { notices, cursor } = match known.since {
@@ -83,6 +109,7 @@ pub(super) async fn workspace(
             Ok(Workspace::Snapshot {
                 revision,
                 notices_cursor: cursor,
+                project_revisions,
                 notices,
                 projects,
                 issues,

@@ -40,6 +40,7 @@ export function useSharedLibraries() {
         ? (JSON.parse(listed) as CloudProject[]).map(({ id, membershipId }) => ({
             key: membershipId,
             load: () => readLibrary(account, id),
+            project: { id, signal: account.signal },
           }))
         : [],
     [account, listed],

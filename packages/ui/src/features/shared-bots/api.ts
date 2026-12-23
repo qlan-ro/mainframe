@@ -3,8 +3,7 @@ import { createCloudBotsApi, type SharedBot } from '@qlan-ro/mainframe-client-co
 import { ConsultRefused } from '../chat/composer/bot-mentions';
 import { CloudError } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { projectAccess } from '../cloud/workspace';
-import { botOrigin } from './endpoint';
-import { connectBot } from './gateway';
+import { shareLink } from './shared-link';
 
 export type OpenBot = { localId: string; botId: string; sessionId?: string };
 
@@ -39,7 +38,7 @@ export async function sendSharedConsult(localId: string, selected: SharedBot, qu
   const changed = () =>
     new ConsultRefused('Worker access changed. Choose the shared bot again to review who can read your question.');
   if (bot.workerId !== selected.workerId || bot.audienceRevision !== selected.audienceRevision) throw changed();
-  const link = connectBot(api, bot.id, botOrigin(bot.id));
+  const link = shareLink(account, project, bot.id);
   try {
     const sent = await link.send({ kind: 'consult', audienceRevision: selected.audienceRevision, requestId, question });
     sameAccess(localId, project.membershipId);

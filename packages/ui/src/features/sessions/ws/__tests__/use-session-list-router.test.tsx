@@ -1,8 +1,8 @@
 /** The real router, stores and layout over a double of the list; `session-list-reconnect.test.tsx` has the real list. */
-import type { ComponentType, PropsWithChildren } from 'react';
+import { Fragment, type ComponentType, type PropsWithChildren } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
-import type { BackgroundTask, Chat, DaemonEvent, DetectedPr } from '@qlan-ro/mainframe-types';
+import type { BackgroundTask, Chat, DaemonEvent, DelegatedTask, DetectedPr } from '@qlan-ro/mainframe-types';
 
 interface Item {
   id: string;
@@ -28,8 +28,10 @@ const h = vi.hoisted(() => {
     threads,
     client: { threads },
     notify: vi.fn(),
+    listChats: vi.fn(),
   };
 });
+vi.mock('@/lib/api/chats', () => ({ listChats: h.listChats, chatExists: vi.fn() }));
 vi.mock('../../../../lib/daemon/ws-client', () => ({ daemonWs: h.ws }));
 vi.mock('../../../../lib/host', () => ({ getHost: () => ({ notify: h.notify }) }));
 vi.mock('@assistant-ui/react', async (original) => ({
@@ -49,6 +51,7 @@ import { useLayoutStore } from '@/store/layout';
 import { ConnectionStatusProvider } from '@/app/ConnectionStatusContext';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { useUnreadStore } from '@/store/unread-store';
+import { DaemonPortProvider } from '../../runtime/daemon-port-context';
 import { useNewThreadSwitchPending } from '../../new-thread/new-thread-switch-pending';
 import { useDraftReturnTarget } from '../../new-thread/use-draft-return-target';
 import { useSessionListRouter } from '../use-session-list-router';
@@ -56,6 +59,7 @@ import { useSessionListRouter } from '../use-session-list-router';
 const DRAFT = '__LOCALID_draft';
 const CHAT = { id: 'c1', status: 'active', displayStatus: 'working', temporary: false } as Chat;
 const TASK = {} as BackgroundTask;
+const DELEGATED = { id: 't', childChatId: 'child', parentChatId: 'c1' } as DelegatedTask;
 const NOTE = { type: 'chat.notification', title: 'Title', body: 'Body', level: 'success' } as const;
 
 const item = (id: string, updatedAt = 1, extra: Partial<Item> = {}): Item => ({
@@ -72,8 +76,13 @@ const updated = (chat: Partial<Chat>, reason?: 'completed' | 'error' | 'interrup
 });
 const notification = (chatId: string, kind?: 'attention_request' | 'task_complete') => ({ ...NOTE, chatId, kind });
 
-function open(mainThreadId: string | null, threadItems: Item[], wrapper?: ComponentType<PropsWithChildren>) {
+function open(mainThreadId: string | null, threadItems: Item[], Outer: ComponentType<PropsWithChildren> = Fragment) {
   Object.assign(h.state, { mainThreadId, threadItems });
+  const wrapper = ({ children }: PropsWithChildren) => (
+    <DaemonPortProvider port={1}>
+      <Outer>{children}</Outer>
+    </DaemonPortProvider>
+  );
   const { rerender, unmount } = renderHook(() => useSessionListRouter(), { wrapper });
   return {
     unmount,
@@ -84,11 +93,13 @@ const emit = (event: DaemonEvent) => act(() => h.events.forEach((listener) => li
 const switchPending = (count: number) => act(() => useNewThreadSwitchPending.setState({ count }));
 const viewInTabs = (...ids: string[]) => act(() => useMountedConversations.setState({ viewed: new Set(ids) }));
 const unread = () => [...useUnreadStore.getState().unread];
+const asked = () => h.listChats.mock.calls.map(([, query]) => (query as { ids: string[] }).ids);
 const opened = () => h.threads.switchToThread.mock.calls.map(([id]) => id as string);
 
 beforeEach(() => {
   vi.clearAllMocks();
   h.notify.mockResolvedValue(undefined);
+  h.listChats.mockResolvedValue([]);
   __resetSideChatRegistryForTests();
   viewInTabs();
   switchPending(0);
@@ -99,51 +110,67 @@ beforeEach(() => {
   useDraftReturnTarget.setState({ returnThreadId: null });
 });
 
-it.each<[name: string, event: DaemonEvent, reloads: number, dots: string[], banners?: string[][]]>([
-  ['a created chat', { type: 'chat.created', chat: CHAT }, 1, []],
-  ['an ended chat', { type: 'chat.ended', chatId: 'c1' }, 1, []],
-  ['a chat that works', updated({}), 1, []],
-  ['a chat that waits', updated({ displayStatus: 'waiting' }), 1, ['c1']],
-  ['a completed run', updated({ displayStatus: 'idle' }, 'completed'), 1, ['c1']],
-  ['a failed run', updated({ displayStatus: 'idle' }, 'error'), 1, ['c1']],
-  ['an interrupted run', updated({ displayStatus: 'idle' }, 'interrupted'), 1, []],
-  ['a side chat', updated({ temporary: true, parentChatId: 'p', displayStatus: 'waiting' }), 1, []],
-  ['a pull request', { type: 'chat.prDetected', chatId: 'c1', pr: {} as DetectedPr }, 1, []],
-  ['a started background task', { type: 'background_task.started', chatId: 'c1', task: TASK }, 1, []],
-  ['an updated background task', { type: 'background_task.updated', chatId: 'c1', task: TASK }, 1, []],
-  ['an ended background task', { type: 'background_task.ended', chatId: 'c1', task: TASK }, 1, []],
-  ['an unrelated event', { type: 'context.updated', chatId: 'c1' }, 0, []],
-  ['a notification', notification('c1'), 0, ['c1']],
-  ['a finished task', notification('c1', 'task_complete'), 0, ['c1']],
-  ['a side chat notification', notification('side-1'), 0, []],
-  ['an attention request', notification('c1', 'attention_request'), 0, ['c1'], [['Title', 'Body']]],
-])('routes %s to the list, the dots and the OS banner', (_name, event, reloads, dots, banners = []) => {
+it.each<[name: string, event: DaemonEvent, reads: string[], dots: string[], banners?: string[][]]>([
+  ['a created chat', { type: 'chat.created', chat: CHAT }, ['c1'], []],
+  ['an ended chat', { type: 'chat.ended', chatId: 'c1' }, ['c1'], []],
+  ['a chat that works', updated({}), ['c1'], []],
+  ['a chat that waits', updated({ displayStatus: 'waiting' }), ['c1'], ['c1']],
+  ['a completed run', updated({ displayStatus: 'idle' }, 'completed'), ['c1'], ['c1']],
+  ['a failed run', updated({ displayStatus: 'idle' }, 'error'), ['c1'], ['c1']],
+  ['an interrupted run', updated({ displayStatus: 'idle' }, 'interrupted'), ['c1'], []],
+  ['a side chat', updated({ temporary: true, parentChatId: 'p', displayStatus: 'waiting' }), ['p'], []],
+  ['a pull request', { type: 'chat.prDetected', chatId: 'c1', pr: {} as DetectedPr }, ['c1'], []],
+  ['a delegated task', { type: 'delegated_task.updated', task: DELEGATED }, ['child', 'c1'], []],
+  ['a started background task', { type: 'background_task.started', chatId: 'c1', task: TASK }, ['c1'], []],
+  ['an updated background task', { type: 'background_task.updated', chatId: 'c1', task: TASK }, ['c1'], []],
+  ['an ended background task', { type: 'background_task.ended', chatId: 'c1', task: TASK }, ['c1'], []],
+  ['an unrelated event', { type: 'context.updated', chatId: 'c1' }, [], []],
+  ['a notification', notification('c1'), [], ['c1']],
+  ['a finished task', notification('c1', 'task_complete'), [], ['c1']],
+  ['a side chat notification', notification('side-1'), [], []],
+  ['an attention request', notification('c1', 'attention_request'), [], ['c1'], [['Title', 'Body']]],
+])('reads the chat of %s, and updates the dots and the OS banner', (_name, event, reads, dots, banners = []) => {
   registerSideChat('side-1', 'c1');
   open(null, []);
   emit(event);
-  expect(h.threads.reload).toHaveBeenCalledTimes(reloads);
+  expect(asked()).toEqual(reads.length > 0 ? [reads] : []);
+  expect(h.threads.reload).not.toHaveBeenCalled();
   expect(unread()).toEqual(dots);
   expect(h.notify.mock.calls).toEqual(banners);
 });
 
-it('reloads at once and once more for a burst, and no more after unmount', () => {
+it('reads at once and once more for a burst, and no more after unmount', async () => {
   vi.useFakeTimers();
   onTestFinished(() => void vi.useRealTimers());
   const view = open(null, []);
-  const burst = () => ['c1', 'c2', 'c3'].forEach((id) => emit(updated({ id })));
-  const wait = () => act(() => vi.advanceTimersByTime(200));
+  const burst = () => ['c1', 'c2', 'c3', 'c2'].forEach((id) => emit(updated({ id })));
+  const wait = () => act(() => vi.advanceTimersByTimeAsync(200));
   burst();
-  expect(h.threads.reload).toHaveBeenCalledTimes(1);
-  wait();
-  expect(h.threads.reload).toHaveBeenCalledTimes(2);
-  wait();
-  expect(h.threads.reload).toHaveBeenCalledTimes(2);
+  expect(asked()).toEqual([['c1']]);
+  await wait();
+  expect(asked()).toEqual([['c1'], ['c2', 'c3']]);
+  await wait();
+  expect(asked()).toHaveLength(2);
 
   burst();
   view.unmount();
-  wait();
-  expect(h.threads.reload).toHaveBeenCalledTimes(3);
+  await wait();
+  expect(asked()).toHaveLength(3);
   expect([h.events.size, h.connection.size]).toEqual([0, 0]);
+});
+
+it('loads the whole list when a read fails or very many chats are named at once', async () => {
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+  open(null, []);
+  h.listChats.mockRejectedValueOnce(new Error('offline'));
+  emit({ type: 'chat.ended', chatId: 'c0' });
+  await act(() => vi.advanceTimersByTimeAsync(100));
+  expect(h.threads.reload).toHaveBeenCalledTimes(1);
+  for (let i = 0; i < 60; i++) emit({ type: 'chat.ended', chatId: `c${i}` });
+  await act(() => vi.advanceTimersByTimeAsync(300));
+  expect(asked()).toEqual([['c0']]);
+  expect(h.threads.reload).toHaveBeenCalledTimes(2);
 });
 
 it('logs a banner the host could not show', async () => {

@@ -4,7 +4,7 @@
  * Must run UNDER <AssistantRuntimeProvider> so it can reach the live thread
  * list + active thread. Applies the cross-cutting list side-effects (fix B9):
  *
- *   chat.created / chat.ended           → threads.reload()
+ *   chat.created / chat.ended           → read that chat again
  *   chat.updated                        → update the matching row
  *   chat.notification / permission(notify) → unread.markUnread()
  *   chat.notification (attention_request)  → host.notify() (OS banner)
@@ -27,6 +27,7 @@
 import { sessionUpdates } from './update-session';
 import { useEffect, useMemo, useRef } from 'react';
 import { useAui, useAuiState } from '@assistant-ui/react';
+import { useDaemonPort } from '../runtime/daemon-port-context';
 import { useThreadItems } from '../runtime/use-thread-items';
 import { chatControllerRegistry } from '../runtime/chat-controller-registry';
 import type { Chat } from '@qlan-ro/mainframe-types';
@@ -93,6 +94,7 @@ export function useSessionListRouter(): void {
   // The `threads` SCOPE, not the client: `useAui()` returns a fresh client on
   // every main-thread switch, and the WS wiring below must outlive those.
   const threads = useAui().threads;
+  const port = useDaemonPort();
   const mainThreadId = useAuiState((s) => s.threads.mainThreadId);
   // Select the stable store-scope threadItems array; project to SessionItem[]
   // outside the selector (a fresh array would loop useAuiState's Object.is).
@@ -139,10 +141,10 @@ export function useSessionListRouter(): void {
       }, 200);
     };
 
-    const updates = sessionUpdates(threads, scheduleReload);
+    const updates = sessionUpdates(threads, port, scheduleReload);
     flushUpdates.current = updates.flush;
     const router = createSessionListRouter(daemonWs, {
-      onReload: scheduleReload,
+      onChatsNamed: updates.named,
       onChatUpdated: (chat: Chat) => {
         chatControllerRegistry.get(chat.id)?.observeChat(chat);
         updates.receive(chat);
@@ -179,6 +181,7 @@ export function useSessionListRouter(): void {
       if (cooling != null) clearTimeout(cooling);
       flushUpdates.current = null;
       unsubscribeConnection();
+      updates.dispose();
       router.dispose();
     };
     // The scope's identity survives a thread switch (the client's does not), so
@@ -186,7 +189,7 @@ export function useSessionListRouter(): void {
     // debounce state above survives with it. Re-running here on every switch
     // would drop a queued trailing reload, stranding the list on stale metadata
     // until the next event.
-  }, [threads]);
+  }, [threads, port]);
 
   const isLoading = useAuiState((s) => s.threads.isLoading);
   useBootAutoSelect(items, mainThreadId, threads, newThreadSwitchPending, isLoading);

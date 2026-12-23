@@ -8,7 +8,7 @@ const ALL = 2 ** 32 - 1;
 /** The newest sessions load first, so the window opens fast. The rest follow at once (D74). */
 export function useLoadEverySession(): void {
   const { threads } = useAui();
-  const more = useSessionListLoadState((s) => s.more && s.loaded && !s.pending);
+  const more = useSessionListLoadState((s) => s.more && s.loaded && !s.pending && !s.failed);
   useEffect(() => {
     if (!more) return;
     useSessionListLoadState.setState({ limit: ALL });

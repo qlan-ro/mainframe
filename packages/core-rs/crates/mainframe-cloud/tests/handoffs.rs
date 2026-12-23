@@ -38,11 +38,8 @@ fn a_version_nine_project_gains_one_open_offer_per_chat() {
     )
     .unwrap();
     assert!(offer(&db, "again", "chat", "member").is_err());
-    db.execute(
-        "UPDATE handoff_offers SET status = 'declined' WHERE id = 'first'",
-        [],
-    )
-    .unwrap();
+    let decline = "UPDATE handoff_offers SET status = 'declined' WHERE id = 'first'";
+    db.execute(decline, []).unwrap();
     offer(&db, "again", "chat", "member").unwrap();
     db.execute("DELETE FROM projects", []).unwrap();
     let left: i64 = db

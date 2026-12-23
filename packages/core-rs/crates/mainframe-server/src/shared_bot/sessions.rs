@@ -5,13 +5,17 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use axum::Extension;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::response::Response;
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use mainframe_db::shared_bots::{self, SharedSession};
 use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent, MessageContentNode};
 use mainframe_types::content::LeafContent;
 use mainframe_types::private_fork::ForkRole;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use sha2::{Digest, Sha256};
 
 use super::access::Access;
 use super::control::{self, Ask};
@@ -45,6 +49,20 @@ struct Detail {
     rows: Vec<Row>,
 }
 
+#[derive(Deserialize)]
+pub(super) struct Known {
+    revision: Option<String>,
+}
+
+impl Detail {
+    /// Covers everything this reader is shown, their own permission request included.
+    fn revision(&self) -> Result<String, ApiError> {
+        let shown = serde_json::to_vec(self)
+            .map_err(|error| ApiError::internal("shared conversation revision", error))?;
+        Ok(URL_SAFE_NO_PAD.encode(&Sha256::digest(shown)[..18]))
+    }
+}
+
 fn is_running(ctx: &AppCtx, chat_id: &str) -> bool {
     let manager = &ctx.chat.chat_manager;
     manager.is_chat_working(chat_id) || !manager.get_queued_for_chat(chat_id).is_empty()
@@ -75,6 +93,7 @@ pub(super) async fn read(
     State(ctx): State<Arc<AppCtx>>,
     Extension(access): Extension<Arc<Access>>,
     Path(id): Path<String>,
+    Query(known): Query<Known>,
 ) -> Result<Response, ApiError> {
     let bot = access.bot.id.clone();
     let (session, chat_id) = ctx
@@ -88,13 +107,25 @@ pub(super) async fn read(
     let messages = manager.get_messages(&chat_id).await;
     let initiator = session.membership_id == access.membership_id;
     let (waiting, permission) = control::pending(&ctx, &chat_id, initiator);
-    Ok(ok(Detail {
+    let detail = Detail {
         session,
         running,
         waiting,
         permission,
         rows: rows(&messages, running),
-    }))
+    };
+    let revision = detail.revision()?;
+    if known.revision.as_ref() == Some(&revision) {
+        return Ok(ok(json!({ "unchanged": true, "revision": revision })));
+    }
+    Ok(ok(Revised { revision, detail }))
+}
+
+#[derive(Serialize)]
+struct Revised {
+    revision: String,
+    #[serde(flatten)]
+    detail: Detail,
 }
 
 fn text_of(content: &[MessageContent]) -> String {

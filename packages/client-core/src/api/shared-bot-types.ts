@@ -22,6 +22,8 @@ export type BotSession = BotSessionSummary & {
   running: boolean;
   waiting: boolean;
   permission?: BotPermission;
+  /** Names this state to the worker. An older one sends none. */
+  revision?: string;
   rows: BotRow[];
 };
 
