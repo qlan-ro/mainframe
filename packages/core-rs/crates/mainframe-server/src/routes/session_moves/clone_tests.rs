@@ -59,6 +59,45 @@ async fn a_worker_without_the_project_clones_it_and_receives_the_move() {
 }
 
 #[tokio::test]
+async fn a_clone_becomes_the_folder_of_the_project_that_had_none() {
+    let pair = Pair::start().await;
+    let published = format!("url.file://{}.insteadOf={ADDRESS}", pair.mac.display());
+    let allow = "protocol.file.allow=always".to_owned();
+    let dest = reaching(&pair, vec![published, allow]).await;
+    let named = pair.dest.ctx.core.db.call(|db| {
+        db.projects.create_named(&mainframe_db::NewNamedProject {
+            id: "shared",
+            name: "App",
+            managed_path: "/managed/app",
+            folders: &[],
+        })
+    });
+    named.await.unwrap();
+    let folder = pair.server.with_file_name("cloned");
+    let body = json!({"cloneId":CLONE_ID,"url":ADDRESS,"folder":folder,"projectId":"shared"});
+    dest.data("POST /api/projects/clones", &body).await;
+    assert_eq!(settled(&dest).await["projectId"], "shared");
+    let (folders, listed) = pair
+        .dest
+        .ctx
+        .core
+        .db
+        .call(|db| {
+            Ok::<_, mainframe_db::DbError>((db.projects.folders("shared")?, db.projects.list()?))
+        })
+        .await
+        .unwrap();
+    assert_eq!(folders, [folder.to_string_lossy()]);
+    assert!(
+        listed
+            .iter()
+            .filter(|p| Path::new(&p.path) == folder)
+            .count()
+            == 1
+    );
+}
+
+#[tokio::test]
 async fn a_clone_explains_what_went_wrong_and_can_be_cancelled() {
     let pair = Pair::start().await;
     let start = "POST /api/projects/clones";

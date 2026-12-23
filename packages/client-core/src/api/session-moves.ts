@@ -74,7 +74,8 @@ export type MoveConversation = { title: string; adapterId: string; updatedAt: st
 export type MoveRemote = { remote: { name: string; url: string } | null; reason: string | null };
 export type UploadedBundle = { moveId: string; fingerprint: string; bytes: number };
 /** `cloneId` is 21 to 64 letters, digits, `-` or `_`. Reuse it to retry a lost reply. */
-export type CloneStart = { cloneId: string; url: string; folder: string; name?: string };
+/** `projectId` is a named project without a folder there, which gets the clone as its folder. */
+export type CloneStart = { cloneId: string; url: string; folder: string; name?: string; projectId?: string };
 export type ActivatedChat = Chat & { nextStep?: NextStepOutcome };
 type Receipt = Pick<MoveLink, 'moveId' | 'fingerprint'>;
 
