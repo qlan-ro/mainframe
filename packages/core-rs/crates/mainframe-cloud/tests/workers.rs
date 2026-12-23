@@ -1,5 +1,6 @@
 mod access;
 mod project_wide;
+mod queue;
 mod registry;
 
 use axum::http::StatusCode;

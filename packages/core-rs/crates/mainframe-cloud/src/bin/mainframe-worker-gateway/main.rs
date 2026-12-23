@@ -7,6 +7,7 @@ mod access;
 mod config;
 mod policy;
 mod proxy;
+mod queue;
 #[cfg(test)]
 mod tests;
 mod upgrade;
@@ -63,7 +64,7 @@ async fn admit(checker: Arc<Checker>, request: Request) -> Response {
         return fail(StatusCode::UNAUTHORIZED, "Unauthorized");
     };
     match checker.check(&ticket).await {
-        Ok(()) => {}
+        Ok(()) => checker.enroll(&ticket),
         Err(Denied::Inactive) => return fail(StatusCode::UNAUTHORIZED, "Unauthorized"),
         Err(Denied::Unavailable) => {
             return fail(StatusCode::SERVICE_UNAVAILABLE, "Access check unavailable");
@@ -73,11 +74,11 @@ async fn admit(checker: Arc<Checker>, request: Request) -> Response {
         Some(query) => format!("{}?{query}", request.uri().path()),
         None => request.uri().path().to_owned(),
     };
-    let port = checker.config().daemon_port;
-    let guard = Guard::new(checker, ticket);
+    let guard = Guard::new(Arc::clone(&checker), ticket);
+    let config = checker.config();
     match kind {
-        Kind::Http => proxy::forward(request, port, target, guard).await,
-        Kind::Socket => upgrade::forward(request, port, target, guard).await,
+        Kind::Http => proxy::forward(request, config, target, guard).await,
+        Kind::Socket => upgrade::forward(request, config, target, guard).await,
     }
 }
 
@@ -112,6 +113,7 @@ fn app(checker: Arc<Checker>) -> Router {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    tracing_subscriber::fmt().with_ansi(false).init();
     let config = Config::parse(|name| std::env::var(name).ok())?;
     let port = config.gateway_port;
     let checker = Arc::new(Checker::new(config)?);

@@ -1,8 +1,11 @@
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use mainframe_runtime::auth::gateway_key::{GATEWAY_KEY_FILE_ENV, GatewayKey};
 use reqwest::Url;
 
 const RECHECK: Duration = Duration::from_secs(15);
+const ENROLL_RETRY: Duration = Duration::from_secs(30);
 const MAX_ID: usize = 128;
 
 #[derive(Clone, Debug)]
@@ -11,9 +14,14 @@ pub(crate) struct Config {
     pub(crate) worker: String,
     pub(crate) workspace: String,
     pub(crate) check_url: Url,
+    pub(crate) enroll_url: Url,
+    /// Where the daemon looks for its queue credential, on a worker that needs one.
+    pub(crate) queue_credential: Option<PathBuf>,
+    pub(crate) daemon_key: GatewayKey,
     pub(crate) daemon_port: u16,
     pub(crate) gateway_port: u16,
     pub(crate) recheck: Duration,
+    pub(crate) enroll_retry: Duration,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -44,9 +52,10 @@ fn port(lookup: &impl Fn(&str) -> Option<String>, name: &'static str) -> Result<
         .ok_or(ConfigError(name))
 }
 
-fn check_url(lookup: &impl Fn(&str) -> Option<String>) -> Result<Url, ConfigError> {
-    const NAME: &str = "MAINFRAME_CLOUD_URL";
-    let mut base = lookup(NAME)
+const CLOUD_URL: &str = "MAINFRAME_CLOUD_URL";
+
+fn cloud_url(lookup: &impl Fn(&str) -> Option<String>) -> Result<Url, ConfigError> {
+    let mut base = lookup(CLOUD_URL)
         .and_then(|value| Url::parse(&value).ok())
         .filter(|url| {
             url.scheme() == "https"
@@ -56,13 +65,18 @@ fn check_url(lookup: &impl Fn(&str) -> Option<String>) -> Result<Url, ConfigErro
                 && url.query().is_none()
                 && url.fragment().is_none()
         })
-        .ok_or(ConfigError(NAME))?;
+        .ok_or(ConfigError(CLOUD_URL))?;
     if !base.path().ends_with('/') {
         let path = format!("{}/", base.path());
         base.set_path(&path);
     }
-    base.join("v1/worker-access/check")
-        .map_err(|_| ConfigError(NAME))
+    Ok(base)
+}
+
+fn daemon_key(lookup: &impl Fn(&str) -> Option<String>) -> Result<GatewayKey, ConfigError> {
+    lookup(GATEWAY_KEY_FILE_ENV)
+        .and_then(|path| GatewayKey::load(Path::new(&path)).ok())
+        .ok_or(ConfigError(GATEWAY_KEY_FILE_ENV))
 }
 
 impl Config {
@@ -72,14 +86,20 @@ impl Config {
         if daemon_port == gateway_port {
             return Err(ConfigError("MAINFRAME_GATEWAY_PORT"));
         }
+        let cloud = cloud_url(&lookup)?;
+        let endpoint = |path| cloud.join(path).map_err(|_| ConfigError(CLOUD_URL));
         Ok(Self {
             project: id(&lookup, "MAINFRAME_WORKER_PROJECT_ID")?,
             worker: id(&lookup, "MAINFRAME_WORKER_ID")?,
             workspace: id(&lookup, "MAINFRAME_WORKSPACE_ID")?,
-            check_url: check_url(&lookup)?,
+            check_url: endpoint("v1/worker-access/check")?,
+            enroll_url: endpoint("v1/workspace-queue/credential")?,
+            queue_credential: lookup("MAINFRAME_QUEUE_CREDENTIAL_FILE").map(PathBuf::from),
+            daemon_key: daemon_key(&lookup)?,
             daemon_port,
             gateway_port,
             recheck: RECHECK,
+            enroll_retry: ENROLL_RETRY,
         })
     }
 }

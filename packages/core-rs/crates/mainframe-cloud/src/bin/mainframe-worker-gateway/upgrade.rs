@@ -7,7 +7,8 @@ use hyper::upgrade::OnUpgrade;
 use hyper_util::rt::TokioIo;
 
 use crate::access::Guard;
-use crate::proxy::{copy, fail, host, send};
+use crate::config::Config;
+use crate::proxy::{copy, fail, send};
 
 const HANDSHAKE: [HeaderName; 4] = [
     header::SEC_WEBSOCKET_KEY,
@@ -38,7 +39,7 @@ fn splice(client: OnUpgrade, daemon: OnUpgrade, guard: Guard) {
 /// Opens the daemon socket and splices it to the client until access ends.
 pub(crate) async fn forward(
     mut request: Request,
-    port: u16,
+    config: &Config,
     target: String,
     guard: Guard,
 ) -> Response {
@@ -51,10 +52,9 @@ pub(crate) async fn forward(
     };
     let headers = upstream.headers_mut();
     copy(request.headers(), headers, &HANDSHAKE);
-    headers.insert(header::HOST, host(port));
     headers.insert(header::CONNECTION, HeaderValue::from_static("Upgrade"));
     headers.insert(header::UPGRADE, HeaderValue::from_static("websocket"));
-    let Ok(mut response) = send(port, upstream).await else {
+    let Ok(mut response) = send(config, upstream).await else {
         return fail(StatusCode::BAD_GATEWAY, "Worker unavailable");
     };
     if response.status() != StatusCode::SWITCHING_PROTOCOLS {

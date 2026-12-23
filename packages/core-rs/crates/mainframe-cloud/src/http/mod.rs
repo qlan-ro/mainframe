@@ -99,6 +99,7 @@ fn invitation_routes() -> Router<CloudStore> {
 /// The worker callbacks authenticate with a ticket instead of a member session.
 fn worker_callback(store: CloudStore) -> Router {
     worker_access::callback()
+        .merge(worker_queue::callback())
         .merge(bots::callback())
         .merge(source::callback())
         .route("/v1/relay", get(crate::relay::socket::upgrade))
