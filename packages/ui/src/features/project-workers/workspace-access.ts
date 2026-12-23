@@ -10,6 +10,7 @@ import { transientCloudFailure } from '../cloud/transient';
 import { rememberWorkspace, type KnownWorker } from './known-workspaces';
 import { WorkerChanged, workerFailure, type WorkerFailure } from './worker-state';
 import { getActiveDaemon, subscribeActiveDaemon, updateActiveDaemonToken } from '@/lib/daemon/active-daemon';
+import { mfToast } from '@/lib/toast';
 import { forgetWorkers } from '@/lib/unsent-shelf';
 import type { Account } from '../cloud/account';
 
@@ -107,8 +108,12 @@ function monitor(lease: Lease) {
   }
   /** Access is over, not only this visit: nothing written there can be sent any more. */
   function end() {
+    if (current !== lease) return;
     stop();
     forgetWorkers((workerId) => workerId === id);
+    mfToast.info('You no longer have access to ' + worker.name, {
+      description: 'Your sessions there are no longer available. You’re back on ' + previous.label + '.',
+    });
   }
   const arm = () => {
     clearTimeout(deadline);
