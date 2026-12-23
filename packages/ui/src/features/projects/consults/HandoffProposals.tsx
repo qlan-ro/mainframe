@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { ArrowRightLeft, Lock } from 'lucide-react';
+import { isOpenHandoff } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import type { HandoffProposal } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
 import type { ConsultRow } from './ConsultReceipt';
 import type { HomeRef } from '../placement/consult-links';
-import { isOpenHandoff } from './pending-handoffs';
 import { useHandoffs } from './use-handoffs';
 
 interface Props {
@@ -14,6 +14,8 @@ interface Props {
   home: HomeRef;
   coordinator: string;
   started: (row: ConsultRow) => void;
+  /** Where the approved question's answer goes: after the newest message. */
+  lastMessageId: () => string | undefined;
 }
 
 function workerName() {
@@ -45,7 +47,7 @@ function Proposal({ row, coordinator, busy, decide }: ProposalProps) {
           ? `Approved, but ${row.name} didn’t start. Try again to send the same question once.`
           : `Only this question goes to ${row.name}, in a new session. Nothing runs until you approve.`}
       </p>
-      <div className="flex gap-2">
+      <div data-touch-answers className="flex gap-2">
         <Button
           size="sm"
           data-testid={`handoff-approve-${row.id}`}
@@ -76,14 +78,16 @@ interface ProposalProps {
 }
 
 /** Handoffs Home's coordinator proposed, each waiting for one decision. */
-export function HandoffProposals({ port, home, coordinator, started }: Props) {
+export function HandoffProposals({ port, home, coordinator, started, lastMessageId }: Props) {
   const { rows, busy, decide } = useHandoffs(port, home);
   const [declinedId, setDeclined] = useState<string>();
   function choose(row: HandoffProposal, decision: 'approve' | 'decline') {
-    decide(row.id, decision).then(
+    decide(row.id, decision, lastMessageId()).then(
       (done) => {
         if (done?.status === 'declined') setDeclined(done.id);
-        if (done?.chatId) started({ botId: done.botId, name: done.name, question: done.question, chatId: done.chatId });
+        if (!done?.chatId) return;
+        const { botId, name, question, chatId, messageId } = done;
+        started({ botId, name, question, chatId, messageId });
       },
       (error: unknown) =>
         mfToast.error(decision === 'approve' ? 'Couldn’t start the handoff' : 'Couldn’t decline the handoff', {

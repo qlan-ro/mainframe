@@ -73,7 +73,7 @@ impl Server {
             .await
             .unwrap();
         let service = self.ctx.chat.orchestration.clone();
-        let token = service.issue_launch(&chat.id, "sess-1").token;
+        let token = service.issue_launch(&chat.id, "sess-1").await.token;
         (chat.id, token.expose().to_string())
     }
 

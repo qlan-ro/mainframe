@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { linkCopy, linkedCopy } from '../cloud/linked-copy';
 import { confirmWorkerBinding } from '../sessions/run-on/worker-bindings';
-import { useClone } from './clone-project';
+import { projectRemote, useClone } from './clone-project';
 import { useLifetime } from './follow';
 import type { HandOffRequest } from './hand-off-request';
 import { land, type Landing } from './landing';
@@ -21,7 +21,7 @@ export type MoveStep =
 export type MoveChoice = { adapterId: string } & Landing;
 
 async function remoteUrl(chatId: string, name: string) {
-  const { remote, reason } = await sourceMoves().remote(chatId);
+  const { remote, reason } = await projectRemote({ chatId });
   if (!remote) throw new Error(reason ?? `${name} has no Git remote to clone. Push it to one first.`);
   return remote.url;
 }

@@ -1,6 +1,7 @@
 import { fetch } from 'expo/fetch';
 import { createChatsApi } from '@qlan-ro/mainframe-client-core/api/chats';
-import { createProjectBotsApi, MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { createProjectBotsApi, isOpenHandoff, MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { createSessionMovesApi } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import { createProjectsApi } from '@qlan-ro/mainframe-client-core/api/projects';
 import { ApiRequestError, createHttpClient } from '@qlan-ro/mainframe-client-core/api/http';
 import type { ClientFetch } from '@qlan-ro/mainframe-client-core/api/http-port';
@@ -17,7 +18,7 @@ export type Conversation = {
   projectId: string;
   title: string;
 } & (
-  | { kind: 'assistant' | 'coordinator' | 'bot'; botId: string; name: string; shared: boolean }
+  | { kind: 'assistant' | 'coordinator' | 'bot'; botId: string; name: string; shared: boolean; status?: SessionStatus }
   | { kind: 'session'; status: SessionStatus; updatedAt: number }
 );
 
@@ -90,6 +91,27 @@ async function workerHttp(server: Server, origin: string, signal: AbortSignal) {
   };
 }
 
+async function ownWorker(server: Server, signal: AbortSignal) {
+  return workerHttp(server, workerKey(server, useTokenRevisions.getState()[server.id] ?? 0), signal);
+}
+
+/** Rejects when the worker can't say. */
+export async function workerHasChat(server: Server, chatId: string, signal: AbortSignal): Promise<boolean> {
+  const { http } = await ownWorker(server, signal);
+  try {
+    return (await chatsApi(http).getChat(0, chatId)).id === chatId;
+  } catch (error) {
+    if (directoryDenied(error)) return false;
+    throw error;
+  }
+}
+
+/** The id a move link names this worker by. */
+export async function workerIdentity(server: Server, signal: AbortSignal): Promise<string> {
+  const { http } = await ownWorker(server, signal);
+  return (await createSessionMovesApi(http, 0).identity()).id;
+}
+
 export function pairingRejected(error: unknown) {
   return error instanceof ApiRequestError && error.status === 401;
 }
@@ -115,6 +137,7 @@ function botConversation(projectId: string, bot: ProjectBot): Conversation[] {
   return [{ ...base, kind: 'bot', title: name }];
 }
 
+type BotsApi = ReturnType<typeof createProjectBotsApi>;
 type WorkerHttp = Awaited<ReturnType<typeof workerHttp>>;
 
 const chatsApi = (http: WorkerHttp['http']) =>
@@ -134,6 +157,25 @@ async function listSessions(http: WorkerHttp['http']): Promise<Conversation[]> {
     status: sessionStatus(custom),
     updatedAt: custom.updatedAt,
   }));
+}
+
+/** A coordinator's proposal waits for an answer in its chat. An older worker has none. */
+async function hasOpenProposal(api: BotsApi, projectId: string, { kind, chatId }: Conversation) {
+  if (kind !== 'coordinator') return false;
+  const proposals = await api.handoffs(0, projectId, chatId).catch(() => []);
+  return proposals.some(isOpenHandoff);
+}
+
+async function listBots(api: BotsApi, projectId: string, sessions: Conversation[]): Promise<Conversation[]> {
+  const { bots } = await api.list(0, projectId);
+  const conversations = bots.flatMap((bot) => botConversation(projectId, bot));
+  return Promise.all(
+    conversations.map(async (conversation): Promise<Conversation> => {
+      const waits = await hasOpenProposal(api, projectId, conversation);
+      const status = waits ? 'needs-you' : sessions.find(({ chatId }) => chatId === conversation.chatId)?.status;
+      return { ...conversation, status: status ?? 'idle' } as Conversation;
+    }),
+  );
 }
 
 /** Null when this part of the list couldn't be read. A lost pairing or a denied part is not a failure to retry. */
@@ -167,7 +209,7 @@ export async function listWorker(
   let incomplete = sessions === null;
   for (const id of [MY_WORK, ...projects.map((project) => project.id)]) {
     check();
-    const found = await part(api.list(0, id).then((list) => list.bots.flatMap((bot) => botConversation(id, bot))));
+    const found = await part(listBots(api, id, sessions ?? []));
     if (!found) incomplete = true;
     bots[id] = found ?? known?.bots[id] ?? [];
   }

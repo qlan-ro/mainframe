@@ -8,7 +8,10 @@ use mainframe_types::external_mcp::ExternalMcpClient;
 use serde_json::{Value, json};
 
 use super::input::{self, ListInput, ReadInput};
-use crate::{ctx::AppCtx, orchestration_deps::DaemonOrchestrationPort};
+use crate::{
+    ctx::AppCtx, orchestration_deps::DaemonOrchestrationPort,
+    routes::session_moves::eligible::bot_kind,
+};
 
 pub fn port(ctx: &AppCtx) -> DaemonOrchestrationPort {
     DaemonOrchestrationPort::new(
@@ -41,6 +44,13 @@ pub async fn target(
         .await?
         .filter(|c| c.is_agent_addressable() && client.project_ids.contains(&c.project_id))
         .ok_or_else(|| ToolError::new(ErrorCode::ChatNotFound, "Chat not found"))
+}
+
+/// Whether `id` is a bot's conversation, which a client may read but not drive.
+pub async fn is_bot(ctx: &AppCtx, id: &str) -> Result<bool, ToolError> {
+    let id = id.to_owned();
+    let kind = ctx.core.db.call(move |db| bot_kind(db, &id)).await;
+    Ok(kind.map_err(ToolError::internal)?.is_some())
 }
 
 pub async fn capabilities(ctx: &AppCtx, client: &ExternalMcpClient) -> Result<Value, ToolError> {

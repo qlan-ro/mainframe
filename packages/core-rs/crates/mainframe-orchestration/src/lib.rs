@@ -63,8 +63,9 @@ mod test_support;
 #[cfg(test)]
 mod test_tasks;
 
+pub use bot_access::bot_target_refusal;
 pub use credentials::{Caller, CredentialRegistry};
 pub use protocol::{RpcReply, is_supported_version};
 pub use service::OrchestrationService;
 pub use state::last_assistant_text;
-pub use system_prompt::ORCHESTRATION_SYSTEM_PROMPT;
+pub use system_prompt::{ORCHESTRATION_SYSTEM_PROMPT, system_prompt};

@@ -248,8 +248,8 @@ pub(super) fn append_system_prompt_text(options: &SessionSpawnOptions) -> Option
     if options.system_prompt.as_deref() == Some("enabled") {
         parts.push(MAINFRAME_SYSTEM_PROMPT_APPEND);
     }
-    if options.orchestration_mcp.is_some() {
-        parts.push(mainframe_orchestration::ORCHESTRATION_SYSTEM_PROMPT);
+    if let Some(launch) = &options.orchestration_mcp {
+        parts.push(&launch.system_prompt);
     }
     (!parts.is_empty()).then(|| parts.join("\n\n"))
 }

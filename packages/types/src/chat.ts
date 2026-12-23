@@ -154,6 +154,11 @@ export interface Chat {
    * user started.
    */
   createdByChatId?: string;
+  /**
+   * Set on a chat a project bot answers a consult in: the chat that asked,
+   * while it is still there in the same project. Derived on every read.
+   */
+  askedByChatId?: string;
   /** Set on a delegated child: the task it runs. Derived on every read. */
   delegation?: ChatDelegation;
   /**

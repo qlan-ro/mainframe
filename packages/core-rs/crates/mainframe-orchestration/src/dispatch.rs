@@ -11,7 +11,6 @@ use mainframe_types::acp::jsonrpc::error_codes;
 use crate::calls::{CallCtx, provider_tool_call_id};
 use crate::credentials::Caller;
 use crate::errors::{ToolError, tool_failure, tool_success};
-use crate::ports::BotKind;
 use crate::protocol::{Incoming, RpcReply, classify, initialize_result, rpc_error, rpc_result};
 use crate::service::OrchestrationService;
 use crate::tools::{self, Tool};
@@ -40,7 +39,10 @@ impl OrchestrationService {
         params: Value,
     ) -> Value {
         match method {
-            "initialize" => rpc_result(id, initialize_result(&params, self.version())),
+            "initialize" => {
+                let bot = self.catalogue_bot(&caller.chat_id).await;
+                rpc_result(id, initialize_result(&params, self.version(), bot))
+            }
             "ping" => rpc_result(id, json!({})),
             "tools/list" => {
                 let home = self
@@ -48,11 +50,7 @@ impl OrchestrationService {
                     .is_home(&caller.chat_id)
                     .await
                     .unwrap_or(false);
-                let bot = self
-                    .move_requests
-                    .bot_kind(&caller.chat_id)
-                    .await
-                    .unwrap_or(Some(BotKind::Shared));
+                let bot = self.catalogue_bot(&caller.chat_id).await;
                 rpc_result(id, json!({ "tools": tools::list(home, bot) }))
             }
             "tools/call" => self.on_tools_call(caller, id, params).await,

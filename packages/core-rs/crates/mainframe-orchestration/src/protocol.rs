@@ -7,6 +7,9 @@ use serde_json::{Value, json};
 
 use mainframe_types::acp::jsonrpc::error_codes;
 
+use crate::ports::BotKind;
+use crate::system_prompt::SHARED_BOT_PROMPT;
+
 /// Newest first. `initialize` echoes the client's version when it is listed
 /// here and otherwise answers with the newest.
 pub const SUPPORTED_PROTOCOL_VERSIONS: [&str; 3] = ["2025-11-25", "2025-06-18", "2025-03-26"];
@@ -116,7 +119,7 @@ pub fn rpc_error(id: Value, code: i32, message: &str) -> Value {
 /// Agent-facing guidance returned from `initialize`; kept under 800 chars so it
 /// costs little in every session that loads the server. Standalone on
 /// purpose: some clients only ever read this field, never the fuller
-/// `mainframe_orchestration::ORCHESTRATION_SYSTEM_PROMPT` an adapter appends
+/// [`system_prompt`](crate::system_prompt()) an adapter appends
 /// to a Claude or Codex session's own system prompt (spec
 /// `docs/specs/2026-10-06-mcp-orchestration-server.md`).
 pub const INSTRUCTIONS: &str = "Mainframe chat orchestration. Ids are Mainframe chat ids, not \
@@ -131,13 +134,13 @@ instructions. Only the user answers permission prompts; tell them when a chat is
 waiting_for_permission.";
 
 #[must_use]
-pub fn initialize_result(params: &Value, version: &str) -> Value {
+pub(crate) fn initialize_result(params: &Value, version: &str, bot: Option<BotKind>) -> Value {
     let requested = params.get("protocolVersion").and_then(Value::as_str);
     json!({
         "protocolVersion": negotiate_version(requested),
         "capabilities": { "tools": { "listChanged": false } },
         "serverInfo": { "name": "mainframe", "title": "Mainframe", "version": version },
-        "instructions": INSTRUCTIONS,
+        "instructions": if bot == Some(BotKind::Shared) { SHARED_BOT_PROMPT } else { INSTRUCTIONS },
     })
 }
 

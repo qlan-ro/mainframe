@@ -6,7 +6,7 @@ vi.mock('../auth', () => ({
   getToken: vi.fn(),
   getActiveDaemonTarget: vi
     .fn()
-    .mockResolvedValue({ serverId: 'server-a', baseUrl: 'https://s.example.com', token: 'tok' }),
+    .mockResolvedValue({ serverId: 'server-a', label: 'north', baseUrl: 'https://s.example.com', token: 'tok' }),
 }));
 vi.mock('../../store/servers', () => ({ useServersStore: { getState: () => ({ activeId }) } }));
 vi.mock('../daemon-client', () => ({ daemonClient: { markAuthRejected: vi.fn() } }));
@@ -24,6 +24,7 @@ beforeEach(() => {
   vi.mocked(daemonClient.markAuthRejected).mockClear();
   vi.mocked(getActiveDaemonTarget).mockResolvedValue({
     serverId: 'server-a',
+    label: 'north',
     baseUrl: 'https://s.example.com',
     token: 'tok',
   });
@@ -85,6 +86,7 @@ describe('api base + auth resolution', () => {
   it('does not mark needs-repair on a 401 when there was no bearer token', async () => {
     vi.mocked(getActiveDaemonTarget).mockResolvedValue({
       serverId: 'server-a',
+      label: 'north',
       baseUrl: 'https://s.example.com',
       token: null,
     });

@@ -52,7 +52,8 @@ async fn internal_tokens_do_not_cross_endpoints() {
         .ctx
         .chat
         .orchestration
-        .issue_launch(&s.chat, "session-test");
+        .issue_launch(&s.chat, "session-test")
+        .await;
     assert_eq!(
         s.post(internal.token.expose())
             .json(&json!({}))

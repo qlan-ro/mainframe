@@ -35,6 +35,11 @@ async fn a_worker_without_the_project_clones_it_and_receives_the_move() {
     git(&pair.mac, &["remote", "add", "origin", address]);
     let found = pair.source.data(&remote, "").await;
     assert_eq!(found["remote"], json!({"name":"origin","url":ADDRESS}));
+    let chat = pair.origin.trim_end_matches("/move");
+    let project = pair.source.data(&format!("GET {chat}"), "").await["projectId"].take();
+    let project = project.as_str().unwrap();
+    let by_project = format!("GET /api/projects/{project}/clone-source");
+    assert_eq!(pair.source.data(&by_project, "").await, found);
 
     let published = format!("url.file://{}.insteadOf={ADDRESS}", pair.mac.display());
     let allow = "protocol.file.allow=always".to_owned();

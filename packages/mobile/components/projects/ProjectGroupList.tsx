@@ -9,7 +9,8 @@ import type { ProjectGroup, ProjectRow } from '../../lib/project-groups';
 import { Divider, Group } from '../ui/group';
 import { Text } from '../ui/text';
 import { ListRow } from './ListRow';
-import { SharedBotRows } from './SharedBotRows';
+import { OfferRow } from './OfferRow';
+import { RemovedBotRows, SharedBotRows } from './SharedBotRows';
 
 const MINUTE = 60_000;
 const VISIBLE_SESSIONS = 5;
@@ -23,8 +24,9 @@ const SESSION_STATUS = { 'needs-you': 'Needs you', running: 'Working', idle: '' 
 
 function detailOf({ worker, conversation }: ProjectRow, showWorker: boolean, now: number) {
   const place = showWorker && worker.server.label;
-  if (conversation.kind !== 'session') return [place, conversation.shared && 'Shared'].filter(Boolean).join(' · ');
-  const live = worker.state === 'connected' && SESSION_STATUS[conversation.status];
+  const live = worker.state === 'connected' && SESSION_STATUS[conversation.status ?? 'idle'];
+  if (conversation.kind !== 'session')
+    return [live, place, conversation.shared && 'Shared'].filter(Boolean).join(' · ');
   return [live, place, formatRelativeTime(conversation.updatedAt, now)].filter(Boolean).join(' · ');
 }
 
@@ -46,6 +48,24 @@ function ConversationRow({ row, group, showWorker }: { row: ProjectRow; group: s
   );
 }
 
+/** What waits for an answer first, then bots, then sessions. */
+function groupItems({ name, shared }: ProjectGroup, rows: ProjectRow[], showWorker: boolean) {
+  const conversationItem = (row: ProjectRow) => ({
+    id: `${row.worker.server.id}-${row.conversation.chatId}`,
+    node: <ConversationRow row={row} group={name} showWorker={showWorker} />,
+  });
+  return [
+    ...shared.flatMap((entry) =>
+      entry.offers.map((offer) => ({ id: `offer-${offer.id}`, node: <OfferRow entry={entry} offer={offer} /> })),
+    ),
+    ...rows.filter(({ conversation }) => conversation.kind !== 'session').map(conversationItem),
+    ...shared.flatMap((entry) =>
+      entry.bots.map((bot) => ({ id: `shared-${bot.id}`, node: <SharedBotRows entry={entry} bot={bot} /> })),
+    ),
+    ...rows.filter(({ conversation }) => conversation.kind === 'session').map(conversationItem),
+  ];
+}
+
 /** One project's bots, shared bots and latest sessions, from whichever workers have them. */
 export function ProjectGroupList({ group, showWorker }: { group: ProjectGroup; showWorker: boolean }) {
   const [expanded, setExpanded] = useState(false);
@@ -54,17 +74,7 @@ export function ProjectGroupList({ group, showWorker }: { group: ProjectGroup; s
   const sessions = rows.slice(bots.length);
   const visible = expanded ? sessions : sessions.slice(0, VISIBLE_SESSIONS);
   const hidden = sessions.length - visible.length;
-  const conversationItem = (row: ProjectRow) => ({
-    id: `${row.worker.server.id}-${row.conversation.chatId}`,
-    node: <ConversationRow row={row} group={name} showWorker={showWorker} />,
-  });
-  const items = [
-    ...bots.map(conversationItem),
-    ...shared.flatMap((entry) =>
-      entry.bots.map((bot) => ({ id: `shared-${bot.id}`, node: <SharedBotRows entry={entry} bot={bot} /> })),
-    ),
-    ...visible.map(conversationItem),
-  ];
+  const items = groupItems(group, [...bots, ...visible], showWorker);
   return (
     <Group header={shared.length ? `${name} · Shared` : name} testID={`project-group-${key}`}>
       {items.length === 0 && (
@@ -78,6 +88,7 @@ export function ProjectGroupList({ group, showWorker }: { group: ProjectGroup; s
           {node}
         </Fragment>
       ))}
+      {shared.flatMap((entry) => entry.removed.map((bot) => <RemovedBotRows key={bot.id} entry={entry} bot={bot} />))}
       {hidden > 0 && (
         <>
           <Divider />

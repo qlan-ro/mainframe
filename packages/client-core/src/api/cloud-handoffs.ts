@@ -20,6 +20,10 @@ export type CloudHandoffOffer = {
   completedKey: string | null;
 };
 
+/** Someone can still act on it. */
+export const isOpenOffer = ({ status }: Pick<CloudHandoffOffer, 'status'>) =>
+  status === 'pending' || status === 'accepted';
+
 export type NewCloudHandoffOffer = Pick<CloudHandoffOffer, 'sourceId' | 'recipientId' | 'title'> & {
   requestId: string;
 };
