@@ -1,5 +1,5 @@
 import { CloudError, type CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
-import type { CloudShare, CloudShareAudience, CloudShareDetail } from '@qlan-ro/mainframe-client-core/api/cloud-shares';
+import type { CloudShare, CloudShareAudience } from '@qlan-ro/mainframe-client-core/api/cloud-shares';
 
 export interface SharedRow {
   id: string;
@@ -14,25 +14,32 @@ export interface SharedFrame {
   revision: string;
 }
 
-export type SharedStreamEvent = SharedFrame | 'offline' | 'revoked';
+/**
+ * Where a viewer stands without a conversation to show. `offline`: the sharer's worker doesn't answer.
+ * `disconnected`: Cloud doesn't, so access can't be checked. `ended`: no longer shared with this person.
+ * `removed`: this person lost the project. `key-changed`: the sharer's device can't be trusted any more.
+ */
+export type FollowStatus = 'connecting' | 'offline' | 'disconnected' | 'ended' | 'removed' | 'key-changed';
 
-export interface SharedSessionPort {
-  preview(chatId: string): Promise<SharedFrame>;
-  share(chatId: string, reviewedRevision: string, audience: CloudShareAudience, requestId: string): Promise<CloudShare>;
-  subscribe(share: CloudShareDetail, receive: (frame: SharedStreamEvent) => void): () => void;
-  fork(share: CloudShareDetail, revision: string): Promise<void>;
+export type SharedStreamEvent = SharedFrame | FollowStatus;
+
+/** Following a teammate's session. */
+export interface FollowPort {
+  subscribe: (share: CloudShare, receive: (event: SharedStreamEvent) => void) => () => void;
+  fork: (share: CloudShare, revision: string) => Promise<void>;
 }
 
-export const ROLE_LABELS: Record<SharedRow['role'], string> = {
-  user: 'User',
-  assistant: 'Assistant',
-  tool: 'Tool',
-};
+/** Managing the share of one's own session. */
+export interface ShareControls {
+  share: (chatId: string, audience: CloudShareAudience, requestId: string) => Promise<void>;
+  change: (share: CloudShare, audience: CloudShareAudience) => Promise<void>;
+  stop: (share: CloudShare) => Promise<void>;
+  /** The share as Cloud has it now; null once it ended. */
+  latest: (share: CloudShare) => Promise<CloudShare | null>;
+}
 
 export function formatShareError(error: unknown, fallback: string): string {
-  if (error instanceof CloudError && error.message) return error.message;
-  if (error instanceof Error && error.message) return error.message;
-  return fallback;
+  return error instanceof Error && error.message ? error.message : fallback;
 }
 
 /** The attempt failed and Cloud confirmed its share ended, so its request ID can never be used again. */
@@ -42,42 +49,40 @@ export function requestSpent(error: unknown): boolean {
   return error instanceof ShareRolledBack || (error instanceof CloudError && error.code === 'share_revoked');
 }
 
-export function createShareRequestId(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
-  }
-  return `share-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+/** Someone changed or ended the share since it was read. */
+export function shareOutdated(error: unknown): boolean {
+  return error instanceof CloudError && ['stale_revision', 'share_not_found'].includes(error.code);
 }
 
-export function memberLabel(members: readonly CloudMember[], membershipId: string, currentId: string): string {
-  if (membershipId === currentId) return 'You';
-  return members.find((m) => m.membershipId === membershipId)?.name ?? 'Former member';
+export function memberName(members: readonly CloudMember[], membershipId: string): string | undefined {
+  return members.find((m) => m.membershipId === membershipId)?.name;
 }
 
-export function audienceSummary(
-  share: Pick<CloudShare, 'audience' | 'membershipIds'>,
-  members: readonly CloudMember[],
-): string {
-  if (share.audience === 'project') return 'Whole project';
-  const ids = share.membershipIds ?? [];
-  if (ids.length === 0) return 'Selected members';
-  if (ids.length === 1) {
-    const id = ids[0]!;
-    return members.find((m) => m.membershipId === id)?.name ?? '1 member';
-  }
-  return `${ids.length} members`;
+type Audience = Pick<CloudShare, 'audience' | 'membershipIds'>;
+
+function listNames(names: readonly string[]): string {
+  if (names.length < 3) return names.join(' and ');
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
-export function canForkFrame(frame: SharedFrame | null): boolean {
-  return Boolean(frame && frame.rows.some((row) => row.complete));
+function readers({ membershipIds = [] }: Audience, members: readonly CloudMember[]): string {
+  const names = membershipIds.map((id) => memberName(members, id)).filter((name) => name !== undefined);
+  if (names.length === membershipIds.length) return listNames(names);
+  return membershipIds.length === 1 ? '1 person' : `${membershipIds.length} people`;
 }
 
-export function hasStreamingRow(frame: SharedFrame | null): boolean {
-  return Boolean(frame && frame.rows.some((row) => !row.complete));
+/** Who can read the session, as a sentence. */
+export function accessSentence(share: Audience | null, members: readonly CloudMember[], projectName: string): string {
+  if (!share) return 'Only you can see this session.';
+  if (share.audience === 'project') return `Everyone in ${projectName} can read this session.`;
+  if (!share.membershipIds?.length) return 'Nobody can read this session right now.';
+  return `${readers(share, members)} can read this session.`;
 }
 
-export function formatShareDate(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+/** Who can read it, in a few words. */
+export function audienceLabel(share: Audience, members: readonly CloudMember[]): string {
+  if (share.audience === 'project') return 'the whole project';
+  const count = share.membershipIds?.length ?? 0;
+  if (count === 0) return 'nobody right now';
+  return count > 2 ? `${count} people` : readers(share, members);
 }
