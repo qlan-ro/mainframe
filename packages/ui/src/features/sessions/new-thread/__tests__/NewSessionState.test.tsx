@@ -39,6 +39,7 @@ vi.mock('@assistant-ui/react', () => ({
 
 import { useProjectBranches } from '@/features/chat/composer/strips/project-branches';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
+import { keepMoved, movedKey } from '@/features/session-moves/moved-sessions';
 import { useTodosStore } from '@/features/tasks/use-todos-store';
 import { patchDraftConfig, setDraftConfig, useDraftConfigStore, type DraftCfg } from '../../runtime/draft-config';
 import { useSessionListLoadState } from '../../runtime/list-load-state';
@@ -222,9 +223,11 @@ it('offers the project’s three most recent sessions, with their status or time
     session('waiting', {}, { updatedAt: now, displayStatus: 'waiting', hasPending: true }),
     session('task', {}, { updatedAt: now, delegation: { taskId: 't' }, parentChatId: 'idle' }),
     session('other', {}, { projectId: 'p2', updatedAt: now - DAY }),
+    session('moved', {}, { updatedAt: now }),
     session('archived', { status: 'archived' }, { updatedAt: now }),
     { id: 'local-1', status: 'new' },
   ];
+  keepMoved([movedKey(getActiveDaemon().id, 'moved')]);
   draft();
   await show();
   const recent = ['Session waitingneeds you', 'Session runningrunning', 'Session idle3d'];

@@ -4,6 +4,8 @@ import { render, screen } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import type { SessionCustom } from '../view-model/chat-to-thread-custom';
 import { RowBody } from '../SessionRowBody';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { keepMoved, movedKey } from '../../session-moves/moved-sessions';
 import { rowItem } from './session-rows-fixture';
 
 interface Row {
@@ -78,3 +80,10 @@ it.each<[string, Row]>([
     expect(screen.getByRole('button').textContent).toBe(`Fix the login race, ${says},${value}`);
   },
 );
+
+it('says that a session started in this window moved', () => {
+  keepMoved([movedKey(getActiveDaemon().id, 'chat-9')]);
+  const item = { ...rowItem('chat-9'), id: '__LOCALID_1' };
+  render(<RowBody item={item} title="Ship it" unread={false} offline={false} renameSlot={null} actionsSlot={null} />);
+  expect(screen.getByTestId('sessions-row-status')).toHaveTextContent('Moved');
+});
