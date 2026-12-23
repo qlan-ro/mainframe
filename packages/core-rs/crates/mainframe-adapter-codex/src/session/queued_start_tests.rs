@@ -106,6 +106,24 @@ async fn prompt_rpc_preserves_rejected_versus_unconfirmed_acceptance() {
     }
 }
 
+#[tokio::test]
+async fn turning_fast_off_clears_the_tier_the_thread_keeps() {
+    let (session, _client, mut lines) = connected();
+    for (fast, tier) in [(true, json!("fast")), (false, Value::Null)] {
+        let tuning = ResolvedTuning {
+            effort: None,
+            fast,
+            ultracode: false,
+            adaptive_thinking: false,
+        };
+        session.apply_tuning(tuning).await.unwrap();
+        let start = send_queued(&session);
+        tokio::pin!(start);
+        let (_, rpc) = next_line(start.as_mut(), &mut lines).await;
+        assert_eq!(rpc["params"].get("serviceTier"), Some(&tier));
+    }
+}
+
 /// A stdin pipe that delivers a sub-agent's `turn/started` the moment the
 /// writer offers it bytes, if the session state is free to take the event.
 /// The event lands between the final check and the first byte unless the

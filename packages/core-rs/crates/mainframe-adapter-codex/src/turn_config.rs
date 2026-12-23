@@ -19,9 +19,9 @@ pub struct CodexProviderTuning {
 #[serde(rename_all = "camelCase")]
 pub struct CodexTurnConfig {
     pub collaboration_mode: CollaborationMode,
-    /// Only `Some("fast")` when the (model-clamped) fast toggle is on. Left `None`
-    /// otherwise so turn/start omits service_tier and Codex uses the account
-    /// default. We never send 'flex' (rejected by e.g. gpt-5.5).
+    /// Only `Some("fast")` when the (model-clamped) fast toggle is on. `None`
+    /// goes out as `null`, because Codex keeps a thread's tier until a turn
+    /// clears it. We never send 'flex' (rejected by e.g. gpt-5.5).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub service_tier: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

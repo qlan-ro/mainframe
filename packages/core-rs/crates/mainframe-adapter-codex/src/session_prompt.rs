@@ -138,9 +138,7 @@ impl CodexSession {
         if let Some(m) = model {
             p.insert("model".into(), json!(m));
         }
-        if let Some(st) = &turn_cfg.service_tier {
-            p.insert("serviceTier".into(), json!(st));
-        }
+        p.insert("serviceTier".into(), json!(turn_cfg.service_tier));
         if let Some(pers) = &turn_cfg.personality {
             p.insert("personality".into(), json!(pers));
         }
