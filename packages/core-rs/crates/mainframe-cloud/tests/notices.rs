@@ -1,7 +1,7 @@
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 
-use crate::support::{Client, Harness, ISSUES, NORTHWIND, Team, person, team};
+use crate::support::{Client, Harness, ISSUES, NORTHWIND, Team, device, person, team};
 use crate::workers::{WORKERS, grant, registration};
 
 const URL: &str = "/v1/workspace";
@@ -247,4 +247,50 @@ async fn a_long_backlog_arrives_in_pages_and_old_notices_go() {
     );
     publish(&t, "new").await;
     assert_eq!(news(&t.olivia, 0).await.0.len(), 1);
+}
+
+#[tokio::test]
+async fn the_numbers_a_person_gets_tell_nothing_about_other_peoples_projects() {
+    let h = Harness::new();
+    let t = team(&h).await;
+    let sam = h.client(&person("Sam"));
+    let project = json!({"id":"garden", "name":"Garden"});
+    t.james.post("/v1/projects", project).await.data();
+    let link = t.james.post("/v1/projects/garden/invitations", device());
+    sam.accept(&link.await.str("link")).await.data();
+    let numbers = |notices: &[Value]| -> Vec<i64> {
+        notices.iter().map(|n| n["id"].as_i64().unwrap()).collect()
+    };
+    let elsewhere = async |n: usize| {
+        let body = json!({"requestId":format!("garden-{n}"), "expectedVersion":0, "note":"",
+            "bundle":{"title":"Plan", "entrypoint":"index.html",
+                "files":[{"path":"index.html", "contentBase64":"PGgxPkE8L2gxPg=="}]}});
+        let path = "/v1/projects/garden/artifacts";
+        t.james.post(path, body).await.data();
+    };
+    publish(&t, "brief").await;
+    let before = cursor(&t.olivia).await;
+    for n in 0..3 {
+        elsewhere(n).await;
+    }
+    assert_eq!(cursor(&t.olivia).await, before, "nothing for Olivia");
+    publish(&t, "plan").await;
+    let (olivia, next) = news(&t.olivia, 0).await;
+    assert_eq!((numbers(&olivia), next), (vec![1, 2], 2));
+    let (theirs, next) = news(&sam, 0).await;
+    assert_eq!((numbers(&theirs), next), (vec![1, 2, 3], 3));
+}
+
+#[tokio::test]
+async fn a_cursor_never_goes_back_when_a_project_or_its_notices_go() {
+    let h = Harness::new();
+    let t = team(&h).await;
+    publish(&t, "brief").await;
+    let known = cursor(&t.olivia).await;
+    let path = format!("{NORTHWIND}/members/{}", t.olivia_membership);
+    t.james.delete(&path).await.data();
+    assert_eq!(cursor(&t.olivia).await, known);
+    t.olivia.accept(&t.james.invite().await).await.data();
+    publish(&t, "plan").await;
+    assert_eq!(kinds(&news(&t.olivia, known).await.0), ["artifact"]);
 }
