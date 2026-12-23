@@ -3,16 +3,14 @@
  * someone. Once the source worker confirms a committed move, a read-only marker
  * takes its place: it opens the continuation, or names who took the chat over.
  */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { ArrowRightLeft } from 'lucide-react';
 import type { MoveLink } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import { Button } from '@/components/ui/button';
-import { mfToast } from '@/lib/toast';
 import { BottomStrip } from '../chat/composer/strips/BottomStrip';
 import { useChatExtras } from '../chat/runtime/chat-extras';
 import { DesktopThreadComposer } from '../chat/thread/DesktopThreadComposer';
 import type { ChatThreadVariant } from '../chat/thread/TranscriptThread';
-import { useDaemonSwitch } from '../daemon/active-daemon-context';
 import { isWorkspace } from '../project-workers/workspace-access';
 import { useGranted } from '../project-workers/use-workspaces';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -20,12 +18,13 @@ import { knownLabel } from './worker-identity';
 import { ReviewCheckout } from './ReviewCheckout';
 import { connectDestination, linkDestination } from './destinations';
 import { recoverMove } from './move-flow';
-import { ChangedCheckout, openContinuation } from './open-continuation';
+import { openContinuation } from './open-continuation';
 import { moveRecords } from './recovery';
 import { OfferBanner } from './OfferBanner';
 import { movedToMember } from './person-transfer';
 import { memberName, useOffersStore } from './offers';
 import { useChatOffer } from './use-chat-offer';
+import { useOpenChat } from './use-open-chat';
 import { useSharedWork } from '../cloud/workspace';
 import { pendingMoves, rememberMove, sourceMoves, useMoveStatus } from './status';
 
@@ -82,38 +81,16 @@ function ProjectWorkerLabel({ localId, workerId }: { localId: string; workerId: 
   return granted?.workers.find((worker) => 'workspace:' + worker.workspaceId === workerId)?.name ?? 'a project worker';
 }
 
-function useOpenContinuation(link: MoveLink, localId: string) {
-  const change = useDaemonSwitch();
-  const [busy, setBusy] = useState(false);
-  const [changed, setChanged] = useState<ChangedCheckout>();
-  async function open(reviewed?: string) {
-    if (!change) return;
-    setBusy(true);
-    try {
-      await openContinuation(link, localId, change, reviewed);
-      setChanged(undefined);
-    } catch (e) {
-      if (e instanceof ChangedCheckout) {
-        setChanged(e);
-        return;
-      }
-      setChanged(undefined);
-      mfToast.error(e instanceof Error ? e.message : 'Couldn’t open the chat.');
-    } finally {
-      setBusy(false);
-    }
-  }
-  return { change, busy, changed, setChanged, open };
-}
-
 function MovedNote({ link, localId }: { link: MoveLink; localId: string }) {
-  const { change, busy, changed, setChanged, open } = useOpenContinuation(link, localId);
+  const { ready, busy, changed, dismiss, open } = useOpenChat((change, reviewed) =>
+    openContinuation(link, localId, change, reviewed),
+  );
   return (
     <div
       data-testid="session-moved-note"
       className="flex items-center justify-center gap-3 py-2 text-xs text-muted-foreground"
     >
-      {changed && <ReviewCheckout change={changed} close={() => setChanged(undefined)} confirm={open} busy={busy} />}
+      {changed && <ReviewCheckout change={changed} close={dismiss} confirm={open} busy={busy} />}
       <span>
         Continued on{' '}
         {isWorkspace(link.workerId) ? (
@@ -126,7 +103,7 @@ function MovedNote({ link, localId }: { link: MoveLink; localId: string }) {
       <Button
         size="sm"
         variant="outline"
-        disabled={busy || !change}
+        disabled={!ready}
         onClick={() => void open()}
         data-testid="session-moved-open"
       >

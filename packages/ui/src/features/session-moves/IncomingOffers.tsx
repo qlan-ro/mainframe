@@ -1,25 +1,31 @@
-/** Chats other members want to hand to this person. Home and Project Home mount it; it renders nothing without one. */
+/** Chats other members want to hand to this person, and ones they took over but didn't open yet. Home and Project Home mount it; it renders nothing without one. */
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from '@/components/ui/item';
 import type { Account } from '../cloud/account';
 import { useSharedWork } from '../cloud/workspace';
 import { openTakeOver } from './hand-off-request';
+import { isTakenOver, useHeldHandoffs, type HeldHandoff } from './held-handoffs';
 import { handoffsApi, incomingOffers, refreshOffers, useOffersStore, type IncomingOffer } from './offers';
-import { sourceOnline } from './person-transfer';
+import { openHeld } from './open-continuation';
+import { ReviewCheckout } from './ReviewCheckout';
+import { useOpenChat } from './use-open-chat';
 
 const PRESENCE_MS = 15_000;
 
-/** Whether the sender's worker answers. Undefined until known. */
+/** Whether the sender's worker answers. Undefined until Cloud says, which blocks nothing. */
 export function useSourceOnline(account: Account | undefined, { id, projectId }: IncomingOffer['offer']) {
   const [online, setOnline] = useState<boolean>();
   useEffect(() => {
     if (!account) return;
     let current = true;
     const check = () =>
-      void sourceOnline(account, { id, projectId }).then((next) => {
-        if (current) setOnline(next);
-      });
+      void handoffsApi(account, projectId)
+        .sourceStatus(id)
+        .then(
+          (next) => current && setOnline(next.online),
+          () => current && setOnline(undefined),
+        );
     check();
     const timer = setInterval(check, PRESENCE_MS);
     return () => {
@@ -48,11 +54,23 @@ function useDecline(account: Account, { id, projectId }: IncomingOffer['offer'])
   return { busy, failed, decline };
 }
 
-function OfferRow({ incoming, account }: { incoming: IncomingOffer; account: Account }) {
+function describe(from: string, offline: boolean, held?: HeldHandoff): string {
+  if (held) return `It’s on ${held.worker.label} and ready to look through.`;
+  return offline ? sourceOfflineText(from) : 'Continue it on your own worker, with your own account.';
+}
+
+interface OfferRowProps {
+  incoming: IncomingOffer;
+  account: Account;
+  /** Its files, once they are on one of this person's workers. */
+  held?: HeldHandoff;
+}
+
+function OfferRow({ incoming, account, held }: OfferRowProps) {
   const { offer, from, project } = incoming;
   const online = useSourceOnline(account, offer);
   const { busy, failed, decline } = useDecline(account, offer);
-  const offline = online === false;
+  const offline = online === false && !held;
   return (
     <Item role="listitem" variant="outline" size="sm" className="bg-card" data-testid={`incoming-offer-${offer.id}`}>
       <ItemContent className="min-w-48">
@@ -60,8 +78,7 @@ function OfferRow({ incoming, account }: { incoming: IncomingOffer; account: Acc
           {from} handed you “{offer.title}”
         </ItemTitle>
         <ItemDescription className="line-clamp-none text-xs">
-          {project.name} ·{' '}
-          {offline ? sourceOfflineText(from) : 'Continue it on your own worker, with your own account.'}
+          {project.name} · {describe(from, offline, held)}
         </ItemDescription>
         {failed && (
           <p role="alert" className="text-xs text-fail">
@@ -94,22 +111,53 @@ function OfferRow({ incoming, account }: { incoming: IncomingOffer; account: Acc
   );
 }
 
-/** Offers in one local project, or in every shared project without it. */
-export function useIncomingOffers(localId?: string): IncomingOffer[] {
+/** A chat that is already this person's, on a worker where it never opened. */
+function TakenRow({ held, project }: { held: HeldHandoff; project?: string }) {
+  const { ready, busy, changed, dismiss, open } = useOpenChat((change, reviewed) => openHeld(held, change, reviewed));
+  return (
+    <Item role="listitem" variant="outline" size="sm" className="bg-card" data-testid={`taken-over-${held.offerId}`}>
+      {changed && <ReviewCheckout change={changed} close={dismiss} confirm={open} busy={busy} />}
+      <ItemContent className="min-w-48">
+        <ItemTitle className="w-auto wrap-anywhere">“{held.title}” is yours</ItemTitle>
+        <ItemDescription className="line-clamp-none text-xs">
+          {project && `${project} · `}It’s on {held.worker.label}, but it hasn’t been opened yet.
+        </ItemDescription>
+      </ItemContent>
+      <ItemActions>
+        <Button size="xs" disabled={!ready} onClick={() => void open()} data-testid={`taken-over-open-${held.offerId}`}>
+          {busy ? 'Opening…' : 'Open chat'}
+        </Button>
+      </ItemActions>
+    </Item>
+  );
+}
+
+/** In one local project, or in every shared project without it. */
+function useIncoming(localId?: string) {
   const work = useSharedWork(localId);
-  const byProject = useOffersStore((s) => (s.account === work?.account ? s.projects : undefined));
+  const byProject = useOffersStore((s) => (s.account === work?.account ? s.projects : undefined)) ?? {};
+  const held = useHeldHandoffs((s) => s.held);
   const projects = localId ? (work?.project ? [work.project] : []) : (work?.snapshot?.projects ?? []);
-  return byProject ? incomingOffers(projects, byProject) : [];
+  const taken = held
+    .filter((chat) => isTakenOver(chat, byProject))
+    .map((chat) => ({ held: chat, project: projects.find(({ id }) => id === chat.projectId)?.name }))
+    .filter(({ project }) => !localId || project);
+  const offers = incomingOffers(projects, byProject)
+    .map((incoming) => ({ incoming, held: held.find((chat) => chat.offerId === incoming.offer.id) }))
+    .filter((row) => !row.held?.completed);
+  return { account: work?.account, offers, taken };
 }
 
 export function IncomingOffers({ localId }: { localId?: string }) {
-  const account = useSharedWork(localId)?.account;
-  const offers = useIncomingOffers(localId);
-  if (!account || !offers.length) return null;
+  const { account, offers, taken } = useIncoming(localId);
+  if (!account || !(offers.length + taken.length)) return null;
   return (
     <div role="list" aria-label="Chats handed to you" className="flex flex-col gap-2" data-testid="incoming-offers">
-      {offers.map((incoming) => (
-        <OfferRow key={incoming.offer.id} incoming={incoming} account={account} />
+      {taken.map((chat) => (
+        <TakenRow key={chat.held.offerId} {...chat} />
+      ))}
+      {offers.map((row) => (
+        <OfferRow key={row.incoming.offer.id} {...row} account={account} />
       ))}
     </div>
   );
