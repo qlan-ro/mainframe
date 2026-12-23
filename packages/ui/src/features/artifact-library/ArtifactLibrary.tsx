@@ -1,292 +1,197 @@
-import { type Ref, useImperativeHandle, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { XIcon } from 'lucide-react';
-import {
-  type ArtifactDraft,
-  type ArtifactDraftSummary,
-  getArtifactDraft,
-  listArtifactDrafts,
-} from '@/lib/api/artifacts';
-import { Button } from '@/components/ui/button';
-import { available, useDraftVisibility } from './availability';
-import { useLibraryAccess, SharedLibrary, PublishDraft } from './SharedLibrary';
-import { Spinner } from '@/components/ui/spinner';
+/** A project's artifacts: the list, and one of them open over it. */
+import { type Ref, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import type { CloudArtifact } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
+import type { ArtifactDraft } from '@/lib/api/artifacts';
+import { ArtifactPage } from '../published-artifacts/ArtifactPage';
+import { useShelf } from '../published-artifacts/use-shelf';
+import { ArtifactBar } from './ArtifactBar';
 import { CaptureDraftView } from './CaptureDraftView';
-import { DraftDetailPane } from './DraftDetailPane';
-import { DirtyGuardBanner, DraftLoadError, EmptyDetailState } from './DraftDetailParts';
-import { DraftListPane } from './DraftListPane';
-import { errorMessage } from './draft-files';
-import { localDraftSource } from './draft-source';
-import { DraftWorkerPicker } from './DraftWorkerPicker';
-import { useDraftLinks } from './linked-workers';
-import { WorkerLibrary } from './WorkerLibrary';
-import { LibraryTitle } from './LibraryTitle';
-import { useActiveWorkerId, workerLabel } from '@/features/projects/placement/worker-client';
+import type { DraftViewName } from './DraftEditorView';
+import { DraftPage } from './DraftPage';
+import { DirtyGuardBanner } from './DraftParts';
+import type { DraftSource } from './draft-source';
+import { LibraryList } from './LibraryList';
+import { startDraft, useLibraryAccess } from './library-access';
+import { type DraftEntry, useDrafts } from './use-drafts';
 
 export interface ArtifactLibraryProps {
   projectId: string;
   chatId?: string;
   initialDraftId?: string;
-  initialVersion?: { artifactId: string; version?: number };
-  /** A linked personal worker whose drafts open first. */
+  /** The worker holding that draft; the connected one when absent. */
   initialWorker?: string;
+  initialVersion?: { artifactId: string; version?: number };
   dismiss?: Ref<() => void>;
   onClose: () => void;
   onChanged: () => void;
 }
 
-type PendingNavigation =
-  | { kind: 'draft'; draftId: string }
-  | { kind: 'capture' | 'browse' | 'shared' }
-  | { kind: 'worker'; workerId: string | null }
-  | { kind: 'close' };
+type Page =
+  | { kind: 'draft'; source: DraftSource; draftId: string; title?: string; view?: DraftViewName }
+  | { kind: 'shared'; artifactId: string; version?: number }
+  | { kind: 'new' };
 
-export function ArtifactLibrary({
-  dismiss,
-  projectId,
-  chatId,
-  initialDraftId,
-  initialVersion,
-  initialWorker,
-  onClose,
-  onChanged,
-}: ArtifactLibraryProps) {
-  const activeId = useActiveWorkerId();
-  const links = useDraftLinks(projectId);
-  const [link, setLink] = useState(() => links.find((l) => l.workerId === initialWorker));
-  const choices = link && !links.some((l) => l.workerId === link.workerId) ? [...links, link] : links;
-  const local = useMemo(() => localDraftSource(projectId), [projectId]);
-  const [drafts, setDrafts] = useState<ArtifactDraftSummary[]>([]);
-  const [listLoading, setListLoading] = useState(true);
-  const [listError, setListError] = useState<string | null>(null);
-  const [search, setSearch] = useState('');
+type Drafts = ReturnType<typeof useDrafts>;
 
-  const access = useLibraryAccess(projectId);
-  const visible = useDraftVisibility(projectId);
-  const [mode, setMode] = useState<'browse' | 'capture' | 'shared'>(initialVersion ? 'shared' : 'browse');
-  const [selectedId, setSelectedId] = useState<string | null>(initialDraftId ?? null);
-  const [activeDraft, setActiveDraft] = useState<ArtifactDraft | null>(null);
-  const [draftLoading, setDraftLoading] = useState(Boolean(initialDraftId));
-  const [draftError, setDraftError] = useState<string | null>(null);
-  const blocked = activeDraft && !visible(activeDraft);
+function firstPage(props: ArtifactLibraryProps, { sources }: Drafts): Page | null {
+  const { initialVersion, initialDraftId, initialWorker } = props;
+  if (initialVersion) return { kind: 'shared', ...initialVersion };
+  if (!initialDraftId) return null;
+  const source = sources.find((s) => s.workerId === initialWorker) ?? sources[0]!;
+  return { kind: 'draft', source, draftId: initialDraftId };
+}
+
+/** Leaving a draft with unsaved edits waits for the person's answer. */
+function usePages(props: ArtifactLibraryProps, drafts: Drafts) {
+  const [page, setPage] = useState(() => firstPage(props, drafts));
   const [dirty, setDirty] = useState(false);
-  const [pendingNav, setPendingNav] = useState<PendingNavigation | null>(null);
-
-  const loadSeqRef = useRef(0);
-
-  const fetchList = useCallback(() => {
-    return listArtifactDrafts(projectId)
-      .then(setDrafts, (err: unknown) => setListError(errorMessage(err, 'Could not load private artifact drafts.')))
-      .finally(() => setListLoading(false));
-  }, [projectId]);
-
-  function retryList() {
-    setListLoading(true);
-    setListError(null);
-    void fetchList();
-  }
-
-  const fetchDraft = useCallback(
-    (draftId: string) => {
-      const seq = ++loadSeqRef.current;
-      return getArtifactDraft(projectId, draftId)
-        .then(
-          (doc) => {
-            if (seq !== loadSeqRef.current) return;
-            setActiveDraft(doc);
-            setDirty(false);
-          },
-          (err: unknown) => {
-            if (seq !== loadSeqRef.current) return;
-            setActiveDraft(null);
-            setDraftError(errorMessage(err, 'Could not load this draft.'));
-          },
-        )
-        .finally(() => {
-          if (seq === loadSeqRef.current) setDraftLoading(false);
-        });
-    },
-    [projectId],
-  );
-
+  const [leaving, setLeaving] = useState<{ to: Page | null | 'close' }>();
+  const opener = useRef<Element | null>(null);
   useEffect(() => {
-    void fetchList();
-  }, [fetchList]);
-
-  useEffect(() => {
-    if (initialDraftId) void fetchDraft(initialDraftId);
-  }, [initialDraftId, fetchDraft]);
-
-  function loadDraft(draftId: string) {
-    setSelectedId(draftId);
-    setMode('browse');
-    setActiveDraft(null);
-    setDraftLoading(true);
-    setDraftError(null);
-    void fetchDraft(draftId);
+    if (!page && opener.current instanceof HTMLElement) opener.current.focus();
+  }, [page]);
+  function go(to: Page | null | 'close') {
+    setLeaving(undefined);
+    setDirty(false);
+    if (to === 'close') return props.onClose();
+    if (!page) opener.current = document.activeElement;
+    setPage(to);
   }
-
-  const executeNav = (nav: PendingNavigation) => {
-    setPendingNav(null);
-    setDirty(false);
-    if (nav.kind === 'close') {
-      onClose();
-    } else if (nav.kind === 'worker') {
-      executeNav({ kind: 'browse' });
-      setLink(links.find((l) => l.workerId === nav.workerId));
-    } else if (nav.kind === 'draft') {
-      void loadDraft(nav.draftId);
-    } else {
-      ++loadSeqRef.current;
-      setDraftLoading(false);
-      setMode(nav.kind);
-      setSelectedId(null);
-      setActiveDraft(null);
-      setDraftError(null);
-    }
+  return {
+    page,
+    go,
+    setDirty,
+    asking: dirty && leaving !== undefined,
+    request: (to: Page | null | 'close') => (dirty ? setLeaving({ to }) : go(to)),
+    stay: () => setLeaving(undefined),
+    leave: () => leaving && go(leaving.to),
   };
+}
 
-  const requestNav = (nav: PendingNavigation) => {
-    if (dirty && !blocked) {
-      setPendingNav(nav);
-      return;
-    }
-    executeNav(nav);
-  };
-
-  const handleDraftUpdated = (updated: ArtifactDraft) => {
-    setActiveDraft(updated);
-    const { id, projectId, title, entrypoint, revision, createdAt, updatedAt, base, locallyCreated } = updated;
-    const summary = { id, projectId, title, entrypoint, revision, createdAt, updatedAt, base, locallyCreated };
-    setDrafts((prev) => {
-      const exists = prev.some((d) => d.id === updated.id);
-      return exists ? prev.map((d) => (d.id === updated.id ? summary : d)) : [summary, ...prev];
-    });
-  };
-
-  useImperativeHandle(dismiss, () => () => requestNav({ kind: 'close' }));
-  const handleCaptured = (created: ArtifactDraft) => {
-    handleDraftUpdated(created);
-    setSelectedId(created.id);
-    setMode('browse');
-    setDraftError(null);
-    setDirty(false);
+function useLibrary(props: ArtifactLibraryProps) {
+  const { projectId, onChanged } = props;
+  const drafts = useDrafts(projectId);
+  const access = useLibraryAccess(projectId);
+  const shelf = useShelf(access);
+  const pages = usePages(props, drafts);
+  const changed = () => {
+    drafts.reload();
+    shelf.reload();
     onChanged();
   };
+  const openNew = (draft: ArtifactDraft, view?: DraftViewName) => {
+    changed();
+    pages.go({ kind: 'draft', source: drafts.sources[0]!, draftId: draft.id, title: draft.title, view });
+  };
+  const openDraft = ({ source, draft }: DraftEntry, view?: DraftViewName) =>
+    pages.request({ kind: 'draft', source, draftId: draft.id, title: draft.title, view });
+  return { drafts, access, shelf, pages, changed, openNew, openDraft };
+}
 
+type Library = ReturnType<typeof useLibrary>;
+
+function SharedPage({
+  library,
+  page,
+  projectId,
+}: {
+  library: Library;
+  page: Page & { kind: 'shared' };
+  projectId: string;
+}) {
+  const { access, shelf, drafts, pages } = library;
+  const { artifactId, version } = page;
+  const mine = drafts.drafts.find(({ draft }) => draft.base?.artifactId === artifactId);
+  const nav = { onBack: () => pages.request(null), onClose: () => pages.request('close') };
+  if (!access)
+    return (
+      <>
+        <ArtifactBar title="Artifact" {...nav} />
+        <p role="status" className="p-4 text-sm text-muted-foreground">
+          Project access is required to open this artifact.
+        </p>
+      </>
+    );
+  async function edit(artifact: CloudArtifact, from: number) {
+    if (mine && from === artifact.latestVersion) return library.openDraft(mine, 'edit');
+    library.openNew(await startDraft(access!, projectId, artifact, from), 'edit');
+  }
+  return (
+    <ArtifactPage
+      key={access.project.membershipId + artifactId}
+      {...nav}
+      api={access.api}
+      artifactId={artifactId}
+      version={version}
+      issues={access.issues}
+      folders={shelf.value?.folders ?? []}
+      members={shelf.members ?? []}
+      membershipId={access.project.membershipId}
+      hasDraft={!!mine}
+      onVersion={(next) => pages.go({ kind: 'shared', artifactId, version: next })}
+      onEdit={edit}
+      onChanged={library.changed}
+    />
+  );
+}
+
+function OpenPage({ library, page, ...props }: ArtifactLibraryProps & { library: Library; page: Page }) {
+  const { access, drafts, pages } = library;
+  const { setDirty } = pages;
+  const dirtyChanged = useCallback((dirty: boolean) => setDirty(dirty), [setDirty]);
+  if (page.kind === 'shared') return <SharedPage library={library} page={page} projectId={props.projectId} />;
+  if (page.kind === 'new')
+    return (
+      <CaptureDraftView
+        projectId={props.projectId}
+        chatId={props.chatId}
+        onCaptured={(draft) => library.openNew(draft)}
+        onCancel={() => pages.go(null)}
+      />
+    );
+  return (
+    <DraftPage
+      key={page.source.workerId + page.draftId}
+      source={page.source}
+      draftId={page.draftId}
+      title={page.title}
+      initialView={page.view}
+      access={access}
+      visible={drafts.visible}
+      onDirtyChange={dirtyChanged}
+      onChanged={library.changed}
+      onBack={() => pages.request(null)}
+      onClose={() => pages.request('close')}
+    />
+  );
+}
+
+export function ArtifactLibrary(props: ArtifactLibraryProps) {
+  const library = useLibrary(props);
+  const { pages, access, shelf, drafts } = library;
+  const { page } = pages;
+  useImperativeHandle(props.dismiss, () => () => pages.request('close'));
   return (
     <section
-      aria-label="Artifact library"
+      aria-label="Artifacts"
       data-testid="artifact-library"
-      className="flex h-full min-h-0 min-w-0 flex-col bg-background text-foreground"
+      className="@container/artifact flex h-full min-h-0 min-w-0 flex-col bg-background text-foreground"
     >
-      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-4 py-3">
-        <LibraryTitle tabs={access !== null} mode={mode} onTab={(kind) => requestNav({ kind })} />
-        <div className="flex items-center gap-2">
-          {mode !== 'shared' && choices.length > 0 && (
-            <DraftWorkerPicker
-              activeId={activeId}
-              links={choices}
-              value={link?.workerId ?? null}
-              onChange={(workerId) => requestNav({ kind: 'worker', workerId })}
-            />
-          )}
-          {access && !link && activeDraft && available(activeDraft, access) && (
-            <PublishDraft
-              key={access.project.membershipId + activeDraft.id}
-              access={access}
-              draft={activeDraft}
-              disabled={dirty || draftLoading}
-              onUpdate={handleCaptured}
-            />
-          )}
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label="Close artifact library"
-            data-testid="artifact-library-close"
-            onClick={() => requestNav({ kind: 'close' })}
-          >
-            <XIcon className="size-4" />
-          </Button>
-        </div>
-      </header>
-
-      {pendingNav && !blocked && (
-        <DirtyGuardBanner onConfirm={() => executeNav(pendingNav)} onCancel={() => setPendingNav(null)} />
-      )}
-
-      {mode === 'shared' && access ? (
-        <SharedLibrary
-          initialVersion={initialVersion}
-          key={access.project.membershipId}
-          projectId={projectId}
+      {pages.asking && <DirtyGuardBanner onConfirm={pages.leave} onCancel={pages.stay} />}
+      {/* Kept mounted so going back finds the same search and scroll position. */}
+      <div hidden={page !== null} className="flex min-h-0 flex-1 flex-col">
+        <LibraryList
           access={access}
-          onDraft={handleCaptured}
-          onChanged={onChanged}
+          shelf={shelf}
+          drafts={drafts}
+          onOpenDraft={library.openDraft}
+          onOpenShared={(artifactId, version) => pages.request({ kind: 'shared', artifactId, version })}
+          onNewDraft={() => pages.request({ kind: 'new' })}
+          onChanged={library.changed}
+          onClose={() => pages.request('close')}
         />
-      ) : link ? (
-        <WorkerLibrary
-          key={link.workerId + link.projectId}
-          activeId={activeId}
-          projectId={projectId}
-          link={link}
-          label={workerLabel(link.workerId)}
-          onDirtyChange={setDirty}
-        />
-      ) : (
-        <div className="flex min-h-0 min-w-0 flex-1">
-          <DraftListPane
-            drafts={drafts.filter(visible)}
-            loading={listLoading}
-            error={listError}
-            search={search}
-            selectedId={selectedId}
-            onSearchChange={setSearch}
-            onSelect={(draftId) => {
-              if (draftId === selectedId && mode === 'browse') return;
-              requestNav({ kind: 'draft', draftId });
-            }}
-            onRetry={retryList}
-            onStartCapture={() => requestNav({ kind: 'capture' })}
-          />
-
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            {mode === 'capture' ? (
-              <CaptureDraftView
-                projectId={projectId}
-                chatId={chatId}
-                onCaptured={handleCaptured}
-                onCancel={() => setMode('browse')}
-              />
-            ) : draftLoading ? (
-              <div
-                data-testid="artifact-library-draft-loading"
-                className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground"
-              >
-                <Spinner />
-                Loading draft…
-              </div>
-            ) : draftError ? (
-              <DraftLoadError error={draftError} onRetry={selectedId ? () => loadDraft(selectedId) : undefined} />
-            ) : blocked ? (
-              <p className="p-4 text-sm text-muted-foreground" role="status">
-                Project access is required to open this draft.
-              </p>
-            ) : activeDraft ? (
-              <DraftDetailPane
-                key={activeDraft.id}
-                source={local}
-                draft={activeDraft}
-                onDraftUpdated={handleDraftUpdated}
-                onChanged={onChanged}
-                onDirtyChange={setDirty}
-              />
-            ) : (
-              <EmptyDetailState onStartCapture={() => requestNav({ kind: 'capture' })} />
-            )}
-          </div>
-        </div>
-      )}
+      </div>
+      {page && <OpenPage {...props} library={library} page={page} />}
     </section>
   );
 }

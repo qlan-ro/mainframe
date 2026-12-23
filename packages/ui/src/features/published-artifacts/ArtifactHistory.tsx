@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type {
   CloudArtifactsApi,
@@ -9,7 +10,7 @@ import type { CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { BundleCompare } from './BundleCompare';
 import { Choice, ReadState } from './Fields';
 import { useRead } from './requests';
-import { memberName } from './VersionActivity';
+import { memberName } from './members';
 
 function CompareVersion({
   api,
@@ -41,22 +42,41 @@ export function ArtifactHistory({
   api,
   snapshot,
   members,
+  busy,
   onOpen,
+  onRestore,
 }: {
   api: CloudArtifactsApi;
   snapshot: CloudArtifactSnapshot;
   members: CloudMember[];
+  busy: boolean;
   onOpen: (version: number) => void;
+  /** Starts a private draft from an older version. */
+  onRestore: (version: number) => void;
 }) {
   const [compare, setCompare] = useState(0);
   const { id, latestVersion } = snapshot.artifact;
   const history = useRead(
     useCallback(async () => ({ versions: await api.history(id), latestVersion }), [api, id, latestVersion]),
   );
-  if (!history.value) return <ReadState {...history} />;
+  if (!history.value)
+    return (
+      <div className="p-4">
+        <ReadState {...history} />
+      </div>
+    );
   const { versions } = history.value;
   return (
-    <section className="space-y-3">
+    <section aria-label="History" className="min-h-0 flex-1 space-y-4 overflow-auto px-4 py-3 text-sm">
+      <HistoryList
+        versions={versions}
+        current={snapshot.version.version}
+        latestVersion={latestVersion}
+        members={members}
+        busy={busy}
+        onOpen={onOpen}
+        onRestore={onRestore}
+      />
       {versions.length > 1 && (
         <label className="flex flex-wrap items-center gap-2">
           Compare v{snapshot.version.version} with
@@ -77,42 +97,55 @@ export function ArtifactHistory({
         </label>
       )}
       {compare !== 0 && <CompareVersion api={api} snapshot={snapshot} version={compare} />}
-      <HistoryList versions={versions} latestVersion={latestVersion} members={members} onOpen={onOpen} />
     </section>
   );
 }
 
-function HistoryList({
-  versions,
-  latestVersion,
-  members,
-  onOpen,
-}: {
+interface ListProps {
   versions: CloudArtifactVersion[];
+  current: number;
   latestVersion: number;
   members: CloudMember[];
+  busy: boolean;
   onOpen: (version: number) => void;
-}) {
+  onRestore: (version: number) => void;
+}
+
+function HistoryList({ versions, current, latestVersion, members, busy, onOpen, onRestore }: ListProps) {
   return (
-    <ul className="divide-y divide-border rounded-md border border-border">
+    <ul className="divide-y divide-border">
       {versions.map((item) => (
-        <li className="space-y-1 px-3 py-2" key={item.version}>
-          <div className="flex flex-wrap items-center gap-2">
+        <li className="flex items-center gap-3 py-2" key={item.version}>
+          <span className="w-8 shrink-0 font-medium tabular-nums">v{item.version}</span>
+          <div className="min-w-0 flex-1">
+            <p className="wrap-anywhere whitespace-pre-wrap">{item.note || 'No note'}</p>
+            <p className="text-meta text-muted-foreground">
+              {memberName(members, item.authorId)} · {new Date(item.createdAt).toLocaleString()}
+              {item.overwrite && ' · Replaced a newer version'}
+            </p>
+          </div>
+          {item.version === latestVersion ? (
+            <Badge variant="secondary">Latest</Badge>
+          ) : (
             <Button
               size="xs"
-              variant="outline"
-              data-testid={`published-version-${item.version}`}
-              onClick={() => onOpen(item.version)}
+              variant="ghost"
+              data-testid={`published-restore-${item.version}`}
+              disabled={busy}
+              onClick={() => onRestore(item.version)}
             >
-              Open v{item.version}
+              Restore as a draft
             </Button>
-            <span className="text-xs text-muted-foreground">
-              {memberName(members, item.authorId)} · {new Date(item.createdAt).toLocaleString()}
-              {item.version === latestVersion && ' · Latest'}
-              {item.overwrite && ' · Overwrite'}
-            </span>
-          </div>
-          {item.note && <p className="whitespace-pre-wrap break-words">{item.note}</p>}
+          )}
+          <Button
+            size="xs"
+            variant="outline"
+            data-testid={`published-version-${item.version}`}
+            disabled={item.version === current}
+            onClick={() => onOpen(item.version)}
+          >
+            {item.version === current ? 'Open now' : 'Open'}
+          </Button>
         </li>
       ))}
     </ul>

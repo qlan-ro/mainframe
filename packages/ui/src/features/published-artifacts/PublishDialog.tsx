@@ -43,7 +43,7 @@ function DestinationField({ publication, existing }: { publication: PublicationR
   const { destination, folder, folders, latest, pending, setFolder } = publication;
   if (!destination.value) return <ReadState {...destination} />;
   return existing ? (
-    <p>Destination · {folders?.find(({ id }) => id === latest?.artifact.folderId)?.name ?? 'Shared library'}</p>
+    <p>Destination · {folders?.find(({ id }) => id === latest?.artifact.folderId)?.name ?? 'No folder'}</p>
   ) : (
     <label className="flex flex-wrap items-center gap-2">
       Destination

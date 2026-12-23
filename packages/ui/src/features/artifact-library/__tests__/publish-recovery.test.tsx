@@ -15,11 +15,17 @@ vi.mock('@/lib/api/artifacts', () => ({
   getArtifactDraft: (...args: unknown[]) => getArtifactDraftMock(...args),
   markArtifactPublished: (...args: unknown[]) => markArtifactPublishedMock(...args),
   importArtifactDraft: vi.fn(),
+  editArtifactDraft: vi.fn(),
+  listArtifactDrafts: vi.fn(),
 }));
-vi.mock('@/lib/daemon/active-daemon', () => ({ getActiveDaemon: () => ({ id: 'worker-a' }) }));
+vi.mock('@/lib/daemon/active-daemon', async (original) => ({
+  ...(await original<object>()),
+  getActiveDaemon: () => ({ id: 'worker-a' }),
+}));
 vi.mock('@/lib/toast', () => ({ mfToast: toast }));
 
-import { PublishDraft } from '../SharedLibrary';
+import { activeDraftSource } from '../draft-source';
+import { PublishDraft } from '../PublishDraft';
 
 const project = { id: 'cloud-project', membershipId: 'membership', name: 'Northwind', role: 'member' as const };
 const landed = { cloudProjectId: project.id, membershipId: project.membershipId, artifactId: 'shared', version: 1 };
@@ -39,9 +45,13 @@ function cloud() {
   return { posts, access: { account, project, issues: [], api } as never };
 }
 
+const source = activeDraftSource('worker-a', fixture.projectId);
+
 function renderPublish(draft: ArtifactDraft, access = cloud().access) {
   const onUpdate = vi.fn();
-  const view = render(<PublishDraft access={access} draft={draft} disabled={false} onUpdate={onUpdate} />);
+  const view = render(
+    <PublishDraft access={access} source={source} draft={draft} disabled={false} onUpdate={onUpdate} />,
+  );
   return { onUpdate, ...view };
 }
 
