@@ -116,6 +116,11 @@ pub enum CredentialError {
     Unavailable,
     #[error("the system keychain still holds the entry; try deleting it again")]
     NotDeleted,
+    #[error(
+        "the value in the plain file is deleted, but the keychain may still hold an older value: \
+         {0}"
+    )]
+    OlderValueRemains(Box<CredentialError>),
     #[error("the system keychain refused the entry: {0}")]
     Keychain(String),
     #[error(
@@ -141,6 +146,7 @@ impl CredentialError {
         match self {
             Self::Locked | Self::Unanswered => "keychain_locked",
             Self::NotDeleted => "keychain_delete_failed",
+            Self::OlderValueRemains(keychain) => keychain.code(),
             Self::Unavailable => "keychain_unavailable",
             Self::PlaintextNotAccepted => "plaintext_not_accepted",
             Self::RecoveryRequired

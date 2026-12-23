@@ -136,7 +136,8 @@ pub(crate) fn storage_status(err: &CredentialError) -> StatusCode {
         CredentialError::Locked
         | CredentialError::Unanswered
         | CredentialError::Unavailable
-        | CredentialError::NotDeleted => StatusCode::SERVICE_UNAVAILABLE,
+        | CredentialError::NotDeleted
+        | CredentialError::OlderValueRemains(_) => StatusCode::SERVICE_UNAVAILABLE,
         CredentialError::PlaintextNotAccepted => StatusCode::CONFLICT,
         _ => StatusCode::INTERNAL_SERVER_ERROR,
     }
