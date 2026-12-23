@@ -5,10 +5,19 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { CloudApi, CloudProject, CloudTransport } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import type { Account } from '../../cloud/account';
-import { SharedBotDialog } from '../SharedBotDialog';
+import { DaemonPortProvider } from '../../sessions/runtime/daemon-port-context';
+import { SharedBotView } from '../SharedBotView';
 
-function render(node: React.ReactElement) {
-  return mount(node, { wrapper: TooltipProvider });
+const onAsk = vi.fn();
+
+function show(context = scope(), sessionId?: string) {
+  return mount(
+    <DaemonPortProvider port={1}>
+      <TooltipProvider>
+        <SharedBotView scope={context} bot={bot} sessionId={sessionId} onAsk={onAsk} onClose={() => undefined} />
+      </TooltipProvider>
+    </DaemonPortProvider>,
+  );
 }
 
 const project: CloudProject = {
@@ -87,25 +96,28 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   fetcher.mockReset();
+  onAsk.mockReset();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
 
-it('shows a teammate’s conversation read-only with attribution', async () => {
+it('lets a member read a teammate’s chat along, and ask the bot in their own', async () => {
   fetcher.mockResolvedValue(
     reply(200, {
       data: session('olivia', [
         { role: 'user', text: 'A landing page' },
-        { role: 'assistant', text: 'Draft ready' },
+        { role: 'assistant', text: 'Draft **ready**' },
       ]),
     }),
   );
-  render(<SharedBotDialog scope={scope()} bot={bot} sessionId="s-olivia" onClose={() => undefined} />);
-  expect(await screen.findByText('Draft ready')).toBeVisible();
-  expect(screen.getByTestId('shared-bot-readonly')).toHaveTextContent('Started by Olivia');
-  expect(screen.getByText('Olivia')).toBeVisible();
+  show(scope(), 's-olivia');
+  expect(await screen.findByText('Olivia’s chat with Shared Designer. You can read along.')).toBeVisible();
+  expect(screen.getByTestId('chat-assistant-message')).toHaveTextContent('Shared Designer');
+  expect(await screen.findByText('ready')).toBeVisible();
   expect(screen.queryByRole('textbox')).toBeNull();
   expect(fetcher.mock.calls[0]![0]).toBe(`${GATEWAY}/sessions/s-olivia`);
+  await userEvent.click(screen.getByRole('button', { name: 'Ask Shared Designer' }));
+  expect(onAsk).toHaveBeenCalledOnce();
 });
 
 it('keeps an unsent message across a failure and reopening, then replays it with one request ID', async () => {
@@ -121,7 +133,7 @@ it('keeps an unsent message across a failure and reopening, then replays it with
     return reply(200, { data: session('james', [{ role: 'user', text: 'Hero copy?' }]) });
   });
   const user = userEvent.setup();
-  const view = render(<SharedBotDialog scope={scope()} bot={bot} onClose={() => undefined} />);
+  const view = show();
   await user.type(await screen.findByRole('textbox', { name: 'Message Shared Designer' }), 'Hero copy?');
   expect(screen.getByTestId('shared-bot-audience')).toHaveTextContent('Everyone with access to Studio Server');
   await user.click(screen.getByRole('button', { name: 'Send' }));
@@ -129,12 +141,12 @@ it('keeps an unsent message across a failure and reopening, then replays it with
 
   view.unmount();
   online = true;
-  render(<SharedBotDialog scope={scope()} bot={bot} onClose={() => undefined} />);
+  show();
   const input = await screen.findByRole('textbox', { name: 'Message Shared Designer' });
   expect(input).toHaveValue('Hero copy?');
   await user.click(screen.getByRole('button', { name: 'Send' }));
   await waitFor(() => expect(input).toHaveValue(''));
-  expect(await screen.findByTestId('shared-bot-row-0')).toHaveTextContent('You');
+  expect(await screen.findByTestId('chat-user-message')).toHaveTextContent('Hero copy?');
   const ids = new Set(posts.map((p) => (p as { requestId: string }).requestId));
   expect(posts).toHaveLength(3);
   expect(ids.size).toBe(1);
@@ -143,9 +155,9 @@ it('keeps an unsent message across a failure and reopening, then replays it with
 
 it('removes the conversation when the worker refuses a fresh ticket', async () => {
   fetcher.mockImplementation(async () => reply(403, { code: 'forbidden', error: 'No access' }));
-  render(<SharedBotDialog scope={scope()} bot={bot} sessionId="s-olivia" onClose={() => undefined} />);
+  show(scope(), 's-olivia');
   expect(await screen.findByTestId('shared-bot-lost')).toHaveTextContent('You no longer have access');
-  expect(screen.queryByTestId('shared-bot-transcript')).toBeNull();
+  expect(screen.queryByTestId('chat-transcript')).toBeNull();
 });
 
 const WAITING = { kind: 'consult', running: true, waiting: true, permission: { id: 'ask-1', toolName: 'Bash' } };
@@ -168,9 +180,8 @@ it('lets the initiator answer a tool request once and stop their consult', async
     stop: () => reply(200, { data: { stopped: true } }),
   });
   const user = userEvent.setup();
-  render(<SharedBotDialog scope={scope()} bot={bot} sessionId="s-james" onClose={() => undefined} />);
+  show(scope(), 's-james');
   expect(await screen.findByTestId('shared-bot-permission')).toHaveTextContent('Allow Bash to run once?');
-  expect(screen.queryByTestId('shared-bot-readonly')).toBeNull();
   expect(screen.queryByRole('textbox')).toBeNull();
   expect(await screen.findByText(/pnpm run build/)).toBeVisible();
   await user.click(screen.getByRole('button', { name: 'Allow once' }));
@@ -189,21 +200,21 @@ it.each([
 ])('shows the worker’s answer to %s', async (_name, button, route, status, message) => {
   controlled({ [route]: () => reply(status, { code: 'refused', error: message }) });
   const user = userEvent.setup();
-  render(<SharedBotDialog scope={scope()} bot={bot} sessionId="s-james" onClose={() => undefined} />);
+  show(scope(), 's-james');
   await user.click(await screen.findByRole('button', { name: button }));
   expect(await screen.findByTestId('shared-bot-control-error')).toHaveTextContent(message);
 });
 
 it('gives a teammate no way to approve or stop a run that waits on its initiator', async () => {
   fetcher.mockResolvedValue(reply(200, { data: session('olivia', [{ role: 'user', text: 'Ship it' }], WAITING) }));
-  render(<SharedBotDialog scope={scope()} bot={bot} sessionId="s-olivia" onClose={() => undefined} />);
+  show(scope(), 's-olivia');
   expect(await screen.findByTestId('shared-bot-waiting')).toHaveTextContent('Waiting for Olivia');
   for (const name of ['Allow once', 'Deny', 'Stop']) expect(screen.queryByRole('button', { name })).toBeNull();
   expect(screen.queryByText(/Bash/)).toBeNull();
   expect(fetcher.mock.calls.every(([, init]) => init?.method !== 'POST')).toBe(true);
 });
 
-it('stops asking for tickets if the dialog closes during a session read', async () => {
+it('stops asking for tickets if the view closes during a session read', async () => {
   let finish!: (response: Response) => void;
   const context = scope();
   fetcher.mockReturnValue(
@@ -211,7 +222,7 @@ it('stops asking for tickets if the dialog closes during a session read', async 
       finish = resolve;
     }),
   );
-  const view = render(<SharedBotDialog scope={context} bot={bot} sessionId="s-olivia" onClose={() => undefined} />);
+  const view = show(context, 's-olivia');
   await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
   vi.useFakeTimers();
   try {
