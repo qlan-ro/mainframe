@@ -44,7 +44,7 @@ pub(super) async fn export(
     Ok(response)
 }
 
-fn inbox(ctx: &AppCtx) -> PathBuf {
+pub(super) fn inbox(ctx: &AppCtx) -> PathBuf {
     ctx.core.data_dir.join("move-uploads")
 }
 
@@ -82,7 +82,7 @@ pub(super) async fn upload(
     })))
 }
 
-async fn tempfile_in(inbox: &std::path::Path) -> std::io::Result<tempfile::TempDir> {
+pub(super) async fn tempfile_in(inbox: &std::path::Path) -> std::io::Result<tempfile::TempDir> {
     tokio::fs::create_dir_all(inbox).await?;
     tempfile::Builder::new()
         .prefix("arriving-")
@@ -111,7 +111,7 @@ async fn remove(folder: &std::path::Path) {
     }
 }
 
-async fn remove_unused(inbox: &std::path::Path) {
+pub(super) async fn remove_unused(inbox: &std::path::Path) {
     let Ok(mut entries) = tokio::fs::read_dir(inbox).await else {
         return;
     };

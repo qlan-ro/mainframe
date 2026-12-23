@@ -8,7 +8,7 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use axum::routing::{get, post, put};
 use axum::{Extension, Router};
-use mainframe_git::{ContinuationError, GitNetwork};
+use mainframe_git::{ContinuationError, GitNetwork, UnsupportedKind};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
@@ -16,6 +16,7 @@ mod clones;
 mod conversation;
 mod destination;
 pub(crate) mod eligible;
+mod handoffs;
 mod next_step;
 mod requests;
 mod source;
@@ -28,6 +29,7 @@ struct Services {
     cloud: Option<Cloud>,
     network: GitNetwork,
     clones: clones::Clones,
+    arrivals: handoffs::Arrivals,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -69,7 +71,28 @@ fn git_error(error: ContinuationError) -> ApiError {
         ContinuationError::Git(_) | ContinuationError::Io(_) => {
             conflict("Couldn’t prepare this checkout. Check its files and Git status.")
         }
-        other => conflict(&other.to_string()),
+        other => match refusal_code(&other) {
+            Some(code) => ApiError::Refused {
+                code,
+                message: other.to_string(),
+            },
+            None => conflict(&other.to_string()),
+        },
+    }
+}
+
+/// Names for the refusals the review explains in its own words.
+fn refusal_code(error: &ContinuationError) -> Option<&'static str> {
+    match error {
+        ContinuationError::CaptureTooLarge { .. } | ContinuationError::PayloadTooLarge { .. } => {
+            Some("move_too_large")
+        }
+        ContinuationError::UnsupportedEntry { kind, .. } => Some(match kind {
+            UnsupportedKind::Symlink => "move_symlink",
+            UnsupportedKind::Submodule => "move_submodule",
+            UnsupportedKind::Filtered => "move_lfs",
+        }),
+        _ => None,
     }
 }
 
@@ -104,6 +127,7 @@ pub(crate) fn upload_router() -> Router<Arc<AppCtx>> {
 fn router_with(services: Services) -> Router<Arc<AppCtx>> {
     source_routes()
         .merge(destination_routes())
+        .merge(handoffs::routes())
         .layer(Extension(Arc::new(services)))
         .layer(axum::middleware::from_fn(crate::middleware::private))
 }
