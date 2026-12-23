@@ -2,11 +2,17 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createCloudApi, type CloudTransport } from '@qlan-ro/mainframe-client-core/api/cloud';
-import { RelayRefused } from '../../cloud/relay-device';
+import { resetHostForTesting, setHostForTesting } from '@/lib/host';
+import { FakeHostBridge } from '@/lib/host/fake-adapter';
+import { relayDevice } from '../../cloud/relay-device';
 import { JoinProjectDialog } from '../index';
 import { cloudLink, invitationUrl, memberProject, pendingLink } from './fixtures';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  resetHostForTesting();
+  vi.unstubAllGlobals();
+});
 
 type Answer = { status: number; body: unknown };
 const ok = (data: unknown): Answer => ({ status: 200, body: { data } });
@@ -83,7 +89,9 @@ it.each([
 
 it('joins nothing when the inviter’s computer is not the one the link names', async () => {
   const { transport, device, onJoined, close, user } = setup({});
-  device.accept.mockRejectedValue(new RelayRefused(null));
+  setHostForTesting(new FakeHostBridge({ daemon: { port: 38001 } }));
+  vi.stubGlobal('fetch', async () => Response.json({ success: false, error: 'No match.' }, { status: 422 }));
+  device.accept.mockImplementation(relayDevice.accept as never);
   await paste(user);
   await screen.findByText('James invites you to Northwind.');
   await user.click(screen.getByTestId('cloud-team-join-submit'));
