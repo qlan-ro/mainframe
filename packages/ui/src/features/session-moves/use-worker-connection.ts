@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { connectDestination, type DestinationClient, type MoveDestination } from './destinations';
-import { describeProblem, type Problem } from './review-rules';
+import { describeProblem } from './review-rules';
 
 /** One connection, to the worker picked last: a slower answer from an earlier pick is closed. */
-export function useWorkerConnection(setError: (problem: Problem | undefined) => void) {
+export function useWorkerConnection(onConnect: () => void) {
   const [client, setClient] = useState<DestinationClient>();
+  const [failed, setFailed] = useState<string>();
   const latest = useRef(0);
   useEffect(() => () => client?.close(), [client]);
   useEffect(
@@ -17,7 +18,8 @@ export function useWorkerConnection(setError: (problem: Problem | undefined) => 
   /** The connection it opened, or undefined when it failed or another pick overtook it. */
   async function connect(dest: MoveDestination | undefined): Promise<DestinationClient | undefined> {
     const turn = ++latest.current;
-    setError(undefined);
+    onConnect();
+    setFailed(undefined);
     setClient(undefined);
     if (!dest) return undefined;
     try {
@@ -28,9 +30,9 @@ export function useWorkerConnection(setError: (problem: Problem | undefined) => 
       }
       next.close();
     } catch (e) {
-      if (turn === latest.current) setError(describeProblem(e));
+      if (turn === latest.current) setFailed(describeProblem(e).title);
     }
     return undefined;
   }
-  return { client, connect };
+  return { client, connect, failed };
 }

@@ -39,11 +39,12 @@ pub fn build_app(ctx: Arc<AppCtx>) -> Router {
     build_app_with(ctx, crate::shared_bot::SharedBotConfig::from_env())
 }
 
-/// [`build_app`] with `/shared-bot` mounted when `shared_bot` configures it.
+/// [`build_app`] with `/shared-bot` mounted, and little else, when `shared_bot` configures it.
 pub fn build_app_with(
     ctx: Arc<AppCtx>,
     shared_bot: Option<crate::shared_bot::SharedBotConfig>,
 ) -> Router {
+    let confined = shared_bot.is_some();
     let mut http = http_routes()
         .merge(routes::artifact_preview::router())
         .merge(routes::bundle_previews::router())
@@ -95,6 +96,11 @@ pub fn build_app_with(
         .merge(move_uploads(&ctx))
         // CORS is the outermost layer so `OPTIONS` is answered (204) before auth.
         .layer(from_fn(cors_middleware));
+    let app = if confined {
+        app.layer(from_fn(crate::shared_bot::confine))
+    } else {
+        app
+    };
     crate::middleware::gateway::guard(app, &ctx).with_state(ctx)
 }
 

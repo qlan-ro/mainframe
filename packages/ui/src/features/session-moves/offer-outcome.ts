@@ -2,7 +2,7 @@
 import { CloudError } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { CloudHandoffOffer } from '@qlan-ro/mainframe-client-core/api/cloud-handoffs';
 import type { Account } from '../cloud/account';
-import { handoffsApi, isOpenOffer } from './offers';
+import { handoffsApi, isOpenOffer, useOffersStore, type WatchedProject } from './offers';
 
 /** `gone` with its project. Undefined says nothing: Cloud can't be asked, or another account's offer is meant. */
 export type Outcome = CloudHandoffOffer | 'gone' | undefined;
@@ -33,4 +33,27 @@ export async function outcomeOf(account: Account, offer: { projectId: string; of
   const { final, is } = await ask(account, offer.projectId, offer.offerId);
   if (final) answers.set(offer.offerId, is);
   return is;
+}
+
+/** Nobody lists the offers of a project this person left, so the ones still open are asked about one by one. */
+export async function settleLeft(account: Account, projects: readonly WatchedProject[]) {
+  const state = useOffersStore.getState();
+  if (state.account !== account) return;
+  const open = Object.entries(state.projects)
+    .filter(([id]) => !projects.some((project) => project.id === id))
+    .flatMap(([, { offers }]) => offers.filter(isOpenOffer));
+  const asked = open.map(
+    async (offer) => [offer.id, await outcomeOf(account, { ...offer, offerId: offer.id })] as const,
+  );
+  const outcomes = new Map(await Promise.all(asked));
+  if (account.signal.aborted || !outcomes.size) return;
+  const settle = (offer: CloudHandoffOffer) => {
+    const outcome = outcomes.get(offer.id) ?? offer;
+    return outcome === 'gone' ? [] : [outcome];
+  };
+  useOffersStore.setState(({ projects: known }) => ({
+    projects: Object.fromEntries(
+      Object.entries(known).map(([id, entry]) => [id, { ...entry, offers: entry.offers.flatMap(settle) }]),
+    ),
+  }));
 }

@@ -4,7 +4,9 @@
 
 use super::*;
 use crate::routes::body::RequestJson;
+use crate::routes::projects_named::refuse_moving_running_chats;
 use axum::extract::Path;
+use mainframe_db::{DatabaseManager, DbError};
 use mainframe_git::{CloneOutcome, CloneRequest, RemoteAddress, clone_folder, clone_repository};
 use mainframe_types::session_move::{
     CloneFailure, ClonePhase, CloneProgress, CloneState, GitRemoteFailure, ProjectClone,
@@ -66,6 +68,14 @@ pub(super) struct Start {
     url: String,
     folder: String,
     name: Option<String>,
+    /// The named project that gets the clone as its folder if it has none yet.
+    project_id: Option<String>,
+}
+
+/// Where the finished clone goes.
+struct Place {
+    name: Option<String>,
+    project_id: Option<String>,
 }
 
 fn missing() -> ApiError {
@@ -96,6 +106,16 @@ pub(super) async fn start(
             },
         },
     };
+    if let Some(id) = &body.project_id {
+        ctx.require_project(id).await?;
+        if let Err(refusal) = refuse_moving_running_chats(&ctx, id).await {
+            return Ok(refusal);
+        }
+    }
+    let place = Place {
+        name: body.name,
+        project_id: body.project_id,
+    };
     let cancel = match services.clones.add(clone.clone()) {
         Ok(cancel) => cancel,
         Err(known) if known.url == clone.url && known.folder == clone.folder => {
@@ -104,7 +124,7 @@ pub(super) async fn start(
         Err(_) => return Err(conflict("This clone already exists with other details.")),
     };
     tokio::spawn(async move {
-        let state = run(&ctx, &services, &request, cancel, body.name).await;
+        let state = run(&ctx, &services, &request, cancel, place).await;
         services.clones.set(&request.id, state);
     });
     Ok(ok(clone))
@@ -115,7 +135,7 @@ async fn run(
     services: &Services,
     request: &CloneRequest,
     cancel: CancellationToken,
-    name: Option<String>,
+    place: Place,
 ) -> CloneState {
     let report = |progress| {
         services
@@ -126,22 +146,38 @@ async fn run(
     match outcome.await {
         CloneOutcome::Cancelled => CloneState::Cancelled,
         CloneOutcome::Failed(reason) => failed(reason, explain(reason)),
-        CloneOutcome::Cloned => register(ctx, request, name).await,
+        CloneOutcome::Cloned => register(ctx, request, place).await,
     }
 }
 
-async fn register(ctx: &AppCtx, request: &CloneRequest, name: Option<String>) -> CloneState {
+/// Links the clone to `id`, unless that project got a folder meanwhile.
+fn link_folder(db: &DatabaseManager, id: &str, path: &str) -> Result<bool, DbError> {
+    let vacant = db.projects.managed_path(id)?.is_some() && db.projects.folders(id)?.is_empty();
+    if vacant {
+        db.projects.set_folders(id, &[path.to_owned()])?;
+    }
+    Ok(vacant)
+}
+
+async fn register(ctx: &AppCtx, request: &CloneRequest, place: Place) -> CloneState {
     let path = request.folder.to_string_lossy().into_owned();
+    let _guard = match &place.project_id {
+        Some(id) => Some(ctx.chat.chat_manager.lock_project_folders(id).await),
+        None => None,
+    };
     let project = ctx.core.db.call(move |db| {
-        if let Some(existing) = db.projects.get_by_path(&path)? {
-            return Ok(existing);
+        if let Some(id) = place.project_id
+            && link_folder(db, &id, &path)?
+        {
+            return Ok(id);
         }
-        db.projects.create(&path, name.as_deref())
+        if let Some(existing) = db.projects.get_by_path(&path)? {
+            return Ok(existing.id);
+        }
+        Ok(db.projects.create(&path, place.name.as_deref())?.id)
     });
     match project.await {
-        Ok(project) => CloneState::Done {
-            project_id: project.id,
-        },
+        Ok(project_id) => CloneState::Done { project_id },
         Err(error) => {
             tracing::warn!(error = %error, "cloned project not registered");
             failed(

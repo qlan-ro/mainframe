@@ -13,6 +13,7 @@ import {
   type ProjectOffers,
   type WatchedProject,
 } from './offers';
+import { settleLeft } from './offer-outcome';
 import { openSent } from './outgoing-offers';
 import { refusedDevices } from './refused-devices';
 import { useHandOffRounds } from './use-hand-off-rounds';
@@ -58,7 +59,10 @@ async function sync(account: Account, project: WatchedProject) {
 }
 
 const syncAll = (account: Account, projects: readonly WatchedProject[]) =>
-  Promise.all(projects.filter((project) => due(account, project)).map((project) => sync(account, project)));
+  Promise.all([
+    settleLeft(account, projects),
+    ...projects.filter((project) => due(account, project)).map((project) => sync(account, project)),
+  ]);
 
 export function OfferSync() {
   const work = useSharedWork();

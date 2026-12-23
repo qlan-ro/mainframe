@@ -97,6 +97,14 @@ export function listWorkerBindings(): Array<BindingKey & { workerProjectId: stri
   });
 }
 
+/** The project there that was bound to this one, for the way back. Undefined when more than one was. */
+export function getBindingBack({ originWorkerId, originProjectId, workerId }: BindingKey): string | undefined {
+  const found = listWorkerBindings().filter(
+    (b) => b.originWorkerId === workerId && b.workerId === originWorkerId && b.workerProjectId === originProjectId,
+  );
+  return found.length === 1 ? found[0]!.originProjectId : undefined;
+}
+
 export function forgetWorkerBinding(key: BindingKey): void {
   const bindings = read();
   unlink(bindings, key);

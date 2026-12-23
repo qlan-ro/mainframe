@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use axum::Extension;
 use axum::extract::State;
+use axum::http::HeaderMap;
 use axum::response::Response;
 use mainframe_chat::chat_manager::{PromptRoute, PromptSubmission, SendError};
 use mainframe_db::shared_bots::{
@@ -18,14 +19,17 @@ use mainframe_types::settings::ExecutionMode;
 use serde::Deserialize;
 use serde_json::json;
 
-use super::access::Access;
-use super::model;
+use super::access::{Access, Gate};
+use super::sessions::is_running;
+use super::{model, refuse};
 use crate::ctx::AppCtx;
 use crate::respond::{ApiError, ok};
 use crate::routes::body::RequestJson;
 
 const MAX_REQUEST_ID: usize = 200;
 const MAX_QUESTION: usize = 20_000;
+/// Each one is a provider process on the server the whole audience shares.
+const MAX_RUNNING: usize = 8;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -63,6 +67,25 @@ fn require_provider(ctx: &AppCtx, access: &Access) -> Result<(), ApiError> {
         .get(&access.bot.adapter_id)
         .map(|_| ())
         .ok_or_else(|| unavailable("This bot's provider is not available on its worker."))
+}
+
+/// Refuses another conversation while the member's own already fill their part of the server.
+async fn require_room(ctx: &AppCtx, access: &Access) -> Result<(), ApiError> {
+    let bot = access.bot.id.clone();
+    let list = ctx
+        .core
+        .db
+        .call(move |db| shared_bots::sessions(db.connection(), &bot));
+    let own = list.await?.into_iter().filter(|(session, chat)| {
+        session.membership_id == access.membership_id && is_running(ctx, chat)
+    });
+    if own.count() < MAX_RUNNING {
+        return Ok(());
+    }
+    Err(ApiError::Conflict(format!(
+        "{} is still answering {MAX_RUNNING} of your questions. Wait for one or stop it, then send again.",
+        access.bot.name
+    )))
 }
 
 async fn create_chat(ctx: &AppCtx, access: &Access, kind: SharedKind) -> Result<String, ApiError> {
@@ -170,6 +193,7 @@ async fn reserve(
             session_id,
             chat_id: None,
         } => {
+            require_room(ctx, access).await?;
             let chat = create_chat(ctx, access, body.kind).await?;
             let (session, bound) = (session_id.clone(), chat.clone());
             ctx.core
@@ -181,13 +205,7 @@ async fn reserve(
     }
 }
 
-pub(super) async fn send(
-    State(ctx): State<Arc<AppCtx>>,
-    Extension(access): Extension<Arc<Access>>,
-    body: RequestJson<MessageBody>,
-) -> Result<Response, ApiError> {
-    let body = body.0?;
-    check(&body)?;
+fn check_audience(body: &MessageBody, access: &Access) -> Result<(), ApiError> {
     if access.bot.removed {
         return Err(ApiError::Conflict(format!(
             "{} was removed. You can still read this conversation.",
@@ -199,8 +217,26 @@ pub(super) async fn send(
             "Worker access changed. Check who can read this message before sending again.".into(),
         ));
     }
+    Ok(())
+}
+
+pub(super) async fn send(
+    State(ctx): State<Arc<AppCtx>>,
+    Extension(gate): Extension<Arc<Gate>>,
+    Extension(access): Extension<Arc<Access>>,
+    headers: HeaderMap,
+    body: RequestJson<MessageBody>,
+) -> Result<Response, ApiError> {
+    let body = body.0?;
+    check(&body)?;
     let key = format!("shared-bot:{}:{}", access.bot.id, access.membership_id);
     let _sending = ctx.chat.bot_locks.acquire(&key).await;
+    // The member's earlier messages can take a while, and their access may have ended since.
+    let access = match gate.admit(&headers).await {
+        Ok(access) => access,
+        Err(denied) => return Ok(refuse(denied)),
+    };
+    check_audience(&body, &access)?;
     ctx.require_project(&access.project_id)
         .await
         .map_err(|_| unavailable("This bot's workspace is not available on its worker."))?;

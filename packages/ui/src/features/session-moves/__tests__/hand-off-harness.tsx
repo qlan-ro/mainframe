@@ -4,6 +4,7 @@ import { act, render } from '@testing-library/react';
 import { vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useProjectsStore } from '@/store/projects';
+import { DaemonPortProvider } from '../../sessions/runtime/daemon-port-context';
 import { useCloudAccount } from '../../cloud/account';
 import { reloadKnownWorkspaces } from '../../project-workers/known-workspaces';
 import { bindLocalProject, refreshCloud } from '../../cloud/workspace';
@@ -33,4 +34,9 @@ export async function signIn(cloud: Cloud, routes: Routes = {}) {
   return worker;
 }
 
-export const show = (node: ReactNode) => render(<TooltipProvider>{node}</TooltipProvider>);
+export const show = (node: ReactNode) =>
+  render(
+    <DaemonPortProvider port={0}>
+      <TooltipProvider>{node}</TooltipProvider>
+    </DaemonPortProvider>,
+  );
