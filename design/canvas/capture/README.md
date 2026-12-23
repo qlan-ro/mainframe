@@ -27,6 +27,7 @@ A run is isolated. It uses ports 31516 (daemon) and 4399 (UI) of its own, a fres
 | `areas/<area>.mts` | The area's boards and states. The file name is the area id in `design/areas.json`. |
 | `seed.mts` | Realistic projects and sessions, network stubs, small page helpers. |
 | `capture.spec.mts` | Starts the app per group, walks the states, writes `.work/<area>.json`, and saves a screenshot of each state there for comparison. |
+| `cloud-seed.mts` | A signed-in person and one shared project, answered in the browser. `run.sh` builds the UI with a Cloud address nothing listens on. |
 | `isolation.mts` | The run's work dir, and the data dir and HOME a group's daemon gets. |
 | `serialise.mts` | Runs in the page: turns the window into static HTML. |
 | `build.py` | Lays the frames out, embeds the CSS, writes the board and `canvas.json`. |

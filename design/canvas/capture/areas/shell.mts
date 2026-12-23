@@ -12,6 +12,7 @@ import {
   renameChat,
   seedProject,
   seedWorkbench,
+  stub,
   stubGoogleUsage,
   stubUsage,
   WORKSPACE_FILES,
@@ -28,6 +29,17 @@ async function workbench(ctx: CaptureContext): Promise<void> {
   await renameChat(page, last, 'Where is greeting defined?');
   await parkPointer(page);
 }
+
+const CLI_UPDATE = {
+  adapterId: 'claude',
+  installedVersion: '2.1.340',
+  latestVersion: '2.1.345',
+  updateAvailable: true,
+  installMethod: 'npm',
+  updateCommand: 'npm install -g @anthropic-ai/claude-code@latest',
+  canUpdate: true,
+  checkFailed: false,
+};
 
 const area: CaptureArea = {
   boards: [
@@ -157,7 +169,10 @@ const area: CaptureArea = {
     {
       board: 'Shell-TitleBar',
       launch: { recordingKey: 'tool-group' },
-      before: stubGoogleUsage,
+      before: async (page) => {
+        await stubGoogleUsage(page);
+        await stub(page, /\/api\/providers\/cli-status$/, [CLI_UPDATE]);
+      },
       seed: workbench,
       states: [
         {
@@ -189,11 +204,23 @@ const area: CaptureArea = {
           wait: 800,
         },
         {
+          id: 'update',
+          caption: '**Updates.** The button shows only while Mainframe or a provider’s CLI has one.',
+          crop: [0, 0, 720, 240],
+          setup: async ({ page }) => {
+            await page.keyboard.press('Meta+b');
+            await page.getByTestId('title-bar-update').click();
+            await page.getByTestId('title-bar-update-menu').waitFor();
+            await page.mouse.move(1, 1);
+          },
+          wait: 800,
+        },
+        {
           id: 'more-menu',
           caption: '**More (D61).** Automations and the Setup Advisor open from here.',
           crop: [0, 0, 720, 240],
           setup: async ({ page }) => {
-            await page.keyboard.press('Meta+b');
+            await escape(page);
             await page.getByTestId('title-bar-more').click();
             await page.getByTestId('title-bar-more-menu').waitFor();
             await page.mouse.move(1, 1);

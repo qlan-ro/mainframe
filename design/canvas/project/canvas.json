@@ -43,7 +43,7 @@
       "y": 1550
     },
     "Chat-Thread-Checkpoints.dc.html": {
-      "h": 480,
+      "h": 464,
       "page": "transcript",
       "title": "Transcript dividers",
       "w": 900,
@@ -197,7 +197,7 @@
       "y": 6922
     },
     "Chat-SessionPanel-States.dc.html": {
-      "h": 1958,
+      "h": 2030,
       "page": "session-panel",
       "title": "Session panel — sections",
       "w": 1668,
@@ -327,28 +327,28 @@
       "y": 0
     },
     "Shell-SidebarMenus.dc.html": {
-      "h": 4096,
+      "h": 4296,
       "page": "sidebar",
       "title": "Shell — sidebar menus and hover cards",
-      "w": 2181,
+      "w": 2352,
       "x": 0,
-      "y": 3120
+      "y": 4820
     },
     "Shell-SidebarRows.dc.html": {
-      "h": 536,
+      "h": 704,
       "page": "sidebar",
-      "title": "Shell — session rows and group headers",
-      "w": 1584,
+      "title": "Shell — session rows and project names",
+      "w": 1504,
       "x": 0,
-      "y": 1200
+      "y": 2140
     },
     "Shell-SidebarStates.dc.html": {
-      "h": 1075,
+      "h": 1660,
       "page": "sidebar",
       "title": "Shell — session list states",
-      "w": 1890,
+      "w": 2232,
       "x": 0,
-      "y": 1900
+      "y": 3000
     },
     "Shell-SidebarMobile.dc.html": {
       "h": 760,
@@ -359,10 +359,10 @@
       "y": 0
     },
     "Shell-SidebarViews.dc.html": {
-      "h": 1057,
+      "h": 1982,
       "page": "sidebar",
       "title": "Shell — sidebar views",
-      "w": 2197,
+      "w": 2232,
       "x": 0,
       "y": 0
     },
@@ -375,10 +375,10 @@
       "y": 1383
     },
     "Shell-TitleBar.dc.html": {
-      "h": 1863,
+      "h": 2078,
       "page": "shell",
       "title": "Shell — title bar and navigation",
-      "w": 3024,
+      "w": 3072,
       "x": 0,
       "y": 5695
     },
@@ -509,8 +509,8 @@
       "page": "sidebar",
       "title": "Shell — sidebar: editing and errors",
       "w": 1464,
-      "x": 2320,
-      "y": 3120
+      "x": 2480,
+      "y": 4820
     },
     "Chat-ComposerFocus.dc.html": {
       "h": 1841,
@@ -601,7 +601,7 @@
       "y": 19388
     },
     "Workspace-Chats.dc.html": {
-      "h": 4022,
+      "h": 4004,
       "page": "workspace",
       "title": "Workspace — chats beside the conversation",
       "w": 3024,
@@ -660,7 +660,7 @@
       "h": 901,
       "page": "composer",
       "title": "Chat · questions from the agent",
-      "w": 2508,
+      "w": 2511,
       "x": 0,
       "y": 12351
     },
@@ -699,10 +699,74 @@
     "Shell-SidebarHistory.dc.html": {
       "h": 900,
       "page": "sidebar",
-      "title": "Load older sessions in a project",
+      "title": "A project with a long history",
       "w": 1440,
       "x": 0,
-      "y": 7376
+      "y": 9280
+    },
+    "Projects-Home.dc.html": {
+      "h": 2060,
+      "page": "projects",
+      "title": "Home",
+      "w": 3024,
+      "x": 0,
+      "y": 0
+    },
+    "Projects-Page.dc.html": {
+      "h": 2060,
+      "page": "projects",
+      "title": "A project’s page",
+      "w": 3024,
+      "x": 0,
+      "y": 2220
+    },
+    "Projects-Bots.dc.html": {
+      "h": 2060,
+      "page": "projects",
+      "title": "Bots",
+      "w": 3024,
+      "x": 0,
+      "y": 4440
+    },
+    "Projects-Shared.dc.html": {
+      "h": 3032,
+      "page": "projects",
+      "title": "A shared project",
+      "w": 3024,
+      "x": 0,
+      "y": 6660
+    },
+    "Projects-HandOff.dc.html": {
+      "h": 2060,
+      "page": "projects",
+      "title": "Hand off a chat",
+      "w": 3024,
+      "x": 0,
+      "y": 9852
+    },
+    "Settings-Workers.dc.html": {
+      "h": 2060,
+      "page": "settings",
+      "title": "Settings — account and workers",
+      "w": 3024,
+      "x": 0,
+      "y": 21544
+    },
+    "Settings-Credentials.dc.html": {
+      "h": 1088,
+      "page": "settings",
+      "title": "Settings — credentials",
+      "w": 3024,
+      "x": 0,
+      "y": 23764
+    },
+    "Settings-Voice.dc.html": {
+      "h": 1088,
+      "page": "settings",
+      "title": "Settings — voice",
+      "w": 3024,
+      "x": 0,
+      "y": 25012
     }
   },
   "createdOnFiles": {
@@ -722,11 +786,7 @@
     "view": "canvas",
     "page": "overview"
   },
-  "noteOrder": [
-    "proposalsHowTo",
-    "sessionPanelTitle",
-    "sessionPanelGuide"
-  ],
+  "noteOrder": ["proposalsHowTo", "sessionPanelTitle", "sessionPanelGuide"],
   "notes": {
     "proposalsHowTo": {
       "fill": "blue",
@@ -843,7 +903,15 @@
     "Shell-Graphite.dc.html",
     "Settings-RequestToasts.dc.html",
     "Settings-History.dc.html",
-    "Proposal-ModelPicker-MobileSheet.dc.html"
+    "Settings-Workers.dc.html",
+    "Settings-Credentials.dc.html",
+    "Settings-Voice.dc.html",
+    "Proposal-ModelPicker-MobileSheet.dc.html",
+    "Projects-Home.dc.html",
+    "Projects-Page.dc.html",
+    "Projects-Bots.dc.html",
+    "Projects-Shared.dc.html",
+    "Projects-HandOff.dc.html"
   ],
   "pages": [
     {
@@ -861,6 +929,10 @@
     {
       "id": "sidebar",
       "name": "Sidebar"
+    },
+    {
+      "id": "projects",
+      "name": "Projects & Home"
     },
     {
       "id": "composer",

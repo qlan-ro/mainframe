@@ -39,6 +39,8 @@ const area: CaptureArea = {
           id: 'remotes-error',
           caption: '**Remotes not readable.** The reason is muted rose (`fail`, S6).',
           setup: async ({ page, vars }) => {
+            await page.keyboard.press('Escape');
+            await page.getByRole('button', { name: 'Discard' }).click();
             await escape(page);
             await page.getByTestId('tasks-filter-project').click();
             await page.getByTestId(`tasks-filter-opt-${vars['atlas']}`).click();

@@ -119,7 +119,7 @@ export const groups: CaptureArea['groups'] = [
       await sendMessage(page, 'Delegate a long task, I will stop you after');
       await page
         .locator('[data-testid="chat-tool-delegate-task-card-receipt"] [data-status="running"]')
-        .waitFor({ timeout: 60_000 });
+        .waitFor({ state: 'attached', timeout: 60_000 });
       await renameChat(page, id, 'Race review of the diff');
     },
     states: [
@@ -142,7 +142,7 @@ export const groups: CaptureArea['groups'] = [
         setup: async ({ page }) => {
           await page.locator('[data-testid^="workspace-chat-stop-"]').click();
           await page
-            .locator('[data-testid^="workspace-chat-status-"][data-status="cancelled"]')
+            .locator('[data-testid^="workspace-chat-status-"][data-status="stopped"]')
             .waitFor({ timeout: 15_000 });
           await parkPointer(page);
         },
