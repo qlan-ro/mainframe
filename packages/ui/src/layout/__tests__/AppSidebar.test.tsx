@@ -19,6 +19,11 @@ vi.mock('@/features/quota/UsagePill', () => ({ UsagePill: () => null }));
 
 import { AppSidebar } from '../AppSidebar';
 
+vi.mock('@/features/cloud/account', async (original) => ({
+  ...(await original<typeof import('@/features/cloud/account')>()),
+  cloudConfigured: () => true,
+}));
+
 const show = (view: SidebarView) => {
   useUiPrefs.setState({ sidebarView: view, sidebarVisible: true });
   return render(

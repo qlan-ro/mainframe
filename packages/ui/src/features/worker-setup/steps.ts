@@ -2,7 +2,14 @@ import type { WorkerProvider } from '@qlan-ro/mainframe-types';
 import { createCloudWorkersApi } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
 import { getHost } from '@/lib/host';
 import { cloudOrigin, useCloudAccount } from '../cloud/account';
-import { isPersonalSsh, native, pairWorker, personalId, personalWorkerUrl } from '../daemon/personal-worker';
+import {
+  isPersonalSsh,
+  native,
+  pairWorker,
+  personalId,
+  personalWorkerUrl,
+  startPersonal,
+} from '../daemon/personal-worker';
 import { reloadRemoteDaemons } from '../daemon/use-daemon-registry';
 import { installWorkerProvider, providerError, workerProviders } from '../daemon/worker-providers';
 import { installedAdapters } from '../project-workers/installed-adapters';
@@ -45,7 +52,7 @@ const install: Run = async (setup) => {
 };
 
 const pair: Run = async (setup) => {
-  await pairWorker(await native().start(workerId(setup)), setup.target ?? '');
+  await pairWorker(await startPersonal(workerId(setup)), setup.target ?? '');
   await reloadRemoteDaemons();
   return {};
 };
@@ -117,7 +124,7 @@ async function checkProject(setup: WorkerSetup) {
   try {
     const installed = await installedAdapters(origin, ticket.ticket).catch(() => {
       const next = setup.gatewayPort
-        ? `Ask whoever runs your Mainframe Cloud to route this address to port ${setup.gatewayPort} on ${setup.target}, with HTTPS and WebSocket forwarding, then retry.`
+        ? `On ${setup.target}, set up an HTTPS proxy that forwards this address to 127.0.0.1:${setup.gatewayPort}, with WebSocket forwarding. The address’s DNS record has to lead to that server. Then retry.`
         : 'Check that it is running, then retry.';
       throw new SetupError(`${setupName(setup)} didn’t answer. ${next}`, undefined, origin);
     });

@@ -71,6 +71,25 @@ fn a_personal_daemon_requires_sign_in_and_finds_the_provider_clis() {
 }
 
 #[test]
+fn a_personal_daemon_learns_the_cloud_address_only_when_there_is_one() {
+    for (address, expected) in [
+        (
+            "https://cloud.example.com",
+            Some("https://cloud.example.com"),
+        ),
+        ("", None),
+    ] {
+        let home = ScratchHome::new();
+        let call = format!("CLOUD_URL='{address}'; launch 2.4.0 40001");
+        let env = env_seen_by(&home, &home.root(), "mainframe-daemon", "", &call);
+        let found = env
+            .lines()
+            .find_map(|line| line.strip_prefix("MAINFRAME_BRANCH_CLOUD_URL="));
+        assert_eq!(found, expected, "{env}");
+    }
+}
+
+#[test]
 fn a_project_workers_processes_get_its_own_home_and_cloud_records() {
     let home = ScratchHome::new();
     let id = "0a".repeat(16);

@@ -4,7 +4,7 @@ use std::path::Path;
 
 use super::capture::list;
 use super::exec::MoveGit;
-use super::guard::reject_filtered_paths;
+use super::guard::{Attributes, reject_filtered_paths};
 use super::target::exists;
 use super::{ContinuationError, ContinuationResult, UnsupportedKind};
 
@@ -27,7 +27,7 @@ pub(super) async fn reject_dirty_submodules(git: &MoveGit, root: &Path) -> Conti
         let inner = git.at(&path);
         let checked = async {
             let tracked = list(&inner, &["ls-files", "-z"]).await?;
-            reject_filtered_paths(&inner, &tracked, None).await?;
+            reject_filtered_paths(&inner, &tracked, Attributes::WorkingTree).await?;
             Box::pin(reject_dirty_submodules(&inner, &path)).await
         };
         checked.await.map_err(|error| inside(name, error))?;

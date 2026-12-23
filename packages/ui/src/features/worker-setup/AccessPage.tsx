@@ -1,4 +1,5 @@
 import type { CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
+import { cloudConfigured } from '../cloud/account';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { ownedChoice, type EditDraft, type SetupDraft } from './draft';
 import type { Owned } from './owned-projects';
@@ -63,13 +64,15 @@ export function AccessPage({ draft, edit, owned, lost, next }: Props) {
             title="Personal worker"
             hint="Only you, in any project. Uses your provider accounts."
           />
-          <RadioOption
-            value="project"
-            testId="worker-setup-project"
-            title="Project worker"
-            disabled={!owned}
-            hint={owned ? 'For a Cloud project you own.' : 'Available to owners of Cloud projects.'}
-          />
+          {cloudConfigured() && (
+            <RadioOption
+              value="project"
+              testId="worker-setup-project"
+              title="Project worker"
+              disabled={!owned}
+              hint={owned ? 'For a Cloud project you own.' : 'Available to owners of Cloud projects.'}
+            />
+          )}
         </RadioGroup>
         {project && owned && (
           <ProjectChoice

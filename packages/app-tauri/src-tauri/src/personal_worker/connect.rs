@@ -88,7 +88,9 @@ impl<P: Ports> Service<P> {
     ) -> Result<Running, WorkerError> {
         for _ in 0..START_ATTEMPTS {
             let port = record.remote_port.to_string();
-            let reply = self.run_script(site, &["start", version, &port]).await?;
+            let mut args = vec!["start", version, &port];
+            args.extend(record.cloud_url.as_deref());
+            let reply = self.run_script(site, &args).await?;
             match parse_running(&reply, version) {
                 Ok(running) => {
                     let serves = record.version.as_ref() == Some(&running.release);

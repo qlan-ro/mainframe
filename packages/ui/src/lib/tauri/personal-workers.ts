@@ -8,11 +8,11 @@ export const personalWorkers: NonNullable<HostBridge['personalWorkers']> = {
   checkServer: (target, label, projectWorker) =>
     invoke('personal_worker_check_server', { target, label, projectWorker }),
   install: (workerId) => invoke('personal_worker_install', { workerId }),
-  start: (workerId) => invoke('personal_worker_start', { workerId }),
+  start: (workerId, cloudUrl) => invoke('personal_worker_start', { workerId, cloudUrl }),
   startWorkspace: (workerId, workspace) => invoke('personal_worker_start_workspace', { workerId, workspace }),
   stop: (workerId) => invoke('personal_worker_stop', { workerId }),
   list: () => invoke('personal_worker_list'),
-  reconnect: (workerId) => invoke('personal_worker_reconnect', { workerId }),
+  reconnect: (workerId, cloudUrl) => invoke('personal_worker_reconnect', { workerId, cloudUrl }),
   disconnect: (workerId) => invoke('personal_worker_disconnect', { workerId }),
   onDisconnected: (callback) =>
     listen<{ workerId: string }>('personal-worker:disconnected', ({ payload }) => callback(payload.workerId)),

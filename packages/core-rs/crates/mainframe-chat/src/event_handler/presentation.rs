@@ -64,7 +64,7 @@ impl SessionSinkImpl {
         if presentation.parent_tool_use_id.is_some() {
             return;
         }
-        if self.refuse_turn_after_move() {
+        if self.refuse_turn_when_read_only() {
             return;
         }
         self.promote_working();

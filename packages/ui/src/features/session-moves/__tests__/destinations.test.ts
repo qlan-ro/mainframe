@@ -69,6 +69,15 @@ describe('move link destinations', () => {
     await expect(linkDestination(`worker:${'c'.repeat(32)}`, 'p1')).rejects.toThrow(/^Server didn’t answer/);
   });
 
+  it.each([404, 405])('asks to update a worker without the identity route (HTTP %i)', async (status) => {
+    vi.stubGlobal('fetch', async () => new Response(null, { status }));
+    await expect(connectDestination({ id: 'new-pairing', label: 'Server' })).rejects.toThrow(
+      'Update Server to move sessions to it.',
+    );
+    // It did answer, so a search for another worker's chat doesn't call it silent.
+    await expect(linkDestination(`worker:${'c'.repeat(32)}`, 'p1')).rejects.toThrow(/^Pair the worker/);
+  });
+
   it('refuses a legacy link without asking any worker', async () => {
     await expect(linkDestination('local', 'p1')).rejects.toThrow();
     expect(fetch).not.toHaveBeenCalled();

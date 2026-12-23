@@ -60,13 +60,17 @@ function forgetSession(origin: string | undefined) {
   if (origin) void replaceSession(origin, null);
 }
 
-function configuredOrigin() {
+/** The Cloud address, or nothing in a build without one. */
+export function configuredOrigin() {
   try {
     return cloudOrigin();
   } catch {
     return undefined;
   }
 }
+
+/** Whether this build has a Cloud address. Without one, nothing that needs an account can work. */
+export const cloudConfigured = () => configuredOrigin() !== undefined;
 
 /** The person signed out: drafts on project workers go too and notes are put away. An expired session keeps both. */
 function leaveCloud() {

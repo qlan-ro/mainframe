@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use super::exec::{MoveGit, split_nul};
-use super::guard::reject_filtered_paths;
+use super::guard::{Attributes, reject_filtered_paths};
 use super::repo::{RepoLayout, Scratch, head_commit, require_settled};
 use super::submodules::reject_dirty_submodules;
 use super::target::exists;
@@ -109,7 +109,7 @@ fn with_paths<'a>(args: &[&'a str], paths: &'a [String]) -> Vec<&'a str> {
 async fn reject_filters(git: &MoveGit, others: &[String]) -> ContinuationResult<()> {
     let all = ["ls-files", "-z", "-c", "-o", "--exclude-standard", "--"];
     let all = list(git, &with_paths(&all, others)).await?;
-    reject_filtered_paths(git, &all, None).await
+    reject_filtered_paths(git, &all, Attributes::WorkingTree).await
 }
 
 /// Bounds the bytes `git add` would hash.
