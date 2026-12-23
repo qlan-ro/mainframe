@@ -44,7 +44,10 @@ async fn a_worker_without_the_project_clones_it_and_receives_the_move() {
     let published = format!("url.file://{}.insteadOf={ADDRESS}", pair.mac.display());
     let allow = "protocol.file.allow=always".to_owned();
     let dest = reaching(&pair, vec![published, allow]).await;
-    let folder = pair.server.with_file_name("cloned");
+    let real = pair.server.with_file_name("cloned");
+    let linked = pair.server.with_file_name("linked");
+    std::os::unix::fs::symlink(real.parent().unwrap(), &linked).unwrap();
+    let folder = linked.join("cloned");
     let body = json!({"cloneId":CLONE_ID,"url":ADDRESS,"folder":folder,"name":"App"});
     let start = "POST /api/projects/clones";
     assert_eq!(dest.data(start, &body).await["status"], "running");
@@ -52,6 +55,8 @@ async fn a_worker_without_the_project_clones_it_and_receives_the_move() {
     let done = settled(&dest).await;
     assert_eq!(done["status"], "done", "{done}");
     let project = done["projectId"].as_str().unwrap();
+    let read = format!("GET /api/projects/{project}");
+    assert_eq!(pair.dest.data(&read, "").await["path"], json!(real));
     let advertise = format!("GET /api/projects/{project}/continuations");
     let advert = dest.data(&advertise, "").await;
     let review = format!("POST {}/review", pair.origin);

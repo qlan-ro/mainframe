@@ -66,6 +66,34 @@ async fn a_custom_claude_folder_holds_the_transcripts() {
     assert_eq!(moved, target.to_str().map(str::to_string));
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn a_project_behind_a_link_keeps_the_sessions_of_its_real_folder() {
+    let Some(claude) =
+        claude_folder("a_project_behind_a_link_keeps_the_sessions_of_its_real_folder")
+    else {
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    std::fs::create_dir_all(root.join("app/.worktrees/fix")).unwrap();
+    std::os::unix::fs::symlink(root.join("app"), root.join("link")).unwrap();
+    let path = |name: &str| root.join(name).to_str().unwrap().to_string();
+    let adapter = ClaudeAdapter::default();
+    write_transcript(&claude, &path("app"), SESSION);
+
+    assert_eq!(importable(&adapter, &path("link")).await, [SESSION]);
+
+    let (project, worktree) = (path("link"), path("link/.worktrees/fix"));
+    let moved = adapter
+        .relocate_transcript(SESSION.into(), project, worktree)
+        .await
+        .unwrap();
+    let target = transcript_in(&claude, &path("app/.worktrees/fix"), SESSION);
+    assert!(target.exists());
+    assert_eq!(moved, target.to_str().map(str::to_string));
+}
+
 #[test]
 fn initial_transcript_path_is_the_project_jsonl_of_a_sanitized_session_id() {
     let projects = dirs::home_dir().unwrap().join(".claude/projects/-proj");

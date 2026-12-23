@@ -227,7 +227,7 @@ Source: `routes/projects.rs`. Canonical type: `Project` in
 | Method & Path | Purpose | Request | Response |
 |---|---|---|---|
 | `GET /api/projects` | List registered projects; each is stamped with a live `available` flag (path exists on disk) | — | `Project[]` |
-| `POST /api/projects` | Register a project by path | `{ path, name? }` | `Project`, or `409` with `data` (see [deviations](#envelope-and-status-code-deviations)) if already registered |
+| `POST /api/projects` | Register a project by path; a symbolic link is stored as the folder it points to | `{ path, name? }` | `Project`, or `409` with `data` (see [deviations](#envelope-and-status-code-deviations)) if already registered |
 | `GET /api/projects/{id}` | Get one project | — | `Project` |
 | `DELETE /api/projects/{id}` | Unregister a project — stops its live sessions and tears down worktrees first | — | `ok_empty`; `409` when one of its sessions will not stop, and nothing is removed (sessions stopped before it stay stopped) |
 

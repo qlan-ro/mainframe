@@ -12,7 +12,10 @@ impl Adapter for ClaudeAdapter {
         new_dir: String,
     ) -> BoxFuture<'_, Result<Option<String>, AdapterError>> {
         Box::pin(async move {
+            use crate::external_session_paths::canonicalize_project_path;
             use crate::layout::{SessionFilesError, get_claude_project_dir, move_session_files};
+            let old_dir = canonicalize_project_path(&old_dir).await;
+            let new_dir = canonicalize_project_path(&new_dir).await;
             let old = get_claude_project_dir(&old_dir);
             let new = get_claude_project_dir(&new_dir);
             move_session_files(&session, &old.to_string_lossy(), &new.to_string_lossy())

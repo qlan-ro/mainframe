@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::routes::body::RequestJson;
+use crate::routes::projects::real_path;
 use crate::routes::projects_named::refuse_moving_running_chats;
 use axum::extract::Path;
 use mainframe_db::DbError;
@@ -172,6 +173,7 @@ async fn register(
     let added = match project {
         Some(project) => link(ctx, project, path).await,
         None => {
+            let path = real_path(&path).await;
             let created = ctx.core.db.call(move |db| {
                 if let Some(existing) = db.projects.get_by_path(&path)? {
                     return Ok(existing.id);

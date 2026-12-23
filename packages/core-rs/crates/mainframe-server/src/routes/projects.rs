@@ -12,8 +12,9 @@ use axum::routing::get;
 use serde::Deserialize;
 use serde_json::json;
 
+use mainframe_db::DbError;
 use mainframe_services::workspace::worktree::is_directory_present_async;
-use mainframe_types::chat::Project;
+use mainframe_types::chat::{Project, ProjectKind};
 
 use mainframe_chat::chat_manager::RemoveProjectError;
 
@@ -57,6 +58,38 @@ async fn stamp_availability(project: &mut Project) {
     project.git = Some(tokio::fs::try_exists(git).await.unwrap_or(false));
 }
 
+/// Agents and language servers report real paths, so a project never keeps a link's.
+pub(super) async fn real_path(path: &str) -> String {
+    match tokio::fs::canonicalize(path).await {
+        Ok(real) => real.to_string_lossy().into_owned(),
+        Err(_) => path.to_owned(), // expected: a project may name a folder that is not there yet
+    }
+}
+
+/// The project of the folder `real`, also when it was registered through a link.
+async fn registered_at(ctx: &AppCtx, real: &str) -> Result<Option<Project>, DbError> {
+    let path = real.to_owned();
+    let (exact, projects) = ctx
+        .core
+        .db
+        .call(move |db| Ok((db.projects.get_by_path(&path)?, db.projects.list()?)))
+        .await?;
+    if exact.is_some() {
+        return Ok(exact);
+    }
+    for project in projects {
+        if project.kind == ProjectKind::Path && real_path(&project.path).await == real {
+            return Ok(Some(project));
+        }
+    }
+    Ok(None)
+}
+
+fn folder_name(path: &str) -> Option<String> {
+    let name = std::path::Path::new(path).file_name()?;
+    Some(name.to_string_lossy().into_owned())
+}
+
 async fn create(State(ctx): State<Arc<AppCtx>>, body: Bytes) -> Response {
     let Some(parsed): Option<CreateProjectBody> = parse_body(&body) else {
         return fail(
@@ -71,13 +104,8 @@ async fn create(State(ctx): State<Arc<AppCtx>>, body: Bytes) -> Response {
         );
     }
 
-    let path = parsed.path.clone();
-    let existing = match ctx
-        .core
-        .db
-        .call(move |db| db.projects.get_by_path(&path))
-        .await
-    {
+    let path = real_path(&parsed.path).await;
+    let existing = match registered_at(&ctx, &path).await {
         Ok(existing) => existing,
         Err(err) => return crate::async_err::internal_error("lookup project by path", &err),
     };
@@ -93,8 +121,10 @@ async fn create(State(ctx): State<Arc<AppCtx>>, body: Bytes) -> Response {
             .into_response();
     }
 
-    let path = parsed.path;
-    let name = parsed.name;
+    let name = parsed
+        .name
+        .filter(|name| !name.is_empty())
+        .or_else(|| folder_name(&parsed.path));
     match ctx
         .core
         .db

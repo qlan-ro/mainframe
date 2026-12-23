@@ -116,6 +116,40 @@ async fn create_duplicate_path_returns_409_with_existing() {
     assert_eq!(body["data"]["id"], existing_id);
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn a_linked_folder_is_registered_once_under_its_real_path() {
+    let server = spawn_test_server(None).await;
+    let dir = TempDir::new().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let (real, link) = (root.join("releases"), root.join("current"));
+    std::fs::create_dir(&real).unwrap();
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    let add = async |path: &std::path::Path| {
+        let request = reqwest::Client::new().post(server.http_url("/api/projects"));
+        let response = request.json(&json!({ "path": path })).send().await.unwrap();
+        let status = response.status();
+        (status, response.json::<serde_json::Value>().await.unwrap())
+    };
+
+    let (status, added) = add(&link).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(added["data"]["path"], json!(real));
+    assert_eq!(added["data"]["name"], "current");
+    let added = added["data"]["id"].as_str().unwrap().to_owned();
+
+    let (old, old_link) = (root.join("old"), root.join("old-link"));
+    std::fs::create_dir(&old).unwrap();
+    std::os::unix::fs::symlink(&old, &old_link).unwrap();
+    let stored_as_link = server.create_project(old_link.to_str().unwrap()).await;
+
+    for (path, id) in [(&link, &added), (&real, &added), (&old, &stored_as_link)] {
+        let (status, again) = add(path).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{}", path.display());
+        assert_eq!(again["data"]["id"], json!(id));
+    }
+}
+
 #[tokio::test]
 async fn delete_removes_the_registered_project() {
     let server = spawn_test_server(None).await;
@@ -149,7 +183,7 @@ async fn list_marks_a_project_whose_directory_is_gone_unavailable() {
     let client = reqwest::Client::new();
 
     let live_dir = TempDir::new().unwrap();
-    let live_path = live_dir.path().to_string_lossy().to_string();
+    let live_path = live_dir.path().canonicalize().unwrap();
 
     let dead_dir = TempDir::new().unwrap();
     let dead_path = dead_dir.path().to_string_lossy().to_string();
