@@ -31,6 +31,19 @@ export interface GhostChatPruneThreads {
   item(query: { id: string }): { delete(): unknown };
 }
 
+/** Takes a row whose chat the daemon no longer has out of the list. If it is open, the list opens another. */
+export async function removeLocalRow(threads: GhostChatPruneThreads, id: string, chatId: string): Promise<boolean> {
+  stageLocalOnlyRemoval(chatId);
+  try {
+    await threads.item({ id }).delete();
+    return true;
+  } catch (err: unknown) {
+    takeLocalOnlyRemoval(chatId); // never consumed: it must not leak onto a later call
+    console.warn('[sessions] removing a deleted chat from the list failed', { id: chatId, err });
+    return false;
+  }
+}
+
 export function useGhostChatPrune(items: readonly SessionItem[], threads: GhostChatPruneThreads): void {
   // Guards against re-firing delete() for an id whose prune is already
   // in-flight across back-to-back `items` changes (e.g. two reloads landing
@@ -42,18 +55,10 @@ export function useGhostChatPrune(items: readonly SessionItem[], threads: GhostC
       if (inFlightRef.current.has(id)) continue;
       if (!items.some((t) => t.id === id)) continue; // not (yet) in this list — retry on the next items change
       inFlightRef.current.add(id);
-      stageLocalOnlyRemoval(id);
-      void (async () => {
-        try {
-          await threads.item({ id }).delete();
-          clearDiscardedChatId(id);
-        } catch (err: unknown) {
-          takeLocalOnlyRemoval(id); // never consumed — clear it so it can't leak onto an unrelated later call
-          console.warn('[useGhostChatPrune] ghost-chat prune failed', { id, err });
-        } finally {
-          inFlightRef.current.delete(id);
-        }
-      })();
+      void removeLocalRow(threads, id, id).then((removed) => {
+        if (removed) clearDiscardedChatId(id);
+        inFlightRef.current.delete(id);
+      });
     }
   }, [items, threads]);
 }

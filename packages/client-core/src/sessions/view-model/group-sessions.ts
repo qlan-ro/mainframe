@@ -144,7 +144,7 @@ function arrangeRecent(
   const earlier: SessionItem[] = [];
   for (const it of dated) {
     const k = dayKey(lineage.latestOf(it));
-    if (k === todayKey) today.push(it);
+    if (k >= todayKey) today.push(it);
     else if (k === yesterdayKey) yesterday.push(it);
     else earlier.push(it);
   }
