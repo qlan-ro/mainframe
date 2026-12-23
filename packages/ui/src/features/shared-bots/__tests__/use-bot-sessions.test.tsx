@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { CloudApi, CloudTransport } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
+import { setOnScreen } from '../../cloud/project-poll';
 import type { Scope } from '../audience';
 import { useBotSessions } from '../use-bot-sessions';
 
@@ -49,6 +50,7 @@ let visibility: DocumentVisibilityState = 'visible';
 
 beforeEach(() => {
   vi.useFakeTimers();
+  setOnScreen(['northwind']);
   vi.stubEnv('VITE_MAINFRAME_WORKER_DOMAIN', 'workers.example.test');
   vi.stubGlobal('fetch', fetcher);
   vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
@@ -99,4 +101,18 @@ it('stops reading while the window is hidden and refreshes when it returns', asy
   await act(async () => show('visible'));
   await act(() => vi.advanceTimersByTimeAsync(0));
   expect(reads()).toBe(2);
+});
+
+it('asks once a minute while its project is not on screen, and at once when it comes back', async () => {
+  fetcher.mockImplementation(async () => ok());
+  setOnScreen([]);
+  const bots = [designer];
+  renderHook(() => useBotSessions(scope, bots));
+  await act(() => vi.advanceTimersByTimeAsync(59_000));
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  await act(() => vi.advanceTimersByTimeAsync(2000));
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  setOnScreen(['northwind']);
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(fetcher).toHaveBeenCalledTimes(3);
 });

@@ -4,7 +4,7 @@ use axum::http::StatusCode;
 use serde_json::{Value, json};
 
 use super::{BOTS, Setup, create, setup};
-use crate::support::{Client, Harness, NORTHWIND, team};
+use crate::support::{Client, Harness, NORTHWIND, person, team};
 use crate::workers::{WORKERS, grant};
 
 const CHECK: &str = "/v1/bot-access/check";
@@ -176,4 +176,56 @@ async fn tickets_expire_after_five_minutes_and_are_capped_per_bot() {
     tokio::time::advance(Duration::from_secs(1)).await;
     assert!(!active(&h.anonymous(), &first).await);
     issue(&t.james, &s, &bot).await;
+}
+
+/// James on one device. Tickets remember the sign-in session they were issued to.
+async fn signed_in(h: &Harness) -> Client {
+    h.store.sign_in(person("James")).await.unwrap();
+    let db = rusqlite::Connection::open(h.db_path()).unwrap();
+    let newest = "SELECT id FROM sessions ORDER BY rowid DESC LIMIT 1";
+    let session = db.query_row(newest, [], |row| row.get(0)).unwrap();
+    h.client(&mainframe_cloud::VerifiedMember {
+        session_id: Some(session),
+        ..person("James")
+    })
+}
+
+#[tokio::test]
+async fn at_the_limit_an_app_replaces_its_own_older_tickets_for_the_bot_and_no_others() {
+    let h = Harness::new();
+    let t = team(&h).await;
+    let s = setup(&t).await;
+    let bot = create(&t.james, &s).await.str("id");
+    let mut body = super::new_bot(&s, 1, "other");
+    body["name"] = json!("Other");
+    let other = t.james.post(BOTS, body).await.str("id");
+    let (desktop, phone) = (signed_in(&h).await, signed_in(&h).await);
+    let callback = h.anonymous();
+    let on_phone = issue(&phone, &s, &bot).await;
+    let elsewhere = issue(&desktop, &s, &other).await;
+    let before_restart = issue(&desktop, &s, &bot).await;
+    for _ in 0..30 {
+        issue(&desktop, &s, &bot).await;
+    }
+    assert!(active(&callback, &before_restart).await);
+    let after_restart = issue(&desktop, &s, &bot).await;
+    assert!(!active(&callback, &before_restart).await);
+    for kept in [&on_phone, &elsewhere, &after_restart] {
+        assert!(active(&callback, kept).await);
+    }
+}
+
+#[tokio::test]
+async fn one_account_can_hold_a_ticket_for_each_of_very_many_bots() {
+    let h = Harness::new();
+    let t = team(&h).await;
+    let s = setup(&t).await;
+    let james = signed_in(&h).await;
+    for n in 0..100 {
+        let mut body = super::new_bot(&s, 1, &format!("many-{n}"));
+        body["name"] = json!(format!("Bot {n}"));
+        let bot = t.james.post(BOTS, body).await.str("id");
+        issue(&james, &s, &bot).await;
+        issue(&james, &s, &bot).await;
+    }
 }

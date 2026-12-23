@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { createCloudBotsApi, type SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
+import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
+import { isOnScreen, onPollChange } from '../cloud/project-poll';
 import type { Scope } from './audience';
-import { botOrigin } from './endpoint';
-import { accessLost, connectBot, type BotLink } from './gateway';
+import { accessLost, type BotLink } from './gateway';
+import { shareLink } from './shared-link';
 import type { BotSessionSummary } from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
 
 export type BotSessionEntry = BotSessionSummary & { bot: SharedBot; offline: boolean };
@@ -11,9 +12,13 @@ type Known = { bot: SharedBot; status: ListState['status']; entries: BotSessionE
 export type BotListIssue = { bot: SharedBot; status: 'offline' | 'unavailable' };
 
 const POLL = 10_000;
+/** Each list is a request to the bot's worker, and one from there to Cloud. */
+const AWAY_POLL = 60_000;
 const hidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
 
 function follow(link: BotLink, bot: SharedBot, apply: (state: ListState) => void) {
+  const pace = () => (isOnScreen(bot.projectId) ? POLL : AWAY_POLL);
+  let waiting = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
   let running = false;
@@ -29,24 +34,27 @@ function follow(link: BotLink, bot: SharedBot, apply: (state: ListState) => void
     } finally {
       running = false;
     }
-    if (!stopped && !hidden()) timer = setTimeout(() => void tick(), POLL);
+    if (!stopped && !hidden()) timer = setTimeout(() => void tick(), (waiting = pace()));
   }
   const wake = () => void tick();
   document.addEventListener('visibilitychange', wake);
+  const unsubscribe = onPollChange(() => {
+    if (pace() < waiting) void tick();
+  });
   void tick();
   return () => {
     stopped = true;
     clearTimeout(timer);
+    unsubscribe();
     document.removeEventListener('visibilitychange', wake);
     link.close();
   };
 }
 
 function start(scope: Scope, bots: readonly SharedBot[], set: (bot: SharedBot, state: ListState) => void) {
-  const api = createCloudBotsApi(scope.account.transport, scope.project.id);
   return bots.flatMap((bot) => {
     try {
-      return [follow(connectBot(api, bot.id, botOrigin(bot.id)), bot, (state) => set(bot, state))];
+      return [follow(shareLink(scope.account, scope.project, bot.id), bot, (state) => set(bot, state))];
     } catch {
       set(bot, { status: 'unavailable' });
       return [];
