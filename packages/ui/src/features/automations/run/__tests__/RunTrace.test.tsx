@@ -1,5 +1,5 @@
 /**
- * RunTrace — a run's step timeline with its Cancel / Run again actions. Resolves everything off
+ * RunTrace — a run's step timeline with its Cancel action. Resolves everything off
  * the `runId` prop through the store. A single row's own rendering is `RunStepRow.test.tsx`.
  */
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -8,7 +8,6 @@ import userEvent from '@testing-library/user-event';
 import type { AutomationRunSummary, AutomationSummary, AutomationTimelineEntry } from '../../contract';
 import type { AutomationsGateway } from '../../data/gateway';
 import { createFakeGateway } from '../../data/__tests__/fake-gateway';
-import { useAutomationsNav } from '../../data/use-automations-nav';
 import { useAutomationsStore } from '../../data/use-automations-store';
 import { EMPTY_LIBRARY } from '../../data/library-cache';
 import { RunTrace } from '../RunTrace';
@@ -65,7 +64,6 @@ function seed(runs: AutomationRunSummary[], gateway: Partial<AutomationsGateway>
 }
 
 beforeEach(() => {
-  useAutomationsNav.setState({ detailsAutomationId: null, selectedRunId: null, editorTarget: null });
   useAutomationsStore.setState({ libraries: {}, interactions: [], catalog: [] });
 });
 
@@ -80,19 +78,13 @@ it.each(['running', 'waiting'] as const)('a %s run can be cancelled, which refre
   await waitFor(() => expect(screen.queryByTestId('automations-run-cancel')).not.toBeInTheDocument());
 });
 
-it('a finished run offers no Cancel, and Run again starts a fresh run and selects it', async () => {
-  const startRun = vi.fn(async () => run({ id: 'run-2', status: 'running', finishedAt: null }));
+it('a finished run offers no actions, and opens even a succeeded step when it is the latest', async () => {
   const getRunTimeline = async () => [entry('list-prs', { kind: 'run_action', outputPreview: '2 PRs' })];
-  seed([run()], { startRun, getRunTimeline });
+  seed([run()], { getRunTimeline });
   render(<RunTrace runId="run-1" forceOpenDefault />);
 
-  // forceOpenDefault (the automation's most recent run) opens even a succeeded step.
   expect(await screen.findByTestId('automations-run-step-list-prs-output')).toHaveTextContent('2 PRs');
-  expect(screen.queryByTestId('automations-run-cancel')).not.toBeInTheDocument();
-
-  await userEvent.click(screen.getByTestId('automations-run-again'));
-  expect(startRun).toHaveBeenCalledWith('auto-1');
-  await waitFor(() => expect(useAutomationsNav.getState().selectedRunId).toBe('run-2'));
+  expect(screen.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['Hide details']);
 });
 
 it('refetches the timeline when a live update patches the open run', async () => {

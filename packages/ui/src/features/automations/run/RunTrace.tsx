@@ -3,11 +3,10 @@
  * `runRevisions` bump. Resolves everything off `runId` through the store.
  */
 import { useState } from 'react';
-import { Play, Square, Zap } from 'lucide-react';
+import { Square, Zap } from 'lucide-react';
 import { mfToast } from '@/lib/toast';
 import { openSessionById } from '@/lib/session-nav';
 import type { AutomationRunSummary, AutomationTimelineEntry } from '../contract';
-import { useAutomationsNav } from '../data/use-automations-nav';
 import { selectAutomationById, selectRunById, useAutomationsStore } from '../data/use-automations-store';
 import { LoadState } from '../parts/LoadState';
 import { RunNodes } from './RunNodes';
@@ -68,7 +67,6 @@ export interface RunTraceProps {
 }
 
 export function RunTrace({ runId, forceOpenDefault = false }: RunTraceProps) {
-  const selectRun = useAutomationsNav((s) => s.selectRun);
   const gateway = useAutomationsStore((s) => s.gateway);
   const patchRun = useAutomationsStore((s) => s.patchRun);
 
@@ -76,21 +74,6 @@ export function RunTrace({ runId, forceOpenDefault = false }: RunTraceProps) {
 
   const { timeline, error, reload } = useRunTimeline(runId);
   const [cancelling, setCancelling] = useState(false);
-  const [starting, setStarting] = useState(false);
-
-  async function handleRunAgain(): Promise<void> {
-    if (!run || starting) return;
-    setStarting(true);
-    try {
-      const next: AutomationRunSummary = await gateway.startRun(run.automationId);
-      patchRun(next);
-      selectRun(next.id);
-    } catch (err) {
-      mfToast.error('Could not start the run', { description: errorMessage(err) });
-    } finally {
-      setStarting(false);
-    }
-  }
 
   async function handleCancel(): Promise<void> {
     if (!run || cancelling) return;
@@ -120,8 +103,8 @@ export function RunTrace({ runId, forceOpenDefault = false }: RunTraceProps) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center justify-end gap-[8px] border-b border-border px-[16px] py-[10px]">
-        {cancellable && (
+      {cancellable && (
+        <div className="flex shrink-0 items-center justify-end gap-[8px] border-b border-border px-[16px] py-[10px]">
           <button
             type="button"
             data-testid="automations-run-cancel"
@@ -132,18 +115,8 @@ export function RunTrace({ runId, forceOpenDefault = false }: RunTraceProps) {
             <Square size={12} fill="currentColor" aria-hidden />
             Cancel
           </button>
-        )}
-        <button
-          type="button"
-          data-testid="automations-run-again"
-          disabled={starting}
-          onClick={() => void handleRunAgain()}
-          className="inline-flex h-[26px] items-center gap-[5px] rounded-md border-[0.5px] border-border px-[10px] text-xs font-semibold text-muted-foreground hover:bg-accent disabled:cursor-not-allowed disabled:opacity-45"
-        >
-          <Play size={12} className="text-accent-ink" fill="currentColor" aria-hidden />
-          Run again
-        </button>
-      </div>
+        </div>
+      )}
 
       <div
         data-testid="automations-run-timeline"

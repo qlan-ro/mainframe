@@ -8,12 +8,11 @@
  */
 import { useNow } from '@/lib/use-now';
 import { cn } from '@/lib/utils';
-import { Hint } from '@/components/ui/hint';
-import { formatRelativeTime } from '@/features/sessions/view-model/relative-time';
 import type { AutomationRunSummary } from '../contract';
 import { RUN_STATUS_DOT_CLASS, RUN_STATUS_LABEL } from '../library/LastRunPill';
 import { LoadState } from '../parts/LoadState';
 import { formatDuration } from '../run/run-timeline';
+import { formatRunMoment } from './run-moment';
 
 function RunGlyph({ status }: { status: AutomationRunSummary['status'] }) {
   if (status === 'running') {
@@ -50,12 +49,13 @@ function RunRow({
         selected && 'bg-sidebar-selection',
       )}
     >
-      <Hint label={RUN_STATUS_LABEL[run.status]}>
-        <RunGlyph status={run.status} />
-      </Hint>
+      <RunGlyph status={run.status} />
       <span className="min-w-0 flex-1">
-        <span className="block font-medium text-foreground">{formatRelativeTime(run.startedAt, now)}</span>
-        {duration && <span className="block text-muted-foreground">{duration}</span>}
+        <span className="block font-medium text-foreground">{formatRunMoment(run.startedAt, now)}</span>
+        <span className="block text-muted-foreground">
+          {RUN_STATUS_LABEL[run.status]}
+          {duration && ` · ${duration}`}
+        </span>
       </span>
     </button>
   );

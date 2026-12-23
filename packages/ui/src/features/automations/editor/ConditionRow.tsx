@@ -107,6 +107,7 @@ function ValueChipList({
           {v}
           <button
             type="button"
+            aria-label={`Remove ${v}`}
             data-testid={`${testId}-remove-${i}`}
             onClick={() => onChange(value.filter((_, k) => k !== i))}
             className="text-muted-foreground hover:text-foreground"

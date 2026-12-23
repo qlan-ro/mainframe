@@ -9,3 +9,5 @@ Choosing One-off for a schedule fills in the next full hour, and an empty date i
 The automation editor asks before it discards unsaved changes, and its extra Back button is gone.
 
 When automations, a run or the run history fail to load, the view says so and offers Retry instead of looking empty.
+
+The run list and header say how each run ended, and older runs show a clock time. The Run again button is gone; Run now does the same. Icon buttons and form fields in Automations have accessible names.

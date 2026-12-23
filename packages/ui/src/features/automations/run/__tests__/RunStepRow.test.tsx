@@ -1,6 +1,6 @@
 /** RunStepRow — one recorded step. Its record carries no title or kept-going flag; both come from the automation's step. */
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AutomationInteractionSummary, AutomationStep, AutomationTimelineEntry } from '../../contract';
 import { createFakeGateway } from '../../data/__tests__/fake-gateway';
@@ -138,5 +138,16 @@ describe('waiting on an answer', () => {
     expect(respondInteraction).toHaveBeenCalledExactlyOnceWith('ix-1', { action: 'skip', tags: ['urgent'] });
     expect(useAutomationsStore.getState().interactions).toEqual([]);
     expect(onInteractionSubmitted).toHaveBeenCalledOnce();
+  });
+
+  it('names each field by its label, and says which options are picked', async () => {
+    renderRow({ kind: 'ask_me', status: 'waiting', interactionId: 'ix-1' }, { interactions: [INTERACTION] });
+    const form = within(screen.getByRole('group', { name: 'Link an ADO item?' }));
+    const action = within(form.getByRole('group', { name: 'Action' }));
+    await userEvent.click(action.getByRole('button', { name: 'link existing' }));
+    expect(action.getByRole('button', { name: 'link existing' })).toHaveAttribute('aria-pressed', 'true');
+    expect(action.getByRole('button', { name: 'skip' })).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.type(form.getByRole('textbox', { name: 'ADO item ID' }), '42');
+    expect(form.getByLabelText('ADO item ID')).toHaveValue('42');
   });
 });

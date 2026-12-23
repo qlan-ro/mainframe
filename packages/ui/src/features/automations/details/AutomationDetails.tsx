@@ -11,8 +11,8 @@
  * props — `AutomationsView` only decides WHETHER to mount this.
  */
 import { useEffect, useMemo } from 'react';
-import { formatRelativeTime } from '@/features/sessions/view-model/relative-time';
 import { useNow } from '@/lib/use-now';
+import type { AutomationRunSummary } from '../contract';
 import { useAutomationsNav } from '../data/use-automations-nav';
 import { selectAutomationById, useAutomationsStore } from '../data/use-automations-store';
 import { runsForAutomation } from '../data/library-cache';
@@ -22,8 +22,17 @@ import { RUN_STATUS_LABEL } from '../library/LastRunPill';
 import { DetailsOverview } from './DetailsOverview';
 import { DetailsHeaderActions } from './DetailsHeaderActions';
 import { RunsColumn } from './RunsColumn';
+import { formatRunMoment } from './run-moment';
 import { RunTrace } from '../run/RunTrace';
 import { AutomationsHeaderPortal } from '../header-slot';
+
+/** "failed 2m ago" once a run is over; "running, started 2m ago" until then. */
+function runSummary(run: AutomationRunSummary, now: number): string {
+  const status = RUN_STATUS_LABEL[run.status].toLowerCase();
+  return run.finishedAt == null
+    ? `${status}, started ${formatRunMoment(run.startedAt, now)}`
+    : `${status} ${formatRunMoment(run.finishedAt, now)}`;
+}
 
 export function AutomationDetails() {
   const automationId = useAutomationsNav((s) => s.detailsAutomationId);
@@ -81,9 +90,7 @@ export function AutomationDetails() {
         <span className="min-w-0 flex-1 truncate text-base font-semibold tracking-tight text-foreground">
           {automation.name}
           {selectedRun && (
-            <span className="ml-1.5 text-sm font-normal text-muted-foreground">
-              · {RUN_STATUS_LABEL[selectedRun.status].toLowerCase()} {formatRelativeTime(selectedRun.startedAt, now)}
-            </span>
+            <span className="ml-1.5 text-sm font-normal text-muted-foreground">· {runSummary(selectedRun, now)}</span>
           )}
         </span>
         <DetailsHeaderActions automation={automation} />
