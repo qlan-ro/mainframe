@@ -227,6 +227,8 @@ const MIGRATIONS: &[Migration] = &[
     // The Mainframe Cloud project the owner's desktop follows for this one.
     column!(81, "projects", "cloud_project_id", "TEXT"),
     Migration::new(82, v82_credentials::up),
+    // The chat a finished move became on the owner's other worker. 83 belongs to another branch.
+    column!(84, "session_moves", "arrived_chat_id", "TEXT"),
 ];
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS

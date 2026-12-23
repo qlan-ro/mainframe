@@ -5,6 +5,7 @@ use crate::sql_types::{FromRow, JsonCol, SqlEnum};
 use mainframe_types::adapter::EffortLevel;
 use mainframe_types::chat::{Chat, ChatStatus, NO_PROJECT_ID, ProcessState, SessionTuning};
 use mainframe_types::orchestration::ChatOrchestration;
+use mainframe_types::session_move::MovedTo;
 use mainframe_types::settings::ExecutionMode;
 use serde::de::DeserializeOwned;
 
@@ -100,7 +101,9 @@ chat_row! {
     ),
     has_running_delegated_task: bool = "EXISTS(SELECT 1 FROM delegated_tasks t \
         WHERE t.parent_chat_id = chats.id AND t.status = 'running')",
-    moved: bool = "EXISTS(SELECT 1 FROM session_moves m WHERE m.chat_id = chats.id)",
+    moved_to: Option<String> = "(SELECT m.worker_id FROM session_moves m WHERE m.chat_id = chats.id)",
+    arrived_chat_id: Option<String> = "(SELECT m.arrived_chat_id FROM session_moves m \
+        WHERE m.chat_id = chats.id)",
 }
 
 impl ChatRow {
@@ -169,7 +172,10 @@ impl ChatRow {
             scratch_path: self.scratch_path,
             parent_chat_id: Some(self.parent_chat_id),
             side_chat_id: self.side_chat_id,
-            moved: self.moved,
+            moved: self.moved_to.map(|to| MovedTo {
+                to,
+                chat_id: self.arrived_chat_id,
+            }),
             orchestration,
             ..Chat::default()
         }

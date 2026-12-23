@@ -12,6 +12,7 @@ use mainframe_git::{ContinuationError, GitNetwork, UnsupportedKind};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
+mod arrived;
 mod bot_exchanges;
 mod clones;
 mod conversation;
@@ -154,6 +155,7 @@ fn source_routes() -> Router<Arc<AppCtx>> {
             get(source::project_remote),
         )
         .route("/api/chats/{chat}/move/commit", post(source::commit))
+        .route("/api/chats/{chat}/move/arrived", post(arrived::arrived))
         .route("/api/chats/{chat}/move/resolve", post(source::resolve))
         .route("/api/chats/{chat}/move/requests", get(requests::list))
         .route(
