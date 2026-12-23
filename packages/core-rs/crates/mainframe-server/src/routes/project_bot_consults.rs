@@ -47,19 +47,20 @@ struct ConsultBody {
     file_reference: Option<FileReference>,
 }
 
-async fn require_home(ctx: &AppCtx, project: &str, home: &str) -> Result<(), ApiError> {
-    let (project, home) = (project.to_owned(), home.to_owned());
-    if !ctx
+/// Clients match this text, so every chat a bot can't be asked from gets it.
+fn wrong_home() -> ApiError {
+    ApiError::Conflict("Reopen the current project Home.".into())
+}
+
+/// Refuses `chat` unless the user can ask a bot of `project` from it.
+async fn require_origin(ctx: &AppCtx, project: &str, chat: &str) -> Result<(), ApiError> {
+    let (project, chat) = (project.to_owned(), chat.to_owned());
+    let can_ask = ctx
         .core
         .db
-        .call(move |db| db.project_bots.current_home(&project, &home))
-        .await?
-    {
-        return Err(ApiError::Conflict(
-            "Reopen the current project Home.".into(),
-        ));
-    }
-    Ok(())
+        .call(move |db| db.project_bots.can_ask(&project, &chat))
+        .await?;
+    can_ask.then_some(()).ok_or_else(wrong_home)
 }
 
 async fn list(
@@ -67,13 +68,27 @@ async fn list(
     Path(project): Path<String>,
     Query(home): Query<Home>,
 ) -> Result<Response, ApiError> {
-    require_home(&ctx, &project, &home.home_chat_id).await?;
     let rows = ctx
         .core
         .db
-        .call(move |db| db.project_bots.consults(&project, &home.home_chat_id))
+        .call(move |db| {
+            let (bots, home) = (&db.project_bots, home.home_chat_id);
+            if !bots.keeps_consults(&project, &home)? {
+                return Ok(None);
+            }
+            bots.consults(&project, &home).map(Some)
+        })
         .await?;
-    Ok(ok(rows))
+    rows.map(ok).ok_or_else(wrong_home)
+}
+
+fn check_message_id(id: Option<&str>) -> Result<(), ApiError> {
+    if id.is_some_and(|id| id.is_empty() || id.len() > MAX_REQUEST_ID) {
+        return Err(ApiError::BadRequest(
+            "A messageId needs 1 to 200 characters".into(),
+        ));
+    }
+    Ok(())
 }
 
 fn check_consult(body: &ConsultBody, bot: &ProjectBot) -> Result<(), ApiError> {
@@ -88,13 +103,7 @@ fn check_consult(body: &ConsultBody, bot: &ProjectBot) -> Result<(), ApiError> {
     if id.trim().is_empty() || id.len() > MAX_REQUEST_ID {
         return Err(bad("A consult needs a requestId of 1 to 200 characters"));
     }
-    if body
-        .message_id
-        .as_ref()
-        .is_some_and(|id| id.is_empty() || id.len() > MAX_REQUEST_ID)
-    {
-        return Err(bad("A messageId needs 1 to 200 characters"));
-    }
+    check_message_id(body.message_id.as_deref())?;
     if body.question.trim().is_empty() {
         return Err(bad("A consult needs a question"));
     }
@@ -232,7 +241,7 @@ async fn start_consult(
     let _consulting = ctx.chat.bot_locks.acquire(&key).await;
     let bot = require_bot(ctx, project, bot_id).await?;
     check_consult(body, &bot)?;
-    require_home(ctx, project, &body.home_chat_id).await?;
+    require_origin(ctx, project, &body.home_chat_id).await?;
     let mut text = None;
     if !was_reserved(ctx, &bot, body).await? {
         draft_once(&mut text, ctx, project, body).await?;
@@ -261,7 +270,7 @@ async fn start_consult(
             chat_id
         }
     };
-    require_home(ctx, project, &body.home_chat_id).await?;
+    require_origin(ctx, project, &body.home_chat_id).await?;
     let key = format!("bot-consult:{}", body.request_id);
     if !was_asked(ctx, &chat_id, &key).await? {
         let text = draft_once(&mut text, ctx, project, body).await?;

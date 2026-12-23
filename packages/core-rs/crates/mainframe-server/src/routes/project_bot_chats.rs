@@ -32,7 +32,7 @@ struct ConversationBody {
 
 /// The provider and model a new chat of `bot` uses: the caller's, then the
 /// bot's, then the configured default provider.
-async fn provider(
+pub(super) async fn provider(
     ctx: &AppCtx,
     bot: &ProjectBot,
     adapter_id: Option<String>,
@@ -89,8 +89,10 @@ async fn conversation(
     body: RequestJson<ConversationBody>,
 ) -> Result<Response, ApiError> {
     let body = body.0?;
+    let _opening = lock_conversation(&ctx, &bot_id).await;
     let bot = require_bot(&ctx, &project_id, &bot_id).await?;
-    open_conversation(&ctx, &project_id, bot, body).await
+    let chat = open_conversation(&ctx, &project_id, &bot, body.adapter_id, body.model).await?;
+    Ok(ok(chat))
 }
 
 async fn assistant_directory(State(ctx): State<Arc<AppCtx>>) -> Result<Response, ApiError> {
@@ -107,6 +109,8 @@ async fn assistant_conversation(
     Path(id): Path<String>,
     body: RequestJson<ConversationBody>,
 ) -> Result<Response, ApiError> {
+    let body = body.0?;
+    let _opening = lock_conversation(&ctx, &id).await;
     let bot = ctx
         .core
         .db
@@ -114,39 +118,49 @@ async fn assistant_conversation(
         .await?
         .filter(|bot| bot.coordinator)
         .ok_or_else(|| ApiError::NotFound("Assistant not found".into()))?;
-    open_conversation(&ctx, NO_PROJECT_ID, bot, body.0?).await
+    let chat = open_conversation(&ctx, NO_PROJECT_ID, &bot, body.adapter_id, body.model).await?;
+    Ok(ok(chat))
 }
 
-async fn open_conversation(
+/// Held while a bot's one conversation opens or the bot is removed.
+pub(super) async fn lock_conversation(
+    ctx: &AppCtx,
+    bot_id: &str,
+) -> tokio::sync::OwnedMutexGuard<()> {
+    ctx.chat.bot_locks.acquire(&format!("bot:{bot_id}")).await
+}
+
+/// The bot's live conversation, or a new one. The caller holds
+/// [`lock_conversation`].
+pub(super) async fn open_conversation(
     ctx: &AppCtx,
     project_id: &str,
-    bot: ProjectBot,
-    body: ConversationBody,
-) -> Result<Response, ApiError> {
-    let bot_id = bot.id.clone();
-    let _opening = ctx.chat.bot_locks.acquire(&format!("bot:{bot_id}")).await;
-    let id = bot_id.clone();
+    bot: &ProjectBot,
+    adapter_id: Option<String>,
+    model: Option<String>,
+) -> Result<Chat, ApiError> {
+    let id = bot.id.clone();
     let live = ctx
         .core
         .db
         .call(move |db| db.project_bots.live_conversation(&id))
         .await?;
     if let Some(chat_id) = live {
-        return Ok(ok(current(ctx, &chat_id)?));
+        return current(ctx, &chat_id);
     }
-    let provider = provider(ctx, &bot, body.adapter_id, body.model).await?;
+    let provider = provider(ctx, bot, adapter_id, model).await?;
     let chat = create_chat(ctx, project_id, provider, &bot.name).await?;
-    let (id, chat_id) = (bot_id, chat.id.clone());
+    let (id, chat_id) = (bot.id.clone(), chat.id.clone());
     let bound = ctx
         .core
         .db
         .call(move |db| db.project_bots.bind_conversation(&id, &chat_id))
         .await?;
     if bound == chat.id {
-        return Ok(ok(chat));
+        return Ok(chat);
     }
     ctx.chat.chat_manager.archive_chat(&chat.id, false).await;
-    Ok(ok(current(ctx, &bound)?))
+    current(ctx, &bound)
 }
 
 pub(super) fn router() -> Router<Arc<AppCtx>> {
