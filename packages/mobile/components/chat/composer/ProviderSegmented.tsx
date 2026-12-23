@@ -40,7 +40,9 @@ export function ProviderSegmented({
             <Pressable
               key={p.id}
               testID={`${testID}-${p.id}`}
+              accessibilityRole="button"
               accessibilityState={{ selected: active, disabled: lockedOut && !active }}
+              hitSlop={{ top: 6, bottom: 6 }}
               disabled={lockedOut && !active}
               onPress={() => onSelect(p.id)}
               className="flex-row items-center"

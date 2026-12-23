@@ -34,6 +34,8 @@ export function DaemonSelectorCard({ onPress, testID = 'daemon-selector' }: Daem
     <View style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 14 }}>
       <Pressable
         testID={testID}
+        accessibilityRole="button"
+        accessibilityLabel={`Worker ${active.label}, ${STATUS_COPY[status]}. Switch worker`}
         onPress={onPress}
         style={{
           paddingVertical: 10,

@@ -90,7 +90,7 @@ function ReadRow({ text, chatId }: { text: string; chatId: string }) {
       testID="shared-bot-read"
       accessibilityRole="button"
       accessibilityLabel="Read aloud"
-      hitSlop={12}
+      hitSlop={14}
       onPress={() => void readAloud(chatId, text)}
     >
       <Volume2 size={16} color={(theme === 'dark' ? MV_DARK : MV_LIGHT).text3} />

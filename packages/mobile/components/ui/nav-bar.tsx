@@ -50,8 +50,9 @@ export function NavBar({ title, large, back, onBackPress, trailing, sub, testID 
           {back ? (
             <Pressable
               testID={`${testID}-back`}
+              accessibilityRole="button"
               onPress={onBackPress}
-              className="flex-row items-center gap-0.5 px-1.5 py-1.5"
+              className="min-h-11 flex-row items-center gap-0.5 px-1.5 py-1.5"
             >
               <ChevronLeft size={24} strokeWidth={2.5} color={t.accent} />
               <Text className="text-mv-17 text-mv-accent">{back === true ? 'Back' : back}</Text>
@@ -62,10 +63,14 @@ export function NavBar({ title, large, back, onBackPress, trailing, sub, testID 
           {!large && title ? (
             // Overlays the back button and trailing slot — must not eat their taps.
             <View className="absolute left-20 right-20 items-center" pointerEvents="none">
-              <Text numberOfLines={1} className="text-mv-17 font-semibold text-mv-text">
+              <Text accessibilityRole="header" numberOfLines={1} className="text-mv-17 font-semibold text-mv-text">
                 {title}
               </Text>
-              {sub ? <Text className="mt-px text-mv-12 text-mv-text-3">{sub}</Text> : null}
+              {sub ? (
+                <Text numberOfLines={1} className="mt-px text-mv-12 text-mv-text-3">
+                  {sub}
+                </Text>
+              ) : null}
             </View>
           ) : null}
           <View className="flex-row items-center gap-2 pr-1.5">{trailing}</View>
@@ -75,6 +80,7 @@ export function NavBar({ title, large, back, onBackPress, trailing, sub, testID 
         <View className="flex-row items-end justify-between px-5 pb-2 pt-0.5">
           <Text
             testID={`${testID}-title`}
+            accessibilityRole="header"
             className="text-mv-34 font-bold text-mv-text"
             style={{ letterSpacing: -0.4 }}
           >

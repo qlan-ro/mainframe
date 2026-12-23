@@ -31,39 +31,47 @@ function DaemonRow({ server, active, status, last, onPress, onManage, testID }: 
 
   return (
     <>
-      <Pressable testID={testID} onPress={onPress} className="flex-row items-center gap-2.5 px-2.5 py-2.5">
-        <View style={{ width: 18 }} className="items-center justify-center">
-          {active ? <Check size={18} color={t.accent} strokeWidth={2.6} /> : null}
-        </View>
-        <ServerChip d={server} size={38} dim={dim} testID={`${testID}-chip`} />
-        <View style={{ opacity: dim ? 0.72 : 1 }} className="min-w-0 flex-1">
-          <Text numberOfLines={1} style={{ letterSpacing: -0.2 }} className="text-[16px] font-semibold text-mv-text">
-            {server.label}
-          </Text>
-          <View className="mt-0.5 flex-row items-center gap-1.5">
-            <ConnDot status={status} size={7} />
-            <Text style={{ color: toneColor }} className="text-[13px] font-semibold">
-              {STATUS_COPY[status]}
-            </Text>
-            <Text className="text-[13px] text-mv-text-4">·</Text>
-            <Text numberOfLines={1} className="flex-1 font-mono text-[11.5px] text-mv-text-3">
-              {server.host}
-            </Text>
+      {/* Side by side: a screen reader can't reach a button inside another one. */}
+      <View className="flex-row items-center pr-2.5">
+        <Pressable
+          testID={testID}
+          accessibilityRole="button"
+          accessibilityState={{ selected: active }}
+          onPress={onPress}
+          className="min-w-0 flex-1 flex-row items-center gap-2.5 px-2.5 py-2.5"
+        >
+          <View style={{ width: 18 }} className="items-center justify-center">
+            {active ? <Check size={18} color={t.accent} strokeWidth={2.6} /> : null}
           </View>
-        </View>
+          <ServerChip d={server} size={38} dim={dim} testID={`${testID}-chip`} />
+          <View style={{ opacity: dim ? 0.72 : 1 }} className="min-w-0 flex-1">
+            <Text numberOfLines={1} style={{ letterSpacing: -0.2 }} className="text-[16px] font-semibold text-mv-text">
+              {server.label}
+            </Text>
+            <View className="mt-0.5 flex-row items-center gap-1.5">
+              <ConnDot status={status} size={7} />
+              <Text style={{ color: toneColor }} className="text-[13px] font-semibold">
+                {STATUS_COPY[status]}
+              </Text>
+              <Text className="text-[13px] text-mv-text-4">·</Text>
+              <Text numberOfLines={1} className="flex-1 font-mono text-[11.5px] text-mv-text-3">
+                {server.host}
+              </Text>
+            </View>
+          </View>
+        </Pressable>
         <Pressable
           testID={`${testID}-manage`}
-          onPress={(e) => {
-            e.stopPropagation();
-            onManage(e.nativeEvent.pageY);
-          }}
+          accessibilityRole="button"
+          accessibilityLabel={`Manage ${server.label}`}
+          onPress={(e) => onManage(e.nativeEvent.pageY)}
           hitSlop={7}
           style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: t.chipBg }}
           className="items-center justify-center"
         >
           <MoreHorizontal size={17} color={t.text2} />
         </Pressable>
-      </Pressable>
+      </View>
       {!last ? <Divider inset={66} /> : null}
     </>
   );
@@ -183,6 +191,7 @@ export function DaemonSheet({
           </View>
           <Pressable
             testID={`${testID}-add`}
+            accessibilityRole="button"
             onPress={onAddServer}
             className="mt-3.5 flex-row items-center gap-2.5 rounded-r11 border-hairline border-mv-border bg-mv-content px-3.5 py-3"
           >

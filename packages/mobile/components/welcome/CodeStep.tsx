@@ -22,7 +22,12 @@ export function CodeStep({ code, onChangeCode, error, loading, onPair, onBack }:
   return (
     <View className="flex-1">
       <View className="flex-row items-center px-2.5 pt-1" style={{ paddingTop: insets.top + 4 }}>
-        <Pressable testID="welcome-back-button" onPress={onBack} className="flex-row items-center gap-0.5 p-1.5">
+        <Pressable
+          testID="welcome-back-button"
+          accessibilityRole="button"
+          onPress={onBack}
+          className="min-h-11 flex-row items-center gap-0.5 p-1.5"
+        >
           <ChevronLeft size={24} strokeWidth={2.5} color={MV_LIGHT.accent} />
           <Text className="text-mv-17" style={{ color: MV_LIGHT.accent }}>
             Back

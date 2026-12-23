@@ -34,6 +34,10 @@ export function EffortSegmented({
             <Pressable
               key={e}
               testID={`${testID}-${e}`}
+              accessibilityRole="button"
+              accessibilityLabel={`${EFFORT_LABELS[e]} effort`}
+              accessibilityState={{ selected: active, disabled: locked }}
+              hitSlop={{ top: 7, bottom: 7 }}
               disabled={locked}
               onPress={() => onSelect(e)}
               style={{
