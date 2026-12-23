@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import type { CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { CloudHandoffOffer } from '@qlan-ro/mainframe-client-core/api/cloud-handoffs';
+import { offerNote } from '@qlan-ro/mainframe-client-core/sessions/view-model/offer-note';
 import { MemberDevices, useWaitingDevices } from '../device-trust';
 import { useKnownDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { busyUntil, holdUpProblem, useAcceptedOffers, type AcceptedOffer } from './accepted-offers';
@@ -39,20 +40,19 @@ function useDismissed(id: string) {
 }
 
 function acceptedText(to: string, prepared: AcceptedOffer['prepared'] | undefined): string {
-  if (!prepared) return `${to} accepted. The chat moves while both workers are online.`;
-  if (prepared.state === 'ready')
-    return `${to} accepted and is getting the chat as it is now. To go on here, take it back.`;
-  if (prepared.by === 'busy') return `${to} accepted. The chat goes over ${busyUntil(prepared)}.`;
-  if (prepared.by === 'review') return `${to} accepted, but something new in the chat needs your OK before it goes.`;
+  if (!prepared) return offerNote(to, 'waiting');
+  if (prepared.state === 'ready') return offerNote(to, 'ready');
+  if (prepared.by === 'busy') return offerNote(to, 'busy', busyUntil(prepared));
+  if (prepared.by === 'review') return offerNote(to, 'review');
   const { title, detail } = holdUpProblem(prepared);
   const problem = /[.!?]$/.test(title) ? title : `${title}.`;
-  return `${to} accepted, but the chat can’t go yet. ${problem} ${detail}`.trim();
+  return offerNote(to, prepared.by, `${problem} ${detail}`);
 }
 
 function bannerText({ offer, to }: ChatOffer, prepared?: AcceptedOffer['prepared']): string | undefined {
   switch (offer.status) {
     case 'pending':
-      return `Waiting for ${to} to take over. What you do until then goes along.`;
+      return offerNote(to, 'pending');
     case 'accepted':
       return acceptedText(to, prepared);
     case 'declined':
