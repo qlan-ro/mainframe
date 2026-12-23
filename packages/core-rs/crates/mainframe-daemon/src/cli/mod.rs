@@ -12,6 +12,7 @@ mod update;
 use std::process::ExitCode;
 
 use mainframe_runtime::config::ConfigError;
+use mainframe_runtime::logging::QUIET_STDOUT_ARG;
 use mainframe_runtime::spawn_env::SHELL_ENV_RESOLVED_ARG;
 use update::UpdateError;
 
@@ -52,7 +53,9 @@ impl Invocation {
 }
 
 fn is_daemon_flag(arg: &str) -> bool {
-    arg == SHELL_ENV_RESOLVED_ARG || crate::sidecar_parent_arg(Some(arg)).is_some()
+    arg == SHELL_ENV_RESOLVED_ARG
+        || arg == QUIET_STDOUT_ARG
+        || crate::sidecar_parent_arg(Some(arg)).is_some()
 }
 
 /// An argument that is neither a subcommand nor a daemon flag.
@@ -118,6 +121,7 @@ const USAGE: &str = "
     --help, -h                  print this help
 
   Daemon flags:
+    --quiet-stdout              log to the file only
     --shell-env-resolved        use this process's PATH instead of probing the login shell
     --sidecar-parent-pid=<pid>  stop when the process <pid> is no longer the parent
 

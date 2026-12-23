@@ -1,0 +1,6 @@
+---
+"@qlan-ro/mainframe-app-tauri": patch
+"@qlan-ro/mainframe-client-core": patch
+---
+
+Commands an agent runs in your project no longer run in production mode when you use the desktop app. Installing packages in a Node project now includes the development tools.
