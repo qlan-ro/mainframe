@@ -43,6 +43,10 @@ fn resolved(path: &Path, links: u8) -> Result<PathBuf> {
         let left = left.ok_or_else(|| Error::other("too many links"))?;
         return resolved(&parent.join(to), left);
     }
+    // It is there and yet has no path of its own, like `/.vol/<device>/<inode>` on a Mac.
+    if path.symlink_metadata().is_ok() {
+        return Err(ErrorKind::PermissionDenied.into());
+    }
     let mut folder = resolved(parent, links)?;
     match last {
         Component::ParentDir => {
@@ -78,5 +82,19 @@ mod tests {
             assert_eq!(found, home.join(expected), "{raw}");
         }
         assert!(resolved(&home.join("loop"), MAX_LINKS).is_err());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_path_made_of_file_numbers_is_refused() {
+        use std::os::unix::fs::MetadataExt;
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("a.json"), "{}").unwrap();
+        for (name, more) in [("a.json", ""), ("", "/new.json")] {
+            let found = fs::metadata(dir.path().join(name)).unwrap();
+            let raw = format!("/.vol/{}/{}{more}", found.dev(), found.ino());
+            let refused = resolved(Path::new(&raw), MAX_LINKS).unwrap_err();
+            assert_eq!(refused.kind(), ErrorKind::PermissionDenied, "{raw}");
+        }
     }
 }
