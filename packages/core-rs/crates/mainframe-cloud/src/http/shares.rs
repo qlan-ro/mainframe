@@ -60,7 +60,7 @@ pub(super) async fn revoke(
     Path((id, share_id)): Path<(String, String)>,
 ) -> ApiResult<()> {
     store
-        .transact(move |tx| shares::revoke(tx, &require_member(tx, &member, &id)?, &share_id))
+        .transact(move |tx| shares::revoke(tx, &require_member(tx, &member, &id)?, &share_id, None))
         .await
         .map(Data)
 }

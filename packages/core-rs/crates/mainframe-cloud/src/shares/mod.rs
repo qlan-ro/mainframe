@@ -224,19 +224,45 @@ pub(crate) fn update(
     read::get(tx, access, id)
 }
 
-pub(crate) fn revoke(tx: &Transaction<'_>, access: &Access, id: &str) -> Result<(), ApiError> {
-    end(tx, &access.project.id, access.membership_id(), id)
+/// Why a worker ended a share its owner hadn't stopped.
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum EndReason {
+    HistoryChanged,
 }
 
-fn end(tx: &Transaction<'_>, project: &str, owner: &str, id: &str) -> Result<(), ApiError> {
+impl EndReason {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::HistoryChanged => "history_changed",
+        }
+    }
+}
+
+/// Ends the share. With a `reason` its recipients stay on record, so that only
+/// they can read why.
+pub(crate) fn revoke(
+    tx: &Transaction<'_>,
+    access: &Access,
+    id: &str,
+    reason: Option<EndReason>,
+) -> Result<(), ApiError> {
     let changed = tx.execute(
-        "UPDATE shares SET revoked_at = ?4
+        "UPDATE shares SET revoked_at = ?4, end_reason = ?5
          WHERE id = ?1 AND project_id = ?2 AND owner_id = ?3 AND revoked_at IS NULL",
-        params![id, project, owner, now()],
+        params![
+            id,
+            access.project.id,
+            access.membership_id(),
+            now(),
+            reason.map(EndReason::as_str)
+        ],
     )?;
     if changed == 0 {
         return Err(unavailable());
     }
-    tx.execute("DELETE FROM share_recipients WHERE share_id = ?1", [id])?;
+    if reason.is_none() {
+        tx.execute("DELETE FROM share_recipients WHERE share_id = ?1", [id])?;
+    }
     Ok(())
 }

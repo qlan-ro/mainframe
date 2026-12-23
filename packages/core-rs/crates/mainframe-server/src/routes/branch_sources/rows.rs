@@ -1,9 +1,10 @@
 //! A conversation as the text rows another person or worker may read: what the
 //! chat shows, with hidden instructions, tool inputs and reasoning left out.
 
+use mainframe_display::shown_prompt;
 use mainframe_types::{
     chat::{ChatMessage, ChatMessageType, MessageContent, MessageContentNode},
-    content::LeafContent,
+    content::{LeafContent, prompt_text},
     private_fork::ForkRole,
     transcript_presentation::PRESENTATION_CONTEXT_KEY,
 };
@@ -16,6 +17,9 @@ pub(crate) struct Row {
     pub(crate) role: ForkRole,
     pub(crate) text: String,
     pub(crate) complete: bool,
+    /// False for a reply that was stopped or failed. The provider may not keep it.
+    #[serde(skip)]
+    pub(super) settled: bool,
 }
 
 pub(crate) struct Projection {
@@ -32,15 +36,18 @@ fn visible(message: &ChatMessage) -> bool {
     })
 }
 
-fn stopped(message: &ChatMessage) -> bool {
-    let failed_state = message
+/// How the turn of `message` ended, where its provider says.
+fn state(message: &ChatMessage) -> Option<&str> {
+    message
         .metadata
         .as_ref()
         .and_then(|meta| meta.get(PRESENTATION_CONTEXT_KEY))
         .filter(|context| context.get("parentToolUseId").is_none())
         .and_then(|context| context.get("state")?.as_str())
-        .is_some_and(|state| matches!(state, "cancelled" | "failed"));
-    failed_state
+}
+
+fn stopped(message: &ChatMessage) -> bool {
+    state(message).is_some_and(|state| matches!(state, "cancelled" | "failed"))
         || message.content.iter().any(|part| {
             matches!(
                 part,
@@ -65,22 +72,24 @@ pub(crate) fn project_rows(messages: &[ChatMessage], running: bool) -> Projectio
         if !visible(m) {
             continue;
         }
-        for item in &m.content {
-            if let Some((role, text)) = part(m.r#type, item, &results)
-                && !text.trim().is_empty()
-            {
-                if role == ForkRole::User {
-                    (turn, failed) = (rows.len(), false);
-                }
-                rows.push(Row {
-                    id: rows.len().to_string(),
-                    role,
-                    text,
-                    complete: true,
-                });
+        for (role, text) in parts(m, &results) {
+            if text.trim().is_empty() {
+                continue;
             }
+            if role == ForkRole::User {
+                settle(&mut rows[turn..], failed);
+                (turn, failed) = (rows.len(), false);
+            }
+            rows.push(Row {
+                id: rows.len().to_string(),
+                role,
+                text,
+                complete: true,
+                settled: state(m).is_none_or(|state| state == "completed"),
+            });
         }
     }
+    settle(&mut rows[turn..], failed);
     let last = &mut rows[turn..];
     if running || failed || !last.iter().any(|r| r.role == ForkRole::Assistant) {
         for row in last {
@@ -90,6 +99,12 @@ pub(crate) fn project_rows(messages: &[ChatMessage], running: bool) -> Projectio
     Projection {
         rows,
         stopped: failed,
+    }
+}
+
+fn settle(turn: &mut [Row], failed: bool) {
+    for row in turn {
+        row.settled &= !failed;
     }
 }
 
@@ -110,6 +125,37 @@ fn outputs(messages: &[ChatMessage]) -> HashMap<&str, &str> {
         .collect()
 }
 
+/// What `message` shows. A prompt is one row, in the words the transcript shows.
+fn parts(message: &ChatMessage, results: &HashMap<&str, &str>) -> Vec<(ForkRole, String)> {
+    if message.r#type == ChatMessageType::User {
+        let typed: Vec<LeafContent> = message.content.iter().filter_map(typed).collect();
+        return shown_prompt(&prompt_text(&typed))
+            .map(|text| (ForkRole::User, text))
+            .into_iter()
+            .collect();
+    }
+    let replies = message.content.iter();
+    replies
+        .filter_map(|item| part(message.r#type, item, results))
+        .collect()
+}
+
+fn typed(item: &MessageContent) -> Option<LeafContent> {
+    match item {
+        MessageContent::Leaf(
+            leaf @ (LeafContent::Text {
+                parent_tool_use_id: None,
+                ..
+            }
+            | LeafContent::ResourceLink {
+                parent_tool_use_id: None,
+                ..
+            }),
+        ) => Some(leaf.clone()),
+        _ => None,
+    }
+}
+
 fn part(
     kind: ChatMessageType,
     item: &MessageContent,
@@ -117,19 +163,12 @@ fn part(
 ) -> Option<(ForkRole, String)> {
     match (kind, item) {
         (
-            ChatMessageType::User | ChatMessageType::Assistant,
+            ChatMessageType::Assistant,
             MessageContent::Leaf(LeafContent::Text {
                 text,
                 parent_tool_use_id: None,
             }),
-        ) => {
-            let role = if kind == ChatMessageType::User {
-                ForkRole::User
-            } else {
-                ForkRole::Assistant
-            };
-            Some((role, text.clone()))
-        }
+        ) => Some((ForkRole::Assistant, text.clone())),
         (
             ChatMessageType::Assistant | ChatMessageType::ToolUse,
             MessageContent::Node(MessageContentNode::ToolUse {

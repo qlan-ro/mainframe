@@ -372,7 +372,21 @@ Set `MAINFRAME_BRANCH_CLOUD_URL` on a worker to the same trusted Cloud service u
 
 The owner reviews the worker's projection and chooses the audience. After creating the grant the desktop requests a credential from `POST /v1/projects/{id}/shares/{share}/source` and passes it to the worker with the reviewed revision. Cloud keeps only a digest. The worker verifies the grant and the revision before recording the binding. While the grant is active the worker refuses to move the session.
 
-After a restart the worker reads its bindings and contacts `POST /v1/branch-source` to answer viewers. Each credential is limited to one share. The worker checks Cloud access and its own live source before each update. Stop sharing also sends DELETE `/api/projects/{localProject}/shared-views/{source}` to the active worker. If it holds the source it stops locally and retries the Cloud revocation even after a restart. Network failure hides the transcript. A definitive revocation removes the worker binding. The worker checks the reviewed history against the current conversation and refuses to stream a different history under an old grant. Before each poll it ends the share for everyone if the session was deleted or archived, its reviewed history changed, or it passed 5,000 rows or 2 MiB. It records that decision, keeps the binding until Cloud confirms the end, and retries after network or storage errors. Worker schema 65 keeps the binding when a project removal deletes the session.
+After a restart the worker reads its bindings and contacts `POST /v1/branch-source` to answer viewers. Each credential is limited to one share. The worker checks Cloud access and its own live source before each update. Stop sharing also sends DELETE `/api/projects/{localProject}/shared-views/{source}` to the active worker. If it holds the source it stops locally and retries the Cloud revocation even after a restart. Network failure hides the transcript. A definitive revocation removes the worker binding. The worker checks the reviewed history against the current conversation and refuses to stream [a different one](#when-the-history-reads-differently) under an old grant. Before each poll it ends the share for everyone if the session was deleted or archived, its reviewed history changed, or it passed 5,000 rows or 2 MiB. It records that decision, keeps the binding until Cloud confirms the end, and retries after network or storage errors. Worker schema 65 keeps the binding when a project removal deletes the session.
+
+### When the history reads differently
+
+After a restart the worker reads a session from the provider's own records. They can hold the same conversation in another form. These differences keep the share:
+
+- Other message IDs, spacing, or one text where there were two.
+- A steered prompt at another place in its turn.
+- A tool call, or a reply that was stopped or failed, that the provider didn't keep.
+- An attached file or command as tags, or an image whose file is gone. Viewers never see the tags.
+- A missing slash command that the provider ran itself.
+
+The worker stores hashes of the reviewed prompts and finished replies. The session must still open with the same prompts in the same order, and every finished reply must still be there in order. A rewind, an edited prompt or a reply from another branch ends the share.
+
+When the share ends for this reason the worker sends `{action:"end",reason:"history_changed"}`. People in its audience then get 410 `share_history_changed` from GET `/v1/projects/{id}/shares/{share_id}`, and the app says that the conversation changed. Everyone else gets 404. Worker schema 79 keeps the reason through a restart.
 
 ### Forks after access ends
 

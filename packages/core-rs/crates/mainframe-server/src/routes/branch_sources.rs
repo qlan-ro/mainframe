@@ -20,6 +20,7 @@ mod cloud;
 mod end;
 mod frame;
 mod health;
+mod history;
 mod relay;
 mod rows;
 mod sender;
@@ -88,7 +89,7 @@ async fn stop(
             {
                 return Ok(false);
             }
-            branch_sources::end(conn, &source_id, &source.ticket)?;
+            branch_sources::end(conn, &source_id, &source.ticket, None)?;
             Ok(true)
         })
         .await?;

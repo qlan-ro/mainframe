@@ -4,8 +4,27 @@ use mainframe_db::branch_sources::Source;
 
 pub(super) enum Health {
     Live(Option<Frame>),
-    End,
+    End(Ending),
     Retry,
+}
+
+/// Why the worker ends a share.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Ending {
+    /// The session is no longer shared or can't be.
+    Stopped,
+    /// The session holds another conversation than the reviewed one.
+    HistoryChanged,
+}
+
+impl Ending {
+    /// As the worker stores it and Cloud takes it.
+    pub(super) fn reason(self) -> Option<&'static str> {
+        match self {
+            Self::Stopped => None,
+            Self::HistoryChanged => Some("history_changed"),
+        }
+    }
 }
 
 /// Reloads history only when the chat changed since `seen`, unless a viewer needs the frame.
@@ -18,11 +37,11 @@ pub(super) async fn inspect(
     let manager = &ctx.chat.chat_manager;
     let chat = match manager.try_get_chat(&source.chat_id) {
         Ok(Some(chat)) => chat,
-        Ok(None) => return Health::End,
+        Ok(None) => return Health::End(Ending::Stopped),
         Err(_) => return Health::Retry,
     };
     if !frame::shareable(&chat) {
-        return Health::End;
+        return Health::End(Ending::Stopped);
     }
     if !full && seen.as_ref() == Some(&chat.updated_at) {
         return Health::Live(None);
@@ -39,8 +58,8 @@ pub(super) async fn inspect(
     }
     match current.fits() {
         Err(_) => return Health::Retry,
-        Ok(false) => return Health::End,
-        Ok(true) if !current.reviewed(source) => return Health::End,
+        Ok(false) => return Health::End(Ending::Stopped),
+        Ok(true) if !current.reviewed(source) => return Health::End(Ending::HistoryChanged),
         Ok(true) => {}
     }
     *seen = Some(chat.updated_at);

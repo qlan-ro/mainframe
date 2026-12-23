@@ -21,8 +21,9 @@ type Receive = (event: SharedStreamEvent) => void;
 const RETRY_MS = 2000;
 
 /** Why Cloud refuses this viewer, or undefined when it only failed to answer. */
-function refusal(error: unknown): 'ended' | 'removed' | undefined {
+function refusal(error: unknown): 'ended' | 'changed' | 'removed' | undefined {
   if (!(error instanceof CloudError)) return undefined;
+  if (error.code === 'share_history_changed') return 'changed';
   if (error.code === 'share_not_found' || error.status === 410) return 'ended';
   return [401, 403, 404].includes(error.status) ? 'removed' : undefined;
 }
