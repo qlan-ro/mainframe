@@ -173,6 +173,24 @@ jobs:
       - name: Test
         run: pnpm --filter @qlan-ro/mainframe-e2e run test:tools
 
+  previews:
+    if: inputs.full || contains(fromJSON(inputs.areas), 'previews')
+    name: 'Previews: no network in Chromium and WebKit'
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-workspace
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install browsers
+        run: pnpm --filter @qlan-ro/mainframe-e2e exec playwright install --with-deps chromium-headless-shell webkit
+
+      - name: Test
+        run: pnpm --filter @qlan-ro/mainframe-e2e run test:previews
+
   daemon-lint:
     if: inputs.full || contains(fromJSON(inputs.areas), 'daemon')
     name: 'Daemon: fmt, clippy, gate'

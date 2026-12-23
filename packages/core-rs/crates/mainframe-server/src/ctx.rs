@@ -66,6 +66,8 @@ pub struct CoreCtx {
     pub background_tasks: Arc<BackgroundTaskTracker>,
     pub claude_workflows: Arc<ClaudeWorkflowStore>,
     pub data_dir: PathBuf,
+    /// Where `config.json` is. It differs from `data_dir` when that file names another one.
+    pub config_dir: PathBuf,
     pub version: String,
     pub port: u16,
     pub auth_secret: Option<String>,

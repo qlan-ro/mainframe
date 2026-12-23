@@ -29,7 +29,7 @@ const UNAUTHENTICATED_PATHS: [&str; 3] = [
 /// senders can't hold a device token; HMAC verifies them).
 /// Exactly one non-empty segment after the prefix, so nothing else under
 /// `/api/automation*` rides the exemption.
-fn is_webhook_ingress(path: &str) -> bool {
+pub(super) fn is_webhook_ingress(path: &str) -> bool {
     path.strip_prefix("/api/automation-webhooks/")
         .is_some_and(|rest| !rest.is_empty() && !rest.contains('/'))
 }

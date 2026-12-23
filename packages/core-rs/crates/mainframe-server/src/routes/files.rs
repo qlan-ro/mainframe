@@ -351,50 +351,6 @@ async fn resolve_absolute(base: &str, requested: &str) -> (String, bool) {
     (absolute, false)
 }
 
-// ── GET /api/files/external ──────────────────────────────────────────────────
-
-async fn external_file_content(Query(q): Query<HashMap<String, String>>) -> Response {
-    let requested = match qget(&q, "path") {
-        Some(p) if !p.is_empty() => p.to_string(),
-        Some(_) => {
-            return fail(
-                StatusCode::BAD_REQUEST,
-                "Too small: expected string to have >=1 characters",
-            );
-        }
-        None => {
-            return fail(
-                StatusCode::BAD_REQUEST,
-                "Invalid input: expected string, received undefined",
-            );
-        }
-    };
-    // `encoding` is absent, or exactly "base64".
-    let encoding = qget(&q, "encoding");
-    if let Some(enc) = encoding
-        && enc != "base64"
-    {
-        return fail(
-            StatusCode::BAD_REQUEST,
-            "Invalid option: expected one of \"base64\"",
-        );
-    }
-    let is_base64 = encoding == Some("base64");
-    // Blocklist the raw path first so sensitive targets are rejected even when
-    // the file does not exist.
-    if is_blocked_external(&requested) {
-        return fail(StatusCode::FORBIDDEN, "Access to this path is not allowed");
-    }
-    let Ok(resolved) = tokio::fs::canonicalize(&requested).await else {
-        return fail(StatusCode::NOT_FOUND, "File not found");
-    };
-    let resolved = resolved.to_string_lossy().into_owned();
-    if is_blocked_external(&resolved) {
-        return fail(StatusCode::FORBIDDEN, "Access to this path is not allowed");
-    }
-    read_file(&resolved, &resolved, is_base64, Source::External).await
-}
-
 // ── shared small helpers ─────────────────────────────────────────────────────
 
 fn basename(p: &str) -> String {
@@ -445,7 +401,7 @@ fn require_nonempty_string<'a>(v: &'a serde_json::Value, key: &str) -> Result<&'
 pub fn router() -> Router<Arc<AppCtx>> {
     Router::new()
         .route("/api/filesystem/browse", get(browse::browse_filesystem))
-        .route("/api/files/external", get(external_file_content))
+        .route("/api/files/external", get(external::content))
         .route("/api/projects/{id}/paths/resolve", get(resolve_path))
         .route("/api/projects/{id}/tree", get(tree))
         .route("/api/projects/{id}/search/files", get(search_files))
@@ -459,7 +415,7 @@ pub fn router() -> Router<Arc<AppCtx>> {
 mod browse;
 mod external;
 use external::{Source, read_file};
-pub(crate) use external::{document_error, is_blocked_external, is_html};
+pub(crate) use external::{document_error, in_data_folder, is_blocked_external, is_html};
 
 mod search;
 use search::{FileHit, file_hit};

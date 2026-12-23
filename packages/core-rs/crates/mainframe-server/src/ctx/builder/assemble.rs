@@ -20,6 +20,7 @@ impl AppCtxBuilder {
         let core = CoreCtx {
             db: self.db,
             data_dir: self.data_dir,
+            config_dir: required!(self, config_dir),
             git: required!(self, git),
             broadcast: required!(self, broadcast),
             resolved_path: required!(self, resolved_path),

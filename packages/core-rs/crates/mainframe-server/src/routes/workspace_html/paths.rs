@@ -31,7 +31,7 @@ pub(super) struct Target {
     modified: std::time::SystemTime,
 }
 
-fn denied() -> ApiError {
+pub(super) fn denied() -> ApiError {
     ApiError::new(
         axum::http::StatusCode::FORBIDDEN,
         "Access to this path is not allowed",
