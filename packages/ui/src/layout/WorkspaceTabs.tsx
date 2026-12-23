@@ -55,7 +55,7 @@ export function WorkspaceTabs({ pane }: { pane: RunPane | null }) {
   const [urlEntryOpen, setUrlEntryOpen] = useState(false);
   const { projectId, chatId } = useActiveIdentity();
   const port = useDaemonPort();
-  const { configs, scopeStatuses, handleLaunch, handleStop } = useLaunchActions(
+  const { configs, configsState, scopeStatuses, handleActivate, handleStop } = useLaunchActions(
     port,
     projectId ?? undefined,
     chatId ?? undefined,
@@ -102,7 +102,9 @@ export function WorkspaceTabs({ pane }: { pane: RunPane | null }) {
         projectId={projectId}
         paneId={pane?.id}
         configs={configs}
-        onLaunch={handleLaunch}
+        configsState={configsState}
+        scopeStatuses={scopeStatuses}
+        onLaunch={handleActivate}
         onOpenUrl={() => setUrlEntryOpen(true)}
       />
     </>

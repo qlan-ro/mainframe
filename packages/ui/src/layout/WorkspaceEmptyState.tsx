@@ -13,20 +13,34 @@
  *   workspace-picker-recent-<path>     — a recently-changed file
  *   workspace-picker-open-url          — Open URL… (swaps in the inline entry)
  *   workspace-picker-new-terminal      — New terminal
- *   workspace-picker-launch-<config>   — a launch configuration
+ *   workspace-picker-launch-<config>   — a launch configuration: starts it, or opens a live one's console
+ *   workspace-picker-launch-stop-<config> — its Stop, while it is live
+ *   workspace-picker-set-up-launch     — Set up launch configurations, when the project has none
  */
 import { chordHint } from '@/features/shortcuts/chord-hint';
-import { useState } from 'react';
+import { useRef, useState, type Ref } from 'react';
 import { ChevronRight, Eye, FileText, GitCompare, Globe, Terminal } from 'lucide-react';
+import type { LaunchConfiguration, LaunchProcessStatus } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
+import { isLaunchStatusLive } from '@/features/run/derive-launch-control';
+import { LAUNCH_ROW, LAUNCH_VALUE_AWAY, LaunchStop } from '@/features/run/LaunchStop';
 import { useLaunchActions } from '@/features/run/use-launch-actions';
+import {
+  SET_UP_LAUNCH_ICON,
+  SET_UP_LAUNCH_LABEL,
+  useSetUpLaunchConfigs,
+} from '@/features/run/use-set-up-launch-configs';
+import { NO_PROJECT_LAUNCH_LABEL } from '@/features/session-panel/launch-view';
+import { useFocusReturn } from '@/features/session-panel/use-row-focus';
+import { LoadError } from '@/features/settings/panes/shared/LoadState';
 import { workspaceFileActions } from '@/features/files/workspace-file-actions';
 import { useRecentFiles } from '@/features/files/use-recent-files';
+import { cn } from '@/lib/utils';
 import { WorkspaceUrlEntry } from './WorkspaceUrlEntry';
 
 interface RowProps {
@@ -34,14 +48,17 @@ interface RowProps {
   icon: React.ReactNode;
   label: string;
   hint?: string;
+  hintClassName?: string;
   shortcut?: string | null;
   chevron?: boolean;
   onClick?: () => void;
+  ref?: Ref<HTMLButtonElement>;
 }
 
-function PickerRow({ testid, icon, label, hint, shortcut, chevron, onClick }: RowProps) {
+function PickerRow({ testid, icon, label, hint, hintClassName, shortcut, chevron, onClick, ref }: RowProps) {
   return (
     <Button
+      ref={ref}
       data-testid={testid}
       variant="ghost"
       size="sm"
@@ -50,7 +67,11 @@ function PickerRow({ testid, icon, label, hint, shortcut, chevron, onClick }: Ro
     >
       {icon}
       <span className="min-w-0 flex-1 truncate text-left">{label}</span>
-      {hint && <span className="shrink-0 font-mono text-caption/[1.45] text-muted-foreground">{hint}</span>}
+      {hint && (
+        <span className={cn('shrink-0 font-mono text-caption/[1.45] text-muted-foreground', hintClassName)}>
+          {hint}
+        </span>
+      )}
       {shortcut && (
         <kbd aria-hidden className="font-mono text-caption/[1.45] text-muted-foreground">
           {shortcut}
@@ -64,6 +85,13 @@ function PickerRow({ testid, icon, label, hint, shortcut, chevron, onClick }: Ro
 /** A group label inside the card — the same eyebrow the add-menu uses for its groups. */
 function RowLabel({ children }: { children: React.ReactNode }) {
   return <div className="px-2 pt-1.5 pb-1 text-xs font-medium text-muted-foreground">{children}</div>;
+}
+
+interface LaunchConfigRowProps {
+  config: LaunchConfiguration;
+  status: LaunchProcessStatus | undefined;
+  onActivate: () => void;
+  onStop: () => void;
 }
 
 /** Open-a-file rows + the recently-changed files of the active session. */
@@ -98,12 +126,82 @@ function FileRows() {
   );
 }
 
+function LaunchConfigRow({ config, status, onActivate, onStop }: LaunchConfigRowProps) {
+  const rowRef = useRef<HTMLButtonElement>(null);
+  const onStopGone = useFocusReturn(rowRef);
+  const live = isLaunchStatusLive(status);
+  const Icon = config.preview ? Eye : Terminal;
+  return (
+    <div className={LAUNCH_ROW}>
+      <PickerRow
+        ref={rowRef}
+        testid={`workspace-picker-launch-${config.name}`}
+        icon={<Icon className="text-muted-foreground" />}
+        label={config.name}
+        hint={live ? status : config.preview ? 'preview' : 'process'}
+        hintClassName={live ? cn('text-live', LAUNCH_VALUE_AWAY) : undefined}
+        onClick={onActivate}
+      />
+      {live && (
+        <LaunchStop
+          name={config.name}
+          testId={`workspace-picker-launch-stop-${config.name}`}
+          onStop={onStop}
+          onFocusLost={onStopGone}
+        />
+      )}
+    </div>
+  );
+}
+
+const NOTICE = 'px-2 py-2 text-xs text-muted-foreground';
+
+function LaunchRows() {
+  const { projectId, chatId } = useActiveIdentity();
+  const { configs, configsState, scopeStatuses, handleActivate, handleStop, refetch } = useLaunchActions(
+    useDaemonPort(),
+    projectId,
+    chatId,
+  );
+  const setUp = useSetUpLaunchConfigs();
+  if (projectId == null) return <div className={NOTICE}>{NO_PROJECT_LAUNCH_LABEL}</div>;
+  if (configs.length > 0) {
+    return configs.map((config) => (
+      <LaunchConfigRow
+        key={config.name}
+        config={config}
+        status={scopeStatuses[config.name]}
+        onActivate={() => handleActivate(config)}
+        onStop={() => handleStop(config)}
+      />
+    ));
+  }
+  if (configsState === 'loading') return <div className={NOTICE}>Loading launch configurations…</div>;
+  if (configsState === 'failed') {
+    return (
+      <div className="px-2 py-1">
+        <LoadError
+          message="Couldn’t load launch configurations."
+          onRetry={refetch}
+          testId="workspace-picker-launch-retry"
+        />
+      </div>
+    );
+  }
+  return (
+    <PickerRow
+      testid="workspace-picker-set-up-launch"
+      icon={<SET_UP_LAUNCH_ICON className="text-muted-foreground" />}
+      label={SET_UP_LAUNCH_LABEL}
+      onClick={setUp}
+    />
+  );
+}
+
 /** URL + terminal rows, then the project's launch configurations. */
 function RunRows() {
   const [urlEntryOpen, setUrlEntryOpen] = useState(false);
-  const { projectId, chatId } = useActiveIdentity();
-  const port = useDaemonPort();
-  const { configs, handleLaunch } = useLaunchActions(port, projectId ?? undefined, chatId ?? undefined);
+  const { projectId } = useActiveIdentity();
   return (
     <>
       {workspaceFileActions(projectId).map(({ id, label, icon: Icon, run }) => (
@@ -137,23 +235,8 @@ function RunRows() {
           onClick={() => setUrlEntryOpen(true)}
         />
       )}
-      <RowLabel>Launch configuration</RowLabel>
-      {configs.length === 0 ? (
-        <div className="px-2 py-2 text-xs text-muted-foreground">No launch configs found.</div>
-      ) : (
-        configs.map((cfg) => (
-          <PickerRow
-            key={cfg.name}
-            testid={`workspace-picker-launch-${cfg.name}`}
-            icon={
-              cfg.preview ? <Eye className="text-muted-foreground" /> : <Terminal className="text-muted-foreground" />
-            }
-            label={cfg.name}
-            hint={cfg.preview ? 'preview' : 'process'}
-            onClick={() => handleLaunch(cfg)}
-          />
-        ))
-      )}
+      <RowLabel>Launch configurations</RowLabel>
+      <LaunchRows />
     </>
   );
 }

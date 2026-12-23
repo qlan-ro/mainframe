@@ -85,9 +85,10 @@ it('lists branches and the project’s other worktrees, and shares the current b
   git.getGitBranches.mockResolvedValue(branches('feat/x', 'main', 'feat/x'));
   await openPicker();
   expect(rows('[cmdk-item], [cmdk-group-heading]')).toEqual([
-    'composer-branch-option-main',
-    'composer-branch-option-feat/x',
     'composer-branch-new-worktree',
+    'Switch your folder to a local branch',
+    'composer-branch-option-feat/x',
+    'composer-branch-option-main',
     'composer-temporary-toggle',
     'Previous worktrees',
     'composer-branch-worktree-feat/old',
@@ -113,7 +114,7 @@ it('still leaves out the project checkout if the worktree list ever includes it'
 it.each<[string, Partial<DraftCfg>, string[]]>([
   ['main', {}, ['branch-option-main']],
   ['Temporary', { temporary: true }, ['temporary-toggle']],
-  ['New worktree mine from main', { ...PENDING, temporary: true }, ['branch-option-main', 'branch-new-worktree']],
+  ['New worktree mine from main', { ...PENDING, temporary: true }, ['branch-new-worktree', 'branch-option-main']],
   ['feat/old worktree', ATTACHED, ['branch-worktree-feat/old']],
   ['detached worktree', { worktreePath: '/repo/.worktrees/loose' }, ['branch-worktree-loose (detached)']],
 ])('says where the session runs, %s, and checks it in the menu', async (text, draft, checked) => {

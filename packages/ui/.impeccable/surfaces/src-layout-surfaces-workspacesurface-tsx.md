@@ -12,6 +12,7 @@ Keep one conversation in the chat column. Workspace hosts secondary chats, agent
 - Reserve the workspace pane while its contents load so the transcript keeps its width.
 - Keep the saved workspace layout when a session falls outside recent history. Restore it when the session reopens.
 - Preserve drafts on close. A side chat that waits for an answer turns its header button steady amber, named “Side chat needs you”; a pulse means it works. An empty one says what it can and cannot see. Discarding a side chat requires a separate confirmation. Hide native preview webviews during the panel slide.
+- The empty card and the + menu list the launch configurations with a live one’s status. Picking a stopped one starts it, and picking a live one opens its console. The card’s rows have their own Stop. In the + menu, use the Stop on the tab that opens. With none set up, both offer Set up launch configurations.
 - Preview captures and selected code become draft tiles. Only the user sends them.
 - Terminals fill the workspace with secondary ink, 12 px mono on 19 px rows, 10 px vertical and 14 px horizontal padding and an overlay scrollbar lane. Preserve column spacing and the cursor when reattaching a terminal. Keep reverse-video, coloured and selected text readable in both themes. Recolour scrollback on theme changes.
 

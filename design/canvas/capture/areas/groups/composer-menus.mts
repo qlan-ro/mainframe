@@ -20,7 +20,7 @@ export const groups: CaptureGroup[] = [
       }),
       menu(
         'branch',
-        '**Branch** (K7): search, the branches, then a new worktree or a temporary session.',
+        '**Branch** (K7): search, a new worktree, a few recent branches, then a temporary session.',
         async ({ page }) => {
           await page.getByTestId('composer-branch-picker').click();
           await page.getByTestId('composer-branch-option-main').waitFor();
