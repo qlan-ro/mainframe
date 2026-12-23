@@ -4,7 +4,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { CloudWorkspaceUpdate } from '@qlan-ro/mainframe-client-core/api/cloud-workspace';
 import { createMockCloudApi, jamesMember, ownerProject, workspaceAnswer } from '../../cloud-team/__tests__/fixtures';
 import { useCloudAccount, type Account } from '../account';
-import { CloudSync, bindLocalProject, openSharedHome, refreshCloud, useSharedWork } from '../workspace';
+import { openSharedHome } from '../shared-home';
+import { CloudSync, bindLocalProject, refreshCloud, useSharedWork } from '../workspace';
 import { TURN_CONTEXT_MAX_BYTES } from '@qlan-ro/mainframe-types';
 import { createNamedProject } from '@/lib/api/projects';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -14,6 +15,7 @@ vi.mock('@/store/projects', () => ({
   reloadProjects: vi.fn(),
   useProjectsStore: { getState: () => ({ listed: true, projects: [{ id: 'p1' }, { id: 'p2' }] }) },
 }));
+const here = { port: 41001, switchToWorker: vi.fn() };
 const other = { ...ownerProject, id: 'other', membershipId: 'other-id' };
 const initial = workspaceAnswer({ projects: [ownerProject, other] });
 function setup() {
@@ -51,7 +53,7 @@ it('a late refresh cannot bring back a project after access ends', async () => {
     await late;
   });
   expect(result.current?.project).toBeUndefined();
-  await expect(openSharedHome(account, { ...ownerProject, membershipId: 'former' }, 41001)).rejects.toThrow(
+  await expect(openSharedHome(account, { ...ownerProject, membershipId: 'former' }, here)).rejects.toThrow(
     'access changed',
   );
   expect(createNamedProject).not.toHaveBeenCalled();
@@ -62,7 +64,7 @@ it('opening an assignment targets only its membership and does not attach a simi
   const { result, rerender } = renderHook((id) => useSharedWork(id), { initialProps: 'p1' });
   await waitFor(() => expect(result.current?.project).toEqual(ownerProject));
   await act(async () => {
-    expect(await openSharedHome(account, ownerProject, 41001, 'issue-one')).toBe('p1');
+    expect(await openSharedHome(account, ownerProject, here, 'issue-one')).toBe('p1');
   });
   expect(result.current?.openIssue).toBe('issue-one');
   rerender('p2');

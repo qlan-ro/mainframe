@@ -5,31 +5,19 @@ import type { CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { Hint } from '@/components/ui/hint';
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
-import { mfToast } from '@/lib/toast';
+import { useVisitSharedProject } from '../cloud/use-visit-shared-project';
 import { useCloudView } from '../cloud/view';
-import { openSharedHome } from '../cloud/workspace';
-import { useOpenBot } from '../projects/bot-directory';
-import { useDaemonPort } from './runtime/daemon-port-context';
 import type { SidebarProject } from './sidebar/sidebar-projects';
 
 function useLink() {
   const view = useCloudView();
-  const port = useDaemonPort();
-  const openHome = useOpenBot();
+  const visit = useVisitSharedProject();
   const [linking, setLinking] = useState<string>();
   async function link(project: CloudProject) {
     if (view.state !== 'live' || linking) return;
     setLinking(project.id);
-    try {
-      const id = await openSharedHome(view.account, project, port);
-      if (id) await openHome(id);
-    } catch (error) {
-      mfToast.error(`Couldn’t open ${project.name}`, {
-        description: error instanceof Error ? error.message : undefined,
-      });
-    } finally {
-      setLinking(undefined);
-    }
+    await visit(view.account, project);
+    setLinking(undefined);
   }
   return { link, linking, live: view.state === 'live', known: 'known' in view ? view.known.projects : [] };
 }
