@@ -95,7 +95,8 @@ fn read(
         Ok(mut response) => response
             .body_mut()
             .with_config()
-            .limit(max)
+            // ureq fails once the count reaches zero, before it notices the end of the body.
+            .limit(max.saturating_add(1))
             .read_to_vec()
             .map_err(|_| HttpFailure::Other),
         Err(ureq::Error::StatusCode(404)) => Err(HttpFailure::NotFound),
@@ -179,5 +180,56 @@ impl Ports for SystemPorts {
 
     async fn pause(&self, duration: Duration) {
         tokio::time::sleep(duration).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+
+    use super::*;
+
+    /// Answers one request with `size` bytes and returns where.
+    fn serve(size: usize, chunked: bool) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/worker.tar.gz", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let request = BufReader::new(stream.try_clone().unwrap());
+            for line in request.lines() {
+                if line.unwrap().is_empty() {
+                    break;
+                }
+            }
+            let framing = if chunked {
+                format!("Transfer-Encoding: chunked\r\n\r\n{size:x}\r\n")
+            } else {
+                format!("Content-Length: {size}\r\n\r\n")
+            };
+            let mut answer = format!("HTTP/1.1 200 OK\r\n{framing}").into_bytes();
+            answer.resize(answer.len() + size, b'x');
+            if chunked {
+                answer.extend(b"\r\n0\r\n\r\n");
+            }
+            // The client hangs up early when the body is too large.
+            let _ = stream.write_all(&answer);
+        });
+        url
+    }
+
+    fn download(size: usize, max: u64, chunked: bool) -> Result<usize, HttpFailure> {
+        let url = serve(size, chunked);
+        let response = agent(false, Duration::from_secs(5)).get(&url).call();
+        read(response, max).map(|bytes| bytes.len())
+    }
+
+    #[test]
+    fn a_download_may_be_exactly_as_large_as_allowed_and_no_larger() {
+        for chunked in [false, true] {
+            assert_eq!(download(100_000, 100_000, chunked), Ok(100_000));
+            assert_eq!(download(99_999, 100_000, chunked), Ok(99_999));
+            assert_eq!(download(100_001, 100_000, chunked), Err(HttpFailure::Other));
+        }
     }
 }
