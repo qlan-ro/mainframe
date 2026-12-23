@@ -19,8 +19,3 @@ export const voiceApi: Pick<Client, 'status' | 'startLive' | 'endLive' | 'transc
   endLive: async (sessionId) => (await client()).endLive(sessionId),
   transcribe: async (recording) => (await client()).transcribe(recording),
 };
-
-/** The one place a voice key is handed over. The daemon keeps it in memory until it quits. */
-export async function saveVoiceKey(key: string): Promise<void> {
-  await (await client()).setKey({ key: key.trim() });
-}

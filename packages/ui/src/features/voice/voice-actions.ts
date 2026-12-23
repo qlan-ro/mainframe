@@ -4,7 +4,6 @@ import type { VoiceFix, VoiceView } from './voice-view';
 
 const PAGES = {
   billing: 'https://platform.openai.com/settings/organization/billing/overview',
-  keys: 'https://platform.openai.com/api-keys',
   microphone: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone',
 } as const;
 
