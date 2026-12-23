@@ -122,7 +122,7 @@ async fn a_submodule_filter_never_starts() {
 #[tokio::test]
 async fn the_projects_own_worktrees_stay_behind_and_a_foreign_one_is_refused() {
     let fx = Fixture::new().await;
-    for path in ["trees/[a]*", "trees/plain"] {
+    for path in ["trees/[a]*", "trees/plain", ".worktrees/ignored"] {
         git(&fx.mac, &["worktree", "add", "-q", "--detach", path]).await;
         write(&fx.mac.join(path), "wip.txt", "elsewhere\n").await;
     }
