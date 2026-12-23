@@ -192,6 +192,9 @@ the wire; a no-output action has an empty outputs list.
 | `mcp:<server>:<tool>` | `result: text` (+ structured content when present) |
 | `ask_agent` (verb, not an action id) | `result: text`, `chatId: text`, plus any keys declared in `expects` |
 
+The `files.*` actions refuse Mainframe's own data and configuration folders,
+also through a link.
+
 The two `github.*` actions call the GitHub REST API directly (`POST
 /repos/:repo/pulls`, `GET /search/issues`) with a bearer token stored under
 the `github` credential label — same shape as `notion`/`ado`. GitHub always
