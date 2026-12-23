@@ -1,9 +1,11 @@
+import { useState } from 'react';
 import type { AdapterInfo } from '@qlan-ro/mainframe-types';
 import { cn } from '../../../../lib/utils';
 import { useSettingsStore } from '../../../../store/settings';
 import { useAdapters } from '../../../../store/adapters';
 import { updateGeneralSettings } from '../../../../lib/api/settings';
 import { providerDotColor } from '../../../shared/provider-avatar';
+import { SaveError, saveErrorMessage } from '../shared/SaveError';
 import { ProviderConfigForm } from './ProviderConfigForm';
 import { ProviderCliVersion } from './ProviderCliVersion';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -18,39 +20,66 @@ const AUTO = '__auto__';
 function DefaultProviderPicker({ port }: { port: number }) {
   const defaultAdapterId = useSettingsStore((s) => s.general.defaultAdapterId);
   const loadGeneral = useSettingsStore((s) => s.loadGeneral);
-  const installed = useAdapters().filter((a) => a.installed);
+  // The saved default stays listed while its CLI is missing, or the control would show nothing.
+  const choices = useAdapters().filter((a) => a.installed || a.id === defaultAdapterId);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   function handleChange(v: string) {
     const value = v === AUTO ? null : v;
+    setSaveError(null);
     updateGeneralSettings(port, { defaultAdapterId: value })
       .then(() => loadGeneral({ ...useSettingsStore.getState().general, defaultAdapterId: value }))
-      .catch((err: unknown) => console.warn('[settings/ProvidersPane]', err));
+      .catch((err: unknown) => {
+        console.warn('[settings/ProvidersPane]', err);
+        setSaveError(saveErrorMessage(err));
+      });
   }
 
   return (
-    <div className="flex items-center justify-between gap-4">
-      <span className="text-sm text-muted-foreground">Default provider</span>
-      <Select value={defaultAdapterId ?? AUTO} onValueChange={handleChange}>
-        <SelectTrigger size="sm" data-testid="settings-default-provider-select">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={AUTO} data-testid="settings-default-provider-option-auto">
-            Auto (first installed)
-          </SelectItem>
-          {installed.map((a) => (
-            <SelectItem key={a.id} value={a.id} data-testid={`settings-default-provider-option-${a.id}`}>
-              {a.name}
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center justify-between gap-4">
+        <span className="text-sm text-muted-foreground">Default provider</span>
+        <Select value={defaultAdapterId ?? AUTO} onValueChange={handleChange}>
+          <SelectTrigger size="sm" data-testid="settings-default-provider-select">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={AUTO} data-testid="settings-default-provider-option-auto">
+              Auto (first installed)
             </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+            {choices.map((a) => (
+              <SelectItem key={a.id} value={a.id} data-testid={`settings-default-provider-option-${a.id}`}>
+                {a.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <SaveError message={saveError} />
     </div>
   );
 }
 
-/** Avatar tile + name + installed/not-installed status row that anchors each provider pane. */
+interface CliStatus {
+  text: string;
+  tone: 'ok' | 'broken' | 'absent';
+}
+
+/** The last check's verdict. Sessions start exactly the path the user set, so a broken one is
+ *  reported even when PATH holds a working CLI. */
+function cliStatus({ installed, executableSource }: AdapterInfo): CliStatus {
+  if (executableSource === 'config') {
+    return installed ? { text: 'Using your path', tone: 'ok' } : { text: 'Your path does not work', tone: 'broken' };
+  }
+  if (!installed) return { text: 'Not installed', tone: 'absent' };
+  return { text: executableSource === 'fallback' ? 'Installed' : 'Found on PATH', tone: 'ok' };
+}
+
+const DOT_TONE = { ok: 'bg-success', broken: 'bg-fail', absent: 'bg-muted-foreground' };
+
+/** Avatar tile + name + CLI status row that anchors each provider pane. */
 function ProviderHeader({ adapter }: { adapter: AdapterInfo }) {
+  const { text, tone } = cliStatus(adapter);
   return (
     <div data-testid={`settings-provider-header-${adapter.id}`} className="flex items-center gap-3">
       <span
@@ -63,9 +92,9 @@ function ProviderHeader({ adapter }: { adapter: AdapterInfo }) {
       <div className="min-w-0">
         <h3 className="text-base font-semibold text-foreground">{adapter.name}</h3>
         <div className="flex items-center gap-1.5">
-          <span className={cn('size-1.5 rounded-full', adapter.installed ? 'bg-success' : 'bg-muted-foreground')} />
-          <span className="text-xs text-muted-foreground">
-            {adapter.installed ? 'Detected on PATH' : 'Not installed'}
+          <span className={cn('size-1.5 rounded-full', DOT_TONE[tone])} />
+          <span role="status" className={cn('text-xs', tone === 'broken' ? 'text-fail' : 'text-muted-foreground')}>
+            {text}
           </span>
         </div>
       </div>
@@ -94,7 +123,13 @@ export function ProvidersPane({ port }: ProvidersPaneProps) {
         <>
           <ProviderHeader adapter={adapter} />
           <ProviderCliVersion port={port} adapterId={selectedProvider} />
-          <ProviderConfigForm port={port} adapterId={selectedProvider} label={adapter.name} adapter={adapter} />
+          <ProviderConfigForm
+            key={adapter.id}
+            port={port}
+            adapterId={adapter.id}
+            label={adapter.name}
+            adapter={adapter}
+          />
         </>
       )}
     </div>

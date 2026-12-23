@@ -1,7 +1,7 @@
 import { supportsGraphite } from '@/layout/GraphiteEffect';
 import { useTheme, type ThemeMode, type UiScale } from '../../../../store/theme';
 import { useUiPrefs, type FinishedWork } from '@/store/ui-prefs';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { PickerRow } from '../shared/PickerRow';
 
 const MODES: { id: ThemeMode; label: string }[] = [
   { id: 'system', label: 'System' },
@@ -20,43 +20,6 @@ const FINISHED_WORK: { id: FinishedWork; label: string }[] = [
   { id: 'open', label: 'Keep open' },
 ];
 
-export function PickerRow<T extends string>({
-  label,
-  options,
-  current,
-  prefix,
-  onSelect,
-}: {
-  label: string;
-  options: { id: T; label: string }[];
-  current: T;
-  prefix: string;
-  onSelect: (id: T) => void;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-4">
-      <span className="text-sm text-muted-foreground">{label}</span>
-      <ToggleGroup
-        type="single"
-        aria-label={label}
-        data-testid={`${prefix}-group`}
-        variant="outline"
-        size="sm"
-        value={current}
-        onValueChange={(v) => {
-          if (v) onSelect(v as T);
-        }}
-      >
-        {options.map((opt) => (
-          <ToggleGroupItem key={opt.id} value={opt.id} data-testid={`${prefix}-${opt.id}`} className="flex-none px-3">
-            {opt.label}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
-    </div>
-  );
-}
-
 function GraphiteSetting() {
   const graphite = useTheme((s) => s.graphite);
   const setGraphite = useTheme((s) => s.setGraphite);
@@ -64,6 +27,7 @@ function GraphiteSetting() {
   return (
     <PickerRow
       label="Sidebar material"
+      description="Graphite lets the desktop show through the sidebar."
       options={[
         { id: 'solid', label: 'Solid' },
         { id: 'graphite', label: 'Graphite' },
@@ -84,18 +48,27 @@ export function AppearanceControls() {
   const setFinishedWork = useUiPrefs((s) => s.setFinishedWork);
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col">
       <PickerRow
         label="UI Size"
+        description="Scales text and controls across the app."
         options={UI_SIZES}
         current={uiScale}
         prefix="settings-appearance-ui-scale"
         onSelect={setUiScale}
       />
-      <PickerRow label="Mode" options={MODES} current={mode} prefix="settings-appearance-mode" onSelect={setMode} />
+      <PickerRow
+        label="Mode"
+        description="System follows the light or dark setting of your computer."
+        options={MODES}
+        current={mode}
+        prefix="settings-appearance-mode"
+        onSelect={setMode}
+      />
       <GraphiteSetting />
       <PickerRow
         label="Finished work"
+        description="Fold hides the steps of a finished turn behind one line."
         options={FINISHED_WORK}
         current={finishedWork}
         prefix="settings-appearance-finished-work"

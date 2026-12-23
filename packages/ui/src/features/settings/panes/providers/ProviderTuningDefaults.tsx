@@ -3,6 +3,8 @@ import { TUNABLE_FEATURES } from '@qlan-ro/mainframe-types';
 import { effortOptions, visibleFeatures } from '../../../../lib/model-tuning';
 import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { SaveError } from '../shared/SaveError';
+import type { ProviderSaveErrors } from './use-provider-config';
 
 const INHERIT = '__inherit__';
 
@@ -10,11 +12,12 @@ interface ProviderTuningDefaultsProps {
   adapterId: string;
   model: AdapterModel;
   config: ProviderConfig;
+  errors: ProviderSaveErrors;
   onChange: (partial: ProviderConfigUpdate) => void;
 }
 
 /** Per-model effort and feature toggle defaults for a provider. Gated on model capabilities. */
-export function ProviderTuningDefaults({ adapterId, model, config, onChange }: ProviderTuningDefaultsProps) {
+export function ProviderTuningDefaults({ adapterId, model, config, errors, onChange }: ProviderTuningDefaultsProps) {
   const efforts = effortOptions(model);
   const features = visibleFeatures(model);
 
@@ -46,6 +49,7 @@ export function ProviderTuningDefaults({ adapterId, model, config, onChange }: P
               ))}
             </SelectContent>
           </Select>
+          <SaveError message={errors.defaultEffort} />
         </label>
       )}
       {features.map((f) => {
@@ -55,6 +59,7 @@ export function ProviderTuningDefaults({ adapterId, model, config, onChange }: P
             <div className="flex-1">
               <span className="text-sm text-foreground">{f.label}</span>
               <p className="text-xs text-muted-foreground">{f.desc}</p>
+              <SaveError message={errors[key as keyof ProviderConfigUpdate]} />
             </div>
             <Switch
               data-testid={`settings-${adapterId}-default-feature-${f.key}`}

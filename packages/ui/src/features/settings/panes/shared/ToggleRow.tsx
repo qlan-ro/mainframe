@@ -1,38 +1,30 @@
 import { useId } from 'react';
 import { Switch } from '@/components/ui/switch';
-import { Label } from '@/components/ui/label';
+import { SettingRow } from './SettingRow';
 
 interface ToggleRowProps {
   label: string;
   description?: string;
   checked: boolean;
   disabled?: boolean;
+  error?: string | null;
   onChange: (checked: boolean) => void;
   testId: string;
 }
 
-export function ToggleRow({ label, description, checked, onChange, testId, disabled }: ToggleRowProps) {
+export function ToggleRow({ label, description, checked, onChange, testId, disabled, error }: ToggleRowProps) {
   const id = useId();
+  const descriptionId = `${id}-description`;
   return (
-    <div className="flex items-center justify-between gap-4 px-0.5 py-3">
-      <div className="flex-1 min-w-0">
-        <Label htmlFor={id} className="text-sm text-foreground">
-          {label}
-        </Label>
-        {description !== undefined && (
-          <p id={`${id}-description`} className="text-xs text-muted-foreground mt-0.5">
-            {description}
-          </p>
-        )}
-      </div>
+    <SettingRow label={label} htmlFor={id} description={description} descriptionId={descriptionId} error={error}>
       <Switch
         id={id}
         disabled={disabled}
-        aria-describedby={description ? `${id}-description` : undefined}
+        aria-describedby={description ? descriptionId : undefined}
         checked={checked}
         onCheckedChange={onChange}
         data-testid={testId}
       />
-    </div>
+    </SettingRow>
   );
 }

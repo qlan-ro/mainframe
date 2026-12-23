@@ -7,8 +7,10 @@ mod gemini;
 use std::time::Duration;
 
 use mainframe_runtime::ResolvedPath;
+pub use mainframe_types::settings::{
+    ResolvedExecutable, ResolvedExecutableSource as ExecutableSource,
+};
 use mainframe_types::settings_kv::SettingsKv;
-use serde::{Deserialize, Serialize};
 
 use crate::BoxFuture;
 use crate::version::{CliVersion, VERSION_PROBE_TIMEOUT};
@@ -24,24 +26,6 @@ pub struct RunResult {
 /// timeout reports `ok: false`.
 pub trait Runner: Send + Sync {
     fn run(&self, cmd: String, args: Vec<String>, timeout: Duration) -> BoxFuture<'_, RunResult>;
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum ExecutableSource {
-    Config,
-    Detected,
-    Fallback,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ResolvedExecutable {
-    pub path: String,
-    pub source: ExecutableSource,
-    pub valid: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub version: Option<String>,
 }
 
 /// Injected dependencies for resolution.
@@ -136,6 +120,16 @@ pub async fn resolve_adapter_executable(
     .await
 }
 
+/// The bare CLI name, for an adapter with no configured path and none on `PATH`.
+pub fn not_on_path(adapter_id: &str) -> ResolvedExecutable {
+    ResolvedExecutable {
+        path: adapter_id.to_owned(),
+        source: ExecutableSource::Fallback,
+        valid: false,
+        version: None,
+    }
+}
+
 async fn detect(
     adapter_id: &str,
     path: &ResolvedPath,
@@ -144,12 +138,7 @@ async fn detect(
 ) -> ResolvedExecutable {
     let detected = match find_on_path(path, adapter_id).await {
         Some(abs) => probe(abs, ExecutableSource::Detected, run).await,
-        None => ResolvedExecutable {
-            path: adapter_id.to_owned(),
-            source: ExecutableSource::Fallback,
-            valid: false,
-            version: None,
-        },
+        None => not_on_path(adapter_id),
     };
     if detected.valid {
         return detected;
