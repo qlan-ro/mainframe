@@ -8,7 +8,6 @@ import { cn } from '@/lib/utils';
 import { useActiveWorkerId } from '../projects/placement/worker-client';
 import { sessionKey } from '../projects/project-tree';
 import { useHasMoved } from '../session-moves/moved-sessions';
-import { sessionRef } from './runtime/worker-sessions';
 import { SessionRowTrailing } from './SessionRowStatus';
 import type { SessionCustom, SessionItem } from './view-model/chat-to-thread-custom';
 import { sessionStatus } from './view-model/session-status';
@@ -38,7 +37,7 @@ export function RowBody({ item, title, unread, offline, projectName, renameSlot,
   const { custom } = item;
   const status = sessionStatus(custom);
   const workerId = useActiveWorkerId();
-  const moved = useHasMoved(workerId, sessionRef(workerId, item).chatId);
+  const moved = useHasMoved(workerId, item.remoteId ?? item.id);
   const project = custom.noProject ? undefined : projectName;
   return (
     <>

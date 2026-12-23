@@ -24,8 +24,14 @@ type Person = ReturnType<typeof usePersonHandOff>;
 
 function Done({ step, move }: { step: MoveStep & { kind: 'done' }; move: Move }) {
   const { outcome } = step;
+  const [busy, setBusy] = useState(false);
   const confirmed = useMoveStatus(step.plan.chatId);
   const committed = outcome.kind === 'committed' || confirmed?.moveId === outcome.link.moveId;
+  async function goOn() {
+    setBusy(true);
+    await (committed ? move.open(outcome.link) : move.recheck(outcome.link));
+    setBusy(false);
+  }
   return (
     <>
       <DialogDescription data-testid="hand-off-done">
@@ -37,11 +43,8 @@ function Done({ step, move }: { step: MoveStep & { kind: 'done' }; move: Move })
         <Button variant="outline" onClick={move.cancel} data-testid="hand-off-close">
           Close
         </Button>
-        <Button
-          onClick={() => void (committed ? move.open(outcome.link) : move.recheck(outcome.link))}
-          data-testid="hand-off-retry"
-        >
-          {committed ? 'Open chat' : 'Check again'}
+        <Button disabled={busy} onClick={() => void goOn()} data-testid="hand-off-retry">
+          {committed ? (busy ? 'Opening…' : 'Open chat') : busy ? 'Checking…' : 'Check again'}
         </Button>
       </DialogFooter>
     </>
@@ -108,6 +111,7 @@ export function HandOffDialog({ request, close }: { request: HandOffRequest; clo
           <MoveChoose
             request={request}
             client={move.client}
+            failed={move.failed}
             busy={person.busy}
             cloning={move.cloning}
             connect={move.connect}

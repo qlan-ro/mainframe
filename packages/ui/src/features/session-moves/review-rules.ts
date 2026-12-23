@@ -36,6 +36,12 @@ const REFUSALS: Record<string, Problem> = {
   },
 };
 
+/** fetch reports a lost connection as a TypeError in the browser's words. */
+const UNREACHED: Problem = {
+  title: 'Couldn’t connect',
+  detail: 'Check that this chat’s worker is running and that you’re online, then try again.',
+};
+
 export class ExplainedError extends Error {
   constructor(readonly problem: Problem) {
     super(problem.title);
@@ -46,6 +52,7 @@ export function describeProblem(error: unknown): Problem {
   if (error instanceof ExplainedError) return error.problem;
   const known = error instanceof ApiRequestError && error.code ? REFUSALS[error.code] : undefined;
   if (known) return known;
+  if (error instanceof TypeError) return UNREACHED;
   const message = error instanceof Error ? error.message : '';
   return { title: message || 'Something went wrong. Try again.', detail: '' };
 }

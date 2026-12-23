@@ -14,7 +14,7 @@ import type { ChatThreadVariant } from '../chat/thread/TranscriptThread';
 import { isWorkspace } from '../project-workers/workspace-access';
 import { useGranted } from '../project-workers/use-workspaces';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { knownLabel } from './worker-identity';
+import { useKnownLabel } from './worker-identity';
 import { ReviewCheckout } from './ReviewCheckout';
 import { connectDestination, linkDestination } from './destinations';
 import { recoverMove } from './move-flow';
@@ -82,6 +82,7 @@ function ProjectWorkerLabel({ localId, workerId }: { localId: string; workerId: 
 }
 
 function MovedNote({ link, localId }: { link: MoveLink; localId: string }) {
+  const label = useKnownLabel(link.workerId);
   const { ready, busy, changed, dismiss, open, confirm } = useOpenChat<MoveLink>((moved, change, reviewed) =>
     openContinuation(moved, localId, change, reviewed),
   );
@@ -96,7 +97,7 @@ function MovedNote({ link, localId }: { link: MoveLink; localId: string }) {
         {isWorkspace(link.workerId) ? (
           <ProjectWorkerLabel localId={localId} workerId={link.workerId} />
         ) : (
-          (knownLabel(link.workerId) ?? 'another worker')
+          (label ?? 'another worker')
         )}{' '}
         · This original is read-only
       </span>
