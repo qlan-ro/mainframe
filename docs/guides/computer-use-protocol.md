@@ -1,6 +1,6 @@
 # Computer Use protocol
 
-Computer Use lets an agent see, or see and control, one Mac app a person approved, above all the app their project builds. This page is the contract between the Mainframe daemon and the signed macOS helper, for whoever writes the helper. The daemon's side is `packages/core-rs/crates/mainframe-computer`; its messages are in `src/protocol.rs` and a scripted helper for tests in `src/fake.rs`.
+Computer Use lets an agent see, or see and control, one Mac app a person approved, above all the app their project builds. This page is the contract between the Mainframe daemon and the signed macOS helper, for whoever writes the helper. The daemon's side is `packages/core-rs/crates/mainframe-computer`; its messages are in `src/protocol/` and a scripted helper for tests in `src/fake/`.
 
 ## Who decides what
 
@@ -11,31 +11,53 @@ An agent with a shell can call any daemon route on loopback, and Mainframe's own
 | macOS permissions (Screen Recording, Accessibility) | Shows what is missing | Owns them |
 | Approval | Asks, and learns the answer | Shows the panel and keeps the grant |
 | Reading the window, posting input | Never | Always, after checking the grant itself |
-| Limits below | Checks | Checks again |
+| Limits and blocked apps below | Checks early | Checks again, and decides |
 
-The helper must refuse whatever its own grant doesn't cover, whatever the daemon says. Nothing the daemon sends may count as approval, preselect an answer or make the panel skip. After a no, the helper shows no panel for the same chat for at least 30 seconds, so an agent can't wear a person down.
+The helper must refuse whatever its own grant doesn't cover, whatever the daemon says. Nothing the daemon sends may count as approval, preselect an answer or make the panel skip.
+
+### Blocked apps
+
+Some apps would give an agent the whole Mac, its secrets or Mainframe's own approvals. Nobody is ever asked for these: Mainframe itself, the helper, terminals, code editors, System Settings, password managers and Keychain Access, Finder, and browsers. The list is `src/blocked.rs`: starts of bundle IDs, compared without case. The helper carries the same list and checks it against the bundle ID in the running app's own signature. The daemon refuses early, by bundle ID, and gives back a grant for a blocked app that was named by its path.
+
+Any other app may be asked for, with the person's approval each time.
+
+## Lifecycle of the helper
+
+- **The desktop app starts the helper** when Computer Use is switched on, with `--data-dir <data folder>`, the same folder its daemon uses. It stops the helper when the setting goes off.
+- **One helper per data folder.** The helper takes an exclusive `flock` on `<data folder>/computer/helper.lock` before anything else and keeps it until it exits. A second one that can't get it exits.
+- **Stale sockets.** Whoever holds the lock deletes a `helper.sock` left behind by a crash, then binds its own.
+- **It exits** when the desktop app that started it exits, when it is told to, and when a verified daemon greets it with another `protocol` number. It deletes the socket, takes down its panel and ends its grant first.
+- **Another version.** After such an exit the desktop app starts the helper it ships with again, at most three times a minute. Until one fits, the daemon shows `helperIncompatible`.
 
 ## Connection
 
 - **The helper listens** on `<data folder>/computer/helper.sock`, normally `~/.mainframe/computer/helper.sock`. The daemon connects, and tries again every 3 seconds while Computer Use is switched on. macOS limits the path to 103 bytes.
 - **The folder** belongs to the login and has mode `0700`. Whoever comes first creates it. Both refuse a symlink, another owner or any group or other access.
 - **Peer checks.** Each side checks that the other runs as the same login, then its code signature, before it sends anything. The daemon's hook is `peer::PeerCheck`; the helper needs the same for the daemon. Both have to identify the peer by its audit token (`LOCAL_PEERTOKEN`), not its process ID, which can be reused. **Until that check is written the daemon uses `RefuseUnverified`, which accepts nobody**, so no build can use Computer Use yet.
-- **One connection.** The helper serves one daemon at a time and closes any further connection.
+- **One connection.** The helper serves one daemon at a time and closes any further one. A peer takes that place only once its signature is checked. One that isn't verified within 5 seconds is closed, and never keeps the daemon out.
 
 ### Frames
 
-A frame is a 4-byte big-endian length and that many bytes of UTF-8 JSON, one message each. From the daemon at most 64 KiB, from the helper at most 4 MiB. A longer or unreadable frame ends the connection. Every message has a `type`. The daemon ignores a `type` it doesn't know, and so must the helper.
+A frame is a 4-byte big-endian length and that many bytes of UTF-8 JSON, one message each. From the daemon at most 64 KiB, from the helper at most 4 MiB. A longer or unreadable frame ends the connection. Every message has a `type`.
+
+New types, fields and enum values may appear without a new `protocol` number, so neither side may end the connection over one:
+
+- A `type` it doesn't know is ignored.
+- An unknown answer to `requestApp`, or an approval with an unknown mode, is no approval and not the person's no.
+- An unknown outcome status counts as `unknown`, an unknown reason as `other`, an unknown `change` as `quit`.
+
+All numbers are integers.
 
 ### Greeting
 
-Both send `hello` first and within 5 seconds. A different `protocol` number ends the connection.
+Both send `hello` first and within 5 seconds.
 
 ```json
-{ "type": "hello", "protocol": 1, "daemonVersion": "1.2.0", "heartbeatMs": 2000 }
+{ "type": "hello", "protocol": 1, "daemonVersion": "1.2.0" }
 { "type": "hello", "protocol": 1, "helperVersion": "1.0.0", "missingPermissions": ["screenRecording"] }
 ```
 
-`missingPermissions` holds `screenRecording`, `accessibility`, both or none.
+`missingPermissions` holds `screenRecording`, `accessibility`, both or none. `type` and `protocol` stay as they are in every version. Each side sends its `hello` even when the other's number differs, so both know why the connection ends.
 
 **A new connection has no grants.** Neither side carries one over.
 
@@ -49,11 +71,21 @@ Each side sends `ping` every 2 seconds. A side that hears nothing at all for 6 s
 { "type": "ping" }
 ```
 
+The helper sends its pings from a thread of their own. Capturing a window, reading its elements or posting input must never delay one.
+
 The helper ends the grant, the panel and any running action of a chat the ping doesn't name. It does the same for everything when the connection ends. That way it sees the loss of the chat's process, the daemon or the socket within one heartbeat, even if `release` never arrives.
 
 ## Requests
 
-A request has an `id`; the reply repeats it. `chatId` is opaque. **Only one chat at a time** may have a question or a grant. The daemon refuses a second chat, and the helper answers it with `denied`.
+A request has an `id`, unique within the connection; the reply repeats it. `chatId` is opaque. **Only one chat at a time** may have a question or a grant. The daemon refuses a second chat, and the helper answers it with `busy`.
+
+Any request may be answered with `failed` instead of its own reply. It means the helper did nothing for it:
+
+```json
+{ "type": "failed", "id": 3, "reason": "noWindow" }
+```
+
+The daemon waits 3 seconds for `status`, 10 for `observe`, 2 per action plus 2 for `act`, and 5 minutes and 10 seconds for `requestApp`.
 
 ### status
 
@@ -67,15 +99,42 @@ A request has an `id`; the reply repeats it. `chatId` is opaque. **Only one chat
 ```json
 { "type": "requestApp", "id": 2, "chatId": "chat_1", "chatTitle": "Fix the login window",
   "app": { "bundleId": "com.example.Shop" }, "mode": "seeAndControl" }
-{ "type": "answer", "id": 2, "answer": { "answer": "granted", "grantId": "g_81f0",
+{ "type": "answer", "id": 2, "answer": { "answer": "approved", "grantId": "g_81f0",
   "app": { "name": "Shop", "bundleId": "com.example.Shop" }, "mode": "seeOnly" } }
 ```
 
-- `app` is `{ "bundleId": … }` or `{ "path": "/…/Shop.app" }`. `mode` is `seeOnly` or `seeAndControl`.
+`app` is `{ "bundleId": … }` or `{ "path": "/…/Shop.app" }`. `mode` is `seeOnly` or `seeAndControl`.
+
+| `answer` | Meaning |
+|---|---|
+| `approved` | The person said yes. Carries `grantId`, `app` and `mode`. |
+| `denied` | The person said no. Nothing else may be sent as `denied`. |
+| `expired` | Nobody answered within 5 minutes. |
+| `notFound` | No such app on this Mac. |
+| `notRunning` | Approved, but the app didn't start within 10 seconds or quit again. |
+| `blocked` | A [blocked app](#blocked-apps). |
+| `busy` | Another chat has a question or a grant. |
+| `coolingDown` | Somebody said no less than 30 seconds ago. |
+| `permissionMissing` | macOS permissions are missing. Carries `missingPermissions`. |
+
+Only `approved`, `denied`, `expired` and `notRunning` come after a panel.
+
+**The panel**
+
+- It names the app, its bundle ID, its path and who signed it, and says whether the app will be opened.
 - `chatTitle` can be written by an agent. Show it as plain text, clearly as a quote, never as Mainframe's own words.
-- `answer` is `granted`, `denied`, `expired` or `permissionMissing` (with `missingPermissions`). The panel expires after 5 minutes.
+- It ignores synthetic input: an answer counts only from a real mouse or keyboard event, never from one another process posted or from an accessibility action.
+- After a no, no panel appears for 30 seconds, whichever chat asks and for whatever app. So an agent can't wear a person down, not even through several chats.
 - The person may allow less than was asked. The daemon treats a wider `mode` as the one it asked for.
-- `grantId` matches `^[A-Za-z0-9_-]{1,64}$` and is good for this chat, this app process and this connection only. Bind the grant to the running process and its signature, so a replaced app needs a new answer. Take `name` from the app itself.
+
+**The process**
+
+- With a `path`, only a process started from exactly that bundle matches. With a `bundleId`, every process with that ID does.
+- When several match, the one that was last in front wins, then the one started last.
+- When none runs, the helper opens the app, but only after the person approved. A `bundleId` opens the app macOS would open for it.
+- `grantId` matches `^[A-Za-z0-9_-]{1,64}$`, is never used twice, and is good for this chat, this process and this connection only. Bind the grant to the running process and its signature, so a replaced app needs a new answer. Take `name` from the app itself.
+
+The daemon keeps an answer that comes while no tool call waits for it: an approval as the chat's grant, any other for its next call.
 
 ### observe
 
@@ -90,13 +149,20 @@ A request has an `id`; the reply repeats it. `chatId` is opaque. **Only one chat
   ] } }
 ```
 
-- One window of the approved app and nothing else: no other app in front of it, no menu bar, no notifications.
+**Which window**
+
+- The app's front window, together with its own sheets, open menus and popovers. The image is the smallest rectangle around them, and empty space in it is plain grey.
+- Nothing else: no other app in front of it, no other window of the app, no menu bar, no notifications.
+- An open or save panel belongs to macOS, not to the app. It is neither shown nor operated.
+- A window on another display counts like any other. The helper never moves one, brings it back from the Dock or switches the Space. When every window is minimised, hidden or on another Space, the answer is `failed` with `noWindow`.
+
+**The answer**
+
 - The image is PNG or JPEG, at most 1568 pixels on its longer edge and 2 MiB as base64.
-- At most 300 elements, `truncated: true` when there are more. Label and value are cut to 200 characters. IDs and roles match the pattern above and are unique within one observation.
+- At most 300 elements, `truncated: true` when there are more. Label and value are cut to 200 characters. IDs and roles match the pattern of `grantId` and IDs are unique within one observation.
 - Never send the value of a secure text field.
 - Roles are camelCase: `button`, `checkBox`, `link`, `menuButton`, `menuItem`, `popUpButton`, `radioButton`, `tab`, `textField`, `row` and so on. For the first eight the transcript shows the label ("Pressed Save"), so use them only where the label is the app's own wording and not something a person typed.
-- All coordinates are pixels of this image, from its top left corner.
-- A window that can't be read is answered with `{ "type": "failed", "id": 3, "reason": "noWindow" }`.
+- All coordinates are pixels of this image, from its top left corner. `frame` is x, y, width and height, **rounded to integers**. A fraction makes the frame unreadable and ends the connection.
 
 An observation that breaks a limit is thrown away.
 
@@ -107,55 +173,81 @@ An observation that breaks a limit is thrown away.
   { "kind": "setText", "element": "e2", "text": "Hello" },
   { "kind": "press", "target": { "element": "e1" } },
   { "kind": "press", "target": { "point": { "x": 40, "y": 60 } } },
-  { "kind": "key", "key": "s", "modifiers": ["command"] },
+  { "kind": "key", "key": "b", "modifiers": ["command"] },
   { "kind": "scroll", "target": { "element": "e2" }, "dx": 0, "dy": 240 } ] }
 { "type": "acted", "id": 4, "outcomes": [ { "status": "done" }, { "status": "refused", "reason": "elementGone" },
   { "status": "cancelled" }, { "status": "cancelled" }, { "status": "cancelled" } ] }
 ```
 
 - 1 to 5 actions, in order, each at most 2 seconds. The first that doesn't end as `done` stops the rest, which end as `cancelled`.
-- Actions refer to the latest observation. Refuse any other, and an element that is gone or changed.
-- A point must be inside the approved window when the input is posted. Check it there and then, also that nothing covers the spot.
-- `text` is at most 2000 characters. `scroll` moves at most 2000 pixels per axis.
-- `key` is one printable ASCII character or `return`, `tab`, `space`, `escape`, `delete`, `forwardDelete`, `up`, `down`, `left`, `right`, `home`, `end`, `pageUp`, `pageDown` or `help`. Post keys to the app's process, never to the system, and refuse combinations macOS acts on itself, such as Command-Tab, Command-Space and Command-Q.
-- Refuse secure text fields.
+- Actions refer to the latest observation. Refuse any other with `windowChanged`, and an element that is gone or changed with `elementGone`.
+- **When the window moved, was resized or was replaced since the look, refuse with `windowChanged`.** Check right before each action. What an action of the same batch did to the window counts too.
+- A point must be inside the approved window when the input is posted. Check it there and then, also that nothing covers the spot, else `outsideWindow`.
+
+**Input**
+
+- `setText` replaces the element's text, at most 2000 characters.
+- `scroll` moves by pixels of the image, at most 2000 per axis. A positive `dy` shows what is further down, a positive `dx` what is further right, whatever the person's own scroll direction is.
+- `key` is one printable ASCII character or `return`, `tab`, `space`, `escape`, `delete`, `forwardDelete`, `up`, `down`, `left`, `right`, `home`, `end`, `pageUp`, `pageDown` or `help`. `modifiers` are `command`, `shift`, `option` and `control`.
+- A character means itself, not a place on the keyboard. The helper finds its key in the current layout and adds the Shift or Option the layout needs: `A` is Shift and the A key, and so is `a` with `shift`. A character the layout doesn't have is refused with `notAllowed`.
+- Post keys to the app's process, never to the system.
+- **Nothing goes into a secure text field**: neither `setText`, nor a `key` while one has the focus. Refuse with `secureField`.
+- **No shortcuts out of the app.** Command with C, X, V, O, S, P, Q, Tab or Space is refused with `notAllowed`, whatever other modifiers it has: the clipboard, file and print dialogs, the app's end and the other apps. The same goes for a menu item that has one of these shortcuts. Pressing a button named Save is fine.
 
 | Status | Meaning |
 |---|---|
 | `done` | It happened. |
 | `refused` | It didn't happen, and nothing was posted. |
-| `cancelled` | It was stopped before it finished. |
+| `cancelled` | It didn't happen, because something before it ended the batch. |
 | `unknown` | It may or may not have happened. |
 
-`reason` is one of `elementGone`, `outsideWindow`, `secureField`, `notAllowed`, `noGrant`, `noWindow`, `personTookOver`, `timedOut`, `disconnected` or `other`. It is a code so that no text from the screen can travel as an error.
+`reason` is one of `elementGone`, `windowChanged`, `outsideWindow`, `secureField`, `notAllowed`, `noGrant`, `noWindow`, `personTookOver`, `interrupted`, `timedOut`, `disconnected` or `other`. It is a code so that no text from the screen can travel as an error. An action stopped halfway is `unknown`, never `cancelled`.
 
-**An `unknown` action is never retried by either side.** If no reply comes within 2 seconds per action plus 2, or the connection ends or the app goes away meanwhile, the daemon reports every action of the batch as `unknown` and sends nothing again. Only the agent decides what to do, after it has looked again.
+**An `unknown` action is never retried by either side.** Once the daemon has sent `act`, it reports every action it gets no outcome for as `unknown`: when no reply comes in time, when the connection ends, when the app goes away, and when the call is cancelled or stopped meanwhile. It sends nothing again. Only the agent decides what to do, after it has looked again.
 
 ### cancel and release
 
 ```json
-{ "type": "cancel", "chatId": "chat_1" }
-{ "type": "release", "chatId": "chat_1" }
+{ "type": "cancel", "chatId": "chat_1", "requestId": 4 }
+{ "type": "release", "chatId": "chat_1", "grantId": "g_81f0" }
 ```
 
-Neither has a reply. `cancel` stops the chat's running action or takes down its panel, and keeps a grant it already has. The request it ends may still be answered; the daemon no longer waits. `release` ends the grant.
+Neither has a reply. Each names what it is about, and one about a request or a grant that is over is ignored. So a late one can't hit a newer request.
 
-The daemon sends `cancel` alone when one tool call is cancelled or times out. It sends both when the chat is stopped, interrupted, archived, deleted or moved to another worker, when its turn is cancelled, and when its process ends for any reason. The running tool call returns `cancelled` at once, without waiting for the helper.
+- `cancel` stops that running request or takes down its panel. A grant the chat had before stays. If the request asked for an app and was approved in the meantime, the grant it gave ends. The helper may still answer the request; the daemon no longer waits.
+- `release` ends that grant.
+
+The daemon sends `cancel` alone when one tool call is cancelled or times out, and when a question ends without a grant. It ends the grant as well when the agent gives the app back or asks for another one, when the chat is stopped, interrupted, archived, deleted or moved to another worker, when its turn is cancelled, and when its process ends for any reason. The running tool call returns at once, without waiting for the helper.
+
+**The daemon sends both before it gives the place to anyone else.** Messages arrive in order, so the helper has always heard the end of one grant before the next `requestApp`.
+
+After a person's Stop the daemon refuses new requests from that chat until the person writes to it again. A message from another agent or an automation doesn't count. An agent with a shell could still send one over loopback as if it were the person, which leads to a panel and no further.
 
 ## Events
 
 | Event | Meaning | The daemon |
 |---|---|---|
-| `{ "type": "stopped", "chatId" }` | The person pressed Stop in the helper. | Ends the grant |
-| `{ "type": "targetChanged", "chatId", "change": "quit" }` or `"replaced"` | The app ended, or another binary took its place. | Ends the grant; a running action is `unknown` |
-| `{ "type": "screenLocked" }` | The screen was locked or the login switched away. | Ends the grant |
-| `{ "type": "personTookOver", "chatId" }` | The person used the mouse or keyboard in the app. | Cancels the running action; the agent has to look again |
+| `{ "type": "stopped", "chatId", "grantId" }` | The person pressed Stop in the helper. | Ends the grant, and refuses new requests as above |
+| `{ "type": "targetChanged", "chatId", "grantId", "change": "quit" }` or `"replaced"` | The app ended, or another binary took its place. | Ends the grant; a running action is `unknown` |
+| `{ "type": "screenLocked" }` | The screen was locked or the login switched away. | Ends the grant or the open question |
+| `{ "type": "personTookOver", "chatId", "grantId" }` | The person used the mouse or keyboard in the app. | Forgets the observation; the agent has to look again |
 | `{ "type": "permissionsChanged", "missingPermissions" }` | A macOS permission was given or taken away. | Updates the status |
 
-The helper has already ended the grant itself before it sends one of the first three.
+The helper has already ended the grant itself before it sends one of the first three. The daemon ignores a `grantId` that isn't the current one.
+
+### When the person takes over
+
+- Only real mouse and keyboard events in the approved app count. The helper marks every event it posts itself and leaves those out.
+- The helper stops the batch at once. It answers the running `act` with `acted` first, with what is certain about each action and `personTookOver` as the reason for the rest, and sends `personTookOver` after it. If the event overtakes the answer, the daemon reports the whole batch as `unknown`.
+- The takeover lasts until the person has done nothing in the app for 2 seconds. Until then the helper answers `observe` with `failed` and refuses `act`, both with `personTookOver`. It sends the event once per takeover.
+- The old observation is invalid from the first of these events on, also one whose `observed` is on its way. The grant stays.
 
 ## Privacy
 
 Images and element text go to the model as the tool's result and nowhere else. The daemon keeps neither, and of an observation only element IDs, roles and labels in memory, to check actions. Typed text only passes through. Transcripts keep one line: "Looked at Shop", "Pressed Save in Shop". The helper must not log or store any of it either.
 
+If the person's own rules make a CLI ask before `computer_act`, that prompt shows them the text to be typed. Other agents and external MCP clients that wait for the chat see only how many actions it has.
+
 Claude Code and Codex keep their own transcripts on this Mac, with the image and the typed text, as they do for every tool. Claude Code also saves each image as a file beside its transcript, under `tool-results/`. Mainframe strips images and typed text when it reads the transcripts, but it doesn't delete what the CLIs keep.
+
+In Codex's code mode a script can call these tools, and the script's own row then shows what it typed or printed. Codex can keep tools out of code mode only for a whole MCP server (`mcp_servers.<name>.omit_tools_from`), and all of Mainframe's tools share one, so Mainframe doesn't use it.

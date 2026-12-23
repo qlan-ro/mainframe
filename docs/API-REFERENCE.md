@@ -746,8 +746,8 @@ yet, so the state is `off` or `helperMissing` everywhere.
 
 | Method & Path | Purpose | Response |
 |---|---|---|
-| `GET /api/chats/{chatId}/computer` | Where Computer Use stands for the chat | `{ state, … }`: `off`, `helperMissing`, `permissionMissing` (`missing`), `ready`, `waitingForApproval`, `active` (`app`, `mode`), `stopped` or `disconnected`; `404` for an unknown chat |
-| `POST /api/chats/{chatId}/computer/stop` | End the running action, the open question and the approval | `okEmpty`, also when there was nothing to end; `404` for an unknown chat |
+| `GET /api/chats/{chatId}/computer` | Where Computer Use stands for the chat | `{ state, … }`: `off`, `helperMissing`, `helperIncompatible`, `permissionMissing` (`missing`), `ready`, `waitingForApproval`, `active` (`app`, `mode`), `stopped` (`reason`: `person`, `appQuit`, `appReplaced`, `screenLocked` or `processEnded`) or `disconnected`; `404` for an unknown chat |
+| `POST /api/chats/{chatId}/computer/stop` | The person's Stop: end the running action, the open question and the approval, and refuse new requests until the person writes to the chat again | `okEmpty`, also when there was nothing to end; `404` for an unknown chat |
 
 No route asks for an app or approves one: an agent with a shell can call every route
 on loopback. Only a chat's own MCP credential can ask, and only the person's answer in
@@ -756,14 +756,14 @@ the helper approves.
 | Tool | Does |
 |---|---|
 | `computer_status` | The chat's state, with the permissions the helper has now |
-| `computer_request_app` | Asks the person for one app, by bundle ID or path, `seeOnly` or `seeAndControl`. Waits up to 45 seconds; the same call again waits on |
+| `computer_request_app` | Asks the person for one app, by bundle ID or path, `seeOnly` or `seeAndControl`. Waits up to 45 seconds; the same call again waits on, or gets the answer that came in between. Never for [blocked apps](guides/computer-use-protocol.md#blocked-apps) |
 | `computer_observe` | The window as an image, and its elements as text marked as untrusted |
-| `computer_act` | 1 to 5 presses, texts, keys or scrolls, each ending as `done`, `refused`, `cancelled` or `unknown` |
+| `computer_act` | 1 to 5 presses, texts, keys or scrolls, each ending as `done`, `refused`, `cancelled` or `unknown`. One that was sent and then interrupted is `unknown` |
 | `computer_release` | Gives the app back |
 
-They are listed only while `computerUse.enabled` is on, this is a person's own Mac and
-a helper is connected, and never for a shared bot, a delegated chat or an external MCP
-client. Asking, looking and acting are refused in the permission mode that skips all
+They are listed while `computerUse.enabled` is on and this is a person's own Mac, also
+while the helper is away, and never for a shared bot, a delegated chat, an automation run
+or an external MCP client. Side chats and temporary chats have them. Asking, looking and acting are refused in the permission mode that skips all
 approvals. In plan mode a chat can only look, with a `seeOnly` approval. The CLIs read
 the tool list when their process starts, so a chat that runs already gets the tools
 with its next process.
