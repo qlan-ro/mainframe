@@ -88,6 +88,7 @@ function Body({ view, threadId, back }: BodyProps) {
 
 function heading({ state, workerLabel, handoff }: RunOnArrivalView): string {
   const name = handoff.origin.project?.name;
+  if (state.kind === 'choose' && state.folderless) return `${name} has no folder on ${workerLabel} yet`;
   if (state.kind === 'choose') return `Which project on ${workerLabel} is ${name}?`;
   if (state.kind === 'confirm-checkout') return `${workerLabel} may not have what ${handoff.origin.worker.label} has`;
   return `Runs on ${workerLabel}`;
