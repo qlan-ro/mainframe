@@ -116,10 +116,8 @@ function doneReceipt(part: ToolPart, kind: ToolKind): string | undefined {
       const steps = agentSteps(part);
       return steps ? count(steps, 'step') : undefined;
     }
-    case 'artifact-draft': {
-      const draft = savedDraft(part);
-      return draft ? `private · revision ${draft.revision}` : undefined;
-    }
+    case 'artifact-draft':
+      return savedDraft(part) ? 'private' : undefined;
     default:
       return imagesReceipt(part);
   }

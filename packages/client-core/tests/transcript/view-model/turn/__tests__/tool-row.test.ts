@@ -90,7 +90,7 @@ describe('verb, target and receipt by tool', () => {
         { title: 'Report', entrypoint: 'index.html' },
         { result: '{"artifactId":"d1","title":"Report","revision":2}' },
       ),
-      { verb: 'Saved draft', target: 'Report', mono: false, receipt: 'private · revision 2' },
+      { verb: 'Saved draft', target: 'Report', mono: false, receipt: 'private' },
     ],
   ])('%s', (_name, part, expected) => expect(row(part)).toMatchObject(expected));
 

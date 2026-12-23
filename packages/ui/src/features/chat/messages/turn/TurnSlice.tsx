@@ -22,6 +22,7 @@ import { useTurnSelector } from './turn-context';
 import { useSliceSteps } from './use-slice-steps';
 import { completedRows, endedIn, openerOf } from './slice-late-results';
 import { MentionedFiles } from '../../mentioned-files/MentionedFiles';
+import { SavedDrafts } from './SavedDrafts';
 import type { Step } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/group-steps';
 
 function SliceWork({
@@ -124,7 +125,11 @@ function useEntries(slice: MessageSlice): ReactNode[] {
   if (opener) entries.push(opener);
   if (slice.header && turn && !running) entries.push(<WorkHeader key="header" turn={turn} />);
   for (const step of steps) entries.push(...stepEntries(slice, step, open, ended, running, retained));
-  if (slice.footer && !running) entries.push(<MentionedFiles key="files" units={slice.answer} />);
+  if (slice.footer && !running)
+    entries.push(
+      <MentionedFiles key="files" units={slice.answer} />,
+      <SavedDrafts key="drafts" turnKey={slice.turnKey} />,
+    );
   return entries;
 }
 
