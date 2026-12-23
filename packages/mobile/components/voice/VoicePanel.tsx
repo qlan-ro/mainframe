@@ -139,7 +139,7 @@ export function VoiceCard({ subject, snapshot, view }: CardProps) {
     <View
       testID="voice-panel"
       accessibilityLabel={`Voice with ${subject.name}`}
-      className="m-2 gap-2 rounded-xl bg-mv-chip-bg px-3 pb-1.5 pt-2.5"
+      className="gap-2 border-b-hairline border-mv-border px-4 pb-2 pt-3"
     >
       <View className="flex-row items-center gap-2">
         <VoiceStateIcon phase={snapshot.phase} tone={view.tone} />
