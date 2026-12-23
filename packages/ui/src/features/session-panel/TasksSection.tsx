@@ -1,6 +1,6 @@
 /**
- * TasksSection — the project's active tasks, newest first. It owns the
- * project-scoped todos load; the store's own sequence guard makes the board's
+ * TasksSection — the project's active tasks: the shared ones, then this
+ * person's own, each newest first. It owns the project-scoped todos load; the store's own sequence guard makes the board's
  * loader harmless rather than racy.
  *
  * Reminder-style entry: the first row IS the create input — type a title,
@@ -19,7 +19,8 @@ import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useTodosStore, selectProjectTodos, type TodosEntry } from '@/features/tasks/use-todos-store';
 import { useTasksModal } from '@/features/tasks/use-tasks-modal';
 import { useQuickAddTodo } from '@/features/tasks/use-quick-add-todo';
-import { newestFirst } from '@/features/tasks/todos-filters';
+import { filterShared, useSharedTasks } from '@/features/tasks/shared/use-shared-tasks';
+import { newestFirst, NO_FILTERS } from '@/features/tasks/todos-filters';
 import { PanelEmpty, PanelRow, PanelSection, RowIcon, ShowAllRow } from './PanelSection';
 
 /** The newest tasks; the rest wait behind Show all. */
@@ -110,6 +111,29 @@ function LoadStatus({ entry, empty, onRetry }: { entry: TodosEntry; empty: boole
   );
 }
 
+/** What is still to do in the project. A shared task says who has it, the person's own its number. */
+function useOpenTasks(projectId: string | null | undefined, entry: TodosEntry) {
+  const openEdit = useTasksModal((s) => s.openEdit);
+  const openShared = useTasksModal((s) => s.openShared);
+  const { tasks } = useSharedTasks();
+  if (projectId == null) return [];
+  const shared = filterShared(tasks, { ...NO_FILTERS, projects: [projectId] })
+    .filter(({ issue }) => issue.status !== 'done')
+    .map((task) => ({
+      id: `shared-${task.issue.id}`,
+      title: task.issue.title,
+      value: task.assignee,
+      open: () => openShared({ task }),
+    }));
+  const own = newestFirst(entry.todos.filter((t) => t.status !== 'done')).map((todo) => ({
+    id: `${todo.number}`,
+    title: todo.title,
+    value: `#${todo.number}`,
+    open: () => openEdit({ projectId, todoId: todo.id }),
+  }));
+  return [...shared, ...own];
+}
+
 export function TasksSection() {
   const { projectId } = useActiveIdentity();
   const port = useDaemonPort();
@@ -117,13 +141,12 @@ export function TasksSection() {
   // The card follows the active session while the Kanban modal follows its own
   // scope, so it reads its project's bucket rather than a shared list.
   const entry = useTodosStore(selectProjectTodos(projectId ?? null));
-  const openEdit = useTasksModal((s) => s.openEdit);
 
   useEffect(() => {
     if (projectId != null) void load(port, projectId);
   }, [port, projectId, load]);
 
-  const active = newestFirst(entry.todos.filter((t) => t.status !== 'done'));
+  const active = useOpenTasks(projectId, entry);
   const [expandedIn, setExpandedIn] = useState<string>();
   const all = projectId != null && expandedIn === projectId;
 
@@ -135,13 +158,13 @@ export function TasksSection() {
         <>
           <QuickAddRow port={port} projectId={projectId} />
           <LoadStatus entry={entry} empty={active.length === 0} onRetry={() => void load(port, projectId)} />
-          {(all ? active : active.slice(0, TASKS_SHOWN)).map((todo) => (
-            <Hint key={todo.id} label={todo.title}>
+          {(all ? active : active.slice(0, TASKS_SHOWN)).map((task) => (
+            <Hint key={task.id} label={task.title}>
               <PanelRow
-                data-testid={`session-panel-task-row-${todo.number}`}
-                onClick={() => openEdit({ projectId, todoId: todo.id })}
-                label={todo.title}
-                value={`#${todo.number}`}
+                data-testid={`session-panel-task-row-${task.id}`}
+                onClick={task.open}
+                label={task.title}
+                value={task.value}
               />
             </Hint>
           ))}

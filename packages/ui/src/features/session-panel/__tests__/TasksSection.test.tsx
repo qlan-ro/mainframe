@@ -6,6 +6,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const fake = vi.hoisted(() => ({
   projectId: 'proj-1' as string | undefined,
   api: { listTodos: vi.fn(), createTodo: vi.fn(), uploadAttachment: vi.fn() },
+  work: null as object | null,
+}));
+vi.mock('@/features/cloud/workspace', async (original) => ({
+  ...(await original<typeof import('@/features/cloud/workspace')>()),
+  useSharedWork: () => fake.work,
+  boundProject: (_account: unknown, { id }: { id: string }) => (id === ownerProject.id ? 'proj-1' : null),
 }));
 vi.mock('@/lib/api/todos', () => fake.api);
 vi.mock('@/features/sessions/use-active-identity', () => ({
@@ -16,6 +22,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 import { useTasksModal } from '@/features/tasks/use-tasks-modal';
 import { useTodosStore } from '@/features/tasks/use-todos-store';
+import { createMockCloudApi, jamesMember, ownerProject, sampleIssue } from '../../cloud-team/__tests__/fixtures';
 import { TasksSection } from '../TasksSection';
 
 const todo = (number: number, title: string, status: Todo['status'] = 'open') =>
@@ -45,8 +52,9 @@ const chip = () => screen.queryByTestId('session-panel-tasks-attachments');
 beforeEach(() => {
   vi.resetAllMocks();
   fake.projectId = 'proj-1';
+  fake.work = null;
   useTodosStore.setState({ entries: {} });
-  useTasksModal.setState({ quickOpen: false, edit: null });
+  useTasksModal.setState({ quickOpen: false, edit: null, shared: null });
 });
 
 describe('TasksSection', () => {
@@ -77,6 +85,26 @@ describe('TasksSection', () => {
     expect(screen.queryByTestId('session-panel-tasks-empty')).toBeNull();
     fireEvent.click(ship);
     expect(useTasksModal.getState().edit).toEqual({ projectId: 'proj-1', todoId: 'todo-12' });
+  });
+
+  it('lists what the team still has to do in a shared project before the own tasks', async () => {
+    const account = { api: createMockCloudApi(), profile: jamesMember, signal: new AbortController().signal };
+    const mine = { ...sampleIssue, assigneeId: ownerProject.membershipId };
+    const issues = [
+      mine,
+      { ...mine, id: 'iss-2', title: 'Old brief', status: 'done' },
+      { ...mine, id: 'iss-3', title: 'Elsewhere', projectId: 'proj-other' },
+    ];
+    const projects = [ownerProject, { ...ownerProject, id: 'proj-other' }];
+    fake.work = { account, failed: false, snapshot: { projects, issues } };
+    mount(todo(11, 'Fix the rail'));
+    await screen.findByText('Fix the rail');
+    expect(screen.getAllByRole('button').map((row) => row.textContent)).toEqual([
+      'Finalize launch briefYou',
+      'Fix the rail#11',
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: /Finalize launch brief/ }));
+    expect(useTasksModal.getState().shared).toMatchObject({ task: { issue: mine, projectId: 'proj-1' } });
   });
 });
 
