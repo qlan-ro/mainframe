@@ -81,10 +81,14 @@ extension Session {
     public func screenLocked() {
         isLocked = true
         endEverything(.interrupted)
+        if case .waiting = power { takeDownPanel() }
         reply(.screenLocked)
     }
 
-    public func screenUnlocked() { isLocked = false }
+    public func screenUnlocked() {
+        isLocked = false
+        confirmSwitch()
+    }
 
     // MARK: The person takes over
 

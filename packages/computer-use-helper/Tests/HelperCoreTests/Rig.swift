@@ -38,15 +38,18 @@ final class ManualClock: Clock {
     private(set) var sent: [Outgoing] = []
     private var lastId: UInt64 = 0
 
-    init(vault: any Vault = FakeVault()) {
+    /// Computer Use is on and was confirmed long ago, unless `isConfirmed` is false.
+    init(vault: any Vault = FakeVault(), isConfirmed: Bool = true) {
         session = Session(
             Session.Parts(
                 engine: engine, apps: apps, panels: panels, sign: sign, permissions: permissions, clock: clock,
                 vault: vault))
+        if isConfirmed { session.confirmedSwitch = "s_1" }
         connect()
+        if isConfirmed { sent = [] }
     }
 
-    func connect() { session.connected { [weak self] in self?.sent.append($0) } }
+    func connect(_ switchId: String = "s_1") { session.connected(switchId: switchId) { [weak self] in self?.sent.append($0) } }
 
     func nextId() -> UInt64 {
         lastId += 1

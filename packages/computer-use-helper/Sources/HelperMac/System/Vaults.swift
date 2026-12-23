@@ -2,7 +2,7 @@ import Foundation
 import HelperCore
 import Security
 
-/// The list in the data protection keychain, in a group only this helper's signature opens. An
+/// What is kept, in the data protection keychain, in a group only this helper's signature opens. An
 /// agent with a shell, and the daemon too, can neither read nor change it. The group comes with the
 /// app's provisioning profile; a build without one gets no place, and macOS never asks the person.
 public final class KeychainVault: Vault {
@@ -34,7 +34,7 @@ public final class KeychainVault: Vault {
     }
 }
 
-/// The list in a file any process of this login can change. Only for development builds, which have
+/// The same in a file any process of this login can change. Only for development builds, which have
 /// no keychain group, and for tests.
 public final class FileVault: Vault {
     private let file: URL

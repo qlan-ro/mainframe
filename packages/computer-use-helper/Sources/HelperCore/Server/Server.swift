@@ -72,7 +72,7 @@ public final class Server: @unchecked Sendable {
         }
         let missing = onMain { self.session.missing }
         connection.send(.hello(helperVersion: settings.helperVersion, missing: missing))
-        guard case .hello(let version) = try? connection.receive() else { return }
+        guard case .hello(let version, let switchId) = try? connection.receive() else { return }
         guard version == Limits.protocolVersion else {
             connection.flush()
             return onMain { self.otherVersion() }
@@ -80,7 +80,7 @@ public final class Server: @unchecked Sendable {
         connection.limit(to: timing.silence)
         let heartbeat = beat(connection)
         defer { heartbeat.cancel() }
-        onMain { self.session.connected { connection.send($0) } }
+        onMain { self.session.connected(switchId: switchId) { connection.send($0) } }
         receive(from: connection)
         onMain { self.session.disconnected() }
     }

@@ -1,6 +1,8 @@
 /// What the daemon sends.
 public enum Incoming: Equatable, Sendable {
-    case hello(protocol: Int)
+    /// `switchId` names the time Computer Use was switched on.
+    case hello(protocol: Int, switchId: String)
+    case switchedOff
     case ping(chatId: String?)
     case status(id: UInt64)
     case requestApp(AppRequest)
@@ -77,7 +79,7 @@ public enum Mode: String, Codable, Sendable {
 
 extension Incoming: Decodable {
     private enum Key: String, CodingKey {
-        case type, id, chatId, chatTitle, app, mode, grantId, observationId, actions, requestId, entryId, image
+        case type, id, chatId, chatTitle, app, mode, grantId, observationId, actions, requestId, entryId, image, switchId
         case `protocol`
     }
 
@@ -94,7 +96,11 @@ extension Incoming: Decodable {
 
         switch try message.decode(String.self, forKey: .type) {
         case "hello":
-            self = .hello(protocol: try message.decode(Int.self, forKey: .protocol))
+            self = .hello(
+                protocol: try message.decode(Int.self, forKey: .protocol),
+                switchId: try message.decodeIfPresent(String.self, forKey: .switchId) ?? "")
+        case "switchedOff":
+            self = .switchedOff
         case "ping":
             self = .ping(chatId: try message.decodeIfPresent(String.self, forKey: .chatId))
         case "status":

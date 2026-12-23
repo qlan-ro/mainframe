@@ -21,6 +21,16 @@ public final class MacPanels: Panels {
         show(Self.waiting(question, gaveUp), at: .corner, onEscape: gaveUp)
     }
 
+    public func switchOn(answered: @escaping @MainActor (Bool) -> Void) {
+        show(Self.switching(answered)) { answered(false) }
+    }
+
+    static func switching(_ answered: @escaping (Bool) -> Void) -> AnswerPanel {
+        AnswerPanel(
+            SwitchView(icon: NSApplication.shared.applicationIconImage),
+            buttons: [.push("Turn on") { answered(true) }, .push("Leave off") { answered(false) }])
+    }
+
     static func approval(_ question: Question, _ answered: @escaping (Allowed?) -> Void) -> AnswerPanel {
         let allowance = Allowance(question.mode)
         let less = AnswerButton.checkbox("See only, no clicking or typing") { allowance.mode = $0 ? .seeOnly : question.mode }

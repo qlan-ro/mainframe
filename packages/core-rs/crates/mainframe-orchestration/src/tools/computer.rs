@@ -24,8 +24,8 @@ pub(super) fn status_definition() -> ToolDef {
     ToolDef {
         title: "Computer Use status",
         description: "Where Computer Use stands for this chat: off, helperMissing, \
-            helperIncompatible, permissionMissing, ready, waitingForApproval, active (with the \
-            app and mode), stopped (with the reason) or disconnected. After stopped or \
+            helperIncompatible, unconfirmed (the user has to answer the panel on their Mac), \
+            permissionMissing, ready, waitingForApproval, active (with the app and mode), stopped (with the reason) or disconnected. After stopped or \
             disconnected, ask the user before you request the app again.",
         input_schema: object_schema(json!({}), &[]),
         read_only: true,

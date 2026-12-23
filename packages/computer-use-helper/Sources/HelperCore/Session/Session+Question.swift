@@ -27,6 +27,7 @@ extension Session {
     private func refusal(of request: AppRequest) -> Outgoing? {
         let holder = question?.request.chatId ?? grant?.name.chatId
         if case .bundleId(let id) = request.app, Blocked.contains(id) { return .answer(id: request.id, .blocked) }
+        guard power == .on else { return .failed(id: request.id, .notAllowed) }
         if let holder, holder != request.chatId { return .answer(id: request.id, .busy) }
         // Nobody can answer a panel behind the lock screen.
         if isLocked || request.app == .unknown || request.mode == .unknown {

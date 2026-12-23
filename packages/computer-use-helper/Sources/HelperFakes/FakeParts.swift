@@ -28,7 +28,7 @@ public final class FakeApps: Apps {
 }
 
 public final class FakePanels: Panels {
-    public enum Shown: Equatable { case question(Question), confirmation(Subject), waiting }
+    public enum Shown: Equatable { case question(Question), confirmation(Subject), waiting, switchOn }
 
     public private(set) var shown: Shown?
     public private(set) var count = 0
@@ -47,6 +47,8 @@ public final class FakePanels: Panels {
     }
 
     public func waitForMacOS(_: Question, gaveUp: @escaping @MainActor () -> Void) { show(.waiting) { _ in gaveUp() } }
+
+    public func switchOn(answered: @escaping @MainActor (Bool) -> Void) { show(.switchOn) { answered($0 != nil) } }
 
     public func takeDown() {
         shown = nil

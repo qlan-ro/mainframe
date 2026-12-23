@@ -43,6 +43,8 @@ export type ComputerState =
   | { state: 'helperMissing' }
   /** The helper speaks another version of the protocol. */
   | { state: 'helperIncompatible' }
+  /** The person hasn't confirmed in the helper's panel that Computer Use is on. */
+  | { state: 'unconfirmed' }
   | { state: 'permissionMissing'; missing: ComputerPermission[] }
   /** The helper is connected and this chat has no app. */
   | { state: 'ready' }

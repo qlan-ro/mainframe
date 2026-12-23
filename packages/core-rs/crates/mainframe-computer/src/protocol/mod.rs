@@ -46,7 +46,12 @@ pub enum ToHelper {
     Hello {
         protocol: u32,
         daemon_version: String,
+        /// Names the time Computer Use was switched on. The person confirms each one.
+        #[serde(default)]
+        switch_id: String,
     },
+    /// The person switched Computer Use off. The connection ends after it.
+    SwitchedOff,
     /// Names the chat whose process is alive and may hold the grant.
     Ping {
         chat_id: Option<String>,
@@ -117,6 +122,10 @@ pub enum FromHelper {
         missing_permissions: Vec<ComputerPermission>,
     },
     Ping,
+    /// Whether the person confirmed, in the helper's panel, that Computer Use is on.
+    Switch {
+        state: SwitchState,
+    },
     Status {
         id: u64,
         missing_permissions: Vec<ComputerPermission>,
@@ -244,6 +253,17 @@ fn all_known<'de, D: Deserializer<'de>, T: DeserializeOwned>(from: D) -> Result<
     let values = Vec::<serde_json::Value>::deserialize(from)?;
     let known = values.into_iter().map(serde_json::from_value);
     Ok(known.filter_map(Result::ok).collect())
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SwitchState {
+    /// The panel is open, or opens once the screen is unlocked.
+    Waiting,
+    On,
+    Refused,
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -111,6 +111,19 @@ struct ConfirmationView: View {
     }
 }
 
+struct SwitchView: View {
+    let icon: NSImage
+
+    var body: some View {
+        PanelLayout(icon: icon, title: "Turn on Computer Use?") {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Agents in Mainframe can then ask to see and use apps on this Mac. You approve each app before an agent can use it.")
+                Text("If you didn’t switch this on in Mainframe’s settings, leave it off.")
+            }
+        }
+    }
+}
+
 struct WaitingView: View {
     let question: Question
     let icon: NSImage

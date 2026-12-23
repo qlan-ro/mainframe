@@ -2128,6 +2128,7 @@ dependencies = [
  "core-foundation 0.10.1",
  "mainframe-runtime",
  "mainframe-types",
+ "nanoid",
  "nix",
  "rustix",
  "security-framework 3.7.0",

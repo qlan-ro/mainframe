@@ -17,6 +17,7 @@ import SwiftUI
         let covered = MacPanels.confirmation(subject, approval) { _ in }
         covered.say("“Overlay” has a window over this panel. Close it to answer here.")
         return [
+            ("switch-on", MacPanels.switching { _ in }),
             ("approval-see-and-control", MacPanels.approval(approval) { _ in }),
             ("approval-browser", MacPanels.approval(browser) { _ in }),
             ("approval-see-only-not-running", MacPanels.approval(seeing) { _ in }),

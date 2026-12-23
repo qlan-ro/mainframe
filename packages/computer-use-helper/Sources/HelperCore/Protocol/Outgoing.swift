@@ -12,6 +12,11 @@ public enum TargetChange: String, Sendable, Encodable {
     case quit, replaced
 }
 
+/// Whether the person confirmed that Computer Use is on.
+public enum SwitchState: String, Sendable, Encodable {
+    case waiting, on, refused
+}
+
 /// The window after the actions of a request.
 public enum FreshView: Equatable, Sendable {
     case seen(Seen)
@@ -24,6 +29,7 @@ public enum FreshView: Equatable, Sendable {
 public enum Outgoing: Equatable, Sendable {
     case hello(helperVersion: String, missing: [Permission])
     case ping
+    case switched(SwitchState)
     case status(id: UInt64, missing: [Permission])
     case answer(id: UInt64, Answer)
     case observed(id: UInt64, Seen)
@@ -44,7 +50,7 @@ public enum Outgoing: Equatable, Sendable {
 extension Outgoing: Encodable {
     private enum Key: String, CodingKey {
         case type, id, helperVersion, missingPermissions, answer, observation, outcomes, noView, reason
-        case chatId, grantId, change, apps, waiting
+        case chatId, grantId, change, apps, waiting, state
         case `protocol`
     }
 
@@ -66,6 +72,9 @@ extension Outgoing: Encodable {
             try message.encode(missing, forKey: .missingPermissions)
         case .ping:
             try type("ping")
+        case .switched(let state):
+            try type("switch")
+            try message.encode(state, forKey: .state)
         case .status(let id, let missing):
             try type("status", id: id)
             try message.encode(missing, forKey: .missingPermissions)

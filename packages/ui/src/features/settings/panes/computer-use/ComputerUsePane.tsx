@@ -16,13 +16,13 @@ import { HelperStatus } from './HelperStatus';
 const HELPER_START_MS = 10_000;
 
 /** Only a connected helper can say which apps are always allowed. */
-const AWAY: ComputerState['state'][] = ['off', 'helperMissing', 'helperIncompatible'];
+const AWAY: ComputerState['state'][] = ['off', 'helperMissing', 'helperIncompatible', 'unconfirmed'];
 
 const FACTS = [
   'Pictures of the app’s window go to the chat’s provider and stay in its transcript.',
   'When an agent uses an app’s menu, that app can come to the front for up to a second.',
   'In a browser, an agent can act on the sites where you’re signed in.',
-  'Always blocked: Mainframe and its helper, terminals, editors with a built-in terminal, System Settings and password managers.',
+  'Always blocked: Mainframe and its helper, other coding agents, terminals, code editors, automation, launcher and remote desktop apps, System Settings and password managers.',
   'Automations can’t use it.',
 ];
 
@@ -47,7 +47,7 @@ export function ComputerUsePane({ port }: { port: number }) {
 }
 
 function SupportedPane({ port, state }: { port: number; state: ComputerState }) {
-  const enabled = useSettingsStore((s) => s.general.computerUse.enabled);
+  const isSet = useSettingsStore((s) => s.general.computerUse.enabled);
   const mac = useDaemonIsLocal() ? 'this Mac' : 'that Mac';
   const app = useHelperApp();
   const [starting, setStarting] = useState(false);
@@ -56,6 +56,13 @@ function SupportedPane({ port, state }: { port: number; state: ComputerState }) 
     const timer = setTimeout(() => setStarting(false), HELPER_START_MS);
     return () => clearTimeout(timer);
   }, [starting]);
+  const last = useRef(state.state);
+  useEffect(() => {
+    if (last.current !== 'off' && state.state === 'off') setStarting(false);
+    last.current = state.state;
+  }, [state.state]);
+  // A no in the helper's panel switches it off too.
+  const enabled = isSet && (state.state !== 'off' || starting);
   return (
     <div data-testid="settings-pane-computer-use" className="flex flex-col">
       <section className="flex flex-col gap-1 pb-5">

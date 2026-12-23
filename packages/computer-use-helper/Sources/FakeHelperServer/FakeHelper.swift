@@ -19,8 +19,11 @@ import HelperFakes
             Session.Parts(
                 engine: engine, apps: apps, panels: panels, sign: sign, permissions: permissions, clock: SystemClock(),
                 vault: FakeVault()))
-        panels.onShow = { [weak self] _ in
-            guard let self, let answersYes else { return }
+        panels.onShow = { [weak self] panel in
+            guard let self else { return }
+            // That one was answered before the test began.
+            if panel == .switchOn { return panels.press(.seeAndControl) }
+            guard let answersYes else { return }
             let (panels, isAlways) = (panels, isAlways)
             DispatchQueue.main.async { panels.press(answersYes ? .seeAndControl : nil, always: isAlways) }
         }

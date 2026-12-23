@@ -20,6 +20,7 @@ mod always;
 mod faults;
 mod grants;
 mod questions;
+mod switch;
 mod views;
 mod wire;
 

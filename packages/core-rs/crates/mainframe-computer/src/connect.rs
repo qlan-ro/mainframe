@@ -61,9 +61,11 @@ enum Greeting {
 /// Both sides say which version they speak; any difference ends the connection.
 async fn greet(computer: &ComputerUse, stream: &mut UnixStream) -> Result<Greeting, FrameError> {
     let config = computer.config();
+    let switch_id = computer.switch_id().await.map_err(std::io::Error::other)?;
     let hello = ToHelper::Hello {
         protocol: PROTOCOL_VERSION,
         daemon_version: config.daemon_version.clone(),
+        switch_id,
     };
     write_frame(stream, &hello, MAX_REQUEST_FRAME).await?;
     match read_frame(stream, MAX_FRAME).await? {
@@ -89,8 +91,7 @@ async fn serve(computer: &ComputerUse, stream: UnixStream, missing: Vec<Computer
     tracing::info!("computer helper connected");
     let end = tokio::select! {
         end = receive(computer, &link, reader) => end,
-        end = transmit(computer, writer, queue) => end,
-        () = link.closed.cancelled() => Ok(()),
+        end = transmit(computer, &link, writer, queue) => end,
     };
     match end {
         Ok(()) => tracing::info!("computer helper connection closed"),
@@ -113,13 +114,17 @@ async fn receive(
         .map_err(|_| FrameError::Io(std::io::ErrorKind::TimedOut.into()))??;
         match FromHelper::reply_to(&message) {
             Some(id) => link.deliver(id, message),
-            None => computer.on_event(message),
+            None => match message {
+                FromHelper::Switch { state } => computer.on_switch(state).await,
+                event => computer.on_event(event),
+            },
         }
     }
 }
 
 async fn transmit(
     computer: &ComputerUse,
+    link: &Link,
     mut writer: impl AsyncWrite + Unpin,
     mut queue: mpsc::Receiver<ToHelper>,
 ) -> Result<(), FrameError> {
@@ -133,6 +138,8 @@ async fn transmit(
                 Some(message) => message,
                 None => break,
             },
+            // After the queue, so a goodbye still goes out.
+            () = link.closed.cancelled() => break,
         };
         let write = write_frame(&mut writer, &message, MAX_REQUEST_FRAME);
         timeout(computer.timing().silence, write)

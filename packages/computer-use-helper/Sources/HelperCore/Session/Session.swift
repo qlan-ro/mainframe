@@ -61,6 +61,11 @@ import Foundation
     var takeover: Timer?
     var cooledDownAt = -Double.infinity
     var isLocked = false
+    var power = Switch.off
+    /// Also where nothing can be kept, so the person confirms it once for each start of the helper.
+    var confirmedSwitch: String?
+    /// Called when the person has confirmed it, now or earlier.
+    public var onSwitchedOn: () -> Void = {}
     /// The chat whose panel is open and unanswered.
     private var waitingChat: String?
     private var send: ((Outgoing) -> Void)?
@@ -71,21 +76,26 @@ import Foundation
 
     public init(_ parts: Parts) { self.parts = parts }
 
-    /// A verified daemon is there. Nothing carries over from the one before.
-    public func connected(_ send: @escaping (Outgoing) -> Void) {
+    /// A verified daemon is there, whose setting has been on since the time `switchId` names.
+    /// Nothing carries over from the one before.
+    public func connected(switchId: String, _ send: @escaping (Outgoing) -> Void) {
         endEverything(.disconnected)
+        forgetSwitch()
         self.send = send
         reported = missing
+        switchOn(switchId)
     }
 
     public func disconnected() {
         send = nil
         endEverything(.disconnected)
+        forgetSwitch()
     }
 
     public func handle(_ message: Incoming) {
         switch message {
         case .hello, .unknown: break
+        case .switchedOff: switchOff()
         case .ping(let chatId): endAll(except: chatId)
         case .status(let id):
             reported = missing

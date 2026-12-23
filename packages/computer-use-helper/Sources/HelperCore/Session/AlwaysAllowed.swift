@@ -15,13 +15,6 @@ public struct AlwaysAllowedApp: Codable, Equatable, Sendable {
     var wasStopped = false
 }
 
-/// Where the list is kept: a place no other process can write to, or none.
-@MainActor public protocol Vault: AnyObject {
-    /// `nil` when this build has no such place. Then nothing can be allowed for good.
-    func read() -> Data?
-    func write(_ data: Data) -> Bool
-}
-
 /// The person's "Always allow this app". Only an answer in the panel adds to it. It is read anew
 /// every time, because another helper of this login may have changed it.
 @MainActor struct AlwaysAllowed {
@@ -29,10 +22,7 @@ public struct AlwaysAllowedApp: Codable, Equatable, Sendable {
 
     var isAvailable: Bool { vault.read() != nil }
 
-    var apps: [AlwaysAllowedApp] {
-        guard let data = vault.read(), !data.isEmpty else { return [] }
-        return (try? JSONDecoder().decode([AlwaysAllowedApp].self, from: data)) ?? []
-    }
+    var apps: [AlwaysAllowedApp] { Kept(from: vault).apps }
 
     /// Whether `app`, signed as it was then, may be used in `mode` without a question.
     func covers(_ app: MacApp, _ mode: Mode) -> Bool {
@@ -65,7 +55,9 @@ public struct AlwaysAllowedApp: Codable, Equatable, Sendable {
     }
 
     @discardableResult private func save(_ apps: [AlwaysAllowedApp]) -> Bool {
-        (try? JSONEncoder().encode(apps)).map(vault.write) ?? false
+        var kept = Kept(from: vault)
+        kept.apps = apps
+        return kept.save(to: vault)
     }
 }
 

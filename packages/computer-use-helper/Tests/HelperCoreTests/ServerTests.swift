@@ -67,7 +67,7 @@ private final class ShortFolder: Sendable {
     let rig = Rig()
     private let short: ShortFolder
     var data: String { short.path }
-    var hello: String { #"{ "type": "hello", "protocol": 1, "daemonVersion": "t" }"# }
+    var hello: String { #"{ "type": "hello", "protocol": 1, "daemonVersion": "t", "switchId": "s_1" }"# }
 
     init() throws { short = try ShortFolder() }
 
@@ -92,7 +92,7 @@ private final class ShortFolder: Sendable {
         let (server, socket) = try serve()
         let daemon = try Client(socket)
         daemon.send(hello)
-        #expect(await daemon.types(2) == ["hello", "ping"])
+        #expect(await daemon.types(2).first == "hello")
         #expect(try await Client(socket).types(1) == [])
         daemon.send(#"{ "type": "status", "id": 7 }"#)
         #expect(await daemon.types(20).contains("status"))
@@ -108,9 +108,9 @@ private final class ShortFolder: Sendable {
     @Test func aBusyHelperStillSendsItsHeartbeat() async throws {
         let daemon = try Client(try serve().1)
         daemon.send(hello)
-        #expect(await daemon.types(2) == ["hello", "ping"])
+        #expect(await daemon.types(2).first == "hello")
         let beats = Counter()
-        Thread.detachNewThread { while daemon.next() == "ping" { beats.add() } }
+        Thread.detachNewThread { while let type = daemon.next() { if type == "ping" { beats.add() } } }
         usleep(400_000)
         #expect(beats.value >= 4)
     }

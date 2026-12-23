@@ -37,6 +37,7 @@ mod session;
 ))]
 mod signature;
 mod state;
+mod switch;
 mod view;
 
 pub use config::{Change, ComputerConfig, OnChange, SETTING_CATEGORY, SETTING_KEY, Timing};

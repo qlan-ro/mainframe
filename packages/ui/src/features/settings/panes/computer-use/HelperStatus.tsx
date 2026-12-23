@@ -43,6 +43,8 @@ function statusText({ state, app, starting, mac }: HelperStatusProps): string {
   switch (state.state) {
     case 'helperIncompatible':
       return `It has another version than Mainframe. Restart Mainframe on ${mac} to fix that.`;
+    case 'unconfirmed':
+      return `Confirm in the panel on ${mac}’s screen that you want this on.`;
     case 'permissionMissing':
       return app === 'running'
         ? 'It needs permission from macOS. Start with “Show setup”, which asks macOS for it. After that, the helper is listed in System Settings:'

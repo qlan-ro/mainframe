@@ -759,11 +759,14 @@ helper signed with it, which the desktop app doesn't ship yet.
 
 | Method & Path | Purpose | Response |
 |---|---|---|
-| `GET /api/computer` | Whether this computer can have Computer Use and where its helper stands, whatever its chats do | `{ supported, state }`: `supported` only on a person's own Mac; `state` is `{ state, … }` as below, one of `off`, `helperMissing`, `helperIncompatible`, `permissionMissing` or `ready` |
-| `GET /api/chats/{chatId}/computer` | Where Computer Use stands for the chat | `{ state, … }`: `off`, `helperMissing`, `helperIncompatible`, `permissionMissing` (`missing`), `ready`, `waitingForApproval`, `active` (`app`, `mode`, and `pressWaiting: true` while one risky button waits for approval), `stopped` (`reason`: `person`, `appQuit`, `appReplaced`, `screenLocked` or `processEnded`) or `disconnected`; `404` for an unknown chat |
+| `GET /api/computer` | Whether this computer can have Computer Use and where its helper stands, whatever its chats do | `{ supported, state }`: `supported` only on a person's own Mac; `state` is `{ state, … }` as below, one of `off`, `helperMissing`, `helperIncompatible`, `unconfirmed`, `permissionMissing` or `ready` |
+| `GET /api/chats/{chatId}/computer` | Where Computer Use stands for the chat | `{ state, … }`: `off`, `helperMissing`, `helperIncompatible`, `unconfirmed`, `permissionMissing` (`missing`), `ready`, `waitingForApproval`, `active` (`app`, `mode`, and `pressWaiting: true` while one risky button waits for approval), `stopped` (`reason`: `person`, `appQuit`, `appReplaced`, `screenLocked` or `processEnded`) or `disconnected`; `404` for an unknown chat |
 | `POST /api/chats/{chatId}/computer/stop` | The person's Stop: end the running action, the open question and the approval, and refuse new requests until the person writes to the chat again, which also ends the `stopped` state | `okEmpty`, also when there was nothing to end; `404` for an unknown chat |
 | `GET /api/computer/always-allowed` | The apps the person always allows, in every chat | `AlwaysAllowedApp[]`: `{ entryId, name, bundleId, signer?, mode, allowedAt }`; `503` while Computer Use is off or the helper isn't connected |
 | `DELETE /api/computer/always-allowed/{entryId}` | Take one back. A chat that has the app because of it loses it | The apps that are left, also for an unknown `entryId`; `503` as above |
+
+Switching `computerUse.enabled` on only asks for it: the state is `unconfirmed` until the person says yes in the helper's
+own panel, and a no switches the setting off again. Switching it off needs no answer.
 
 No route asks for an app, approves one or adds one to the always allowed ones: an agent with a shell can call every route
 on loopback. Only a chat's own MCP credential can ask, and only the person's answer in

@@ -138,6 +138,8 @@ public struct Allowed: Equatable, Sendable {
     func confirm(_ subject: Subject, _ question: Question, answered: @escaping @MainActor (Bool) -> Void)
     /// Says that macOS now asks about the app too, and lets the person give up.
     func waitForMacOS(_ question: Question, gaveUp: @escaping @MainActor () -> Void)
+    /// Asks whether agents may ask for apps at all.
+    func switchOn(answered: @escaping @MainActor (Bool) -> Void)
     func takeDown()
 }
 

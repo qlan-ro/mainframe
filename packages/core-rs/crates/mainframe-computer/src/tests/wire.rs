@@ -80,6 +80,7 @@ async fn only_a_peer_that_proved_itself_takes_the_single_place() {
     let mut second = UnixStream::connect(&rig.socket).await.unwrap();
     let hello = ToHelper::Hello {
         protocol: PROTOCOL_VERSION,
+        switch_id: "s_1".into(),
         daemon_version: "second".into(),
     };
     crate::frame::write_frame(&mut second, &hello, 1_024)

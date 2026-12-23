@@ -29,9 +29,20 @@ final class Client: @unchecked Sendable {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(socket, $0, size) }
         }
         guard result == 0 else { throw Failure(description: "no helper listens on \(path)") }
-        try send(["type": "hello", "protocol": Limits.protocolVersion, "daemonVersion": "measure"])
+        try send(["type": "hello", "protocol": Limits.protocolVersion, "daemonVersion": "measure", "switchId": "measure"])
         Thread.detachNewThread { [self] in
             while (try? send(["type": "ping", "chatId": Self.chat])) != nil { sleep(1) }
+        }
+        try waitForSwitch()
+    }
+
+    /// The person confirms once that Computer Use is on.
+    private func waitForSwitch() throws {
+        while true {
+            let message = try JSONSerialization.jsonObject(with: try receive()) as? Message
+            guard message?["type"] as? String == "switch" else { continue }
+            if message?["state"] as? String == "on" { return }
+            if message?["state"] as? String == "refused" { throw Failure(description: "Computer Use stayed off") }
         }
     }
 

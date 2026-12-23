@@ -44,11 +44,8 @@ impl ComputerUse {
     /// The setting changed. Switched off, every grant is gone when this
     /// returns, however fast it is switched on again.
     pub async fn refresh(&self) {
-        let link = self.state.lock_recover().link.clone();
-        if let Some(link) = link
-            && !self.enabled().await
-        {
-            self.disconnected(&link);
+        if !self.enabled().await {
+            self.switched_off().await;
         }
         self.wake.notify_one();
         (self.config.on_change)(Change::All);

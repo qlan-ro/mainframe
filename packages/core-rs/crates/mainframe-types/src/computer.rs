@@ -72,6 +72,8 @@ pub enum ComputerState {
     HelperMissing,
     /// The helper speaks another version of the protocol.
     HelperIncompatible,
+    /// The person hasn't confirmed in the helper's panel that Computer Use is on.
+    Unconfirmed,
     PermissionMissing {
         missing: Vec<ComputerPermission>,
     },

@@ -9,7 +9,9 @@ struct MessageTests {
     @Test func theDocumentsRequestsAreRead() throws {
         let grant = GrantName(chatId: "chat_1", grantId: "g_81f0")
         let cases: [(String, Incoming)] = [
-            (#"{ "type": "hello", "protocol": 1, "daemonVersion": "1.2.0" }"#, .hello(protocol: 1)),
+            (#"{ "type": "hello", "protocol": 1, "daemonVersion": "1.2.0", "switchId": "s_1" }"#, .hello(protocol: 1, switchId: "s_1")),
+            (#"{ "type": "hello", "protocol": 2 }"#, .hello(protocol: 2, switchId: "")),
+            (#"{ "type": "switchedOff" }"#, .switchedOff),
             (#"{ "type": "ping", "chatId": "chat_1" }"#, .ping(chatId: "chat_1")),
             (#"{ "type": "ping", "chatId": null }"#, .ping(chatId: nil)),
             (#"{ "type": "status", "id": 1 }"#, .status(id: 1)),
@@ -70,6 +72,12 @@ struct MessageTests {
         encoder.outputFormatting = .sortedKeys
         let json = String(decoding: try encoder.encode(Outgoing.waitingForPerson(chatId: "c", true)), as: UTF8.self)
         #expect(json == #"{"chatId":"c","type":"waitingForPerson","waiting":true}"#)
+    }
+
+    @Test func theSwitchSaysWhereItStands() throws {
+        let messages = try [SwitchState.waiting, .on, .refused].map { try JSONEncoder().encode(Outgoing.switched($0)) }
+        let states = try messages.map { try JSONDecoder().decode([String: String].self, from: $0) }
+        #expect(states == ["waiting", "on", "refused"].map { ["type": "switch", "state": $0] })
     }
 
     @Test func aFrameIsBigEndianAndABadOneNamesItsFaultOnly() throws {

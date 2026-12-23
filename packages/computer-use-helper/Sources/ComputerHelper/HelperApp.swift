@@ -25,6 +25,7 @@ import os
                 engine: MacEngine(), apps: MacApps(), panels: MacPanels(), sign: MacSign(),
                 permissions: MacPermissions(personWatch: personWatch), clock: SystemClock(), vault: Self.vault))
         super.init()
+        session.onSwitchedOn = { [weak self] in self?.introduce() }
         personWatch.acted = { [weak self] pid, isHolding in self?.session.personActed(in: pid, isHolding: isHolding) }
     }
 
@@ -44,7 +45,6 @@ import os
             return NSApp.terminate(nil)
         }
         self.server = server
-        introduce()
         checkPermissions()
     }
 
@@ -63,7 +63,7 @@ import os
     private static var vault: any Vault {
         #if DEVELOPMENT_ACCEPTS_ANY_DAEMON
             let id = Bundle.main.bundleIdentifier ?? "computer-helper"
-            return FileVault(URL.applicationSupportDirectory.appending(path: "\(id)/always-allowed.json"))
+            return FileVault(URL.applicationSupportDirectory.appending(path: "\(id)/kept.json"))
         #else
             return KeychainVault()
         #endif

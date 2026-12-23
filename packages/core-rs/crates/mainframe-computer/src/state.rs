@@ -14,6 +14,8 @@ use crate::session::{Answer, End, Session};
 pub(crate) struct State {
     pub link: Option<Arc<Link>>,
     pub missing: Vec<ComputerPermission>,
+    /// The person hasn't confirmed in the helper's panel that Computer Use is on.
+    pub unconfirmed: bool,
     /// The protocol of a helper that speaks another one, until one fits.
     pub incompatible: Option<u32>,
     pub session: Option<Arc<Session>>,
@@ -59,6 +61,9 @@ impl State {
                 Some(_) => ComputerState::HelperIncompatible,
                 None => ComputerState::HelperMissing,
             };
+        }
+        if self.unconfirmed {
+            return ComputerState::Unconfirmed;
         }
         if self.missing.is_empty() {
             return ComputerState::Ready;

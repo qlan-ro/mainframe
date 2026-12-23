@@ -49,6 +49,7 @@ const STATES: Partial<Record<ComputerState['state'], string>> = {
   off: 'switched off',
   helperMissing: 'helper not running',
   helperIncompatible: 'helper has another version',
+  unconfirmed: 'not confirmed on the Mac yet',
   permissionMissing: 'macOS permission missing',
   waitingForApproval: 'not answered yet',
   ready: 'ready',

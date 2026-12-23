@@ -46,6 +46,9 @@ impl ComputerUse {
             return Err(ComputerError::Off);
         }
         let state = self.state.lock_recover();
+        if state.unconfirmed {
+            return Err(ComputerError::Unconfirmed);
+        }
         state.link.clone().ok_or(match state.incompatible {
             Some(_) => ComputerError::HelperIncompatible,
             None => ComputerError::HelperMissing,
@@ -87,6 +90,7 @@ impl ComputerUse {
         let session = {
             let mut state = self.state.lock_recover();
             state.link = None;
+            state.unconfirmed = false;
             state.missing.clear();
             state.session.clone()
         };

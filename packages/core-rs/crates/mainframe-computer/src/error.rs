@@ -7,6 +7,10 @@ pub enum ComputerError {
     Off,
     #[error("Mainframe's Computer Use helper isn't running on this Mac.")]
     HelperMissing,
+    #[error(
+        "Computer Use isn't confirmed yet. Ask the person to answer the panel on this Mac's screen."
+    )]
+    Unconfirmed,
     #[error("Mainframe and its Computer Use helper have different versions. Restart Mainframe.")]
     HelperIncompatible,
     #[error("The person said no. Don't ask again unless they tell you to.")]
@@ -22,8 +26,9 @@ pub enum ComputerError {
     #[error("The app was approved, but it didn't start or quit again.")]
     NotRunning,
     #[error(
-        "Computer Use never works with this app. That goes for Mainframe, terminals, code \
-         editors, password managers, System Settings and macOS's own dialogs."
+        "Computer Use never works with this app. That goes for Mainframe and other coding agents, \
+         terminals, code editors, automation, launcher and remote desktop apps, password managers, \
+         System Settings and macOS's own dialogs."
     )]
     Blocked,
     #[error("Somebody said no a moment ago. Wait, and ask again only if the person tells you to.")]

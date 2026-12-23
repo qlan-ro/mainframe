@@ -83,6 +83,23 @@ it('is off until the person switches it on, and then follows the helper as it st
   expect(await screen.findByTestId('computer-use-apps-empty')).toBeInTheDocument();
 });
 
+it('goes back to off when the person says no in the helper’s panel', async () => {
+  daemon.host = host({ state: 'off' });
+  render(<ComputerUsePane port={1} />);
+  const toggle = await screen.findByRole('switch', { name: /^Let agents use apps/ });
+  daemon.host = host({ state: 'unconfirmed' });
+  fireEvent.click(toggle);
+  await waitFor(() => expect(toggle).toBeChecked());
+  await act(async () => heard.forEach((listener) => listener({ type: 'computer.updated' })));
+  expect(screen.getByTestId('computer-use-helper')).toHaveTextContent('Confirm in the panel');
+  expect(screen.queryByTestId('computer-use-apps-empty')).toBeNull();
+
+  daemon.host = host({ state: 'off' });
+  await act(async () => heard.forEach((listener) => listener({ type: 'computer.updated' })));
+  expect(toggle).not.toBeChecked();
+  expect(screen.queryByTestId('computer-use-helper')).toBeNull();
+});
+
 it.each<[string, ComputerState, string]>([
   ['a helper that is not there', { state: 'helperMissing' }, 'Restart Mainframe'],
   ['another version', { state: 'helperIncompatible' }, 'another version'],
