@@ -76,6 +76,7 @@ it('revokes and grants a live membership on one worker, replaying an uncertain r
   await user.click(dialog.getByRole('button', { name: 'Revoke access' }));
   await user.click(await dialog.findByRole('button', { name: 'Retry' }));
   await user.click(await screen.findByRole('button', { name: 'Grant access for Rae' }));
+  expect(screen.getByRole('alertdialog')).toHaveTextContent(/Whoever runs the server has to start it there before Rae/);
   await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Grant access' }));
   const writes = transport.mock.calls.flat().filter((req) => req.method === 'PUT');
   expect(writes[0]).toMatchObject({

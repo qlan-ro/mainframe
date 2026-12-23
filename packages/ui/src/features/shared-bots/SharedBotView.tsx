@@ -8,7 +8,7 @@ import { draftKey } from './drafts';
 import { SharedBotThread } from './SharedBotThread';
 import { useBotSession, type SessionState } from './use-bot-session';
 
-function Notice({ state }: { state: SessionState }) {
+function Notice({ state, worker }: { state: SessionState; worker: string }) {
   if (state.status === 'lost')
     return (
       <Alert variant="fail" data-testid="shared-bot-lost">
@@ -27,7 +27,8 @@ function Notice({ state }: { state: SessionState }) {
         <div className="min-w-0 space-y-1">
           <p className="font-medium text-foreground">Waiting for the bot’s worker</p>
           <p className="text-muted-foreground">
-            The conversation is hidden until the worker answers and access is checked again.
+            The conversation is hidden until the worker answers and access is checked again. If this bot has never
+            answered, whoever runs {worker} has to start the bot’s service there.
           </p>
         </div>
       </div>
@@ -82,7 +83,7 @@ export function SharedBotView({ scope, localId, bot, sessionId, onAsk }: Props) 
         </div>
       ) : (
         <div className="mx-auto w-full max-w-xl p-5">
-          <Notice state={state} />
+          <Notice state={state} worker={bot.workerName} />
         </div>
       )}
     </section>

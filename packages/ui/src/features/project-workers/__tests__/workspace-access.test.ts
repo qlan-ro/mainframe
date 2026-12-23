@@ -144,7 +144,7 @@ it.each([
   [
     'an unhealthy worker',
     (t: Rig) => t.health.mockResolvedValue(new Response(null, { status: 503 })),
-    /Couldn’t reach/,
+    /Couldn’t reach.*Check your connection.*ask the project’s owner whether your workspace has been started/,
   ],
 ])('explains %s without raw service text and stays on the personal workspace', async (_name, setup, message) => {
   const test = rig();

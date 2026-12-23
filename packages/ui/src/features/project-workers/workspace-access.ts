@@ -140,7 +140,8 @@ const OPEN_FAILURE: Record<WorkerFailure, string> = {
   denied: 'You no longer have access to this project worker.',
   changed: 'This project worker changed. Refresh the project and choose it again.',
   rejected: 'Couldn’t open your workspace on this project worker. Try again.',
-  uncertain: 'Couldn’t reach this project worker. Check your connection and try again.',
+  uncertain:
+    'Couldn’t reach this project worker. Check your connection and try again. If you got access recently, ask the project’s owner whether your workspace has been started on the server.',
 };
 
 const openFailed = (error: unknown) => new Error(OPEN_FAILURE[workerFailure(error)]);
