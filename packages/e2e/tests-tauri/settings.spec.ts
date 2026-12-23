@@ -65,6 +65,7 @@ import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
 import { closeMenus, waitForDialogScrimsGone } from '../helpers/tauri/menus.js';
 import { waitConnected } from '../helpers/tauri/wait.js';
+import { openModelPicker, pickModel } from '../helpers/tauri/model-picker.js';
 import { daemonFetch } from '../fixtures/daemon.js';
 import { openChats, openView } from '../helpers/tauri/navigation.js';
 
@@ -491,18 +492,9 @@ test.describe('§settings tuning inheritance', () => {
     // (chat override → provider default → model default). A fresh chat has no
     // override, so it inherits the provider default set above.
     const opusId = 'claude-opus-4-5-20251001';
-    // Every open of this picker goes through closeMenus: the picker stays open across
-    // picks, so a trigger click on an open one would close it, and a click that lands
-    // inside a CLOSING picker's exit animation is swallowed outright (see
-    // composer.spec.ts's TODO(bug) on the same wart).
-    await closeMenus(page);
-    const openOpusTuning = async () => {
-      await closeMenus(page);
-      await page.getByTestId('composer-model-select').click();
-      await page.getByTestId(`composer-model-select-option-${opusId}`).click();
-      await expect(page.getByTestId(`composer-model-${opusId}-tuning`)).toBeVisible({ timeout: 5_000 });
-    };
-    await openOpusTuning();
+    await openModelPicker(page);
+    await pickModel(page, opusId);
+    await expect(page.getByTestId(`composer-model-${opusId}-tuning`)).toBeVisible({ timeout: 5_000 });
     await expect(page.getByTestId(`composer-model-${opusId}-effort-high`)).toHaveAttribute('data-state', 'checked');
 
     // Explicitly override the per-chat effort to 'low'.

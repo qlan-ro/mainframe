@@ -432,7 +432,7 @@ test.describe('§tool-cards — MCP pill (mcp-tool)', () => {
     await expect(done.getByTestId('chat-call-result')).toContainText('In Progress');
 
     const failed = rows.nth(1);
-    await expect(failed).toContainText('failed');
+    await expect(failed).toContainText('Failed to call');
     await expect(failed.getByTestId('chat-call-body')).toContainText('Error');
     await expect(page.locator('[data-activity-group]')).toContainText('Called Linear 2 times, 1 failed');
   });
