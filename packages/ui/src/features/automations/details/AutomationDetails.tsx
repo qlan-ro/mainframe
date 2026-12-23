@@ -16,6 +16,8 @@ import { useNow } from '@/lib/use-now';
 import { useAutomationsNav } from '../data/use-automations-nav';
 import { selectAutomationById, useAutomationsStore } from '../data/use-automations-store';
 import { runsForAutomation } from '../data/library-cache';
+import { useAutomationsLibraryView, useReloadLibrary } from '../data/use-automations-scope';
+import { LoadState } from '../parts/LoadState';
 import { RUN_STATUS_LABEL } from '../library/LastRunPill';
 import { DetailsOverview } from './DetailsOverview';
 import { DetailsHeaderActions } from './DetailsHeaderActions';
@@ -30,6 +32,8 @@ export function AutomationDetails() {
   const automation = useAutomationsStore(selectAutomationById(automationId));
   const libraries = useAutomationsStore((s) => s.libraries);
   const catalog = useAutomationsStore((s) => s.catalog);
+  const library = useAutomationsLibraryView();
+  const reload = useReloadLibrary();
   const now = useNow();
 
   const runs = useMemo(
@@ -48,6 +52,14 @@ export function AutomationDetails() {
   }, [automationId]);
 
   if (!automationId) return null;
+
+  if (!automation && (library.error != null || library.loadedAt == null)) {
+    return (
+      <div className="grid h-full place-items-center p-[32px]">
+        <LoadState what="this automation" error={library.error} onRetry={reload} testId="automations-details" />
+      </div>
+    );
+  }
 
   if (!automation) {
     return (
@@ -77,7 +89,14 @@ export function AutomationDetails() {
         <DetailsHeaderActions automation={automation} />
       </AutomationsHeaderPortal>
 
-      <RunsColumn runs={runs} selectedRunId={selectedRunId} onSelect={selectRun} />
+      <RunsColumn
+        runs={runs}
+        runsUnknown={library.runsUnknown.includes(automation.id)}
+        loadError={library.error}
+        onRetry={reload}
+        selectedRunId={selectedRunId}
+        onSelect={selectRun}
+      />
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         {selectedRun ? (

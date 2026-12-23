@@ -2,18 +2,63 @@
  * RunTrace — a run's step timeline, fetched on demand and again on every
  * `runRevisions` bump. Resolves everything off `runId` through the store.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Play, Square, Zap } from 'lucide-react';
 import { mfToast } from '@/lib/toast';
 import { openSessionById } from '@/lib/session-nav';
 import type { AutomationRunSummary, AutomationTimelineEntry } from '../contract';
 import { useAutomationsNav } from '../data/use-automations-nav';
 import { selectAutomationById, selectRunById, useAutomationsStore } from '../data/use-automations-store';
+import { LoadState } from '../parts/LoadState';
 import { RunNodes } from './RunNodes';
 import { buildRunTree } from './run-timeline';
+import { useRunTimeline } from './use-run-timeline';
 
 function errorMessage(err: unknown): string | undefined {
   return err instanceof Error ? err.message : undefined;
+}
+
+function RunTimelineBody({
+  run,
+  timeline,
+  defaultOpen,
+  onInteractionSubmitted,
+}: {
+  run: AutomationRunSummary;
+  timeline: AutomationTimelineEntry[];
+  defaultOpen?: boolean;
+  onInteractionSubmitted: () => void;
+}) {
+  const interactions = useAutomationsStore((s) => s.interactions);
+  const catalog = useAutomationsStore((s) => s.catalog);
+  const automation = useAutomationsStore(selectAutomationById(run.automationId));
+  const nodes = buildRunTree(automation?.definition.steps ?? [], timeline, run.status);
+  // Some failures happen between steps (a repeat whose value is not a list, a
+  // loop that used up its passes), so no step's record carries the reason.
+  const unrecordedError = timeline.some((entry) => entry.error === run.error) ? null : run.error;
+
+  if (nodes.length === 0 && !unrecordedError) {
+    return (
+      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Zap size={14} aria-hidden />
+        No steps have run yet.
+      </div>
+    );
+  }
+  return (
+    <>
+      <RunNodes
+        nodes={nodes}
+        defaultOpen={defaultOpen}
+        context={{ catalog, interactions, onOpenChat: openSessionById, onInteractionSubmitted }}
+      />
+      {unrecordedError && (
+        <p data-testid="automations-run-error" className="mt-3 text-xs leading-relaxed wrap-anywhere text-fail">
+          {unrecordedError}
+        </p>
+      )}
+    </>
+  );
 }
 
 export interface RunTraceProps {
@@ -24,34 +69,14 @@ export interface RunTraceProps {
 
 export function RunTrace({ runId, forceOpenDefault = false }: RunTraceProps) {
   const selectRun = useAutomationsNav((s) => s.selectRun);
-  const interactions = useAutomationsStore((s) => s.interactions);
-  const catalog = useAutomationsStore((s) => s.catalog);
   const gateway = useAutomationsStore((s) => s.gateway);
   const patchRun = useAutomationsStore((s) => s.patchRun);
-  const runRev = useAutomationsStore((s) => s.runRevisions[runId] ?? 0);
 
   const run = useAutomationsStore(selectRunById(runId));
-  const automation = useAutomationsStore(selectAutomationById(run?.automationId ?? null));
 
-  const [timeline, setTimeline] = useState<AutomationTimelineEntry[]>([]);
+  const { timeline, error, reload } = useRunTimeline(runId);
   const [cancelling, setCancelling] = useState(false);
   const [starting, setStarting] = useState(false);
-
-  const refetchTimeline = useCallback(async () => {
-    try {
-      setTimeline(await gateway.getRunTimeline(runId));
-    } catch (err) {
-      mfToast.error('Could not load the run timeline', { description: errorMessage(err) });
-    }
-  }, [gateway, runId]);
-
-  // Keyed on runId and runRev, a per-run counter `patchRun` bumps on every
-  // applied update — the daemon emits `automation.run.updated` per step
-  // transition, not just on a run-level status change, so status alone
-  // under-refetches.
-  useEffect(() => {
-    void refetchTimeline();
-  }, [runId, runRev]);
 
   async function handleRunAgain(): Promise<void> {
     if (!run || starting) return;
@@ -92,10 +117,6 @@ export function RunTrace({ runId, forceOpenDefault = false }: RunTraceProps) {
   }
 
   const cancellable = run.status === 'running' || run.status === 'waiting';
-  const nodes = buildRunTree(automation?.definition.steps ?? [], timeline, run.status);
-  // Some failures happen between steps (a repeat whose value is not a list, a
-  // loop that used up its passes), so no step's record carries the reason.
-  const unrecordedError = timeline.some((entry) => entry.error === run.error) ? null : run.error;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -128,28 +149,18 @@ export function RunTrace({ runId, forceOpenDefault = false }: RunTraceProps) {
         data-testid="automations-run-timeline"
         className="min-h-0 flex-1 overflow-y-auto px-[16px] pt-[14px] pb-[22px]"
       >
-        {nodes.length === 0 && !unrecordedError && (
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Zap size={14} aria-hidden />
-            No steps have run yet.
-          </div>
+        {(timeline == null || error != null) && (
+          <LoadState what="this run" error={error} onRetry={reload} testId="automations-run-load" />
         )}
-        <RunNodes
-          // Another run starts with fresh rows, so each row's open state is decided again.
-          key={runId}
-          nodes={nodes}
-          defaultOpen={forceOpenDefault || undefined}
-          context={{
-            catalog,
-            interactions,
-            onOpenChat: openSessionById,
-            onInteractionSubmitted: () => void refetchTimeline(),
-          }}
-        />
-        {unrecordedError && (
-          <p data-testid="automations-run-error" className="mt-3 text-xs leading-relaxed wrap-anywhere text-fail">
-            {unrecordedError}
-          </p>
+        {timeline && (
+          <RunTimelineBody
+            // Another run starts with fresh rows, so each row's open state is decided again.
+            key={runId}
+            run={run}
+            timeline={timeline}
+            defaultOpen={forceOpenDefault || undefined}
+            onInteractionSubmitted={reload}
+          />
         )}
       </div>
     </div>

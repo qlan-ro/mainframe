@@ -89,8 +89,29 @@ it('opens an automation that never ran on its overview, headed by its name and p
 
 it("shows a not-found state when the automation id doesn't match a definition", () => {
   useAutomationsNav.setState({ detailsAutomationId: 'missing' });
+  useAutomationsStore.setState({ libraries: { all: { ...EMPTY_LIBRARY, loadedAt: 1 } } });
   open();
   expect(screen.getByTestId('automations-details-not-found')).toBeInTheDocument();
+});
+
+it('offers Retry for an automation the list could not load, and for a run history that failed', async () => {
+  const listAutomations = vi.fn<AutomationsGateway['listAutomations']>().mockRejectedValueOnce(new Error('down'));
+  const listRuns = vi.fn<AutomationsGateway['listRuns']>().mockRejectedValueOnce(new Error('locked'));
+  listAutomations.mockResolvedValue([AUTOMATION]);
+  listRuns.mockResolvedValue([run('r1', 500)]);
+  useAutomationsStore.setState({ libraries: {} });
+  open({ listAutomations, listRuns });
+  expect(screen.getByTestId('automations-details-loading')).toBeInTheDocument();
+  await act(() => useAutomationsStore.getState().loadLibrary(null));
+  expect(screen.getByRole('alert')).toHaveTextContent('Could not load this automation.down');
+
+  await click('details-retry');
+  expect(await screen.findByTestId('automations-runs-error')).toHaveTextContent('Could not load the runs.locked');
+  expect(screen.queryByTestId('automations-runs-empty')).not.toBeInTheDocument();
+
+  await click('runs-retry');
+  expect(await screen.findByTestId('automations-runs-row-r1')).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
 
 it('Edit opens the editor on top of details, keeping the automation and run to come back to', async () => {

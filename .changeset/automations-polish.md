@@ -7,3 +7,5 @@ Automation runs now show the steps inside repeat, loop, retry, parallel and if b
 Choosing One-off for a schedule fills in the next full hour, and an empty date is an error that blocks saving.
 
 The automation editor asks before it discards unsaved changes, and its extra Back button is gone.
+
+When automations, a run or the run history fail to load, the view says so and offers Retry instead of looking empty.

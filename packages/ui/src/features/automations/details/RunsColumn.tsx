@@ -12,6 +12,7 @@ import { Hint } from '@/components/ui/hint';
 import { formatRelativeTime } from '@/features/sessions/view-model/relative-time';
 import type { AutomationRunSummary } from '../contract';
 import { RUN_STATUS_DOT_CLASS, RUN_STATUS_LABEL } from '../library/LastRunPill';
+import { LoadState } from '../parts/LoadState';
 import { formatDuration } from '../run/run-timeline';
 
 function RunGlyph({ status }: { status: AutomationRunSummary['status'] }) {
@@ -62,11 +63,16 @@ function RunRow({
 
 export interface RunsColumnProps {
   runs: AutomationRunSummary[];
+  /** The run history failed to load, so an empty list does not mean "never ran". */
+  runsUnknown: boolean;
+  /** Null while a retry is on its way. */
+  loadError: string | null;
+  onRetry: () => void;
   selectedRunId: string | null;
   onSelect: (runId: string | null) => void;
 }
 
-export function RunsColumn({ runs, selectedRunId, onSelect }: RunsColumnProps) {
+export function RunsColumn({ runs, runsUnknown, loadError, onRetry, selectedRunId, onSelect }: RunsColumnProps) {
   const now = useNow();
   return (
     <div
@@ -85,21 +91,26 @@ export function RunsColumn({ runs, selectedRunId, onSelect }: RunsColumnProps) {
       >
         Overview
       </button>
-      {runs.length === 0 ? (
-        <div data-testid="automations-runs-empty" className="px-[10px] py-[7px] text-xs text-muted-foreground">
-          No runs yet
+      {runsUnknown && (
+        <div className="px-[10px] py-[7px]">
+          <LoadState what="the runs" error={loadError} onRetry={onRetry} testId="automations-runs" />
         </div>
-      ) : (
-        runs.map((run) => (
-          <RunRow
-            key={run.id}
-            run={run}
-            now={now}
-            selected={run.id === selectedRunId}
-            onSelect={() => onSelect(run.id)}
-          />
-        ))
       )}
+      {runs.length === 0
+        ? !runsUnknown && (
+            <div data-testid="automations-runs-empty" className="px-[10px] py-[7px] text-xs text-muted-foreground">
+              No runs yet
+            </div>
+          )
+        : runs.map((run) => (
+            <RunRow
+              key={run.id}
+              run={run}
+              now={now}
+              selected={run.id === selectedRunId}
+              onSelect={() => onSelect(run.id)}
+            />
+          ))}
     </div>
   );
 }

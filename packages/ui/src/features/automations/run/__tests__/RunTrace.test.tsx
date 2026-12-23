@@ -3,7 +3,7 @@
  * the `runId` prop through the store. A single row's own rendering is `RunStepRow.test.tsx`.
  */
 import { beforeEach, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AutomationRunSummary, AutomationSummary, AutomationTimelineEntry } from '../../contract';
 import type { AutomationsGateway } from '../../data/gateway';
@@ -101,7 +101,7 @@ it('refetches the timeline when a live update patches the open run', async () =>
   seed([run({ status: 'running', finishedAt: null })], { getRunTimeline });
   render(<RunTrace runId="run-1" />);
   await waitFor(() => expect(getRunTimeline).toHaveBeenCalledExactlyOnceWith('run-1'));
-  expect(screen.getByText('No steps have run yet.')).toBeInTheDocument();
+  expect(await screen.findByText('No steps have run yet.')).toBeInTheDocument();
 
   useAutomationsStore.getState().patchRun(run({ status: 'running', finishedAt: null }));
 
@@ -113,4 +113,34 @@ it('says so when the run id is unknown', () => {
   seed([]);
   render(<RunTrace runId="missing-run" />);
   expect(screen.getByTestId('automations-run-not-found')).toBeInTheDocument();
+});
+
+it('says it is loading until the first answer, then offers Retry in place of the empty text when that fails', async () => {
+  const getRunTimeline = vi.fn<AutomationsGateway['getRunTimeline']>().mockRejectedValueOnce(new Error('Timed out'));
+  getRunTimeline.mockResolvedValue([entry('list-prs', { kind: 'run_action' })]);
+  seed([run()], { getRunTimeline });
+  render(<RunTrace runId="run-1" />);
+  expect(screen.getByRole('status')).toHaveTextContent('Loading this run…');
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not load this run.Timed out');
+  expect(screen.queryByText('No steps have run yet.')).not.toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(await screen.findByTestId('automations-run-step-list-prs')).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+it("never shows one run's steps under another, even when the first answer comes last", async () => {
+  const answers: Record<string, (entries: AutomationTimelineEntry[]) => void> = {};
+  const getRunTimeline = (runId: string) =>
+    new Promise<AutomationTimelineEntry[]>((resolve) => {
+      answers[runId] = resolve;
+    });
+  seed([run(), run({ id: 'run-2' })], { getRunTimeline });
+  const { rerender } = render(<RunTrace runId="run-1" />);
+  rerender(<RunTrace runId="run-2" />);
+  await act(async () => answers['run-2']!([entry('repeat-prs')]));
+  await act(async () => answers['run-1']!([entry('list-prs')]));
+  expect(screen.queryByTestId('automations-run-step-list-prs')).not.toBeInTheDocument();
+  expect(screen.getByTestId('automations-run-step-repeat-prs')).toBeInTheDocument();
 });

@@ -1,8 +1,10 @@
-import { fireEvent, render as rtlRender, screen } from '@testing-library/react';
+import { act, fireEvent, render as rtlRender, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useSessionFilters } from '@/store/session-filters';
 import { AutomationsView } from '../AutomationsView';
+import { createFakeGateway } from '../data/__tests__/fake-gateway';
+import type { AutomationsGateway } from '../data/gateway';
 import { EMPTY_LIBRARY } from '../data/library-cache';
 import { useAutomationsNav } from '../data/use-automations-nav';
 import { useAutomationsStore } from '../data/use-automations-store';
@@ -40,7 +42,7 @@ beforeEach(() => {
 });
 
 it('offers the two creation cards when the scope has no automations at all', () => {
-  useAutomationsStore.setState({ libraries: {} });
+  useAutomationsStore.setState({ libraries: { all: { ...EMPTY_LIBRARY, loadedAt: 1 } } });
   render();
   expect(screen.getByTestId('automations-blank')).toBeInTheDocument();
   expect(screen.queryByTestId('automations-empty')).toBeNull();
@@ -61,4 +63,22 @@ it('opening an automation replaces an open editor or describe flow with its over
   render();
   expect(await findSection('details')).toBeInTheDocument();
   expect(screen.getByTestId('automations-runs-overview')).toHaveAttribute('aria-pressed', 'true');
+});
+
+it('says it is loading until the first answer, then offers Retry in place of the creation cards when that fails', async () => {
+  const listAutomations = vi
+    .fn<AutomationsGateway['listAutomations']>()
+    .mockRejectedValueOnce(new Error('Daemon is down'));
+  listAutomations.mockResolvedValue([DEFINITION]);
+  useAutomationsStore.setState({ libraries: {}, gateway: createFakeGateway({ listAutomations }) });
+  render();
+  expect(screen.getByRole('status')).toHaveTextContent('Loading your automations…');
+
+  await act(() => useAutomationsStore.getState().loadLibrary(null));
+  expect(screen.getByRole('alert')).toHaveTextContent('Could not load your automations.Daemon is down');
+  expect(screen.queryByTestId('automations-blank')).toBeNull();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(await screen.findByTestId('automations-empty')).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).toBeNull();
 });
