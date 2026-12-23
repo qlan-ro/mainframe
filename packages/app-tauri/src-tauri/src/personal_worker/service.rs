@@ -1,6 +1,6 @@
-//! The three explicit user actions (set up, reconnect, disconnect) and the
-//! worker list. Operations run one at a time, and each remote step is
-//! idempotent, so a failed setup can simply be retried.
+//! The setup steps (check the server, install, start), reconnect, disconnect
+//! and the worker list. Operations run one at a time, and each remote step is
+//! idempotent, so a failed setup continues from the step that failed.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -12,7 +12,8 @@ use super::error::WorkerError;
 use super::ports::Ports;
 use super::release::validate_version;
 use super::session::{ExitHook, Sessions};
-use super::store::{random_hex, random_port, Store, WorkerRecord};
+use super::site::valid_project_worker;
+use super::store::{random_hex, random_port, ProjectWorker, Store, WorkerRecord};
 use super::target::{label_for, SshTarget};
 
 /// Remote ports are picked here; the daemon itself binds 127.0.0.1 only.
@@ -39,10 +40,19 @@ pub struct Connection {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Setup {
+pub struct Started {
     #[serde(flatten)]
     pub connection: Connection,
     pub pairing_code: PairingCode,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Checked {
+    pub worker_id: String,
+    pub label: String,
+    /// This app's release is already there, so nothing will be downloaded.
+    pub installed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -53,6 +63,8 @@ pub struct WorkerSummary {
     pub target: String,
     pub version: Option<String>,
     pub base_url: Option<String>,
+    /// Behind the worker gateway for a Cloud project, never forwarded here.
+    pub project: bool,
 }
 
 pub struct Service<P: Ports> {
@@ -61,7 +73,7 @@ pub struct Service<P: Ports> {
     pub(super) version: String,
     pub(super) control_root: PathBuf,
     pub(super) sessions: Arc<Sessions>,
-    ops: tokio::sync::Mutex<()>,
+    pub(super) ops: tokio::sync::Mutex<()>,
     pub(super) provider_ops: tokio::sync::Mutex<()>,
 }
 
@@ -88,20 +100,47 @@ impl<P: Ports> Service<P> {
         &self.sessions
     }
 
-    /// Installs this app's release in the login's own home, starts it,
-    /// forwards it to this Mac and returns a pairing code, minted on the
-    /// server, for the client to exchange at `/api/auth/confirm`.
-    pub async fn setup(&self, raw_target: &str, label: Option<&str>) -> Result<Setup, WorkerError> {
+    /// Checks the login and the server and remembers the worker. A project
+    /// worker is always a separate one, under the public ID the client gave it.
+    pub async fn check_server(
+        &self,
+        raw_target: &str,
+        label: Option<&str>,
+        project_worker: Option<&str>,
+    ) -> Result<Checked, WorkerError> {
         ensure_supported()?;
         let target = SshTarget::parse(raw_target)?;
         let label = label_for(&target, label)?;
         validate_version(&self.version)?;
         let _op = self.ops.lock().await;
-        let mut record = self.record_for(&target, label)?;
-        self.install(&target, &mut record).await?;
-        let Connected { connection, pid } = self.connect(&target, &mut record).await?;
-        match self.pairing_code(&target, pid).await {
-            Ok(pairing_code) => Ok(Setup {
+        let record = self.record_for(&target, label, project_worker)?;
+        let installed = self.prepare(&record.site()?).await?.installed;
+        self.store.upsert(&record)?;
+        Ok(Checked {
+            worker_id: record.id,
+            label: record.label,
+            installed,
+        })
+    }
+
+    /// Installs this app's release in the worker's folder, unless it is there.
+    pub async fn install(&self, worker_id: &str) -> Result<(), WorkerError> {
+        ensure_supported()?;
+        validate_version(&self.version)?;
+        let _op = self.ops.lock().await;
+        let mut record = self.store.get(worker_id)?;
+        self.install_release(&mut record).await
+    }
+
+    /// Starts the personal worker, forwards it to this Mac and returns a
+    /// pairing code, minted on the server, for the client to exchange at
+    /// `/api/auth/confirm`.
+    pub async fn start(&self, worker_id: &str) -> Result<Started, WorkerError> {
+        let _op = self.ops.lock().await;
+        let mut record = self.personal(worker_id)?;
+        let Connected { connection, pid } = self.connect(&mut record).await?;
+        match self.pairing_code(&record.site()?, pid).await {
+            Ok(pairing_code) => Ok(Started {
                 connection,
                 pairing_code,
             }),
@@ -115,11 +154,9 @@ impl<P: Ports> Service<P> {
     /// Starts the worker if it stopped and opens a fresh forward. The client
     /// reuses its existing pairing; no code is issued.
     pub async fn reconnect(&self, worker_id: &str) -> Result<Connection, WorkerError> {
-        ensure_supported()?;
         let _op = self.ops.lock().await;
-        let mut record = self.store.get(worker_id)?;
-        let target = SshTarget::parse(&record.target)?;
-        Ok(self.connect(&target, &mut record).await?.connection)
+        let mut record = self.personal(worker_id)?;
+        Ok(self.connect(&mut record).await?.connection)
     }
 
     /// Closes this Mac's forward. The worker keeps running on the server.
@@ -141,25 +178,48 @@ impl<P: Ports> Service<P> {
                 label: record.label,
                 target: record.target,
                 version: record.version,
+                project: record.project.is_some(),
             })
             .collect())
     }
 
-    fn record_for(&self, target: &SshTarget, label: String) -> Result<WorkerRecord, WorkerError> {
+    fn personal(&self, worker_id: &str) -> Result<WorkerRecord, WorkerError> {
+        ensure_supported()?;
+        let record = self.store.get(worker_id)?;
+        match record.project {
+            None => Ok(record),
+            Some(_) => Err(WorkerError::UnknownWorker),
+        }
+    }
+
+    fn record_for(
+        &self,
+        target: &SshTarget,
+        label: String,
+        project_worker: Option<&str>,
+    ) -> Result<WorkerRecord, WorkerError> {
         let destination = target.destination();
-        let record = match self.store.find_target(&destination)? {
-            Some(existing) => WorkerRecord { label, ..existing },
-            None => WorkerRecord {
-                id: random_hex(16),
+        let existing = match project_worker {
+            Some(id) if !valid_project_worker(id) => return Err(WorkerError::InvalidWorkspace),
+            Some(id) => self.store.find_project(id)?,
+            None => self.store.find_personal(&destination)?,
+        };
+        let port = || random_port(REMOTE_PORTS.0, REMOTE_PORTS.1);
+        Ok(match existing {
+            Some(existing) if existing.target == destination => WorkerRecord { label, ..existing },
+            _ => WorkerRecord {
+                id: project_worker.map_or_else(|| random_hex(16), str::to_string),
                 target: destination,
                 label,
                 version: None,
-                remote_port: random_port(REMOTE_PORTS.0, REMOTE_PORTS.1),
+                remote_port: port(),
                 local_port: None,
+                project: project_worker.map(|_| ProjectWorker {
+                    gateway_port: port(),
+                    workspace: None,
+                }),
             },
-        };
-        self.store.upsert(&record)?;
-        Ok(record)
+        })
     }
 }
 

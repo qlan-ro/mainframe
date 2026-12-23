@@ -18,6 +18,13 @@ pub struct Running {
     pub port: u16,
 }
 
+/// A project worker's daemon and gateway, both listening.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WorkspaceRunning {
+    pub port: u16,
+    pub gateway_port: u16,
+}
+
 /// The reason in a `fail` reply, when the script reported one.
 pub fn failure_reason(stdout: &str) -> Option<&str> {
     last_line(stdout)?.strip_prefix("fail ")
@@ -49,6 +56,7 @@ pub fn map_failure(reason: &str, version: &str) -> WorkerError {
         "listener-not-owned" => WorkerError::ListenerNotVerified,
         "not-running" => WorkerError::WorkerUnreachable,
         "pairing-failed" => WorkerError::PairingFailed,
+        "no-gateway" => WorkerError::NoGateway,
         reason
             if reason.len() <= 32
                 && reason.bytes().all(|b| b.is_ascii_lowercase() || b == b'-') =>
@@ -81,6 +89,16 @@ pub fn parse_running(stdout: &str, version: &str) -> Result<Running, WorkerError
         [state, pid, port] if state == "running" || state == "started" => Ok(Running {
             pid: pid.parse().map_err(|_| unexpected())?,
             port: port.parse().map_err(|_| unexpected())?,
+        }),
+        _ => Err(unexpected()),
+    }
+}
+
+pub fn parse_workspace(stdout: &str, version: &str) -> Result<WorkspaceRunning, WorkerError> {
+    match ok_fields(stdout, version)?.as_slice() {
+        [state, port, gateway] if state == "workspace" => Ok(WorkspaceRunning {
+            port: port.parse().map_err(|_| unexpected())?,
+            gateway_port: gateway.parse().map_err(|_| unexpected())?,
         }),
         _ => Err(unexpected()),
     }

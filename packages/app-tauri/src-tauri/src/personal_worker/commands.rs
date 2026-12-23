@@ -1,10 +1,17 @@
 //! Renderer contract. Every command is an explicit user action; nothing here
 //! runs on launch, and a dropped forward is reported, not silently redone.
 //!
-//! - `personal_worker_setup({ target, label? })` → `{ workerId, label, baseUrl, pairingCode }`
+//! - `personal_worker_check_server({ target, label?, projectWorker? })`
+//!   → `{ workerId, label, installed }`; `projectWorker` is the public ID of a
+//!   project worker, 32 hex characters chosen by the client
+//! - `personal_worker_install({ workerId })` → `null`
+//! - `personal_worker_start({ workerId })` → `{ workerId, label, baseUrl, pairingCode }`
+//! - `personal_worker_start_workspace({ workerId, workspace? })` → `{ gatewayPort }`;
+//!   `workspace` is `{ projectId, workerId, workspaceId, cloudUrl }` from Cloud and
+//!   is remembered, so a later start needs only `workerId`
 //! - `personal_worker_reconnect({ workerId })` → `{ workerId, label, baseUrl }`
 //! - `personal_worker_disconnect({ workerId })` → `null`
-//! - `personal_worker_list()` → `[{ workerId, label, target, version, baseUrl }]`
+//! - `personal_worker_list()` → `[{ workerId, label, target, version, baseUrl, project }]`
 //!   (`baseUrl` is null while disconnected)
 //! - `personal_worker_providers({ workerId })` → `[{ provider, installed, version, account }]`
 //!   (`provider` is `claude` or `codex`; `account` is `signed-in`, `signed-out` or `unknown`)
@@ -23,7 +30,9 @@ use tauri::{AppHandle, Emitter, State};
 use super::error::WorkerError;
 use super::ports::SystemPorts;
 use super::providers::{Provider, ProviderStatus};
-use super::service::{Connection, Service, Setup, WorkerSummary};
+use super::service::{Checked, Connection, Service, Started, WorkerSummary};
+use super::service_workspace::WorkspaceStarted;
+use super::site::Workspace;
 use super::ssh::SSH_PROGRAM;
 use super::store::Store;
 use crate::terminal::{ExitEvent, TerminalManager};
@@ -53,12 +62,40 @@ pub fn init(app: &AppHandle) -> PersonalWorkers {
 }
 
 #[tauri::command]
-pub async fn personal_worker_setup(
+pub async fn personal_worker_check_server(
     workers: State<'_, PersonalWorkers>,
     target: String,
     label: Option<String>,
-) -> Result<Setup, WorkerError> {
-    workers.setup(&target, label.as_deref()).await
+    project_worker: Option<String>,
+) -> Result<Checked, WorkerError> {
+    workers
+        .check_server(&target, label.as_deref(), project_worker.as_deref())
+        .await
+}
+
+#[tauri::command]
+pub async fn personal_worker_install(
+    workers: State<'_, PersonalWorkers>,
+    worker_id: String,
+) -> Result<(), WorkerError> {
+    workers.install(&worker_id).await
+}
+
+#[tauri::command]
+pub async fn personal_worker_start(
+    workers: State<'_, PersonalWorkers>,
+    worker_id: String,
+) -> Result<Started, WorkerError> {
+    workers.start(&worker_id).await
+}
+
+#[tauri::command]
+pub async fn personal_worker_start_workspace(
+    workers: State<'_, PersonalWorkers>,
+    worker_id: String,
+    workspace: Option<Workspace>,
+) -> Result<WorkspaceStarted, WorkerError> {
+    workers.start_workspace(&worker_id, workspace).await
 }
 
 #[tauri::command]

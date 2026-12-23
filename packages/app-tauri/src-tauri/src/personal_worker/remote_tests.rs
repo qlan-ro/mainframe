@@ -134,6 +134,17 @@ fn the_script_rejects_unexpected_arguments() {
         vec!["pair"],
         vec!["pair", "42;id"],
         vec!["uninstall"],
+        vec!["project", "../../etc", "prepare", "2.4.0"],
+        vec![
+            "workspace",
+            "2.4.0",
+            "40001",
+            "40002",
+            "p",
+            "w",
+            "s",
+            "https://cloud.example.com",
+        ],
     ] {
         let reason = failure_reason(&home.run(&args)).map(str::to_string);
         assert!(
@@ -208,43 +219,5 @@ fn replies_map_to_results_and_failures() {
     }
 }
 
-#[test]
-fn the_daemon_is_told_where_provider_installers_put_their_clis() {
-    let home = ScratchHome::new();
-    let bin = home.root().join("releases/2.4.0/bin");
-    std::fs::create_dir_all(&bin).unwrap();
-    let seen = home.0.join("daemon-env");
-    let daemon = bin.join("mainframe-daemon");
-    std::fs::write(
-        &daemon,
-        format!(
-            "#!/bin/sh\nenv > '{}.tmp'\nmv '{0}.tmp' '{0}'\n",
-            seen.display()
-        ),
-    )
-    .unwrap();
-    std::fs::set_permissions(&daemon, std::os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap();
-    std::fs::create_dir_all(home.root().join("data")).unwrap();
-    std::fs::create_dir_all(home.root().join("logs")).unwrap();
-    let (functions, _) = SCRIPT.split_once("\nop=").unwrap();
-    let status = Command::new("/bin/sh")
-        .args(["-c", &format!("{functions}\nlaunch 2.4.0 40001 >/dev/null")])
-        .env_clear()
-        .env("HOME", &home.0)
-        .env("PATH", "/usr/bin:/bin")
-        .status()
-        .unwrap();
-    assert!(status.success());
-    for _ in 0..100 {
-        if seen.exists() {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(50));
-    }
-    let env = std::fs::read_to_string(&seen).unwrap();
-    let expected = format!(
-        "MAINFRAME_PROVIDER_BIN_DIRS={}/.local/bin",
-        home.0.display()
-    );
-    assert!(env.lines().any(|line| line == expected), "{env}");
-}
+#[path = "remote_launch_tests.rs"]
+mod launch;

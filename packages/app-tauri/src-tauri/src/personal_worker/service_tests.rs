@@ -1,6 +1,7 @@
 use super::error::WorkerError;
 use super::release::sha256_hex;
-use super::service_fakes::{metadata_with, Harness, ARCHIVE, DAEMON_PID, PAIRING_CODE, VERSION};
+use super::service_fakes::{metadata_with, ARCHIVE, DAEMON_PID, PAIRING_CODE, VERSION};
+use super::service_harness::Harness;
 
 async fn settle() {
     for _ in 0..10 {
@@ -11,7 +12,7 @@ async fn settle() {
 #[tokio::test]
 async fn setup_installs_the_verified_release_and_returns_pairing_details() {
     let h = Harness::new();
-    let setup = h.service.setup("dev@box.example", None).await.unwrap();
+    let setup = h.setup("dev@box.example", None).await.unwrap();
 
     assert_eq!(setup.connection.label, "box.example");
     let forward = h.ports.world().forwards[0];
@@ -26,13 +27,13 @@ async fn setup_installs_the_verified_release_and_returns_pairing_details() {
 
     assert_eq!(
         h.remote_ops(),
-        ["prepare", "upload", "install", "start", "check", "forward", "pair"]
+        ["prepare", "prepare", "upload", "install", "start", "check", "forward", "pair"]
     );
     let pair = h.ports.world().ssh_calls.last().unwrap().clone();
     assert_eq!(pair.last().unwrap(), &DAEMON_PID.to_string());
     assert!(!pair.iter().any(|arg| arg.contains(PAIRING_CODE)));
     assert_eq!(h.ports.world().uploads, vec![ARCHIVE.to_vec()]);
-    let install = h.ports.world().ssh_calls[2].clone();
+    let install = h.ports.world().ssh_calls[3].clone();
     assert!(install.contains(&sha256_hex(ARCHIVE)));
 
     let listed = h.service.list().unwrap();
@@ -46,13 +47,13 @@ async fn setup_installs_the_verified_release_and_returns_pairing_details() {
 #[tokio::test]
 async fn retrying_setup_reuses_the_install_worker_and_ports() {
     let h = Harness::new();
-    let first = h.service.setup("box", Some("Lab")).await.unwrap();
+    let first = h.setup("box", Some("Lab")).await.unwrap();
     h.ports.world().ssh_calls.clear();
-    let second = h.service.setup("box", Some("Lab box")).await.unwrap();
+    let second = h.setup("box", Some("Lab box")).await.unwrap();
 
     assert_eq!(
         h.remote_ops(),
-        ["prepare", "start", "check", "forward", "pair"]
+        ["prepare", "prepare", "start", "check", "forward", "pair"]
     );
     assert_eq!(second.connection.worker_id, first.connection.worker_id);
     assert_eq!(second.connection.base_url, first.connection.base_url);
@@ -72,12 +73,8 @@ async fn an_unverifiable_or_tampered_download_installs_and_starts_nothing() {
             "tampered" => h.ports.world().served_archive = b"official linux x64 tarbalL".to_vec(),
             _ => h.ports.world().metadata = metadata_with(None),
         }
-        assert_eq!(
-            h.service.setup("box", None).await.unwrap_err(),
-            expected,
-            "{case}"
-        );
-        assert_eq!(h.remote_ops(), ["prepare"], "{case}");
+        assert_eq!(h.setup("box", None).await.unwrap_err(), expected, "{case}");
+        assert_eq!(h.remote_ops(), ["prepare", "prepare"], "{case}");
         assert!(h.ports.world().masters.is_empty(), "{case}");
     }
 }
@@ -87,14 +84,14 @@ async fn ssh_refusals_stop_before_anything_is_installed() {
     let h = Harness::new();
     h.ports.world().ssh_stderr = Some("Host key verification failed.".into());
     assert_eq!(
-        h.service.setup("box", None).await.unwrap_err(),
+        h.setup("box", None).await.unwrap_err(),
         WorkerError::HostKeyNotTrusted
     );
     assert_eq!(h.remote_ops(), ["prepare"]);
-    assert!(h.ports.world().uploads.is_empty());
+    assert!(h.service.list().unwrap().is_empty());
 
     assert_eq!(
-        h.service.setup("-oProxyCommand=x", None).await.unwrap_err(),
+        h.setup("-oProxyCommand=x", None).await.unwrap_err(),
         WorkerError::InvalidTarget
     );
     assert_eq!(h.remote_ops(), ["prepare"]);
@@ -122,11 +119,7 @@ async fn a_different_or_non_strict_process_behind_the_forward_is_never_connected
             world.health_pid = pid;
             world.strict_auth = strict;
         }
-        assert_eq!(
-            h.service.setup("box", None).await.unwrap_err(),
-            expected,
-            "{case}"
-        );
+        assert_eq!(h.setup("box", None).await.unwrap_err(), expected, "{case}");
         assert_eq!(h.service.list().unwrap()[0].base_url, None, "{case}");
         assert!(!h.remote_ops().contains(&"pair".to_string()), "{case}");
         assert!(
@@ -139,13 +132,7 @@ async fn a_different_or_non_strict_process_behind_the_forward_is_never_connected
 #[tokio::test]
 async fn reconnect_refuses_a_worker_that_no_longer_requires_authentication() {
     let h = Harness::new();
-    let id = h
-        .service
-        .setup("box", None)
-        .await
-        .unwrap()
-        .connection
-        .worker_id;
+    let id = h.setup("box", None).await.unwrap().connection.worker_id;
     h.service.disconnect(&id).await.unwrap();
     h.ports.world().strict_auth = false;
 
@@ -160,7 +147,7 @@ async fn reconnect_refuses_a_worker_that_no_longer_requires_authentication() {
 #[tokio::test]
 async fn busy_ports_move_to_fresh_ones_and_are_remembered() {
     let h = Harness::new();
-    h.service.setup("box", None).await.unwrap();
+    h.setup("box", None).await.unwrap();
     let id = h.service.list().unwrap()[0].worker_id.clone();
     h.service.disconnect(&id).await.unwrap();
     let old_local = h.ports.world().forwards[0];
@@ -188,7 +175,7 @@ async fn busy_ports_move_to_fresh_ones_and_are_remembered() {
 #[tokio::test]
 async fn a_dropped_forward_is_reported_and_a_disconnect_is_not() {
     let h = Harness::new();
-    let setup = h.service.setup("box", None).await.unwrap();
+    let setup = h.setup("box", None).await.unwrap();
     let id = setup.connection.worker_id.clone();
 
     h.ports.world().masters[0].send(true).unwrap();

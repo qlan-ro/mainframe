@@ -12,11 +12,12 @@ use super::error::WorkerError;
 use super::ports::{Master, Ports};
 use super::remote::{parse_pairing_code, parse_running, Running};
 use super::service::{Connection, PairingCode, Service, REMOTE_PORTS};
+use super::site::Site;
 use super::ssh::{check_args, forward_args, master_args};
 use super::store::{random_hex, random_port, WorkerRecord};
 use super::target::SshTarget;
 
-const START_ATTEMPTS: usize = 3;
+pub(super) const START_ATTEMPTS: usize = 3;
 const FORWARD_ATTEMPTS: usize = 5;
 const LOCAL_PORTS: (u16, u16) = (49152, 65000);
 const MASTER_POLLS: usize = 80;
@@ -40,12 +41,13 @@ pub(super) struct Connected {
 impl<P: Ports> Service<P> {
     pub(super) async fn connect(
         &self,
-        target: &SshTarget,
         record: &mut WorkerRecord,
     ) -> Result<Connected, WorkerError> {
+        let site = record.site()?;
+        let target = &site.target;
         self.sessions.stop(&record.id).await;
         let version = record.version.clone().ok_or(WorkerError::UnknownWorker)?;
-        let running = self.start_remote(target, record, &version).await?;
+        let running = self.start_remote(&site, record, &version).await?;
         let control_dir = self.control_dir()?;
         let control = control_dir.join("c");
         let mut master = match self.open_master(target, &control).await {
@@ -77,13 +79,13 @@ impl<P: Ports> Service<P> {
     /// holds is replaced by a new random one; nothing else is retried.
     async fn start_remote(
         &self,
-        target: &SshTarget,
+        site: &Site,
         record: &mut WorkerRecord,
         version: &str,
     ) -> Result<Running, WorkerError> {
         for _ in 0..START_ATTEMPTS {
             let port = record.remote_port.to_string();
-            let reply = self.run_script(target, &["start", version, &port]).await?;
+            let reply = self.run_script(site, &["start", version, &port]).await?;
             match parse_running(&reply, version) {
                 Ok(running) => {
                     if running.port != record.remote_port {
@@ -189,10 +191,10 @@ impl<P: Ports> Service<P> {
     /// session, from the process `pid` that passed [`Self::verify_health`].
     pub(super) async fn pairing_code(
         &self,
-        target: &SshTarget,
+        site: &Site,
         pid: u32,
     ) -> Result<PairingCode, WorkerError> {
-        let reply = self.run_script(target, &["pair", &pid.to_string()]).await?;
+        let reply = self.run_script(site, &["pair", &pid.to_string()]).await?;
         parse_pairing_code(&reply, &self.version).map(PairingCode)
     }
 }
