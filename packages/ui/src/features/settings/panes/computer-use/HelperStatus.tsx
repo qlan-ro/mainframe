@@ -66,12 +66,12 @@ function MissingPermissions({ missing, onOpen }: MissingProps) {
     <ul className="mt-1 flex list-disc flex-col gap-1 pl-4">
       {missing.map((permission) => (
         <li key={permission}>
-          {PERMISSIONS[permission] ?? PERMISSIONS.unknown}
+          {PERMISSIONS[permission] ?? PERMISSIONS.unknown}{' '}
           {onOpen && hasPage(permission) && (
             <Button
               variant="link"
               size="xs"
-              className="-my-1"
+              className="-my-1 px-0"
               aria-label={`Open System Settings for ${PAGES[permission]}`}
               data-testid={`computer-use-open-${permission}`}
               onClick={() => onOpen(permission)}

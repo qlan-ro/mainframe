@@ -76,7 +76,7 @@ export function NeedsYouSection({ title, items, acrossProjects = false }: Props)
         {(item) => {
           const { title: text, ask, project } = describeNeed(item, names);
           const Icon = ICONS[item.kind];
-          const asked = { id: 'ask', text: ask, className: acrossProjects ? 'w-52' : 'max-w-72' };
+          const asked = { id: 'ask', text: ask, className: acrossProjects ? 'w-60' : 'max-w-72' };
           return (
             <OverviewRow
               key={`${item.kind}:${item.id}`}
