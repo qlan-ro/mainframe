@@ -21,6 +21,8 @@ it('is one line without anything to open, and opens only on why a call did not w
     call('press', 'act', { args: { actionCount: 2 }, result: 'Typed text, then result unknown' }),
     text('Once more.'),
     call('again', 'act', { args: { actionCount: 1 }, ...failed, result: reason }),
+    text('Another app then.'),
+    call('ask', 'request_app', { args: { app: 'com.apple.Notes' }, ...failed, result: 'The person said no. Stop.' }),
   ];
   show([user('Hi'), assistant([...parts, text('ok')], 'a')]);
   fireEvent.click(header());
@@ -29,7 +31,8 @@ it('is one line without anything to open, and opens only on why a call did not w
   expect(row('press')).toHaveTextContent('Typed text');
   expect(screen.getByTestId('chat-row-press-receipt')).toHaveTextContent('result unknown');
   expect(row('press')).not.toHaveTextContent('actionCount');
-  for (const id of ['look', 'press']) expect(screen.queryByTestId(`chat-row-${id}-toggle`)).toBeNull();
+  expect(screen.getByTestId('chat-row-ask-receipt')).toHaveTextContent('you said no');
+  for (const id of ['look', 'press', 'ask']) expect(screen.queryByTestId(`chat-row-${id}-toggle`)).toBeNull();
   expect(screen.queryByTestId('chat-tool-images')).toBeNull();
 
   const toggle = screen.getByTestId('chat-row-again-toggle');

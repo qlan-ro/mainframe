@@ -3,9 +3,7 @@ import type { ComputerMode, ComputerState, ComputerStopReason } from '@qlan-ro/m
 
 export type ComputerNotice =
   /** The question is in the helper's own panel, so no client can answer it. */
-  { kind: 'waiting' } | { kind: 'active'; app: string; mode: string } | { kind: 'ended'; text: string };
-
-const MODES: Record<ComputerMode, string> = { seeOnly: 'See only', seeAndControl: 'See and control' };
+  { kind: 'waiting' } | { kind: 'active'; app: string; mode: ComputerMode } | { kind: 'ended'; text: string };
 
 const STOPPED: Record<ComputerStopReason, string> = {
   person: 'You stopped Computer Use. The agent can ask again after your next message.',
@@ -15,8 +13,7 @@ const STOPPED: Record<ComputerStopReason, string> = {
   processEnded: 'This chat’s session ended, so Computer Use stopped. The agent can ask again.',
 };
 
-const DISCONNECTED =
-  'The Computer Use helper went away, so Computer Use stopped. The agent can ask again once it’s back.';
+const DISCONNECTED = 'The helper disconnected, so Computer Use stopped. The agent can ask again once it’s back.';
 
 /** Nothing for a chat that has no app and asks for none: the settings say how the helper stands. */
 export function computerNotice(state: ComputerState | undefined): ComputerNotice | null {
@@ -24,7 +21,7 @@ export function computerNotice(state: ComputerState | undefined): ComputerNotice
     case 'waitingForApproval':
       return { kind: 'waiting' };
     case 'active':
-      return { kind: 'active', app: state.app.name, mode: MODES[state.mode] };
+      return { kind: 'active', app: state.app.name, mode: state.mode };
     case 'stopped':
       return { kind: 'ended', text: STOPPED[state.reason] ?? 'Computer Use stopped. The agent can ask again.' };
     case 'disconnected':

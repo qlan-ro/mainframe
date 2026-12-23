@@ -35,7 +35,11 @@ it('stops the app and then says so until it is read', async () => {
     daemon.state = { state: 'stopped', reason: 'person' };
   });
   render(<Chat chatId="stops" />);
-  fireEvent.click(await screen.findByTestId('chat-computer-stop'));
+  const stop = await screen.findByTestId('chat-computer-stop');
+  expect(screen.getByTestId('chat-computer-strip').textContent).toContain(
+    'Using Notes on the MacThe agent can only see it.',
+  );
+  fireEvent.click(stop);
   await waitFor(() => expect(screen.getByTestId('chat-computer-strip').textContent).toContain('You stopped'));
   expect(daemon.stop).toHaveBeenCalledExactlyOnceWith('stops');
   act(() => fireEvent.click(screen.getByTestId('chat-computer-dismiss')));

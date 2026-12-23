@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ComputerHost } from '@qlan-ro/mainframe-client-core/api/computer';
+import type { ComputerState } from '@qlan-ro/mainframe-types';
 import { useComputerHost } from '@/features/computer-use/use-computer';
 import { updateGeneralSettings } from '@/lib/api/settings';
 import { useDaemonIsLocal } from '@/lib/daemon/use-daemon-is-local';
@@ -14,11 +14,14 @@ import { HelperStatus } from './HelperStatus';
 /** The daemon looks for the helper every 3 seconds. */
 const HELPER_START_MS = 10_000;
 
+/** Only a connected helper can say which apps are always allowed. */
+const AWAY: ComputerState['state'][] = ['off', 'helperMissing', 'helperIncompatible'];
+
 const FACTS = [
   'Pictures of the app’s window go to the chat’s provider and stay in its transcript.',
   'When an agent uses an app’s menu, that app can come to the front for up to a second.',
   'In a browser, an agent can act on the sites where you’re signed in.',
-  'Always blocked: Mainframe, terminals, editors with a built-in terminal, System Settings and password managers.',
+  'Always blocked: Mainframe and its helper, terminals, editors with a built-in terminal, System Settings and password managers.',
   'Automations can’t use it.',
 ];
 
@@ -39,11 +42,12 @@ export function ComputerUsePane({ port }: { port: number }) {
         Computer Use needs a Mac of your own as the worker. This worker can’t have it.
       </p>
     );
-  return <SupportedPane port={port} host={host} refresh={refresh} />;
+  return <SupportedPane port={port} state={host.state} />;
 }
 
-function SupportedPane({ port, host, refresh }: { port: number; host: ComputerHost; refresh: () => Promise<void> }) {
+function SupportedPane({ port, state }: { port: number; state: ComputerState }) {
   const enabled = useSettingsStore((s) => s.general.computerUse.enabled);
+  const mac = useDaemonIsLocal() ? 'this Mac' : 'that Mac';
   const [starting, setStarting] = useState(false);
   useEffect(() => {
     if (!starting) return;
@@ -53,27 +57,27 @@ function SupportedPane({ port, host, refresh }: { port: number; host: ComputerHo
   return (
     <div data-testid="settings-pane-computer-use" className="flex flex-col">
       <section className="flex flex-col gap-1 pb-5">
-        <ComputerSwitch port={port} enabled={enabled} onSwitched={setStarting} />
+        <ComputerSwitch port={port} mac={mac} enabled={enabled} onSwitched={setStarting} />
         <ul className="flex list-disc flex-col gap-1 pl-4 text-xs text-muted-foreground">
           {FACTS.map((fact) => (
             <li key={fact}>{fact}</li>
           ))}
         </ul>
-        {enabled && <HelperStatus state={host.state} starting={starting} />}
+        {enabled && <HelperStatus state={state} starting={starting} mac={mac} />}
       </section>
-      {enabled && host.alwaysAllowed && <AlwaysAllowedApps apps={host.alwaysAllowed} onRemoved={refresh} />}
+      {enabled && !AWAY.includes(state.state) && <AlwaysAllowedApps />}
     </div>
   );
 }
 
 interface SwitchProps {
   port: number;
+  mac: string;
   enabled: boolean;
   onSwitched: (enabled: boolean) => void;
 }
 
-function ComputerSwitch({ port, enabled, onSwitched }: SwitchProps) {
-  const where = useDaemonIsLocal() ? 'this Mac' : 'that Mac';
+function ComputerSwitch({ port, mac, enabled, onSwitched }: SwitchProps) {
   const [pending, setPending] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
   const saving = useRef(false);
@@ -97,8 +101,8 @@ function ComputerSwitch({ port, enabled, onSwitched }: SwitchProps) {
 
   return (
     <ToggleRow
-      label="Computer Use"
-      description={`An agent can see and control one app at a time on ${where}, after you allow it there.`}
+      label={`Let agents use apps on ${mac}`}
+      description="An agent can see and control one app at a time, after you allow it there."
       checked={pending ?? enabled}
       disabled={pending !== null}
       error={error}

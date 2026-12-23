@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { MousePointerClick } from 'lucide-react-native';
+import type { ComputerMode } from '@qlan-ro/mainframe-types';
 import type { ComputerNotice } from '@qlan-ro/mainframe-client-core/computer/notice';
 import type { ChatComputer } from '../../hooks/useChatComputer';
 import { showToast } from '../../store/toast';
@@ -8,9 +9,14 @@ import { Btn } from '../ui/btn';
 import { Text } from '../ui/text';
 import { TRAY_ROW_HEIGHT, TrayCard, useTrayTheme } from './activity/ComposerTray';
 
+const MODES: Record<ComputerMode, string> = {
+  seeOnly: 'The agent can only see it.',
+  seeAndControl: 'The agent can see and control it.',
+};
+
 function words(notice: ComputerNotice): { title: string; detail?: string } {
   if (notice.kind === 'ended') return { title: notice.text };
-  if (notice.kind === 'active') return { title: `Using ${notice.app} on the Mac`, detail: notice.mode };
+  if (notice.kind === 'active') return { title: `Using ${notice.app} on the Mac`, detail: MODES[notice.mode] };
   return { title: 'Waiting for approval on the Mac’s screen', detail: 'You can only approve it there.' };
 }
 

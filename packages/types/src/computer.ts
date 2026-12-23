@@ -4,6 +4,10 @@
  *
  * `GET /api/chats/:chatId/computer` returns a `ComputerState`, and
  * `POST /api/chats/:chatId/computer/stop` ends it. No route approves anything.
+ *
+ * `GET /api/computer/always-allowed` returns `AlwaysAllowedApp[]`, and
+ * `DELETE /api/computer/always-allowed/:entryId` takes one back and returns the
+ * rest. Both answer 503 while the helper isn't connected.
  */
 export type ComputerMode = 'seeOnly' | 'seeAndControl';
 /** `unknown` is one a newer helper needs. */
@@ -15,6 +19,18 @@ export type ComputerStopReason = 'person' | 'appQuit' | 'appReplaced' | 'screenL
 export interface ComputerApp {
   name: string;
   bundleId: string;
+}
+
+/** An app the person always allows, for every chat. Only the helper's panel adds one. */
+export interface AlwaysAllowedApp {
+  entryId: string;
+  name: string;
+  bundleId: string;
+  /** Who signed the app. Absent when no known developer did: the entry then covers a single build. */
+  signer?: string;
+  mode: ComputerMode;
+  /** Milliseconds since 1970. */
+  allowedAt: number;
 }
 
 export type ComputerState =

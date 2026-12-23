@@ -213,7 +213,7 @@ describe('Computer Use', () => {
       'a look that failed',
       tool('observe', {}, 'computer_unavailable: x', true),
       'failed',
-      'Couldn’t look at the app | failed',
+      'Failed to look at the app | failed',
     ],
     ['an action', tool('act', { actionCount: 1 }, 'Pressed Save in Notes'), 'success', 'Pressed Save in Notes'],
     [

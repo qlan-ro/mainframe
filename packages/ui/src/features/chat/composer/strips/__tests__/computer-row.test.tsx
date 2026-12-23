@@ -49,7 +49,7 @@ it('asks for the approval on the Mac, then says which app is in use and how, alw
   expect(row).toHaveAttribute('data-needs-you', 'true');
 
   await become(active, mockActivity.chatId!);
-  expect(row).toHaveTextContent('Using NotesStopSee and control');
+  expect(row).toHaveTextContent('Using NotesStopsee and control');
   expect(row).not.toHaveAttribute('data-needs-you');
 });
 

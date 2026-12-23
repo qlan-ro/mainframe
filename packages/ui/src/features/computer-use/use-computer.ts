@@ -23,6 +23,13 @@ export function useComputerHost() {
   return { host, error, refresh: follower.refresh };
 }
 
+/** The apps a person always allows. The daemon says so when the list changes. */
+export function useAlwaysAllowedApps() {
+  const follower = useMemo(() => followComputer(computerApi.alwaysAllowed, onEvent), []);
+  const { value: apps, error } = useSyncExternalStore(follower.subscribe, follower.get);
+  return { apps, error, refresh: follower.refresh };
+}
+
 export interface ChatComputer {
   notice: ComputerNotice | null;
   stop: () => Promise<'unconfirmed'>;

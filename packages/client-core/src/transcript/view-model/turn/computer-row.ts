@@ -35,9 +35,14 @@ export function computerStatus(part: ToolPart): ToolStatus | undefined {
   return ended === undefined ? undefined : STATUSES[ended];
 }
 
-/** Whether the row opens on something: only on why a call didn't work. */
+/** What the helper answers for a no. The daemon's error says so in a sentence for the agent. */
+const saidNo = (part: ToolPart, status: ToolStatus): boolean =>
+  status === 'failed' && resolveResultText(part.result).text.includes('The person said no');
+
+/** Whether the row opens on something: only on why a call didn't work, if the row doesn't say it. */
 export function computerRowOpens(part: ToolPart, status: ToolStatus): boolean {
-  return status === 'denied' || (status === 'failed' && computerStatus(part) === undefined);
+  if (status === 'denied') return true;
+  return status === 'failed' && computerStatus(part) === undefined && !saidNo(part, status);
 }
 
 const STATES: Partial<Record<ComputerState['state'], string>> = {
@@ -68,9 +73,6 @@ function askedApp(part: ToolPart): string {
   return inPath?.[1] ?? (app || 'an app');
 }
 
-/** What the helper answers for a no. The daemon's error says so in a sentence for the agent. */
-const SAID_NO = /\bsaid no\b/;
-
 function requestWords(part: ToolPart, status: ToolStatus): Words {
   const state = resultState(part);
   const control = (state?.mode ?? record(part.args)?.mode) === 'seeAndControl';
@@ -79,19 +81,18 @@ function requestWords(part: ToolPart, status: ToolStatus): Words {
     return { verb: `Allowed ${see}`, target: displayText(record(state.app)?.name) || askedApp(part) };
   }
   const open = status === 'running' || status === 'awaiting-approval';
-  const no = status === 'failed' && SAID_NO.test(resolveResultText(part.result).text);
   return {
     verb: `${open ? 'Asking' : 'Asked'} ${see}`,
     target: askedApp(part),
-    receipt: no ? 'you said no' : stateReceipt(state),
+    receipt: saidNo(part, status) ? 'you said no' : stateReceipt(state),
   };
 }
 
 const PLAIN: Record<string, readonly [running: string, past: string, failed: string, target: string]> = {
-  observe: ['Looking at', 'Looked at', 'Couldn’t look at', 'the app'],
-  act: ['Using', 'Used', 'Couldn’t use', 'the app'],
-  status: ['Checking', 'Checked', 'Couldn’t check', 'Computer Use'],
-  release: ['Giving back', 'Gave back', 'Couldn’t give back', 'the app'],
+  observe: ['Looking at', 'Looked at', 'Failed to look at', 'the app'],
+  act: ['Using', 'Used', 'Failed to use', 'the app'],
+  status: ['Checking', 'Checked', 'Failed to check', 'Computer Use'],
+  release: ['Giving back', 'Gave back', 'Failed to give back', 'the app'],
 };
 
 /** The words of a computer tool's row, in place of its tool name; undefined for any other tool. */

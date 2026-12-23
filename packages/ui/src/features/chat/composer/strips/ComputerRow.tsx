@@ -1,5 +1,6 @@
 /** The Mac app a chat uses or asks for, first in the strip above the composer and never folded away. */
 import { MousePointerClick } from 'lucide-react';
+import type { ComputerMode } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -9,6 +10,8 @@ import { useActiveWorkerId, workerLabel } from '@/features/projects/placement/wo
 import { useChatExtrasSelector } from '../../runtime/chat-extras';
 import { RowStatus, StopAction } from './ActivityRow';
 import { STRIP_ACTION, STRIP_COLUMNS, STRIP_ROW, TOP_STRIP } from './strip-chrome';
+
+const MODES: Record<ComputerMode, string> = { seeOnly: 'see only', seeAndControl: 'see and control' };
 
 function useScreen(): string {
   const worker = useActiveWorkerId();
@@ -30,7 +33,14 @@ export function ComputerRow({ chatId, computer }: { chatId: string; computer: Ch
       className={cn(STRIP_ROW, 'sticky top-0 z-10 col-span-full grid grid-cols-subgrid rounded-none bg-card')}
     >
       <MousePointerClick aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-      <span role="status" className={cn('min-w-0', ended ? 'py-1 wrap-anywhere' : 'truncate text-foreground')}>
+      <span
+        role="status"
+        className={cn(
+          'min-w-0',
+          notice.kind === 'active' ? 'truncate' : 'py-1 text-balance wrap-anywhere',
+          !ended && 'text-foreground',
+        )}
+      >
         {text}
       </span>
       {ended ? (
@@ -53,7 +63,7 @@ export function ComputerRow({ chatId, computer }: { chatId: string; computer: Ch
             testId="composer-computer-stop"
           />
           <RowStatus needsYou={notice.kind === 'waiting'}>
-            {notice.kind === 'waiting' ? 'needs you' : notice.mode}
+            {notice.kind === 'waiting' ? 'needs you' : MODES[notice.mode]}
           </RowStatus>
         </>
       )}
