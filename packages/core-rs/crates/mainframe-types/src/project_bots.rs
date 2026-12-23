@@ -141,7 +141,7 @@ pub struct TurnInstructions {
     pub personal: Option<String>,
     /// A one-off consult's chat rather than the bot's direct conversation.
     pub consult: bool,
-    /// Shared project knowledge, for a shared bot's turns.
+    /// Project knowledge, for a shared bot's turns and for consults.
     pub knowledge: Vec<String>,
     /// A shared bot's conversation, which teammates can read.
     pub shared: bool,

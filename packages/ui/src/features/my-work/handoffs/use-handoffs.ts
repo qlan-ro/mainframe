@@ -4,6 +4,7 @@ import { assistantHandoffs } from '@/lib/api/assistant-handoffs';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { ConsultRefused } from '@/features/chat/composer/bot-mentions';
 import { hasLocalBinding, projectAccess } from '../../cloud/workspace';
+import { projectRules } from '../../projects/turn-context';
 import { useDaemonPort } from '../../sessions/runtime/daemon-port-context';
 
 /** Why a project linked to Mainframe Cloud can't receive text right now. */
@@ -43,6 +44,7 @@ export function useHandoffs(conversation: string) {
     if (worker !== getActiveDaemon()) throw new ConsultRefused('The worker changed. Reopen My Work. Nothing was sent.');
     const refusal = cloudRefusal(projectId);
     if (refusal) throw new ConsultRefused(refusal);
+    const rules = await projectRules({ workerId: worker.id, projectId });
     const key = JSON.stringify([projectId, mode, text]);
     const requestId = pending.current?.key === key ? pending.current.id : crypto.randomUUID();
     pending.current = { id: requestId, key };
@@ -52,6 +54,7 @@ export function useHandoffs(conversation: string) {
       projectId,
       mode,
       text,
+      projectRules: rules,
     });
     pending.current = null;
     if (worker !== getActiveDaemon()) return null;

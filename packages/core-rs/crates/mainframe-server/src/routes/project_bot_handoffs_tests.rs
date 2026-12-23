@@ -120,7 +120,8 @@ async fn a_proposal_runs_only_after_one_approval_and_retries_reuse_it() {
         .client
         .data(
             &format!("POST {}/handoffs/{id}/approve", bots.base),
-            json!({ "homeChatId": home, "messageId": "m4" }),
+            json!({ "homeChatId": home, "messageId": "m4",
+                "projectRules": { "projectInstructions": "Use American English." } }),
         )
         .await;
     let retried = bots.decide(&home, id, "approve").await.1["data"].take();
@@ -131,6 +132,8 @@ async fn a_proposal_runs_only_after_one_approval_and_retries_reuse_it() {
     );
     assert_ne!(child, direct);
     assert_eq!(bots.live.sent().len(), 1);
+    let sent = bots.sent_to(child).remove(0);
+    assert!(sent.contains("Use American English."), "{sent}");
     let consults = bots
         .client
         .data(&format!("GET {}/consults?homeChatId={home}", bots.base), "")

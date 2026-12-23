@@ -12,7 +12,7 @@ These routes use the existing daemon authentication and success envelope. The pa
 - POST on `/coordinator` accepts `{previousId, name, adapterId?, model?, cloudRevision?}`. It archives the old coordinator's conversation, opens a new one and returns the new coordinator with its `chatId`. Project instructions, My instructions and delegation stay. The old coordinator's memory stays with it. A repeated request returns the same coordinator. If another replacement came first, it returns 409.
 - PUT on `/instructions` accepts `{revision, projectInstructions, myInstructions}` and returns the updated directory. Reject a stale revision with 409. This is the single-user worker. Cloud project ownership checks are required before exposing writes outside that scope.
 - POST on `/{botId}/conversation` accepts `{adapterId?, model?}` for first use and returns the standard `Chat`. Concurrent requests must resolve to one chat. Opening never submits a prompt. Respect the configured provider and permission defaults. The user's ordinary send goes through the normal ACP runtime.
-- POST on `/{botId}/consult` accepts `{homeChatId, requestId, messageId?, question, draft?, fileReference?}` for a private specialist. `homeChatId` is any of the user's open, saved chats in this project. Another project's chat, or a temporary, archived, moved or removed bot's chat, returns 409. `messageId` names the message the answer belongs under. GET on `/consults?homeChatId=…` returns it, also after that chat is archived. A draft belongs to this project and worker. Its exact revision must still exist. Return `{chatId}` after initiating one normal provider turn in a separate chat. Retries with the same request ID must not run twice. A different question under the same ID conflicts. No private Home history is passed. The coordinator client follows this chat for results. Ordinary tool permission requests still apply.
+- POST on `/{botId}/consult` accepts `{homeChatId, requestId, messageId?, question, draft?, fileReference?, projectRules?}` for a private specialist. [Project rules](#project-rules-with-a-question) describes the last field. `homeChatId` is any of the user's open, saved chats in this project. Another project's chat, or a temporary, archived, moved or removed bot's chat, returns 409. `messageId` names the message the answer belongs under. GET on `/consults?homeChatId=…` returns it, also after that chat is archived. A draft belongs to this project and worker. Its exact revision must still exist. Return `{chatId}` after initiating one normal provider turn in a separate chat. Retries with the same request ID must not run twice. A different question under the same ID conflicts. No private Home history is passed. The coordinator client follows this chat for results. Ordinary tool permission requests still apply.
 
 ```ts
 interface BotDirectory {
@@ -43,7 +43,15 @@ interface ProjectBot {
 
 Cloud's `coordinatorName` and `coordinatorRevision` reach every member. The owner publishes the name first, then sends the same name to their worker with the revision Cloud returned as `cloudRevision`. When a member's client reads a Cloud revision above 0 that differs from the directory's `coordinatorRevision`, it sends the same request to that member's worker. The worker applies each revision once, so two devices can't replace the coordinator twice, and a replacement that keeps the name still starts a new conversation.
 
-Project instructions and the bot's own instructions, skills and memory apply to its own turns, consults included. No other bot's turn carries its memory. My instructions apply to the user's coordinator only. Never copy provider secrets, unrelated transcripts or memory into consults. Only a selected bot with an explicit request initiates a direct consult. Sending text that happens to contain a name is ordinary chat.
+Project instructions and the bot's own instructions, skills and memory apply to its own turns, consults included. In a project shared through Cloud, the current Cloud instructions replace the worker's own for the turn. No other bot's turn carries its memory. My instructions apply to the user's coordinator only. Never copy provider secrets, unrelated transcripts or memory into consults. Only a selected bot with an explicit request initiates a direct consult. Sending text that happens to contain a name is ordinary chat.
+
+## Project rules with a question
+
+A turn in an open conversation carries its context in `turnContext`. A consult, an approved proposal and a hand-off from Home start a chat of their own, so their requests take `projectRules: {projectInstructions?, projectKnowledge?}` instead. The desktop reads the instructions and knowledge from Cloud just before it sends and adds the notes this person keeps for the project. If Cloud can't be read, nothing is sent. The worker uses the rules for that turn and never stores them. They may hold 32 KB. There is no field for a memory, and later turns in that chat ignore any memory they receive.
+
+## Where the coordinator's settings are
+
+Each worker keeps its own My instructions and delegation, and the coordinator reads those of the worker it runs on. When that is another worker, the settings page says so and opens the coordinator there instead of saving values it would never read.
 
 ## Shared bots
 
@@ -51,11 +59,11 @@ A shared bot's definition lives in Cloud, so these routes don't edit it. The pro
 
 ## Personal assistant
 
-GET /api/my-work returns the private assistant directory on a personal worker. POST /api/my-work/{id}/conversation returns the sole live assistant chat, scoped to a scratch directory. A project bot cannot be used on this route. Ordinary scratch chats never display Today. The account on this computer owns Today and personal memory. A Cloud project has no access to either.
+GET /api/my-work returns the private assistant directory on a personal worker. POST /api/my-work/{id}/conversation returns the sole live assistant chat, scoped to a scratch directory. A project bot cannot be used on this route. Ordinary scratch chats never display Today. The account on this computer owns Today and personal memory. Anything written before the first sign-in moves to that account, unless the account already has its own. A sign-in that ends by itself leaves them in place. Signing out puts them away until the same account returns. A Cloud project has no access to either.
 
 ## Asking a specialist
 
-An explicit mention in Home sends the typed question once. A shared bot chip identifies the audience before Send. Give the worker only the question and a request ID for this consult. Exclude attachments, quotes, private drafts, memories and earlier messages. A grant change or unavailable worker leaves the text unsent. Save only IDs on this device to reopen the request from the same Home and membership.
+An explicit mention in Home sends the typed question once. A shared bot chip identifies the audience before Send. Give the worker only the question, the project rules and a request ID for this consult. Exclude attachments, quotes, private drafts, memories and earlier messages. A grant change or unavailable worker leaves the text unsent. Save only IDs on this device to reopen the request from the same Home and membership.
 
 A coordinator proposing work uses `handoff_propose` with a specialist and question. A proposal runs nothing. While the project's delegation is Manual, every proposal is rejected. An approved request uses the existing consult route with a stable request ID. A declined request stays declined. Switching to Manual blocks approval of pending requests. Decline the proposal or ask directly. A retry of an already approved request keeps its original approval. An approval may carry the `messageId` its answer belongs under. Provider permission checks apply to every path.
 

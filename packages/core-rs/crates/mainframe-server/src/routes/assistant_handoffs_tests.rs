@@ -31,7 +31,8 @@ async fn only_the_explicit_text_reaches_one_coordinator_chat() {
         .await
         .unwrap();
     let body = json!({ "requestId": "h1", "homeChatId": assistant, "projectId": bots.project,
-        "mode": "delegate", "text": "Find the brand assets" });
+        "mode": "delegate", "text": "Find the brand assets",
+        "projectRules": { "projectInstructions": "Use American English.", "projectKnowledge": ["Use navy."] } });
     let response = bots.client.data(ROUTE, &body).await;
     let child = response["chatId"].as_str().unwrap();
     assert_eq!(bots.client.data(ROUTE, &body).await, response);
@@ -47,7 +48,11 @@ async fn only_the_explicit_text_reaches_one_coordinator_chat() {
         sent.starts_with("<mainframe-bot-instructions bot=\"Atlas\">"),
         "{sent}"
     );
-    assert!(sent.contains("Use British English."), "{sent}");
+    assert!(
+        sent.contains("Use American English.") && sent.contains("- Use navy."),
+        "{sent}"
+    );
+    assert!(!sent.contains("British"), "{sent}");
     assert!(sent.ends_with("\n\nFind the brand assets"), "{sent}");
     for private in ["Dentist", "Be brief", "Personal assistant"] {
         assert!(!sent.contains(private), "{sent}");

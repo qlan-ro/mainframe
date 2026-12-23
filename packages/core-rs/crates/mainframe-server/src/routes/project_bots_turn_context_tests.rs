@@ -1,6 +1,6 @@
 //! A desktop prompt's private context reaches the bot's provider for one turn
-//! only: never the transcript, the stored settings or a consult. A file the
-//! member referenced reaches one turn, a private consult included.
+//! only: never the transcript or the stored settings. A consult reads the
+//! project's rules and a file the member referenced, and no memory.
 
 use mainframe_chat::chat_manager::{PromptRoute, PromptSubmission};
 use mainframe_types::content::LeafContent;
@@ -90,13 +90,34 @@ async fn private_context_reaches_one_provider_turn_and_nothing_else() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_consult_never_takes_private_context() {
+async fn a_consult_reads_the_projects_current_rules_and_never_a_memory() {
     let bots = Bots::start("bots-turn-context-consult").await;
-    let finch = bots.finch().await;
-    let (_, asked) = bots
-        .consult(&finch, &bots.home().await, "r1", "Is the grid right?")
-        .await;
-    let chat = asked["data"]["chatId"].as_str().unwrap().to_owned();
+    let route = format!("PUT {}/instructions", bots.base);
+    let old = json!({ "revision": 0, "projectInstructions": "Use British English.", "myInstructions": "" });
+    bots.client.data(&route, &old).await;
+    let (finch, home) = (bots.finch().await, bots.home().await);
+    let ask = |rules| json!({ "homeChatId": home, "requestId": "r1", "question": "Is the grid right?", "projectRules": rules });
+    let route = format!("POST {}/{finch}/consult", bots.base);
+    for (refused, reason) in [
+        (json!({ "globalMemory": "Metric" }), "Invalid request body"),
+        (
+            json!({ "projectInstructions": "a".repeat(32 * 1024 + 1) }),
+            "too long",
+        ),
+    ] {
+        let (status, error) = bots.client.send(&route, ask(refused)).await;
+        assert!(status.is_client_error(), "{reason}: {error}");
+        assert!(error.to_string().contains(reason), "{reason}: {error}");
+    }
+    let rules = json!({ "projectInstructions": "Use American English.", "projectKnowledge": ["Use navy."] });
+    let asked = bots.client.data(&route, ask(rules)).await;
+    let chat = asked["chatId"].as_str().unwrap().to_owned();
+    let [sent] = bots.sent_to(&chat).try_into().unwrap();
+    assert!(
+        sent.contains("Use American English.") && sent.contains("- Use navy."),
+        "{sent}"
+    );
+    assert!(!sent.contains("British"), "{sent}");
     let manager = &bots.client.ctx.chat.chat_manager;
 
     bots.live.end_turn(&chat, "success");
@@ -105,11 +126,15 @@ async fn a_consult_never_takes_private_context() {
     let sent = bots.sent_to(&chat).pop().unwrap();
     assert!(sent.ends_with("\n\nAnd the colours?"), "{sent}");
     assert!(
-        sent.contains("Bot instructions:\nReview designs."),
+        sent.contains("Bot instructions:\nReview designs.")
+            && sent.contains("Use American English.")
+            && sent.contains("- Use navy for launch buttons."),
         "{sent}"
     );
     assert!(
-        !sent.contains("mainframe-private-context") && !sent.contains("metric"),
+        !sent.contains("mainframe-private-context")
+            && !sent.contains("metric")
+            && !sent.contains("Northwind"),
         "{sent}"
     );
 }

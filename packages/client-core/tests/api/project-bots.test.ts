@@ -20,7 +20,7 @@ it('addresses each bot change to its own route', async () => {
   await api.remove(1, 'p/1', 'b#1');
   await api.setDelegation(1, 'p/1', { previous: 'ask', next: 'manual' });
   await api.replaceCoordinator(1, 'p/1', { previousId: 'a', name: 'Scout', cloudRevision: 2 });
-  await api.decideHandoff(1, 'p/1', 'h1', 'approve', 'home', 'm4');
+  await api.decideHandoff(1, 'p/1', 'h1', 'approve', { homeChatId: 'home', messageId: 'm4' });
   const edited =
     '{"previous":{"instructions":"Review.","skills":[],"memory":""},"next":{"instructions":"Review.","skills":[],"memory":"Navy"}}';
   expect(requests).toEqual([

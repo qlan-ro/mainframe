@@ -10,9 +10,12 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use mainframe_db::{HandoffProposal, HandoffStatus, handoff_request_id};
 use mainframe_types::project_bots::BotDelegation;
+use mainframe_types::turn_context::ProjectRules;
 use serde::Deserialize;
 
-use super::{ConsultBody, Home, check_message_id, require_bot, start_consult, wrong_home};
+use super::{
+    ConsultBody, Home, check_message_id, check_rules, require_bot, start_consult, wrong_home,
+};
 use crate::ctx::AppCtx;
 use crate::respond::{ApiError, ok};
 use crate::routes::body::RequestJson;
@@ -23,6 +26,8 @@ struct Decision {
     home_chat_id: String,
     /// The message the approved consult's answer belongs under.
     message_id: Option<String>,
+    /// What the approved consult reads of the project.
+    project_rules: Option<ProjectRules>,
 }
 
 /// Only the project's current coordinator conversation decides on handoffs.
@@ -87,8 +92,10 @@ async fn approve(
     let Decision {
         home_chat_id: home,
         message_id,
+        project_rules,
     } = body.0?;
     check_message_id(message_id.as_deref())?;
+    check_rules(project_rules.as_ref())?;
     let _deciding = ctx.chat.bot_locks.acquire(&format!("handoff:{id}")).await;
     let found = proposal(&ctx, &project, &id, &home).await?;
     if found.status == HandoffStatus::Declined {
@@ -119,6 +126,7 @@ async fn approve(
         message_id,
         draft: None,
         file_reference: None,
+        project_rules,
     };
     start_consult(&ctx, &project, &found.bot_id, &consult).await?;
     Ok(ok(proposal(&ctx, &project, &id, &home).await?))

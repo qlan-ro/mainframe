@@ -68,7 +68,7 @@ it('reviews a coordinator handoff inline, approves it once and stops the child f
   fireEvent.click(screen.getByTestId('handoff-approve-h1'));
   fireEvent.click(screen.getByTestId('handoff-approve-h1'));
   expect(await screen.findByLabelText('Reply from Finch')).toHaveTextContent('Answer in child');
-  expect(fake.decideHandoff.mock.calls).toEqual([[42231, 'p', 'h1', 'approve', 'home']]);
+  expect(fake.decideHandoff.mock.calls).toEqual([[42231, 'p', 'h1', 'approve', { homeChatId: 'home' }]]);
   expect(screen.queryByLabelText('Proposed handoff to Finch')).toBeNull();
   fireEvent.click(screen.getByTestId('consult-stop-child'));
   expect(fake.cancel).toHaveBeenCalledWith('child');

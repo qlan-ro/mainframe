@@ -38,6 +38,25 @@ pub struct TurnContext {
     pub file_reference: Option<FileReference>,
 }
 
+/// What every bot of a project reads, sent with a question that starts a chat
+/// of its own. Holds no memory, so none can travel with it.
+#[derive(Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+pub struct ProjectRules {
+    pub project_instructions: Option<String>,
+    pub project_knowledge: Option<Vec<String>>,
+}
+
+impl From<ProjectRules> for TurnContext {
+    fn from(rules: ProjectRules) -> Self {
+        Self {
+            project_instructions: rules.project_instructions,
+            project_knowledge: rules.project_knowledge,
+            ..Self::default()
+        }
+    }
+}
+
 // Never prints the text, so a logged prompt cannot leak it.
 impl fmt::Debug for TurnContext {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -107,26 +126,31 @@ pub(crate) fn after_block(text: &str) -> Option<&str> {
 
 /// What a turn's provider reads before the typed text: the bot block, the
 /// private block, then the referenced file. `context` overrides the project's
-/// instructions on this turn only. A consult takes only the referenced file,
-/// and a shared bot's turn never takes it.
+/// instructions on this turn only. A consult takes the project's instructions
+/// and knowledge and the referenced file, never a memory; a shared bot's turn
+/// takes none of it.
 #[must_use]
 pub fn turn_preamble(
     instructions: Option<TurnInstructions>,
     context: Option<&TurnContext>,
 ) -> Option<String> {
-    let reference = context
-        .and_then(|c| c.file_reference.as_ref())
-        .filter(|_| instructions.as_ref().is_none_or(|turn| !turn.shared));
-    let context = context.filter(|_| takes_private_context(instructions.as_ref()));
+    let context = context.filter(|_| instructions.as_ref().is_none_or(|turn| !turn.shared));
+    let reference = context.and_then(|c| c.file_reference.as_ref());
+    let private = context.filter(|_| instructions.as_ref().is_none_or(|turn| !turn.consult));
     let bot = instructions.map(|mut turn| {
         if let Some(project) = context.and_then(|c| c.project_instructions.as_ref()) {
             turn.project.clone_from(project);
+        }
+        if let Some(knowledge) = context.and_then(|c| c.project_knowledge.as_ref())
+            && turn.consult
+        {
+            turn.knowledge.clone_from(knowledge);
         }
         turn
     });
     let blocks: Vec<String> = [
         bot.as_ref().and_then(TurnInstructions::render),
-        context.and_then(|c| c.render(bot.is_none())),
+        private.and_then(|c| c.render(bot.is_none())),
         reference.map(FileReference::render),
     ]
     .into_iter()
@@ -135,11 +159,17 @@ pub fn turn_preamble(
     (!blocks.is_empty()).then(|| blocks.join("\n\n"))
 }
 
-/// Whether a turn of this chat reads the sender's private context: never a
-/// consult's or a shared bot's.
+/// Whether `context` shapes a turn of this chat, so the turn must not go out
+/// without it. A referenced file alone never shapes a consult's instructions.
 #[must_use]
-pub fn takes_private_context(instructions: Option<&TurnInstructions>) -> bool {
-    instructions.is_none_or(|turn| !turn.consult && !turn.shared)
+pub fn reads_context(instructions: Option<&TurnInstructions>, context: &TurnContext) -> bool {
+    match instructions {
+        Some(turn) if turn.shared => false,
+        Some(turn) if turn.consult => {
+            context.project_instructions.is_some() || context.project_knowledge.is_some()
+        }
+        _ => !context.is_empty(),
+    }
 }
 
 #[cfg(test)]

@@ -1,0 +1,110 @@
+/** What a bot's turn reads of a shared project, on each kind of worker, and what a question to a bot takes along. */
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+// First, so the modules below load with the mocks it sets.
+import { app, bot, directory, fake } from './home-harness';
+import type { DaemonTarget } from '@qlan-ro/mainframe-types';
+import { setActiveDaemon } from '@/lib/daemon/active-daemon';
+import { jamesMember, ownerProject } from '../../cloud-team/__tests__/fixtures';
+import { writeGlobalMemory } from '../../my-work/my-work-storage';
+import { useCloudAccount, type Account } from '../../cloud/account';
+import { confirmWorkerBinding } from '../../sessions/run-on/worker-bindings';
+import { memoryKey } from '../PrivateMemory';
+import { getTurnContext, projectRules } from '../turn-context';
+
+const MAC: DaemonTarget = { id: 'local', kind: 'local', label: 'This Mac', baseUrl: 'http://127.0.0.1:1', token: null };
+const STUDIO: DaemonTarget = { ...MAC, id: 'studio', kind: 'remote', label: 'Studio', token: 't' };
+const TEAM: DaemonTarget = { ...STUDIO, id: 'workspace:w1', label: 'Team server' };
+const shared = { projectInstructions: 'Use titles', projectKnowledge: ['Blue'] };
+const chat = { id: 'a', projectId: 'p', noProject: false, temporary: false };
+
+let transport: ReturnType<typeof vi.fn>;
+
+/** The project is shared, linked to Cloud as project `p` on `workerId`. */
+function share(workerId: string) {
+  const account = { profile: jamesMember, transport, signal: new AbortController().signal } as unknown as Account;
+  useCloudAccount.setState({ account });
+  fake.access.mockImplementation((id: string, on: string) =>
+    id === 'p' && on === workerId ? { account, project: ownerProject } : null,
+  );
+}
+
+function start(worker: DaemonTarget) {
+  setActiveDaemon(worker);
+  writeGlobalMemory(jamesMember.id, 'Metric');
+  localStorage.setItem(memoryKey(jamesMember.id, chat.projectId), 'One paragraph');
+}
+
+beforeEach(() => {
+  const rules = { instructions: 'Use titles', revision: 1, entries: [{ text: 'Blue' }] };
+  transport = vi.fn().mockResolvedValue({ status: 200, body: { data: rules } });
+});
+afterEach(() => {
+  cleanup();
+  act(() => useCloudAccount.setState({ account: null }));
+  localStorage.clear();
+  setActiveDaemon(MAC);
+});
+
+const memory = { globalMemory: 'Metric', projectMemory: 'One paragraph' };
+it.each([
+  ['this Mac', MAC, { ...shared, ...memory }],
+  ['the person’s own server', STUDIO, { ...shared, ...memory }],
+  ['a project worker, which never gets a memory', TEAM, shared],
+])('sends the shared rules with a turn on %s', async (_, worker, expected) => {
+  share(worker.id);
+  start(worker);
+  expect(await getTurnContext('a', chat)).toEqual(expected);
+});
+
+it('follows the shared project a server’s copy was chosen for, and says when its rules can’t be read', async () => {
+  share('local');
+  start(STUDIO);
+  const copy = { ...chat, projectId: 'sp' };
+  expect(await getTurnContext('a', copy)).toEqual({ globalMemory: 'Metric' });
+  confirmWorkerBinding({ originWorkerId: 'local', originProjectId: 'p', workerId: 'studio' }, 'sp');
+  expect(await getTurnContext('a', copy)).toEqual({ ...shared, globalMemory: 'Metric' });
+  transport.mockRejectedValue(new Error('offline'));
+  await expect(getTurnContext('a', copy)).rejects.toThrow('Couldn’t load the project instructions');
+});
+
+it('takes a project’s rules and notes along with a question, and never a memory', async () => {
+  share('local');
+  start(MAC);
+  localStorage.setItem('mf:local-knowledge:' + JSON.stringify([jamesMember.id, 'local', 'p']), '["Mine"]');
+  const rules = await projectRules({ workerId: 'local', projectId: 'p' });
+  expect(rules).toEqual({ ...shared, projectKnowledge: ['Blue', 'Mine'] });
+  fake.access.mockReturnValue(null);
+  expect(await projectRules({ workerId: 'local', projectId: 'other' })).toBeUndefined();
+});
+
+const proposal = { id: 'h1', botId: 'finch', name: 'Finch', question: 'Dates?', status: 'pending', chatId: null };
+const started = () => ({ chatId: 'child' });
+it.each([
+  ['a question to a specialist', 'Ask Finch', fake.consult, started],
+  [
+    'an approved proposal',
+    'Approve once',
+    fake.decideHandoff,
+    () => ({ ...proposal, status: 'approved', chatId: 'child' }),
+  ],
+  ['a hand-off from Home', 'Ask Northwind', fake.personalHandoffs.send, started],
+])('starts %s with the current shared rules, and not without them', async (_, button, sent, answer) => {
+  share('local');
+  fake.handoffs.mockResolvedValue([proposal]);
+  if (button === 'Ask Northwind') {
+    fake.chat = 'scratch-assistant';
+    const assistant = { ...bot, coordinator: true, chatId: fake.chat, name: 'Personal assistant' };
+    fake.list.mockResolvedValue({ ...directory, bots: [assistant] });
+  }
+  sent.mockResolvedValue(answer());
+  transport.mockRejectedValueOnce(new Error('offline'));
+  render(app());
+  fireEvent.click(await screen.findByText(button));
+  await waitFor(() => expect(transport).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(screen.getByText(button)).toBeEnabled());
+  expect(sent).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText(button));
+  await waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
+  expect(sent.mock.lastCall?.slice(-1)[0]).toMatchObject({ projectRules: shared });
+});

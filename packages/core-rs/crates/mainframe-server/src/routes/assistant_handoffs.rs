@@ -13,10 +13,11 @@ use axum::routing::get;
 use mainframe_db::{ConsultReservation, HandoffMode};
 use mainframe_types::chat::NO_PROJECT_ID;
 use mainframe_types::project_bots::ProjectBot;
+use mainframe_types::turn_context::ProjectRules;
 use serde::Deserialize;
 use serde_json::json;
 
-use super::consults::ask_once;
+use super::consults::{ask_once, check_rules};
 use super::{create_chat, provider};
 use crate::ctx::AppCtx;
 use crate::middleware::private;
@@ -41,6 +42,7 @@ struct HandoffBody {
     project_id: String,
     mode: HandoffMode,
     text: String,
+    project_rules: Option<ProjectRules>,
 }
 
 async fn require_assistant(ctx: &AppCtx, home: &str) -> Result<(), ApiError> {
@@ -80,6 +82,7 @@ fn check(body: &HandoffBody) -> Result<(), ApiError> {
     if body.text.trim().is_empty() {
         return Err(bad("Add the text to hand off"));
     }
+    check_rules(body.project_rules.as_ref())?;
     check_text(&body.text, "text")
 }
 
@@ -165,7 +168,8 @@ async fn hand_off(
     let chat_id = chat_for(&ctx, &body, &bot).await?;
     require_assistant(&ctx, &body.home_chat_id).await?;
     let key = format!("assistant-handoff:{}", body.request_id);
-    ask_once(&ctx, &chat_id, &key, body.text.clone(), None).await?;
+    let context = body.project_rules.clone().map(Into::into);
+    ask_once(&ctx, &chat_id, &key, body.text.clone(), context).await?;
     let request = body.request_id.clone();
     ctx.core
         .db

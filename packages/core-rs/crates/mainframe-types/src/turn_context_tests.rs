@@ -69,10 +69,29 @@ fn an_ordinary_chat_gets_the_project_instructions_in_the_private_block() {
 }
 
 #[test]
-fn a_consult_and_an_empty_context_add_no_private_block() {
-    let consult = turn_preamble(Some(bot(true)), Some(&context(Some("Cloud rule")))).unwrap();
-    assert!(!consult.contains(OPEN));
-    assert!(consult.contains("Stored rule"));
+fn a_consult_reads_the_project_and_no_memory() {
+    let sent = context(Some("Cloud rule"));
+    let consult = turn_preamble(Some(bot(true)), Some(&sent)).unwrap();
+    for section in [
+        "Project instructions:\nCloud rule",
+        "Project knowledge:\n- Use navy for launch buttons.",
+    ] {
+        assert!(consult.contains(section), "{section}: {consult}");
+    }
+    for absent in [OPEN, "Stored rule", "Northwind", "metric"] {
+        assert!(!consult.contains(absent), "{absent}: {consult}");
+    }
+    let mut shared = bot(true);
+    shared.shared = true;
+    let shared = turn_preamble(Some(shared), Some(&sent)).unwrap();
+    assert!(
+        shared.contains("Stored rule") && !shared.contains("navy"),
+        "{shared}"
+    );
+}
+
+#[test]
+fn an_empty_context_adds_no_block() {
     assert_eq!(turn_preamble(None, Some(&TurnContext::default())), None);
     assert_eq!(turn_preamble(None, None), None);
 }

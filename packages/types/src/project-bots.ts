@@ -1,4 +1,7 @@
-import type { FileReference } from './acp/extensions-prompt.js';
+import type { FileReference, TurnContext } from './acp/extensions-prompt.js';
+
+/** What every bot of a project reads, sent with a question that starts a chat of its own. Never a memory. */
+export type ProjectRules = Pick<TurnContext, 'projectInstructions' | 'projectKnowledge'>;
 
 export interface ProjectBot {
   id: string;
@@ -101,6 +104,16 @@ export interface ConsultRequest {
   draft?: ConsultDraft;
   /** One file the member chose for this consult; it reaches that turn only. */
   fileReference?: FileReference;
+  projectRules?: ProjectRules;
+}
+
+/** The member's answer to a proposal, from the Home it was made in. */
+export interface HandoffDecision {
+  homeChatId: string;
+  /** The message the approved consult's answer belongs under. */
+  messageId?: string;
+  /** For an approval, which starts the consult. */
+  projectRules?: ProjectRules;
 }
 
 export interface HomeConsult {
@@ -134,6 +147,7 @@ export interface HandoffRequest {
   projectId: string;
   mode: HandoffMode;
   text: string;
+  projectRules?: ProjectRules;
 }
 
 export interface AssistantHandoff {

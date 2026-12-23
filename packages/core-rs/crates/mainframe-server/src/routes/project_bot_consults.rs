@@ -7,12 +7,10 @@ use axum::http::StatusCode;
 use axum::middleware::from_fn;
 use axum::response::Response;
 use axum::routing::{get, post};
-use mainframe_chat::chat_manager::{PromptRoute, PromptSubmission};
 use mainframe_db::{ConsultQuestion, ConsultReservation};
-use mainframe_types::content::LeafContent;
 use mainframe_types::file_reference::FileReference;
 use mainframe_types::project_bots::ProjectBot;
-use mainframe_types::turn_context::TurnContext;
+use mainframe_types::turn_context::{ProjectRules, TurnContext};
 use serde::Deserialize;
 use serde_json::json;
 
@@ -35,6 +33,10 @@ mod context;
 use context::{DraftRef, drafts, prompt};
 #[path = "project_bot_handoffs.rs"]
 mod handoffs;
+#[path = "project_bot_questions.rs"]
+mod questions;
+use questions::was_asked;
+pub(super) use questions::{ask_once, check_rules};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -45,6 +47,18 @@ struct ConsultBody {
     message_id: Option<String>,
     draft: Option<DraftRef>,
     file_reference: Option<FileReference>,
+    project_rules: Option<ProjectRules>,
+}
+
+impl ConsultBody {
+    /// What the bot reads with the question besides its own instructions.
+    fn turn_context(&self) -> Option<TurnContext> {
+        let context = TurnContext {
+            file_reference: self.file_reference.clone(),
+            ..self.project_rules.clone().unwrap_or_default().into()
+        };
+        (!context.is_empty()).then_some(context)
+    }
 }
 
 /// Clients match this text, so every chat a bot can't be asked from gets it.
@@ -114,53 +128,8 @@ fn check_consult(body: &ConsultBody, bot: &ProjectBot) -> Result<(), ApiError> {
     {
         return Err(bad(problem));
     }
+    check_rules(body.project_rules.as_ref())?;
     check_text(&body.question, "question")
-}
-
-/// Sends `prompt` as the chat's message keyed by `key` unless it already went.
-/// A referenced file reaches the provider on that turn only.
-pub(super) async fn ask_once(
-    ctx: &AppCtx,
-    chat_id: &str,
-    key: &str,
-    prompt: String,
-    file_reference: Option<FileReference>,
-) -> Result<(), ApiError> {
-    if was_asked(ctx, chat_id, key).await? {
-        return Ok(());
-    }
-    let message_id = crate::acp_ws::keyed_message_id(chat_id, key);
-    let submission = PromptSubmission {
-        content: vec![LeafContent::Text {
-            text: prompt.clone(),
-            parent_tool_use_id: None,
-        }],
-        text: prompt,
-        attachment_ids: None,
-        invocation: None,
-        route: PromptRoute::Hold,
-        message_id: Some(message_id),
-        turn_context: file_reference.map(|file_reference| TurnContext {
-            file_reference: Some(file_reference),
-            ..TurnContext::default()
-        }),
-    };
-    ctx.chat
-        .chat_manager
-        .submit_prompt(chat_id, submission)
-        .await
-        .map_err(|e| unavailable(&e))?;
-    Ok(())
-}
-
-fn unavailable(error: &dyn std::fmt::Display) -> ApiError {
-    ApiError::new(StatusCode::SERVICE_UNAVAILABLE, error.to_string())
-}
-
-async fn was_asked(ctx: &AppCtx, chat_id: &str, key: &str) -> Result<bool, ApiError> {
-    let message_id = crate::acp_ws::keyed_message_id(chat_id, key);
-    let status = ctx.chat.chat_manager.prompt_status(chat_id, &message_id);
-    Ok(status.await.map_err(|e| unavailable(&e))?.is_some())
 }
 
 async fn reserve(
@@ -274,7 +243,7 @@ async fn start_consult(
     let key = format!("bot-consult:{}", body.request_id);
     if !was_asked(ctx, &chat_id, &key).await? {
         let text = draft_once(&mut text, ctx, project, body).await?;
-        ask_once(ctx, &chat_id, &key, text, body.file_reference.clone()).await?;
+        ask_once(ctx, &chat_id, &key, text, body.turn_context()).await?;
     }
     let accepted = chat_id.clone();
     ctx.core

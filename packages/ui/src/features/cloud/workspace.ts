@@ -196,12 +196,12 @@ export function useSharedWork(localId?: string) {
   };
 }
 
-export function projectAccess(localId: string) {
+export function projectAccess(localId: string, workerId?: string) {
   const account = useCloudAccount.getState().account;
   if (!account) return null;
   const current = useShared.getState();
   if (current.account !== account || !current.snapshot) return undefined;
-  const project = current.snapshot.projects.find((p) => boundProject(account, p) === localId);
+  const project = current.snapshot.projects.find((p) => boundProject(account, p, workerId) === localId);
   return project ? { account, project } : null;
 }
 
@@ -211,13 +211,13 @@ export function holdsSeat(account: Account, membershipId: string) {
   return current === account && !!snapshot?.projects.some((p) => p.membershipId === membershipId);
 }
 
-export function hasLocalBinding(localId: string) {
+export function hasLocalBinding(localId: string, workerId?: string) {
   const account = useCloudAccount.getState().account;
-  return account ? hasBinding(account, localId) : false;
+  return account ? hasBinding(account, localId, workerId) : false;
 }
 
-export function hasBinding(person: Person, localId: string) {
-  const prefix = 'mf:project-link:' + JSON.stringify([getActiveDaemon().id, person.profile.id]).slice(0, -1) + ',';
+export function hasBinding(person: Person, localId: string, workerId = getActiveDaemon().id) {
+  const prefix = 'mf:project-link:' + JSON.stringify([workerId, person.profile.id]).slice(0, -1) + ',';
   for (let i = 0; i < localStorage.length; i++) {
     const name = localStorage.key(i);
     if (name?.startsWith(prefix) && localStorage.getItem(name) === localId) return true;
