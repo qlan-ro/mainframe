@@ -1,14 +1,15 @@
 import type { BotEditUpdate, CoordinatorReplacement, DelegationUpdate, ProjectBot } from '@qlan-ro/mainframe-types';
 import { ApiRequestError, type createHttpClient } from '@qlan-ro/mainframe-client-core/api/http';
-import { cloudRequester, type CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
-import type { ProjectAccess } from '../cloud/project-knowledge';
 
-/** The bot changes the worker API and Cloud client don't offer yet. The routes are provisional. */
+/** In a shared project, the Cloud revision this replacement applies. The worker applies each one once. */
+type Replacement = CoordinatorReplacement & { cloudRevision?: number };
+
+/** The bot changes this branch's worker client doesn't offer yet. */
 export interface BotChanges {
   edit(projectId: string, botId: string, input: BotEditUpdate): Promise<unknown>;
   remove(projectId: string, botId: string): Promise<unknown>;
   setDelegation(projectId: string, input: DelegationUpdate): Promise<unknown>;
-  replaceCoordinator(projectId: string, input: CoordinatorReplacement): Promise<ProjectBot>;
+  replaceCoordinator(projectId: string, input: Replacement): Promise<ProjectBot>;
 }
 
 type Http = Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'request'>;
@@ -32,13 +33,4 @@ export function createBotChanges(http: Http, label: string): BotChanges {
     setDelegation: (projectId, input) => request('PUT', projectId, 'delegation', input),
     replaceCoordinator: (projectId, input) => request('POST', projectId, 'coordinator', input),
   };
-}
-
-/** Names the shared project's coordinator for every member. */
-export function renameCoordinator({ account, project }: ProjectAccess, name: string): Promise<CloudProject> {
-  return cloudRequester(account.transport)<CloudProject>(
-    `/v1/projects/${encodeURIComponent(project.id)}/coordinator`,
-    'PUT',
-    { name, revision: project.coordinatorRevision },
-  );
 }

@@ -45,7 +45,7 @@ export async function signIn(role: 'owner' | 'member') {
     [/\/members$/, members],
     [/\/workers$/, workers],
     [/\/(shared-)?bots$/, [designer]],
-    [/\/coordinator$/, project],
+    [/\/coordinator$/, { name: 'Ada', revision: 5 }],
   ];
   const transport: Account['transport'] = async (request) => {
     if (cloud.offline) throw new TypeError('offline');

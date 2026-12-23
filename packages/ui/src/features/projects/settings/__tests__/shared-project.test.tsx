@@ -73,7 +73,9 @@ it('names a new coordinator in Cloud before replacing it here, and only once whe
   fireEvent.click(screen.getByTestId('coordinator-replace-confirm'));
   await waitFor(() => expect(useProjectSettings.getState().projectId).toBeUndefined());
   expect(cloud.writes).toHaveLength(1);
-  expect(writes().filter((r) => r.path.endsWith('/coordinator'))).toHaveLength(2);
+  const replacement = { previousId: 'atlas', name: 'Ada', adapterId: 'claude', cloudRevision: 5 };
+  const sent = writes().filter((r) => r.path.endsWith('/coordinator'));
+  expect(sent.map((r) => r.body)).toEqual([replacement, replacement]);
 });
 
 it('starts sharing a private bot as a template from its own menu', async () => {

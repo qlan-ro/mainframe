@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import type { ProjectBot } from '@qlan-ro/mainframe-types';
+import type { CloudCoordinator } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -18,7 +19,6 @@ import type { ProjectAccess } from '../../cloud/project-knowledge';
 import { refreshCloud } from '../../cloud/workspace';
 import { resolveDefaultAdapterId } from '../../sessions/new-thread/default-adapter';
 import { useDaemonPort } from '../../sessions/runtime/daemon-port-context';
-import { renameCoordinator } from '../bot-changes';
 import { refreshBots, useOpenBot } from '../bot-directory';
 import { coordinatorSlot, unpinConversation, type Origin } from '../placement/placement-store';
 import { workerApi } from '../placement/worker-client';
@@ -30,6 +30,21 @@ interface Props {
   origin: Origin;
   access: ProjectAccess | null;
   close: () => void;
+}
+
+/** Names a shared project's coordinator for every member, once per name however often the worker fails after it. */
+function usePublish(access: ProjectAccess | null) {
+  const published = useRef<CloudCoordinator>(undefined);
+  return async (name: string) => {
+    if (!access) return undefined;
+    if (published.current?.name !== name) {
+      const { account, project } = access;
+      const revision = published.current?.revision ?? project.coordinatorRevision;
+      published.current = await account.api.replaceCoordinator(project.id, name, revision);
+      void refreshCloud();
+    }
+    return published.current.revision;
+  };
 }
 
 function useReplacement({ coordinator, origin, access, close }: Props) {
@@ -44,20 +59,16 @@ function useReplacement({ coordinator, origin, access, close }: Props) {
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const renamed = useRef<string>(undefined);
+  const publish = usePublish(access);
   async function replace() {
     const next = name.trim();
     if (!next || busy) return;
     setBusy(true);
     setError('');
     try {
-      if (access && renamed.current !== next) {
-        await renameCoordinator(access, next);
-        renamed.current = next;
-        void refreshCloud();
-      }
+      const cloudRevision = await publish(next);
       const { changes } = await workerApi(origin.workerId);
-      await changes.replaceCoordinator(origin.projectId, { previousId, name: next, adapterId });
+      await changes.replaceCoordinator(origin.projectId, { previousId, name: next, adapterId, cloudRevision });
       unpinConversation(coordinatorSlot(origin));
       await refreshBots(port, origin.projectId);
       close();
