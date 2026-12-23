@@ -108,6 +108,7 @@ impl Daemon {
             chat_id: chat.into(),
             chat_title: "Test the app".into(),
             provider: Provider::new("claude", "Claude Code"),
+            reports_to: None,
             app: AppTarget::BundleId("com.apple.Notes".into()),
             mode: ComputerMode::SeeOnly,
             process,

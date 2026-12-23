@@ -131,16 +131,21 @@ impl Rig {
         mode: ComputerMode,
         wait: Duration,
     ) -> Result<ComputerState, ComputerError> {
-        let request = AppRequest {
+        let request = self.request(app, chat, mode);
+        let never = CancellationToken::new();
+        soon(self.computer.request_app(request, wait, &never)).await
+    }
+
+    pub(super) fn request(&self, app: &str, chat: &str, mode: ComputerMode) -> AppRequest {
+        AppRequest {
             chat_id: chat.into(),
             chat_title: "Test the app".into(),
             provider: Provider::new("claude", "Claude Code"),
+            reports_to: None,
             app: AppTarget::BundleId(app.into()),
             mode,
             process: self.process.clone(),
-        };
-        let never = CancellationToken::new();
-        soon(self.computer.request_app(request, wait, &never)).await
+        }
     }
 
     pub(super) async fn grant(&self, chat: &str, mode: ComputerMode) {

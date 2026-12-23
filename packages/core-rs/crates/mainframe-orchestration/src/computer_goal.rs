@@ -18,6 +18,8 @@ use crate::tools::Tool;
 #[derive(Debug)]
 pub(crate) struct Driver {
     pub provider: Provider,
+    /// The chat's own, when that is another one: it reads the account.
+    pub reports_to: Option<Provider>,
     /// `None` runs the chat's own provider and model.
     pub chosen: Option<ComputerModel>,
 }
@@ -50,6 +52,7 @@ fn usable(mut chosen: ComputerModel, adapters: &[AdapterView]) -> Result<Driver,
     chosen.fast &= model.is_some_and(|m| m.supports_fast == Some(true));
     Ok(Driver {
         provider: receiver(adapter, Some(&chosen.model)),
+        reports_to: None,
         chosen: Some(chosen),
     })
 }
@@ -71,18 +74,27 @@ impl OrchestrationService {
     /// The chat is told of the latter once.
     pub(crate) async fn driver_for(&self, chat: &ChatView) -> Driver {
         let adapters = self.port.adapters().await;
-        let chosen = self.usable_choice(&chat.id, &adapters).await;
-        chosen.unwrap_or_else(|| Driver {
-            provider: provider_of(chat, &adapters),
-            chosen: None,
-        })
+        let own = provider_of(chat, &adapters);
+        match self.usable_choice(&chat.id, &adapters).await {
+            Some(chosen) => Driver {
+                reports_to: Some(own).filter(|own| *own != chosen.provider),
+                ..chosen
+            },
+            None => Driver {
+                provider: own,
+                reports_to: None,
+                chosen: None,
+            },
+        }
     }
 
     /// The provider of a chat that looks itself, which it also does when the
     /// chosen model can't run.
     pub(crate) async fn own_provider(&self, chat: &ChatView) -> Provider {
         let adapters = self.port.adapters().await;
-        self.usable_choice(&chat.id, &adapters).await;
+        if !chat.temporary {
+            self.usable_choice(&chat.id, &adapters).await;
+        }
         provider_of(chat, &adapters)
     }
 
@@ -111,14 +123,13 @@ impl OrchestrationService {
         Ok(task.filter(|task| task.role == TaskRole::Computer))
     }
 
-    /// Whether `chat_id` works on a goal. One that can't be read has no goal
-    /// here, and its calls are refused in [`Self::refuse_beyond_goal`].
-    pub(crate) async fn works_on_goal(&self, chat_id: &str) -> bool {
+    /// Whether `chat_id` works on a goal, or `unread` when that can't be read.
+    pub(crate) async fn works_on_goal(&self, chat_id: &str, unread: bool) -> bool {
         match self.goal_of(chat_id).await {
             Ok(task) => task.is_some(),
             Err(error) => {
                 tracing::warn!(chat_id, %error, "could not read a chat's Computer Use goal");
-                false
+                unread
             }
         }
     }

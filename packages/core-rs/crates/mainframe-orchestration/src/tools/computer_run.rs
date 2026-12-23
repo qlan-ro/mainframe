@@ -13,11 +13,15 @@ use super::ToolDef;
 use super::computer::{app_request, app_schema, ask, reply, target};
 use super::delegate_task::start_goal;
 use crate::calls::CallCtx;
-use crate::computer_access::{ComputerAccess, check_mode};
+use crate::computer_access::{ComputerAccess, check_mode, unavailable};
 use crate::errors::ToolError;
 use crate::input::{Validate, check_text, object_schema, parse_args, text_schema};
 use crate::policy::MAX_SINGLE_WAIT_MS;
 use crate::service::OrchestrationService;
+
+/// Its child would be an ordinary chat, which stays with all it saw.
+const TEMPORARY: &str = "A temporary chat gives no goals away. Ask for the app with \
+    computer_request_app and use it yourself.";
 
 pub(super) fn definition() -> ToolDef {
     ToolDef {
@@ -78,16 +82,19 @@ pub(super) async fn run(
     let caller = svc.active_caller(ctx).await?;
     let mode = input.mode.unwrap_or(ComputerMode::SeeOnly);
     check_mode(&caller, mode)?;
+    if caller.temporary {
+        return Err(unavailable(TEMPORARY));
+    }
     // Before the question, which would end the approval that goal works with.
     svc.refuse_second_goal(&caller).await?;
     let _slot = ctx.caller.begin_wait()?;
     let deadline = Instant::now() + Duration::from_millis(MAX_SINGLE_WAIT_MS);
     let driver = svc.driver_for(&caller).await;
-    let provider = driver.provider.clone();
-    let request = app_request(ctx, caller.clone(), provider, target(&input.app)?, mode);
+    let receivers = (driver.provider.clone(), driver.reports_to.clone());
+    let request = app_request(ctx, caller.clone(), receivers, target(&input.app)?, mode);
     // An approval to control from before a plan serves nothing during it.
     if caller.plan_mode || !computer.covers(&request) {
-        match ask(ctx, computer, request).await? {
+        match ask(ctx, computer, request.clone()).await? {
             ComputerState::Active { mode: given, .. } if given < mode => {
                 return Err(ComputerError::SeeOnly.into());
             }
@@ -95,7 +102,7 @@ pub(super) async fn run(
             other => return reply(&other),
         }
     }
-    let task = start_goal(svc, ctx, &caller, driver, (brief(&input, mode), mode)).await?;
+    let task = start_goal(svc, ctx, &caller, driver, (brief(&input, mode), request)).await?;
     let left = deadline.saturating_duration_since(Instant::now());
     let (task, returned) = svc.wait_task(ctx, &task.id, left).await?;
     svc.task_result(&task, Some(returned)).await

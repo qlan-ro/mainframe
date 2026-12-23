@@ -2,6 +2,8 @@
 //! that gave the goal: it holds none, asks for none, and loses this one with
 //! the approval's end or when the person takes over.
 
+use std::sync::Arc;
+
 use mainframe_types::computer::{ComputerMode, StopReason};
 use mainframe_types::settings::ComputerModel;
 use mainframe_types::sync::LockExt as _;
@@ -97,8 +99,7 @@ impl ComputerUse {
     pub fn covers(&self, request: &AppRequest) -> bool {
         self.session_of(&request.chat_id).is_some_and(|session| {
             let grant = session.grant();
-            (&session.app, &session.provider) == (&request.app, &request.provider)
-                && grant.is_some_and(|grant| grant.mode >= request.mode)
+            session.names_the_same(request) && grant.is_some_and(|grant| grant.mode >= request.mode)
         })
     }
 
@@ -108,23 +109,19 @@ impl ComputerUse {
         self.session_of(chat_id).map(|s| s.provider.id.clone())
     }
 
-    /// Lets `child` work in the app of `chat_id`, within `mode`, in place of
-    /// any earlier child.
-    pub fn lend(
-        &self,
-        chat_id: &str,
-        child: &str,
-        mode: ComputerMode,
-    ) -> Result<(), ComputerError> {
+    /// Lets `child` work on what `goal` asked for, in place of any earlier
+    /// child. The chat may have been given another app since it asked.
+    pub fn lend(&self, goal: &AppRequest, child: &str) -> Result<(), ComputerError> {
         // Locked throughout, so an end that comes meanwhile finds the loan.
         let state = self.state.lock_recover();
-        let session = state.session.as_ref().filter(|s| s.chat_id == chat_id);
+        let asked = |s: &&Arc<Session>| s.chat_id == goal.chat_id && s.names_the_same(goal);
+        let session = state.session.as_ref().filter(asked);
         let session = session.ok_or(ComputerError::NoGrant)?;
         let grant = session.grant().ok_or(ComputerError::NoGrant)?;
-        if grant.mode < mode {
+        if grant.mode < goal.mode {
             return Err(ComputerError::SeeOnly);
         }
-        let child = child.to_owned();
+        let (child, mode) = (child.to_owned(), goal.mode);
         *session.loan.lock_recover() = Some(Loan { child, mode });
         Ok(())
     }

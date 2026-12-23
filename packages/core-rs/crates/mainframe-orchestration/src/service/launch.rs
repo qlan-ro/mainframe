@@ -8,7 +8,8 @@ use crate::system_prompt::GOAL_PROMPT;
 impl OrchestrationService {
     /// The credential for one spawn of `chat_id` (revoking any earlier one).
     pub async fn issue_launch(&self, chat_id: &str, session_id: &str) -> OrchestrationMcpLaunch {
-        let only_these_tools = self.works_on_goal(chat_id).await;
+        // Unread, it could be one, and the CLI's own tools can't be taken back later.
+        let only_these_tools = self.works_on_goal(chat_id, true).await;
         let system_prompt = if only_these_tools {
             GOAL_PROMPT.to_owned()
         } else {

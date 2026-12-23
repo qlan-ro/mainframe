@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use mainframe_computer::protocol::{FromHelper, ToHelper};
 use mainframe_types::adapter::EffortLevel;
@@ -42,7 +43,7 @@ async fn a_goal_runs_on_the_chosen_model_and_the_next_one_does_not_ask_again() {
     );
     assert_eq!(launched.permission_mode, ExecutionMode::Default);
     assert!(c.port.lock().sent[0].1.contains("Save the note"));
-    let asked = ("chat".into(), "Chat chat".into(), "Codex".into());
+    let asked = ("chat".into(), "Chat chat".into(), "Codex > Claude".into());
     assert_eq!(questions(&c), [asked]);
 
     // Its goal is over, so it has the approval no more.
@@ -60,6 +61,59 @@ async fn a_goal_runs_on_the_chosen_model_and_the_next_one_does_not_ask_again() {
     // The panel named Codex, so the chat's own Claude gets no picture.
     let own = c.call("chat", "computer_observe", json!({})).await;
     assert!(refusal(&own).contains("no approved app"));
+}
+
+/// Two calls overlapped, and the other one got its app after this one did.
+#[tokio::test]
+async fn a_goal_does_not_run_in_an_app_the_chat_was_given_since() {
+    let c = start().await;
+    let computer = Arc::clone(&c.computer);
+    *c.tasks.before_insert.lock().unwrap() = Some(Box::pin(async move {
+        let never = tokio_util::sync::CancellationToken::new();
+        let other = mainframe_computer::AppRequest {
+            chat_id: "chat".into(),
+            chat_title: "Chat chat".into(),
+            provider: mainframe_computer::Provider::new("codex", "Codex"),
+            reports_to: Some(mainframe_computer::Provider::new("claude", "Claude")),
+            app: target("com.example.Other").unwrap(),
+            mode: ComputerMode::SeeAndControl,
+            process: never.clone(),
+        };
+        let wait = Duration::from_secs(5);
+        let given = computer.request_app(other, wait, &never).await.unwrap();
+        assert!(matches!(given, ComputerState::Active { .. }));
+    }));
+    let reply = c.call("chat", "computer_run", goal("seeAndControl")).await;
+    assert!(refusal(&reply).contains("no approved app"), "{reply}");
+    let task = c.tasks.all().pop().unwrap();
+    assert_eq!(task.status, TaskStatus::Cancelled);
+    let look = c.call(&task.child_chat_id, "computer_observe", json!({}));
+    assert!(refusal(&look.await).contains("is over"));
+    assert!(c.port.lock().sent.is_empty());
+}
+
+#[tokio::test]
+async fn a_temporary_chat_works_itself_and_leaves_no_child_behind() {
+    let c = start().await;
+    c.port.update("chat", |chat| chat.temporary = true);
+    assert_eq!(c.computer_tools("chat").await, 5);
+    let run = c.call("chat", "computer_run", goal("seeOnly")).await;
+    assert!(refusal(&run).contains("temporary chat"), "{run}");
+    assert_eq!(questions(&c), []);
+    c.approve("seeOnly").await;
+    assert_eq!(questions(&c)[0].2, "Claude");
+    c.look().await;
+    choose(&c, "gone").await;
+    c.approve("seeOnly").await;
+    let state = c.port.lock();
+    assert!(state.launched.is_empty() && state.notices.is_empty());
+}
+
+#[tokio::test]
+async fn a_session_whose_goal_cannot_be_read_starts_without_the_clis_own_tools() {
+    let c = start().await;
+    c.tasks.fail_reads.store(true, Ordering::SeqCst);
+    assert!(c.svc.issue_launch("chat", "s").await.only_these_tools);
 }
 
 #[tokio::test]

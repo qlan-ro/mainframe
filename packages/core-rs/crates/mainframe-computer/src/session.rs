@@ -26,6 +26,8 @@ pub struct AppRequest {
     pub chat_title: String,
     /// Who gets the pictures: the panel names it, and nobody else may look.
     pub provider: Provider,
+    /// Another one, which gets the account of a goal. The panel names it too.
+    pub reports_to: Option<Provider>,
     pub app: AppTarget,
     pub mode: ComputerMode,
     /// Fires when the chat's process ends or is stopped. The grant ends with it.
@@ -56,6 +58,7 @@ pub(crate) struct Session {
     pub app: AppTarget,
     pub mode: ComputerMode,
     pub provider: Provider,
+    pub reports_to: Option<Provider>,
     pub link: Arc<Link>,
     /// The question's own request.
     pub request_id: u64,
@@ -95,6 +98,7 @@ impl Session {
             app: request.app.clone(),
             mode: request.mode,
             provider: request.provider.clone(),
+            reports_to: request.reports_to.clone(),
             request_id: link.next_id(),
             link,
             granted: watch::Sender::new(None),
@@ -108,7 +112,13 @@ impl Session {
     }
 
     pub(crate) fn asks_the_same(&self, request: &AppRequest) -> bool {
-        (&self.app, self.mode, &self.provider) == (&request.app, request.mode, &request.provider)
+        self.mode == request.mode && self.names_the_same(request)
+    }
+
+    /// Whether the panel named the app and the receivers of `request`.
+    pub(crate) fn names_the_same(&self, request: &AppRequest) -> bool {
+        (&self.app, &self.provider, &self.reports_to)
+            == (&request.app, &request.provider, &request.reports_to)
     }
 
     pub(crate) fn grant(&self) -> Option<Grant> {

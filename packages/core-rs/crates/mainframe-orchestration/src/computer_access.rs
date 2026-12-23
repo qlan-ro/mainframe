@@ -26,7 +26,8 @@ const GOAL_OVER: &str = "Your approval for the app is over, because the goal end
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ComputerTools {
     None,
-    /// The chat's own model looks and acts.
+    /// The chat's own model looks and acts. Always so in a temporary chat: the
+    /// child of a goal is an ordinary one and would keep the pictures.
     Own,
     /// The chat gives goals to the model the person chose.
     Goals,
@@ -125,17 +126,20 @@ impl OrchestrationService {
         chat_id: &str,
         bot: Option<BotKind>,
     ) -> ComputerTools {
-        if self.works_on_goal(chat_id).await {
+        // Unread, its calls are still refused in `refuse_beyond_goal`.
+        if self.works_on_goal(chat_id, false).await {
             return ComputerTools::Worker;
         }
         let Some(computer) = self.computer() else {
             return ComputerTools::None;
         };
-        let chat = self.port.chat(chat_id).await;
-        let allowed = matches!(chat, Ok(Some(chat)) if barred(&chat).is_none());
-        if !allowed || bot == Some(BotKind::Shared) || !computer.offered().await {
+        let chat = self.port.chat(chat_id).await.ok().flatten();
+        let Some(chat) = chat.filter(|chat| barred(chat).is_none()) else {
+            return ComputerTools::None;
+        };
+        if bot == Some(BotKind::Shared) || !computer.offered().await {
             ComputerTools::None
-        } else if self.has_driver().await {
+        } else if !chat.temporary && self.has_driver().await {
             ComputerTools::Goals
         } else {
             ComputerTools::Own

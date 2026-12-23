@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use mainframe_types::computer::ComputerMode;
+use mainframe_computer::AppRequest;
 use mainframe_types::orchestration::{DelegatedTask, TaskRole};
 use mainframe_types::settings::ExecutionMode;
 use serde::Deserialize;
@@ -99,10 +99,10 @@ struct Input {
 }
 
 /// What a Computer Use goal needs on top of a task.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug)]
 struct Goal {
-    /// How the child may use the caller's approval.
-    lends: ComputerMode,
+    /// What the caller has the approval for, as the child may use it.
+    lends: AppRequest,
     fast: Option<bool>,
 }
 
@@ -172,7 +172,7 @@ pub(super) async fn start_goal(
     ctx: &CallCtx,
     caller: &ChatView,
     driver: Driver,
-    (task, lends): (String, ComputerMode),
+    (task, lends): (String, AppRequest),
 ) -> Result<DelegatedTask, ToolError> {
     let effort = driver.effort().map(str::to_owned);
     let chosen = driver.chosen;

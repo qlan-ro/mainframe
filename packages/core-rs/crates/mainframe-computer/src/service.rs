@@ -210,6 +210,7 @@ impl ComputerUse {
             chat_title: computer_row_text(&request.chat_title, TITLE_CHARS),
             chat_id: request.chat_id,
             provider: request.provider.name,
+            reports_to: request.reports_to.map(|provider| provider.name),
             app: request.app,
             mode: request.mode,
         };

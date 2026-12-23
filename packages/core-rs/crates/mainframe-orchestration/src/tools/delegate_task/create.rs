@@ -70,10 +70,10 @@ async fn lend(
     input: &Input,
     task: &DelegatedTask,
 ) -> Result<(), ToolError> {
-    let (Some(goal), Some(computer)) = (input.goal, svc.computer()) else {
+    let (Some(goal), Some(computer)) = (&input.goal, svc.computer()) else {
         return Ok(());
     };
-    let lent = computer.lend(&task.parent_chat_id, &task.child_chat_id, goal.lends);
+    let lent = computer.lend(&goal.lends, &task.child_chat_id);
     if let Err(err) = lent {
         let reason = "the approval for the app ended while this task was starting";
         svc.cancel_task(task.clone(), Some(reason.to_string()))
@@ -150,7 +150,7 @@ async fn build_request(
         adapter_id: target.adapter.id,
         model: target.model,
         effort,
-        fast: input.goal.and_then(|goal| goal.fast),
+        fast: input.goal.as_ref().and_then(|goal| goal.fast),
         permission_mode: privileges.mode,
         plan_mode: privileges.plan,
         title: Some(title),

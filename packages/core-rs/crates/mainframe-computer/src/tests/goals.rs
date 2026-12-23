@@ -26,6 +26,11 @@ async fn start() -> (Rig, Told) {
     (rig, told)
 }
 
+fn lend(rig: &Rig, chat: &str, child: &str, mode: ComputerMode) -> Result<(), ComputerError> {
+    let goal = rig.request("com.apple.Notes", chat, mode);
+    rig.computer.lend(&goal, child)
+}
+
 async fn look(rig: &Rig, actor: Actor<'_>) -> Result<String, ComputerError> {
     let never = CancellationToken::new();
     let seen = rig.computer.observe(actor, false, &never);
@@ -43,28 +48,52 @@ async fn only_the_child_with_the_goal_uses_the_approval_and_only_within_the_goal
     let (rig, told) = start().await;
     assert_eq!(look(&rig, WORKER).await, Err(ComputerError::NoGrant));
     assert_eq!(
-        rig.computer.lend("other", "child", SeeOnly),
+        lend(&rig, "other", "child", SeeOnly),
         Err(ComputerError::NoGrant)
     );
 
-    rig.computer.lend("chat", "child", SeeOnly).unwrap();
+    lend(&rig, "chat", "child", SeeOnly).unwrap();
     let seen = look(&rig, WORKER).await.unwrap();
     let refused = save(&rig, &seen).await.unwrap_err();
     assert_eq!(refused, ComputerError::SeeOnly);
     let own = Actor::from("child");
     assert_eq!(look(&rig, own).await, Err(ComputerError::NoGrant));
 
-    rig.computer.lend("chat", "next", SeeAndControl).unwrap();
+    lend(&rig, "chat", "next", SeeAndControl).unwrap();
     assert_eq!(look(&rig, WORKER).await, Err(ComputerError::NoGrant));
     assert_eq!(rig.questions_received().len(), 1);
     assert_eq!(*told.lock().unwrap(), []);
 }
 
 #[tokio::test]
+async fn a_goal_never_gets_an_approval_for_another_app_or_other_receivers() {
+    let (rig, _) = start().await;
+    let named = rig.request("com.apple.Notes", "chat", SeeAndControl);
+    let other = Provider::new("codex", "Codex");
+    for goal in [
+        rig.request("com.example.Other", "chat", SeeAndControl),
+        AppRequest {
+            provider: other.clone(),
+            ..named.clone()
+        },
+        AppRequest {
+            reports_to: Some(other),
+            ..named.clone()
+        },
+    ] {
+        assert!(!rig.computer.covers(&goal), "{goal:?}");
+        let lent = rig.computer.lend(&goal, "child");
+        assert_eq!(lent, Err(ComputerError::NoGrant), "{goal:?}");
+    }
+    assert_eq!(look(&rig, WORKER).await, Err(ComputerError::NoGrant));
+    assert_eq!(rig.computer.lend(&named, "child"), Ok(()));
+}
+
+#[tokio::test]
 async fn an_approval_to_look_is_not_lent_for_more() {
     let rig = Rig::start().await;
     rig.grant("chat", SeeOnly).await;
-    let lent = rig.computer.lend("chat", "child", SeeAndControl);
+    let lent = lend(&rig, "chat", "child", SeeAndControl);
     assert_eq!(lent, Err(ComputerError::SeeOnly));
     assert_eq!(look(&rig, WORKER).await, Err(ComputerError::NoGrant));
 }
@@ -72,7 +101,7 @@ async fn an_approval_to_look_is_not_lent_for_more() {
 #[tokio::test]
 async fn a_stop_ends_the_goal_in_the_middle_of_an_action_and_nothing_follows() {
     let (rig, told) = start().await;
-    rig.computer.lend("chat", "child", SeeAndControl).unwrap();
+    lend(&rig, "chat", "child", SeeAndControl).unwrap();
     let seen = look(&rig, WORKER).await.unwrap();
     rig.helper.script(|message| match message {
         ToHelper::Act { .. } => None,
@@ -94,7 +123,7 @@ async fn a_stop_ends_the_goal_in_the_middle_of_an_action_and_nothing_follows() {
 #[tokio::test]
 async fn a_takeover_ends_the_goal_but_not_the_approval() {
     let (rig, told) = start().await;
-    rig.computer.lend("chat", "child", SeeAndControl).unwrap();
+    lend(&rig, "chat", "child", SeeAndControl).unwrap();
     let seen = look(&rig, WORKER).await.unwrap();
     rig.person_takes_over("chat");
     rig.computer.check("chat").await;
@@ -105,7 +134,7 @@ async fn a_takeover_ends_the_goal_but_not_the_approval() {
         let told = told.lock().unwrap();
         assert!(told.len() == 1 && !told[0].cancelled, "{told:?}");
     }
-    rig.computer.lend("chat", "next", SeeAndControl).unwrap();
+    lend(&rig, "chat", "next", SeeAndControl).unwrap();
     assert_eq!(rig.questions_received().len(), 1);
 }
 

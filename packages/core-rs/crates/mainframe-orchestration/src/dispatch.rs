@@ -63,7 +63,7 @@ impl OrchestrationService {
     }
 
     async fn instructions(&self, chat_id: &str) -> &'static str {
-        if self.works_on_goal(chat_id).await {
+        if self.works_on_goal(chat_id, false).await {
             return GOAL_PROMPT;
         }
         instructions(self.catalogue_bot(chat_id).await)

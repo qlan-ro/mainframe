@@ -85,6 +85,7 @@ pub(super) fn refusal(reply: &Value) -> String {
     reply["content"][0]["text"].as_str().unwrap().to_owned()
 }
 
+/// Who asked, and the names in the panel: who sees, and who else reads the account.
 pub(super) fn questions(c: &Computer) -> Vec<(String, String, String)> {
     let received = c.helper.received().into_iter();
     let asked = received.filter_map(|message| match message {
@@ -92,8 +93,12 @@ pub(super) fn questions(c: &Computer) -> Vec<(String, String, String)> {
             chat_id,
             chat_title,
             provider,
+            reports_to,
             ..
-        } => Some((chat_id, chat_title, provider)),
+        } => {
+            let names = [Some(provider), reports_to].into_iter().flatten();
+            Some((chat_id, chat_title, names.collect::<Vec<_>>().join(" > ")))
+        }
         _ => None,
     });
     asked.collect()
