@@ -33,8 +33,15 @@ function turnsOf(session: string, rows: readonly Row[]): TurnItemMeta[] {
     const rest = rows.slice(index);
     const next = rest.findIndex(({ role }, i) => i > 0 && role === 'user');
     const worksOn = rest.slice(0, next < 0 ? undefined : next).some(({ role }) => role === 'tool');
-    return { id, part: 0, role: row.role === 'user' ? 'prompt' : worksOn ? 'work' : 'answer' };
+    if (row.role === 'user') return { id, part: 0, role: 'prompt', ...(row.stopped && { facts: { end: 'stopped' } }) };
+    return { id, part: 0, role: worksOn ? 'work' : 'answer' };
   });
+}
+
+/** Whether the last run was stopped before it used a tool. The transcript marks a stop on the steps, and here are none. */
+export function stoppedWithoutSteps({ running, rows }: BotSession): boolean {
+  const asked = rows.findLastIndex(({ role }) => role === 'user');
+  return !running && rows[asked]?.stopped === true && !rows.slice(asked).some(({ role }) => role === 'tool');
 }
 
 /** A shared bot's conversation as the app's transcript reads one. */

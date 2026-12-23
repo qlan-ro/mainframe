@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
+mod partial;
 mod reloaded;
 mod stop;
 mod stranger;

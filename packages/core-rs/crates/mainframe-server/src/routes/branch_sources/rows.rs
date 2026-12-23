@@ -40,7 +40,7 @@ fn visible(message: &ChatMessage) -> bool {
 }
 
 /// How the turn of `message` ended, where its provider says.
-fn state(message: &ChatMessage) -> Option<&str> {
+pub(crate) fn turn_state(message: &ChatMessage) -> Option<&str> {
     message
         .metadata
         .as_ref()
@@ -50,7 +50,7 @@ fn state(message: &ChatMessage) -> Option<&str> {
 }
 
 fn stopped(message: &ChatMessage) -> bool {
-    state(message).is_some_and(|state| matches!(state, "cancelled" | "failed"))
+    turn_state(message).is_some_and(|state| matches!(state, "cancelled" | "failed"))
         || message.content.iter().any(|part| {
             matches!(
                 part,
@@ -89,7 +89,7 @@ pub(crate) fn project_rows(messages: &[ChatMessage], running: bool) -> Projectio
                 text,
                 complete: true,
                 message,
-                settled: state(m).is_none_or(|state| state == "completed"),
+                settled: turn_state(m).is_none_or(|state| state == "completed"),
             });
         }
     }

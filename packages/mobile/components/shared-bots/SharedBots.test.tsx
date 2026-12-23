@@ -165,6 +165,26 @@ it('shows a peer’s run read-only without send, stop or approval controls', asy
   expect(cloud.state.calls.filter((c) => c.url.startsWith(BOT_HOST) && c.method === 'POST')).toHaveLength(0);
 });
 
+it('marks the question whose run was stopped', async () => {
+  cloud.state.sessions.push({
+    id: 'olivia-1',
+    membershipId: 'm-olivia',
+    kind: 'direct',
+    updatedAt: '2026-12-19T09:00:00Z',
+    running: false,
+    waiting: false,
+    rows: [
+      { role: 'user', text: 'Deploy staging', complete: true, stopped: true },
+      { role: 'user', text: 'Deploy production', complete: true },
+    ],
+  });
+  const view = await signIn();
+  await openRow(/Conversation · Started by Olivia · Read only/);
+  view.rerender(<Stack />);
+  expect(await screen.findByTestId('shared-bot-row-0')).toHaveTextContent('Stopped');
+  expect(screen.getByTestId('shared-bot-row-1')).not.toHaveTextContent('Stopped');
+});
+
 it('lets the initiator allow only after the exact tool input loads, and stop the run', async () => {
   let release!: () => void;
   cloud.state.hold = new Promise<void>((resolve) => (release = resolve));

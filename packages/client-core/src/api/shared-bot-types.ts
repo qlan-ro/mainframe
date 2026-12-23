@@ -12,7 +12,14 @@ export type BotSessionSummary = {
   updatedAt: string;
 };
 
-export type BotRow = { id: string; role: 'user' | 'assistant' | 'tool'; text: string; complete: boolean };
+export type BotRow = {
+  id: string;
+  role: 'user' | 'assistant' | 'tool';
+  text: string;
+  complete: boolean;
+  /** On a question: somebody stopped the run that answered it. An older worker never says. */
+  stopped?: boolean;
+};
 
 export type BotPermission = { id: string; toolName: string };
 

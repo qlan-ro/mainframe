@@ -46,7 +46,12 @@ pub(super) async fn inspect(
     if !full && seen.as_ref() == Some(&chat.updated_at) {
         return Health::Live(None);
     }
-    let Ok(messages) = manager.try_get_messages(&source.chat_id, false).await else {
+    let messages = if full {
+        manager.try_get_live_messages(&source.chat_id).await
+    } else {
+        manager.try_get_messages(&source.chat_id, false).await
+    };
+    let Ok(messages) = messages else {
         return Health::Retry;
     };
     let working = manager.is_chat_working(&source.chat_id);

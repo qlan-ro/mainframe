@@ -63,6 +63,23 @@ impl ChatManager {
         result
     }
 
+    /// The history with the reply being written at its end, as the chat shows it.
+    pub async fn try_get_live_messages(
+        &self,
+        chat_id: &str,
+    ) -> Result<SharedHistory, AdapterError> {
+        let settled = self.try_get_messages(chat_id, false).await?;
+        let cache = self.shared.messages.lock_recover();
+        let cached = cache.shared(chat_id).filter(|c| !c.is_empty());
+        let settled = cached.unwrap_or(settled);
+        let Some(partial) = self.event_handler.current_overlay_message(chat_id) else {
+            return Ok(settled);
+        };
+        let mut live = settled.to_vec();
+        live.push(partial);
+        Ok(Arc::new(live))
+    }
+
     fn recent_history_failure(&self, chat_id: &str) -> Option<String> {
         let mut failures = self.shared.history_failures.lock_recover();
         failures.retain(|_, (time, _)| time.elapsed() < std::time::Duration::from_millis(250));

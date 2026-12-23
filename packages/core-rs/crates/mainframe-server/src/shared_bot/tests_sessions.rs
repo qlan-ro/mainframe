@@ -86,7 +86,7 @@ impl Worker {
 
     /// The same worker after a restart: nothing in memory, and each chat's
     /// provider transcript holding `transcript`.
-    async fn restarted(self, transcript: Vec<ChatMessage>) -> Self {
+    pub(super) async fn restarted(self, transcript: Vec<ChatMessage>) -> Self {
         let db = self.client.ctx.core.db.clone();
         let projects = db.call(|db| db.projects.list()).await.unwrap();
         let directory = tempfile::tempdir().unwrap().keep();
