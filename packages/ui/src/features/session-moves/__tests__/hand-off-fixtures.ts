@@ -122,6 +122,8 @@ export function fakeCloud(offers: CloudHandoffOffer[] = [], membershipId = 'm-an
     /** Known to Cloud but not listed, as after this person left the project. */
     unlisted: [] as CloudHandoffOffer[],
     projectDeleted: false,
+    /** This person was removed from the project. */
+    left: false,
     workers: [] as { id: string; workspaceId: string }[],
     online,
     /** The source worker polls, but hasn't since the offer was accepted. */
@@ -157,7 +159,7 @@ export function fakeCloud(offers: CloudHandoffOffer[] = [], membershipId = 'm-an
       const expiresAt = new Date(Date.now() + 600_000).toISOString();
       return { ticket: 'pass', workspaceId: entered.workspaceId, expiresAt };
     }
-    if (path.endsWith('/workspace')) return { projects: [project], invitations: [], issues: [] };
+    if (path.endsWith('/workspace')) return { projects: state.left ? [] : [project], invitations: [], issues: [] };
     if (path.endsWith('/handoffs') && method === 'GET') return state.offers;
     if (path.endsWith('/handoffs')) {
       const offer = offerOf({ ...(body as object), id: `o${state.offers.length + 1}` });
