@@ -43,8 +43,11 @@ describe('inviting', () => {
     expect(shared).toHaveTextContent('Northwind');
     expect(shared).not.toHaveTextContent('proj-northwind');
     const kept = screen.getByTestId('cloud-team-preview-local');
-    for (const item of [/local files/i, /local tasks/i, /private drafts/i, /sessions/i, /credentials/i])
+    for (const item of [/folders and files/i, /tasks you already have/i, /drafts/i, /sessions/i, /credentials/i])
       expect(kept).toHaveTextContent(item);
+    const dialog = screen.getByTestId('cloud-team-invite-dialog');
+    expect(dialog).toHaveTextContent('Northwind moves to Mainframe Cloud');
+    expect(dialog).toHaveTextContent('You can’t move it back later.');
     await user.click(screen.getByTestId('cloud-team-invite-cancel'));
     expect(screen.queryByTestId('cloud-team-invite-dialog')).toBeNull();
     expect(api.promote).not.toHaveBeenCalled();
@@ -58,10 +61,14 @@ describe('inviting', () => {
     await user.click(screen.getByTestId('cloud-team-invite-create'));
     expect(await screen.findByTestId('cloud-team-invite-link')).toHaveValue(invitationUrl);
     expect(screen.getByTestId('cloud-team-invite-dialog')).toHaveTextContent(/works once and expires Dec 30/i);
+    const clickOutside = () => user.click(document.querySelector('[data-slot=dialog-overlay]')!);
+    await clickOutside();
+    expect(screen.getByTestId('cloud-team-invite-link')).toBeVisible();
     await user.click(screen.getByTestId('cloud-team-invite-copy'));
     expect(await navigator.clipboard.readText()).toBe(invitationUrl);
     expect(props.onChanged).toHaveBeenCalled();
-    await user.click(screen.getByTestId('cloud-team-invite-done'));
+    await clickOutside();
+    expect(screen.queryByTestId('cloud-team-invite-dialog')).toBeNull();
     await user.click(screen.getByTestId('cloud-team-invite-open'));
     expect(screen.queryByTestId('cloud-team-invite-link')).toBeNull();
   });
@@ -147,6 +154,14 @@ describe('managing people', () => {
     const row = await screen.findByTestId('cloud-team-leave-row');
     expect(row).toHaveTextContent('Make another member the owner before you leave.');
     expect(within(row).getByTestId('cloud-team-leave')).toBeDisabled();
+  });
+
+  it('tells an owner who is alone to delete the project, since nobody can take it over', async () => {
+    setup({ api: createMockCloudApi({ members: vi.fn().mockResolvedValue([jamesMember]) }) });
+    await screen.findByTestId('cloud-team-member-mem-james');
+    const row = screen.getByTestId('cloud-team-leave-row');
+    expect(row).toHaveTextContent('You’re the only member. To stop sharing, delete the project.');
+    expect(row).not.toHaveTextContent('Make another member the owner');
   });
 
   it('lets a member leave and offers no owner controls', async () => {

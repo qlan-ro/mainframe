@@ -10,6 +10,7 @@ import { keepOwnNotes, ownNotes } from '../projects/knowledge-command';
 import { keepOwnMemory } from '../projects/PrivateMemory';
 import { OverviewRow } from '../projects/page/OverviewRow';
 import { OverviewList, OverviewNote, OverviewSection } from '../projects/page/OverviewSection';
+import { TabAction } from '../projects/settings/tab-action';
 import { useKnownDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { JoinProject } from './JoinProject';
 import { rememberProject, type Ended } from './known';
@@ -40,17 +41,26 @@ function SyncStatus({ failed }: { failed: boolean }) {
   );
 }
 
-function SignInFirst() {
+function SignInFirst({ localId }: { localId: string }) {
   const [login, setLogin] = useState(false);
   const close = useCallback(() => setLogin(false), []);
+  const linked = hasBinding(null, localId);
   return (
-    <div className="py-2">
-      <Button size="sm" variant="outline" data-testid="project-sign-in" onClick={() => setLogin(true)}>
-        <Cloud />
-        Sign in to invite people
-      </Button>
+    <>
+      <TabAction>
+        <Button size="sm" data-testid="project-sign-in" onClick={() => setLogin(true)}>
+          <Cloud />
+          {linked ? 'Sign in…' : 'Sign in to invite people…'}
+        </Button>
+      </TabAction>
+      <p className="text-xs text-muted-foreground">
+        {linked
+          ? 'Sign in to Mainframe Cloud to see who is in this project.'
+          : 'Only you can see this project. Inviting someone needs a Mainframe Cloud account.'}{' '}
+        Your local projects keep working either way.
+      </p>
       {login && <CloudSignIn close={close} />}
-    </div>
+    </>
   );
 }
 
@@ -62,7 +72,7 @@ export function People({ local, instructions = '' }: { local: Pick<Project, 'id'
   const shared =
     view.state === 'live' ? view.known.projects.find((p) => boundProject(view.known, p) === local.id) : null;
   const devices = useWaitingDevices(port, shared?.id);
-  if (view.state === 'signed-out') return <SignInFirst />;
+  if (view.state === 'signed-out') return <SignInFirst localId={local.id} />;
   if (view.state === 'loading' || view.state === 'failed') return <SyncStatus failed={view.state === 'failed'} />;
   const { known } = view;
   const project = known.projects.find((p) => boundProject(known, p) === local.id) ?? null;
@@ -116,8 +126,8 @@ function AccessEnded({ how = 'lost' }: { how?: Ended | 'lost' }) {
     <div role="status" className="grid gap-1 py-2 text-sm" data-testid="cloud-access-ended">
       <p className="font-medium">{ENDED[how].title}</p>
       <p className="text-muted-foreground">
-        Its issues, artifacts and shared sessions are gone from this app. Your forks move to No project, and your
-        private sessions and local files are still here. {ENDED[how].next}
+        Its tasks, artifacts and shared sessions are gone from this app. Your forks move to No project, and your private
+        sessions and local files are still here. {ENDED[how].next}
       </p>
     </div>
   );

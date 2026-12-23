@@ -188,8 +188,10 @@ export function hasLocalBinding(localId: string, workerId?: string) {
   return account ? hasBinding(account, localId, workerId) : false;
 }
 
-export function hasBinding(person: Person, localId: string, workerId = getActiveDaemon().id) {
-  const prefix = 'mf:project-link:' + JSON.stringify([workerId, person.profile.id]).slice(0, -1) + ',';
+/** Without a `person`, whether anyone on this device linked it, which outlasts signing out. */
+export function hasBinding(person: Person | null, localId: string, workerId = getActiveDaemon().id) {
+  const owner = person ? [person.profile.id] : [];
+  const prefix = 'mf:project-link:' + JSON.stringify([workerId, ...owner]).slice(0, -1) + ',';
   for (let i = 0; i < localStorage.length; i++) {
     const name = localStorage.key(i);
     if (name?.startsWith(prefix) && localStorage.getItem(name) === localId) return true;

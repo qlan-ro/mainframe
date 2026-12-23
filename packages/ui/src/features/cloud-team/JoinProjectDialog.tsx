@@ -126,14 +126,26 @@ export function JoinProjectDialog(props: JoinProjectDialogProps) {
             </p>
           )}
           <DialogFooter>
+            {preview && (
+              <Button
+                type="button"
+                variant="ghost"
+                className="text-muted-foreground sm:mr-auto"
+                disabled={busy}
+                onClick={() => void decline()}
+                data-testid="cloud-team-join-decline"
+              >
+                Decline
+              </Button>
+            )}
             <Button
               type="button"
               variant="outline"
               disabled={busy}
-              onClick={() => (preview ? void decline() : props.close())}
-              data-testid={preview ? 'cloud-team-join-decline' : 'cloud-team-join-cancel'}
+              onClick={props.close}
+              data-testid="cloud-team-join-cancel"
             >
-              {preview ? 'Decline' : 'Cancel'}
+              {preview ? 'Not now' : 'Cancel'}
             </Button>
             <Button type="submit" disabled={busy || !url.trim()} data-testid="cloud-team-join-submit">
               {action}

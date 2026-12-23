@@ -134,7 +134,7 @@ describe('Mainframe Cloud', () => {
   it('offers a new sign-in, by name, once the session has ended', async () => {
     useKnownCloud.setState({ known: { profile: { id: 'u1', name: 'Sam' } } as KnownCloud });
     render(app());
-    expect(await screen.findByText('Sam')).toBeInTheDocument();
+    expect(await screen.findByText(/^Sam · Your sign-in ended\./)).toBeInTheDocument();
     expect(screen.getByTestId('cloud-sign-in')).toHaveTextContent('Sign in again…');
     expect(screen.getByTestId('cloud-sign-out')).toBeInTheDocument();
     expect(screen.getByTestId('sidebar-account')).toHaveAccessibleName(/Signed out/);

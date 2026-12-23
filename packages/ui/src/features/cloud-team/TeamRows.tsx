@@ -78,7 +78,7 @@ export function InvitationRows({ links, act }: { links: readonly CloudInvitation
           <SettingRow
             key={link.id}
             label="Invitation link"
-            description={`Not used yet. Expires ${expires}.`}
+            description={`Not used yet. Expires ${expires}. The link can’t be shown again. Withdraw it to replace it.`}
             testId={testId}
           >
             <RowMenu label={`Manage the invitation link that expires ${expires}`} testId={`${testId}-manage`}>
@@ -98,19 +98,27 @@ export function InvitationRows({ links, act }: { links: readonly CloudInvitation
   );
 }
 
-export function MembershipRows({ project, act }: { project: CloudProject; act: Act }) {
+interface MembershipRowsProps {
+  project: CloudProject;
+  /** Nobody else has joined, so there is no one to make the owner. */
+  alone: boolean;
+  act: Act;
+}
+
+function leaving({ project, alone }: MembershipRowsProps) {
+  if (project.role !== 'owner')
+    return 'You lose the shared work. Your forks, private sessions and local files stay yours.';
+  return alone
+    ? 'You’re the only member. To stop sharing, delete the project.'
+    : 'Make another member the owner before you leave.';
+}
+
+export function MembershipRows(props: MembershipRowsProps) {
+  const { project, act } = props;
   const owner = project.role === 'owner';
   return (
     <SettingGroup title="Membership">
-      <SettingRow
-        label="Leave project"
-        description={
-          owner
-            ? 'Make another member the owner before you leave.'
-            : 'You lose the shared work. Your forks, private sessions and local files stay yours.'
-        }
-        testId="cloud-team-leave-row"
-      >
+      <SettingRow label="Leave project" description={leaving(props)} testId="cloud-team-leave-row">
         <Button
           type="button"
           variant="outline"
