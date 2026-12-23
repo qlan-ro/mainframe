@@ -14,7 +14,7 @@ use mainframe_types::settings::ProviderConfigUpdate;
 use mainframe_types::settings_kv::{MemorySettings, SettingsKv as _};
 use serde_json::{Map, Value, json};
 
-use super::set_or_delete;
+use super::general::set_or_delete;
 use crate::async_err::internal_error;
 use crate::ctx::AppCtx;
 use crate::respond::{fail, ok, ok_empty};

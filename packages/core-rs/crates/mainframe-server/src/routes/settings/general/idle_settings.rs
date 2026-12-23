@@ -33,6 +33,8 @@ pub(super) fn deserialize_history_release<'de, D: Deserializer<'de>>(
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::super::*;
     #[test]
     fn idle_defaults_are_typed_and_partial_patch_preserves_rows() {
