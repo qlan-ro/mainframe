@@ -125,6 +125,9 @@ launch() {
 }
 
 GATEWAY_KEY="$ROOT/run/gateway.key"
+GATEWAY_SOCKET="$ROOT/run/daemon.sock"
+# Both processes start in the data folder. A socket's path may have at most 107 bytes.
+SOCKET_FROM_DATA=../run/daemon.sock
 QUEUE_CREDENTIAL="$ROOT/run/queue.credential"
 
 # The gateway proves itself to the daemon with this key; other logins can't read it.
@@ -139,19 +142,19 @@ ensure_gateway_key() {
   chmod 600 "$GATEWAY_KEY"
 }
 
-# The gateway checks every caller with Cloud, then reaches this daemon over loopback.
+# The gateway checks every caller with Cloud, then reaches this daemon on its socket.
 launch_workspace() {
   run_clean daemon MAINFRAME_DATA_DIR="$ROOT/data" DAEMON_PORT="$2" \
     MAINFRAME_PROVIDER_BIN_DIRS="$WORKER_HOME/.local/bin" \
     MAINFRAME_WORKER_PROJECT_ID="$PROJECT_ID" MAINFRAME_WORKER_ID="$WORKER_ID" \
     MAINFRAME_WORKSPACE_ID="$WORKSPACE_ID" MAINFRAME_BRANCH_CLOUD_URL="$CLOUD_URL" \
     MAINFRAME_QUEUE_CLOUD_URL="$CLOUD_URL" MAINFRAME_QUEUE_CREDENTIAL_FILE="$QUEUE_CREDENTIAL" \
-    MAINFRAME_GATEWAY_KEY_FILE="$GATEWAY_KEY" \
+    MAINFRAME_GATEWAY_KEY_FILE="$GATEWAY_KEY" MAINFRAME_GATEWAY_SOCKET="$SOCKET_FROM_DATA" \
     "$ROOT/releases/$1/bin/mainframe-daemon"
 }
 
 launch_gateway() {
-  run_clean gateway MAINFRAME_WORKER_DAEMON_PORT="$DAEMON_AT" MAINFRAME_GATEWAY_PORT="$2" \
+  run_clean gateway MAINFRAME_GATEWAY_SOCKET="$SOCKET_FROM_DATA" MAINFRAME_GATEWAY_PORT="$2" \
     MAINFRAME_WORKER_PROJECT_ID="$PROJECT_ID" MAINFRAME_WORKER_ID="$WORKER_ID" \
     MAINFRAME_WORKSPACE_ID="$WORKSPACE_ID" MAINFRAME_CLOUD_URL="$CLOUD_URL" \
     MAINFRAME_QUEUE_CREDENTIAL_FILE="$QUEUE_CREDENTIAL" MAINFRAME_GATEWAY_KEY_FILE="$GATEWAY_KEY" \
@@ -170,19 +173,25 @@ settles_on() {
 
 # bring_up <pid file> <port file> <binary> <launcher> <version> <port>
 # Sets pid, port, release and state. A newer release another computer installed
-# keeps running: its data must not go back to an older one.
+# runs instead, also after a reboot: its data must not go back to an older one.
 bring_up() {
+  version="$5"
+  last=$(launched_release "$1" "$3")
+  if [ -n "$last" ] && older "$version" "$last"; then version="$last"; fi
   if pid=$(running_pid "$1" "$3"); then
     port=$(cat "$ROOT/run/$2" 2>/dev/null || true)
     case "$port" in ''|*[!0-9]*) fail listener-not-owned ;; esac
     settles_on "$pid" "$port" || fail listener-not-owned
     release=$(running_release "$pid") || fail daemon-exited
-    older "$release" "$5" || { state=running; keep_after_reboot "$1" running; return 0; }
+    older "$release" "$version" || { state=running; keep_after_reboot "$1" running; return 0; }
   fi
-  [ -f "$ROOT/releases/$5/.complete" ] || fail not-installed
+  if [ ! -f "$ROOT/releases/$version/.complete" ]; then
+    [ "$version" = "$5" ] || fail newer-release
+    fail not-installed
+  fi
   [ -z "$pid" ] || stop_process "$pid"
   if listening_inode "$6" >/dev/null; then fail port-busy; fi
-  pid=$("$4" "$5" "$6"); port="$6"; release="$5"; state=started
+  pid=$("$4" "$version" "$6"); port="$6"; release="$version"; state=started
   say "$pid" > "$ROOT/run/$1.pid"
   say "$port" > "$ROOT/run/$2"
   tries=0
@@ -214,9 +223,10 @@ start_workspace() {
   check_restart
   bring_up daemon port mainframe-daemon launch_workspace "$1" "$2"
   DAEMON_AT="$port"
-  # A gateway from before this start may still point at the old daemon's port.
+  [ -f "$ROOT/releases/$release/bin/mainframe-worker-gateway" ] || fail no-gateway
+  # A gateway from before this start may still answer for other Cloud records.
   if [ "$state" = started ] && pid=$(running_pid gateway mainframe-worker-gateway); then stop_process "$pid"; fi
-  bring_up gateway gateway.port mainframe-worker-gateway launch_gateway "$1" "$3"
+  bring_up gateway gateway.port mainframe-worker-gateway launch_gateway "$release" "$3"
   say "ok workspace $DAEMON_AT $port $AFTER_REBOOT"
 }
 
@@ -235,7 +245,7 @@ stop_worker() {
   for part in gateway daemon; do
     rm -f "$ROOT/run/$part.launch" "$ROOT/run/$part.launch.new" "$ROOT/run/$part.pid"
   done
-  rm -f "$ROOT/run/port" "$ROOT/run/gateway.port" "$GATEWAY_KEY" "$GATEWAY_KEY.new"
+  rm -f "$ROOT/run/port" "$ROOT/run/gateway.port" "$GATEWAY_KEY" "$GATEWAY_KEY.new" "$GATEWAY_SOCKET"
   rm -f "$QUEUE_CREDENTIAL" "$QUEUE_CREDENTIAL".*
   say "ok stopped"
 }

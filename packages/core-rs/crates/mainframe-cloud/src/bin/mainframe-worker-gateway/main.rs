@@ -55,10 +55,13 @@ async fn admit(checker: Arc<Checker>, request: Request) -> Response {
     else {
         return fail(StatusCode::NOT_FOUND, "Not found");
     };
+    if kind == Kind::Document {
+        return document(checker.config(), request).await;
+    }
     let (query_ticket, query) = policy::split_query(request.uri().query());
     let ticket = match kind {
-        Kind::Http => policy::bearer(request.headers()),
         Kind::Socket => query_ticket,
+        Kind::Http | Kind::Document => policy::bearer(request.headers()),
     };
     let Some(ticket) = ticket else {
         return fail(StatusCode::UNAUTHORIZED, "Unauthorized");
@@ -77,9 +80,28 @@ async fn admit(checker: Arc<Checker>, request: Request) -> Response {
     let guard = Guard::new(Arc::clone(&checker), ticket);
     let config = checker.config();
     match kind {
-        Kind::Http => proxy::forward(request, config, target, guard).await,
         Kind::Socket => upgrade::forward(request, config, target, guard).await,
+        Kind::Http | Kind::Document => proxy::forward(request, config, target, Some(guard)).await,
     }
+}
+
+/// The daemon gives a ticket only to a member who passed the check above, for one load of
+/// one page within a minute.
+async fn document(config: &Config, request: Request) -> Response {
+    let Some(query) = policy::document_query(request.uri().query()) else {
+        return fail(StatusCode::NOT_FOUND, "Not found");
+    };
+    let target = format!("{}?{query}", request.uri().path());
+    let mut response = proxy::forward(request, config, target, None).await;
+    let headers = response.headers_mut();
+    if !headers.contains_key(header::CONTENT_SECURITY_POLICY) && response.status().is_success() {
+        return fail(StatusCode::BAD_GATEWAY, "Worker unavailable");
+    }
+    response.headers_mut().insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
+    response
 }
 
 async fn handle(State(checker): State<Arc<Checker>>, request: Request) -> Response {
