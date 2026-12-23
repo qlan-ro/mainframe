@@ -53,6 +53,28 @@ fn removing_a_project_deletes_its_chats() {
 }
 
 #[test]
+fn a_removed_folder_gets_its_tasks_back_when_it_is_added_again() {
+    let (db, removed) = memory_db();
+    db.connection()
+        .execute(
+            "INSERT INTO todos (id, number, project_id, title, created_at, updated_at)
+             VALUES ('t1', 1, ?, 'Ship it', 'c', 'c')",
+            [&removed],
+        )
+        .unwrap();
+    db.projects.remove(&removed).unwrap();
+
+    let other = db.projects.create("/other", None).unwrap().id;
+    let again = db.projects.create("/project", None).unwrap().id;
+    let tasks_of = |project: &str| -> i64 {
+        let count = "SELECT count(*) FROM todos WHERE project_id = ?";
+        let db = db.connection();
+        db.query_row(count, [project], |row| row.get(0)).unwrap()
+    };
+    assert_eq!((tasks_of(&other), tasks_of(&again)), (0, 1));
+}
+
+#[test]
 fn the_hidden_scratch_project_is_never_returned() {
     let (db, p) = memory_db();
     let listed: Vec<String> = db

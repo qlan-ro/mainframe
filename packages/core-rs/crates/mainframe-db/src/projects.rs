@@ -84,8 +84,8 @@ impl ProjectsRepository {
         Ok(project.filter(|p| p.id != NO_PROJECT_ID))
     }
 
+    /// A removed folder that is added again gets its old id, which its tasks still carry.
     pub fn create(&self, path: &str, name: Option<&str>) -> Result<Project, DbError> {
-        let id = nanoid::nanoid!();
         let now = now_iso8601();
         let project_name = match name {
             Some(n) if !n.is_empty() => n.to_string(),
@@ -95,10 +95,20 @@ impl ProjectsRepository {
                 .unwrap_or_else(|| path.to_string()),
         };
 
-        self.db.execute(
+        let tx = self.db.unchecked_transaction()?;
+        let id = tx
+            .query_row(
+                "DELETE FROM removed_projects WHERE path = ? RETURNING project_id",
+                [path],
+                |row| row.get(0),
+            )
+            .optional()?
+            .unwrap_or_else(|| nanoid::nanoid!());
+        tx.execute(
             "INSERT INTO projects (id, name, path, created_at, last_opened_at) VALUES (?, ?, ?, ?, ?)",
             rusqlite::params![id, project_name, path, now, now],
         )?;
+        tx.commit()?;
 
         Ok(Project {
             id,
@@ -128,6 +138,11 @@ impl ProjectsRepository {
         )?;
         tx.execute("DELETE FROM chats WHERE project_id = ?", [id])?;
         tx.execute("DELETE FROM project_folders WHERE project_id = ?", [id])?;
+        tx.execute(
+            "INSERT OR REPLACE INTO removed_projects (path, project_id)
+             SELECT path, id FROM projects WHERE id = ? AND kind = 'path'",
+            [id],
+        )?;
         tx.execute("DELETE FROM projects WHERE id = ?", [id])?;
         tx.commit()?;
         Ok(())
