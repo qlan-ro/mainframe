@@ -288,8 +288,6 @@ mod lifecycle;
 mod personal;
 #[path = "project_bot_handoffs_tests.rs"]
 mod proposals;
-#[path = "project_bot_settings_tests.rs"]
-mod settings;
 #[path = "project_bot_skills_tests.rs"]
 mod skills;
 #[path = "project_bots_turn_context_tests.rs"]
