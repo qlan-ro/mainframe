@@ -49,7 +49,12 @@ impl Server {
         let release = self.root.join(format!("releases/{version}"));
         std::fs::create_dir_all(release.join("bin")).unwrap();
         for name in ["mainframe-daemon", "mainframe-worker-gateway"] {
-            std::fs::copy("/bin/sleep", release.join("bin").join(name)).unwrap();
+            // A copy made here could be open in another test's child, and then would not run.
+            let copy = Command::new("cp")
+                .arg("/bin/sleep")
+                .arg(release.join("bin").join(name))
+                .status();
+            assert!(copy.unwrap().success());
         }
         std::fs::write(release.join(".complete"), "").unwrap();
     }
@@ -81,16 +86,24 @@ impl Server {
         )
     }
 
+    /// A start file writes its own pid once more, so the file can be empty for a moment.
     fn pid(&self, name: &str) -> String {
-        let pid = std::fs::read_to_string(self.root.join(format!("run/{name}.pid"))).unwrap();
-        pid.trim().to_string()
+        let file = self.root.join(format!("run/{name}.pid"));
+        eventually(|| {
+            let pid = std::fs::read_to_string(&file).unwrap();
+            Some(pid.trim().to_string()).filter(|pid| !pid.is_empty())
+        })
     }
 
+    /// A start without systemd replies before its shell has become the worker.
     fn release_of(&self, name: &str) -> String {
-        let exe = std::fs::read_link(format!("/proc/{}/exe", self.pid(name))).unwrap();
-        let release = exe.strip_prefix(self.root.join("releases")).unwrap();
-        let version = release.iter().next().unwrap();
-        version.to_str().unwrap().to_string()
+        let releases = self.root.join("releases");
+        let exe = PathBuf::from(format!("/proc/{}/exe", self.pid(name)));
+        eventually(|| {
+            let exe = exe.read_link().ok()?;
+            let version = exe.strip_prefix(&releases).ok()?.iter().next()?;
+            Some(version.to_str()?.to_string())
+        })
     }
 
     fn units(&self) -> Vec<String> {
@@ -102,10 +115,15 @@ impl Server {
             .collect()
     }
 
+    fn kill_all(&self) {
+        let kill = r#"for left in $(worker_pids); do kill -9 "$left"; done; sleep 0.2"#;
+        self.sh("no", "no", kill);
+    }
+
     /// Kills everything and runs each enabled unit, as a boot would.
     fn reboot(&self) {
-        let boot = r#"for left in $(worker_pids); do kill -9 "$left"; done
-            for unit in "$UNIT_DIR"/default.target.wants/*.service; do
+        self.kill_all();
+        let boot = r#"for unit in "$UNIT_DIR"/default.target.wants/*.service; do
               user_systemctl restart "${unit##*/}"; done; sleep 0.5"#;
         self.sh("yes", "yes", boot);
     }
@@ -123,6 +141,16 @@ impl Drop for Server {
     fn drop(&mut self) {
         self.sh("yes", "yes", "stop_worker");
     }
+}
+
+fn eventually<T>(mut look: impl FnMut() -> Option<T>) -> T {
+    for _ in 0..100 {
+        if let Some(found) = look() {
+            return found;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    panic!("it never happened");
 }
 
 fn names(dir: &Path) -> Vec<String> {
@@ -191,7 +219,9 @@ fn a_stopped_worker_leaves_no_process_unit_or_secret() {
     for (systemd, linger) in [("yes", "yes"), ("yes", "no"), ("no", "no")] {
         let server = Server::new();
         server.start(systemd, linger, "2.4.0");
-        std::fs::write(server.root.join("run/queue.credential"), "secret").unwrap();
+        for left in ["queue.credential", "daemon.sock"] {
+            std::fs::write(server.root.join("run").join(left), "left").unwrap();
+        }
         assert!(server.leftovers().len() > 4);
         assert_eq!(server.sh(systemd, linger, "stop_worker"), "ok stopped");
         assert_eq!(

@@ -125,6 +125,9 @@ launch() {
 }
 
 GATEWAY_KEY="$ROOT/run/gateway.key"
+GATEWAY_SOCKET="$ROOT/run/daemon.sock"
+# Both processes start in the data folder. A socket's path may have at most 107 bytes.
+SOCKET_FROM_DATA=../run/daemon.sock
 QUEUE_CREDENTIAL="$ROOT/run/queue.credential"
 
 # The gateway proves itself to the daemon with this key; other logins can't read it.
@@ -139,19 +142,19 @@ ensure_gateway_key() {
   chmod 600 "$GATEWAY_KEY"
 }
 
-# The gateway checks every caller with Cloud, then reaches this daemon over loopback.
+# The gateway checks every caller with Cloud, then reaches this daemon on its socket.
 launch_workspace() {
   run_clean daemon MAINFRAME_DATA_DIR="$ROOT/data" DAEMON_PORT="$2" \
     MAINFRAME_PROVIDER_BIN_DIRS="$WORKER_HOME/.local/bin" \
     MAINFRAME_WORKER_PROJECT_ID="$PROJECT_ID" MAINFRAME_WORKER_ID="$WORKER_ID" \
     MAINFRAME_WORKSPACE_ID="$WORKSPACE_ID" MAINFRAME_BRANCH_CLOUD_URL="$CLOUD_URL" \
     MAINFRAME_QUEUE_CLOUD_URL="$CLOUD_URL" MAINFRAME_QUEUE_CREDENTIAL_FILE="$QUEUE_CREDENTIAL" \
-    MAINFRAME_GATEWAY_KEY_FILE="$GATEWAY_KEY" \
+    MAINFRAME_GATEWAY_KEY_FILE="$GATEWAY_KEY" MAINFRAME_GATEWAY_SOCKET="$SOCKET_FROM_DATA" \
     "$ROOT/releases/$1/bin/mainframe-daemon"
 }
 
 launch_gateway() {
-  run_clean gateway MAINFRAME_WORKER_DAEMON_PORT="$DAEMON_AT" MAINFRAME_GATEWAY_PORT="$2" \
+  run_clean gateway MAINFRAME_GATEWAY_SOCKET="$SOCKET_FROM_DATA" MAINFRAME_GATEWAY_PORT="$2" \
     MAINFRAME_WORKER_PROJECT_ID="$PROJECT_ID" MAINFRAME_WORKER_ID="$WORKER_ID" \
     MAINFRAME_WORKSPACE_ID="$WORKSPACE_ID" MAINFRAME_CLOUD_URL="$CLOUD_URL" \
     MAINFRAME_QUEUE_CREDENTIAL_FILE="$QUEUE_CREDENTIAL" MAINFRAME_GATEWAY_KEY_FILE="$GATEWAY_KEY" \
@@ -235,7 +238,7 @@ stop_worker() {
   for part in gateway daemon; do
     rm -f "$ROOT/run/$part.launch" "$ROOT/run/$part.launch.new" "$ROOT/run/$part.pid"
   done
-  rm -f "$ROOT/run/port" "$ROOT/run/gateway.port" "$GATEWAY_KEY" "$GATEWAY_KEY.new"
+  rm -f "$ROOT/run/port" "$ROOT/run/gateway.port" "$GATEWAY_KEY" "$GATEWAY_KEY.new" "$GATEWAY_SOCKET"
   rm -f "$QUEUE_CREDENTIAL" "$QUEUE_CREDENTIAL".*
   say "ok stopped"
 }

@@ -190,7 +190,7 @@ impl ReadyDaemon {
         let app = build_app(daemon.ctx.clone());
         info!(port = daemon.ctx.core.port, "Daemon ready");
         let ctx = daemon.ctx.clone();
-        let server = crate::wiring::shutdown::serve(daemon.listener, app, signal, async {
+        let server = crate::wiring::shutdown::serve(daemon.listeners, app, signal, async {
             Daemon::shutdown(daemon.ctx, daemon.handles).await;
             self.liveness.stop();
         });

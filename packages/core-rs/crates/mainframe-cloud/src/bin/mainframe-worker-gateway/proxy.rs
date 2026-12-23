@@ -1,4 +1,3 @@
-use std::net::Ipv4Addr;
 use std::time::Duration;
 
 use axum::body::{Body, Bytes};
@@ -11,7 +10,7 @@ use hyper::body::Incoming;
 use hyper_util::rt::TokioIo;
 use mainframe_runtime::auth::gateway_key::GATEWAY_KEY_HEADER;
 use serde_json::json;
-use tokio::net::TcpStream;
+use tokio::net::UnixStream;
 
 use crate::access::Guard;
 use crate::config::Config;
@@ -58,12 +57,18 @@ pub(crate) fn copy(from: &HeaderMap, to: &mut HeaderMap, names: &[HeaderName]) {
     }
 }
 
-fn host(port: u16) -> HeaderValue {
-    HeaderValue::from_str(&format!("127.0.0.1:{port}"))
-        .unwrap_or_else(|_| HeaderValue::from_static("127.0.0.1"))
+/// Nothing is sent before the listener proves to be this login's own process.
+async fn connect(config: &Config) -> Result<UnixStream, BoxError> {
+    let connecting = UnixStream::connect(&config.daemon_socket);
+    let stream = tokio::time::timeout(CONNECT_TIMEOUT, connecting).await??;
+    if stream.peer_cred()?.uid() != config.daemon_uid {
+        tracing::error!("another login answers on the daemon's socket, so nothing was sent");
+        return Err("the daemon's socket belongs to another login".into());
+    }
+    Ok(stream)
 }
 
-/// Sends one request to the private daemon over a fresh loopback connection.
+/// Sends one request to the private daemon over a fresh connection.
 pub(crate) async fn send<B>(
     config: &Config,
     mut request: hyper::Request<B>,
@@ -73,16 +78,12 @@ where
     B::Data: Send,
     B::Error: Into<BoxError>,
 {
-    let port = config.daemon_port;
+    let stream = connect(config).await?;
     let mut key = HeaderValue::from_str(config.daemon_key.expose())?;
     key.set_sensitive(true);
     request.headers_mut().insert(GATEWAY_KEY_HEADER, key);
-    request.headers_mut().insert(header::HOST, host(port));
-    let stream = tokio::time::timeout(
-        CONNECT_TIMEOUT,
-        TcpStream::connect((Ipv4Addr::LOCALHOST, port)),
-    )
-    .await??;
+    let host = HeaderValue::from_static("localhost");
+    request.headers_mut().insert(header::HOST, host);
     let (mut sender, connection) =
         hyper::client::conn::http1::handshake(TokioIo::new(stream)).await?;
     tokio::spawn(async move { connection.with_upgrades().await });

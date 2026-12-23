@@ -1,5 +1,6 @@
 mod config;
 mod http;
+mod impostor;
 mod queue;
 mod socket;
 
@@ -16,7 +17,7 @@ use hyper_util::rt::TokioIo;
 use mainframe_runtime::auth::gateway_key::GatewayKey;
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpListener;
+use tokio::net::{TcpListener, UnixListener};
 
 use super::*;
 
@@ -42,6 +43,7 @@ pub(super) struct Harness {
     pub(super) address: std::net::SocketAddr,
     pub(super) cloud: Arc<Mutex<Cloud>>,
     pub(super) daemon: Arc<Mutex<Daemon>>,
+    _run: tempfile::TempDir,
 }
 
 async fn serve(router: Router) -> std::net::SocketAddr {
@@ -137,13 +139,14 @@ async fn socket_echo(State(daemon): State<Arc<Mutex<Daemon>>>, mut request: Requ
     response
 }
 
-pub(super) fn config(cloud: &str, daemon_port: u16) -> Config {
+pub(super) fn config(cloud: &str, daemon_socket: std::path::PathBuf) -> Config {
     Config {
         project: "project_1".into(),
         worker: "worker_1".into(),
         workspace: "workspace_1".into(),
         check_url: format!("{cloud}/v1/worker-access/check").parse().unwrap(),
-        daemon_port,
+        daemon_socket,
+        daemon_uid: rustix::process::geteuid().as_raw(),
         gateway_port: 1,
         recheck: Duration::from_millis(100),
         enroll_url: format!("{cloud}/v1/workspace-queue/credential")
@@ -170,16 +173,17 @@ pub(super) async fn harness_with(change: impl FnOnce(&mut Config)) -> Harness {
     )
     .await;
     let daemon = Arc::new(Mutex::new(Daemon::default()));
-    let daemon_address = serve(
-        Router::new()
-            .route("/", any(socket_echo))
-            .route("/api/chats/stream", get(stream))
-            .route(MOVE_ROUTE, any(size).layer(DefaultBodyLimit::disable()))
-            .fallback(echo)
-            .with_state(daemon.clone()),
-    )
-    .await;
-    let mut config = config(&format!("http://{cloud_address}"), daemon_address.port());
+    let run = tempfile::tempdir().unwrap();
+    let socket = run.path().join("daemon.sock");
+    let listener = UnixListener::bind(&socket).unwrap();
+    let router = Router::new()
+        .route("/", any(socket_echo))
+        .route("/api/chats/stream", get(stream))
+        .route(MOVE_ROUTE, any(size).layer(DefaultBodyLimit::disable()))
+        .fallback(echo)
+        .with_state(daemon.clone());
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let mut config = config(&format!("http://{cloud_address}"), socket);
     change(&mut config);
     let address = serve(app(Arc::new(Checker::new(config).unwrap()))).await;
     Harness {
@@ -187,6 +191,7 @@ pub(super) async fn harness_with(change: impl FnOnce(&mut Config)) -> Harness {
         address,
         cloud,
         daemon,
+        _run: run,
     }
 }
 
