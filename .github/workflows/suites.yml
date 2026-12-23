@@ -368,3 +368,37 @@ jobs:
         env:
           TAURI_CONFIG: '{"bundle":{"externalBin":[]},"build":{"frontendDist":null}}'
         run: cargo check --locked --all-targets
+
+  computer-helper:
+    if: inputs.full || contains(fromJSON(inputs.areas), 'computer-helper')
+    name: 'Computer Use helper: build and tests'
+    # The release job builds the helper on the same runner.
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: packages/computer-use-helper
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Test
+        run: swift test
+
+      - name: Build the release app
+        run: scripts/build-app.sh --release
+
+      - name: Read pinned Rust toolchain
+        id: rust-toolchain
+        run: sed -n 's/^channel = "\(.*\)"/channel=\1/p' ../core-rs/rust-toolchain.toml >> "$GITHUB_OUTPUT"
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.rust-toolchain.outputs.channel }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/core-rs
+          key: computer-helper
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+
+      - name: Test with the daemon's client
+        run: scripts/test-with-daemon.sh

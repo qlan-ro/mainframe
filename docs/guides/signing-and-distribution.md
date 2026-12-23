@@ -48,7 +48,7 @@ The encoded string is now in your clipboard. This is your `CSC_LINK` value.
 
 Go to your repo: **Settings > Secrets and variables > Actions > New repository secret**
 
-Add these five secrets:
+Add these secrets:
 
 | Secret name | Value |
 |-------------|-------|
@@ -57,6 +57,8 @@ Add these five secrets:
 | `APPLE_ID` | Your Apple ID email |
 | `APPLE_APP_SPECIFIC_PASSWORD` | App-specific password from Step 4 |
 | `APPLE_TEAM_ID` | Team ID from Step 5 |
+| `APPLE_SIGNING_IDENTITY` | The certificate's full name, such as `Developer ID Application: Name (TEAMID)` |
+| `COMPUTER_USE_HELPER_PROFILE` | Optional. See [the Computer Use helper](#the-computer-use-helper) |
 
 ### Step 7 — Verify
 
@@ -83,6 +85,21 @@ pnpm --filter @qlan-ro/mainframe-desktop package
 ```
 
 Without these env vars, `electron-builder` produces unsigned builds — no errors, no config changes needed.
+
+### The Computer Use helper
+
+The release job builds `packages/computer-use-helper` and signs it with the same certificate. Tauri then copies it into `Mainframe.app/Contents/Helpers`, signs the outer app and notarizes both together. `.github/scripts/check-release-app.mjs` fails the job, and so keeps the release a draft, when the helper is missing, unsigned, a development build or signed by another team. It also checks that the daemon has the identifier `mainframe-daemon` and the hardened runtime, because the helper refuses any other.
+
+"Always allow this app" keeps its list in the keychain, and macOS gives the helper that access only with a provisioning profile. Without the secret the build succeeds, prints a warning and leaves that one answer out. To add it, in the [Apple Developer portal](https://developer.apple.com/account/resources):
+
+1. **Identifiers** > **+** > **App IDs** > **App**. Description: `Mainframe Computer Use`. Bundle ID: **Explicit**, `ro.qlan.mainframe.computer-helper`. Leave every capability off, then **Continue** > **Register**.
+2. **Profiles** > **+** > under Distribution, **Developer ID** > **Continue**. Choose the App ID from step 1, then the Developer ID Application certificate that `CSC_LINK` holds. Name it `Mainframe Computer Use`, then **Generate** > **Download**.
+3. `base64 -i <the downloaded file> | pbcopy`
+4. On GitHub, add the repository secret `COMPUTER_USE_HELPER_PROFILE` and paste.
+
+A new certificate needs a new profile. Never change the bundle ID or the team: macOS ties the permissions people gave to both.
+
+`scripts/build-release-local.sh --sign` includes the helper too. There, `COMPUTER_USE_HELPER_PROFILE` is the path of the profile. An unsigned local build has no helper.
 
 ---
 
