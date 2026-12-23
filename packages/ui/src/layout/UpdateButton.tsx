@@ -3,10 +3,10 @@
  * install, or a provider CLI has one, in which case it opens `UpdateMenu`. A failed app update
  * shows in Settings › About.
  */
-import { useEffect, useState } from 'react';
 import { Download, RefreshCw } from 'lucide-react';
 import type { UpdateStatus } from '@qlan-ro/mainframe-types';
 import { useHost } from '@/lib/host';
+import { useAppUpdate } from '@/store/app-update';
 import { useProviderCliUpdates } from '@/store/cli-update';
 import { TitleBarButton } from './TitleBarButton';
 import { UpdateDot, UpdateMenu } from './UpdateMenu';
@@ -26,16 +26,7 @@ function updateHint(status: UpdateStatus): string | null {
 
 export function UpdateButton() {
   const host = useHost();
-  const [status, setStatus] = useState<UpdateStatus>({ state: 'not-available' });
-
-  useEffect(() => {
-    let unsubscribe: (() => void) | undefined;
-    void host.updates.onStatus(setStatus).then((unsub) => {
-      unsubscribe = unsub;
-    });
-    return () => unsubscribe?.();
-  }, [host]);
-
+  const status = useAppUpdate((s) => s.status);
   const clis = useProviderCliUpdates();
   const hint = updateHint(status);
 

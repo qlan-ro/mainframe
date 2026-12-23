@@ -6,6 +6,7 @@ import { isTauriRuntime } from '@/lib/host/detect';
 import { SurfaceRail } from './SurfaceRail';
 import { TitleBarButton } from './TitleBarButton';
 import { SidebarLeftGlyph } from './surface-icons';
+import { UpdateButton } from './UpdateButton';
 
 /** Clears the window's traffic lights, which don't grow with the page zoom. */
 function useTrafficLightInset() {
@@ -31,7 +32,7 @@ export function TitleBar() {
   );
 }
 
-/** Leads the main column's header. With the sidebar hidden it carries the surface switcher too. */
+/** Leads the main column's header. With the sidebar hidden it carries the surface switcher and the updates too. */
 export function SidebarToggle() {
   const { open, toggleSidebar } = useSidebar();
   const inset = useTrafficLightInset();
@@ -48,6 +49,7 @@ export function SidebarToggle() {
       >
         <SidebarLeftGlyph size={16} />
       </TitleBarButton>
+      {!open && <UpdateButton />}
     </div>
   );
 }

@@ -1,28 +1,21 @@
 /** The title bar's More menu, theme and updates button: the app's update alone, or a menu once a provider CLI has one (#405). */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import type { ProviderCliStatus, UpdateStatus } from '@qlan-ro/mainframe-types';
+import type { ProviderCliStatus } from '@qlan-ro/mainframe-types';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { AutomationInteractionSummary } from '@/features/automations/contract';
 import { useAutomationsStore } from '@/features/automations/data/use-automations-store';
+import { useAppUpdate } from '@/store/app-update';
 import { applyProviderCliStatus, resetProviderCliStatuses } from '@/store/cli-update';
 import { useSettingsStore } from '@/store/settings';
 import { useTheme } from '@/store/theme';
 import { useUiPrefs } from '@/store/ui-prefs';
 
 const { host, updateProviderCli } = vi.hoisted(() => {
-  const updates = {
-    push: (_status: UpdateStatus) => {},
-    onStatus: (push: (status: UpdateStatus) => void) => {
-      updates.push = push;
-      return Promise.resolve(() => undefined);
-    },
-    download: vi.fn(),
-    install: vi.fn(),
-  };
+  const updates = { download: vi.fn(), install: vi.fn() };
   return { host: { updates }, updateProviderCli: vi.fn() };
 });
-vi.mock('@/lib/host', () => ({ useHost: () => host }));
+vi.mock('@/lib/host', () => ({ useHost: () => host, getHost: () => host }));
 vi.mock('@/lib/api/cli-update', () => ({ updateProviderCli }));
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
 
@@ -44,11 +37,12 @@ const renderBar = () => render(<TitleBarActions />, { wrapper: TooltipProvider }
 const bar = (id: string) => screen.getByTestId(`title-bar-${id}`);
 // Radix menu triggers open on pointerdown, not click.
 const openMenu = (id = 'update') => fireEvent.pointerDown(bar(id), { button: 0 });
-const appUpdate = () => act(() => host.updates.push({ state: 'available', version: '2.11.0' }));
+const appUpdate = () => act(() => useAppUpdate.setState({ status: { state: 'available', version: '2.11.0' } }));
 
 beforeEach(() => {
   vi.clearAllMocks();
   resetProviderCliStatuses();
+  useAppUpdate.setState({ status: { state: 'not-available' } });
   useAutomationsStore.setState({ interactions: [] });
   useSettingsStore.setState({ activeTab: 'general', selectedProvider: null });
   useUiPrefs.setState({ sidebarView: 'tasks', sidebarVisible: false });
