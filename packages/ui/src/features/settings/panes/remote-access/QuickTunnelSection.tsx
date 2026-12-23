@@ -1,7 +1,6 @@
 import { useCallback } from 'react';
 import { RotateCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
 import { TunnelStatusRow } from './TunnelStatusRow';
 import type { UseTunnelStatusResult } from './use-tunnel-status';
 
@@ -19,7 +18,7 @@ export function QuickTunnelSection({ tunnel }: QuickTunnelSectionProps): React.R
     <div data-testid="settings-remote-access-quick-tunnel-section" className="flex flex-col gap-3">
       <div className="flex items-center justify-between">
         <div>
-          <Label className="text-xs font-medium text-muted-foreground">Quick tunnel</Label>
+          <h2 className="text-sm font-semibold text-foreground">Quick tunnel</h2>
           <p className="text-xs text-muted-foreground mt-0.5">
             Ephemeral tunnel via trycloudflare.com (new URL each start).
           </p>
