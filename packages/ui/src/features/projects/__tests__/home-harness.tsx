@@ -28,6 +28,7 @@ const fake = vi.hoisted(() => ({
   decideHandoff: vi.fn(),
   cancel: vi.fn(),
   running: new Set<string>(),
+  brokeOff: new Set<string>(),
   personalHandoffs: { list: vi.fn(), send: vi.fn() },
   bound: vi.fn(),
   access: vi.fn(),
@@ -84,12 +85,19 @@ vi.mock('@/features/sessions/runtime/use-chat-controller', () => ({
           content: 'Internal prompt with attached content',
           metadata: { custom: { mainframe: stamped([stamp(id, 'prompt')]) } },
         },
-        {
-          id: 'a',
-          role: 'assistant',
-          content: `Answer in ${id}`,
-          metadata: { custom: { mainframe: stamped([stamp(id, 'answer')]) } },
-        },
+        fake.brokeOff.has(id)
+          ? {
+              id: 'e',
+              role: 'assistant',
+              content: 'It exited.',
+              metadata: { custom: { mainframe: { errorText: 'It exited.' } } },
+            }
+          : {
+              id: 'a',
+              role: 'assistant',
+              content: `Answer in ${id}`,
+              metadata: { custom: { mainframe: stamped([stamp(id, 'answer')]) } },
+            },
       ],
     };
     return {
@@ -168,6 +176,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.resetAllMocks();
   fake.running.clear();
+  fake.brokeOff.clear();
   resetBotDirectories();
   useViewTabs.setState({ tabs: {} });
 });

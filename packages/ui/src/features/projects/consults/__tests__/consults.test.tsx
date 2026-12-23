@@ -58,6 +58,14 @@ it('restores every credited answer after reopening Home, oldest first, and lets 
   expect(fake.consult).not.toHaveBeenCalled();
 });
 
+it('says a question failed when its bot broke off before writing anything', async () => {
+  fake.brokeOff.add('older');
+  fake.consults.mockResolvedValue([{ botId: 'finch', name: 'Finch', chatId: 'older', question: 'Which date?' }]);
+  render(app());
+  expect(await screen.findByLabelText('Reply from Finch')).toHaveTextContent('Failed');
+  expect([...fake.attached]).toEqual([]);
+});
+
 const proposal = { id: 'h1', botId: 'finch', name: 'Finch', question: 'Check the launch dates', chatId: null } as const;
 
 it('reviews a coordinator handoff inline, approves it once and stops the child from its receipt', async () => {
