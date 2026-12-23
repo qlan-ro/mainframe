@@ -5,6 +5,7 @@
 //! provider is answered once and every other view is withdrawn.
 
 use mainframe_acp::{AnswerOutcome, GateAnswerError, deny_gate, parse_gate_reply};
+use mainframe_chat::permission_handler::PermissionError;
 use mainframe_types::acp::jsonrpc::{JsonRpcOutcome, JsonRpcResponse, RequestId};
 use mainframe_types::adapter::ControlResponse;
 use tracing::{debug, warn};
@@ -77,7 +78,12 @@ async fn apply_control_response(
                 // transport failure must not strand the CLI on a gate the
                 // client believes it already answered.
                 hub.release_gate(&pending.chat_id, &request_id);
-                connection.restore_gate(rpc_id, pending);
+                if matches!(err, PermissionError::BackgroundWork(_)) {
+                    // The client let go of the request when it answered.
+                    connection.deliver_gate(&pending.chat_id, &pending.request);
+                } else {
+                    connection.restore_gate(rpc_id, pending);
+                }
                 warn!(rpc_id, error = %err, "respond_to_permission failed");
             }
         }

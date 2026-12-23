@@ -14,6 +14,12 @@ pub enum PermissionError {
     /// and open again if it fails.
     #[error("Chat {0} is stopping; answer again if the request stays open")]
     Stopping(String),
+    /// Clearing the context ends the session that runs this work.
+    #[error(
+        "{0} is still running background agents or commands, and clearing the context would end them. \
+         Wait for them to finish, or approve the plan without Clear context."
+    )]
+    BackgroundWork(String),
     /// The ACP facade was built without a chat manager to route answers to.
     #[error("chat manager unavailable")]
     ManagerUnavailable,

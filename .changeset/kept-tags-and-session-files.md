@@ -7,3 +7,5 @@ Session tags stay on a session after its next update, and adding a second tag no
 Changing the permission mode or plan mode right after you send a message no longer leaves the message unanswered.
 
 Archiving a session keeps the files and pasted text you sent in it, so they are there when you restore the session. Forks of an archived session keep them too.
+
+Approving a plan with Clear context no longer ends background agents and commands that are still running. Mainframe says that they are running and asks about the plan again.
