@@ -31,7 +31,7 @@ async fn automation_delegates_are_hidden_from_the_sidebar_but_reachable_unlike_t
     assert_eq!(listed, [&regular]);
 
     let svc = &ctx.chat.orchestration;
-    let token = svc.issue_launch(&root, "test-session").token;
+    let token = svc.issue_launch(&root, "test-session").await.token;
     let caller = svc.credentials().resolve(token.expose()).unwrap();
     let call = async |name: &str, args: Value| {
         let body = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",

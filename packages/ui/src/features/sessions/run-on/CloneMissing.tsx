@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useProjects } from '../use-projects';
-import { cloneFolder, originRepository, useCloneHere } from './clone-here';
+import { projectRemote, repositoryFolder, useCloneHere } from '../../session-moves/clone-project';
 import { Actions } from './panel-parts';
 import type { RunOnArrivalView } from './use-run-on-arrival';
 
@@ -51,8 +51,8 @@ function useRepository({ handoff }: RunOnArrivalView) {
   useEffect(() => {
     if (!projectId) return;
     let live = true;
-    originRepository(worker.id, projectId).then(
-      (url) => live && url && setKnown(url),
+    projectRemote({ workerId: worker.id, projectId }).then(
+      ({ remote }) => live && remote && setKnown(remote.url),
       (error: unknown) => console.warn('[run-on] could not read the origin’s repository', error),
     );
     return () => {
@@ -75,15 +75,14 @@ export function CloneMissing({
   const { reloadProjects } = useProjects();
   const [url, setUrl] = useRepository(view);
   const [typedFolder, setFolder] = useState<string>();
-  const folder = typedFolder ?? cloneFolder(url, name);
-  const { clone, progress, error, stop } = useCloneHere(async (projectId) => {
+  const folder = typedFolder ?? `~/${repositoryFolder(name, url)}`;
+  const { start, busy, progress, error, stop } = useCloneHere(async (projectId) => {
     await reloadProjects();
     view.confirmProject(projectId);
   });
-  const busy = progress !== undefined;
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!busy) void clone({ url: url.trim(), folder: folder.trim(), name });
+    if (!busy) void start({ url: url.trim(), folder: folder.trim(), name });
   }
   return (
     <form data-testid="run-on-clone-form" className="flex w-full min-w-0 flex-col gap-3" onSubmit={submit}>

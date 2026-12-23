@@ -84,6 +84,49 @@ async fn any_open_chat_of_the_project_asks_and_gets_the_answer_under_its_message
 }
 
 #[tokio::test]
+async fn an_answering_chat_names_the_chat_that_asked_while_it_can_be_opened() {
+    let bots = Bots::start("bots-asked-by").await;
+    let finch = bots.finch().await;
+    let (session, direct) = (bots.session().await, bots.open(&finch).await);
+    let (_, asked) = bots.consult(&finch, &session, "r1", "Check dates").await;
+    let child = asked["data"]["chatId"].as_str().unwrap().to_owned();
+    let asker = async |chat: &str| {
+        let shown = bots
+            .client
+            .data(&format!("GET /api/chats/{chat}"), "")
+            .await;
+        shown["askedByChatId"].clone()
+    };
+    assert_eq!(asker(&child).await, json!(session));
+    assert_eq!(asker(&direct).await, Value::Null);
+    assert_eq!(asker(&session).await, Value::Null);
+
+    let db = &bots.client.ctx.core.db;
+    let stored = async || {
+        let id = child.clone();
+        let row = db.call(move |db| db.chats.get(&id)).await.unwrap().unwrap();
+        row.orchestration.asked_by_chat_id
+    };
+    assert_eq!(stored().await, Some(session.clone()));
+    let elsewhere = create_project(&bots.client.ctx, "bots-asked-by-other")
+        .await
+        .id;
+    let move_to = async |project: String| {
+        let id = session.clone();
+        let sql = "UPDATE chats SET project_id = ?1 WHERE id = ?2";
+        let moved = db.call(move |db| Ok(db.connection().execute(sql, [project, id])?));
+        moved.await.unwrap();
+    };
+    move_to(elsewhere).await;
+    assert_eq!(stored().await, None, "another project's chat");
+    move_to(bots.project.clone()).await;
+    assert_eq!(stored().await, Some(session.clone()));
+    let id = session.clone();
+    db.call(move |db| db.chats.mark_deleted(&id)).await.unwrap();
+    assert_eq!(stored().await, None, "a deleted chat");
+}
+
+#[tokio::test]
 async fn a_session_on_one_worker_asks_a_bot_on_another_through_that_workers_home() {
     let here = Bots::start("bots-asking-worker").await;
     let session = here.session().await;

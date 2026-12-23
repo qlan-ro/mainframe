@@ -1,64 +1,24 @@
 import { useMemo, type ReactNode } from 'react';
 import type { ConsultDraft, FileReference } from '@qlan-ro/mainframe-types';
-import { Button } from '@/components/ui/button';
 import { BotMentionProvider, ConsultRefused } from '@/features/chat/composer/bot-mentions';
 import { emitUserSent } from '@/features/chat/controller/user-sent';
 import { BotExchangesProvider } from '@/features/chat/messages/BotExchanges';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useDaemonPort } from '../../sessions/runtime/daemon-port-context';
-import { useBotDirectory } from '../bot-directory';
 import { homeKey, type HomeRef } from '../placement/consult-links';
 import { isMacBuild } from '../placement/mac-build';
 import { sendRemoteConsult } from '../placement/remote-consult';
 import { useMacBuild } from '../placement/use-mac-build';
-import { BotExchange } from './BotExchange';
 import { consultKey, type ConsultRow } from './ConsultReceipt';
-import { inOrder, recordAnchor, useExchangeAnchors } from './exchange-anchors';
+import { recordAnchor } from './exchange-anchors';
 import { HandoffProposals } from './HandoffProposals';
+import { Unavailable, useBots, useExchanges } from './session-exchanges';
 import { useAskingSession } from './use-asking-session';
 import { remoteMentionId, useConsults, useRemoteSpecialists } from './use-home-consults';
 import { useLocalConsult } from './use-local-consult';
 import { useSharedConsults } from './use-shared-consults';
 
 const NOTE = 'Only your question goes to the bot. This session’s agent sees neither it nor the answer.';
-
-function Unavailable({ failed, workers, retry }: { failed: boolean; workers: string[]; retry: () => void }) {
-  return (
-    <>
-      {failed && (
-        <Button data-testid="consult-reload" variant="ghost" size="sm" onClick={retry}>
-          Couldn’t load bot answers. Try again
-        </Button>
-      )}
-      {workers.length > 0 && (
-        <Button data-testid="remote-consult-reload" variant="ghost" size="sm" onClick={retry}>
-          Answers on {workers.join(', ')} are unavailable. Try again
-        </Button>
-      )}
-    </>
-  );
-}
-
-function useBots({ projectId, chatId }: HomeRef) {
-  const { data } = useBotDirectory(projectId || undefined);
-  return useMemo(() => {
-    const all = data?.bots ?? [];
-    const coordinator = all.find((b) => b.coordinator);
-    const own = all.filter((b) => !b.coordinator && !b.removedAt && b.chatId !== chatId);
-    return { all, own, coordinator, isHome: !!coordinator && coordinator.chatId === chatId };
-  }, [data, chatId]);
-}
-
-/** The session's exchanges with bots, as its transcript takes them. */
-function useExchanges(home: HomeRef, newestFirst: ConsultRow[], tail: ReactNode) {
-  const anchors = useExchangeAnchors((s) => s.bySession[homeKey(home)]);
-  const exchanges = inOrder(newestFirst, anchors, consultKey).map((row) => ({
-    id: consultKey(row),
-    messageId: row.messageId,
-    node: <BotExchange consult={row} />,
-  }));
-  return { exchanges, tail };
-}
 
 type Session = ReturnType<typeof useAskingSession>;
 
@@ -123,6 +83,7 @@ export function ConsultScope({ conversation, children }: { conversation: string;
       home={home}
       coordinator={coordinator?.name ?? ''}
       started={started}
+      lastMessageId={session.lastMessageId}
     />
   );
   const transcript = useExchanges(

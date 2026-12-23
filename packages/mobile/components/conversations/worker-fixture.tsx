@@ -74,6 +74,7 @@ const defaults = {
   home: 'home',
   sameName: false,
   sessions: [] as ReturnType<typeof session>[],
+  proposals: [] as object[],
   offline: null as string | null,
   unpaired: null as string | null,
 };
@@ -103,6 +104,7 @@ export const fetchWorker = vi.fn(async (url: string, _init: RequestInit) => {
         { id: 'new', name: 'No thread', chatId: null },
       ],
     });
+  if (pathname === `/api/projects/p-${worker}/bots/handoffs`) return ok(world.proposals);
   if (pathname.startsWith('/api/chats/'))
     return ok({ id: pathname.split('/').pop(), projectId: `p-${worker}`, status: 'active' });
   return ok([]);

@@ -25,9 +25,14 @@ function groupKeys(workers: Worker[]) {
   return ({ id, name }: { id: string; name: string }) => (repeated.has(fold(name)) ? `id:${id}` : `name:${fold(name)}`);
 }
 
+/** An answer can only be given where its worker is reachable. */
+const waits = ({ worker, conversation }: ProjectRow) =>
+  worker.state === 'connected' && conversation.status === 'needs-you';
+
 function byKindThenRecency(a: ProjectRow, b: ProjectRow) {
   const [left, right] = [a.conversation, b.conversation];
-  if (left.kind === 'session' && right.kind === 'session') return right.updatedAt - left.updatedAt;
+  if (left.kind === 'session' && right.kind === 'session')
+    return Number(waits(b)) - Number(waits(a)) || right.updatedAt - left.updatedAt;
   return KINDS.indexOf(left.kind) - KINDS.indexOf(right.kind);
 }
 

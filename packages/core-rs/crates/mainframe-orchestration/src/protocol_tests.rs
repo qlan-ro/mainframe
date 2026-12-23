@@ -13,18 +13,26 @@ fn header_check_accepts_only_listed_versions_and_initialize_downgrades_newer_one
     assert!(is_supported_version("2025-11-25"));
     assert!(!is_supported_version("1999-01-01"));
     assert!(!is_supported_version("2026-07-28"));
-    let result = initialize_result(&json!({ "protocolVersion": "2026-07-28" }), "1.2.3");
+    let result = initialize_result(&json!({ "protocolVersion": "2026-07-28" }), "1.2.3", None);
     assert_eq!(result["protocolVersion"], "2025-11-25");
 }
 
 #[test]
 fn initialize_reports_tools_capability_and_short_instructions() {
-    let result = initialize_result(&json!({ "protocolVersion": "2025-03-26" }), "1.2.3");
+    let result = initialize_result(&json!({ "protocolVersion": "2025-03-26" }), "1.2.3", None);
     assert_eq!(result["protocolVersion"], "2025-03-26");
     assert_eq!(result["capabilities"]["tools"]["listChanged"], false);
     assert_eq!(result["serverInfo"]["name"], "mainframe");
     assert_eq!(result["serverInfo"]["version"], "1.2.3");
     assert!(INSTRUCTIONS.chars().count() <= 800);
+}
+
+#[test]
+fn initialize_tells_a_shared_bot_only_about_its_own_tools() {
+    let told = |bot| initialize_result(&json!({}), "1.2.3", bot)["instructions"].clone();
+    assert_eq!(told(None), INSTRUCTIONS);
+    assert_eq!(told(Some(BotKind::Private)), INSTRUCTIONS);
+    assert_eq!(told(Some(BotKind::Shared)), SHARED_BOT_PROMPT);
 }
 
 #[test]

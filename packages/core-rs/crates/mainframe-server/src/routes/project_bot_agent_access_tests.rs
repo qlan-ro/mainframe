@@ -16,7 +16,13 @@ impl Bots {
             Ok(chat.id)
         });
         let chat = made.await.unwrap();
-        let launch = self.client.ctx.chat.orchestration.issue_launch(&chat, "s");
+        let launch = self
+            .client
+            .ctx
+            .chat
+            .orchestration
+            .issue_launch(&chat, "s")
+            .await;
         launch.token.expose().to_string()
     }
 

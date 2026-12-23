@@ -59,6 +59,7 @@ pub(super) async fn caller(server: &Server, working: bool) -> Caller {
         .chat
         .orchestration
         .issue_launch(&chat_id, "sess")
+        .await
         .token;
     Caller {
         project,

@@ -23,7 +23,7 @@ export const embedOpenSession = z.object({
   type: z.literal('open-session'),
   chatId,
   targetChatId: chatId,
-  kind: z.enum(['fork', 'task']),
+  kind: z.enum(['fork', 'task', 'consult']),
 });
 
 export const embedConfig = z.object({
@@ -34,6 +34,8 @@ export const embedConfig = z.object({
   }),
   chatId,
   token: z.string().min(1),
+  /** The worker's name, shown where a card says who runs something. */
+  label: z.string().min(1).default('Paired worker'),
   theme: z.enum(['light', 'dark']).default('light'),
   fontScale: z.number().min(0.75).max(2).default(1),
   showRunningSteps: z.boolean().default(SHOW_RUNNING_STEPS_DEFAULT),

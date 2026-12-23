@@ -90,11 +90,15 @@ it.each([
   expect(screen.queryByRole('button', { name: 'Not now' })).toBeNull();
 });
 
-it('sends the phone to the computer instead of offering buttons', async () => {
+it('lets the phone decline, and says where to hand off', async () => {
   document.documentElement.dataset.transcriptDensity = 'touch';
   render(transcript());
-  expect(await screen.findByText('waiting for you')).toBeVisible();
+  expect(await screen.findByText('Continue this chat on Studio server?')).toBeVisible();
+  expect(screen.getByText('To hand it off, open this chat in Mainframe on your computer.')).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Hand off…' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
+  expect(await screen.findByText('not moved')).toBeVisible();
+  expect(stored.status).toBe('declined');
 });
 
 it('asks nothing when the worker refused the request', async () => {

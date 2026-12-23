@@ -29,12 +29,14 @@ impl ChatsRepository {
 /// `agent_outbox` need live state, so the chat manager fills them in.
 pub(crate) fn stored_orchestration(
     created_by_chat_id: Option<String>,
+    asked_by_chat_id: Option<String>,
     delegation: Option<String>,
     active_child_ids: Option<String>,
     has_running_delegated_task: bool,
 ) -> ChatOrchestration {
     ChatOrchestration {
         created_by_chat_id,
+        asked_by_chat_id,
         delegation: delegation.as_deref().and_then(parse_delegation),
         delegated_waiting: None,
         agent_outbox: None,
