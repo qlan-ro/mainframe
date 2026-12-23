@@ -11,7 +11,7 @@ use axum::{
     response::Response,
 };
 use mainframe_db::branch_sources::{self, Source};
-use mainframe_types::private_fork::ForkRole;
+use mainframe_types::{message_markers::visible_message_text, private_fork::ForkRole};
 use serde::Serialize;
 use std::sync::{Arc, Weak};
 
@@ -29,7 +29,8 @@ pub(super) fn listed_title(title: Option<&str>, rows: &[Row]) -> Option<String> 
 }
 
 fn quotes(title: &str, prompt: &str) -> bool {
-    let prompt = prompt.split_whitespace().collect::<Vec<_>>().join(" ");
+    let visible = visible_message_text(prompt);
+    let prompt = visible.split_whitespace().collect::<Vec<_>>().join(" ");
     match title.strip_suffix('\u{2026}') {
         Some(start) => prompt.contains(start),
         None => prompt == title,

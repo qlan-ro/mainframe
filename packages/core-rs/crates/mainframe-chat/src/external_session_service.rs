@@ -14,8 +14,8 @@ use mainframe_types::events::DaemonEvent;
 use tokio::task::JoinHandle;
 use tracing::{debug, info, warn};
 
-use crate::message_markers::visible_message_text;
 use crate::title_generator::{derive_title_from_message, resolve_title_binary};
+use mainframe_types::message_markers::visible_message_text;
 
 /// 5 minutes.
 const SCAN_INTERVAL_MS: u64 = 5 * 60 * 1000;

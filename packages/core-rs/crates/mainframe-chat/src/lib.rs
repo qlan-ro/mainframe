@@ -69,7 +69,6 @@ mod idle_compaction_history;
 mod idle_offload;
 mod idle_release;
 mod idle_scanner;
-mod message_markers;
 mod permission_manager;
 mod plan_mode_actions;
 mod plan_mode_handler;
