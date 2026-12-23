@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { useDelayedVisible } from '@/lib/use-delayed-visible';
+import { FadeLabel } from '@/components/ui/fade-label';
 
 export const FIRST_ROWS = 5;
 
@@ -36,8 +37,8 @@ export function OverviewSection({ title, testId, detail, action, children }: Sec
   return (
     <section aria-labelledby={id} data-testid={testId} className="py-4">
       <header className="mb-1 flex min-h-7 items-center gap-2">
-        <h2 id={id} className="min-w-0 truncate text-title font-semibold">
-          {title}
+        <h2 id={id} className="flex min-w-0 text-title font-semibold">
+          <FadeLabel>{title}</FadeLabel>
         </h2>
         {detail != null && <span className="shrink-0 text-meta text-muted-foreground tabular-nums">{detail}</span>}
         {action != null && <span className="-mr-2 ml-auto flex shrink-0 items-center gap-1">{action}</span>}

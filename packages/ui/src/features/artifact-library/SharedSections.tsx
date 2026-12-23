@@ -5,6 +5,7 @@ import { memberName } from '../published-artifacts/members';
 import type { Shelf } from '../published-artifacts/use-shelf';
 import { formatCompactTime } from '../sessions/compact-time';
 import { LibraryRow, LibrarySection, ON_HOVER } from './LibraryRow';
+import { FadeLabel } from '@/components/ui/fade-label';
 
 interface Props extends Omit<ArtifactActions, 'folders'> {
   shelf: Shelf;
@@ -76,7 +77,7 @@ export function SharedSections(props: Props) {
             <section key={folder.id} aria-label={folder.name}>
               <h4 className="flex h-8 items-center gap-2.5 px-2 text-sm font-medium text-ink-secondary">
                 <Folder className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                <span className="truncate">{folder.name}</span>
+                <FadeLabel>{folder.name}</FadeLabel>
               </h4>
               <div className="pl-6">
                 {folder.items.length ? (

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, Bot, Square, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { Prose } from '../../chat/messages/turn/Prose';
 import { UserBubble } from '../../chat/messages/UserBubble';
 import type { ConsultLink } from '../placement/consult-links';
@@ -46,11 +47,9 @@ function Credit({ consult, onOpen }: { consult: ConsultRow; onOpen: () => void }
   return (
     <div className="flex min-w-0 items-center gap-1.5 text-body">
       <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-      <span className="truncate font-medium">{name}</span>
+      <FadeLabel className="font-medium">{name}</FadeLabel>
       {shared && <span className="shrink-0 text-meta text-muted-foreground">Shared</span>}
-      {link && (
-        <span className="min-w-0 truncate text-meta text-muted-foreground">on {workerLabel(link.workerId)}</span>
-      )}
+      {link && <FadeLabel className="text-meta text-muted-foreground">on {workerLabel(link.workerId)}</FadeLabel>}
       <Button
         variant="ghost"
         size="xs"

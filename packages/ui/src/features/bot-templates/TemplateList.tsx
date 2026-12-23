@@ -2,6 +2,7 @@ import { ReplaceIcon } from 'lucide-react';
 import type { CloudBotTemplate } from '@qlan-ro/mainframe-client-core/api/cloud-templates';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { firstLine } from '../projects/settings/bot-rows';
 import { SettingGroup } from '../settings/panes/shared/SettingGroup';
 import { RowMenu, SettingRow } from '../settings/panes/shared/SettingRow';
@@ -50,7 +51,7 @@ function TemplateRow({
     <SettingRow
       label={template.name}
       testId={`bot-template-row-${template.id}`}
-      description={<span className="block truncate">{firstLine(template.instructions)}</span>}
+      description={<FadeLabel className="block">{firstLine(template.instructions)}</FadeLabel>}
     >
       <Button
         size="xs"

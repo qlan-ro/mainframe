@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/select';
 import type { CloneProgress } from '@qlan-ro/mainframe-types';
 import { useProjectsStore } from '@/store/projects';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { repositoryFolder } from './clone-project';
 import type { DestinationClient, MoveDestination } from './destinations';
 import type { HandOffRequest } from './hand-off-request';
@@ -55,7 +56,7 @@ function TargetGroup({ label, targets }: { label: string; targets: Target[] }) {
           <WorkerOption key={id} worker={target.worker} value={id} testId={testId} />
         ) : (
           <SelectItem key={id} value={id} data-testid={testId}>
-            <span className="truncate">{targetLabel(target)}</span>
+            <FadeLabel>{targetLabel(target)}</FadeLabel>
           </SelectItem>
         );
       })}

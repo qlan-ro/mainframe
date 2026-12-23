@@ -4,6 +4,7 @@
  * filename · dir/ · +X −Y · spacer · "Open in workspace" · "Mark viewed" toggle.
  */
 import { Check, ExternalLink } from 'lucide-react';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { Button } from '@/components/ui/button';
 import { Toggle } from '@/components/ui/toggle';
 
@@ -30,8 +31,8 @@ export function ReviewFileToolbar({
 
   return (
     <div className="flex h-10 shrink-0 items-center gap-2.5 border-b bg-card px-3.5">
-      <span className="min-w-0 truncate font-mono text-xs font-semibold text-foreground">{name}</span>
-      {dir && <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">{dir}/</span>}
+      <FadeLabel className="font-mono text-xs font-semibold text-foreground">{name}</FadeLabel>
+      {dir && <FadeLabel className="font-mono text-xs text-muted-foreground">{dir}/</FadeLabel>}
       {additions !== undefined && deletions !== undefined && (
         <span data-testid="review-file-toolbar-stat" className="inline-flex gap-2 font-mono text-xs">
           <span className="font-semibold text-mf-diff-add-text">+{additions}</span>

@@ -1,6 +1,7 @@
 import { FileIcon, XIcon } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { ON_HOVER } from './LibraryRow';
 
 interface Props {
@@ -25,7 +26,7 @@ export function ChosenFiles({ paths, first, onFirst, onRemove }: Props) {
             className="group/row flex h-7 min-w-0 items-center gap-2 rounded-md px-2 text-sm hover:bg-muted"
           >
             <FileIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-            <span className="min-w-0 flex-1 truncate">{path}</span>
+            <FadeLabel className="flex-1">{path}</FadeLabel>
             {paths.length > 1 &&
               (path === first ? (
                 <Badge variant="secondary" data-testid={`artifact-library-capture-entry-badge-${path}`}>

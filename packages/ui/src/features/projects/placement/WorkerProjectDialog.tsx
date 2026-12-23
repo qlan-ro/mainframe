@@ -15,6 +15,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { Failure } from '../settings/Failure';
 import { answerWorkerProject, createWorkerProject, runHere, useProjectQuestion, type Pending } from './choose-project';
 import { workerApi, workerLabel } from './worker-client';
@@ -65,7 +66,7 @@ function Choices({ question, listing: { projects, error }, picked, pick }: Choic
       {projects.map((p) => (
         <label key={p.id} className="flex min-w-0 items-center gap-2" data-testid={`placement-project-${p.id}`}>
           <RadioGroupItem value={p.id} />
-          <span className="min-w-0 truncate">{p.name}</span>
+          <FadeLabel>{p.name}</FadeLabel>
           <code className="min-w-0 truncate font-mono text-meta text-ink-secondary">{p.path}</code>
         </label>
       ))}
@@ -132,7 +133,7 @@ function Actions({
           data-testid="placement-project-otherwise"
           onClick={choice.run}
         >
-          <span className="truncate">{busy ? 'Creating…' : choice.label}</span>
+          <FadeLabel>{busy ? 'Creating…' : choice.label}</FadeLabel>
         </Button>
       )}
       {!(empty && choice) && (

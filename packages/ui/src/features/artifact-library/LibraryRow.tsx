@@ -37,7 +37,7 @@ export function LibraryRow({ icon: Icon, iconLabel, title, meta, muted, testId, 
           aria-hidden={iconLabel ? undefined : true}
         />
         <FadeLabel className="flex-1">{title}</FadeLabel>
-        <span className="max-w-1/2 shrink-0 truncate text-meta text-muted-foreground tabular-nums">{meta}</span>
+        <FadeLabel className="max-w-1/2 shrink-0 text-meta text-muted-foreground tabular-nums">{meta}</FadeLabel>
       </button>
       <span className="flex size-6 shrink-0 items-center justify-center">{menu}</span>
     </li>

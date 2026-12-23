@@ -16,9 +16,9 @@ const aboutText = (row: BotRow) => row.about || (row.state === 'loading' ? row.b
 export function BotPlace({ row }: { row: BotRow }) {
   const audience = row.everywhere ? `${row.audience}, in all projects` : row.audience;
   return (
-    <span className="max-w-full truncate text-xs text-muted-foreground">
+    <FadeLabel className="max-w-full text-xs text-muted-foreground">
       {[audience, row.worker, STATE[row.state]].filter(Boolean).join(' · ')}
-    </span>
+    </FadeLabel>
   );
 }
 

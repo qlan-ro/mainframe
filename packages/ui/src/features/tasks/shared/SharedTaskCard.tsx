@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Clock, Users } from 'lucide-react';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { Hint } from '@/components/ui/hint';
 import { cn } from '@/lib/utils';
 import { relativeTime } from '../relative-time';
@@ -52,7 +53,7 @@ export function SharedTaskCard({ task, multi, onOpen }: Props) {
         </span>
       </span>
       <span className="flex w-full min-w-0 items-center gap-2 text-xs text-muted-foreground">
-        <span className="min-w-0 flex-1 truncate">{assignee}</span>
+        <FadeLabel className="flex-1">{assignee}</FadeLabel>
         <Hint label={`Updated ${new Date(issue.updatedAt).toLocaleDateString()}`}>
           <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap">
             <Clock size={12} aria-hidden />
