@@ -36,7 +36,7 @@ export interface MoveReview {
     staged: Listing<Change>;
     unstaged: Listing<Change>;
     ignored: Listing<string>;
-    /** New files that would travel and look like secrets. */
+    /** Files that would travel and look like secrets: uncommitted, staged or in an unpushed commit. */
     secrets?: Listing<string>;
     payloadBytes: number;
   };

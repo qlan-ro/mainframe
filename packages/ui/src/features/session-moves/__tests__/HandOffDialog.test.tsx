@@ -199,7 +199,16 @@ it('warns about a secret and still allows it', async () => {
   await open(suggestion('member', 'Olivia'), reviewRoutes(withEnv));
   await review();
   expect(screen.getByTestId('hand-off-secrets')).toHaveTextContent('api/.env.local would go along');
+  expect(screen.getByTestId('hand-off-secrets')).toHaveTextContent('Add it to .gitignore to keep it here');
   expect(screen.getByRole('button', { name: 'Hand off to Olivia' })).toBeEnabled();
+});
+
+it('warns about a secret in a commit, where .gitignore doesn’t help', async () => {
+  await open(suggestion('member', 'Olivia'), reviewRoutes(reviewOf({ secrets: { total: 1, items: ['api/.env'] } })));
+  await review();
+  expect(screen.getByTestId('hand-off-secrets')).toHaveTextContent(
+    /api\/\.env would go along.*\.gitignore won’t keep it here/,
+  );
 });
 
 it('explains a refusal from the worker and keeps the choice', async () => {

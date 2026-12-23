@@ -1,7 +1,7 @@
 //! The source side: advertise destination tips, review and export a
 //! session's checkout, and recheck that it has not changed since review.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use super::capture::{Snapshot, commit_snapshot, snapshot};
 use super::exec::{MoveGit, is_exit_one};
@@ -11,8 +11,8 @@ use super::repo::{RepoLayout, Scratch, head_commit, inspect};
 use super::review::{branch, capped, changes, commits, fingerprint, ignored};
 use super::secrets;
 use super::{
-    BundleFile, ChangeKind, ContinuationError, ContinuationManifest, ContinuationPayload,
-    ContinuationResult, ContinuationReview, DestinationAdvert, FORMAT_VERSION, MAX_ADVERTISED_TIPS,
+    BundleFile, ContinuationError, ContinuationManifest, ContinuationPayload, ContinuationResult,
+    ContinuationReview, DestinationAdvert, FORMAT_VERSION, MAX_ADVERTISED_TIPS,
     PreparedContinuation,
 };
 
@@ -73,7 +73,6 @@ struct Captured {
     snapshot: Snapshot,
     base: String,
     fingerprint: String,
-    root: PathBuf,
 }
 
 async fn capture(source_root: &Path, advert: &DestinationAdvert) -> ContinuationResult<Captured> {
@@ -101,7 +100,6 @@ async fn capture(source_root: &Path, advert: &DestinationAdvert) -> Continuation
         snapshot,
         base,
         fingerprint,
-        root: layout.root,
     })
 }
 
@@ -191,7 +189,7 @@ async fn write_bundle(
         .await?;
     let exclude = format!("^{}", manifest.base);
     let create = ["bundle", "create", "-q", "-", BUNDLE_REF, &exclude];
-    git.piped(&create, BundleFile::temporary).await
+    git.piped(&create, None, BundleFile::temporary).await
 }
 
 async fn review(
@@ -202,12 +200,7 @@ async fn review(
     let git = &captured.staged;
     let snapshot = &captured.snapshot;
     let unstaged = changes(git, &snapshot.index_tree, &snapshot.worktree_tree).await?;
-    let new_files: Vec<&str> = unstaged
-        .iter()
-        .filter(|change| change.kind == ChangeKind::Added)
-        .map(|change| change.path.as_str())
-        .collect();
-    let secrets = secrets::find(&captured.root, &new_files).await?;
+    let secrets = secrets::find(git, &manifest.base, &manifest.worktree_commit).await?;
     Ok(ContinuationReview {
         branch: branch(&captured.git).await,
         commits: commits(git, &manifest.base, &snapshot.head).await?,

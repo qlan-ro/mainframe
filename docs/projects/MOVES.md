@@ -49,7 +49,7 @@ On the recipient's worker:
 
 The Git library owns review, bundle validation, import and status. Worker schema 62 records the source link. Schema 63 stores the destination import. The desktop orchestrates the two private connections. Neither the conversation nor the Git bundle passes through Mainframe Cloud.
 
-A user mention or a model suggestion cannot authorize a move. Omit automation sessions, scratch sessions, temporary side chats, bot conversations and busy sessions. Forks can move. A delegated session can move once its task has finished. Provider credentials and private context never enter the imported history. Treat tool output as inert text. Surface any material already quoted in a reviewed message to the person making the decision. The review’s `secrets` names new files that look like environment files or private keys. A list cut short keeps its full count.
+A user mention or a model suggestion cannot authorize a move. Omit automation sessions, scratch sessions, temporary side chats, bot conversations and busy sessions. Forks can move. A delegated session can move once its task has finished. Provider credentials and private context never enter the imported history. Treat tool output as inert text. Surface any material already quoted in a reviewed message to the person making the decision. The review’s `secrets` names every file in the bundle that looks like an environment file or a private key. It reads the commits that travel, so a staged file, one in an unpushed commit and one a later commit deleted all count. A list cut short keeps its full count.
 
 ## Recovery
 

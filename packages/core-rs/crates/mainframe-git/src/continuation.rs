@@ -133,7 +133,8 @@ pub struct Listing<T> {
 /// What the member confirms before a move. `staged` compares `HEAD` with the
 /// index; `unstaged` compares the index with the working tree, where an added
 /// path is a new untracked file. `ignored` lists excluded paths, directories
-/// collapsed. `secrets` names new files that would travel and look like secrets.
+/// collapsed. `secrets` names every file that would travel and looks like a
+/// secret: uncommitted, staged or in an unpushed commit, even if deleted since.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ContinuationReview {

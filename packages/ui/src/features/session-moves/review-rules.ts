@@ -55,9 +55,15 @@ export function sizeProblem(git: Git): Problem | undefined {
   return { title: `The changes are ${sizeText(git.payloadBytes)}`, detail: `${LIMIT} ${PUSH}` };
 }
 
-/** New files the worker found that would travel and look like secrets, or undefined without any. */
+/** The files the worker found that would travel and look like secrets, or undefined without any. */
 export function secretFiles({ secrets }: Git): string | undefined {
   if (!secrets?.total) return undefined;
   const more = secrets.total - secrets.items.length;
   return secrets.items.join(', ') + (more > 0 ? ` and ${more} more` : '');
+}
+
+/** Ignoring keeps a file here only while it is new and nowhere in the index or the commits. */
+export function ignoringKeeps({ secrets, unstaged }: Git): boolean {
+  const added = new Set(unstaged.items.filter(({ kind }) => kind === 'added').map(({ path }) => path));
+  return !!secrets && secrets.items.length === secrets.total && secrets.items.every((path) => added.has(path));
 }
