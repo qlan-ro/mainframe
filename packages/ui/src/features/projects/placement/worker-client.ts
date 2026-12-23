@@ -5,11 +5,14 @@
 import { ApiRequestError, createHttpClient } from '@qlan-ro/mainframe-client-core/api/http';
 import { createProjectBotsApi } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { createArtifactsApi } from '@qlan-ro/mainframe-client-core/api/artifacts';
+import { createArtifactPreviewsApi } from '@qlan-ro/mainframe-client-core/api/artifact-previews';
 import { createGitApi } from '@qlan-ro/mainframe-client-core/api/git';
 import type { ClientFetch } from '@qlan-ro/mainframe-client-core/api/http-port';
 import type {
   ArtifactDraft,
+  ArtifactDraftPrevious,
   ArtifactDraftSummary,
+  DecideArtifactDraftInput,
   EditArtifactDraftInput,
   MarkArtifactPublishedInput,
   BotDirectory,
@@ -107,6 +110,11 @@ export interface WorkerApi {
     get(projectId: string, draftId: string): Promise<ArtifactDraft>;
     edit(projectId: string, draftId: string, input: EditArtifactDraftInput): Promise<ArtifactDraft>;
     markPublished(projectId: string, draftId: string, input: MarkArtifactPublishedInput): Promise<ArtifactDraft>;
+    remove(projectId: string, draftId: string): Promise<void>;
+    previous(projectId: string, draftId: string): Promise<ArtifactDraftPrevious>;
+    undo(projectId: string, draftId: string, input: DecideArtifactDraftInput): Promise<ArtifactDraft>;
+    keep(projectId: string, draftId: string, input: DecideArtifactDraftInput): Promise<ArtifactDraft>;
+    previews(projectId: string): ReturnType<typeof createArtifactPreviewsApi>;
   };
   /** The project's checkout on that worker: exact revision and dirty-file count. */
   checkout(projectId: string): Promise<GitCheckoutStatus>;
@@ -151,6 +159,11 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
       get: (projectId, draftId) => call(artifacts.getArtifactDraft(projectId, draftId)),
       edit: (projectId, draftId, input) => call(artifacts.editArtifactDraft(projectId, draftId, input)),
       markPublished: (projectId, draftId, input) => call(artifacts.markArtifactPublished(projectId, draftId, input)),
+      remove: (projectId, draftId) => call(artifacts.deleteArtifactDraft(projectId, draftId)),
+      previous: (projectId, draftId) => call(artifacts.getPreviousArtifactDraft(projectId, draftId)),
+      undo: (projectId, draftId, input) => call(artifacts.undoAgentChange(projectId, draftId, input)),
+      keep: (projectId, draftId, input) => call(artifacts.keepAgentChange(projectId, draftId, input)),
+      previews: (projectId) => createArtifactPreviewsApi(http, projectId),
     },
     checkout: (projectId) => call(git.getGitCheckoutStatus(0, projectId)),
   };
