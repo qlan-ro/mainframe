@@ -15,6 +15,7 @@ import { AddServerSheet } from '../daemon/AddServerSheet';
 import { RenameSheet } from '../daemon/RenameSheet';
 import { RepairSheet } from '../daemon/RepairSheet';
 import { confirmRemoveServer } from '../daemon/RemoveConfirm';
+import { PushGroup } from './PushGroup';
 import { ProviderCliGroup } from './ProviderCliGroup';
 import { UsageGroup } from './UsageGroup';
 import { useSettingsStore } from '../../store/settings';
@@ -107,15 +108,6 @@ function ServersGroup() {
 
 type Appearance = 'system' | 'dark' | 'light';
 
-const NOTIFICATION_KEYS = [
-  { key: 'permissions', label: 'Permissions' },
-  { key: 'questions', label: 'Questions' },
-  { key: 'plans', label: 'Plans' },
-  { key: 'errors', label: 'Errors' },
-  { key: 'taskComplete', label: 'Task complete' },
-  { key: 'sessionStarted', label: 'Session started' },
-] as const;
-
 const APPEARANCE_OPTIONS: readonly [string, Appearance][] = [
   ['System', 'system'],
   ['Light', 'light'],
@@ -156,60 +148,23 @@ function TranscriptGroup() {
   );
 }
 
-function NotificationsGroup() {
-  const notifications = useSettingsStore((s) => s.notifications);
-  const setNotification = useSettingsStore((s) => s.setNotification);
-  return (
-    <Group
-      testID="settings-notifications-group"
-      header="Notifications"
-      footer="Delivered as push notifications while the agent runs in the background."
-    >
-      {NOTIFICATION_KEYS.map(({ key, label }, i) => (
-        <GroupRow
-          key={key}
-          testID={`settings-notification-${key}`}
-          label={label}
-          toggle
-          toggleValue={notifications[key]}
-          onToggleChange={(value) => setNotification(key, value)}
-          last={i === NOTIFICATION_KEYS.length - 1}
-        />
-      ))}
-    </Group>
-  );
-}
-
-function DisplayGroups() {
-  const { liveActivity, appearance, setLiveActivity, setAppearance } = useSettingsStore();
+function AppearanceGroup() {
+  const { appearance, setAppearance } = useSettingsStore();
   const handleAppearanceChange = (label: string) => {
     const option = APPEARANCE_OPTIONS.find(([optionLabel]) => optionLabel === label);
     if (option) setAppearance(option[1]);
   };
   return (
-    <>
-      <Group testID="settings-live-activity-group" header="Live Activity">
-        <GroupRow
-          testID="settings-live-activity-toggle"
-          label="Show Live Activity"
-          toggle
-          toggleValue={liveActivity}
-          onToggleChange={setLiveActivity}
-          last
+    <Group testID="settings-appearance-group" header="Appearance">
+      <View className="p-2">
+        <SegmentedControl
+          testID="settings-appearance-segmented"
+          options={APPEARANCE_OPTIONS.map(([label]) => label)}
+          value={appearanceLabel(appearance)}
+          onChange={handleAppearanceChange}
         />
-      </Group>
-
-      <Group testID="settings-appearance-group" header="Appearance">
-        <View className="p-2">
-          <SegmentedControl
-            testID="settings-appearance-segmented"
-            options={APPEARANCE_OPTIONS.map(([label]) => label)}
-            value={appearanceLabel(appearance)}
-            onChange={handleAppearanceChange}
-          />
-        </View>
-      </Group>
-    </>
+      </View>
+    </Group>
   );
 }
 
@@ -246,8 +201,8 @@ export function SettingsScreen() {
     <View className="flex-1 bg-mv-window-bg">
       <NavBar large title="Settings" testID="settings-nav-bar" />
       <ScrollView className="flex-1" contentContainerStyle={{ paddingTop: 16, paddingBottom: MV_TAB_BAR_CLEARANCE }}>
-        <NotificationsGroup />
-        <DisplayGroups />
+        <PushGroup />
+        <AppearanceGroup />
         <TranscriptGroup />
         <ServersGroup />
         <ProviderCliGroup />

@@ -21,7 +21,7 @@ async function restore(state: object | undefined) {
 
 it.each([
   ['a fresh install', undefined, false],
-  ['settings saved before the switch existed', { appearance: 'light', liveActivity: false }, false],
+  ['settings saved before the switch existed', { appearance: 'light' }, false],
   ['a malformed value', { showRunningSteps: 'yes' }, false],
   ['a choice to show them', { showRunningSteps: true }, true],
   ['a choice to group them', { showRunningSteps: false }, false],

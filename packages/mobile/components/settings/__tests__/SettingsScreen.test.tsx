@@ -24,7 +24,11 @@ vi.mock('expo-blur', () => ({ BlurView: ({ children }: { children?: React.ReactN
 vi.mock('expo-haptics', () => ({ notificationAsync: vi.fn(), NotificationFeedbackType: { Warning: 'warning' } }));
 vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn() }));
 vi.mock('expo-constants', () => ({ default: { expoConfig: { version: '2.0.0' } } }));
-vi.mock('expo-router', () => ({ useRouter: () => ({ replace }), usePathname: () => '/' }));
+vi.mock('expo-router', () => ({
+  useRouter: () => ({ replace }),
+  usePathname: () => '/',
+  useFocusEffect: (run: () => void) => React.useEffect(run, [run]),
+}));
 vi.mock('expo-crypto', () => ({ randomUUID: () => 'uuid' }));
 vi.mock('expo-secure-store', () => ({ getItemAsync: vi.fn(), setItemAsync: vi.fn(), deleteItemAsync: vi.fn() }));
 vi.mock('react-native', async (importOriginal) => {
@@ -61,6 +65,10 @@ vi.mock('../../../lib/auth', () => ({
 vi.mock('../../../lib/daemon-client', () => ({
   daemonClient: { connected: true, onConnectionChange: () => () => {}, disconnect: vi.fn(), connectTo: vi.fn() },
 }));
+vi.mock('../../../lib/api', () => ({
+  getGeneralSettings: () => new Promise(() => {}),
+  updateGeneralSettings: vi.fn(),
+}));
 vi.mock('../../../lib/switch-server', () => ({
   switchServer: vi.fn().mockResolvedValue(undefined),
   removeWorker: vi.fn().mockResolvedValue(true),
@@ -85,15 +93,6 @@ describe('SettingsScreen', () => {
     resetProviderCliStatuses();
     resetQuota();
     useSettingsStore.setState({
-      notifications: {
-        permissions: true,
-        questions: true,
-        plans: true,
-        errors: true,
-        taskComplete: true,
-        sessionStarted: false,
-      },
-      liveActivity: true,
       appearance: 'dark',
       showRunningSteps: false,
       showMentionedFiles: false,
@@ -120,12 +119,6 @@ describe('SettingsScreen', () => {
     const { getByTestId } = render(<SettingsScreen />);
     fireEvent.click(getByTestId('settings-appearance-segmented-System'));
     expect(useSettingsStore.getState().appearance).toBe('system');
-  });
-
-  it('toggles a notification setting in the store', () => {
-    const { getByTestId } = render(<SettingsScreen />);
-    fireEvent.click(getByTestId('settings-notification-sessionStarted-toggle'));
-    expect(useSettingsStore.getState().notifications.sessionStarted).toBe(true);
   });
 
   it.each([

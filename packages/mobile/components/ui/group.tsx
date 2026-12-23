@@ -47,6 +47,7 @@ interface GroupRowProps {
   chevron?: boolean;
   toggle?: boolean;
   toggleValue?: boolean;
+  toggleDisabled?: boolean;
   onToggleChange?: (value: boolean) => void;
   onPress?: () => void;
   last?: boolean;
@@ -61,6 +62,7 @@ export function GroupRow({
   chevron,
   toggle,
   toggleValue,
+  toggleDisabled,
   onToggleChange,
   onPress,
   last,
@@ -81,7 +83,13 @@ export function GroupRow({
       >
         <Text className={`min-w-0 shrink pr-2 text-mv-16 ${danger ? 'text-mv-red' : 'text-mv-text'}`}>{label}</Text>
         {toggle ? (
-          <Toggle testID={`${testID}-toggle`} label={label} value={!!toggleValue} onValueChange={onToggleChange} />
+          <Toggle
+            testID={`${testID}-toggle`}
+            label={label}
+            value={!!toggleValue}
+            disabled={toggleDisabled}
+            onValueChange={onToggleChange}
+          />
         ) : value || chevron ? (
           <View className="max-w-[190px] flex-row items-center gap-1.5">
             {value ? (
