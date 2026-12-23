@@ -38,6 +38,7 @@ vi.mock('@assistant-ui/react', async (original) => ({
   useAuiState: (select: (state: unknown) => unknown) => select({ threads: h.state }),
 }));
 
+import { handoffDraft, takeStash } from '@/features/chat/runtime/draft-stash';
 import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
 import { holdUnsent, useUnsentMessages } from '@/features/chat/composer/unsent/unsent-store';
 import { disclosureStore } from '@/features/chat/messages/turn/disclosure-store';
@@ -76,10 +77,7 @@ function open(mainThreadId: string | null, threadItems: Item[], wrapper?: Compon
   const { rerender, unmount } = renderHook(() => useSessionListRouter(), { wrapper });
   return {
     unmount,
-    show: (next: Partial<typeof h.state>) => {
-      Object.assign(h.state, next);
-      rerender();
-    },
+    show: (next: Partial<typeof h.state>) => (Object.assign(h.state, next), rerender()),
   };
 }
 const emit = (event: DaemonEvent) => act(() => h.events.forEach((listener) => listener(event)));
@@ -191,10 +189,12 @@ it('forgets what an ended or archived chat left behind, and nothing of another c
     useHeldQueue.getState().hold(id, { messageId: 'm', chatId: id, uuid: 'u', content: 'text', timestamp: 't' });
     holdUnsent({ threadId: id, draft: { text: 'x', items: [], attachments: [], references: {} }, sent: [] });
     disclosureStore.rememberAutomatic(`row-${id}`, [], { rootThreadId: id });
+    handoffDraft(id, { text: 'half a thought', attachments: [] });
   }
   open(null, []);
   emit({ type: 'chat.ended', chatId: 'c1' });
   expect(Object.keys(useHeldQueue.getState().byChat)).toEqual(['c2']);
+  expect(['c1', 'c2'].map((id) => takeStash(id)?.text)).toEqual([undefined, 'half a thought']);
   expect(useUnsentMessages.getState().entries.map(({ threadId }) => threadId)).toEqual(['c2']);
   expect(['row-c1', 'row-c2'].map((key) => disclosureStore.autoOpened(key))).toEqual([false, true]);
   emit(updated({ id: 'c2', status: 'archived' }));

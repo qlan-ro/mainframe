@@ -9,6 +9,7 @@ import {
 import { transientCloudFailure } from '../cloud/transient';
 import { WorkerChanged, workerFailure, type WorkerFailure } from './worker-state';
 import { getActiveDaemon, subscribeActiveDaemon, updateActiveDaemonToken } from '@/lib/daemon/active-daemon';
+import { forgetWorkers } from '@/lib/unsent-shelf';
 import type { Account } from '../cloud/account';
 
 type Auth = Pick<Account, 'transport' | 'signal'>;
@@ -100,6 +101,11 @@ function monitor(lease: Lease) {
     release(api, worker, lease.access);
     if (getActiveDaemon().id === id) void change(previous);
   }
+  /** Access is over, not only this visit: nothing written there can be sent any more. */
+  function end() {
+    stop();
+    forgetWorkers((workerId) => workerId === id);
+  }
   const arm = () => {
     clearTimeout(deadline);
     deadline = setTimeout(stop, Math.max(0, left(lease.access) - LEAVE_BEFORE));
@@ -121,13 +127,13 @@ function monitor(lease: Lease) {
     try {
       const fresh = await api.get(worker.id);
       if (current !== lease) return;
-      if (changed(fresh, worker)) return stop();
+      if (changed(fresh, worker)) return end();
       if (left(lease.access) < 60000) await renew();
       failures = 0;
       timer = setTimeout(() => void check(), 10000);
     } catch (error) {
       if (current !== lease) return;
-      if (!transientCloudFailure(error)) return stop();
+      if (!transientCloudFailure(error)) return end();
       timer = setTimeout(() => void check(), RETRY[Math.min(failures++, RETRY.length - 1)]);
     }
   }
