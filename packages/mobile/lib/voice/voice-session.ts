@@ -120,6 +120,11 @@ export function sendAloud(id: string, text: string): boolean {
   return voiceEngine.getSnapshot().targetId === id && voiceEngine.sendDraft(text);
 }
 
+/** This conversation is about to send `text` itself, with photos or as a steer: its answer is read while voice is on here. */
+export function expectAnswer(id: string, text: string): void {
+  if (voiceEngine.getSnapshot().targetId === id) voiceEngine.expectReply(text);
+}
+
 /** The start under way until the engine takes over. Nothing on screen shows it yet, so it may be tapped again. */
 let starting: { readonly id: string; readonly mode: VoiceMode } | null = null;
 let starts = 0;
@@ -163,6 +168,26 @@ export async function startVoice(subject: VoiceSubject, mode: VoiceMode): Promis
 export async function askForVoice(subject: VoiceSubject): Promise<void> {
   if (!useVoicePrefs.getState().agreed) return useVoiceUi.setState({ setup: subject });
   await startVoice(subject, preferredMode(subject.shared));
+}
+
+export function isVoiceIn(id: string): boolean {
+  return voiceEngine.getSnapshot().phase !== 'off' && useVoiceUi.getState().subject?.id === id;
+}
+
+/** The new session voice was started in has its chat: the screens and unsent words follow voice there. */
+export function moveVoice(from: string, subject: VoiceSubject): void {
+  composers.set(subject.id, subject.keepDraft);
+  useVoiceUi.setState((s) => (s.subject?.id === from ? { subject } : {}));
+}
+
+/** The conversation is gone: ends its voice, a start under way and the first-use sheet included. */
+export function leaveVoice(id: string): void {
+  useVoiceUi.setState((s) => (s.setup?.id === id ? { setup: null } : {}));
+  if (starting?.id === id) {
+    starts++;
+    starting = null;
+  }
+  if (isVoiceIn(id)) void voiceEngine.end();
 }
 
 export async function setVoiceMuted(muted: boolean): Promise<void> {

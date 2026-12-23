@@ -100,6 +100,17 @@ describe('typed text', () => {
     expect(media.live.contents('commentary')).toEqual(['They pass.']);
   });
 
+  it('is only listened for when the chat sends it itself, also while the agent waits for the screen', async () => {
+    const { engine, target, media } = await startLive();
+    engine.interrupt();
+    target.waiting(true);
+    engine.expectReply('What is in this photo?');
+    expect(target.sent).toEqual([]);
+    expect(target.expected.map(({ text }) => text)).toEqual(['What is in this photo?']);
+    target.reply('A fern.', { sentKey: target.expected[0]!.key });
+    expect(media.live.contents('commentary')).toContain('A fern.');
+  });
+
   it('comes back when the chat refuses it', async () => {
     const { engine, target, drafts } = await startLive();
     target.results.push({ kind: 'returned' });

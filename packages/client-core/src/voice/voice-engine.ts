@@ -121,6 +121,14 @@ export class VoiceEngine {
     return true;
   }
 
+  /** The chat is about to send `text` its own way, with photos or as a steer: its reply is read too. Sends nothing. */
+  expectReply(text: string): void {
+    const run = this.run;
+    if (!run?.ready) return;
+    run.driver.resumeReading();
+    run.conversation.target.expectReply?.(text, `voice-beside-${this.deps.createId()}`);
+  }
+
   async retryUnconfirmed(): Promise<void> {
     const messages = this.unconfirmed;
     this.unconfirmed = [];

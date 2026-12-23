@@ -164,6 +164,17 @@ it('sends what is typed to a shared bot, whether or not voice is ready to', asyn
   expect(target.sent.map(({ text }) => text)).toEqual(['And why?']);
 });
 
+it('drops words without an answer on Dismiss, and sends nothing again', async () => {
+  await open();
+  const sent = target.sent.length;
+  target.results.push({ kind: 'uncertain' });
+  await act(async () => void voiceEngine.sendDraft('Run the tests'));
+  expect(screen.getByTestId('voice-unconfirmed')).toHaveTextContent('No answer yet to “Run the tests”');
+  await act(async () => fireEvent.click(screen.getByTestId('voice-dismiss-unconfirmed')));
+  expect(screen.queryByTestId('voice-unconfirmed')).toBeNull();
+  expect(target.sent).toHaveLength(sent + 1);
+});
+
 it('takes the panel away when the person ends voice, and leaves the agent working', async () => {
   await open('exact');
   expect(state()).toBe('Ready');

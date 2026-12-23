@@ -117,11 +117,15 @@ export class FakeWorker {
   }
 
   /** As the daemon names them: the message by its item, and its row in the transcript by the container. */
-  private insert(line: FakeSocket, id: number, params: Record<string, unknown>): void {
+  typed(text: string): string {
     const containerId = `sent-${++this.inserted}`;
     const messageId = `message:0:top:${containerId}`;
-    this.emit(user(messageId, (params.prompt as { text: string }[])[0]!.text, { containerId }), state('running'));
-    line.receive({ id, result: { messageId } });
+    this.emit(user(messageId, text, { containerId }), state('running'));
+    return messageId;
+  }
+
+  private insert(line: FakeSocket, id: number, params: Record<string, unknown>): void {
+    line.receive({ id, result: { messageId: this.typed((params.prompt as { text: string }[])[0]!.text) } });
   }
 
   private resume(line: FakeSocket, id: number, from: Cursor | undefined): void {
