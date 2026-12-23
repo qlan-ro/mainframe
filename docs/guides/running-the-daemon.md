@@ -72,6 +72,9 @@ Configuration is read from `~/.mainframe/config.json` and these environment vari
 | `DAEMON_PORT` | HTTP + WebSocket port | `31415` |
 | `MAINFRAME_DATA_DIR` | Data directory (SQLite DB, attachments, logs) | `~/.mainframe` |
 | `LOG_LEVEL` | Logging verbosity | `info` |
+| `MAINFRAME_STRICT_AUTH` | `1` asks programs on this computer for a device token too | off |
+
+Set `MAINFRAME_STRICT_AUTH=1` on a server whose [credentials](../projects/CREDENTIALS.md) a Mac should control. Without it, only the Mainframe app on the same computer can approve credentials, and a server has none. Pair the Mac as usual: `mainframe pair` keeps working, and devices that are already paired stay paired. Your own scripts on that server then need `Authorization: Bearer <device token>`, like callers from outside. Under systemd, add `Environment=MAINFRAME_STRICT_AUTH=1` to the unit below.
 
 ## 4. Run as a service (systemd)
 

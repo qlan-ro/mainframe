@@ -61,7 +61,9 @@ The rule also covers `/api/automation-credentials` and the arming of a webhook. 
 
 GitHub hands a token out once. When `POST /api/automation-credentials/github/device/poll` answers with a storage code, the daemon keeps the token in memory for 15 minutes. After the user accepted the file or unlocked the keychain, poll once more with the same `deviceCode` to save it.
 
-A keychain that does not answer within five seconds counts as locked. The prompt stays open, and later calls wait behind it instead of opening more. A deletion succeeds only when the entry is gone afterwards; otherwise it is refused with `keychain_delete_failed` and the credential stays listed. Where the file is allowed, an entry that is only in the file can be deleted while the keychain is locked.
+A keychain that does not answer within five seconds counts as locked. The prompt stays open, and later calls wait behind it instead of opening more. A deletion succeeds only when the entry is gone afterwards; otherwise it is refused with `keychain_delete_failed` and the credential stays listed. Where the file is allowed, an entry that is only in the file can be deleted while the keychain is locked. An entry that is in the file and may also be in a keychain that is locked or gone loses its copy in the file at once. The deletion is still refused with the keychain's code and the entry stays listed, because the keychain may hold an older value that becomes readable again. Delete it once more when the keychain works.
+
+A worker added over SSH runs as a service apart from the user's desktop session, so it never reaches a keychain, even on a computer that has one. Its values can only go into the file.
 
 ## Grants
 
@@ -123,7 +125,7 @@ The key is Ed25519. `publicKey` is the raw 32 bytes in standard base64 with padd
 `POST /api/credentials/key` with `{"publicKey"}` registers the first one. It needs a token:
 
 - `Authorization: Bearer <app token>`, from this computer. Anything else is `app_token_required`, also a device token and also through the tunnel.
-- On a worker with strict auth (`MAINFRAME_STRICT_AUTH=1`), which trusts no local caller: a paired device's token instead.
+- On a worker with strict auth (`MAINFRAME_STRICT_AUTH=1`), which trusts no local caller: a paired device's token instead. The Mac app starts a worker it adds over SSH this way. A server started by hand needs the variable for a Mac to control it ([running the daemon](../guides/running-the-daemon.md#3-run-it)).
 
 This route and the approval refuse every request with an `Origin` header, the app's own web view included. Send both from native code. Sending the same key again succeeds, and another key gets `signing_key_registered`. After that, a new key needs a `replace_key` request signed by the current one. From then on an approval by the old key is refused with `signing_key_unknown`, even one already on its way. Without a registered key every request is refused with `signing_key_missing`.
 
@@ -154,6 +156,8 @@ If the private key is lost, or step 3 finds a key nobody knows, the API offers n
 3. Create an empty file named `reset-credential-signing-key` in the data directory, `~/.mainframe` by default.
 4. Start Mainframe. The daemon removes the file, forgets the key and every grant, and the app registers its own.
 
+On a worker added over SSH there is no app to quit. Its data directory is `~/.mainframe-personal-worker/data`. Create the file there and then run `systemctl --user restart mainframe-personal-worker-daemon` on that computer, which stops every agent working on it. Without systemd, restart the computer and connect to it again. The settings page shows these steps for such a worker.
+
 Credentials stay with their values, hosts and access. Approve the grants again. If the unknown key may have approved something, review the credentials first.
 
 ## In the Mac app
@@ -165,8 +169,9 @@ The code is in `packages/app-tauri/src-tauri/src/credential_approval`, the page 
 - The app fetches the request itself, and again right before it signs. A different worker, key or field ends it without a signature.
 - The app remembers the worker id each paired entry gave first, in `credential-workers.json` in the data directory. It refuses with `other_worker` an id that changed or belongs to another entry, so a worker cannot show another one's request as its own. Pairing an entry again lets its id change once. The old id stays with that entry and is refused everywhere else, because that worker may still obey this Mac's key. The ids of a removed entry stay taken too, and only a new entry for the same address can use them.
 - So a computer can approve only under the address it was first paired with, also after that entry was removed. The app has no way to confirm that a new address is the same computer. If the old address is gone, quit Mainframe and delete `credential-workers.json`. The app then forgets all ids and trusts the next one each entry gives, so check first that every paired worker is yours.
-- A worker reached over SSH or HTTPS can be approved for. One paired over plain HTTP cannot. A worker without strict auth takes its first key only from the app on that computer, so its changes are approved there.
+- A worker reached over SSH or HTTPS can be approved for. One paired over plain HTTP cannot. A worker without strict auth takes its first key only from the app on that computer. If it is a Mac, its changes are approved there. A server without strict auth has no such app, so nothing can be approved for it until it is added over SSH or started with `MAINFRAME_STRICT_AUTH=1`. The settings page tells the two apart by `plaintextAllowed`.
 - A waiting request shows as a notification and stays under **Needs you** until it is decided. A project's page lists only the grants asked for that project.
+- A chat whose agent waits for a grant has `displayStatus: waiting`, like at a permission prompt. It counts under **Needs you**, in the lists of other workers and as unread, and its parent shows it for a side chat or a delegated task. A new request also sends a push to the phone and a `chat.notification` of the kind `attention_request`, which the desktop shows as a system banner. Both obey the notification setting for permissions, and name neither the credential nor the host. A decision or the expiry ends the wait. Approving is possible only in Mainframe on the Mac, and the texts say so.
 - On Linux and Windows the app has no approval window yet. Settings lists credentials there and can remove them, decline requests and take grants away.
 
 ## Canonical bytes
@@ -309,7 +314,7 @@ Every chat has them on the `mainframe` MCP server, except a shared bot's: other 
 | `auth` | Where the value goes. `{"type": "bearer"}` is the default. `{"type": "basic", "username"?}` sends the value as the password, or as the whole pair without `username`. `{"type": "header", "name", "prefix"?}` uses another header. |
 | `timeoutMs` | How long to wait for an approval, 10 minutes by default. |
 
-**Approval.** If no grant covers the call, the daemon asks for one with the duration `chat`: for the bot when the chat belongs to one, otherwise for the project. It asks for `read` or `read_write`, whichever the method needs. The same call asks only once while it waits. Each call waits up to 20 seconds and then answers `waiting_for_approval` with `remainingMs`, and nothing was sent. After a decline or an expiry the next call fails with `credential_refused`. The one after that asks again. An `always` grant for a bot is made in Settings.
+**Approval.** If no grant covers the call, the daemon asks for one with the duration `chat`: for the bot when the chat belongs to one, otherwise for the project. It asks for `read` or `read_write`, whichever the method needs. The same call asks only once while it waits. Each call waits up to 20 seconds and then answers `waiting_for_approval` with `remainingMs`, and nothing was sent. After a decline the next call fails with `credential_refused`. After an expiry it fails with `approval_expired`, which says that nobody answered and the user may not have seen the request. The call after that asks again. An `always` grant for a bot is made in Settings, on the credential's **Who can use it** list: **Allow in every chat** on the bot's row asks for it, and the approval window signs it like any other grant. The row exists once a request of that bot was approved.
 
 **Where the request goes.** Only to a public address. The daemon refuses a private, local or reserved one, also when a public name points to it, and connects to the address it checked. That holds even if the user put a private address among the hosts. It uses no proxy. A redirect is not followed: the agent gets the status and the `location`, and the next hop is a new call with all checks.
 
