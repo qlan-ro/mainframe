@@ -117,6 +117,8 @@ mod deleted_worktree_launch;
 mod display_projection_scaling;
 #[path = "edit_contents_sharing.rs"]
 mod edit_contents_sharing;
+#[path = "gateway_key.rs"]
+mod gateway_key;
 #[path = "handoff_marker_roundtrip.rs"]
 mod handoff_marker_roundtrip;
 #[path = "hidden_tool_paragraph_boundary.rs"]
@@ -136,6 +138,7 @@ mod live_vs_cold_reload_golden;
 #[path = "presentation_hidden_boundary.rs"]
 mod presentation_hidden_boundary;
 mod routes_artifact_drafts;
+mod routes_artifact_previews;
 #[path = "routes_attachments.rs"]
 mod routes_attachments;
 #[path = "routes_auth.rs"]

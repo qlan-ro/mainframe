@@ -15,3 +15,8 @@ export interface PrivateForkInput {
   adapterId?: string;
   rows: PrivateForkRow[];
 }
+
+/** The chats one release call moved to "No project". */
+export interface ReleasedForks {
+  releasedChatIds: string[];
+}

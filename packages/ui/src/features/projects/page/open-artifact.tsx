@@ -1,0 +1,44 @@
+import { useEffect } from 'react';
+import { create } from 'zustand';
+import type { CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
+import { mfToast } from '@/lib/toast';
+import { useProjectsStore } from '@/store/projects';
+import { ArtifactLibraryDialog, type ArtifactLibraryDialogProps } from '../../artifact-library/ArtifactLibraryDialog';
+import { boundProject, openSharedHome, useSharedWork } from '../../cloud/workspace';
+import { useDaemonPort } from '../../sessions/runtime/daemon-port-context';
+
+type Opened = Omit<ArtifactLibraryDialogProps, 'close' | 'onChanged'>;
+
+/** A place in a library: of a local project, or of a shared one that may not be on this worker yet. */
+export type ArtifactTarget = Omit<Opened, 'projectId'> & { projectId?: string; shared?: CloudProject };
+
+const useOpened = create<{ target?: Opened }>(() => ({}));
+
+export function useOpenArtifact() {
+  const port = useDaemonPort();
+  const account = useSharedWork()?.account;
+  async function localProject(shared?: CloudProject) {
+    if (!account || !shared) return;
+    const bound = boundProject(account, shared);
+    if (bound && useProjectsStore.getState().projects.some((p) => p.id === bound)) return bound;
+    return openSharedHome(account, shared, port);
+  }
+  return async ({ shared, ...target }: ArtifactTarget) => {
+    try {
+      const projectId = target.projectId ?? (await localProject(shared));
+      if (projectId) useOpened.setState({ target: { ...target, projectId } });
+    } catch (error) {
+      if (!account?.signal.aborted)
+        mfToast.error('Couldn’t open artifacts', { description: error instanceof Error ? error.message : undefined });
+    }
+  };
+}
+
+/** The library `useOpenArtifact` opens. One per page. */
+export function OpenArtifact({ onChanged }: { onChanged: () => void }) {
+  const target = useOpened((s) => s.target);
+  const close = () => useOpened.setState({ target: undefined });
+  useEffect(() => close, []);
+  if (!target) return null;
+  return <ArtifactLibraryDialog key={JSON.stringify(target)} {...target} close={close} onChanged={onChanged} />;
+}

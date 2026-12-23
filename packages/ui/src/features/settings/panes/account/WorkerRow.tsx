@@ -1,4 +1,4 @@
-import { CpuIcon, LockIcon, MessagesSquareIcon, PencilIcon, Trash2Icon } from 'lucide-react';
+import { CpuIcon, LockIcon, PencilIcon, Trash2Icon } from 'lucide-react';
 import type { DaemonMeta } from '@qlan-ro/mainframe-types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -9,8 +9,6 @@ import { AccountRow, RowMenu } from './AccountRow';
 import type { WorkerState } from './use-worker-states';
 
 export interface WorkerActions {
-  /** The sidebar lists one worker's sessions at a time; this picks which. */
-  onShow: (d: DaemonMeta) => void;
   onRename: (d: DaemonMeta) => void;
   onRepair: (d: DaemonMeta) => void;
   onRemove: (d: DaemonMeta) => void;
@@ -21,45 +19,31 @@ export interface WorkerActions {
 interface WorkerRowProps extends WorkerActions {
   d: DaemonMeta;
   state: WorkerState;
-  shown: boolean;
-  /** Says which worker the sidebar shows; noise while there is only one. */
-  several: boolean;
 }
 
-function WorkerMenu({ d, shown, onShow, onRename, onRepair, onRemove, onProviders }: Omit<WorkerRowProps, 'state'>) {
+function WorkerMenu({ d, onRename, onRepair, onRemove, onProviders }: Omit<WorkerRowProps, 'state'>) {
   const id = `worker-row-${d.id}`;
-  const remote = d.kind === 'remote';
-  if (!remote && shown) return null;
+  if (d.kind !== 'remote') return null;
   return (
     <RowMenu testId={`${id}-menu`} about={d.label}>
-      {!shown && (
-        <DropdownMenuItem data-testid={`${id}-show`} onSelect={() => onShow(d)}>
-          <MessagesSquareIcon />
-          Show its sessions
+      <DropdownMenuItem data-testid={`${id}-rename`} onSelect={() => onRename(d)}>
+        <PencilIcon />
+        Rename…
+      </DropdownMenuItem>
+      <DropdownMenuItem data-testid={`${id}-repair`} onSelect={() => onRepair(d)}>
+        <LockIcon />
+        Pair again…
+      </DropdownMenuItem>
+      {onProviders && (
+        <DropdownMenuItem data-testid={`${id}-providers`} onSelect={() => onProviders(d)}>
+          <CpuIcon />
+          AI providers…
         </DropdownMenuItem>
       )}
-      {remote && (
-        <>
-          <DropdownMenuItem data-testid={`${id}-rename`} onSelect={() => onRename(d)}>
-            <PencilIcon />
-            Rename…
-          </DropdownMenuItem>
-          <DropdownMenuItem data-testid={`${id}-repair`} onSelect={() => onRepair(d)}>
-            <LockIcon />
-            Pair again…
-          </DropdownMenuItem>
-          {onProviders && (
-            <DropdownMenuItem data-testid={`${id}-providers`} onSelect={() => onProviders(d)}>
-              <CpuIcon />
-              AI providers…
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuItem variant="destructive" data-testid={`${id}-remove`} onSelect={() => onRemove(d)}>
-            <Trash2Icon />
-            Remove…
-          </DropdownMenuItem>
-        </>
-      )}
+      <DropdownMenuItem variant="destructive" data-testid={`${id}-remove`} onSelect={() => onRemove(d)}>
+        <Trash2Icon />
+        Remove…
+      </DropdownMenuItem>
     </RowMenu>
   );
 }
@@ -75,14 +59,13 @@ function StateBadge({ state }: { state: WorkerState }) {
 }
 
 export function WorkerRow({ state, ...row }: WorkerRowProps) {
-  const { d, shown, several, onRepair } = row;
-  const about = [d.host, several && shown && 'Its sessions show in the sidebar'].filter(Boolean).join(' · ');
+  const { d, onRepair } = row;
   return (
     <AccountRow
       data-testid={`worker-row-${d.id}`}
       icon={<DaemonGlyph kind={d.kind} />}
       title={d.label}
-      description={about}
+      description={d.host}
     >
       {state === 'needs-repair' && (
         <Button variant="outline" size="xs" data-testid={`worker-row-${d.id}-pair`} onClick={() => onRepair(d)}>

@@ -20,6 +20,7 @@ const PAGES = [
   { key: 'chat-dark', title: 'Chat — working (forced dark)', href: '/gallery/chat-dark' as const },
   { key: 'chat-attach', title: 'Chat — attachment sheet + thumbs', href: '/gallery/chat-attach' as const },
   { key: 'chat-model', title: 'Chat — model sheet open', href: '/gallery/chat-model' as const },
+  { key: 'voice', title: 'Voice — panel states', href: '/gallery/voice' as const },
   { key: 'chat-perm', title: 'Chat — permission-mode sheet open', href: '/gallery/chat-perm' as const },
   { key: 'chat-slash', title: 'Chat — slash popover open', href: '/gallery/chat-slash' as const },
   { key: 'sb-preview', title: 'Sandbox — running preview', href: '/gallery/sb-preview' as const },

@@ -21,6 +21,12 @@ impl ProjectPaths for DaemonChatDeps {
             .call_blocking(move |db| db.chats.bind_project_path(&id))
             .map_err(SeamError::new)
     }
+    fn release_private_forks(&self, project_id: &str) -> Result<Vec<String>, SeamError> {
+        let id = project_id.to_owned();
+        self.db
+            .call_blocking(move |db| db.chats.release_private_forks(&id))
+            .map_err(SeamError::new)
+    }
     fn projects_remove(&self, project_id: &str) -> Result<(), SeamError> {
         let pid = project_id.to_string();
         self.db

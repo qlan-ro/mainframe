@@ -110,6 +110,10 @@ impl Reply {
 }
 
 impl Client {
+    pub fn of(app: Router) -> Self {
+        Self { app }
+    }
+
     pub fn with_member(&self, member: &VerifiedMember) -> Client {
         Client {
             app: self.app.clone().layer(Extension(member.clone())),

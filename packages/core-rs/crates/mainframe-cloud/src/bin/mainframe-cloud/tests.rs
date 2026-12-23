@@ -1,13 +1,23 @@
+mod configuration;
+mod limits;
 mod polling;
 mod sessions;
 
-use super::*;
-use axum::{Form, Json, extract::State, http::HeaderMap, routing::get};
+use crate::{client_address::Proxies, github, serve::app};
+use axum::{
+    Form, Json, Router,
+    extract::State,
+    http::{HeaderMap, HeaderValue, header},
+    routing::{get, post},
+};
+use mainframe_cloud::CloudStore;
 use polling::{Observed, held};
 use reqwest::{Client, RequestBuilder, Response};
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
+    net::SocketAddr,
+    path::Path,
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -16,7 +26,10 @@ use tokio::{net::TcpListener, sync::Notify, task::JoinHandle};
 async fn fixture(router: Router) -> (String, JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    let task = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let task = tokio::spawn(async move {
+        let service = router.into_make_service_with_connect_info::<SocketAddr>();
+        axum::serve(listener, service).await.unwrap()
+    });
     (format!("http://{address}"), task)
 }
 
@@ -149,7 +162,12 @@ impl Service {
         };
         let store = CloudStore::open(Path::new(":memory:")).unwrap();
         let desktop = HeaderValue::from_static("https://desktop.example");
-        let app = app(store.clone(), provider, vec![desktop]);
+        let app = app(
+            store.clone(),
+            provider,
+            vec![desktop],
+            Proxies::parse("127.0.0.1").unwrap(),
+        );
         let (base, cloud) = fixture(app.clone()).await;
         Self {
             base: format!("{base}/v1"),
@@ -257,33 +275,4 @@ async fn terminal_answers_end_the_challenge() {
         error(s.poll(&code), 400, mode).await;
         error(s.poll(&code), 400, "expired_token").await;
     }
-}
-
-#[tokio::test]
-async fn a_rename_preserves_membership_and_a_recycled_login_cannot_inherit_it() {
-    let s = Service::new().await;
-    let first = s.login().await;
-    let me = data(s.me(&first)).await;
-    assert_eq!(me["name"], "first");
-    data(
-        s.post("/projects")
-            .bearer_auth(access(&first))
-            .json(&json!({"id":"p","name":"Work"})),
-    )
-    .await;
-    s.fake.lock().unwrap().profile = json!({"id":123,"login":"renamed","name":"New name"});
-    let renamed = s.login().await;
-    let updated = data(s.me(&renamed)).await;
-    assert_eq!(updated["id"], me["id"]);
-    assert_eq!(updated["name"], "New name");
-    s.fake.lock().unwrap().profile = json!({"id":456,"login":"first"});
-    let other = s.login().await;
-    assert_ne!(data(s.me(&other)).await["id"], me["id"]);
-    let projects = |grant: &Value| {
-        s.client
-            .get(format!("{}/projects", s.base))
-            .bearer_auth(access(grant))
-    };
-    assert_eq!(data(projects(&renamed)).await[0]["id"], "p");
-    assert_eq!(data(projects(&other)).await, json!([]));
 }

@@ -16,6 +16,7 @@ import { ActiveDaemonProvider, useActiveDaemon } from '@/features/daemon/active-
 import { WorkerHost } from '@/features/daemon/WorkerHost';
 import { closeWorkerSetup } from '@/features/worker-setup/view';
 import { WorkerSetupHost } from '@/features/worker-setup/WorkerSetupHost';
+import { SettingsWorker } from '../../../SettingsWorker';
 import { AccountPane } from '../AccountPane';
 
 vi.mock('@/features/sessions/new-thread/use-open-new-thread-draft', () => ({ useOpenNewThreadDraft: () => vi.fn() }));
@@ -88,6 +89,7 @@ export function Shell({ connection }: { connection: ConnectionState }) {
         <SidebarProvider key={target.id}>
           <WorkerHost />
           <AccountButton selected={false} />
+          <SettingsWorker />
           <AccountPane />
           <WorkerSetupHost />
         </SidebarProvider>
@@ -100,6 +102,14 @@ export const app = (connection: ConnectionState = 'connected') => (
     <Shell connection={connection} />
   </ActiveDaemonProvider>
 );
+
+export const choose = async (select: string, option: string) => {
+  fireEvent.keyDown(await screen.findByTestId(select), { key: 'Enter' });
+  const choice = await screen.findByRole('option', { name: option });
+  await act(async () => {
+    fireEvent.click(choice);
+  });
+};
 
 /** Clicks, then lets the fake host and network answer. */
 export const click = async (testId: string) => {

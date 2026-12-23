@@ -1,3 +1,4 @@
+pub(crate) mod edit;
 pub(crate) mod tickets;
 
 use rusqlite::{OptionalExtension, Row, Transaction, params};
@@ -25,6 +26,12 @@ pub(crate) struct SharedBot {
     model: Option<String>,
     created_by: String,
     created_at: String,
+    revision: i64,
+    removed_at: Option<String>,
+    audience: String,
+    /// Who reads its conversations besides the owner. Everyone in the audience sees this.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    membership_ids: Option<Vec<String>>,
 }
 
 #[derive(Deserialize)]
@@ -38,16 +45,30 @@ pub(crate) struct NewBot {
 }
 
 const SELECT: &str = "SELECT b.id, b.project_id, b.worker_id, b.template_id, b.template_revision,
-    b.name, b.adapter_id, b.model, b.created_by, b.created_at, w.name, w.revision FROM shared_bots b
+    b.name, b.adapter_id, b.model, b.created_by, b.created_at, w.name,
+    w.revision + b.audience_changes, b.revision, b.removed_at, b.audience FROM shared_bots b
     JOIN project_workers w ON w.id = b.worker_id";
 
-/// Only bots on a worker where the caller holds a live grant are visible.
-const VISIBLE: &str = "JOIN live_worker_grants g ON g.worker_id = b.worker_id
-    AND g.project_id = b.project_id AND g.membership_id = ?2 WHERE b.project_id = ?1";
+/// Only bots whose audience includes the caller, on a worker they hold a live grant for.
+const VISIBLE: &str = "JOIN shared_bot_viewers v ON v.bot_id = b.id AND v.membership_id = ?2
+    WHERE b.project_id = ?1";
 
-fn read(row: &Row<'_>) -> rusqlite::Result<SharedBot> {
+fn read(tx: &Transaction<'_>, row: &Row<'_>) -> rusqlite::Result<SharedBot> {
+    let id: String = row.get(0)?;
+    let audience: String = row.get(14)?;
+    let membership_ids = (audience == "selected")
+        .then(|| {
+            let mut stmt = tx.prepare_cached(
+                "SELECT s.membership_id FROM shared_bot_members s
+                 JOIN shared_bot_viewers v USING (bot_id, membership_id)
+                 JOIN memberships m ON m.id = s.membership_id AND m.role != 'owner'
+                 WHERE s.bot_id = ?1 ORDER BY s.rowid",
+            )?;
+            stmt.query_map([&id], |r| r.get(0))?.collect()
+        })
+        .transpose()?;
     Ok(SharedBot {
-        id: row.get(0)?,
+        id,
         project_id: row.get(1)?,
         worker_id: row.get(2)?,
         template_id: row.get(3)?,
@@ -59,6 +80,10 @@ fn read(row: &Row<'_>) -> rusqlite::Result<SharedBot> {
         created_at: row.get(9)?,
         worker_name: row.get(10)?,
         audience_revision: row.get(11)?,
+        revision: row.get(12)?,
+        removed_at: row.get(13)?,
+        audience,
+        membership_ids,
     })
 }
 
@@ -66,11 +91,19 @@ fn not_found() -> ApiError {
     ApiError::not_found("bot_not_found", "This shared bot is unavailable.")
 }
 
-pub(crate) fn list(tx: &Transaction<'_>, access: &Access) -> Result<Vec<SharedBot>, ApiError> {
+/// The bots in use, or the removed ones, whose conversations stay readable.
+pub(crate) fn list(
+    tx: &Transaction<'_>,
+    access: &Access,
+    removed: bool,
+) -> Result<Vec<SharedBot>, ApiError> {
     let mut stmt = tx.prepare(&format!(
-        "{SELECT} {VISIBLE} ORDER BY b.name COLLATE NOCASE, b.id"
+        "{SELECT} {VISIBLE} AND (b.removed_at IS NOT NULL) = ?3 ORDER BY b.name COLLATE NOCASE, b.id"
     ))?;
-    let rows = stmt.query_map(params![access.project.id, access.membership_id()], read)?;
+    let rows = stmt.query_map(
+        params![access.project.id, access.membership_id(), removed],
+        |row| read(tx, row),
+    )?;
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
@@ -78,7 +111,7 @@ pub(crate) fn get(tx: &Transaction<'_>, access: &Access, id: &str) -> Result<Sha
     tx.query_row(
         &format!("{SELECT} {VISIBLE} AND b.id = ?3"),
         params![access.project.id, access.membership_id(), id],
-        read,
+        |row| read(tx, row),
     )
     .optional()?
     .ok_or_else(not_found)
@@ -105,14 +138,14 @@ fn previous(
         .query_row(
             &format!("{SELECT} WHERE b.created_by = ?1 AND b.request_id = ?2"),
             params![access.membership_id(), input.request_id],
-            read,
+            |row| read(tx, row),
         )
         .optional()?;
     let Some(bot) = found else { return Ok(None) };
     let same = bot.worker_id == input.worker_id
         && bot.template_id == input.template_id
         && bot.template_revision == input.template_revision
-        && bot.name == name;
+        && (bot.revision > 1 || bot.name == name);
     if !same {
         return Err(ApiError::conflict(
             "request_id_reused",

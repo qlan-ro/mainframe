@@ -135,10 +135,17 @@ export interface WorkerProviderStatus {
   account: 'signed-in' | 'signed-out' | 'unknown';
 }
 
+/**
+ * Whether a worker comes back when its server restarts. `needs-linger`: an administrator has to run
+ * `loginctl enable-linger` for that login. `unsupported`: the server has no systemd user services for it.
+ */
+export type WorkerAfterReboot = 'automatic' | 'needs-linger' | 'unsupported';
+
 interface ForwardedWorker {
   workerId: string;
   label: string;
   baseUrl: string;
+  afterReboot?: WorkerAfterReboot;
 }
 
 /** The Cloud records of the owner's workspace on a project worker. */
@@ -161,9 +168,20 @@ export interface HostBridge {
     install(workerId: string): Promise<void>;
     start(workerId: string): Promise<ForwardedWorker & { pairingCode: string }>;
     /** Without `workspace`, starts the one saved before, for example after the server restarted. */
-    startWorkspace(workerId: string, workspace?: WorkerWorkspace): Promise<{ gatewayPort: number }>;
+    startWorkspace(
+      workerId: string,
+      workspace?: WorkerWorkspace,
+    ): Promise<{ gatewayPort: number; afterReboot?: WorkerAfterReboot }>;
+    /** Ends the worker on its server and removes its restart units and keys. Its data stays. */
+    stop?(workerId: string): Promise<void>;
     list(): Promise<
-      Array<Omit<ForwardedWorker, 'baseUrl'> & { target: string; baseUrl: string | null; cloudWorkerId?: string }>
+      Array<
+        Omit<ForwardedWorker, 'baseUrl' | 'afterReboot'> & {
+          target: string;
+          baseUrl: string | null;
+          cloudWorkerId?: string;
+        }
+      >
     >;
     reconnect(workerId: string): Promise<ForwardedWorker>;
     disconnect(workerId: string): Promise<void>;
@@ -195,6 +213,8 @@ export interface HostBridge {
     getInfo(): Promise<AppInfo>;
     getHomedir(): Promise<string>;
     getAuthToken(): Promise<string | null>;
+    /** The token this computer's daemon asks for before it serves voice. Null outside the app's own window. */
+    getLocalVoiceToken(): Promise<string | null>;
     platform(): Promise<Platform>;
   };
   fs: {

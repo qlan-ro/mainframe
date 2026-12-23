@@ -5,6 +5,7 @@
 )]
 mod device;
 mod invitation;
+mod removal;
 mod socket;
 pub mod transcript;
 mod transfer;
@@ -12,6 +13,7 @@ mod trust;
 
 pub use device::Device;
 pub use invitation::{Invitation, Invited, Reply};
+pub use removal::Trusted;
 use serde::{Deserialize, Serialize};
 pub use socket::{Channel, UNVERIFIED};
 pub use transfer::MAX_TRANSFER;

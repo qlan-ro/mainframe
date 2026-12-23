@@ -9,8 +9,8 @@
  *
  * Hidden entirely when there is only one project to choose — the sole
  * project is the only sane default, so showing a one-option radio group is
- * pure noise. Keyboard: ←/→ moves AND selects (a roving-tabindex radiogroup,
- * same as the scope strip); Space/Enter is the chip button's own default.
+ * pure noise. Keyboard: ←/→ moves AND selects (a roving-tabindex
+ * radiogroup); Space/Enter is the chip button's own default.
  */
 import { Globe } from 'lucide-react';
 import { cn } from '@/lib/utils';

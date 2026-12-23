@@ -3,12 +3,21 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CloudError, type CloudIssue } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { ProjectIssues } from '../index';
+import type { ProjectIssuesProps } from '../ProjectIssues';
 import { createMockCloudApi, jamesMember, oliviaMember, ownerProject, sampleComment, sampleIssue } from './fixtures';
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
+
+const list: ProjectIssuesProps['children'] = ({ members, open, create }) => (
+  <>
+    <output aria-label="Members">{members.map((m) => m.name).join()}</output>
+    <button onClick={create}>New task</button>
+    <button onClick={() => open(sampleIssue.id)}>{sampleIssue.title}</button>
+  </>
+);
 
 describe('ProjectIssues', () => {
   it('creates an issue with assignee and reuses requestId on retry after failure', async () => {
@@ -21,11 +30,15 @@ describe('ProjectIssues', () => {
     const api = createMockCloudApi({ createIssue, members });
     const onChanged = vi.fn();
 
-    render(<ProjectIssues api={api} project={ownerProject} issues={[]} onChanged={onChanged} />);
-    expect(screen.getByTestId('cloud-issues-empty')).toBeVisible();
+    render(
+      <ProjectIssues api={api} project={ownerProject} issues={[]} onChanged={onChanged}>
+        {list}
+      </ProjectIssues>,
+    );
+    await waitFor(() => expect(screen.getByLabelText('Members')).toHaveTextContent(jamesMember.name));
 
     members.mockResolvedValue([jamesMember, oliviaMember]);
-    await user.click(screen.getByTestId('cloud-issues-new'));
+    await user.click(screen.getByRole('button', { name: 'New task' }));
     await user.type(screen.getByTestId('cloud-issues-create-title'), 'Ship launch checklist');
     await user.type(screen.getByTestId('cloud-issues-create-description'), 'Verify every link');
     await user.click(screen.getByTestId('cloud-issues-create-assignee'));
@@ -57,8 +70,12 @@ describe('ProjectIssues', () => {
     const api = createMockCloudApi({ comment });
     const onChanged = vi.fn();
 
-    render(<ProjectIssues api={api} project={ownerProject} issues={[sampleIssue]} onChanged={onChanged} />);
-    await user.click(screen.getByTestId(`cloud-issues-row-${sampleIssue.id}`));
+    render(
+      <ProjectIssues api={api} project={ownerProject} issues={[sampleIssue]} onChanged={onChanged}>
+        {list}
+      </ProjectIssues>,
+    );
+    await user.click(screen.getByRole('button', { name: sampleIssue.title }));
 
     expect(await screen.findByTestId(`cloud-issues-comment-${sampleComment.id}`)).toHaveTextContent(
       'Looks good to me.',

@@ -2,7 +2,11 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 
-const sources = vi.hoisted(() => ({ projects: [] as { id: string }[], session: null as string | null }));
+const sources = vi.hoisted(() => ({
+  projects: [] as { id: string }[],
+  session: null as string | null,
+  page: null as string | null,
+}));
 const { reloadProjects } = vi.hoisted(() => ({ reloadProjects: vi.fn() }));
 vi.mock('@/features/sessions/use-projects', () => ({
   useProjects: () => ({ projects: sources.projects, reloadProjects }),
@@ -14,33 +18,43 @@ vi.mock('@/features/sessions/use-active-identity', () => ({
 import { useModalProjectScope } from '../use-modal-project-scope';
 
 const list = (...ids: string[]) => ids.map((id) => ({ id }));
+const narrowTo = (id: string | null) => void (sources.page = id);
 
 beforeEach(() => {
+  narrowTo(null);
   Object.assign(sources, { projects: list('a', 'b'), session: null });
   reloadProjects.mockClear();
 });
 
 function openModal() {
-  const { result, rerender } = renderHook(({ open }) => useModalProjectScope(open), { initialProps: { open: true } });
+  const { result, rerender } = renderHook(({ open }) => useModalProjectScope(open, sources.page), {
+    initialProps: { open: true },
+  });
   return { scope: () => result.current, setOpen: (open: boolean) => rerender({ open }) };
 }
 
 it.each([
-  ["the session's project", 'b', list('a', 'b'), 'b'],
-  ['the only project', null, list('only'), 'only'],
-  ['none of several projects', null, list('a', 'b'), null],
-  ['none when the session project is deleted', 'gone', list('a', 'b'), null],
-  ['none without projects', null, [], null],
-])('opens on %s', (_source, session, projects, expected) => {
+  ['the project the page is narrowed to', 'a', 'b', list('a', 'b'), 'a'],
+  ['the session when the page names a deleted project', 'gone', 'b', list('a', 'b'), 'b'],
+  ['the session when the page shows several', null, 'b', list('a', 'b'), 'b'],
+  ['the only project', null, null, list('only'), 'only'],
+  ['none of several projects', null, null, list('a', 'b'), null],
+  ['none when the session project is deleted', null, 'gone', list('a', 'b'), null],
+  ['none without projects', null, null, [], null],
+])('opens on %s', (_source, page, session, projects, expected) => {
+  narrowTo(page);
   Object.assign(sources, { projects, session });
   expect(openModal().scope().projectId).toBe(expected);
 });
 
-it('stays on its project when the active session changes, and takes the new one on the next open', () => {
-  sources.session = 'a';
+it.each<[string, () => void, () => void]>([
+  ['page', () => narrowTo('a'), () => narrowTo('b')],
+  ['active session', () => void (sources.session = 'a'), () => void (sources.session = 'b')],
+])('stays on its project when the %s changes, and takes the new one on the next open', (_source, before, after) => {
+  before();
   const { scope, setOpen } = openModal();
   expect(scope().projectId).toBe('a');
-  sources.session = 'b';
+  act(after);
   setOpen(true);
   expect(scope().projectId).toBe('a');
 
@@ -51,7 +65,7 @@ it('stays on its project when the active session changes, and takes the new one 
 });
 
 it('keeps a pick through a fresher project list until it closes', () => {
-  sources.session = 'a';
+  narrowTo('a');
   const { scope, setOpen } = openModal();
   act(() => scope().setProjectId('b'));
   sources.projects = list('a', 'b');
@@ -63,13 +77,13 @@ it('keeps a pick through a fresher project list until it closes', () => {
   expect(scope().projectId).toBe('a');
 });
 
-it('reloads the projects once per open, and seeds once from the list that answers, as the session stood then', () => {
-  sources.session = 'new';
+it('reloads the projects once per open, and seeds once from the list that answers, as the page stood then', () => {
+  narrowTo('new');
   const { scope, setOpen } = openModal();
   expect(scope().projectId).toBeNull();
   expect(reloadProjects).toHaveBeenCalledTimes(1);
 
-  sources.session = 'b';
+  narrowTo('b');
   sources.projects = list('a', 'b', 'new');
   setOpen(true);
   expect(scope().projectId).toBe('new');

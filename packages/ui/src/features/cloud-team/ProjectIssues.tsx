@@ -1,10 +1,7 @@
-import { useEffect, useState } from 'react';
-import { CheckCircle2Icon, CircleDashedIcon, CircleDotIcon, PlusIcon } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { CloudApi, CloudIssue, CloudMember, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
-import { Button } from '@/components/ui/button';
 import { rememberMembers } from '../cloud/known';
-import { OverviewCard } from '../projects/OverviewCard';
-import { formatCloudError, ISSUE_STATUS_LABELS, memberNameByMembership } from './cloud-errors';
+import { formatCloudError } from './cloud-errors';
 import { IssueCreateDialog } from './IssueCreateDialog';
 import { IssueDetailDialog } from './IssueDetailDialog';
 
@@ -15,6 +12,8 @@ export interface ProjectIssuesProps {
   onChanged: () => void;
   openIssueId?: string;
   onIssueClose?: () => void;
+  /** The list, wherever the page puts it. The dialogs it opens live here. */
+  children?: (list: { members: CloudMember[]; open: (issueId: string) => void; create: () => void }) => ReactNode;
 }
 
 export function ProjectIssues(props: ProjectIssuesProps) {
@@ -28,7 +27,15 @@ interface FetchedResult {
   error: string;
 }
 
-function ProjectIssuesScoped({ api, project, issues, onChanged, openIssueId, onIssueClose }: ProjectIssuesProps) {
+function ProjectIssuesScoped({
+  api,
+  project,
+  issues,
+  onChanged,
+  openIssueId,
+  onIssueClose,
+  children,
+}: ProjectIssuesProps) {
   const [members, setMembers] = useState<CloudMember[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
   const [selection, setSelection] = useState<{ openProp?: string; id: string | null }>({
@@ -79,52 +86,14 @@ function ProjectIssuesScoped({ api, project, issues, onChanged, openIssueId, onI
     };
   }, [api, project.id, selectedId, listedIssue]);
 
-  const addButton = (
-    <Button
-      type="button"
-      aria-label="New issue"
-      data-testid="cloud-issues-new"
-      variant="ghost"
-      size="icon-xs"
-      onClick={() => setCreateOpen(true)}
-    >
-      <PlusIcon />
-    </Button>
-  );
+  function open(id: string) {
+    setSelection({ openProp: openIssueId, id });
+    setFetched(null);
+  }
 
   return (
-    <div data-testid="cloud-issues-card">
-      <OverviewCard title="Issues" action={addButton}>
-        {issues.length === 0 ? (
-          <p className="p-1 text-sm text-muted-foreground" data-testid="cloud-issues-empty">
-            No shared issues yet.
-          </p>
-        ) : (
-          issues.map((issue) => (
-            <Button
-              key={issue.id}
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="justify-start gap-2 px-1 font-normal"
-              data-testid={`cloud-issues-row-${issue.id}`}
-              onClick={() => {
-                setSelection({ openProp: openIssueId, id: issue.id });
-                setFetched(null);
-              }}
-            >
-              <IssueStatusIcon status={issue.status} />
-              <span className="min-w-0 flex-1 truncate text-left">{issue.title}</span>
-              <span className="shrink-0 text-meta text-muted-foreground">
-                {issue.assigneeId
-                  ? memberNameByMembership(members, issue.assigneeId)
-                  : ISSUE_STATUS_LABELS[issue.status]}
-              </span>
-            </Button>
-          ))
-        )}
-      </OverviewCard>
-
+    <>
+      {children?.({ members, open, create: () => setCreateOpen(true) })}
       <IssueCreateDialog
         open={createOpen}
         onOpenChange={setCreateOpen}
@@ -155,16 +124,6 @@ function ProjectIssuesScoped({ api, project, issues, onChanged, openIssueId, onI
         onUpdated={(updated) => setFetched({ id: updated.id, issue: updated, error: '' })}
         onChanged={onChanged}
       />
-    </div>
+    </>
   );
-}
-
-function IssueStatusIcon({ status }: { status: CloudIssue['status'] }) {
-  if (status === 'done') {
-    return <CheckCircle2Icon className="size-3.5 shrink-0 text-success" aria-hidden="true" />;
-  }
-  if (status === 'in_progress') {
-    return <CircleDotIcon className="size-3.5 shrink-0 text-live" aria-hidden="true" />;
-  }
-  return <CircleDashedIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />;
 }

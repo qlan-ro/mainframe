@@ -1,6 +1,7 @@
 import { inProjectWorkspace } from '@/lib/daemon/workspace';
 import { SharedArtifactHost } from '@/features/cloud/SharedArtifactHost';
 import { BranchHost } from '@/features/branch-view';
+import { VoiceHost } from '@/features/voice/VoiceHost';
 import { MoveHost } from '@/features/session-moves/MoveDialog';
 import { WorkerSetupHost } from '@/features/worker-setup/WorkerSetupHost';
 import { InvitationLinkHost } from '@/features/cloud/InvitationLinkHost';
@@ -37,6 +38,7 @@ import { takeTurn } from '../features/sessions/navigation-turn';
 import { useArrivingDraft } from '../features/sessions/new-thread/arriving-draft';
 import { useParkedMessage } from '../features/sessions/new-thread/parked-message';
 import { useColumnGuests } from '../features/sessions/new-thread/use-column-guests';
+import { useCoordinatorSync } from '../features/projects/coordinator-sync';
 import { useWorkerIndex } from '../features/sessions/runtime/use-worker-index';
 import { setSessionNavigator } from '../lib/session-nav';
 import { getChat } from '../lib/api/chats';
@@ -145,6 +147,7 @@ function ShellRuntime({ port }: { port: number }) {
   useReturnToChatsOnActivate();
   useColumnGuests();
   useWorkerIndex();
+  useCoordinatorSync();
   useArrivingDraft();
   useParkedMessage();
 
@@ -227,6 +230,7 @@ function RuntimeBody({ port }: { port: number }) {
           </SidebarInset>
         </ContentCard>
       </div>
+      <VoiceHost />
 
       <LazyReviewPanel />
       <TasksModalHost port={port} />

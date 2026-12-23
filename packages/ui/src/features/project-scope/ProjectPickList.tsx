@@ -1,9 +1,6 @@
 /**
  * What a modal shows when its scope resolves to no project: the list to pick
  * from, rather than an empty surface or a click that does nothing.
- *
- * The sidebar's filtered project sorts first — it is the likeliest target, the
- * same reasoning as the import dialog's picker.
  */
 import { useMemo } from 'react';
 import type { Project } from '@qlan-ro/mainframe-types';
@@ -17,20 +14,11 @@ interface ProjectPickListProps {
   /** Testid prefix — one per modal, so two open lists stay addressable. */
   surface: string;
   projects: Project[];
-  filterProjectId: string | null;
   onSelect: (projectId: string) => void;
 }
 
-export function ProjectPickList({ surface, projects, filterProjectId, onSelect }: ProjectPickListProps) {
-  const sorted = useMemo(
-    () =>
-      [...projects].sort((a, b) => {
-        if (a.id === filterProjectId) return -1;
-        if (b.id === filterProjectId) return 1;
-        return a.name.localeCompare(b.name);
-      }),
-    [projects, filterProjectId],
-  );
+export function ProjectPickList({ surface, projects, onSelect }: ProjectPickListProps) {
+  const sorted = useMemo(() => [...projects].sort((a, b) => a.name.localeCompare(b.name)), [projects]);
 
   if (sorted.length === 0) {
     return (

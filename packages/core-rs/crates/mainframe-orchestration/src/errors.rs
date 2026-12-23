@@ -32,6 +32,7 @@ pub enum ErrorCode {
     TaskLimitExceeded,
     RateLimited,
     PreviewLimitExceeded,
+    StaleDraftRevision,
     OrchestrationError,
 }
 
@@ -58,6 +59,7 @@ impl ErrorCode {
             Self::TaskLimitExceeded => "task_limit_exceeded",
             Self::RateLimited => "rate_limited",
             Self::PreviewLimitExceeded => "preview_limit_exceeded",
+            Self::StaleDraftRevision => "stale_draft_revision",
             Self::OrchestrationError => "orchestration_error",
         }
     }

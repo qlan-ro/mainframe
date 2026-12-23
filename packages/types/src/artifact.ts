@@ -25,6 +25,17 @@ export interface ArtifactDraftSummary {
   locallyCreated?: boolean;
   /** Absent until the draft is imported from, or first published as, a Cloud version. */
   base?: ArtifactDraftBase;
+  /** Present until a person undoes the agent's change, keeps it or saves an edit of their own. */
+  agentChange?: ArtifactDraftAgentChange;
+}
+
+/** An agent's write to a draft that a person has not decided on yet. */
+export interface ArtifactDraftAgentChange {
+  /** The chat whose agent wrote last. */
+  chatId: string;
+  /** The last revision before the agent wrote. Undo restores its files as a new revision. */
+  previousRevision: number;
+  changedAt: string;
 }
 
 export interface ArtifactDraftFile {
@@ -48,6 +59,16 @@ export interface EditArtifactDraftInput {
   expectedRevision: number;
   /** Only include files to replace. The revision covers the entire bundle. */
   files: ArtifactDraftFile[];
+}
+
+/** Renaming keeps the revision, so an open edit can still be saved. */
+export interface RenameArtifactDraftInput {
+  title: string;
+}
+
+/** Undoes or keeps the agent's change in exactly this revision. */
+export interface DecideArtifactDraftInput {
+  expectedRevision: number;
 }
 
 /** Starts a separate private draft from a published bundle. */

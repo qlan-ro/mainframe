@@ -1,8 +1,7 @@
 import { useCallback, useState } from 'react';
-import { LinkIcon } from 'lucide-react';
 import type { CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
-import { Button } from '@/components/ui/button';
 import { JoinProjectDialog } from '../cloud-team';
+import { SectionLink } from '../projects/page/OverviewSection';
 import { useCloudAccount, type Account } from './account';
 import { CloudSignIn } from './CloudAccess';
 
@@ -20,17 +19,9 @@ export function JoinProject({ disabled, onJoined }: JoinProjectProps) {
   const closeSignIn = useCallback(() => setOpen(!!useCloudAccount.getState().account), []);
   return (
     <>
-      <Button
-        size="sm"
-        variant="ghost"
-        className="justify-start"
-        disabled={disabled}
-        data-testid="cloud-join-open"
-        onClick={() => setOpen(true)}
-      >
-        <LinkIcon />
+      <SectionLink disabled={disabled} testId="cloud-join-open" onClick={() => setOpen(true)}>
         Join with a link…
-      </Button>
+      </SectionLink>
       {open &&
         (account ? (
           <JoinProjectDialog

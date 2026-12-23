@@ -35,3 +35,23 @@ it('scopes draft requests to the selected worker and surfaces a stale save witho
     [item, { method: 'PATCH', headers: json, body: JSON.stringify(edit) }],
   ]);
 });
+
+it('sends each draft decision with only the revision or title it is about', async () => {
+  const calls: [string | undefined, string, unknown][] = [];
+  const http = createHttpClient({ getBaseUrl: () => '', getToken: () => null }, async (url, init) => {
+    calls.push([init.method, url, init.body && JSON.parse(String(init.body))]);
+    return Response.json({ success: true, data: {} });
+  });
+  const api = createArtifactsApi(http);
+  await api.renameArtifactDraft('p', 'd', { title: 'New' });
+  await api.undoAgentChange('p', 'd', { expectedRevision: 2 });
+  await api.keepAgentChange('p', 'd', { expectedRevision: 2 });
+  await api.deleteArtifactDraft('p', 'd');
+  const item = '/api/projects/p/artifact-drafts/d';
+  expect(calls).toEqual([
+    ['PATCH', item, { title: 'New' }],
+    ['POST', item + '/undo', { expectedRevision: 2 }],
+    ['POST', item + '/keep', { expectedRevision: 2 }],
+    ['DELETE', item, undefined],
+  ]);
+});

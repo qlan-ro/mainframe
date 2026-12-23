@@ -1,9 +1,10 @@
 use std::time::Duration;
 
+use mainframe_runtime::auth::gateway_key::GATEWAY_KEY_HEADER;
 use reqwest::{Client, Method, StatusCode};
 use serde_json::{Value, json};
 
-use super::{Harness, TICKET, harness};
+use super::{DAEMON_KEY, Harness, TICKET, harness};
 
 const FORBIDDEN_HEADERS: [&str; 7] = [
     "authorization",
@@ -26,6 +27,7 @@ async fn forwards_project_requests_without_credentials_or_identity() {
         .bearer_auth(TICKET)
         .header("cookie", "session=abc")
         .header("origin", "tauri://localhost")
+        .header(GATEWAY_KEY_HEADER, "forged")
         .header("x-forwarded-for", "203.0.113.7")
         .header("x-forwarded-email", "james@example.com")
         .header("x-mainframe-user", "james")
@@ -49,6 +51,7 @@ async fn forwards_project_requests_without_credentials_or_identity() {
     assert_eq!(seen[0]["path"], "/api/chats/c1/messages");
     assert_eq!(seen[0]["query"], "limit=5");
     let forwarded = seen[0]["headers"].as_object().unwrap();
+    assert_eq!(forwarded[GATEWAY_KEY_HEADER], DAEMON_KEY);
     for name in FORBIDDEN_HEADERS {
         assert!(!forwarded.contains_key(name), "{name} reached the daemon");
     }

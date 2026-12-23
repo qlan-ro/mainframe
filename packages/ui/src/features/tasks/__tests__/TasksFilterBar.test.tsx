@@ -5,7 +5,11 @@ import { TasksFilterBar } from '../TasksFilterBar';
 import type { Todo } from '@/lib/api/todos';
 import type { TodoFilters, TodoSort } from '../todos-filters';
 
-const EMPTY: TodoFilters = { types: [], priorities: [], labels: [], search: '' };
+const EMPTY: TodoFilters = { types: [], priorities: [], labels: [], projects: [], search: '' };
+const PROJECTS = [
+  { value: 'proj-1', label: 'field_notes', count: 2 },
+  { value: 'proj-2', label: 'Waymark', count: 0 },
+];
 
 function makeTodo(id: string, overrides: Partial<Todo>): Todo {
   return {
@@ -33,7 +37,7 @@ const TODOS = [
   makeTodo('t2', { type: 'feature', priority: 'low', labels: ['ui'] }),
 ];
 
-function renderBar(filters: TodoFilters = EMPTY, allLabels: string[] = [], sort?: TodoSort) {
+function renderBar(filters: TodoFilters = EMPTY, allLabels: string[] = [], sort?: TodoSort, projects = PROJECTS) {
   const onChange = vi.fn();
   const onSortChange = vi.fn();
   render(
@@ -44,6 +48,7 @@ function renderBar(filters: TodoFilters = EMPTY, allLabels: string[] = [], sort?
       sort={sort ?? { key: 'number', dir: 'desc' }}
       onSortChange={onSortChange}
       todos={TODOS}
+      projects={projects}
     />,
   );
   return { onChange, onSortChange };
@@ -64,9 +69,29 @@ describe('TasksFilterBar — filters', () => {
   });
 
   it('Clear resets every filter family, not just the visible ones', async () => {
-    const { onChange } = renderBar({ types: ['bug'], priorities: ['high'], labels: ['auth'], search: 'fix' });
+    const { onChange } = renderBar({
+      types: ['bug'],
+      priorities: ['high'],
+      labels: ['auth'],
+      projects: ['proj-1'],
+      search: 'fix',
+    });
     await userEvent.click(screen.getByTestId('tasks-filter-clear'));
     expect(onChange).toHaveBeenCalledExactlyOnceWith(EMPTY);
+  });
+});
+
+describe('TasksFilterBar — projects', () => {
+  it('names projects as they are written and adds the picked one to the filter', async () => {
+    const { onChange } = renderBar();
+    await userEvent.click(screen.getByTestId('tasks-filter-project'));
+    await userEvent.click(screen.getByRole('menuitemcheckbox', { name: /field_notes/ }));
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ ...EMPTY, projects: ['proj-1'] });
+  });
+
+  it('offers no project filter when there is only one', () => {
+    renderBar(EMPTY, [], undefined, PROJECTS.slice(0, 1));
+    expect(screen.queryByTestId('tasks-filter-project')).toBeNull();
   });
 });
 

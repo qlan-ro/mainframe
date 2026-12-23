@@ -101,6 +101,9 @@ pub(super) struct CloudBot {
     /// Omitted only by grants issued before Cloud named a bot's skills.
     #[serde(default)]
     pub skills: Vec<String>,
+    /// Its conversations stay readable and take no message.
+    #[serde(default)]
+    pub removed: bool,
 }
 
 /// One caller's checked access, valid for the request that carried it.

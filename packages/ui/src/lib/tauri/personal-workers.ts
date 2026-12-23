@@ -10,6 +10,7 @@ export const personalWorkers: NonNullable<HostBridge['personalWorkers']> = {
   install: (workerId) => invoke('personal_worker_install', { workerId }),
   start: (workerId) => invoke('personal_worker_start', { workerId }),
   startWorkspace: (workerId, workspace) => invoke('personal_worker_start_workspace', { workerId, workspace }),
+  stop: (workerId) => invoke('personal_worker_stop', { workerId }),
   list: () => invoke('personal_worker_list'),
   reconnect: (workerId) => invoke('personal_worker_reconnect', { workerId }),
   disconnect: (workerId) => invoke('personal_worker_disconnect', { workerId }),

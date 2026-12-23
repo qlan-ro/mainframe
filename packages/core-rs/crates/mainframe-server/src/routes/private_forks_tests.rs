@@ -11,6 +11,9 @@ use crate::chat_test_support::{LiveStub, StubAdapter};
 use crate::ctx::AppCtx;
 use crate::routes::route_test_support::{RouteClient, create_project};
 
+#[path = "private_forks_release_tests.rs"]
+mod release;
+
 const HANDOFF_CLOSE: &str = "</mainframe-context-handoff>";
 
 fn rows() -> Value {

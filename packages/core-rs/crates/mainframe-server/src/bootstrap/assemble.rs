@@ -181,6 +181,7 @@ fn context_builder(bound: &BoundBootstrap, r: &Resources) -> crate::ctx::AppCtxB
         .port(input.config.port)
         .auth_secret(input.auth_secret.clone())
         .strict_auth(input.strict_auth)
+        .gateway_key(input.gateway_key.clone())
         .resolved_path(input.resolved_path.clone())
         .tunnel_url(Arc::new(RwLock::new(None)))
         .facade_heartbeat_interval_ms(mainframe_acp::DEFAULT_HEARTBEAT_INTERVAL_MS)

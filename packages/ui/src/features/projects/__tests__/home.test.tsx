@@ -10,7 +10,7 @@ it('keeps the overview alongside Home, and lets every session but a bot’s own 
   fake.chat = 'specialist';
   rerender(app());
   expect(screen.getByRole('region', { name: 'Conversation with Finch' })).toBeVisible();
-  expect(screen.getByRole('heading', { name: 'Finch · Northwind' })).toBeVisible();
+  expect(screen.queryByRole('tab', { name: 'Overview' })).not.toBeInTheDocument();
   expect(screen.queryByText('Needs attention')).not.toBeInTheDocument();
   expect(screen.queryByText('Ask Finch')).not.toBeInTheDocument();
   fake.chat = 'regular';
@@ -19,19 +19,19 @@ it('keeps the overview alongside Home, and lets every session but a bot’s own 
   expect(screen.getByText('Ask Finch')).toBeVisible();
 });
 
-it('keeps Today with the personal assistant when reopening and out of ordinary scratch chats', async () => {
+it('keeps the Home overview with the personal assistant when reopening and out of ordinary scratch chats', async () => {
   fake.chat = 'scratch-assistant';
   fake.list.mockResolvedValue({
     ...directory,
     bots: [{ ...bot, coordinator: true, chatId: fake.chat, name: 'Personal assistant' }],
   });
   const { rerender } = render(app());
-  expect(await screen.findByTestId('my-work')).toBeVisible();
+  expect(await screen.findByTestId('home-overview')).toBeVisible();
   expect(await screen.findByText('Ask Northwind')).toBeVisible();
   expect(screen.queryByLabelText('Project overview')).toBeNull();
   fake.chat = 'scratch-unrelated';
   rerender(app());
-  expect(screen.queryByTestId('my-work')).toBeNull();
+  expect(screen.queryByTestId('home-overview')).toBeNull();
   expect(screen.getByText('Ordinary chat')).toBeVisible();
 });
 
@@ -96,11 +96,12 @@ it('distinguishes handoff modes with the same project and message after reopenin
 });
 
 it('shows a worker-captured draft when the Home turn finishes without reopening the project', async () => {
+  fake.project = 'captured';
   fake.running.add('home');
-  fake.drafts.mockResolvedValue([]);
+  fake.drafts.mockResolvedValue([{ id: 'brief', projectId: 'captured', title: 'Private brief' }]);
   const { rerender } = render(app());
-  expect(await screen.findByText('No private drafts')).toBeVisible();
-  fake.drafts.mockResolvedValue([{ id: 'invitation', projectId: 'p', title: 'Show invitation' }]);
+  expect(await screen.findByText('Private brief')).toBeVisible();
+  fake.drafts.mockResolvedValue([{ id: 'invitation', projectId: 'captured', title: 'Show invitation' }]);
   fake.running.delete('home');
   rerender(app());
   expect(await screen.findByRole('button', { name: /Show invitation/ })).toBeVisible();

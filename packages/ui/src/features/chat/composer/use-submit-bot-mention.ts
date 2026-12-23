@@ -5,6 +5,7 @@ import type { ConsultDraftChoice, FileReference } from '@qlan-ro/mainframe-types
 import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
 import { useAui, useAuiState } from '@assistant-ui/react';
 import { mainframeUserInlineFormatter } from '../messages/user-directives';
+import { emitUserSent } from '../controller/user-sent';
 import { useActiveThreadId } from '../runtime/use-active-thread-id';
 import { forgetBot, recallBot } from './bot-mention-memory';
 import { ConsultRefused, useBotMentions } from './bot-mentions';
@@ -117,6 +118,7 @@ export function useSubmitBotMention(bridge: LexicalComposerBridge | null, send: 
       try {
         if (sharedSend) await sharedSend(bot.id, draft.question);
         else await sendQuestion(mentions, bot.id, draft.question, choice, chosen?.reference);
+        emitUserSent([threadId]);
         if (chosen) useFileReferences.getState().clear(threadId, chosen);
         if (bridge?.getBotDraft() === draft && readLiveComposerState(composer).text === state.text) {
           forgetBot(threadId);

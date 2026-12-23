@@ -51,7 +51,13 @@ function Followed({ scope: initial, share }: FollowedShare & { scope: ShareScope
     return item?.status === 'regular' ? chatId : undefined;
   });
   return (
-    <SharedSessionView port={follow} share={share} owner={owner} onOpenFork={fork ? () => openFork(fork) : undefined} />
+    <SharedSessionView
+      port={follow}
+      share={share}
+      projectId={scope.localId}
+      owner={owner}
+      onOpenFork={fork ? () => openFork(fork) : undefined}
+    />
   );
 }
 

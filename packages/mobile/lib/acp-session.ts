@@ -13,7 +13,7 @@ import { useProjectsStore } from '../store/projects';
 import { getChat, getProjects } from './api';
 import { getActiveBaseUrl, getToken } from './auth';
 
-function facadeClient(url: string): AcpFacadeClient {
+export function facadeClient(url: string): AcpFacadeClient {
   return new AcpFacadeClient(
     {
       url: () => url,
@@ -85,18 +85,24 @@ export async function createSession(
   }
 }
 
-/** Makes `chat` active on this connection without a replay, so the daemon accepts its requests; returns its settings. */
-export async function activateSession(
-  client: AcpFacadeClient,
-  chat: Chat,
-  assertActiveServer: () => void,
-): Promise<SessionConfigOption[]> {
+/** Where `chat` runs on the connected server. */
+export async function chatDirectory(chat: Chat, assertActiveServer: () => void): Promise<string> {
   const path =
     chat.noProject || chat.worktreePath || chat.boundProjectPath
       ? undefined
       : await projectPath(chat.projectId, assertActiveServer);
   const cwd = sessionCwd(chat, path);
   if (cwd === null) throw new Error('The session has no known working directory');
+  return cwd;
+}
+
+/** Makes `chat` active on this connection without a replay, so the daemon accepts its requests; returns its settings. */
+export async function activateSession(
+  client: AcpFacadeClient,
+  chat: Chat,
+  assertActiveServer: () => void,
+): Promise<SessionConfigOption[]> {
+  const cwd = await chatDirectory(chat, assertActiveServer);
   const reply = await client.resume({ sessionId: chat.id, cwd });
   assertActiveServer();
   return readConfigOptions(reply.configOptions);

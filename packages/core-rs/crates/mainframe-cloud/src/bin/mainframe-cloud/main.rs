@@ -6,88 +6,59 @@
 #[cfg(all(feature = "stub-sign-in", not(debug_assertions)))]
 compile_error!("`stub-sign-in` lets anyone sign in as anyone. It never goes into a release build.");
 
+mod client_address;
+mod commands;
+mod config;
 mod github;
 mod identity;
+mod limit;
+mod request_log;
+mod serve;
 mod sign_in;
 #[cfg(test)]
 mod tests;
 
-use axum::{
-    Router,
-    http::{HeaderValue, Method, header},
-    middleware,
-    routing::post,
-};
-use identity::Provider;
-use mainframe_cloud::CloudStore;
-use std::env;
-use std::path::Path;
-use tower_http::cors::CorsLayer;
+use std::{env, process::ExitCode};
+use tracing::Level;
 
-fn app(store: CloudStore, provider: impl Provider, origins: Vec<HeaderValue>) -> Router {
-    let (api, callbacks) = mainframe_cloud::service_routes(store.clone());
-    let logout = Router::new()
-        .route("/v1/auth/sign-out", post(identity::sign_out))
-        .route("/v1/auth/sign-out-everywhere", post(identity::everywhere))
-        .with_state(store.clone());
-    let protected = api.merge(logout).layer(middleware::from_fn_with_state(
-        store.clone(),
-        identity::authenticate,
-    ));
-    let login = Router::new()
-        .route("/v1/auth/refresh", post(identity::refresh))
-        .with_state(store.clone())
-        .merge(sign_in::routes(store, provider));
-    protected
-        .merge(login)
-        .layer(
-            CorsLayer::new()
-                .allow_origin(origins)
-                .allow_methods([
-                    Method::GET,
-                    Method::POST,
-                    Method::PUT,
-                    Method::PATCH,
-                    Method::DELETE,
-                ])
-                .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE]),
-        )
-        .merge(callbacks)
-        .layer(middleware::map_response(
-            |mut response: axum::response::Response| async move {
-                response
-                    .headers_mut()
-                    .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-                response
-            },
-        ))
+type Failure = Box<dyn std::error::Error>;
+
+fn lookup(name: &str) -> Option<String> {
+    env::var(name).ok()
+}
+
+async fn run() -> Result<(), Failure> {
+    let args: Vec<String> = env::args().skip(1).collect();
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    match args.as_slice() {
+        [] | ["serve"] => {
+            let config = config::Config::parse(lookup).map_err(|problems| {
+                for problem in &problems {
+                    tracing::error!(variable = problem.variable, "{problem}");
+                }
+                "configuration is missing or unsafe"
+            })?;
+            serve::run(config).await
+        }
+        ["health"] => commands::health().await,
+        ["backup", rest @ ..] => commands::backup(rest),
+        ["check", copy] => commands::check(copy),
+        ["restore", copy] => commands::restore(copy),
+        _ => Err(commands::USAGE.into()),
+    }
 }
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let provider = github::Github::configured()?;
-    let origins = env::var("MAINFRAME_CLOUD_ORIGINS")?
-        .split(',')
-        .map(|s| s.trim().parse())
-        .collect::<Result<Vec<HeaderValue>, _>>()?;
-    if origins
-        .iter()
-        .any(|o| o == "*" || o == "null" || o.is_empty())
-    {
-        return Err("Specify the allowed desktop origins.".into());
+async fn main() -> ExitCode {
+    tracing_subscriber::fmt()
+        .with_max_level(config::log_level(&lookup).unwrap_or(Level::INFO))
+        .with_ansi(false)
+        .init();
+    match run().await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            tracing::error!(%error, "mainframe-cloud stopped");
+            ExitCode::FAILURE
+        }
     }
-    let port = env::var("MAINFRAME_CLOUD_PORT")?.parse::<u16>()?;
-    let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await?;
-    let store = CloudStore::open(Path::new(&env::var("MAINFRAME_CLOUD_DATABASE")?))?;
-    let public = app(store.clone(), provider, origins);
-    if let Some(port) = env::var_os("MAINFRAME_CLOUD_QUEUE_PORT") {
-        let port = port.to_string_lossy().parse::<u16>()?;
-        let private = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await?;
-        tokio::try_join!(async { axum::serve(listener, public).await }, async {
-            axum::serve(private, mainframe_cloud::queue_router(store)).await
-        })?;
-    } else {
-        axum::serve(listener, public).await?;
-    }
-    Ok(())
 }

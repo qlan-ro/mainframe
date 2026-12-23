@@ -10,7 +10,7 @@ use crate::identity::VerifiedMember;
 use crate::workers::tickets::Tickets;
 
 /// Step `n` upgrades a version `n` database to version `n + 1`.
-const STEPS: [&str; 16] = [
+const STEPS: [&str; 21] = [
     include_str!("schema.sql"),
     include_str!("artifacts/schema.sql"),
     include_str!("templates/schema.sql"),
@@ -32,8 +32,18 @@ const STEPS: [&str; 16] = [
     include_str!("handoffs/expiry.sql"),
     include_str!("relay/schema.sql"),
     include_str!("relay/proofs.sql"),
+    include_str!("sessions_grace.sql"),
+    "CREATE TABLE workspace_queues (
+       workspace_id TEXT PRIMARY KEY REFERENCES worker_grants(workspace_id) ON DELETE CASCADE,
+       credential_hash BLOB NOT NULL
+     )",
+    include_str!("notices/schema.sql"),
+    include_str!("bots/editing.sql"),
+    "ALTER TABLE projects ADD COLUMN shared_bot_voice INTEGER NOT NULL DEFAULT 0
+       CHECK (shared_bot_voice IN (0, 1));
+     ALTER TABLE projects ADD COLUMN settings_revision INTEGER NOT NULL DEFAULT 0;",
 ];
-const SCHEMA_VERSION: i64 = STEPS.len() as i64;
+pub(crate) const SCHEMA_VERSION: i64 = STEPS.len() as i64;
 
 #[derive(Debug, thiserror::Error)]
 pub enum CloudStoreError {
@@ -81,6 +91,29 @@ impl CloudStore {
         })
     }
 
+    /// Proves that the database answers and accepts a write lock.
+    pub async fn healthy(&self) -> Result<(), ApiError> {
+        self.transact(|tx| Ok(tx.query_row("SELECT 1", [], |_| Ok(()))?))
+            .await
+    }
+
+    /// Closes every relay stream. New ones end at once afterwards.
+    pub async fn close_streams(&self) {
+        self.relay.stop().await;
+    }
+
+    /// Waits for the running write, then moves the write-ahead log into the database file.
+    pub async fn flush(&self) -> Result<(), ApiError> {
+        let conn = Arc::clone(&self.conn);
+        tokio::task::spawn_blocking(move || {
+            let guard = conn.lock().map_err(|_| ApiError::internal())?;
+            guard.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
+            Ok(())
+        })
+        .await
+        .map_err(|_| ApiError::internal())?
+    }
+
     /// Runs `op` in a transaction off the async executor. An error rolls back.
     pub async fn transact<T, F>(&self, op: F) -> Result<T, ApiError>
     where
@@ -118,8 +151,8 @@ fn migrate(conn: &mut Connection) -> Result<(), CloudStoreError> {
     }
     if version < SCHEMA_VERSION {
         let tx = conn.transaction()?;
-        for (from, step) in (0_i64..).zip(STEPS) {
-            if from >= version {
+        for (to, step) in (1_i64..).zip(STEPS) {
+            if to > version {
                 tx.execute_batch(step)?;
             }
         }

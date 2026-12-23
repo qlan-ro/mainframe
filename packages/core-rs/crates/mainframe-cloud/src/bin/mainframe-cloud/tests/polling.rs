@@ -1,5 +1,5 @@
 use super::*;
-use crate::identity::Device;
+use crate::identity::{Device, Provider};
 use axum::{body::Body, http::Request, response::Response};
 use mainframe_cloud::{ApiError, VerifiedMember};
 use tower::ServiceExt;

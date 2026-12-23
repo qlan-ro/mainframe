@@ -14,8 +14,12 @@ export interface TodoFilters {
   types: TodoType[];
   priorities: TodoPriority[];
   labels: string[];
+  /** Project ids; empty means every project. */
+  projects: string[];
   search: string;
 }
+
+export const NO_FILTERS: TodoFilters = { types: [], priorities: [], labels: [], projects: [], search: '' };
 
 export type TodoSortKey = 'number' | 'priority' | 'type' | 'updated';
 export type TodoSortDir = 'asc' | 'desc';
@@ -66,10 +70,20 @@ export function extractAllLabels(todos: Todo[]): string[] {
   return [...set].sort();
 }
 
+export const inProjects = (projectId: string, { projects }: TodoFilters) =>
+  projects.length === 0 || projects.includes(projectId);
+
+export const matchesSearch = (title: string, { search }: TodoFilters) =>
+  !search.trim() || title.toLowerCase().includes(search.toLowerCase());
+
+export function hasActiveFilters(f: TodoFilters): boolean {
+  return [f.types, f.priorities, f.labels, f.projects, f.search.trim()].some(({ length }) => length > 0);
+}
+
 export function matchesFilters(todo: Todo, f: TodoFilters): boolean {
+  if (!inProjects(todo.project_id, f)) return false;
   if (f.types.length > 0 && !f.types.includes(todo.type)) return false;
   if (f.priorities.length > 0 && !f.priorities.includes(todo.priority)) return false;
   if (f.labels.length > 0 && !f.labels.some((l) => todo.labels.includes(l))) return false;
-  if (f.search.trim() && !todo.title.toLowerCase().includes(f.search.toLowerCase())) return false;
-  return true;
+  return matchesSearch(todo.title, f);
 }

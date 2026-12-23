@@ -58,6 +58,8 @@ async fn run_daemon(args: &[String]) {
     // than set as `AUTH_TOKEN_SECRET` for the same edition-2024 reason.
     let auth_secret = mainframe_runtime::config::ensure_auth_secret()
         .unwrap_or_else(|err| fatal("failed to resolve auth secret", &err));
+    let gateway_key = mainframe_server::worker_role::gateway_key_from_env()
+        .unwrap_or_else(|err| fatal("a project workspace needs its gateway key", &err));
     let boot = mainframe_server::bootstrap::Bootstrap::new(
         config,
         paths,
@@ -65,7 +67,8 @@ async fn run_daemon(args: &[String]) {
         Some(auth_secret),
         DAEMON_VERSION.into(),
     )
-    .strict_auth(mainframe_runtime::config::strict_auth_requested());
+    .strict_auth(mainframe_runtime::config::strict_auth_requested())
+    .gateway_key(gateway_key);
     let bound = boot
         .bind()
         .await

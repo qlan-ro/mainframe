@@ -54,7 +54,7 @@ describe('exact mode', () => {
   });
 
   it('drops the rest of an answer the person talks over', async () => {
-    const { engine, target, speech, log, say } = await startExact();
+    const { target, speech, log, say } = await startExact();
     await say('first');
     speech.hold = true;
     target.reply('One.\n\nTwo.\n\nThree.');
