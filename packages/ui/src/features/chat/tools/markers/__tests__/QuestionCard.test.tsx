@@ -196,6 +196,7 @@ it('freezes the questionnaire: every option shown, the chosen ones checked, noth
   ]);
   expect(screen.getAllByTestId('chat-ask-option')).toHaveLength(1);
   expect(screen.getByText('b')).toHaveClass('text-muted-foreground');
+  expect(screen.getByText('a')).toHaveClass('text-foreground');
   for (const row of screen.getAllByTestId('chat-ask-answer')) {
     expect(row).toHaveClass(
       'data-disabled:data-checked:border-muted-foreground/45',

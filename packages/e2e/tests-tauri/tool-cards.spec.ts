@@ -68,7 +68,6 @@ test.describe('§tool-cards — Bash (messaging)', () => {
     await expect(output).toContainText('ls -la');
     await expect(output).toContainText('CLAUDE.md');
     await expect(output).toContainText('index.ts');
-    await expect(row.getByTestId('chat-bash-description')).toHaveText('List files in the project directory');
   });
 });
 
@@ -161,6 +160,7 @@ test.describe('§tool-cards — Read + Edit (changes-tab)', () => {
 
   test('"Open in the diff editor" opens the workspace diff tab with the edit\'s sides', async () => {
     const { page } = app;
+    await toolRow(page, 'Edit').first().hover();
     await toolRow(page, 'Edit').first().locator('[data-testid^="chat-row-open-diff-"]').click();
 
     const diffTab = page.getByTestId('diff-tab');

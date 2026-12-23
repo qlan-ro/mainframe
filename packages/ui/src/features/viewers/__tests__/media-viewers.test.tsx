@@ -31,7 +31,7 @@ import { SvgViewer } from '../SvgViewer';
 const render = (ui: ReactElement) => rtlRender(ui, { wrapper: TooltipProvider });
 const footer = () => screen.getByTestId('viewer-shell').lastElementChild;
 // Radix tabs activate on mouse-down, not click.
-const choose = (testId: string) => fireEvent.mouseDown(screen.getByTestId(testId));
+const choose = (testId: string) => fireEvent.click(screen.getByTestId(testId));
 
 beforeEach(() => {
   vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:file');
@@ -87,7 +87,7 @@ it('an SVG previews as an image, opens its source read-only, and keeps its notes
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>';
   render(<SvgViewer content={svg} path="/a/icon.svg" />);
   const [preview, source] = ['preview', 'source'].map((mode) => screen.getByTestId(`viewer-svg-${mode}-toggle`));
-  const selected = () => [preview, source].map((tab) => tab!.getAttribute('aria-selected'));
+  const selected = () => [preview, source].map((tab) => tab!.getAttribute('aria-checked'));
   const image = () => screen.queryByAltText('SVG preview');
 
   expect([preview, source].map((tab) => tab!.textContent)).toEqual(['Preview', 'Source']);
@@ -115,6 +115,16 @@ it('an SVG previews as an image, opens its source read-only, and keeps its notes
   choose('viewer-svg-source-toggle');
   expect(editor.model!.notes.map((note) => note.id)).toEqual([id]);
   expect(editor.model!.drafts[id]).toBe('looks fine');
+});
+
+it.each([
+  ['no size', '<svg xmlns="http://www.w3.org/2000/svg"><path stroke-width="2"/></svg>', 'SVG0.1 KB'],
+  ['a width and height only', "<svg width='24' height='12'></svg>", 'SVG24×12 · 0 KB'],
+  ['a relative width', '<svg width="100%" viewBox="0,0,96,48"></svg>', 'SVG · viewBox 0,0,96,4896×48 · 0 KB'],
+])('an SVG with %s is not "loading"', (_, svg, text) => {
+  render(<SvgViewer content={svg} path="/a/icon.svg" />);
+  expect(footer()).toHaveTextContent(text);
+  expect(footer()).not.toHaveTextContent('Loading');
 });
 
 it('a PDF embeds inline and opens in its default app', () => {

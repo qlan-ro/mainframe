@@ -38,39 +38,38 @@ interface Args {
   destinations: Destinations;
 }
 
+const NO_FILES: GitStatusFile[] = [];
+
 /** Working-tree changes, fetched only while in `chg` mode. */
 function useGitChanges(
   port: number,
   projectId: string | undefined,
   chatId: string | undefined,
   enabled: boolean,
-): { files: GitStatusFile[]; loading: boolean } {
-  const [files, setFiles] = useState<GitStatusFile[]>([]);
-  const [loading, setLoading] = useState(false);
+): { files: GitStatusFile[]; loading: boolean; failed: boolean } {
+  const [files, setFiles] = useState<GitStatusFile[] | 'failed' | null>(null);
   useEffect(() => {
-    if (!enabled || !projectId) {
-      setFiles([]);
-      setLoading(false);
-      return;
-    }
+    setFiles(null);
+    if (!enabled || !projectId) return;
     let cancelled = false;
-    setLoading(true);
     getGitStatus(port, projectId, chatId)
       .then((f) => {
         if (!cancelled) setFiles(f);
       })
       .catch((err) => {
         console.warn('[use-spotlight-results] getGitStatus failed', err);
-        if (!cancelled) setFiles([]);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setFiles('failed');
       });
     return () => {
       cancelled = true;
     };
   }, [enabled, port, projectId, chatId]);
-  return { files, loading };
+  const failed = files === 'failed';
+  return {
+    files: failed || files === null ? NO_FILES : files,
+    loading: enabled && Boolean(projectId) && files === null,
+    failed,
+  };
 }
 
 function commandRows(term: string, projectId?: string): SpotlightRow[] {
@@ -169,6 +168,7 @@ export function useSpotlightResults({
 }: Args): {
   rows: SpotlightRow[];
   loading: boolean;
+  failed: boolean;
 } {
   const { mode, term } = parsed;
 
@@ -182,7 +182,8 @@ export function useSpotlightResults({
     term,
     enabled: mode === 'sym',
   });
-  const { files: changes, loading: changesLoading } = useGitChanges(port, projectId, chatId, mode === 'chg');
+  const changeSearch = useGitChanges(port, projectId, chatId, mode === 'chg');
+  const changes = changeSearch.files;
 
   const rows = useMemo<SpotlightRow[]>(() => {
     if (mode === 'cmd') return commandRows(term, projectId);
@@ -203,9 +204,6 @@ export function useSpotlightResults({
     chatId,
   ]);
 
-  const loading =
-    (mode === 'file' && fileSearch.loading) ||
-    (mode === 'sym' && symbolSearch.loading) ||
-    (mode === 'chg' && changesLoading);
-  return { rows, loading };
+  const search = { file: fileSearch, sym: symbolSearch, chg: changeSearch, cmd: null }[mode];
+  return { rows, loading: search?.loading ?? false, failed: search?.failed ?? false };
 }

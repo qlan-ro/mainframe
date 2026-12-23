@@ -1,10 +1,10 @@
 # External MCP clients
 
-Mainframe exposes local chat control at `http://127.0.0.1:<daemon-port>/mcp/external`. Copy the URL from Settings → External Clients. The installed app normally uses port 31415; development instances have their own port.
+Mainframe exposes local chat control at `http://127.0.0.1:<daemon-port>/mcp/external`. Copy the URL from Settings → External clients. The installed app normally uses port 31415; development instances have their own port.
 
 ## Connect a client
 
-1. Open Settings → External Clients on the Mac running Mainframe.
+1. Open Settings → External clients on the Mac running Mainframe.
 2. Enter a client name and select the projects it may access.
 3. Choose Read only, or Control chats with a maximum permission level. A control client can also be allowed to answer prompts.
 4. Add the client and save its one-time key in the MCP client's private configuration.

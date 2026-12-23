@@ -60,7 +60,7 @@ export function AdvisorSidebarList() {
               className={cn(
                 'flex h-7 w-full items-center rounded-md px-2 text-left text-sm transition-colors',
                 section === s.id
-                  ? 'bg-sidebar-selection font-semibold text-foreground'
+                  ? 'bg-chrome-selected font-semibold text-foreground'
                   : 'text-muted-foreground hover:bg-sidebar-accent hover:text-foreground',
               )}
             >

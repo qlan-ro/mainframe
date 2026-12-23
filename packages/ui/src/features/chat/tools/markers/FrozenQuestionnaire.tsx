@@ -97,7 +97,13 @@ function FrozenChoices({ record }: { record: QuestionRecord }) {
             data-testid={testId}
             data-listed="true"
           >
-            <QuestionChoiceText label={option.label} description={option.description} testId={testId} frozen />
+            <QuestionChoiceText
+              label={option.label}
+              description={option.description}
+              testId={testId}
+              frozen
+              chosen={isPicked}
+            />
           </QuestionnaireChoice>
         );
       })}

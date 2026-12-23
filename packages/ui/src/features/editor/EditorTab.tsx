@@ -174,12 +174,12 @@ function SourceEditor({ path, value, external, editor }: SourceProps) {
   const { buffer, edits, viewRef, lspConfig, extraExtensions } = editor;
   const [cursor, setCursor] = useState({ line: 1, col: 1 });
   const language = inferLanguage(path);
+  const dirty = !edits.readOnly && (buffer?.dirty ?? false);
   if (language === 'markdown') {
-    return <MarkdownEditorTab value={buffer?.value ?? value} path={path} {...edits} />;
+    return <MarkdownEditorTab value={buffer?.value ?? value} path={path} dirty={dirty} {...edits} />;
   }
-  const status = edits.readOnly ? null : <SaveStatusChip dirty={buffer?.dirty ?? false} />;
   return (
-    <ViewerShell path={path} status={`Ln ${cursor.line}, Col ${cursor.col}`} actions={status}>
+    <ViewerShell path={path} status={`Ln ${cursor.line}, Col ${cursor.col}`} actions={<SaveStatusChip dirty={dirty} />}>
       {edits.readOnly && <ReadOnlyBanner external={external} />}
       <EditorContextMenu
         filePath={path}

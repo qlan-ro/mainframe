@@ -13,9 +13,10 @@
  * feature.
  */
 import { useState } from 'react';
-import { Plus, Search } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Hint } from '@/components/ui/hint';
+import { MenuSearchField, MenuSearchInput } from '@/components/ui/menu-search';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import type { ActionCatalogEntry, AutomationStep } from '../contract';
 import { ADD_STEP_GROUPS, VERB_META } from './verb-meta';
@@ -89,16 +90,14 @@ export function AddStepMenu({ catalog, onAdd, onAddAction, testId }: AddStepMenu
         ))}
         {catalog.length > 0 && (
           <div className="mt-1 border-t border-border pt-1.5">
-            <div className="flex items-center gap-1.5 rounded-md px-2 py-1 has-[input:focus-visible]:focus-line-inset">
-              <Search size={11} className="text-muted-foreground" aria-hidden />
-              <input
+            <MenuSearchField className="mb-1">
+              <MenuSearchInput
                 data-testid={`${testId}-search`}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search actions…"
-                className="w-full border-none bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground"
               />
-            </div>
+            </MenuSearchField>
             {filtered.map((action) => (
               <button
                 key={action.id}

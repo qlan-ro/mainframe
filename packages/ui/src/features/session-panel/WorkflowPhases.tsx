@@ -14,6 +14,8 @@ import {
   type PhaseView,
 } from '@/features/chat/workflow/workflow-phase-view';
 import { isTerminalRunStatus } from '@qlan-ro/mainframe-client-core/transcript/workflow/workflow-progress';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { Hint } from '@/components/ui/hint';
 import { cn } from '@/lib/utils';
 import { ActivitySpinner } from './ActivitySpinner';
 import { useFocusLoss } from './use-row-focus';
@@ -41,18 +43,20 @@ function StatusGlyph({ status }: { status: PhaseStatus }) {
 function AgentRow({ agent, onOpen }: { agent: ViewAgent; onOpen: OpenAgent }) {
   const status = agentPipStatus(agent);
   return (
-    <button
-      type="button"
-      data-testid={`session-panel-workflow-agent-${agent.agentId || agent.index}`}
-      aria-label={`Open ${agent.label} in the workspace, ${PHASE[status].label}, ${formatAgentDuration(agent.durationMs)}`}
-      onClick={() => onOpen(agent)}
-      className="-mx-1.5 flex h-[26px] w-[calc(100%+0.75rem)] items-center gap-2 rounded-md pr-1.5 pl-[26px] text-left transition-colors hover:bg-foreground/8"
-    >
-      <Bot className="size-3 shrink-0 text-muted-foreground" aria-hidden />
-      <span className="min-w-0 flex-1 truncate text-foreground">{agent.label}</span>
-      <StatusGlyph status={status} />
-      <span className="shrink-0 tabular-nums">{formatAgentDuration(agent.durationMs)}</span>
-    </button>
+    <Hint label={agent.label}>
+      <button
+        type="button"
+        data-testid={`session-panel-workflow-agent-${agent.agentId || agent.index}`}
+        aria-label={`Open ${agent.label} in the workspace, ${PHASE[status].label}, ${formatAgentDuration(agent.durationMs)}`}
+        onClick={() => onOpen(agent)}
+        className="-mx-1.5 flex h-[26px] w-[calc(100%+0.75rem)] items-center gap-2 rounded-md pr-1.5 pl-[26px] text-left transition-colors hover:bg-foreground/8"
+      >
+        <Bot className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+        <FadeLabel className="flex-1 text-foreground">{agent.label}</FadeLabel>
+        <StatusGlyph status={status} />
+        <span className="shrink-0 tabular-nums">{formatAgentDuration(agent.durationMs)}</span>
+      </button>
+    </Hint>
   );
 }
 
@@ -66,16 +70,17 @@ function PhaseRow({ view, position, onOpen }: { view: PhaseView; position: numbe
     <li data-testid={`session-panel-workflow-phase-${view.phase.index}`} data-status={view.status}>
       <div className="flex h-6 items-center gap-2">
         <StatusGlyph status={view.status} />
-        <span
+        <FadeLabel
+          tooltipDelay={300}
           className={cn(
-            'min-w-0 flex-1 truncate',
+            'flex-1',
             view.status === 'running' && 'font-medium text-foreground',
             view.status === 'done' && 'text-foreground',
           )}
         >
-          {position}. {view.phase.title}
-          <span className="sr-only">, {label}</span>
-        </span>
+          {`${position}. ${view.phase.title}`}
+        </FadeLabel>
+        <span className="sr-only">, {label}</span>
         <span className={cn('shrink-0 tabular-nums', view.status === 'failed' && 'text-fail')}>
           {value || formatAgentDuration(longestAgentMs(view))}
         </span>

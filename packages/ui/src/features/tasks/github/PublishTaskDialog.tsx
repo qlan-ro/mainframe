@@ -77,7 +77,7 @@ export function PublishTaskDialog(): React.ReactElement | null {
         </div>
 
         <DialogFooter className="shrink-0 gap-2">
-          <Button data-testid="tasks-github-publish-cancel" variant="ghost" onClick={closeDialog}>
+          <Button data-testid="tasks-github-publish-cancel" variant="outline" onClick={closeDialog}>
             Cancel
           </Button>
           <Button data-testid="tasks-github-publish-confirm" onClick={() => void runPublish()}>

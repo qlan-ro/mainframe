@@ -1,16 +1,23 @@
 /** What the agent works from: memory files, the session's files and skills, and its attachments. */
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { SessionAttachment, SessionContext } from '@qlan-ro/mainframe-types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
   context: null as SessionContext | null,
+  failed: false,
+  retry: vi.fn(),
   openSheet: vi.fn(),
   intent: vi.fn(),
   attachment: vi.fn(),
 }));
 vi.mock('@/features/sessions/use-session-context', () => ({
-  useSessionContext: () => ({ context: state.context, chatId: 'chat-9' }),
+  useSessionContext: () => ({
+    context: state.context,
+    chatId: 'chat-9',
+    failed: state.failed,
+    retry: state.retry,
+  }),
 }));
 vi.mock('@/features/setup-advisor/use-setup-advisor', () => ({
   useSetupAdvisor: (select: (advisor: object) => unknown) => select({ openSheet: state.openSheet }),
@@ -58,19 +65,42 @@ function opened(section: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  state.failed = false;
   state.attachment.mockResolvedValue({ name: 'shot.png', mediaType: 'image/png', kind: 'image', data: 'QUJD' });
 });
 
 describe('context sections', () => {
   it('hides what is empty, but keeps Skills, the only way to the skills the project has', () => {
-    const show = renderSections(null);
-    for (const context of [null, {}]) {
-      show(context);
-      expect(screen.getAllByRole('region').map((el) => el.getAttribute('aria-label'))).toEqual(['Skills']);
-      expect(screen.getByTestId('session-panel-skills-empty')).toHaveTextContent('No skills used');
-    }
+    renderSections({});
+    expect(screen.getAllByRole('region').map((el) => el.getAttribute('aria-label'))).toEqual(['Skills']);
+    expect(screen.getByTestId('session-panel-skills-empty')).toHaveTextContent('No skills used');
     fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
     expect(state.openSheet).toHaveBeenCalledWith('skills');
+  });
+
+  it('says the skills are loading or could not be loaded, not that there are none', () => {
+    const show = renderSections(null);
+    expect(screen.getByRole('status')).toHaveTextContent('Loading skills…');
+    expect(screen.queryByTestId('session-panel-skills-empty')).toBeNull();
+    state.failed = true;
+    show(null);
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load skills.');
+    expect(screen.queryByTestId('session-panel-skills-empty')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(state.retry).toHaveBeenCalledOnce();
+  });
+
+  it('gives each attachment tile the focus and its whole file name', async () => {
+    renderSections({
+      attachments: [
+        { id: 'a1', name: 'orders-2026-november-final.csv', mediaType: 'text/csv', sizeBytes: 1, kind: 'file' },
+      ] as SessionAttachment[],
+    });
+    const tile = screen.getByRole('img', { name: 'orders-2026-november-final.csv' });
+    expect(tile).toHaveTextContent('.csv');
+    act(() => tile.focus());
+    expect(tile).toHaveFocus();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('orders-2026-november-final.csv');
   });
 
   it('lists memory files, the global ones first, with an estimated size', () => {

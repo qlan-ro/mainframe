@@ -63,7 +63,7 @@ async function select(path: string, from: 'empty' | 'menu' | 'palette' = 'menu')
     palette('>open file');
     click('search-palette-command-row-open-file');
   } else click('workspace-picker-open-file');
-  expect(screen.getByRole('dialog')).toHaveAccessibleName('Select File');
+  expect(screen.getByRole('dialog')).toHaveAccessibleName('Select file');
   fireEvent.click(await row(path));
 }
 

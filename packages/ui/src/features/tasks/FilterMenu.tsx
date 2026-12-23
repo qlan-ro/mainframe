@@ -29,8 +29,6 @@ interface Props {
   options: FilterOption[];
   selected: string[];
   onChange: (selected: string[]) => void;
-  /** Option labels are names, shown as they are written. */
-  verbatim?: boolean;
 }
 
 function toggleValue(arr: string[], value: string): string[] {
@@ -42,7 +40,7 @@ function toKebab(s: string): string {
   return s.toLowerCase().replace(/\s+/g, '-');
 }
 
-export function FilterMenu({ label, options, selected, onChange, verbatim = false }: Props): React.ReactElement {
+export function FilterMenu({ label, options, selected, onChange }: Props): React.ReactElement {
   const hasSelection = selected.length > 0;
 
   return (
@@ -76,11 +74,7 @@ export function FilterMenu({ label, options, selected, onChange, verbatim = fals
             onSelect={(e) => e.preventDefault()}
             onCheckedChange={() => onChange(toggleValue(selected, opt.value))}
           >
-            {verbatim ? (
-              <span className="min-w-0 max-w-64 flex-1 truncate">{opt.label}</span>
-            ) : (
-              <span className="flex-1 capitalize">{opt.label.replace('_', ' ')}</span>
-            )}
+            <span className="min-w-0 max-w-64 flex-1 truncate">{opt.label}</span>
             {opt.count > 0 && <span className="text-xs tabular-nums text-muted-foreground">{opt.count}</span>}
           </DropdownMenuCheckboxItem>
         ))}

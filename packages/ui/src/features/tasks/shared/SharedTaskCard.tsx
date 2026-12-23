@@ -31,7 +31,7 @@ export function SharedTaskCard({ task, multi, onOpen }: Props) {
       onClick={() => onOpen(task)}
       className={cn(
         'flex shrink-0 cursor-pointer flex-col gap-1.5 rounded-md border-[0.5px] border-border bg-card px-[11px] py-[10px] text-left shadow-xs',
-        'transition-colors hover:border-border/80 focus-visible:focus-line',
+        'transition-colors hover:border-border/80 focus-visible:focus-line-inset',
         dragging && 'opacity-50',
       )}
     >

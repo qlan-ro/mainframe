@@ -32,19 +32,14 @@ export function LinkedIssues({ snapshot, api, issues, onChanged }: VersionProps)
       {!!options.length && (
         <div className="flex items-center gap-2 pt-1">
           <Choice
-            aria-label="Issue"
+            label="Issue"
+            testId="published-issue"
             className="flex-1"
-            data-testid="published-issue"
+            placeholder="Select an issue"
+            options={options.map((issue) => ({ value: issue.id, label: issue.title }))}
             value={issueId}
-            onChange={(event) => setSelected(event.target.value)}
-          >
-            <option value="">Select an issue</option>
-            {options.map((issue) => (
-              <option key={issue.id} value={issue.id}>
-                {issue.title}
-              </option>
-            ))}
-          </Choice>
+            onChange={setSelected}
+          />
           <Button
             size="sm"
             variant="outline"

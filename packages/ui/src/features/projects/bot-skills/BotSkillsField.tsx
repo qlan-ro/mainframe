@@ -133,7 +133,7 @@ function SkillsStatus(props: { selected: string[]; missing: string[]; available:
   const { selected, missing, available } = props;
   if (available.error)
     return (
-      <p role="alert" className="flex items-center gap-2 text-sm text-destructive">
+      <p role="alert" className="flex items-center gap-2 text-sm text-fail">
         {available.error}
         <Button type="button" variant="link" size="sm" data-testid="bot-skills-retry" onClick={available.reload}>
           Retry

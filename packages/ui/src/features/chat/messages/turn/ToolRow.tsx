@@ -87,6 +87,7 @@ function FileActions({ part, kind, target, diff }: { part: ToolPart; kind: strin
       </RowAction>
       {kind === 'edit' && diff && (
         <RowAction
+          hoverOnly
           label={`Open ${target} in the diff editor`}
           desktopOnly
           testId={`chat-row-open-diff-${part.toolCallId}`}

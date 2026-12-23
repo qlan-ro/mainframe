@@ -37,8 +37,9 @@ import { BotMentionNotice } from './BotMentionNotice';
 import { useSubmitBotMention } from './use-submit-bot-mention';
 import { useSubmitComposition } from './segments/use-submit-composition';
 import { SendControls } from './send/SendControls';
-import { runningHint } from './send/delivery-hint';
+import { runningHint, WAITING_HINT } from './send/delivery-hint';
 import { useCanSteer, useEnterMode } from './send/use-enter-mode';
+import { useWaitsOnAnswer } from './send/use-waits-on-answer';
 import { isMacPlatform } from '@/features/shortcuts/platform';
 import { UnsentNotices } from './unsent/UnsentNotices';
 import { TopStrip } from './strips/TopStrip';
@@ -50,7 +51,9 @@ function usePlaceholder(hasLiveQuote: boolean): string {
   const started = useAuiState((s) => s.thread.messages.length > 0);
   const enter = useEnterMode();
   const canSteer = useCanSteer();
+  const waiting = useWaitsOnAnswer();
   if (hasLiveQuote) return 'Add a message…';
+  if (waiting) return WAITING_HINT;
   if (isRunning) return runningHint(enter, canSteer, isMacPlatform());
   return started ? 'Reply to the agent…' : 'Ask anything, @ to mention, / for actions';
 }

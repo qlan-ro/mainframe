@@ -11,7 +11,7 @@ Keep one conversation in the chat column. Workspace hosts secondary chats, agent
 
 - Reserve the workspace pane while its contents load so the transcript keeps its width.
 - Keep the saved workspace layout when a session falls outside recent history. Restore it when the session reopens.
-- Preserve drafts on close. Discarding a side chat requires a separate confirmation. Hide native preview webviews during the panel slide.
+- Preserve drafts on close. A side chat that waits for an answer turns its header button steady amber, named “Side chat needs you”; a pulse means it works. An empty one says what it can and cannot see. Discarding a side chat requires a separate confirmation. Hide native preview webviews during the panel slide.
 - Preview captures and selected code become draft tiles. Only the user sends them.
 - Terminals fill the workspace with secondary ink, 12 px mono on 19 px rows, 10 px vertical and 14 px horizontal padding and an overlay scrollbar lane. Preserve column spacing and the cursor when reattaching a terminal. Keep reverse-video, coloured and selected text readable in both themes. Recolour scrollback on theme changes.
 
@@ -30,6 +30,9 @@ When the user clicks a transcript file link or chooses "Open file", focus the ex
 - Keep separate editor buffers for the same relative path in different worktrees. Reopening a file preserves unsaved edits.
 - Keep absolute paths outside the active worktree intact. Use the daemon's resolved path to decide whether a file is external. Open allowed external files read-only, including symlinks inside the project unless the HTML rules below apply.
 - If the file fails to load, show a toast with the path and the reason. Opening the link again retries in the same tab.
+
+- Show "unsaved" in the header and a dot on the tab's glyph while a file has unsaved edits, Markdown included. A saved file shows neither.
+- Previews fill the pane, with the footer at its bottom edge. An SVG that gives no size shows its file size.
 
 ## HTML files
 
@@ -51,6 +54,20 @@ Open Activity agents with their live transcript steps and status. Use the task t
 - Share saved pages with the inline card. Retain up to three pages, show loading and offer Retry after errors or cleared pages. Use Earlier and Later messages to reach dropped pages.
 - Use the plain scroll owner regardless of the chat preference. Open at the top, anchor during prepends and follow live work once the reader reaches the end.
 - Find searches the entire saved Claude transcript. Load the matching page, starting from the newest if needed. Agent and Chat headers export Markdown including saved child text.
+
+## Review
+
+- Show the commit column only in Uncommitted. A commit takes every uncommitted file, so its button counts them all.
+- Until the changed files are known, show a loading line, or the error with Retry, and no counts.
+- A comment goes to the agent at once. Its button says "Send to agent", and a toast confirms it.
+- A commit prefix button changes only the type at the start of the message.
+
+## Branch menu
+
+- Open with the focus in the search. Down moves to the actions.
+- Mark a branch without a remote copy "not pushed". Show nothing beside one in sync.
+- An action the branch cannot take says why under its label.
+- When a merge or rebase is in progress, a dialog replaces the menu. It opens with no button focused, and "Abort merge" or "Abort rebase" asks for confirmation.
 
 ## Branch menu worktrees
 

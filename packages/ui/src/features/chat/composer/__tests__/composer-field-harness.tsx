@@ -19,6 +19,8 @@ import { ComposerEditProvider } from '../edit/composer-edit-context';
 export const cyclePermission = vi.fn();
 /** Whether the chat's agent takes a message mid-turn. */
 export const steering = { can: true };
+/** Whether the turn waits on an open request. */
+export const turn = { waiting: false };
 vi.mock('../config-toolbar/ComposerToolbar', () => ({
   ComposerToolbar: ({
     ref,
@@ -53,7 +55,8 @@ vi.mock('../send/use-enter-mode', async () => {
 });
 vi.mock('../../runtime/chat-extras', async (importOriginal) => ({
   isTurnOpen: (await importOriginal<typeof import('../../runtime/chat-extras')>()).isTurnOpen,
-  useChatExtrasSelector: () => undefined,
+  useChatExtrasSelector: (select: (extras: unknown) => unknown) =>
+    select(turn.waiting ? { state: { runState: { type: 'running', waiting: true } } } : undefined),
   useChatExtras: () => ({
     port: 31415,
     state: { chatId: 'chat-1', chatConfig: { projectId: 'proj-1', adapterId: 'claude' }, runState: { type: 'idle' } },

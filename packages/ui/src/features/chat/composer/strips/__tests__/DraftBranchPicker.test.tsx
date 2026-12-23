@@ -113,7 +113,7 @@ it('still leaves out the project checkout if the worktree list ever includes it'
 it.each<[string, Partial<DraftCfg>, string[]]>([
   ['main', {}, ['branch-option-main']],
   ['Temporary', { temporary: true }, ['temporary-toggle']],
-  ['New worktree from main', { ...PENDING, temporary: true }, ['branch-option-main', 'branch-new-worktree']],
+  ['New worktree mine from main', { ...PENDING, temporary: true }, ['branch-option-main', 'branch-new-worktree']],
   ['feat/old worktree', ATTACHED, ['branch-worktree-feat/old']],
   ['detached worktree', { worktreePath: '/repo/.worktrees/loose' }, ['branch-worktree-loose (detached)']],
 ])('says where the session runs, %s, and checks it in the menu', async (text, draft, checked) => {
@@ -170,12 +170,18 @@ it('checks out another branch in place, and not the one already there', async ()
   expect(draftItemsOf('local-1')).toHaveLength(1);
 });
 
-it('refuses an invalid name for the new branch', async () => {
+it.each([
+  ['', 'false'],
+  ['a..b', 'true'],
+])('goes back to the suggested name while the field holds %j', async (value, invalid) => {
   await openPicker(PENDING);
   const name = screen.getByTestId('composer-worktree-branch-name');
-  fireEvent.change(name, { target: { value: 'a..b' } });
-  expect(patch).not.toHaveBeenCalled();
-  expect(name).toHaveAttribute('aria-invalid', 'true');
+  fireEvent.change(name, { target: { value } });
+  const pendingWorktree = { baseBranch: 'main', branchName: 'session-1' };
+  expect(patch).toHaveBeenLastCalledWith('local-1', { ...NONE, pendingWorktree });
+  expect(name).toHaveAttribute('aria-invalid', invalid);
+  fireEvent.blur(name);
+  expect(name).toHaveValue('session-1');
 });
 
 it('says why the branches could not be read and disallows worktree creation', async () => {

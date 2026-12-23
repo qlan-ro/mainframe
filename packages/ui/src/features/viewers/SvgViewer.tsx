@@ -24,7 +24,7 @@
  */
 import { useEffect, useState } from 'react';
 import { ViewerShell } from './ViewerShell';
-import { Segmented } from './Segmented';
+import { Segmented } from '@/components/ui/segmented';
 import { checkerStyle } from './viewer-checker';
 import { splitSvgStatus } from './viewer-status';
 import { CmEditorWithComments } from '@/features/editor/inline-comments/CmEditorWithComments';
@@ -38,20 +38,24 @@ interface SvgViewerProps {
 
 type SvgMode = 'preview' | 'source';
 
-/** Parse viewBox, width, height from SVG text. Returns null when absent. */
-function parseSvgMeta(svg: string): { viewBox: string; w: number; h: number } | null {
-  const viewBoxMatch = /viewBox="([^"]+)"/.exec(svg);
-  const widthMatch = /\bwidth="([^"]+)"/.exec(svg);
-  const heightMatch = /\bheight="([^"]+)"/.exec(svg);
-  if (!viewBoxMatch) return null;
-  const viewBox = viewBoxMatch[1] ?? '';
-  const parts = viewBox.split(/\s+/);
-  const vbW = parts[2] != null ? parseInt(parts[2], 10) : NaN;
-  const vbH = parts[3] != null ? parseInt(parts[3], 10) : NaN;
-  const w = widthMatch ? parseInt(widthMatch[1] ?? '0', 10) : vbW;
-  const h = heightMatch ? parseInt(heightMatch[1] ?? '0', 10) : vbH;
-  if (!viewBox || isNaN(w) || isNaN(h)) return null;
-  return { viewBox, w, h };
+interface SvgMeta {
+  viewBox?: string;
+  w?: number;
+  h?: number;
+}
+
+/** The size an SVG gives itself; a relative one ("100%") is no size. */
+function parseSvgMeta(svg: string): SvgMeta {
+  const tag = /<svg\b[^>]*>/i.exec(svg)?.[0] ?? '';
+  const attribute = (name: string) => new RegExp(`\\s${name}\\s*=\\s*["']([^"']*)["']`).exec(tag)?.[1]?.trim();
+  const viewBox = attribute('viewBox') || undefined;
+  const box = viewBox?.split(/[\s,]+/) ?? [];
+  const size = (name: string, fallback?: string) => {
+    const own = attribute(name);
+    const value = parseInt(own && !own.endsWith('%') ? own : (fallback ?? ''), 10);
+    return Number.isNaN(value) ? undefined : value;
+  };
+  return { viewBox, w: size('width', box[2]), h: size('height', box[3]) };
 }
 
 export function SvgViewer({ content, path }: SvgViewerProps) {
@@ -75,17 +79,17 @@ export function SvgViewer({ content, path }: SvgViewerProps) {
     };
   }, [content]);
 
-  const svgMeta = content ? parseSvgMeta(content) : null;
-  const bytes = content ? new TextEncoder().encode(content).length : 0;
-  const { left: statusLeft, right: statusRight } = svgMeta
-    ? splitSvgStatus({ viewBox: svgMeta.viewBox, w: svgMeta.w, h: svgMeta.h, bytes })
-    : { left: 'SVG · Loading…', right: '' };
+  const { left: statusLeft, right: statusRight } =
+    content === null
+      ? { left: 'SVG · Loading…', right: '' }
+      : splitSvgStatus({ ...parseSvgMeta(content), bytes: new TextEncoder().encode(content).length });
 
   // Preview/Source segmented toggle — lives in the ViewerShell breadcrumb header.
   const seg = (
     <Segmented
+      size="sm"
       value={mode}
-      onChange={(id) => setMode(id as SvgMode)}
+      onChange={setMode}
       options={[
         { id: 'preview', label: 'Preview', testId: 'viewer-svg-preview-toggle' },
         { id: 'source', label: 'Source', testId: 'viewer-svg-source-toggle' },

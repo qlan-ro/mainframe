@@ -46,7 +46,7 @@ export function Step0Body({ url, phase, version, onUrlChange, onVerify }: Step0B
           </div>
         </div>
         <p className="text-xs text-muted-foreground">
-          Enter the worker’s HTTPS address. If you use a tunnel, choose its permanent URL in Remote Access.
+          Enter the worker’s HTTPS address. If you use a tunnel, choose its permanent URL in Remote access.
         </p>
       </div>
 
@@ -139,7 +139,7 @@ export function Step1Body({
         </InputOTP>
         <p className="text-xs text-muted-foreground">
           On the server, open{' '}
-          <strong className="font-semibold text-foreground">Remote Access → Generate pairing code</strong> (or{' '}
+          <strong className="font-semibold text-foreground">Remote access → Generate pairing code</strong> (or{' '}
           <code className="font-mono">mainframe-daemon pair</code>). It&apos;s valid for 5 minutes.
         </p>
       </div>
@@ -205,7 +205,7 @@ export function FooterStep0({ phase, url, onCancel, onVerify, onContinue }: Foot
     <div className="flex w-full items-center justify-between">
       <PairingNote />
       <div className="flex items-center gap-1.5">
-        <Button variant="ghost" size="sm" data-testid="daemon-add-cancel" onClick={onCancel}>
+        <Button variant="outline" size="sm" data-testid="daemon-add-cancel" onClick={onCancel}>
           Cancel
         </Button>
         {phase === 'reachable' ? (
@@ -246,7 +246,7 @@ export function FooterStep1({ mode, phase, codeReady, onBack, onCancel, onConfir
             Back
           </Button>
         ) : (
-          <Button variant="ghost" size="sm" data-testid="daemon-add-cancel" onClick={onCancel}>
+          <Button variant="outline" size="sm" data-testid="daemon-add-cancel" onClick={onCancel}>
             Cancel
           </Button>
         )}

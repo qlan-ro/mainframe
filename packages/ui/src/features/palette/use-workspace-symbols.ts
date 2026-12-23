@@ -19,41 +19,45 @@ interface Args {
   enabled: boolean;
 }
 
+interface Answer {
+  /** The term these symbols are for. */
+  term: string | null;
+  symbols: LspSymbol[];
+  failed: boolean;
+}
+const NO_ANSWER: Answer = { term: null, symbols: [], failed: false };
+
 export function useWorkspaceSymbols({ port, projectId, projectPath, chatId, term, enabled }: Args): {
   symbols: LspSymbol[];
   loading: boolean;
+  failed: boolean;
 } {
   const debounced = useDebounce(term, 250);
-  const [symbols, setSymbols] = useState<LspSymbol[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [answer, setAnswer] = useState<Answer>(NO_ANSWER);
   const reqIdRef = useRef(0);
 
   useEffect(() => {
+    const reqId = ++reqIdRef.current;
     if (!enabled || !projectId || debounced.trim().length < 1) {
-      reqIdRef.current++;
-      setSymbols([]);
-      setLoading(false);
+      setAnswer(NO_ANSWER);
       return;
     }
-    const reqId = ++reqIdRef.current;
     const language = pickSymbolLanguage();
-    setLoading(true);
     void (async () => {
       try {
         await initLspPort();
         if (!lspClientManager.hasClient(projectId, language)) {
           await lspClientManager.ensureClient(projectId, language, projectPath ?? '', chatId);
         }
-        const result = await lspClientManager.getWorkspaceSymbols(projectId, language, debounced.trim());
-        if (reqId === reqIdRef.current) setSymbols(result);
+        const symbols = await lspClientManager.getWorkspaceSymbols(projectId, language, debounced.trim());
+        if (reqId === reqIdRef.current) setAnswer({ term: debounced, symbols, failed: false });
       } catch (err) {
         console.warn('[use-workspace-symbols] query failed', err);
-        if (reqId === reqIdRef.current) setSymbols([]);
-      } finally {
-        if (reqId === reqIdRef.current) setLoading(false);
+        if (reqId === reqIdRef.current) setAnswer({ term: debounced, symbols: [], failed: true });
       }
     })();
   }, [enabled, port, projectId, projectPath, chatId, debounced]);
 
-  return { symbols, loading };
+  const wanted = enabled && Boolean(projectId) && term.trim().length > 0;
+  return { symbols: answer.symbols, failed: answer.failed, loading: wanted && answer.term !== term };
 }

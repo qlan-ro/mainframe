@@ -115,6 +115,12 @@ export function GateHead({
   );
 }
 
+/**
+ * Keeps a gate's answers in view while its card scrolls behind them, unless the window is too short to spare the
+ * room. `-bottom-1` reaches past the slot's own padding, so nothing shows under them.
+ */
+export const GATE_PINNED = '[@container_(min-height:26rem)]:sticky [@container_(min-height:26rem)]:-bottom-1';
+
 /** A gate's answers: the Item's actions, in its footer. */
 export function GateActions({ className, ...props }: ComponentProps<'div'>) {
   return (
