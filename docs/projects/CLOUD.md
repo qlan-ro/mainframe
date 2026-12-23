@@ -326,11 +326,19 @@ After publication, the desktop keeps a receipt scoped to the account, worker, pr
 
 ## Checking queued work
 
-Set `MAINFRAME_CLOUD_QUEUE_PORT` on Cloud to start a second listener on loopback. Keep that listener private. Allow only the workspace daemons through an authenticated internal proxy. The public Cloud listener has no queue route. The internal endpoint relies on network isolation and returns no tickets, member identities or content.
+Set `MAINFRAME_CLOUD_QUEUE_PORT` on Cloud to start a second listener on loopback. Keep that listener private. Allow only the workspace daemons through an authenticated internal proxy. The public Cloud listener serves only the authenticated route below. The internal endpoint relies on network isolation and returns no tickets, member identities or content.
 
 `POST /v1/worker-access/queue` accepts `projectId`, `workerId` and `workspaceId`. A missing grant returns `{data:{active:false}}`. A live grant returns `{data:{active:true,epoch:N}}`. The epoch is zero before the first revocation, then identifies the last revocation for this membership on this worker. It survives a Cloud restart. Ticket renewal, signing out of a device and changes to other members do not change the epoch.
 
 Use the same `MAINFRAME_WORKER_PROJECT_ID`, `MAINFRAME_WORKER_ID` and `MAINFRAME_WORKSPACE_ID` for a member’s daemon and gateway. Set `MAINFRAME_QUEUE_CLOUD_URL` on the daemon to the internal HTTPS base URL. Only a literal loopback IP may use HTTP in local tests. The gateway uses `MAINFRAME_CLOUD_URL` for public ticket checks. Do not configure `MAINFRAME_SHARED_BOT_ID` or `MAINFRAME_SHARED_PROJECT_ID` on either private process.
+
+A worker outside that network, such as one installed over SSH, asks the public Cloud with a credential of its own. A ticket can’t do this, because queued work outlives the member’s connection.
+
+1. When a member’s ticket is confirmed and no credential is saved, the gateway sends `POST /v1/workspace-queue/credential` with `{ticket, projectId, workerId, workspaceId}`. Cloud checks the ticket and returns `{data:{credential}}`. A new credential replaces the workspace’s previous one. Cloud schema 18 stores only its digest.
+2. The gateway writes it to `MAINFRAME_QUEUE_CREDENTIAL_FILE` with mode `0600`. Set the same path on the daemon, and set `MAINFRAME_QUEUE_CLOUD_URL` to the public HTTPS base URL.
+3. The daemon sends `POST /v1/workspace-queue` with `Authorization: Bearer <credential>` and `{projectId, workerId, workspaceId}`. The answer is the same as from the private listener. After a 401 it deletes the file, and the gateway fetches another when a member next connects.
+
+The credential only reads whether that workspace’s grant is live, and its epoch. It keeps working after a revocation, so the worker learns that the grant ended and removes the queued prompts.
 
 A prompt gets its epoch when queued. Cloud must confirm that epoch before the worker starts the prompt. After an outage, the worker checks again every five seconds. A missing or replaced grant removes the prompt. The check leaves the current turn, approvals and results of existing delegated work alone.
 
