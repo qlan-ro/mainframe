@@ -9,7 +9,7 @@
 import type { AssistantClient } from '@assistant-ui/react';
 import { flushSync } from 'react-dom';
 import { focusAfterClosedTab } from '@/features/chat/composer/focus-composer';
-import { useRecentChats } from '@/features/recent-chats/recent-chats';
+import { recentIds } from '@/features/recent-chats/recent-chats';
 import { useShortcutAction } from '@/features/shortcuts/action-store';
 import { useLayoutStore } from '@/store/layout';
 import { isSurfaceLit } from '@/store/layout-placement';
@@ -39,9 +39,8 @@ export function useConversationShortcuts(aui: AssistantClient): void {
     const { mainThreadId, threadItems } = aui.threads.getState();
     if (mainThreadId == null) return;
     const { run } = useLayoutStore.getState();
-    const partner = useRecentChats
-      .getState()
-      .ids.map((id) => findByChatId(threadItems, id))
+    const partner = recentIds()
+      .map((id) => findByChatId(threadItems, id))
       .find(
         (item) =>
           item?.status === 'regular' &&

@@ -45,7 +45,7 @@ async fn status(State(ctx): State<Arc<AppCtx>>) -> Result<Response, VoiceError> 
     let voice = &ctx.services.voice;
     Ok(ok(json!({
         "hasKey": voice.has_key().await?,
-        "activeSessionId": voice.active_session().await,
+        "activeSessionId": voice.active_session(),
         "liveLimitMs": voice.live_limit().as_millis() as u64,
         "maxRecordingBytes": MAX_RECORDING_BYTES,
         "maxRecordingMs": MAX_RECORDING_MS,
@@ -66,7 +66,7 @@ async fn clear_key(State(ctx): State<Arc<AppCtx>>) -> Result<Response, VoiceErro
 
 async fn start_live(State(ctx): State<Arc<AppCtx>>, bytes: Bytes) -> Result<Response, VoiceError> {
     let StartBody { sdp } = body(&bytes)?;
-    let answer = ctx.services.voice.start_live(&sdp).await?;
+    let answer = ctx.services.voice.start_live(sdp).await?;
     Ok(ok(json!({
         "sessionId": answer.session_id,
         "sdp": answer.sdp,
@@ -78,7 +78,7 @@ async fn end_live(
     State(ctx): State<Arc<AppCtx>>,
     Path(session_id): Path<String>,
 ) -> Result<Response, VoiceError> {
-    ctx.services.voice.end_live(&session_id).await?;
+    ctx.services.voice.end_live(session_id).await?;
     Ok(ok_empty())
 }
 

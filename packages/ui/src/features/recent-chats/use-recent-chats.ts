@@ -1,20 +1,36 @@
 import { useEffect, useEffectEvent } from 'react';
-import { useAui, useAuiState, type AssistantClient } from '@assistant-ui/react';
+import { useAui, useAuiState } from '@assistant-ui/react';
 import { findByChatId } from '@/features/chat/orchestration/use-session-items';
+import { takeTurn, useOpening } from '@/features/sessions/navigation-turn';
+import { hasColumnGuest } from '@/features/sessions/new-thread/column-guest';
+import { useOpenWorkerSession } from '@/features/sessions/sidebar/use-open-worker-session';
 import { useShortcutAction } from '@/features/shortcuts/action-store';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { log, onCloseTabMenu } from '@/lib/tauri/bridge';
 import { recentChat, useRecentChats } from './recent-chats';
 
 const OPEN_DIALOG = '[role="dialog"][data-state="open"],[role="alertdialog"][data-state="open"]';
 
-function step(threads: AssistantClient['threads'], direction: 1 | -1): void {
-  const { mainThreadId, threadItems } = threads.getState();
-  const active = findByChatId(threadItems, mainThreadId)?.remoteId ?? mainThreadId;
-  const { ids, sendToBack } = useRecentChats.getState();
-  const target = recentChat(ids, threadItems, active, direction);
-  if (target == null) return;
-  if (direction === 1) sendToBack(active);
-  threads.switchToThread(target);
+function useStep(): (direction: 1 | -1) => void {
+  const { threads } = useAui();
+  const openSession = useOpenWorkerSession();
+  return (direction) => {
+    // Going back from a teammate's session or a shared bot leads to the session behind it.
+    if (direction === 1 && hasColumnGuest()) return void takeTurn();
+    const { mainThreadId, threadItems } = threads.getState();
+    const onScreen = findByChatId(threadItems, mainThreadId)?.remoteId ?? mainThreadId;
+    const { session: opening } = useOpening.getState();
+    const from = opening
+      ? { workerId: opening.workerId, id: opening.chatId }
+      : { workerId: getActiveDaemon().id, id: onScreen };
+    const { chats, sendToBack } = useRecentChats.getState();
+    const target = recentChat(chats, threadItems, from, direction);
+    if (target == null) return;
+    if (direction === 1) sendToBack(from);
+    if ('session' in target) return openSession(target.session);
+    takeTurn();
+    threads.switchToThread(target.thread);
+  };
 }
 
 /** ⌘W is the native menu's Previous Chat item, so it arrives as an event and not as a key. */
@@ -36,7 +52,7 @@ function useCloseMenu(onClose: () => void): void {
 
 /** Records each chat that comes on screen; ⌘W and ⌃⇥ step back through them, ⌃⇧⇥ forward. */
 export function useRecentChatNavigation(): void {
-  const { threads } = useAui();
+  const step = useStep();
   const mainThreadId = useAuiState((s) => s.threads.mainThreadId);
   const chatId = useAuiState((s) => findByChatId(s.threads.threadItems, s.threads.mainThreadId)?.remoteId);
   const visit = useRecentChats((s) => s.visit);
@@ -44,7 +60,7 @@ export function useRecentChatNavigation(): void {
     if (mainThreadId) visit(chatId ?? mainThreadId, mainThreadId);
   }, [mainThreadId, chatId, visit]);
 
-  useCloseMenu(() => step(threads, 1));
-  useShortcutAction('sessions.tab-next', () => step(threads, 1));
-  useShortcutAction('sessions.tab-prev', () => step(threads, -1));
+  useCloseMenu(() => step(1));
+  useShortcutAction('sessions.tab-next', () => step(1));
+  useShortcutAction('sessions.tab-prev', () => step(-1));
 }

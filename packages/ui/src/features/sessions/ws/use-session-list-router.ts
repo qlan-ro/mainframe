@@ -39,6 +39,7 @@ import { useSidebarPrefs } from '../../../store/sidebar-prefs';
 import { useLayoutStore } from '../../../store/layout';
 import { isDraftSessionId } from '../../../store/layout-persist';
 import { useLastSessionStore } from '../../../store/last-session';
+import { useColumnGuest } from '../new-thread/column-guest';
 import { useDraftCarry } from '../new-thread/draft-carry';
 import { useIsNewThreadSwitchPending } from '../new-thread/new-thread-switch-pending';
 import type { SessionItem } from '../view-model/chat-to-thread-custom';
@@ -104,16 +105,16 @@ export function useSessionListRouter(): void {
   // A chat showing in a workspace tab counts as viewed too: it joins the
   // suppression set and clears its dot. A tab behind another badges normally.
   const viewedInTabs = useMountedConversations((s) => s.viewed);
+  // The open session is not in view while a guest has its column.
+  const viewedId = useColumnGuest() ? null : mainThreadId;
   const activeChatIdsRef = useRef<Set<string>>(new Set());
   useEffect(() => {
-    const active = mainThreadId == null ? undefined : items.find((t) => t.id === mainThreadId);
+    const active = viewedId == null ? undefined : items.find((t) => t.id === viewedId);
     activeChatIdsRef.current = new Set(
-      [mainThreadId ?? undefined, active?.id, active?.remoteId, ...viewedInTabs].filter(
-        (id): id is string => id != null,
-      ),
+      [viewedId ?? undefined, active?.id, active?.remoteId, ...viewedInTabs].filter((id): id is string => id != null),
     );
-  }, [items, mainThreadId, viewedInTabs]);
-  useReadWhileViewed(items, mainThreadId, viewedInTabs);
+  }, [items, viewedId, viewedInTabs]);
+  useReadWhileViewed(items, viewedId, viewedInTabs);
 
   const flushUpdates = useRef<(() => void) | null>(null);
 

@@ -1,4 +1,4 @@
-//! Provider setup on a paired worker. Each call is a separate user action on a
+//! Provider setup on an installed worker. Each call is a separate user action on a
 //! worker this Mac already set up; the target always comes from the store.
 
 use std::time::Duration;
@@ -7,17 +7,17 @@ use super::error::WorkerError;
 use super::ports::Ports;
 use super::providers::{parse_installed, parse_statuses, Provider, ProviderStatus, SCRIPT};
 use super::service::Service;
+use super::site::Site;
 use super::ssh::interactive_args;
-use super::target::SshTarget;
 
 const CHECK_TIMEOUT: Duration = Duration::from_secs(90);
 const INSTALL_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
 impl<P: Ports> Service<P> {
     pub async fn providers(&self, worker_id: &str) -> Result<Vec<ProviderStatus>, WorkerError> {
-        let target = self.target_of(worker_id)?;
+        let site = self.site_of(worker_id)?;
         let reply = self
-            .run_fixed(&target, SCRIPT, &["check"], CHECK_TIMEOUT)
+            .run_fixed(&site, SCRIPT, &["check"], CHECK_TIMEOUT)
             .await?;
         parse_statuses(&reply)
     }
@@ -29,15 +29,10 @@ impl<P: Ports> Service<P> {
         worker_id: &str,
         provider: Provider,
     ) -> Result<ProviderStatus, WorkerError> {
-        let target = self.target_of(worker_id)?;
+        let site = self.site_of(worker_id)?;
         let _op = self.provider_ops.lock().await;
         let reply = self
-            .run_fixed(
-                &target,
-                SCRIPT,
-                &["install", provider.id()],
-                INSTALL_TIMEOUT,
-            )
+            .run_fixed(&site, SCRIPT, &["install", provider.id()], INSTALL_TIMEOUT)
             .await?;
         parse_installed(&reply, provider)
     }
@@ -48,12 +43,13 @@ impl<P: Ports> Service<P> {
         worker_id: &str,
         provider: Provider,
     ) -> Result<Vec<String>, WorkerError> {
-        let target = self.target_of(worker_id)?;
-        Ok(interactive_args(&target, provider.sign_in_command()))
+        let site = self.site_of(worker_id)?;
+        let command = provider.sign_in_command(&site);
+        Ok(interactive_args(&site.target, &command))
     }
 
-    fn target_of(&self, worker_id: &str) -> Result<SshTarget, WorkerError> {
+    fn site_of(&self, worker_id: &str) -> Result<Site, WorkerError> {
         super::service::ensure_supported()?;
-        SshTarget::parse(&self.store.get(worker_id)?.target)
+        self.store.get(worker_id)?.site()
     }
 }

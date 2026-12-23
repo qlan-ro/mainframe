@@ -12,6 +12,8 @@ interface BtnProps {
   small?: boolean;
   disabled?: boolean;
   onPress?: () => void;
+  /** Names what a repeated button acts on, such as the row it sits in. */
+  accessibilityLabel?: string;
   children: ReactNode;
   testID?: string;
 }
@@ -30,7 +32,16 @@ const TEXT_CLASSES: Record<BtnKind, string> = {
   danger: 'text-mv-red',
 };
 
-export function Btn({ kind = 'secondary', flex, small, disabled, onPress, children, testID = 'btn' }: BtnProps) {
+export function Btn({
+  kind = 'secondary',
+  flex,
+  small,
+  disabled,
+  onPress,
+  accessibilityLabel,
+  children,
+  testID = 'btn',
+}: BtnProps) {
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const tintStyle =
@@ -43,6 +54,9 @@ export function Btn({ kind = 'secondary', flex, small, disabled, onPress, childr
   return (
     <Pressable
       testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      hitSlop={small ? 5 : undefined}
       onPress={onPress}
       disabled={disabled}
       className={[

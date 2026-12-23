@@ -35,6 +35,46 @@ export const MoveRequestSchema = z.object({
 });
 export type MoveRequest = z.infer<typeof MoveRequestSchema>;
 
+/** Why Git could not reach or copy a remote with a worker's own sign-in. */
+export const GitRemoteFailureSchema = z.enum(['noAccess', 'offline', 'folderNotEmpty', 'folderUnavailable', 'failed']);
+export type GitRemoteFailure = z.infer<typeof GitRemoteFailureSchema>;
+
+/** The destination's fetch before a review. A failed one does not stop the review. */
+export const MoveFetchSchema = z.object({
+  status: z.enum(['updated', 'noRemote', 'failed']),
+  reason: GitRemoteFailureSchema.nullable(),
+});
+export type MoveFetch = z.infer<typeof MoveFetchSchema>;
+
+/** `percent` counts within `phase` and is null until Git reports one. */
+export const CloneProgressSchema = z.object({
+  phase: z.enum(['connecting', 'receiving', 'resolving', 'checkingOut']),
+  percent: z.number().nullable(),
+});
+export type CloneProgress = z.infer<typeof CloneProgressSchema>;
+
+const cloneBase = { id: z.string().min(1), url: z.string(), folder: z.string() };
+
+/** A project being cloned onto a worker. Poll it until `status` leaves `running`. */
+export const ProjectCloneSchema = z.discriminatedUnion('status', [
+  z.object({ ...cloneBase, status: z.literal('running'), progress: CloneProgressSchema }),
+  z.object({ ...cloneBase, status: z.literal('done'), projectId: z.string().min(1) }),
+  z.object({
+    ...cloneBase,
+    status: z.literal('failed'),
+    failure: z.object({ reason: GitRemoteFailureSchema, message: z.string() }),
+  }),
+  z.object({ ...cloneBase, status: z.literal('cancelled') }),
+]);
+export type ProjectClone = z.infer<typeof ProjectCloneSchema>;
+
+/** Absent on a chat with no next step, or whose step already went out. */
+export const NextStepOutcomeSchema = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('sent') }),
+  z.object({ status: z.literal('failed'), error: z.string() }),
+]);
+export type NextStepOutcome = z.infer<typeof NextStepOutcomeSchema>;
+
 /** What `chat_move_propose` returns. The worker keeps the request's later status. */
 export const MoveProposeResultSchema = z.object({
   requestId: z.string().min(1),

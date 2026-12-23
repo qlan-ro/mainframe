@@ -6,6 +6,7 @@ import { rememberKnowledge } from '../cloud/project-knowledge';
 import { useCloudAccount } from '../cloud/account';
 
 const prefix = /^save to project knowledge:/i;
+export const KNOWLEDGE_LIMIT = 500;
 export function isKnowledgeCommand(text: string) {
   return prefix.test(text);
 }
@@ -36,7 +37,13 @@ function saveLocal(id: string, text: string) {
   localStorage.setItem(localKey(id), JSON.stringify(rows));
 }
 
-async function save(id: string, text: string) {
+export function removeLocalKnowledge(id: string, text: string) {
+  const rows = readLocalKnowledge(id).filter((row) => row !== text);
+  localStorage.setItem(localKey(id), JSON.stringify(rows));
+}
+
+/** Saves for everyone in a shared project, or on this Mac otherwise. A retry of the same text is saved once. */
+export async function saveKnowledge(id: string, text: string) {
   const access = projectAccess(id);
   if (access === undefined) throw new Error('Wait for Mainframe Cloud to reconnect before saving.');
   if (!access) {
@@ -69,7 +76,7 @@ export async function saveKnowledgeCommand(
   onSuccess: () => void,
 ) {
   const text = raw.replace(prefix, '').trim();
-  if (!plain || !text || /[\r\n]/.test(raw) || Array.from(text).length > 500) {
+  if (!plain || !text || /[\r\n]/.test(raw) || Array.from(text).length > KNOWLEDGE_LIMIT) {
     mfToast.error('Send one line of up to 500 characters without files, quotes or references.');
     return;
   }
@@ -78,7 +85,7 @@ export async function saveKnowledgeCommand(
     return;
   }
   try {
-    const message = await save(projectId, text);
+    const message = await saveKnowledge(projectId, text);
     if (!message) return;
     onSuccess();
     mfToast.success(message);

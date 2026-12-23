@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::sync::Arc;
 
-use super::{ConsultBody, Home, require_home};
+use super::{ConsultBody, Home, require_origin};
 use crate::ctx::AppCtx;
 use crate::respond::{ApiError, ok};
 
@@ -24,7 +24,7 @@ pub(super) async fn drafts(
     Path(project): Path<String>,
     Query(home): Query<Home>,
 ) -> Result<Response, ApiError> {
-    require_home(&ctx, &project, &home.home_chat_id).await?;
+    require_origin(&ctx, &project, &home.home_chat_id).await?;
     let (origin, rows) = ctx
         .core
         .db

@@ -56,7 +56,7 @@ export function AddServerSheet({ visible, onClose, testID = 'add-server-sheet' }
   const handleVerify = async () => {
     const trimmedUrl = url.trim().replace(/\/+$/, '');
     if (!trimmedUrl) {
-      setError('Enter your server URL');
+      setError('Enter your worker URL');
       return;
     }
 
@@ -64,7 +64,7 @@ export function AddServerSheet({ visible, onClose, testID = 'add-server-sheet' }
     setError('');
     try {
       const res = await fetchDaemonHealth(trimmedUrl, fetch);
-      if (!res.ok) throw new Error('Server not reachable — check the tunnel is running');
+      if (!res.ok) throw new Error('Worker not reachable — check the tunnel is running');
       setUrl(trimmedUrl);
       setStep('code');
     } catch (err) {
@@ -78,7 +78,7 @@ export function AddServerSheet({ visible, onClose, testID = 'add-server-sheet' }
     if (submittingRef.current) return;
     const trimmedCode = code.trim().toUpperCase();
     if (trimmedCode.length !== 6) {
-      setError('Enter the 6-character pairing code from the server');
+      setError('Enter the 6-character pairing code from the worker');
       return;
     }
 
@@ -114,7 +114,7 @@ export function AddServerSheet({ visible, onClose, testID = 'add-server-sheet' }
   return (
     <Sheet visible={visible} onClose={handleClose} testID={testID}>
       {step === 'url' ? (
-        <SheetTitle title="Add server" onClose={handleClose} testID={`${testID}-title`} />
+        <SheetTitle title="Add worker" onClose={handleClose} testID={`${testID}-title`} />
       ) : (
         <View className="flex-row items-center justify-between px-2.5 pb-2.5 pt-0.5">
           <Pressable
@@ -131,7 +131,7 @@ export function AddServerSheet({ visible, onClose, testID = 'add-server-sheet' }
       {step === 'url' ? (
         <View className="flex-1 px-5">
           <Text style={{ letterSpacing: 0.03 * 13 }} className="px-1 pb-[7px] text-[13px] uppercase text-mv-text-3">
-            Server URL
+            Worker URL
           </Text>
           <View className="flex-row items-center gap-2.5 rounded-r11 border-hairline border-mv-border bg-mv-content px-4 py-[13px]">
             <BottomSheetTextInput
@@ -149,7 +149,7 @@ export function AddServerSheet({ visible, onClose, testID = 'add-server-sheet' }
             <Server size={16} color={t.text4} />
           </View>
           <Text className="px-1 pt-2 text-[13px] leading-[18px] text-mv-text-3">
-            Use the <Text className="font-semibold text-mv-text-2">named tunnel</Text> URL from the server's Remote
+            Use the <Text className="font-semibold text-mv-text-2">named tunnel</Text> URL from the worker's Remote
             Access settings — quick tunnels rotate on restart.
           </Text>
           <View className="flex-row items-center gap-1.5 px-1 pt-4">
@@ -170,7 +170,7 @@ export function AddServerSheet({ visible, onClose, testID = 'add-server-sheet' }
       ) : (
         <View className="flex-1 items-center px-7">
           <Text className="mb-4 max-w-[260px] text-center text-[15px] leading-[21px] text-mv-text-2">
-            Enter the pairing code shown on the server
+            Enter the pairing code shown on the worker
           </Text>
           <PairCodeInput
             InputComponent={BottomSheetTextInput}

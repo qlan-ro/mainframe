@@ -14,8 +14,8 @@ use crate::errors::{ErrorCode, PortError, ToolError};
 use crate::outbox::Outbox;
 use crate::policy::{CreationLimiter, MAX_DEPTH, SystemClock};
 use crate::ports::{
-    ChatView, DraftCapture, HandoffProposals, NoHandoffs, OrchestrationPort, PreviewStore,
-    TaskStore,
+    ChatView, DraftCapture, HandoffProposals, MoveRequests, NoHandoffs, NoMoveRequests,
+    OrchestrationPort, PreviewStore, TaskStore,
 };
 use crate::state::{ChatState, derive_state};
 
@@ -25,6 +25,7 @@ pub struct OrchestrationService {
     pub(crate) previews: Arc<dyn PreviewStore>,
     pub(crate) drafts: Arc<dyn DraftCapture>,
     pub(crate) handoffs: Arc<dyn HandoffProposals>,
+    pub(crate) move_requests: Arc<dyn MoveRequests>,
     credentials: CredentialRegistry,
     pub(crate) limiter: CreationLimiter,
     pub(crate) outbox: Outbox,
@@ -75,6 +76,7 @@ impl OrchestrationService {
             previews,
             drafts,
             handoffs: Arc::new(NoHandoffs),
+            move_requests: Arc::new(NoMoveRequests),
             credentials: CredentialRegistry::default(),
             limiter: CreationLimiter::new(Box::new(SystemClock)),
             outbox,
@@ -96,6 +98,13 @@ impl OrchestrationService {
     #[must_use]
     pub fn with_handoffs(mut self, handoffs: Arc<dyn HandoffProposals>) -> Self {
         self.handoffs = handoffs;
+        self
+    }
+
+    /// Lets agents suggest moving their chat through `requests`.
+    #[must_use]
+    pub fn with_move_requests(mut self, requests: Arc<dyn MoveRequests>) -> Self {
+        self.move_requests = requests;
         self
     }
 

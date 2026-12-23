@@ -5,86 +5,43 @@ import {
   type CloudKnowledge,
 } from '@qlan-ro/mainframe-client-core/api/cloud-knowledge';
 import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { InstructionsField } from '../projects/settings/InstructionsField';
+import { useInstructionDraft } from '../projects/settings/use-instruction-draft';
 import { rememberKnowledge, type ProjectAccess } from './project-knowledge';
 
 type Props = ProjectAccess & { value: CloudKnowledge };
 
-type EditorProps = { access: Props; close: () => void };
-function useEditor({ access, close }: EditorProps) {
-  const [base, setBase] = useState<CloudKnowledge>();
-  const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+/** Project instructions everyone in a shared project reads. Only the owner edits them. */
+export function TeamInstructions({ access, labelledBy }: { access: Props; labelledBy: string }) {
   const { account, project, value } = access;
   const owner = project.role === 'owner';
-  const stale = !!base && base.revision !== value.revision;
-  async function save() {
-    if (!base || !owner || stale || busy) return;
-    setBusy(true);
+  const key = JSON.stringify(['team', account.profile.id, project.membershipId]);
+  const draft = useInstructionDraft(key, value.instructions, async (text) => {
+    const api = createCloudKnowledgeApi(account.transport, project.id);
+    const remember = (data: CloudKnowledge) => rememberKnowledge({ account, project }, data);
     try {
-      const data = await createCloudKnowledgeApi(account.transport, project.id).save({
-        revision: base.revision,
-        instructions: text,
-      });
-      rememberKnowledge({ account, project }, data);
-      close();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Couldn’t save changes.');
-      setBusy(false);
+      remember(await api.save({ revision: value.revision, instructions: text.trim() }));
+    } catch (error) {
+      await api.get().then(remember, () => undefined);
+      throw error;
     }
-  }
-  function reload() {
-    setBase(undefined);
-    setError('');
-  }
-  function change(input: string) {
-    setBase(base ?? value);
-    setText(input);
-  }
-  return { owner, base, busy, stale, error, reload, change, text, save, value };
-}
-
-export function TeamInstructions(props: EditorProps) {
-  const { owner, base, busy, stale, error, reload, change, text, save, value } = useEditor(props);
+  });
   return (
-    <div className="grid gap-3 pt-2">
-      <Label className="grid gap-2">
-        Project instructions
-        <Textarea
-          className="min-h-28"
-          data-testid="project-instructions-input"
-          readOnly={!owner}
-          maxLength={8000}
-          disabled={busy}
-          value={owner && base ? text : value.instructions}
-          onChange={(event) => change(event.target.value)}
-        />
-      </Label>
-      <p className="text-sm text-muted-foreground">
-        {owner
-          ? 'Everyone in this project can read these instructions. Changes apply on the next turn.'
-          : 'Only the project owner can edit these instructions.'}
-      </p>
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
-      {stale && <Conflict latest={value.instructions} reload={reload} />}
-      {owner && (
-        <Button
-          data-testid="save-team-instructions"
-          className="justify-self-end"
-          disabled={busy || stale || !base || text.trim() === value.instructions}
-          onClick={() => void save()}
-        >
-          Save for everyone
-        </Button>
-      )}
-    </div>
+    <InstructionsField
+      labelledBy={labelledBy}
+      draft={draft}
+      latest={value.instructions}
+      readOnly={!owner}
+      maxLength={8000}
+      saveLabel="Save for everyone"
+      saveTestId="save-team-instructions"
+      note={
+        owner
+          ? 'Everyone in this project can read these. Changes apply from each bot’s next turn.'
+          : 'Only the project owner can change these.'
+      }
+    />
   );
 }
 
@@ -137,7 +94,7 @@ export function InstructionNotice({ access }: { access: Props }) {
   }
   return (
     <div className="text-sm text-muted-foreground">
-      {name || 'The owner'} updated the coordinator instructions.{' '}
+      {name || 'The owner'} updated the project instructions.{' '}
       <Button
         variant="link"
         size="sm"
@@ -156,18 +113,6 @@ export function InstructionNotice({ access }: { access: Props }) {
           <Revisions {...access} />
         </DialogContent>
       </Dialog>
-    </div>
-  );
-}
-
-function Conflict({ latest, reload }: { latest: string; reload: () => void }) {
-  return (
-    <div role="alert" className="space-y-2 text-sm">
-      <p>The instructions changed while you were editing. Copy your edits before reloading.</p>
-      <p className="whitespace-pre-wrap break-words">{latest}</p>
-      <Button data-testid="reload-team-instructions" variant="outline" onClick={reload}>
-        Reload latest
-      </Button>
     </div>
   );
 }

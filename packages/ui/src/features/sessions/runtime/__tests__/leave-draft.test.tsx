@@ -20,7 +20,7 @@ const goBack = async () => {
 const quote = (id: string) =>
   act(() => useComposerSegments.getState().append(id, { quote: 'only a quote', liveText: '' }));
 
-beforeEach(() => useRecentChats.setState({ ids: [] }));
+beforeEach(() => useRecentChats.setState({ chats: [] }));
 
 async function openChatThenDraft() {
   mount(<Keys />);

@@ -12,7 +12,7 @@ use mainframe_db::{HandoffProposal, HandoffStatus, handoff_request_id};
 use mainframe_types::project_bots::BotDelegation;
 use serde::Deserialize;
 
-use super::{ConsultBody, Home, require_bot, require_home, start_consult};
+use super::{ConsultBody, Home, check_message_id, require_bot, start_consult, wrong_home};
 use crate::ctx::AppCtx;
 use crate::respond::{ApiError, ok};
 use crate::routes::body::RequestJson;
@@ -21,6 +21,22 @@ use crate::routes::body::RequestJson;
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct Decision {
     home_chat_id: String,
+    /// The message the approved consult's answer belongs under.
+    message_id: Option<String>,
+}
+
+/// Only the project's current coordinator conversation decides on handoffs.
+async fn require_home(ctx: &AppCtx, project: &str, home: &str) -> Result<(), ApiError> {
+    let (project, home) = (project.to_owned(), home.to_owned());
+    if !ctx
+        .core
+        .db
+        .call(move |db| db.project_bots.current_home(&project, &home))
+        .await?
+    {
+        return Err(wrong_home());
+    }
+    Ok(())
 }
 
 async fn list(
@@ -68,17 +84,30 @@ async fn approve(
     Path((project, id)): Path<(String, String)>,
     body: RequestJson<Decision>,
 ) -> Result<Response, ApiError> {
-    let home = body.0?.home_chat_id;
+    let Decision {
+        home_chat_id: home,
+        message_id,
+    } = body.0?;
+    check_message_id(message_id.as_deref())?;
     let _deciding = ctx.chat.bot_locks.acquire(&format!("handoff:{id}")).await;
     let found = proposal(&ctx, &project, &id, &home).await?;
     if found.status == HandoffStatus::Declined {
         return Err(ApiError::Conflict("This handoff was declined.".into()));
     }
+    if found.chat_id.is_some() {
+        return Ok(ok(found));
+    }
     let bot = require_bot(&ctx, &project, &found.bot_id).await?;
-    if found.status == HandoffStatus::Pending && bot.delegation == BotDelegation::Manual {
+    let owner = project.clone();
+    let delegation = ctx
+        .core
+        .db
+        .call(move |db| db.project_bots.delegation(&owner))
+        .await?;
+    if found.status == HandoffStatus::Pending && delegation == BotDelegation::Manual {
         return Err(ApiError::Conflict(format!(
-            "{0} is set to Manual, so it takes no proposals. Nothing was sent. Decline this \
-             proposal or ask {0} directly.",
+            "Delegation is set to Manual in this project. Nothing was sent. Decline this \
+             proposal or ask {} directly.",
             bot.name
         )));
     }
@@ -87,7 +116,7 @@ async fn approve(
         request_id: handoff_request_id(&id),
         question: found.question,
         home_chat_id: home.clone(),
-        message_id: None,
+        message_id,
         draft: None,
         file_reference: None,
     };

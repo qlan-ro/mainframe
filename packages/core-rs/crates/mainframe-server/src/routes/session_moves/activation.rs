@@ -1,4 +1,10 @@
 use super::*;
+use mainframe_git::check_out_branch;
+use mainframe_types::{
+    chat::{Chat, NewChat},
+    private_fork::{MovedCheckout, NewPrivateFork},
+    session_move::NextStepOutcome,
+};
 
 async fn imported(record: &Staging) -> Result<mainframe_git::ImportedContinuation, ApiError> {
     let state = continuation_status(&target(record), &record.fingerprint)
@@ -33,7 +39,7 @@ pub(in crate::routes::session_moves) async fn review(
     ))
 }
 
-pub(super) async fn ready(
+async fn ready(
     record: &Staging,
     contents: &Contents,
     reviewed: Option<&str>,
@@ -79,4 +85,133 @@ async fn snapshot(
         ));
     }
     Ok(latest)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(in crate::routes::session_moves) struct Activate {
+    move_id: String,
+    fingerprint: String,
+    reviewed_fingerprint: Option<String>,
+}
+
+pub(in crate::routes::session_moves) async fn activate(
+    State(ctx): State<Arc<AppCtx>>,
+    Path(project): Path<String>,
+    body: RequestJson<Activate>,
+) -> Result<Response, ApiError> {
+    let Activate {
+        move_id,
+        fingerprint,
+        reviewed_fingerprint,
+    } = body.0?;
+    let receipt = Receipt {
+        move_id,
+        fingerprint,
+    };
+    // Its own task, so a client that goes away can't lose a claimed next step.
+    let activated = tokio::spawn(async move {
+        let chat = open(&ctx, &project, &receipt, reviewed_fingerprint.as_deref()).await?;
+        let (move_id, chat_id) = (receipt.move_id, chat.id.clone());
+        let next_step = next_step::deliver(ctx, project, move_id, chat_id).await?;
+        Ok(ok(Activated { chat, next_step }))
+    });
+    activated.await.unwrap_or_else(|error| {
+        tracing::error!(%error, "activating a move stopped");
+        Err(conflict("Couldn’t open this session. Try again."))
+    })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Activated {
+    #[serde(flatten)]
+    chat: Chat,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    next_step: Option<NextStepOutcome>,
+}
+
+/// The chat of this move, created on the first call and returned on every other.
+async fn open(
+    ctx: &AppCtx,
+    project: &str,
+    receipt: &Receipt,
+    reviewed: Option<&str>,
+) -> Result<Chat, ApiError> {
+    let manager = &ctx.chat.chat_manager;
+    let _guard = manager.lock_project_folders(project).await;
+    let record = read(ctx, project, receipt)
+        .await?
+        .ok_or_else(|| conflict("This move was not prepared."))?;
+    if let Some(id) = record.chat_id {
+        return manager.get_chat(&id).ok_or_else(ApiError::chat_not_found);
+    }
+    let data = record
+        .contents
+        .as_ref()
+        .ok_or_else(|| conflict("Missing conversation."))?;
+    require_adapter(ctx, &data.adapter_id)?;
+    let worktree_path = ready(&record, data, reviewed).await?;
+    let branch = match &record.branch {
+        Some(name) => Some(
+            check_out_branch(&target(&record), name)
+                .await
+                .map_err(git_error)?,
+        ),
+        None => None,
+    };
+    let new_chat = NewChat {
+        project_id: project.to_owned(),
+        adapter_id: data.adapter_id.clone(),
+        bound_project_path: Some(record.root),
+        ..NewChat::default()
+    };
+    let fork = NewPrivateFork {
+        request_id: format!("move:{}", receipt.move_id),
+        title: data.title.clone(),
+        rows: data.rows.clone(),
+        continuation: Some(MovedCheckout {
+            move_id: receipt.move_id.clone(),
+            worktree_path,
+            branch,
+        }),
+    };
+    let outcome = manager
+        .create_private_fork(new_chat, &fork)
+        .await
+        .map_err(|e| ApiError::from_domain(&e))?;
+    Ok(outcome.chat)
+}
+
+pub(in crate::routes::session_moves) async fn discard(
+    State(ctx): State<Arc<AppCtx>>,
+    Path(project): Path<String>,
+    body: RequestJson<Receipt>,
+) -> Result<Response, ApiError> {
+    let receipt = body.0?;
+    let _guard = ctx.chat.chat_manager.lock_project_folders(&project).await;
+    transfer::forget(&ctx, &receipt.move_id).await;
+    let Some(record) = read(&ctx, &project, &receipt).await? else {
+        return Ok(ok(false));
+    };
+    let data = record
+        .contents
+        .as_ref()
+        .ok_or_else(|| conflict("An active continuation can’t be discarded."))?;
+    discard_continuation(&target(&record), &data.base, &record.fingerprint)
+        .await
+        .map_err(git_error)?;
+    let removed = ctx
+        .core
+        .db
+        .call(move |db| {
+            continuations::discard(
+                db.connection(),
+                &project,
+                &receipt.move_id,
+                &receipt.fingerprint,
+            )
+        })
+        .await?;
+    Ok(ok(removed))
 }

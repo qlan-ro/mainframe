@@ -35,7 +35,7 @@ const PAGES = [
   { key: 'daemon-sheet', title: 'Daemon — switcher sheet (4 statuses)', href: '/gallery/daemon-sheet' as const },
   { key: 'daemon-menu', title: 'Daemon — switcher row menu open', href: '/gallery/daemon-menu' as const },
   { key: 'daemon-empty', title: 'Daemon — empty switcher', href: '/gallery/daemon-empty' as const },
-  { key: 'daemon-add', title: 'Daemon — add server sheet', href: '/gallery/daemon-add' as const },
+  { key: 'daemon-add', title: 'Daemon — add worker sheet', href: '/gallery/daemon-add' as const },
   { key: 'daemon-rename', title: 'Daemon — rename sheet', href: '/gallery/daemon-rename' as const },
   { key: 'daemon-repair-sheet', title: 'Daemon — re-pair sheet', href: '/gallery/daemon-repair-sheet' as const },
   { key: 'daemon-remove', title: 'Daemon — remove confirm', href: '/gallery/daemon-remove' as const },

@@ -7,7 +7,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Section } from './MoveReview';
+import { GitChanges } from './TravelReview';
 import type { ChangedCheckout } from './open-continuation';
 
 interface Props {
@@ -43,8 +43,7 @@ export function ReviewCheckout({ change, busy, close, confirm }: Props) {
           <p className="font-mono text-xs">
             {path} · {git.manifest.head.slice(0, 8)}
           </p>
-          <Section title="Staged" list={git.staged} render={(c) => `${c.kind} ${c.path}`} />
-          <Section title="Unstaged and new" list={git.unstaged} render={(c) => `${c.kind} ${c.path}`} />
+          <GitChanges git={git} />
           {!git.staged.total && !git.unstaged.total && <p className="text-sm">The worktree is clean.</p>}
           {partial && (
             <p role="alert" className="text-sm text-fail">

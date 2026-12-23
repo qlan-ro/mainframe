@@ -1,0 +1,215 @@
+import { fetch } from 'expo/fetch';
+import { createChatsApi } from '@qlan-ro/mainframe-client-core/api/chats';
+import { createProjectBotsApi, MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { createProjectsApi } from '@qlan-ro/mainframe-client-core/api/projects';
+import { ApiRequestError, createHttpClient } from '@qlan-ro/mainframe-client-core/api/http';
+import type { ClientFetch } from '@qlan-ro/mainframe-client-core/api/http-port';
+import { sessionStatus, type SessionStatus } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-status';
+import type { ProjectBot } from '@qlan-ro/mainframe-types';
+import { getActiveServerEpoch, useServersStore, type Server } from '../store/servers';
+import { getToken, normalizeUrl } from './auth';
+import { listedMobileSessions } from './session-list';
+import { useTokenRevisions } from './token-store';
+
+export type Conversation = {
+  chatId: string;
+  /** The daemon's project for the chat, checked again before it opens. */
+  projectId: string;
+  title: string;
+} & (
+  | { kind: 'assistant' | 'coordinator' | 'bot'; botId: string; name: string; shared: boolean }
+  | { kind: 'session'; status: SessionStatus; updatedAt: number }
+);
+
+class PairingChangedError extends Error {}
+class ConversationUnavailableError extends Error {}
+
+const RECENT = 100;
+
+export function workerKey(server: Server, revision: number) {
+  return JSON.stringify([server.id, server.host, server.pairedAt, revision]);
+}
+
+export function assertWorker(server: Server, origin: string) {
+  const { servers, status } = useServersStore.getState();
+  const current = servers.find((item) => item.id === server.id);
+  if (!current || workerKey(current, useTokenRevisions.getState()[server.id] ?? 0) !== origin) {
+    throw new PairingChangedError('Worker pairing changed');
+  }
+  if (status[server.id] === 'needs-repair') throw new ApiRequestError('Pair this worker again', [], 401);
+}
+
+async function workerHttp(server: Server, origin: string, signal: AbortSignal) {
+  function check() {
+    if (signal.aborted) throw new Error('Request cancelled');
+    assertWorker(server, origin);
+  }
+  check();
+  const token = await getToken(server.id);
+  check();
+  if (!token) throw new ApiRequestError('Pair this worker again', [], 401);
+  const baseUrl = normalizeUrl(server.host).replace(/\/+$/, '');
+  const fetchChecked: ClientFetch = async (url, init) => {
+    check();
+    if (new URL(url).origin !== new URL(baseUrl).origin)
+      throw new ConversationUnavailableError('Worker origin changed');
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    signal.addEventListener('abort', abort);
+    const timeout = setTimeout(abort, 8000);
+    try {
+      const response = await fetch(url, {
+        method: init.method,
+        headers: init.headers,
+        signal: controller.signal,
+        redirect: 'error',
+        credentials: 'omit',
+      });
+      check();
+      if (response.url && new URL(response.url).origin !== new URL(baseUrl).origin) {
+        throw new ConversationUnavailableError('Worker origin changed');
+      }
+      const body = await response.text();
+      check();
+      return {
+        ok: response.ok,
+        status: response.status,
+        headers: response.headers,
+        json: async () => JSON.parse(body),
+        text: async () => body,
+      };
+    } finally {
+      clearTimeout(timeout);
+      signal.removeEventListener('abort', abort);
+    }
+  };
+  return {
+    http: createHttpClient({ getBaseUrl: () => baseUrl, getToken: () => token }, fetchChecked),
+    fetchChecked,
+    check,
+  };
+}
+
+export function pairingRejected(error: unknown) {
+  return error instanceof ApiRequestError && error.status === 401;
+}
+
+export function directoryDenied(error: unknown) {
+  return error instanceof ApiRequestError && [403, 404].includes(error.status);
+}
+
+export type OpenFailure = 'offline' | 'unavailable' | 'repair';
+
+export function openFailure(error: unknown): OpenFailure {
+  if (error instanceof PairingChangedError || pairingRejected(error)) return 'repair';
+  if (error instanceof ConversationUnavailableError || directoryDenied(error)) return 'unavailable';
+  return 'offline';
+}
+
+function botConversation(projectId: string, bot: ProjectBot): Conversation[] {
+  const { id: botId, chatId, name, shared } = bot;
+  if (!chatId) return [];
+  const base = { chatId, projectId, botId, name, shared };
+  if (projectId === MY_WORK) return [{ ...base, kind: 'assistant', title: 'Personal assistant' }];
+  if (bot.coordinator) return [{ ...base, kind: 'coordinator', title: `Home · ${name}` }];
+  return [{ ...base, kind: 'bot', title: name }];
+}
+
+type WorkerHttp = Awaited<ReturnType<typeof workerHttp>>;
+
+const chatsApi = (http: WorkerHttp['http']) =>
+  createChatsApi(
+    http,
+    (init) => new URLSearchParams(init),
+    (url) => url,
+  );
+
+async function listSessions(http: WorkerHttp['http']): Promise<Conversation[]> {
+  const chats = await chatsApi(http).listChats(0, { includeTemporary: true, recent: RECENT });
+  return listedMobileSessions(chats).map(({ id, title, custom }) => ({
+    kind: 'session',
+    chatId: id,
+    projectId: custom.projectId,
+    title: title ?? 'Untitled session',
+    status: sessionStatus(custom),
+    updatedAt: custom.updatedAt,
+  }));
+}
+
+/** Null when this part of the list couldn't be read. A lost pairing or a denied part is not a failure to retry. */
+async function part<T>(read: Promise<T[]>): Promise<T[] | null> {
+  try {
+    return await read;
+  } catch (error) {
+    if (pairingRejected(error)) throw error;
+    return directoryDenied(error) ? [] : null;
+  }
+}
+
+export type WorkerListing = {
+  projects: { id: string; name: string }[];
+  bots: Record<string, Conversation[]>;
+  sessions: Conversation[];
+};
+
+/** Parts that couldn't be read keep what `known` had. */
+export async function listWorker(
+  server: Server,
+  origin: string,
+  known: WorkerListing | undefined,
+  signal: AbortSignal,
+) {
+  const { http, fetchChecked, check } = await workerHttp(server, origin, signal);
+  const projects = (await createProjectsApi(http, fetchChecked).getProjects(0)).map(({ id, name }) => ({ id, name }));
+  const sessions = await part(listSessions(http));
+  const api = createProjectBotsApi(http);
+  const bots: WorkerListing['bots'] = {};
+  let incomplete = sessions === null;
+  for (const id of [MY_WORK, ...projects.map((project) => project.id)]) {
+    check();
+    const found = await part(api.list(0, id).then((list) => list.bots.flatMap((bot) => botConversation(id, bot))));
+    if (!found) incomplete = true;
+    bots[id] = found ?? known?.bots[id] ?? [];
+  }
+  check();
+  return { listing: { projects, bots, sessions: sessions ?? known?.sessions ?? [] }, incomplete };
+}
+
+async function verifyBot(http: WorkerHttp['http'], conversation: Conversation) {
+  if (conversation.kind === 'session') return;
+  const { bots } = await createProjectBotsApi(http).list(0, conversation.projectId);
+  const current = bots.find((item) => item.id === conversation.botId);
+  if (!current || current.chatId !== conversation.chatId || current.shared !== conversation.shared) {
+    throw new ConversationUnavailableError('Conversation changed');
+  }
+}
+
+/** Reads the chat from its own worker, whichever worker the app is connected to. */
+export async function readWorkerChat(server: Server, origin: string, conversation: Conversation, signal: AbortSignal) {
+  const { http, check } = await workerHttp(server, origin, signal);
+  await verifyBot(http, conversation);
+  check();
+  const chat = await chatsApi(http).getChat(0, conversation.chatId);
+  check();
+  const moved = chat.id !== conversation.chatId || chat.projectId !== conversation.projectId;
+  if (moved || chat.status === 'archived' || (chat.delegation && conversation.kind !== 'session')) {
+    throw new ConversationUnavailableError('Conversation unavailable');
+  }
+  return chat;
+}
+
+/** Like `readWorkerChat`, for the connected worker: fails when the connection changes on the way. */
+export async function resolveChat(server: Server, origin: string, conversation: Conversation, signal: AbortSignal) {
+  const epoch = getActiveServerEpoch();
+  const guard = () => {
+    assertWorker(server, origin);
+    const { activeId, status } = useServersStore.getState();
+    if (activeId !== server.id || status[server.id] !== 'connected' || getActiveServerEpoch() !== epoch) {
+      throw new Error('Worker disconnected');
+    }
+  };
+  guard();
+  const chat = await readWorkerChat(server, origin, conversation, signal);
+  guard();
+  return chat;
+}

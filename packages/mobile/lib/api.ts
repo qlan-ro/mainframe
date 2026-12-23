@@ -1,7 +1,6 @@
 import type { SwitchProviderBody } from '@qlan-ro/mainframe-types';
 import type { UploadAttachmentItem } from '@qlan-ro/mainframe-client-core/api/attachments';
 import { createProjectsApi } from '@qlan-ro/mainframe-client-core/api/projects';
-import { createGitApi } from '@qlan-ro/mainframe-client-core/api/git';
 import { createChatsApi } from '@qlan-ro/mainframe-client-core/api/chats';
 import { createAdaptersApi } from '@qlan-ro/mainframe-client-core/api/adapters';
 import { createSettingsApi } from '@qlan-ro/mainframe-client-core/api/settings';
@@ -31,9 +30,6 @@ const createQuery = (init?: Record<string, string>) => new URLSearchParams(init)
 
 export const getProjects = () =>
   withDaemon((http, fetchChecked) => createProjectsApi(http, fetchChecked).getProjects(0));
-
-export const getProjectBranch = (projectId: string) =>
-  withDaemon((http) => createGitApi(http, createQuery).getGitBranch(0, projectId)).then((result) => result.branch);
 
 export const getChats = (recent = 100, focused?: string | null) =>
   withDaemon((http) =>

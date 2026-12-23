@@ -1,0 +1,68 @@
+//! `MoveRequests` over the database: records what an agent suggested for its
+//! own chat. The user decides in the app, which also resolves the destination.
+
+use std::sync::Arc;
+
+use mainframe_chat::chat_manager::ChatManager;
+use mainframe_db::{DbError, session_move_requests};
+use mainframe_orchestration::errors::{PortError, ToolError};
+use mainframe_orchestration::ports::{BoxFuture, MoveRequests};
+use mainframe_types::session_move::NewMoveRequest;
+
+use crate::db::Db;
+use crate::routes::session_moves::eligible;
+
+pub struct DbMoveRequests {
+    chats: Arc<ChatManager>,
+    db: Db,
+}
+
+impl DbMoveRequests {
+    pub fn new(chats: Arc<ChatManager>, db: Db) -> Self {
+        Self { chats, db }
+    }
+}
+
+fn internal(error: DbError) -> PortError {
+    PortError::Internal(format!("suggested move: {error}"))
+}
+
+fn refuse(reason: &str) -> PortError {
+    PortError::Public(ToolError::invalid(reason))
+}
+
+impl MoveRequests for DbMoveRequests {
+    fn is_bot(&self, chat_id: &str) -> BoxFuture<'_, Result<bool, PortError>> {
+        let chat_id = chat_id.to_owned();
+        Box::pin(async move {
+            self.db
+                .call(move |db| eligible::is_bot(db, &chat_id))
+                .await
+                .map_err(internal)
+        })
+    }
+
+    fn propose(
+        &self,
+        chat_id: &str,
+        request: NewMoveRequest,
+    ) -> BoxFuture<'_, Result<String, PortError>> {
+        let id = chat_id.to_owned();
+        Box::pin(async move {
+            let chat = self.chats.get_chat(&id);
+            let chat = chat.ok_or_else(|| refuse("The calling chat no longer exists."))?;
+            let refusal = eligible::refusal(&self.db, &chat).await.map_err(internal)?;
+            if let Some(reason) = refusal {
+                return Err(refuse(reason));
+            }
+            let key = id.clone();
+            let recorded = self
+                .db
+                .call(move |db| session_move_requests::propose(db.connection(), &key, &request))
+                .await
+                .map_err(internal)?;
+            self.chats.emit_chat_updated(&id);
+            Ok(recorded.id)
+        })
+    }
+}

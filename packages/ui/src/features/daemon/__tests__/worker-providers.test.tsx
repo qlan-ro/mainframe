@@ -29,7 +29,10 @@ const codexSignedOut: WorkerProviderStatus = {
 
 function fixture(statuses: WorkerProviderStatus[], worker = studio) {
   const workers = {
-    setup: vi.fn(),
+    checkServer: vi.fn(),
+    install: vi.fn(),
+    start: vi.fn(),
+    startWorkspace: vi.fn(),
     list: async () => [{ workerId: 'alpha', label: 'Studio', target: 'dev@studio', baseUrl: null }],
     reconnect: vi.fn(),
     disconnect: vi.fn(),

@@ -1,6 +1,6 @@
 /**
  * Asks which project on another worker stands for the one here, before a bot
- * starts or is created there. Always mounted with the account menu, so the
+ * starts or is created there. Always mounted by WorkerHost, so the
  * question survives the surface that asked it.
  */
 import { useEffect, useState } from 'react';

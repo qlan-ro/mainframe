@@ -171,6 +171,11 @@ impl Client {
     }
 }
 
+/// Well-formed values for tests that never open a stream. Cloud cannot tell them from real ones.
+pub fn device() -> Value {
+    json!({"publicKey":"AQ".repeat(21)+"A","proof":"Ag".repeat(21)+"A"})
+}
+
 pub const NORTHWIND: &str = "/v1/projects/northwind";
 pub const ISSUES: &str = "/v1/projects/northwind/issues";
 
@@ -181,14 +186,15 @@ impl Client {
     }
 
     pub async fn invite(&self) -> String {
-        self.post(&format!("{NORTHWIND}/invitations"), json!({}))
+        self.post(&format!("{NORTHWIND}/invitations"), device())
             .await
             .str("link")
     }
 
     pub async fn accept(&self, link: &str) -> Reply {
-        self.post("/v1/invitations/accept", json!({"link":link}))
-            .await
+        let mut body = device();
+        body["link"] = json!(link);
+        self.post("/v1/invitations/accept", body).await
     }
 
     pub async fn decline(&self, link: &str) -> Reply {

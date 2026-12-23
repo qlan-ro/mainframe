@@ -7,8 +7,7 @@
  */
 import { useMemo } from 'react';
 import { SYNTHETIC_TAGS } from '@qlan-ro/mainframe-types';
-import { Hint } from '@/components/ui/hint';
-import { SidebarHeader, SidebarTrigger } from '@/components/ui/sidebar';
+import { SidebarHeader } from '@/components/ui/sidebar';
 import { useStableList } from '@/lib/use-stable-list';
 import { useToday } from '@/lib/use-today';
 import { useSessionFilters } from '@/store/session-filters';
@@ -27,7 +26,9 @@ import { useProjects } from './use-projects';
 import type { SessionItem } from './view-model/chat-to-thread-custom';
 import type { TagChoices } from './view-menu/SessionOptions';
 import { arrangeSessions } from './view-model/group-sessions';
-import { sortProjectsByRecentActivity } from './view-model/project-activity';
+import { ShareSources } from './sidebar/ShareSources';
+import { useSidebarProjects } from './sidebar/use-sidebar-projects';
+import { WorkerSources } from './sidebar/WorkerSources';
 import { listedThreadItemsToSessionItems } from './view-model/task-chats';
 
 /** Projects are chosen in the project tree, so no session is filtered by project here. */
@@ -58,7 +59,7 @@ export function SessionSidebar() {
       applySessionFilters(allItems, { filterProjectIds: EVERY_PROJECT, statusFilter, selectedTags, selectedSynthetic }),
     [allItems, statusFilter, selectedTags, selectedSynthetic],
   );
-  const sortedProjects = useMemo(() => sortProjectsByRecentActivity(projects, allItems), [projects, allItems]);
+  const sortedProjects = useSidebarProjects(projects, allItems);
 
   // Today's date, so the groups move on at midnight even when no session does.
   const today = useToday();
@@ -77,12 +78,9 @@ export function SessionSidebar() {
   return (
     <>
       <ProjectSources projects={projects} />
+      <WorkerSources projects={sortedProjects} />
+      <ShareSources projects={sortedProjects} />
       <SidebarHeader className="gap-0 pt-0 pb-0">
-        <div className="flex justify-end">
-          <Hint label="Hide sidebar">
-            <SidebarTrigger className="size-8 rounded-md" data-testid="sidebar-collapse" />
-          </Hint>
-        </div>
         <SidebarNav />
       </SidebarHeader>
       <SessionLineageProvider value={lineage}>

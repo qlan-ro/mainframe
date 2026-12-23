@@ -88,11 +88,13 @@ export const Text = ({
   style,
   className,
   maxFontSizeMultiplier,
+  accessibilityRole,
   onPress,
   onLongPress,
 }: BaseProps) => (
   <span
     data-testid={testID}
+    role={accessibilityRole === 'header' ? 'heading' : (accessibilityRole as string | undefined)}
     data-max-font-scale={maxFontSizeMultiplier}
     style={flattenStyle(style)}
     className={className ?? ''}

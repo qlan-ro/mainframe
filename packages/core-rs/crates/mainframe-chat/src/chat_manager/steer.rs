@@ -76,7 +76,7 @@ impl ChatManager {
         // The same gates an ordinary send passes: it must not race an offload, reach
         // a session that is being interrupted, or jump maintenance's queue.
         let _send_guard = self.lifecycle.begin_send(chat_id).await;
-        self.refuse_if_moved(chat_id)?;
+        self.refuse_if_read_only(chat_id)?;
         self.lifecycle.wait_for_interrupt(chat_id).await;
         if self.shared.maintenance.active(chat_id)
             || (!self.held_queue_turn_running(chat_id) && self.input_reserved(chat_id)?)
@@ -94,6 +94,7 @@ impl ChatManager {
         if !working {
             return Err(SendError::NoActiveTurn(chat_id.to_string()));
         }
+        self.withdraw_move_request(chat_id)?;
         self.send_plain_text(&post, &session, chat_id, content, attachment_ids, delivery)
             .await?;
         info!(chat_id, "steer message sent");

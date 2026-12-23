@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import type { CloudApi, CloudInvitation, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { Button } from '@/components/ui/button';
 import {
@@ -17,12 +17,14 @@ import { useMounted } from './use-team';
 
 export interface JoinProjectDialogProps {
   api: CloudApi;
+  /** A link the app was opened with. Its invitation is shown without asking for the link again. */
+  link?: string;
   close: () => void;
   onJoined: (project: CloudProject) => void;
 }
 
-function useJoin({ api, close, onJoined }: JoinProjectDialogProps) {
-  const [url, setUrl] = useState('');
+function useJoin({ api, link: opened = '', close, onJoined }: JoinProjectDialogProps) {
+  const [url, setUrl] = useState(opened);
   const [preview, setPreview] = useState<CloudInvitation | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -46,6 +48,10 @@ function useJoin({ api, close, onJoined }: JoinProjectDialogProps) {
       const found = await api.previewInvitation(link);
       if (mounted.current) setPreview(found);
     });
+  const checkOpened = useEffectEvent(() => void check());
+  useEffect(() => {
+    if (opened) checkOpened();
+  }, [opened]);
   const join = () =>
     run(async (link) => {
       onJoined(await api.accept(link));
@@ -71,7 +77,15 @@ export function JoinProjectDialog(props: JoinProjectDialogProps) {
   const action = preview ? 'Join project' : busy ? 'Checking…' : 'Continue';
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && props.close()}>
-      <DialogContent data-testid="cloud-team-join-dialog">
+      <DialogContent
+        data-testid="cloud-team-join-dialog"
+        onOpenAutoFocus={(event) => {
+          // The field is busy while an opened link is checked, which would leave focus on Close.
+          if (!props.link) return;
+          event.preventDefault();
+          (event.currentTarget as HTMLElement).focus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{preview ? `Join ${preview.projectName}?` : 'Join a shared project'}</DialogTitle>
           <DialogDescription>

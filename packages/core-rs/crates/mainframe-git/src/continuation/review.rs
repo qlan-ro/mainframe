@@ -28,7 +28,7 @@ pub(super) fn manifest_fingerprint(manifest: &ContinuationManifest) -> String {
     fingerprint(&manifest.object_format, &manifest.base, &snapshot)
 }
 
-fn capped<T>(mut items: Vec<T>) -> Listing<T> {
+pub(super) fn capped<T>(mut items: Vec<T>) -> Listing<T> {
     let total = items.len();
     items.truncate(MAX_REVIEW_ITEMS);
     Listing { items, total }
@@ -65,7 +65,7 @@ pub(super) async fn changes(
     git: &MoveGit,
     from: &str,
     to: &str,
-) -> ContinuationResult<Listing<FileChange>> {
+) -> ContinuationResult<Vec<FileChange>> {
     let out = git
         .run(
             &[
@@ -81,7 +81,7 @@ pub(super) async fn changes(
         )
         .await?;
     let fields = split_nul(&out);
-    let items = fields
+    Ok(fields
         .chunks(2)
         .filter_map(|pair| {
             let [status, path] = pair else { return None };
@@ -96,8 +96,7 @@ pub(super) async fn changes(
                 path: path.clone(),
             })
         })
-        .collect();
-    Ok(capped(items))
+        .collect())
 }
 
 /// Ignored paths the move leaves behind, with ignored directories collapsed.

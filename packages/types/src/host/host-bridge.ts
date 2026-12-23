@@ -141,10 +141,30 @@ interface ForwardedWorker {
   baseUrl: string;
 }
 
+/** The Cloud records of the owner's workspace on a project worker. */
+export interface WorkerWorkspace {
+  projectId: string;
+  workerId: string;
+  workspaceId: string;
+  cloudUrl: string;
+}
+
 export interface HostBridge {
+  /** Workers this computer installs over SSH, one retryable step at a time. */
   personalWorkers?: {
-    setup(target: string, label?: string): Promise<ForwardedWorker & { pairingCode: string }>;
-    list(): Promise<Array<Omit<ForwardedWorker, 'baseUrl'> & { target: string; baseUrl: string | null }>>;
+    /** `projectWorker` is the public ID of a project worker: 32 hex characters chosen here. */
+    checkServer(
+      target: string,
+      label?: string,
+      projectWorker?: string,
+    ): Promise<{ workerId: string; label: string; installed: boolean }>;
+    install(workerId: string): Promise<void>;
+    start(workerId: string): Promise<ForwardedWorker & { pairingCode: string }>;
+    /** Without `workspace`, starts the one saved before, for example after the server restarted. */
+    startWorkspace(workerId: string, workspace?: WorkerWorkspace): Promise<{ gatewayPort: number }>;
+    list(): Promise<
+      Array<Omit<ForwardedWorker, 'baseUrl'> & { target: string; baseUrl: string | null; cloudWorkerId?: string }>
+    >;
     reconnect(workerId: string): Promise<ForwardedWorker>;
     disconnect(workerId: string): Promise<void>;
     onDisconnected(callback: (workerId: string) => void): Promise<Unsubscribe>;
@@ -157,6 +177,19 @@ export interface HostBridge {
       opts: Omit<TerminalOpts, 'cwd'>,
       handlers: TerminalHandlers,
     ): Promise<TerminalHandle>;
+  };
+  /** The Cloud session in the system keychain. A read that fails rejects; `null` means none is saved. */
+  cloudSession: {
+    get(origin: string): Promise<string | null>;
+    set(origin: string, session: string): Promise<void>;
+    delete(origin: string): Promise<void>;
+    /** Waits for every other running instance of the app, and returns the release. */
+    lock(): Promise<() => Promise<void>>;
+  };
+  /** Invitation links the system opened the app with. Each is handed over once. */
+  links: {
+    take(): Promise<string | null>;
+    onOpened(callback: () => void): Promise<Unsubscribe>;
   };
   app: {
     getInfo(): Promise<AppInfo>;

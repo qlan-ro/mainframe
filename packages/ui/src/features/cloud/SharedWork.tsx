@@ -3,25 +3,18 @@ import { Cloud } from 'lucide-react';
 import type { Project } from '@qlan-ro/mainframe-types';
 import type { CloudProject, CloudWorkspace } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { Button } from '@/components/ui/button';
-import { mfToast } from '@/lib/toast';
 import { MyWork } from '../my-work/MyWork';
-import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
+import { useKnownDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { useOpenBot } from '../projects/bot-directory';
 import { ProjectIssues, TeamSettings } from '../cloud-team';
+import { useWaitingDevices } from '../device-trust';
 import type { Account } from './account';
 import { JoinProject } from './JoinProject';
 import { rememberProject } from './known';
 import { SavedNotice } from './SavedNotice';
+import { useVisitSharedProject } from './use-visit-shared-project';
 import { useCloudView } from './view';
-import {
-  dismissIssue,
-  bindLocalProject,
-  boundProject,
-  hasBinding,
-  openSharedHome,
-  refreshCloud,
-  useSharedWork,
-} from './workspace';
+import { dismissIssue, bindLocalProject, boundProject, hasBinding, refreshCloud, useSharedWork } from './workspace';
 import { CloudSignIn } from './CloudAccess';
 
 function SyncStatus({ failed }: { failed: boolean }) {
@@ -53,7 +46,11 @@ function SignInFirst() {
 /** The Members tab of one local project, in every state of the Cloud connection. */
 export function People({ local }: { local: Pick<Project, 'id' | 'name'> }) {
   const view = useCloudView();
+  const port = useKnownDaemonPort();
   const account = view.state === 'live' ? view.account : null;
+  const shared =
+    view.state === 'live' ? view.known.projects.find((p) => boundProject(view.known, p) === local.id) : null;
+  const devices = useWaitingDevices(port, shared?.id);
   if (view.state === 'signed-out') return <SignInFirst />;
   if (view.state === 'loading' || view.state === 'failed') return <SyncStatus failed={view.state === 'failed'} />;
   const { known } = view;
@@ -69,6 +66,7 @@ export function People({ local }: { local: Pick<Project, 'id' | 'name'> }) {
         saved={saved}
         local={{ id: local.id, name: local.name }}
         project={project}
+        devices={devices}
         onChanged={() => void refreshCloud()}
         onPromoted={(created) => {
           if (!account) return;
@@ -127,21 +125,10 @@ function assignments(snapshot?: CloudWorkspace) {
 }
 
 export function PersonalWork({ children }: { children: ReactNode }) {
-  const port = useDaemonPort();
+  const visit = useVisitSharedProject();
   const work = useSharedWork();
   const home = useOpenBot();
   const items = assignments(work?.snapshot);
-  async function visit(account: Account, project: CloudProject, issueId?: string) {
-    try {
-      const id = await openSharedHome(account, project, port, issueId);
-      if (id) await home(id);
-    } catch (error) {
-      if (!account.signal.aborted)
-        mfToast.error('Couldn’t open shared project', {
-          description: error instanceof Error ? error.message : undefined,
-        });
-    }
-  }
   function open(id: string) {
     const item = items.find((a) => a.id === id);
     const project = work?.snapshot?.projects.find((p) => p.id === item?.projectId);

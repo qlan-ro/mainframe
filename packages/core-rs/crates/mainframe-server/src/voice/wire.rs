@@ -1,13 +1,8 @@
 //! Every OpenAI request and response shape the daemon uses, in one place.
 //!
-//! Written from search extracts of OpenAI's reference, not from the pages
-//! themselves. Reported there: `POST /v1/live/sessions` taking `session` and
-//! `transport`, answering 201 with `session.id` and `transport.sdp`;
-//! `delegation.type: "client"`; `store`; the event names below; and
-//! `client.data_channel.allowed_client_events`, documented on session forks.
-//! Unverified: that `client` sits inside `session` on create, that `hangup`
-//! (documented for SIP) ends a WebRTC session, and the transcription form and
-//! reply for `gpt-transcribe`, taken from the older transcription models.
+//! They follow OpenAI's Live reference, its server controls guide and its
+//! speech-to-text guide. Refusals were seen on the real API; a running session
+//! and a transcription were not yet.
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -50,8 +45,19 @@ pub(super) fn create_session(model: &str, offer: &str) -> Value {
     })
 }
 
-pub(super) fn hang_up_path(session_id: &str) -> String {
-    format!("{LIVE_SESSIONS_PATH}/{session_id}/hangup")
+/// The sideband: a second connection to a running session.
+pub(super) fn attach_path(session_id: &str) -> String {
+    format!("{LIVE_SESSIONS_PATH}/{session_id}/attach")
+}
+
+pub(super) const CLOSE_SESSION: &str = r#"{"type":"session.close"}"#;
+
+pub(super) fn is_session_closed(message: &str) -> bool {
+    #[derive(Deserialize)]
+    struct Event {
+        r#type: String,
+    }
+    serde_json::from_str::<Event>(message).is_ok_and(|event| event.r#type == "session.closed")
 }
 
 #[derive(Deserialize)]
@@ -84,8 +90,27 @@ pub(super) struct Failure {
 #[derive(Default, Deserialize)]
 pub(super) struct FailureCode {
     pub code: Option<String>,
-    #[serde(rename = "type")]
-    pub kind: Option<String>,
+    pub r#type: Option<String>,
+}
+
+const NO_CREDIT: [&str; 6] = [
+    "insufficient_quota",
+    "credit_balance_exhausted",
+    "organization_spend_limit_exceeded",
+    "project_spend_limit_exceeded",
+    "api_key_spend_limit_exceeded",
+    "organization_usage_limit_exceeded",
+];
+
+impl FailureCode {
+    /// Sent as a 429, like a rate limit, but waiting does not help.
+    pub(super) fn is_out_of_credit(&self) -> bool {
+        let named = [self.code.as_deref(), self.r#type.as_deref()];
+        named
+            .into_iter()
+            .flatten()
+            .any(|name| NO_CREDIT.contains(&name))
+    }
 }
 
 /// The transcription form: `boundary` must not occur in `audio`.

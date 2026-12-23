@@ -1,6 +1,23 @@
 # Connecting a project worker
 
-A project owner registers a prepared server in **Account and workers → Add worker → Project worker**. Registration creates Cloud records. An operator still has to start the environments described here and configure HTTPS routing. Personal SSH setup belongs to an individual and cannot convert that person’s server into project infrastructure.
+A project owner adds a worker in **Add worker → Project worker**, in one of two ways:
+
+- **Set up a server over SSH.** Mainframe installs the worker and starts the owner’s workspace. See [Install over SSH](#install-over-ssh).
+- **Use a server that’s already set up.** This registers its public ID in Cloud and installs nothing. An operator starts the environments described from [Find the routes](#find-the-routes) on.
+
+Both need HTTPS routing to each workspace’s address. A personal worker is separate: it belongs to one person, is never shared and can’t become a project worker.
+
+## Install over SSH
+
+The desktop app installs a release into `~/.mainframe-project-workers/<public ID>/` on the server, with its own home folder, so its provider sign-ins stay apart from a personal worker at the same login. It then registers the worker and starts a daemon and a gateway for the owner’s workspace.
+
+- **Only the owner gets a workspace.** Cloud tells the app only the owner’s workspace ID, so the worker is registered without access for other members. Granting access later creates their Cloud records but not their environments, which an operator has to start.
+- **Use a server that only the owner signs in to.** The gateway has no credential for the daemon, so the daemon trusts every program on the server’s loopback interface.
+- **Route the address yourself.** If the last step can’t reach the worker, it shows the workspace’s HTTPS address and the gateway port on the server. Point one at the other, then retry.
+- **After the server restarts,** choose **Check setup** in the project’s settings on the Mac that installed the worker. It starts the workspace again before checking it.
+- **Queued messages don’t start.** They need the private queue service in `MAINFRAME_QUEUE_CLOUD_URL`, which this setup doesn’t configure. Messages sent while nothing is running work.
+
+The Linux release has to include `mainframe-worker-gateway`. Releases built before it was added to the archive can’t run a project worker, and the start step says so.
 
 ## Find the routes
 

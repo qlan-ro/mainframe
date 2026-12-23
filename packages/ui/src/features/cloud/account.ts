@@ -8,17 +8,20 @@ import {
 } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { createCloudAuthApi } from '@qlan-ro/mainframe-client-core/api/cloud-auth';
 import { clearKnownCloud, forgetOtherAccounts, KNOWN_KEY, reloadKnownCloud } from './known';
+import { relayDevice } from './relay-device';
 import { createSession, fromGrant } from './session';
-import { exclusively, loadSession, saveSession, type StoredSession } from './session-store';
+import { loadSession, replaceSession, type StoredSession } from './session-store';
 import { startSignIn } from './sign-in';
+import { mfToast } from '@/lib/toast';
 
 export type Account = { profile: CloudProfile; api: CloudApi; signal: AbortSignal; transport: CloudTransport };
-/** `restoring` is true while the keyring is read at launch, before it's known whether anyone is signed in. */
+/** `restoring` is true while the keychain is read at launch, before it's known whether anyone is signed in. */
 export const useCloudAccount = create<{ account: Account | null; restoring?: boolean }>(() => ({ account: null }));
 const SIGN_OUT_WAIT_MS = 4000;
 let active: AbortController | undefined;
 
-function endpoint() {
+/** The Cloud address this build was made for. */
+export function cloudOrigin() {
   const configured = (import.meta.env as Record<string, string | undefined>).VITE_MAINFRAME_CLOUD_URL;
   if (!configured) throw new Error('Mainframe Cloud is unavailable in this build.');
   const url = new URL(configured);
@@ -27,7 +30,7 @@ function endpoint() {
   return url.origin;
 }
 
-/** Ends this window's session and leaves the keyring and the saved copy alone. */
+/** Ends this window's session and leaves the keychain and the saved copy alone. */
 function endSession() {
   const old = active;
   active = undefined;
@@ -38,12 +41,12 @@ function endSession() {
 function forgetSession(origin: string | undefined) {
   endSession();
   clearKnownCloud();
-  if (origin) void exclusively(() => saveSession(origin, null));
+  if (origin) void replaceSession(origin, null);
 }
 
 function configuredOrigin() {
   try {
-    return endpoint();
+    return cloudOrigin();
   } catch {
     return undefined;
   }
@@ -121,25 +124,41 @@ function openAccount(origin: string, stored: StoredSession, controller: AbortCon
     return transport(origin, signal, await session.renew(token).catch(refused))(request);
   };
   forgetOtherAccounts(stored.profile.id);
-  const account = { profile: stored.profile, api: createCloudApi(authorized), signal, transport: authorized };
+  const account = {
+    profile: stored.profile,
+    api: createCloudApi(authorized, relayDevice),
+    signal,
+    transport: authorized,
+  };
   useCloudAccount.setState({ account, restoring: false });
 }
 
-/** Opens the last session from the keyring without asking Cloud, so an offline start stays signed in. */
+function reportUnreadable() {
+  mfToast.error('Couldn’t read your Mainframe Cloud sign-in', {
+    id: 'cloud-session-unreadable',
+    description: 'The keychain didn’t allow it. You may still be signed in.',
+    action: { label: 'Try again', onClick: () => void restoreCloudSession() },
+  });
+}
+
+/** Opens the last session from the keychain without asking Cloud, so an offline start stays signed in. */
 export async function restoreCloudSession() {
   const origin = configuredOrigin();
   if (!origin || active || useCloudAccount.getState().account) return;
   const controller = new AbortController();
   active = controller;
   useCloudAccount.setState({ restoring: true });
-  const stored = await loadSession(origin).catch(() => null);
+  const stored = await loadSession(origin).catch(() => 'unreadable' as const);
   if (active !== controller) return;
-  if (stored) openAccount(origin, stored, controller);
+  if (stored === 'unreadable') {
+    endSession();
+    reportUnreadable();
+  } else if (stored) openAccount(origin, stored, controller);
   else endSession();
 }
 
 export async function beginCloudSignIn() {
-  const origin = endpoint();
+  const origin = cloudOrigin();
   endSession();
   const pending = new AbortController();
   active = pending;
@@ -150,11 +169,12 @@ export async function beginCloudSignIn() {
   };
   async function finish() {
     const grant = await attempt.grant();
-    const { id, name } = await createCloudApi(transport(origin, signal, grant.accessToken)).me();
+    const signedIn = createCloudApi(transport(origin, signal, grant.accessToken), relayDevice);
+    const { id, name } = await signedIn.me();
     signal.throwIfAborted();
     if (!id || !name) throw new Error('Couldn’t verify this account.');
     const stored = fromGrant({ id, name }, grant);
-    await exclusively(() => saveSession(origin, stored));
+    await replaceSession(origin, stored);
     signal.throwIfAborted();
     openAccount(origin, stored, pending);
   }

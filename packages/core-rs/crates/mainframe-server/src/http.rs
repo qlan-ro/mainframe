@@ -90,9 +90,16 @@ pub fn build_app_with(
         // base64-inflated) gets an empty-bodied 413 before the handler runs.
         .layer(DefaultBodyLimit::disable())
         .layer(RequestBodyLimitLayer::new(BODY_LIMIT_BYTES))
+        .merge(move_uploads(&ctx))
         // CORS is the outermost layer so `OPTIONS` is answered (204) before auth.
         .layer(from_fn(cors_middleware))
         .with_state(ctx)
+}
+
+/// A moved session's files, which may be larger than the JSON body limit.
+fn move_uploads(ctx: &Arc<AppCtx>) -> Router<Arc<AppCtx>> {
+    let auth = from_fn_with_state(Arc::clone(ctx), auth_middleware);
+    routes::session_moves::upload_router().layer(auth)
 }
 
 /// Terminal 404 for any unmatched path. It runs after auth, so a non-loopback

@@ -22,7 +22,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use reqwest::Method;
 use serde_json::json;
-use support::voice::{KEY, VoiceHarness, created, recording};
+use support::voice::{Ending, KEY, VoiceHarness, created, recording};
 use wiremock::ResponseTemplate;
 
 const LIVE: &str = "/v1/live/sessions";
@@ -73,9 +73,7 @@ async fn exercise(voice: &VoiceHarness) {
     let echo = json!({ "error": { "message": format!("bad key {KEY}") } });
     let failed = ResponseTemplate::new(500).set_body_json(echo);
     voice.mock("POST", LIVE, created("live_1")).await;
-    voice
-        .mock("POST", "/v1/live/sessions/live_1/hangup", failed.clone())
-        .await;
+    voice.on_end(Ending::Refused);
     voice.start().await;
     voice.call(Method::DELETE, "/live/live_1", None).await;
 

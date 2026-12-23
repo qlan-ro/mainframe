@@ -37,6 +37,9 @@ pub struct HandoffProposal {
     pub status: HandoffStatus,
     /// The consult an approval started.
     pub chat_id: Option<String>,
+    /// The message that consult's answer belongs under.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message_id: Option<String>,
     #[serde(skip)]
     pub home_chat_id: String,
 }
@@ -49,9 +52,10 @@ pub fn handoff_request_id(proposal_id: &str) -> String {
 }
 
 const SELECT: &str = "SELECT h.id, h.bot_id, b.name, h.question, h.status, h.home_chat_id,
-    (SELECT r.chat_id FROM project_bot_consults r
-     WHERE r.bot_id = h.bot_id AND r.request_id = 'handoff:' || h.id AND r.accepted_at IS NOT NULL)
-    FROM project_handoff_proposals h JOIN project_bots b ON b.id = h.bot_id";
+    r.chat_id, r.message_id
+    FROM project_handoff_proposals h JOIN project_bots b ON b.id = h.bot_id
+    LEFT JOIN project_bot_consults r ON r.bot_id = h.bot_id
+        AND r.request_id = 'handoff:' || h.id AND r.accepted_at IS NOT NULL";
 
 fn row_to_proposal(row: &Row<'_>) -> rusqlite::Result<HandoffProposal> {
     let status: String = row.get(4)?;
@@ -63,6 +67,7 @@ fn row_to_proposal(row: &Row<'_>) -> rusqlite::Result<HandoffProposal> {
         status: HandoffStatus::parse(&status),
         home_chat_id: row.get(5)?,
         chat_id: row.get(6)?,
+        message_id: row.get(7)?,
     })
 }
 
@@ -74,7 +79,8 @@ impl ProjectBotsRepository {
             .query_row(
                 &format!(
                     "SELECT b.project_id FROM project_bots b JOIN chats c ON c.id = b.chat_id
-                     WHERE b.chat_id = ?1 AND b.coordinator = 1 AND c.project_id = b.project_id
+                     WHERE b.chat_id = ?1 AND b.coordinator = 1 AND b.removed_at IS NULL
+                     AND c.project_id = b.project_id
                      AND {LIVE_CHAT}"
                 ),
                 [chat_id],

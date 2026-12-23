@@ -1,5 +1,6 @@
 import {
   AppWindow,
+  ArrowRightLeft,
   Bot,
   CircleHelp,
   CircleStop,
@@ -66,6 +67,7 @@ export const KIND_ICONS: Record<ToolKind, RowIcon> = {
   artifact: Layers,
   'html-preview': AppWindow,
   'artifact-draft': Lock,
+  'move-request': ArrowRightLeft,
   mcp: Plug,
   unknown: Wrench,
 };

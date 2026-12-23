@@ -1,10 +1,17 @@
 import type { DaemonMeta } from '@qlan-ro/mainframe-types';
-import { getHost } from '@/lib/host';
+import { getHost, type HostBridge } from '@/lib/host';
 import { clearAuthFailure } from '@/lib/daemon/auth-failure-store';
 import { confirmPairing } from './pair-daemon';
-import type { UseDaemonRegistryResult } from './use-daemon-registry';
+
+/** Fixed native messages pass through; anything else could carry raw output, so it gets `fallback`. */
+export function nativeMessage(error: unknown, fallback: string) {
+  const native =
+    error && typeof error === 'object' && !(error instanceof Error) && 'code' in error && 'message' in error;
+  return native && typeof error.message === 'string' ? error.message : fallback;
+}
 
 const PREFIX = 'ssh:';
+export const personalId = (workerId: string) => PREFIX + workerId;
 export const isPersonalSsh = (id: string) => id.startsWith(PREFIX);
 export const nativeId = (id: string) => id.slice(PREFIX.length);
 export function native() {
@@ -40,27 +47,32 @@ export function disconnectPersonalWorker(id: string) {
   return native().disconnect(nativeId(id));
 }
 
-export async function installWorker(
-  registry: UseDaemonRegistryResult,
-  target: string,
-  label: string,
-  repair?: DaemonMeta,
-) {
-  const existing = registry.daemons.find((d) => isPersonalSsh(d.id) && d.host === target);
-  if (existing && existing.id !== repair?.id)
-    throw new Error('This worker is already paired. Choose it in Account and workers.');
+type StartedWorker = Awaited<ReturnType<NonNullable<HostBridge['personalWorkers']>['start']>>;
+
+/** Trades the pairing code of a started worker for this Mac's access to it, and saves both. */
+export async function pairWorker(started: StartedWorker, target: string) {
+  const id = personalId(started.workerId);
+  const url = verifiedUrl(started.baseUrl);
+  const { token, deviceId } = await confirmPairing(url, started.pairingCode, 'Mainframe Desktop');
+  const meta: DaemonMeta = { id, host: target, kind: 'remote', label: started.label, device: deviceId };
+  await getHost().daemons.setToken(id, token);
+  await getHost().daemons.upsert(meta);
+  clearAuthFailure(id);
+  return meta;
+}
+
+/** Sets up `worker` again at the same login. A newer app version replaces the one running there. */
+export async function repairWorker(worker: DaemonMeta, label: string) {
   const api = native();
-  const setup = await api.setup(target, label || undefined);
-  const id = PREFIX + setup.workerId;
+  const target = worker.host;
+  const { workerId } = await api.checkServer(target, label || undefined);
+  if (personalId(workerId) !== worker.id) throw new Error('The worker changed. Add it as a new worker.');
+  await api.install(workerId);
+  const started = await api.start(workerId);
   try {
-    if (repair && id !== repair.id) throw new Error('The worker changed. Add it as a new worker.');
-    const url = verifiedUrl(setup.baseUrl);
-    const { token, deviceId } = await confirmPairing(url, setup.pairingCode, 'Mainframe Desktop');
-    await registry.add({ id, host: target, kind: 'remote', label: setup.label, device: deviceId }, token);
-    clearAuthFailure(id);
-    return { id, label: setup.label };
+    return await pairWorker(started, target);
   } catch {
-    await api.disconnect(setup.workerId).catch(() => undefined);
+    await api.disconnect(workerId).catch(() => undefined);
     throw new Error('Couldn’t finish pairing. Check your keychain and try again.');
   }
 }

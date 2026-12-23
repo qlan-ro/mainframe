@@ -27,15 +27,14 @@ fn visible_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<(SharedSession, Stri
     ))
 }
 
-/// Every conversation of the bot that has an accepted question, newest first.
-pub fn sessions(db: &Connection, bot_id: &str) -> Result<Vec<SharedSession>, DbError> {
+/// Every conversation of the bot that has an accepted question and the chat
+/// behind it, newest first.
+pub fn sessions(db: &Connection, bot_id: &str) -> Result<Vec<(SharedSession, String)>, DbError> {
     let mut stmt = db.prepare(&format!(
         "{VISIBLE} ORDER BY s.updated_at DESC, s.rowid DESC"
     ))?;
     let rows = stmt.query_map([bot_id], visible_row)?;
-    Ok(rows
-        .map(|row| row.map(|(session, _)| session))
-        .collect::<Result<_, _>>()?)
+    Ok(rows.collect::<Result<_, _>>()?)
 }
 
 /// One visible conversation and the chat behind it.
@@ -97,6 +96,7 @@ pub fn turn_instructions(
                     knowledge: serde_json::from_str(&knowledge).unwrap_or_default(),
                     shared: true,
                     skills: serde_json::from_str(&skills).unwrap_or_default(),
+                    memory: String::new(),
                 })
             },
         )

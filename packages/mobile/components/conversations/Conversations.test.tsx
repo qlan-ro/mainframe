@@ -1,0 +1,189 @@
+import { fetchWorker, ok, status, world } from './worker-fixture';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { expect, it } from 'vitest';
+import ProjectsScreen from '../../app/(tabs)/projects';
+import ConversationScreen from '../../app/conversation';
+import WorkersScreen from '../../app/workers';
+import { useChatsStore } from '../../store/chats';
+import { useTokenRevisions } from '../../lib/token-store';
+import { useServersStore } from '../../store/servers';
+
+it('lists every worker without switching and opens only the selected one', async () => {
+  const view = render(<ProjectsScreen />);
+  await screen.findByText('Garden north');
+  const row = await screen.findByRole('button', { name: /Garden south, Home .*south/ });
+  expect(screen.queryByText('No thread')).toBeNull();
+  expect(useServersStore.getState().activeId).toBe('north');
+  fireEvent.click(row);
+  view.rerender(<ConversationScreen />);
+  await screen.findByText('Connecting to south…');
+  expect(screen.queryByText('Transcript home')).toBeNull();
+  await waitFor(() => expect(useServersStore.getState().activeId).toBe('south'));
+  await status('south', 'connected');
+  expect(await screen.findByText('Garden south · south')).toBeVisible();
+  expect(screen.getByText('Transcript home')).toBeVisible();
+  expect(useChatsStore.getState().focusedChatId).toBe('home');
+  for (const [url, init] of fetchWorker.mock.calls) {
+    const worker = new URL(url).hostname.split('.')[0];
+    expect(init.method).toBe('GET');
+    expect(init.headers).toMatchObject({ Authorization: `Bearer daemon_token_${worker}` });
+    if (url.endsWith('/chats/home')) expect(worker).toBe('south');
+  }
+  await act(async () => useServersStore.getState().setActive('north'));
+  expect(screen.queryByText('Transcript home')).toBeNull();
+  expect(await screen.findByText(/conversation is unavailable on south/)).toBeVisible();
+});
+
+it('resumes the same specialist after disconnect and drops the directory after new pairing', async () => {
+  const view = render(<ProjectsScreen />);
+  fireEvent.click(await screen.findByRole('button', { name: /Garden north, Iris, north/ }));
+  view.rerender(<ConversationScreen />);
+  expect(await screen.findByText('Transcript ideas')).toBeVisible();
+  await status('north', 'unreachable');
+  expect(screen.queryByText('Transcript ideas')).toBeNull();
+  await status('north', 'connected');
+  expect(await screen.findByText('Transcript ideas')).toBeVisible();
+  await act(async () => useTokenRevisions.setState({ north: 1 }));
+  expect(screen.queryByText('Transcript ideas')).toBeNull();
+});
+
+it('refuses to open a replacement thread when the directory changes', async () => {
+  const view = render(<ProjectsScreen />);
+  const row = await screen.findByRole('button', { name: /Garden north, Home/ });
+  world.home = 'replacement';
+  fireEvent.click(row);
+  view.rerender(<ConversationScreen />);
+  expect(await screen.findByText(/conversation is unavailable/)).toBeVisible();
+  expect(fetchWorker.mock.calls.some(([url]) => /\/chats\/./.test(url))).toBe(false);
+});
+
+it('ignores a directory response from a superseded pairing', async () => {
+  let complete!: () => void;
+  fetchWorker.mockImplementationOnce(
+    async () =>
+      new Promise((resolve) => {
+        complete = () => resolve(ok([{ id: 'stale', name: 'Old project' }]));
+      }),
+  );
+  render(<ProjectsScreen />);
+  await waitFor(() => expect(complete).toBeDefined());
+  expect(await screen.findByText('Garden south')).toBeVisible();
+  await act(async () => {
+    useTokenRevisions.setState({ north: 1 });
+    complete();
+  });
+  expect(await screen.findByText('Garden north')).toBeVisible();
+  expect(fetchWorker.mock.calls.some(([url]) => url.includes('/stale/'))).toBe(false);
+});
+
+it('lists a healthy worker while another needs pairing', async () => {
+  world.unpaired = 'south';
+  const list = render(<ProjectsScreen />);
+  expect(await screen.findByText('Garden north')).toBeVisible();
+  expect(await screen.findByText('1 of 2 connected')).toBeVisible();
+  list.unmount();
+  render(<WorkersScreen />);
+  expect(await screen.findByRole('button', { name: 'Pair again south' })).toBeVisible();
+  expect(useServersStore.getState().activeId).toBe('north');
+  expect(fetchWorker.mock.calls.some(([url]) => url.includes('south.example'))).toBe(false);
+});
+
+it('keeps known conversations visible offline while another worker remains usable', async () => {
+  const view = render(<ProjectsScreen />);
+  await screen.findByText('Garden north');
+  world.offline = 'north';
+  view.unmount();
+  const next = render(<ProjectsScreen />);
+  const row = await screen.findByRole('button', { name: /Garden north, Iris, Offline · north/ });
+  expect(await screen.findByRole('button', { name: /Garden south, Iris, south/ })).toBeEnabled();
+  fireEvent.click(row);
+  next.rerender(<ConversationScreen />);
+  expect(await screen.findByText('north is offline. Iris opens when it reconnects.')).toBeVisible();
+  expect(screen.queryByText('Transcript ideas')).toBeNull();
+  expect(useServersStore.getState().activeId).toBe('north');
+  world.offline = null;
+  fireEvent.click(screen.getByText('Retry'));
+  expect(await screen.findByText('Transcript ideas')).toBeVisible();
+});
+
+it('opens an offline conversation when the active worker reconnects, without going back', async () => {
+  const view = render(<ProjectsScreen />);
+  const row = await screen.findByRole('button', { name: /Garden north, Iris, north/ });
+  world.offline = 'north';
+  await status('north', 'unreachable');
+  fireEvent.click(row);
+  view.rerender(<ConversationScreen />);
+  expect(await screen.findByText('north is offline. Iris opens when it reconnects.')).toBeVisible();
+  await waitFor(() => expect(fetchWorker.mock.calls.some(([url]) => url.includes('north.example'))).toBe(true));
+  world.offline = null;
+  await status('north', 'connected');
+  expect(await screen.findByText('Transcript ideas')).toBeVisible();
+  expect(useChatsStore.getState().focusedChatId).toBe('ideas');
+});
+
+it.each([
+  {
+    name: 'opens it on that worker when its conversation is unchanged',
+    change: () => {},
+    expectResult: async () => {
+      await waitFor(() => expect(useServersStore.getState().activeId).toBe('south'));
+      await status('south', 'connected');
+      expect(await screen.findByText('Garden south · south')).toBeVisible();
+      expect(screen.getByText('Transcript home')).toBeVisible();
+    },
+  },
+  {
+    name: 'stays put when its conversation changed',
+    change: () => (world.home = 'replacement'),
+    expectResult: async () => {
+      expect(await screen.findByText(/conversation is unavailable on south/)).toBeVisible();
+      expect(screen.queryByText('Retry')).toBeNull();
+      expect(useServersStore.getState().activeId).toBe('north');
+      expect(fetchWorker.mock.calls.some(([url]) => /\/chats\/./.test(url))).toBe(false);
+    },
+  },
+])('revalidates an offline non-active worker on retry and $name', async ({ change, expectResult }) => {
+  const view = render(<ProjectsScreen />);
+  const row = await screen.findByRole('button', { name: /Garden south, Home .*south/ });
+  world.offline = 'south';
+  fireEvent.click(row);
+  view.rerender(<ConversationScreen />);
+  fireEvent.click(await screen.findByText('Retry'));
+  expect(await screen.findByText('south is offline. Retry when it is back online.')).toBeVisible();
+  world.offline = null;
+  change();
+  fireEvent.click(screen.getByText('Retry'));
+  await expectResult();
+});
+
+it.each([
+  ['denied', () => (world.unpaired = 'north')],
+  ['replaced', () => useTokenRevisions.setState({ north: 1 })],
+])('asks to pair again when the pairing is %s, with no retry or fallback', async (_name, breakPairing) => {
+  const view = render(<ProjectsScreen />);
+  const row = await screen.findByRole('button', { name: /Garden north, Iris, north/ });
+  world.offline = 'north';
+  await status('north', 'unreachable');
+  fireEvent.click(row);
+  view.rerender(<ConversationScreen />);
+  await screen.findByText('Retry');
+  world.offline = null;
+  await act(async () => breakPairing());
+  fireEvent.click(screen.queryByText('Retry') ?? document.body);
+  await status('north', 'connected');
+  expect(await screen.findByText('Pair north again, then open this conversation from Projects.')).toBeVisible();
+  expect(screen.queryByText('Retry')).toBeNull();
+  expect(screen.queryByText('Transcript ideas')).toBeNull();
+  expect(useServersStore.getState().activeId).toBe('north');
+  expect(fetchWorker.mock.calls.some(([url]) => /\/chats\/./.test(url))).toBe(false);
+});
+
+it('offers a retry when a directory fails and restores the list on success', async () => {
+  world.offline = 'north';
+  render(<ProjectsScreen />);
+  const retry = await screen.findByRole('button', { name: 'north is offline. Tap to retry.' });
+  expect(await screen.findByText('Garden south')).toBeVisible();
+  world.offline = null;
+  fireEvent.click(retry);
+  expect(await screen.findByRole('button', { name: /Garden north, Iris/ })).toBeEnabled();
+});

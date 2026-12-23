@@ -10,7 +10,7 @@ use crate::identity::VerifiedMember;
 use crate::workers::tickets::Tickets;
 
 /// Step `n` upgrades a version `n` database to version `n + 1`.
-const STEPS: [&str; 14] = [
+const STEPS: [&str; 16] = [
     include_str!("schema.sql"),
     include_str!("artifacts/schema.sql"),
     include_str!("templates/schema.sql"),
@@ -30,6 +30,8 @@ const STEPS: [&str; 14] = [
     include_str!("invitations.sql"),
     include_str!("sessions.sql"),
     include_str!("handoffs/expiry.sql"),
+    include_str!("relay/schema.sql"),
+    include_str!("relay/proofs.sql"),
 ];
 const SCHEMA_VERSION: i64 = STEPS.len() as i64;
 
@@ -48,6 +50,7 @@ pub enum CloudStoreError {
 #[derive(Clone)]
 pub struct CloudStore {
     conn: Arc<Mutex<Connection>>,
+    pub(crate) relay: Arc<crate::relay::Relay>,
     pub(crate) tickets: Arc<Tickets>,
     pub(crate) bot_tickets: Arc<BotTickets>,
 }
@@ -72,6 +75,7 @@ impl CloudStore {
         migrate(&mut conn)?;
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
+            relay: Arc::default(),
             tickets: Arc::default(),
             bot_tickets: Arc::default(),
         })
@@ -84,10 +88,15 @@ impl CloudStore {
         F: FnOnce(&Transaction<'_>) -> Result<T, ApiError> + Send + 'static,
     {
         let conn = Arc::clone(&self.conn);
+        let relay = self.relay.clone();
         let joined = tokio::task::spawn_blocking(move || {
             let mut guard = conn.lock().map_err(|_| ApiError::internal())?;
             let tx = guard.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let before = tx.total_changes();
             let value = op(&tx)?;
+            if tx.total_changes() != before {
+                relay.recheck(&tx)?;
+            }
             tx.commit()?;
             Ok(value)
         })

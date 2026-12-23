@@ -1,5 +1,5 @@
 //! J09 over `/mcp` and REST: Home's coordinator proposes, nothing runs until
-//! the member approves once, and a decline or a Manual specialist runs nothing.
+//! the member approves once, and a decline or Manual delegation runs nothing.
 
 use mainframe_types::chat::{NewChat, ProcessState};
 use mainframe_types::chat_patch::ChatPatch;
@@ -7,10 +7,10 @@ use mainframe_types::chat_patch::ChatPatch;
 use super::*;
 
 impl Bots {
-    async fn specialist(&self, name: &str, delegation: &str) -> String {
-        let body = json!({ "name": name, "instructions": "", "adapterId": "claude", "delegation": delegation });
-        let bot = self.client.data(&format!("POST {}", self.base), body).await;
-        bot["id"].as_str().unwrap().to_owned()
+    async fn delegate(&self, previous: &str, next: &str) -> (StatusCode, Value) {
+        let route = format!("PUT {}/delegation", self.base);
+        let body = json!({ "previous": previous, "next": next });
+        self.client.send(&route, body).await
     }
 
     /// `bot`'s conversation in a running turn, and its credential. Made in
@@ -120,7 +120,7 @@ async fn a_proposal_runs_only_after_one_approval_and_retries_reuse_it() {
         .client
         .data(
             &format!("POST {}/handoffs/{id}/approve", bots.base),
-            json!({ "homeChatId": home }),
+            json!({ "homeChatId": home, "messageId": "m4" }),
         )
         .await;
     let retried = bots.decide(&home, id, "approve").await.1["data"].take();
@@ -137,6 +137,10 @@ async fn a_proposal_runs_only_after_one_approval_and_retries_reuse_it() {
         .await;
     assert_eq!(consults[0]["chatId"], child);
     assert_eq!(consults[0]["question"], "Check the launch dates");
+    assert_eq!(
+        (&approved["messageId"], &consults[0]["messageId"]),
+        (&json!("m4"), &json!("m4"))
+    );
     assert_eq!(
         bots.decide(&home, id, "decline").await.0,
         StatusCode::CONFLICT
@@ -155,14 +159,11 @@ async fn declined_refused_and_misaddressed_proposals_run_nothing() {
         .unwrap()
         .to_owned();
     let finch = bots.finch().await;
-    bots.specialist("Kite", "manual").await;
     let (home, token) = bots.working(&atlas).await;
     let (_, direct_token) = bots.working(&finch).await;
 
-    let manual = bots.propose(&token, "Kite", "Draft the copy").await;
-    refused(&manual, "Kite is set to Manual");
     let unknown = bots.propose(&token, "Wren", "Q").await;
-    refused(&unknown, "Choose one of: Finch, Kite.");
+    refused(&unknown, "Choose one of: Finch.");
     let outsider = bots.propose(&direct_token, "Finch", "Q").await;
     refused(&outsider, "Only the coordinator");
 
@@ -186,7 +187,20 @@ async fn declined_refused_and_misaddressed_proposals_run_nothing() {
 }
 
 #[tokio::test]
-async fn manual_blocks_a_pending_proposal_but_not_a_direct_request() {
+async fn removing_a_bot_declines_what_was_proposed_to_it() {
+    let bots = Bots::start("handoff-removed").await;
+    let (atlas, finch) = (bots.coordinator().await, bots.finch().await);
+    let (home, token) = bots.working(&atlas).await;
+    bots.propose(&token, "Finch", "Check the dates").await;
+    let remove = format!("DELETE {}/{finch}", bots.base);
+    bots.client.data(&remove, "").await;
+    assert_eq!(bots.handoffs(&home).await[0]["status"], "declined");
+    let late = bots.propose(&token, "Finch", "Draft the copy").await;
+    refused(&late, "no private specialists");
+}
+
+#[tokio::test]
+async fn manual_delegation_blocks_every_proposal_but_not_a_direct_request() {
     let bots = Bots::start("handoff-manual-later").await;
     let atlas = bots.directory().await["bots"][0]["id"]
         .as_str()
@@ -198,19 +212,26 @@ async fn manual_blocks_a_pending_proposal_but_not_a_direct_request() {
     let id = proposed["structuredContent"]["proposalId"]
         .as_str()
         .unwrap();
-    let body = json!({
-        "previous": { "instructions": "Review designs.", "delegation": "ask" },
-        "instructions": "Review designs.", "delegation": "manual",
-    });
-    let route = format!("PUT {}/{finch}/settings", bots.base);
-    bots.client.data(&route, body).await;
+    let (status, saved) = bots.delegate("ask", "manual").await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(
+        (&saved["data"]["id"], &saved["data"]["delegation"]),
+        (&json!(atlas), &json!("manual"))
+    );
+    assert_eq!(
+        bots.delegate("ask", "ask").await.0,
+        StatusCode::CONFLICT,
+        "a stale save"
+    );
+    let late = bots.propose(&token, "Finch", "Draft the copy").await;
+    refused(&late, "Delegation is set to Manual in this project");
 
     let (status, refused) = bots.decide(&home, id, "approve").await;
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(
         refused["error"],
-        "Finch is set to Manual, so it takes no proposals. Nothing was sent. Decline this \
-         proposal or ask Finch directly."
+        "Delegation is set to Manual in this project. Nothing was sent. Decline this proposal \
+         or ask Finch directly."
     );
     assert_eq!(bots.handoffs(&home).await[0]["status"], "pending");
     assert_eq!(bots.live.sent().len(), 0);

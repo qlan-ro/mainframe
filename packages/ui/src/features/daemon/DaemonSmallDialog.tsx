@@ -42,7 +42,7 @@ function RenameBody({ target, onClose, onConfirm }: BodyProps) {
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Rename daemon</DialogTitle>
+        <DialogTitle>Rename worker</DialogTitle>
         <DialogDescription className="truncate font-mono">{target.host}</DialogDescription>
       </DialogHeader>
       <Input
@@ -50,7 +50,7 @@ function RenameBody({ target, onClose, onConfirm }: BodyProps) {
         value={label}
         onChange={(e) => setLabel(e.target.value)}
         onKeyDown={onKeyDown}
-        placeholder="Daemon name"
+        placeholder="Worker name"
         autoFocus
       />
       <DialogFooter>
@@ -69,12 +69,12 @@ function RemoveBody({ target, onClose, onConfirm }: BodyProps) {
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Remove daemon</DialogTitle>
+        <DialogTitle>Remove worker</DialogTitle>
         <DialogDescription className="truncate font-mono">{target.host}</DialogDescription>
       </DialogHeader>
       <p className="text-sm text-muted-foreground">
-        Removing <strong className="font-semibold text-foreground">{target.label}</strong> deletes its entry and erases
-        its token from the system keyring. The server keeps running — you can pair it again later.
+        Removing <strong className="font-semibold text-foreground">{target.label}</strong> takes it off this list and
+        erases its token from this computer’s keychain. The server keeps running, and you can pair it again later.
       </p>
       <DialogFooter>
         <Button variant="ghost" data-testid="daemon-dialog-cancel" onClick={onClose}>

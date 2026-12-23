@@ -11,6 +11,8 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 mod reloaded;
+mod stop;
+mod stranger;
 
 type Change = fn(&mainframe_db::DatabaseManager, &str, &str);
 

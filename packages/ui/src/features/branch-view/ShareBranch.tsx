@@ -1,26 +1,14 @@
 import { useMemo } from 'react';
-import { Share2 } from 'lucide-react';
-import { ContextMenuItem } from '@/components/ui/context-menu';
 import { mfToast } from '@/lib/toast';
 import { useChatTitle } from '../chat/orchestration/use-session-items';
 import { useCloudAccount } from '../cloud/account';
 import { useSharedWork } from '../cloud/workspace';
+import { useWaitingDevices } from '../device-trust';
 import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { ShareDialog, type ShareOutcome } from '../shared-sessions';
 import { closeShareDialog, useShareRequest, type ShareRequest } from './navigation';
 import { shareControls } from './publish';
 import { refreshShares, shareOfChat, useProjectShares } from './shares';
-import { useShareAction } from './use-share-action';
-
-export function ShareBranchItem({ chatId }: { chatId: string }) {
-  const { label, state, run } = useShareAction(chatId);
-  if (state.kind === 'unavailable') return null;
-  return (
-    <ContextMenuItem data-testid="sessions-ctx-share" onSelect={run}>
-      <Share2 /> <span className="min-w-0 truncate">{label}</span>
-    </ContextMenuItem>
-  );
-}
 
 const DONE: Record<ShareOutcome, string> = {
   shared: 'Shared read-only.',
@@ -35,6 +23,7 @@ function RequestedShare({ request }: { request: ShareRequest }) {
   const controls = useMemo(() => shareControls(scope, port), [scope, port]);
   const title = useChatTitle(chatId ?? '');
   const share = chatId === undefined ? request.share : shareOfChat(shares, scope, chatId);
+  const devices = useWaitingDevices(port, scope.project, share?.sourceId);
   return (
     <ShareDialog
       controls={controls}
@@ -44,6 +33,7 @@ function RequestedShare({ request }: { request: ShareRequest }) {
       projectName={scope.projectName}
       membershipId={scope.member}
       members={members}
+      devices={devices}
       status={status}
       loadError={error}
       onRetry={() => void refreshShares(scope).catch(() => undefined)}

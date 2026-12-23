@@ -3,6 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { CloudMember, CloudProject, CloudTransport } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { CloudWorker } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
+import { resetHostForTesting, setHostForTesting } from '@/lib/host';
+import { FakeHostBridge } from '@/lib/host/fake-adapter';
+import { useSetupView } from '../../worker-setup/view';
 import { ProjectWorkers } from '..';
 
 const project: CloudProject = {
@@ -46,14 +49,13 @@ async function choose(action: RegExp) {
 }
 
 it('shows members only the visible active workers, without roster reads or admin controls', async () => {
-  const add = vi.fn();
   const transport = vi.fn<CloudTransport>().mockResolvedValue(
     data([
       { ...worker, grantedMembershipIds: undefined },
       { ...second, retiredAt: '2026-01-01' },
     ]),
   );
-  render(<ProjectWorkers project={{ ...project, role: 'member' }} transport={transport} onAdd={add} />);
+  render(<ProjectWorkers project={{ ...project, role: 'member' }} transport={transport} />);
   expect(await screen.findByText(worker.name)).toBeVisible();
   expect(screen.queryByText(second.name)).toBeNull();
   expect(screen.queryByRole('button', { name: /Manage access|Add project worker|Retire worker/i })).toBeNull();
@@ -67,8 +69,7 @@ it('revokes and grants a live membership on one worker, replaying an uncertain r
     if (writes === 1) throw new Error('Connection interrupted');
     return data({ ...worker, revision: writes + 2, grantedMembershipIds: writes === 2 ? [] : ['rae-live'] });
   });
-  const add = vi.fn();
-  render(<ProjectWorkers project={project} transport={transport} onAdd={add} />);
+  render(<ProjectWorkers project={project} transport={transport} />);
   const user = await choose(/Revoke access for Rae/);
   const dialog = within(screen.getByRole('alertdialog'));
   expect(dialog.getByText(/Shared links they created/)).toBeVisible();
@@ -84,7 +85,7 @@ it('revokes and grants a live membership on one worker, replaying an uncertain r
   expect(writes[1]).toEqual(writes[0]);
   expect(writes[2]).toMatchObject({ path: grantPath, body: { granted: true, revision: 4 } });
   await user.click(screen.getByRole('button', { name: 'Add project worker' }));
-  expect(add).toHaveBeenCalledOnce();
+  expect(useSetupView.getState().view).toEqual({ kind: 'wizard', projectId: 'studio' });
 });
 
 it('requires a new review after a stale revision and removes a worker only after confirmed retirement', async () => {
@@ -125,7 +126,7 @@ it('drops cached owner controls on denial and retries the list', async () => {
     if (req.method !== 'GET') return error(403, 'owner_required');
     return data(req.path === path ? [worker] : [member]);
   });
-  render(<ProjectWorkers project={project} transport={transport} onAdd={vi.fn()} />);
+  render(<ProjectWorkers project={project} transport={transport} />);
   const user = await choose(/Revoke access for Rae/);
   await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Revoke access' }));
   expect(await screen.findByRole('alert')).toHaveTextContent(/no longer have permission/);
@@ -187,6 +188,37 @@ it('checks only the current member’s workspace and releases the ticket even wh
     expect(screen.queryByText(/Installed on your workspace/)).toBeNull();
     expect(held).toBe(false);
   } finally {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  }
+});
+
+it('starts a worker this Mac installed again before checking it, and says why when it can’t', async () => {
+  vi.stubEnv('VITE_MAINFRAME_WORKER_DOMAIN', 'workers.example');
+  let running = false;
+  const startWorkspace = vi.fn(async (): Promise<{ gatewayPort: number }> => {
+    running = true;
+    return { gatewayPort: 41234 };
+  });
+  const list = async () => [{ workerId: 'native', cloudWorkerId: worker.id }];
+  setHostForTesting(Object.assign(new FakeHostBridge(), { personalWorkers: { list, startWorkspace } }) as never);
+  vi.stubGlobal('fetch', async () =>
+    running ? Response.json({ data: [{ name: 'Codex', installed: true }] }) : new Response(null, { status: 502 }),
+  );
+  const expiresAt = new Date(Date.now() + 300000).toISOString();
+  const transport: CloudTransport = async (req) =>
+    data(req.path === path ? [worker] : { workspaceId: worker.workspaceId, ticket: 'temporary', expiresAt });
+  try {
+    render(<ProjectWorkers project={{ ...project, role: 'member' }} transport={transport} />);
+    const check = await screen.findByRole('button', { name: 'Check setup on Build server' });
+    await userEvent.click(check);
+    expect(await screen.findByText('Installed on your workspace · Codex')).toBeVisible();
+    expect(startWorkspace).toHaveBeenCalledWith('native');
+    startWorkspace.mockRejectedValueOnce({ code: 'host-unreachable', message: 'The server could not be reached.' });
+    await userEvent.click(check);
+    expect(await screen.findByText('The server could not be reached.')).toBeVisible();
+  } finally {
+    resetHostForTesting();
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
   }

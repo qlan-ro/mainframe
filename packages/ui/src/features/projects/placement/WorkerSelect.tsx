@@ -25,6 +25,7 @@ export const choiceLabel = (choices: WorkerChoice[], id: string) =>
 
 interface Props {
   label: string;
+  note?: string;
   testId: string;
   choices: WorkerChoice[];
   /** A worker id; absent follows the default. */
@@ -35,33 +36,42 @@ interface Props {
   onChange: (workerId: string | undefined) => void;
 }
 
-export function WorkerSelect({ label, testId, choices, value, defaultWorker, disabled, onChange }: Props) {
+export function WorkerPicker({ label, testId, choices, value, defaultWorker, disabled, onChange }: Props) {
   const options = [...choices];
   if (value && !choices.some((c) => c.id === value)) options.push({ id: value, label: 'Unpaired worker' });
   return (
+    <Select
+      value={value ?? FOLLOW}
+      disabled={disabled}
+      onValueChange={(next) => onChange(next === FOLLOW ? undefined : next)}
+    >
+      <SelectTrigger aria-label={label} data-testid={testId} className="w-56 shrink-0">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {defaultWorker != null && (
+          <SelectItem value={FOLLOW} data-testid={`${testId}-default`}>
+            Default · {choiceLabel(choices, defaultWorker)}
+          </SelectItem>
+        )}
+        {options.map((c) => (
+          <SelectItem key={c.id} value={c.id} data-testid={`${testId}-${c.id}`}>
+            {c.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+export function WorkerSelect(props: Props) {
+  return (
     <Label className="flex items-center justify-between gap-3">
-      <span className="min-w-0 truncate">{label}</span>
-      <Select
-        value={value ?? FOLLOW}
-        disabled={disabled}
-        onValueChange={(next) => onChange(next === FOLLOW ? undefined : next)}
-      >
-        <SelectTrigger aria-label={label} data-testid={testId} className="w-56">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {defaultWorker != null && (
-            <SelectItem value={FOLLOW} data-testid={`${testId}-default`}>
-              Default · {choiceLabel(choices, defaultWorker)}
-            </SelectItem>
-          )}
-          {options.map((c) => (
-            <SelectItem key={c.id} value={c.id} data-testid={`${testId}-${c.id}`}>
-              {c.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="truncate">{props.label}</span>
+        {props.note && <span className="text-meta leading-normal font-normal text-muted-foreground">{props.note}</span>}
+      </span>
+      <WorkerPicker {...props} />
     </Label>
   );
 }

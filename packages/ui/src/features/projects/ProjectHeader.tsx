@@ -1,6 +1,6 @@
 /** A project's name in the sidebar: opens its Home. Its tools show on hover, over the name's right end. */
 import type { ReactNode } from 'react';
-import { Bot, ChevronDown, ChevronRight, Cloud, Inbox, Loader2, Pin, Plus } from 'lucide-react';
+import { Bot, ChevronDown, ChevronRight, Cloud, CloudOff, Inbox, Loader2, Pin, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   ContextMenu,
@@ -17,12 +17,13 @@ import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { useSharedWork } from '../cloud/workspace';
 import { ProjectAvatar } from '../sessions/ProjectAvatar';
 import { projectColor } from '../sessions/sidebar/project-color';
+import { isHere } from '../sessions/sidebar/sidebar-projects';
 import type { ChatRow, ProjectGroup, ProjectSummary } from './project-tree';
 
 export interface ProjectHeaderActions {
-  openHome: (id: string) => void;
+  openHome: (group: ProjectGroup) => void;
   showBots: (id: string) => void;
-  startSession: (id: string) => void;
+  startSession: (group: ProjectGroup) => void;
   openChat: (row: ChatRow) => void;
   remove: (id: string) => void;
 }
@@ -106,6 +107,10 @@ function Summary({ group, name, openChat }: Pick<Props, 'group' | 'openChat'> & 
   );
 }
 
+/** Only on workers that can't be reached now. The active worker says so for itself. */
+const isOffline = ({ project }: ProjectGroup) =>
+  !!project?.places && !isHere(project) && project.places.every((place) => !place.online);
+
 function Mark({ group }: { group: ProjectGroup }) {
   if (!group.project) return <Inbox aria-hidden className="size-4.5 shrink-0 text-muted-foreground" />;
   return (
@@ -116,7 +121,10 @@ function Mark({ group }: { group: ProjectGroup }) {
 }
 
 function HomeButton({ group, name, openHome }: Pick<Props, 'group' | 'openHome'> & { name: string }) {
-  const shared = !!useSharedWork(group.id)?.project;
+  const work = useSharedWork(group.id);
+  const cloud = group.project?.cloud;
+  const shared = !!work?.project || (!!cloud && !!work?.snapshot?.projects.some((p) => p.id === cloud));
+  const offline = isOffline(group);
   return (
     <button
       type="button"
@@ -130,13 +138,14 @@ function HomeButton({ group, name, openHome }: Pick<Props, 'group' | 'openHome'>
           ? 'group-hover/head:pr-20 group-has-focus-visible/head:pr-20'
           : 'group-hover/head:pr-14 group-has-focus-visible/head:pr-14',
       )}
-      onClick={() => openHome(group.id)}
+      onClick={() => openHome(group)}
     >
       <Mark group={group} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-center gap-1.5">
-          <FadeLabel>{name}</FadeLabel>
+          <FadeLabel className={cn(offline && 'text-muted-foreground')}>{name}</FadeLabel>
           {shared && <Cloud aria-label="Shared project" className="size-3.5 shrink-0 text-muted-foreground" />}
+          {offline && <CloudOff aria-label="Offline" className="size-3.5 shrink-0 text-muted-foreground" />}
         </span>
         {group.current && (
           <FadeLabel
@@ -176,14 +185,18 @@ function HeadMenu({
             >
               Hide from sidebar
             </ContextMenuItem>
-            <ContextMenuSeparator />
-            <ContextMenuItem
-              variant="destructive"
-              data-testid={`project-remove-${group.id}`}
-              onSelect={() => remove(group.id)}
-            >
-              Remove project…
-            </ContextMenuItem>
+            {isHere(group.project) && (
+              <>
+                <ContextMenuSeparator />
+                <ContextMenuItem
+                  variant="destructive"
+                  data-testid={`project-remove-${group.id}`}
+                  onSelect={() => remove(group.id)}
+                >
+                  Remove project…
+                </ContextMenuItem>
+              </>
+            )}
           </>
         )}
       </ContextMenuContent>
@@ -194,6 +207,7 @@ function HeadMenu({
 export function ProjectHeader({ group, foldable, openHome, showBots, startSession, openChat, remove }: Props) {
   const setFolded = useSidebarPrefs((s) => s.setFolded);
   const name = group.project?.name ?? 'No project';
+  const here = !group.project || isHere(group.project);
   return (
     <HeadMenu group={group} name={name} remove={remove}>
       <SidebarGroupLabel
@@ -203,18 +217,20 @@ export function ProjectHeader({ group, foldable, openHome, showBots, startSessio
         <div className="relative flex min-w-0 flex-1 items-center">
           <HomeButton group={group} name={name} openHome={openHome} />
           <div className="pointer-events-none absolute inset-y-0 right-1 flex items-center opacity-0 group-hover/head:pointer-events-auto group-hover/head:opacity-100 group-has-focus-visible/head:pointer-events-auto group-has-focus-visible/head:opacity-100">
-            {group.project && (
+            {here && group.project && (
               <Tool label={`${name} bots`} testId={`project-bots-${group.id}`} onClick={() => showBots(group.id)}>
                 <Bot />
               </Tool>
             )}
-            <Tool
-              label={group.project ? `New session in ${name}` : 'New session without a project'}
-              testId={`project-session-${group.id}`}
-              onClick={() => startSession(group.id)}
-            >
-              <Plus />
-            </Tool>
+            {!isOffline(group) && (
+              <Tool
+                label={group.project ? `New session in ${name}` : 'New session without a project'}
+                testId={`project-session-${group.id}`}
+                onClick={() => startSession(group)}
+              >
+                <Plus />
+              </Tool>
+            )}
             {!group.pinned && <PinTool group={group} name={name} />}
           </div>
         </div>

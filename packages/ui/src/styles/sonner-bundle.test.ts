@@ -4,7 +4,8 @@ import tailwindcss from '@tailwindcss/vite';
 import { build } from 'vite';
 import { expect, it } from 'vitest';
 
-it('bundles fixed toaster positioning in the entry stylesheet', async () => {
+// A real Tailwind build; a loaded machine needs more than the 5s default.
+it('bundles fixed toaster positioning in the entry stylesheet', { timeout: 30_000 }, async () => {
   const result = await build({
     configFile: false,
     plugins: [tailwindcss()],

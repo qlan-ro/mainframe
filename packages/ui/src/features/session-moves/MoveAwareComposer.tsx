@@ -1,8 +1,9 @@
 /**
- * The ordinary transcript composer, or, for a session whose source worker
- * confirms a committed move, a read-only marker that opens the continuation.
+ * The ordinary transcript composer, with a note while the chat is offered to
+ * someone. Once the source worker confirms a committed move, a read-only marker
+ * takes its place: it opens the continuation, or names who took the chat over.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowRightLeft } from 'lucide-react';
 import type { MoveLink } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import { Button } from '@/components/ui/button';
@@ -21,6 +22,11 @@ import { connectDestination, linkDestination } from './destinations';
 import { recoverMove } from './move-flow';
 import { ChangedCheckout, openContinuation } from './open-continuation';
 import { moveRecords } from './recovery';
+import { OfferBanner } from './OfferBanner';
+import { movedToMember } from './person-transfer';
+import { memberName, useOffersStore } from './offers';
+import { useChatOffer } from './use-chat-offer';
+import { useSharedWork } from '../cloud/workspace';
 import { pendingMoves, rememberMove, sourceMoves, useMoveStatus } from './status';
 
 function useRecovery(chatId: string | undefined, localId: string | undefined) {
@@ -92,7 +98,7 @@ function useOpenContinuation(link: MoveLink, localId: string) {
         return;
       }
       setChanged(undefined);
-      mfToast.error(e instanceof Error ? e.message : 'Couldn’t open the continuation.');
+      mfToast.error(e instanceof Error ? e.message : 'Couldn’t open the chat.');
     } finally {
       setBusy(false);
     }
@@ -115,7 +121,7 @@ function MovedNote({ link, localId }: { link: MoveLink; localId: string }) {
         ) : (
           (knownLabel(link.workerId) ?? 'another worker')
         )}{' '}
-        · this original is read-only
+        · This original is read-only
       </span>
       <Button
         size="sm"
@@ -125,8 +131,28 @@ function MovedNote({ link, localId }: { link: MoveLink; localId: string }) {
         data-testid="session-moved-open"
       >
         <ArrowRightLeft />
-        Open continuation
+        Open chat
       </Button>
+    </div>
+  );
+}
+
+function HandedOffNote({ localId, member }: { localId: string; member: string }) {
+  const work = useSharedWork(localId);
+  const members = useOffersStore((s) => (work?.project ? s.projects[work.project.id]?.members : undefined));
+  return (
+    <p data-testid="session-handed-off-note" className="py-2 text-center text-xs text-muted-foreground">
+      {members ? memberName(members, member) : 'Someone in the project'} took this chat over · This original is
+      read-only
+    </p>
+  );
+}
+
+function ReadOnly({ note }: { note: ReactNode }) {
+  return (
+    <div className="flex min-h-0 flex-col">
+      {note}
+      <BottomStrip fixed />
     </div>
   );
 }
@@ -136,11 +162,14 @@ export function MoveAwareComposer(props: { variant: ChatThreadVariant; readOnly:
   const chatId = props.variant === 'main' && !props.readOnly ? chat?.id : undefined;
   useRecovery(chatId, chat?.projectId);
   const link = useMoveStatus(chatId);
-  if (!link || !chat) return <DesktopThreadComposer {...props} />;
+  const sent = useChatOffer(chatId, chat?.projectId);
+  const taken = sent?.offer.status === 'completed' ? sent.offer.recipientId : link && movedToMember(link);
+  if (chat && taken) return <ReadOnly note={<HandedOffNote localId={chat.projectId} member={taken} />} />;
+  if (link && chat) return <ReadOnly note={<MovedNote key={link.moveId} link={link} localId={chat.projectId} />} />;
   return (
-    <div className="flex min-h-0 flex-col">
-      <MovedNote key={link.moveId} link={link} localId={chat.projectId} />
-      <BottomStrip fixed />
-    </div>
+    <>
+      {sent && chat && <OfferBanner key={sent.offer.id} sent={sent} chatId={chat.id} localId={chat.projectId} />}
+      <DesktopThreadComposer {...props} />
+    </>
   );
 }

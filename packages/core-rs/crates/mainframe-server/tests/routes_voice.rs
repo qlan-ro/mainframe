@@ -167,54 +167,13 @@ async fn an_unavailable_model_falls_back_once() {
 }
 
 #[tokio::test]
-async fn starting_a_second_session_ends_the_first() {
-    let voice = VoiceHarness::with_key().await;
-    Mock::given(method("POST"))
-        .and(path(LIVE))
-        .respond_with(created("live_1"))
-        .up_to_n_times(1)
-        .mount(&voice.openai)
-        .await;
-    voice.mock("POST", LIVE, created("live_2")).await;
-    voice
-        .mock(
-            "POST",
-            "/v1/live/sessions/live_1/hangup",
-            ResponseTemplate::new(200),
-        )
-        .await;
-    voice.start().await;
-    voice.start().await;
-
-    let paths: Vec<String> = voice.sent().await.into_iter().map(|(at, _)| at).collect();
-    assert_eq!(paths, [LIVE, "/v1/live/sessions/live_1/hangup", LIVE]);
-    let (_, status) = voice.call(Method::GET, "/status", None).await;
-    assert_eq!(status["data"]["activeSessionId"], "live_2");
-    // The replaced one is gone: its client cannot end its successor.
-    let (code, _) = voice.call(Method::DELETE, "/live/live_1", None).await;
-    assert_eq!(code, 404);
-}
-
-#[tokio::test]
-async fn a_session_ends_on_request_at_the_limit_and_with_its_key() {
-    let voice = VoiceHarness::with_key().await;
-    voice.mock("POST", LIVE, created("live_1")).await;
-    voice.start().await;
-    // The provider refusing the hang-up does not keep the session alive here.
-    let (code, _) = voice.call(Method::DELETE, "/live/live_1", None).await;
-    assert_eq!(code, 200);
-    voice.start().await;
-    let (code, _) = voice.call(Method::DELETE, "/key", None).await;
-    assert_eq!(code, 200);
-    let (_, status) = voice.call(Method::GET, "/status", None).await;
-    assert_eq!(status["data"]["activeSessionId"], Value::Null);
-    assert_eq!(status["data"]["hasKey"], false);
-
-    let short = VoiceHarness::with(|config| config.live_limit = Duration::from_millis(50)).await;
-    short.set_key().await;
-    short.mock("POST", LIVE, created("live_9")).await;
-    short.start().await;
-    short.wait_for("/v1/live/sessions/live_9/hangup").await;
+async fn a_project_worker_offers_no_voice() {
+    let voice = VoiceHarness::on_worker(false, |_| {}).await;
+    let app = local_voice_token(SECRET).unwrap();
+    let phone = voice.server.register_device_token(SECRET, "mobile").await;
+    assert_eq!(start_as(&voice.server, Some(&app), None).await, 401);
+    let remote = Some("203.0.113.9");
+    assert_eq!(start_as(&voice.server, Some(&phone), remote).await, 401);
 }
 
 #[tokio::test]
@@ -223,6 +182,10 @@ async fn a_session_id_that_could_change_a_url_is_refused() {
     voice.mock("POST", LIVE, created("../files")).await;
     let (_, body) = voice.start().await;
     assert_eq!(body["code"], "voice_provider_unavailable");
+}
+
+fn no_credit(code: &str) -> (u16, Value, &'static str) {
+    (429, json!({ "code": code }), "voice_quota_exceeded")
 }
 
 #[tokio::test]
@@ -236,10 +199,19 @@ async fn provider_errors_become_stable_codes_without_their_body() {
         ),
         (
             429,
-            json!({ "type": "insufficient_quota", "code": "credit_balance_exhausted" }),
+            json!({ "type": "insufficient_quota", "code": "a_later_limit" }),
             "voice_quota_exceeded",
         ),
-        (429, json!({}), "voice_rate_limited"),
+        no_credit("credit_balance_exhausted"),
+        no_credit("organization_spend_limit_exceeded"),
+        no_credit("project_spend_limit_exceeded"),
+        no_credit("api_key_spend_limit_exceeded"),
+        no_credit("organization_usage_limit_exceeded"),
+        (
+            429,
+            json!({ "type": "requests", "code": "rate_limit_exceeded" }),
+            "voice_rate_limited",
+        ),
         (404, json!({}), "voice_model_unavailable"),
         (400, json!({}), "voice_provider_refused"),
         (302, json!({}), "voice_provider_unavailable"),

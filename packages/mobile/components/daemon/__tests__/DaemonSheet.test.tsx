@@ -86,7 +86,7 @@ describe('DaemonSheet', () => {
     expect(getByTestId('daemon-sheet-row-s2')).toBeTruthy();
   });
 
-  it('shows the empty state and wires "pair your first server" to onAddServer', () => {
+  it('shows the empty state and wires "pair your first worker" to onAddServer', () => {
     useServersStore.setState({ servers: [], activeId: null, status: {} });
     const onAddServer = vi.fn();
     const { getByTestId } = render(<DaemonSheet visible onClose={vi.fn()} onAddServer={onAddServer} />);
@@ -161,7 +161,7 @@ describe('DaemonSheet', () => {
     expect(getByTestId('daemon-sheet-row-s4').textContent).toContain('Re-pair needed');
   });
 
-  it('routes "Add server…" to onAddServer', () => {
+  it('routes "Add worker…" to onAddServer', () => {
     const onAddServer = vi.fn();
     const { getByTestId } = render(<DaemonSheet visible onClose={vi.fn()} onAddServer={onAddServer} />);
     fireEvent.click(getByTestId('daemon-sheet-add'));

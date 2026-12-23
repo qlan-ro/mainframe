@@ -1,4 +1,6 @@
+mod app_links;
 mod app_setup;
+mod cloud_session;
 mod commands;
 mod daemon_binary;
 mod daemon_launch;
@@ -114,6 +116,9 @@ pub fn run() {
                 if let Some(mgr) = webview.app_handle().try_state::<PreviewManager>() {
                     mgr.kill_all();
                 }
+                if let Some(session) = webview.try_state::<cloud_session::CloudSession>() {
+                    session.release_all();
+                }
             }
         })
         .build(tauri::generate_context!())
@@ -156,7 +161,16 @@ fn ipc_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Syn
         daemons_remove,
         daemon_token_get,
         daemon_token_set,
-        personal_worker::commands::personal_worker_setup,
+        cloud_session::cloud_session_get,
+        cloud_session::cloud_session_set,
+        cloud_session::cloud_session_delete,
+        cloud_session::cloud_session_lock,
+        cloud_session::cloud_session_unlock,
+        app_links::take_opened_link,
+        personal_worker::commands::personal_worker_check_server,
+        personal_worker::commands::personal_worker_install,
+        personal_worker::commands::personal_worker_start,
+        personal_worker::commands::personal_worker_start_workspace,
         personal_worker::commands::personal_worker_reconnect,
         personal_worker::commands::personal_worker_disconnect,
         personal_worker::commands::personal_worker_list,

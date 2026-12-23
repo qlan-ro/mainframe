@@ -70,7 +70,7 @@ pub(super) fn require_adapter(ctx: &AppCtx, adapter_id: &str) -> Result<(), ApiE
     }
 }
 
-/// The bot, after confirming the project exists.
+/// The bot, after confirming the project exists and still has it.
 pub(super) async fn require_bot(
     ctx: &AppCtx,
     project_id: &str,
@@ -78,11 +78,19 @@ pub(super) async fn require_bot(
 ) -> Result<ProjectBot, ApiError> {
     ctx.require_project(project_id).await?;
     let (project, bot) = (project_id.to_owned(), bot_id.to_owned());
-    ctx.core
+    let bot = ctx
+        .core
         .db
         .call(move |db| db.project_bots.get(&project, &bot))
         .await?
-        .ok_or_else(|| ApiError::NotFound("Bot not found".into()))
+        .ok_or_else(|| ApiError::NotFound("Bot not found".into()))?;
+    if bot.removed_at.is_some() {
+        return Err(ApiError::Conflict(format!(
+            "{} was removed. You can still read its conversations.",
+            bot.name
+        )));
+    }
+    Ok(bot)
 }
 
 async fn directory(
@@ -231,6 +239,7 @@ pub fn router() -> Router<Arc<AppCtx>> {
             "/api/projects/{project_id}/bots/{bot_id}/settings",
             put(save_settings),
         )
+        .merge(super::project_bot_edits::router())
         .merge(super::project_bot_chats::router())
         .merge(super::project_bot_skills::router())
 }

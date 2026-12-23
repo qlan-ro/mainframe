@@ -4,5 +4,18 @@
 <dict>
   <key>NSMicrophoneUsageDescription</key>
   <string>Mainframe uses the microphone when you start a voice conversation.</string>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>ro.qlan.mainframe</string>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>mainframe</string>
+      </array>
+    </dict>
+  </array>
 </dict>
 </plist>

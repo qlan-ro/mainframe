@@ -56,6 +56,10 @@ async fn review_is_private_to_the_initiator_and_expires_with_the_request() {
     worker
         .read_until("t-a", &session, |d| d["waiting"] == true)
         .await;
+    let listing = "GET /shared-bot/sessions";
+    let (_, listed) = worker.call(Some("t-b"), listing, Value::Null).await;
+    assert_eq!(listed["data"][0]["waiting"], true, "{listed}");
+    assert!(listed["data"][0].get("permission").is_none(), "{listed}");
     let ask = opaque(&chat, "review-1");
     let path = format!("GET /shared-bot/sessions/{session}/permission/{ask}");
     let review = |ticket| worker.call(Some(ticket), &path, Value::Null);

@@ -22,6 +22,8 @@ import type {
 } from '@qlan-ro/mainframe-types';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import * as bridge from '@/lib/tauri/bridge';
+import { cloudSession, links } from '@/lib/tauri/cloud';
+import { personalWorkers } from '@/lib/tauri/personal-workers';
 import { createTerminal } from '@/lib/tauri/terminal';
 import { mountTauriPreview } from './tauri-preview';
 
@@ -93,7 +95,9 @@ export class TauriAdapter implements HostBridge {
     reportActivity: (state: PresenceState): Promise<void> => bridge.reportActivity(state),
   };
 
-  personalWorkers = bridge.personalWorkers;
+  personalWorkers = personalWorkers;
+  cloudSession = cloudSession;
+  links = links;
 
   daemons = {
     list: (): Promise<DaemonMeta[]> => bridge.daemonsList(),

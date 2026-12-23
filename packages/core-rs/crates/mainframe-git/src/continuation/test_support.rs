@@ -38,6 +38,19 @@ pub(crate) async fn write(dir: &Path, path: &str, text: &str) {
     tokio::fs::write(file, text).await.unwrap();
 }
 
+/// Bytes zlib cannot shrink, so the bundle stays as large as the file.
+pub(crate) fn incompressible(len: usize) -> Vec<u8> {
+    let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+    (0..len.div_ceil(8))
+        .flat_map(|_| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state.to_le_bytes()
+        })
+        .collect()
+}
+
 pub(crate) struct Fixture {
     _dir: tempfile::TempDir,
     pub mac: PathBuf,

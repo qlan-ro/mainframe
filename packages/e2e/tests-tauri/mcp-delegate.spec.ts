@@ -27,7 +27,7 @@
  *   chat-tool-delegate-task-transcript-<taskId> — the child's steps inside the row
  *   sessions-row (data-chat-id) — a sidebar row; the child never gets one
  *   chat-absorbed-message — the delivered result message, which the row shows instead (T1f)
- *   chat-header-parent-link     — the child's "Delegated by" link
+ *   session-action-parent       — opens the child's delegator
  *   workspace-conversation-chat-<chatId> — the task's chat as a workspace tab
  */
 
@@ -106,8 +106,8 @@ test.describe('§mcp-delegate (mock CLI calls the real /mcp endpoint)', () => {
 
     // Moved to the chat column, it links back to its delegator.
     await header.locator('[data-testid^="workspace-chat-promote-"]').click();
-    const parentLink = page.getByTestId('chat-header').getByTestId('chat-header-parent-link');
-    await expect(parentLink).toContainText('Delegated by', { timeout: 15_000 });
+    const parentLink = page.getByTestId('session-action-parent');
+    await expect(parentLink).toHaveAccessibleName(/Delegated by/, { timeout: 15_000 });
     await parentLink.click();
     await expect(page.getByTestId('chat-tool-delegate-task-card')).toBeVisible({ timeout: 15_000 });
   });
