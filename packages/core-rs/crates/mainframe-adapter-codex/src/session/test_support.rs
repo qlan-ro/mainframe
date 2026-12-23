@@ -111,6 +111,10 @@ impl SessionSink for Drawn {
     fn on_permission(&self, request: ControlRequest) {
         self.permissions.lock().unwrap().push(request);
     }
+    fn on_permission_cancelled(&self, request_id: &str) {
+        let mut permissions = self.permissions.lock().unwrap();
+        permissions.retain(|request| request.request_id != request_id);
+    }
     fn on_presentation_update(&self, update: PresentationUpdate) {
         let state = format!("{:?}", update.presentation.state);
         self.events.lock().unwrap().push(state);

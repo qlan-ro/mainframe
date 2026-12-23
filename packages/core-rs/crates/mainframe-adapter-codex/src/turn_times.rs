@@ -49,6 +49,7 @@ fn source_id(id: &str) -> &str {
 fn item_id(item: &ThreadItem) -> Option<&str> {
     Some(match item {
         ThreadItem::AgentMessage(item) => &item.id,
+        ThreadItem::Plan(item) => &item.id,
         ThreadItem::Reasoning(item) => &item.id,
         ThreadItem::CommandExecution(item) => &item.id,
         ThreadItem::FileChange(item) => &item.id,

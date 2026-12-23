@@ -3,6 +3,7 @@
 //! escalation, and the normal forward-and-raise-next path. Split out of
 //! `permission_handler.rs` — a pure move.
 
+use mainframe_adapter_api::adapter::InputQuiescence;
 use mainframe_types::chat_patch::ChatPatch;
 use mainframe_types::sync::LockExt as _;
 use std::sync::{Arc, Mutex};
@@ -105,6 +106,10 @@ impl ChatPermissionHandler {
         };
 
         session.respond_to_permission(response.clone()).await?;
+        // Feedback on a finished Codex plan starts a turn that no send announced.
+        if is_exit_plan_mode(&response) && session.turn_quiescence() == InputQuiescence::Busy {
+            self.event_handler.turn_began(chat_id);
+        }
 
         // Resolve the gate on the chat-surface seam: the facade's gate registry
         // clears the SAME request for every attached connection.

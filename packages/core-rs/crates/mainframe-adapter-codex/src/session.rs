@@ -250,6 +250,8 @@ mod test_support;
 mod command_metadata_tests;
 
 #[cfg(test)]
+mod plan_answer_tests;
+#[cfg(test)]
 mod presentation_exit_tests;
 #[cfg(test)]
 mod question_record_tests;
@@ -264,6 +266,8 @@ mod history;
 mod interrupt;
 #[path = "session_lifecycle.rs"]
 mod lifecycle;
+#[path = "session_plan.rs"]
+mod plan;
 #[path = "session_prompt.rs"]
 mod prompt;
 #[path = "session_spawn.rs"]

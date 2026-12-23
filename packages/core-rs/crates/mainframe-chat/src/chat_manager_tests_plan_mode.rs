@@ -9,6 +9,9 @@ use mainframe_types::adapter::ControlBehavior;
 #[path = "chat_manager_tests_plan_background.rs"]
 mod background;
 
+#[path = "chat_manager_tests_codex_plan.rs"]
+mod codex_plan;
+
 /// Records which `PlanModeActionHandler` method fired, in order, plus the response
 /// each call received — enough to pin the dispatcher's forwarding without
 /// re-testing `ClaudePlanModeHandler`'s own behavior (covered in its own crate).

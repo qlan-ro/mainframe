@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 use mainframe_adapter_api::provider_effort::known_efforts;
 use mainframe_adapter_api::{
     Adapter, AdapterError, AdapterSession, BoxFuture, ForkPinError, ForkPinRequest,
+    PlanModeActionHandler,
 };
 use mainframe_background_tasks::tracker::BackgroundTaskTracker;
 use mainframe_runtime::ResolvedPath;
@@ -119,10 +120,6 @@ impl CodexAdapter {
     /// the field doc comment.
     pub fn set_pin_executable(&self, executable: &str) {
         *self.pin_executable.lock_recover() = executable.to_string();
-    }
-
-    pub fn create_plan_mode_handler(&self) -> CodexPlanModeHandler {
-        CodexPlanModeHandler::new()
     }
 
     /// Codex sessions are imported by scanning rollout JSONL on disk (#430), so this
