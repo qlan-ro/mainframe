@@ -98,7 +98,7 @@ function NameField({ name, onCommit, tokens, testId }: NameFieldProps) {
         onBlur={commit}
         onKeyDown={onKeyDown}
         placeholder="release_notes"
-        className="h-[26px] px-2 py-0 font-mono text-xs"
+        className="h-7 px-2 font-mono text-xs"
       />
       <NameStatus error={error} name={name} testId={testId} />
     </>

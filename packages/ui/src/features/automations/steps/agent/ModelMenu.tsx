@@ -16,6 +16,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { Hint } from '@/components/ui/hint';
 import { useAdapters } from '@/store/adapters';
 import type { AskAgentStep } from '../../contract';
@@ -68,7 +69,7 @@ export function ModelMenu({ adapterId, model, onChange, testId }: ModelMenuProps
             title={label}
             className="min-w-0 shrink"
           >
-            <span className="truncate">{activeModel.label}</span>
+            <FadeLabel>{activeModel.label}</FadeLabel>
           </ChipButton>
         </DropdownMenuTrigger>
       </Hint>
