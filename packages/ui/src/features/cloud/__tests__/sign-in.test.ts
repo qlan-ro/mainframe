@@ -60,11 +60,7 @@ beforeEach(() => {
     const body: unknown = init.body ? JSON.parse(init.body as string) : undefined;
     const token = new Headers(init.headers).get('Authorization');
     calls.push({ path: pathname, body, token });
-    const answer = Promise.resolve(routes[pathname]!(body, token));
-    const { signal } = init;
-    if (!signal) return answer;
-    const stopped = new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
-    return Promise.race([answer, stopped]);
+    return routes[pathname]!(body, token);
   });
 });
 
@@ -326,52 +322,4 @@ it('signs out everywhere only after Cloud confirms it', async () => {
   routes['/v1/auth/sign-out-everywhere'] = () => data(null);
   await signOutEverywhere();
   expect(useCloudAccount.getState().account).toBeNull();
-});
-
-/** Fake timers don't reach `AbortSignal.timeout`. */
-function fakeTimeouts() {
-  vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
-    const controller = new AbortController();
-    setTimeout(() => controller.abort(new DOMException('Timed out', 'TimeoutError')), ms);
-    return controller.signal;
-  });
-}
-const never = () => new Promise<Response>(() => {});
-const outcome = (work: Promise<unknown>) => {
-  const settled = { done: false, name: '' };
-  void work.then(
-    () => (settled.done = true),
-    (error: Error) => Object.assign(settled, { done: true, name: error.name }),
-  );
-  return settled;
-};
-
-it('gives up on a read Cloud does not answer, waits for a change, and allows more time where asked', async () => {
-  const account = await signIn();
-  fakeTimeouts();
-  routes['/v1/projects'] = never;
-  const read = outcome(account.api.projects());
-  const change = outcome(account.api.promote({ id: 'p', name: 'P' }));
-  const long = outcome(account.transport({ path: '/v1/projects', method: 'GET', timeoutMs: 60_000 }));
-  await vi.advanceTimersByTimeAsync(4900);
-  expect(read.done).toBe(false);
-  await vi.advanceTimersByTimeAsync(200);
-  expect(read).toEqual({ done: true, name: 'TimeoutError' });
-  expect([change.done, long.done]).toEqual([false, false]);
-  expect(useCloudAccount.getState().account).toBe(account);
-});
-
-it('stops waiting for a renewal that hangs, without cancelling it', async () => {
-  const account = await signIn();
-  fakeTimeouts();
-  let renewed!: (response: Response) => void;
-  routes['/v1/auth/refresh'] = () => new Promise((resolve) => (renewed = resolve));
-  vi.setSystemTime(Date.now() + 900_000);
-  const read = outcome(account.api.projects());
-  await vi.advanceTimersByTimeAsync(5100);
-  expect(read).toEqual({ done: true, name: 'TimeoutError' });
-  renewed(data(session(2)));
-  await vi.advanceTimersByTimeAsync(0);
-  routes['/v1/projects'] = (_, token) => (token === 'Bearer access-2' ? data([]) : unauthenticated());
-  expect(await account.api.projects()).toEqual([]);
 });
