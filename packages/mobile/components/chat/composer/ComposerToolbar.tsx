@@ -8,6 +8,8 @@ import { ComposerChip } from './ComposerChip';
 import { Spin } from '../../ui/spin';
 import type { ComposerConfig } from './useComposerConfig';
 import type { ComposerSheetView } from './ComposerSheets';
+import { VoiceButton } from '../../voice/VoiceButton';
+import type { VoiceSubject } from '../../../lib/voice/voice-session';
 
 interface ComposerToolbarProps {
   config: ComposerConfig;
@@ -27,6 +29,8 @@ interface ComposerToolbarProps {
   onStop?: () => void;
   /** A send is out and unanswered: its draft stays, and only Stop can act on it. */
   isSending?: boolean;
+  /** The conversation the voice button starts. */
+  voice?: VoiceSubject;
 }
 
 /** Bottom row of the composer card: attach button, config chips, send (or Stop) button. */
@@ -63,6 +67,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
       <ToolbarControls {...props} compactModel={Boolean(steer)} />
       {steer}
       {touch && contextPercent !== undefined ? <ContextGauge percent={contextPercent} /> : contextUsage}
+      {props.voice && !isEditing && !steer && <VoiceButton subject={props.voice} />}
       <View testID="composer-primary-actions">
         <PrimaryAction {...props} />
       </View>

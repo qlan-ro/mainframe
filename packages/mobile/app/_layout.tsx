@@ -16,6 +16,7 @@ import { ConnectionOverlay } from '../components/ConnectionOverlay';
 import { ThemedStatusBar } from '../components/ThemedStatusBar';
 import { RootStack } from '../components/RootStack';
 import { ToastHost } from '../components/ui/toast';
+import { VoiceHost } from '../components/voice/VoiceHost';
 import { settingsHydrated, useSettingsStore } from '../store/settings';
 
 export default function RootLayout() {
@@ -80,6 +81,7 @@ function ConnectedLayout() {
         <TranscriptContainer>
           <RootStack />
         </TranscriptContainer>
+        <VoiceHost />
         <ConnectionOverlay />
         <ToastHost />
       </BottomSheetModalProvider>

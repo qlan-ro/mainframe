@@ -12,6 +12,7 @@ import { useCopiedDrafts } from '../composer/useCopiedDrafts';
 import { HeldBatchChanged } from '../../../lib/transcript-bridge';
 import { Composer } from '../Composer';
 import { useTranscriptHost } from './TranscriptHost';
+import { useChatVoice } from '../../voice/useChatVoice';
 
 export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat }) {
   const { request, state, failure } = useTranscriptHost();
@@ -25,6 +26,7 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
   const sendPending = useDraftSending(draftKey);
   const copies = useCopiedDrafts(chatId, sendPending || editing !== null);
   const current = state.chatId === chatId && !failure;
+  const voice = useChatVoice(chat);
 
   async function issue(command: EmbedComposerCommand) {
     if (!(await request(chatId, command))) throw new Error('The transcript could not confirm the command.');
@@ -66,6 +68,7 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
       )}
       <Composer
         shared
+        voice={voice}
         contextPercent={current ? state.contextPercent : undefined}
         hasMessages={current && state.hasMessages}
         queuedCount={current ? state.queuedCount : 0}

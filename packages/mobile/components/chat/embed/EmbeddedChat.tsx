@@ -19,6 +19,7 @@ import { MV_DARK, MV_LIGHT } from '../../../theme/tokens';
 import { useTranscriptHost } from './TranscriptHost';
 import { useTaskResultToasts } from '../../../hooks/useTaskResultToasts';
 import { useChatFind } from './useChatFind';
+import { ReadingBar } from '../../voice/ReadingBar';
 
 const failureMessages = {
   assets: 'The bundled transcript could not be prepared.',
@@ -100,6 +101,7 @@ function ChatDock({
       {/* Hidden, not unmounted: the draft, its attachments and any quote wait for the find bar to close. */}
       <View style={search.searching ? styles.hidden : styles.dockBody}>
         <ActiveTasksStrip chatId={chatId} />
+        <ReadingBar chatId={chatId} />
         {!readOnly && <AgentOutboxChip chatId={chatId} />}
         {readOnly ? <ReadOnlyFooter /> : <EmbeddedComposer chatId={chatId} chat={chat} />}
       </View>

@@ -27,6 +27,8 @@ import type { PickerItem } from '../../hooks/useContextPicker';
 import { clearSentDraft, isDraftSending, setDraftSending, useDraftSending } from '../../store/composer-drafts';
 import { useComposerQuoteStore } from '../../store/composer-quote';
 import { formatQuotedMessage } from '../../lib/message-text';
+import type { VoiceSubject } from '../../lib/voice/voice-session';
+import { VoiceSlot } from '../voice/VoiceSlot';
 
 export interface SelectedImage {
   uri: string;
@@ -64,6 +66,8 @@ interface ComposerProps {
   /** Stop was tapped and the run has not settled yet. */
   isStopping?: boolean;
   onStop?: () => void;
+  /** Offers voice in this conversation. */
+  voice?: VoiceSubject;
 }
 
 export const Composer = memo(function Composer({
@@ -88,6 +92,7 @@ export const Composer = memo(function Composer({
   isWorking,
   isStopping,
   onStop,
+  voice,
 }: ComposerProps) {
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
@@ -208,6 +213,7 @@ export const Composer = memo(function Composer({
               shadowRadius: shared ? 5 : 22,
             }}
           >
+            {voice && <VoiceSlot subject={voice} />}
             {isEditing ? <EditingBanner onCancel={() => onEndEdit?.()} /> : null}
 
             {quote ? <QuotePill quote={quote} onDismiss={clearQuote} /> : null}
@@ -264,6 +270,7 @@ export const Composer = memo(function Composer({
               isStopping={isStopping}
               onStop={onStop}
               isSending={sending || saving}
+              voice={voice}
             />
           </View>
         </View>

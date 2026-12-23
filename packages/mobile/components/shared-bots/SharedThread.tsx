@@ -1,5 +1,6 @@
-import { useEffect } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { useEffect, useMemo } from 'react';
+import { Volume2 } from 'lucide-react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import { useSharedBotSession, type SessionState } from '../../hooks/useSharedBotSession';
@@ -7,10 +8,15 @@ import type { Account } from '../../lib/cloud/account';
 import { audienceText, personName, refreshSharedDirectory, type SharedProject } from '../../lib/shared-bots/directory';
 import { draftKey, forgetDraft } from '../../lib/shared-bots/drafts';
 import type { BotRow } from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
+import { useUniwind } from 'uniwind';
+import { MV_DARK, MV_LIGHT } from '../../theme/tokens';
 import { NavBar } from '../ui/nav-bar';
 import { Text } from '../ui/text';
 import { BotComposer } from './BotComposer';
 import { RunControls } from './RunControls';
+import { ReadingBar } from '../voice/ReadingBar';
+import { readAloud } from '../../lib/voice/read-aloud';
+import { sharedBotSubject } from '../../lib/voice/subjects';
 
 type Props = { account: Account; entry: SharedProject; bot: SharedBot; sessionId?: string };
 
@@ -37,11 +43,13 @@ function Transcript({
   sender,
   botName,
   empty,
+  chatId,
 }: {
   rows: BotRow[];
   sender: string;
   botName: string;
   empty: string;
+  chatId: string;
 }) {
   if (rows.length === 0)
     return (
@@ -63,6 +71,7 @@ function Transcript({
               {labels[row.role]}
             </Text>
             {!row.complete && <Text className="text-mv-13 text-mv-accent">Writing…</Text>}
+            {row.complete && row.role === 'assistant' && <ReadRow text={row.text} chatId={chatId} />}
           </View>
           <Text selectable className="text-mv-15 text-mv-text">
             {row.text}
@@ -70,6 +79,21 @@ function Transcript({
         </View>
       ))}
     </View>
+  );
+}
+
+function ReadRow({ text, chatId }: { text: string; chatId: string }) {
+  const { theme } = useUniwind();
+  return (
+    <Pressable
+      testID="shared-bot-read"
+      accessibilityRole="button"
+      accessibilityLabel="Read aloud"
+      hitSlop={12}
+      onPress={() => void readAloud(chatId, text)}
+    >
+      <Volume2 size={16} color={(theme === 'dark' ? MV_DARK : MV_LIGHT).text3} />
+    </Pressable>
   );
 }
 
@@ -87,6 +111,7 @@ export function SharedThread({ account, entry, bot, sessionId }: Props) {
   const { state, send, ...actions } = useSharedBotSession(scope, bot, sessionId);
   const draft = draftKey(account.profile.id, entry.project.id, mine, bot.id);
   useForgetOnLoss(state.status === 'lost', draft);
+  const voice = useMemo(() => sharedBotSubject(account, entry, bot, draft), [account, entry, bot, draft]);
   const session = state.status === 'ready' ? state.session : undefined;
   const owner = session?.membershipId ?? mine;
   const initiator = owner === mine;
@@ -114,13 +139,16 @@ export function SharedThread({ account, entry, bot, sessionId }: Props) {
             rows={session?.rows ?? []}
             sender={starter}
             botName={bot.name}
+            chatId={bot.id}
             empty={`Ask ${bot.name} something. This is your own conversation with the shared bot.`}
           />
         </ScrollView>
       )}
       {session && <RunControls session={session} initiator={initiator} starter={starter} {...actions} />}
+      <ReadingBar chatId={bot.id} />
       {writable && (
         <BotComposer
+          voice={voice}
           draft={draft}
           botName={bot.name}
           audience={audienceText(entry, bot.workerId)}
