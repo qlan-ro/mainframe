@@ -19,8 +19,12 @@ import { useLayoutStore } from '@/store/layout';
 import { buildLaunchScope } from '@/lib/launch-scope';
 import { runTabForConfig } from './run-tab-for-config';
 
+export type LaunchConfigsState = 'loading' | 'ready' | 'failed';
+
 export interface UseLaunchConfigsResult {
   configs: LaunchConfiguration[];
+  /** Whether `configs` is this project's list, or it is still being read or couldn't be. */
+  configsState: LaunchConfigsState;
   statusData: LaunchStatusData | null;
   refetch: () => void;
 }
@@ -91,6 +95,7 @@ export function useLaunchConfigs(
 ): UseLaunchConfigsResult {
   const [configs, setConfigs] = useState<LaunchConfiguration[]>([]);
   const [statusData, setStatusData] = useState<LaunchStatusData | null>(null);
+  const [answer, setAnswer] = useState<{ projectId: string; state: LaunchConfigsState }>();
   const [tick, setTick] = useState(0);
 
   const refetch = useCallback(() => setTick((t) => t + 1), []);
@@ -118,6 +123,7 @@ export function useLaunchConfigs(
       .then(([cfgs, statuses]) => {
         if (cancelled) return;
         setConfigs(cfgs);
+        setAnswer({ projectId, state: 'ready' });
         setStatusData(statuses);
 
         const sandbox = useSandboxStore.getState();
@@ -147,12 +153,16 @@ export function useLaunchConfigs(
           seedOutputBuffer(scope, name, statuses.outputBuffer?.[name]);
         }
       })
-      .catch((err) => console.warn('[launch] configs/statuses fetch failed', err));
+      .catch((err) => {
+        console.warn('[launch] configs/statuses fetch failed', err);
+        if (!cancelled) setAnswer({ projectId, state: 'failed' });
+      });
 
     return () => {
       cancelled = true;
     };
   }, [port, projectId, chatId, tick]);
 
-  return { configs, statusData, refetch };
+  const configsState = answer && answer.projectId === projectId ? answer.state : 'loading';
+  return { configs, configsState, statusData, refetch };
 }

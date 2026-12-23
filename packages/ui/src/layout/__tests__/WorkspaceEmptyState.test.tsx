@@ -1,12 +1,15 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { LaunchConfiguration } from '@qlan-ro/mainframe-types';
+import type { LaunchConfiguration, LaunchProcessStatus } from '@qlan-ro/mainframe-types';
 import { onSurfaceIntent } from '@/store/surface-intents';
 
 const project = vi.hoisted(() => ({
   configs: [] as LaunchConfiguration[],
   recent: [] as { path: string; status: string }[],
-  handleLaunch: vi.fn(),
+  configsState: 'ready',
+  scopeStatuses: {} as Record<string, LaunchProcessStatus>,
+  handleActivate: vi.fn(),
+  handleStop: vi.fn(),
 }));
 vi.mock('@/features/sessions/use-active-identity', () => ({
   useActiveIdentity: () => ({ projectId: 'proj-1', chatId: 'chat-1' }),
@@ -15,13 +18,20 @@ vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPor
 vi.mock('@/features/run/use-launch-actions', () => ({ useLaunchActions: () => project }));
 vi.mock('@/features/files/use-recent-files', () => ({ useRecentFiles: () => project.recent }));
 
+const setUp = vi.hoisted(() => vi.fn());
+vi.mock('@/features/run/use-set-up-launch-configs', async (original) => ({
+  ...(await original<object>()),
+  useSetUpLaunchConfigs: () => setUp,
+}));
+
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorkspaceEmptyState } from '../WorkspaceEmptyState';
 
 const receive = vi.fn();
 let unsubscribe: () => void;
 beforeEach(() => {
   vi.clearAllMocks();
-  Object.assign(project, { configs: [], recent: [] });
+  Object.assign(project, { configs: [], configsState: 'ready', scopeStatuses: {}, recent: [] });
   unsubscribe = onSurfaceIntent(receive);
 });
 afterEach(() => unsubscribe());
@@ -48,14 +58,31 @@ it('opens what each row names', () => {
   }
   for (const name of ['dev', 'worker']) {
     fireEvent.click(row(`launch-${name}`));
-    expect(project.handleLaunch).toHaveBeenLastCalledWith(expect.objectContaining({ name }));
+    expect(project.handleActivate).toHaveBeenLastCalledWith(expect.objectContaining({ name }));
   }
 });
 
-it('drops the Recent section and says so when there are no changed files or launch configs', () => {
-  render(<WorkspaceEmptyState />);
+it('marks a live launch config and stops it from its own button', () => {
+  project.configs = [{ name: 'dev', preview: true }, { name: 'worker' }] as LaunchConfiguration[];
+  project.scopeStatuses = { worker: 'running' };
+  render(<WorkspaceEmptyState />, { wrapper: TooltipProvider });
+  expect(row('launch-dev')).toHaveTextContent('devpreview');
+  expect(row('launch-worker')).toHaveTextContent('workerrunning');
+  fireEvent.click(screen.getByRole('button', { name: /^Stop / }));
+  expect(project.handleStop).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ name: 'worker' }));
+  expect(project.handleActivate).not.toHaveBeenCalled();
+});
+
+it('drops the Recent section with no changed files, and offers to set up launch configs once it knows there are none', () => {
+  project.configsState = 'loading';
+  const app = render(<WorkspaceEmptyState />);
   expect(screen.queryByText('Recent')).toBeNull();
-  expect(screen.getByText('No launch configs found.')).toBeInTheDocument();
+  expect(screen.queryByText('Set up launch configurations')).toBeNull();
+  project.configsState = 'ready';
+  app.unmount();
+  render(<WorkspaceEmptyState />);
+  fireEvent.click(screen.getByRole('button', { name: 'Set up launch configurations' }));
+  expect(setUp).toHaveBeenCalledOnce();
 });
 
 it('Open URL… takes a web address only, marks anything else until it is edited, and Escape leaves', () => {

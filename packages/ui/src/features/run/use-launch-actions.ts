@@ -16,15 +16,20 @@ import { startLaunchConfig, stopLaunchConfig } from '@/lib/api/launch';
 import { buildLaunchScope } from '@/lib/launch-scope';
 import { useSandboxStore } from '@/store/sandbox';
 import { useLayoutStore } from '@/store/layout';
-import { useLaunchConfigs } from './use-launch-configs';
+import { setConsoleDrawerOpen } from './console-drawer';
+import { isLaunchStatusLive } from './derive-launch-control';
+import { useLaunchConfigs, type LaunchConfigsState } from './use-launch-configs';
 import { runTabForConfig } from './run-tab-for-config';
 
 export interface UseLaunchActionsResult {
   configs: LaunchConfiguration[];
+  configsState: LaunchConfigsState;
   /** Status by config name for the active project/worktree scope. */
   scopeStatuses: Record<string, LaunchProcessStatus>;
   selectedConfigName: string | null;
   handleLaunch: (config: LaunchConfiguration) => void;
+  /** What a click on a config's row does: opens the console of a live one, starts any other. */
+  handleActivate: (config: LaunchConfiguration) => void;
   handleStop: (config: LaunchConfiguration) => void;
   refetch: () => void;
 }
@@ -34,7 +39,7 @@ export function useLaunchActions(
   projectId: string | undefined,
   chatId: string | undefined,
 ): UseLaunchActionsResult {
-  const { configs, statusData, refetch } = useLaunchConfigs(port, projectId, chatId);
+  const { configs, configsState, statusData, refetch } = useLaunchConfigs(port, projectId, chatId);
   const processStatuses = useSandboxStore((s) => s.processStatuses);
   const selectedConfigByScope = useSandboxStore((s) => s.selectedConfigByScope);
   const setSelectedConfig = useSandboxStore((s) => s.setSelectedConfig);
@@ -104,5 +109,21 @@ export function useLaunchActions(
     [port, projectId, chatId, refetch],
   );
 
-  return { configs, scopeStatuses, selectedConfigName, handleLaunch, handleStop, refetch };
+  const handleActivate = (config: LaunchConfiguration) => {
+    if (!isLaunchStatusLive(scopeStatuses[config.name])) return handleLaunch(config);
+    addRunTab(runTabForConfig(config, scopeKey));
+    // A preview's console is the drawer under the page.
+    if (config.preview && scopeKey) setConsoleDrawerOpen(scopeKey, config.name, true);
+  };
+
+  return {
+    configs,
+    configsState,
+    scopeStatuses,
+    selectedConfigName,
+    handleLaunch,
+    handleActivate,
+    handleStop,
+    refetch,
+  };
 }

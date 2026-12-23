@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronDown, Trash2 } from 'lucide-react';
 import { useSandboxStore, type LogEntry } from '@/store/sandbox';
+import { setConsoleDrawerOpen, useConsoleDrawerOpen } from './console-drawer';
 import { selectLogs } from './select-logs';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -139,7 +140,7 @@ export function ConsolePane({ scopeKey, processName, variant = 'full' }: Console
   const entries = selectLogs(logsOutput, scopeKey, processName);
 
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [expanded, setExpanded] = useState(false);
+  const expanded = useConsoleDrawerOpen(scopeKey, processName);
   const { height, onPointerDown, onPointerMove, onPointerUp } = useDrawerResize(DRAWER_DEFAULT_H);
 
   // Auto-scroll to the bottom whenever new entries arrive (when the body is shown).
@@ -163,7 +164,7 @@ export function ConsolePane({ scopeKey, processName, variant = 'full' }: Console
           <button
             data-testid="run-console-drawer-toggle"
             type="button"
-            onClick={() => setExpanded((v) => !v)}
+            onClick={() => setConsoleDrawerOpen(scopeKey, processName, !expanded)}
             className="flex min-w-0 flex-1 items-center gap-2 text-left"
           >
             <ChevronDown

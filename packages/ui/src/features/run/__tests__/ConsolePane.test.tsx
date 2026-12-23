@@ -1,11 +1,13 @@
 import { beforeEach, expect, it } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { useSandboxStore } from '@/store/sandbox';
+import { resetConsoleDrawers } from '../console-drawer';
 import { ConsolePane } from '../ConsolePane';
 
 const SCOPE = 'proj-1:/repo';
 
-beforeEach(() =>
+beforeEach(() => {
+  resetConsoleDrawers();
   useSandboxStore.setState({
     logsOutput: [
       { seq: 1, scopeKey: SCOPE, name: 'dev', data: 'Starting server…', stream: 'stdout' },
@@ -13,8 +15,8 @@ beforeEach(() =>
       { seq: 3, scopeKey: SCOPE, name: 'api', data: 'other process', stream: 'stdout' },
       { seq: 4, scopeKey: 'proj-2:/other', name: 'dev', data: 'other scope', stream: 'stdout' },
     ],
-  }),
-);
+  });
+});
 
 it('shows the process’s own lines as selectable text, marks stderr, and clears only those', () => {
   render(<ConsolePane scopeKey={SCOPE} processName="dev" />);
