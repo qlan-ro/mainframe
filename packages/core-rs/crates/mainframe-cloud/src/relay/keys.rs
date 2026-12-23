@@ -3,12 +3,26 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use mainframe_branch_channel::Peer;
 use rusqlite::{OptionalExtension, Transaction, params};
 
-pub(crate) fn register(tx: &Transaction<'_>, access: &Access, key: &str) -> Result<Peer, ApiError> {
-    if key.len() != 43
-        || !URL_SAFE_NO_PAD
-            .decode(key)
+/// Keys and invitation proofs are both 32 bytes. Cloud cannot check more than that.
+fn is_opaque(value: &str) -> bool {
+    value.len() == 43
+        && URL_SAFE_NO_PAD
+            .decode(value)
             .is_ok_and(|b| b.len() == 32 && b != [0; 32])
-    {
+}
+
+pub(crate) fn proof(value: &str) -> Result<(), ApiError> {
+    if is_opaque(value) {
+        return Ok(());
+    }
+    Err(ApiError::bad_request(
+        "invalid_proof",
+        "Update Mainframe and use the complete invitation link.",
+    ))
+}
+
+pub(crate) fn register(tx: &Transaction<'_>, access: &Access, key: &str) -> Result<Peer, ApiError> {
+    if !is_opaque(key) {
         return Err(ApiError::bad_request(
             "invalid_key",
             "Check the device key.",

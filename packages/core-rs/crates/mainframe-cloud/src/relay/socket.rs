@@ -1,18 +1,21 @@
-use super::{Relay, missing};
+use super::{Relay, meter::Meter, missing};
 use crate::{ApiError, CloudStore};
 use axum::{
     extract::{
         State,
-        ws::{Message, WebSocket, WebSocketUpgrade},
+        ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade},
     },
     http::{HeaderMap, header},
     response::Response,
 };
+use mainframe_branch_channel::{Kind, UNVERIFIED};
 use std::sync::Weak;
 use tokio::{
     sync::oneshot::Receiver,
-    time::{Duration, Instant, interval, timeout},
+    time::{Duration, Instant, interval_at, sleep, timeout},
 };
+
+const HEARTBEAT: Duration = Duration::from_secs(5);
 
 pub(crate) async fn upgrade(
     State(store): State<CloudStore>,
@@ -41,6 +44,7 @@ pub(crate) async fn upgrade(
 
 pub(super) async fn pair(
     relay: Weak<Relay>,
+    kind: Kind,
     id: String,
     worker: Receiver<WebSocket>,
     viewer: Receiver<WebSocket>,
@@ -52,7 +56,7 @@ pub(super) async fn pair(
         })
         .await
         {
-            forward(&mut a, &mut b).await;
+            forward(&mut a, &mut b, Meter::new(kind)).await;
         }
     };
     tokio::select! {biased; _=cancel=>{}, _=run=>{}}
@@ -70,8 +74,20 @@ async fn send(socket: &mut WebSocket, msg: Message) -> bool {
     )
 }
 
-async fn forward(a: &mut WebSocket, b: &mut WebSocket) {
-    let mut heartbeat = interval(Duration::from_secs(5));
+/// Passes on that one device has not confirmed the other, then lets the peer read it before closing.
+async fn decline(socket: &mut WebSocket) {
+    let frame = CloseFrame {
+        code: UNVERIFIED,
+        reason: "".into(),
+    };
+    if send(socket, Message::Close(Some(frame))).await {
+        let rest = async { while let Some(Ok(_)) = socket.recv().await {} };
+        drop(timeout(Duration::from_secs(2), rest).await);
+    }
+}
+
+async fn forward(a: &mut WebSocket, b: &mut WebSocket, mut meter: Meter) {
+    let mut heartbeat = interval_at(Instant::now() + HEARTBEAT, HEARTBEAT);
     let mut last = [Instant::now(); 2];
     let mut data = Instant::now();
     loop {
@@ -85,15 +101,23 @@ async fn forward(a: &mut WebSocket, b: &mut WebSocket) {
             }
         };
         last[side] = Instant::now();
+        let target = if side == 0 { &mut *b } else { &mut *a };
         match item {
             Some(Ok(Message::Binary(bytes))) if bytes.len() >= 16 => {
+                let Some(pause) = meter.admit(bytes.len(), Instant::now()) else {
+                    break;
+                };
+                sleep(pause).await;
                 data = Instant::now();
-                let target = if side == 0 { &mut *b } else { &mut *a };
                 if !send(target, Message::Binary(bytes)).await {
                     break;
                 }
             }
             Some(Ok(Message::Ping(_) | Message::Pong(_))) => {}
+            Some(Ok(Message::Close(Some(frame)))) if frame.code == UNVERIFIED => {
+                decline(target).await;
+                break;
+            }
             _ => break,
         }
     }

@@ -37,6 +37,8 @@ pub struct Invitation {
     pub project_name: String,
     pub inviter_name: String,
     pub inviter: mainframe_branch_channel::Peer,
+    /// The inviter's proof for the invitee's device. Cloud cannot check it.
+    pub proof: String,
     pub expires_at: String,
 }
 

@@ -22,6 +22,10 @@ pub(super) fn routes() -> Router<CloudStore> {
             "/handoffs/{offer}/withdraw",
             post(|state, caller, path| decide(state, caller, path, Decision::Withdraw)),
         )
+        .route(
+            "/handoffs/{offer}/complete",
+            post(|state, caller, path| decide(state, caller, path, Decision::Complete)),
+        )
 }
 
 async fn list(

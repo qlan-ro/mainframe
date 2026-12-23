@@ -20,6 +20,7 @@ mod cloud;
 mod end;
 mod frame;
 mod health;
+mod relay;
 mod rows;
 mod sender;
 mod viewer;
@@ -186,7 +187,7 @@ pub(crate) fn router(ctx: &Arc<AppCtx>) -> Router<Arc<AppCtx>> {
             "/api/projects/{project}/branch-sources/{chat}",
             get(preview).post(publish),
         )
-        .merge(viewer::routes())
+        .merge(relay::routes())
         .layer(Extension(cloud))
         .layer(axum::middleware::from_fn(crate::middleware::private))
 }

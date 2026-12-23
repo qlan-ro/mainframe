@@ -1,17 +1,21 @@
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{Duration, SecondsFormat, Utc};
+use mainframe_branch_channel::PeerIds;
 use rusqlite::{OptionalExtension, Row, Transaction, params};
+use sha2::{Digest, Sha256};
 
-use crate::access::{project_not_found, project_view, require_member};
+use crate::access::{project_view, require_member};
 use crate::error::ApiError;
 use crate::identity::VerifiedMember;
 use crate::model::{Invitation, Project};
 use crate::projects::insert_membership;
+use crate::relay::keys;
 use crate::secret::{generate, hash};
 use crate::store::{ensure_user, new_id, now};
 
 const INVITATION_DAYS: i64 = 7;
 const SELECT: &str =
-    "SELECT i.id, i.project_id, p.name, u.name, i.expires_at, i.status, i.membership_id, m.id, u.id, i.public_key
+    "SELECT i.id, i.project_id, p.name, u.name, i.expires_at, i.status, i.membership_id, m.id, u.id, i.public_key, i.proof
      FROM invitations i JOIN projects p ON p.id = i.project_id
      JOIN memberships m ON m.id=i.invited_by JOIN users u ON u.id=m.user_id";
 
@@ -33,6 +37,7 @@ fn read(row: &Row<'_>) -> rusqlite::Result<Stored> {
                 user_id: row.get(8)?,
                 public_key: row.get::<_, Option<String>>(9)?.unwrap_or_default(),
             },
+            proof: row.get::<_, Option<String>>(10)?.unwrap_or_default(),
             expires_at: row.get(4)?,
         },
         status: row.get(5)?,
@@ -73,17 +78,19 @@ pub(crate) fn create(
     member: &VerifiedMember,
     project_id: &str,
     public_key: &str,
+    proof: &str,
 ) -> Result<Created, ApiError> {
     let access = require_member(tx, member, project_id)?.require_owner()?;
-    crate::relay::keys::register(tx, &access, public_key)?;
+    keys::register(tx, &access, public_key)?;
+    keys::proof(proof)?;
     let id = new_id();
     let link = format!("mainframe://invite#{}", generate());
     let expires =
         (Utc::now() + Duration::days(INVITATION_DAYS)).to_rfc3339_opts(SecondsFormat::Millis, true);
     tx.execute(
-        "INSERT INTO invitations (id, project_id, link_hash, invited_by, status, created_at, expires_at,public_key)
-         VALUES (?1, ?2, ?3, ?4, 'pending', ?5, ?6,?7)",
-        params![id, project_id, hash(&link), access.membership_id(), now(), expires,public_key],
+        "INSERT INTO invitations (id, project_id, link_hash, invited_by, status, created_at, expires_at,public_key,proof)
+         VALUES (?1, ?2, ?3, ?4, 'pending', ?5, ?6,?7,?8)",
+        params![id, project_id, hash(&link), access.membership_id(), now(), expires,public_key,proof],
     )?;
     let stored = find(tx, "i.id = ?1", &[&id])?.ok_or_else(ApiError::internal)?;
     Ok(Created {
@@ -176,10 +183,36 @@ fn lookup(tx: &Transaction<'_>, link: &str) -> Result<Stored, ApiError> {
     .ok_or_else(not_found)
 }
 
-pub(crate) fn preview(tx: &Transaction<'_>, link: &str) -> Result<Invitation, ApiError> {
+/// The membership this person gets if they accept. Known in advance, so their device can prove it.
+fn reserved(invitation: &str, user: &str) -> String {
+    let hash = Sha256::digest(format!("{invitation}/{user}"));
+    let mut id = URL_SAFE_NO_PAD.encode(hash);
+    id.truncate(21);
+    id
+}
+
+#[derive(serde::Serialize)]
+pub(crate) struct Preview {
+    #[serde(flatten)]
+    invitation: Invitation,
+    invitee: PeerIds,
+}
+
+pub(crate) fn preview(
+    tx: &Transaction<'_>,
+    member: &VerifiedMember,
+    link: &str,
+) -> Result<Preview, ApiError> {
+    let user_id = ensure_user(tx, member)?;
     let stored = lookup(tx, link)?;
     pending(&stored)?;
-    Ok(stored.invitation)
+    Ok(Preview {
+        invitee: PeerIds {
+            membership_id: reserved(&stored.invitation.id, &user_id),
+            user_id,
+        },
+        invitation: stored.invitation,
+    })
 }
 
 fn pending(stored: &Stored) -> Result<(), ApiError> {
@@ -225,13 +258,26 @@ fn reject_former_member(
     Ok(())
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct Acceptance {
+    link: String,
+    public_key: String,
+    proof: String,
+}
+
 /// Accepts an invitation into a new membership. Repeating it while that
 /// membership is live returns the same project; it never revives ended access.
 pub(crate) fn accept(
     tx: &Transaction<'_>,
     member: &VerifiedMember,
-    link: &str,
+    Acceptance {
+        link,
+        public_key,
+        proof,
+    }: &Acceptance,
 ) -> Result<Project, ApiError> {
+    keys::proof(proof)?;
     let user_id = ensure_user(tx, member)?;
     let stored = lookup(tx, link)?;
     let project_id = stored.invitation.project_id.as_str();
@@ -247,14 +293,17 @@ pub(crate) fn accept(
     }
     pending(&stored)?;
     reject_former_member(tx, &stored.invitation.id, &user_id)?;
-    let membership_id = insert_membership(tx, project_id, &user_id, "member")?;
+    let membership_id = reserved(&stored.invitation.id, &user_id);
+    insert_membership(tx, &membership_id, project_id, &user_id, "member")?;
     crate::workers::join(tx, project_id, &membership_id)?;
-    let project = project_view(tx, &user_id, project_id)?.ok_or_else(project_not_found)?;
+    let access = require_member(tx, member, project_id)?;
+    keys::register(tx, &access, public_key)?;
     tx.execute(
-        "UPDATE invitations SET status = 'accepted', membership_id = ?2 WHERE id = ?1",
-        params![stored.invitation.id, project.membership_id],
+        "UPDATE invitations SET status='accepted',membership_id=?2,invitee_key=?3,invitee_proof=?4
+         WHERE id=?1",
+        params![stored.invitation.id, membership_id, public_key, proof],
     )?;
-    Ok(project)
+    Ok(access.project)
 }
 
 pub(crate) fn decline(tx: &Transaction<'_>, link: &str) -> Result<(), ApiError> {

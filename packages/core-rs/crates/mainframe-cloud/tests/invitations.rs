@@ -1,6 +1,6 @@
 mod endings;
 
-use crate::support::{Harness, ISSUES, NORTHWIND, person};
+use crate::support::{Harness, ISSUES, NORTHWIND, device, person};
 use axum::http::StatusCode;
 use serde_json::json;
 
@@ -20,16 +20,16 @@ async fn preview_names_the_inviter_without_granting_access_or_exposing_the_link(
         .create_northwind()
         .await
         .fails(StatusCode::CONFLICT, "project_exists");
-    let created = owner
-        .post(INVITES, json!({"publicKey":"AQ".repeat(21)+"A"}))
-        .await;
+    let created = owner.post(INVITES, device()).await;
     let link = created.str("link");
     assert!(link.starts_with("mainframe://invite#"));
     let preview = guest.post(PREVIEW, json!({"link":link})).await;
     assert_eq!(preview.str("inviterName"), "Owner");
     assert_eq!(preview.str("projectName"), "Northwind");
     assert!(preview.data().get("link").is_none());
-    assert_eq!(owner.list(INVITES).await, [preview.data().clone()]);
+    let mut listed = preview.data().clone();
+    let invitee = listed.as_object_mut().unwrap().remove("invitee").unwrap();
+    assert_eq!(owner.list(INVITES).await, [listed]);
     assert!(guest.list("/v1/projects").await.is_empty());
     for path in [NORTHWIND, ISSUES, INVITES] {
         guest.get(path).await.fails(NOT_FOUND, "project_not_found");
@@ -44,9 +44,14 @@ async fn preview_names_the_inviter_without_granting_access_or_exposing_the_link(
         .fails(StatusCode::CONFLICT, "already_member");
     let joined = guest.accept(&link).await;
     assert_eq!(joined.str("role"), "member");
+    assert_eq!(
+        invitee,
+        json!({"userId":guest.get("/v1/me").await.str("id"),"membershipId":joined.str("membershipId")}),
+        "the device proves the membership before it exists"
+    );
     assert_eq!(joined.data(), guest.accept(&link).await.data());
     guest
-        .post(INVITES, json!({"publicKey":"AQ".repeat(21)+"A"}))
+        .post(INVITES, device())
         .await
         .fails(StatusCode::FORBIDDEN, "owner_required");
     assert!(owner.list(INVITES).await.is_empty());
@@ -77,9 +82,7 @@ async fn withdrawn_declined_and_expired_links_have_no_access() {
     let owner = h.client(&person("Owner"));
     let guest = h.client(&person("Guest"));
     owner.create_northwind().await.data();
-    let invite = owner
-        .post(INVITES, json!({"publicKey":"AQ".repeat(21)+"A"}))
-        .await;
+    let invite = owner.post(INVITES, device()).await;
     let revoke = format!("{INVITES}/{}", invite.str("id"));
     guest
         .delete(&revoke)

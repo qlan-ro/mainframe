@@ -1,21 +1,51 @@
 use crate::{
-    Device, Error, Grant, Kind, Side,
+    Device, Error, Grant, Kind, Refusal, Side,
     device::{decode, noise},
+    trust,
 };
 use futures_util::{SinkExt, StreamExt};
 use reqwest::Url;
+use rustls_platform_verifier::BuilderVerifierExt;
+use std::sync::Arc;
 use tokio::{
+    io::{AsyncRead, AsyncWrite},
     net::TcpStream,
     time::{Duration, timeout},
 };
+use tokio_rustls::{
+    TlsConnector,
+    rustls::{ClientConfig, crypto::aws_lc_rs, pki_types::ServerName},
+};
 use tokio_tungstenite::{
-    MaybeTlsStream, WebSocketStream, client_async_tls_with_config,
-    tungstenite::{Message, client::IntoClientRequest, protocol::WebSocketConfig},
+    WebSocketStream, client_async_with_config,
+    tungstenite::{
+        Message,
+        client::IntoClientRequest,
+        protocol::{CloseFrame, WebSocketConfig},
+    },
 };
 
-type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
+trait Io: AsyncRead + AsyncWrite + Unpin + Send + Sync {}
+impl<T: AsyncRead + AsyncWrite + Unpin + Send + Sync> Io for T {}
+
+type Socket = WebSocketStream<Box<dyn Io>>;
+/// WebSocket close code: the device that closes has not confirmed the other one.
+pub const UNVERIFIED: u16 = 4001;
 const TIMEOUT: Duration = Duration::from_secs(20);
 const MAX: usize = 33 * 1024;
+
+/// Trusts what the operating system trusts, like the other Cloud requests.
+async fn secure(host: &str, stream: TcpStream) -> Result<Box<dyn Io>, Error> {
+    let provider = Arc::new(aws_lc_rs::default_provider());
+    let config = ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .and_then(|builder| builder.with_platform_verifier())
+        .map_err(std::io::Error::other)?
+        .with_no_client_auth();
+    let name = ServerName::try_from(host.to_owned()).map_err(|_| Error::Protocol)?;
+    let connector = TlsConnector::from(Arc::new(config));
+    Ok(Box::new(connector.connect(name, stream).await?))
+}
 
 async fn dial(endpoint: &str, ticket: &str) -> Result<Socket, Error> {
     let mut url = Url::parse(endpoint).map_err(|_| Error::Protocol)?;
@@ -56,7 +86,11 @@ async fn dial(endpoint: &str, ticket: &str) -> Result<Socket, Error> {
         .read_buffer_size(8192)
         .write_buffer_size(0)
         .max_write_buffer_size(MAX + 128);
-    client_async_tls_with_config(request, stream, Some(config), None)
+    let stream = match scheme {
+        "wss" => secure(host, stream).await?,
+        _ => Box::new(stream),
+    };
+    client_async_with_config(request, stream, Some(config))
         .await
         .map(|p| p.0)
         .map_err(|_| Error::Closed)
@@ -68,6 +102,9 @@ async fn read(ws: &mut Socket) -> Result<Vec<u8>, Error> {
             Some(Ok(Message::Binary(data))) => return Ok(data.to_vec()),
             Some(Ok(Message::Ping(_))) => ws.flush().await.map_err(|_| Error::Closed)?,
             Some(Ok(Message::Pong(_))) => {}
+            Some(Ok(Message::Close(Some(frame)))) if u16::from(frame.code) == UNVERIFIED => {
+                return Err(Error::Refused);
+            }
             _ => return Err(Error::Closed),
         }
     }
@@ -85,9 +122,46 @@ pub struct Channel {
     state: snow::TransportState,
     pub(crate) kind: Kind,
     pub(crate) side: Side,
+    pub(crate) incoming: Option<(usize, Vec<u8>)>,
+}
+
+/// Tells the other device to show its code. Carries no content, and a lost signal only delays the next try.
+async fn decline(endpoint: String, ticket: String) {
+    let signal = async {
+        let mut ws = dial(&endpoint, &ticket).await?;
+        let frame = CloseFrame {
+            code: UNVERIFIED.into(),
+            reason: "".into(),
+        };
+        ws.close(Some(frame)).await.map_err(|_| Error::Closed)?;
+        while let Some(Ok(_)) = ws.next().await {}
+        Ok::<_, Error>(())
+    };
+    drop(timeout(TIMEOUT, signal).await);
+}
+
+async fn handshake(
+    ws: &mut Socket,
+    mut exchange: snow::HandshakeState,
+) -> Result<snow::TransportState, Error> {
+    while !exchange.is_handshake_finished() {
+        if exchange.is_my_turn() {
+            let mut buf = vec![0; 128];
+            let n = exchange.write_message(&[], &mut buf)?;
+            write(ws, buf, n).await?;
+        } else {
+            let packet = read(ws).await?;
+            if packet.len() != 48 || exchange.read_message(&packet, &mut [0; 128])? != 0 {
+                return Err(Error::Identity);
+            }
+        }
+    }
+    Ok(exchange.into_transport_mode()?)
 }
 
 impl Device {
+    /// Opens a stream to a device this one already trusts. For an unknown key it sends
+    /// only a refusal, so the other person can compare the code too.
     pub async fn connect(
         &self,
         endpoint: &str,
@@ -100,47 +174,53 @@ impl Device {
     }
 
     async fn open(&self, endpoint: &str, grant: &Grant, side: Side) -> Result<Channel, Error> {
-        let b = &grant.binding;
-        let (local, remote) = match side {
-            Side::Owner => (&b.owner, &b.viewer),
-            Side::Viewer => (&b.viewer, &b.owner),
-        };
-        if local.public_key != self.public_key() {
-            return Err(Error::Identity);
+        if let Err(error) = self.authorize(grant, side).await {
+            if matches!(error, Error::Unverified(_)) {
+                tokio::spawn(decline(endpoint.into(), grant.ticket.clone()));
+            }
+            return Err(error);
         }
-        self.check(remote, false).await?;
-        let prologue = serde_json::to_vec(&("mainframe/relay/1", b, &grant.connection_id))
+        let binding = &grant.binding;
+        let (_, remote) = binding.ends(side);
+        let prologue = serde_json::to_vec(&("mainframe/relay/1", binding, &grant.connection_id))
             .map_err(|_| Error::Protocol)?;
         let key = decode(&remote.public_key)?;
         let builder = noise()?
             .local_private_key(self.private())?
             .remote_public_key(&key)?
             .prologue(&prologue)?;
-        let mut exchange = match side {
+        let exchange = match side {
             Side::Viewer => builder.build_initiator()?,
             Side::Owner => builder.build_responder()?,
         };
         let mut ws = dial(endpoint, &grant.ticket).await?;
-        while !exchange.is_handshake_finished() {
-            if exchange.is_my_turn() {
-                let mut buf = vec![0; 128];
-                let n = exchange.write_message(&[], &mut buf)?;
-                write(&mut ws, buf, n).await?;
-            } else {
-                let packet = read(&mut ws).await?;
-                if packet.len() != 48 || exchange.read_message(&packet, &mut [0; 128])? != 0 {
-                    return Err(Error::Identity);
-                }
-            }
-        }
-        let state = exchange.into_transport_mode()?;
-        self.check(remote, true).await?;
+        let state = match handshake(&mut ws, exchange).await {
+            Err(Error::Refused) => return Err(self.refused(grant, side).await?),
+            state => state?,
+        };
+        let peer = remote.clone();
+        self.stored(move |dir| trust::settle(dir, &peer)).await?;
         Ok(Channel {
             ws,
             state,
-            kind: b.kind,
+            kind: binding.kind,
             side,
+            incoming: None,
         })
+    }
+
+    /// The other person still has to confirm this device. An owner lists the viewer, so it can show the code.
+    async fn refused(&self, grant: &Grant, side: Side) -> Result<Error, Error> {
+        let (local, remote) = grant.binding.ends(side);
+        if side == Side::Viewer {
+            let code = trust::code(local, remote)?;
+            let peer = remote.clone();
+            return Ok(Error::WaitingForOwner(Box::new(Refusal { code, peer })));
+        }
+        let grant = grant.clone();
+        self.stored(move |dir| trust::note(dir, &grant, side, true))
+            .await?;
+        Ok(Error::Refused)
     }
 }
 

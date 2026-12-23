@@ -1,8 +1,10 @@
 mod access;
+mod join;
+mod trust;
 use tokio::sync::Notify;
 mod transfers;
 use super::{SHARES, SOURCE, grant};
-use crate::support::{Harness, NORTHWIND, Team, team};
+use crate::support::{Client, Harness, NORTHWIND, Team};
 use axum::http::StatusCode;
 use mainframe_branch_channel::{Channel, Device, Error, Grant, Side, transcript::Snapshot};
 use serde_json::{Value, json};
@@ -73,13 +75,13 @@ async fn tap(
 impl Live {
     async fn new() -> Self {
         let h = Harness::new();
-        let team = team(&h).await;
+        let owner = Device::load(&h.dir.path().join("owner")).await.unwrap();
+        let viewer = Device::load(&h.dir.path().join("viewer")).await.unwrap();
+        let team = join::join(&h, &owner, &viewer).await;
         let server = listener().await;
         let address = server.local_addr().unwrap();
         let app = mainframe_cloud::router(h.store.clone());
         tokio::spawn(async move { axum::serve(server, app).await.unwrap() });
-        let owner = Device::load(&h.dir.path().join("owner")).await.unwrap();
-        let viewer = Device::load(&h.dir.path().join("viewer")).await.unwrap();
         let id = team.james.post(SHARES, grant()).await.str("id");
         let base = format!("{SHARES}/{id}");
         let ticket = team
@@ -112,12 +114,12 @@ impl Live {
     }
 
     async fn grant(&self) -> Grant {
-        let key = self.viewer.public_key();
-        let data = self
-            .team
-            .olivia
-            .post(&format!("{}/relay", self.base), json!({"publicKey":key}))
-            .await;
+        self.grant_for(&self.team.olivia, &self.viewer).await
+    }
+
+    async fn grant_for(&self, client: &Client, device: &Device) -> Grant {
+        let key = json!({"publicKey":device.public_key()});
+        let data = client.post(&format!("{}/relay", self.base), key).await;
         serde_json::from_value(data.data().clone()).unwrap()
     }
 
@@ -211,12 +213,16 @@ async fn pinned_keys_survive_reconnect_and_block_substitution() {
     let viewer = Device::load(&live.h.dir.path().join("viewer"))
         .await
         .unwrap();
-    let mut g = live.grant().await;
-    g.binding.owner.public_key = live.viewer.public_key();
-    assert!(matches!(
-        viewer.connect(&live.endpoint, &g, Side::Viewer).await,
-        Err(Error::KeyChanged)
-    ));
+    let other = Device::load(&live.h.dir.path().join("other"))
+        .await
+        .unwrap();
+    for field in ["userId", "membershipId", "publicKey"] {
+        let mut g = serde_json::to_value(live.grant().await).unwrap();
+        g["binding"]["owner"][field] = json!(other.public_key());
+        let g = serde_json::from_value(g).unwrap();
+        let result = viewer.connect(&live.endpoint, &g, Side::Viewer).await;
+        assert!(matches!(result, Err(Error::Unverified(_))), "{field}");
+    }
 }
 
 #[tokio::test]
