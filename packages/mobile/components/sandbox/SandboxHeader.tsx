@@ -6,6 +6,7 @@ import { ChevronLeft, RefreshCw, Maximize2, Play, Square, RotateCcw } from 'luci
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MV_DARK, MV_LIGHT, MV_MONO, MV_SHADOWS } from '../../theme/tokens';
+import { ChromeBtn } from '../ui/chrome-btn';
 import { Spin } from '../ui/spin';
 
 export interface ConfigStatusItem {
@@ -36,38 +37,6 @@ const STATUS_DOT: Record<string, 'green' | 'amber' | 'text4' | 'red'> = {
   stopped: 'text4',
   failed: 'red',
 };
-
-function ChromeBtn({
-  icon: Icon,
-  color,
-  onPress,
-  testID,
-}: {
-  icon: typeof Play;
-  color: string;
-  onPress?: () => void;
-  testID: string;
-}) {
-  const { theme: colorScheme } = useUniwind();
-  const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
-  return (
-    <Pressable
-      testID={testID}
-      onPress={onPress}
-      hitSlop={7}
-      style={{
-        width: 30,
-        height: 30,
-        borderRadius: 15,
-        backgroundColor: t.chipBg,
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
-    >
-      <Icon color={color} size={15} />
-    </Pressable>
-  );
-}
 
 export function SandboxHeader({
   configName,
@@ -105,15 +74,16 @@ export function SandboxHeader({
       <View className="min-h-11 flex-row items-center justify-between px-2.5">
         <Pressable
           testID={`${testID}-back`}
+          accessibilityRole="button"
           onPress={() => router.back()}
           hitSlop={7}
           className="flex-row items-center gap-0.5 px-1.5 py-1.5"
         >
           <ChevronLeft size={24} strokeWidth={2.5} color={t.accent} />
-          <Text style={{ color: t.accent, fontSize: 17, lineHeight: 22 }}>Chat</Text>
+          <Text style={{ color: t.accent, fontSize: 17, lineHeight: 22 }}>Sessions</Text>
         </Pressable>
 
-        <View className="absolute left-20 right-20 items-center" pointerEvents="none">
+        <View className="absolute left-28 right-28 items-center" pointerEvents="none">
           <Text numberOfLines={1} style={{ color: t.text, fontSize: 17, fontWeight: '600' }}>
             {configName}
           </Text>
@@ -139,14 +109,38 @@ export function SandboxHeader({
         <View className="flex-row items-center gap-2 pr-1">
           {isRunning ? (
             <>
-              <ChromeBtn testID={`${testID}-restart`} icon={RotateCcw} color={t.text2} onPress={onRestart} />
-              <ChromeBtn testID={`${testID}-stop`} icon={Square} color={t.red} onPress={onStop} />
+              <ChromeBtn
+                testID={`${testID}-restart`}
+                label={`Restart ${configName}`}
+                icon={RotateCcw}
+                color={t.text2}
+                onPress={onRestart}
+              />
+              <ChromeBtn
+                testID={`${testID}-stop`}
+                label={`Stop ${configName}`}
+                icon={Square}
+                color={t.red}
+                onPress={onStop}
+              />
             </>
           ) : (
-            <ChromeBtn testID={`${testID}-run`} icon={Play} color={t.green} onPress={onRun} />
+            <ChromeBtn
+              testID={`${testID}-run`}
+              label={`Run ${configName}`}
+              icon={Play}
+              color={t.green}
+              onPress={onRun}
+            />
           )}
           {isPreview ? (
-            <ChromeBtn testID={`${testID}-fullscreen`} icon={Maximize2} color={t.text2} onPress={onToggleFullscreen} />
+            <ChromeBtn
+              testID={`${testID}-fullscreen`}
+              label="Full screen"
+              icon={Maximize2}
+              color={t.text2}
+              onPress={onToggleFullscreen}
+            />
           ) : null}
         </View>
       </View>
@@ -159,7 +153,13 @@ export function SandboxHeader({
                 {tunnelUrl.replace(/^https?:\/\//, '')}
               </Text>
             </View>
-            <ChromeBtn testID={`${testID}-refresh`} icon={RefreshCw} color={t.text2} onPress={onRefresh} />
+            <ChromeBtn
+              testID={`${testID}-refresh`}
+              label="Reload preview"
+              icon={RefreshCw}
+              color={t.text2}
+              onPress={onRefresh}
+            />
           </View>
         ) : null}
 
@@ -171,8 +171,12 @@ export function SandboxHeader({
                 <Pressable
                   key={c.name}
                   testID={`${testID}-segment-${c.name}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${c.name}, ${c.status}`}
+                  accessibilityState={{ selected }}
+                  hitSlop={{ top: 8, bottom: 8 }}
                   onPress={() => onSelectConfig(c.name)}
-                  className="flex-1 flex-row items-center justify-center gap-1.5 rounded-[7px] py-[6px]"
+                  className="min-w-0 flex-1 flex-row items-center justify-center gap-1.5 rounded-[7px] py-[6px]"
                   style={
                     selected
                       ? {
@@ -197,7 +201,9 @@ export function SandboxHeader({
                     }}
                   />
                   <Text
+                    numberOfLines={1}
                     style={{
+                      flexShrink: 1,
                       fontFamily: MV_MONO,
                       fontSize: 12,
                       fontWeight: '600',

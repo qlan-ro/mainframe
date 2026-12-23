@@ -1,6 +1,6 @@
 import type { LaunchConfigRow } from '../../lib/api';
 import { useCallback, useMemo } from 'react';
-import { View, Pressable } from 'react-native';
+import { View } from 'react-native';
 import { Text } from '../ui/text';
 import { BottomSheetFlatList } from '@gorhom/bottom-sheet';
 import { Play, Square, RotateCcw } from 'lucide-react-native';
@@ -8,11 +8,16 @@ import { useUniwind } from 'uniwind';
 import { useSandboxStore, filterByProject } from '../../store/sandbox';
 import { MV_DARK, MV_LIGHT, MV_MONO } from '../../theme/tokens';
 import { Sheet, SheetTitle } from '../ui/sheet';
+import { ChromeBtn } from '../ui/chrome-btn';
+import { LaunchListNotice } from './LaunchListNotice';
 import { Divider } from '../ui/group';
 
 interface LaunchConfigSheetProps {
   projectId: string;
   configs: LaunchConfigRow[];
+  /** Whether `configs` is the project's list, or it is still being read or couldn't be. */
+  state?: 'loading' | 'ready' | 'failed';
+  onReload?: () => void;
   visible: boolean;
   onClose: () => void;
   onRun: (name: string) => void;
@@ -20,45 +25,11 @@ interface LaunchConfigSheetProps {
   onRestart: (name: string) => void;
 }
 
-function ChromeBtn({
-  icon: Icon,
-  color,
-  disabled,
-  onPress,
-  testID,
-}: {
-  icon: typeof Play;
-  color: string;
-  disabled?: boolean;
-  onPress?: () => void;
-  testID: string;
-}) {
-  const { theme: colorScheme } = useUniwind();
-  const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
-  return (
-    <Pressable
-      testID={testID}
-      onPress={onPress}
-      disabled={disabled}
-      hitSlop={7}
-      style={{
-        width: 30,
-        height: 30,
-        borderRadius: 15,
-        backgroundColor: t.chipBg,
-        alignItems: 'center',
-        justifyContent: 'center',
-        opacity: disabled ? 0.4 : 1,
-      }}
-    >
-      <Icon color={color} size={15} />
-    </Pressable>
-  );
-}
-
 export function LaunchConfigSheet({
   projectId,
   configs,
+  state = 'ready',
+  onReload = () => {},
   visible,
   onClose,
   onRun,
@@ -96,6 +67,7 @@ export function LaunchConfigSheet({
               <>
                 <ChromeBtn
                   testID={`launch-config-restart-${item.name}`}
+                  label={`Restart ${item.name}`}
                   icon={RotateCcw}
                   color={t.text2}
                   disabled={status === 'starting'}
@@ -103,6 +75,7 @@ export function LaunchConfigSheet({
                 />
                 <ChromeBtn
                   testID={`launch-config-stop-${item.name}`}
+                  label={`Stop ${item.name}`}
                   icon={Square}
                   color={t.red}
                   onPress={() => onStop(item.name)}
@@ -111,6 +84,7 @@ export function LaunchConfigSheet({
             ) : (
               <ChromeBtn
                 testID={`launch-config-run-${item.name}`}
+                label={`Run ${item.name}`}
                 icon={Play}
                 color={isFailed ? t.red : t.green}
                 onPress={() => onRun(item.name)}
@@ -134,13 +108,7 @@ export function LaunchConfigSheet({
           keyExtractor={(item) => item.name}
           renderItem={renderItem}
           ItemSeparatorComponent={Divider}
-          ListEmptyComponent={
-            <View className="items-center justify-center px-4 py-8">
-              <Text className="text-center text-mv-15 text-mv-text-3">
-                No launch configs found.{'\n'}Add a launch.json to your project.
-              </Text>
-            </View>
-          }
+          ListEmptyComponent={<LaunchListNotice state={state} onRetry={onReload} />}
         />
       </View>
     </Sheet>
