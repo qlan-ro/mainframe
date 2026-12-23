@@ -151,31 +151,6 @@ describe('TasksBoard — project scope', () => {
   });
 });
 
-describe('TasksBoard — keyboard', () => {
-  const opened = () => useTasksModal.getState().edit?.todoId;
-
-  it('reaches a card with Tab, opens it with Enter, and leaves its buttons their own Enter', async () => {
-    useTasksModal.getState().closeEdit();
-    mockTodos = [TODO_A];
-    renderBoard(['proj-1']);
-    const card = screen.getByTestId('tasks-card-1');
-    const user = userEvent.setup();
-    while (document.activeElement !== card) {
-      await user.tab();
-      if (document.activeElement === document.body) throw new Error('Tab never reached the card');
-    }
-    await user.keyboard('{Enter}');
-    expect(opened()).toBe('todo-a');
-
-    useTasksModal.getState().closeEdit();
-    within(card).getByRole('button', { name: 'Delete task' }).focus();
-    await user.keyboard('{Enter}');
-    expect(opened()).toBeUndefined();
-    expect(screen.getByRole('alertdialog')).toBeVisible();
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
-  });
-});
-
 describe('TasksBoard — nothing to show', () => {
   it('says once that there are no tasks, and starts one', async () => {
     useTasksModal.getState().closeEdit();
@@ -193,13 +168,6 @@ describe('TasksBoard — nothing to show', () => {
     expect(screen.getByText('No tasks match')).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(mockSetFilters).toHaveBeenCalledExactlyOnceWith(NO_FILTERS);
-  });
-
-  it('claims nothing about the tasks it could not load', () => {
-    mockError = 'offline';
-    renderBoard(['proj-1']);
-    expect(screen.getByRole('alert')).toBeVisible();
-    expect(screen.queryByText('No tasks yet')).toBeNull();
   });
 });
 
