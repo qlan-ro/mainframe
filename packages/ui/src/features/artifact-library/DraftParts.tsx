@@ -64,7 +64,7 @@ export function EditorPanel({
         <FileIcon className="size-6 text-muted-foreground" aria-hidden />
         <p className="text-sm font-medium text-foreground">Binary file is read-only</p>
         <p className="text-xs text-muted-foreground">
-          {path} cannot be edited as text. Switch to a text file in this bundle to make edits.
+          {path} cannot be edited as text. Switch to a text file to make edits.
         </p>
       </div>
     );

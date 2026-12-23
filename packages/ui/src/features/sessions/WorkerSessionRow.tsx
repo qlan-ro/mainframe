@@ -20,6 +20,7 @@ import type { LinkedTreeRow } from '../projects/project-tree';
 import { workerLabel } from '../projects/placement/worker-client';
 import { useHasMoved } from '../session-moves/moved-sessions';
 import { sameSession, useIsSelectionElsewhere, useOpening } from './navigation-turn';
+import { useColumnGuest, workerRowKey } from './new-thread/column-guest';
 import { sessionRef } from './runtime/worker-sessions';
 import { RowHoverActions } from './SessionRowHoverActions';
 import { SessionRowRename } from './SessionRowRename';
@@ -121,7 +122,8 @@ function Menu({ session, offline, onRename, children }: MenuProps) {
 function useIsPicked(session: Session): boolean {
   const ref = sessionRef(session.workerId, session.item);
   const elsewhere = useIsSelectionElsewhere(ref.chatId);
-  return useOpening((s) => sameSession(s.session, ref)) && !elsewhere;
+  const opening = useOpening((s) => sameSession(s.session, ref)) && !elsewhere;
+  return useColumnGuest()?.row === workerRowKey(ref.workerId, ref.chatId) || opening;
 }
 
 export function WorkerSessionRow({ row, session }: { row: LinkedTreeRow; session: Session }) {

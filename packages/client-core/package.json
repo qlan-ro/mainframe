@@ -12,6 +12,7 @@
     "./test/voice-fakes": "./tests/voice/fakes.ts",
     "./test/synthetic-history": "./tests/synthetic-history.ts",
     "./sessions/*": "./src/sessions/*.ts",
+    "./projects/*": "./src/projects/*.ts",
     "./api/*": "./src/api/*.ts",
     "./side-band/*": "./src/side-band/*.ts",
     "./voice/*": "./src/voice/*.ts"

@@ -1,10 +1,14 @@
 //! My Work hands one explicit text to a project coordinator: only that text
 //! and the project's own instructions reach the new project chat, once.
 
+use std::sync::Arc;
+
 use reqwest::StatusCode;
 use serde_json::json;
 
 use super::Bots;
+use crate::chat_test_support::StubAdapter;
+use crate::external_mcp::test_support::Refresh;
 
 const ROUTE: &str = "POST /api/my-work/handoffs";
 
@@ -110,4 +114,16 @@ async fn refuses_a_stale_target_or_assistant_before_creating_a_chat() {
         (bots.chat_count().await, bots.live.sent().len()),
         (before, 0)
     );
+}
+
+#[tokio::test]
+async fn a_bot_without_a_provider_answers_on_the_first_installed_one() {
+    let bots = Bots::with_adapter("bot-installed", StubAdapter::live("codex")).await;
+    let registry = &bots.client.ctx.core.adapter_registry;
+    registry.configure_refresh(Arc::new(Refresh));
+    registry.seed_static_snapshots();
+    registry.allow_refresh();
+    registry.refresh_all().await;
+    let chat = format!("GET /api/chats/{}", bots.home().await);
+    assert_eq!(bots.client.data(&chat, "").await["adapterId"], "codex");
 }

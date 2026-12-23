@@ -49,7 +49,7 @@ impl Resources {
         );
         let services = Services {
             attachments: Arc::new(AttachmentStore::new(data_dir.join("attachments"))),
-            push: Arc::new(push_service(&bound.db).await),
+            push: Arc::new(push_service(&bound.db, PushService::new()).await),
             watcher: Arc::new(watcher),
         };
 
@@ -70,9 +70,9 @@ impl Resources {
 
 /// The push service with the tokens paired phones registered before the last
 /// exit. A token Expo stops accepting is cleared from its device row too.
-async fn push_service(db: &Db) -> PushService {
+async fn push_service(db: &Db, push: PushService) -> PushService {
     let forget = db.clone();
-    let push = PushService::new().with_dropped_handler(Box::new(move |device_id, token| {
+    let push = push.with_dropped_handler(Box::new(move |device_id, token| {
         let db = forget.clone();
         tokio::spawn(async move {
             let cleared = db
@@ -83,6 +83,12 @@ async fn push_service(db: &Db) -> PushService {
             }
         });
     }));
+    let worker_id = db.call(|db| db.project_bots.consult_origin()).await;
+    let push = push.with_worker_id(
+        worker_id
+            .inspect_err(|err| tracing::warn!(error = %err, "pushes will not name this worker"))
+            .ok(),
+    );
     match db.call(|db| db.devices.push_tokens()).await {
         Ok(tokens) => {
             for (device_id, push_token) in tokens {

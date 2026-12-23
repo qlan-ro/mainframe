@@ -11,7 +11,7 @@
  *    excluded) has appeared.
  *  - At least one project, because with none the app renders its first-run hero
  *    instead of a chat surface, and the session rail the tour points at doesn't
- *    mount at all. That screen already carries its own "Add project" call to
+ *    mount at all. That screen already carries its own "Create project" call to
  *    action, so nothing is lost by waiting: adding the first project puts the
  *    workspace into the state the tour describes, and the tour follows.
  *

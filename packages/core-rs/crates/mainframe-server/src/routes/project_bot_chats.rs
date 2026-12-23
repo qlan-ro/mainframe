@@ -12,7 +12,7 @@ use serde::Deserialize;
 use mainframe_types::chat::{Chat, NO_PROJECT_ID, NewChat};
 use mainframe_types::project_bots::ProjectBot;
 
-use super::project_bots::{require_adapter, require_bot};
+use super::project_bots::{adapter_or_default, require_bot};
 use crate::ctx::AppCtx;
 use crate::respond::{ApiError, ok};
 use crate::routes::body::RequestJson;
@@ -21,7 +21,6 @@ use crate::routes::body::RequestJson;
 mod consults;
 #[path = "assistant_handoffs.rs"]
 mod handoffs;
-const FALLBACK_ADAPTER: &str = "claude";
 
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -39,17 +38,10 @@ pub(super) async fn provider(
     model: Option<String>,
 ) -> Result<(String, Option<String>), ApiError> {
     let picked = adapter_id.or_else(|| bot.adapter_id.clone());
-    let adapter_id = match picked.filter(|id| !id.is_empty()) {
-        Some(id) => id,
-        None => ctx
-            .core
-            .db
-            .call(|db| db.settings.get("general", "defaultAdapterId"))
-            .await?
-            .unwrap_or_else(|| FALLBACK_ADAPTER.to_owned()),
-    };
-    require_adapter(ctx, &adapter_id)?;
-    Ok((adapter_id, model.or_else(|| bot.model.clone())))
+    Ok((
+        adapter_or_default(ctx, picked).await?,
+        model.or_else(|| bot.model.clone()),
+    ))
 }
 
 /// A project-root chat under the provider's defaults, titled `title`.

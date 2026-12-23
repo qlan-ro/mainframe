@@ -7,6 +7,7 @@ import { WorkerSetupHost } from '@/features/worker-setup/WorkerSetupHost';
 import { InvitationLinkHost } from '@/features/cloud/InvitationLinkHost';
 import { WorkerHost } from '@/features/daemon/WorkerHost';
 import { CloudSync } from '@/features/cloud/workspace';
+import { WorkerLinks } from '@/features/projects/WorkerLinks';
 import { ReleaseForks } from '@/features/cloud/release-forks';
 import { lazy, Suspense, useEffect } from 'react';
 import { AssistantRuntimeProvider, useAui } from '@assistant-ui/react';
@@ -247,6 +248,7 @@ function RuntimeBody({ port }: { port: number }) {
       </Suspense>
       <WorkerHost />
       <CloudSync />
+      <WorkerLinks port={port} />
       <ReleaseForks />
       <BranchHost />
       <MoveHost />

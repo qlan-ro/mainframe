@@ -9,7 +9,7 @@ export interface ProjectSetup {
   instructions: string;
   /** How many project notes this person keeps. They stay private. */
   notes: number;
-  /** Makes the instructions the team's. Safe to repeat. */
+  /** Makes the instructions everyone's. Safe to repeat. */
   share: (project: CloudProject, instructions: string) => Promise<void>;
 }
 
@@ -25,13 +25,13 @@ interface Props {
 
 function explain(fits: boolean, included: boolean) {
   if (!fits)
-    return 'They are longer than team instructions can be, so they stay private. You can share a shorter version later in General.';
+    return 'They are too long to share, so they stay private. You can share a shorter version later in General.';
   return included
     ? 'Every member can read them, and all bots in this project follow them.'
     : 'They stay private, and bots stop following them. You can share them later in General.';
 }
 
-/** Lets the owner see the instructions that become the team's, and leave them out. */
+/** Lets the owner see the instructions everyone will follow, and leave them out. */
 export function ExistingSetup({ setup, included, disabled, include }: Props) {
   const { instructions, notes } = setup;
   const fits = shareable(setup);
@@ -59,8 +59,8 @@ export function ExistingSetup({ setup, included, disabled, include }: Props) {
       )}
       {notes > 0 && (
         <p className="text-meta text-muted-foreground" data-testid="cloud-team-private-notes">
-          Your {notes === 1 ? 'project note stays' : `${notes} project notes stay`} private. Only your own bots read{' '}
-          {notes === 1 ? 'it' : 'them'}.
+          Your {notes === 1 ? 'note' : `${notes} notes`} in Project knowledge {notes === 1 ? 'stays' : 'stay'} private.
+          Only your own bots read {notes === 1 ? 'it' : 'them'}.
         </p>
       )}
     </div>

@@ -131,6 +131,23 @@ impl ProjectsRepository {
         Ok(())
     }
 
+    /// The shared project this one is a copy of, as a desktop last said.
+    pub fn cloud_project(&self, id: &str) -> Result<Option<String>, DbError> {
+        Ok(self.db.query_row(
+            "SELECT cloud_project_id FROM projects WHERE id = ?",
+            [id],
+            |row| row.get(0),
+        )?)
+    }
+
+    pub fn set_cloud_project(&self, id: &str, cloud_id: &str) -> Result<(), DbError> {
+        self.db.execute(
+            "UPDATE projects SET cloud_project_id = ? WHERE id = ?",
+            [cloud_id, id],
+        )?;
+        Ok(())
+    }
+
     pub fn set_parent_project(&self, project_id: &str, parent_id: &str) -> Result<(), DbError> {
         self.db.execute(
             "UPDATE projects SET parent_project_id = ? WHERE id = ?",

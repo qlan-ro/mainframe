@@ -21,7 +21,7 @@ export function BundlePreview({ bundle }: { bundle: CloudArtifactBundle }) {
           testId="published-file"
           options={bundle.files.map(({ path }) => ({
             value: path,
-            label: path === bundle.entrypoint ? `${path} (entry point)` : path,
+            label: path === bundle.entrypoint ? `${path} (opens first)` : path,
           }))}
           value={file?.path ?? ''}
           onChange={setPath}
@@ -32,7 +32,7 @@ export function BundlePreview({ bundle }: { bundle: CloudArtifactBundle }) {
           <BundleFile key={file.path} bundle={bundle} file={file} />
         </div>
       ) : (
-        <p>No files in this bundle.</p>
+        <p>No files.</p>
       )}
     </div>
   );
@@ -49,7 +49,9 @@ export function BundleFiles({ bundle }: { bundle: CloudArtifactBundle }) {
         <li className="flex justify-between gap-3 px-3 py-1.5" key={file.path}>
           <span className="break-all">
             {file.path}
-            {file.path === bundle.entrypoint && <span className="ml-2 text-xs text-muted-foreground">Entry point</span>}
+            {bundle.files.length > 1 && file.path === bundle.entrypoint && (
+              <span className="ml-2 text-xs text-muted-foreground">Opens first</span>
+            )}
           </span>
           <span className="shrink-0 text-muted-foreground">{sizes[index]}</span>
         </li>

@@ -188,8 +188,10 @@ export function hasLocalBinding(localId: string, workerId?: string) {
   return account ? hasBinding(account, localId, workerId) : false;
 }
 
-export function hasBinding(person: Person, localId: string, workerId = getActiveDaemon().id) {
-  const prefix = 'mf:project-link:' + JSON.stringify([workerId, person.profile.id]).slice(0, -1) + ',';
+/** Without a `person`, whether anyone on this device linked it, which outlasts signing out. */
+export function hasBinding(person: Person | null, localId: string, workerId = getActiveDaemon().id) {
+  const owner = person ? [person.profile.id] : [];
+  const prefix = 'mf:project-link:' + JSON.stringify([workerId, ...owner]).slice(0, -1) + ',';
   for (let i = 0; i < localStorage.length; i++) {
     const name = localStorage.key(i);
     if (name?.startsWith(prefix) && localStorage.getItem(name) === localId) return true;
@@ -228,8 +230,12 @@ export function endedBy(person: Person, localId: string) {
 }
 
 /** The Cloud project behind each linked local one, on every worker this person used, by `copyKey`. */
-export const linkedCopies = (person: Person) =>
-  new Map(linkedSeats(person).map(({ workerId, localId, projectId }) => [copyKey(workerId, localId), projectId]));
+export function linkedCopies(person: Person, projects: readonly Binding[]) {
+  const seats = new Map(projects.map((p) => [p.id, p.membershipId]));
+  // Someone who left and joined again has a new copy. The one from before stays private.
+  const live = linkedSeats(person).filter((s) => (seats.get(s.projectId) ?? s.membershipId) === s.membershipId);
+  return new Map(live.map(({ workerId, localId, projectId }) => [copyKey(workerId, localId), projectId]));
+}
 
 export function useDraftMemberships() {
   const account = useCloudAccount((state) => state.account);

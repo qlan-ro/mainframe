@@ -9,11 +9,12 @@ interface IssueCommentsProps {
   api: CloudApi;
   projectId: string;
   issueId: string;
+  revision: number;
   members: readonly CloudMember[];
   onChanged: () => void;
 }
 
-export function IssueComments({ api, projectId, issueId, members, onChanged }: IssueCommentsProps) {
+export function IssueComments({ api, projectId, issueId, revision, members, onChanged }: IssueCommentsProps) {
   const [comments, setComments] = useState<CloudComment[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [loadError, setLoadError] = useState('');
@@ -42,7 +43,7 @@ export function IssueComments({ api, projectId, issueId, members, onChanged }: I
       active = false;
       mountedRef.current = false;
     };
-  }, [api, projectId, issueId]);
+  }, [api, projectId, issueId, revision]);
 
   async function addComment() {
     const trimmed = draft.trim();
@@ -111,7 +112,7 @@ function CommentList({
     return <p className="text-meta text-muted-foreground">No comments yet.</p>;
   }
   return (
-    <ul aria-label="Issue comments" className="grid gap-2">
+    <ul aria-label="Task comments" className="grid gap-2">
       {comments.map((comment) => (
         <li
           key={comment.id}

@@ -58,7 +58,9 @@ it('covers the session while its worker is lost, and goes to This Mac from there
   rerender(view('connecting'));
   expect(usable()).toBe(true);
   rerender(view('disconnected'));
-  expect(screen.getByTestId('daemon-unreachable')).toHaveTextContent('Can’t reach Studio');
+  expect(screen.getByTestId('daemon-unreachable')).toHaveTextContent(
+    'Studio is offlineIts sessions stay there and open again when Studio is back.Switch to This Mac',
+  );
   expect(usable()).toBe(false);
   fireEvent.click(screen.getByTestId('daemon-unreachable-switchlocal'));
   await waitFor(() => expect(getActiveDaemon()).toEqual(LOCAL));
@@ -69,7 +71,7 @@ it('leaves an overview page readable and only says its messages won’t send', (
   render(view('disconnected', true));
   expect(usable()).toBe(true);
   expect(screen.queryByTestId('daemon-unreachable')).toBeNull();
-  expect(screen.getByRole('status')).toHaveTextContent('Can’t reach Studio.');
+  expect(screen.getByRole('status')).toHaveTextContent('Studio is offline.');
   expect(screen.getByTestId('daemon-unreachable-switchlocal')).toBeVisible();
 });
 

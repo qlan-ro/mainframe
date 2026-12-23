@@ -1,4 +1,4 @@
-//! `credential_grants` (migration 81): which project chat or bot may use an
+//! `credential_grants` (migration 82): which project chat or bot may use an
 //! agent credential. Every use reads this table, so a removed grant is gone
 //! with the next request.
 

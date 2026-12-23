@@ -77,7 +77,7 @@ export function RunsColumn({ runs, runsUnknown, loadError, onRetry, selectedRunI
   return (
     <div
       data-testid="automations-runs-column"
-      className="flex h-full w-[240px] shrink-0 flex-col gap-[2px] overflow-y-auto border-l border-border bg-background p-[8px]"
+      className="flex h-full w-[240px] shrink-0 @max-xl/automations:w-[136px] flex-col gap-[2px] overflow-y-auto border-l border-border bg-background p-[8px]"
     >
       <button
         type="button"

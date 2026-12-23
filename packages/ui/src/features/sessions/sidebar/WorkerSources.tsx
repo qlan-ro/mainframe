@@ -7,6 +7,7 @@ import { useWithoutConsults } from '../../projects/consults/consult-chats';
 import type { LinkedTreeRow } from '../../projects/project-tree';
 import { applySessionFilters } from '../filter/apply-session-filters';
 import type { SessionRef } from '../navigation-turn';
+import { workerRowKey } from '../new-thread/column-guest';
 import { useOwnListReady, useSessionWorkerIds } from '../runtime/use-worker-index';
 import { sessionRef, useWorkerSessions, type WorkerEntry } from '../runtime/worker-sessions';
 import type { SessionItem } from '../view-model/chat-to-thread-custom';
@@ -28,7 +29,7 @@ function toRow(workerId: string, entry: WorkerEntry, item: SessionItem, open: Op
   return [
     {
       kind: 'linked',
-      key: `worker:${workerId}:${item.id}`,
+      key: workerRowKey(workerId, item.id),
       title: bot?.name ?? item.title ?? 'Untitled session',
       state,
       offline: !entry.online,

@@ -92,6 +92,7 @@ base64 = { workspace = true }
 mainframe-adapter-api = { workspace = true, features = ["test-support"] }
 mainframe-chat = { workspace = true, features = ["test-support"] }
 mainframe-server = { path = ".", features = ["test-support"] }
+mainframe-services = { workspace = true, features = ["test-support"] }
 mainframe-automations = { workspace = true, features = ["testkit"] }
 hmac = { workspace = true }
 sha2 = { workspace = true }

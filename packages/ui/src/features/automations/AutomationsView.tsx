@@ -76,7 +76,10 @@ export function AutomationsView(): React.ReactElement {
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
 
   return (
-    <div data-testid="automations-view" className="flex h-full min-h-0 flex-col bg-background font-sans">
+    <div
+      data-testid="automations-view"
+      className="@container/automations flex h-full min-h-0 flex-col bg-background font-sans"
+    >
       {showDetailsHeader && (
         <div className="flex h-[52px] flex-shrink-0 items-center gap-2.5 border-b px-4">
           <Zap size={16} className="text-accent-ink" aria-hidden />

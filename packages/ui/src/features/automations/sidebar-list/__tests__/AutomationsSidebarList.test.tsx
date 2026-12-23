@@ -1,5 +1,5 @@
 /** AutomationsSidebarList — the sidebar's Automations view: "New automation" plus one row per automation. */
-import { beforeEach, expect, it } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SidebarProvider } from '@/components/ui/sidebar';
@@ -10,6 +10,9 @@ import { useAutomationsNav } from '../../data/use-automations-nav';
 import { useAutomationsStore } from '../../data/use-automations-store';
 import type { AutomationSummary } from '../../contract';
 import { AutomationsSidebarList } from '../AutomationsSidebarList';
+
+const local = vi.hoisted(() => ({ projects: [] as { id: string; name: string }[] }));
+vi.mock('@/features/sessions/use-projects', () => ({ useProjects: () => local }));
 
 function automation(id: string, name: string): AutomationSummary {
   const definition = { triggers: [], steps: [] };
@@ -37,6 +40,7 @@ async function renderList(nav: Partial<NavState> = {}) {
 }
 
 beforeEach(() => {
+  local.projects = [];
   useAutomationsStore.setState({
     libraries: {},
     interactions: [],
@@ -87,4 +91,20 @@ it.each<[string, Partial<NavState>, string[]]>([
 ])('highlights %s', async (_name, nav, pressed) => {
   const rows = await renderList(nav);
   expect(rows.map((row) => row.getAttribute('aria-pressed'))).toEqual(pressed);
+});
+
+it.each([
+  [1, 0],
+  [2, 1],
+])('with %i projects, %i of the rows says its project', async (count, badges) => {
+  local.projects = [
+    { id: 'p1', name: 'Mainframe' },
+    { id: 'p2', name: 'Sidecar' },
+  ].slice(0, count);
+  const inProject: AutomationSummary = { ...automation('a1', 'Daily standup'), scope: 'project', projectId: 'p1' };
+  useAutomationsStore.setState({
+    gateway: createFakeGateway({ listAutomations: async () => [inProject, automation('a2', 'Everywhere')] }),
+  });
+  await renderList();
+  expect(screen.queryAllByTestId(/^automations-sidebar-row-project-/)).toHaveLength(badges);
 });

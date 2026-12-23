@@ -9,9 +9,6 @@
  * with the name and folders. The picker sits on top of the open create dialog, so
  * dismissing the picker leaves the dialog behind.
  *
- * The other directory-mode caller, the first-run "Open an existing folder"
- * (features/sessions/use-add-project.ts), registers the folder at once and toasts;
- * it needs a projectless workspace and is covered in window-states.spec.ts.
  * Each describe runs its own daemon and seeds one chat it never reads, so the app
  * boots on a normal chat surface instead of the zero-session welcome draft.
  *

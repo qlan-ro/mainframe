@@ -65,7 +65,7 @@ const MEMBERS: [Route; 56] = [
     ("POST", "/handoffs/$offer/accept", ""),
     ("POST", "/handoffs/$offer/decline", ""),
     ("POST", "/handoffs/$offer/withdraw", ""),
-    ("POST", "/handoffs/$offer/complete", ""),
+    ("POST", "/handoffs/$offer/complete", r#"{"publicKey":"k"}"#),
     ("GET", "/handoffs/$offer/source", ""),
     ("POST", "/handoffs/$offer/source", r#"{"publicKey":"k"}"#),
     ("POST", "/handoffs/$offer/relay", r#"{"publicKey":"k"}"#),

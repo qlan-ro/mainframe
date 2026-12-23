@@ -40,7 +40,7 @@ mod v74_continuation_branch;
 mod v76_artifact_routes;
 mod v78_person_handoffs;
 mod v80_handoffs_outlive_chats;
-mod v81_credentials;
+mod v82_credentials;
 
 // Guard each column because legacy databases can have every column at version zero.
 const MIGRATIONS: &[Migration] = &[
@@ -224,7 +224,9 @@ const MIGRATIONS: &[Migration] = &[
     // Why the worker ended the share, when the owner didn't.
     column!(79, "branch_sources", "end_reason", "TEXT"),
     Migration::new(80, v80_handoffs_outlive_chats::up),
-    Migration::new(81, v81_credentials::up),
+    // The Mainframe Cloud project the owner's desktop follows for this one.
+    column!(81, "projects", "cloud_project_id", "TEXT"),
+    Migration::new(82, v82_credentials::up),
 ];
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS

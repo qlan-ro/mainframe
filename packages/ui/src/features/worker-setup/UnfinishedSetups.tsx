@@ -47,10 +47,9 @@ function Row({ setup }: { setup: WorkerSetup }) {
   );
 }
 
-/** Setups closed before they finished, all of them or those of one Cloud project. */
-export function UnfinishedSetups({ projectId }: { projectId?: string }) {
-  const all = useUnfinishedSetups();
-  const setups = projectId ? all.filter((s) => s.project?.id === projectId) : all;
+/** Every setup closed before it finished. A project's own also show on its Workers tab. */
+export function UnfinishedSetups() {
+  const setups = useUnfinishedSetups();
   if (!setups.length) return null;
   return (
     <section aria-label="Unfinished setups" className="grid min-w-0 gap-1">

@@ -81,5 +81,5 @@ it('opens Home on Overview, with its assistant’s memory in the header', async 
   expect(await screen.findByRole('region', { name: 'Home' })).toBeVisible();
   expect(shownTab()).toBe('Overview');
   await userEvent.click(screen.getByRole('button', { name: 'Memory' }));
-  expect(await screen.findByRole('dialog', { name: 'Private memory' })).toBeVisible();
+  expect(await screen.findByRole('dialog', { name: 'Memory' })).toBeVisible();
 });

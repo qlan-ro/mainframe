@@ -3,7 +3,9 @@ import type { Chat } from '@qlan-ro/mainframe-types';
 import type { SelectedImage } from '../components/chat/Composer';
 import { addMention, uploadAttachments } from './api';
 import { activateSession, connectFacade } from './acp-session';
+import { activeServer } from '../store/servers';
 import { extractMentions } from './mention-token';
+import { turnContext } from './project-rules';
 import { UnconfirmedSend } from './unconfirmed-send';
 
 /** One first message across its attempts: a retry carries the same key and, once uploaded, the same files. */
@@ -24,8 +26,12 @@ export async function sendDraftPrompt(
   try {
     await activateSession(client, chat, assertActiveServer);
     submission.attachmentIds ??= await uploadImages(chat.id, images, assertActiveServer);
+    const server = activeServer();
+    const meta = {
+      attachmentIds: submission.attachmentIds,
+      turnContext: server ? await turnContext(server, chat) : undefined,
+    };
     assertActiveServer();
-    const meta = { attachmentIds: submission.attachmentIds };
     await client.prompts
       .start(promptRequest(chat.id, text, meta, client.prompts.extensions, submission.key))
       .catch((error: unknown) => {

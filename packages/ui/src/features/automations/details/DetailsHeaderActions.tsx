@@ -15,7 +15,7 @@ import { requestConfirm } from '@/lib/confirm-bridge';
 import { useProjects } from '@/features/sessions/use-projects';
 import type { AutomationSummary } from '../contract';
 import { useAutomationsNav } from '../data/use-automations-nav';
-import { useAutomationsStore } from '../data/use-automations-store';
+import { selectRunById, useAutomationsStore } from '../data/use-automations-store';
 
 function errorMessage(err: unknown): string | undefined {
   return err instanceof Error ? err.message : undefined;
@@ -60,7 +60,8 @@ export function DetailsHeaderActions({ automation }: DetailsHeaderActionsProps) 
     setRunning(true);
     try {
       const run = await gateway.startRun(automation.id);
-      patchRun(run);
+      // Its own updates can land first, and this answer would undo a later status.
+      if (!selectRunById(run.id)(useAutomationsStore.getState())) patchRun(run);
       selectRun(run.id);
     } catch (err) {
       mfToast.error('Could not start the run', { description: errorMessage(err) });
@@ -95,7 +96,7 @@ export function DetailsHeaderActions({ automation }: DetailsHeaderActionsProps) 
     <>
       <span
         data-testid="automations-details-project"
-        className="inline-flex h-[20px] shrink-0 items-center rounded-full bg-muted px-[8px] text-xs text-muted-foreground"
+        className="inline-flex h-[20px] shrink-0 items-center rounded-full @max-xl/automations:hidden bg-muted px-[8px] text-xs text-muted-foreground"
       >
         {projectName}
       </span>

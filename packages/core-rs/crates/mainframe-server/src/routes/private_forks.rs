@@ -16,12 +16,11 @@ use mainframe_types::private_fork::{
     MAX_FORK_BODY_BYTES, MAX_FORK_ROWS, NewPrivateFork, PrivateForkRequest, completed_turns,
 };
 
-use super::project_bots::require_adapter;
+use super::project_bots::adapter_or_default;
 use crate::ctx::AppCtx;
 use crate::respond::{ApiError, ok};
 use crate::routes::body::RequestJson;
 
-const FALLBACK_ADAPTER: &str = "claude";
 const MAX_REQUEST_ID: usize = 128;
 const MAX_TITLE: usize = 200;
 
@@ -57,20 +56,6 @@ fn validated(body: &PrivateForkRequest) -> Result<NewPrivateFork, ApiError> {
     })
 }
 
-async fn provider(ctx: &AppCtx, requested: Option<String>) -> Result<String, ApiError> {
-    let adapter_id = match requested.filter(|id| !id.is_empty()) {
-        Some(id) => id,
-        None => ctx
-            .core
-            .db
-            .call(|db| db.settings.get("general", "defaultAdapterId"))
-            .await?
-            .unwrap_or_else(|| FALLBACK_ADAPTER.to_owned()),
-    };
-    require_adapter(ctx, &adapter_id)?;
-    Ok(adapter_id)
-}
-
 async fn fork(
     State(ctx): State<Arc<AppCtx>>,
     Path(project_id): Path<String>,
@@ -81,7 +66,7 @@ async fn fork(
     let fork = validated(&body)?;
     let new_chat = NewChat {
         project_id,
-        adapter_id: provider(&ctx, body.adapter_id).await?,
+        adapter_id: adapter_or_default(&ctx, body.adapter_id).await?,
         ..NewChat::default()
     };
     let manager = &ctx.chat.chat_manager;
