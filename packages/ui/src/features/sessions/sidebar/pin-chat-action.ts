@@ -1,14 +1,13 @@
 /** Pin or unpin a chat, then refresh the list; a failed save and a failed refresh get different notices. */
 import { pinChat } from '@/lib/api/chats';
 import { mfToast, type MfToastAction } from '@/lib/toast';
-import { latestListOutcome, sessionListEpoch } from '../runtime/list-load-state';
+import { sessionListEpoch, type ListOutcome } from '../runtime/list-load-state';
 
 interface PinChatAction {
   port: number;
   chatId: string;
   pinned: boolean;
-  /** The thread list's reload: it resolves even when the list request fails. */
-  reload: () => Promise<unknown>;
+  refresh: () => Promise<ListOutcome>;
 }
 
 const noticeId = (chatId: string) => `pin-chat-${chatId}`;
@@ -23,10 +22,7 @@ function retry(label: string, epoch: number, chatId: string, run: () => Promise<
 }
 
 async function refreshAfterSave(action: PinChatAction, epoch: number): Promise<void> {
-  const outcome = await action.reload().then(
-    () => latestListOutcome(epoch),
-    () => 'failed' as const,
-  );
+  const outcome = await action.refresh();
   if (outcome !== 'failed') {
     mfToast.dismissIfActive(noticeId(action.chatId));
     return;

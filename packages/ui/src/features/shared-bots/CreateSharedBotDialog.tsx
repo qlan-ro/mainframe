@@ -79,7 +79,8 @@ type Form = ReturnType<typeof useCreateBot>;
 type MissingProps = { title: string; action: string; testId: string; onAction: () => void; children: ReactNode };
 
 function Readers({ form, audience }: { form: Form; audience: ReturnType<typeof useAudience> }) {
-  const now = form.worker && nameList(audience, readersOf(audience, { workerId: form.worker.id }) ?? []);
+  const now =
+    form.worker && nameList(audience, readersOf(audience, { workerId: form.worker.id, audience: 'project' }) ?? []);
   return (
     <>
       {form.worker && (

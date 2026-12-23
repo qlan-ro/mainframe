@@ -2,7 +2,7 @@ import { inProjectWorkspace } from '@/lib/daemon/workspace';
 import { SharedArtifactHost } from '@/features/cloud/SharedArtifactHost';
 import { BranchHost } from '@/features/branch-view';
 import { VoiceHost } from '@/features/voice/VoiceHost';
-import { MoveHost } from '@/features/session-moves/MoveDialog';
+import { MoveHost } from '@/features/session-moves/MoveHost';
 import { WorkerSetupHost } from '@/features/worker-setup/WorkerSetupHost';
 import { InvitationLinkHost } from '@/features/cloud/InvitationLinkHost';
 import { WorkerHost } from '@/features/daemon/WorkerHost';

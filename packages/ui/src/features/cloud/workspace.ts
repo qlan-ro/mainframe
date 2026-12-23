@@ -123,7 +123,7 @@ export function CloudSync() {
       forgetKnowledge(account, []);
       request++;
       loading = false;
-      setProjectRevisions();
+      setProjectRevisions({});
       clearInterval(timer);
       window.removeEventListener('focus', refresh);
       window.removeEventListener('online', refresh);

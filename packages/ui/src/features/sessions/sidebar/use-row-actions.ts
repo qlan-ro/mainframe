@@ -7,6 +7,7 @@ import { useDaemonPort } from '../runtime/daemon-port-context';
 import { useTagPopoverTarget } from '../tags/use-tag-popover-target';
 import { setChatPinned } from './pin-chat-action';
 import { useArchiveSession } from './use-archive-session';
+import { refreshChats } from '../ws/refresh-chats';
 import { useForkChat } from '../use-fork-chat';
 
 export interface RowActions {
@@ -28,7 +29,7 @@ export function useRowActions(item: SessionItem): RowActions {
   const adapter = useAdaptersStore((s) => s.byId[item.custom.adapterId]);
 
   const setPinned = (pinned: boolean) => {
-    void setChatPinned({ port, chatId, pinned, reload: () => aui.threads.reload() });
+    void setChatPinned({ port, chatId, pinned, refresh: () => refreshChats(aui.threads, [chatId]) });
   };
 
   return {

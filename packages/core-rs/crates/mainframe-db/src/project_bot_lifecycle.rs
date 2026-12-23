@@ -1,7 +1,10 @@
 //! How a private bot ends: a removed specialist, or a coordinator another one
 //! replaced. The row stays, so past conversations and consults still name it.
 
-use mainframe_types::project_bots::{COORDINATOR_INSTRUCTIONS, CoordinatorReplacement, ProjectBot};
+use mainframe_types::chat::NO_PROJECT_ID;
+use mainframe_types::project_bots::{
+    COORDINATOR_INSTRUCTIONS, COORDINATOR_NAME, CoordinatorReplacement, ProjectBot,
+};
 use mainframe_types::time::now_iso8601;
 use rusqlite::{OptionalExtension, params};
 
@@ -29,6 +32,38 @@ pub enum CoordinatorReplace {
 }
 
 impl ProjectBotsRepository {
+    /// Adds the project's first coordinator. A read of a directory that has one writes nothing.
+    pub(crate) fn ensure_coordinator(&self, project_id: &str) -> Result<(), DbError> {
+        let exists: bool = self.connection().query_row(
+            "SELECT EXISTS (SELECT 1 FROM project_bots WHERE project_id = ? AND coordinator = 1)",
+            [project_id],
+            |row| row.get(0),
+        )?;
+        if exists {
+            return Ok(());
+        }
+        let (name, instructions) = if project_id == NO_PROJECT_ID {
+            (
+                "Personal assistant",
+                "Help the user organize their day. Ask which project they mean before handing off work. Only share the question they chose to send.",
+            )
+        } else {
+            (COORDINATOR_NAME, COORDINATOR_INSTRUCTIONS)
+        };
+        self.connection().execute(
+            "INSERT OR IGNORE INTO project_bots (id, project_id, name, coordinator, instructions, \
+             created_at) VALUES (?, ?, ?, 1, ?, ?)",
+            params![
+                nanoid::nanoid!(),
+                project_id,
+                name,
+                instructions,
+                now_iso8601()
+            ],
+        )?;
+        Ok(())
+    }
+
     /// Marks a specialist removed and declines each proposal to it that never
     /// started. A
     /// personal specialist goes from every project that lists it.

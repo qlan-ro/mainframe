@@ -1,5 +1,5 @@
 import { act, cleanup, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import type { TerminalHandlers } from '@qlan-ro/mainframe-types';
 import { resetHostForTesting } from '@/lib/host';
 import {
@@ -14,6 +14,9 @@ import {
   type User,
 } from './fixture';
 import { openWorkerSetup } from '../view';
+import { SetupWizard } from '../WorkerSetupHost';
+
+beforeAll(async () => void (await SetupWizard.load()));
 
 const session = vi.hoisted(() => ({ open: vi.fn(async (_: unknown) => {}) }));
 vi.mock('@/features/sessions/new-thread/use-open-new-thread-draft', () => ({

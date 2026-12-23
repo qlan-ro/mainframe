@@ -131,6 +131,7 @@ const bot: ProjectBot = {
   adapterId: 'codex',
   model: null,
   shared: false,
+  personal: false,
   skills: [],
   delegation: 'ask',
   memory: '',
@@ -141,6 +142,8 @@ const directory: BotDirectory = {
   projectInstructions: 'Team',
   myInstructions: 'Private',
   bots: [{ ...bot, id: 'atlas', chatId: 'home', name: 'Atlas', coordinator: true }, bot],
+  removed: [],
+  coordinatorRevision: 0,
 };
 function Child() {
   const context = useBotMentions();

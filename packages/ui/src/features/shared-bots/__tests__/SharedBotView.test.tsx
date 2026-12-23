@@ -43,6 +43,9 @@ const bot: SharedBot = {
   model: null,
   createdBy: 'owner',
   createdAt: '2026-12-19T09:00:00Z',
+  revision: 1,
+  removedAt: null,
+  audience: 'project',
 };
 const GATEWAY = 'https://bot-64657369676e6572.workers.example.test/shared-bot';
 const data = (body: unknown) => ({ status: 200, body: { data: body } });
@@ -56,6 +59,7 @@ function session(membershipId: string, rows: { role: string; text: string }[], e
     kind: 'direct',
     updatedAt: '2026-12-19T10:00:00Z',
     running: false,
+    revision: 'r1',
     rows: shaped,
     ...extra,
   };

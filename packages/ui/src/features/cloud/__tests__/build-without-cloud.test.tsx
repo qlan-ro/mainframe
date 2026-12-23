@@ -12,7 +12,7 @@ import { newDraft } from '../../worker-setup/draft';
 import { cloudConfigured, useCloudAccount } from '../account';
 import { InvitationLinkHost } from '../InvitationLinkHost';
 import { SavedNotice } from '../SavedNotice';
-import { People, SharedProjects } from '../SharedWork';
+import { People } from '../SharedWork';
 
 vi.mock('../use-visit-shared-project', () => ({ useVisitSharedProject: () => vi.fn() }));
 
@@ -31,7 +31,6 @@ const controls = [
   ['home-sign-in', <AssignedSection signIn="first" {...assigned} />],
   ['project-sign-in', <People local={{ id: 'p1', name: 'Northwind' }} />],
   ['cloud-saved-sign-in', <SavedNotice reason="expired" savedAt="2026-12-01T09:00:00Z" />],
-  ['cloud-join-open', <SharedProjects />],
   ['worker-setup-project', wizard],
 ] as const;
 

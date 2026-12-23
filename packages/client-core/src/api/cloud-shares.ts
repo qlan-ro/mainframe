@@ -1,4 +1,5 @@
 import { cloudRequester, createCloudApi, type CloudTransport } from './cloud';
+import { cloudId } from './cloud-path';
 
 export type CloudShare = {
   id: string;
@@ -16,16 +17,11 @@ export type CloudShareAudience =
 export type NewCloudShare = CloudShareAudience & { requestId: string; sourceId: string };
 export type CloudSharePatch = CloudShareAudience & { revision: number };
 
-function key(id: string) {
-  if (!id || id === '.' || id === '..') throw new Error('Missing or invalid Cloud ID.');
-  return encodeURIComponent(id);
-}
-
 export function createCloudSharesApi(transport: CloudTransport, projectId: string) {
   const request = cloudRequester(transport);
   const cloud = createCloudApi(transport);
-  const shares = `/v1/projects/${key(projectId)}/shares`;
-  const share = (id: string) => `${shares}/${key(id)}`;
+  const shares = `/v1/projects/${cloudId(projectId)}/shares`;
+  const share = (id: string) => `${shares}/${cloudId(id)}`;
   return {
     members: () => cloud.members(projectId),
     list: () => request<CloudShare[]>(shares),

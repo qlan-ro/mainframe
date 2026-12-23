@@ -62,7 +62,8 @@ it('starts a separate shared review for an owner without sending or discarding p
   const requests: string[] = [];
   const transport: CloudTransport = async ({ path, body }) => {
     requests.push(JSON.stringify({ path, body }));
-    const data = path === '/v1/workspace' ? { projects: [project], issues: [], invitations: [] } : [];
+    const data =
+      path === '/v1/workspace' ? { projects: [project], projectRevisions: {}, issues: [], invitations: [] } : [];
     return { status: 200, body: { data } };
   };
   const account = {

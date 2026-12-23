@@ -1,5 +1,5 @@
 import { cleanup, renderHook, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { resetHostForTesting, setHostForTesting } from '@/lib/host';
 import { FakeHostBridge } from '@/lib/host/fake-adapter';
 import {
@@ -18,6 +18,9 @@ import {
 import { useCloudAccount } from '../../cloud/account';
 import { bindLocalProject } from '../../cloud/workspace';
 import { useOwnedProjects } from '../owned-projects';
+import { SetupWizard } from '../WorkerSetupHost';
+
+beforeAll(async () => void (await SetupWizard.load()));
 
 const session = vi.hoisted(() => ({ open: vi.fn(async (_: unknown) => {}) }));
 vi.mock('@/features/sessions/new-thread/use-open-new-thread-draft', () => ({
