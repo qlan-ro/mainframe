@@ -27,12 +27,24 @@ fn reads_a_complete_operator_config() {
     assert_eq!((config.daemon_port, config.gateway_port), (4100, 4200));
 }
 
+/// The daemon and the shared bot take a loopback Cloud too, for a local test service.
+#[test]
+fn takes_plain_http_only_from_this_machine() {
+    let mut env = valid();
+    env.insert("MAINFRAME_CLOUD_URL", "http://127.0.0.1:4300");
+    assert_eq!(
+        parse(&env).unwrap().check_url.as_str(),
+        "http://127.0.0.1:4300/v1/worker-access/check"
+    );
+}
+
 #[rustfmt::skip]
-const BROKEN: [(&str, Option<&str>); 11] = [
+const BROKEN: [(&str, Option<&str>); 12] = [
     ("MAINFRAME_WORKER_PROJECT_ID", None),
     ("MAINFRAME_WORKER_ID", Some("")),
     ("MAINFRAME_WORKSPACE_ID", Some("../w")),
     ("MAINFRAME_CLOUD_URL", Some("http://cloud.example")),
+    ("MAINFRAME_CLOUD_URL", Some("http://127.0.0.1.cloud.example")),
     ("MAINFRAME_CLOUD_URL", Some("https://user:pw@cloud.example")),
     ("MAINFRAME_CLOUD_URL", Some("https://cloud.example/?a=1")),
     ("MAINFRAME_CLOUD_URL", Some("not a url")),

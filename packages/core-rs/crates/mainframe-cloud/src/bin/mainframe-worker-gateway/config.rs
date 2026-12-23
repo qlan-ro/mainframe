@@ -49,7 +49,8 @@ fn check_url(lookup: &impl Fn(&str) -> Option<String>) -> Result<Url, ConfigErro
     let mut base = lookup(NAME)
         .and_then(|value| Url::parse(&value).ok())
         .filter(|url| {
-            url.scheme() == "https"
+            let loopback = matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"));
+            (url.scheme() == "https" || (url.scheme() == "http" && loopback))
                 && url.host().is_some()
                 && url.username().is_empty()
                 && url.password().is_none()
