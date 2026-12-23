@@ -1,4 +1,4 @@
-import type { Chat, PrivateForkRow } from '@qlan-ro/mainframe-types';
+import type { Chat, MoveRequest, PrivateForkRow } from '@qlan-ro/mainframe-types';
 import type { createHttpClient } from './http';
 
 type Listing<T> = { total: number; items: T[] };
@@ -49,6 +49,7 @@ export function createSessionMovesApi(
 ) {
   const root = http.apiBase(port) + '/api';
   const origin = (chatId: string) => `${root}/chats/${encodeURIComponent(chatId)}/move`;
+  const request = (chatId: string, id: string) => `${origin(chatId)}/requests/${encodeURIComponent(id)}`;
   const target = (projectId: string) => `${root}/projects/${encodeURIComponent(projectId)}/continuations`;
   return {
     /** This worker's stable, nonsecret id; a personal move link stores it as `worker:<id>`. */
@@ -56,6 +57,12 @@ export function createSessionMovesApi(
     status: (chatId: string) => http.request<MoveLink | null>('GET', origin(chatId)),
     resolve: (chatId: string, receipt: Receipt) =>
       http.request<MoveLink | null>('POST', origin(chatId) + '/resolve', receipt),
+    /** The moves the chat's agent suggested, oldest first. At most one is pending. */
+    requests: (chatId: string) => http.request<MoveRequest[]>('GET', origin(chatId) + '/requests'),
+    declineRequest: (chatId: string, id: string) => http.request<MoveRequest>('POST', request(chatId, id) + '/decline'),
+    /** Records the move that carries the suggestion out. It moves nothing, and repeats safely for the same `moveId`. */
+    acceptRequest: (chatId: string, id: string, moveId: string) =>
+      http.request<MoveRequest>('POST', request(chatId, id) + '/accept', { moveId }),
     advertise: (projectId: string) => http.request<DestinationAdvert>('GET', target(projectId)),
     review: (chatId: string, advert: DestinationAdvert) =>
       http.request<MoveReview>('POST', origin(chatId) + '/review', advert),
