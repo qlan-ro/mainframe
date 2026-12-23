@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { CloudWorkspaceUpdate } from '@qlan-ro/mainframe-client-core/api/cloud-workspace';
 import { createMockCloudApi, jamesMember, ownerProject, workspaceAnswer } from '../../cloud-team/__tests__/fixtures';
 import { useCloudAccount, type Account } from '../account';
+import { linkedCopy } from '../linked-copy';
 import { openSharedHome } from '../shared-home';
 import { CloudSync, bindLocalProject, refreshCloud, useSharedWork } from '../workspace';
 import { turnContextBytes } from '@qlan-ro/mainframe-client-core';
@@ -58,6 +59,18 @@ it('a late refresh cannot bring back a project after access ends', async () => {
     'access changed',
   );
   expect(createNamedProject).not.toHaveBeenCalled();
+});
+
+it('knows the copy on another worker by the membership a person holds now', async () => {
+  localStorage.clear();
+  const seat = (membershipId: string) =>
+    `mf:project-link:${JSON.stringify(['local', jamesMember.id, ownerProject.id, membershipId])}`;
+  localStorage.setItem(seat('former'), 'p1');
+  const account = setup();
+  bindLocalProject(account, ownerProject, 'p1-studio', 'studio');
+  const { result } = renderHook(() => useSharedWork('p1'));
+  await waitFor(() => expect(result.current?.project).toEqual(ownerProject));
+  expect(linkedCopy('studio', { workerId: 'local', projectId: 'p1' })).toBe('p1-studio');
 });
 
 it('opening an assignment targets only its membership and does not attach a similarly named project', async () => {
