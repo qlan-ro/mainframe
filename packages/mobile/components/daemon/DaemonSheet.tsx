@@ -23,11 +23,27 @@ interface DaemonRowProps {
   testID: string;
 }
 
+function StatusLine({ status, host }: { status: ConnStatus; host: string }) {
+  const { theme: colorScheme } = useUniwind();
+  const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
+  return (
+    <View className="mt-0.5 flex-row items-center gap-1.5">
+      <ConnDot status={status} size={7} />
+      <Text style={{ color: statusTone(t, status) }} className="text-[13px] font-semibold">
+        {STATUS_COPY[status]}
+      </Text>
+      <Text className="text-[13px] text-mv-text-4">·</Text>
+      <Text numberOfLines={1} className="flex-1 font-mono text-[11.5px] text-mv-text-3">
+        {host}
+      </Text>
+    </View>
+  );
+}
+
 function DaemonRow({ server, active, status, last, onPress, onManage, testID }: DaemonRowProps) {
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const dim = status === 'unreachable' || status === 'disconnected';
-  const toneColor = statusTone(t, status);
 
   return (
     <>
@@ -48,16 +64,7 @@ function DaemonRow({ server, active, status, last, onPress, onManage, testID }: 
             <Text numberOfLines={1} style={{ letterSpacing: -0.2 }} className="text-[16px] font-semibold text-mv-text">
               {server.label}
             </Text>
-            <View className="mt-0.5 flex-row items-center gap-1.5">
-              <ConnDot status={status} size={7} />
-              <Text style={{ color: toneColor }} className="text-[13px] font-semibold">
-                {STATUS_COPY[status]}
-              </Text>
-              <Text className="text-[13px] text-mv-text-4">·</Text>
-              <Text numberOfLines={1} className="flex-1 font-mono text-[11.5px] text-mv-text-3">
-                {server.host}
-              </Text>
-            </View>
+            <StatusLine status={status} host={server.host} />
           </View>
         </Pressable>
         <Pressable

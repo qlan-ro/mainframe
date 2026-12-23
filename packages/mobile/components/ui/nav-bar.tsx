@@ -38,25 +38,31 @@ function NavBarChrome({ children, insetTop }: { children: ReactNode; insetTop: n
   );
 }
 
-export function NavBar({ title, large, back, onBackPress, trailing, sub, testID = 'nav-bar' }: NavBarProps) {
+function BackButton({ label, onPress, testID }: { label: string; onPress?: () => void; testID: string }) {
   const { theme: colorScheme } = useUniwind();
-  const insets = useSafeAreaInsets();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      onPress={onPress}
+      className="min-h-11 flex-row items-center gap-0.5 px-1.5 py-1.5"
+    >
+      <ChevronLeft size={24} strokeWidth={2.5} color={t.accent} />
+      <Text className="text-mv-17 text-mv-accent">{label}</Text>
+    </Pressable>
+  );
+}
+
+export function NavBar({ title, large, back, onBackPress, trailing, sub, testID = 'nav-bar' }: NavBarProps) {
+  const insets = useSafeAreaInsets();
 
   return (
     <NavBarChrome insetTop={insets.top}>
       {back || trailing ? (
         <View className="min-h-11 flex-row items-center justify-between px-2.5">
           {back ? (
-            <Pressable
-              testID={`${testID}-back`}
-              accessibilityRole="button"
-              onPress={onBackPress}
-              className="min-h-11 flex-row items-center gap-0.5 px-1.5 py-1.5"
-            >
-              <ChevronLeft size={24} strokeWidth={2.5} color={t.accent} />
-              <Text className="text-mv-17 text-mv-accent">{back === true ? 'Back' : back}</Text>
-            </Pressable>
+            <BackButton testID={`${testID}-back`} label={back === true ? 'Back' : back} onPress={onBackPress} />
           ) : (
             <View className="w-2" />
           )}

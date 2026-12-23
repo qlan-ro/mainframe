@@ -67,7 +67,6 @@ export const useSandboxStore = create<SandboxState>((set) => ({
 
   setTunnelUrl: (projectId, name, url) =>
     set((state) => {
-      console.log('[sandbox-store] setTunnelUrl:', projectId, name, url);
       const next = new Map(state.tunnelUrls);
       next.set(key(projectId, name), url);
       return { tunnelUrls: next, tunnelErrors: without(state.tunnelErrors, key(projectId, name)) };
