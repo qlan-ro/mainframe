@@ -31,6 +31,7 @@ fn version_routes() -> Router<CloudStore> {
         .route("/issues", post(link))
         .route("/comments", post(comment))
         .route("/comments/{item}/resolve", post(resolve))
+        .route("/comments/{item}/reopen", post(reopen))
         .route("/reviews", post(request_review))
         .route("/reviews/{item}/complete", post(complete))
 }
@@ -185,6 +186,17 @@ async fn resolve(
 ) -> ApiResult<ArtifactComment> {
     project(store, caller, id, move |tx, access| {
         discussion::resolve(tx, access, &artifact, number(&v)?, &item)
+    })
+    .await
+}
+
+async fn reopen(
+    State(store): State<CloudStore>,
+    caller: Caller,
+    Path((id, artifact, v, item)): Path<(String, String, String, String)>,
+) -> ApiResult<ArtifactComment> {
+    project(store, caller, id, move |tx, access| {
+        discussion::reopen(tx, access, &artifact, number(&v)?, &item)
     })
     .await
 }

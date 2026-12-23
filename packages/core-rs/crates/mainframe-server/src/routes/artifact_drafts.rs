@@ -7,18 +7,20 @@ use axum::middleware::from_fn;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use mainframe_db::artifact_drafts::{self as drafts, Draft, Publish, Save};
+use mainframe_db::artifact_drafts::{self as drafts, Decision, Draft, Publish, Save};
 use mainframe_types::base64_data;
 use serde::Serialize;
 use serde_json::json;
 
 use crate::ctx::{AppCtx, resolve_scope};
 use crate::db::Db;
-use crate::respond::{ApiError, ok};
+use crate::respond::{ApiError, ok, ok_empty};
 
+mod agent;
 mod input;
 
-pub(crate) use input::Capture;
+pub(crate) use agent::{AgentRevision, revise};
+pub(crate) use input::{Capture, File, decode};
 
 fn invalid(error: JsonRejection) -> ApiError {
     if error.status() == StatusCode::PAYLOAD_TOO_LARGE {
@@ -181,20 +183,75 @@ async fn edit(
     body: Result<Json<input::Edit>, JsonRejection>,
 ) -> Result<Response, ApiError> {
     let Json(request) = body.map_err(invalid)?;
-    let expected = request.expected_revision;
-    let files = tokio::task::spawn_blocking(move || request.replacements())
+    let change = tokio::task::spawn_blocking(move || request.change())
         .await
         .map_err(|error| ApiError::internal("decode draft edit", error))??;
-    let saved = ctx
-        .core
-        .db
-        .call(move |db| drafts::edit(db, &project, &id, expected, files))
-        .await?;
+    let saved =
+        ctx.core
+            .db
+            .call(move |db| match change {
+                input::Change::Rename(title) => drafts::rename(db, &project, &id, &title)
+                    .map(|draft| Save::Saved(Box::new(draft))),
+                input::Change::Files { expected, files } => {
+                    drafts::edit(db, &project, &id, expected, files)
+                }
+            })
+            .await?;
     match saved {
         Save::Saved(draft) => document(*draft).await,
         Save::TooLarge => Err(input::too_large()),
         Save::Stale => Ok(stale()),
     }
+}
+
+async fn remove(
+    State(ctx): State<Arc<AppCtx>>,
+    Path((project, id)): Path<(String, String)>,
+) -> Result<Response, ApiError> {
+    ctx.core
+        .db
+        .call(move |db| drafts::delete(db, &project, &id))
+        .await?;
+    Ok(ok_empty())
+}
+
+async fn decided(outcome: Decision) -> Result<Response, ApiError> {
+    match outcome {
+        Decision::Done(draft) => document(*draft).await,
+        Decision::Stale => Ok(stale()),
+        Decision::NothingToUndo => Ok(conflict(
+            "no_agent_change",
+            "There is no agent change to undo.",
+        )),
+    }
+}
+
+async fn undo(
+    State(ctx): State<Arc<AppCtx>>,
+    Path((project, id)): Path<(String, String)>,
+    body: Result<Json<input::Decide>, JsonRejection>,
+) -> Result<Response, ApiError> {
+    let expected = body.map_err(invalid)?.0.expected_revision;
+    let outcome = ctx
+        .core
+        .db
+        .call(move |db| drafts::undo_agent_change(db, &project, &id, expected))
+        .await?;
+    decided(outcome).await
+}
+
+async fn keep(
+    State(ctx): State<Arc<AppCtx>>,
+    Path((project, id)): Path<(String, String)>,
+    body: Result<Json<input::Decide>, JsonRejection>,
+) -> Result<Response, ApiError> {
+    let expected = body.map_err(invalid)?.0.expected_revision;
+    let outcome = ctx
+        .core
+        .db
+        .call(move |db| drafts::keep_agent_change(db, &project, &id, expected))
+        .await?;
+    decided(outcome).await
 }
 
 pub fn router() -> Router<Arc<AppCtx>> {
@@ -209,6 +266,7 @@ pub fn router() -> Router<Arc<AppCtx>> {
             "/api/projects/{id}/artifact-drafts/{draft_id}",
             get(read)
                 .patch(edit)
+                .delete(remove)
                 .layer(DefaultBodyLimit::max(15 * 1024 * 1024)),
         )
         .route(
@@ -218,6 +276,14 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .route(
             "/api/projects/{id}/artifact-drafts/{draft_id}/published",
             post(published).layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route(
+            "/api/projects/{id}/artifact-drafts/{draft_id}/undo",
+            post(undo).layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route(
+            "/api/projects/{id}/artifact-drafts/{draft_id}/keep",
+            post(keep).layer(DefaultBodyLimit::max(16 * 1024)),
         )
         .layer(from_fn(private))
 }
