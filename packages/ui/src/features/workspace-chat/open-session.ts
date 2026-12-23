@@ -1,9 +1,8 @@
 /**
  * "Show this session beside the conversation", from wherever a session is
- * listed: ⌘-click or the menu on a session tab or a sidebar row, a tab dragged
- * onto the chat, or ⌘⇧\. It opens as a workspace tab (W9).
+ * listed: ⌘-click or the menu on a sidebar row, or ⌘⇧\. It opens as a workspace tab (W9).
  *
- * Ids here are thread-list item ids, as the strip and the sidebar hold them.
+ * Ids here are thread-list item ids, as the sidebar holds them.
  */
 import type { AssistantClient } from '@assistant-ui/react';
 import { findByChatId } from '@/features/chat/orchestration/use-session-items';

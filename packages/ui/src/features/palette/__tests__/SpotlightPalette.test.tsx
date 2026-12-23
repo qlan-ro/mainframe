@@ -3,11 +3,12 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useOverlaysStore } from '@/store/overlays';
 
-const { listChats, searchFiles, emit, switchToThread, lsp } = vi.hoisted(() => ({
+const { listChats, searchFiles, emit, switchToThread, openBot, lsp } = vi.hoisted(() => ({
   listChats: vi.fn(),
   searchFiles: vi.fn(),
   emit: vi.fn(),
   switchToThread: vi.fn(),
+  openBot: vi.fn(),
   lsp: { hasClient: vi.fn(), ensureClient: vi.fn(), getWorkspaceSymbols: vi.fn() },
 }));
 vi.mock('@/lib/api/chats', () => ({ listChats }));
@@ -29,8 +30,17 @@ vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPor
 vi.mock('@/features/sessions/use-active-identity', () => ({
   useActiveIdentity: () => ({ projectId: 'p', chatId: 'c1', projectPath: '/p' }),
 }));
+vi.mock('@/features/projects/bot-directory', async (original) => ({
+  ...(await original<typeof import('@/features/projects/bot-directory')>()),
+  useOpenBot: () => openBot,
+}));
 vi.mock('@/features/sessions/use-projects', () => ({
-  useProjects: () => ({ projects: [{ id: 'p', name: 'Alpha' }] }),
+  useProjects: () => ({
+    projects: [
+      { id: 'p', name: 'Alpha' },
+      { id: 'q', name: 'Beta' },
+    ],
+  }),
 }));
 const session = (id: string, title: string, custom: object) => ({ id, remoteId: id, title, status: 'regular', custom });
 const threadItems = [
@@ -44,6 +54,8 @@ vi.mock('@assistant-ui/react', async (original) => ({
   useAuiState: (select: (state: unknown) => unknown) => select({ threads: { threadItems } }),
 }));
 
+const { useDirectory } = await import('@/features/projects/bot-listings');
+const { useUiPrefs } = await import('@/store/ui-prefs');
 const { SpotlightPalette } = await import('../SpotlightPalette');
 
 const get = (name: string) => screen.getByTestId(`search-palette-${name}`);
@@ -58,15 +70,19 @@ beforeEach(() => {
   searchFiles.mockResolvedValue([{ name: 'z.ts', path: 'src/z.ts', type: 'file', exact: false }]);
   lsp.hasClient.mockReturnValue(true);
   lsp.getWorkspaceSymbols.mockResolvedValue([{ name: 'Foo', kind: 12, path: 'src/Foo.ts', line: 4 }]);
+  useDirectory.setState({ entries: new Map() });
   act(() => useOverlaysStore.setState({ paletteOpen: false }));
   render(<SpotlightPalette />);
   expect(screen.queryByTestId('search-palette-input')).toBeNull();
   open();
 });
 
-it('opens on the sessions with their project, and closes on Escape or on switching to one', () => {
-  expect(get('input')).toHaveAttribute('placeholder', 'Search files…  · type > commands  @ symbols  # changes');
-  expect(rows()).toEqual(['Build paletteAlpha', 'Fix the editor', 'Build a scratch chatNo project']);
+it('opens on the sessions with the open one last, then the projects, and closes on Escape or on switching to one', () => {
+  expect(get('input')).toHaveAttribute(
+    'placeholder',
+    'Search sessions, projects, bots, files…  · > commands  @ symbols  # changes',
+  );
+  expect(rows()).toEqual(['Fix the editor', 'Build a scratch chatNo project', 'Build paletteAlpha', 'Alpha', 'Beta']);
   fireEvent.keyDown(get('input'), { key: 'Escape' });
   expect(useOverlaysStore.getState().paletteOpen).toBe(false);
 
@@ -130,4 +146,35 @@ it('finds an older chat outside the initial list only when searching sessions', 
   expect(match).toHaveTextContent('Previous release');
   fireEvent.click(match);
   expect(switchToThread).toHaveBeenCalledExactlyOnceWith('older');
+});
+
+const BOTS = [
+  { id: 'lead', name: 'Ada', coordinator: true, chatId: 'c2' },
+  { id: 'qa', name: 'QA reviewer', chatId: 'c3' },
+];
+const listing = (bots: object[]) => ({ loading: false, data: { bots } as never });
+
+it('lists a bot once, under its project, and its chat under no other name', () => {
+  act(() =>
+    useDirectory.setState({
+      entries: new Map([
+        ['p', listing(BOTS)],
+        ['q', listing([BOTS[1]!])],
+      ]),
+    }),
+  );
+  expect(rows()).toEqual(['Build paletteAlpha', 'Alpha', 'Beta', 'QA reviewerAlpha']);
+});
+
+it.each([
+  ['beta', 'project-row-q', ['q', undefined]],
+  ['review', 'bot-row-qa', ['p', BOTS[1]]],
+])('typing "%s" finds it, and picking it leaves Settings for its conversation', (query, row, opened) => {
+  act(() => useDirectory.setState({ entries: new Map([['p', listing(BOTS)]]) }));
+  act(() => useUiPrefs.getState().setSidebarView('settings'));
+  type(query);
+  fireEvent.click(get(row));
+  expect(openBot).toHaveBeenCalledExactlyOnceWith(...opened);
+  expect(useUiPrefs.getState().sidebarView).toBe('chats');
+  expect(useOverlaysStore.getState().paletteOpen).toBe(false);
 });

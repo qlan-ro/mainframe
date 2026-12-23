@@ -41,7 +41,7 @@ export function SidebarToggle() {
     <div className="flex shrink-0 items-center gap-1 pl-1" style={open ? undefined : { paddingLeft: inset }}>
       {!open && <SurfaceRail />}
       <TitleBarButton
-        testId={open ? 'sidebar-collapse' : 'show-sidebar-button'}
+        testId={open ? 'hide-sidebar-button' : 'show-sidebar-button'}
         label={label}
         hint={chord == null ? label : `${label}\u00a0\u00a0${chord}`}
         onClick={toggleSidebar}
