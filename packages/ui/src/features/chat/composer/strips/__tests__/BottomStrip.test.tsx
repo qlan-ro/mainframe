@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest';
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
+import type { BotDirectory, ProjectBot } from '@qlan-ro/mainframe-types';
+import { useDirectory } from '@/features/projects/bot-listings';
 import { CHAT, changesOptions, renderStrip, state } from './bottom-strip-fixture';
 
 const WORKTREE = { worktreePath: '/repo/.worktrees/q' };
@@ -100,4 +102,20 @@ it('identifies the remote worker after the first message', async () => {
   } finally {
     setActiveDaemon(original);
   }
+});
+
+const bot = { id: 'b', chatId: 'chat-1', name: 'Atlas' } as ProjectBot;
+
+it.each<[string, Partial<ProjectBot>, Partial<typeof state>, string]>([
+  ['Home’s assistant', { coordinator: true }, chat({ noProject: true }), 'Private to you · This Mac'],
+  ['a project’s coordinator', { coordinator: true }, chat(), 'Private to you · This Mac'],
+  ['a private specialist', {}, chat(), 'Private to youLocal·feat/quota'],
+  ['a shared bot', { shared: true }, chat(), 'Shared with the projectLocal·feat/quota'],
+])('says who reads the conversation of %s', (_, over, session, expected) => {
+  const bots = [{ ...bot, ...over }];
+  act(() => useDirectory.setState({ entries: new Map([['p1', { data: { bots } as BotDirectory, loading: false }]]) }));
+  Object.assign(state, session);
+  renderStrip();
+  expect(screen.getByTestId('composer-bottom-strip')).toHaveTextContent(new RegExp(`^${expected}$`));
+  act(() => useDirectory.setState({ entries: new Map() }));
 });

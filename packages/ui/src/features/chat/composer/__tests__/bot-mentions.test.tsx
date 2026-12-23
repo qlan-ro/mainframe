@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { Harness, settle } from './composer-field-harness';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { AssistantRuntime } from '@assistant-ui/react';
@@ -6,6 +6,7 @@ import { $createNodeSelection, $getRoot, $setSelection } from 'lexical';
 import { searchFiles } from '@/lib/api/files';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { BotMentionProvider, type BotMentionProviderProps } from '../bot-mentions';
+import { onUserSent } from '../../controller/user-sent';
 import { useFileReferences } from '../../file-reference/file-reference-store';
 import { editorOf, fieldText, findField, pressKey, setFieldMode, typeInto } from './composer-field-driver';
 
@@ -52,11 +53,11 @@ async function privateComposer(
 }
 
 it('picks a private bot with Enter and sends one consult while a send is pending', async () => {
-  let finishConsult!: () => void;
-  const request = new Promise<void>((resolve) => {
-    finishConsult = resolve;
-  });
+  let finishConsult = () => {};
+  const request = new Promise<void>((resolve) => (finishConsult = resolve));
   const onConsult = vi.fn(() => request);
+  const heardSend = vi.fn();
+  onTestFinished(onUserSent('thread-1', heardSend));
   const { field, onNew } = await privateComposer(onConsult, { running: true });
   await selectFinch(field, 'keyboard');
   expect(screen.getByTestId('composer-chip-private-bot')).toHaveTextContent('@Finch');
@@ -69,9 +70,10 @@ it('picks a private bot with Enter and sends one consult while a send is pending
   pressKey(field, 'Enter');
   fireEvent.click(screen.getByRole('button', { name: 'Send' }));
   expect(onConsult).toHaveBeenCalledExactlyOnceWith(FINCH.id, 'What is missing?');
-  expect(onNew).not.toHaveBeenCalled();
+  for (const early of [onNew, heardSend]) expect(early).not.toHaveBeenCalled();
 
   await act(async () => finishConsult());
+  expect(heardSend).toHaveBeenCalledOnce();
   await waitFor(() => expect(fieldText(field)).toBe(''));
   expect(screen.queryByTestId('composer-chip-private-bot')).toBeNull();
 });
