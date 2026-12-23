@@ -2,10 +2,13 @@
  * Quote reference and Add to message run against a real CM6 state and the real stores;
  * only the app around them is stubbed.
  */
-import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, expect, it, onTestFinished, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { EditorState } from '@codemirror/state';
-import type { EditorView } from '@codemirror/view';
+import { EditorView, runScopeHandlers } from '@codemirror/view';
+import type { LspProviders } from '@/lib/lsp';
+import { useActiveBasesStore } from '@/store/active-bases-store';
+import { onSurfaceIntent, type SurfaceIntent } from '@/store/surface-intents';
 
 let __threadId: string | undefined = 'thread-1';
 let __delegation: unknown;
@@ -20,6 +23,7 @@ vi.mock('@/lib/toast', () => ({ mfToast: toast }));
 
 import { draftItemsOf, useDraftContent } from '../../../chat/composer/draft-content/draft-content-store';
 import { useComposerSegments } from '../../../chat/composer/segments/segment-store';
+import { createNavigationKeymap } from '../../lsp/navigation';
 import { EditorContextMenu } from '../EditorContextMenu';
 
 const DOC = 'one\ntwo\nthree\nfour';
@@ -31,9 +35,16 @@ function viewOf(from: number, to = from): EditorView {
 
 const addContext = (view: EditorView) => choose(view, 'editor-context-menu-add-context');
 
-function choose(view: EditorView, item: string) {
+const LSP = { projectId: 'p', language: 'typescript', lspReady: true };
+
+function choose(view: EditorView, item: string, providers?: Partial<LspProviders>) {
   render(
-    <EditorContextMenu filePath="src/auth.ts" viewRef={{ current: view }}>
+    <EditorContextMenu
+      filePath="src/auth.ts"
+      viewRef={{ current: view }}
+      providers={providers as LspProviders | undefined}
+      lspConfig={LSP}
+    >
       <div>editor content</div>
     </EditorContextMenu>,
   );
@@ -94,5 +105,29 @@ describe('EditorContextMenu — Add to message', () => {
     addContext(viewOf(5));
     expect(toast.warning).toHaveBeenCalledExactlyOnceWith(warning, expect.anything());
     expect(useDraftContent.getState().byThread).toEqual({});
+  });
+});
+
+describe('EditorContextMenu — Go to definition', () => {
+  it('leaves a jump that Back undoes only in the project or worktree it was made in', async () => {
+    const intents: SurfaceIntent[] = [];
+    onTestFinished(onSurfaceIntent((intent) => intents.push(intent)));
+    const show = (scope: string) =>
+      useActiveBasesStore.getState().setActiveBases({ projectPath: `/${scope}` }, `${scope}:/${scope}`);
+    const editor = new EditorView({ extensions: createNavigationKeymap() });
+    // jsdom sets navigator.platform = "" so CM6 treats Mod as Ctrl.
+    const back = new KeyboardEvent('keydown', { key: 'ArrowLeft', keyCode: 37, ctrlKey: true, altKey: true });
+    const start = { line: 8, character: 2 };
+    const getDefinition = async () => [{ uri: 'file:///a/src/user.ts', range: { start, end: start } }];
+
+    show('a');
+    choose(viewOf(5), 'editor-context-menu-go-to-def', { getDefinition });
+    await waitFor(() => expect(intents).toEqual([{ type: 'open-file', path: '/a/src/user.ts', ...start }]));
+    show('b');
+    runScopeHandlers(editor, back, 'editor');
+    expect(intents).toHaveLength(1);
+    show('a');
+    runScopeHandlers(editor, back, 'editor');
+    expect(intents[1]).toEqual({ type: 'open-file', path: 'src/auth.ts', line: 1, character: 1 });
   });
 });

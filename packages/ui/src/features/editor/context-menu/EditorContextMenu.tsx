@@ -34,7 +34,7 @@ import { emitSurfaceIntent } from '@/store/surface-intents';
 import { useAddToDraft } from '../../chat/composer/draft-content/use-add-to-draft';
 import { useAppendQuoteSegment } from '../../chat/composer/segments/use-append-quote-segment';
 import { resolveCommentRange } from '../inline-comments/resolve-comment-range';
-import { jumpHistory } from '../lsp/navigation';
+import { activeJumpHistory } from '../lsp/navigation';
 import { ReferencesPanel } from '../lsp/references-panel';
 import { fileUriToPath } from '@/lib/files/file-uri';
 
@@ -159,6 +159,7 @@ export function EditorContextMenu({ filePath, viewRef, providers, lspConfig, chi
 
     const position = { line: ctx.line, character: ctx.character };
     const fromEntry = { path: filePath, line: ctx.line, character: ctx.character };
+    const history = activeJumpHistory();
 
     let locations: LspLocation[] = [];
     try {
@@ -176,11 +177,11 @@ export function EditorContextMenu({ filePath, viewRef, providers, lspConfig, chi
 
     // Push BOTH the from-position and the destination onto the jump history
     // so back() returns origin and forward() returns destination.
-    jumpHistory.push(fromEntry);
+    history.push(fromEntry);
     const targetPath = fileUriToPath(target.uri);
     const targetLine = target.range.start.line;
     const targetCharacter = target.range.start.character;
-    jumpHistory.push({ path: targetPath, line: targetLine, character: targetCharacter });
+    history.push({ path: targetPath, line: targetLine, character: targetCharacter });
     emitSurfaceIntent({ type: 'open-file', path: targetPath, line: targetLine, character: targetCharacter });
   }, [filePath, providers, lspConfig]);
 
