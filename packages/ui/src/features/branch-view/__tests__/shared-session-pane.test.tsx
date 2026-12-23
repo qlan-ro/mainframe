@@ -5,6 +5,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { resetHostForTesting, setHostForTesting } from '@/lib/host';
 import { FakeHostBridge } from '@/lib/host/fake-adapter';
 import { setSessionNavigator } from '@/lib/session-nav';
+import { GuestHeaderSlot } from '../../chat/thread/GuestHeader';
 import { DaemonPortProvider } from '../../sessions/runtime/daemon-port-context';
 import { makeFrame, makeShare } from '../../shared-sessions/__tests__/fixtures';
 import { followShare, stopFollowing, useFollowedShare } from '../navigation';
@@ -20,6 +21,7 @@ vi.mock('@assistant-ui/react', async (original) => ({
   ...(await original<typeof import('@assistant-ui/react')>()),
   useAuiState: (select: (state: unknown) => unknown) => select({ threads: { threadItems: world.threads } }),
 }));
+vi.mock('../../sessions/use-projects', () => ({ useProjects: () => ({ projects: [] }) }));
 vi.mock('../../cloud/workspace', () => {
   const project = { id: 'proj-northwind', name: 'Northwind', membershipId: 'mem-olivia' };
   const seat = () => (world.member ? project : undefined);
@@ -37,6 +39,7 @@ function App() {
   return (
     <DaemonPortProvider port={0}>
       <TooltipProvider>
+        <GuestHeaderSlot />
         <Column />
       </TooltipProvider>
     </DaemonPortProvider>

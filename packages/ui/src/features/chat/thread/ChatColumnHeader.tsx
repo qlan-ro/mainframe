@@ -7,7 +7,9 @@ import { useProjectSettings } from '@/features/projects/project-settings-store';
 import { SessionPanelToggle } from '@/features/session-panel/SessionPanelToggle';
 import { useHasSessionDetails } from '@/features/session-panel/use-has-session-details';
 import { SessionActions } from '@/features/session-actions/SessionActions';
+import { useColumnGuest } from '@/features/sessions/new-thread/column-guest';
 import { ConversationTitleButton } from './ConversationTitleButton';
+import { GuestHeaderSlot } from './GuestHeader';
 import { useConversationTitle } from './use-conversation-title';
 
 function audience(names: string[]) {
@@ -55,16 +57,11 @@ function ProjectTools({ projectId, chatId }: { projectId: string; chatId?: strin
   );
 }
 
-export function ChatColumnHeader() {
+function SessionHeader() {
   const title = useConversationTitle();
   const details = useHasSessionDetails(title.chatId);
   return (
-    <header
-      data-testid="chat-header"
-      data-drag-region
-      className="@container/trailing flex h-12 shrink-0 items-center gap-1 border-b border-(--pane-line) px-1"
-    >
-      <SidebarToggle />
+    <>
       <div className="flex min-w-0 flex-1">
         <ConversationTitleButton title={title} />
       </div>
@@ -75,6 +72,20 @@ export function ChatColumnHeader() {
         <ProjectTools projectId={title.projectId} chatId={title.chatId} />
       )}
       {details && <SessionPanelToggle columnId="main" testId="session-panel-toggle" tourAnchor infoIcon />}
+    </>
+  );
+}
+
+export function ChatColumnHeader() {
+  const hasGuest = useColumnGuest() != null;
+  return (
+    <header
+      data-testid="chat-header"
+      data-drag-region
+      className="@container/trailing flex h-12 shrink-0 items-center gap-1 border-b border-(--pane-line) px-1"
+    >
+      <SidebarToggle />
+      {hasGuest ? <GuestHeaderSlot /> : <SessionHeader />}
     </header>
   );
 }
