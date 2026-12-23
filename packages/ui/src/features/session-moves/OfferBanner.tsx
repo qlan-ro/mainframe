@@ -37,7 +37,7 @@ function useDismissed(id: string) {
 function bannerText({ offer, to }: ChatOffer): string | undefined {
   switch (offer.status) {
     case 'pending':
-      return `Waiting for ${to} to take over. You can keep working until then.`;
+      return `Waiting for ${to} to take over. You can keep working until then, but later changes stay here.`;
     case 'accepted':
       return `${to} accepted. The chat moves while both workers are online.`;
     case 'declined':

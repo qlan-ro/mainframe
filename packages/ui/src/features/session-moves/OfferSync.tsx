@@ -1,15 +1,20 @@
-/** Keeps the project's hand-offs current while signed in, and says when one arrives or is answered. */
+/** Keeps the project's hand-offs current and moving while signed in, and says when one arrives or is answered. */
 import { useEffect } from 'react';
-import type { CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { mfToast } from '@/lib/toast';
 import type { Account } from '../cloud/account';
 import { useSharedWork } from '../cloud/workspace';
 import { openTakeOver } from './hand-off-request';
-import { clearOffers, memberName, refreshOffers, useOffersStore, type ProjectOffers } from './offers';
+import {
+  clearOffers,
+  memberName,
+  refreshOffers,
+  useOffersStore,
+  type ProjectOffers,
+  type WatchedProject,
+} from './offers';
+import { useHandOffRounds } from './use-hand-off-rounds';
 
-const POLL_MS = 15_000;
-
-function announce(project: Pick<CloudProject, 'membershipId'>, before: ProjectOffers, after: ProjectOffers) {
+function announce(project: WatchedProject, before: ProjectOffers, after: ProjectOffers) {
   const known = new Map(before.offers.map((offer) => [offer.id, offer.status]));
   for (const offer of after.offers) {
     const was = known.get(offer.id);
@@ -25,31 +30,29 @@ function announce(project: Pick<CloudProject, 'membershipId'>, before: ProjectOf
   }
 }
 
-async function sync(account: Account, project: Pick<CloudProject, 'id' | 'membershipId'>) {
+async function sync(account: Account, project: WatchedProject) {
   const state = useOffersStore.getState();
   const before = state.account === account ? state.projects[project.id] : undefined;
   const after = await refreshOffers(account, project.id).catch(() => undefined);
   if (before && after) announce(project, before, after);
 }
 
+const syncAll = (account: Account, projects: readonly WatchedProject[]) =>
+  Promise.all(projects.map((project) => sync(account, project)));
+
 export function OfferSync() {
   const work = useSharedWork();
   const account = work?.account;
   const projects = work?.snapshot?.projects ?? [];
   const scope = JSON.stringify(projects.map(({ id, membershipId }) => ({ id, membershipId })));
+  useHandOffRounds({ account, scope, refresh: syncAll });
   useEffect(() => {
     if (!account) return clearOffers();
-    const watched = JSON.parse(scope) as Pick<CloudProject, 'id' | 'membershipId'>[];
     const refresh = () => {
-      if (!document.hidden) for (const project of watched) void sync(account, project);
+      if (!document.hidden) void syncAll(account, JSON.parse(scope) as WatchedProject[]);
     };
-    refresh();
-    const timer = setInterval(refresh, POLL_MS);
     window.addEventListener('focus', refresh);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener('focus', refresh);
-    };
+    return () => window.removeEventListener('focus', refresh);
   }, [account, scope]);
   return null;
 }
