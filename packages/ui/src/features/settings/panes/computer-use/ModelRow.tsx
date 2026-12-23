@@ -24,21 +24,35 @@ const NOTE = (provider?: string) =>
     ? `Pick a model to let ${provider} use the apps for every chat.`
     : 'The model you pick uses the apps for every chat.';
 
-/** Shows a choice at once, saves the choices in order, and goes back when one can't be saved. */
+const shown = () => useSettingsStore.getState().general.computerUse.model ?? null;
+
+/** Shows a choice at once and saves the choices in order. If the one shown can't be saved, it goes back to the last saved one. */
 function useComputerModel(port: number) {
   const chosen = useSettingsStore((s) => s.general.computerUse.model);
   const [error, setError] = useState<string | null>(null);
-  const saves = useRef(Promise.resolve());
+  /** The running saves, which end with the last saved choice. */
+  const saves = useRef<Promise<ComputerModel | null> | null>(null);
   const choose = (model: ComputerModel | null) => {
     const { patchGeneral } = useSettingsStore.getState();
+    const save = async (saved: ComputerModel | null) => {
+      try {
+        await updateGeneralSettings(port, { computerUse: { model } });
+        return model;
+      } catch (e: unknown) {
+        if (shown() === model) {
+          patchGeneral({ computerUse: { model: saved } });
+          setError(saveErrorMessage(e));
+        }
+        return saved;
+      }
+    };
+    const saving = (saves.current ?? Promise.resolve(shown())).then(save);
+    saves.current = saving;
+    void saving.then(() => {
+      if (saves.current === saving) saves.current = null;
+    });
     setError(null);
     patchGeneral({ computerUse: { model } });
-    saves.current = saves.current
-      .then(() => updateGeneralSettings(port, { computerUse: { model } }))
-      .catch((e: unknown) => {
-        patchGeneral({ computerUse: { model: chosen ?? null } });
-        setError(saveErrorMessage(e));
-      });
   };
   return { chosen, choose, error };
 }

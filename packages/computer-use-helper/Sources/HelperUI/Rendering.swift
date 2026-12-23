@@ -7,7 +7,7 @@ import SwiftUI
     public static func views() -> [(name: String, view: NSView)] {
         let open = app("TextEdit", at: "/System/Applications/TextEdit.app", running: true)
         let title = "Fix the login window"
-        let approval = Question(chatTitle: title, app: open, mode: .seeAndControl, canBeAlways: true, provider: "Codex")
+        let approval = Question(chatTitle: title, app: open, mode: .seeAndControl, canBeAlways: true, provider: "Codex", reportsTo: "Claude")
         let browser = Question(
             chatTitle: title, app: app("Safari", at: "/Applications/Safari.app", running: true, isBrowser: true),
             mode: .seeAndControl, canBeAlways: true)

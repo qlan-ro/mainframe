@@ -55,6 +55,9 @@ it('is each chat’s own model until the person picks one, and names who gets th
   const luna = { adapterId: 'codex', model: 'luna' };
   await waitFor(() => expect(updateGeneralSettings).toHaveBeenLastCalledWith(1, { computerUse: { model: luna } }));
   expect(pane()).toHaveTextContent('go to Codex');
+  expect(pane()).toHaveTextContent('Its report goes to the provider of the chat that asked.');
+  expect(pane()).toHaveTextContent('running chats follow when their session next starts');
+  expect(pane()).toHaveTextContent('Temporary and side chats always use their own model.');
 
   fireEvent.click(screen.getByTestId('composer-model-luna-feature-fast'));
   expect(stored().model).toEqual({ ...luna, fast: true });
@@ -87,5 +90,26 @@ it('goes back to the last choice when a new one could not be saved', async () =>
   fireEvent.click(await show(model));
   fireEvent.click(screen.getByTestId('computer-use-model-same'));
   expect(await screen.findByText(/No connection/)).toBeInTheDocument();
+  expect(stored().model).toEqual(model);
+});
+
+it('keeps a newer choice when an earlier one could not be saved, and goes back only to one that was', async () => {
+  const model: ComputerModel = { adapterId: 'codex', model: 'luna' };
+  const saves: { resolve: () => void; reject: (error: Error) => void }[] = [];
+  vi.mocked(updateGeneralSettings).mockImplementation(
+    () => new Promise<never>((resolve, reject) => saves.push({ resolve: resolve as () => void, reject })),
+  );
+  fireEvent.click(await show(model));
+  const fast = screen.getByTestId('composer-model-luna-feature-fast');
+  fireEvent.click(fast);
+  fireEvent.click(screen.getByTestId('computer-use-model-same'));
+  await waitFor(() => expect(saves).toHaveLength(1));
+  saves[0]?.reject(new Error('No connection'));
+  await waitFor(() => expect(saves).toHaveLength(2));
+  expect(stored()).toEqual({ enabled: true });
+  expect(screen.queryByText(/No connection/)).toBeNull();
+
+  saves[1]?.reject(new Error('Still none'));
+  expect(await screen.findByText(/Still none/)).toBeInTheDocument();
   expect(stored().model).toEqual(model);
 });

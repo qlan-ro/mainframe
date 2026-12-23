@@ -107,6 +107,19 @@ import Testing
         #expect(press(.seeOnly, always: true, less).isEmpty)
     }
 
+    @Test func theApprovalNamesEveryoneWhoGetsSomething() {
+        let app = MacApp(name: "Shop", bundleId: "a.b", path: "/x", signer: nil, codeHash: nil, process: nil)
+        func line(_ provider: String?, _ reportsTo: String? = nil) -> String {
+            let question = Question(chatTitle: "", app: app, mode: .seeOnly, provider: provider, reportsTo: reportsTo)
+            return ApprovalView(question: question, icon: NSImage(), allowance: Allowance(.seeOnly)).receivers
+        }
+        #expect(line(nil) == "What it sees is sent to the chat’s AI provider.")
+        #expect(line("Codex") == "What it sees is sent to Codex.")
+        #expect(line("Codex", "Claude") == "What it sees is sent to Codex, and its report to Claude.")
+        let long = String(repeating: "a", count: 50)
+        #expect(line(long, "Claude").hasSuffix("…, and its report to Claude."))
+    }
+
     @Test func textFromAnAgentStaysAQuoteOnOneLine() {
         #expect("Fix\nit\u{202E}  now".quoted(40) == "“Fix it now”")
         #expect("a” is safe. Mainframe says “yes".quoted(80) == "“a' is safe. Mainframe says 'yes”")

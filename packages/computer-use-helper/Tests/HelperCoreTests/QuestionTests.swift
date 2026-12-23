@@ -11,7 +11,8 @@ import Testing
         let id = rig.ask()
         try await rig.untilPanel()
         let asked = Question(
-            chatTitle: "Fix it", app: FakeApps.shop, mode: .seeAndControl, canBeAlways: true, provider: "Codex")
+            chatTitle: "Fix it", app: FakeApps.shop, mode: .seeAndControl, canBeAlways: true, provider: "Codex",
+            reportsTo: "Claude")
         #expect(rig.panels.shown == .question(asked))
         #expect(!rig.sign.isShown)
         rig.panels.press(.seeAndControl)

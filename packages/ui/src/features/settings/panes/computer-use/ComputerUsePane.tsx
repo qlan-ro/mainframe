@@ -23,8 +23,13 @@ const AWAY: ComputerState['state'][] = ['off', 'helperMissing', 'helperIncompati
 
 const pictures = (receiver: string | undefined) =>
   receiver
-    ? `Pictures of the app’s window go to ${receiver} and stay in the transcript of the chat it works in.`
+    ? `Pictures of the app’s window go to ${receiver} and stay in the transcript of the chat it works in. Its report goes to the provider of the chat that asked.`
     : 'Pictures of the app’s window go to the chat’s provider and stay in its transcript.';
+
+const MODEL_FACTS = [
+  'If you change the model, running chats follow when their session next starts.',
+  'Temporary and side chats always use their own model.',
+];
 
 const FACTS = [
   'When an agent uses an app’s menu, that app can come to the front for up to a second.',
@@ -70,7 +75,11 @@ function SupportedPane({ port, state }: { port: number; state: ComputerState }) 
         <ComputerSwitch port={port} mac={mac} enabled={enabled} onSwitched={setStarting} />
         {enabled && <ModelRow port={port} />}
         <ul className="flex list-disc flex-col gap-1 pl-4 text-xs text-muted-foreground">
-          {[pictures(standing?.missing ? undefined : standing?.receiver), ...FACTS].map((fact) => (
+          {[
+            pictures(standing?.missing ? undefined : standing?.receiver),
+            ...(enabled ? MODEL_FACTS : []),
+            ...FACTS,
+          ].map((fact) => (
             <li key={fact}>{fact}</li>
           ))}
         </ul>

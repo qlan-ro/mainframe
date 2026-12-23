@@ -103,13 +103,13 @@ The daemon waits 3 seconds for `status`, 10 for `observe`, 5 per action but no m
 ### requestApp
 
 ```json
-{ "type": "requestApp", "id": 2, "chatId": "chat_1", "chatTitle": "Fix the login window", "provider": "Codex",
+{ "type": "requestApp", "id": 2, "chatId": "chat_1", "chatTitle": "Fix the login window", "provider": "Codex", "reportsTo": "Claude",
   "app": { "bundleId": "com.example.Shop" }, "mode": "seeAndControl" }
 { "type": "answer", "id": 2, "answer": { "answer": "approved", "grantId": "g_81f0",
   "app": { "name": "Shop", "bundleId": "com.example.Shop" }, "mode": "seeOnly" } }
 ```
 
-`app` is `{ "bundleId": … }` or `{ "path": "/…/Shop.app" }`. `mode` is `seeOnly` or `seeAndControl`. `provider` is the name of whoever gets what the agent sees, for the panel to show. An older daemon leaves it out, and the panel then says "the chat's AI provider".
+`app` is `{ "bundleId": … }` or `{ "path": "/…/Shop.app" }`. `mode` is `seeOnly` or `seeAndControl`. `provider` is the name of whoever gets what the agent sees, for the panel to show. An older daemon leaves it out, and the panel then says "the chat's AI provider". `reportsTo` is there only when a [goal](#a-model-for-computer-use) runs on another provider than its chat: that chat's provider, which reads the task's report. The panel then names both.
 
 | `answer` | Meaning |
 |---|---|
@@ -296,19 +296,35 @@ The helper has already ended the grant itself before it sends one of the first t
 
 ## A model for Computer Use
 
-The person can choose one model that uses the apps for every chat. The helper only sees the `provider`. The chat's agent then has `computer_run` in place of the tools that look and act: it names an app and a goal, and the daemon starts a delegated task for it on the chosen model (`mainframe-orchestration/src/computer_goal.rs`).
+The person can choose one model that uses the apps for every chat. The helper only sees the `provider` and `reportsTo`. The chat's agent then has `computer_run` in place of the tools that look and act: it names an app and a goal, and the daemon starts a delegated task for it on the chosen model (`mainframe-orchestration/src/computer_goal.rs`). A chat gets its tools when its session starts, so a running one follows a changed choice only after its next start.
 
-- **The chat asks and holds the grant.** The panel and the pings name the chat, never the task. The daemon lends the grant to the task for one goal, in at most the mode of that goal (`mainframe-computer/src/loan.rs`). The next goal in the same app doesn't ask again.
-- **The task can only look and act.** The daemon lists `computer_observe` and `computer_act` for it and refuses every other tool. If it needs another app it says so in its result, and the chat has to ask.
-- **A grant is for one provider.** If another one would get the pictures, the person is asked again. Always allowed apps are the exception, as for every new chat.
+Temporary and side chats keep the tools of their own model whatever is chosen. The task's chat is an ordinary one, so its pictures would outlive them.
+
+- **The chat asks and holds the grant.** The panel and the pings name the chat, never the task. The daemon lends the grant to the task for one goal, in at most the mode of that goal (`mainframe-computer/src/loan.rs`). The next goal in the same app doesn't ask again. If the chat was given another app in the meantime, the goal gets nothing and ends.
+- **The task can only look and act.** The daemon lists `computer_observe` and `computer_act` for it and refuses every other tool. Its CLI starts without tools of its own that act and without the person's MCP servers. Codex has no one switch for that ([below](#what-a-codex-task-has)). A chat whose task can't be read starts locked down too. If it needs another app it says so in its result, and the chat has to ask.
+- **A grant is for the providers the panel named.** If another one would get the pictures or the report, the person is asked again. Always allowed apps are the exception, as for every new chat.
 - **Whatever ends the grant ends the task.** The daemon takes the loan back first, so nothing the task still sends reaches the helper, and then stops the task's chat. Plan mode of the chat holds for the task as well.
 - **A model that can't run** leaves the chats with their own, and the chat says so once.
+
+### What a Codex task has
+
+`mainframe-adapter-codex/src/only_these_tools.rs` takes everything else away when it starts the app-server:
+
+- Each of the person's MCP servers is switched off by name, the ones of the project's own config included. The names come from `config/read` in a short-lived app-server. Mainframe reads only the names, because the answer also holds environments and tokens. If it can't read them, the task doesn't start and says why.
+- The shell, sub-agents, apps, plugins, web search, images, goals, settings and questions to the person are switched off one by one.
+- There are no approvals (`never`) and no environments, on the thread and on every turn. `apply_patch` stays listed, but fails and asks nobody. Mainframe's own tools are approved ahead, or `never` would refuse `computer_act`.
+
+What is left beside the two tools: `apply_patch`, which fails, the script runner and its `wait`, a clock, the readers of MCP resources, which only reach Mainframe, and with some models a way to write to the chat. An update of Codex can add tools, so run the check against the installed CLI after each one. It uses an invented model and invented servers, in a `CODEX_HOME` of its own:
+
+```sh
+CODEX_TEST_EXECUTABLE=$(which codex) cargo test -p mainframe-adapter-codex --test integration -- --ignored the_real_codex
+```
 
 ## Privacy
 
 Screen Recording, which macOS asks the person for, covers the whole screen, and no text of ours may say otherwise. The helper itself takes pictures of the approved app's window only.
 
-Images and element text go to the model as the tool's result and nowhere else. The daemon keeps neither, and of an observation only element IDs, roles and labels in memory, to check actions. Typed text only passes through. Transcripts keep one line: "Looked at Shop", "Pressed Save in Shop". With a [model for Computer Use](#a-model-for-computer-use), that model's provider gets them, and the chat gets only the task's account. The helper must not log or store any of it either.
+Images and element text go to the model as the tool's result and nowhere else. The daemon keeps neither, and of an observation only element IDs, roles and labels in memory, to check actions. Typed text only passes through. Transcripts keep one line: "Looked at Shop", "Pressed Save in Shop". With a [model for Computer Use](#a-model-for-computer-use), that model's provider gets them, and the chat and its provider get only the task's report. The helper must not log or store any of it either.
 
 If the person's own rules make a CLI ask before `computer_act`, that prompt shows them the text to be typed. Other agents and external MCP clients that wait for the chat see only how many actions it has.
 
