@@ -126,7 +126,14 @@ impl ChatRow {
         }
     }
 
+    fn take_moved(&mut self) -> Option<MovedTo> {
+        let to = self.moved_to.take()?;
+        let chat_id = self.arrived_chat_id.take();
+        Some(MovedTo { to, chat_id })
+    }
+
     pub(super) fn into_chat(mut self) -> Chat {
+        let moved = self.take_moved();
         let orchestration = self.take_orchestration();
         let tuning = self.take_tuning();
         let no_project = self.project_id == NO_PROJECT_ID;
@@ -172,10 +179,7 @@ impl ChatRow {
             scratch_path: self.scratch_path,
             parent_chat_id: Some(self.parent_chat_id),
             side_chat_id: self.side_chat_id,
-            moved: self.moved_to.map(|to| MovedTo {
-                to,
-                chat_id: self.arrived_chat_id,
-            }),
+            moved,
             orchestration,
             ..Chat::default()
         }
