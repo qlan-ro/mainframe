@@ -1,5 +1,6 @@
 import type { CredentialStatus, CredentialStorageErrorCode } from '@qlan-ro/mainframe-types';
 import { WorkerUnavailable } from '@/features/projects/placement/worker-client';
+import { workerInSentence } from '@/lib/daemon/local-target';
 
 /** A refusal this page can give in place of the app's native side. */
 export class NativeProblem extends Error {
@@ -69,11 +70,9 @@ const TEXT: Record<string, (worker: string) => string> = {
   request_stale: () => 'Something changed since this was asked. Ask again.',
 };
 
-const inSentence = (worker: string) => (worker === 'This Mac' ? 'this Mac' : worker);
-
 /** What to do about it, for a person. `worker` is the name the app knows it by. */
 export function problemText(error: unknown, worker: string): string {
-  const text = TEXT[isOffline(error) ? 'unreachable' : (problemCode(error) ?? '')]?.(inSentence(worker));
+  const text = TEXT[isOffline(error) ? 'unreachable' : (problemCode(error) ?? '')]?.(workerInSentence(worker));
   if (text) return text.charAt(0).toUpperCase() + text.slice(1);
   return error instanceof Error && error.message ? error.message : 'That didn’t work. Try again.';
 }
@@ -87,5 +86,5 @@ export function blockedText(error: unknown, worker: string, { plaintextAllowed }
 /** The same for a value that was not deleted. */
 export function removalText(error: unknown, worker: string): string {
   if (problemCode(error) !== 'keychain_unavailable') return problemText(error, worker);
-  return `The keychain on ${inSentence(worker)} can’t be used. It may still hold a value, so remove this again once it works.`;
+  return `The keychain on ${workerInSentence(worker)} can’t be used. It may still hold a value, so remove this again once it works.`;
 }
