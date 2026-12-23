@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { SettingGroup } from '../../settings/panes/shared/SettingGroup';
 import { SettingRow } from '../../settings/panes/shared/SettingRow';
 import type { BotRow } from './bot-rows';
@@ -38,7 +39,7 @@ export function OtherBots({ rows, incomplete, open, menu, children }: OtherBotsP
         <SettingRow
           key={row.key}
           label={row.name}
-          description={aboutText(row) && <span className="block truncate">{aboutText(row)}</span>}
+          description={aboutText(row) && <FadeLabel className="block">{aboutText(row)}</FadeLabel>}
           testId={`bot-row-${row.id}`}
           onOpen={() => open(row)}
         >
