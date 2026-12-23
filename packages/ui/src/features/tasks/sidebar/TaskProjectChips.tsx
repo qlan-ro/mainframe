@@ -81,7 +81,7 @@ export function TaskProjectChips({ projects, value, onChange }: Props) {
                 data-testid={`tasks-edit-project-${project.id}`}
                 onClick={() => onChange(project.id)}
                 onKeyDown={(event) => handleKeyDown(event, index)}
-                className="rounded-full focus-visible:focus-line"
+                className="rounded-md focus-visible:focus-line"
               >
                 <ProjectAvatar
                   name={project.name}
