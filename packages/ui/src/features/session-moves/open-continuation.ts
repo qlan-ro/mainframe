@@ -18,6 +18,7 @@ import {
   type MoveDestination,
 } from './destinations';
 import { dropHeld, type HeldHandoff } from './held-handoffs';
+import { senderOf } from './offers';
 import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
 
 export class ChangedCheckout extends Error {
@@ -34,15 +35,18 @@ type Switch = (target: DaemonTarget) => Promise<void>;
 
 type Receipt = Pick<MoveLink, 'projectId' | 'moveId' | 'fingerprint'>;
 
-/** `reviewed` is the checkout the person looked at last. Files changed since then have to be reviewed again. */
+/**
+ * `reviewed` is the checkout the person looked at last. Files changed since then have to be reviewed again.
+ * `person` handed the chat over, when it came from someone else.
+ */
 export async function activateReviewed(
   { moves, label }: Pick<DestinationClient, 'moves' | 'label'>,
   { projectId, moveId, fingerprint }: Receipt,
-  reviewed?: string,
+  { reviewed, person }: { reviewed?: string; person?: string } = {},
 ): Promise<ActivatedChat> {
   const receipt = { moveId, fingerprint };
   try {
-    return await moves.activate(projectId, { ...receipt, reviewedFingerprint: reviewed });
+    return await moves.activate(projectId, { ...receipt, reviewedFingerprint: reviewed, person });
   } catch (error) {
     if (!(error instanceof ApiRequestError) || error.status !== 409) throw error;
     const snapshot = await moves.reviewCheckout(projectId, receipt);
@@ -55,7 +59,7 @@ async function activateOn(dest: MoveDestination, link: MoveLink, reviewed?: stri
   const client = await connectDestination(dest);
   try {
     if (client.linkId !== link.workerId) throw new Error('The destination worker changed. Check its pairing.');
-    return { chat: await activateReviewed(client, link, reviewed), target: client.target };
+    return { chat: await activateReviewed(client, link, { reviewed }), target: client.target };
   } finally {
     client.close();
   }
@@ -107,7 +111,11 @@ export async function openHeld(held: HeldHandoff, change: Switch, reviewed?: str
   const dest = await heldOn(held);
   const client = await connectDestination(dest);
   try {
-    const chat = await activateReviewed(client, { projectId, moveId, fingerprint }, reviewed);
+    const chat = await activateReviewed(
+      client,
+      { projectId, moveId, fingerprint },
+      { reviewed, person: senderOf(offerId) },
+    );
     await showTakenOver(dest, client.target, { chatId: chat.id, offerId, title }, change);
   } finally {
     client.close();

@@ -66,7 +66,7 @@ fn only_completed_turns_survive() {
 }
 
 #[test]
-fn imported_rows_become_plain_text_messages() {
+fn imported_tool_rows_become_steps_nothing_acts_on() {
     let rows = [
         ImportedRow {
             role: ForkRole::User,
@@ -74,7 +74,7 @@ fn imported_rows_become_plain_text_messages() {
         },
         ImportedRow {
             role: ForkRole::Tool,
-            text: "Bash: rm -rf /".into(),
+            text: "Bash\ntotal 8".into(),
         },
         ImportedRow {
             role: ForkRole::Assistant,
@@ -89,8 +89,10 @@ fn imported_rows_become_plain_text_messages() {
             {"id": "imp_1-0", "chatId": "chat_1", "type": "user", "timestamp": "t",
              "content": [{"type": "text", "text": "plan"}]},
             {"id": "imp_1-1", "chatId": "chat_1", "type": "assistant", "timestamp": "t",
-             "content": [{"type": "text", "text": "Bash: rm -rf /\n\n"}],
-             "metadata": {"importedRole": "tool"}},
+             "content": [
+                {"type": "tool_use", "id": "imp_1-1", "name": "imported_step", "input": {"tool": "Bash"}},
+                {"type": "tool_result", "toolUseId": "imp_1-1", "content": "total 8", "isError": false},
+             ]},
             {"id": "imp_1-2", "chatId": "chat_1", "type": "assistant", "timestamp": "t",
              "content": [{"type": "text", "text": "Done."}]},
         ])

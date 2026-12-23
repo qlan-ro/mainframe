@@ -11,6 +11,7 @@ import { describeProblem, type Problem } from './review-rules';
 import { requireWorker, sourceMoves } from './status';
 import { useMoveRun } from './use-move-run';
 import { useWorkerConnection } from './use-worker-connection';
+import { workerLink } from './worker-identity';
 
 export type MoveStep =
   | { kind: 'choose' }
@@ -52,7 +53,9 @@ export function useMoveDialog(request: HandOffRequest, onClose: () => void) {
         link: (id) => linkCopy(client.id, here, id),
       });
       const nextStep = suggestion?.nextStep ?? undefined;
-      const target = { sourceId, chatId, workerId: client.linkId, projectId, adapterId, nextStep };
+      const source = await workerLink(sourceMoves(), getActiveDaemon());
+      requireWorker(sourceId);
+      const target = { sourceId, source, chatId, workerId: client.linkId, projectId, adapterId, nextStep };
       const plan = await planMove(target, sourceMoves(), client.moves);
       confirmWorkerBinding({ originWorkerId: sourceId, originProjectId: localId, workerId: client.id }, projectId);
       setStep({ kind: 'review', plan });

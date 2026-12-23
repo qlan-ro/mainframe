@@ -66,6 +66,8 @@ type Stage = {
   branch?: string;
   /** What the agent does first on the destination. Only for the owner's own workers. */
   nextStep?: string;
+  /** The link of the worker the chat leaves, for the note that opens it. Only for the owner's own workers. */
+  source?: string;
 };
 export type CheckoutReview = { git: MoveReview['git']; path: string };
 /** The whole conversation, read on the source. `updatedAt` must match the review's. */
@@ -149,7 +151,8 @@ export function createSessionMovesApi(
       http.request<MoveLink>('POST', origin(chatId) + '/commit', { link, check }),
     reviewCheckout: (projectId: string, receipt: Receipt) =>
       http.request<CheckoutReview>('POST', target(projectId) + '/review', receipt),
-    activate: (projectId: string, receipt: Receipt & { reviewedFingerprint?: string }) =>
+    /** `person`: who handed the chat over. */
+    activate: (projectId: string, receipt: Receipt & { reviewedFingerprint?: string; person?: string }) =>
       http.request<ActivatedChat>('POST', target(projectId) + '/activate', receipt),
     discard: (projectId: string, receipt: Receipt) =>
       http.request<boolean>('POST', target(projectId) + '/discard', receipt),

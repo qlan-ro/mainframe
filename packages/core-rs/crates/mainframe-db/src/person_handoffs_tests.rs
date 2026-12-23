@@ -73,6 +73,7 @@ fn a_received_copy_is_listed_until_it_becomes_a_chat() {
         branch: None,
         next_step: None,
         contents: Some(Contents {
+            source: None,
             base: "b".into(),
             format: "sha1".into(),
             title: "Fix sign-in".into(),

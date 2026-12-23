@@ -13,7 +13,7 @@ import type { DestinationClient, MoveDestination } from './destinations';
 import { Stopped, useLifetime } from './follow';
 import { dropHeld } from './held-handoffs';
 import { land } from './landing';
-import { handoffsApi, isEndedOffer, knownOffer, refreshOffers, takenElsewhere } from './offers';
+import { handoffsApi, isEndedOffer, knownOffer, refreshOffers, senderOf, takenElsewhere } from './offers';
 import { activateReviewed, ChangedCheckout, showTakenOver } from './open-continuation';
 import { receiveChat, type Arrival } from './receive-chat';
 import { describeProblem, ExplainedError, type Problem } from './review-rules';
@@ -211,7 +211,10 @@ export function useTakeOver(offer: CloudHandoffOffer, account: Account | undefin
       if (!client || !dest || !change) return;
       await complete(signedIn, offer, publicKey);
       try {
-        const chat = await activateReviewed(client, receipt, checkout.git.manifest.fingerprint);
+        const chat = await activateReviewed(client, receipt, {
+          reviewed: checkout.git.manifest.fingerprint,
+          person: senderOf(offer.id),
+        });
         await showTakenOver(dest, client.target, { chatId: chat.id, offerId: offer.id, title: offer.title }, change);
       } catch (e) {
         await refreshOffers(signedIn, offer.projectId).catch(() => undefined);

@@ -13,6 +13,9 @@ pub struct Contents {
     pub title: String,
     pub adapter_id: String,
     pub rows: Vec<ImportedRow>,
+    /// The link of the owner's own worker it comes from.
+    #[serde(default)]
+    pub source: Option<String>,
 }
 
 #[derive(PartialEq, Eq)]

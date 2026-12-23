@@ -26,6 +26,7 @@ use staging::{Arrival, register};
 pub(super) use staging::{read, target};
 
 const MAX_BRANCH_CHARS: usize = 255;
+const MAX_NAME_CHARS: usize = 200;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -40,6 +41,8 @@ pub(super) struct Stage {
     pub(super) bundle: Option<String>,
     pub(super) branch: Option<String>,
     pub(super) next_step: Option<String>,
+    /// The link of the owner's own worker the chat leaves.
+    pub(super) source: Option<String>,
     /// Never read from a request: only an arrived hand-off has one.
     #[serde(skip)]
     pub(super) offer: Option<Offer>,
@@ -94,6 +97,9 @@ fn validate(ctx: &AppCtx, body: &Stage) -> Result<Contents, ApiError> {
     {
         return Err(invalid("Check the branch name and the next step."));
     }
+    if too_long(&body.source, MAX_NAME_CHARS) {
+        return Err(invalid("Check the worker this chat comes from."));
+    }
     let rows = completed_turns(&body.rows);
     if rows.is_empty() || rows.len() != body.rows.len() {
         return Err(invalid("Move a conversation with completed turns only."));
@@ -104,6 +110,7 @@ fn validate(ctx: &AppCtx, body: &Stage) -> Result<Contents, ApiError> {
         title: title.to_owned(),
         adapter_id: body.adapter_id.clone(),
         rows,
+        source: body.source.clone(),
     })
 }
 

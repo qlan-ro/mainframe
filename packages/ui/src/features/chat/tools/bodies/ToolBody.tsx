@@ -29,6 +29,7 @@ export function hasToolBody(part: ToolPart, status: ToolStatus, background = fal
   if (text || resultImages(part.result).length) return true;
   switch (toolKind(part.toolName)) {
     case 'edit':
+    case 'imported':
       return true;
     case 'write':
       return Boolean(argText(part, 'content'));
@@ -223,7 +224,7 @@ function MainBody({ part, status }: ToolBodyProps) {
         {truncated && <ResultText part={part} />}
       </WebBody>
     );
-  if (!text) return null;
+  if (!text) return kind === 'imported' ? <BodyNote>Only its name came along</BodyNote> : null;
   if (kind === 'read' && !truncated) return <ReadBody part={part} text={text} />;
   return (
     <ResultBlock

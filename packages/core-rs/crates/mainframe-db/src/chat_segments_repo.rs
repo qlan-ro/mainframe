@@ -3,6 +3,7 @@
 
 use std::rc::Rc;
 
+use mainframe_types::private_fork::IMPORTED_HISTORY_ADAPTER_ID;
 use mainframe_types::segment::{
     ChatSegment, HandoffRecord, SegmentLayout, SegmentRecord, SwitchCommit,
 };
@@ -10,6 +11,7 @@ use rusqlite::Connection;
 
 use crate::chat_native_sessions::{self as natives, NativePatch};
 use crate::chat_segments::{RecordOutcome, ensure_seeded, list, record_native_id};
+use crate::chats::moved_from;
 use crate::{DbError, chat_handoffs};
 
 pub use mainframe_types::segment::SegmentResultDelta;
@@ -35,9 +37,18 @@ impl SegmentsRepository {
             ensure_seeded(&self.db, chat_id)?;
             segments = list(&self.db, chat_id)?;
         }
+        let natives = natives::list_for_chat(&self.db, chat_id)?;
+        let import = natives
+            .iter()
+            .find(|native| native.adapter_id == IMPORTED_HISTORY_ADAPTER_ID)
+            .and_then(|native| native.native_session_id.as_deref());
         Ok(SegmentLayout {
             segments,
-            natives: natives::list_for_chat(&self.db, chat_id)?,
+            moved: import
+                .map(|id| moved_from(&self.db, id))
+                .transpose()?
+                .flatten(),
+            natives,
             handoffs: chat_handoffs::live_for_chat(&self.db, chat_id)?,
         })
     }

@@ -12,6 +12,7 @@ const data = vi.hoisted(() => ({
   state: undefined as ChatThreadState | undefined,
   permissions: {} as Record<string, { request: { toolUseId: string } }>,
   messages: [] as ThreadMessage[],
+  items: [] as unknown[],
   list: vi.fn(),
 }));
 vi.mock('@assistant-ui/react', () => ({ useAuiState: () => data.messages }));
@@ -19,7 +20,10 @@ vi.mock('@/features/chat/runtime/chat-extras', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/features/chat/runtime/chat-extras')>()),
   useChatExtras: () => ({ state: data.state, permissions: data.permissions }),
 }));
-vi.mock('@/features/chat/orchestration/use-session-items', () => ({ useSessionItems: () => [] }));
+vi.mock('@/features/chat/orchestration/use-session-items', async (original) => ({
+  ...(await original<object>()),
+  useSessionItems: () => data.items,
+}));
 vi.mock('@/lib/api/background-tasks', () => ({ listBackgroundTasks: data.list }));
 const { useActivityEntries } = await import('../use-activity-entries');
 
@@ -45,6 +49,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   data.state = { ...createChatThreadState('parent'), chatConfig: { adapterId: 'codex' } } as ChatThreadState;
   data.permissions = {};
+  data.items = [];
   data.messages = [message('m-1', [call('task-1', call('bash-1')), call('task-2', call('bash-2'))])];
   data.list.mockReset().mockResolvedValue([agent('a-1', 'task-1'), agent('a-2', 'task-2')]);
 });
@@ -109,4 +114,20 @@ it('knows nothing until the first read answers, and reads again when asked after
   await act(async () => {});
   expect(view.result.current).toMatchObject({ known: true, loadError: null });
   expect(data.list).toHaveBeenCalledTimes(2);
+});
+
+it('ends what the agent scheduled once the chat moved', async () => {
+  const cron = {
+    ...call('cron-1'),
+    toolName: 'CronCreate',
+    args: { prompt: 'Check CI', cron: '0 9 * * *' },
+    result: '{}',
+  };
+  data.messages = [message('m-1', [cron])];
+  data.list.mockResolvedValue([]);
+  const view = await mount();
+  expect(view.result.current.entries).toMatchObject([{ state: 'scheduled' }]);
+  data.items = [{ id: 'local-1', remoteId: 'parent', custom: { moved: true } }];
+  view.rerender();
+  expect(view.result.current.entries).toMatchObject([{ state: 'stopped', outcome: 'stopped when the chat moved' }]);
 });

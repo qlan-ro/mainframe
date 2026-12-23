@@ -48,6 +48,7 @@ fn step_kinds_keep_their_stored_wire_strings() {
 
 fn marker(resumed: bool, handoff: Option<(u32, u32, bool)>) -> ProviderSwitchMarker {
     ProviderSwitchMarker {
+        moved: None,
         segment_id: "seg_1".into(),
         kind: SegmentKind::ProviderSwitch,
         from_adapter_id: "claude".into(),

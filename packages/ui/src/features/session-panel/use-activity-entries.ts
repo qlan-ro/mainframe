@@ -3,7 +3,7 @@ import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcrip
 import { isTerminalTaskStatus, type BackgroundActivityTask, type BackgroundTask } from '@qlan-ro/mainframe-types';
 import { useChatExtras } from '@/features/chat/runtime/chat-extras';
 import { useLiveMessages } from '@/features/chat/runtime/use-live-messages';
-import { useSessionItems } from '@/features/chat/orchestration/use-session-items';
+import { findSession, useSessionItems } from '@/features/chat/orchestration/use-session-items';
 import { delegatedTasksOf } from '@/features/sessions/view-model/agent-provenance';
 import {
   type ActivityTaskSnapshot,
@@ -12,6 +12,7 @@ import {
   updateActivityTasks,
 } from './activity-task-poll';
 import {
+  type ActivityEntry,
   agentsAwaiting,
   anchorEntries,
   delegatedEntries,
@@ -59,6 +60,12 @@ function reconcileTasks(snapshot: ActivityTaskSnapshot | undefined, liveTasks: P
   return [...tasks.values()];
 }
 
+/** A move ends what the agent scheduled in the original. */
+function endedByMove(entry: ActivityEntry): ActivityEntry {
+  if (entry.state !== 'scheduled') return entry;
+  return { ...entry, state: 'stopped', outcome: 'stopped when the chat moved' };
+}
+
 const identity = (messages: readonly TranscriptMessage[]) => messages;
 
 /** A chat the daemon does not have yet has no tasks to read. */
@@ -75,6 +82,7 @@ export function useActivityEntries() {
   const [loaded, setLoaded] = useState<ActivityTaskSnapshot>();
   const delegated = useMemo(() => (chatId ? delegatedTasksOf(sessionItems, chatId) : []), [chatId, sessionItems]);
   const hasActiveDelegated = delegated.some((row) => !isTerminalTaskStatus(row.status) || row.resumedState != null);
+  const moved = chatId !== undefined && findSession(sessionItems, chatId)?.custom.moved;
   const now = useNow(true);
 
   useEffect(() => {
@@ -94,12 +102,12 @@ export function useActivityEntries() {
       [
         ...markNeedsYou(taskEntries(tasks, tools), agentsAwaiting(messages, pending)),
         ...delegatedEntries(delegated, tools),
-        ...scheduledEntries(tools),
+        ...(moved ? scheduledEntries(tools).map(endedByMove) : scheduledEntries(tools)),
       ],
       messages,
       hasMore,
     ).sort((a, b) => b.startedAt - a.startedAt);
-  }, [messages, loaded, chatId, liveTasks, delegated, permissions, hasMore]);
+  }, [messages, loaded, chatId, liveTasks, delegated, permissions, hasMore, moved]);
 
   const snapshot = loaded?.chatId === chatId ? loaded : undefined;
   return {
