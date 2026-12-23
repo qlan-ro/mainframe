@@ -86,6 +86,9 @@ impl ClaudeSession {
         let capabilities = cli_capabilities(&executable, self.resolved_path.as_str()).await;
         let target = self.resume_target().await;
         let resume = persistent_target(options, &target);
+        if let Some(ResumeTarget::Own(id)) = resume {
+            self.restore_task_list(id).await;
+        }
         if matches!(resume, Some(ResumeTarget::Own(_) | ResumeTarget::Fork(_)))
             && options
                 .model
@@ -115,6 +118,29 @@ impl ClaudeSession {
             bypass,
         );
         Ok((executable, args, base_mode))
+    }
+    /// A new process reports task calls as changes to the list the earlier ones built.
+    async fn restore_task_list(&self, session_id: &str) {
+        if !self.state().task_v2_events.is_empty() {
+            return;
+        }
+        let discovered = crate::history::discover_indexed_session_files(
+            session_id,
+            &self.project_path,
+            self.session_file_path.as_deref(),
+            self.caches.history_index.as_deref(),
+        )
+        .await;
+        match crate::history::read_task_events(&discovered).await {
+            Ok((events, shown)) => {
+                let mut state = self.state();
+                state.task_v2_events = events;
+                state.task_v2_list_shown = shown;
+            }
+            Err(error) => {
+                tracing::warn!(session_id = %self.id, %error, "task list not restored");
+            }
+        }
     }
     pub(super) fn apply_spawn_tuning(&self, options: &SessionSpawnOptions) {
         *self.applied_effort.lock_recover() = None;
