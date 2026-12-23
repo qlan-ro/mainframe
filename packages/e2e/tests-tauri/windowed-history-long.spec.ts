@@ -1,13 +1,15 @@
 import { test, expect } from '@playwright/test';
 import { rmSync } from 'node:fs';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
-import { WINDOWED_RECORDING_KEY, WINDOWED_PAGE_CONTAINERS } from '../fixtures/windowed-history.js';
+import { OLDER_PAGE_CONTAINERS, WINDOWED_RECORDING_KEY, windowedCount } from '../fixtures/windowed-history.js';
 import { HistoryWire, seedWindowedHistory } from '../helpers/tauri/windowed-history.js';
 import { cleanupHeadlessProject } from '../helpers/tauri/headless-chat.js';
 import { sessionsSidebar } from '../helpers/tauri/page-objects.js';
 import { openRow, openWork, toolRow } from '../helpers/tauri/transcript.js';
 
-test.describe('virtual transcript rows', () => {
+const OLDER_PAGES = 19;
+
+test.describe('a long loaded history', () => {
   let seed: Awaited<ReturnType<typeof seedWindowedHistory>>;
   let app: TauriAppFixture;
   const wire = new HistoryWire();
@@ -33,37 +35,20 @@ test.describe('virtual transcript rows', () => {
     await expect(app.page.getByText('Needle turn 249', { exact: true })).toBeInViewport();
   });
 
-  test('keeps selection and Quote usable while most of 400 loaded containers are unmounted', async () => {
+  test('keeps selection and Quote usable with hundreds of messages loaded', async () => {
     const page = app.page;
-    for (let count = WINDOWED_PAGE_CONTAINERS * 2; count <= 400; count += WINDOWED_PAGE_CONTAINERS) {
+    const list = page.getByTestId('chat-message-list');
+    for (let pages = 1; pages <= OLDER_PAGES; pages++) {
       await page.getByTestId('chat-load-earlier').click();
-      await expect(page.getByTestId('chat-message-list')).toHaveAttribute('data-loaded-count', String(count));
+      await expect(list).toHaveAttribute('data-loaded-count', String(windowedCount(pages)));
     }
-    const viewport = page.getByTestId('chat-thread-viewport');
-    await viewport.hover();
+    await page.getByTestId('chat-thread-viewport').hover();
     await page.mouse.wheel(0, -500);
-    await expect(page.getByTestId('chat-scroll-to-bottom')).toBeVisible();
-    const sought = await viewport.evaluate(
-      (element) =>
-        new Promise<boolean>((resolve) => {
-          const start = performance.now();
-          let placeholders = false;
-          const tick = (now: number) => {
-            element.scrollTop =
-              (element.scrollHeight - element.clientHeight) * (0.1 + (((now - start) % 1500) / 1500) * 0.8);
-            placeholders ||= Boolean(element.querySelector('[data-virtual-placeholder]'));
-            if (now - start < 2000) requestAnimationFrame(tick);
-            else resolve(placeholders);
-          };
-          requestAnimationFrame(tick);
-        }),
-    );
-    expect(sought).toBe(true);
-    await expect(page.locator('[data-virtual-placeholder]')).toHaveCount(0);
     await page.getByTestId('chat-scroll-to-bottom').click();
+    // Back at the end, all but the newest page is let go.
+    await expect(list).toHaveAttribute('data-loaded-count', String(OLDER_PAGE_CONTAINERS));
     const tail = page.getByText('Needle turn 249', { exact: true });
     await expect(tail).toBeVisible();
-    await expect.poll(() => page.getByTestId('chat-user-message').count()).toBeLessThan(30);
     await openWork(page);
     await tail.click({ clickCount: 3 });
     // Past the turn's work row, to the first text under it.
@@ -72,20 +57,17 @@ test.describe('virtual transcript rows', () => {
     await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toContain('History response 249');
     await tail.click({ clickCount: 3 });
     await expect(page.getByTestId('chat-selection-quote')).toBeVisible();
-    await expect.poll(() => page.getByTestId('chat-user-message').count()).toBeLessThan(30);
     await page.getByTestId('chat-selection-quote').click();
     await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe('');
-    await expect.poll(() => page.getByTestId('chat-user-message').count()).toBeLessThan(30);
-    await expect(page.getByTestId('chat-message-list')).toHaveAttribute('data-loaded-count', '400');
   });
 
-  test('restores an opened tool and fetched full output after its virtual row unmounts', async () => {
+  test('keeps an opened tool and its fetched full output across a jump to the oldest turns', async () => {
     const page = app.page;
     let fetches = 0;
     const endpoint = '**/api/chats/*/tool-result/*';
     await page.route(endpoint, (route) => {
       fetches++;
-      return route.fulfill({ json: { success: true, data: { content: 'Full virtual output landmark' } } });
+      return route.fulfill({ json: { success: true, data: { content: 'Full output landmark' } } });
     });
     await openWork(page);
     const initial = toolRow(page, 'Read').last();
@@ -102,22 +84,21 @@ test.describe('virtual transcript rows', () => {
     await expect(page.getByTestId('find-bar')).toContainText('1/1');
     await page.getByTestId('thread-find-next').click();
     await expect(page.getByText('Needle turn 2 ancient landmark', { exact: true })).toBeVisible();
-    await expect(message).toHaveCount(0);
+    await expect(card).not.toBeInViewport();
     const pages = wire.pageRequests;
     await page.getByTestId('thread-find-input').fill('Tool summary 249/3');
     await expect(page.getByTestId('find-bar')).toContainText('1/1');
     await page.getByTestId('thread-find-next').click();
-    const restored = toolRow(message, 'Read').last();
-    await expect(restored).toHaveAttribute('data-state', 'open');
-    await expect(restored.getByTestId('tool-result-expand-collapse')).toBeVisible();
-    await expect(restored.getByText('Full virtual output landmark', { exact: true })).toBeVisible();
+    await expect(card).toHaveAttribute('data-state', 'open');
+    await expect(card.getByTestId('tool-result-expand-collapse')).toBeVisible();
+    await expect(card.getByText('Full output landmark', { exact: true })).toBeVisible();
     expect(fetches).toBe(1);
     expect(wire.pageRequests).toBe(pages);
     await page.unroute(endpoint);
   });
 });
 
-test('legacy daemon find searches rows outside the virtual viewport', async () => {
+test('an older daemon sends the whole transcript, and find shows no results rather than some', async () => {
   const seed = await seedWindowedHistory();
   const wire = new HistoryWire();
   wire.legacy = true;
@@ -133,11 +114,9 @@ test('legacy daemon find searches rows outside the virtual viewport', async () =
     await sessionsSidebar(page).row(seed.chatId).click();
     await expect(page.getByTestId('chat-message-list')).toHaveAttribute('data-loaded-count', '501');
     await expect(page.getByText('Needle turn 249', { exact: true })).toBeInViewport();
-    await expect(page.getByText('Needle turn 2 ancient landmark', { exact: true })).toHaveCount(0);
     await page.keyboard.press('ControlOrMeta+f');
     await page.getByTestId('thread-find-input').fill('ancient landmark');
-    await expect(page.getByTestId('find-bar')).toContainText('1/1');
-    await expect(page.getByText('Needle turn 2 ancient landmark', { exact: true })).toBeInViewport();
+    await expect(page.getByTestId('find-bar')).toContainText('0/0');
     expect(wire.pageRequests).toBe(0);
   } finally {
     if (app) await closeTauriApp(app);

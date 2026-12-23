@@ -15,7 +15,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { rmSync } from 'node:fs';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
-import { WINDOWED_RECORDING_KEY, WINDOWED_PAGE_CONTAINERS } from '../fixtures/windowed-history.js';
+import { WINDOWED_RECORDING_KEY, windowedCount } from '../fixtures/windowed-history.js';
 import { HistoryWire, seedWindowedHistory } from '../helpers/tauri/windowed-history.js';
 import { cleanupHeadlessProject } from '../helpers/tauri/headless-chat.js';
 import { sessionsSidebar } from '../helpers/tauri/page-objects.js';
@@ -86,10 +86,7 @@ test.describe('§session-panel — jumps in a windowed session', () => {
     await page.reload();
     await waitConnected(page);
     await sessionsSidebar(page).row(seed.chatId).click();
-    await expect(page.getByTestId('chat-message-list')).toHaveAttribute(
-      'data-loaded-count',
-      String(WINDOWED_PAGE_CONTAINERS),
-    );
+    await expect(page.getByTestId('chat-message-list')).toHaveAttribute('data-loaded-count', String(windowedCount()));
     await expect(page.getByText('Needle turn 249', { exact: true })).toBeInViewport();
   });
 
@@ -132,10 +129,8 @@ test.describe('§session-panel — jumps in a windowed session', () => {
     // It has a status once its call is loaded; until then it says that it is loading, or is not there.
     await expect(body.getByTestId('workspace-agent-status-window-tool-239-2')).toBeVisible({ timeout: 10_000 });
     await expect(body.getByText('Not in this transcript')).toHaveCount(0);
-    await expect(page.getByTestId('chat-message-list')).not.toHaveAttribute(
-      'data-loaded-count',
-      String(WINDOWED_PAGE_CONTAINERS),
-    );
+    // The tab fetches its call for itself: the transcript stays where it was.
+    await expect(page.getByTestId('chat-message-list')).toHaveAttribute('data-loaded-count', String(windowedCount()));
 
     // Open tabs outlive a reload, and an open workspace parks the panel the other tests click in.
     await page.getByTestId('workspace-tab-agent-window-tool-239-2').hover();
@@ -164,7 +159,7 @@ test.describe('§session-panel — jumps in a windowed session', () => {
     wire.release();
     await expect(page.getByTestId('chat-message-list')).not.toHaveAttribute(
       'data-loaded-count',
-      String(WINDOWED_PAGE_CONTAINERS),
+      String(windowedCount()),
     );
     await expect(landed).not.toHaveAttribute('data-activity-flash', '', { timeout: 5_000 });
     await expect(landed).toBeInViewport();

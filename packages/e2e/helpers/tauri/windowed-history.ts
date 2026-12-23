@@ -46,15 +46,24 @@ export async function seedWindowedHistory() {
   }
 }
 
+/** A binary history frame: ten header bytes, the id of the request it answers, then the deflated updates. */
+function readBinaryFrame(bytes: Buffer): { id: string; size: number } {
+  const idEnd = 10 + bytes.readUInt16BE(8);
+  return { id: bytes.toString('utf8', 10, idEnd), size: inflateSync(bytes.subarray(idEnd)).byteLength };
+}
+
 export class HistoryWire {
   legacy = false;
   uncompressedLegacy = false;
   private readonly replayListeners = new Set<() => void>();
   readonly replaysCompleted = new Map<string, number>();
+  /** Older pages asked for, one after the other. */
   pageRequests = 0;
+  /** Windows asked for around one message, which is how a jump far back loads. */
+  aroundRequests = 0;
   resumeBytes = 0;
   holdPage = false;
-  private pageIds = new Set<unknown>();
+  private pageIds = new Set<string>();
   private held: Array<() => void> = [];
   private readonly clients = new Set<WebSocketRoute>();
 
@@ -119,17 +128,30 @@ export class HistoryWire {
           }
         }
       }
-      if (frame.method === '_mainframe.dev/history_page') {
-        this.pageRequests++;
-        this.pageIds.add(frame.id);
-      }
+      const page = frame.method === '_mainframe.dev/history_page';
+      const around = frame.method === '_mainframe.dev/history_around';
+      if (page) this.pageRequests++;
+      if (around) this.aroundRequests++;
+      if (page || around) this.pageIds.add(String(frame.id));
       server.send(this.legacy ? JSON.stringify(frame) : message);
     });
     server.onMessage((message) => this.receive(client, message));
   }
 
+  private holds(id: string): boolean {
+    return this.held.length > 0 || (this.holdPage && this.pageIds.has(id));
+  }
+
+  private receiveBinary(client: WebSocketRoute, bytes: Buffer): void {
+    const { id, size } = readBinaryFrame(bytes);
+    this.resumeBytes += size;
+    if (this.holds(id)) this.held.push(() => client.send(bytes));
+    else client.send(bytes);
+  }
+
   private receive(client: WebSocketRoute, message: string | Buffer): void {
-    const frame = JSON.parse(message.toString()) as {
+    if (typeof message !== 'string') return this.receiveBinary(client, message);
+    const frame = JSON.parse(message) as {
       id?: unknown;
       method?: string;
       params?: { sessionId?: string; update?: { sessionUpdate?: string } };
@@ -144,7 +166,7 @@ export class HistoryWire {
       frame.method === '_mainframe.dev/replay_batch' && batch.params?.data
         ? inflateSync(Buffer.from(batch.params.data, 'base64')).byteLength
         : Buffer.byteLength(message);
-    if (this.held.length || (this.holdPage && this.pageIds.has(frame.id))) {
+    if (this.holds(String(frame.id))) {
       this.held.push(() => client.send(message));
     } else if (this.legacy && !frame.method) {
       const reply = frame as { result?: { capabilities?: MainframeMeta } };
