@@ -127,7 +127,7 @@ impl Rig {
 
     async fn look(&self) -> Result<String, ComputerError> {
         let never = CancellationToken::new();
-        let seen = soon(self.computer.observe(CHAT, &never)).await?;
+        let seen = soon(self.computer.observe(CHAT, false, &never)).await?;
         Ok(seen.observation.observation_id)
     }
 
@@ -135,15 +135,16 @@ impl Rig {
     async fn press(&self, elements: &[&str]) -> Vec<Outcome> {
         let look = self.look().await.unwrap();
         let never = CancellationToken::new();
-        let act = self.computer.act(CHAT, &look, press(elements), &never);
+        let act = self
+            .computer
+            .act(CHAT, &look, press(elements), false, &never);
         soon(act).await.unwrap().outcomes
     }
 }
 
 fn press(elements: &[&str]) -> Vec<Action> {
-    let target = |element: &&str| Target::Element((*element).into());
-    let press = |element| Action::Press {
-        target: target(element),
+    let press = |element: &&str| Action::Press {
+        target: Target::Element((*element).into()),
     };
     elements.iter().map(press).collect()
 }
@@ -176,6 +177,31 @@ async fn a_chat_is_approved_acts_and_gives_the_app_back() {
     poll(async || rig.computer.is_waiting(CHAT)).await;
     rig.computer.release(CHAT);
     rig.until_report("sign=false panel=false posted=3").await;
+}
+
+#[tokio::test]
+#[ignore = "needs the Swift helper: scripts/test-with-daemon.sh"]
+async fn an_act_shows_what_it_changed_and_the_next_one_builds_on_it() {
+    let rig = Rig::start().await;
+    rig.grant().await;
+    let look = rig.look().await.unwrap();
+    let never = CancellationToken::new();
+    let first = rig.computer.act(CHAT, &look, press(&["e1"]), false, &never);
+    let view = soon(first).await.unwrap().view.unwrap();
+    assert_eq!(view.since, Some(look));
+    assert!(view.image.is_none());
+    let new = view
+        .elements
+        .iter()
+        .map(|e| (e.id.as_str(), e.after.as_deref()));
+    assert_eq!(new.collect::<Vec<_>>(), [("e5", Some("e4"))]);
+
+    let look = &view.observation_id;
+    let second = rig.computer.act(CHAT, look, press(&["e1"]), true, &never);
+    let view = soon(second).await.unwrap().view.unwrap();
+    // Frames mean something only now, so all of them come.
+    assert_eq!((view.since, view.elements.len()), (None, 6));
+    assert!(view.image.is_some());
 }
 
 #[tokio::test]
@@ -217,7 +243,7 @@ async fn a_cancelled_act_stops_the_engine_within_a_quarter_second() {
     rig.tell("hang").await;
     let cancel = CancellationToken::new();
     let computer = Arc::clone(&rig.computer);
-    let act = computer.act(CHAT, &look, press(&["e1"]), &cancel);
+    let act = computer.act(CHAT, &look, press(&["e1"]), false, &cancel);
     let (acted, cancelled_at) = tokio::join!(soon(act), async {
         rig.until_report("posted=1").await;
         cancel.cancel();

@@ -6,6 +6,8 @@ use crate::protocol::{Action, Outcome, OutcomeStatus, Target};
 use crate::view::Look;
 
 const LABEL_CHARS: usize = 40;
+/// A longer batch ends with how many more there were.
+const NAMED_ACTIONS: usize = 6;
 
 /// Roles whose label is the app's own wording. A row or a text field may be
 /// labelled with what someone typed, so those are named by their role.
@@ -26,13 +28,18 @@ pub(crate) fn looked(app: &str) -> String {
 
 pub(crate) fn acted(app: &str, look: &Look, actions: &[Action], outcomes: &[Outcome]) -> String {
     let failed = outcomes.iter().find(|o| o.status != OutcomeStatus::Done);
-    let done = actions
+    let mut done = actions
         .iter()
         .zip(outcomes)
         .take_while(|(_, outcome)| outcome.status == OutcomeStatus::Done)
         .map(|(action, _)| past(look, action))
-        .collect::<Vec<_>>()
-        .join(", ");
+        .collect::<Vec<_>>();
+    if done.len() > NAMED_ACTIONS {
+        let more = done.len() + 1 - NAMED_ACTIONS;
+        done.truncate(NAMED_ACTIONS - 1);
+        done.push(format!("{more} more actions"));
+    }
+    let done = done.join(", ");
     let ended = failed.map(|outcome| match outcome.status {
         OutcomeStatus::Refused => "refused",
         OutcomeStatus::Cancelled => "cancelled",

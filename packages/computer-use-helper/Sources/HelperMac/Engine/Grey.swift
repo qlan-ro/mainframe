@@ -28,13 +28,17 @@ struct Grey: Equatable {
     /// Where the two differ. Everything, when their sizes do.
     func changes(to other: Grey) -> Set<Int> {
         guard width == other.width, height == other.height else { return Set(pixels.indices) }
-        return Set(pixels.indices.filter { abs(Int(pixels[$0]) - Int(other.pixels[$0])) > 24 })
+        var found: Set<Int> = []
+        pixels.withUnsafeBufferPointer { mine in
+            other.pixels.withUnsafeBufferPointer { theirs in
+                for index in mine.indices where abs(Int(mine[index]) - Int(theirs[index])) > 24 { found.insert(index) }
+            }
+        }
+        return found
     }
 
-    /// The pixels in `rect`, which counts from the top left corner.
-    func indices(in rect: CGRect) -> Set<Int> {
-        let rect = rect.integral.intersection(CGRect(x: 0, y: 0, width: width, height: height))
-        guard !rect.isEmpty else { return [] }
-        return Set((Int(rect.minY)..<Int(rect.maxY)).flatMap { y in (Int(rect.minX)..<Int(rect.maxX)).map { y * width + $0 } })
+    /// Whether the pixel `index` lies in `rect`, which counts from the top left corner.
+    func isIn(_ rect: CGRect, _ index: Int) -> Bool {
+        rect.integral.contains(CGPoint(x: Double(index % width) + 0.5, y: Double(index / width) + 0.5))
     }
 }

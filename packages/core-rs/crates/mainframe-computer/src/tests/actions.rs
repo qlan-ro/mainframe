@@ -7,9 +7,13 @@ use crate::protocol::{
 };
 use crate::view::Look;
 
-async fn act(rig: &Rig, look: &str, actions: Vec<Action>) -> Result<crate::Acted, ComputerError> {
+pub(super) async fn act(
+    rig: &Rig,
+    look: &str,
+    actions: Vec<Action>,
+) -> Result<crate::Acted, ComputerError> {
     let never = CancellationToken::new();
-    soon(rig.computer.act("chat", look, actions, &never)).await
+    soon(rig.computer.act("chat", look, actions, false, &never)).await
 }
 
 fn hang_on_act(rig: &Rig) {
@@ -23,7 +27,7 @@ fn is_act(message: &ToHelper) -> bool {
     matches!(message, ToHelper::Act { .. })
 }
 
-fn unknown(reason: Reason) -> Outcome {
+pub(super) fn unknown(reason: Reason) -> Outcome {
     Outcome {
         status: OutcomeStatus::Unknown,
         reason: Some(reason),
@@ -59,7 +63,7 @@ async fn actions_must_fit_the_latest_observation() {
     for (look, actions, refusal) in [
         (&old, vec![press("e1")], ComputerError::StaleObservation),
         (&look, vec![], ComputerError::InvalidActions),
-        (&look, vec![press("e1"); 6], ComputerError::InvalidActions),
+        (&look, vec![press("e1"); 21], ComputerError::InvalidActions),
         (&look, vec![press("e9")], ComputerError::UnknownElement),
         (
             &look,
@@ -82,13 +86,42 @@ async fn actions_must_fit_the_latest_observation() {
         acted.row,
         "Pressed Save, typed text, pressed a key, pressed an item in Notes"
     );
-    // Everything went as asked, so the same observation still serves.
-    let acted = act(&rig, &look, vec![press("e2")]).await.unwrap();
-    assert_eq!(acted.row, "Pressed an item in Notes");
 }
 
 #[tokio::test]
-async fn an_action_that_did_not_end_well_needs_a_new_look() {
+async fn an_element_that_is_not_there_yet_stops_the_actions_before_it() {
+    let rig = Rig::start().await;
+    rig.grant("chat", ComputerMode::SeeAndControl).await;
+    let look = rig.look("chat").await.unwrap();
+    let batch = vec![press("e1"), press("e9"), press("e2")];
+    let acted = act(&rig, &look, batch).await.unwrap();
+    let ends = [
+        OutcomeStatus::Done,
+        OutcomeStatus::Refused,
+        OutcomeStatus::Cancelled,
+    ];
+    assert_eq!(statuses(&acted), ends);
+    assert_eq!(acted.outcomes[1].reason, Some(Reason::ElementGone));
+    let sent = rig.helper.received();
+    let lengths = sent.iter().filter_map(|message| match message {
+        ToHelper::Act { actions, .. } => Some(actions.len()),
+        _ => None,
+    });
+    assert_eq!(lengths.collect::<Vec<_>>(), [1]);
+
+    // The next actions are for what came of these.
+    let view = acted.view.unwrap().observation_id;
+    let again = act(&rig, &look, vec![press("e2")]).await.unwrap_err();
+    assert_eq!(again, ComputerError::StaleObservation);
+    let acted = act(&rig, &view, vec![press("e1"); 8]).await.unwrap();
+    assert_eq!(
+        acted.row,
+        "Pressed Save, pressed Save, pressed Save, pressed Save, pressed Save, 3 more actions in Notes"
+    );
+}
+
+#[tokio::test]
+async fn outcomes_the_helper_left_out_are_unknown() {
     let rig = Rig::start().await;
     rig.grant("chat", ComputerMode::SeeAndControl).await;
     rig.helper.script(|message| match message {
@@ -104,6 +137,8 @@ async fn an_action_that_did_not_end_well_needs_a_new_look() {
                     reason: Some(Reason::SecureField),
                 },
             ],
+            observation: None,
+            no_view: None,
         }),
         other => agreeable(other),
     });
@@ -117,8 +152,6 @@ async fn an_action_that_did_not_end_well_needs_a_new_look() {
     ];
     assert_eq!(statuses(&acted), expected);
     assert_eq!(acted.row, "Pressed Save in Notes, then refused");
-    let again = act(&rig, &look, vec![press("e1")]).await.unwrap_err();
-    assert_eq!(again, ComputerError::StaleObservation);
 }
 
 #[tokio::test]
@@ -157,7 +190,8 @@ async fn cancelling_one_call_or_taking_over_keeps_the_grant() {
     let look = rig.look("chat").await.unwrap();
     let cancel = CancellationToken::new();
     let (acted, ()) = tokio::join!(
-        rig.computer.act("chat", &look, vec![press("e1")], &cancel),
+        rig.computer
+            .act("chat", &look, vec![press("e1")], false, &cancel),
         async {
             soon(rig.helper.wait_for(is_act)).await;
             cancel.cancel();
@@ -167,7 +201,9 @@ async fn cancelling_one_call_or_taking_over_keeps_the_grant() {
 
     // Cancelled before it was sent, it can't have happened.
     let look = rig.look("chat").await.unwrap();
-    let acted = rig.computer.act("chat", &look, vec![press("e1")], &cancel);
+    let acted = rig
+        .computer
+        .act("chat", &look, vec![press("e1")], false, &cancel);
     assert_eq!(statuses(&acted.await.unwrap()), [OutcomeStatus::Cancelled]);
     assert_eq!(rig.acts_received(), 1);
 

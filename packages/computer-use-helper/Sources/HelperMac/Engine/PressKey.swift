@@ -11,14 +11,14 @@ struct PressKey {
         try checkFocus(key)
         try KeyFocus(place: place, work: work).settle()
         let isSave = Shortcuts.isSave(key, modifiers)
-        let command = modifiers.contains(.command) ? MenuCommand.find(key, stroke.modifiers, in: place.app) : nil
+        let command = modifiers.contains(.command) ? place.memory.command(key, stroke.modifiers, in: place.app) : nil
         let isRisky = try approve(key, modifiers, command)
         try command?.checkAllowed()
         let evidence = try Evidence(place, work: work)
         try checkFocus(key)
         // Asked before the key, which may switch the item off itself.
         let needsFront = command.map { !$0.isEnabled || MenuCommand.isEditing(key, modifiers) } ?? false
-        try AppInput(place.pid).press(stroke, work)
+        try AppInput(place).press(stroke, work)
         guard let command, needsFront, !isRisky else { return try evidence.isThere(work, isSave: isSave) }
         if try evidence.isThere(work, within: 0.4, isSave: isSave) { return true }
         return try chooseInFront(command, key, isSave: isSave)
@@ -33,7 +33,7 @@ struct PressKey {
             // Anew: coming to the front changes how a window looks.
             let evidence = try Evidence(place, work: work)
             try checkFocus(key)
-            try work.willPost()
+            try place.memory.willPost(work, isPress: true)
             command.element.press()
             return try evidence.isThere(work, within: 0.6, isSave: isSave)
         }
@@ -41,7 +41,7 @@ struct PressKey {
 
     /// Where the key would go: never into a secure field or a file panel. Tab and Escape only leave one.
     private func checkFocus(_ key: String) throws {
-        guard let focused = try place.focus.look(in: place.app, place.window) else { return }
+        guard let focused = try place.memory.focus.look(in: place.app, place.window) else { return }
         if focused.isSecure, !["tab", "escape"].contains(key) { throw EngineError.refused(.secureField) }
         try place.checkOwn(focused)
     }
@@ -89,9 +89,9 @@ struct MenuCommand {
         guard let bar = app.element(kAXMenuBarAttribute) else { return nil }
         var next = bar.children
         while let element = next.popLast() {
-            let item = MenuCommand(element)
-            if let shortcut = item.shortcut, matches(shortcut, key, modifiers) { return item }
-            next += element.children
+            let values = element.read(shortcutAttributes + [kAXChildrenAttribute])
+            if let shortcut = shortcut(values), matches(shortcut, key, modifiers) { return MenuCommand(element) }
+            next += (values[2] as? [AXUIElement] ?? []).map(Element.init)
         }
         return nil
     }
@@ -113,11 +113,20 @@ struct MenuCommand {
 
     var isSave: Bool { shortcut.map { Shortcuts.isSave($0.key, $0.modifiers) } ?? false }
 
+    func has(_ key: String, _ modifiers: Set<Modifier>) -> Bool {
+        shortcut.map { Self.matches($0, key, modifiers) } ?? false
+    }
+
+    private static let shortcutAttributes = [kAXMenuItemCmdCharAttribute, kAXMenuItemCmdModifiersAttribute]
+
     private var shortcut: (key: String, modifiers: Set<Modifier>)? {
-        let values = element.read([kAXMenuItemCmdCharAttribute, kAXMenuItemCmdModifiersAttribute])
+        Self.shortcut(element.read(Self.shortcutAttributes))
+    }
+
+    private static func shortcut(_ values: [Any?]) -> (key: String, modifiers: Set<Modifier>)? {
         guard let key = values[0] as? String, !key.isEmpty else { return nil }
         // The menu shows letters as capitals, whatever Shift does.
-        return (key == " " ? "space" : key.lowercased(), Self.modifiers(values[1] as? Int ?? 0))
+        return (key == " " ? "space" : key.lowercased(), modifiers(values[1] as? Int ?? 0))
     }
 
     static func modifiers(_ bits: Int) -> Set<Modifier> {

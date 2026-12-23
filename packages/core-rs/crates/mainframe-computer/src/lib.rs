@@ -43,7 +43,7 @@ pub use config::{Change, ComputerConfig, OnChange, SETTING_CATEGORY, SETTING_KEY
 pub use error::ComputerError;
 pub use service::ComputerUse;
 pub use session::AppRequest;
-pub use view::{Acted, Seen};
+pub use view::{Acted, NAMED_KEYS, Seen};
 
 #[cfg(test)]
 mod tests;

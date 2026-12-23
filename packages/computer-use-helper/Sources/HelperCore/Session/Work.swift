@@ -18,6 +18,7 @@ public final class Work: @unchecked Sendable {
     private let lock = NSLock()
     private let count: Int
     private let limit: Double
+    private let lastDeadline: DispatchTime
     private let isPermitted: @Sendable (Subject) -> Bool
     private var outcomes: [Outcome] = []
     private var posted = false
@@ -25,12 +26,14 @@ public final class Work: @unchecked Sendable {
     private var ended = false
     private var endReason: Reason?
 
-    /// `count` actions, each with `limit` seconds. A look has none.
+    /// `count` actions, each with `limit` seconds and with `total` for all. A look has none.
     public init(
-        count: Int = 0, limit: Double = 0, isPermitted: @escaping @Sendable (Subject) -> Bool = { _ in false }
+        count: Int = 0, limit: Double = 0, total: Double = .infinity,
+        isPermitted: @escaping @Sendable (Subject) -> Bool = { _ in false }
     ) {
         self.count = count
         self.limit = limit
+        lastDeadline = total.isFinite ? .now() + total : .distantFuture
         self.isPermitted = isPermitted
     }
 
@@ -57,7 +60,7 @@ public final class Work: @unchecked Sendable {
         let end = DispatchTime.now() + seconds
         repeat {
             try checkpoint()
-            usleep(10_000)
+            usleep(UInt32(min(0.01, max(0.001, seconds)) * 1e6))
         } while DispatchTime.now() < end
     }
 
@@ -73,6 +76,14 @@ extension Work {
     func beginAction() throws {
         try lock.withLock {
             guard !ended else { throw EngineError.stopped }
+            posted = false
+            deadline = min(.now() + limit, lastDeadline)
+        }
+    }
+
+    /// The actions are over, whatever became of them. Looking at what they did has a time of its own.
+    func beginView(limit: Double) {
+        lock.withLock {
             posted = false
             deadline = .now() + limit
         }

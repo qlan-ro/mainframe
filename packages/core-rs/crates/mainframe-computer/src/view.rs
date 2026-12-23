@@ -10,7 +10,7 @@ use crate::error::ComputerError;
 use crate::protocol::{
     Action, Element, MAX_ACTIONS, MAX_ELEMENT_TEXT_CHARS, MAX_ELEMENTS, MAX_ID_CHARS,
     MAX_IMAGE_BASE64_BYTES, MAX_IMAGE_EDGE, MAX_SCROLL, MAX_TEXT_CHARS, Modifier, Observation,
-    Outcome, Private, Target, WindowImage,
+    Outcome, Private, Reason, Target, WindowImage,
 };
 
 /// One answer to [`crate::ComputerUse::observe`].
@@ -27,6 +27,8 @@ pub struct Seen {
 pub struct Acted {
     pub row: String,
     pub outcomes: Vec<Outcome>,
+    /// The window after the actions, or why nobody saw it.
+    pub view: Result<Observation, Reason>,
 }
 
 /// What the daemon keeps of the latest observation to check actions against.
@@ -49,17 +51,44 @@ impl Look {
         }
     }
 
+    /// The look after `observation`, which may list only what changed since
+    /// this one. `None` when it builds on another.
+    pub(crate) fn followed_by(mut self, observation: &Observation) -> Option<Self> {
+        let next = Self::of(observation);
+        match &observation.since {
+            None => Some(next),
+            Some(since) if *since == self.id => {
+                for gone in &observation.removed {
+                    self.elements.remove(gone);
+                }
+                self.elements.extend(next.elements);
+                self.id = next.id;
+                Some(self)
+            }
+            Some(_) => None,
+        }
+    }
+
     /// An element's role and label.
     pub(crate) fn element(&self, id: &str) -> Option<(&str, &str)> {
         let (role, label) = self.elements.get(id)?;
         Some((role, &label.0))
     }
 
-    pub(crate) fn check(&self, actions: &[Action]) -> Result<(), ComputerError> {
+    /// How many of `actions` can be sent: those before the first that names an
+    /// element this look doesn't have, often one the actions before bring up.
+    pub(crate) fn check(&self, actions: &[Action]) -> Result<usize, ComputerError> {
         if actions.is_empty() || actions.len() > MAX_ACTIONS {
             return Err(ComputerError::InvalidActions);
         }
-        actions.iter().try_for_each(|action| self.check_one(action))
+        let mut known = actions.len();
+        for (index, action) in actions.iter().enumerate() {
+            match self.check_one(action) {
+                Err(ComputerError::UnknownElement) if index > 0 => known = known.min(index),
+                checked => checked?,
+            }
+        }
+        Ok(known)
     }
 
     fn check_one(&self, action: &Action) -> Result<(), ComputerError> {
@@ -138,7 +167,9 @@ fn is_refused_shortcut(key: &str, modifiers: &[Modifier]) -> bool {
 pub(crate) fn is_valid(observation: &Observation) -> bool {
     let mut ids = HashSet::new();
     is_id(&observation.observation_id)
-        && is_valid_image(&observation.image)
+        && observation.image.as_ref().is_none_or(is_valid_image)
+        && observation.removed.len() <= MAX_ELEMENTS
+        && observation.removed.iter().all(|id| is_id(id))
         && observation.elements.len() <= MAX_ELEMENTS
         && observation
             .elements
@@ -156,6 +187,10 @@ fn is_valid_element(element: &Element) -> bool {
         && is_id(&element.role)
         && short(&element.label)
         && element.value.as_ref().is_none_or(short)
+        && element
+            .after
+            .as_ref()
+            .is_none_or(|id| id.is_empty() || is_id(id))
 }
 
 fn is_valid_image(image: &WindowImage) -> bool {

@@ -98,7 +98,11 @@ extension Session {
     private func reach(_ process: ProcessName, _ asked: Question, for request: AppRequest) {
         let engine = parts.engine
         onEngine { engine.hasAccess(to: process) } then: { [weak self] hasAccess in
-            guard let self, question?.request.id == request.id else { return }
+            guard let self else { return }
+            guard question?.request.id == request.id else {
+                if grant == nil { engine.leave() }
+                return
+            }
             if hasAccess {
                 access(.accessibility, isLost: false)
                 return give(asked, for: request)

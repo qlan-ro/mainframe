@@ -33,7 +33,7 @@ struct Scroll {
         let changing = possible.filter { abs($0.to - $0.from) > 0.0001 }
         // Already at the end.
         if changing.isEmpty { throw EngineError.refused(.nothingChanged) }
-        try work.willPost()
+        try place.memory.willPost(work)
         for move in changing { move.bar.set(kAXValueAttribute, move.to as CFNumber) }
         for _ in 0..<25 {
             let isMoved = changing.allSatisfy { move in

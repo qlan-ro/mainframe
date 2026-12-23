@@ -24,7 +24,9 @@ async fn new_types_and_values_do_not_end_the_connection() {
     // Nobody can say what a new status means for the action.
     rig.helper.script(|_| None);
     let never = CancellationToken::new();
-    let act = rig.computer.act("chat", &look, vec![press("e1")], &never);
+    let act = rig
+        .computer
+        .act("chat", &look, vec![press("e1")], false, &never);
     let (acted, ()) = tokio::join!(act, async {
         rig.until_acts(1).await;
         let received = rig.helper.received();

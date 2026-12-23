@@ -20,6 +20,7 @@ mod always;
 mod faults;
 mod grants;
 mod questions;
+mod views;
 mod wire;
 
 pub(super) const FAST: Timing = Timing {
@@ -31,6 +32,8 @@ pub(super) const FAST: Timing = Timing {
     observe: Duration::from_millis(500),
     approval: Duration::from_secs(5),
     action: Duration::from_millis(100),
+    batch: Duration::from_secs(1),
+    view: Duration::from_millis(100),
     grace: Duration::from_millis(200),
 };
 
@@ -146,7 +149,7 @@ impl Rig {
     /// Looks, and returns the observation's id.
     pub(super) async fn look(&self, chat: &str) -> Result<String, ComputerError> {
         let never = CancellationToken::new();
-        let seen = soon(self.computer.observe(chat, &never)).await?;
+        let seen = soon(self.computer.observe(chat, false, &never)).await?;
         Ok(seen.observation.observation_id)
     }
 

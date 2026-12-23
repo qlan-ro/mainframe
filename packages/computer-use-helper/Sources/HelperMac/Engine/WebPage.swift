@@ -1,4 +1,5 @@
 import ApplicationServices
+import Foundation
 import HelperCore
 
 /// Apps built on a browser engine describe their page only once somebody asks, and a moment later.
@@ -8,25 +9,29 @@ enum WebPage {
         app.set("AXManualAccessibility", kCFBooleanTrue)
     }
 
-    /// Returns at once for a window without a page, or with one that is there already.
-    static func wait(in place: Place, _ work: Work) throws {
-        let isElectron = request(from: place.app)
-        let end = DispatchTime.now() + 2.5
-        while DispatchTime.now() < end {
-            let page = try find(in: place.window, work)
-            if let page, page.children.contains(where: { $0.role != kAXScrollBarRole }) { return }
-            if page == nil, !isElectron { return }
-            try work.pause(0.05)
+    /// Chrome keeps quiet about which boxes are ticked until a screen reader says that it is there.
+    /// False when one already did.
+    @discardableResult static func setFullDescription(of app: Element, isOn: Bool) -> Bool {
+        guard app.bool(fullDescription) == !isOn else { return false }
+        app.set(fullDescription, isOn as CFBoolean)
+        return app.bool(fullDescription) == isOn
+    }
+
+    static func isChromium(_ element: Element) -> Bool { element.read(chromiumId).value != nil }
+
+    /// Whether the program at `executable` is a browser made from Chromium: its framework has a helper
+    /// that draws the pages.
+    static func isChromium(executable: String) -> Bool {
+        let contents = URL(filePath: executable).deletingLastPathComponent().deletingLastPathComponent()
+        let files = FileManager.default
+        func names(_ folder: URL) -> [String] { (try? files.contentsOfDirectory(atPath: folder.path(percentEncoded: false))) ?? [] }
+        let frameworks = contents.appending(path: "Frameworks")
+        return names(frameworks).filter { $0.hasSuffix(".framework") }.contains { name in
+            names(frameworks.appending(path: name).appending(path: "Helpers")).contains { $0.hasSuffix("Helper (Renderer).app") }
         }
     }
 
-    private static func find(in window: Element, _ work: Work) throws -> Element? {
-        var level = [window]
-        for _ in 0..<12 {
-            try work.checkpoint()
-            if let page = level.first(where: { $0.role == "AXWebArea" }) { return page }
-            level = Array(level.flatMap(\.children).prefix(200))
-        }
-        return nil
-    }
+    private static let chromiumId = "ChromeAXNodeId"
+
+    private static let fullDescription = "AXEnhancedUserInterface"
 }

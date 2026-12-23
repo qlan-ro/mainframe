@@ -12,27 +12,28 @@ struct KeyFocus {
     func move(to element: Element) throws -> Bool {
         guard try takeMain() else { return false }
         for _ in 0..<3 {
-            try work.willPost()
+            try place.memory.willPost(work)
             let isSet = try FrontSwitch.undoing(place, work) {
                 element.set(kAXFocusedAttribute, kCFBooleanTrue)
                 return try wait(0.3) { isOn(element) }
             }
             guard isSet else { continue }
-            if try !wait(0.2, until: { !isOn(element) }) { return true }
+            if try !wait(place.memory.focusHold, until: { !isOn(element) }) { return true }
         }
         return false
     }
 
-    /// Waits until the focus rests, wherever it is.
+    /// Waits until the focus has rested for a moment, wherever it is. After a pause it already has.
     func settle() throws {
         guard try takeMain() else { throw EngineError.refused(.windowChanged) }
-        var last = place.focused
-        for _ in 0..<4 {
-            let moved = try wait(0.2) { place.focused != last }
-            if !moved { return }
-            last = place.focused
+        let memory = place.memory
+        let end = DispatchTime.now() + 0.8
+        while true {
+            let isQuiet = DispatchTime.now() >= max(memory.actedAt, memory.signals.lastFocus) + 0.2
+            if memory.focus.isResting(on: place.focused, for: 0.2), isQuiet { return }
+            guard DispatchTime.now() < end else { throw EngineError.refused(.elementGone) }
+            try work.pause(0.01)
         }
-        throw EngineError.refused(.elementGone)
     }
 
     func isOn(_ element: Element) -> Bool {
@@ -41,7 +42,7 @@ struct KeyFocus {
 
     private func takeMain() throws -> Bool {
         if place.window.bool(kAXMainAttribute) == true { return true }
-        try work.willPost()
+        try place.memory.willPost(work)
         place.window.set(kAXMainAttribute, kCFBooleanTrue)
         return try wait(0.5) { place.window.bool(kAXMainAttribute) == true }
     }

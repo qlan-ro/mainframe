@@ -8,17 +8,19 @@ use tokio_util::sync::CancellationToken;
 
 use crate::error::ComputerError;
 use crate::link::NoReply;
-use crate::protocol::{Action, FromHelper, Outcome, OutcomeStatus, Reason, ToHelper};
+use crate::protocol::{Action, FromHelper, Observation, Outcome, OutcomeStatus, Reason, ToHelper};
 use crate::rows;
 use crate::service::ComputerUse;
 use crate::session::{Grant, Session};
 use crate::view::{Acted, Look, Seen, is_valid};
 
 impl ComputerUse {
-    /// The approved app's window as it is now.
+    /// The approved app's window as it is now. Unless `wants_image`, an image
+    /// comes only when the elements don't show enough.
     pub async fn observe(
         &self,
         chat_id: &str,
+        wants_image: bool,
         cancel: &CancellationToken,
     ) -> Result<Seen, ComputerError> {
         let (session, grant) = self.granted(chat_id).await?;
@@ -28,12 +30,13 @@ impl ComputerUse {
             id: running.request_id(),
             chat_id: chat_id.to_owned(),
             grant_id: grant.grant_id,
+            image: wants_image,
         };
         let observation = match running.ask(cancel, self.timing().observe, request).await {
             Ok(FromHelper::Observed { observation, .. }) => observation,
             other => return Err(not_observed(&other)),
         };
-        if !is_valid(&observation) {
+        if !is_valid(&observation) || observation.since.is_some() {
             tracing::warn!(chat_id, "the computer helper broke the observation limits");
             return Err(ComputerError::NotObserved);
         }
@@ -52,6 +55,7 @@ impl ComputerUse {
         chat_id: &str,
         observation_id: &str,
         actions: Vec<Action>,
+        wants_image: bool,
         cancel: &CancellationToken,
     ) -> Result<Acted, ComputerError> {
         let (session, grant) = self.granted(chat_id).await?;
@@ -59,23 +63,37 @@ impl ComputerUse {
             return Err(ComputerError::SeeOnly);
         }
         let running = session.begin()?;
-        let look = take_look(&session, observation_id, &actions)?;
+        let (look, known) = take_look(&session, observation_id, &actions)?;
         let request = ToHelper::Act {
             id: running.request_id(),
             chat_id: chat_id.to_owned(),
             grant_id: grant.grant_id,
             observation_id: observation_id.to_owned(),
-            actions: actions.clone(),
+            actions: actions[..known].to_vec(),
+            image: wants_image,
         };
-        let limit = self.timing().batch(actions.len());
-        let outcomes = outcomes(running.ask(cancel, limit, request).await, actions.len());
+        let limit = self.timing().batch(known);
+        let mut reply = running.ask(cancel, limit, request).await;
+        let view = view(&mut reply);
+        let mut outcomes = outcomes(reply, known);
+        leave_out(&mut outcomes, actions.len());
         let row = rows::acted(&grant.app.name, &look, &actions, &outcomes);
-        if outcomes.iter().all(|o| o.status == OutcomeStatus::Done)
-            && let Err(ended) = running.keep(look)
-        {
-            tracing::debug!(chat_id, %ended, "the observation no longer serves");
-        }
-        Ok(Acted { row, outcomes })
+        let view = view.and_then(|view| {
+            let Some(look) = look.followed_by(&view) else {
+                tracing::warn!(chat_id, "the computer helper sent changes to another look");
+                return Err(Reason::Other);
+            };
+            if let Err(ended) = running.keep(look) {
+                tracing::debug!(chat_id, %ended, "the view no longer serves");
+                return Err(Reason::PersonTookOver);
+            }
+            Ok(view)
+        });
+        Ok(Acted {
+            row,
+            outcomes,
+            view,
+        })
     }
 
     async fn granted(&self, chat_id: &str) -> Result<(Arc<Session>, Grant), ComputerError> {
@@ -86,20 +104,20 @@ impl ComputerUse {
     }
 }
 
-/// Takes the latest observation, so a batch that didn't end well leaves none
-/// to act on.
+/// Takes the latest observation: the next actions need the view that comes back.
 fn take_look(
     session: &Session,
     observation_id: &str,
     actions: &[Action],
-) -> Result<Look, ComputerError> {
+) -> Result<(Look, usize), ComputerError> {
     let mut latest = session.look.lock_recover();
     let look = latest
         .as_ref()
         .filter(|look| look.id == observation_id)
         .ok_or(ComputerError::StaleObservation)?;
-    look.check(actions)?;
-    latest.take().ok_or(ComputerError::StaleObservation)
+    let known = look.check(actions)?;
+    let look = latest.take().ok_or(ComputerError::StaleObservation)?;
+    Ok((look, known))
 }
 
 fn not_observed(reply: &Result<FromHelper, NoReply>) -> ComputerError {
@@ -113,6 +131,42 @@ fn not_observed(reply: &Result<FromHelper, NoReply>) -> ComputerError {
         },
         Err(NoReply::NotSent) => ComputerError::Cancelled,
         Ok(_) => ComputerError::NotObserved,
+    }
+}
+
+/// Adds the outcomes of the actions that weren't sent.
+fn leave_out(outcomes: &mut Vec<Outcome>, count: usize) {
+    if outcomes.len() < count && outcomes.iter().all(|o| o.status == OutcomeStatus::Done) {
+        outcomes.push(Outcome {
+            status: OutcomeStatus::Refused,
+            reason: Some(Reason::ElementGone),
+        });
+    }
+    let cancelled = Outcome {
+        status: OutcomeStatus::Cancelled,
+        reason: None,
+    };
+    outcomes.resize(count, cancelled);
+}
+
+/// The window as it is after the actions, out of the helper's reply.
+fn view(reply: &mut Result<FromHelper, NoReply>) -> Result<Observation, Reason> {
+    match reply {
+        Ok(FromHelper::Acted {
+            observation,
+            no_view,
+            ..
+        }) => match observation.take() {
+            Some(view) if is_valid(&view) => Ok(view),
+            Some(_) => {
+                tracing::warn!("the computer helper broke the observation limits");
+                Err(Reason::Other)
+            }
+            None => Err(no_view.unwrap_or(Reason::Other)),
+        },
+        Ok(FromHelper::Failed { reason, .. }) | Err(NoReply::Unseen(reason)) => Err(*reason),
+        Err(NoReply::NotSent) => Err(Reason::Interrupted),
+        Ok(_) => Err(Reason::Other),
     }
 }
 

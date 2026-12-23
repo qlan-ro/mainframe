@@ -72,18 +72,22 @@ async fn an_unanswered_question_expires_and_an_unanswered_look_fails() {
 async fn an_observation_over_the_limits_is_not_passed_on() {
     let rig = Rig::start().await;
     rig.grant("chat", ComputerMode::SeeOnly).await;
-    let broken: [fn(&mut Observation); 6] = [
-        |o| o.image.width = 1_569,
-        |o| o.image.mime_type = "image/svg+xml".into(),
-        |o| o.image.data = Private("bm90IGEgcG5n".into()),
+    let broken: [fn(&mut Observation); 8] = [
+        |o| o.image.as_mut().unwrap().width = 1_281,
+        |o| o.image.as_mut().unwrap().mime_type = "image/svg+xml".into(),
+        |o| o.image.as_mut().unwrap().data = Private("bm90IGEgcG5n".into()),
         |o| o.elements = vec![o.elements[0].clone(); 301],
         |o| o.elements[1].id = "e1".into(),
         |o| o.elements[0].label = Private("x".repeat(201)),
+        |o| o.removed = vec!["e 1".into()],
+        // Changes to what? Nobody has looked yet.
+        |o| o.since = Some("o0".into()),
     ];
     for change in broken {
         rig.helper.script(move |message| match message {
             ToHelper::Observe { id, .. } => {
                 let mut observation = window("o1");
+                observation.image = Some(crate::fake::image());
                 change(&mut observation);
                 Some(FromHelper::Observed {
                     id: *id,
@@ -103,6 +107,8 @@ fn no_debug_output_holds_typed_text_or_the_screen() {
         text: Private("hunter2".into()),
     };
     assert!(!format!("{action:?}").contains("hunter2"));
-    let seen = format!("{:?}", window("o1"));
+    let mut seen = window("o1");
+    seen.image = Some(crate::fake::image());
+    let seen = format!("{seen:?}");
     assert!(!seen.contains(&crate::fake::image_base64()) && !seen.contains("Save"));
 }

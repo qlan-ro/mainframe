@@ -39,7 +39,8 @@ struct GeometryTests {
 
     @Test func pixelsOfTheImageAndPointsOfTheScreenMatch() {
         var place = Place(
-            app: Element.app(getpid()), pid: 7, window: Element.app(getpid()), windows: [window], title: "", area: window.frame)
+            app: Element.app(getpid()), pid: 7, window: Element.app(getpid()), windows: [window], title: "", area: window.frame,
+            memory: AppMemory(ProcessName(pid: getpid(), startedAt: 0)))
         place.scale = 1.5
         let item = Item(
             element: place.app, axRole: "AXButton", role: "button", label: String(repeating: "é", count: 300), value: nil,
@@ -50,12 +51,104 @@ struct GeometryTests {
         #expect(shown.label.unicodeScalars.count == Limits.elementTextCharacters)
     }
 
-    @Test func textsGoFirstWhenThereAreTooManyElements() {
-        func item(_ role: String, _ label: String) -> Item {
-            Item(
-                element: Element.app(getpid()), axRole: "", role: role, label: label, value: nil, frame: .zero,
-                isEnabled: true, isSecure: false)
+    private func item(_ role: String, _ label: String, _ value: String? = nil, pid: pid_t = getpid()) -> Item {
+        Item(
+            element: Element.app(pid), axRole: "AX" + role, role: role, label: label, value: value, frame: .zero,
+            isEnabled: true, isSecure: false)
+    }
+
+    @Test func anElementKeepsItsNameAndNoneIsUsedTwice() {
+        var names = Names()
+        #expect(names.name([item("button", "a", pid: 1), item("button", "b", pid: 2)]) == ["e1", "e2"])
+        // Another label is still the same element. Another role isn't.
+        #expect(names.name([item("button", "c", pid: 2), item("button", "d", pid: 3)]) == ["e2", "e3"])
+        #expect(names.name([item("link", "a", pid: 1), item("button", "a", pid: 1)]) == ["e4", "e5"])
+    }
+
+    @Test func aTextThatNamesTheFieldBesideItIsLeftOut() {
+        let items = [
+            item("staticText", "", "Name"), item("textField", "Name"), item("staticText", "", "Not set"),
+            item("checkBox", "Gift"), item("staticText", "", "Gift"), item("staticText", "", " "), item("heading", "Gift"),
+        ]
+        #expect(ElementReader.withoutEchoes(items).map { $0.value ?? $0.label } == ["Name", "Not set", "Gift", "Gift"])
+    }
+
+    @Test func onlyWhatTheAppSaysAfterTheActionIsAnEffect() {
+        let signals = Signals(of: Element.app(getpid()), pid: getpid())
+        defer { signals.stop() }
+        let (clock, field) = (Element.app(1), Element.app(2))
+        let start = DispatchTime.now()
+        signals.hear(kAXValueChangedNotification, clock)
+        signals.hear(kAXFocusedUIElementChangedNotification, field)
+        #expect(signals.changed(since: start) == [clock] && signals.lastFocus > start)
+        // Nobody had acted, so the clock runs by itself.
+        signals.ignoreChanges(since: start)
+        let acted = DispatchTime.now()
+        signals.hear(kAXValueChangedNotification, clock)
+        signals.hear(kAXFocusedUIElementChangedNotification, field)
+        #expect(signals.changed(since: acted).isEmpty)
+        signals.hear(kAXValueChangedNotification, field)
+        #expect(signals.changed(since: acted) == [field])
+    }
+
+    private func content(_ items: [(Item, isInPage: Bool)]) -> Content {
+        items.reduce(into: Content()) { $0.add($1.0, isInPage: $1.isInPage) }
+    }
+
+    @Test func aPageIsNewWhenItselfIsAndNotItsTitleOrAddress() {
+        let address = item("textField", "Address", "/a", pid: 1)
+        let text = item("staticText", "", "Products", pid: 2)
+        let old = content([(address, false), (text, true)])
+        let titleOnly = content([(item("textField", "Address", "/b", pid: 1), false), (text, true)])
+        #expect(!titleOnly.isNews(since: old, afterKey: false))
+        #expect(content([(address, false), (item("staticText", "", "Basket", pid: 2), true)]).isNews(since: old, afterKey: false))
+        let menu = content([(address, false), (text, true), (item("menuItem", "Copy", pid: 3), false)])
+        #expect(menu.isNews(since: old, afterKey: false))
+    }
+
+    @Test func aFocusThatLandsIsNewsAfterAKeyAndOneThatIsLostIsNot() {
+        func field(_ pid: pid_t, _ isFocused: Bool) -> (Item, isInPage: Bool) {
+            var field = item("textField", "", pid: pid)
+            field.isFocused = isFocused
+            return (field, false)
         }
+        let old = content([field(1, true), field(2, false)])
+        let moved = content([field(1, false), field(2, true)])
+        #expect(moved.isNews(since: old, afterKey: true) && !moved.isNews(since: old, afterKey: false))
+        #expect(!content([field(1, false), field(2, false)]).isNews(since: old, afterKey: true))
+    }
+
+    @Test func anEmptyLayerOverControlsNeedsNoImageAndACanvasDoes() {
+        func item(_ role: String, _ frame: CGRect) -> Item {
+            Item(
+                element: Element.app(getpid()), axRole: "", role: role, label: "a", value: nil, frame: frame, isEnabled: true,
+                isSecure: false)
+        }
+        var reading = ElementReader.Reading()
+        reading.items = [item("page", CGRect(x: 0, y: 0, width: 800, height: 600)), item("button", CGRect(x: 10, y: 10, width: 50, height: 20))]
+        #expect(!reading.needsImage)
+        reading.blind = [CGRect(x: 0, y: 0, width: 800, height: 600)]
+        #expect(!reading.needsImage)
+        reading.blind = [CGRect(x: 0, y: 100, width: 800, height: 500)]
+        #expect(reading.needsImage)
+        #expect(ElementReader.Reading().needsImage)
+    }
+
+    @Test func onlyAFrameworkThatDrawsPagesMakesABrowser() throws {
+        let app = FileManager.default.temporaryDirectory.appending(path: "\(UUID()).app")
+        defer { try? FileManager.default.removeItem(at: app) }
+        let executable = app.appending(path: "Contents/MacOS/Shop").path(percentEncoded: false)
+        func add(_ path: String) throws {
+            try FileManager.default.createDirectory(at: app.appending(path: "Contents/Frameworks/\(path)"), withIntermediateDirectories: true)
+        }
+        try add("Shop Helper (Renderer).app")
+        try add("Sparkle.framework/Helpers/Updater.app")
+        #expect(!WebPage.isChromium(executable: executable))
+        try add("Shop Framework.framework/Helpers/Shop Helper (Renderer).app")
+        #expect(WebPage.isChromium(executable: executable))
+    }
+
+    @Test func textsGoFirstWhenThereAreTooManyElements() {
         let items = (0..<200).flatMap { [item("staticText", "t\($0)"), item("button", "b\($0)")] }
         let kept = ElementReader.fit(items)
         #expect(kept.count == 300)
@@ -137,7 +230,7 @@ struct PictureTests {
         let before = Grey(width: 4, height: 2, pixels: [0, 0, 0, 0, 100, 100, 100, 100])
         let after = Grey(width: 4, height: 2, pixels: [10, 0, 0, 200, 100, 100, 100, 100])
         #expect(before.changes(to: after) == [3])
-        #expect(before.indices(in: CGRect(x: 2, y: 0, width: 9, height: 1)) == [2, 3])
+        #expect((0..<8).filter { before.isIn(CGRect(x: 2, y: 0, width: 9, height: 1), $0) } == [2, 3])
         #expect(before.changes(to: Grey(width: 1, height: 1, pixels: [0])).count == 8)
     }
 }

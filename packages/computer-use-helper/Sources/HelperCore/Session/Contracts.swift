@@ -5,19 +5,44 @@ import Foundation
 public protocol Engine: Sendable {
     /// Whether macOS really lets the helper reach the app: reads something from it.
     func hasAccess(to app: ProcessName) -> Bool
-    func look(at app: ProcessName, observationId: String, work: Work) throws -> Look
+    func look(at app: ProcessName, _ request: LookRequest, work: Work) throws -> Look
     /// Whether the action had a visible effect. Throws when it was not done.
     func perform(_ action: Action, in look: Look, work: Work) throws -> Bool
+    /// The grant is over, so nothing about the app is kept. Comes at any time and doesn't block.
+    func leave()
+}
+
+public struct LookRequest: Equatable, Sendable {
+    public let observationId: String
+    /// Without it the engine sends an image only when the elements don't show enough.
+    public let wantsImage: Bool
+    /// The app is still busy with an action, so the engine waits until it is done.
+    public let isAfterAct: Bool
+
+    public init(observationId: String, wantsImage: Bool, isAfterAct: Bool = false) {
+        self.observationId = observationId
+        self.wantsImage = wantsImage
+        self.isAfterAct = isAfterAct
+    }
 }
 
 public struct Look: Sendable {
-    public let observation: Seen
+    /// With every element, and without the image once it was sent.
+    public internal(set) var observation: Seen
+    var hadImage = false
     /// Whatever the engine needs to find the same window and elements again.
     public let place: any Sendable
 
     public init(observation: Seen, place: any Sendable) {
         self.observation = observation
         self.place = place
+    }
+
+    func withoutImage() -> Look {
+        var look = self
+        look.hadImage = observation.image != nil
+        look.observation.image = nil
+        return look
     }
 }
 

@@ -4,7 +4,8 @@ public enum Incoming: Equatable, Sendable {
     case ping(chatId: String?)
     case status(id: UInt64)
     case requestApp(AppRequest)
-    case observe(id: UInt64, grant: GrantName)
+    /// With an image when `image` says so, or when the elements alone don't show enough.
+    case observe(id: UInt64, grant: GrantName, image: Bool)
     case act(ActRequest)
     case cancel(chatId: String, requestId: UInt64)
     case release(GrantName)
@@ -45,12 +46,15 @@ public struct ActRequest: Equatable, Sendable {
     public let grant: GrantName
     public let observationId: String
     public let actions: [Action]
+    /// Whether the view after the actions has to have an image.
+    public let image: Bool
 
-    public init(id: UInt64, grant: GrantName, observationId: String, actions: [Action]) {
+    public init(id: UInt64, grant: GrantName, observationId: String, actions: [Action], image: Bool = false) {
         self.id = id
         self.grant = grant
         self.observationId = observationId
         self.actions = actions
+        self.image = image
     }
 }
 
@@ -73,7 +77,7 @@ public enum Mode: String, Codable, Sendable {
 
 extension Incoming: Decodable {
     private enum Key: String, CodingKey {
-        case type, id, chatId, chatTitle, app, mode, grantId, observationId, actions, requestId, entryId
+        case type, id, chatId, chatTitle, app, mode, grantId, observationId, actions, requestId, entryId, image
         case `protocol`
     }
 
@@ -85,6 +89,7 @@ extension Incoming: Decodable {
                 grantId: try message.decode(String.self, forKey: .grantId)
             )
         }
+        func image() throws -> Bool { try message.decodeIfPresent(Bool.self, forKey: .image) ?? false }
         func id() throws -> UInt64 { try message.decode(UInt64.self, forKey: .id) }
 
         switch try message.decode(String.self, forKey: .type) {
@@ -105,14 +110,15 @@ extension Incoming: Decodable {
                 )
             )
         case "observe":
-            self = .observe(id: try id(), grant: try grant())
+            self = .observe(id: try id(), grant: try grant(), image: try image())
         case "act":
             self = .act(
                 ActRequest(
                     id: try id(),
                     grant: try grant(),
                     observationId: try message.decode(String.self, forKey: .observationId),
-                    actions: try message.decode([Action].self, forKey: .actions)
+                    actions: try message.decode([Action].self, forKey: .actions),
+                    image: try image()
                 )
             )
         case "cancel":

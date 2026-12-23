@@ -8,8 +8,16 @@ use super::Private;
 #[serde(rename_all = "camelCase")]
 pub struct Observation {
     pub observation_id: String,
-    pub image: WindowImage,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<WindowImage>,
     pub elements: Vec<Element>,
+    /// The observation `elements` lists the changes since: what is new or
+    /// different. `None` for a whole list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<String>,
+    /// What was there then and is gone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub removed: Vec<String>,
     /// The window has more elements than the list.
     #[serde(default)]
     pub truncated: bool,
@@ -37,6 +45,14 @@ pub struct Element {
     pub frame: [i32; 4],
     #[serde(default = "enabled")]
     pub enabled: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub focused: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub selected: bool,
+    /// In a list of changes: the element a new one comes right after, empty for
+    /// the first of all. `None` right after another new one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
 }
 
 const fn enabled() -> bool {
