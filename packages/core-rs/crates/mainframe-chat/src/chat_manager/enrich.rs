@@ -2,12 +2,14 @@ use super::*;
 use mainframe_db::idle_compaction_queue::{DeliveryState, QueuePause, QueuedInput};
 use mainframe_types::orchestration::OutboxDelivery;
 use mainframe_types::sync::LockExt as _;
+use std::collections::HashSet;
 
 /// Store answers shared by every chat of one listing.
 #[derive(Default)]
 pub(crate) struct EnrichCache {
     project_paths: HashMap<String, Option<String>>,
-    queued_chats: Option<std::collections::HashSet<String>>,
+    queued_chats: Option<HashSet<String>>,
+    undecided_chats: Option<HashSet<String>>,
 }
 
 impl ChatShared {
@@ -19,7 +21,17 @@ impl ChatShared {
         EnrichCache {
             project_paths: HashMap::new(),
             queued_chats: self.deps.idle_queue_chat_ids().ok().flatten(),
+            undecided_chats: None,
         }
+    }
+
+    fn undecided_chats(&self) -> HashSet<String> {
+        self.deps
+            .chats_awaiting_decision()
+            .inspect_err(
+                |error| tracing::warn!(%error, "could not read which chats wait for a decision"),
+            )
+            .unwrap_or_default()
     }
 
     /// Sets every derived field: display status, background activity, the
@@ -57,6 +69,10 @@ impl ChatShared {
             .queued_chats
             .as_ref()
             .is_none_or(|ids| ids.contains(&chat.id));
+        let undecided = cache
+            .undecided_chats
+            .get_or_insert_with(|| self.undecided_chats());
+        chat.orchestration.decision_waiting = undecided.contains(&chat.id).then_some(true);
         self.enrich_orchestration(chat, queued);
     }
 

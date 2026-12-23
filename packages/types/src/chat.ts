@@ -166,6 +166,11 @@ export interface Chat {
    * `displayStatus` is unaffected.
    */
   delegatedWaiting?: boolean;
+  /**
+   * The user has something to decide in this chat: a handoff its coordinator
+   * proposed, or a move its agent suggested. Absent when nothing waits.
+   */
+  decisionWaiting?: boolean;
   /** Messages Mainframe holds for this chat until it is idle, oldest first. Absent when none. */
   agentOutbox?: AgentOutboxEntry[];
 }

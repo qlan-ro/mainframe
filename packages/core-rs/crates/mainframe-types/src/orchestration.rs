@@ -259,6 +259,10 @@ pub struct ChatOrchestration {
     /// shows on the top-level chat that delegated it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delegated_waiting: Option<bool>,
+    /// The user has something to decide here: a handoff this coordinator
+    /// proposed, or a move the chat's agent suggested. Absent when nothing waits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decision_waiting: Option<bool>,
     /// Messages Mainframe holds for this chat, oldest first. Absent when
     /// none are held.
     #[serde(default, skip_serializing_if = "Option::is_none")]
