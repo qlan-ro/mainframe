@@ -12,7 +12,7 @@ import { SurfDivider } from './SurfDivider';
 import { useWorkspaceSlide, type SlidePhase } from './use-workspace-slide';
 
 import { ChatColumnHeader } from '@/features/chat/thread/ChatColumnHeader';
-import { ShowSidebar } from './TitleBar';
+import { SidebarToggle } from './TitleBar';
 import { TitleBarWorkspace } from './TitleBarWorkspace';
 
 const WorkspaceSurface = lazy(() =>
@@ -108,7 +108,7 @@ function WorkspacePanel({ phase, beside, single, hidden, select }: WorkspacePane
           data-drag-region
           className="@container/trailing flex h-12 shrink-0 items-center border-b border-(--pane-line) pr-1"
         >
-          {!beside && <ShowSidebar />}
+          {!beside && <SidebarToggle />}
           <TitleBarWorkspace />
         </header>
         <Suspense fallback={null}>

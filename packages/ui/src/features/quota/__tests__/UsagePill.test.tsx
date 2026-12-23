@@ -1,8 +1,8 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ProviderQuota, QuotaWindow } from '@qlan-ro/mainframe-types';
 import { resetQuota, useQuotaStore } from '@/store/quota';
-import { SidebarUsage } from '../SidebarUsage';
+import { UsagePill } from '../UsagePill';
 
 const NOW = 1_752_750_000_000;
 const MINUTE = 60_000;
@@ -28,9 +28,16 @@ const quota = (session?: QuotaWindow, weekly?: QuotaWindow, models: QuotaWindow[
   ({ status: 'ok', observedAt: NOW - age, session, weekly, modelWindows: models }) as ProviderQuota;
 const show = (byId: Record<string, ProviderQuota>) => {
   useQuotaStore.setState({ seeded: true, byId });
-  render(<SidebarUsage />);
+  render(<UsagePill />);
 };
-const row = (provider: string) => screen.getByText(provider).closest('summary')!;
+const pill = () => screen.getByTestId('sidebar-usage');
+/** The limits open above the pill. */
+const open = (byId: Record<string, ProviderQuota>) => {
+  show(byId);
+  fireEvent.click(pill());
+};
+const details = () => within(screen.getByRole('dialog'));
+const row = (provider: string) => details().getByText(provider).closest('summary')!;
 const limits = (provider: string) =>
   [...screen.getByRole('group', { name: `${provider} limits`, hidden: true }).children].map((item) => item.textContent);
 
@@ -42,13 +49,13 @@ it.each([
   [30, 82, [95], '95%WeeklyResets in 6d 0h'],
 ])('sums up short %i%%, weekly %i%% and model limits %j as %s', (short, weekly, models, summary) => {
   const modelWindows = models.map((percent) => used('weekly-model', percent, 6 * DAY, 'Fable'));
-  show({ claude: quota(used('session', short, 2.5 * HOUR), used('weekly', weekly, 3 * DAY), modelWindows) });
+  open({ claude: quota(used('session', short, 2.5 * HOUR), used('weekly', weekly, 3 * DAY), modelWindows) });
   expect(row('Claude')).toHaveTextContent(`Claude${summary}`);
 });
 
 it('lists the live limits of each provider, smallest window first, rounded, and flagged once 12 minutes old', () => {
   const models = [used('weekly-model', 59, 6 * DAY, 'Fable'), used('weekly-model', 60, 6 * DAY)];
-  show({
+  open({
     codex: quota(used('session', 1, 0), used('weekly', 17, 9 * MINUTE), [], 12 * MINUTE),
     claude: quota(
       used('session', 41.4, 2 * HOUR + 10 * MINUTE),
@@ -70,53 +77,44 @@ it('lists the live limits of each provider, smallest window first, rounded, and 
   expect(limits('Codex')).toEqual(['Weekly total17%Weekly · StaleResets in 9m']);
 });
 
-it('folds each provider and the whole section on its own', () => {
+it('opens the limits from the pill, folds each provider on its own, and closes again', async () => {
   show({ claude: quota(used('session', 32, HOUR)), codex: quota(used('session', 22, HOUR)) });
-  const toggle = () => screen.getByTestId('sidebar-usage-toggle');
-  const open = () => [
-    toggle().getAttribute('aria-expanded') === 'true',
-    screen.getByTestId('usage-provider-claude').hasAttribute('open'),
-    screen.getByTestId('usage-provider-codex').hasAttribute('open'),
-  ];
-  expect(open()).toEqual([true, false, false]);
-  row('Claude').click();
-  expect(open()).toEqual([true, true, false]);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  fireEvent.click(pill());
+  expect(screen.getByRole('dialog', { name: 'Usage' })).toBeInTheDocument();
+  const unfolded = () =>
+    ['claude', 'codex'].filter((id) => screen.getByTestId(`usage-provider-${id}`).hasAttribute('open'));
+  expect(unfolded()).toEqual([]);
   row('Codex').click();
-  expect(open()).toEqual([true, true, true]);
-  fireEvent.click(toggle());
-  expect(open()).toEqual([false, true, true]);
+  expect(unfolded()).toEqual(['codex']);
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 });
 
 it('says when usage is loading, unknown or expired, and recovers it through a manual refresh', async () => {
   refreshQuota.mockImplementation(async (id) => (id === 'codex' ? quota(used('session', 42, HOUR)) : null));
-  render(<SidebarUsage />);
-  expect(screen.getByText('Loading usage')).toBeInTheDocument();
+  render(<UsagePill />);
+  expect(pill()).toHaveTextContent('Loading usage');
+  fireEvent.click(pill());
   act(() => useQuotaStore.setState({ seeded: true, byId: { claude: quota(used('session', 50, -HOUR)) } }));
-  expect(screen.getByText('Claude').parentElement).toHaveTextContent('Quota unknown');
-  expect(screen.getByText('Codex').parentElement).toHaveTextContent('Quota unknown');
+  expect(details().getByText('Claude').parentElement).toHaveTextContent('Quota unknown');
+  expect(details().getByText('Codex').parentElement).toHaveTextContent('Quota unknown');
 
   const refresh = screen.getByRole('button', { name: 'Refresh usage' });
   fireEvent.click(refresh);
   expect(refresh).toBeDisabled();
   await waitFor(() => expect(refresh).toBeEnabled());
   expect(row('Codex')).toHaveTextContent('42%');
-  expect(screen.getByText('Claude').parentElement).toHaveTextContent('Quota unknown');
+  expect(details().getByText('Claude').parentElement).toHaveTextContent('Quota unknown');
 });
 
-async function collapseUsage() {
-  const toggle = screen.getByTestId('sidebar-usage-toggle');
-  fireEvent.click(toggle);
-  await waitFor(() => expect(toggle).toHaveAccessibleName(/Usage.*Claude/));
-  return toggle;
-}
-
-it('rolls each provider main limit every five seconds when healthy and pauses on hover', async () => {
+it('rolls each provider main limit every five seconds when healthy and pauses on hover', () => {
   vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NOW });
   show({
     claude: quota(used('session', 45, 2 * HOUR), used('weekly', 12, 4 * DAY), [used('weekly-model', 16, DAY, 'Fable')]),
     codex: quota(used('session', 5, -HOUR), used('weekly', 23, 3 * DAY), [], 12 * MINUTE),
   });
-  const summary = await collapseUsage();
+  const summary = pill();
   const advance = (ms: number) =>
     act(() => {
       vi.advanceTimersByTime(ms);
@@ -132,18 +130,15 @@ it('rolls each provider main limit every five seconds when healthy and pauses on
   fireEvent.pointerOut(codex);
   advance(5000);
   expect(summary).toHaveAccessibleName(/Claude.*5-hour.*45%/);
-  fireEvent.click(summary);
-  await waitFor(() => expect(summary).toHaveAccessibleName('Usage'));
-  expect(row('Claude')).toHaveTextContent('45%');
 });
 
-it('focuses collapsed Usage on limits near exhaustion and rolls only those, highest first', async () => {
+it('focuses collapsed Usage on limits near exhaustion and rolls only those, highest first', () => {
   vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NOW });
   show({
     claude: quota(used('session', 90, 2 * HOUR), used('weekly', 1, 4 * DAY)),
     codex: quota(used('session', 20, HOUR), used('weekly', 5, 3 * DAY)),
   });
-  const summary = await collapseUsage();
+  const summary = pill();
   const advance = (ms: number) =>
     act(() => {
       vi.advanceTimersByTime(ms);
@@ -169,9 +164,9 @@ it('focuses collapsed Usage on limits near exhaustion and rolls only those, high
   expect(summary).toHaveAccessibleName(/Codex.*5-hour.*95%/);
 });
 
-it('updates the folded row when the available limits change and falls back when none remain', async () => {
+it('updates the folded row when the available limits change and falls back when none remain', () => {
   show({ claude: quota(used('session', 32, HOUR)) });
-  const summary = await collapseUsage();
+  const summary = pill();
   act(() => useQuotaStore.setState({ byId: { codex: quota(used('weekly', 80, DAY)) } }));
   expect(summary).toHaveAccessibleName(/Codex.*Weekly.*80%/);
   act(() => useQuotaStore.setState({ byId: {} }));
@@ -181,7 +176,7 @@ it('updates the folded row when the available limits change and falls back when 
 });
 
 it('shows both Google pools and rotates an urgent secondary five-hour limit', () => {
-  show({
+  open({
     agy: quota(used('session', 12, HOUR, 'Gemini'), used('weekly', 8, DAY, 'Gemini'), [
       used('session', 91, HOUR, 'Claude & GPT'),
       used('weekly-model', 9, DAY, 'Claude & GPT'),
@@ -194,7 +189,5 @@ it('shows both Google pools and rotates an urgent secondary five-hour limit', ()
     'Claude & GPT91%5-hourResets in 1h 0m',
     'Claude & GPT9%WeeklyResets in 1d 0h',
   ]);
-  const toggle = screen.getByTestId('sidebar-usage-toggle');
-  fireEvent.click(toggle);
-  expect(toggle).toHaveAccessibleName(/Google.*5-hour.*Claude & GPT.*91%/);
+  expect(pill()).toHaveAccessibleName(/Google.*5-hour.*Claude & GPT.*91%/);
 });

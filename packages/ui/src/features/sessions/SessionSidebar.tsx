@@ -15,19 +15,9 @@ import { useSessionListLoadState } from './runtime/list-load-state';
 import { useMemo } from 'react';
 import { useThreadItems } from '@/features/sessions/runtime/use-thread-items';
 import { SYNTHETIC_TAGS } from '@qlan-ro/mainframe-types';
-import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { isWorkspace } from '../project-workers/workspace-access';
-import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
-import { useBotDirectory, useOpenBot } from '../projects/bot-directory';
+import { useHome } from '../projects/use-home';
 import { CalendarCheck, Plus, SquarePen } from 'lucide-react';
-import { Hint } from '@/components/ui/hint';
-import {
-  SidebarHeader,
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  SidebarTrigger,
-} from '@/components/ui/sidebar';
+import { SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import { useStartNewSession } from '@/features/sessions/new-thread/use-start-new-session';
 import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { listedThreadItemsToSessionItems } from '@/features/sessions/view-model/task-chats';
@@ -49,10 +39,7 @@ import { SessionsSection } from './SessionsSection';
 import { FadeLabel } from '@/components/ui/fade-label';
 
 function MyWorkRow() {
-  const open = useOpenBot();
-  const active = useAuiState((s) => s.threadListItem?.remoteId);
-  const { data } = useBotDirectory(MY_WORK);
-  const selected = !!active && data?.bots.some((bot) => bot.chatId === active);
+  const { open, selected } = useHome();
   return (
     <SidebarMenu>
       <SidebarMenuItem>
@@ -60,7 +47,7 @@ function MyWorkRow() {
           className="gap-2.5 pr-1.5 text-body"
           data-testid="sidebar-action-my-work"
           isActive={selected}
-          onClick={() => void open(MY_WORK)}
+          onClick={() => void open()}
         >
           <CalendarCheck className="text-ink-secondary" />
           <FadeLabel className="flex-1">My Work</FadeLabel>
@@ -164,13 +151,8 @@ export function SessionSidebar() {
   return (
     <>
       <SidebarHeader className="gap-0 pt-0 pb-1">
-        <div className="flex justify-end">
-          <Hint label="Hide sidebar">
-            <SidebarTrigger className="size-8 rounded-md" data-testid="sidebar-collapse" />
-          </Hint>
-        </div>
         <NewSessionRow />
-        {!isWorkspace(getActiveDaemon().id) && <MyWorkRow />}
+        <MyWorkRow />
       </SidebarHeader>
 
       <SidebarScrollRegion tut="sessions-list" memoryKey="chats" scrollPaddingTop={HEADER_STACK_DEPTH}>

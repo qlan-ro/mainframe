@@ -3,9 +3,12 @@ import { SharedBotHost } from '@/features/shared-bots';
 import { SharedArtifactHost } from '@/features/cloud/SharedArtifactHost';
 import { BranchHost } from '@/features/branch-view/ShareBranch';
 import { MoveHost } from '@/features/session-moves/MoveDialog';
+import { WorkerHost } from '@/features/daemon/WorkerHost';
 import { CloudSync } from '@/features/cloud/workspace';
 import { lazy, Suspense, useEffect } from 'react';
 import { AssistantRuntimeProvider, useAui } from '@assistant-ui/react';
+import { ListChecks, ScanSearch, Settings, type LucideIcon } from 'lucide-react';
+import { BoltIcon } from '@/components/ui/glyphs';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import { TasksModalHost } from '../features/tasks/TasksModalHost';
 import { AutomationsHost } from '../features/automations/AutomationsHost';
@@ -21,13 +24,13 @@ import { useActiveIdentity } from '../features/sessions/use-active-identity';
 import { useActiveBasesStore } from '../store/active-bases-store';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { activeLaunchScope } from '../lib/launch-scope';
-import { useUiPrefs } from '../store/ui-prefs';
+import { useSettingsStore } from '../store/settings';
+import { useUiPrefs, type SidebarView } from '../store/ui-prefs';
 import { AppSidebar } from '../layout/AppSidebar';
 import { ContentCard } from '../layout/ContentCard';
-import { NavRail } from '../layout/NavRail';
 import { useSurfaceShortcuts } from '../layout/surface-navigation';
 import { GraphiteEffect } from '../layout/GraphiteEffect';
-import { ShowSidebar, TitleBar } from '../layout/TitleBar';
+import { SidebarToggle, TitleBar } from '../layout/TitleBar';
 import { useReturnToChatsOnActivate } from '../layout/use-return-to-chats-on-activate';
 import { setSessionNavigator } from '../lib/session-nav';
 import { getChat } from '../lib/api/chats';
@@ -46,7 +49,6 @@ const RequestToasts = lazy(() =>
 const TaskResultToasts = lazy(() =>
   import('@/features/chat/orchestration/TaskResultToasts').then((m) => ({ default: m.TaskResultToasts })),
 );
-const SidebarUsage = lazy(() => import('@/features/quota/SidebarUsage').then((m) => ({ default: m.SidebarUsage })));
 const TasksSurface = lazy(() => import('../features/tasks/TasksSurface').then((m) => ({ default: m.TasksSurface })));
 const AutomationsSurface = lazy(() =>
   import('../features/automations/AutomationsSurface').then((m) => ({ default: m.AutomationsSurface })),
@@ -58,8 +60,35 @@ const SettingsSurface = lazy(() =>
   import('../features/settings/SettingsSurface').then((m) => ({ default: m.SettingsSurface })),
 );
 
+const VIEW_TITLES: Record<Exclude<SidebarView, 'chats'>, { label: string; icon: LucideIcon }> = {
+  tasks: { label: 'Tasks', icon: ListChecks },
+  automations: { label: 'Automations', icon: BoltIcon },
+  advisor: { label: 'Setup Advisor', icon: ScanSearch },
+  settings: { label: 'Settings', icon: Settings },
+};
+
+/** The header of every view but the chats, whose surfaces bring their own. */
+function AuxiliaryHeader() {
+  const view = useUiPrefs((s) => s.sidebarView);
+  const onAccount = useSettingsStore((s) => s.activeTab === 'account') && view === 'settings';
+  if (view === 'chats') return null;
+  const { icon: Icon } = VIEW_TITLES[view];
+  const label = onAccount ? 'Account and workers' : VIEW_TITLES[view].label;
+  return (
+    <header
+      data-testid="view-header"
+      data-drag-region
+      className="flex h-12 shrink-0 items-center gap-2 border-b border-(--pane-line) px-1"
+    >
+      <SidebarToggle />
+      <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 truncate text-sm font-semibold">{label}</span>
+    </header>
+  );
+}
+
 /**
- * MainSurface — the body switch (D1): the rail picks the view, this renders
+ * MainSurface — the body switch (D1): `sidebarView` picks the view, this renders
  * exactly that view's content into the ONE `SidebarInset` chat/tasks/
  * automations/advisor/settings all share. Only one of the five is ever
  * mounted, so `<SurfaceHost />` (chat — panes, terminals, a native preview
@@ -71,15 +100,6 @@ const SettingsSurface = lazy(() =>
  * Chats remounts `SurfaceHost`, which re-reads the same stores and re-mounts
  * the webview fresh.
  */
-function AuxiliaryHeader() {
-  const view = useUiPrefs((s) => s.sidebarView);
-  return view === 'chats' ? null : (
-    <header data-drag-region className="flex h-12 shrink-0 items-center border-b border-(--pane-line)">
-      <ShowSidebar />
-    </header>
-  );
-}
-
 function MainSurface({ port }: { port: number }) {
   const view = useUiPrefs((s) => s.sidebarView);
   if (view === 'chats') return <ChatsSurface />;
@@ -96,7 +116,7 @@ function MainSurface({ port }: { port: number }) {
 /**
  * The shell's subscribing hooks, hoisted out of RuntimeBody into a leaf that
  * renders nothing: thread-list reloads, chat switches and active-chat churn
- * re-render this alone, never the chrome RuntimeBody draws (title bar, rail,
+ * re-render this alone, never the chrome RuntimeBody draws (title bar,
  * sidebar, the modal hosts). Mounted last so its effects still run after the
  * chrome's, as they did from RuntimeBody.
  */
@@ -114,8 +134,8 @@ function ShellRuntime({ port }: { port: number }) {
   // Hold ⌘ (Ctrl off-mac) to reveal which number each session tab answers to.
   useIndexHintReveal();
   // D3: a session activation (tab click, ⌘N, a task/automation's "open
-  // session", a toast deep-link) brings Chats back, whatever view the rail
-  // was on.
+  // session", a toast deep-link) brings Chats back, whatever view was
+  // showing.
   useReturnToChatsOnActivate();
 
   const aui = useAui();
@@ -152,20 +172,12 @@ function ShellRuntime({ port }: { port: number }) {
 }
 
 function WindowSidebar() {
-  const open = useUiPrefs((s) => s.sidebarVisible);
-  const painted = useAfterFirstPaint();
   return (
     <div data-window-sidebar className="flex shrink-0 flex-col bg-sidebar">
       <TitleBar />
       <div className="flex min-h-0 flex-1">
-        <NavRail />
         <AppSidebar />
       </div>
-      {open && painted && (
-        <Suspense fallback={null}>
-          <SidebarUsage />
-        </Suspense>
-      )}
     </div>
   );
 }
@@ -211,6 +223,7 @@ function RuntimeBody({ port }: { port: number }) {
       <Suspense fallback={null}>
         <Dialogs port={port} />
       </Suspense>
+      <WorkerHost />
       <CloudSync />
       <BranchHost />
       <MoveHost />

@@ -29,7 +29,6 @@ html.dark[data-graphite] {
   --chrome-selected: color-mix(in srgb, var(--foreground) 10%, transparent);
   --sidebar-accent: color-mix(in srgb, var(--foreground) 6%, transparent);
   --chrome-chip: color-mix(in srgb, var(--foreground) 9%, transparent);
-  --rail-border: color-mix(in srgb, var(--foreground) 8%, transparent);
   --column-header: linear-gradient(to bottom, color-mix(in srgb, var(--background) 45%, transparent), transparent);
 }
 

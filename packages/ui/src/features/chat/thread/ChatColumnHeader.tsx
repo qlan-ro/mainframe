@@ -1,5 +1,5 @@
 import { SessionTabs } from '@/features/session-tabs/SessionTabs';
-import { ShowSidebar } from '@/layout/TitleBar';
+import { SidebarToggle } from '@/layout/TitleBar';
 import { SessionPanelToggle } from '@/features/session-panel/SessionPanelToggle';
 import { SessionActions } from '@/features/session-actions/SessionActions';
 
@@ -11,7 +11,7 @@ export function ChatColumnHeader() {
         data-drag-region
         className="@container/trailing flex h-12 shrink-0 items-center gap-1 border-b border-(--pane-line) px-1"
       >
-        <ShowSidebar />
+        <SidebarToggle />
         <div className="min-w-0 flex-1 overflow-hidden">
           <SessionTabs />
         </div>

@@ -25,6 +25,7 @@ export const choiceLabel = (choices: WorkerChoice[], id: string) =>
 
 interface Props {
   label: string;
+  note?: string;
   testId: string;
   choices: WorkerChoice[];
   /** A worker id; absent follows the default. */
@@ -35,18 +36,21 @@ interface Props {
   onChange: (workerId: string | undefined) => void;
 }
 
-export function WorkerSelect({ label, testId, choices, value, defaultWorker, disabled, onChange }: Props) {
+export function WorkerSelect({ label, note, testId, choices, value, defaultWorker, disabled, onChange }: Props) {
   const options = [...choices];
   if (value && !choices.some((c) => c.id === value)) options.push({ id: value, label: 'Unpaired worker' });
   return (
     <Label className="flex items-center justify-between gap-3">
-      <span className="min-w-0 truncate">{label}</span>
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="truncate">{label}</span>
+        {note && <span className="text-meta leading-normal font-normal text-muted-foreground">{note}</span>}
+      </span>
       <Select
         value={value ?? FOLLOW}
         disabled={disabled}
         onValueChange={(next) => onChange(next === FOLLOW ? undefined : next)}
       >
-        <SelectTrigger aria-label={label} data-testid={testId} className="w-56">
+        <SelectTrigger aria-label={label} data-testid={testId} className="w-56 shrink-0">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

@@ -1,6 +1,5 @@
 /**
- * SettingsSidebar — the sidebar's Settings view (the nav rail's Settings
- * button, D1/D2). Category rows restyled from the old two-pane dialog's own
+ * SettingsSidebar — the sidebar's Settings view (D1/D2). Category rows restyled from the old two-pane dialog's own
  * 184px nav column to the sidebar's row convention — same header pattern as
  * the other views (`SidebarHeader` + `text-base font-semibold` title), rows
  * like `TaskSidebarRow`/`AutomationSidebarRow`, the selected row

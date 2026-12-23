@@ -1,6 +1,5 @@
 /**
- * RailUpdateMenu — the rail update button once a provider CLI has an update
- * (todo #405). One row per pending update: Mainframe's own (download /
+ * The update button once a provider CLI has an update (todo #405). One row per pending update: Mainframe's own (download /
  * restart, same as the plain button) and each provider CLI (update in place
  * on the daemon host). A CLI that can't be updated in-app, or whose last run
  * failed, opens Settings → Providers, where the output and the manual command
@@ -19,12 +18,21 @@ import {
 import { useAdapters } from '@/store/adapters';
 import { applyProviderCliUpdateStarted } from '@/store/cli-update';
 import { useSettingsStore } from '@/store/settings';
-import { useUiPrefs } from '@/store/ui-prefs';
+import { openSettings } from '@/features/settings/open-settings';
 import { updateProviderCli } from '@/lib/api/cli-update';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
-import { NavRailButton } from './NavRailButton';
+import { TitleBarButton } from './TitleBarButton';
 
-interface RailUpdateMenuProps {
+export function UpdateDot() {
+  return (
+    <span
+      data-testid="title-bar-update-dot"
+      className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-primary ring-2 ring-sidebar"
+    />
+  );
+}
+
+interface UpdateMenuProps {
   app: UpdateStatus;
   appHint: string | null;
   onAppAction: () => void;
@@ -49,21 +57,16 @@ function cliDetail(status: ProviderCliStatus): string {
   return status.canUpdate ? versions : `${versions} · update manually`;
 }
 
-export function RailUpdateMenu({ app, appHint, onAppAction, clis }: RailUpdateMenuProps) {
+export function UpdateMenu({ app, appHint, onAppAction, clis }: UpdateMenuProps) {
   const port = useDaemonPort();
   const adapters = useAdapters();
   const nameOf = (id: string) => adapters.find((a) => a.id === id)?.name ?? id;
   const anyRunning = clis.some(isRunning);
-  const setActiveTab = useSettingsStore((s) => s.setActiveTab);
   const setSelectedProvider = useSettingsStore((s) => s.setSelectedProvider);
-  const setSidebarView = useUiPrefs((s) => s.setSidebarView);
-  const setSidebarVisible = useUiPrefs((s) => s.setSidebarVisible);
 
   const openProviderSettings = (adapterId: string) => {
-    setActiveTab('providers');
     setSelectedProvider(adapterId);
-    setSidebarView('settings');
-    setSidebarVisible(true);
+    openSettings('providers');
   };
 
   const handleCli = (status: ProviderCliStatus) => {
@@ -75,7 +78,7 @@ export function RailUpdateMenu({ app, appHint, onAppAction, clis }: RailUpdateMe
     updateProviderCli(status.adapterId, port)
       .then(applyProviderCliUpdateStarted)
       .catch((err: unknown) => {
-        console.warn('[layout/RailUpdateMenu] update failed to start', err);
+        console.warn('[layout/UpdateMenu] update failed to start', err);
         openProviderSettings(status.adapterId);
       });
   };
@@ -83,20 +86,16 @@ export function RailUpdateMenu({ app, appHint, onAppAction, clis }: RailUpdateMe
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <NavRailButton
-          testId="shell-rail-update"
-          label={triggerHint(appHint, clis, nameOf)}
-          icon={anyRunning ? LoaderCircle : Download}
-          className={anyRunning ? '[&>svg]:animate-spin' : undefined}
-          dot
-          dotTestId="shell-rail-update-dot"
-        />
+        <TitleBarButton testId="title-bar-update" label={triggerHint(appHint, clis, nameOf)} className="relative">
+          {anyRunning ? <LoaderCircle className="size-4 animate-spin" /> : <Download className="size-4" />}
+          <UpdateDot />
+        </TitleBarButton>
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="right" align="end" className="w-72" data-testid="shell-rail-update-menu">
+      <DropdownMenuContent align="end" className="w-72" data-testid="title-bar-update-menu">
         <DropdownMenuLabel>Updates</DropdownMenuLabel>
         {appHint != null && (
           <DropdownMenuItem
-            data-testid="shell-rail-update-app"
+            data-testid="title-bar-update-app"
             disabled={app.state === 'downloading'}
             onSelect={onAppAction}
           >
@@ -110,7 +109,7 @@ export function RailUpdateMenu({ app, appHint, onAppAction, clis }: RailUpdateMe
         {clis.map((status) => (
           <DropdownMenuItem
             key={status.adapterId}
-            data-testid={`shell-rail-update-cli-${status.adapterId}`}
+            data-testid={`title-bar-update-cli-${status.adapterId}`}
             disabled={isRunning(status)}
             onSelect={() => handleCli(status)}
           >
@@ -129,7 +128,7 @@ export function RailUpdateMenu({ app, appHint, onAppAction, clis }: RailUpdateMe
         ))}
         <DropdownMenuSeparator />
         <DropdownMenuItem
-          data-testid="shell-rail-update-settings"
+          data-testid="title-bar-update-settings"
           onSelect={() => openProviderSettings(clis[0]?.adapterId ?? '')}
         >
           <Settings />

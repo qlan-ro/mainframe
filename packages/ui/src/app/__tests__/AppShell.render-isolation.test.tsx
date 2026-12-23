@@ -63,8 +63,8 @@ vi.mock('../../features/shortcuts/index-hints', () => ({ useIndexHintReveal: () 
 vi.mock('../use-app-shortcut-actions', () => ({ useAppShortcutActions: () => undefined }));
 vi.mock('../../features/run/use-sandbox-ws-router', () => ({ useSandboxWsRouter: () => undefined }));
 
-vi.mock('../../layout/TitleBar', () => ({ TitleBar: counted('TitleBar') }));
-vi.mock('../../layout/NavRail', () => ({ NavRail: counted('NavRail') }));
+vi.mock('../../layout/TitleBar', () => ({ TitleBar: counted('TitleBar'), SidebarToggle: () => null }));
+vi.mock('../../features/daemon/WorkerHost', () => ({ WorkerHost: counted('WorkerHost') }));
 vi.mock('../../layout/AppSidebar', () => ({ AppSidebar: counted('AppSidebar') }));
 vi.mock('../../layout/ContentCard', () => ({ ContentCard: counted('ContentCard') }));
 vi.mock('@/features/session-tabs/use-session-tabs-sync', () => ({ useSessionTabsSync: () => {} }));
@@ -98,7 +98,7 @@ import { AppShell } from '../AppShell';
 
 const CHROME = [
   'TitleBar',
-  'NavRail',
+  'WorkerHost',
   'AppSidebar',
   'ContentCard',
   'SurfaceHost',

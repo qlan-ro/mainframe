@@ -1,4 +1,4 @@
-/** The switcher on the real registry, active-daemon singleton and socket client. Only the network and the host are fakes. */
+/** The account page on the real registry, active-daemon singleton and socket client. Only the network and the host are fakes. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { DaemonMeta, DaemonTarget } from '@qlan-ro/mainframe-types';
@@ -16,10 +16,14 @@ import {
 import { daemonWs } from '@/lib/daemon/ws-client';
 import { setHostForTesting } from '@/lib/host';
 import { FakeHostBridge } from '@/lib/host/fake-adapter';
+import { useCloudAccount, type Account } from '@/features/cloud/account';
+import { ASSISTANT, usePlacement } from '@/features/projects/placement/placement-store';
 import { useUnreadStore } from '@/store/unread-store';
-import { ActiveDaemonProvider, useActiveDaemon } from '../active-daemon-context';
-import { DaemonSwitcher } from '../DaemonSwitcher';
-import { daemonOrigin } from '../pair-daemon';
+import { AccountButton } from '@/features/daemon/AccountButton';
+import { ActiveDaemonProvider, useActiveDaemon } from '@/features/daemon/active-daemon-context';
+import { daemonOrigin } from '@/features/daemon/pair-daemon';
+import { WorkerHost } from '@/features/daemon/WorkerHost';
+import { AccountPane } from '../AccountPane';
 
 const OLD_TOKEN = 'old-token';
 const NEW_TOKEN = 'new-token';
@@ -80,7 +84,9 @@ function Shell({ connection }: { connection: ConnectionState }) {
     <DaemonPortProvider port={Number(new URL(target.baseUrl).port) || 443}>
       <ConnectionStatusProvider value={{ state: connection, daemonStatus: 'ok' }}>
         <SidebarProvider key={target.id}>
-          <DaemonSwitcher />
+          <WorkerHost />
+          <AccountButton selected={false} />
+          <AccountPane />
         </SidebarProvider>
       </ConnectionStatusProvider>
     </DaemonPortProvider>
@@ -101,7 +107,12 @@ const click = async (testId: string) => {
 };
 const type = async (testId: string, value: string) =>
   fireEvent.change(await screen.findByTestId(testId), { target: { value } });
-const openMenu = () => fireEvent.keyDown(screen.getByTestId('shell-rail-daemon'), { key: 'Enter' });
+const openMenu = async (id: string) =>
+  fireEvent.keyDown(await screen.findByTestId(`worker-row-${id}-menu`), { key: 'Enter' });
+const pick = async (id: string, action: string) => {
+  await openMenu(id);
+  await click(`worker-row-${id}-${action}`);
+};
 
 /** Renders with `remote` active and its token refused by the daemon. */
 function renderRevoked(remote: DaemonMeta) {
@@ -114,17 +125,12 @@ function renderRevoked(remote: DaemonMeta) {
 }
 
 async function verifyUrl(url: string) {
-  openMenu();
-  await click('daemon-picker-add');
+  await click('worker-add');
   await type('daemon-add-url', url);
   await click('daemon-add-verify');
 }
 
-async function openRepair(id: string) {
-  openMenu();
-  await click(`daemon-row-${id}-manage`);
-  await click(`daemon-row-${id}-repair`);
-}
+const openRepair = (id: string) => pick(id, 'repair');
 
 async function submitCode() {
   await type('daemon-pair-code', 'abc123');
@@ -133,20 +139,19 @@ async function submitCode() {
 
 const PAIRING_BODY = { pairingCode: 'ABC123', deviceName: 'This Mac', clientDeviceId: expect.any(String) };
 const lastRequest = () => {
-  const [url, init] = network.mock.lastCall!;
+  // The page also asks each address whether it answers; pairing is the call with a body.
+  const [url, init] = network.mock.calls.findLast(([, { body }]) => body)!;
   return { url, body: JSON.parse(init.body as string) as unknown };
 };
 
-describe('DaemonSwitcher', () => {
-  it('switches to a remote and back, moving the socket and dropping the old state', async () => {
+describe('Personal workers', () => {
+  it('shows another worker’s sessions and goes back, moving the socket and dropping the old state', async () => {
     useUnreadStore.setState({ unread: new Set(['chat-of-this-mac']) });
     render(app());
-    openMenu();
-    expect(await screen.findByTestId('daemon-row-studio')).toHaveTextContent('Studio Macstudio.example.com');
-    expect(screen.getByTestId('daemon-row-local')).toHaveTextContent('This MacLocal127.0.0.1:31415');
+    expect(await screen.findByTestId('worker-row-studio')).toHaveTextContent('studio.example.com');
+    expect(screen.getByTestId('worker-row-local')).toHaveTextContent('127.0.0.1:31415');
 
-    await click('daemon-row-studio');
-    expect(screen.getByTestId('shell-rail-daemon')).toHaveTextContent('Studio Mac');
+    await pick('studio', 'show');
     expect(getActiveDaemon()).toEqual({
       id: 'studio',
       kind: 'remote',
@@ -155,13 +160,12 @@ describe('DaemonSwitcher', () => {
       token: OLD_TOKEN,
     });
     expect(useUnreadStore.getState().unread.size).toBe(0);
+    await openMenu('studio');
+    expect(screen.queryByTestId('worker-row-studio-show')).toBeNull();
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
 
-    // Picking the daemon already in use must not end its session.
-    openMenu();
-    await click('daemon-row-studio');
     // The port in context is the remote's by now; the local entry must keep its own.
-    openMenu();
-    await click('daemon-row-local');
+    await pick('local', 'show');
     expect(getActiveDaemon()).toEqual(LOCAL);
     expect(FakeSocket.opened.map(({ url, close }) => [url, close.mock.calls.length])).toEqual([
       [`wss://studio.example.com?token=${OLD_TOKEN}`, 1],
@@ -169,28 +173,83 @@ describe('DaemonSwitcher', () => {
     ]);
   });
 
-  it('shows which daemon needs a re-pair, live, unless the active one is out of reach', async () => {
-    // Active, but not listed by the registry.
-    setActiveDaemon({ ...LOCAL, id: 'new', kind: 'remote', label: 'New Mac' });
-    const { rerender } = render(app());
-    expect(screen.getByTestId('shell-rail-daemon')).toHaveTextContent('New Mac');
-    openMenu();
-    const dot = (testId: string) =>
-      screen.getByTestId(testId).querySelector('[aria-label]')?.getAttribute('aria-label');
-    const dots = () => [dot('shell-rail-daemon'), dot('daemon-row-qa-dot')];
-    await waitFor(() => expect(dots()).toEqual(['Connected', 'Connected']));
+  it('says which workers answer, and offers a new pairing where the token was refused', async () => {
+    network.mockImplementation(async (url) => {
+      if (url.includes('31500')) throw new TypeError('offline');
+      return Response.json({ version: '1.2.3' });
+    });
+    render(app());
+    await waitFor(() => expect(screen.getByTestId('worker-row-studio')).toHaveTextContent('Ready'));
+    await waitFor(() => expect(screen.getByTestId('worker-row-qa')).toHaveTextContent('Offline'));
+    act(() => markAuthFailure('studio'));
+    expect(screen.getByTestId('worker-row-studio')).toHaveTextContent('Pairing expired');
+    await click('worker-row-studio-pair');
+    expect(await screen.findByText('https://studio.example.com')).toBeInTheDocument();
+  });
 
-    act(() => markAuthFailure('qa'));
-    expect(dots()).toEqual(['Connected', 'Re-pair needed']);
-    act(() => markAuthFailure('new'));
-    expect(dots()).toEqual(['Re-pair needed', 'Re-pair needed']);
+  it('renames a worker and removes it', async () => {
+    render(app());
+    await pick('qa', 'rename');
+    fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'Build box' } });
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
+    await waitFor(() => expect(screen.getByTestId('worker-row-qa')).toHaveTextContent('Build box'));
+    await pick('qa', 'remove');
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /^Remove/ }));
+    });
+    await waitFor(() => expect(screen.queryByTestId('worker-row-qa')).toBeNull());
+    expect((await host.daemons.list()).map((d) => d.id)).toEqual(['studio', 'lan']);
+  });
+});
 
-    rerender(app('disconnected'));
-    expect(dots()).toEqual(['Unreachable', 'Re-pair needed']);
-    rerender(app('connecting'));
-    expect(dots()).toEqual(['Re-pair needed', 'Re-pair needed']);
-    act(() => clearAuthFailure('new'));
-    expect(dots()).toEqual(['Connecting…', 'Re-pair needed']);
+it('marks the avatar while the worker in use needs attention, and covers the app when a remote one is lost', async () => {
+  // Active, but not listed by the registry.
+  setActiveDaemon({ ...LOCAL, id: 'new', kind: 'remote', label: 'New Mac' });
+  const { rerender } = render(app());
+  const state = () => screen.getByTestId('sidebar-account').querySelector('[aria-label]')?.getAttribute('aria-label');
+  await waitFor(() => expect(state()).toBe('Connected'));
+  act(() => markAuthFailure('new'));
+  expect(state()).toBe('Re-pair needed');
+  expect(screen.queryByTestId('daemon-unreachable-switchlocal')).toBeNull();
+  rerender(app('disconnected'));
+  expect(state()).toBe('Unreachable');
+  await click('daemon-unreachable-switchlocal');
+  expect(getActiveDaemon()).toEqual(LOCAL);
+});
+
+describe('Mainframe Cloud', () => {
+  it('shows who is signed in, and signs out', async () => {
+    const profile = { name: 'Sam', email: 'sam@example.com' };
+    useCloudAccount.setState({ account: { profile } as Account });
+    render(app());
+    expect(await screen.findByText('sam@example.com')).toBeInTheDocument();
+    await click('cloud-sign-out');
+    expect(screen.queryByText('sam@example.com')).toBeNull();
+    expect(screen.getByTestId('cloud-sign-in')).toBeInTheDocument();
+  });
+});
+
+describe('Private bots', () => {
+  it('starts new ones on the chosen worker, which the assistant follows until it has its own', async () => {
+    usePlacement.setState({ pins: {}, opened: {}, assistantWorker: undefined, defaultWorker: undefined });
+    render(app());
+    const choose = async (select: string, option: string) => {
+      fireEvent.keyDown(await screen.findByTestId(select), { key: 'Enter' });
+      fireEvent.click(await screen.findByRole('option', { name: option }));
+    };
+    await screen.findByTestId('worker-row-studio');
+    await choose('placement-default-worker', 'Studio Mac');
+    expect(screen.getByTestId('placement-assistant-worker')).toHaveTextContent('Default · Studio Mac');
+    await choose('placement-assistant-worker', 'QA daemon');
+    expect(usePlacement.getState()).toMatchObject({ defaultWorker: 'studio', assistantWorker: 'qa' });
+  });
+
+  it('holds the assistant where its conversation started', async () => {
+    usePlacement.setState({ pins: { [ASSISTANT]: { workerId: 'studio', projectId: 'p', chatId: 'c' } } });
+    render(app());
+    await screen.findByTestId('worker-row-studio');
+    expect(screen.getByTestId('placement-assistant-worker')).toBeDisabled();
+    expect(screen.getByText('Stays on Studio Mac after its first message')).toBeInTheDocument();
   });
 });
 
