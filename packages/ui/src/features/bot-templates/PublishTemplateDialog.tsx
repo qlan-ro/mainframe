@@ -21,7 +21,8 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useAdapters } from '@/store/adapters';
 import { describeModel } from '../projects/settings/bot-rows';
-import { createRequestId, DELEGATION_LABELS, formatTemplateError, isStaleRevision } from './helpers';
+import { DELEGATION_LABELS } from './helpers';
+import { formatCloudError, isRevisionConflict } from '../cloud-team/cloud-errors';
 
 const NEW_TEMPLATE = '__new__';
 
@@ -65,7 +66,7 @@ function PublishTemplateForm({
 
   function requestIdFor(key: string): string {
     if (requestIdRef.current?.key !== key) {
-      requestIdRef.current = { key, id: createRequestId() };
+      requestIdRef.current = { key, id: crypto.randomUUID() };
     }
     return requestIdRef.current.id;
   }
@@ -81,13 +82,13 @@ function PublishTemplateForm({
       onSaved(saved);
       onClose();
     } catch (err) {
-      if (isStaleRevision(err)) {
+      if (isRevisionConflict(err)) {
         setError(
           'This template changed before your update. The latest version has been reloaded—review and try again.',
         );
         onConflictReload();
       } else {
-        setError(formatTemplateError(err, 'Couldn’t share bot template.'));
+        setError(formatCloudError(err, 'Couldn’t share bot template.'));
       }
       setBusy(false);
     }

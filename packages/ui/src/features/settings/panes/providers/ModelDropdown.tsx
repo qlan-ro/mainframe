@@ -36,7 +36,7 @@ export function ModelDropdown({ adapterId, value, options, error, onChange }: Mo
 
   return (
     <div className="flex flex-col gap-1.5">
-      <Label className="text-xs font-medium text-muted-foreground">Default Model</Label>
+      <Label className="text-xs font-medium text-muted-foreground">Default model</Label>
       <DropdownMenu>
         <RowWithTooltip option={selected ?? { id: value, label: value }}>
           <DropdownMenuTrigger

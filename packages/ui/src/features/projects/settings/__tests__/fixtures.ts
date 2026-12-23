@@ -10,6 +10,7 @@ export function makeBot(over: Partial<ProjectBot> & { id: string; name: string }
     model: null,
     chatId: null,
     shared: false,
+    personal: false,
     memory: '',
     removedAt: null,
     ...over,
@@ -25,6 +26,8 @@ export const listing = (...bots: ProjectBot[]): BotDirectory => ({
   projectInstructions: 'Write in British English.',
   myInstructions: 'Reasons last.',
   bots,
+  removed: [],
+  coordinatorRevision: 0,
 });
 
 export const claude = { id: 'claude', name: 'Claude', installed: true, models: [{ id: 'opus', label: 'Opus 4.8' }] };

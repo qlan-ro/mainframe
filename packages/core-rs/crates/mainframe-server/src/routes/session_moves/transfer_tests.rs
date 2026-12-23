@@ -92,6 +92,51 @@ async fn a_large_move_streams_and_every_step_can_be_retried() {
 }
 
 #[tokio::test]
+async fn a_moved_chat_says_where_it_came_from_and_shows_its_steps() {
+    let worker = json!({"worker":"worker:abc","branch":"feat/review-2"});
+    let person = json!({"person":"Olivia"});
+    for (from, staged_with, opened_with) in [
+        (&worker, json!({"source":"worker:abc"}), json!({})),
+        (&person, json!({}), json!({"person":"Olivia"})),
+    ] {
+        let pair = Pair::start().await;
+        if from["branch"].is_string() {
+            git(&pair.server, &["branch", "feat/review"]);
+        }
+        listen(&pair.dest);
+        upload(&pair, download(&pair).await).await;
+        let mut staged = merged(metadata(&pair), staged_with);
+        staged["rows"] = json!([
+            {"role":"user","text":"Review the update","complete":true},
+            {"role":"tool","text":"Edit\n1 line changed","complete":true},
+            {"role":"assistant","text":"All clear","complete":true}
+        ]);
+        let stage = format!("POST {}/stage", pair.target);
+        let receipt = merged(pair.dest.data(&stage, &staged).await, opened_with);
+        let activate = format!("POST {}/activate", pair.target);
+        let chat = pair.dest.data(&activate, &receipt).await;
+        let read = format!("GET /api/chats/{}/messages", chat["id"].as_str().unwrap());
+        let history = pair.dest.data(&read, "").await.to_string();
+        let moved = merged(
+            json!({"commits":1,"files":["file.txt"],"fileCount":1}),
+            from.clone(),
+        );
+        assert!(history.contains(&format!("\"moved\":{moved}")), "{history}");
+        assert!(
+            history.contains(r#""input":{"tool":"Edit"},"name":"imported_step""#),
+            "{history}"
+        );
+        assert!(history.contains("1 line changed"), "{history}");
+    }
+}
+
+fn merged(mut into: Value, more: Value) -> Value {
+    let more = more.as_object().unwrap().clone();
+    into.as_object_mut().unwrap().extend(more);
+    into
+}
+
+#[tokio::test]
 async fn a_restarted_worker_does_not_send_the_next_step_again() {
     let pair = Pair::start().await;
     let live = listen(&pair.dest);

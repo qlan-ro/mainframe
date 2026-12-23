@@ -1,4 +1,5 @@
-import { ActivityIcon, UnplugIcon, UsersIcon, XIcon } from 'lucide-react';
+import { useState } from 'react';
+import { ActivityIcon, DownloadIcon, UnplugIcon, UsersIcon, XIcon } from 'lucide-react';
 import type { CloudWorker, CloudWorkersApi } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
@@ -8,6 +9,8 @@ import { resumeSetup, useSetupRun } from '../worker-setup/run-setup';
 import { discardSetup, nextStep, setupName, type WorkerSetup } from '../worker-setup/setups';
 import { stepLabel } from '../worker-setup/step-text';
 import { useWorkerCheck, type WorkerCheck } from './use-worker-check';
+import { useOutdatedInstall } from './worker-update';
+import { UpdateDialog } from './WorkerUpdate';
 
 const STATUS: Record<WorkerCheck['state'], string> = {
   none: '',
@@ -30,9 +33,14 @@ interface RowProps {
   manage?: { access: () => void; remove: () => void };
 }
 
-type MenuProps = Pick<RowProps, 'worker' | 'manage'> & { busy: boolean; check: () => void };
+type MenuProps = Pick<RowProps, 'worker' | 'manage'> & {
+  busy: boolean;
+  check: () => void;
+  /** On the Mac that installed the worker, while its release is older than this app. */
+  update?: () => void;
+};
 
-function WorkerMenu({ worker, manage, busy, check }: MenuProps) {
+function WorkerMenu({ worker, manage, busy, check, update }: MenuProps) {
   return (
     <RowMenu label={`Manage ${worker.name}`} testId={`project-workers-menu-${worker.id}`}>
       {manage && (
@@ -45,6 +53,12 @@ function WorkerMenu({ worker, manage, busy, check }: MenuProps) {
         <DropdownMenuItem data-testid={`project-workers-check-${worker.id}`} disabled={busy} onSelect={check}>
           <ActivityIcon />
           Check connection
+        </DropdownMenuItem>
+      )}
+      {update && (
+        <DropdownMenuItem data-testid={`project-workers-update-${worker.id}`} onSelect={update}>
+          <DownloadIcon />
+          Update worker…
         </DropdownMenuItem>
       )}
       {manage && (
@@ -64,6 +78,9 @@ function WorkerMenu({ worker, manage, busy, check }: MenuProps) {
 export function WorkerRow({ api, worker, who, manage }: RowProps) {
   const { result, check } = useWorkerCheck(api, worker, manage ? OWNER_UNREACHABLE : MEMBER_UNREACHABLE);
   const { state, detail, problem } = result;
+  const { installId, updated } = useOutdatedInstall(worker);
+  const [updating, setUpdating] = useState(false);
+  const update = installId ? () => setUpdating(true) : undefined;
   return (
     <SettingRow
       label={worker.name}
@@ -78,8 +95,11 @@ export function WorkerRow({ api, worker, who, manage }: RowProps) {
       }
     >
       <span className={quiet}>{STATUS[state]}</span>
-      {(manage || worker.workspaceId) && (
-        <WorkerMenu worker={worker} manage={manage} busy={state === 'checking'} check={check} />
+      {(manage || worker.workspaceId || update) && (
+        <WorkerMenu worker={worker} manage={manage} busy={state === 'checking'} check={check} update={update} />
+      )}
+      {updating && installId && (
+        <UpdateDialog worker={worker} installId={installId} close={() => setUpdating(false)} updated={updated} />
       )}
     </SettingRow>
   );

@@ -6,7 +6,7 @@
  */
 import type { TurnFacts } from '@qlan-ro/mainframe-types';
 import type { TranscriptMessage } from '../transcript-message';
-import { failedSteps, hasUnknownStep, nestedPending, turnChildren, workTools } from './turn-roles';
+import { failedSteps, hasUnknownStep, nestedPending, turnChildren, turnDrafts, workTools } from './turn-roles';
 import { TurnCache } from './turn-cache';
 import { draftTurns, type Draft, type Drafts } from './turn-drafts';
 import { isOpenStep } from './tool-status';
@@ -95,6 +95,7 @@ function turnOf(
   const units = draft.units.flat();
   const work = units.filter((unit) => !isMarkerUnit(unit) && !answer.has(unit));
   const tools = workTools(work);
+  const drafts = turnDrafts(tools);
   const liveStep =
     session && work.some((unit) => unit.presentation?.state === 'running' && isOpenStep(unit, scope.pendingToolIds));
   const live = needsYou || inRun || liveStep;
@@ -112,6 +113,7 @@ function turnOf(
     hasWork: work.length > 0,
     ...failedSteps(work, scope.pendingToolIds, live),
     children: turnChildren(tools, scope.pendingToolIds, live),
+    ...(drafts.length > 0 && { drafts }),
     workKeys: work.map((unit) => unit.key),
   };
 }

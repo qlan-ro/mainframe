@@ -1,12 +1,17 @@
 import { useEffect } from 'react';
 import { subscribeActiveDaemon, getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { loadOnOpen, usePreload } from '@/lib/load-on-open';
 import { mfToast } from '@/lib/toast';
 import { useCloudAccount } from '@/features/cloud/account';
 import { useHoldConversation } from '@/features/workspace-chat/mounted-conversations';
 import { useVoiceSnapshot, useVoiceUi, voiceEngine } from './voice-session';
 import { VoiceBar } from './VoiceBar';
-import { VoiceSetupDialog } from './VoiceSetupDialog';
 import { ENDINGS } from './voice-view';
+
+export const VoiceSetupDialog = loadOnOpen(
+  () => import('./VoiceSetupDialog').then((m) => m.VoiceSetupDialog),
+  () => useVoiceUi.setState({ setup: null }),
+);
 
 /** Keeps the chat's controller while voice needs it, also when the chat is off screen and idle. */
 function HoldChat({ chatId }: { chatId: string }) {
@@ -42,6 +47,7 @@ export function VoiceHost() {
   const shared = useVoiceUi((s) => s.subject?.shared);
   useEndOnWorkerSwitch();
   useEndOnSignOut();
+  usePreload(VoiceSetupDialog);
   useEffect(() => {
     if (!ended || ended === 'replaced') return;
     const { title, description } = ENDINGS[ended];

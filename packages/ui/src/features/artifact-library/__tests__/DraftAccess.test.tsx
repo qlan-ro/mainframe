@@ -33,7 +33,7 @@ const imported: ArtifactDraft = {
   updatedAt: '2026-12-19T00:00:00Z',
 };
 const original = { ...imported, id: 'source', locallyCreated: true, title: 'My original' };
-const initial = { projects: [ownerProject], issues: [], invitations: [] };
+const initial = { projects: [ownerProject], projectRevisions: {}, issues: [], invitations: [] };
 
 function setup() {
   const workspace = vi.fn().mockResolvedValue(initial);

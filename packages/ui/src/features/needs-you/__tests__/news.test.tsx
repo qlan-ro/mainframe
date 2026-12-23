@@ -102,7 +102,7 @@ it('keeps projects and tasks on screen when Cloud answers that nothing changed',
   await share({ issues: [mine()] });
   await screen.findByRole('list', { name: 'Needs you' });
   const cloud = asked();
-  cloud.mockResolvedValueOnce({ unchanged: true, revision: 'r1', noticesCursor: 0 });
+  cloud.mockResolvedValueOnce({ unchanged: true, revision: 'r1', noticesCursor: 0, projectRevisions: {} });
   await update({});
   expect(cloud).toHaveBeenLastCalledWith({ revision: 'r1', since: 0 });
   expect(needs().getByText('Finalize launch brief')).toBeVisible();

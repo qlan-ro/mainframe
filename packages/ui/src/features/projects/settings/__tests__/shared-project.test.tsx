@@ -11,6 +11,11 @@ import { useProjectSettings } from '../../project-settings-store';
 import { cloud, signIn, signOut } from './cloud-net';
 import { net, refuse, resetNet, showSettings, writes } from './worker-net';
 
+vi.mock('@/features/cloud/account', async (original) => ({
+  ...(await original<typeof import('@/features/cloud/account')>()),
+  cloudConfigured: () => true,
+}));
+
 vi.mock('@/lib/host', () => ({ getHost: () => ({ daemons: { list: async () => [], getToken: async () => null } }) }));
 vi.mock('@/lib/session-nav', () => ({ openSessionById: () => true, openSessionOn: vi.fn() }));
 vi.mock('@/lib/api/projects', () => ({ getProjectFolders: async () => [] }));

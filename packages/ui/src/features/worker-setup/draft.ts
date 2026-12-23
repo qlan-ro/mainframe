@@ -1,5 +1,4 @@
 import type { WorkerProvider } from '@qlan-ro/mainframe-types';
-import { createRequestId } from '../cloud-team/cloud-errors';
 import type { Owned } from './owned-projects';
 import { removeSetup, saveSetup, type WorkerSetup } from './setups';
 import { runSetup } from './run-setup';
@@ -63,8 +62,8 @@ function setupFrom(draft: SetupDraft, owned?: Owned): WorkerSetup {
   const ssh = draft.access === 'personal' || draft.via === 'ssh';
   const publicId = ssh ? randomPublicId() : draft.publicId.trim();
   return {
-    id: createRequestId(),
-    requestId: createRequestId(),
+    id: crypto.randomUUID(),
+    requestId: crypto.randomUUID(),
     name: draft.name.trim(),
     target: ssh ? draft.target.trim() : undefined,
     // Each member of a project worker needs a workspace of their own, and this installs only the owner's.

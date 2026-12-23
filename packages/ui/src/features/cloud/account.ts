@@ -4,6 +4,7 @@ import {
   createCloudApi,
   type CloudApi,
   type CloudProfile,
+  type CloudRequest,
   type CloudTransport,
 } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { createCloudAuthApi } from '@qlan-ro/mainframe-client-core/api/cloud-auth';
@@ -60,13 +61,17 @@ function forgetSession(origin: string | undefined) {
   if (origin) void replaceSession(origin, null);
 }
 
-function configuredOrigin() {
+/** The Cloud address, or nothing in a build without one. */
+export function configuredOrigin() {
   try {
     return cloudOrigin();
   } catch {
     return undefined;
   }
 }
+
+/** Whether this build has a Cloud address. Without one, nothing that needs an account can work. */
+export const cloudConfigured = () => configuredOrigin() !== undefined;
 
 /** The person signed out: drafts on project workers go too and notes are put away. An expired session keeps both. */
 function leaveCloud() {
@@ -110,7 +115,8 @@ export function followOtherWindows() {
 const outOfReach = () => new TypeError('Couldn’t reach Mainframe Cloud. Check your connection and try again.');
 
 function unreachable(error: unknown): never {
-  throw error instanceof TypeError ? outOfReach() : error;
+  const timedOut = error instanceof DOMException && error.name === 'TimeoutError';
+  throw timedOut || error instanceof TypeError ? outOfReach() : error;
 }
 
 /** Null for a refusal without a readable body. A failing proxy or an answer cut short counts as not reaching Cloud. */
@@ -122,15 +128,34 @@ async function readAnswer(response: Response): Promise<unknown> {
   return body;
 }
 
+/** Whatever waits for a read, such as a message about to be sent, is told within seconds that Cloud doesn't answer. */
+const READ_WAIT_MS = 5000;
+
+const limited = (signal: AbortSignal, { method, timeoutMs = READ_WAIT_MS }: CloudRequest) =>
+  method === 'GET' ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : signal;
+
+/** Stops waiting, not the work: a session renewal has to finish once it began. */
+const until = <T>(signal: AbortSignal, work: Promise<T>) =>
+  Promise.race([
+    work,
+    new Promise<never>((_, reject) => {
+      const stop = () => reject(signal.reason);
+      if (signal.aborted) stop();
+      else signal.addEventListener('abort', stop, { once: true });
+    }),
+  ]).catch(unreachable);
+
 function transport(origin: string, signal: AbortSignal, token?: string): CloudTransport {
-  return async ({ method, path, body }) => {
+  return async (request) => {
+    const { method, path, body } = request;
     const releasing = method === 'POST' && path.endsWith('/access/release');
     if (!releasing) signal.throwIfAborted();
     const url = new URL(path, origin);
     if (url.origin !== origin || !url.pathname.startsWith('/v1/')) throw new Error('Invalid Cloud request.');
+    const limit = releasing ? AbortSignal.timeout(4000) : limited(signal, request);
     const response = await fetch(url.href, {
       method,
-      signal: releasing ? AbortSignal.timeout(4000) : signal,
+      signal: limit,
       keepalive: releasing,
       redirect: 'error',
       credentials: 'omit',
@@ -157,10 +182,11 @@ function openAccount(origin: string, stored: StoredSession, controller: AbortCon
     throw error;
   };
   const authorized: CloudTransport = async (request) => {
-    const token = await session.token().catch(refused);
-    const answer = await transport(origin, signal, token)(request);
+    const limit = limited(signal, request);
+    const token = await until(limit, session.token().catch(refused));
+    const answer = await transport(origin, limit, token)(request);
     if (answer.status !== 401) return answer;
-    return transport(origin, signal, await session.renew(token).catch(refused))(request);
+    return transport(origin, limit, await until(limit, session.renew(token).catch(refused)))(request);
   };
   forgetOtherAccounts(stored.profile.id);
   claimNotes(stored.profile.id);

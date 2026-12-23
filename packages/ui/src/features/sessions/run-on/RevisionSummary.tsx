@@ -3,11 +3,10 @@ import type { CheckoutComparison, CheckoutInfo, CheckoutSummaryStatus } from './
 import { Mono } from './panel-parts';
 import type { RunOnArrivalView } from './use-run-on-arrival';
 
-const STATUS_META: Record<CheckoutSummaryStatus, { label: string; className: string }> = {
-  match: { label: 'Commits match', className: 'text-success' },
-  mismatch: { label: 'Commit mismatch', className: 'text-warning' },
-  uncommitted: { label: 'Same commit · uncommitted changes', className: 'text-warning' },
-  unavailable: { label: 'Revision unavailable', className: 'text-warning' },
+const STATUS: Record<Exclude<CheckoutSummaryStatus, 'unavailable'>, string> = {
+  match: 'Commits match',
+  mismatch: 'Commit mismatch',
+  uncommitted: 'Same commit · uncommitted changes',
 };
 
 function describeRef(checkout: CheckoutInfo | undefined): string {
@@ -52,15 +51,19 @@ export function RevisionSummary({
   workerCheckout?: CheckoutInfo;
   comparison: CheckoutComparison;
 }) {
-  const meta = STATUS_META[comparison.status];
+  const { status, differences } = comparison;
+  if (status === 'unavailable')
+    return (
+      <p data-testid="run-on-own-copy" className="text-muted-foreground">
+        {view.workerLabel} uses its own copy of the files. Nothing is copied from {view.handoff.origin.worker.label}.
+      </p>
+    );
+  const tone =
+    status === 'match' ? 'text-success' : differences.some((d) => d.staysBehind) ? 'text-warning' : 'text-foreground';
   return (
     <div data-testid="run-on-revisions" className="flex min-w-0 flex-col gap-1">
-      <p
-        data-testid="run-on-revision-status"
-        data-status={comparison.status}
-        className={`font-medium ${meta.className}`}
-      >
-        {meta.label}
+      <p data-testid="run-on-revision-status" data-status={status} className={`font-medium ${tone}`}>
+        {STATUS[status]}
       </p>
       <dl className="flex min-w-0 flex-col gap-0.5">
         <RevisionRow

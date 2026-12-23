@@ -97,7 +97,7 @@ it('removes a shared bot once the owner has seen its latest state', async () => 
   expect(screen.getByTestId('shared-bot-remove')).toHaveTextContent('can still read its conversations');
   await userEvent.click(screen.getByTestId('shared-bot-remove-confirm'));
   expect(await screen.findByText(/Designer was changed just now/)).toBeVisible();
-  expect(cloud.bot.removedAt).toBeUndefined();
+  expect(cloud.bot.removedAt).toBeNull();
   await userEvent.click(screen.getByTestId('shared-bot-remove-confirm'));
   await waitFor(() => expect(screen.queryByTestId('shared-bot-remove')).toBeNull());
   await act(async () => void (await refreshSharedBots('p')));

@@ -5,6 +5,25 @@ use reqwest::StatusCode;
 use serde_json::{Value, json};
 
 #[tokio::test]
+async fn a_worker_without_a_cloud_address_offers_nothing() {
+    let mut world = World::trusted().await;
+    let input = world.reviewed().await;
+    world.restart_owner_without_cloud().await;
+    let review = format!("POST {}/offer-review", world.origin());
+    for (route, body) in [(review, json!("")), (world.at(""), input)] {
+        let (status, refusal) = world.owner.send(&route, body).await;
+        assert_eq!(
+            status,
+            StatusCode::SERVICE_UNAVAILABLE,
+            "{route}: {refusal}"
+        );
+        let expected = "This worker needs a Mainframe Cloud connection to hand chats over.";
+        assert_eq!(refusal["error"], expected, "{route}");
+    }
+    assert_eq!(world.kept_files(), 0);
+}
+
+#[tokio::test]
 async fn taking_the_chat_back_during_the_transfer_leaves_nothing() {
     let world = World::trusted().await;
     let mut big = vec![0; 30_000_000];

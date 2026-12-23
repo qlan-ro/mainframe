@@ -19,10 +19,12 @@ import { useSideAwareThreadId } from '@/features/side-chat/side-chat-scope';
 import { formatCompactTime } from '../compact-time';
 import { useDaemonPort } from '../runtime/daemon-port-context';
 import { useDraftConfig, type DraftCfg } from '../runtime/draft-config';
+import { useShownProjects } from '../sidebar/use-shown-projects';
 import { useProjects } from '../use-projects';
 import type { SessionItem } from '../view-model/chat-to-thread-custom';
 import { sessionStatus } from '../view-model/session-status';
 import { RunOnPanel } from '../run-on/RunOnPanel';
+import { useRunOnHandoff } from '../run-on/run-on-handoff';
 import { useProjectTasks } from './use-project-tasks';
 import { useRecentSessions } from './use-recent-sessions';
 
@@ -38,7 +40,7 @@ function detachedFolder(path: string): string {
 function Where({ draft, branch }: { draft: DraftCfg; branch: string | null | undefined }) {
   const env = draftEnvironment(draft);
   const worker = getActiveDaemon();
-  const checkout = worker.kind === 'remote' ? worker.label : 'Local checkout';
+  const checkout = worker.kind === 'remote' ? worker.label : 'This Mac';
   switch (env.kind) {
     case 'temporary':
       return 'Temporary session, deleted when closed';
@@ -235,7 +237,7 @@ function StartFromTask({ projectId }: { projectId: string }) {
 }
 
 function ProjectState({ projectId, draft }: { projectId: string; draft: DraftCfg }) {
-  const { projects } = useProjects();
+  const projects = useShownProjects(useProjects().projects);
   const project = projects.find((p) => p.id === projectId);
   const selectedFolder = draft.boundProjectPath;
   const actualFolder = selectedFolder ?? project?.path;
@@ -271,6 +273,8 @@ function NoProjectState({ draft }: { draft: DraftCfg | undefined }) {
 export function NewSessionState() {
   const threadId = useSideAwareThreadId();
   const draft = useDraftConfig(threadId);
+  // The Run on card asks for the project itself.
+  const asked = useRunOnHandoff(threadId)?.origin.project != null;
   return (
     <div data-testid="sessions-welcome" className="flex min-h-full flex-col justify-end">
       <div className="flex flex-col gap-[22px] px-1 pb-3">
@@ -278,7 +282,7 @@ export function NewSessionState() {
         {draft?.projectId != null ? (
           <ProjectState projectId={draft.projectId} draft={draft} />
         ) : (
-          <NoProjectState draft={draft} />
+          !asked && <NoProjectState draft={draft} />
         )}
       </div>
     </div>

@@ -63,6 +63,8 @@ export interface SessionCustom {
    * it), so the row's status ORs this in separately (see `sessionStatus`).
    */
   sideChatWaiting?: boolean;
+  /** The chat carries on elsewhere; this original is read-only. */
+  moved?: boolean;
   /** The chat whose agent created this one (orchestration MCP server); absent for the user's own. */
   createdByChatId?: string;
   /** Set on a delegated child (a task chat): its task. Task chats have no sidebar row and never count as forks. */

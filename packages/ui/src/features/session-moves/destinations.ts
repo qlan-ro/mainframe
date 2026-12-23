@@ -40,8 +40,6 @@ export interface DestinationClient {
   trust: RelayDevice['trust'];
   moves: SessionMovesApi;
   projects(): Promise<Project[]>;
-  /** The folders linked to a named project. */
-  folders(projectId: string): Promise<string[]>;
   adapters(): Promise<AdapterInfo[]>;
   close(): void;
 }
@@ -131,7 +129,6 @@ export async function connectDestination(dest: MoveDestination): Promise<Destina
       .trust,
     moves,
     projects: () => http.request<Project[]>('GET', `${base}/api/projects`),
-    folders: (id) => http.request<string[]>('GET', `${base}/api/projects/${encodeURIComponent(id)}/folders`),
     adapters: () => http.request<AdapterInfo[]>('GET', `${base}/api/adapters`),
     close,
   };

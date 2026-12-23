@@ -11,10 +11,15 @@ const members = [
 const worker = { id: 'w', name: 'Studio', projectWide: false, grantedMembershipIds: ['m2'] } as CloudWorker;
 
 it.each([
-  ['the worker’s members and the owner', {}, worker, 'Everyone with access to Studio: James and Olivia'],
+  [
+    'the worker’s members and the owner',
+    { audience: 'project' },
+    worker,
+    'Everyone with access to Studio: James and Olivia',
+  ],
   [
     'everyone on a project-wide worker',
-    {},
+    { audience: 'project' },
     { ...worker, projectWide: true },
     'Everyone with access to Studio: James, Olivia and Mia',
   ],
@@ -24,7 +29,7 @@ it.each([
 });
 
 it('says who it is for before anyone is known', () => {
-  expect(audienceText({ members: [], workers: [] }, { workerId: 'w', audience: 'selected' })).toBe(
+  expect(audienceText({ members: [], workers: [] }, { workerId: 'w', audience: 'selected', membershipIds: [] })).toBe(
     'The people the owner chose',
   );
 });

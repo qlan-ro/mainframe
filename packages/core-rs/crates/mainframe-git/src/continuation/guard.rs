@@ -34,19 +34,26 @@ pub(super) async fn reject_special_entries(
     Ok(())
 }
 
-/// Refuses when any of `paths` has a `filter` attribute. `source` reads
-/// attributes from that tree instead of the working tree.
+/// Where Git reads `.gitattributes` from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Attributes {
+    WorkingTree,
+    Index,
+}
+
+/// Refuses when any of `paths` has a `filter` attribute.
 pub(super) async fn reject_filtered_paths(
     git: &MoveGit,
     paths: &[String],
-    source: Option<&str>,
+    attributes: Attributes,
 ) -> ContinuationResult<()> {
     if paths.is_empty() {
         return Ok(());
     }
-    let source_arg = source.map(|tree| format!("--source={tree}"));
     let mut args = vec!["check-attr", "-z", "--stdin"];
-    args.extend(source_arg.as_deref());
+    if attributes == Attributes::Index {
+        args.push("--cached");
+    }
     args.push("filter");
     let stdin = paths.iter().flat_map(|p| p.bytes().chain([0])).collect();
     let out = git.run(&args, Some(stdin)).await?;

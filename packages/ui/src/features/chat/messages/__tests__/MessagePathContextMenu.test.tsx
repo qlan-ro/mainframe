@@ -85,11 +85,11 @@ describe('MessagePathContextMenu', () => {
     await copy('copy-absolute');
     expect(item('copy-absolute').textContent).toBe(label);
     expect(item('copy-absolute').querySelector('svg')).toHaveClass(tone);
-    expect(item('copy-relative')).toHaveTextContent('Copy Relative Path');
+    expect(item('copy-relative')).toHaveTextContent('Copy relative path');
     waitForClose();
     expect(screen.queryByRole('menu')).toBeNull();
     rightClick();
-    expect(item('copy-absolute')).toHaveTextContent('Copy Absolute Path');
+    expect(item('copy-absolute')).toHaveTextContent('Copy absolute path');
   });
 
   it.each([

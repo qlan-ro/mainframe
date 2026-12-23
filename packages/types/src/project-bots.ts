@@ -19,7 +19,7 @@ export interface ProjectBot {
   chatId: string | null;
   shared: boolean;
   /** A personal specialist, listed in every regular project on this personal worker. Its id and chats are this project's own. */
-  personal?: boolean;
+  personal: boolean;
   /** What the bot remembers. Only its own turns may read it. */
   memory: string;
   /** Set once the bot is removed. Its conversations stay readable. */
@@ -63,10 +63,10 @@ export interface ProjectInstructions {
 
 export interface BotDirectory extends ProjectInstructions {
   bots: ProjectBot[];
-  /** Bots that were removed. Their conversations stay readable and take no messages. An older worker sends none. */
-  removed?: ProjectBot[];
+  /** Bots that were removed. Their conversations stay readable and take no messages. */
+  removed: ProjectBot[];
   /** The Cloud `coordinatorRevision` this worker last applied, 0 before any. When Cloud's differs, replace the coordinator. */
-  coordinatorRevision?: number;
+  coordinatorRevision: number;
 }
 
 /** A skill a specialist can name, as its provider lists it for the project. */

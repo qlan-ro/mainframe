@@ -4,9 +4,9 @@ import type { CloudProject, CloudTransport } from '@qlan-ro/mainframe-client-cor
 import { createCloudTemplatesApi, type CloudBotTemplate } from '@qlan-ro/mainframe-client-core/api/cloud-templates';
 import { mfToast } from '@/lib/toast';
 import { NewBotDialog } from '../projects/NewBotDialog';
-import { formatTemplateError } from './helpers';
 import { PublishTemplateDialog } from './PublishTemplateDialog';
 import { TemplateList } from './TemplateList';
+import { formatCloudError } from '../cloud-team/cloud-errors';
 
 export interface BotTemplatesProps {
   transport: CloudTransport;
@@ -46,7 +46,7 @@ function useProjectTemplates(transport: CloudTransport, project: CloudProject) {
           setState({
             status: 'error',
             templates: [],
-            error: formatTemplateError(err, 'Couldn’t load project templates.'),
+            error: formatCloudError(err, 'Couldn’t load project templates.'),
           });
         }
       },

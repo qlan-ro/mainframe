@@ -34,6 +34,7 @@ import { QueuedRows } from './queue/QueuedRows';
 import { ComposerSegments } from './segments/ComposerSegments';
 import { useComposerSegments } from './segments/segment-store';
 import { BotMentionNotice } from './BotMentionNotice';
+import { useRecipient } from './use-recipient';
 import { useSubmitBotMention } from './use-submit-bot-mention';
 import { useSubmitComposition } from './segments/use-submit-composition';
 import { SendControls } from './send/SendControls';
@@ -52,9 +53,11 @@ function usePlaceholder(hasLiveQuote: boolean): string {
   const enter = useEnterMode();
   const canSteer = useCanSteer();
   const waiting = useWaitsOnAnswer();
+  const recipient = useRecipient();
   if (hasLiveQuote) return 'Add a message…';
   if (waiting) return WAITING_HINT;
   if (isRunning) return runningHint(enter, canSteer, isMacPlatform());
+  if (recipient) return recipient.ask;
   return started ? 'Reply to the agent…' : 'Ask anything, @ to mention, / for actions';
 }
 

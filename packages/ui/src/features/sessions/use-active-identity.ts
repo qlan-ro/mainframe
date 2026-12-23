@@ -27,6 +27,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import { useSideChatScope } from '@/features/side-chat/side-chat-scope';
 import { useChatExtrasSelector } from '@/features/chat/runtime/chat-extras';
+import { useShownProjects } from './sidebar/use-shown-projects';
 import { useProjects } from './use-projects';
 import { activeSessionCustom } from './view-model/chat-to-thread-custom';
 import { useActiveDraftConfig } from './use-active-draft-config';
@@ -84,7 +85,7 @@ export function useActiveIdentity(): ActiveIdentity {
   const chatNoProject = useChatExtrasSelector((extras) => Boolean(extras?.state.chatConfig?.noProject));
   const noProject = chatId != null ? chatNoProject : draft !== undefined && draft.projectId === null;
 
-  const { projects } = useProjects();
+  const projects = useShownProjects(useProjects().projects);
   const project = scope.projectId ? projects.find((p) => p.id === scope.projectId) : undefined;
   const projectName = project?.name ?? 'Mainframe';
   const projectId = noProject ? undefined : scope.projectId;

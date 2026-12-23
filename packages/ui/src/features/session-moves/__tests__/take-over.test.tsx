@@ -2,8 +2,9 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { CloudHandoffOffer } from '@qlan-ro/mainframe-client-core/api/cloud-handoffs';
+import { boundProject } from '../../cloud/workspace';
 import { refreshOffers } from '../offers';
-import { devicePeer, fakeCloud, offerOf, reviewOf, type Routes } from './hand-off-fixtures';
+import { devicePeer, fakeCloud, offerOf, Refusal, reviewOf, type Routes } from './hand-off-fixtures';
 import { show, signIn } from './hand-off-harness';
 import { heldChat, recipientWorker } from './person-worker';
 
@@ -125,34 +126,36 @@ it('says when the files didn’t arrive, and tries again with a new grant', asyn
   expect(new Set(mine.state.tickets).size).toBe(2);
 });
 
-it('clones the project the sender named when this worker lacks it', async () => {
-  const { network } = await open(recipientWorker(), inbound(), {
+it('clones the project the sender named when this worker lacks it, and shares it there too', async () => {
+  const { cloud, network } = await open(recipientWorker(), inbound(), {
     'GET /api/projects': [],
+    'POST /api/projects/clones': { id: 'x', url: 'u', folder: 'f', status: 'done', projectId: 'cloned' },
+    'POST /api/projects/cloned/continuations/take-over': new Refusal(409, 'Couldn’t prepare this checkout.'),
+  });
+  await chooseThisMac();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Accept and copy' })).toBeEnabled());
+  press('Accept and copy');
+  await screen.findByRole('alert');
+  const cloned = network.calls.find((call) => call.key === 'POST /api/projects/clones')!.body;
+  expect(cloned).toMatchObject({ url: 'https://example.com/north.git', folder: '~/North' });
+  expect(boundProject(cloud.account, cloud.project, 'local')).toBe('cloned');
+});
+
+it('puts the code into the project a member joined with, instead of beside it', async () => {
+  const joined = { id: 'p1', name: 'North', path: '/home/ana/Mainframe/Projects/north-p1', kind: 'named', git: false };
+  const other = { id: 'p2', name: 'Notes', path: '/home/ana/projects/notes', kind: 'path', git: true };
+  const { network } = await open(recipientWorker(), inbound(), {
+    'GET /api/projects': [joined, other],
     'POST /api/projects/clones': { id: 'x', url: 'u', folder: 'f', status: 'done', projectId: 'p1' },
   });
   await chooseThisMac();
+  expect(await screen.findByText(/^North has no code on This Mac yet\./)).toBeVisible();
+  expect(screen.getByRole('combobox', { name: 'Project on This Mac' })).toHaveTextContent('North');
   await waitFor(() => expect(screen.getByRole('button', { name: 'Accept and copy' })).toBeEnabled());
   press('Accept and copy');
   expect(await screen.findByTestId('take-over-review')).toBeVisible();
   const cloned = network.calls.find((call) => call.key === 'POST /api/projects/clones')!.body;
-  expect(cloned).toMatchObject({ url: 'https://example.com/north.git', folder: '~/North' });
-});
-
-it('gives the shared project its first folder when it has none here', async () => {
-  const clone = { id: 'x', url: 'u', folder: 'f', status: 'done', projectId: 'p1' };
-  const other = { id: 'p2', name: 'Notes', path: '/home/ana/projects/notes', kind: 'path' };
-  const { network } = await open(recipientWorker(), inbound(), {
-    'GET /api/projects': [{ id: 'p1', name: 'North', path: '/data/projects/north', kind: 'named' }, other],
-    'GET /api/projects/p1/folders': [],
-    'POST /api/projects/clones': clone,
-  });
-  await chooseThisMac();
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Accept and copy' })).toBeEnabled());
-  expect(screen.getByRole('combobox', { name: 'Project on This Mac' })).toHaveTextContent('Clone North there');
-  press('Accept and copy');
-  expect(await screen.findByTestId('take-over-review')).toBeVisible();
-  const cloned = network.calls.find((call) => call.key === 'POST /api/projects/clones')!.body;
-  expect(cloned).toMatchObject({ folder: '/home/ana/projects/North', projectId: 'p1' });
+  expect(cloned).toMatchObject({ folder: '/home/ana/Mainframe/Projects/North', projectId: 'p1' });
 });
 
 it('continues where it stopped: files that arrived are not sent for again', async () => {

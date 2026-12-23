@@ -9,7 +9,7 @@ impl SessionSinkImpl {
     ) {
         let out_of_turn = metadata.as_ref().is_some_and(|meta| meta.out_of_turn);
         if !out_of_turn {
-            if self.refuse_turn_after_move() {
+            if self.refuse_turn_when_read_only() {
                 return;
             }
             self.promote_working();

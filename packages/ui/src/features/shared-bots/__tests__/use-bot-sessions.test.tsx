@@ -6,7 +6,7 @@ import { setOnScreen } from '../../cloud/project-poll';
 import type { Scope } from '../audience';
 import { sawSession, useBotSessions } from '../use-bot-sessions';
 
-const base: Omit<SharedBot, 'id' | 'name'> = {
+const base = {
   projectId: 'northwind',
   workerId: 'studio',
   workerName: 'Studio Server',
@@ -15,6 +15,9 @@ const base: Omit<SharedBot, 'id' | 'name'> = {
   model: null,
   createdBy: 'owner',
   createdAt: '2026-12-19T09:00:00Z',
+  revision: 1,
+  removedAt: null,
+  audience: 'project' as const,
 };
 const designer: SharedBot = { ...base, id: 'designer', name: 'Designer' };
 const misconfigured: SharedBot = { ...base, id: 'x'.repeat(40), name: 'Broken' };

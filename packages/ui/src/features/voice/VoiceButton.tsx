@@ -23,7 +23,7 @@ export function VoiceButton({ name, testId, off, start }: Props): ReactElement {
     button.current.focus();
   }, [focus]);
   return (
-    <ComposerHint label={off ?? 'Talk to the agent'}>
+    <ComposerHint label={off ?? `Talk to ${name}`}>
       <InputGroupButton
         ref={button}
         size="icon-sm"

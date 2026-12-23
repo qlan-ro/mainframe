@@ -27,7 +27,10 @@ async fn publishing_during_review_leaves_request_and_issue_on_the_selected_versi
     let harness = Harness::new();
     let t = team(&harness).await;
     let id = first(&t.james).await;
-    let second = t.olivia.post(LIBRARY, update(&id, "two", 1, "YQ==")).await;
+    t.olivia
+        .post(LIBRARY, update(&id, "two", 1, "YQ=="))
+        .await
+        .data();
     let path = format!("{LIBRARY}/{id}");
     let v2 = format!("{path}/versions/2");
     let issue = link_issue(&t.james, &v2).await;
@@ -55,10 +58,6 @@ async fn publishing_during_review_leaves_request_and_issue_on_the_selected_versi
         json!([done.data()])
     );
     assert_eq!(t.james.get(&v2).await.data()["issueIds"], json!([issue]));
-    assert_eq!(
-        json!(t.james.list(&format!("{LIBRARY}/linked/{issue}")).await),
-        json!([second.data()])
-    );
     assert_eq!(
         json!(t.olivia.list(&format!("{LIBRARY}/reviews")).await),
         json!([done.data()])

@@ -273,3 +273,54 @@ describe('checking', () => {
     expect(await within(row()).findByText('The server could not be reached.')).toBeVisible();
   });
 });
+
+describe('a worker this Mac installed over SSH', () => {
+  const outdated = { code: 'host-unreachable', message: 'The server could not be reached.' };
+
+  function installed(version: string) {
+    const record = { workerId: 'native', cloudWorkerId: worker.id, version };
+    const calls: string[] = [];
+    const personalWorkers = {
+      list: async () => [record],
+      install: vi.fn(async (id: string) => void calls.push(`install ${id}`)),
+      startWorkspace: vi.fn(async (id: string) => {
+        calls.push(`start ${id}`);
+        return { gatewayPort: 41234 };
+      }),
+    };
+    const host = new FakeHostBridge({ app: { getInfo: { version: '2.10.0', author: '', homedir: '' } } });
+    setHostForTesting(Object.assign(host, { personalWorkers }) as never);
+    const transport: CloudTransport = async () => data([worker]);
+    render(<ProjectWorkers project={{ ...project, role: 'member' }} transport={transport} />);
+    return { calls, personalWorkers };
+  }
+  afterEach(() => resetHostForTesting());
+
+  it('is updated and restarted only after the person confirms, and can be tried again', async () => {
+    const user = userEvent.setup();
+    const { calls, personalWorkers } = installed('2.9.0');
+    await user.click(await screen.findByRole('button', { name: 'Manage Build server' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Update worker…' }));
+    const dialog = within(screen.getByRole('alertdialog', { name: 'Update Build server?' }));
+    expect(dialog.getByText(/Running work on this worker stops, for your teammates too/)).toBeVisible();
+    expect(calls).toEqual([]);
+
+    personalWorkers.install.mockRejectedValueOnce(outdated);
+    await user.click(dialog.getByRole('button', { name: 'Update worker' }));
+    expect(await dialog.findByRole('alert')).toHaveTextContent(outdated.message);
+    expect(calls).toEqual([]);
+
+    await user.click(dialog.getByRole('button', { name: 'Update worker' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(calls).toEqual(['install native', 'start native']);
+    await user.click(screen.getByRole('button', { name: 'Manage Build server' }));
+    expect(screen.queryByRole('menuitem', { name: 'Update worker…' })).toBeNull();
+  });
+
+  it.each(['2.10.0', '2.11.0'])('offers no update from release %s', async (version) => {
+    installed(version);
+    await userEvent.click(await screen.findByRole('button', { name: 'Manage Build server' }));
+    expect(screen.getByRole('menuitem', { name: 'Check connection' })).toBeVisible();
+    expect(screen.queryByRole('menuitem', { name: 'Update worker…' })).toBeNull();
+  });
+});

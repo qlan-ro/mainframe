@@ -78,6 +78,12 @@ export interface TurnChild {
   readonly workflowTaskId?: string;
 }
 
+/** A private draft a step of the turn saved. */
+export interface TurnDraft {
+  readonly id: string;
+  readonly title: string;
+}
+
 export interface Turn extends PartEvidence {
   readonly key: string;
   /** The agent writes in it, or waits on the viewer in it. */
@@ -98,6 +104,7 @@ export interface Turn extends PartEvidence {
   /** Step outcomes in reverse call order, including children whose status can change. */
   readonly settledSteps: readonly { id: string; succeeded: boolean; failed: boolean }[];
   readonly children: readonly TurnChild[];
+  readonly drafts?: readonly TurnDraft[];
   /** Keys of the work units, for the fold's interaction guard. */
   readonly workKeys: readonly string[];
 }

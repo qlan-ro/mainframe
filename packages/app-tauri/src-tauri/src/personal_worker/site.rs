@@ -54,20 +54,26 @@ pub struct Workspace {
     pub cloud_url: String,
 }
 
+/// Whether a server can use `url` as its Cloud address. It reaches the login's
+/// shell as an argument, so only plain characters pass.
+pub fn valid_cloud_url(url: &str) -> bool {
+    let host = url.strip_prefix("https://").unwrap_or_default();
+    (1..=253).contains(&host.len())
+        && host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b':'))
+}
+
 impl Workspace {
     /// These reach the login's shell as arguments, so only plain characters pass.
     pub fn validate(&self) -> Result<(), WorkerError> {
         let ids = [&self.project_id, &self.worker_id, &self.workspace_id];
-        let host = self.cloud_url.strip_prefix("https://").unwrap_or_default();
         let ok = ids.iter().all(|id| {
             (1..=128).contains(&id.len())
                 && id
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
-        }) && (1..=253).contains(&host.len())
-            && host
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b':'));
+        }) && valid_cloud_url(&self.cloud_url);
         if ok {
             Ok(())
         } else {

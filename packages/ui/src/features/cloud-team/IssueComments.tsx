@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { transientCloudFailure } from '../cloud/transient';
-import { createRequestId, formatCloudError, formatShortDate, memberNameByMembership } from './cloud-errors';
+import { formatCloudError, formatShortDate, memberNameByMembership } from './cloud-errors';
 import { useReportUnsent, type Unsent } from './unsent';
 
 interface IssueCommentsProps {
@@ -32,7 +32,7 @@ export function IssueComments({
   const [draft, setDraft] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
-  const requestIdRef = useRef(createRequestId());
+  const requestIdRef = useRef(crypto.randomUUID());
   const mountedRef = useRef(true);
   useReportUnsent({ changed: draft.trim() !== '', saving: submitting }, reportUnsent);
 
@@ -67,7 +67,7 @@ export function IssueComments({
       if (!mountedRef.current) return;
       setComments((prev) => (prev.some((c) => c.id === created.id) ? prev : [...prev, created]));
       setDraft('');
-      requestIdRef.current = createRequestId();
+      requestIdRef.current = crypto.randomUUID();
       onChanged();
     } catch (err) {
       if (!mountedRef.current) return;
@@ -87,7 +87,7 @@ export function IssueComments({
         submitError={submitError}
         onDraftChange={(value) => {
           setDraft(value);
-          requestIdRef.current = createRequestId();
+          requestIdRef.current = crypto.randomUUID();
         }}
         onSubmit={() => void addComment()}
       />

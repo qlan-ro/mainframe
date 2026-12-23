@@ -6,7 +6,6 @@ import { installedHere } from '../daemon/personal-worker';
 import { listNames } from '../shared-sessions/types';
 import type { Scope } from './audience';
 import { refreshSharedBots } from './bots';
-import { createRequestId } from './request-id';
 
 type Workers = {
   status: 'loading' | 'ready' | 'error';
@@ -62,7 +61,7 @@ export function useSharedCreation(localId: string) {
     if (!scope || !worker) return;
     const definition = { ...bot, workerId: worker.id };
     const body = JSON.stringify(definition);
-    if (attempt.current.body !== body) attempt.current = { body, requestId: createRequestId() };
+    if (attempt.current.body !== body) attempt.current = { body, requestId: crypto.randomUUID() };
     const { requestId } = attempt.current;
     const api = createCloudBotsApi(scope.account.transport, scope.project.id);
     const created = await api.create({ ...definition, requestId });

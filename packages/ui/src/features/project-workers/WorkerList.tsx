@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import type { CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { CloudWorker, CloudWorkersApi } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
-import { createRequestId } from '../cloud-team/cloud-errors';
 import { SettingGroup } from '../settings/panes/shared/SettingGroup';
 import type { WorkerSetup } from '../worker-setup/setups';
 import { AccessDialog } from './AccessDialog';
@@ -21,7 +20,7 @@ interface WorkerListProps {
 }
 
 function change(worker: CloudWorker, kind: 'grant' | 'revoke', member: CloudMember): WorkerChange {
-  return { worker, requestId: createRequestId(), kind, member };
+  return { worker, requestId: crypto.randomUUID(), kind, member };
 }
 
 function withSaved(view: WorkerRoster, saved: CloudWorker): WorkerRoster {
@@ -39,7 +38,7 @@ export function WorkerList({ api, view, owner, membershipId, setups, onUpdate }:
   const [asked, ask] = useState<WorkerChange>();
   const open = workers.find((worker) => worker.id === accessId);
   const manages = (worker: CloudWorker) => owner && worker.grantedMembershipIds !== undefined;
-  const remove = (worker: CloudWorker) => () => ask({ worker, requestId: createRequestId(), kind: 'retire' });
+  const remove = (worker: CloudWorker) => () => ask({ worker, requestId: crypto.randomUUID(), kind: 'retire' });
   return (
     <SettingGroup title="Project workers">
       {workers.map((worker) => {

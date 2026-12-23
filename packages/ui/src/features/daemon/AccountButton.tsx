@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
 import { openSettings } from '@/features/settings/open-settings';
 import { cn } from '@/lib/utils';
-import { useCloudAccount } from '../cloud/account';
+import { cloudConfigured, useCloudAccount } from '../cloud/account';
 import { useKnownCloud } from '../cloud/known';
 import { useActiveDaemon } from './active-daemon-context';
 import { ConnDot } from './daemon-status';
@@ -17,7 +17,8 @@ export function AccountButton({ selected }: { selected: boolean }) {
   const { target } = useActiveDaemon();
   const status = useDaemonStatus()(target.id);
   const name = (profile ?? (restoring ? saved : undefined))?.name;
-  const label = `Account and workers · ${name ?? 'Signed out'}`;
+  const signedOut = cloudConfigured() ? 'Signed out' : undefined;
+  const label = ['Account and workers', name ?? signedOut].filter(Boolean).join(' · ');
   return (
     <Hint label={label}>
       <Button

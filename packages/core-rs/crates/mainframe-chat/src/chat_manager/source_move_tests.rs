@@ -22,6 +22,19 @@ fn record_move(deps: &FakeDeps) {
         .unwrap();
 }
 
+fn remove_bot(deps: &FakeDeps) {
+    let db = deps.store.idle_db.get().unwrap();
+    db.call_blocking(|d| {
+        d.connection().execute(
+            "INSERT INTO project_bots(id,project_id,name,coordinator,instructions,delegation,chat_id,created_at,removed_at)
+             VALUES ('b','p1','Scout',0,'','ask','c','','now')",
+            [],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+}
+
 fn refused_as_moved<T: std::fmt::Debug>(result: Result<T, SendError>) -> bool {
     result.is_err_and(|error| error.to_string().contains("moved to another worker"))
 }
@@ -208,21 +221,32 @@ async fn a_committed_move_ends_the_source_session_and_keeps_its_history() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_turn_the_agent_starts_itself_is_refused_once_the_chat_moved() {
-    for moved in [true, false] {
+async fn a_turn_the_agent_starts_itself_is_refused_once_the_chat_is_read_only() {
+    type Prepare = fn(&ChatManager, &FakeDeps);
+    let cases: [(&str, Prepare, bool); 4] = [
+        ("moved", |_, deps| record_move(deps), true),
+        ("removed bot", |_, deps| remove_bot(deps), true),
+        ("open", |_, _| {}, false),
+        (
+            "removed bot, turn already running",
+            |manager, deps| {
+                set_working(manager);
+                remove_bot(deps);
+            },
+            false,
+        ),
+    ];
+    for (case, prepare, refused) in cases {
         let (manager, deps, session) = fixture(claude()).await;
-        if moved {
-            record_move(&deps);
-        }
+        prepare(&manager, &deps);
         timer_fires(&session);
-        assert_eq!(manager.is_chat_working("c"), !moved, "moved={moved}");
+        assert_eq!(manager.is_chat_working("c"), !refused, "{case}");
         let history = format!("{:?}", manager.get_messages("c").await);
-        assert_eq!(history.contains("Woke up"), !moved, "moved={moved}");
-        let wait = std::time::Duration::from_millis(if moved { 5000 } else { 50 });
+        assert_eq!(history.contains("Woke up"), !refused, "{case}");
+        let wait = std::time::Duration::from_millis(if refused { 5000 } else { 50 });
         let tick = std::time::Duration::from_millis(5);
         let killed = async || session.inner.kill_count.load(Ordering::SeqCst) > 0;
         let stopped = mainframe_runtime::test_support::poll_until(wait, tick, killed).await;
-        let stopped = stopped.is_ok();
-        assert_eq!(stopped, moved, "moved={moved}");
+        assert_eq!(stopped.is_ok(), refused, "{case}");
     }
 }

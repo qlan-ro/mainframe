@@ -30,7 +30,7 @@ export function ProviderTuningDefaults({ adapterId, model, config, errors, onCha
     <div className="flex flex-col gap-3">
       {efforts.length > 0 && (
         <label className="flex flex-col gap-1.5">
-          <span className="text-xs font-medium text-muted-foreground">Default Effort</span>
+          <span className="text-xs font-medium text-muted-foreground">Default effort</span>
           <Select
             value={config.defaultEffort ?? INHERIT}
             onValueChange={(v) => onChange({ defaultEffort: (v === INHERIT ? '' : v) as EffortLevel | '' })}

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { DialogFooter } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { useActiveWorkerId } from '../projects/placement/worker-client';
+import { boundProject } from '../cloud/workspace';
 import { repositoryFolder } from './clone-project';
 import type { MoveDestination } from './destinations';
 import { DeclineOffer } from './DeclineOffer';
@@ -49,14 +49,14 @@ function WorkerSelect(props: {
   );
 }
 
-function useLanding({ name, localId }: OfferFacts, { client, dest, failed: lost }: TakeOver) {
-  const active = useActiveWorkerId();
+function useLanding({ name, localId, account, offer }: OfferFacts, { client, dest, failed: lost }: TakeOver) {
+  const shared = { id: offer.projectId, membershipId: offer.recipientId };
   const { options, failed } = useDestinationOptions(client, localId);
   const [picked, setPicked] = useState<Picked>({});
   const { choice, ...shown } = workerChoice(options, picked, {
     name,
     folder: repositoryFolder(name),
-    project: dest?.id === active ? localId : undefined,
+    project: (account && dest && boundProject(account, shared, dest.id)) ?? undefined,
     adapter: options?.adapters[0]?.id,
   });
   const fields = { name, options, ...shown, onPick: (next: Picked) => setPicked({ ...picked, ...next }) };

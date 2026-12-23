@@ -65,6 +65,9 @@ install_release() {
   [ -f "$stage/bin/mainframe-daemon" ] || { rm -rf "$stage"; fail bad-archive; }
   chmod 700 "$stage/bin/mainframe-daemon"
   if [ -f "$stage/bin/mainframe-worker-gateway" ]; then chmod 700 "$stage/bin/mainframe-worker-gateway"; fi
+  # An older glibc or a missing library keeps the binary from starting at all.
+  if ! (cd "$stage" && env -i HOME="$WORKER_HOME" PATH=/usr/bin:/bin bin/mainframe-daemon --version) >/dev/null 2>&1
+  then rm -rf "$stage"; fail cannot-run; fi
   : > "$stage/.complete"
   mv "$stage" "$dest" 2>/dev/null || { rm -rf "$stage"; fail incomplete-release; }
   [ -f "$dest/.complete" ] || fail incomplete-release
@@ -118,9 +121,11 @@ owns_port() {
   return 1
 }
 
+# CLOUD_URL is empty when the desktop has no Cloud address. The daemon must not see an empty one.
 launch() {
   run_clean daemon MAINFRAME_DATA_DIR="$ROOT/data" DAEMON_PORT="$2" MAINFRAME_STRICT_AUTH=1 \
     MAINFRAME_PROVIDER_BIN_DIRS="$WORKER_HOME/.local/bin" \
+    ${CLOUD_URL:+MAINFRAME_BRANCH_CLOUD_URL="$CLOUD_URL"} \
     "$ROOT/releases/$1/bin/mainframe-daemon"
 }
 
@@ -203,9 +208,12 @@ bring_up() {
   fail start-timeout
 }
 
+# start_daemon <version> <port> [cloud]
 start_daemon() {
-  [ "$#" -eq 2 ] || fail bad-args
+  [ "$#" -eq 2 ] || [ "$#" -eq 3 ] || fail bad-args
   check_version "$1"; check_port "$2"
+  CLOUD_URL="${3:-}"
+  case "$CLOUD_URL" in ''|https://*) ;; *) fail bad-args ;; esac
   check_restart
   bring_up daemon port mainframe-daemon launch "$1" "$2"
   say "ok $state $pid $port $release $AFTER_REBOOT"

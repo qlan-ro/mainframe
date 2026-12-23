@@ -12,6 +12,7 @@ import { SharedBotView } from '../SharedBotView';
 
 vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn() } }));
 vi.mock('../../sessions/use-projects', () => ({ useProjects: () => ({ projects: [] }) }));
+vi.mock('../../sessions/sidebar/use-shown-projects', () => ({ useShownProjects: () => [] }));
 
 const onAsk = vi.fn();
 
@@ -44,6 +45,9 @@ const bot: SharedBot = {
   model: null,
   createdBy: 'owner',
   createdAt: '2026-12-19T09:00:00Z',
+  revision: 1,
+  removedAt: null,
+  audience: 'project',
 };
 const GATEWAY = 'https://bot-64657369676e6572.workers.example.test/shared-bot';
 const data = (body: unknown) => ({ status: 200, body: { data: body } });
@@ -57,27 +61,19 @@ function session(membershipId: string, rows: { role: string; text: string }[], e
     kind: 'direct',
     updatedAt: '2026-12-19T10:00:00Z',
     running: false,
+    revision: 'r1',
     rows: shaped,
     ...extra,
   };
 }
 
+const studio = { id: 'studio', name: 'Studio Server', projectId: 'northwind', workspaceId: 'w', retiredAt: null };
+
 function scope() {
   const transport = vi.fn<CloudTransport>(async ({ path }) => {
     if (path.endsWith('/access')) return data({ botId: bot.id, ticket: 'ticket-1', expiresAt: '2999-01-01T00:00:00Z' });
     if (path.endsWith('/release')) return data(null);
-    return data([
-      {
-        id: 'studio',
-        name: 'Studio Server',
-        projectId: 'northwind',
-        retiredAt: null,
-        workspaceId: 'w',
-        revision: 1,
-        projectWide: true,
-        publicId: 'p',
-      },
-    ]);
+    return data([{ ...studio, projectWide: true, publicId: 'p', revision: 1 }]);
   });
   const members = vi.fn(async () => [
     { id: 'u1', name: 'James', membershipId: 'james', role: 'member' as const },

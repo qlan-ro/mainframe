@@ -112,9 +112,9 @@ it('keeps the list beside an open flyout, and moves the flyout to the branch cli
 });
 
 it.each([
-  ['Merge / Rebase Conflicts', undefined, ['src/a.ts', 'src/b.ts']],
-  ['Merge in Progress', 'merge', []],
-  ['Rebase in Progress', 'rebase', []],
+  ['Merge / rebase conflicts', undefined, ['src/a.ts', 'src/b.ts']],
+  ['Merge in progress', 'merge', []],
+  ['Rebase in progress', 'rebase', []],
 ] as const)('swaps the menu for "%s", and closes it after an abort', async (header, activeOperation, files) => {
   const status = ['UU', 'AA'].map((code, index) => ({ path: files[index]!, status: code })).filter(({ path }) => path);
   git.getGitStatus.mockResolvedValueOnce([...status, { path: 'src/edited.ts', status: 'M' }]);

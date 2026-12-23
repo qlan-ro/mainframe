@@ -64,10 +64,13 @@ function useRepository({ handoff }: RunOnArrivalView) {
 
 export function CloneMissing({
   view,
+  into,
   onClose,
   back,
 }: {
   view: RunOnArrivalView;
+  /** The project there that gets the code. Without it the clone becomes a project of its own. */
+  into?: string;
   onClose: () => void;
   back: ReactNode;
 }) {
@@ -78,11 +81,11 @@ export function CloneMissing({
   const folder = typedFolder ?? `~/${repositoryFolder(name, url)}`;
   const { start, busy, progress, error, stop } = useCloneHere(async (projectId) => {
     await reloadProjects();
-    view.confirmProject(projectId);
+    view.confirmProject(projectId, !into);
   });
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!busy) void start({ url: url.trim(), folder: folder.trim(), name });
+    if (!busy) void start({ url: url.trim(), folder: folder.trim(), name, projectId: into });
   }
   return (
     <form data-testid="run-on-clone-form" className="flex w-full min-w-0 flex-col gap-3" onSubmit={submit}>

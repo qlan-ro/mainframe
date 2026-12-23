@@ -1,0 +1,68 @@
+// @vitest-environment jsdom
+/** The sidebar projects every session again whenever an entry or its filter changes identity. */
+import { act, renderHook } from '@testing-library/react';
+import { beforeEach, expect, it } from 'vitest';
+import type { Project } from '@qlan-ro/mainframe-types';
+import { useConsultChats, useWithoutConsults } from '../../../projects/consults/consult-chats';
+import type { SessionItem } from '../../view-model/chat-to-thread-custom';
+import { markOffline, recordWorker, useWorkerSessions, type WorkerList } from '../worker-sessions';
+
+const item = (id: string, title = id) => ({ id, title, custom: { projectId: 'p' } }) as unknown as SessionItem;
+const list = (...items: SessionItem[]): WorkerList => ({
+  items,
+  projects: [{ id: 'p', name: 'P' } as Project],
+  bots: { b: { name: 'Bot', coordinator: false } },
+  unread: ['a'],
+});
+const entry = (id: string) => useWorkerSessions.getState().workers[id];
+
+beforeEach(() => {
+  useWorkerSessions.setState({ workers: {} });
+  useConsultChats.setState({ asking: {} });
+});
+
+it('keeps the entry of a worker that reports the same again', () => {
+  recordWorker('w', list(item('a'), item('b')));
+  const first = entry('w');
+  recordWorker('w', list(item('a'), item('b')));
+  expect(entry('w')).toBe(first);
+});
+
+it('takes a changed, moved or removed session and leaves the others alone', () => {
+  recordWorker('w', list(item('a'), item('b')));
+  const [a] = entry('w')!.items;
+  recordWorker('w', list(item('a'), item('b', 'Renamed')));
+  expect(entry('w')!.items.map(({ title }) => title)).toEqual(['a', 'Renamed']);
+  expect(entry('w')!.items[0]).toBe(a);
+  recordWorker('w', list(item('b', 'Renamed'), item('a')));
+  expect(entry('w')!.items.map(({ id }) => id)).toEqual(['b', 'a']);
+  recordWorker('w', list(item('b', 'Renamed')));
+  expect(entry('w')!.items).toHaveLength(1);
+});
+
+it('marks a worker that answers the same after an outage as online', () => {
+  recordWorker('w', list(item('a')));
+  markOffline('w');
+  recordWorker('w', list(item('a')));
+  expect(entry('w')!.online).toBe(true);
+});
+
+it('hands back the sessions themselves while no session has asked a bot', () => {
+  const items = [item('a')];
+  const { result } = renderHook(() => useWithoutConsults('w'));
+  expect(result.current(items)).toBe(items);
+});
+
+it('filters again only when a worker whose session asked changes', () => {
+  const asking = { [JSON.stringify(['w', 'answer'])]: { workerId: 'asker', chatId: 'question', projectId: 'p' } };
+  useConsultChats.setState({ asking });
+  recordWorker('asker', list(item('question')));
+  const { result } = renderHook(() => useWithoutConsults('w'));
+  const first = result.current;
+  expect(first([item('answer')])).toEqual([]);
+  act(() => recordWorker('w', list(item('a'))));
+  act(() => recordWorker('other', list(item('a'))));
+  expect(result.current).toBe(first);
+  act(() => recordWorker('asker', list()));
+  expect(result.current([item('answer')])).toHaveLength(1);
+});

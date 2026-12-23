@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -8,14 +8,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { handOffDialogs, type HandOffDialogRequest, type HandOffRequest } from './hand-off-request';
+import type { HandOffRequest } from './hand-off-request';
 import { HandOffReview } from './HandOffReview';
 import { MoveChoose } from './MoveChoose';
-import { OfferSync } from './OfferSync';
 import { ProblemAlert } from './ProblemAlert';
 import { useMoveStatus } from './status';
-import { TakenOverHost } from './TakenOverHost';
-import { TakeOverDialog } from './TakeOverDialog';
 import { useMoveDialog, type MoveStep } from './use-move-dialog';
 import { usePersonHandOff } from './use-person-hand-off';
 
@@ -124,23 +121,5 @@ export function HandOffDialog({ request, close }: { request: HandOffRequest; clo
         {step.kind === 'done' && <Done step={step} move={move} />}
       </DialogContent>
     </Dialog>
-  );
-}
-
-export function MoveHost() {
-  const [open, setOpen] = useState<HandOffDialogRequest>();
-  useEffect(() => {
-    const show = (e: Event) => e instanceof CustomEvent && setOpen(e.detail as HandOffDialogRequest);
-    handOffDialogs.addEventListener('open', show);
-    return () => handOffDialogs.removeEventListener('open', show);
-  }, []);
-  const close = () => setOpen(undefined);
-  return (
-    <>
-      <OfferSync />
-      <TakenOverHost />
-      {open?.kind === 'hand-off' && <HandOffDialog key={open.request.chatId} request={open.request} close={close} />}
-      {open?.kind === 'take-over' && <TakeOverDialog key={open.offer.id} offer={open.offer} close={close} />}
-    </>
   );
 }

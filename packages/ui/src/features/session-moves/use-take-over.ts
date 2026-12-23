@@ -7,6 +7,7 @@ import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { reloadProjects } from '@/store/projects';
 import type { Account } from '../cloud/account';
 import { RelayRefused } from '../cloud/relay-device';
+import { bindLocalProject, boundProject } from '../cloud/workspace';
 import { useDaemonSwitch } from '../daemon/active-daemon-context';
 import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { rememberWorkspace } from '../project-workers/known-workspaces';
@@ -14,7 +15,8 @@ import { useClone } from './clone-project';
 import type { DestinationClient, MoveDestination } from './destinations';
 import { Stopped, useLifetime } from './follow';
 import { dropHeld } from './held-handoffs';
-import { handoffsApi, isEndedOffer, knownOffer, refreshOffers, takenElsewhere } from './offers';
+import { land } from './landing';
+import { handoffsApi, isEndedOffer, knownOffer, refreshOffers, senderOf, takenElsewhere } from './offers';
 import { activateReviewed, ChangedCheckout, showTakenOver } from './open-continuation';
 import { receiveChat, type Arrival } from './receive-chat';
 import { describeProblem, ExplainedError, type Problem } from './review-rules';
@@ -123,13 +125,20 @@ function useCopy(offer: CloudHandoffOffer, state: ReturnType<typeof useAttempt>,
     setArrived({ receipt, checkout, publicKey });
   }
 
-  async function landing({ id, moves }: DestinationClient, { remote }: Arrival, choice: MoveChoice) {
-    if ('projectId' in choice) return choice.projectId;
-    if (!remote) throw new Error(`${choice.clone} has no Git remote to clone. Choose a project instead.`);
-    const { clone: name, folder, into } = choice;
-    const added = await clone(moves, { url: remote.url, folder, name, projectId: into }, life.signal());
-    if (id === getActiveDaemon().id) await reloadProjects(port);
-    return added;
+  async function landing(client: DestinationClient, { remote }: Arrival, choice: MoveChoice, account: Account) {
+    const shared = { id: offer.projectId, membershipId: offer.recipientId };
+    const landed = await land(choice, client, {
+      clone,
+      async url() {
+        if (remote) return remote.url;
+        throw new Error('This project has no Git remote to clone. Choose a project instead.');
+      },
+      signal: life.signal(),
+      linked: boundProject(account, shared, client.id),
+      link: (id) => bindLocalProject(account, shared, id, client.id),
+    });
+    if ('clone' in choice && client.id === getActiveDaemon().id) await reloadProjects(port);
+    return landed;
   }
 
   /** Picks up what an earlier try left on the worker. */
@@ -152,7 +161,7 @@ function useCopy(offer: CloudHandoffOffer, state: ReturnType<typeof useAttempt>,
       const arrival = await receiveChat({ offer: accepted, arrivals, cloud, signal: life.signal(), onStep: reach });
       setHere(true);
       reach('preparing');
-      const projectId = await landing(client, arrival, choice);
+      const projectId = await landing(client, arrival, choice, signedIn);
       life.signal().throwIfAborted();
       await look(client, await arrivals.takeOver(projectId, offer.id, choice.adapterId));
     });
@@ -208,7 +217,10 @@ export function useTakeOver(offer: CloudHandoffOffer, account: Account | undefin
       if (!client || !dest || !change) return;
       await complete(signedIn, offer, publicKey);
       try {
-        const chat = await activateReviewed(client, receipt, checkout.git.manifest.fingerprint);
+        const chat = await activateReviewed(client, receipt, {
+          reviewed: checkout.git.manifest.fingerprint,
+          person: senderOf(offer.id),
+        });
         await showTakenOver(dest, client.target, { chatId: chat.id, offerId: offer.id, title: offer.title }, change);
       } catch (e) {
         await refreshOffers(signedIn, offer.projectId).catch(() => undefined);

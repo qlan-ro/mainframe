@@ -1,5 +1,6 @@
 import { cloudRequester, type CloudTransport } from './cloud';
 import type { CloudShareDetail } from './cloud-shares';
+import { cloudId } from './cloud-path';
 
 export type PeerIds = { userId: string; membershipId: string };
 export type Peer = PeerIds & { publicKey: string };
@@ -31,13 +32,8 @@ export type Grant = {
   };
 };
 
-function key(id: string) {
-  if (!id || id === '.' || id === '..') throw new Error('Missing or invalid Cloud ID.');
-  return encodeURIComponent(id);
-}
-
 export async function viewGrant(transport: CloudTransport, share: CloudShareDetail, publicKey: string) {
-  const path = `/v1/projects/${key(share.projectId)}/shares/${key(share.id)}/relay`;
+  const path = `/v1/projects/${cloudId(share.projectId)}/shares/${cloudId(share.id)}/relay`;
   const grant = await cloudRequester(transport)<Grant>(path, 'POST', { publicKey });
   const b = grant.binding;
   if (

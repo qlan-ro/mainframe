@@ -1,6 +1,7 @@
 import { useAuiState } from '@assistant-ui/react';
 import { useSideAwareThreadId } from '@/features/side-chat/side-chat-scope';
 import { useDraftConfigStore } from '@/features/sessions/runtime/draft-config';
+import { useRunOnHandoff } from '@/features/sessions/run-on/run-on-handoff';
 import { Composer } from '../composer/Composer';
 import { BottomStrip } from '../composer/strips/BottomStrip';
 import { DraftStrip } from '../composer/strips/DraftStrip';
@@ -15,7 +16,9 @@ function ThreadFooterInput({ variant }: { variant: ChatThreadVariant }) {
   const itemId = useSideAwareThreadId();
   const itemStatus = useAuiState((s) => s.threadListItem?.status);
   const hasDraftCfg = useDraftConfigStore((s) => (itemId ? s.drafts.has(itemId) : false));
-  const projectlessDraft = itemId?.startsWith('__LOCALID_') === true && itemStatus === 'new' && !hasDraftCfg;
+  const runOn = useRunOnHandoff(itemId ?? null) != null;
+  // Run on holds Send until its project is settled, and what was typed stays in sight.
+  const projectlessDraft = itemId?.startsWith('__LOCALID_') === true && itemStatus === 'new' && !hasDraftCfg && !runOn;
   return (
     <>
       <DegradedChatCard />

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { cloudConfigured } from '@/features/cloud/account';
 import { JoinProject } from '@/features/cloud/JoinProject';
 import { CreateProjectDialog } from '@/features/projects/CreateProjectDialog';
 import { Button } from '@/components/ui/button';
@@ -47,9 +48,11 @@ export function FirstRunState() {
           Start with no project
         </button>
       </div>
-      <Button variant="link" size="sm" data-testid="sessions-firstrun-join" onClick={() => setJoining(true)}>
-        Join with a link…
-      </Button>
+      {cloudConfigured() && (
+        <Button variant="link" size="sm" data-testid="sessions-firstrun-join" onClick={() => setJoining(true)}>
+          Join with a link…
+        </Button>
+      )}
       {creating && <CreateProjectDialog close={() => setCreating(false)} />}
       {joining && <JoinProject close={() => setJoining(false)} />}
     </div>

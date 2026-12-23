@@ -11,6 +11,11 @@ import { useSettingsStore } from '@/store/settings';
 import { useUnreadStore } from '@/store/unread-store';
 import { OLD_TOKEN, LOCAL, FakeSocket, network, host, app, choose, click, openMenu, pick } from './account-harness';
 
+vi.mock('@/features/cloud/account', async (original) => ({
+  ...(await original<typeof import('@/features/cloud/account')>()),
+  cloudConfigured: () => true,
+}));
+
 describe('Settings of one worker', () => {
   it('names the worker, and moves to another and back, moving the socket and dropping the old state', async () => {
     useUnreadStore.setState({ unread: new Set(['chat-of-this-mac']) });

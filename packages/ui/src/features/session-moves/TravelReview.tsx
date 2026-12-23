@@ -122,15 +122,7 @@ export function SecretWarning({ git, arrived = false }: { git: Git; arrived?: bo
   );
 }
 
-export function TravelReview({
-  git,
-  rows,
-  scheduled = [],
-}: {
-  git: Git;
-  rows: PrivateForkRow[];
-  scheduled?: string[];
-}) {
+export function TravelReview({ git, rows, scheduled }: { git: Git; rows: PrivateForkRow[]; scheduled: string[] }) {
   return (
     <>
       <SecretWarning git={git} />

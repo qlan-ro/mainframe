@@ -33,7 +33,7 @@
  *     rather than the `disabled` attribute of a real control.
  *   • Branch rows are `DropdownMenuSubTrigger`s (BranchRow.tsx) and the per-branch
  *     actions are a `DropdownMenuSubContent` flyout — clicking a row opens it.
- *   • Forms don't live inside Radix menus: New Branch and Rename are v2 **Dialogs**
+ *   • Forms don't live inside Radix menus: New branch and Rename are v2 **Dialogs**
  *     (NewBranchDialog / RenameBranchDialog), and an active merge/rebase conflict is
  *     a third Dialog wrapping ConflictView. `git-new-branch-start` is a Select
  *     TRIGGER (a button), so its value is text, not `toHaveValue`.

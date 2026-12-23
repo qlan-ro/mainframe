@@ -11,7 +11,9 @@ function whoReads({ worker, status, notOffered, scope }: SharedCreation, audienc
   if (status === 'error') return 'Couldn’t load the project’s workers. Close and try again.';
   if (!worker && notOffered) return `${NEEDS_WORKER}. ${notOffered} Add a server that’s already set up.`;
   if (!worker) return `${NEEDS_WORKER}, and this project has none that can run bots yet.`;
-  const others = (readersOf(audience, { workerId: worker.id }) ?? []).filter((id) => id !== scope.project.membershipId);
+  const others = (readersOf(audience, { workerId: worker.id, audience: 'project' }) ?? []).filter(
+    (id) => id !== scope.project.membershipId,
+  );
   const now = others.length > 0 && others.length < 4 ? `Right now that’s ${nameList(audience, others)}. ` : '';
   return `${now}They can all read every chat with it, and so can people who get access later.`;
 }

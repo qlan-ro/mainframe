@@ -68,7 +68,7 @@ async function open(more?: object) {
 beforeEach(() => {
   vi.clearAllMocks();
   api.getMoveLink.mockResolvedValue(null);
-  api.getProjectBots.mockResolvedValue({ bots: [] });
+  api.getProjectBots.mockResolvedValue({ bots: [], removed: [] });
   api.getChatShare.mockResolvedValue({ state: 'none', checked: true });
   page.queueRows = [];
   useComposerDrafts.setState({ drafts: {}, sending: {} });

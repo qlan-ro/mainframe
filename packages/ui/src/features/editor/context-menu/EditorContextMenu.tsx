@@ -3,11 +3,11 @@
  *
  * Items:
  *   Copy              — copies the current selection to clipboard.
- *   Copy Reference    — builds `path:line (word)` and writes to clipboard.
- *   Add Agent Context — adds the selected lines (or the cursor's line) to the
+ *   Copy reference    — builds `path:line (word)` and writes to clipboard.
+ *   Add agent context — adds the selected lines (or the cursor's line) to the
  *                       message being written, as a code annotation (C14).
- *   Quote Reference   — quotes `path:line (word)` in the message being written.
- *   Go to Definition  — ⌘-click equivalent via providers.getDefinition.
+ *   Quote reference   — quotes `path:line (word)` in the message being written.
+ *   Go to definition  — ⌘-click equivalent via providers.getDefinition.
  *   Find All Refs     — calls providers.getReferences + shows the panel.
  *
  * Browser default context menu is suppressed by Radix ContextMenuTrigger.
@@ -123,7 +123,7 @@ export function EditorContextMenu({ filePath, viewRef, providers, lspConfig, chi
     }
   }, [viewRef]);
 
-  // ── Copy Reference ────────────────────────────────────────────────────────
+  // ── Copy reference ────────────────────────────────────────────────────────
 
   const handleCopyReference = useCallback(async () => {
     const ctx = cursorRef.current;
@@ -132,7 +132,7 @@ export function EditorContextMenu({ filePath, viewRef, providers, lspConfig, chi
     await writeToClipboard(ref);
   }, [filePath]);
 
-  // ── Add Agent Context ─────────────────────────────────────────────────────
+  // ── Add agent context ─────────────────────────────────────────────────────
 
   const handleAddAgentContext = useCallback(() => {
     const view = viewRef.current;
@@ -141,16 +141,16 @@ export function EditorContextMenu({ filePath, viewRef, providers, lspConfig, chi
     addToDraft([{ kind: 'code', filePath, ...resolveCommentRange(view.state, ctx.line + 1), note: '' }]);
   }, [filePath, viewRef, addToDraft]);
 
-  // ── Quote Reference ───────────────────────────────────────────────────────
+  // ── Quote reference ───────────────────────────────────────────────────────
 
   const handleQuoteReference = useCallback(() => {
     const ctx = cursorRef.current;
     if (!ctx) return;
-    // The same `path:line (word)` string the Copy Reference command uses.
+    // The same `path:line (word)` string the Copy reference command uses.
     appendQuoteSegment(buildReferenceForCm(filePath, ctx.line, ctx.word));
   }, [filePath, appendQuoteSegment]);
 
-  // ── Go to Definition ──────────────────────────────────────────────────────
+  // ── Go to definition ──────────────────────────────────────────────────────
 
   const handleGoToDefinition = useCallback(async () => {
     const ctx = cursorRef.current;
@@ -183,7 +183,7 @@ export function EditorContextMenu({ filePath, viewRef, providers, lspConfig, chi
     emitSurfaceIntent({ type: 'open-file', path: targetPath, line: targetLine, character: targetCharacter });
   }, [filePath, providers, lspConfig]);
 
-  // ── Find All References ───────────────────────────────────────────────────
+  // ── Find all references ───────────────────────────────────────────────────
 
   const handleFindReferences = useCallback(async () => {
     const ctx = cursorRef.current;
@@ -229,7 +229,7 @@ export function EditorContextMenu({ filePath, viewRef, providers, lspConfig, chi
                 advertising it would send you somewhere else entirely. */}
             <ContextMenuItem data-testid="editor-context-menu-copy-ref" onSelect={() => void handleCopyReference()}>
               <Quote className="text-muted-foreground" />
-              Copy Reference
+              Copy reference
             </ContextMenuItem>
           </ContextMenuGroup>
 
@@ -242,7 +242,7 @@ export function EditorContextMenu({ filePath, viewRef, providers, lspConfig, chi
               disabled={!lspAvailable}
             >
               <Code2 className="text-muted-foreground" />
-              Go to Definition
+              Go to definition
               <ContextMenuShortcut>⌘Click</ContextMenuShortcut>
             </ContextMenuItem>
 
@@ -252,7 +252,7 @@ export function EditorContextMenu({ filePath, viewRef, providers, lspConfig, chi
               disabled={!lspAvailable}
             >
               <Search className="text-muted-foreground" />
-              Find All References
+              Find all references
               <ContextMenuShortcut>⇧F12</ContextMenuShortcut>
             </ContextMenuItem>
           </ContextMenuGroup>
@@ -267,7 +267,7 @@ export function EditorContextMenu({ filePath, viewRef, providers, lspConfig, chi
               className="text-accent-ink"
             >
               <MessageSquare className="text-accent-ink" />
-              Add Agent Context
+              Add agent context
             </ContextMenuItem>
             <ContextMenuItem
               data-testid="editor-context-menu-quote-ref"
@@ -275,7 +275,7 @@ export function EditorContextMenu({ filePath, viewRef, providers, lspConfig, chi
               className="text-accent-ink"
             >
               <TextQuote className="text-accent-ink" />
-              Quote Reference
+              Quote reference
             </ContextMenuItem>
           </ContextMenuGroup>
         </ContextMenuContent>
