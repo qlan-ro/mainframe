@@ -32,7 +32,9 @@ export function ProviderPath({ id }: { id: ProviderLogoId }) {
     case 'opencode':
       return <path d="M16 6H8v12h8V6zm4 16H4V2h16v20z" />;
     case 'unknown':
-      return <path d="M12 1.8l2.4 7.8 7.8 2.4-7.8 2.4-2.4 7.8-2.4-7.8-7.8-2.4 7.8-2.4L12 1.8z" />;
+      return (
+        <path d="M4 4h16a2 2 0 012 2v12a2 2 0 01-2 2H4a2 2 0 01-2-2V6a2 2 0 012-2zm2.3 4.7L9.6 12l-3.3 3.3 1.4 1.4L12.4 12 7.7 7.3 6.3 8.7zM12.5 15v2H18v-2h-5.5z" />
+      );
   }
 }
 
