@@ -41,6 +41,11 @@ import { emitSurfaceIntent } from '@/store/surface-intents';
 import { FindBar } from '@/features/chat/find/FindBar';
 import { DaemonFind } from '@/features/chat/find/DaemonFind';
 import { useFindInChatStore } from '@/features/chat/find/find-in-chat-store';
+import { SharedSessionPane } from '@/features/branch-view/SharedSessionPane';
+import { useFollowedShare } from '@/features/branch-view/navigation';
+import { SharedBotMain } from '@/features/shared-bots';
+import { cn } from '@/lib/utils';
+import { useColumnGuest } from './column-guest';
 import { BotWorkspace } from '../../projects/BotWorkspace';
 import { ChatThread } from '../../chat/thread/ChatThread';
 
@@ -55,7 +60,10 @@ import { useIsNewThreadSwitchPending } from './new-thread-switch-pending';
 function useChatBindings() {
   const aui = useAui();
   useConversationShortcuts(aui);
+  const hasGuest = useColumnGuest() != null;
   useShortcutAction('chat.find', () => {
+    // Find belongs to the open session, which is out of sight.
+    if (hasGuest) return;
     flushSync(() => emitSurfaceIntent({ type: 'activate-surface', surface: 'chat' }));
     useFindInChatStore.getState().open();
     document.querySelector<HTMLElement>('[data-chat-column] [data-testid="thread-find-input"]')?.focus();
@@ -122,8 +130,31 @@ function FirstRunChat() {
   );
 }
 
+/** What has the column in place of the open session. */
+function ColumnGuest() {
+  const followed = useFollowedShare((s) => s.followed);
+  return (
+    <div data-testid="column-guest" className="absolute inset-0 flex min-h-0 flex-col *:min-h-0 *:flex-1">
+      <SharedBotMain>{followed && <SharedSessionPane {...followed} />}</SharedBotMain>
+    </div>
+  );
+}
+
+/** The main column. The open session stays mounted behind a guest: its draft, find and place in the transcript wait there. */
 export function ChatSurface() {
   useChatBindings();
+  const hasGuest = useColumnGuest() != null;
+  return (
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <div className={cn('flex min-h-0 flex-1 flex-col', hasGuest && 'invisible')} inert={hasGuest}>
+        <OpenSession />
+      </div>
+      {hasGuest && <ColumnGuest />}
+    </div>
+  );
+}
+
+function OpenSession() {
   const panelState = useSessionPanelState('main');
 
   const mainThreadId = useAuiState((s) => s.threads.mainThreadId);

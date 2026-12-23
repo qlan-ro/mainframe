@@ -19,7 +19,8 @@ import {
 import { getActiveDaemon, subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
 import { isWorkspace } from '@/lib/daemon/workspace';
 import { mfToast } from '@/lib/toast';
-import { useBotDirectory, useOpenBot, useSwitchToWorker } from '@/features/projects/bot-directory';
+import { useSwitchToWorker } from '@/features/daemon/use-switch-to-worker';
+import { useBotDirectory, useOpenBot } from '@/features/projects/bot-directory';
 import { isPaired } from '@/features/projects/placement/open-placed';
 import { ASSISTANT, preferredWorker, usePlacement } from '@/features/projects/placement/placement-store';
 import { choiceLabel, useWorkerChoices } from '@/features/projects/placement/WorkerSelect';

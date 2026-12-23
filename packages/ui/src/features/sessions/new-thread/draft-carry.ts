@@ -25,6 +25,7 @@ import { useNewThreadReady } from '../runtime/new-thread-ready-store';
 import { isDraftSessionId } from '@/store/layout-persist';
 import { mfToast } from '@/lib/toast';
 import { draftGeneration, endDraftGenerations } from './draft-generation';
+import { parkOpenMessage } from './parked-message';
 import { isCreatePending } from '../runtime/new-thread-coordinator';
 import { chatControllerRegistry } from '../runtime/chat-controller-registry';
 
@@ -58,6 +59,7 @@ const isEmpty = ({ text, attachments, composition }: SubmittedDraft) =>
 
 /** Before a daemon switch: takes the open draft along. Undefined when no draft is open. */
 export function leaveDaemonDraft(carry = true): LeftDraft | undefined {
+  parkOpenMessage();
   const open = carry ? readOpenDraft?.() : undefined;
   useCarriedThread.setState({ id: null });
   const left: LeftDraft | undefined = open && {

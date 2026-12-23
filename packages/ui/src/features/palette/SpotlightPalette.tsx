@@ -19,6 +19,7 @@ import { emitSurfaceIntent } from '@/store/surface-intents';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { useDirectoryEntries, useOpenBot } from '@/features/projects/bot-directory';
 import { threadItemsToSessionItems } from '@/features/sessions/view-model/chat-to-thread-custom';
+import { takeTurn } from '@/features/sessions/navigation-turn';
 import { withoutTaskChats } from '@/features/sessions/view-model/task-chats';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
@@ -117,6 +118,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
     sessions,
     projectNames,
     switchToThread: (id) => {
+      takeTurn();
       aui.threads.switchToThread(id);
       showChat();
     },

@@ -29,6 +29,12 @@ export function takeTurn(session: SessionRef | null = null): () => boolean {
   return () => turn === latest;
 }
 
+/** Something else was picked and is already on screen. */
+export function endTurn(): void {
+  latest++;
+  endOpening();
+}
+
 /** The pick arrived, or it failed. */
 export const endOpening = () => useOpening.setState({ session: null });
 

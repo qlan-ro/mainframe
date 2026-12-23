@@ -73,7 +73,11 @@ it('asks for this worker’s older coordinator forks and every chat opened in th
   });
   list.mockResolvedValueOnce([]);
   await makeChatsRemoteAdapter(PORT).list();
-  expect(list).toHaveBeenCalledExactlyOnceWith(PORT, { includeTemporary: true, recent: 100, keep: ['opened', 'old-fork'] });
+  expect(list).toHaveBeenCalledExactlyOnceWith(PORT, {
+    includeTemporary: true,
+    recent: 100,
+    keep: ['opened', 'old-fork'],
+  });
 });
 
 it.each([

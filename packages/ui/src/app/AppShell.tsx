@@ -1,5 +1,4 @@
 import { inProjectWorkspace } from '@/lib/daemon/workspace';
-import { SharedBotHost } from '@/features/shared-bots';
 import { SharedArtifactHost } from '@/features/cloud/SharedArtifactHost';
 import { BranchHost } from '@/features/branch-view';
 import { MoveHost } from '@/features/session-moves/MoveDialog';
@@ -29,6 +28,11 @@ import { useSurfaceShortcuts } from '../layout/surface-navigation';
 import { GraphiteEffect } from '../layout/GraphiteEffect';
 import { ShowSidebar, TitleBar } from '../layout/TitleBar';
 import { useReturnToChatsOnActivate } from '../layout/use-return-to-chats-on-activate';
+import { takeTurn } from '../features/sessions/navigation-turn';
+import { useArrivingDraft } from '../features/sessions/new-thread/arriving-draft';
+import { useParkedMessage } from '../features/sessions/new-thread/parked-message';
+import { useColumnGuests } from '../features/sessions/new-thread/use-column-guests';
+import { useWorkerIndex } from '../features/sessions/runtime/use-worker-index';
 import { setSessionNavigator } from '../lib/session-nav';
 import { getChat } from '../lib/api/chats';
 import { navigateToSession } from '../features/side-chat/navigate-to-session';
@@ -117,12 +121,19 @@ function ShellRuntime({ port }: { port: number }) {
   // session", a toast deep-link) brings Chats back, whatever view the rail
   // was on.
   useReturnToChatsOnActivate();
+  useColumnGuests();
+  useWorkerIndex();
+  useArrivingDraft();
+  useParkedMessage();
 
   const aui = useAui();
   useEffect(() => {
     setSessionNavigator((chatId) => {
       void navigateToSession(chatId, {
-        switchToThread: (id) => aui.threads.switchToThread(id),
+        switchToThread: (id) => {
+          takeTurn();
+          aui.threads.switchToThread(id);
+        },
         getChat: (id) => getChat(port, id),
       });
     });
@@ -215,7 +226,6 @@ function RuntimeBody({ port }: { port: number }) {
       <BranchHost />
       <MoveHost />
       <SharedArtifactHost />
-      <SharedBotHost />
       <ShellRuntime port={port} />
     </SidebarProvider>
   );
