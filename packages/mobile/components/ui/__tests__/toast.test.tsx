@@ -8,7 +8,7 @@ vi.mock('react-native-safe-area-context', () => ({
 
 import { ToastHost } from '../toast';
 import { useToastStore, showToast } from '../../../store/toast';
-import { Keyboard } from '../../../vitest.rn-mock';
+import { AccessibilityInfo, Keyboard } from '../../../vitest.rn-mock';
 
 describe('ToastHost', () => {
   beforeEach(() => {
@@ -44,6 +44,18 @@ describe('ToastHost', () => {
       vi.advanceTimersByTime(1600);
     });
     expect(queryByTestId('toast')).toBeNull();
+  });
+
+  it('reads the message to a screen reader, and leaves a sentence on screen long enough to read', () => {
+    const announce = vi.spyOn(AccessibilityInfo, 'announceForAccessibility');
+    const { queryByTestId } = render(<ToastHost />);
+    const message = 'Could not cancel the task. Try again.';
+    act(() => showToast(message));
+    expect(announce).toHaveBeenCalledWith(message);
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(queryByTestId('toast')).toBeTruthy();
   });
 
   it('restarts the dismiss timer when the same message is shown again', () => {

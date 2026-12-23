@@ -30,10 +30,10 @@ export interface DeviceOwner {
   projects: string[];
 }
 
-export function deviceOwner(known: KnownCloud | null, { userId, membershipId }: TrustedPeer): DeviceOwner {
+export function deviceOwner(known: KnownCloud | null, peers: readonly TrustedPeer[]): DeviceOwner {
   const found = (known?.projects ?? []).flatMap((project) => {
     const members = known?.members[project.membershipId]?.list ?? [];
-    const member = members.find((m) => m.membershipId === membershipId || m.id === userId);
+    const member = members.find((m) => peers.some((p) => m.membershipId === p.membershipId || m.id === p.userId));
     return member ? [{ name: member.name, project: project.name }] : [];
   });
   return { name: found[0]?.name, projects: found.map(({ project }) => project) };

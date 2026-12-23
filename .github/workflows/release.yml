@@ -68,37 +68,44 @@ jobs:
           - os: ubuntu-latest
             target_os: linux
             target_arch: x64
+            container: ubuntu:20.04
           - os: ubuntu-24.04-arm
             target_os: linux
             target_arch: arm64
+            container: ubuntu:20.04
 
     runs-on: ${{ matrix.os }}
+    # The Linux daemon needs the glibc it was linked against, or a newer one. The old
+    # container keeps it running on older servers (glibc 2.31). macOS uses no container.
+    container: ${{ matrix.container }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      VITE_MAINFRAME_CLOUD_URL: ${{ vars.VITE_MAINFRAME_CLOUD_URL }}
+      VITE_MAINFRAME_WORKER_DOMAIN: ${{ vars.VITE_MAINFRAME_WORKER_DOMAIN }}
     steps:
-      - uses: actions/checkout@v7
-
-      # The daemon links libdbus through keyring's secret-service backend, so
-      # the Linux legs of this matrix need the dev package or cargo dies in
-      # libdbus-sys' build.rs. macOS uses its own keychain and needs nothing.
+      # The container is bare, and checkout needs git. libdbus is built in, by keyring's
+      # `vendored` feature.
       - name: Linux system dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config
+        run: apt-get update && apt-get install -y build-essential ca-certificates curl git perl pkg-config
 
-      - uses: pnpm/action-setup@v6
+      - name: Warn about missing Cloud addresses
+        run: |
+          for name in VITE_MAINFRAME_CLOUD_URL VITE_MAINFRAME_WORKER_DOMAIN; do
+            [ -n "${!name}" ] || echo "::warning::The repository variable $name is empty, so this build can't use that part of Mainframe Cloud."
+          done
 
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: pnpm
+      - uses: actions/checkout@v7
 
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: packages/core-rs
-
-      - run: pnpm install --frozen-lockfile
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Build scripts cached on a newer Linux don't start in the container.
+          key: ${{ matrix.container }}
 
       # `[workspace.package] version` stays pinned at "0.0.0" in the repo (see
       # packages/core-rs/Cargo.toml) — it feeds `mainframe --version`, /health's
@@ -145,7 +152,16 @@ jobs:
         include:
           - os: macos-15 # Apple Silicon (arm64)
     runs-on: ${{ matrix.os }}
+    env:
+      VITE_MAINFRAME_CLOUD_URL: ${{ vars.VITE_MAINFRAME_CLOUD_URL }}
+      VITE_MAINFRAME_WORKER_DOMAIN: ${{ vars.VITE_MAINFRAME_WORKER_DOMAIN }}
     steps:
+      - name: Warn about missing Cloud addresses
+        run: |
+          for name in VITE_MAINFRAME_CLOUD_URL VITE_MAINFRAME_WORKER_DOMAIN; do
+            [ -n "${!name}" ] || echo "::warning::The repository variable $name is empty, so this build can't use that part of Mainframe Cloud."
+          done
+
       - uses: actions/checkout@v7
 
       - uses: pnpm/action-setup@v6

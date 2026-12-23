@@ -82,8 +82,9 @@ function ConnectedLayout() {
         </TranscriptContainer>
         <VoiceHost />
         <ConnectionOverlay />
-        <ToastHost />
       </BottomSheetModalProvider>
+      {/* After the sheets, so that what a sheet reports isn't said behind it. */}
+      <ToastHost />
     </GestureHandlerRootView>
   );
 }

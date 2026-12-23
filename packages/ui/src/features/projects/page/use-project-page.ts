@@ -1,5 +1,7 @@
 import { useCallback } from 'react';
 import type { BotDirectory } from '@qlan-ro/mainframe-types';
+import { shareScope } from '../../branch-view/scope';
+import { useProjectShares } from '../../branch-view/shares';
 import { hasLocalBinding, refreshCloud, type useSharedWork } from '../../cloud/workspace';
 import { neededIn } from '../../needs-you/needs-you';
 import { useNeedsYou } from '../../needs-you/use-needs-you';
@@ -85,6 +87,7 @@ export function useProjectPage(projectId: string, work: Work, directory: BotDire
       if (shared.failed) void refreshCloud();
     },
   });
-  const activity = projectActivity({ sessions, project, issues, comments, library });
+  const sharing = useProjectShares(shareScope(projectId, work));
+  const activity = projectActivity({ sessions, project, issues, comments, library, sharing });
   return { needs, todos: withShared(todos), issues, artifacts: withShared(artifacts), activity };
 }

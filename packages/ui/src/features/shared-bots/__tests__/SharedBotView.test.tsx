@@ -9,6 +9,10 @@ import { DaemonPortProvider } from '../../sessions/runtime/daemon-port-context';
 import { SharedBotView } from '../SharedBotView';
 
 vi.mock('../../sessions/use-projects', () => ({ useProjects: () => ({ projects: [] }) }));
+vi.mock('../../sessions/runtime/use-worker-index', async (original) => ({
+  ...(await original<object>()),
+  useOwnListReady: () => true,
+}));
 
 const onAsk = vi.fn();
 
@@ -51,7 +55,7 @@ const GATEWAY = 'https://bot-64657369676e6572.workers.example.test/shared-bot';
 const data = (body: unknown) => ({ status: 200, body: { data: body } });
 const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 
-function session(membershipId: string, rows: { role: string; text: string }[], extra: object = {}) {
+function session(membershipId: string, rows: { role: string; text: string; stopped?: boolean }[], extra: object = {}) {
   const shaped = rows.map((r) => ({ ...r, complete: true }));
   return {
     id: `s-${membershipId}`,
@@ -188,6 +192,17 @@ function controlled(answers: Record<string, () => Response>) {
   });
   return posts;
 }
+
+it.each([
+  ['on the steps of its run', [{ role: 'tool', text: 'Bash' }], 'Stopped: Worked'],
+  ['by itself when the run had no steps', [{ role: 'assistant', text: 'Half an ans' }], 'Stopped'],
+])('marks a stop %s, for a teammate too', async (_, rows, mark) => {
+  const asked = { role: 'user', text: 'A landing page', stopped: true };
+  fetcher.mockResolvedValue(reply(200, { data: session('olivia', [asked, ...rows]) }));
+  show(scope(), 's-olivia');
+  expect(await screen.findByText(mark)).toBeVisible();
+  expect(screen.getAllByText(/^Stopped/)).toHaveLength(1);
+});
 
 it('lets the initiator answer a tool request once and stop their consult', async () => {
   const posts = controlled({

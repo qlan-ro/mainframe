@@ -1,5 +1,5 @@
 import { sessionsBenchEnabled, sessionsProbe } from '../gallery/sessions-probe';
-import { View, TouchableOpacity, Pressable } from 'react-native';
+import { View, TouchableOpacity, Pressable, type AccessibilityActionEvent } from 'react-native';
 import { Text } from './ui/text';
 import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { useRef } from 'react';
@@ -50,12 +50,18 @@ export function SessionRow({ session, last, onPress, onLongPress, onArchive, tes
   const depth = session.depth ?? 0;
   const chipSize = depth > 0 ? 32 : 40;
 
+  const archiveLabel = session.temporary ? 'Discard session' : 'Archive session';
+  // A screen reader can neither swipe the row nor hold it down, so both ways in are named actions.
+  const runAction = ({ nativeEvent }: AccessibilityActionEvent) =>
+    nativeEvent.actionName === 'archive' ? onArchive(() => {}) : onLongPress(0);
+
   const renderRightActions = () => (
     <Pressable
       testID={`${id}-archive`}
       onPress={() => onArchive(() => swipeableRef.current?.close())}
       style={{ width: ARCHIVE_ACTION_WIDTH, backgroundColor: t.red, alignItems: 'center', justifyContent: 'center' }}
-      accessibilityLabel={session.temporary ? 'Discard session' : 'Archive session'}
+      accessibilityRole="button"
+      accessibilityLabel={archiveLabel}
     >
       <Archive color={MV_LIGHT.onAccent} size={22} />
     </Pressable>
@@ -72,6 +78,12 @@ export function SessionRow({ session, last, onPress, onLongPress, onArchive, tes
       >
         <TouchableOpacity
           testID={id}
+          accessibilityRole="button"
+          accessibilityActions={[
+            { name: 'archive', label: archiveLabel },
+            { name: 'more', label: 'More actions' },
+          ]}
+          onAccessibilityAction={runAction}
           className="flex-row items-center bg-mv-content"
           style={{ paddingVertical: 11, paddingHorizontal: 14, paddingLeft: 14 + depth * INDENT, gap: 12 }}
           onPress={onPress}

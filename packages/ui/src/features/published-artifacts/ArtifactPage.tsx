@@ -40,7 +40,13 @@ interface Props extends ArtifactActions {
   onClose: () => void;
 }
 
-type Open = Props & { snapshot: CloudArtifactSnapshot; comment: CommentDraft; onReload: () => void };
+interface Open extends Props {
+  snapshot: CloudArtifactSnapshot;
+  comment: CommentDraft;
+  view: View;
+  setView: (view: View) => void;
+  onReload: () => void;
+}
 
 function useFile({ bundle, version }: CloudArtifactSnapshot, previews: ArtifactPreviewsApi) {
   const [path, setPath] = useState(bundle.entrypoint);
@@ -111,8 +117,6 @@ function PageBar({
   edit,
   ...props
 }: Open & {
-  view: View;
-  setView: (view: View) => void;
   file: ReturnType<typeof useFile>;
   edit: { busy: boolean; run: () => void };
 }) {
@@ -156,21 +160,23 @@ function PageBar({
 }
 
 function OpenArtifact(props: Open) {
-  const { snapshot, onEdit, onVersion } = props;
+  const { snapshot, view, setView, onEdit, onVersion } = props;
   const { artifact, version } = snapshot;
-  const [view, setView] = useState<View>('preview');
   const file = useFile(snapshot, props.previews);
   const action = useAction();
   function show(next: View) {
     setView(next);
     if (next === 'comments') props.onReload();
   }
+  function open(from: number) {
+    setView('preview');
+    onVersion(from);
+  }
   const edit = (from: number) => void action.run(() => onEdit(artifact, from));
   return (
     <>
       <PageBar
         {...props}
-        view={view}
         setView={show}
         file={file}
         edit={{ busy: action.busy, run: () => edit(artifact.latestVersion) }}
@@ -199,7 +205,7 @@ function OpenArtifact(props: Open) {
         ) : (
           <p className="p-4 text-sm text-muted-foreground">This version has no files.</p>
         ))}
-      {view === 'history' && <ArtifactHistory {...props} onOpen={onVersion} onRestore={edit} busy={action.busy} />}
+      {view === 'history' && <ArtifactHistory {...props} onOpen={open} onRestore={edit} busy={action.busy} />}
       {view === 'comments' && <VersionComments {...props} />}
     </>
   );
@@ -208,6 +214,8 @@ function OpenArtifact(props: Open) {
 export function ArtifactPage(props: Props) {
   const { api, artifactId, version, onChanged, onBack, onClose } = props;
   const comment = useCommentDraft(props.onDirtyChange);
+  // Kept from one version to another, so comments lead to the comments of an earlier version.
+  const [view, setView] = useState<View>('preview');
   const result = useRead(
     useCallback(
       () => (version === undefined ? api.latest(artifactId) : api.version({ artifactId, version })),
@@ -229,6 +237,8 @@ export function ArtifactPage(props: Props) {
       {...props}
       snapshot={result.value}
       comment={comment}
+      view={view}
+      setView={setView}
       onReload={result.retry}
       onChanged={() => {
         result.retry();

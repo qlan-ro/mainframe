@@ -14,6 +14,7 @@ import {
   type CommandOutcome,
 } from '../../../lib/transcript-bridge';
 import type { EmbedComposerCommand as ChatCommand } from '@qlan-ro/mainframe-client-core/embed/bridge';
+import { showToast } from '../../../store/toast';
 import { parseArtifactLink } from '@qlan-ro/mainframe-client-core/api/artifact-link';
 import { useBridgeRequests } from './bridge-requests';
 import { answerRules, type RulesRequest } from './rules-answer';
@@ -152,7 +153,7 @@ function receiveTranscriptEvent(data: string, context: Receiver) {
   if (event.type === 'open-link' && current && chatId && endpoint.current) {
     if (parseArtifactLink(event.url)) router.push({ pathname: '/artifact', params: { link: event.url } });
     const url = embedExternalLink(event.url, document, endpoint.current);
-    if (url) void Linking.openURL(url).catch(() => undefined);
+    if (url) void Linking.openURL(url).catch(() => showToast('Could not open link'));
   }
   return event;
 }

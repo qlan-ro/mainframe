@@ -7,6 +7,8 @@ interface ChatsState {
   limit: number;
   chats: Chat[];
   chatsLoaded: boolean;
+  /** The last read failed and there is no earlier list to keep. */
+  chatsFailed: boolean;
   unread: Set<string>;
   listedAutomationIds: Set<string>;
   focusedChatId: string | null;
@@ -71,6 +73,7 @@ export const useChatsStore = create<ChatsState>((set) => ({
   limit: 100,
   chats: [],
   chatsLoaded: false,
+  chatsFailed: false,
   unread: new Set<string>(),
   listedAutomationIds: new Set<string>(),
   focusedChatId: null,
@@ -91,6 +94,7 @@ export const useChatsStore = create<ChatsState>((set) => ({
     set({
       chats,
       chatsLoaded: true,
+      chatsFailed: false,
       listedAutomationIds: new Set(
         chats
           .filter((chat) => chat.automationRunId != null && chat.id !== focused && !chat.delegation)
@@ -150,6 +154,7 @@ export function emptyChatsState() {
     limit: 100,
     chats: [] as Chat[],
     chatsLoaded: false,
+    chatsFailed: false,
     focusedChatId: null,
     unread: new Set<string>(),
     listedAutomationIds: new Set<string>(),

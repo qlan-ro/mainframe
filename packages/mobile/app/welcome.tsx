@@ -33,7 +33,7 @@ export default function WelcomeScreen() {
   const handleConnect = async () => {
     const trimmedUrl = url.trim().replace(/\/+$/, '');
     if (!trimmedUrl) {
-      setError('Enter your daemon URL');
+      setError('Enter your worker URL');
       return;
     }
 
@@ -42,7 +42,7 @@ export default function WelcomeScreen() {
 
     try {
       const healthRes = await fetchDaemonHealth(trimmedUrl, fetch);
-      if (!healthRes.ok) throw new Error('Daemon not reachable — check the tunnel is running');
+      if (!healthRes.ok) throw new Error('Worker not reachable — check the tunnel is running');
 
       await setDaemonUrl(trimmedUrl);
       setStep('code');

@@ -1,8 +1,10 @@
 import type { AutomationInteractionSummary, CredentialRequest } from '@qlan-ro/mainframe-types';
+import { shownProjectName } from '@/store/project-names';
 import type { CloudInvitation, CloudIssue, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { CloudArtifact, CloudArtifactReview } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
 import type { OwnDraft } from '../projects/page/drafts';
 import type { SharedLibrary } from '../projects/page/shared-library';
+import type { WaitingBotChat } from '../shared-bots/listed-chats';
 import type { WaitingHandOffs } from '../session-moves/waiting-hand-offs';
 import type { Proposal } from '../projects/consults/use-pending-proposals';
 import type { WorkerEntry } from '../sessions/runtime/worker-sessions';
@@ -20,6 +22,8 @@ interface WaitingSession {
 
 export type NeedsYouItem =
   | WaitingSession
+  /** The person's own conversation with a shared bot. */
+  | ({ kind: 'bot'; id: string } & WaitingBotChat)
   | { kind: 'automation'; id: string; interaction: AutomationInteractionSummary }
   | ({ kind: 'proposal'; id: string } & Proposal)
   /** A change to a stored credential, or the use of one, that this person has to approve. */
@@ -38,6 +42,7 @@ export type NeedsYouItem =
 export interface NeedsYouSources {
   sessions: readonly SessionItem[];
   elsewhere?: readonly WaitingSession[];
+  botChats?: readonly WaitingBotChat[];
   interactions: readonly AutomationInteractionSummary[];
   projects?: readonly CloudProject[];
   issues?: readonly CloudIssue[];
@@ -60,7 +65,8 @@ export function waitingElsewhere(workers: Readonly<Record<string, WorkerEntry>>,
     workerId === active || !online
       ? []
       : waitingSessions(items).map((item) => {
-          const project = projects.find((p) => p.id === item.session.custom.projectId)?.name;
+          const found = projects.find((p) => p.id === item.session.custom.projectId);
+          const project = found && shownProjectName(workerId, found);
           return { ...item, id: `${workerId}:${item.id}`, elsewhere: { workerId, project } };
         }),
   );
@@ -106,10 +112,11 @@ export function assignedIssues(projects: readonly CloudProject[], issues: readon
 /** Everything waiting for this person. Stopped work comes first, then what teammates wait for, their own tasks and news. */
 export function needsYou(sources: NeedsYouSources): NeedsYouItem[] {
   const { sessions, elsewhere = [], interactions, projects = [], issues = [], libraries = [], drafts = [] } = sources;
-  const { handOffs, proposals = [], credentials = [], notices = [] } = sources;
+  const { handOffs, botChats = [], proposals = [], credentials = [], notices = [] } = sources;
   return [
     ...waitingSessions(sessions),
     ...elsewhere,
+    ...botChats.map((chat) => ({ kind: 'bot' as const, id: chat.entry.id, ...chat })),
     ...credentials.map((request) => ({ kind: 'credential' as const, id: request.id, request })),
     ...proposals.map((proposal) => ({ kind: 'proposal' as const, id: proposal.row.id, ...proposal })),
     ...interactions.map((interaction) => ({ kind: 'automation' as const, id: interaction.id, interaction })),
@@ -141,6 +148,7 @@ export function neededIn(
       const { noProject, projectId } = item.session.custom;
       return !item.elsewhere && !noProject && projectId === localId;
     }
+    if (item.kind === 'bot') return item.localId === localId;
     if (item.kind === 'automation') return runProject(item.interaction.runId) === localId;
     if (item.kind === 'taken') return item.held.projectId === sharedId;
     if (item.kind === 'proposal') return !item.elsewhere && item.home.projectId === localId;

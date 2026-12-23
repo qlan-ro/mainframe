@@ -37,9 +37,10 @@ function ManualCommand({ id, lead, command }: { id: string; lead: string; comman
       <Text className="text-mv-13 text-mv-text-3">{lead}</Text>
       <Pressable
         testID={`settings-${id}-cli-manual-command`}
+        accessibilityRole="button"
         accessibilityLabel={`Copy command ${command}`}
         onPress={() => void copyText(command, 'Command copied')}
-        className="mt-1.5 flex-row items-center rounded-lg bg-mv-chip-bg px-2.5 py-2"
+        className="mt-1.5 min-h-11 flex-row items-center rounded-lg bg-mv-chip-bg px-2.5 py-2"
       >
         <Text numberOfLines={2} className="flex-1 text-mv-12 text-mv-text" style={{ fontFamily: MV_MONO }}>
           {command}
@@ -58,6 +59,7 @@ function ManualCommand({ id, lead, command }: { id: string; lead: string; comman
 export function ProviderCliRow({ status }: { status: ProviderCliStatus }) {
   const id = status.adapterId;
   const [checking, setChecking] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const handleCheck = useCallback(() => {
@@ -74,16 +76,18 @@ export function ProviderCliRow({ status }: { status: ProviderCliStatus }) {
 
   const handleUpdate = useCallback(() => {
     setActionError(null);
+    setStarting(true);
     updateProviderCli(id)
       .then(applyProviderCliUpdateStarted)
       .catch((err: unknown) => {
         console.warn('[settings] cli update failed to start', err);
         setActionError(err instanceof Error ? err.message : 'Could not start the update');
-      });
+      })
+      .finally(() => setStarting(false));
   }, [id]);
 
   const run = status.update;
-  const running = run?.state === 'running';
+  const running = starting || run?.state === 'running';
   const name = MV_ADAPTERS[id]?.label ?? id;
 
   return (
@@ -103,7 +107,13 @@ export function ProviderCliRow({ status }: { status: ProviderCliStatus }) {
               : installMethodLabel(status.installMethod)}
           </Text>
         </View>
-        <Btn small testID={`settings-${id}-cli-check`} disabled={checking || running} onPress={handleCheck}>
+        <Btn
+          small
+          accessibilityLabel={`Check ${name} for updates`}
+          testID={`settings-${id}-cli-check`}
+          disabled={checking || running}
+          onPress={handleCheck}
+        >
           {checking ? 'Checking…' : 'Check'}
         </Btn>
       </View>
@@ -128,7 +138,7 @@ export function ProviderCliRow({ status }: { status: ProviderCliStatus }) {
       ) : null}
 
       {actionError ? (
-        <Text testID={`settings-${id}-cli-error`} className="mt-2 text-mv-13 text-mv-red">
+        <Text accessibilityRole="alert" testID={`settings-${id}-cli-error`} className="mt-2 text-mv-13 text-mv-red">
           {actionError}
         </Text>
       ) : null}

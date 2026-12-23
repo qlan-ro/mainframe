@@ -137,6 +137,12 @@ describe('DaemonSheet', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('puts the manage button beside its row, where a screen reader reaches it', () => {
+    const { getAllByRole } = render(<DaemonSheet visible onClose={vi.fn()} onAddServer={vi.fn()} />);
+    const [manage] = getAllByRole('button', { name: /^Manage / });
+    expect(manage!.parentElement!.closest('button')).toBeNull();
+  });
+
   it('does not call switchServer when tapping the already-active row', () => {
     const { getByTestId } = render(<DaemonSheet visible onClose={vi.fn()} onAddServer={vi.fn()} />);
     fireEvent.click(getByTestId('daemon-sheet-row-s1'));

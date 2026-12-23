@@ -1,4 +1,5 @@
 mod signals;
+mod titles;
 mod validation;
 
 use axum::http::StatusCode;

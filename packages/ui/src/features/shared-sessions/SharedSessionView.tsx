@@ -10,7 +10,7 @@ import { TRANSCRIPT_WIDTH_VAR } from '../chat/thread/TranscriptWidthHandle';
 import { ActionIcon } from '../session-actions/ActionIcon';
 import { DeviceNotice, FollowNotice } from './FollowNotice';
 import { SharedTranscript } from './SharedTranscript';
-import type { FollowPort, SharedFrame } from './types';
+import { shareTitle, type FollowPort, type SharedFrame } from './types';
 import { useFollowSession } from './use-follow-session';
 
 export interface SharedSessionViewProps {
@@ -45,15 +45,18 @@ function ForkAction({ follow }: { follow: Follow }) {
   );
 }
 
-function Header({ follow, owner, projectId }: { follow: Follow; owner?: string; projectId: string }) {
+type HeaderProps = Pick<SharedSessionViewProps, 'share' | 'owner' | 'projectId'> & { follow: Follow };
+
+function Header({ follow, share, owner, projectId }: HeaderProps) {
   const { frame, absence } = follow;
   const over = absence === 'ended' || absence === 'changed' || absence === 'removed';
+  const listed = over ? 'Shared session' : shareTitle(share);
   const access = owner ? `Shared by ${owner} · Read-only` : 'Read-only';
   return (
     <GuestHeader
       kind="session"
       projectId={projectId}
-      name={frame ? frame.title || 'Untitled session' : 'Shared session'}
+      name={frame ? frame.title || 'Untitled session' : listed}
       note={over ? 'No longer available' : access}
     >
       {frame && (
@@ -134,7 +137,7 @@ export function SharedSessionView({ port, share, projectId, owner, onOpenFork }:
       data-testid="shared-session"
       className="flex min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground"
     >
-      <Header follow={follow} owner={owner} projectId={projectId} />
+      <Header follow={follow} share={share} owner={owner} projectId={projectId} />
       {onOpenFork && <ForkNotice onOpen={onOpenFork} />}
       {forkError && (
         <Alert variant="fail" className="m-3 w-auto shrink-0" data-testid="shared-session-fork-error">

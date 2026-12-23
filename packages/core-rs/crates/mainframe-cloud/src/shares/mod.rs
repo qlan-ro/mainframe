@@ -1,5 +1,6 @@
 pub(crate) mod read;
 pub(crate) mod source;
+pub(crate) mod title;
 
 use std::collections::HashSet;
 
@@ -23,6 +24,7 @@ pub(crate) struct NewShare {
     audience: String,
     #[serde(default)]
     membership_ids: Vec<String>,
+    title: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -167,8 +169,8 @@ pub(crate) fn create(
     }
     let id = new_id();
     let inserted = tx.execute(
-        "INSERT INTO shares (id, project_id, source_id, owner_id, request_id, audience, created_at, worker_id)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+        "INSERT INTO shares (id, project_id, source_id, owner_id, request_id, audience, created_at, worker_id, title)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
          ON CONFLICT(owner_id, source_id) WHERE revoked_at IS NULL DO NOTHING",
         params![
             id,
@@ -178,7 +180,8 @@ pub(crate) fn create(
             input.request_id,
             input.audience,
             now(),
-            input.worker_id
+            input.worker_id,
+            input.title.as_deref().and_then(title::clean)
         ],
     )?;
     if inserted == 0 {

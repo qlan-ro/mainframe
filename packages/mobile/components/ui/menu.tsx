@@ -65,7 +65,9 @@ export function Menu({ visible, onClose, rows, width = 250, style, testID = 'men
   const top = Math.min(Math.max(anchorPageY ?? 0, MENU_EDGE_MARGIN) - rootY, maxTop);
 
   const panel = (
+    // A pressable is one element to a screen reader, which would hide the rows inside it.
     <Pressable
+      accessible={false}
       onLayout={onPanelLayout}
       onPress={(e) => e.stopPropagation()}
       style={[
@@ -95,11 +97,13 @@ export function Menu({ visible, onClose, rows, width = 250, style, testID = 'men
             <Pressable
               key={row.label}
               testID={`${testID}-row-${row.label}`}
+              accessibilityRole="menuitem"
+              accessibilityLabel={row.label}
               onPress={() => {
                 onClose();
                 row.onPress?.();
               }}
-              className={`flex-row items-center justify-between px-4 py-[11px] ${
+              className={`min-h-11 flex-row items-center justify-between px-4 py-[11px] ${
                 i > 0 && !prevSep ? 'border-t-hairline border-mv-hairline' : ''
               }`}
             >
@@ -113,7 +117,14 @@ export function Menu({ visible, onClose, rows, width = 250, style, testID = 'men
   );
 
   const content = (
-    <Pressable testID={`${testID}-backdrop`} onPress={onClose} className="absolute inset-0">
+    <Pressable
+      testID={`${testID}-backdrop`}
+      accessible={false}
+      accessibilityViewIsModal
+      onAccessibilityEscape={onClose}
+      onPress={onClose}
+      className="absolute inset-0"
+    >
       <View className="absolute inset-0" style={{ backgroundColor: hexAlpha(HEX_BLACK, 0.14) }} />
       <BlurView intensity={6} tint="dark" style={{ position: 'absolute', inset: 0 }} />
       {anchored ? (

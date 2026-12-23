@@ -27,7 +27,7 @@ const link = (workerId: string, localId: string, membershipId = NORTHWIND.member
   );
 
 async function signIn() {
-  const { transport } = fakeCloud([makeShare()]);
+  const { transport } = fakeCloud([makeShare({ title: 'Pricing copy' })]);
   const account = {
     profile: { id: 'acc-olivia', name: 'Olivia', email: 'olivia@example.test' },
     api: {
@@ -68,7 +68,7 @@ afterEach(() => {
 const onScreen = () => screen.getByTestId('on-screen').textContent;
 const selected = () =>
   [...document.querySelectorAll('[data-slot="sidebar-menu"] [data-active="true"]')].map((row) => row.textContent);
-const shared = async () => (await screen.findByText('Shared session')).closest('button')!;
+const shared = async () => (await screen.findByText('Pricing copy')).closest('button')!;
 
 async function follow() {
   link('local', 'p-local');
@@ -81,7 +81,7 @@ async function follow() {
 it('lists what a teammate shares under its project with their name, and selects it while it is followed', async () => {
   await follow();
   expect(await shared()).toHaveTextContent('James');
-  expect(selected()).toEqual([expect.stringContaining('Shared session')]);
+  expect(selected()).toEqual([expect.stringContaining('Pricing copy')]);
 });
 
 it.each<[string, () => void, string]>([

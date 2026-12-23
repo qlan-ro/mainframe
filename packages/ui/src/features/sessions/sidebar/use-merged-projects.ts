@@ -3,6 +3,7 @@ import type { Project } from '@qlan-ro/mainframe-types';
 import { useIsConnected } from '@/app/ConnectionStatusContext';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useStableList } from '@/lib/use-stable-list';
+import { placeKey, underOwnNames } from '@/store/project-names';
 import { copyKey, linkedCopies, useSharedWork } from '../../cloud/workspace';
 import { listWorkerBindings, subscribeWorkerBindings } from '../run-on/worker-bindings';
 import { useWorkerSessions } from '../runtime/worker-sessions';
@@ -11,7 +12,6 @@ import { mergeProjects, type ProjectPlace, type SidebarProject, type WorkerProje
 
 const sameLists = (a: WorkerProjects, b: WorkerProjects) =>
   a.workerId === b.workerId && a.online === b.online && a.projects === b.projects;
-export const placeKey = (workerId: string, projectId: string) => `${workerId}\n${projectId}`;
 
 function useLinks(projects: readonly SidebarProject[]) {
   const work = useSharedWork();
@@ -26,9 +26,10 @@ function useLinks(projects: readonly SidebarProject[]) {
       ),
     );
     const keyOf = (place: ProjectPlace) => placeKey(place.workerId, place.projectId);
+    const isPair = (original: ProjectPlace, copy: ProjectPlace) => pairs.has([keyOf(original), keyOf(copy)].join('\n'));
     return {
-      confirmed: (a: ProjectPlace, b: ProjectPlace) =>
-        pairs.has([keyOf(a), keyOf(b)].join('\n')) || pairs.has([keyOf(b), keyOf(a)].join('\n')),
+      confirmed: (a: ProjectPlace, b: ProjectPlace) => isPair(a, b) || isPair(b, a),
+      standsFor: (copy: ProjectPlace, original: ProjectPlace) => isPair(original, copy),
       cloudOf: (place: ProjectPlace) => copies.get(copyKey(place.workerId, place.projectId)),
       sharedName: (cloud: string) => work?.snapshot?.projects.find(({ id }) => id === cloud)?.name,
     };
@@ -43,14 +44,16 @@ export function useMergedProjects(own: readonly Project[]): SidebarProject[] {
   const ready = useOwnListReady();
   const connected = useIsConnected();
   const links = useLinks(own);
+  // The names come out of this list, so it can't start from the ones it gave.
+  const listed = useMemo(() => underOwnNames(own), [own]);
   const lists = useMemo(() => {
     const order = ids.includes(active) ? ids : [...ids, active];
     return order.flatMap((workerId) => {
-      if (workerId === active && (ready || own.length > 0)) return [{ workerId, online: connected, projects: own }];
+      if (workerId === active && (ready || own.length > 0)) return [{ workerId, online: connected, projects: listed }];
       const entry = workers[workerId];
       return entry ? [{ workerId, online: entry.online, projects: entry.projects }] : [];
     });
-  }, [ids, active, ready, connected, own, workers]);
+  }, [ids, active, ready, connected, own, listed, workers]);
   // A session that changes on another worker must not rebuild the projects.
   const current = useStableList(lists, sameLists);
   return useMemo(() => mergeProjects(current, active, links), [current, active, links]);

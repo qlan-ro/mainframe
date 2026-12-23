@@ -96,7 +96,7 @@ export async function getActiveDaemonTarget() {
   return { serverId, label: server.label, baseUrl: normalizeUrl(server.host), token: await getToken(server.id) };
 }
 
-// ── Compat shims: welcome.tsx / _layout.tsx / settings still call these ────────
+// ── Compat shims: welcome.tsx / _layout.tsx still call these ────────
 export const getAuthToken = getActiveToken;
 export const getDaemonUrl = getActiveBaseUrl;
 
@@ -144,15 +144,6 @@ export async function removePairedServer(serverId: string): Promise<void> {
     .catch(() => {
       /* expected: an offline daemon keeps the token until the desktop removes this device */
     });
-}
-
-/** "Change URL" / disconnect: drop the active server and wipe its token. Device id stays global. */
-export async function clearAuth(): Promise<void> {
-  await ensureAuthReady();
-  const { activeId } = useServersStore.getState();
-  if (activeId) await removePairedServer(activeId);
-  await SecureStore.deleteItemAsync(LEGACY_URL_KEY);
-  await SecureStore.deleteItemAsync(LEGACY_TOKEN_KEY);
 }
 
 // ── Unauthorized event hook (still exported for _layout subscription) ──────────

@@ -59,6 +59,18 @@ it('names whose device it is, and removes it once that is confirmed', async () =
   await waitFor(() => expect(screen.queryByRole('region', { name: 'Trusted devices' })).toBeNull());
 });
 
+it('lists a device once for somebody who joined twice, and removes all its trust', async () => {
+  const twice = [peer({ membershipId: 'mem-ended', trustedAt: '2026-12-01T09:00:00Z' }), peer()];
+  local.trusted.mockResolvedValue(twice);
+  render(app());
+  await waitFor(() => expect(screen.getAllByText('Olivia’s device')).toHaveLength(1));
+  expect(screen.getByTestId('trusted-device-local-key-laptop')).toHaveTextContent('Trusted Dec 20, 2026');
+  await openMenu('trusted-device-local-key-laptop');
+  await click('trusted-device-local-key-laptop-remove');
+  await click('trusted-device-remove-confirm');
+  expect(local.distrust.mock.calls.flat()).toEqual(expect.arrayContaining(twice));
+});
+
 it('keeps the device and says why when it couldn’t be removed', async () => {
   local.distrust.mockRejectedValue(new Error('Could not connect to the local worker.'));
   render(app());

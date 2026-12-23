@@ -32,7 +32,7 @@ export function useSharedDirectoryPolling() {
   return useSharedDirectory();
 }
 
-function follow(link: BotLink, apply: (sessions: BotSessionSummary[]) => void) {
+function follow(link: BotLink, apply: (next: SharedSessions) => void, failed: () => void) {
   let stopped = false;
   let reading = false;
   const stop = whileActive(() => {
@@ -41,11 +41,13 @@ function follow(link: BotLink, apply: (sessions: BotSessionSummary[]) => void) {
     link.sessions().then(
       (sessions) => {
         reading = false;
-        if (!stopped) apply(sessions);
+        if (!stopped) apply({ sessions, offline: false });
       },
       (error: unknown) => {
         reading = false;
-        if (!stopped && accessLost(error)) apply([]);
+        if (stopped) return;
+        if (accessLost(error)) apply({ sessions: [], offline: false });
+        else failed();
       },
     );
   });
@@ -56,9 +58,14 @@ function follow(link: BotLink, apply: (sessions: BotSessionSummary[]) => void) {
   };
 }
 
+/** `sessions` is missing until the bot's worker has listed them once. `offline` is set while it doesn't answer. */
+export type SharedSessions = { sessions?: BotSessionSummary[]; offline: boolean };
+
+const UNREAD: SharedSessions = { offline: false };
+
 export function useSharedSessions(entry: SharedProject, bot: SharedBot) {
   const account = useCloudAccount((s) => s.account);
-  const [sessions, setSessions] = useState<BotSessionSummary[]>([]);
+  const [listed, setListed] = useState(UNREAD);
   const projectId = entry.project.id;
   const membershipId = entry.project.membershipId;
   useEffect(() => {
@@ -69,11 +76,11 @@ export function useSharedSessions(entry: SharedProject, bot: SharedBot) {
     } catch {
       return;
     }
-    const stop = follow(link, setSessions);
+    const stop = follow(link, setListed, () => setListed((last) => ({ ...last, offline: true })));
     return () => {
       stop();
-      setSessions([]);
+      setListed(UNREAD);
     };
   }, [account, projectId, membershipId, bot.id]);
-  return sessions;
+  return listed;
 }

@@ -27,13 +27,11 @@ impl Ending {
     }
 }
 
+/// When the chat last changed and its title, as last read.
+pub(super) type Seen = Option<(String, Option<String>)>;
+
 /// Reloads history only when the chat changed since `seen`, unless a viewer needs the frame.
-pub(super) async fn inspect(
-    ctx: &AppCtx,
-    source: &Source,
-    seen: &mut Option<String>,
-    full: bool,
-) -> Health {
+pub(super) async fn inspect(ctx: &AppCtx, source: &Source, seen: &mut Seen, full: bool) -> Health {
     let manager = &ctx.chat.chat_manager;
     let chat = match manager.try_get_chat(&source.chat_id) {
         Ok(Some(chat)) => chat,
@@ -43,14 +41,20 @@ pub(super) async fn inspect(
     if !frame::shareable(&chat) {
         return Health::End(Ending::Stopped);
     }
-    if !full && seen.as_ref() == Some(&chat.updated_at) {
+    let now = Some((chat.updated_at.clone(), chat.title.clone()));
+    if !full && *seen == now {
         return Health::Live(None);
     }
-    let Ok(messages) = manager.try_get_messages(&source.chat_id, false).await else {
+    let messages = if full {
+        manager.try_get_live_messages(&source.chat_id).await
+    } else {
+        manager.try_get_messages(&source.chat_id, false).await
+    };
+    let Ok(messages) = messages else {
         return Health::Retry;
     };
     let working = manager.is_chat_working(&source.chat_id);
-    let Ok(current) = frame::assemble(&chat, &messages, working, Some(&source.title)) else {
+    let Ok(current) = frame::assemble(&chat, &messages, working) else {
         return Health::Retry;
     };
     if current.is_empty() {
@@ -62,6 +66,6 @@ pub(super) async fn inspect(
         Ok(true) if !current.reviewed(source) => return Health::End(Ending::HistoryChanged),
         Ok(true) => {}
     }
-    *seen = Some(chat.updated_at);
+    *seen = now;
     Health::Live(Some(current))
 }

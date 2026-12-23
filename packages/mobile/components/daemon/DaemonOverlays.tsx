@@ -80,7 +80,7 @@ function WorkerFallback({
       {canBrowse && (
         <View className="mt-2.5 w-full max-w-[360px] self-center px-6">
           <Btn kind="secondary" testID="daemon-overlays-projects" onPress={() => router.navigate('/(tabs)/projects')}>
-            Browse Projects
+            Browse projects
           </Btn>
         </View>
       )}
@@ -91,7 +91,7 @@ function WorkerFallback({
 /**
  * Full-screen opaque overlays for the active server's failure states — supersedes
  * `ConnectionOverlay`'s single generic state now that status is per-server.
- * "Switch Worker" opens the same `DaemonSheet` switcher as the header pill, so its
+ * "Switch worker" opens the same `DaemonSheet` switcher as the header pill, so its
  * row menu (rename/re-pair/remove) is wired here too.
  */
 export function DaemonOverlays({ force = false }: { force?: boolean } = {}) {

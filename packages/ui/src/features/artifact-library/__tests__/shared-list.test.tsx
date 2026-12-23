@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { CloudArtifact } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
-import { listArtifactDrafts } from '@/lib/api/artifacts';
+import { getArtifactDraft, listArtifactDrafts, markArtifactPublished } from '@/lib/api/artifacts';
 import { useCloudAccount, type Account } from '../../cloud/account';
 import { CloudSync, bindLocalProject, refreshCloud } from '../../cloud/workspace';
 import {
@@ -45,9 +45,10 @@ const transport: Account['transport'] = async ({ method, path, body }) => {
     artifacts = artifacts.map((a) => (a.id === id ? { ...a, ...JSON.parse(JSON.stringify(body)) } : a));
     return { status: 200, body: { data: artifacts.find((a) => a.id === id) } };
   }
+  if (method === 'POST') return { status: 201, body: { data: snapshot(1).version } };
   if (path.endsWith('artifact-folders')) return { status: 200, body: { data: [{ id: 'launch', name: 'Launch' }] } };
   if (path.includes('review')) return { status: 200, body: { data: reviews } };
-  if (id) return { status: 200, body: { data: snapshot(2) } };
+  if (id || /\/versions\/\d+$/.test(path)) return { status: 200, body: { data: snapshot(id ? 2 : 1) } };
   return { status: 200, body: { data: artifacts } };
 };
 
@@ -139,6 +140,20 @@ it('shows a teammate’s publication when an open library regains focus', async 
   artifacts = [artifact('faq', 'Support FAQ')];
   fireEvent.focus(window);
   expect(await screen.findByTestId('published-item-faq')).toBeVisible();
+});
+
+it('shows the published version once a draft is published', async () => {
+  const own = { ...draft, projectId: 'local', title: 'Interview notes' };
+  vi.mocked(getArtifactDraft).mockResolvedValue(own);
+  vi.mocked(markArtifactPublished).mockImplementation(async (_, __, { base }) => ({ ...own, base }));
+  const { user } = open();
+  await user.click(await screen.findByTestId('artifact-library-draft-draft'));
+  await waitFor(() => expect(screen.getByTestId('draft-publish')).toBeEnabled());
+  await user.click(screen.getByTestId('draft-publish'));
+  await screen.findByLabelText('Folder');
+  await user.click(screen.getByTestId('published-submit'));
+  expect(await screen.findByText('Published v1')).toBeVisible();
+  expect(screen.queryByTestId('draft-publish')).toBeNull();
 });
 
 it('says whose artifacts it shows and can be closed while it still loads', async () => {

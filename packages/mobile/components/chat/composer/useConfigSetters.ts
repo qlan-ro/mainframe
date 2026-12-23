@@ -12,6 +12,7 @@ import {
 import { useChatsStore } from '../../../store/chats';
 import { useDraftSessionStore } from '../../../store/draft-session';
 import { holdConfigValue, releaseConfigValue } from '../../../store/session-config';
+import { showToast } from '../../../store/toast';
 import { setChatOption } from '../../../lib/acp-session-config';
 import { switchProviderWithConfirm } from '../../../lib/switch-provider';
 import { patchChatConfig } from './config-api';
@@ -30,6 +31,12 @@ export interface ConfigSetterContext {
   allSettings: Record<string, ProviderConfig>;
   /** Reads the model's defaults again once the session runs it. */
   acknowledgeModel: () => void;
+}
+
+/** The control goes back to its old value by itself; without a word that reads as a tap that missed. */
+function refused(setting: string, err: unknown) {
+  console.warn(`[composer] changing the ${setting} failed:`, err);
+  showToast(`Could not change the ${setting}`);
 }
 
 /** Writes the draft or the chat record; while the session lists its settings, a change shows over that list instead. */
@@ -54,13 +61,13 @@ function useWrites({ chatId, isDraft, chat, realChat, live }: ConfigSetterContex
 
   // A refusal puts the shown value back and resolves false. The page's next list settles a held value.
   const send = useCallback(
-    (configId: string, value: SessionConfigValue, revert: Partial<Chat>, label: string) => {
+    (configId: string, value: SessionConfigValue, revert: Partial<Chat>, setting: string) => {
       if (!realChat) return Promise.resolve(false);
       if (live) holdConfigValue(chatId, configId, value);
       return setChatOption(realChat, configId, value).then(
         () => true,
         (err: unknown) => {
-          console.warn(`[composer] ${label} failed:`, err);
+          refused(setting, err);
           if (live) releaseConfigValue(chatId, configId, value);
           else writeRecord(revert);
           return false;
@@ -83,11 +90,11 @@ function useModelSetters(context: ConfigSetterContext, writes: ReturnType<typeof
       (inPlace ? update : writeRecord)({ adapterId: providerId, model: nextModelId });
       if (isDraft) return;
       if (inPlace) {
-        void send(SESSION_CONFIG_IDS.model, nextModelId, prev, 'setModel').then((ok) => ok && acknowledgeModel());
+        void send(SESSION_CONFIG_IDS.model, nextModelId, prev, 'model').then((ok) => ok && acknowledgeModel());
         return;
       }
       patchChatConfig(chatId, { adapterId: providerId, model: nextModelId }).then(acknowledgeModel, (err) => {
-        console.warn('[composer] setModel failed:', err);
+        refused('model', err);
         writeRecord(prev);
       });
     },
@@ -125,7 +132,7 @@ function useTuningSetters({ isDraft, chat }: ConfigSetterContext, { update, send
       const prev = { effort: chat?.effort ?? null, sessionEffort: chat?.sessionEffort };
       update({ effort: next, ...(chat?.sessionEffort !== undefined && { sessionEffort: next }) });
       if (isDraft) return;
-      void send(SESSION_CONFIG_IDS.effort, next, prev, 'setEffort');
+      void send(SESSION_CONFIG_IDS.effort, next, prev, 'effort');
     },
     [isDraft, chat, update, send],
   );
@@ -134,7 +141,7 @@ function useTuningSetters({ isDraft, chat }: ConfigSetterContext, { update, send
       const prev = (chat?.permissionMode ?? 'default') as ExecutionMode;
       update({ permissionMode: mode });
       if (isDraft) return;
-      void send(SESSION_CONFIG_IDS.mode, mode, { permissionMode: prev }, 'setPermission');
+      void send(SESSION_CONFIG_IDS.mode, mode, { permissionMode: prev }, 'permission mode');
     },
     [isDraft, chat, update, send],
   );
@@ -143,7 +150,7 @@ function useTuningSetters({ isDraft, chat }: ConfigSetterContext, { update, send
       const prev = chat?.[key] ?? null;
       update({ [key]: on });
       if (isDraft) return;
-      void send(FEATURE_CONFIG_IDS[key], on, { [key]: prev }, `setFeature(${key})`);
+      void send(FEATURE_CONFIG_IDS[key], on, { [key]: prev }, 'feature');
     },
     [isDraft, chat, update, send],
   );
@@ -151,7 +158,7 @@ function useTuningSetters({ isDraft, chat }: ConfigSetterContext, { update, send
     const next = !chat?.planMode;
     update({ planMode: next });
     if (isDraft) return;
-    void send(SESSION_CONFIG_IDS.plan, next, { planMode: !next }, 'togglePlan');
+    void send(SESSION_CONFIG_IDS.plan, next, { planMode: !next }, 'plan mode');
   }, [isDraft, chat, update, send]);
   return { setEffort, setPermission, setFeature, togglePlan };
 }

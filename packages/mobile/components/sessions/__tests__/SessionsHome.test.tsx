@@ -1,6 +1,6 @@
 import React from 'react';
-import { render } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { SessionsHome, type SessionsHomeProps } from '../SessionsHome';
 
 const renderSession = vi.hoisted(() => vi.fn());
@@ -71,4 +71,39 @@ it('updates the changed session and reuses an equivalent unrelated row', () => {
 
   expect(screen.getByText('Updated inventory')).toBeTruthy();
   expect(renderSession.mock.calls).toEqual([['parent']]);
+});
+
+describe('with no rows', () => {
+  const empty = { ...props, activeSessions: [], recentSessions: [] };
+  const show = (extra: Partial<SessionsHomeProps>) => render(<SessionsHome {...empty} {...extra} />);
+
+  it.each([
+    ['No worker paired', { paired: false, failed: true }],
+    ['Couldn’t load sessions', { failed: true, filtered: true }],
+    ['No sessions match these filters.', { filtered: true }],
+    ['No sessions yet', {}],
+  ])('says "%s"', (title, extra) => {
+    show(extra);
+    expect(screen.getByText(title)).toBeTruthy();
+  });
+
+  it('loads again after a failure and clears the filters that hide everything', () => {
+    const onRefresh = vi.fn();
+    const onClearFilters = vi.fn();
+    const { rerender } = show({ failed: true, onRefresh });
+    fireEvent.click(screen.getByTestId('sessions-home-retry'));
+    expect(onRefresh).toHaveBeenCalledOnce();
+    rerender(<SessionsHome {...empty} filtered onClearFilters={onClearFilters} />);
+    fireEvent.click(screen.getByTestId('sessions-home-clear-filters'));
+    expect(onClearFilters).toHaveBeenCalledOnce();
+  });
+});
+
+it('stops searching when the search box closes', () => {
+  const onSearchChange = vi.fn();
+  render(<SessionsHome {...props} search="inv" onSearchChange={onSearchChange} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Search sessions' }));
+  expect(onSearchChange).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Close search' }));
+  expect(onSearchChange).toHaveBeenCalledWith('');
 });

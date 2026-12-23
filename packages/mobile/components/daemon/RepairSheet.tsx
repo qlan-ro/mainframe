@@ -102,12 +102,23 @@ export function RepairSheet({ visible, server, onClose }: RepairSheetProps) {
             onComplete={handleRepair}
           />
           {error ? (
-            <Text testID="repair-sheet-error" className="mt-2 text-center text-mv-13" style={{ color: t.red }}>
+            <Text
+              testID="repair-sheet-error"
+              accessibilityRole="alert"
+              className="mt-2 text-center text-mv-13"
+              style={{ color: t.red }}
+            >
               {error}
             </Text>
           ) : null}
           <View className="mt-5">
-            <Btn testID="repair-sheet-submit" kind="primary" onPress={handleRepair} disabled={loading}>
+            <Btn
+              testID="repair-sheet-submit"
+              kind="primary"
+              accessibilityLabel="Re-pair"
+              onPress={handleRepair}
+              disabled={loading}
+            >
               {loading ? (
                 <Spin testID="repair-sheet-spin" color={MV_LIGHT.onAccent} size={18} />
               ) : (

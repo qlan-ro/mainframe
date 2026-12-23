@@ -7,7 +7,8 @@ import { TranscriptQuoteContext } from '../chat/messages/use-quote-message';
 import { TranscriptThread } from '../chat/thread/TranscriptThread';
 import { toAuiMessages, type StoreMessage } from '../chat/view-model/aui-bridge';
 import { BotComposer } from './BotComposer';
-import { botMessages } from './bot-messages';
+import { TraceLine, TraceTitle } from '@/components/ui/trace';
+import { botMessages, stoppedWithoutSteps } from './bot-messages';
 import { quoteInDraft } from './drafts';
 import { RunControls } from './RunControls';
 import { SharedBotChatProvider, useSharedBotChat, type SharedBotChat } from './shared-bot-chat';
@@ -41,6 +42,11 @@ function SharedBotFooter() {
   const writable = !bot.removedAt && (!session || (session.kind === 'direct' && mine));
   return (
     <div className="grid min-h-0 grid-cols-1 gap-2 overflow-y-auto">
+      {session && stoppedWithoutSteps(session) && (
+        <TraceLine status="stopped" statusLabel="" data-testid="shared-bot-stopped">
+          <TraceTitle>Stopped</TraceTitle>
+        </TraceLine>
+      )}
       {session && (
         <RunControls session={session} initiator={mine} starter={starter} stop={stop} decide={decide} review={review} />
       )}
