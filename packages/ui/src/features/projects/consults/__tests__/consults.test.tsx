@@ -75,7 +75,7 @@ it('reviews a coordinator handoff inline, approves it once and stops the child f
   expect(fake.consult).not.toHaveBeenCalled();
 });
 
-it('shows a declined handoff as declined and offers only a retry for an approval that never started', async () => {
+it('shows a declined handoff as declined and can still decline an approval that never started', async () => {
   fake.handoffs.mockResolvedValue([{ ...proposal, status: 'pending' }]);
   fake.decideHandoff.mockResolvedValue({ ...proposal, status: 'declined' });
   const { unmount } = render(app());
@@ -88,6 +88,9 @@ it('shows a declined handoff as declined and offers only a retry for an approval
   fake.handoffs.mockResolvedValue([{ ...proposal, id: 'h2', status: 'approved' }]);
   render(app());
   expect(await screen.findByTestId('handoff-approve-h2')).toHaveTextContent('Try again');
-  expect(screen.queryByTestId('handoff-decline-h2')).toBeNull();
+  fake.decideHandoff.mockResolvedValue({ ...proposal, id: 'h2', status: 'declined' });
+  fireEvent.click(screen.getByTestId('handoff-decline-h2'));
+  expect(await screen.findByTestId('handoff-declined')).toBeInTheDocument();
+  expect(fake.decideHandoff).toHaveBeenLastCalledWith(42231, 'p', 'h2', 'decline', 'home');
   expect(fake.consult).not.toHaveBeenCalled();
 });
