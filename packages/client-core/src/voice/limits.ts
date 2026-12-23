@@ -7,6 +7,8 @@ export const LIVE_LIMIT_MS = 30 * 60_000;
 export const QUIET_IDLE_MS = 2 * 60_000;
 export const QUIET_WORKING_MS = 10 * 60_000;
 export const RECORDING_LIMIT_MS = 10 * 60_000;
+/** Two quick taps. No word is shorter, and OpenAI refuses a tenth of a second of audio. */
+export const RECORDING_MIN_MS = 300;
 
 /** How long a request waits for words still being transcribed, and how often it waits again when it has none. */
 export const LATE_WORDS_MS = 800;

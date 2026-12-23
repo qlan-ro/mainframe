@@ -20,11 +20,16 @@ export class TranscriptLog {
   takeUntil(offsetMs: number): string {
     const taken = this.fragments.filter(({ startMs }) => startMs <= offsetMs);
     this.fragments = this.fragments.filter(({ startMs }) => startMs > offsetMs);
-    return taken
-      .map(({ text }) => text)
-      .join('')
-      .replace(/\s+/g, ' ')
-      .trim();
+    return (
+      taken
+        .map(({ text }) => text)
+        .join('')
+        .replace(/\s+/g, ' ')
+        // A mark comes as a fragment of its own: after a stray space, or once its sentence was sent.
+        .replace(/\s+(?=[.,;:!?…])/g, '')
+        .replace(/^[\s.,;:!?…]+/, '')
+        .trim()
+    );
   }
 
   takeAll(): string {
