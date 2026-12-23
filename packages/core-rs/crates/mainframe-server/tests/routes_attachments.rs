@@ -131,17 +131,29 @@ async fn saves_a_valid_attachment_and_returns_metadata() {
 }
 
 #[tokio::test]
-async fn defaults_kind_to_file_for_non_image_media_type() {
+async fn anything_the_agents_cannot_take_inline_is_stored_as_a_file() {
     let server = spawn_test_server(None).await;
-    let res = post_attachments(
-        &server,
-        "c1",
-        json!({ "attachments": [{ "name": "doc.txt", "mediaType": "text/plain", "data": "aGVsbG8=" }] }),
-    )
-    .await;
-    assert_eq!(res.status(), StatusCode::OK);
-    let body: Value = res.json().await.unwrap();
-    assert_eq!(body["data"]["attachments"][0]["kind"], "file");
+    for (media_type, requested, stored) in [
+        ("text/plain", None, "file"),
+        ("image/svg+xml", None, "file"),
+        ("image/heic", None, "file"),
+        ("image/heic", Some("image"), "file"),
+        ("image/png", Some("file"), "file"),
+        ("image/webp", None, "image"),
+    ] {
+        let mut item = small_image();
+        item["mediaType"] = json!(media_type);
+        if let Some(kind) = requested {
+            item["kind"] = json!(kind);
+        }
+        let res = post_attachments(&server, "c1", json!({ "attachments": [item] })).await;
+        assert_eq!(res.status(), StatusCode::OK);
+        let body: Value = res.json().await.unwrap();
+        assert_eq!(
+            body["data"]["attachments"][0]["kind"], stored,
+            "{media_type} {requested:?}"
+        );
+    }
 }
 
 #[tokio::test]

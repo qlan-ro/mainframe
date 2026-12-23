@@ -391,7 +391,7 @@ Source: `routes/attachments.rs`.
 
 | Method & Path | Purpose | Request | Response |
 |---|---|---|---|
-| `POST /api/chats/{id}/attachments` | Upload one or more attachments | `{ attachments: [{ name, mediaType, sizeBytes?, data, kind?, originalPath? }] }` | Stored attachment metadata |
+| `POST /api/chats/{id}/attachments` | Upload one or more attachments | `{ attachments: [{ name, mediaType, sizeBytes?, data, kind?, originalPath? }] }` | Stored attachment metadata. Only PNG, JPEG, GIF and WebP get `kind: "image"`; the agent gets the path of every other file |
 | `GET /api/chats/{chatId}/attachments/{attachmentId}` | Serve an attachment's bytes | — | Raw bytes, `Content-Type` from `mediaType` |
 
 `data` is base64; count/size/media-type limits are enforced server-side (over

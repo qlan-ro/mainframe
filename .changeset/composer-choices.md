@@ -18,3 +18,5 @@ When a session refuses a change of permission mode, effort or feature, the app s
 Antigravity chats without a chosen model keep the thinking level of the model they run on, and start even if your preferred level isn't available there.
 
 The context meter no longer shows an old number after you switch a chat to another provider or approve a plan with Clear context. It fills in again when the new session reports its usage.
+
+SVG, HEIC and other images an agent cannot read directly are now passed to it as files, so the message no longer fails.
