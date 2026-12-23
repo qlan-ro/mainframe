@@ -117,7 +117,7 @@ it('says nothing about voice or templates in a shared project that has no shared
 });
 
 it.each([
-  ['owner', ['Invite with a link…', 'Add project worker', 'New bot…']],
+  ['owner', ['Invite with a link…', 'Add project worker…', 'New bot…']],
   ['member', [undefined, undefined, 'New bot…']],
 ] as const)('keeps each tab’s add button on the tab line for the %s', async (role, labels) => {
   await signIn(role);
