@@ -4,6 +4,7 @@ import type { Scope } from './audience';
 import { botOrigin } from './endpoint';
 import type { BotLink } from './gateway';
 import { shareLink } from './shared-link';
+import { sawSession } from './use-bot-sessions';
 import { windowVisibility } from './window-visibility';
 import { errorText, type BotDecision } from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
 
@@ -34,6 +35,11 @@ export function useBotSession(scope: Scope, bot: SharedBot, sessionId: string | 
       setState({ status: 'loading' });
     };
   }, [scope.account, projectId, mine, bot.id, sessionId, origin.error]);
+
+  const session = state.status === 'ready' ? state.session : undefined;
+  useEffect(() => {
+    if (session) sawSession(bot.id, session);
+  }, [bot.id, session]);
 
   const send = useCallback(
     async (question: string, requestId: string) => {

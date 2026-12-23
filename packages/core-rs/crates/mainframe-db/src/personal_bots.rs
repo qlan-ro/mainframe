@@ -11,23 +11,29 @@ use crate::DbError;
 use crate::project_bots::{NameHolder, ProjectBotsRepository};
 
 impl ProjectBotsRepository {
-    /// Who already holds `bot.name`. A personal specialist needs a name no
+    /// Who already holds `name`. A personal specialist needs a name no
     /// project bot uses; a project bot needs one no personal specialist uses.
-    pub(crate) fn name_holder(&self, bot: &NewProjectBot) -> Result<Option<NameHolder>, DbError> {
+    /// `own` is the personal definition being renamed.
+    pub(crate) fn name_holder(
+        &self,
+        name: &str,
+        personal: bool,
+        own: Option<&str>,
+    ) -> Result<Option<NameHolder>, DbError> {
         let db = self.connection();
-        let personal: bool = db.query_row(
+        let taken: bool = db.query_row(
             "SELECT EXISTS (SELECT 1 FROM personal_bots WHERE name = ?1 COLLATE NOCASE \
-             AND removed_at IS NULL)",
-            [&bot.name],
+             AND removed_at IS NULL AND id IS NOT ?2)",
+            params![name, own],
             |row| row.get(0),
         )?;
-        if personal {
+        if taken {
             return Ok(Some(NameHolder::Personal));
         }
-        if !bot.personal {
+        if !personal {
             return Ok(None);
         }
-        if bot.name.eq_ignore_ascii_case(COORDINATOR_NAME) {
+        if name.eq_ignore_ascii_case(COORDINATOR_NAME) {
             return Ok(Some(NameHolder::Coordinator));
         }
         let project: Option<String> = db
@@ -35,7 +41,7 @@ impl ProjectBotsRepository {
                 "SELECT p.name FROM project_bots b JOIN projects p ON p.id = b.project_id \
                  WHERE b.project_id <> ?1 AND b.personal_id IS NULL AND b.removed_at IS NULL \
                  AND b.name = ?2 COLLATE NOCASE ORDER BY b.created_at LIMIT 1",
-                params![NO_PROJECT_ID, bot.name],
+                params![NO_PROJECT_ID, name],
                 |row| row.get(0),
             )
             .optional()?;

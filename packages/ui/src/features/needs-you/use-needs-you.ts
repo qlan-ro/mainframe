@@ -14,7 +14,7 @@ import { listedThreadItemsToSessionItems } from '../sessions/view-model/task-cha
 import { needsYou, waitingElsewhere, type NeedsYouItem } from './needs-you';
 import { useNoticeItems } from './use-notice-items';
 
-/** What waits for this person: in every project of this worker, in every shared one, and in sessions on other workers. */
+/** What waits for this person: in every project of this worker, in every shared one, in sessions on other workers and with shared bots. */
 export function useNeedsYou(): NeedsYouItem[] {
   const threads = useThreadItems();
   const workers = useWorkerSessions((s) => s.workers);

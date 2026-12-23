@@ -3,9 +3,7 @@ import type { ProjectBot } from '@qlan-ro/mainframe-types';
 import type { CloudProject, CloudTransport } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { createCloudTemplatesApi, type CloudBotTemplate } from '@qlan-ro/mainframe-client-core/api/cloud-templates';
 import { mfToast } from '@/lib/toast';
-import { useProjectSettings } from '../projects/project-settings-store';
-import { SettingsSection } from '../settings/panes/shared/SettingsSection';
-import { CopyTemplateDialog } from './CopyTemplateDialog';
+import { NewBotDialog } from '../projects/NewBotDialog';
 import { PublishTemplateDialog } from './PublishTemplateDialog';
 import { TemplateList } from './TemplateList';
 import { formatCloudError } from '../cloud-team/cloud-errors';
@@ -19,7 +17,6 @@ export interface BotTemplatesProps {
   sharing?: ProjectBot;
   onShareClosed: () => void;
   localId: string;
-  port: number;
 }
 
 interface ListState {
@@ -72,29 +69,23 @@ function useProjectTemplates(transport: CloudTransport, project: CloudProject) {
 }
 
 export function BotTemplates(props: BotTemplatesProps) {
-  const { transport, project, bots, sharing, onShareClosed, localId, port } = props;
+  const { transport, project, bots, sharing, onShareClosed, localId } = props;
   const { api, state, reload, upsert } = useProjectTemplates(transport, project);
   const [replaceTarget, setReplaceTarget] = useState<CloudBotTemplate | null>(null);
   const [copyTarget, setCopyTarget] = useState<CloudBotTemplate | null>(null);
   const isOwner = project.role === 'owner';
-  const { templateAsked, templateShown } = useProjectSettings();
   return (
-    <SettingsSection
-      title="Templates"
-      testId="bot-templates-section"
-      description="Bots the owner shares as a starting point. Creating one gives you your own private copy."
-    >
+    <>
       <TemplateList {...state} isOwner={isOwner} onRetry={reload} onCopy={setCopyTarget} onReplace={setReplaceTarget} />
       {isOwner && (
         <PublishTemplateDialog
-          open={!!sharing || !!replaceTarget || templateAsked}
+          open={!!sharing || !!replaceTarget}
           api={api}
           bots={sharing ? [sharing] : bots}
           templates={state.templates}
           initialTarget={replaceTarget}
           onClose={() => {
             setReplaceTarget(null);
-            templateShown();
             onShareClosed();
           }}
           onSaved={(saved) => {
@@ -104,15 +95,7 @@ export function BotTemplates(props: BotTemplatesProps) {
           onConflictReload={reload}
         />
       )}
-      <CopyTemplateDialog
-        template={copyTarget}
-        localId={localId}
-        port={port}
-        onClose={() => setCopyTarget(null)}
-        onCreated={(created) => {
-          mfToast.success(`Created private bot ${created?.name ?? copyTarget?.name ?? ''}`.trim());
-        }}
-      />
-    </SettingsSection>
+      {copyTarget && <NewBotDialog id={localId} template={copyTarget} close={() => setCopyTarget(null)} />}
+    </>
   );
 }

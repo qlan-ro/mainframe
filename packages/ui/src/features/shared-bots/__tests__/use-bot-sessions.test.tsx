@@ -5,15 +5,13 @@ import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import { setOnScreen } from '../../cloud/project-poll';
 import { closeSharedBot, openDirectConversation } from '../api';
 import type { Scope } from '../audience';
-import { useBotSessions } from '../use-bot-sessions';
+import { sawSession, useBotSessions } from '../use-bot-sessions';
 
 const base = {
   projectId: 'northwind',
   workerId: 'studio',
   workerName: 'Studio Server',
   audienceRevision: 1,
-  templateId: 'tpl',
-  templateRevision: 1,
   adapterId: null,
   model: null,
   createdBy: 'owner',
@@ -138,4 +136,23 @@ it('keeps asking at the usual pace while the person’s own conversation is unde
   closeSharedBot();
   await act(() => vi.advanceTimersByTimeAsync(0));
   expect(fetcher).toHaveBeenCalledTimes(4);
+});
+
+it('reads the list at once when an open conversation changed, and keeps up while the bot answers this person', async () => {
+  setOnScreen([]);
+  const answers = (over: object) => new Response(JSON.stringify({ data: [{ ...summary, ...over }] }), { status: 200 });
+  fetcher.mockImplementation(async () => answers({ membershipId: 'james', running: true }));
+  const bots = [designer];
+  const { result } = renderHook(() => useBotSessions(scope, bots));
+  await act(() => vi.advanceTimersByTimeAsync(11_000));
+  expect(fetcher).toHaveBeenCalledTimes(2);
+
+  const waits = { membershipId: 'james', running: true, waiting: true };
+  fetcher.mockImplementation(async () => answers(waits));
+  sawSession('designer', { ...result.current.entries[0]! });
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  sawSession('designer', { ...result.current.entries[0]!, waiting: true });
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(result.current.entries).toMatchObject([waits]);
 });

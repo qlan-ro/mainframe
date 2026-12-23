@@ -9,9 +9,8 @@
  * draft text, so hoisting them would re-render the whole composer on every
  * keystroke.
  */
-import { useRef } from 'react';
 import { useAuiState } from '@assistant-ui/react';
-import { ArrowUpIcon, Loader2Icon } from 'lucide-react';
+import { ArrowUpIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { InputGroupButton } from '@/components/ui/input-group';
 import { isMacPlatform } from '@/features/shortcuts/platform';
@@ -20,37 +19,11 @@ import { ComposerHint } from '../composer-card-context';
 import { useCanSubmit, useHasDraft, type SubmitComposition } from '../segments/use-submit-composition';
 import { alternateEnterLabel, otherDelivery } from './delivery-hint';
 import { useCanSteer, useEnterMode } from './use-enter-mode';
-import { useComposerStop, type ComposerStop } from './use-stop';
-import { useStopShortcut } from './use-stop-shortcut';
+import { useComposerStop } from './use-stop';
 import { useWaitsOnAnswer } from './use-waits-on-answer';
 
 import { SendButton, ROUND, FILLED, IDLE } from './SendButton';
-
-function StopButton({ stop }: { stop: ComposerStop }) {
-  const label = stop.stopping ? 'Stopping' : `Stop ${stop.target}`;
-  return (
-    <ComposerHint label={stop.stopping ? 'Stopping…' : `${label} ⌘.`}>
-      <InputGroupButton
-        size="sm"
-        type="button"
-        data-testid="chat-composer-cancel"
-        data-stopping={stop.stopping || undefined}
-        aria-label={label}
-        disabled={stop.stopping}
-        onClick={(event) => stop.stop(event.currentTarget)}
-        className={cn(ROUND, stop.stopping ? 'border-input text-muted-foreground' : FILLED)}
-      >
-        {stop.stopping ? (
-          <Loader2Icon className="size-4 animate-spin motion-reduce:animate-none" />
-        ) : (
-          <svg viewBox="0 0 16 16" className="size-4" fill="currentColor" aria-hidden>
-            <rect x="3.5" y="3.5" width="9" height="9" rx="2" />
-          </svg>
-        )}
-      </InputGroupButton>
-    </ComposerHint>
-  );
-}
+import { StopButton, StopShortcut } from './StopButton';
 
 const DELIVERY_LABEL = { queue: 'Queue message', steer: 'Steer: add to the running turn' } as const;
 
@@ -82,13 +55,6 @@ function DeliverButton({ submit, ready }: { submit: SubmitComposition; ready: bo
       </InputGroupButton>
     </ComposerHint>
   );
-}
-
-/** ⌘. for the composer `stop` belongs to, whether or not its Stop button shows. */
-export function StopShortcut({ stop }: { stop: ComposerStop }) {
-  const anchor = useRef<HTMLSpanElement>(null);
-  useStopShortcut(anchor, () => stop.stop(anchor.current), stop.running);
-  return <span ref={anchor} hidden />;
 }
 
 export function SendControls({

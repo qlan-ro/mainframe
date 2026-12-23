@@ -15,7 +15,7 @@ use mainframe_types::project_bots::{
 
 use super::project_bot_chats::{lock_conversation, open_conversation, provider};
 use super::project_bot_skills::{normalize, require_available};
-use super::project_bots::{check_text, require_adapter, require_bot};
+use super::project_bots::{check_name, check_text, name_taken, require_adapter, require_bot};
 use crate::ctx::AppCtx;
 use crate::respond::{ApiError, ok};
 use crate::routes::body::RequestJson;
@@ -25,6 +25,7 @@ const MAX_COORDINATOR_NAME: usize = 200;
 
 fn saved(outcome: BotSettingsSave) -> Result<Response, ApiError> {
     match outcome {
+        BotSettingsSave::NameTaken { name, holder } => Err(name_taken(&name, holder)),
         BotSettingsSave::Saved(bot) => Ok(ok(bot)),
         BotSettingsSave::Stale(bot) => Err(ApiError::Conflict(format!(
             "{}'s settings changed since you opened them. Reopen them to see the current ones.",
@@ -38,6 +39,11 @@ fn check_edit(ctx: &AppCtx, bot: &ProjectBot, update: &BotEditUpdate) -> Result<
     let next = &update.next;
     check_text(&next.instructions, "instructions")?;
     check_text(&next.memory, "memory")?;
+    if bot.coordinator && next.name != bot.name {
+        return Err(ApiError::BadRequest(
+            "Replace the coordinator to give it another name.".into(),
+        ));
+    }
     if bot.coordinator && next.instructions != update.previous.instructions {
         return Err(ApiError::BadRequest(
             "The coordinator follows the project instructions. Edit those instead.".into(),
@@ -59,6 +65,9 @@ async fn edit(
     let mut update = body.0?;
     let project = ctx.require_project(&project_id).await?;
     let bot = require_bot(&ctx, &project.id, &bot_id).await?;
+    if !bot.coordinator {
+        update.next.name = check_name(&update.next.name)?;
+    }
     check_edit(&ctx, &bot, &update)?;
     update.next.skills = normalize(update.next.skills)?;
     let mut added = update.next.skills.clone();
@@ -68,12 +77,31 @@ async fn edit(
         require_available(&ctx, project.path, &adapter_id, &added).await?;
     }
     let id = project.id;
+    let name = update.next.name.clone();
     let outcome = ctx
         .core
         .db
         .call(move |db| db.project_bots.save_bot_edit(&id, &bot_id, &update))
         .await?;
+    if name != bot.name && matches!(outcome, BotSettingsSave::Saved(_)) {
+        rename_conversations(&ctx, bot, &name).await?;
+    }
     saved(outcome)
+}
+
+/// A conversation follows its bot's name until the person names it.
+async fn rename_conversations(ctx: &AppCtx, bot: ProjectBot, name: &str) -> Result<(), ApiError> {
+    let chats = ctx
+        .core
+        .db
+        .call(move |db| db.project_bots.conversations_named(&bot.id, &bot.name))
+        .await?;
+    for chat_id in chats {
+        if let Err(error) = ctx.chat.chat_manager.rename_chat(&chat_id, name) {
+            tracing::warn!(chat_id, %error, "renaming a bot chat failed");
+        }
+    }
+    Ok(())
 }
 
 async fn remove(

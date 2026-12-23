@@ -3,6 +3,7 @@ import { MoreHorizontalIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Label } from '@/components/ui/label';
+import { cn } from '@/lib/utils';
 import { SaveError } from './SaveError';
 
 interface SettingRowProps {
@@ -14,26 +15,49 @@ interface SettingRowProps {
   descriptionId?: string;
   error?: string | null;
   testId?: string;
+  /** Makes the whole row open something. Its controls keep their own clicks. */
+  onOpen?: () => void;
   children?: ReactNode;
 }
+
+function RowLabel({ label, htmlFor, testId, onOpen }: SettingRowProps) {
+  if (onOpen)
+    return (
+      <button
+        type="button"
+        data-testid={testId && `${testId}-open`}
+        className="block max-w-full truncate text-left text-sm font-medium text-foreground outline-none after:absolute after:-inset-x-2 after:inset-y-0 after:rounded-md focus-visible:after:focus-line-inset"
+        onClick={onOpen}
+      >
+        {label}
+      </button>
+    );
+  if (htmlFor)
+    return (
+      <Label htmlFor={htmlFor} className="text-sm text-foreground">
+        {label}
+      </Label>
+    );
+  return <span className="block truncate text-sm font-medium text-foreground">{label}</span>;
+}
+
+const OPENS =
+  'relative isolate before:absolute before:-inset-x-2 before:inset-y-0 before:-z-10 before:rounded-md hover:before:bg-sidebar-accent';
 
 /** One setting: its name and a line of help on the left, its control on the right. A wide
  *  control moves below the text when they no longer fit side by side. */
 export function SettingRow(props: SettingRowProps) {
-  const { label, htmlFor, description, descriptionId, error, testId, children } = props;
+  const { description, descriptionId, error, testId, onOpen, children } = props;
   return (
     <div
       data-testid={testId}
-      className="group/row flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-0.5 py-3"
+      className={cn(
+        'group/row flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-0.5 py-3',
+        onOpen && OPENS,
+      )}
     >
       <div className="min-w-0 flex-1 basis-40">
-        {htmlFor ? (
-          <Label htmlFor={htmlFor} className="text-sm text-foreground">
-            {label}
-          </Label>
-        ) : (
-          <span className="block truncate text-sm font-medium text-foreground">{label}</span>
-        )}
+        <RowLabel {...props} />
         {description && (
           <div id={descriptionId} className="mt-0.5 text-xs text-muted-foreground">
             {description}
@@ -56,7 +80,7 @@ export function RowMenu({ label, testId, children }: { label: string; testId: st
           size="icon-sm"
           aria-label={label}
           data-testid={testId}
-          className="-my-1.5 text-muted-foreground opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
+          className="relative -my-1.5 text-muted-foreground opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
         >
           <MoreHorizontalIcon />
         </Button>

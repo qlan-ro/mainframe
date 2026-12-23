@@ -15,46 +15,78 @@ export type BotListIssue = { bot: SharedBot; status: 'offline' | 'unavailable' }
 const POLL = 10_000;
 /** Each list is a request to the bot's worker, and one from there to Cloud. */
 const AWAY_POLL = 60_000;
+const watchers = new Set<(botId: string, seen: BotSessionSummary) => void>();
 const hidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
 
-function follow(link: BotLink, bot: SharedBot, mine: string, apply: (state: ListState) => void) {
-  let busy = false;
-  const pace = () => (busy || isOnScreen(bot.projectId) ? POLL : AWAY_POLL);
+/** Reads a bot's list again at once when an open conversation is no longer in the state it was listed in. */
+export function sawSession(botId: string, seen: BotSessionSummary): void {
+  for (const tell of watchers) tell(botId, seen);
+}
+
+const sameState = (a: BotSessionSummary | undefined, b: BotSessionSummary) =>
+  !!a?.running === !!b.running && !!a?.waiting === !!b.waiting;
+
+/** Runs `read` again after each pause, one at a time, while the window is visible. */
+function repeat(read: () => Promise<void>, pace: () => number) {
   let waiting = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
   let running = false;
+  let again = false;
   async function tick() {
     clearTimeout(timer);
-    if (stopped || running || hidden()) return;
+    if (stopped || hidden()) return;
+    if (running) return void (again = true);
     running = true;
+    again = false;
+    await read();
+    running = false;
+    if (!stopped && !hidden()) timer = setTimeout(() => void tick(), (waiting = again ? 0 : pace()));
+  }
+  return {
+    now: () => void tick(),
+    catchUp: () => {
+      if (pace() < waiting) void tick();
+    },
+    stop: () => {
+      stopped = true;
+      clearTimeout(timer);
+    },
+  };
+}
+
+function follow(link: BotLink, bot: SharedBot, mine: string, apply: (state: ListState) => void) {
+  let listed: BotSessionSummary[] = [];
+  let stopped = false;
+  const answering = () => listed.some((s) => s.membershipId === mine && (s.running || s.waiting));
+  async function read() {
     try {
-      const sessions = await link.sessions();
-      busy = sessions.some((s) => s.membershipId === mine && (s.running || s.waiting));
-      if (!stopped) apply({ status: 'ready', entries: sessions.map((s) => ({ ...s, bot, offline: false })) });
+      listed = await link.sessions();
+      if (!stopped) apply({ status: 'ready', entries: listed.map((s) => ({ ...s, bot, offline: false })) });
     } catch (error) {
       if (!stopped) apply(accessLost(error) ? { status: 'ready', entries: [] } : { status: 'offline' });
-    } finally {
-      running = false;
     }
-    if (!stopped && !hidden()) timer = setTimeout(() => void tick(), (waiting = pace()));
   }
-  const wake = () => void tick();
-  document.addEventListener('visibilitychange', wake);
-  const unsubscribe = onPollChange(() => {
-    if (pace() < waiting) void tick();
-  });
+  const loop = repeat(read, () => (isOnScreen(bot.projectId) || answering() ? POLL : AWAY_POLL));
+  const saw = (botId: string, seen: BotSessionSummary) => {
+    const known = listed.find((s) => s.id === seen.id);
+    if (botId === bot.id && !sameState(known, seen)) loop.now();
+  };
+  watchers.add(saw);
+  document.addEventListener('visibilitychange', loop.now);
+  const unsubscribe = onPollChange(loop.catchUp);
   // The list is what still shows the conversation once the person leaves it.
   const unwatch = useOpenBot.subscribe(({ open }, prior) => {
-    if (prior.open?.botId === bot.id && open !== prior.open) void tick();
+    if (prior.open?.botId === bot.id && open !== prior.open) loop.now();
   });
-  void tick();
+  loop.now();
   return () => {
     stopped = true;
-    clearTimeout(timer);
+    loop.stop();
     unsubscribe();
     unwatch();
-    document.removeEventListener('visibilitychange', wake);
+    watchers.delete(saw);
+    document.removeEventListener('visibilitychange', loop.now);
     link.close();
   };
 }

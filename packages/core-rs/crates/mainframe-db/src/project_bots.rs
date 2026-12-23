@@ -32,7 +32,7 @@ pub enum BotCreate {
     NameTaken(NameHolder),
 }
 
-/// Who already uses a name a new bot asked for.
+/// Who already uses a name a bot asked for.
 #[derive(Debug, PartialEq, Eq)]
 pub enum NameHolder {
     /// A bot of the named project.
@@ -120,7 +120,7 @@ impl ProjectBotsRepository {
     /// regular project; its row here is returned.
     pub fn create(&self, project_id: &str, bot: &NewProjectBot) -> Result<BotCreate, DbError> {
         let tx = self.db.unchecked_transaction()?;
-        if let Some(holder) = self.name_holder(bot)? {
+        if let Some(holder) = self.name_holder(&bot.name, bot.personal, None)? {
             return Ok(BotCreate::NameTaken(holder));
         }
         let personal = if bot.personal {

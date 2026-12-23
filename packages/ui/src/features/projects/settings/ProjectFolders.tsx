@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { FolderPlusIcon, XIcon } from 'lucide-react';
 import type { Project } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
@@ -44,9 +44,23 @@ function useFolders(projectId: string) {
   return { paths, busy, error, change, retry };
 }
 
+/** Wraps after a slash, and inside a name only when that name alone is too long. */
+function FolderPath({ path }: { path: string }) {
+  return (
+    <span className="font-mono wrap-anywhere">
+      {path.split(/(?<=\/)/).map((part, index) => (
+        <Fragment key={index}>
+          {part}
+          <wbr />
+        </Fragment>
+      ))}
+    </span>
+  );
+}
+
 function FolderRow({ path, testId, disabled, detach }: FolderRowProps) {
   return (
-    <SettingRow label={folderName(path)} description={<span className="font-mono break-all">{path}</span>}>
+    <SettingRow label={folderName(path)} description={<FolderPath path={path} />}>
       {detach && (
         <Button
           variant="ghost"

@@ -80,7 +80,6 @@ async fn the_owner_edits_a_bot_and_an_open_ticket_already_sees_the_change() {
         assert_eq!(&saved.data()[key], value, "{key}");
     }
     assert_eq!(b.t.james.get(&b.path()).await.data(), saved.data());
-    assert_eq!(saved.data()["templateRevision"], 1);
     assert_eq!(
         saved.data()["audienceRevision"],
         before.data()["audienceRevision"],

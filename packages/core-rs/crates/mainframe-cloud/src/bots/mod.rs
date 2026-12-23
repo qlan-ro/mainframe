@@ -8,7 +8,7 @@ use crate::access::Access;
 use crate::error::ApiError;
 use crate::store::{new_id, now};
 use crate::templates;
-use crate::validate::{NAME_MAX, client_id, required_text};
+use crate::validate::{NAME_MAX, TEXT_MAX, bounded_text, client_id, required_text};
 use crate::workers::require_grant;
 
 #[derive(Serialize)]
@@ -19,8 +19,6 @@ pub(crate) struct SharedBot {
     pub(crate) worker_id: String,
     worker_name: String,
     audience_revision: i64,
-    template_id: String,
-    template_revision: i64,
     name: String,
     adapter_id: Option<String>,
     model: Option<String>,
@@ -38,14 +36,16 @@ pub(crate) struct SharedBot {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct NewBot {
     worker_id: String,
-    template_id: String,
-    template_revision: i64,
     name: String,
+    instructions: String,
+    skills: Vec<String>,
+    adapter_id: Option<String>,
+    model: Option<String>,
     request_id: String,
 }
 
-const SELECT: &str = "SELECT b.id, b.project_id, b.worker_id, b.template_id, b.template_revision,
-    b.name, b.adapter_id, b.model, b.created_by, b.created_at, w.name,
+const SELECT: &str = "SELECT b.id, b.project_id, b.worker_id, b.name, b.adapter_id, b.model,
+    b.created_by, b.created_at, w.name,
     w.revision + b.audience_changes, b.revision, b.removed_at, b.audience FROM shared_bots b
     JOIN project_workers w ON w.id = b.worker_id";
 
@@ -55,7 +55,7 @@ const VISIBLE: &str = "JOIN shared_bot_viewers v ON v.bot_id = b.id AND v.member
 
 fn read(tx: &Transaction<'_>, row: &Row<'_>) -> rusqlite::Result<SharedBot> {
     let id: String = row.get(0)?;
-    let audience: String = row.get(14)?;
+    let audience: String = row.get(12)?;
     let membership_ids = (audience == "selected")
         .then(|| {
             let mut stmt = tx.prepare_cached(
@@ -71,17 +71,15 @@ fn read(tx: &Transaction<'_>, row: &Row<'_>) -> rusqlite::Result<SharedBot> {
         id,
         project_id: row.get(1)?,
         worker_id: row.get(2)?,
-        template_id: row.get(3)?,
-        template_revision: row.get(4)?,
-        name: row.get(5)?,
-        adapter_id: row.get(6)?,
-        model: row.get(7)?,
-        created_by: row.get(8)?,
-        created_at: row.get(9)?,
-        worker_name: row.get(10)?,
-        audience_revision: row.get(11)?,
-        revision: row.get(12)?,
-        removed_at: row.get(13)?,
+        name: row.get(3)?,
+        adapter_id: row.get(4)?,
+        model: row.get(5)?,
+        created_by: row.get(6)?,
+        created_at: row.get(7)?,
+        worker_name: row.get(8)?,
+        audience_revision: row.get(9)?,
+        revision: row.get(10)?,
+        removed_at: row.get(11)?,
         audience,
         membership_ids,
     })
@@ -128,34 +126,53 @@ fn validate_name(name: &str) -> Result<String, ApiError> {
     Ok(name)
 }
 
+fn validate(input: NewBot) -> Result<NewBot, ApiError> {
+    client_id("requestId", &input.request_id)?;
+    Ok(NewBot {
+        name: validate_name(&input.name)?,
+        instructions: bounded_text("instructions", &input.instructions, TEXT_MAX)?,
+        skills: templates::validate_skills(input.skills)?,
+        adapter_id: templates::optional_id("adapterId", input.adapter_id)?,
+        model: templates::optional_model(input.model)?,
+        ..input
+    })
+}
+
+/// The bot an earlier attempt of this request created. What the owner edited since doesn't count.
 fn previous(
     tx: &Transaction<'_>,
     access: &Access,
     input: &NewBot,
-    name: &str,
+    skills: &str,
 ) -> Result<Option<SharedBot>, ApiError> {
-    let found = tx
+    let found: Option<(String, bool)> = tx
         .query_row(
-            &format!("{SELECT} WHERE b.created_by = ?1 AND b.request_id = ?2"),
-            params![access.membership_id(), input.request_id],
-            |row| read(tx, row),
+            "SELECT id, worker_id = ?3 AND adapter_id IS ?4 AND skills = ?5 AND (revision > 1
+               OR (name = ?6 AND instructions = ?7 AND model IS ?8))
+             FROM shared_bots WHERE created_by = ?1 AND request_id = ?2",
+            params![
+                access.membership_id(),
+                input.request_id,
+                input.worker_id,
+                input.adapter_id,
+                skills,
+                input.name,
+                input.instructions,
+                input.model
+            ],
+            |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()?;
-    let Some(bot) = found else { return Ok(None) };
-    let same = bot.worker_id == input.worker_id
-        && bot.template_id == input.template_id
-        && bot.template_revision == input.template_revision
-        && (bot.revision > 1 || bot.name == name);
-    if !same {
-        return Err(ApiError::conflict(
+    match found {
+        None => Ok(None),
+        Some((id, true)) => get(tx, access, &id).map(Some),
+        Some((_, false)) => Err(ApiError::conflict(
             "request_id_reused",
             "This requestId belongs to a different shared bot.",
-        ));
+        )),
     }
-    get(tx, access, &bot.id).map(Some)
 }
 
-/// Snapshots the reviewed template revision into a new bot on a project worker.
 pub(crate) fn create(
     tx: &Transaction<'_>,
     access: &Access,
@@ -164,38 +181,27 @@ pub(crate) fn create(
     if !access.is_owner() {
         return Err(ApiError::owner_required());
     }
-    client_id("requestId", &input.request_id)?;
-    let name = validate_name(&input.name)?;
-    if let Some(bot) = previous(tx, access, &input, &name)? {
+    let input = validate(input)?;
+    let skills = serde_json::to_string(&input.skills).map_err(|_| ApiError::internal())?;
+    if let Some(bot) = previous(tx, access, &input, &skills)? {
         return Ok(bot);
     }
     require_grant(tx, access, &input.worker_id)?;
-    let template = templates::get(tx, access, &input.template_id)?;
-    if template.revision != input.template_revision {
-        return Err(ApiError::conflict(
-            "stale_revision",
-            "This template changed. Review it again before creating the bot.",
-        ));
-    }
-    let skills = serde_json::to_string(&template.skills).map_err(|_| ApiError::internal())?;
     let id = new_id();
     tx.execute(
-        "INSERT INTO shared_bots (id, project_id, worker_id, sandbox_id, template_id,
-           template_revision, name, instructions, skills, adapter_id, model, created_by,
-           request_id, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+        "INSERT INTO shared_bots (id, project_id, worker_id, sandbox_id, name, instructions,
+           skills, adapter_id, model, created_by, request_id, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
         params![
             id,
             access.project.id,
             input.worker_id,
             new_id(),
-            template.id,
-            template.revision,
-            name,
-            template.instructions,
+            input.name,
+            input.instructions,
             skills,
-            template.adapter_id,
-            template.model,
+            input.adapter_id,
+            input.model,
             access.membership_id(),
             input.request_id,
             now()

@@ -181,7 +181,7 @@ async fn declined_refused_and_misaddressed_proposals_run_nothing() {
     let (_, direct_token) = bots.working(&finch).await;
 
     let unknown = bots.propose(&token, "Wren", "Q").await;
-    refused(&unknown, "Choose one of: Finch.");
+    refused(&unknown, "Choose one of: Finch. A proposal can't reach");
     let outsider = bots.propose(&direct_token, "Finch", "Q").await;
     refused(&outsider, "Only the coordinator");
 

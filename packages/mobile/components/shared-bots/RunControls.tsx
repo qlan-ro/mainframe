@@ -5,13 +5,14 @@ import {
   type BotDecision,
   type BotPermission,
   type BotSession,
+  type ToolInput,
 } from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
 import { Btn } from '../ui/btn';
 import { Text } from '../ui/text';
 import { MV_MONO } from '../../theme/tokens';
 
 export type RunActions = {
-  review: (permissionId: string) => Promise<string>;
+  review: (permissionId: string) => Promise<ToolInput>;
   stop: () => Promise<void>;
   decide: (permissionId: string, decision: BotDecision) => Promise<void>;
 };
@@ -43,7 +44,7 @@ function useToolInput(review: RunActions['review'], id: string) {
   useEffect(() => {
     let active = true;
     review(id).then(
-      (input) => active && setDetail(input),
+      (input) => active && setDetail(JSON.stringify(input, null, 2)),
       () => active && setDetail(null),
     );
     return () => {

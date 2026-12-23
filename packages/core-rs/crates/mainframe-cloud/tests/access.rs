@@ -4,7 +4,7 @@ use axum::http::{Method, StatusCode};
 use mainframe_cloud::VerifiedMember;
 use serde_json::{Value, json};
 
-use crate::bots::{BOTS, create, setup};
+use crate::bots::{BOTS, TEMPLATES, create, setup};
 use crate::notices::{offer, publish, share};
 use crate::support::{Client, Harness, ISSUES, NORTHWIND, Team, person, team};
 
@@ -85,7 +85,7 @@ const OWNER: [Route; 18] = [
     ("POST", "/workers", r#"{"requestId":"r","name":"W","publicId":"w"}"#),
     ("PUT", "/workers/$worker/grants/$member", r#"{"revision":1,"requestId":"r","granted":true}"#),
     ("POST", "/workers/$worker/retire", r#"{"revision":1,"requestId":"r"}"#),
-    ("POST", "/shared-bots", r#"{"workerId":"$worker","templateId":"$template","templateRevision":1,"name":"B","requestId":"r"}"#),
+    ("POST", "/shared-bots", r#"{"workerId":"$worker","name":"B","instructions":"I","skills":[],"requestId":"r"}"#),
     ("GET", "/shared-bots/$bot", ""),
     ("PUT", "/shared-bots/$bot", r#"{"revision":1,"name":"B","instructions":"","model":null,"audience":"project"}"#),
     ("DELETE", "/shared-bots/$bot?revision=1", ""),
@@ -98,6 +98,7 @@ impl Ids {
     pub(crate) async fn new(t: &Team) -> Self {
         let s = setup(t).await;
         let issue = json!({"title":"Review", "requestId":"issue"});
+        let template = json!({"name":"Designer", "requestId":"designer"});
         Self(vec![
             ("$issue", t.james.post(ISSUES, issue).await.str("id")),
             ("$artifact", publish(t, "brief").await),
@@ -106,7 +107,10 @@ impl Ids {
             ("$offer", offer(t).await),
             ("$member", t.olivia_membership.clone()),
             ("$owner", t.james_membership.clone()),
-            ("$template", s.template),
+            (
+                "$template",
+                t.james.post(TEMPLATES, template).await.str("id"),
+            ),
             ("$worker", s.worker),
         ])
     }

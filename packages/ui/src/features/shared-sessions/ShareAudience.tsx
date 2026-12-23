@@ -3,6 +3,7 @@ import type { CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { cn } from '@/lib/utils';
 
 export type AudienceMode = '' | 'project' | 'selected';
 
@@ -52,10 +53,17 @@ interface ChoiceText {
   detail: ReactNode;
 }
 
-function Choice({ value, title, detail, testId }: ChoiceText & { value: AudienceMode; testId: string }) {
+type ChoiceProps = ChoiceText & { value: string; testId: string; disabled?: boolean };
+
+export function AudienceChoice({ value, title, detail, testId, disabled }: ChoiceProps) {
   return (
-    <Label className="flex cursor-pointer items-start gap-2.5 font-normal">
-      <RadioGroupItem value={value} data-testid={`${testId}-${value}`} />
+    <Label
+      className={cn(
+        'flex items-start gap-2.5 font-normal',
+        disabled ? 'cursor-default text-muted-foreground' : 'cursor-pointer',
+      )}
+    >
+      <RadioGroupItem value={value} disabled={disabled} data-testid={`${testId}-${value}`} />
       <span className="min-w-0 space-y-0.5">
         <span className="block font-medium">{title}</span>
         <span className="block text-meta text-muted-foreground">{detail}</span>
@@ -80,8 +88,8 @@ export function AudienceSection(props: AudienceSectionProps) {
     <fieldset className="min-w-0 space-y-3" disabled={picker.disabled}>
       <legend className="sr-only">{label}</legend>
       <RadioGroup value={mode} onValueChange={(value) => onModeChange(value as AudienceMode)} aria-label={label}>
-        <Choice value="project" testId={testId} {...project} />
-        <Choice value="selected" testId={testId} {...selected} />
+        <AudienceChoice value="project" testId={testId} {...project} />
+        <AudienceChoice value="selected" testId={testId} {...selected} />
       </RadioGroup>
       {mode === 'selected' && <MemberPicker {...picker} />}
     </fieldset>

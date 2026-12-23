@@ -30,8 +30,6 @@ const BOT = {
   workerName: 'Studio Server',
   audienceRevision: 3,
   name: 'Atlas',
-  templateId: 't',
-  templateRevision: 1,
 };
 const STATIC: Record<string, unknown> = {
   [`${BASE}/members`]: [

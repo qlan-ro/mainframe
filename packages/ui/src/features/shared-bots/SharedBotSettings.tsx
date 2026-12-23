@@ -13,7 +13,7 @@ import { audienceText, personName, type Audience } from './audience';
 
 interface Props {
   bot: SharedBot;
-  model: string;
+  runsWith: string;
   audience: Audience;
   /** The reader's membership. */
   mine: string;
@@ -31,7 +31,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** What a member sees of a shared bot. */
-export function SharedBotSettings({ bot, model, audience, mine, close, open }: Props) {
+export function SharedBotSettings({ bot, runsWith, audience, mine, close, open }: Props) {
   return (
     <Dialog open onOpenChange={(next) => !next && close()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto" data-testid={`shared-bot-settings-${bot.id}`}>
@@ -40,10 +40,9 @@ export function SharedBotSettings({ bot, model, audience, mine, close, open }: P
           <DialogDescription>Only the project owner can change this bot.</DialogDescription>
         </DialogHeader>
         <dl className="divide-y divide-border border-y border-border text-sm">
-          <Fact label="Model">{model}</Fact>
+          <Fact label="Provider">{runsWith}</Fact>
           <Fact label="Runs on">{bot.workerName}</Fact>
           <Fact label="Created by">{personName(audience, bot.createdBy, mine)}</Fact>
-          <Fact label="Template">Version {bot.templateRevision}</Fact>
           <Fact label="Who can use it">
             {audienceText(audience, bot)}. They can all read every conversation with it, and so can people added later.
           </Fact>

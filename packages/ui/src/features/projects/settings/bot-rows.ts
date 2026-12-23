@@ -3,23 +3,24 @@ import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import type { CloudWorker } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
 import type { Origin, RemoteBot } from '../placement/placement-store';
 
-/** One line of the Bots table: what the bot is, its model, its worker and its audience. */
+/** One bot on the Bots tab: what it is, what answers for it, its worker and its audience. */
 export interface BotRow {
   key: string;
   id: string;
   kind: 'coordinator' | 'private' | 'shared';
   name: string;
+  /** The first line of its instructions. Cloud keeps a shared bot's to its owner, so those have none. */
   about: string;
-  provider?: string;
-  providerName: string;
-  model: string;
+  /** Its provider and, once one was chosen, its model. */
+  runsWith: string;
   worker: string;
   state: 'ready' | 'loading' | 'offline' | 'missing' | 'retired';
-  /** Why the bot can't be edited now. */
+  /** Why the bot can't be edited or removed now. */
   blocked?: string;
   /** Why the coordinator can't be replaced from here. */
   fixed?: string;
   audience: string;
+  /** Listed in every project on its worker. */
   everywhere: boolean;
   /** The bot as its worker last returned it. */
   bot?: ProjectBot;
@@ -61,14 +62,12 @@ export interface BotSources {
 
 export const placeKey = ({ workerId, projectId }: Origin) => JSON.stringify([workerId, projectId]);
 
+/** A provider and model by name, or only the provider while the model is up to it. */
 export function describeModel(adapters: AdapterInfo[], adapterId?: string | null, model?: string | null) {
-  if (!adapterId) return { providerName: 'Default provider', model: 'Default model' };
+  if (!adapterId) return 'Default provider';
   const adapter = adapters.find((a) => a.id === adapterId);
-  return {
-    provider: adapterId,
-    providerName: adapter?.name ?? adapterId,
-    model: model ? (adapter?.models.find((m) => m.id === model)?.label ?? model) : 'Default model',
-  };
+  const chosen = model && (adapter?.models.find((m) => m.id === model)?.label ?? model);
+  return [adapter?.name ?? adapterId, chosen].filter(Boolean).join(' · ');
 }
 
 function fixedElsewhere({ origin, coordinatorPinned, coordinatorWorker, workerName }: BotSources, bot: ProjectBot) {
@@ -77,7 +76,7 @@ function fixedElsewhere({ origin, coordinatorPinned, coordinatorWorker, workerNa
   return `Your chat with ${bot.name} is on ${worker}. Switch to ${worker} to replace it.`;
 }
 
-const firstLine = (text: string) => text.trim().split('\n', 1)[0] || 'No instructions yet';
+export const firstLine = (text: string) => text.trim().split('\n', 1)[0] || 'No instructions yet';
 
 function ownRow(sources: BotSources, bot: ProjectBot): BotRow {
   const { origin, adapters, chatModel, workerName, coordinatorWorker } = sources;
@@ -87,8 +86,8 @@ function ownRow(sources: BotSources, bot: ProjectBot): BotRow {
     id: bot.id,
     kind: bot.coordinator ? 'coordinator' : 'private',
     name: bot.name,
-    about: bot.coordinator ? 'Coordinator' : firstLine(bot.instructions),
-    ...describeModel(adapters, used.adapterId, used.model),
+    about: firstLine(bot.instructions),
+    runsWith: describeModel(adapters, used.adapterId, used.model),
     worker: workerName(bot.coordinator ? coordinatorWorker : origin.workerId),
     state: 'ready',
     fixed: bot.coordinator ? fixedElsewhere(sources, bot) : undefined,
@@ -102,7 +101,6 @@ function ownRow(sources: BotSources, bot: ProjectBot): BotRow {
 function remoteRow({ reads, adapters, workerName }: BotSources, remote: RemoteBot): BotRow {
   const read = reads[placeKey(remote)];
   const bot = read?.data?.bots.find((b) => b.id === remote.botId && !b.removedAt);
-  const model = bot ? describeModel(adapters, bot.adapterId, bot.model) : { providerName: '', model: '' };
   const worker = workerName(remote.workerId);
   const state = readState(read, !!bot);
   return {
@@ -111,7 +109,7 @@ function remoteRow({ reads, adapters, workerName }: BotSources, remote: RemoteBo
     kind: 'private',
     name: bot?.name ?? remote.name,
     about: bot ? firstLine(bot.instructions) : '',
-    ...model,
+    runsWith: bot ? describeModel(adapters, bot.adapterId, bot.model) : '',
     worker,
     state,
     blocked: state === 'loading' ? `Checking ${worker}…` : read?.failed,
@@ -141,8 +139,8 @@ function sharedRow({ adapters, cloudWorkers }: BotSources, bot: SharedBot): BotR
     id: bot.id,
     kind: 'shared',
     name: bot.name,
-    about: 'Shared bot',
-    ...describeModel(adapters, bot.adapterId, bot.model),
+    about: '',
+    runsWith: describeModel(adapters, bot.adapterId, bot.model),
     worker: bot.workerName,
     state: worker?.retiredAt ? 'retired' : 'ready',
     audience: sharedAudience(bot, worker),

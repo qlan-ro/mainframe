@@ -80,6 +80,7 @@ pub struct BotDirectory {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct BotEdit {
+    pub name: String,
     pub instructions: String,
     pub skills: Vec<String>,
     pub memory: String,
