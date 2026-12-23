@@ -109,6 +109,7 @@ import { appendFileSync, mkdirSync, writeFileSync } from 'fs';
 import path from 'path';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
+import { unfoldProject } from '../helpers/tauri/projects.js';
 import { sendMessage, waitConnected, waitForIdle } from '../helpers/tauri/wait.js';
 import { delegatedStatuses } from '../helpers/tauri/chats.js';
 import { sessionsSidebar, composer } from '../helpers/tauri/page-objects.js';
@@ -1073,6 +1074,7 @@ test.describe('§session-panel — Activity section (Stop)', () => {
     const { page } = app;
     await page.reload();
     await waitConnected(page);
+    await unfoldProject(page, project.projectId);
     await sessionsSidebar(page).row(chatId).click();
     await ensurePanelOpen(page);
     await expect(page.locator('[data-testid^="session-panel-activity-delegated:"]')).toBeVisible();

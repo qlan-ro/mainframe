@@ -35,6 +35,7 @@ import { test, expect, type Locator } from '@playwright/test';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
 import { sendMessage, waitConnected, waitForIdle } from '../helpers/tauri/wait.js';
+import { unfoldProject } from '../helpers/tauri/projects.js';
 import { sessionsSidebar } from '../helpers/tauri/page-objects.js';
 import { delegatedStatuses } from '../helpers/tauri/chats.js';
 import { openRow, openWork, workRows } from '../helpers/tauri/transcript.js';
@@ -241,6 +242,7 @@ test.describe('§mcp-delegate Stop cascade', () => {
     const { page } = app;
     await page.reload();
     await waitConnected(page);
+    await unfoldProject(page, project.projectId);
     await sessionsSidebar(page).row(chatId).click();
     await openWork(page);
     await expect(taskStatus(page.getByTestId('chat-tool-delegate-task-card'))).toHaveAttribute(

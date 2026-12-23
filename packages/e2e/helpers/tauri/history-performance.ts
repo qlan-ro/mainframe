@@ -9,6 +9,7 @@ import { composer, sessionsSidebar } from './page-objects.js';
 import type { seedWindowedHistory } from './windowed-history.js';
 import { HistoryPerformanceWire } from './history-performance-wire.js';
 import { createHeadlessChat } from './headless-chat.js';
+import { unfoldProject } from './projects.js';
 import { armHistoryPaint, historyPaintMs, installHistoryPaintProbe } from './history-paint.js';
 
 type Seed = Awaited<ReturnType<typeof seedWindowedHistory>>;
@@ -145,6 +146,8 @@ export async function measureHistory(
   const wire = new HistoryPerformanceWire(legacy);
   const { app, other } = await launchMeasurement(seed, dataDir, wire, warm);
   try {
+    app.page.setDefaultTimeout(30_000);
+    await unfoldProject(app.page, seed.project.projectId);
     await sessionsSidebar(app.page).row(other).click();
     await wire.waitForReplay(other, 0);
     await expect(app.page.getByTestId('chat-user-message')).toHaveCount(0);
