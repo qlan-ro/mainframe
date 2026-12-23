@@ -32,7 +32,7 @@ it('cancels a preview without deleting and rechecks the opened chats at confirma
   await user.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(calls.map((c) => c.path)).toEqual(['/api/cleanup/preview']);
   await user.click(screen.getByTestId('cleanup-preview'));
-  useRecentChats.setState({ ids: ['just-opened'] });
+  useRecentChats.setState({ chats: [{ workerId: 'local', id: 'just-opened' }] });
   await user.click(await screen.findByRole('button', { name: 'Delete history' }));
   expect((await screen.findByRole('status')).textContent).toContain('Deleted 2 chats');
   expect(calls[2]).toMatchObject({

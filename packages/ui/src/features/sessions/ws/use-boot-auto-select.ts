@@ -11,6 +11,9 @@
  * chat's own `chat.created`, which lands before the create workflow settles;
  * switching then reads as abandoning the draft and destroys the new chat.
  *
+ * Arriving on a worker for one session, a new one or a guest means the same: what
+ * was open there last is not what the person picked.
+ *
  * Boot also attaches the remembered chat before this runs (`boot-chat-prewarm`).
  * Whatever this decides, the prewarm is told so it can keep or drop its guess,
  * and so is the boot hold (`boot-restore`), which keeps the shell's session
@@ -18,12 +21,16 @@
  */
 import { useEffect, useRef } from 'react';
 import type { useAui } from '@assistant-ui/react';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useLastSessionStore } from '../../../store/last-session';
 import { settleBootPrewarm } from '../runtime/boot-chat-prewarm';
 import { decideBootRestore } from '../runtime/boot-restore';
 import { useSessionListLoadState } from '../runtime/list-load-state';
 import { isCreateInFlight } from '../runtime/new-thread-coordinator';
 import { isCarriedDraft } from '../new-thread/draft-carry';
+import { isDraftArriving } from '../new-thread/arriving-draft';
+import { hasColumnGuest } from '../new-thread/column-guest';
+import { useOpening } from '../navigation-turn';
 import type { SessionItem } from '../view-model/chat-to-thread-custom';
 import { pickInitialSession } from '../view-model/initial-session';
 
@@ -34,6 +41,9 @@ function listedChatIds(items: readonly SessionItem[]): Set<string> {
   for (const item of items) if (item.status !== 'archived' && item.remoteId != null) ids.add(item.remoteId);
   return ids;
 }
+
+const cameForSomething = () =>
+  useOpening.getState().session?.workerId === getActiveDaemon().id || isDraftArriving() || hasColumnGuest();
 
 export function useBootAutoSelect(
   items: readonly SessionItem[],
@@ -55,6 +65,7 @@ export function useBootAutoSelect(
       !onBootDraft ||
       newThreadSwitchPending ||
       isCarriedDraft(mainThreadId) ||
+      cameForSomething() ||
       (mainThreadId != null && isCreateInFlight(mainThreadId))
     ) {
       settleBootPrewarm(opened(mainThreadId), listedChatIds(items));

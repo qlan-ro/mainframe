@@ -1,5 +1,6 @@
 import { useAui } from '@assistant-ui/react';
 import { getDraftConfig } from '../runtime/draft-config';
+import { takeTurn } from '../navigation-turn';
 import { useNewThreadReady } from '../runtime/new-thread-ready-store';
 import { UNPICKED_PROJECT, useNewThreadSwitchPending } from './new-thread-switch-pending';
 import { useOpenNewThreadDraft } from './use-open-new-thread-draft';
@@ -9,6 +10,7 @@ export function useStartNewSession(): () => void {
   const openNewThreadDraft = useOpenNewThreadDraft();
 
   return () => {
+    takeTurn();
     const { targetProjectId } = useNewThreadSwitchPending.getState();
     if (targetProjectId === UNPICKED_PROJECT) return;
     const { mainThreadId, newThreadId } = threads.getState();
@@ -31,6 +33,7 @@ export function useStartProjectSession(): (projectId: string) => void {
   const openNewThreadDraft = useOpenNewThreadDraft();
 
   return (projectId: string) => {
+    takeTurn();
     const { targetProjectId } = useNewThreadSwitchPending.getState();
     if (targetProjectId === projectId) return;
     const { mainThreadId, newThreadId } = threads.getState();

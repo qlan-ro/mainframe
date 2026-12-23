@@ -25,8 +25,9 @@
  * export exists at @assistant-ui/react@0.14.14.
  */
 import { keptCoordinatorForks } from '@/features/chat/messages/coordinator-fork-index';
-import { readPersisted } from '../../session-tabs/persisted-tabs';
+import { recentIds } from '../../recent-chats/recent-chats';
 import { useLastSessionStore } from '@/store/last-session';
+import { isDraftSessionId } from '@/store/layout-persist';
 import type { AssistantStreamChunk } from 'assistant-stream';
 import type { RemoteThreadListAdapter } from '@assistant-ui/react';
 import type { Chat } from '@qlan-ro/mainframe-types';
@@ -114,9 +115,8 @@ function makeLoadChats(port: number): (isCurrent: () => boolean) => Promise<Chat
       // no pin/tag/archive) rather than hiding them (todo #346).
       const { limit } = useSessionListLoadState.getState();
       const last = useLastSessionStore.getState().lastSessionId;
-      const { ids, zones, preview } = readPersisted();
-      const keep = new Set([...ids, ...zones, ...keptCoordinatorForks(getActiveDaemon().id)]);
-      if (preview) keep.add(preview);
+      const opened = recentIds().filter((id) => !isDraftSessionId(id));
+      const keep = new Set([...opened, ...keptCoordinatorForks(getActiveDaemon().id)]);
       if (last) keep.add(last);
       const chats = await listChats(port, { includeTemporary: true, recent: limit, keep: [...keep] });
       if (mine === latest && isCurrent()) useSessionListLoadState.setState({ more: chats.length >= limit });
