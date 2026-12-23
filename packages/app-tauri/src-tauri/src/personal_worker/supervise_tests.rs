@@ -268,3 +268,6 @@ fn the_gateway_key_is_in_no_command_line_environment_log_or_other_file() {
         .collect();
     assert_eq!(holding, [&server.root.join("run/gateway.key")]);
 }
+
+#[path = "supervise_release_tests.rs"]
+mod release;

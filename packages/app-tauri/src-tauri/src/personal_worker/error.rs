@@ -59,6 +59,8 @@ pub enum WorkerError {
         "This Mainframe release has no project worker for Linux. Update Mainframe, then retry."
     )]
     NoGateway,
+    #[error("A newer Mainframe release ran on this worker last, and its files are no longer on the server. Update Mainframe, then retry.")]
+    NewerRelease,
     #[error("The project worker’s Cloud registration is missing or invalid.")]
     InvalidWorkspace,
 }
@@ -92,6 +94,7 @@ impl WorkerError {
             Self::ProviderInstallFailed => "provider-install-failed",
             Self::SignInUnavailable => "sign-in-unavailable",
             Self::NoGateway => "no-gateway",
+            Self::NewerRelease => "newer-release",
             Self::InvalidWorkspace => "invalid-workspace",
         }
     }

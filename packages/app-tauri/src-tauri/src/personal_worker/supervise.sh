@@ -58,6 +58,12 @@ enable_unit() {
 # drop_unit <name> [stop]: otherwise a running process is left alone.
 drop_unit() {
   unit=$(unit_of "$1")
+# launched_release <name> <binary>: the release its start file names, which ran last.
+launched_release() {
+  [ -f "$ROOT/run/$1.launch" ] || return 0
+  sed -n "s|^exec .*/releases/\([0-9A-Za-z.+-]*\)/bin/$2' .*|\1|p" "$ROOT/run/$1.launch"
+}
+
   [ -e "$UNIT_DIR/$unit" ] || return 0
   user_systemctl disable "$unit" >/dev/null || true
   [ "${2:-}" != stop ] || user_systemctl stop "$unit" || true

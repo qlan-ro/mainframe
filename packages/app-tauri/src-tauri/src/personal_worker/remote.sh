@@ -173,19 +173,25 @@ settles_on() {
 
 # bring_up <pid file> <port file> <binary> <launcher> <version> <port>
 # Sets pid, port, release and state. A newer release another computer installed
-# keeps running: its data must not go back to an older one.
+# runs instead, also after a reboot: its data must not go back to an older one.
 bring_up() {
+  version="$5"
+  last=$(launched_release "$1" "$3")
+  if [ -n "$last" ] && older "$version" "$last"; then version="$last"; fi
   if pid=$(running_pid "$1" "$3"); then
     port=$(cat "$ROOT/run/$2" 2>/dev/null || true)
     case "$port" in ''|*[!0-9]*) fail listener-not-owned ;; esac
     settles_on "$pid" "$port" || fail listener-not-owned
     release=$(running_release "$pid") || fail daemon-exited
-    older "$release" "$5" || { state=running; keep_after_reboot "$1" running; return 0; }
+    older "$release" "$version" || { state=running; keep_after_reboot "$1" running; return 0; }
   fi
-  [ -f "$ROOT/releases/$5/.complete" ] || fail not-installed
+  if [ ! -f "$ROOT/releases/$version/.complete" ]; then
+    [ "$version" = "$5" ] || fail newer-release
+    fail not-installed
+  fi
   [ -z "$pid" ] || stop_process "$pid"
   if listening_inode "$6" >/dev/null; then fail port-busy; fi
-  pid=$("$4" "$5" "$6"); port="$6"; release="$5"; state=started
+  pid=$("$4" "$version" "$6"); port="$6"; release="$version"; state=started
   say "$pid" > "$ROOT/run/$1.pid"
   say "$port" > "$ROOT/run/$2"
   tries=0
@@ -217,9 +223,10 @@ start_workspace() {
   check_restart
   bring_up daemon port mainframe-daemon launch_workspace "$1" "$2"
   DAEMON_AT="$port"
-  # A gateway from before this start may still point at the old daemon's port.
+  [ -f "$ROOT/releases/$release/bin/mainframe-worker-gateway" ] || fail no-gateway
+  # A gateway from before this start may still answer for other Cloud records.
   if [ "$state" = started ] && pid=$(running_pid gateway mainframe-worker-gateway); then stop_process "$pid"; fi
-  bring_up gateway gateway.port mainframe-worker-gateway launch_gateway "$1" "$3"
+  bring_up gateway gateway.port mainframe-worker-gateway launch_gateway "$release" "$3"
   say "ok workspace $DAEMON_AT $port $AFTER_REBOOT"
 }
 
