@@ -11,7 +11,7 @@
 //!   is remembered, so a later start needs only `workerId`
 //! - `personal_worker_reconnect({ workerId })` → `{ workerId, label, baseUrl }`
 //! - `personal_worker_disconnect({ workerId })` → `null`
-//! - `personal_worker_list()` → `[{ workerId, label, target, version, baseUrl, project }]`
+//! - `personal_worker_list()` → `[{ workerId, label, target, version, baseUrl, cloudWorkerId? }]`
 //!   (`baseUrl` is null while disconnected)
 //! - `personal_worker_providers({ workerId })` → `[{ provider, installed, version, account }]`
 //!   (`provider` is `claude` or `codex`; `account` is `signed-in`, `signed-out` or `unknown`)

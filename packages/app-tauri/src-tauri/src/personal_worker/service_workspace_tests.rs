@@ -61,7 +61,8 @@ async fn a_project_worker_installs_in_its_own_folder_and_starts_without_a_forwar
     );
     assert!(h.ports.world().masters.is_empty());
     let listed = h.service.list().unwrap();
-    assert!(listed[0].project && listed[0].base_url.is_none());
+    assert_eq!(listed[0].cloud_worker_id.as_deref(), Some("cloud-worker"));
+    assert!(listed[0].base_url.is_none());
 }
 
 #[tokio::test]

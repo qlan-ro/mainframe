@@ -23,7 +23,7 @@ export function bindWorkspaceProject(localId: string) {
 export async function enterWorkspace(
   destination: Destination,
   target: DaemonTarget,
-  localId: string,
+  localId: string | undefined,
   change: (t: DaemonTarget) => Promise<void>,
 ) {
   const origin = getActiveDaemon();
@@ -44,7 +44,7 @@ export async function enterWorkspace(
   verify();
   const created = !projects.length ? await api.createNamedProject(0, project.name, []) : undefined;
   verify();
-  if (created)
+  if (created && localId)
     confirmWorkerBinding({ originWorkerId: origin.id, originProjectId: localId, workerId: target.id }, created.id);
   active = destination;
   account.signal.addEventListener(
@@ -56,4 +56,5 @@ export async function enterWorkspace(
   );
   await change(target);
   if (created && getActiveDaemon().id === target.id) bindWorkspaceProject(created.id);
+  return created?.id ?? projects[0]?.id;
 }

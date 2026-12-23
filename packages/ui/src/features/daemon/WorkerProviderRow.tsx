@@ -40,19 +40,32 @@ function RowAction({ provider, state }: { provider: WorkerProvider; state: Worke
   );
 }
 
-export function WorkerProviderRow({ provider, state }: { provider: WorkerProvider; state: WorkerProvidersState }) {
+interface Props {
+  provider: WorkerProvider;
+  state: WorkerProvidersState;
+  /** The provider was chosen earlier, so there is nothing to select here. */
+  fixed?: boolean;
+}
+
+export function WorkerProviderRow({ provider, state, fixed }: Props) {
   const { text, tone } = describe(state.statuses[provider], state.checking);
   const id = `worker-provider-${provider}`;
   return (
     <div data-testid={`worker-providers-${provider}`} className="flex min-w-0 items-center gap-3 py-2">
-      <Checkbox
-        id={id}
-        data-testid={`worker-providers-${provider}-select`}
-        checked={state.selected[provider]}
-        onCheckedChange={() => state.toggle(provider)}
-      />
+      {!fixed && (
+        <Checkbox
+          id={id}
+          data-testid={`worker-providers-${provider}-select`}
+          checked={state.selected[provider]}
+          onCheckedChange={() => state.toggle(provider)}
+        />
+      )}
       <span className="flex min-w-0 flex-1 flex-col">
-        <Label htmlFor={id}>{PROVIDER_NAMES[provider]}</Label>
+        {fixed ? (
+          <span className="font-medium">{PROVIDER_NAMES[provider]}</span>
+        ) : (
+          <Label htmlFor={id}>{PROVIDER_NAMES[provider]}</Label>
+        )}
         <span data-testid={`worker-providers-${provider}-status`} className={cn('truncate text-xs', tone)}>
           {text}
         </span>

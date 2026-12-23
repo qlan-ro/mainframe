@@ -63,8 +63,9 @@ pub struct WorkerSummary {
     pub target: String,
     pub version: Option<String>,
     pub base_url: Option<String>,
-    /// Behind the worker gateway for a Cloud project, never forwarded here.
-    pub project: bool,
+    /// The project worker's ID in Cloud, once it has been started for one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cloud_worker_id: Option<String>,
 }
 
 pub struct Service<P: Ports> {
@@ -178,7 +179,10 @@ impl<P: Ports> Service<P> {
                 label: record.label,
                 target: record.target,
                 version: record.version,
-                project: record.project.is_some(),
+                cloud_worker_id: record
+                    .project
+                    .and_then(|project| project.workspace)
+                    .map(|workspace| workspace.worker_id),
             })
             .collect())
     }

@@ -1,0 +1,62 @@
+import { useState } from 'react';
+import { CircleCheck } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { useActiveDaemon } from '../daemon/active-daemon-context';
+import { setupName, type WorkerSetup } from './setups';
+import { providerNames } from './step-text';
+import { tryWorker } from './try-worker';
+
+function audience({ project, target, projectWide }: WorkerSetup) {
+  if (!project) return 'Only you can use it, in any project.';
+  if (target)
+    return `Only you can run work on it, in ${project.name}. This setup doesn’t create workspaces for other members.`;
+  return projectWide
+    ? `Everyone in ${project.name} can run work on it, each in a private workspace.`
+    : `Only you can run work on it until you grant access in the settings of ${project.name}.`;
+}
+
+export function ReadyPage({ setup, close }: { setup: WorkerSetup; close: () => void }) {
+  const { switchTo } = useActiveDaemon();
+  const [opening, setOpening] = useState(false);
+  const [error, setError] = useState('');
+  async function tryIt() {
+    setOpening(true);
+    setError('');
+    try {
+      await tryWorker(setup, switchTo);
+      close();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Couldn’t connect to this worker. Try again.');
+      setOpening(false);
+    }
+  }
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle className="flex min-w-0 items-center gap-2">
+          <CircleCheck aria-hidden className="size-5 shrink-0 text-success" />
+          <span className="min-w-0 truncate">{setupName(setup)} is ready</span>
+        </DialogTitle>
+        <DialogDescription>
+          {audience(setup)}
+          {setup.providers.length > 0 &&
+            ` ${providerNames(setup.providers)} ${setup.providers.length > 1 ? 'are' : 'is'} ready to use.`}
+        </DialogDescription>
+      </DialogHeader>
+      {error && (
+        <p role="alert" className="text-sm text-fail">
+          {error}
+        </p>
+      )}
+      <DialogFooter>
+        <Button type="button" variant="outline" disabled={opening} onClick={close} data-testid="worker-setup-done">
+          Done
+        </Button>
+        <Button type="button" autoFocus disabled={opening} onClick={() => void tryIt()} data-testid="worker-setup-try">
+          {opening ? 'Opening…' : 'Try it'}
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}

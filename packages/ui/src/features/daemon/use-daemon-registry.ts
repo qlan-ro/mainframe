@@ -52,7 +52,8 @@ function subscribeRemotes(cb: () => void): () => void {
     remotesListeners.delete(cb);
   };
 }
-async function loadRemotes(): Promise<void> {
+/** Loads the paired remotes again, for code that saved one outside the hook. */
+export async function reloadRemoteDaemons(): Promise<void> {
   try {
     remotesSnapshot = await getHost().daemons.list();
     remotesListeners.forEach((l) => l());
@@ -64,7 +65,7 @@ async function loadRemotes(): Promise<void> {
 /** The paired remotes alone, for a surface that may render outside the active-daemon provider. */
 export function useRemoteDaemons(): DaemonMeta[] {
   useEffect(() => {
-    void loadRemotes();
+    void reloadRemoteDaemons();
   }, []);
   return useSyncExternalStore(subscribeRemotes, () => remotesSnapshot);
 }
@@ -101,10 +102,10 @@ export function useDaemonRegistry(): UseDaemonRegistryResult {
   const { target, switchTo: contextSwitchTo } = useActiveDaemon();
   const remotes = useSyncExternalStore(subscribeRemotes, () => remotesSnapshot);
 
-  const reload = useCallback((): Promise<void> => loadRemotes(), []);
+  const reload = useCallback((): Promise<void> => reloadRemoteDaemons(), []);
 
   useEffect(() => {
-    void loadRemotes();
+    void reloadRemoteDaemons();
   }, [port]);
 
   useEffect(() => {

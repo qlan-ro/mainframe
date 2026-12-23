@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { DaemonMeta, WorkerProvider, WorkerProviderStatus } from '@qlan-ro/mainframe-types';
+import type { WorkerProvider, WorkerProviderStatus } from '@qlan-ro/mainframe-types';
 import { disposeCachedTerminal } from '@/features/terminal/terminal-cache-lifecycle';
 import {
   installWorkerProvider,
@@ -49,7 +49,7 @@ function useSignIn(meta: WorkerRef, setError: (text: string) => void, refresh: (
   return { signIn, start, finish, cancel: close };
 }
 
-export function useWorkerProviders({ id, host }: DaemonMeta) {
+export function useWorkerProviders({ id, host }: WorkerRef) {
   const meta = useMemo(() => ({ id, host }), [id, host]);
   const [statuses, setStatuses] = useState<Statuses>({});
   const [checking, setChecking] = useState(true);

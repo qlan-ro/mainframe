@@ -3,25 +3,16 @@ import { Cloud } from 'lucide-react';
 import type { Project } from '@qlan-ro/mainframe-types';
 import type { CloudProject, CloudWorkspace } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { Button } from '@/components/ui/button';
-import { mfToast } from '@/lib/toast';
 import { MyWork } from '../my-work/MyWork';
-import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { useOpenBot } from '../projects/bot-directory';
 import { ProjectIssues, TeamSettings } from '../cloud-team';
 import type { Account } from './account';
 import { JoinProject } from './JoinProject';
 import { rememberProject } from './known';
 import { SavedNotice } from './SavedNotice';
+import { useVisitSharedProject } from './use-visit-shared-project';
 import { useCloudView } from './view';
-import {
-  dismissIssue,
-  bindLocalProject,
-  boundProject,
-  hasBinding,
-  openSharedHome,
-  refreshCloud,
-  useSharedWork,
-} from './workspace';
+import { dismissIssue, bindLocalProject, boundProject, hasBinding, refreshCloud, useSharedWork } from './workspace';
 import { CloudSignIn } from './CloudAccess';
 
 function SyncStatus({ failed }: { failed: boolean }) {
@@ -127,21 +118,10 @@ function assignments(snapshot?: CloudWorkspace) {
 }
 
 export function PersonalWork({ children }: { children: ReactNode }) {
-  const port = useDaemonPort();
+  const visit = useVisitSharedProject();
   const work = useSharedWork();
   const home = useOpenBot();
   const items = assignments(work?.snapshot);
-  async function visit(account: Account, project: CloudProject, issueId?: string) {
-    try {
-      const id = await openSharedHome(account, project, port, issueId);
-      if (id) await home(id);
-    } catch (error) {
-      if (!account.signal.aborted)
-        mfToast.error('Couldn’t open shared project', {
-          description: error instanceof Error ? error.message : undefined,
-        });
-    }
-  }
   function open(id: string) {
     const item = items.find((a) => a.id === id);
     const project = work?.snapshot?.projects.find((p) => p.id === item?.projectId);
