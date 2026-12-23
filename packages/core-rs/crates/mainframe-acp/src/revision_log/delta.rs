@@ -4,6 +4,8 @@
 use super::{RecordOutcome, RevisionLog};
 use crate::encoder::EncodedItem;
 use crate::encoder::delta::EncodedDelta;
+use crate::turn_window::encoded_bytes;
+use std::sync::atomic::Ordering;
 
 impl RevisionLog {
     /// Mark `containers` as the baseline at the current revision, with no
@@ -17,8 +19,7 @@ impl RevisionLog {
         }
         self.seeded = true;
         for item in containers.iter().flatten() {
-            self.items
-                .insert(item.id().to_string(), (self.revision, item.clone()));
+            self.hold(item);
         }
         self.containers.seed(containers);
     }
@@ -80,14 +81,26 @@ impl RevisionLog {
         self.seeded = true;
         for id in vanished {
             if let Some((_, item)) = self.items.remove(&id) {
+                self.held_bytes
+                    .fetch_sub(encoded_bytes(&item), Ordering::Relaxed);
                 self.push_tombstone(self.revision, item);
             }
         }
         for item in changed {
-            self.items
-                .insert(item.id().to_string(), (self.revision, item.clone()));
+            self.hold(item);
         }
         self.revision
+    }
+
+    fn hold(&mut self, item: &EncodedItem) {
+        let entry = (self.revision, item.clone());
+        let replaced = self.items.insert(item.id().to_string(), entry);
+        self.held_bytes
+            .fetch_add(encoded_bytes(item), Ordering::Relaxed);
+        if let Some((_, old)) = replaced {
+            self.held_bytes
+                .fetch_sub(encoded_bytes(&old), Ordering::Relaxed);
+        }
     }
 }
 

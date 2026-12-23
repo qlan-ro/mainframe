@@ -1,3 +1,4 @@
+use super::eviction::MAX_CHATS;
 use super::*;
 use mainframe_types::chat::MessageContentNode;
 use serde_json::{Value, json};

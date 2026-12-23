@@ -12,6 +12,8 @@
 //! [`RevisionLog::plan`] under that same lock, after its own snapshot read.
 
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::Arc;
+use std::sync::atomic::AtomicUsize;
 
 use mainframe_types::acp::extensions::RevisionCursor;
 use mainframe_types::acp::update::SessionUpdate;
@@ -68,6 +70,8 @@ pub struct RevisionLog {
     revision: u64,
     seeded: bool,
     items: HashMap<String, (u64, EncodedItem)>,
+    /// Encoded bytes of `items`, readable without this log's lock.
+    held_bytes: Arc<AtomicUsize>,
     tombstones: VecDeque<(u64, EncodedItem, Option<usize>)>,
     /// The highest revision evicted from `tombstones`. A cursor at or below
     /// this floor cannot be served incrementally — its retained tombstone
@@ -91,6 +95,7 @@ impl RevisionLog {
             revision: 0,
             seeded: false,
             items: HashMap::new(),
+            held_bytes: Arc::default(),
             tombstones: VecDeque::new(),
             floor: 0,
             containers: crate::container_index::ContainerIndex::default(),
@@ -121,6 +126,11 @@ impl RevisionLog {
 
     pub(crate) fn container_position(&self, id: &str) -> Option<usize> {
         self.containers.position(id)
+    }
+
+    /// A live count of the encoded bytes this log holds, for a budget over several logs.
+    pub fn held_bytes(&self) -> Arc<AtomicUsize> {
+        Arc::clone(&self.held_bytes)
     }
 
     pub fn is_seeded(&self) -> bool {

@@ -29,6 +29,7 @@ impl MessageCache {
         self.track_key(chat_id);
         self.cache.insert(chat_id.to_owned(), messages);
         self.drop_projection(chat_id);
-        self.evict_if_needed();
+        self.weigh(chat_id);
+        self.evict_if_needed(chat_id);
     }
 }
