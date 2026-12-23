@@ -1,10 +1,12 @@
+import type { Device, Peer } from './cloud-relay';
+import { invitations } from './cloud-invitations';
 export interface CloudRequest {
   path: string;
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
 }
 export type CloudTransport = (request: CloudRequest) => Promise<{ status: number; body: unknown }>;
-export type CloudProfile = { id: string; email: string; name: string };
+export type CloudProfile = { id: string; name: string };
 type Membership = { membershipId: string; role: 'owner' | 'member' };
 export type CloudProject = Membership & {
   id: string;
@@ -14,8 +16,16 @@ export type CloudProject = Membership & {
   /** Grows with each replacement, so a member's worker knows to start a new conversation. */
   coordinatorRevision: number;
 };
+export type CloudCoordinator = { name: string | null; revision: number };
 export type CloudMember = Membership & CloudProfile;
-export type CloudInvitation = { id: string; projectId: string; projectName: string; email: string; expiresAt: string };
+export type CloudInvitation = {
+  id: string;
+  projectId: string;
+  projectName: string;
+  inviterName: string;
+  inviter: Peer;
+  expiresAt: string;
+};
 type IssueFields = {
   title: string;
   description: string;
@@ -34,7 +44,7 @@ export type CloudComment = { id: string; issueId: string; authorId: string; body
 type NewIssue = { title: string; description?: string; assigneeId?: string | null; requestId: string };
 type IssueUpdate = Partial<IssueFields> & { revision: number };
 
-export type CloudWorkspace = { projects: CloudProject[]; invitations: CloudInvitation[]; issues: CloudIssue[] };
+export type CloudWorkspace = { projects: CloudProject[]; issues: CloudIssue[] };
 
 export class CloudError extends Error {
   constructor(
@@ -71,9 +81,10 @@ export function cloudRequester(transport: CloudTransport) {
   };
 }
 
-export function createCloudApi(transport: CloudTransport) {
+export function createCloudApi(transport: CloudTransport, device?: Device) {
   const request = cloudRequester(transport);
   return {
+    ...invitations(request, device),
     workspace: () => request<CloudWorkspace>('/v1/workspace'),
     me: () => request<CloudProfile>('/v1/me'),
     projects: () => request<CloudProject[]>('/v1/projects'),
@@ -81,17 +92,14 @@ export function createCloudApi(transport: CloudTransport) {
       request<CloudProject>('/v1/projects', 'POST', { id, name }),
     project: (id: string) => request<CloudProject>(project(id)),
     deleteProject: (id: string) => request<null>(project(id), 'DELETE'),
+    coordinator: (id: string) => request<CloudCoordinator>(`${project(id)}/coordinator`),
+    replaceCoordinator: (id: string, name: string, revision: number) =>
+      request<CloudCoordinator>(`${project(id)}/coordinator`, 'PUT', { name, revision }),
     members: (id: string) => request<CloudMember[]>(`${project(id)}/members`),
     transfer: (id: string, membershipId: string) =>
       request<CloudProject>(`${project(id)}/transfer`, 'POST', { membershipId }),
     remove: (id: string, member: string) => request<null>(`${project(id)}/members/${key(member)}`, 'DELETE'),
-    invitations: () => request<CloudInvitation[]>('/v1/invitations'),
     pending: (id: string) => request<CloudInvitation[]>(`${project(id)}/invitations`),
-    invite: (id: string, email: string) => request<CloudInvitation>(`${project(id)}/invitations`, 'POST', { email }),
-    revoke: (id: string, invitation: string) =>
-      request<null>(`${project(id)}/invitations/${key(invitation)}`, 'DELETE'),
-    accept: (id: string) => request<CloudProject>(`/v1/invitations/${key(id)}/accept`, 'POST'),
-    decline: (id: string) => request<null>(`/v1/invitations/${key(id)}/decline`, 'POST'),
     issues: (id: string) => request<CloudIssue[]>(`${project(id)}/issues`),
     issue: (id: string, item: string) => request<CloudIssue>(issue(id, item)),
     createIssue: (id: string, body: NewIssue) => request<CloudIssue>(`${project(id)}/issues`, 'POST', body),

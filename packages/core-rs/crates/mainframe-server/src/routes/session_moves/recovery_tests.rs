@@ -1,4 +1,6 @@
 use super::*;
+use mainframe_runtime::test_support::poll_until;
+use std::time::Duration;
 
 #[tokio::test]
 async fn resolving_a_lost_commit_blocks_only_that_attempt_after_restart() {
@@ -82,7 +84,7 @@ async fn destination_only_edits_can_exceed_the_transfer_limit() {
 }
 
 #[tokio::test]
-async fn branch_and_next_step_outlive_activation_and_cannot_change_on_retry() {
+async fn branch_and_next_step_cannot_change_on_retry() {
     let mut pair = Pair::start().await;
     let stage = format!("POST {}/stage", pair.target);
     pair.staged["branch"] = json!("feat/review");
@@ -113,5 +115,38 @@ async fn branch_and_next_step_outlive_activation_and_cannot_change_on_retry() {
         .unwrap();
     assert!(stored.contents.is_none());
     assert_eq!(stored.branch.as_deref(), Some("feat/review"));
-    assert_eq!(stored.next_step.as_deref(), Some("Run the tests"));
+    assert_eq!(stored.next_step, None, "claimed when it was sent");
+}
+
+#[tokio::test]
+async fn staging_again_finishes_an_import_the_worker_stopped() {
+    let pair = Pair::start().await;
+    let receipt = pair.stage().await;
+    let marker = format!(".git/worktrees/move-{MOVE_ID}/mainframe-continuation");
+    std::fs::write(pair.server.join(marker), "importing").unwrap();
+    std::fs::remove_file(pair.moved().join("file.txt")).unwrap();
+    assert_eq!(pair.stage().await, receipt);
+    let file = std::fs::read_to_string(pair.moved().join("file.txt"));
+    assert_eq!(file.unwrap(), "fourth");
+}
+
+#[tokio::test]
+async fn an_import_outlives_the_request_that_started_it() {
+    use axum::extract::{Path, State};
+    let pair = Pair::start().await;
+    let body = serde_json::to_vec(&pair.staged).unwrap();
+    let ctx = pair.dest.ctx.clone();
+    let mut request = Box::pin(super::super::destination::stage(
+        State(ctx),
+        Path(pair.project.clone()),
+        crate::routes::body::RequestJson::from_bytes(body),
+    ));
+    let waiting =
+        std::future::poll_fn(|cx| std::task::Poll::Ready(request.as_mut().poll(cx).is_pending()));
+    assert!(waiting.await);
+    drop(request);
+    let file = pair.moved().join("file.txt");
+    let imported = async || std::fs::read_to_string(&file).is_ok_and(|text| text == "fourth");
+    let (wait, step) = (Duration::from_secs(10), Duration::from_millis(20));
+    assert!(poll_until(wait, step, imported).await.is_ok());
 }

@@ -7,6 +7,7 @@ use std::path::Path;
 use super::exec::{MoveGit, split_nul};
 use super::guard::reject_filtered_paths;
 use super::repo::{RepoLayout, Scratch, head_commit, require_settled};
+use super::target::exists;
 use super::{ContinuationError, ContinuationResult, MAX_CAPTURE_BYTES};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,6 +33,7 @@ pub(super) async fn snapshot(
         staged.run(&["read-tree", "HEAD"], None).await?;
     }
     let index_tree = write_tree(&staged).await?;
+    unhide_edits(&staged, &layout.root).await?;
     check_worktree_inputs(&staged, &layout.root).await?;
     staged.run(&["add", "--all", "--", "."], None).await?;
     let worktree_tree = write_tree(&staged).await?;
@@ -53,6 +55,36 @@ async fn copy_index(from: &Path, to: &Path) -> ContinuationResult<()> {
 
 async fn write_tree(git: &MoveGit) -> ContinuationResult<String> {
     Ok(git.text(&["write-tree"]).await?.trim().to_string())
+}
+
+/// Clears the flags that make Git skip a file's edits, so the capture and the
+/// review include them. A missing skip-worktree file is a sparse checkout's.
+async fn unhide_edits(git: &MoveGit, root: &Path) -> ContinuationResult<()> {
+    let (mut unchanged, mut skipped) = (Vec::new(), Vec::new());
+    for entry in list(git, &["ls-files", "-v", "-z"]).await? {
+        let Some((tag, path)) = entry.split_once(' ') else {
+            continue;
+        };
+        if tag.eq_ignore_ascii_case("s") {
+            if !exists(&root.join(path)).await? {
+                continue;
+            }
+            skipped.extend(path.bytes().chain([0]));
+        }
+        if tag.starts_with(|c: char| c.is_ascii_lowercase()) {
+            unchanged.extend(path.bytes().chain([0]));
+        }
+    }
+    for (flag, paths) in [
+        ("--no-assume-unchanged", unchanged),
+        ("--no-skip-worktree", skipped),
+    ] {
+        if !paths.is_empty() {
+            let clear = ["update-index", flag, "-z", "--stdin"];
+            git.run(&clear, Some(paths)).await?;
+        }
+    }
+    Ok(())
 }
 
 /// Bounds the bytes `git add` would hash and refuses filtered paths before

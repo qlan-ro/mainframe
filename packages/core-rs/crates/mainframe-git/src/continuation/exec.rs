@@ -8,8 +8,9 @@ use std::process::Stdio;
 use std::time::Duration;
 
 use tokio::io::AsyncWriteExt;
-use tokio::process::Command;
+use tokio::process::{ChildStdout, Command};
 
+use super::{ContinuationError, ContinuationResult};
 use crate::git_exec::GitExecError;
 
 const TIMEOUT: Duration = Duration::from_secs(120);
@@ -115,6 +116,37 @@ impl MoveGit {
             code: output.status.code(),
             stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
         })
+    }
+
+    /// Runs git and hands its stdout to `read` while it is produced. A `read`
+    /// that fails stops git.
+    pub async fn piped<T>(
+        &self,
+        args: &[&str],
+        read: impl AsyncFnOnce(ChildStdout) -> ContinuationResult<T>,
+    ) -> ContinuationResult<T> {
+        let command = args.join(" ");
+        let running = async {
+            let mut child = self.command(args).stdin(Stdio::null()).spawn()?;
+            let Some(stdout) = child.stdout.take() else {
+                return Err(std::io::Error::from(std::io::ErrorKind::BrokenPipe).into());
+            };
+            let value = read(stdout).await?;
+            let output = child.wait_with_output().await?;
+            if output.status.success() {
+                return Ok(value);
+            }
+            Err(ContinuationError::Git(GitExecError::Failed {
+                command: command.clone(),
+                code: output.status.code(),
+                stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+            }))
+        };
+        tokio::time::timeout(TIMEOUT, running)
+            .await
+            .unwrap_or(Err(ContinuationError::Git(GitExecError::TimedOut {
+                command: command.clone(),
+            })))
     }
 
     fn command(&self, args: &[&str]) -> Command {

@@ -2,7 +2,6 @@
 //! models the worker script's replies so the real control logic runs.
 
 use std::collections::HashSet;
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -13,9 +12,6 @@ use super::ports::{HttpFailure, Master, Ports, SshOutput};
 use super::provider_fakes::ProviderHost;
 use super::providers::SCRIPT as PROVIDER_SCRIPT;
 use super::release::{release_api_url, sha256_hex, Arch, REPO};
-use super::service::Service;
-use super::session::ExitHook;
-use super::store::{random_hex, Store};
 
 pub const VERSION: &str = "2.4.0";
 pub const ARCHIVE: &[u8] = b"official linux x64 tarball";
@@ -27,6 +23,9 @@ pub struct World {
     pub uploads: Vec<Vec<u8>>,
     pub installed: bool,
     pub running_port: Option<u16>,
+    pub running_release: String,
+    pub gateway_port: Option<u16>,
+    pub ships_gateway: bool,
     pub busy_remote_ports: HashSet<u16>,
     pub busy_local_ports: HashSet<u16>,
     pub forwards: Vec<u16>,
@@ -34,6 +33,7 @@ pub struct World {
     pub metadata: Vec<u8>,
     pub served_archive: Vec<u8>,
     pub health_pid: u32,
+    pub health_version: String,
     pub strict_auth: bool,
     pub masters: Vec<watch::Sender<bool>>,
     pub providers: ProviderHost,
@@ -61,6 +61,9 @@ impl Default for World {
             uploads: Vec::new(),
             installed: false,
             running_port: None,
+            running_release: VERSION.into(),
+            gateway_port: None,
+            ships_gateway: true,
             busy_remote_ports: HashSet::new(),
             busy_local_ports: HashSet::new(),
             forwards: Vec::new(),
@@ -68,6 +71,7 @@ impl Default for World {
             metadata: metadata_with(Some(format!("sha256:{}", sha256_hex(ARCHIVE)))),
             served_archive: ARCHIVE.to_vec(),
             health_pid: DAEMON_PID,
+            health_version: VERSION.into(),
             strict_auth: true,
             masters: Vec::new(),
             providers: ProviderHost::default(),
@@ -78,6 +82,10 @@ impl Default for World {
 impl World {
     fn script(&mut self, op: &[String], stdin: &[u8]) -> String {
         let op: Vec<&str> = op.iter().map(String::as_str).collect();
+        let op = match op.as_slice() {
+            ["project", _, rest @ ..] => rest.to_vec(),
+            _ => op,
+        };
         if stdin == PROVIDER_SCRIPT.as_bytes() {
             return self.providers.reply(&op);
         }
@@ -98,6 +106,7 @@ impl World {
             }
             ["install", ..] => "fail digest-mismatch".into(),
             ["start", _, port] => self.start(port.parse().unwrap()),
+            ["workspace", _, port, gateway, ..] => self.start_workspace(port, gateway),
             ["pair", pid] if *pid == DAEMON_PID.to_string() => format!("ok code {PAIRING_CODE}"),
             ["pair", _] => "fail listener-not-owned".into(),
             ["cat", ">", _] => {
@@ -110,13 +119,26 @@ impl World {
 
     fn start(&mut self, port: u16) -> String {
         if let Some(running) = self.running_port {
-            return format!("ok running {DAEMON_PID} {running}");
+            return format!("ok running {DAEMON_PID} {running} {}", self.running_release);
         }
         if self.busy_remote_ports.contains(&port) {
             return "fail port-busy".into();
         }
         self.running_port = Some(port);
-        format!("ok started {DAEMON_PID} {port}")
+        format!("ok started {DAEMON_PID} {port} {}", self.running_release)
+    }
+
+    fn start_workspace(&mut self, port: &str, gateway: &str) -> String {
+        if !self.ships_gateway {
+            return "fail no-gateway".into();
+        }
+        let gateway: u16 = gateway.parse().unwrap();
+        if self.busy_remote_ports.contains(&gateway) {
+            return "fail port-busy".into();
+        }
+        let port = *self.running_port.get_or_insert(port.parse().unwrap());
+        let gateway = *self.gateway_port.get_or_insert(gateway);
+        format!("ok workspace {port} {gateway}")
     }
 
     fn control(&mut self, args: &[String]) -> bool {
@@ -180,7 +202,8 @@ impl Ports for FakePorts {
         if !url.ends_with("/health") {
             return Err(HttpFailure::NotFound);
         }
-        let mut body = serde_json::json!({ "status": "ok", "pid": world.health_pid });
+        let mut body =
+            serde_json::json!({ "pid": world.health_pid, "version": world.health_version });
         if world.strict_auth {
             body["strictAuth"] = true.into();
         }
@@ -232,53 +255,4 @@ impl Ports for FakePorts {
     }
 
     async fn pause(&self, _duration: Duration) {}
-}
-
-pub struct Harness {
-    pub ports: FakePorts,
-    pub service: Service<FakePorts>,
-    pub dropped: Arc<Mutex<Vec<String>>>,
-    dir: PathBuf,
-}
-
-impl Harness {
-    pub fn new() -> Self {
-        let dir = std::env::temp_dir().join(format!("mfw-svc-{}", random_hex(6)));
-        std::fs::create_dir_all(&dir).unwrap();
-        let ports = FakePorts::default();
-        let dropped = Arc::new(Mutex::new(Vec::new()));
-        let sink = Arc::clone(&dropped);
-        let on_exit: ExitHook = Arc::new(move |id: &str| sink.lock().unwrap().push(id.to_string()));
-        let store = Store::new(dir.join("personal-workers.json"));
-        let service = Service::new(ports.clone(), store, VERSION.into(), dir.clone(), on_exit);
-        Self {
-            ports,
-            service,
-            dropped,
-            dir,
-        }
-    }
-
-    /// Remote operations in call order, e.g. `prepare`, `upload`, `start`.
-    pub fn remote_ops(&self) -> Vec<String> {
-        self.ports
-            .world()
-            .ssh_calls
-            .iter()
-            .map(|args| {
-                let dash = args.iter().position(|a| a == "--").unwrap();
-                match args.get(dash + 2).map(String::as_str) {
-                    Some("/bin/sh") => args[dash + 5].clone(),
-                    Some("cat") => "upload".into(),
-                    _ => args[args.iter().position(|a| a == "-O").unwrap() + 1].clone(),
-                }
-            })
-            .collect()
-    }
-}
-
-impl Drop for Harness {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
 }

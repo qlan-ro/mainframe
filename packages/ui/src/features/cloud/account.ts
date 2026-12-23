@@ -2,18 +2,26 @@ import { create } from 'zustand';
 import {
   CloudError,
   createCloudApi,
-  cloudRequester,
   type CloudApi,
   type CloudProfile,
   type CloudTransport,
 } from '@qlan-ro/mainframe-client-core/api/cloud';
+import { createCloudAuthApi } from '@qlan-ro/mainframe-client-core/api/cloud-auth';
+import { clearKnownCloud, forgetOtherAccounts, KNOWN_KEY, reloadKnownCloud } from './known';
+import { relayDevice } from './relay-device';
+import { createSession, fromGrant } from './session';
+import { loadSession, replaceSession, type StoredSession } from './session-store';
+import { startSignIn } from './sign-in';
+import { mfToast } from '@/lib/toast';
 
 export type Account = { profile: CloudProfile; api: CloudApi; signal: AbortSignal; transport: CloudTransport };
-export const useCloudAccount = create<{ account: Account | null }>(() => ({ account: null }));
+/** `restoring` is true while the keychain is read at launch, before it's known whether anyone is signed in. */
+export const useCloudAccount = create<{ account: Account | null; restoring?: boolean }>(() => ({ account: null }));
+const SIGN_OUT_WAIT_MS = 4000;
 let active: AbortController | undefined;
-let expiry: ReturnType<typeof setTimeout> | undefined;
 
-function endpoint() {
+/** The Cloud address this build was made for. */
+export function cloudOrigin() {
   const configured = (import.meta.env as Record<string, string | undefined>).VITE_MAINFRAME_CLOUD_URL;
   if (!configured) throw new Error('Mainframe Cloud is unavailable in this build.');
   const url = new URL(configured);
@@ -21,12 +29,58 @@ function endpoint() {
     throw new Error('Invalid Cloud address.');
   return url.origin;
 }
-export function signOutOfCloud() {
+
+/** Ends this window's session and leaves the keychain and the saved copy alone. */
+function endSession() {
   const old = active;
   active = undefined;
-  clearTimeout(expiry);
-  useCloudAccount.setState({ account: null });
+  useCloudAccount.setState({ account: null, restoring: false });
   old?.abort();
+}
+
+function forgetSession(origin: string | undefined) {
+  endSession();
+  clearKnownCloud();
+  if (origin) void replaceSession(origin, null);
+}
+
+function configuredOrigin() {
+  try {
+    return cloudOrigin();
+  } catch {
+    return undefined;
+  }
+}
+
+/** Tells Cloud first, so the session can't be used again, and clears this device whether or not Cloud answers. */
+export async function signOutOfCloud() {
+  const { account } = useCloudAccount.getState();
+  if (account) {
+    const told = createCloudAuthApi(account.transport).signOut();
+    const waited = new Promise((resolve) => setTimeout(resolve, SIGN_OUT_WAIT_MS));
+    await Promise.race([told, waited]).catch(() => undefined);
+    if (useCloudAccount.getState().account !== account) return;
+  }
+  forgetSession(configuredOrigin());
+}
+
+/** Clears this device only once Cloud has ended the sessions on the others. */
+export async function signOutEverywhere() {
+  const { account } = useCloudAccount.getState();
+  if (!account) return;
+  await createCloudAuthApi(account.transport).signOutEverywhere();
+  if (useCloudAccount.getState().account === account) forgetSession(configuredOrigin());
+}
+
+/** Another window deleted the saved copy, which means the person signed out or changed accounts there. */
+export function followOtherWindows() {
+  const changed = (event: StorageEvent) => {
+    if (event.key !== KNOWN_KEY || event.newValue !== null) return;
+    endSession();
+    reloadKnownCloud();
+  };
+  window.addEventListener('storage', changed);
+  return () => window.removeEventListener('storage', changed);
 }
 
 function transport(origin: string, signal: AbortSignal, token?: string): CloudTransport {
@@ -51,69 +105,78 @@ function transport(origin: string, signal: AbortSignal, token?: string): CloudTr
     });
     const result: unknown = await response.json().catch(() => null);
     signal.throwIfAborted();
-    if (response.status === 401 && active?.signal === signal) signOutOfCloud();
     return { status: response.status, body: result };
   };
 }
 
-type Challenge = { userCode: string; verificationUri: string; deviceCode: string; interval: number; expiresIn: number };
-type Grant = { accessToken: string; expiresIn: number };
+function openAccount(origin: string, stored: StoredSession, controller: AbortController) {
+  const { signal } = controller;
+  const { refresh } = createCloudAuthApi(transport(origin, signal));
+  const session = createSession({ origin, initial: stored, refresh, signal });
+  const refused = (error: unknown): never => {
+    if (error instanceof CloudError && error.status === 401 && active === controller) forgetSession(origin);
+    throw error;
+  };
+  const authorized: CloudTransport = async (request) => {
+    const token = await session.token().catch(refused);
+    const answer = await transport(origin, signal, token)(request);
+    if (answer.status !== 401) return answer;
+    return transport(origin, signal, await session.renew(token).catch(refused))(request);
+  };
+  forgetOtherAccounts(stored.profile.id);
+  const account = {
+    profile: stored.profile,
+    api: createCloudApi(authorized, relayDevice),
+    signal,
+    transport: authorized,
+  };
+  useCloudAccount.setState({ account, restoring: false });
+}
 
-function pause(ms: number, signal: AbortSignal) {
-  signal.throwIfAborted();
-  return new Promise<void>((resolve, reject) => {
-    const cancel = () => {
-      clearTimeout(timer);
-      reject(signal.reason);
-    };
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', cancel);
-      resolve();
-    }, ms);
-    signal.addEventListener('abort', cancel, { once: true });
+function reportUnreadable() {
+  mfToast.error('Couldn’t read your Mainframe Cloud sign-in', {
+    id: 'cloud-session-unreadable',
+    description: 'The keychain didn’t allow it. You may still be signed in.',
+    action: { label: 'Try again', onClick: () => void restoreCloudSession() },
   });
 }
 
-async function waitForGrant(origin: string, signal: AbortSignal, challenge: Challenge) {
-  const request = cloudRequester(transport(origin, signal));
-  const deadline = Date.now() + challenge.expiresIn * 1000;
-  let interval = Math.max(1, challenge.interval || 5) * 1000;
-  while (Date.now() + interval < deadline) {
-    await pause(interval, signal);
-    try {
-      return await request<Grant>('/v1/auth/token', 'POST', { deviceCode: challenge.deviceCode });
-    } catch (error) {
-      if (!(error instanceof CloudError)) throw error;
-      if (error.code === 'slow_down') interval += 5000;
-      else if (error.code !== 'authorization_pending') throw error;
-    }
-  }
-  throw new Error('The code expired. Start sign-in again.');
+/** Opens the last session from the keychain without asking Cloud, so an offline start stays signed in. */
+export async function restoreCloudSession() {
+  const origin = configuredOrigin();
+  if (!origin || active || useCloudAccount.getState().account) return;
+  const controller = new AbortController();
+  active = controller;
+  useCloudAccount.setState({ restoring: true });
+  const stored = await loadSession(origin).catch(() => 'unreadable' as const);
+  if (active !== controller) return;
+  if (stored === 'unreadable') {
+    endSession();
+    reportUnreadable();
+  } else if (stored) openAccount(origin, stored, controller);
+  else endSession();
 }
 
 export async function beginCloudSignIn() {
-  const origin = endpoint();
-  signOutOfCloud();
+  const origin = cloudOrigin();
+  endSession();
   const pending = new AbortController();
   active = pending;
   const { signal } = pending;
-  const challenge = await cloudRequester(transport(origin, signal))<Challenge>('/v1/auth/device', 'POST');
-  signal.throwIfAborted();
-  if (!challenge.userCode || !challenge.deviceCode || new URL(challenge.verificationUri).protocol !== 'https:')
-    throw new Error('Invalid sign-in link.');
+  const attempt = await startSignIn(transport(origin, signal), signal);
   const cancel = () => {
-    if (active === pending && !useCloudAccount.getState().account) signOutOfCloud();
+    if (active === pending && !useCloudAccount.getState().account) endSession();
   };
   async function finish() {
-    const { accessToken, expiresIn } = await waitForGrant(origin, signal, challenge);
-    if (!accessToken || !Number.isFinite(expiresIn) || expiresIn <= 0) throw new Error('Sign-in expired.');
-    const connection = transport(origin, signal, accessToken);
-    const api = createCloudApi(connection);
-    const profile = await api.me();
+    const grant = await attempt.grant();
+    const signedIn = createCloudApi(transport(origin, signal, grant.accessToken), relayDevice);
+    const { id, name } = await signedIn.me();
     signal.throwIfAborted();
-    if (!profile.id || !profile.email) throw new Error('Couldn’t verify this account.');
-    expiry = setTimeout(signOutOfCloud, Math.min(expiresIn * 1000, 2147483647));
-    useCloudAccount.setState({ account: { profile, api, signal, transport: connection } });
+    if (!id || !name) throw new Error('Couldn’t verify this account.');
+    const stored = fromGrant({ id, name }, grant);
+    await replaceSession(origin, stored);
+    signal.throwIfAborted();
+    openAccount(origin, stored, pending);
   }
-  return { code: challenge.userCode, url: challenge.verificationUri, cancel, finish };
+  return { code: attempt.code, url: attempt.url, cancel, finish };
 }

@@ -1,4 +1,5 @@
 import { Button } from '@/components/ui/button';
+import { SettingRow } from '../../settings/panes/shared/SettingRow';
 import { linkMacProject, useMacProject } from './mac-bots';
 import { LOCAL_WORKER, type Origin } from './placement-store';
 
@@ -7,21 +8,23 @@ export function MacBotsLink({ origin, projectName }: { origin: Origin; projectNa
   const linked = useMacProject(origin) != null;
   if (origin.workerId === LOCAL_WORKER) return null;
   return (
-    <div data-testid="placement-mac-link" className="flex items-center justify-between gap-3">
-      <span className="min-w-0 text-meta text-muted-foreground">
-        {linked
-          ? 'Home here can ask your private bots on This Mac.'
-          : 'Link a project on This Mac to ask its private bots from Home here.'}
-      </span>
+    <SettingRow
+      title="Bots on This Mac"
+      testId="placement-mac-link"
+      description={
+        linked
+          ? 'Your private bots in a project on This Mac are listed above.'
+          : 'Link a project on This Mac to use its private bots from here.'
+      }
+    >
       <Button
-        variant="ghost"
+        variant="outline"
         size="xs"
-        className="shrink-0"
         data-testid="placement-mac-link-choose"
         onClick={() => void linkMacProject(origin, projectName)}
       >
-        {linked ? 'Change project' : 'Link This Mac'}
+        {linked ? 'Change project…' : 'Link a project…'}
       </Button>
-    </div>
+    </SettingRow>
   );
 }

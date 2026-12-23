@@ -10,10 +10,13 @@ use crate::service::OrchestrationService;
 use crate::state::ChatState;
 
 mod artifact_create;
+mod artifact_read;
+mod artifact_update;
 mod capabilities;
 mod chat_interrupt;
 mod chat_launch;
 mod chat_list;
+mod chat_move_propose;
 mod chat_read;
 pub mod chat_read_items;
 mod chat_send;
@@ -68,11 +71,14 @@ pub(crate) enum Tool {
     TaskCancel,
     HtmlRender,
     ArtifactCreate,
+    ArtifactRead,
+    ArtifactUpdate,
     HandoffPropose,
+    ChatMovePropose,
 }
 
 impl Tool {
-    const ALL: [Self; 13] = [
+    const ALL: [Self; 16] = [
         Self::Capabilities,
         Self::ChatList,
         Self::ChatRead,
@@ -85,7 +91,10 @@ impl Tool {
         Self::TaskCancel,
         Self::HtmlRender,
         Self::ArtifactCreate,
+        Self::ArtifactRead,
+        Self::ArtifactUpdate,
         Self::HandoffPropose,
+        Self::ChatMovePropose,
     ];
 
     pub(crate) fn name(self) -> &'static str {
@@ -102,7 +111,10 @@ impl Tool {
             Self::TaskCancel => "task_cancel",
             Self::HtmlRender => "html_render",
             Self::ArtifactCreate => "artifact_create",
+            Self::ArtifactRead => "artifact_read",
+            Self::ArtifactUpdate => "artifact_update",
             Self::HandoffPropose => "handoff_propose",
+            Self::ChatMovePropose => "chat_move_propose",
         }
     }
 
@@ -124,7 +136,10 @@ impl Tool {
             Self::TaskCancel => task_status::cancel_definition(),
             Self::HtmlRender => html_render::definition(),
             Self::ArtifactCreate => artifact_create::definition(),
+            Self::ArtifactRead => artifact_read::definition(),
+            Self::ArtifactUpdate => artifact_update::definition(),
             Self::HandoffPropose => handoff_propose::definition(),
+            Self::ChatMovePropose => chat_move_propose::definition(),
         }
     }
 
@@ -147,17 +162,22 @@ impl Tool {
             Self::TaskCancel => task_status::run_cancel(svc, ctx, args).await,
             Self::HtmlRender => html_render::run(svc, ctx, args).await,
             Self::ArtifactCreate => artifact_create::run(svc, ctx, args).await,
+            Self::ArtifactRead => artifact_read::run(svc, ctx, args).await,
+            Self::ArtifactUpdate => artifact_update::run(svc, ctx, args).await,
             Self::HandoffPropose => handoff_propose::run(svc, ctx, args).await,
+            Self::ChatMovePropose => chat_move_propose::run(svc, ctx, args).await,
         }
     }
 }
 
-/// The catalogue a caller sees: `handoff_propose` only in a project's Home.
+/// The catalogue a caller sees: `handoff_propose` only in a project's Home,
+/// `chat_move_propose` anywhere but a bot's conversation.
 #[must_use]
-pub(crate) fn list(home: bool) -> Vec<Value> {
+pub(crate) fn list(home: bool, bot: bool) -> Vec<Value> {
     Tool::ALL
         .into_iter()
         .filter(|tool| home || *tool != Tool::HandoffPropose)
+        .filter(|tool| !bot || *tool != Tool::ChatMovePropose)
         .map(|tool| tool.definition().to_json(tool.name()))
         .collect()
 }
@@ -210,7 +230,7 @@ mod tests {
 
     #[test]
     fn every_tool_is_listed_once_with_closed_schemas_and_annotations() {
-        let tools = list(true);
+        let tools = list(true, false);
         let names: HashSet<_> = tools.iter().map(|t| t["name"].as_str()).collect();
         assert_eq!(names.len(), tools.len());
         for tool in &tools {
@@ -232,6 +252,7 @@ mod tests {
                     | Tool::ChatRead
                     | Tool::ChatWait
                     | Tool::TaskStatus
+                    | Tool::ArtifactRead
             );
             assert_eq!(tool.definition().read_only, read, "{}", tool.name());
         }

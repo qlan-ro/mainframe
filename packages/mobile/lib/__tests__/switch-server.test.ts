@@ -25,8 +25,9 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 }));
 vi.mock('expo-crypto', () => ({ randomUUID: vi.fn(() => 'uuid') }));
 
-import { switchServer } from '../switch-server';
+import { disconnectWorker, loadInitialData, switchServer } from '../switch-server';
 import { daemonClient } from '../daemon-client';
+import { getProjects } from '../api';
 import { useServersStore } from '../../store/servers';
 import { useProjectsStore } from '../../store/projects';
 import { useChatsStore } from '../../store/chats';
@@ -40,8 +41,9 @@ beforeEach(() => {
     servers: [{ id: 's2', label: 'Target', host: 'https://t.dev', pairedAt: 0 }],
     activeId: 's1',
     status: {},
+    disconnected: [],
   });
-  useProjectsStore.setState({ projects: [{ id: 'p1' } as Project], activeProjectId: 'p1' });
+  useProjectsStore.setState({ projects: [{ id: 'p1' } as Project] });
   useChatsStore.setState({
     chats: [{ id: 'c1' } as Chat],
     processes: new Map(),
@@ -74,7 +76,6 @@ describe('switchServer', () => {
     expect(daemonClient.connectTo).toHaveBeenCalledWith({ id: 's2', host: 'https://t.dev' });
 
     expect(useProjectsStore.getState().projects).toHaveLength(0);
-    expect(useProjectsStore.getState().activeProjectId).toBeNull();
     expect(useChatsStore.getState().chats).toHaveLength(0);
     expect(useAdaptersStore.getState().adapters).toHaveLength(0);
     expect(useQuotaStore.getState().byId).toEqual({});
@@ -85,5 +86,20 @@ describe('switchServer', () => {
     await switchServer('missing');
     expect(daemonClient.connectTo).not.toHaveBeenCalled();
     expect(useServersStore.getState().activeId).toBe('s1');
+  });
+});
+
+describe('disconnectWorker', () => {
+  it('stops using the active worker, keeps it paired and connects it again when picked', async () => {
+    useServersStore.setState({ activeId: 's2' });
+    disconnectWorker('s2');
+    expect(daemonClient.disconnect).toHaveBeenCalledOnce();
+    loadInitialData();
+    expect(getProjects).not.toHaveBeenCalled();
+    expect(useServersStore.getState().servers).toHaveLength(1);
+
+    await switchServer('s2');
+    expect(useServersStore.getState().disconnected).toEqual([]);
+    expect(getProjects).toHaveBeenCalled();
   });
 });

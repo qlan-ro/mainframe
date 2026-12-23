@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::sync::Arc;
 
-use super::{ConsultBody, Home, require_home};
+use super::{ConsultBody, Home, require_origin};
 use crate::ctx::AppCtx;
 use crate::respond::{ApiError, ok};
 
@@ -24,7 +24,7 @@ pub(super) async fn drafts(
     Path(project): Path<String>,
     Query(home): Query<Home>,
 ) -> Result<Response, ApiError> {
-    require_home(&ctx, &project, &home.home_chat_id).await?;
+    require_origin(&ctx, &project, &home.home_chat_id).await?;
     let (origin, rows) = ctx
         .core
         .db
@@ -74,7 +74,10 @@ fn draft_text(draft: artifact_drafts::Draft, revision: i64) -> Result<String, Ap
     if draft.files.is_empty() {
         return Err(invalid());
     }
-    let mut text = format!("Attached draft, revision {revision}");
+    let mut text = format!(
+        "Attached draft, artifactId {}, revision {revision}",
+        draft.summary.id
+    );
     for (index, file) in draft.files.iter().enumerate() {
         let content = std::str::from_utf8(&file.content).map_err(|_| invalid())?;
         if content

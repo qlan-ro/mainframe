@@ -61,8 +61,8 @@ impl Harness {
 pub fn person(name: &str) -> VerifiedMember {
     let lower = name.to_lowercase();
     VerifiedMember {
+        session_id: None,
         subject: format!("idp|{lower}"),
-        email: format!("{lower}@example.test"),
         name: name.into(),
     }
 }
@@ -171,6 +171,11 @@ impl Client {
     }
 }
 
+/// Well-formed values for tests that never open a stream. Cloud cannot tell them from real ones.
+pub fn device() -> Value {
+    json!({"publicKey":"AQ".repeat(21)+"A","proof":"Ag".repeat(21)+"A"})
+}
+
 pub const NORTHWIND: &str = "/v1/projects/northwind";
 pub const ISSUES: &str = "/v1/projects/northwind/issues";
 
@@ -180,20 +185,21 @@ impl Client {
         self.post("/v1/projects", body).await
     }
 
-    /// Invites `email` to Northwind and returns the invitation ID.
-    pub async fn invite(&self, email: &str) -> String {
-        let uri = format!("{NORTHWIND}/invitations");
-        self.post(&uri, json!({ "email": email })).await.str("id")
+    pub async fn invite(&self) -> String {
+        self.post(&format!("{NORTHWIND}/invitations"), device())
+            .await
+            .str("link")
     }
 
-    pub async fn accept(&self, invitation_id: &str) -> Reply {
-        let uri = format!("/v1/invitations/{invitation_id}/accept");
-        self.send(Method::POST, &uri, None, &[]).await
+    pub async fn accept(&self, link: &str) -> Reply {
+        let mut body = device();
+        body["link"] = json!(link);
+        self.post("/v1/invitations/accept", body).await
     }
 
-    pub async fn decline(&self, invitation_id: &str) -> Reply {
-        let uri = format!("/v1/invitations/{invitation_id}/decline");
-        self.send(Method::POST, &uri, None, &[]).await
+    pub async fn decline(&self, link: &str) -> Reply {
+        self.post("/v1/invitations/decline", json!({"link":link}))
+            .await
     }
 
     /// The `data` array of a successful GET.
@@ -203,6 +209,7 @@ impl Client {
 }
 
 pub struct Team {
+    pub invitation: String,
     pub james: Client,
     pub olivia: Client,
     pub james_membership: String,
@@ -218,9 +225,10 @@ pub async fn team_on(app: &Client) -> Team {
     let james = app.with_member(&person("James"));
     let olivia = app.with_member(&person("Olivia"));
     let created = james.create_northwind().await;
-    let invitation = james.invite("Olivia@Example.test").await;
+    let invitation = james.invite().await;
     let accepted = olivia.accept(&invitation).await;
     Team {
+        invitation,
         james_membership: created.str("membershipId"),
         olivia_membership: accepted.str("membershipId"),
         james,

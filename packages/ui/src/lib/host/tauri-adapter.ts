@@ -22,6 +22,8 @@ import type {
 } from '@qlan-ro/mainframe-types';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import * as bridge from '@/lib/tauri/bridge';
+import { cloudSession, links } from '@/lib/tauri/cloud';
+import { personalWorkers } from '@/lib/tauri/personal-workers';
 import { createTerminal } from '@/lib/tauri/terminal';
 import { mountTauriPreview } from './tauri-preview';
 
@@ -92,7 +94,9 @@ export class TauriAdapter implements HostBridge {
     reportActivity: (state: PresenceState): Promise<void> => bridge.reportActivity(state),
   };
 
-  personalWorkers = bridge.personalWorkers;
+  personalWorkers = personalWorkers;
+  cloudSession = cloudSession;
+  links = links;
 
   daemons = {
     list: (): Promise<DaemonMeta[]> => bridge.daemonsList(),
@@ -126,7 +130,7 @@ export class TauriAdapter implements HostBridge {
       if (e.button !== 0 || e.detail !== 1) return;
       const target = e.target as HTMLElement;
       if (target.closest('button, input, select, textarea, a, label')) return;
-      // Interactive non-button islands inside a drag region (the session tab
+      // Interactive non-button islands inside a drag region (the workspace tab
       // strip's role="tab" pills) opt out explicitly.
       if (target.closest('[data-no-drag]')) return;
       if (!target.closest('[data-drag-region]')) return;

@@ -5,10 +5,13 @@ export {
   SHOW_RUNNING_STEPS_DEFAULT,
 } from '@qlan-ro/mainframe-client-core/transcript/running-steps';
 
-/** Matches the sidebar primitive's `SIDEBAR_WIDTH` (260px) — the un-dragged default. */
-export const SIDEBAR_DEFAULT_WIDTH = 260;
-/** The default before v8; a persisted copy of it migrates to the new default. */
+/** Matches the sidebar primitive's `SIDEBAR_WIDTH` (316px) — the un-dragged default. */
+export const SIDEBAR_DEFAULT_WIDTH = 316;
+/** The left rail that stood beside the sidebar before v11. */
+const RAIL_WIDTH = 56;
+/** The default before v8; a persisted copy of it migrates to v8's. */
 const SIDEBAR_LEGACY_DEFAULT_WIDTH = 256;
+const SIDEBAR_V8_DEFAULT_WIDTH = 260;
 
 /** The pre-v8 stacked panels — kept only so the v8 migration can name them. */
 type LegacySessionPanelId = 'session' | 'activity' | 'launch' | 'tasks';
@@ -57,7 +60,7 @@ function migrateToV8(next: Record<string, unknown>): void {
       (id) => legacy[id] ?? LEGACY_PANEL_DEFAULTS[id],
     );
   }
-  if (next.sidebarWidth === SIDEBAR_LEGACY_DEFAULT_WIDTH) next.sidebarWidth = SIDEBAR_DEFAULT_WIDTH;
+  if (next.sidebarWidth === SIDEBAR_LEGACY_DEFAULT_WIDTH) next.sidebarWidth = SIDEBAR_V8_DEFAULT_WIDTH;
 }
 
 /**
@@ -69,7 +72,12 @@ function migrateToV9(next: Record<string, unknown>): void {
   delete next.dontConfirmProviderSwitch;
 }
 
-export const UI_PREFS_VERSION = 10;
+/** v11: the sidebar took over the rail's column, so the content keeps its place in the window. */
+function migrateToV11(next: Record<string, unknown>): void {
+  if (typeof next.sidebarWidth === 'number') next.sidebarWidth += RAIL_WIDTH;
+}
+
+export const UI_PREFS_VERSION = 11;
 
 export function migrateUiPrefs(persisted: unknown, version: number): unknown {
   if (persisted === null || typeof persisted !== 'object' || version >= UI_PREFS_VERSION) return persisted;
@@ -105,6 +113,7 @@ export function migrateUiPrefs(persisted: unknown, version: number): unknown {
   }
   if (version < 8) migrateToV8(next);
   if (version < 9) migrateToV9(next);
+  if (version < 11) migrateToV11(next);
   next.showRunningSteps = sanitizeShowRunningSteps(next.showRunningSteps);
   return next;
 }

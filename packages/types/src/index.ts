@@ -2,6 +2,7 @@ export * from './acp/index.js';
 export * from './adapter.js';
 export * from './artifact.js';
 export * from './artifact-draft-tool.js';
+export * from './artifact-preview.js';
 export * from './html-preview.js';
 export * from './cli-update.js';
 export * from './content.js';
@@ -74,4 +75,5 @@ export * from './orchestration.js';
 
 export * from './compaction.js';
 export * from './external-mcp.js';
+export * from './voice.js';
 export * from './workspace-html.js';

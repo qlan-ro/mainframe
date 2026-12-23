@@ -22,7 +22,7 @@ import { useLayoutStore } from '@/store/layout';
 import { openChatTab } from '../conversation-tabs';
 import { DraftKeeper } from '../DraftKeeper';
 
-vi.mock('@/layout/TitleBar', () => ({ ShowSidebar: () => null }));
+vi.mock('@/layout/TitleBar', () => ({ SidebarToggle: () => null }));
 vi.mock('@/layout/TitleBarWorkspace', () => ({ TitleBarWorkspace: () => null }));
 vi.mock('@/layout/TitleBarActions', () => ({ TitleBarActions: () => null }));
 vi.mock('@/features/chat/thread/ChatColumnHeader', () => ({ ChatColumnHeader: () => null }));

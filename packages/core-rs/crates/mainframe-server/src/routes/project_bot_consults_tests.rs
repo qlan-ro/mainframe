@@ -1,5 +1,6 @@
 use super::*;
 use mainframe_db::artifact_drafts::{self, Base, DraftFile};
+use mainframe_types::chat::NewChat;
 
 #[tokio::test]
 async fn home_recovers_its_consults_without_replaying_or_including_direct_chats() {
@@ -14,10 +15,6 @@ async fn home_recovers_its_consults_without_replaying_or_including_direct_chats(
     let expected = json!([{"botId":finch,"name":"Finch","question":"Check dates","chatId":child}]);
     assert_eq!(bots.client.data(&list, "").await, expected);
     assert_eq!(bots.client.data(&list, "").await, expected);
-    assert_eq!(
-        bots.consult(&finch, &direct, "r2", "Wrong").await.0,
-        StatusCode::CONFLICT
-    );
     bots.client
         .ctx
         .chat
@@ -37,6 +34,69 @@ async fn home_recovers_its_consults_without_replaying_or_including_direct_chats(
         StatusCode::CONFLICT
     );
     assert_eq!(bots.live.sent().len(), 1);
+}
+
+#[tokio::test]
+async fn any_open_chat_of_the_project_asks_and_gets_the_answer_under_its_message() {
+    let bots = Bots::start("bots-session-consult").await;
+    let finch = bots.finch().await;
+    let session = bots.session().await;
+    let ask = |chat: &str, request: &str| json!({ "homeChatId": chat, "requestId": request, "messageId": "m7", "question": "Check dates" });
+    let route = format!("POST {}/{finch}/consult", bots.base);
+    let child = bots.client.data(&route, ask(&session, "r1")).await["chatId"].take();
+    let list = |chat: &str| format!("GET {}/consults?homeChatId={chat}", bots.base);
+    let expected = json!([{"botId":finch,"name":"Finch","question":"Check dates","chatId":child,"messageId":"m7"}]);
+    assert_eq!(bots.client.data(&list(&session), "").await, expected);
+
+    let ctx = &bots.client.ctx;
+    let other = create_project(ctx, "bots-session-consult-other").await;
+    let elsewhere = create_chat(ctx, new_chat(&other.id)).await.id;
+    let temporary = NewChat {
+        temporary: true,
+        ..new_chat(&bots.project)
+    };
+    let temporary = create_chat(ctx, temporary).await.id;
+    ctx.chat.chat_manager.archive_chat(&session, false).await;
+    let body = json!({ "name": "Wren", "instructions": "", "adapterId": "claude" });
+    let bot = bots.client.data(&format!("POST {}", bots.base), body).await;
+    let bot = bot["id"].as_str().unwrap().to_owned();
+    let removed_chat = bots.open(&bot).await;
+    let remove = format!("DELETE {}/{bot}", bots.base);
+    bots.client.data(&remove, "").await;
+    let before = bots.chat_count().await;
+    for (name, chat) in [
+        ("another project", &elsewhere),
+        ("temporary", &temporary),
+        ("archived", &session),
+        ("a removed bot's", &removed_chat),
+    ] {
+        let (status, error) = bots.client.send(&route, ask(chat, "r2")).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{name}: {error}");
+        assert_eq!(error["error"], "Reopen the current project Home.", "{name}");
+    }
+    assert_eq!(
+        (bots.chat_count().await, bots.live.sent().len()),
+        (before, 1)
+    );
+    assert_eq!(bots.client.data(&list(&session), "").await, expected);
+    let (status, _) = bots.client.send(&list(&elsewhere), "").await;
+    assert_eq!(status, StatusCode::CONFLICT, "another project's list");
+}
+
+#[tokio::test]
+async fn a_session_on_one_worker_asks_a_bot_on_another_through_that_workers_home() {
+    let here = Bots::start("bots-asking-worker").await;
+    let session = here.session().await;
+    let there = Bots::start("bots-answering-worker").await;
+    let (finch, home) = (there.finch().await, there.home().await);
+    let (status, error) = there.consult(&finch, &session, "r1", "Check dates").await;
+    assert_eq!(status, StatusCode::CONFLICT, "{error}");
+    let (status, asked) = there.consult(&finch, &home, "r1", "Check dates").await;
+    assert_eq!(status, StatusCode::OK, "{asked}");
+    let child = asked["data"]["chatId"].as_str().unwrap();
+    let [sent] = there.sent_to(child).try_into().unwrap();
+    assert!(sent.ends_with("\n\nCheck dates"), "{sent}");
+    assert!(here.live.sent().is_empty());
 }
 
 impl Bots {
@@ -73,6 +133,18 @@ impl Bots {
             })
             .await
             .unwrap()
+    }
+
+    async fn edit_draft(&self, id: &str) {
+        let (project, id) = (self.project.clone(), id.to_owned());
+        let edited = self.client.ctx.core.db.call(move |db| {
+            let files = vec![DraftFile {
+                path: "private/source-0.txt".into(),
+                content: b"Launch in May".to_vec(),
+            }];
+            artifact_drafts::edit(db, &project, &id, 1, files)
+        });
+        edited.await.unwrap();
     }
 
     async fn choice(&self, home: &str, id: &str) -> Value {
@@ -116,8 +188,11 @@ async fn only_the_selected_draft_and_question_reach_the_child_once() {
         bots.consult(&finch, &home, "r1", "Which day?").await.0,
         StatusCode::CONFLICT
     );
+    bots.edit_draft(&id).await;
+    assert_eq!(bots.client.data(&route, &body).await, response);
     let [sent] = bots.sent_to(child).try_into().unwrap();
-    for included in ["Launch in April", "Thursday", "Which day?"] {
+    let named = format!("artifactId {id}, revision 1");
+    for included in ["Launch in April", "Thursday", "Which day?", &named] {
         assert!(sent.contains(included), "{sent}");
     }
     for excluded in ["Other Home history", "Not selected", "private/source"] {

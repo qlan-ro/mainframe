@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ExternalLink, LogIn, LogOut } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import {
   Dialog,
   DialogContent,
@@ -11,22 +10,7 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { openExternal } from '@/lib/tauri/bridge';
-import { beginCloudSignIn, signOutOfCloud, useCloudAccount } from './account';
-
-export function CloudMenuItem({ onSignIn }: { onSignIn: () => void }) {
-  const account = useCloudAccount((s) => s.account);
-  return account ? (
-    <DropdownMenuItem data-testid="cloud-sign-out" onSelect={signOutOfCloud}>
-      <LogOut />
-      <span className="truncate">Sign out of {account.profile.email}</span>
-    </DropdownMenuItem>
-  ) : (
-    <DropdownMenuItem data-testid="cloud-sign-in" onSelect={onSignIn}>
-      <LogIn />
-      Sign in to Mainframe Cloud…
-    </DropdownMenuItem>
-  );
-}
+import { beginCloudSignIn } from './account';
 
 export function CloudSignIn({ close }: { close: () => void }) {
   const [prompt, setPrompt] = useState<{ code: string; url: string }>();

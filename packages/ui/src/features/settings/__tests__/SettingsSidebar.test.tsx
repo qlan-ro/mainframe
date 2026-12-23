@@ -25,11 +25,11 @@ it.each([
   expect(useSettingsStore.getState()).toMatchObject({ activeTab: 'providers', selectedProvider: expected });
 });
 
-it('lists Chat right after General and opens it without selecting a provider', () => {
+it('lists the account and Chat after General and opens it without selecting a provider', () => {
   seedAdapters([claude]);
   render(<SettingsSidebar />);
   const names = screen.getAllByTestId(/^settings-nav-/).map((item) => item.textContent);
-  expect(names.slice(0, 3)).toEqual(['General', 'Chat', 'Providers']);
+  expect(names.slice(0, 4)).toEqual(['General', 'Account and workers', 'Chat', 'Providers']);
   fireEvent.click(screen.getByTestId('settings-nav-chat'));
   expect(useSettingsStore.getState()).toMatchObject({ activeTab: 'chat', selectedProvider: null });
 });

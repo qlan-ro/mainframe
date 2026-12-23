@@ -55,6 +55,18 @@ vi.mock('../../features/sessions/use-active-identity', () => ({
 vi.mock('../../layout/use-return-to-chats-on-activate', () => ({
   useReturnToChatsOnActivate: () => useChurn('useReturnToChatsOnActivate'),
 }));
+vi.mock('../../features/sessions/new-thread/use-column-guests', () => ({
+  useColumnGuests: () => useChurn('useColumnGuests'),
+}));
+vi.mock('../../features/sessions/runtime/use-worker-index', () => ({
+  useWorkerIndex: () => useChurn('useWorkerIndex'),
+}));
+vi.mock('../../features/sessions/new-thread/arriving-draft', () => ({
+  useArrivingDraft: () => useChurn('useArrivingDraft'),
+}));
+vi.mock('../../features/sessions/new-thread/parked-message', () => ({
+  useParkedMessage: () => useChurn('useParkedMessage'),
+}));
 vi.mock('../../features/sessions/runtime/use-offload-release', () => ({ useOffloadRelease: () => undefined }));
 vi.mock('../../features/sessions/new-thread/use-start-new-session', () => ({ useStartNewSession: () => () => {} }));
 vi.mock('../../features/tour/use-first-run-tour', () => ({ useFirstRunTour: () => false }));
@@ -63,11 +75,11 @@ vi.mock('../../features/shortcuts/index-hints', () => ({ useIndexHintReveal: () 
 vi.mock('../use-app-shortcut-actions', () => ({ useAppShortcutActions: () => undefined }));
 vi.mock('../../features/run/use-sandbox-ws-router', () => ({ useSandboxWsRouter: () => undefined }));
 
-vi.mock('../../layout/TitleBar', () => ({ TitleBar: counted('TitleBar') }));
-vi.mock('../../layout/NavRail', () => ({ NavRail: counted('NavRail') }));
+vi.mock('../../layout/TitleBar', () => ({ TitleBar: counted('TitleBar'), SidebarToggle: () => null }));
+vi.mock('../../features/daemon/WorkerHost', () => ({ WorkerHost: counted('WorkerHost') }));
 vi.mock('../../layout/AppSidebar', () => ({ AppSidebar: counted('AppSidebar') }));
 vi.mock('../../layout/ContentCard', () => ({ ContentCard: counted('ContentCard') }));
-vi.mock('@/features/session-tabs/use-session-tabs-sync', () => ({ useSessionTabsSync: () => {} }));
+vi.mock('@/features/recent-chats/use-recent-chats', () => ({ useRecentChatNavigation: () => {} }));
 vi.mock('../../layout/SurfaceHost', () => ({ SurfaceHost: counted('SurfaceHost') }));
 vi.mock('@/features/files/DirectoryPickerModal', () => ({ DirectoryPickerModal: counted('DirectoryPickerModal') }));
 vi.mock('@/features/files/FindInPathModal', () => ({ FindInPathModal: counted('FindInPathModal') }));
@@ -79,6 +91,8 @@ vi.mock('@/features/sessions/ArchiveWorktreeDialog', () => ({
 }));
 vi.mock('@/features/sessions/TagPopoverHost', () => ({ TagPopoverHost: counted('TagPopoverHost') }));
 vi.mock('../../features/files/FilePickerDialog', () => ({ FilePickerDialog: counted('FilePickerDialog') }));
+vi.mock('../../features/worker-setup/WorkerSetupHost', () => ({ WorkerSetupHost: counted('WorkerSetupHost') }));
+vi.mock('../../features/cloud/InvitationLinkHost', () => ({ InvitationLinkHost: counted('InvitationLinkHost') }));
 vi.mock('../../features/tasks/TasksModalHost', () => ({ TasksModalHost: counted('TasksModalHost') }));
 vi.mock('../../features/tasks/TasksSurface', () => ({ TasksSurface: counted('TasksSurface') }));
 vi.mock('../../features/automations/AutomationsHost', () => ({ AutomationsHost: counted('AutomationsHost') }));
@@ -98,7 +112,7 @@ import { AppShell } from '../AppShell';
 
 const CHROME = [
   'TitleBar',
-  'NavRail',
+  'WorkerHost',
   'AppSidebar',
   'ContentCard',
   'SurfaceHost',

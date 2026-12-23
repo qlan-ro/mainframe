@@ -11,6 +11,7 @@ import type {
   ArtifactDraft,
   ArtifactDraftSummary,
   EditArtifactDraftInput,
+  MarkArtifactPublishedInput,
   BotDirectory,
   BotSettingsUpdate,
   BotSkill,
@@ -27,7 +28,9 @@ import { useSyncExternalStore } from 'react';
 import { browserQuery } from '@/lib/api/browser-query';
 import { getActiveDaemon, subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
 import { daemonTarget, peekRemoteDaemons } from '@/features/daemon/use-daemon-registry';
+import { createBotChanges, type BotChanges } from '../bot-changes';
 import { LOCAL_WORKER } from './placement-store';
+import { workerSessionsApi, type WorkerSessionsApi } from './worker-sessions-api';
 
 const TIMEOUT_MS = 8000;
 
@@ -85,20 +88,25 @@ export interface WorkerApi {
   label: string;
   /** Identifies the pairing used; kept in memory only. */
   pairing: string;
+  /** Where its event stream listens. Kept in memory only, like `pairing`. */
+  endpoint: { baseUrl: string; token: string | null };
   projects(): Promise<Project[]>;
   directory(projectId: string): Promise<BotDirectory>;
   create(projectId: string, input: NewProjectBot): Promise<ProjectBot>;
   skills(projectId: string, adapterId: string): Promise<BotSkill[]>;
   saveSettings(projectId: string, botId: string, input: BotSettingsUpdate): Promise<ProjectBot>;
+  changes: BotChanges;
   open(projectId: string, botId: string, adapterId?: string): Promise<Chat>;
   chat(chatId: string): Promise<Chat>;
   messages(chatId: string): Promise<ChatHistoryPayload>;
+  sessions: WorkerSessionsApi;
   consult(projectId: string, botId: string, input: ConsultRequest): Promise<{ chatId: string }>;
   consults(projectId: string, homeChatId: string): Promise<HomeConsult[]>;
   drafts: {
     list(projectId: string): Promise<ArtifactDraftSummary[]>;
     get(projectId: string, draftId: string): Promise<ArtifactDraft>;
     edit(projectId: string, draftId: string, input: EditArtifactDraftInput): Promise<ArtifactDraft>;
+    markPublished(projectId: string, draftId: string, input: MarkArtifactPublishedInput): Promise<ArtifactDraft>;
   };
   /** The project's checkout on that worker: exact revision and dirty-file count. */
   checkout(projectId: string): Promise<GitCheckoutStatus>;
@@ -119,20 +127,30 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
     workerId,
     label: target.label,
     pairing: `${target.baseUrl}\n${target.token ?? ''}`,
+    endpoint: { baseUrl: target.baseUrl, token: target.token },
     projects: () => call(http.request<Project[]>('GET', `${http.apiBase()}/api/projects`)),
     directory: (projectId) => call(bots.list(0, projectId)),
     create: (projectId, input) => call(bots.create(0, projectId, input)),
     skills: (projectId, adapterId) => call(bots.skills(0, projectId, adapterId)),
     saveSettings: (projectId, botId, input) => call(bots.saveSettings(0, projectId, botId, input)),
+    changes: createBotChanges(
+      {
+        apiBase: http.apiBase,
+        request: <T>(...args: Parameters<typeof http.request>) => call(http.request<T>(...args)),
+      },
+      target.label,
+    ),
     open: (projectId, botId, adapterId) => call(bots.open(0, projectId, botId, { adapterId })),
     chat: (chatId) => call(http.request<Chat>('GET', chatUrl(chatId))),
     messages: (chatId) => call(http.request<ChatHistoryPayload>('GET', `${chatUrl(chatId)}/messages`)),
+    sessions: workerSessionsApi(http, target, call),
     consult: (projectId, botId, input) => call(bots.consult(0, projectId, botId, input)),
     consults: (projectId, homeChatId) => call(bots.consults(0, projectId, homeChatId)),
     drafts: {
       list: (projectId) => call(artifacts.listArtifactDrafts(projectId)),
       get: (projectId, draftId) => call(artifacts.getArtifactDraft(projectId, draftId)),
       edit: (projectId, draftId, input) => call(artifacts.editArtifactDraft(projectId, draftId, input)),
+      markPublished: (projectId, draftId, input) => call(artifacts.markArtifactPublished(projectId, draftId, input)),
     },
     checkout: (projectId) => call(git.getGitCheckoutStatus(0, projectId)),
   };

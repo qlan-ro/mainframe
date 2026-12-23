@@ -23,6 +23,7 @@ import { useUnreadStore } from '@/store/unread-store';
 import { SessionRowItemScope } from '@/features/sessions/SessionRowItemScope';
 import { isSideChat } from '@/features/side-chat/side-chat-ids';
 import { useOpenSideChat } from '@/features/side-chat/use-open-side-chat';
+import { takeTurn, useIsSelectionElsewhere } from './navigation-turn';
 import { RowHoverActions } from './SessionRowHoverActions';
 import { SessionContextMenu } from './SessionContextMenu';
 import { SessionMetaCard } from './SessionMetaCard';
@@ -38,15 +39,26 @@ import { useSessionLineage } from './SessionLineageContext';
 /** Rows rendered outside the sidebar's tag registry still paint their dots. */
 const DEFAULT_COLOR_OF = (): TagColor => 'blue';
 
-interface SessionRowInnerProps {
+interface SessionRowProps {
   item: SessionItem;
-  colorOf: (name: string) => TagColor;
+  colorOf?: (name: string) => TagColor;
   projectName?: string;
+  /** Shown in place of the chat's own title. */
+  title?: string;
+  /** Its worker can't be reached. */
+  offline?: boolean;
   /** This row's indent depth from the group's `nestForks` pass — 0 when not nested. */
-  depth: 0 | 1 | 2;
+  depth?: 0 | 1 | 2;
 }
 
-function SessionRowInner({ item, colorOf, projectName, depth }: SessionRowInnerProps) {
+function SessionRowInner({
+  item,
+  colorOf = DEFAULT_COLOR_OF,
+  projectName,
+  title: name,
+  offline = false,
+  depth = 0,
+}: SessionRowProps) {
   const { custom } = item;
   const aui = useAui();
   const lineage = useForkLineageRow(item, depth);
@@ -59,6 +71,7 @@ function SessionRowInner({ item, colorOf, projectName, depth }: SessionRowInnerP
   // conversation itself keeps the native full data-active treatment.
   const inWorkspace = useMountedConversations((s) => s.viewed.has(item.id));
   const unread = useUnreadStore((s) => isSessionUnread(item, s.unread));
+  const elsewhere = useIsSelectionElsewhere(item.remoteId ?? item.id);
   const [isRenaming, setIsRenaming] = useState(false);
   const [hovered, setHovered] = useState(false);
   const actions = useRowActions(item);
@@ -79,7 +92,7 @@ function SessionRowInner({ item, colorOf, projectName, depth }: SessionRowInnerP
       onOpenParent();
     });
 
-  const title = item.title ?? 'Untitled session';
+  const title = name ?? item.title ?? 'Untitled session';
 
   // Rename opens from the menu's close auto-focus, not from onSelect. The modal
   // menu traps focus until its FocusScope unmounts (after the ~100 ms exit
@@ -110,14 +123,8 @@ function SessionRowInner({ item, colorOf, projectName, depth }: SessionRowInnerP
     }, 0);
   }
 
-  const branch =
-    canOpenSideChat && !custom.temporary && !custom.noProject && custom.projectId
-      ? { localId: custom.projectId, chatId: item.remoteId ?? item.id }
-      : undefined;
   const row = (
     <SessionContextMenu
-      branch={branch}
-      move={branch && { ...branch, title, adapterId: custom.adapterId }}
       pinned={custom.pinned}
       temporary={custom.temporary}
       onOpenChange={meta.onMenuOpenChange}
@@ -136,7 +143,12 @@ function SessionRowInner({ item, colorOf, projectName, depth }: SessionRowInnerP
       onOpenSideChat={() => void openSideChat(item.id)}
       vendorSessionId={custom.vendorSessionId}
     >
-      <ThreadListItemPrimitive.Root asChild data-testid="sessions-row" data-chat-id={item.id}>
+      <ThreadListItemPrimitive.Root
+        asChild
+        data-testid="sessions-row"
+        data-chat-id={item.id}
+        {...(elsewhere && { 'data-active': undefined, 'aria-current': undefined })}
+      >
         <SidebarMenuItem
           ref={rowRef}
           // Named so the row's own width, not the panel's, decides what fits: a
@@ -159,23 +171,23 @@ function SessionRowInner({ item, colorOf, projectName, depth }: SessionRowInnerP
                   // ⌘-click opens it in the workspace; capture so the native
                   // trigger's switchToThread never fires for the absorbed case.
                   onClickCapture={(e) => {
-                    if (!e.metaKey) return;
-                    if (openSessionBeside(aui.threads, item.id)) {
-                      e.preventDefault();
-                      e.stopPropagation();
-                    }
+                    if (!e.metaKey || !openSessionBeside(aui.threads, item.id)) return void takeTurn();
+                    e.preventDefault();
+                    e.stopPropagation();
                   }}
                   // pr-2!: the variants reserve a gutter for an overlaid
                   // SidebarMenuAction, but the actions render inline now.
                   // Selection is neutral (L1) and a step darker than hover.
                   className={cn(
-                    'py-0 pr-2! pl-1.5 hover:bg-sidebar-accent group-data-active/menu-item:bg-chrome-selected! group-data-active/menu-item:hover:bg-chrome-selected!',
+                    'py-0 pr-2! pl-2 hover:bg-sidebar-accent group-data-active/menu-item:bg-chrome-selected! group-data-active/menu-item:hover:bg-chrome-selected!',
                     inWorkspace && 'bg-sidebar-accent/50',
                   )}
                 >
                   <RowBody
                     item={item}
+                    title={title}
                     unread={unread}
+                    offline={offline}
                     projectName={projectName}
                     actionsSlot={
                       hovered ? (
@@ -252,14 +264,6 @@ function SessionRowInner({ item, colorOf, projectName, depth }: SessionRowInnerP
   );
 }
 
-interface SessionRowProps {
-  item: SessionItem;
-  colorOf?: (name: string) => TagColor;
-  projectName?: string;
-  /** This row's indent depth from the group's `nestForks` pass — 0 when not nested. */
-  depth?: 0 | 1 | 2;
-}
-
 /**
  * Resolving a vanished id throws synchronously — reachable during an optimistic
  * archive — so presence in `threadItems` is checked before the scope below it
@@ -268,13 +272,13 @@ interface SessionRowProps {
  * change. `threadItems` holds regular and archived entries alike, so an archive
  * does not trip this guard; a delete does.
  */
-function SessionRowResolver({ item, colorOf = DEFAULT_COLOR_OF, projectName, depth = 0 }: SessionRowProps) {
-  const present = useAuiState((s) => threadIndex(s.threads.threadItems).byId.has(item.id));
+function SessionRowResolver(props: SessionRowProps) {
+  const present = useAuiState((s) => threadIndex(s.threads.threadItems).byId.has(props.item.id));
   if (!present) return null;
 
   return (
-    <SessionRowItemScope id={item.id}>
-      <SessionRowInner item={item} colorOf={colorOf} projectName={projectName} depth={depth} />
+    <SessionRowItemScope id={props.item.id}>
+      <SessionRowInner {...props} />
     </SessionRowItemScope>
   );
 }

@@ -185,9 +185,11 @@ The app talks to a Mainframe daemon over two channels:
 - The native shell uses REST for projects, chat creation, settings, attachments and launch configuration. Its daemon socket carries session-list updates, notifications and process events.
 - The WebView runs the desktop transcript, including history, search and permission gates. The native composer sends through the bridge in existing chats and uses the shared ACP client for a draft's first prompt. Find in chat has a native bar in the composer's place; the WebView searches the daemon's history, highlights matches and reports the count back through the bridge.
 
-## Shared bots
+## Mainframe Cloud
 
-Bots can sign in to Mainframe Cloud to open shared bots. Set `EXPO_PUBLIC_MAINFRAME_CLOUD_URL` to the Cloud's HTTPS address and `EXPO_PUBLIC_MAINFRAME_WORKER_DOMAIN` to the domain that serves shared bots at build time. Without either, or with a non-HTTPS Cloud address, Bots hides the Cloud section and keeps only personal workers. The Cloud token and bot access tickets stay in memory and end with sign-out.
+Projects lists Cloud projects and their shared bots next to those of paired workers. Set `EXPO_PUBLIC_MAINFRAME_CLOUD_URL` to the Cloud's HTTPS address at build time, and `EXPO_PUBLIC_MAINFRAME_WORKER_DOMAIN` to the domain that serves shared bots. Without a valid Cloud address, Projects hides the Cloud row. Without the worker domain, shared bots can't be opened.
+
+The refresh token is kept in the device keychain. Access tokens and bot access tickets stay in memory. An invitation link opens the app through the `mainframe://` scheme and can be pasted under Projects → Mainframe Cloud → Open an invitation, or from the welcome screen. The phone shows and declines invitations. Joining needs Mainframe on a computer, whose worker proves the link with its own key and accepts that request only from the computer itself. The part of the link after the dot never goes to Cloud.
 
 ## Shared transcript
 

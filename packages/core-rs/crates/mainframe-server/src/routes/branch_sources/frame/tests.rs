@@ -1,5 +1,7 @@
 use super::*;
+use mainframe_types::transcript_presentation::PRESENTATION_CONTEXT_KEY;
 use serde_json::{Value, json};
+use std::collections::HashMap;
 
 fn message(id: &str, role: &str, content: Value) -> ChatMessage {
     serde_json::from_value(
@@ -15,7 +17,7 @@ fn question(id: &str, text: &str) -> ChatMessage {
 fn frame(messages: &[ChatMessage], running: bool) -> Frame {
     Frame {
         title: "Launch".into(),
-        rows: project_rows(messages, running),
+        rows: project_rows(messages, running).rows,
         revision: "sample".into(),
     }
 }
@@ -178,7 +180,7 @@ fn a_stopped_or_failed_last_reply_is_never_offered_to_a_fork_as_complete() {
         ),
     ];
     for (case, messages, complete) in cases {
-        let rows = project_rows(&messages, false);
+        let rows = project_rows(&messages, false).rows;
         let last = rows.last().unwrap();
         assert_eq!(last.complete, complete, "{case}");
     }

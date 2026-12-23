@@ -56,7 +56,7 @@ async fn moves_unpushed_staged_unstaged_deleted_and_new_files_once() {
         ]
     );
     assert_eq!(review.ignored.items, vec!["local.env"]);
-    assert!(review.payload_bytes <= MAX_PAYLOAD_BYTES);
+    assert!(review.payload_bytes <= MAX_PAYLOAD_BYTES as u64);
 
     let fingerprint = review.manifest.fingerprint.clone();
     let imported = import_continuation(&fx.target("m1"), &prepared.payload, &fingerprint)
@@ -189,4 +189,97 @@ async fn moves_a_session_running_in_a_linked_worktree() {
         porcelain(&fx.moved_path("m3")).await,
         porcelain(&linked).await
     );
+}
+
+#[tokio::test]
+async fn moves_a_branch_that_merged_the_base_branch() {
+    let fx = Fixture::new().await;
+    let commit = async |file: &str| {
+        write(&fx.mac, file, "text\n").await;
+        git(&fx.mac, &["add", "."]).await;
+        git(&fx.mac, &["commit", "-q", "-m", file]).await;
+    };
+    git(&fx.mac, &["checkout", "-q", "-b", "feature"]).await;
+    commit("first.txt").await;
+    git(&fx.mac, &["checkout", "-q", "main"]).await;
+    commit("upstream.txt").await;
+    git(&fx.server, &["fetch", "-q", "origin", "main"]).await;
+    git(&fx.mac, &["checkout", "-q", "feature"]).await;
+    git(&fx.mac, &["merge", "-q", "--no-edit", "main"]).await;
+    commit("last.txt").await;
+
+    let advert = advertise_destination(&fx.server).await.unwrap();
+    let prepared = prepare_continuation(&fx.mac, &advert).await.unwrap();
+    let fingerprint = prepared.review.manifest.fingerprint.clone();
+    import_continuation(&fx.target("m1"), &prepared.payload, &fingerprint)
+        .await
+        .unwrap();
+    let moved = fx.moved_path("m1");
+    for repo in [&fx.mac, &moved] {
+        let log = git(repo, &["log", "--format=%s", "HEAD"]).await;
+        assert_eq!(log.lines().count(), 5, "{log}");
+    }
+    assert!(moved.join("first.txt").exists() && moved.join("upstream.txt").exists());
+}
+
+#[tokio::test]
+async fn edits_git_was_told_to_ignore_are_reviewed_and_moved() {
+    for (flag, absent) in [("--skip-worktree", true), ("--assume-unchanged", false)] {
+        let fx = Fixture::new().await;
+        git(&fx.mac, &["update-index", flag, "a.txt"]).await;
+        write(&fx.mac, "a.txt", "local\n").await;
+        if absent {
+            git(&fx.mac, &["update-index", flag, "b.txt"]).await;
+            tokio::fs::remove_file(fx.mac.join("b.txt")).await.unwrap();
+        }
+        let flags = git(&fx.mac, &["ls-files", "-v"]).await;
+        let advert = advertise_destination(&fx.server).await.unwrap();
+        let prepared = prepare_continuation(&fx.mac, &advert).await.unwrap();
+        assert_eq!(
+            kinds(&prepared.review.unstaged),
+            vec![(ChangeKind::Modified, "a.txt")],
+            "{flag}"
+        );
+        let fingerprint = prepared.review.manifest.fingerprint.clone();
+        import_continuation(&fx.target("m1"), &prepared.payload, &fingerprint)
+            .await
+            .unwrap();
+        let moved = tokio::fs::read_to_string(fx.moved_path("m1").join("a.txt")).await;
+        assert_eq!(moved.unwrap(), "local\n", "{flag}");
+        assert_eq!(git(&fx.mac, &["ls-files", "-v"]).await, flags, "{flag}");
+    }
+}
+
+#[tokio::test]
+async fn discard_removes_what_an_interrupted_import_left() {
+    let fx = Fixture::new().await;
+    session_with_unpushed_work(&fx).await;
+    let advert = advertise_destination(&fx.server).await.unwrap();
+    let prepared = prepare_continuation(&fx.mac, &advert).await.unwrap();
+    let manifest = &prepared.payload.manifest;
+    let target = fx.target("m3");
+    let path = fx.moved_path("m3");
+    let marker = fx
+        .server
+        .join(".git/worktrees/move-m3/mainframe-continuation");
+    let discard = || discard_continuation(&target, &manifest.base, &manifest.fingerprint);
+    for left in ["folder", "linked", "partly written"] {
+        if left == "folder" {
+            tokio::fs::create_dir_all(&path).await.unwrap();
+        } else {
+            import_continuation(&target, &prepared.payload, &manifest.fingerprint)
+                .await
+                .unwrap();
+            tokio::fs::remove_file(path.join("a.txt")).await.unwrap();
+            match left {
+                "linked" => tokio::fs::remove_file(&marker).await.unwrap(),
+                _ => tokio::fs::write(&marker, "importing").await.unwrap(),
+            }
+            let status = continuation_status(&target, &manifest.fingerprint).await;
+            let unfinished = matches!(status, Ok(ContinuationStatus::Incomplete { .. }));
+            assert!(unfinished, "{left}: {status:?}");
+        }
+        discard().await.expect(left);
+        assert!(!path.exists() && !marker.exists(), "{left}");
+    }
 }

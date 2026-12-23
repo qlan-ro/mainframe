@@ -4,7 +4,7 @@
 use mainframe_types::chat_patch::ChatPatch;
 use serde_json::{Value, json};
 
-use super::route_test_support::{RouteClient, new_chat};
+use super::route_test_support::{RouteClient, create_project, new_chat};
 use crate::chat_test_support::StubAdapter;
 
 #[tokio::test]
@@ -86,6 +86,35 @@ async fn an_imported_session_is_saved_as_a_chat() {
     let chat = client.data(&import, session).await;
     let saved = format!("GET /api/chats/{}", chat["id"].as_str().unwrap());
     assert_eq!(client.data(&saved, "").await["id"], chat["id"]);
+}
+
+/// Two projects can share a folder, so both can offer the same session.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn one_chat_owns_an_imported_session_across_projects() {
+    let (client, first, _) = RouteClient::with_chat().await;
+    let second = create_project(&client.ctx, "shares-a-folder").await;
+    let import = async |project: &str, session: &str| {
+        let route = format!("POST /api/projects/{project}/external-sessions/import");
+        let body = json!({ "sessionId": session, "adapterId": "claude" });
+        client.data(&route, body).await["id"].clone()
+    };
+    let owner = import(&first.id, "abc-123").await;
+    assert_eq!(import(&second.id, "abc-123").await, owner);
+
+    let service = client.ctx.chat.chat_manager.external_session_service();
+    let service = service.unwrap();
+    let racing = (0..16).map(|i| {
+        let (service, project) = (service.clone(), [&first, &second][i % 2].id.clone());
+        tokio::spawn(async move {
+            let imported = service.import_session(&project, "def-456", "claude", None, None, None);
+            imported.await.unwrap().id
+        })
+    });
+    let mut owners = std::collections::HashSet::new();
+    for task in racing.collect::<Vec<_>>() {
+        owners.insert(task.await.unwrap());
+    }
+    assert_eq!(owners.len(), 1);
 }
 
 #[tokio::test]

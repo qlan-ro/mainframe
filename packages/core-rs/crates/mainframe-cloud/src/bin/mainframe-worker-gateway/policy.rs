@@ -15,13 +15,15 @@ enum Methods {
 
 const SOCKETS: [&str; 3] = ["/", "/lsp/*/*", "/acp/*"];
 
-const HTTP: [(&str, Methods); 11] = [
+const HTTP: [(&str, Methods); 13] = [
     ("/api/chats", Methods::Any),
     ("/api/projects", Methods::Any),
     ("/api/tags", Methods::Any),
     ("/api/git", Methods::Any),
     ("/api/session-transcripts/resolve", Methods::Any),
     ("/api/providers/*/quota", Methods::Any),
+    ("/api/relay/trust", Methods::Any),
+    ("/api/relay/unverified", Methods::Read),
     ("/api/adapters", Methods::Read),
     ("/api/commands", Methods::Read),
     ("/api/lsp/languages", Methods::Read),

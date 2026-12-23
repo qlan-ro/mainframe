@@ -1,9 +1,9 @@
 const COMPOSER = '[data-mf-composer-input]';
 
-/** The conversation's composer: the one that is not a workspace tab's. */
+/** The composer of what the main column shows: not a workspace tab's, and not that of a session behind something else. */
 function conversationComposer(): HTMLElement | undefined {
   return [...document.querySelectorAll<HTMLElement>(COMPOSER)].find(
-    (el) => el.closest('[data-conversation-tab]') == null,
+    (el) => el.closest('[data-conversation-tab], [inert]') == null,
   );
 }
 

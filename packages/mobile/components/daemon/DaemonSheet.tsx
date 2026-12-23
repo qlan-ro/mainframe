@@ -11,7 +11,7 @@ import { Menu } from '../ui/menu';
 import { Btn } from '../ui/btn';
 import { Divider } from '../ui/group';
 import { ServerChip, ConnDot, type ConnStatus } from '../ui/chips';
-import { STATUS_COPY, statusTone } from './status';
+import { STATUS_COPY, statusTone, useServerStatus } from './status';
 
 interface DaemonRowProps {
   server: ServerEntry;
@@ -26,7 +26,7 @@ interface DaemonRowProps {
 function DaemonRow({ server, active, status, last, onPress, onManage, testID }: DaemonRowProps) {
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
-  const dim = status === 'unreachable';
+  const dim = status === 'unreachable' || status === 'disconnected';
   const toneColor = statusTone(t, status);
 
   return (
@@ -79,7 +79,7 @@ interface DaemonSheetProps {
   testID?: string;
 }
 
-/** Native picker/switcher sheet: server rows, per-row manage menu, and an Add-server card. */
+/** Native picker/switcher sheet: server rows, per-row manage menu, and an Add-worker card. */
 export function DaemonSheet({
   visible,
   onClose,
@@ -93,12 +93,12 @@ export function DaemonSheet({
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const servers = useServersStore((s) => s.servers);
   const activeId = useServersStore((s) => s.activeId);
-  const status = useServersStore((s) => s.status);
+  const statusOf = useServerStatus();
   const [menuRow, setMenuRow] = useState<{ id: string; pageY: number } | null>(null);
   const menuId = menuRow?.id ?? null;
 
   const handleSelect = (id: string) => {
-    if (id !== activeId) switchServer(id).catch(() => {});
+    if (id !== activeId || statusOf(id) === 'disconnected') switchServer(id).catch(() => {});
     onClose();
   };
 
@@ -110,9 +110,9 @@ export function DaemonSheet({
       testID={testID}
       header={
         <>
-          <SheetTitle title="Servers" onClose={onClose} testID={`${testID}-title`} />
+          <SheetTitle title="Workers" onClose={onClose} testID={`${testID}-title`} />
           <Text className="-mt-1.5 px-5 pb-3 text-[13px] text-mv-text-3">
-            Agents and code run on the server you pick — one connected at a time.
+            Sessions shows the worker you pick. Projects lists them all.
           </Text>
         </>
       }
@@ -154,14 +154,14 @@ export function DaemonSheet({
             <Server size={26} color={t.accent} />
           </View>
           <Text style={{ letterSpacing: -0.3 }} className="text-[19px] font-bold text-mv-text">
-            No servers yet
+            No workers yet
           </Text>
           <Text className="mt-1.5 max-w-[268px] text-center text-[14px] leading-5 text-mv-text-3">
-            Pair a Mainframe server you control and its agents show up here. Nothing runs on this phone.
+            Pair a Mainframe worker you control and its agents show up here. Nothing runs on this phone.
           </Text>
           <View className="mt-[22px] w-full">
             <Btn testID={`${testID}-pair-first`} kind="primary" onPress={onAddServer}>
-              Pair your first server
+              Pair your first worker
             </Btn>
           </View>
         </View>
@@ -173,7 +173,7 @@ export function DaemonSheet({
                 key={s.id}
                 server={s}
                 active={s.id === activeId}
-                status={status[s.id] ?? 'connecting'}
+                status={statusOf(s.id)}
                 last={i === servers.length - 1}
                 onPress={() => handleSelect(s.id)}
                 onManage={(pageY) => setMenuRow({ id: s.id, pageY })}
@@ -192,7 +192,7 @@ export function DaemonSheet({
             >
               <Plus size={19} color={t.accent} />
             </View>
-            <Text className="text-[16px] font-semibold text-mv-accent">Add server…</Text>
+            <Text className="text-[16px] font-semibold text-mv-accent">Add worker…</Text>
           </Pressable>
         </View>
       )}

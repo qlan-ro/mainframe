@@ -1,7 +1,7 @@
-//! Personal worker over SSH (J27): install, start and connect the person's own
-//! Mainframe daemon in their own login on a Linux server they already trust,
-//! without Mainframe Cloud, then set up its AI provider CLIs. See `commands`
-//! for the renderer contract.
+//! Workers over SSH, installed in the person's own login on a Linux server they
+//! already trust, one retryable step at a time. A personal worker (J27) is
+//! forwarded to this Mac and needs no Cloud. A project worker runs behind the
+//! worker gateway instead. See `commands` for the renderer contract.
 
 pub mod commands;
 mod connect;
@@ -13,7 +13,9 @@ mod release;
 mod remote;
 mod service;
 mod service_providers;
+mod service_workspace;
 mod session;
+mod site;
 mod ssh;
 mod store;
 mod target;
@@ -25,6 +27,10 @@ mod provider_fakes;
 #[cfg(test)]
 mod service_fakes;
 #[cfg(test)]
+mod service_harness;
+#[cfg(test)]
 mod service_providers_tests;
 #[cfg(test)]
 mod service_tests;
+#[cfg(test)]
+mod service_workspace_tests;

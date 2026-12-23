@@ -1,30 +1,74 @@
 # Cloud contracts
 
-Mainframe Cloud is one separate service. The loopback instance is for integration tests. Do not mount these routes on worker daemons or expose a worker token to Cloud. The daemon continues to work without a Cloud account.
+Run Mainframe Cloud as a separate service. Do not mount these routes on worker daemons or expose a worker token to Cloud. The daemon continues to work without a Cloud account.
 
-## Identity
+## Deploy Cloud
 
-The service accepts an access token validated by the configured identity provider. The service supplies the verified identity to the router as an Axum Extension. Never read the caller from the body, query or a forwarded header. Protect every record with a live membership check. An invite grants nothing before acceptance. The client uses its own Cloud session, separate from daemon pairing and provider accounts. Signing out clears all shared state, preserving local projects and personal worker pairings.
+Run one `mainframe-cloud` process behind an HTTPS reverse proxy. The process binds to IPv4 loopback. Keep SQLite and its WAL files on persistent storage. Pending device sign-ins and live connections stay in memory, so a restart interrupts them. Issued sessions and project records survive.
 
-The membership library in `packages/core-rs/crates/mainframe-cloud` exports `VerifiedMember { subject: String, email: String, name: String }` and `CloudStore::open(path: &std::path::Path)`. The entry point `router(store: CloudStore) -> axum::Router` serves paths starting with `/v1`. The service binary, login and client are separate changes. SQLite lives in the service data directory. No import from the desktop database.
+| Service variable | What to set |
+| --- | --- |
+| `MAINFRAME_CLOUD_DATABASE` | Path to the writable Cloud SQLite file in the service data directory |
+| `MAINFRAME_CLOUD_PORT` | Loopback port for the public proxy |
+| `MAINFRAME_CLOUD_ORIGINS` | Comma-separated list of exact desktop webview origins allowed by CORS, including scheme and any port. Wildcards and `null` are rejected. |
+| `MAINFRAME_CLOUD_GITHUB_CLIENT_ID` | Client ID from the OAuth app below |
+| `MAINFRAME_CLOUD_QUEUE_PORT` | Optional second loopback port for private worker queue checks. Keep it off the public proxy. |
+
+Set `VITE_MAINFRAME_CLOUD_URL` for desktop builds and `EXPO_PUBLIC_MAINFRAME_CLOUD_URL` for mobile builds to the public HTTPS origin without a path. Allow outbound HTTPS from Cloud to `github.com` and `api.github.com`. Keep authorization headers, request bodies and response bodies out of logs. Rate-limit public sign-in requests at the proxy.
+
+### Register the GitHub OAuth app
+
+1. In GitHub, open **Settings → Developer settings → OAuth Apps → New OAuth App**. For a first app the button says **Register a new application**. See [GitHub's registration instructions](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app).
+2. Enter **Mainframe Cloud** as the application name and the public product website as the homepage URL. For **Authorization callback URL**, enter the public HTTPS Cloud origin followed by `/oauth/github/callback`. Use a domain you control. GitHub requires this field at registration. Device sign-in never redirects there, so leave that path unhandled.
+3. Check **Enable Device Flow** and keep expiring access tokens enabled if offered. Click **Register application**. Copy the Client ID into the service variable above and restart Cloud. Skip client secret generation.
+4. Cloud omits `scope`. [GitHub's default access](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps) covers public profile information. Cloud uses the grant once to read `GET /user`, discards the GitHub credentials and identifies the account by `github` plus the numeric user ID. The profile name or login is for display only.
+
+### Sign in and renew a session
+
+Use `createCloudAuthApi` from client-core. Use a transport without a bearer token for device authorization, polling and refresh. See [GitHub's device flow](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#device-flow).
+
+1. POST `/v1/auth/device`. Show `userCode` and open `verificationUri` in the system browser. Keep the opaque Cloud `deviceCode` private.
+2. Wait `interval` seconds, then POST `/v1/auth/token` with `{deviceCode}`. Repeat after `authorization_pending`. Add five seconds to the interval on `slow_down`. Stop on cancellation, `access_denied`, `expired_token` or after `expiresIn` seconds. Provider failures return 503 and leave existing Cloud sessions intact. After a 503 or a dropped connection, keep polling with the same `deviceCode` until it expires. A poll sent while another one is running returns `authorization_pending`. After a dropped connection this can last 25 seconds.
+3. Success returns `{accessToken,refreshToken,expiresIn,refreshExpiresIn}`. Lifetimes are in seconds. Send the access token as a bearer token for member requests. Keep it in memory. Store the refresh token in the system keychain or mobile secure storage.
+4. Before access expires, POST `/v1/auth/refresh` with `{refreshToken}`. Serialize refreshes per device and replace both credentials together. Access lasts up to 15 minutes. Rotation preserves the original 90-day deadline. Replaying a spent refresh token revokes that device's session, including its newest credentials, except as described under [Lost refresh answers](#lost-refresh-answers).
+5. With a valid access token, POST `/v1/auth/sign-out` for this device or `/v1/auth/sign-out-everywhere` for the whole account. Clear local credentials and abort that account's requests. Personal worker pairings stay independent.
+
+#### Lost refresh answers
+
+If the answer to a refresh never arrives, send the same refresh token again within 60 seconds. Cloud accepts it once more and returns a new grant with the same deadline. Cloud keeps only hashes, so it cannot repeat the lost grant. It replaces it instead.
+
+This applies only while nobody has used the lost grant. Cloud revokes the session when:
+
+- the spent token arrives after 60 seconds, or a third time
+- it arrives after the lost grant's access or refresh token was used
+- the lost grant's refresh token turns up later
+
+So if someone else used a copied token, the next refresh by either side ends the session. Cloud schema 15 records when a refresh token was spent, what replaced it and whether the current access token was used.
+
+Cloud stores hashes of session secrets. Each member request checks SQLite and receives its identity from service middleware. Worker and bot ticket checks also require the issuing session to remain live. Existing sessions work during GitHub outages. Revoking the GitHub grant alone does not end a Cloud session.
 
 ## Requests
 
 JSON uses camelCase. Success returns `{data: T}`. Errors return `{error: string, code: string}` with the corresponding HTTP status. Lists return arrays in data. Use opaque IDs. Dates are UTC ISO strings.
 
 - GET /v1/me returns a Member profile, without membershipId or role. GET /v1/projects lists joined projects. POST /v1/projects accepts `{id,name}` and returns Project. Preserve the local ID. Repeating the operation as owner returns the existing project. No file paths or account data in this request.
-- GET /v1/projects/{id} returns Project. GET /v1/projects/{id}/members returns Member[]. POST /v1/projects/{id}/invitations accepts `{email}` and returns Invitation. The owner can list pending invitations there or DELETE an invitation by appending its ID.
-- GET /v1/invitations lists pending invitations for the signed-in verified email. POST /v1/invitations/{id}/accept returns Project. POST /v1/invitations/{id}/decline dismisses the invite. A repeat acceptance for the same live membership is safe. An old invitation cannot resurrect revoked access.
+- GET /v1/projects/{id} returns Project. GET /v1/projects/{id}/members returns Member[].
+- GET /v1/projects/{id}/coordinator returns `{name,revision}`. The owner sends PUT with `{name,revision}` using the last revision they read. A stale revision returns 409. Each replacement increments the revision, even if the name stays the same. Every member sees both fields in project and workspace reads.
 - DELETE /v1/projects/{id}/members/{membershipId} removes a member or allows them to leave. POST /v1/projects/{id}/transfer accepts `{membershipId}` and returns Project. Only the owner can DELETE /v1/projects/{id}. A removed or deleted project must disappear from the caller’s accessible set immediately.
-- GET and POST /v1/projects/{id}/issues list or create a project issue. Creation accepts `{title, description?, assigneeId?, requestId}`. GET and PATCH /v1/projects/{id}/issues/{issueId} read or update. PATCH accepts `{revision, title?, description?, status?, assigneeId?}`. Omission preserves an assignee, null clears it. GET and POST under /comments list or append `{body,requestId}`. Only active members may use issues. Reject stale edits with 409. Removing a member clears unfinished assignments in that transaction.
+- GET and POST /v1/projects/{id}/issues list or create a project issue. Creation accepts `{title, description?, assigneeId?, requestId}`. GET and PATCH /v1/projects/{id}/issues/{issueId} read or update. PATCH accepts `{revision, title?, description?, status?, assigneeId?}`. Omission preserves an assignee, null clears it. GET and POST under /comments list or append `{body,requestId}`. Only active members may use issues. Reject stale edits with 409. Removing a member clears unfinished assignments in that transaction. Finished issues keep their former assignee until reopened.
+- POST /v1/projects/{id}/artifacts/{artifactId}/versions/{version}/comments/{commentId}/resolve closes a comment on that version, and `/reopen` clears who resolved it and when. Any member can do either. Both return the comment and are safe to repeat.
+
+Cloud retires deleted project IDs so old URLs cannot open a different project.
 
 ## Response shapes
 
 ```ts
-type Profile = {id:string, email:string, name:string}
+type Profile = {id:string, name:string}
 type Member = Profile & {membershipId:string,role:'owner'|'member'}
-type Project = {id:string,name:string,role:'owner'|'member',membershipId:string}
-type Invitation = {id:string,projectId:string,projectName:string,email:string,expiresAt:string}
+type Project = {id:string,name:string,role:'owner'|'member',membershipId:string,
+  coordinatorName:string|null,coordinatorRevision:number}
+type Invitation = {id:string,projectId:string,projectName:string,inviterName:string,expiresAt:string,inviter:Peer,proof:string}
+type Peer = {userId:string,membershipId:string,publicKey:string}
 type Issue = {id:string,projectId:string,title:string,description:string,status:'open'|'in_progress'|'done',
   authorId:string,assigneeId:string|null,revision:number,createdAt:string,updatedAt:string}
 type Comment = {id:string,issueId:string,authorId:string,body:string,createdAt:string}
@@ -32,25 +76,56 @@ type Comment = {id:string,issueId:string,authorId:string,body:string,createdAt:s
 
 Author and assignee IDs are membership IDs. Preserve historical attribution. Every admission gets a new membership ID. Bind individual grants to that ID. A reconnect grants no new access by itself. Use worker-local IDs independently for sessions. A membership grants no access to the owner's worker.
 
-## Desktop sign-in
+## Invitation links
 
-Use a device code in the system browser. The desktop only contacts the Cloud address configured at build time with `VITE_MAINFRAME_CLOUD_URL`. Require HTTPS except for a loopback test service. Keep the Cloud access token in memory for the session. Cancellation, sign-out and expiry invalidate that account's pending requests. Never use a worker authorization header for this client.
+Create the desktop client with `createCloudApi(transport, relayDevice)`. The owner calls `invite(projectId)`. The link it returns is `mainframe://invite#<secret>.<local secret>`. Copy it directly to the intended person through a channel you trust. The first person who opens it can redeem it once within seven days, and both devices then trust each other without a prompt.
 
-The separate Cloud process listens on loopback behind the managed HTTPS endpoint. It needs a registered identity client and a database path. Configure the service process with these environment variables. Keep the client secret in the hosting service's secrets store.
+The part after the dot is 32 random bytes from the inviter's daemon. The client removes it before every Cloud request. Each device proves its own values with HMAC-SHA256 under a key derived from that secret with HKDF-SHA256. The inviter's proof covers the project ID and the inviter's user ID, membership ID and public key. The invitee's proof covers those and the invitee's own three values.
 
-- `MAINFRAME_CLOUD_PORT` and `MAINFRAME_CLOUD_DATABASE`
-- `MAINFRAME_CLOUD_ORIGINS`, the comma-separated desktop origins allowed by CORS
-- `MAINFRAME_CLOUD_ISSUER` and `MAINFRAME_CLOUD_AUDIENCE`
-- `MAINFRAME_CLOUD_CLIENT_ID` and `MAINFRAME_CLOUD_CLIENT_SECRET`
-- `MAINFRAME_CLOUD_DEVICE_URL`, `MAINFRAME_CLOUD_TOKEN_URL` and `MAINFRAME_CLOUD_INTROSPECT_URL`
+1. `invite` sends `{publicKey,proof}` to POST `/v1/projects/{id}/invitations`. Cloud stores a hash of its half of the link, the key and the proof. The inviter's daemon keeps the local secret for 30 days, until one device is proven or until `revoke` drops it.
+2. POST `/v1/invitations/preview` with `{link}` returns the invitation plus `invitee: {userId,membershipId}`. That membership is reserved for this account and starts only on acceptance.
+3. `accept` gives the proof to the invitee's daemon. It refuses a link whose inviter values changed. Otherwise it trusts the inviter and returns its own proof. The client sends `{link,publicKey,proof}` to POST `/v1/invitations/accept`.
+4. Cloud attaches the invitee's proof to later grants between the two members as `introduction`. The inviter's daemon checks it on the first stream or transfer, trusts that device and deletes the secret.
 
-The identity provider must support standard device authorization and token introspection with confidential client authentication. The active token's issuer, audience and client ID must match this configuration. Require a subject, verified email and expiry on every protected request. Bind membership to the issuer and subject. A fixture issuer is only for local tests. No production service or identity registration is created by a build.
+The proof works on the daemon that created the invitation. A share served by another worker, and any later device of either person, needs the [comparison code](#confirm-a-device). POST `/v1/invitations/decline` takes `{link}`.
 
-A deleted project ID is retired. Old project URLs must never open unrelated content under a different owner. Only the opaque ID survives deletion.
+GET `/v1/projects/{id}/invitations` lists pending invitations without links. DELETE `/v1/projects/{id}/invitations/{invitationId}` withdraws one. The service limits preview, accept and decline to 20 attempts per account per minute.
+
+Only the accepting membership can repeat acceptance. Leaving and rejoining never restores access through a used link. When the owner removes someone, every pending link in the project is revoked. When someone leaves, only the links they created are revoked. A link created before the caller’s last membership in that project ended returns 410 `membership_ended`. The owner can create a new link to invite them back.
+
+Cloud schema 12 removed email invitations, 13 added sessions and 14 added hand-off expiry. Schema 15 adds device keys. Schema 16 adds the proofs and revokes pending links. Send those invitations again.
+
+## Hand-offs between members
+
+Use `createCloudHandoffsApi` with a project ID. POST `/v1/projects/{id}/handoffs` with `{sourceId,recipientId,title,requestId}`. Use a stable opaque reference that only the source worker can resolve and a recipient membership ID. Keep transcripts, credentials, paths and Git changes on the workers. Retrying the same request returns the existing offer. Each sender can have one open offer per source.
+
+GET the same path to list offers sent or received by this membership. The recipient can POST to `/{offerId}/accept` or `/{offerId}/decline` under that path. The sender can POST to `/{offerId}/withdraw` before or after acceptance. Withdrawing an accepted offer closes a running transfer. After a transfer the recipient POSTs to `/{offerId}/complete`, which frees the chat for another offer. The first of two conflicting decisions wins and the other returns 409. Pending offers expire after seven days. Removing either participant withdraws pending and accepted offers in the same transaction.
+
+An offline worker leaves the offer in place. Check both workers before accepting. An accepted offer waits for transfer, and Cloud never starts an agent. The worker flow owns the review, staging, completion and first message. The channel only transports bytes.
+
+### Worker API for a hand-off
+
+Both workers must be online. Each loads its own `mainframe_branch_channel::Device::load(data_dir)`. Use the signed-in member transport to make the following requests under `/v1/projects/{id}/handoffs/{offerId}`. Give the worker its one-use grant. Keep account tokens on the signed-in device.
+
+1. After acceptance the owner polls POST `/source` with the source worker's `{publicKey}`. The first poll binds that key to the accepted offer. The response is a list of waiting grants.
+2. The recipient sends POST `/relay` with the destination worker's `{publicKey}` and passes the resulting `Grant` to that worker. Retry `source_offline` when the source has registered.
+3. On both ends compare the grant with the accepted offer. Check kind `handoff`, project ID, resource ID (offer ID), source ID, revision (the exact `decidedAt` string), owner and recipient memberships. Connect with `device.connect(configured_origin, &grant, Side::Viewer)` on the destination and `Side::Owner` on the source. Either side may connect first. Never take the origin from a grant.
+4. An `Unverified` or `WaitingForOwner` error means a person has to [compare the code](#confirm-a-device). A source gets `Refused` when the recipient has to confirm it. The transfer never starts before both devices trust each other.
+5. Call `channel.send_transfer(reader, size)` with a finite async reader and exact byte length. Call `channel.receive_transfer(&mut temporary_file)` on the destination. The maximum is 50,000,000 bytes. The sender waits for an encrypted acknowledgement every 192 KiB. Success confirms a flushed write. The worker must still verify, review and apply the bundle.
+6. Call `complete` before the imported chat becomes usable. A 409 means the owner took it back, so discard the import.
+7. On failure discard the partial output, request fresh grants for the same accepted offer and restart at byte zero. Keep the source until the destination commits the move. A lost acknowledgement can require another transfer. Deduplicate completion by offer ID.
+
+## Resource limits
+
+- A viewer can open four connections per share or offer, up to 32 across projects. An owner can serve 64. Both counts include connections in either role. Each share or offer allows 64, each project 256 and the service 4,096. Pending streams count too. Each account can register 64 public keys.
+- A share stream may carry 8 MiB at once and then 2 MiB per second. Cloud slows it down above that. A hand-off stream closes after 51,000,000 bytes in both directions together.
+- Each project can register 32 active workers. Worker tickets allow 32 per workspace. Shared bot tickets allow 32 per membership per bot. Each ticket pool separately allows 64 per account, 512 per project and 16,384 across the service. A full pool returns 429.
 
 ## Desktop refresh
 
-GET `/v1/workspace` reads the verified member’s projects, pending invitations and shared issues in one transaction. The desktop refreshes after a change, on focus, on reconnect and every 15 seconds while visible. A failed refresh hides shared content until access can be checked again. Sign-out aborts the account’s requests. No personal todo or session is sent to this endpoint.
+GET `/v1/workspace` reads the verified member’s projects and shared issues in one transaction. The desktop refreshes after a change, on focus, on reconnect and every 15 seconds while visible. A failed refresh hides shared content until access can be checked again. When Cloud can't be reached, the last known project and member names stay readable, marked as offline, and nothing can change. That saved copy never grants access, and sign-out deletes it.
+
+The desktop keeps its session in the system keychain, so a restart stays signed in, with or without a connection. A refresh replaces both tokens, so the desktop stores both and its windows share them. A Web Lock serializes refreshes across windows and a file lock across running copies of the app, and a window that waited uses the session the other one stored. If the keychain can’t be read, the desktop reports that and keeps what is saved. Only a 401 from the refresh ends a session. Sign-out aborts the account’s requests. No personal todo or session is sent to this endpoint.
 
 ## Instructions and knowledge
 
@@ -70,25 +145,65 @@ A direct mention sends the selected question to a separate consult. Show the aud
 
 ## Live branch sharing
 
-Cloud stores the reviewed audience, a branch reference and the share revision. Signaling exchanges temporary connection information. The source worker sends plain transcript rows to the viewer over a WebRTC data channel. The publishing desktop can close. The worker and viewer need a direct network path because the channel uses host candidates only. A viewer can import completed turns as a private session on their own worker. Ending the share clears the live view and leaves the independent copy intact.
+Each viewer opens a separate encrypted stream through Cloud. Configure the reverse proxy to pass WebSocket upgrades and the Authorization header on `/v1/relay` over HTTPS on port 443. Both devices connect outbound. A firewall that blocks WebSocket upgrades can still prevent sharing. No peer addresses, direct connections or inbound worker ports are required. The devices check Cloud's certificate with the operating system's trust settings, so a company root certificate installed there works. HTTP and SOCKS proxies are not supported for this connection.
+
+The owner can close the publishing desktop while the source worker remains online. A viewer can import completed turns as a private session on their own worker. Ending the share clears the live view. A saved fork or anything already seen remains with the viewer.
+
+### What Cloud can see and do
+
+Cloud sees the participants, public keys, invitation proofs, project, audience, share or offer IDs, revision, offer title and timing. The HTTPS endpoint can see client addresses. The relay sees handshake packets, encrypted message lengths, traffic patterns and whether one device refused the other. It forwards ciphertext in memory and writes no stream data to SQLite. A database copy or relay recording alone provides no transcript or Git bundle. Other Cloud APIs still store the project data described above.
+
+A stream opens only between two devices that each trust the exact user ID, membership ID and public key of the other. Cloud cannot add an entry to that set. It cannot read a stream by inventing a member, replacing a key or changing an ID, unless a person confirms the wrong device or Cloud also obtains a complete invitation link.
+
+Cloud remains responsible for the following, and the encryption does not check it:
+
+- **Names and membership.** Cloud supplies the name shown for each member and decides who belongs to a project. A code proves a key, not a name.
+- **The audience.** A dishonest Cloud can send a request from any device the source worker already trusts, even if the owner did not select that member. The worker does not hold its own copy of the audience.
+- **Availability.** Cloud can drop, delay or refuse streams, withhold a proof so that people must compare codes, and announce invented devices for confirmation. A worker keeps the newest 100 for seven days.
+
+The two devices use `snow` with `Noise_KK_25519_ChaChaPoly_SHA256`. Each handshake binds the protocol version, connection ID, project, kind, share or offer, source, revision, both memberships, users and public keys. The local daemon keeps its identity, trusted devices and invitation secrets under its private data directory. It decrypts locally and streams validated session updates to the renderer over loopback. Browser storage never holds the private key.
+
+GET `/v1/projects/{id}/members/{membershipId}/keys` lists a current member's registered public keys for project members. Listing a key there does not make any device trust it. Keys use unpadded base64url.
+
+### Confirm a device
+
+Each data directory has its own key, so a new laptop or a remote worker is a new device. A person can have several trusted ones. An unknown device never receives content. Both people get the same code and compare it over a call or in person. Never compare it through a channel Cloud controls.
+
+The code has 60 decimal digits in 12 groups, taken from SHA-512 over both devices' user IDs, membership IDs and keys. Cloud could try to find one fake key for each side with matching codes. That is a collision search over about 199 bits, or around 2^99 attempts. A shorter code would make that search practical.
+
+| Daemon route | Result |
+| --- | --- |
+| GET `/api/relay/unverified` | List of `{userId,membershipId,publicKey,role,projectId,sourceId,trusted,code,firstSeenAt}`. `role` is what that person is to this daemon, `viewer` or `owner`. `sourceId` is null for a hand-off. |
+| POST `/api/relay/trust` | Trusts a listed device, given its `{userId,membershipId,publicKey}`. Any other device returns 404. |
+| POST `/api/relay/view` | 409 with `{error,reason,code,peer}` until both sides trust each other. `unverified` means confirm the owner here. `waiting-for-owner` means the owner has to confirm this device. |
+
+A device that refuses closes its relay connection with code 4001 and sends nothing else. Cloud passes that on, so the other person sees the code no matter who refused first. An owner who already trusts the viewer gets an entry with `trusted: true`, which only shows the code. It disappears once the stream opens. While waiting for the owner, retry with `waitingRetryDelay`.
+
+The keys a worker trusts live on that worker. Confirm a viewer on the daemon that serves the share. The first two routes also work over a paired connection to a personal worker. A project worker lists only viewers of shares published from that workspace. All `/api/relay` routes reject an `Origin` other than the app's own and require `application/json` for POST. The rest work only from the same computer. There is no screen or route to remove one trusted device. Removing the member ends their access in Cloud, and rejoining creates a new membership that needs new trust.
 
 Only the person who started a shared bot turn can stop it or approve an ordinary tool request once. The shared session view never carries the arguments. The initiating member’s app fetches them separately for the pending request, with the same membership checks. Allow once remains disabled until the input is visible. A stale decision cannot authorize a later request. Other members, including the project owner, can only read the published transcript and see that the bot is waiting.
 
 ### Worker connection for one share
 
-The author requests a credential with POST `/v1/projects/{id}/shares/{share_id}/source`. It belongs to one source. A new credential invalidates the old one. Cloud schema 8 stores only its digest. The worker uses POST `/v1/branch-source` to poll offers, send an answer, check access, close a connection and end its own share. Ending revokes only the share the credential was issued for. Each call checks the original membership and the current share, including worker access. The credential cannot read the project, create shares or act as a member. The member API and worker callbacks share one set of temporary connections per service instance.
+The author requests a credential with POST `/v1/projects/{id}/shares/{share_id}/source`. It belongs to one source. A new credential invalidates the old one. Cloud schema 8 stores only its digest. The worker uses POST `/v1/branch-source` with its ticket and source ID to poll (`action: pending` plus `publicKey`), verify a connection (`check` plus `connectionId`) or end the share (`end`). Ending revokes only the share the credential was issued for. Each call checks the original membership and the current share, including worker access. The credential cannot read the project, create shares or act as a member. The member API and worker callbacks share one set of temporary connections per service instance.
+
+The viewer sends POST `/v1/projects/{id}/shares/{share_id}/relay` with `{publicKey}`. Each side presents its own one-use ticket as a bearer header on the WebSocket upgrade. Cloud checks both memberships, access, revision and source at admission and rechecks on database writes. Revocation cancels the forwarding task even during a blocked write. Pairing expires after 15 seconds. The relay uses 5-second pings, a 20-second peer timeout, a 30-second data timeout and a 10-second write deadline. It awaits each write before reading more, with 33 KiB messages, 8 KiB read buffers and 34 KiB write limits per socket. Kernel and proxy buffers are separate.
+
+The viewer asks for `{revision,after}` using its last transcript revision and row count. The first request asks for all rows. The worker returns an encrypted four-byte length followed by chunks of up to 32 KiB. The viewer's daemon writes an empty line for each chunk of an unfinished update, so the app can tell a slow connection from a lost one. Zero means unchanged. Otherwise the JSON update carries `{revision,title,keep,rows}`. Keep the matching prefix and replace the rest, including any unfinished row that changed. Restart with an empty cursor on reconnect.
 
 ### Running a shared session
 
-Set `MAINFRAME_BRANCH_CLOUD_URL` on a worker to the same trusted Cloud service used by the desktop. The worker can also use a build-time `VITE_MAINFRAME_CLOUD_URL`. Require HTTPS outside loopback tests. When the Cloud service is on loopback the sender binds only to loopback. An unconfigured worker refuses to start sharing.
+Set `MAINFRAME_BRANCH_CLOUD_URL` on a worker to the same trusted Cloud service used by the desktop. The worker can also use a build-time `VITE_MAINFRAME_CLOUD_URL`. Require HTTPS outside loopback tests. An unconfigured worker refuses to start sharing.
 
 The owner reviews the worker's projection and chooses the audience. After creating the grant the desktop requests a credential from `POST /v1/projects/{id}/shares/{share}/source` and passes it to the worker with the reviewed revision. Cloud keeps only a digest. The worker verifies the grant and the revision before recording the binding. While the grant is active the worker refuses to move the session.
 
-After a restart the worker reads its bindings and contacts `POST /v1/branch-source` to answer viewers. Each credential is limited to one share. Both parties check access during the connection. Network failure hides the transcript. A definitive revocation removes the worker binding. The worker checks the reviewed history against the current conversation and refuses to stream a different history under an old grant. Before each poll it ends the share for everyone if the session was deleted or archived, its reviewed history changed, or it passed 5,000 rows or 2 MiB. It records that decision, keeps the binding until Cloud confirms the end, and retries after network or storage errors. Worker schema 65 keeps the binding when a project removal deletes the session.
+After a restart the worker reads its bindings and contacts `POST /v1/branch-source` to answer viewers. Each credential is limited to one share. The worker checks Cloud access and its own live source before each update. Stop sharing also sends DELETE `/api/projects/{localProject}/shared-views/{source}` to the active worker. If it holds the source it stops locally and retries the Cloud revocation even after a restart. Network failure hides the transcript. A definitive revocation removes the worker binding. The worker checks the reviewed history against the current conversation and refuses to stream a different history under an old grant. Before each poll it ends the share for everyone if the session was deleted or archived, its reviewed history changed, or it passed 5,000 rows or 2 MiB. It records that decision, keeps the binding until Cloud confirms the end, and retries after network or storage errors. Worker schema 65 keeps the binding when a project removal deletes the session.
 
 ## Checking a shared bot’s audience
 
 The shared bot directory includes `workerName` and `audienceRevision`. Each message carries the reviewed revision. Cloud returns the worker’s current revision to the bot during its ticket check, including for a ticket issued before a membership change. A different revision returns 409 before the worker creates a chat or runs a provider. The client keeps the unsent text.
+
+A shared bot answers one message at a time in a conversation. Another message while it works returns 409 and is never queued, so nothing is left to run after a member loses access. Repeating a request that was already accepted still returns its conversation.
 
 ## Worker drafts and publication
 

@@ -1,15 +1,18 @@
+import type { ComponentProps } from 'react';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CloudError, type CloudMember, type CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
+import { makeWaiting } from '../../shared-sessions/__tests__/fixtures';
 import { TeamSettings } from '../index';
 import {
   createMockCloudApi,
+  invitationUrl,
   jamesMember,
   memberProject,
   oliviaMember,
   ownerProject,
-  sampleInvitation,
+  pendingLink,
 } from './fixtures';
 
 afterEach(() => {
@@ -17,236 +20,194 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('TeamSettings', () => {
-  it('requires promotion preview listing exact project name/ID and local exclusions before inviting, and cancels cleanly', async () => {
-    const user = userEvent.setup();
-    const api = createMockCloudApi();
-    const onChanged = vi.fn();
-    const onPromoted = vi.fn();
+const local = { id: ownerProject.id, name: ownerProject.name };
 
-    render(
-      <TeamSettings
-        api={api}
-        local={{ id: 'proj-northwind', name: 'Northwind' }}
-        project={null}
-        onChanged={onChanged}
-        onPromoted={onPromoted}
-      />,
-    );
+function setup(overrides: Partial<ComponentProps<typeof TeamSettings>> = {}) {
+  const api = createMockCloudApi();
+  const props = { api, local, project: ownerProject, onChanged: vi.fn(), onPromoted: vi.fn(), ...overrides };
+  const user = userEvent.setup();
+  const view = render(<TeamSettings {...props} />);
+  return { api, props, user, view };
+}
 
+async function choose(user: ReturnType<typeof userEvent.setup>, menu: string, item: string) {
+  await user.click(await screen.findByTestId(menu));
+  await user.click(await screen.findByTestId(item));
+}
+
+describe('inviting', () => {
+  it('reviews what is shared before a local project moves to Cloud, and cancelling changes nothing', async () => {
+    const { api, props, user } = setup({ project: null });
     await user.click(screen.getByTestId('cloud-team-invite-open'));
-    await user.type(screen.getByTestId('cloud-team-invite-email'), 'olivia@example.com');
-    await user.click(screen.getByTestId('cloud-team-invite-next'));
-
     const shared = screen.getByTestId('cloud-team-preview-shared');
     expect(shared).toHaveTextContent('Northwind');
     expect(shared).toHaveTextContent('proj-northwind');
-    expect(shared).toHaveTextContent(/future shared work/i);
-
-    const local = screen.getByTestId('cloud-team-preview-local');
-    expect(local).toHaveTextContent(/local files/i);
-    expect(local).toHaveTextContent(/local tasks/i);
-    expect(local).toHaveTextContent(/private drafts/i);
-    expect(local).toHaveTextContent(/instructions/i);
-    expect(local).toHaveTextContent(/sessions/i);
-    expect(local).toHaveTextContent(/credentials/i);
-
-    expect(api.promote).not.toHaveBeenCalled();
-    expect(api.invite).not.toHaveBeenCalled();
-
+    const kept = screen.getByTestId('cloud-team-preview-local');
+    for (const item of [/local files/i, /local tasks/i, /private drafts/i, /sessions/i, /credentials/i])
+      expect(kept).toHaveTextContent(item);
     await user.click(screen.getByTestId('cloud-team-invite-cancel'));
+    expect(screen.queryByTestId('cloud-team-invite-dialog')).toBeNull();
     expect(api.promote).not.toHaveBeenCalled();
     expect(api.invite).not.toHaveBeenCalled();
-    expect(onPromoted).not.toHaveBeenCalled();
+    expect(props.onPromoted).not.toHaveBeenCalled();
   });
 
-  it('retries failed invitation delivery without re-promoting', async () => {
-    const user = userEvent.setup();
-    const invite = vi
-      .fn()
-      .mockRejectedValueOnce(new CloudError(503, 'delivery_failed', 'Temporary Cloud outage.'))
-      .mockResolvedValueOnce(sampleInvitation);
-    const api = createMockCloudApi({ invite });
-    const onChanged = vi.fn();
-    const onPromoted = vi.fn();
-
-    render(
-      <TeamSettings
-        api={api}
-        local={{ id: 'proj-northwind', name: 'Northwind' }}
-        project={null}
-        onChanged={onChanged}
-        onPromoted={onPromoted}
-      />,
-    );
-
+  it('creates a link once, copies it and shows when it expires', async () => {
+    const { user, props } = setup();
+    await user.click(await screen.findByTestId('cloud-team-invite-open'));
+    await user.click(screen.getByTestId('cloud-team-invite-create'));
+    expect(await screen.findByTestId('cloud-team-invite-link')).toHaveValue(invitationUrl);
+    expect(screen.getByTestId('cloud-team-invite-dialog')).toHaveTextContent(/works once and expires Dec 30/i);
+    await user.click(screen.getByTestId('cloud-team-invite-copy'));
+    expect(await navigator.clipboard.readText()).toBe(invitationUrl);
+    expect(props.onChanged).toHaveBeenCalled();
+    await user.click(screen.getByTestId('cloud-team-invite-done'));
     await user.click(screen.getByTestId('cloud-team-invite-open'));
-    await user.type(screen.getByTestId('cloud-team-invite-email'), 'olivia@example.com');
-    await user.click(screen.getByTestId('cloud-team-invite-next'));
-    await user.click(screen.getByTestId('cloud-team-invite-confirm'));
+    expect(screen.queryByTestId('cloud-team-invite-link')).toBeNull();
+  });
 
+  it('retries a failed link without moving the project to Cloud twice', async () => {
+    const create = vi
+      .fn()
+      .mockRejectedValueOnce(new CloudError(503, 'unavailable', 'Temporary Cloud outage.'))
+      .mockResolvedValueOnce({ ...pendingLink, link: invitationUrl });
+    const api = createMockCloudApi({ invite: create });
+    const { props, user } = setup({ api, project: null });
+    await user.click(screen.getByTestId('cloud-team-invite-open'));
+    await user.click(screen.getByTestId('cloud-team-invite-create'));
     expect(await screen.findByTestId('cloud-team-invite-error')).toHaveTextContent('Temporary Cloud outage.');
-    expect(api.promote).toHaveBeenCalledTimes(1);
-    expect(api.promote).toHaveBeenCalledWith({ id: 'proj-northwind', name: 'Northwind' });
-    expect(onPromoted).toHaveBeenCalledWith(ownerProject);
-    expect(invite).toHaveBeenCalledTimes(1);
-
-    await user.click(screen.getByTestId('cloud-team-invite-confirm'));
-    await waitFor(() => expect(screen.queryByTestId('cloud-team-invite-dialog')).toBeNull());
-    expect(api.promote).toHaveBeenCalledTimes(1);
-    expect(invite).toHaveBeenCalledTimes(2);
-    expect(invite).toHaveBeenLastCalledWith('proj-northwind', 'olivia@example.com');
-    expect(onChanged).toHaveBeenCalled();
+    expect(props.onPromoted).toHaveBeenCalledWith(ownerProject);
+    await user.click(screen.getByTestId('cloud-team-invite-create'));
+    expect(await screen.findByTestId('cloud-team-invite-link')).toBeVisible();
+    expect(api.promote).toHaveBeenCalledOnce();
   });
 
-  it('supports owner controls: revoke invite, remove member, transfer ownership, delete project, and blocks owner leaving', async () => {
-    const user = userEvent.setup();
-    const api = createMockCloudApi();
-    const onChanged = vi.fn();
+  it('describes the shared project, not the local copy it is opened from', async () => {
+    const { user } = setup({ local: { id: 'my-local-copy', name: 'Private folder' } });
+    await user.click(await screen.findByTestId('cloud-team-invite-open'));
+    const dialog = screen.getByTestId('cloud-team-invite-dialog');
+    expect(dialog).toHaveTextContent(ownerProject.id);
+    expect(dialog).not.toHaveTextContent(/my-local-copy|private folder/i);
+    expect(dialog).toHaveTextContent(/automatically.*project-wide workers.*shared bot conversations/i);
+  });
+});
 
-    render(
-      <TeamSettings
-        api={api}
-        local={{ id: ownerProject.id, name: ownerProject.name }}
-        project={ownerProject}
-        onChanged={onChanged}
-        onPromoted={vi.fn()}
-      />,
-    );
-
-    expect(await screen.findByTestId(`cloud-team-member-${oliviaMember.membershipId}`)).toBeVisible();
-    expect(screen.getByTestId(`cloud-team-pending-${sampleInvitation.id}`)).toBeVisible();
-
-    await user.click(screen.getByTestId(`cloud-team-revoke-${sampleInvitation.id}`));
-    expect(api.revoke).toHaveBeenCalledWith(ownerProject.id, sampleInvitation.id);
-
-    await user.click(screen.getByTestId(`cloud-team-remove-${oliviaMember.membershipId}`));
-    await user.click(screen.getByTestId('cloud-team-action-confirm'));
-    expect(api.remove).toHaveBeenCalledWith(ownerProject.id, oliviaMember.membershipId);
-
-    await user.click(screen.getByTestId(`cloud-team-transfer-${oliviaMember.membershipId}`));
-    await user.click(screen.getByTestId('cloud-team-action-confirm'));
-    expect(api.transfer).toHaveBeenCalledWith(ownerProject.id, oliviaMember.membershipId);
-
-    await user.click(screen.getByTestId('cloud-team-leave'));
-    const leaveDialog = screen.getByTestId('cloud-team-action-dialog');
-    expect(within(leaveDialog).getByText(/transfer ownership/i)).toBeVisible();
-    expect(within(leaveDialog).queryByTestId('cloud-team-action-confirm')).toBeNull();
+describe('managing people', () => {
+  it.each([
+    [
+      'remove a member',
+      'cloud-team-manage-mem-olivia',
+      'cloud-team-remove-mem-olivia',
+      /Forks they made stay theirs.*All pending invitation links stop working/,
+    ],
+    ['make someone the owner', 'cloud-team-manage-mem-olivia', 'cloud-team-transfer-mem-olivia', /You stay a member/],
+    ['withdraw a link', 'cloud-team-pending-inv-1-manage', 'cloud-team-withdraw-inv-1', /stops working/],
+  ])('asks before it can %s, and cancelling changes nothing', async (_, menu, item, consequence) => {
+    const { api, user, props } = setup();
+    await choose(user, menu, item);
+    expect(screen.getByTestId('cloud-team-action-dialog')).toHaveTextContent(consequence);
     await user.click(screen.getByTestId('cloud-team-action-cancel'));
-
-    await user.click(screen.getByTestId('cloud-team-delete-project'));
+    for (const change of [api.remove, api.transfer, api.revoke]) expect(change).not.toHaveBeenCalled();
+    await choose(user, menu, item);
     await user.click(screen.getByTestId('cloud-team-action-confirm'));
-    expect(api.deleteProject).toHaveBeenCalledWith(ownerProject.id);
-    expect(onChanged).toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByTestId('cloud-team-action-dialog')).toBeNull());
+    expect(props.onChanged).toHaveBeenCalledOnce();
   });
 
-  it('allows non-owner members to leave without requesting owner-only pending invitations', async () => {
-    const user = userEvent.setup();
-    const api = createMockCloudApi();
-    const onChanged = vi.fn();
+  it('drops a removed member and a withdrawn link from the list', async () => {
+    const { api, user } = setup();
+    vi.mocked(api.remove).mockImplementation(async (_, member) => {
+      vi.mocked(api.members).mockResolvedValue([jamesMember, oliviaMember].filter((m) => m.membershipId !== member));
+      return null;
+    });
+    vi.mocked(api.revoke).mockImplementation(async (_, id) => {
+      vi.mocked(api.pending).mockResolvedValue([pendingLink].filter((link) => link.id !== id));
+      return null;
+    });
+    await choose(user, 'cloud-team-manage-mem-olivia', 'cloud-team-remove-mem-olivia');
+    await user.click(screen.getByTestId('cloud-team-action-confirm'));
+    await waitFor(() => expect(screen.queryByTestId('cloud-team-member-mem-olivia')).toBeNull());
+    expect(screen.getByTestId('cloud-team-member-mem-james')).toHaveTextContent('James (you)Owner');
+    await choose(user, 'cloud-team-pending-inv-1-manage', 'cloud-team-withdraw-inv-1');
+    await user.click(screen.getByTestId('cloud-team-action-confirm'));
+    await waitFor(() => expect(screen.queryByTestId('cloud-team-pending-inv-1')).toBeNull());
+  });
 
-    render(
-      <TeamSettings
-        api={api}
-        local={{ id: memberProject.id, name: memberProject.name }}
-        project={memberProject}
-        onChanged={onChanged}
-        onPromoted={vi.fn()}
-      />,
-    );
+  it('keeps the dialog open with the reason when a change fails', async () => {
+    const { api, user } = setup();
+    vi.mocked(api.deleteProject).mockRejectedValue(new CloudError(503, 'unavailable', 'Cloud is busy.'));
+    await user.click(await screen.findByTestId('cloud-team-delete-project'));
+    await user.click(screen.getByTestId('cloud-team-action-confirm'));
+    expect(await screen.findByTestId('cloud-team-action-error')).toHaveTextContent('Cloud is busy.');
+  });
 
-    expect(await screen.findByTestId(`cloud-team-member-${jamesMember.membershipId}`)).toBeVisible();
+  it('makes the owner hand over the project before leaving', async () => {
+    setup();
+    const row = await screen.findByTestId('cloud-team-leave-row');
+    expect(row).toHaveTextContent('Make another member the owner before you leave.');
+    expect(within(row).getByTestId('cloud-team-leave')).toBeDisabled();
+  });
+
+  it('lets a member leave and offers no owner controls', async () => {
+    const { api, user, props } = setup({ project: memberProject });
+    expect(await screen.findByTestId('cloud-team-member-mem-james')).toBeVisible();
+    for (const id of ['cloud-team-invite-open', 'cloud-team-delete-project', 'cloud-team-manage-mem-james'])
+      expect(screen.queryByTestId(id)).toBeNull();
     expect(api.pending).not.toHaveBeenCalled();
-    expect(screen.queryByTestId('cloud-team-invite-open')).toBeNull();
-    expect(screen.queryByTestId('cloud-team-delete-project')).toBeNull();
-
     await user.click(screen.getByTestId('cloud-team-leave'));
     await user.click(screen.getByTestId('cloud-team-action-confirm'));
     expect(api.remove).toHaveBeenCalledWith(memberProject.id, memberProject.membershipId);
-    expect(onChanged).toHaveBeenCalled();
+    await waitFor(() => expect(props.onChanged).toHaveBeenCalled());
   });
+});
 
-  it('ignores in-flight roster responses from a previous project when switching scope', async () => {
+describe('the roster', () => {
+  it('ignores a late answer from a project that is no longer shown', async () => {
     let resolveFirst!: (members: CloudMember[]) => void;
-    const firstMembers = new Promise<CloudMember[]>((resolve) => {
+    const first = new Promise<CloudMember[]>((resolve) => {
       resolveFirst = resolve;
     });
-    const studioProject: CloudProject = {
-      id: 'proj-studio',
-      name: 'Studio',
-      membershipId: 'mem-studio-owner',
-      role: 'owner',
-      coordinatorName: null,
-      coordinatorRevision: 0,
-    };
-    const studioMember: CloudMember = {
-      id: 'user-sam',
-      email: 'sam@example.com',
-      name: 'Sam',
-      membershipId: 'mem-studio-owner',
-      role: 'owner',
-    };
-    const api = createMockCloudApi({
-      members: vi.fn((id: string) => (id === ownerProject.id ? firstMembers : Promise.resolve([studioMember]))),
-      pending: vi.fn().mockResolvedValue([]),
-    });
-
-    const view = render(
-      <TeamSettings
-        api={api}
-        local={{ id: ownerProject.id, name: ownerProject.name }}
-        project={ownerProject}
-        onChanged={vi.fn()}
-        onPromoted={vi.fn()}
-      />,
-    );
-
-    view.rerender(
-      <TeamSettings
-        api={api}
-        local={{ id: studioProject.id, name: studioProject.name }}
-        project={studioProject}
-        onChanged={vi.fn()}
-        onPromoted={vi.fn()}
-      />,
-    );
-
+    const studio: CloudProject = { ...ownerProject, id: 'proj-studio', name: 'Studio', membershipId: 'mem-studio' };
+    const sam: CloudMember = { ...jamesMember, id: 'user-sam', name: 'Sam', membershipId: 'mem-studio' };
+    const api = createMockCloudApi({ members: vi.fn((id) => (id === studio.id ? Promise.resolve([sam]) : first)) });
+    const { props, view } = setup({ api });
+    view.rerender(<TeamSettings {...props} project={studio} />);
     expect(await screen.findByText(/Sam/)).toBeVisible();
     resolveFirst([jamesMember, oliviaMember]);
-    await waitFor(() => {
-      expect(screen.queryByText(/Olivia/)).toBeNull();
-      expect(screen.getByText(/Sam/)).toBeVisible();
-    });
+    await first;
+    expect(screen.queryByText(/Olivia/)).toBeNull();
+    expect(screen.getByText(/Sam/)).toBeVisible();
+  });
+
+  it('refreshes when another member leaves between Cloud snapshots', async () => {
+    const { api, props, view } = setup();
+    expect(await screen.findByTestId('cloud-team-member-mem-olivia')).toBeVisible();
+    vi.mocked(api.members).mockResolvedValue([jamesMember]);
+    view.rerender(<TeamSettings {...props} project={{ ...ownerProject }} />);
+    await waitFor(() => expect(screen.queryByTestId('cloud-team-member-mem-olivia')).toBeNull());
   });
 });
 
-it('refreshes the open roster when another member leaves between Cloud snapshots', async () => {
-  const api = createMockCloudApi();
-  const props = { api, local: ownerProject, onChanged: vi.fn(), onPromoted: vi.fn() };
-  const view = render(<TeamSettings {...props} project={ownerProject} />);
-  expect(await screen.findByTestId('cloud-team-member-mem-olivia')).toBeVisible();
-  vi.mocked(api.members).mockResolvedValue([jamesMember]);
-  view.rerender(<TeamSettings {...props} project={{ ...ownerProject }} />);
-  await waitFor(() => expect(screen.queryByTestId('cloud-team-member-mem-olivia')).toBeNull());
-  expect(screen.getByText('james@example.com')).toBeVisible();
+it('shows a member’s new device on their own row, and keeps the question open when trusting fails', async () => {
+  const peer = makeWaiting({ userId: oliviaMember.id });
+  const trust = vi.fn(async () => Promise.reject(new Error('offline')));
+  const { user } = setup({ devices: { waiting: [peer], trust } });
+  const row = await screen.findByTestId('device-waiting-mem-olivia');
+  expect(row).toHaveTextContent('Olivia’s new device can’t open your shared session until you trust it.');
+  expect(screen.getAllByTestId(/^device-waiting-/)).toHaveLength(1);
+  await user.click(screen.getByTestId('device-check-mem-olivia'));
+  await user.click(screen.getByTestId('device-trust-confirm'));
+  expect(await screen.findByTestId('device-trust-error')).toBeVisible();
+  expect(trust).toHaveBeenCalledWith(peer);
+  await user.click(screen.getByTestId('device-trust-cancel'));
+  expect(screen.queryByRole('alertdialog')).toBeNull();
 });
 
-it('shows the shared project and existing work to a new owner inviting from a separate workspace', async () => {
-  const user = userEvent.setup();
-  const api = createMockCloudApi();
-  const local = { id: 'my-local-copy', name: 'Private folder' };
-  render(<TeamSettings api={api} local={local} project={ownerProject} onChanged={vi.fn()} onPromoted={vi.fn()} />);
-  await user.click(await screen.findByTestId('cloud-team-invite-open'));
-  await user.type(screen.getByTestId('cloud-team-invite-email'), 'reader@example.com');
-  await user.click(screen.getByTestId('cloud-team-invite-next'));
-  const dialog = screen.getByTestId('cloud-team-invite-dialog');
-  expect(dialog).toHaveTextContent(ownerProject.id);
-  expect(dialog).toHaveTextContent(ownerProject.name);
-  expect(dialog).not.toHaveTextContent(/my-local-copy|private folder|promotion/i);
-  expect(dialog).toHaveTextContent(/published artifacts/i);
-  expect(dialog).toHaveTextContent(/separate access/i);
-  expect(dialog).toHaveTextContent(/automatically.*project-wide workers.*shared bot conversations/i);
-  await user.click(screen.getByTestId('cloud-team-invite-confirm'));
-  await waitFor(() => expect(screen.queryByTestId('cloud-team-invite-dialog')).toBeNull());
-  expect(api.invite).toHaveBeenCalledWith(ownerProject.id, 'reader@example.com');
+it('only shows the code when the other person is the one who has to compare it', async () => {
+  const peer = makeWaiting({ userId: oliviaMember.id, trusted: true });
+  const { user } = setup({ devices: { waiting: [peer], trust: vi.fn() } });
+  expect(await screen.findByTestId('device-waiting-mem-olivia')).toHaveTextContent('Olivia has to compare a code');
+  await user.click(screen.getByTestId('device-check-mem-olivia'));
+  expect(screen.getByTestId('device-code')).toHaveTextContent('10000');
+  expect(screen.queryByRole('button', { name: 'Trust this device' })).toBeNull();
 });

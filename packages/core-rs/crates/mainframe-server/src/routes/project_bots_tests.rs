@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use crate::chat_test_support::{LiveStub, StubAdapter};
 use crate::ctx::AppCtx;
-use crate::routes::route_test_support::{RouteClient, create_project};
+use crate::routes::route_test_support::{RouteClient, create_chat, create_project, new_chat};
 
 struct Bots {
     client: RouteClient,
@@ -57,6 +57,13 @@ impl Bots {
     async fn home(&self) -> String {
         self.open(self.directory().await["bots"][0]["id"].as_str().unwrap())
             .await
+    }
+
+    /// An ordinary session of the project, no bot's conversation.
+    async fn session(&self) -> String {
+        create_chat(&self.client.ctx, new_chat(&self.project))
+            .await
+            .id
     }
 
     async fn consult(
@@ -271,8 +278,12 @@ async fn my_work_uses_a_private_scratch_conversation_and_rejects_project_bot_ids
 
 #[path = "project_bot_consults_tests.rs"]
 mod consults;
+#[path = "project_bot_edits_tests.rs"]
+mod edits;
 #[path = "assistant_handoffs_tests.rs"]
 mod handoffs;
+#[path = "project_bot_lifecycle_tests.rs"]
+mod lifecycle;
 #[path = "project_bots_personal_tests.rs"]
 mod personal;
 #[path = "project_bot_handoffs_tests.rs"]

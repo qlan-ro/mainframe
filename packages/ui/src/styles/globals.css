@@ -11,7 +11,6 @@
   --accent-fill: #0063cc;
   --code-surface: rgba(0,0,0,.06);
   --pane-line: color-mix(in srgb, var(--foreground) 6%, transparent);
-  --rail-border: var(--border);
   --column-header: linear-gradient(to bottom, color-mix(in srgb, var(--background) 70%, var(--sidebar)), var(--sidebar));
   --idle-dot: #77777c;
   --faint: #a1a1a6;

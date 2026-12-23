@@ -6,7 +6,7 @@ import type { AdapterInfo } from '@qlan-ro/mainframe-types';
 import { getEffectiveModel } from '@/lib/api/adapters';
 import { getProviderSettings } from '@/lib/api/settings';
 import { seedAdapters } from '@/store/adapters';
-import { useSessionFilters } from '@/store/session-filters';
+import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { DaemonPortProvider } from '../../runtime/daemon-port-context';
 import { getDraftConfig, setDraftConfig } from '../../runtime/draft-config';
 import { useNewThreadReady } from '../../runtime/new-thread-ready-store';
@@ -80,12 +80,12 @@ beforeEach(() => {
     } as unknown as AdapterInfo,
   ]);
   resetNewThreadDraft(DRAFT);
-  useSessionFilters.setState({ filterProjectIds: new Set(['proj-source']) });
+  useSidebarPrefs.setState({ hiddenProjects: ['proj-source'] });
   useDraftReturnTarget.setState({ returnThreadId: null });
 });
 
 describe.each(['boot', 'empty'] as const)('from a %s draft slot', (slot) => {
-  it('opens an unpicked draft without initializing or changing the sidebar filter, and dedupes repeat triggers', async () => {
+  it('opens an unpicked draft without initializing or showing a hidden project, and dedupes repeat triggers', async () => {
     const threads = fakeThreads(slot);
     const { start } = mount();
 
@@ -100,7 +100,7 @@ describe.each(['boot', 'empty'] as const)('from a %s draft slot', (slot) => {
     expect(isReady()).toBe(false);
     expect(getProviderSettings).not.toHaveBeenCalled();
     expect(getEffectiveModel).not.toHaveBeenCalled();
-    expect(useSessionFilters.getState().filterProjectIds).toEqual(new Set(['proj-source']));
+    expect(useSidebarPrefs.getState().hiddenProjects).toEqual(['proj-source']);
     expect(useDraftReturnTarget.getState().returnThreadId).toBe(SOURCE);
   });
 
@@ -137,7 +137,7 @@ it.each([
   expect(isReady()).toBe(false);
   expect(getProviderSettings).not.toHaveBeenCalled();
   expect(useDraftReturnTarget.getState().returnThreadId).toBe(SOURCE);
-  expect(useSessionFilters.getState().filterProjectIds).toEqual(new Set(['proj-source']));
+  expect(useSidebarPrefs.getState().hiddenProjects).toEqual(['proj-source']);
 });
 
 it('supersedes a project switch before its draft is observable', async () => {

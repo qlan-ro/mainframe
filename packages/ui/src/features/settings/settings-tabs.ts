@@ -1,10 +1,21 @@
-import { SlidersHorizontal, Cpu, Keyboard, Bell, Globe, Info, MessageSquare, Plug } from 'lucide-react';
+import {
+  CircleUserRound,
+  SlidersHorizontal,
+  Cpu,
+  Keyboard,
+  Bell,
+  Globe,
+  Info,
+  MessageSquare,
+  Plug,
+} from 'lucide-react';
 import type React from 'react';
 import type { ProviderConfig } from '@qlan-ro/mainframe-types';
 import type { SettingsTab } from '../../store/settings';
 
 export const SETTINGS_TABS: { id: SettingsTab; label: string; icon: React.ElementType }[] = [
   { id: 'general', label: 'General', icon: SlidersHorizontal },
+  { id: 'account', label: 'Account and workers', icon: CircleUserRound },
   { id: 'chat', label: 'Chat', icon: MessageSquare },
   { id: 'providers', label: 'Providers', icon: Cpu },
   { id: 'keybindings', label: 'Keybindings', icon: Keyboard },

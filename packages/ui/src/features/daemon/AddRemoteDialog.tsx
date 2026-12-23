@@ -162,7 +162,7 @@ export function AddRemoteDialog({ open, mode = 'add', target, onClose, onDone }:
     };
   }, []);
 
-  // DaemonSwitcher mounts one instance for the dialog's whole lifetime and
+  // the account page mounts one instance for the dialog's whole lifetime and
   // only toggles `open`/`mode`/`target` as props — the useState initializers
   // above only run once, so a re-open must reseed from the current props or
   // it shows whatever step/url the PREVIOUS open left behind.

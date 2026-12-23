@@ -1,10 +1,12 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Alert } from 'react-native';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import type { EmbedComposerCommand } from '@qlan-ro/mainframe-client-core/embed/bridge';
 import { adapterCanSteer } from '@qlan-ro/mainframe-client-core/controller/can-steer';
 import { useAdaptersStore } from '../../../store/adapters';
+import { composerDraftKey, isDraftSending, useDraftSending } from '../../../store/composer-drafts';
 import { useProjectsStore } from '../../../store/projects';
+import { useServersStore } from '../../../store/servers';
 import { QueueTray } from '../composer/QueueTray';
 import { useCopiedDrafts } from '../composer/useCopiedDrafts';
 import { HeldBatchChanged } from '../../../lib/transcript-bridge';
@@ -17,10 +19,11 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
   const project = useProjectsStore((s) => s.projects.find((item) => item.id === chat?.projectId));
   const [editing, setEditing] = useState<{ messageId: string; content: string } | null>(null);
   const [prefill, setPrefill] = useState<string | null>(null);
-  // An ordinary send is out: an edit would set its draft aside and bring it back once the send is done.
-  const [sendPending, setSendPending] = useState(false);
+  const [serverId] = useState(() => useServersStore.getState().activeId);
+  const draftKey = composerDraftKey(serverId, chatId);
+  // An ordinary send is out: an edit would cover its draft and uncover it once the send is done.
+  const sendPending = useDraftSending(draftKey);
   const copies = useCopiedDrafts(chatId, sendPending || editing !== null);
-  const sendPendingRef = useRef(false);
   const current = state.chatId === chatId && !failure;
 
   async function issue(command: EmbedComposerCommand) {
@@ -37,7 +40,7 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
           editingId={editing?.messageId ?? null}
           editLocked={sendPending}
           onEdit={(row) => {
-            if (sendPendingRef.current) return;
+            if (isDraftSending(draftKey)) return;
             setEditing(row);
             setPrefill(row.content);
           }}
@@ -67,6 +70,7 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
         hasMessages={current && state.hasMessages}
         queuedCount={current ? state.queuedCount : 0}
         chatId={chatId}
+        draftKey={draftKey}
         projectId={chat?.projectId}
         projectPath={chat?.worktreePath ?? chat?.boundProjectPath ?? project?.path}
         adapterId={chat?.adapterId}
@@ -80,10 +84,6 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
         prefillText={prefill}
         onPrefillConsumed={() => setPrefill(null)}
         onEndEdit={() => setEditing(null)}
-        onSendPendingChange={(pending) => {
-          sendPendingRef.current = pending;
-          setSendPending(pending);
-        }}
         onStop={() => void issue({ type: 'stop' }).catch(() => Alert.alert('Could not stop the turn'))}
         onSend={async (text, images, steer) => {
           if (editing) {

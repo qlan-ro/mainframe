@@ -12,11 +12,12 @@ use super::error::WorkerError;
 use super::ports::{Master, Ports};
 use super::remote::{parse_pairing_code, parse_running, Running};
 use super::service::{Connection, PairingCode, Service, REMOTE_PORTS};
+use super::site::Site;
 use super::ssh::{check_args, forward_args, master_args};
 use super::store::{random_hex, random_port, WorkerRecord};
 use super::target::SshTarget;
 
-const START_ATTEMPTS: usize = 3;
+pub(super) const START_ATTEMPTS: usize = 3;
 const FORWARD_ATTEMPTS: usize = 5;
 const LOCAL_PORTS: (u16, u16) = (49152, 65000);
 const MASTER_POLLS: usize = 80;
@@ -27,6 +28,7 @@ const CHECK_TIMEOUT: Duration = Duration::from_secs(10);
 #[serde(rename_all = "camelCase")]
 struct Health {
     pid: u32,
+    version: String,
     #[serde(default)]
     strict_auth: bool,
 }
@@ -40,19 +42,20 @@ pub(super) struct Connected {
 impl<P: Ports> Service<P> {
     pub(super) async fn connect(
         &self,
-        target: &SshTarget,
         record: &mut WorkerRecord,
     ) -> Result<Connected, WorkerError> {
+        let site = record.site()?;
+        let target = &site.target;
         self.sessions.stop(&record.id).await;
         let version = record.version.clone().ok_or(WorkerError::UnknownWorker)?;
-        let running = self.start_remote(target, record, &version).await?;
+        let running = self.start_remote(&site, record, &version).await?;
         let control_dir = self.control_dir()?;
         let control = control_dir.join("c");
         let mut master = match self.open_master(target, &control).await {
             Ok(master) => master,
             Err(err) => return Err(discard_dir(&control_dir, err)),
         };
-        match self.forward(target, record, &control, running).await {
+        match self.forward(target, record, &control, &running).await {
             Ok(base_url) => {
                 self.sessions
                     .adopt(&record.id, base_url.clone(), master, control_dir);
@@ -73,21 +76,24 @@ impl<P: Ports> Service<P> {
         }
     }
 
-    /// Starts the daemon unless ours already runs. A port another program
+    /// Starts the daemon unless ours already runs this release or a newer one,
+    /// and records the release that serves. A port another program
     /// holds is replaced by a new random one; nothing else is retried.
     async fn start_remote(
         &self,
-        target: &SshTarget,
+        site: &Site,
         record: &mut WorkerRecord,
         version: &str,
     ) -> Result<Running, WorkerError> {
         for _ in 0..START_ATTEMPTS {
             let port = record.remote_port.to_string();
-            let reply = self.run_script(target, &["start", version, &port]).await?;
+            let reply = self.run_script(site, &["start", version, &port]).await?;
             match parse_running(&reply, version) {
                 Ok(running) => {
-                    if running.port != record.remote_port {
+                    let serves = record.version.as_ref() == Some(&running.release);
+                    if running.port != record.remote_port || !serves {
                         record.remote_port = running.port;
+                        record.version = Some(running.release.clone());
                         self.store.upsert(record)?;
                     }
                     return Ok(running);
@@ -137,14 +143,14 @@ impl<P: Ports> Service<P> {
     }
 
     /// Binds a loopback port on this Mac through the master, then requires
-    /// `/health` there to report the process the server just vouched for,
-    /// running in strict mode. An older worker is never reused.
+    /// `/health` there to report the process and release the server just
+    /// vouched for, running in strict mode. An older worker is never reused.
     async fn forward(
         &self,
         target: &SshTarget,
         record: &mut WorkerRecord,
         control: &Path,
-        running: Running,
+        running: &Running,
     ) -> Result<String, WorkerError> {
         let preferred = record.local_port.into_iter();
         let fresh = std::iter::repeat_with(|| random_port(LOCAL_PORTS.0, LOCAL_PORTS.1));
@@ -159,7 +165,7 @@ impl<P: Ports> Service<P> {
                 continue;
             }
             let base_url = format!("http://127.0.0.1:{local}");
-            self.verify_health(&base_url, running.pid).await?;
+            self.verify_health(&base_url, running).await?;
             if record.local_port != Some(local) {
                 record.local_port = Some(local);
                 self.store.upsert(record)?;
@@ -169,12 +175,13 @@ impl<P: Ports> Service<P> {
         Err(WorkerError::ForwardFailed)
     }
 
-    async fn verify_health(&self, base_url: &str, pid: u32) -> Result<(), WorkerError> {
+    async fn verify_health(&self, base_url: &str, running: &Running) -> Result<(), WorkerError> {
         for _ in 0..5 {
             if let Ok(body) = self.ports.local_get(&format!("{base_url}/health")).await {
                 let health: Health =
                     serde_json::from_slice(&body).map_err(|_| WorkerError::ListenerNotVerified)?;
-                return match (health.pid == pid, health.strict_auth) {
+                let ours = health.pid == running.pid && health.version == running.release;
+                return match (ours, health.strict_auth) {
                     (false, _) => Err(WorkerError::ListenerNotVerified),
                     (true, false) => Err(WorkerError::InsecureWorker),
                     (true, true) => Ok(()),
@@ -189,10 +196,10 @@ impl<P: Ports> Service<P> {
     /// session, from the process `pid` that passed [`Self::verify_health`].
     pub(super) async fn pairing_code(
         &self,
-        target: &SshTarget,
+        site: &Site,
         pid: u32,
     ) -> Result<PairingCode, WorkerError> {
-        let reply = self.run_script(target, &["pair", &pid.to_string()]).await?;
+        let reply = self.run_script(site, &["pair", &pid.to_string()]).await?;
         parse_pairing_code(&reply, &self.version).map(PairingCode)
     }
 }

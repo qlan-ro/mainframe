@@ -1,9 +1,13 @@
 //! Reads a bundle header without Git, so a destination can check an
 //! incoming bundle's prerequisites and refs before Git touches it.
 
+use std::path::Path;
+
+use tokio::io::AsyncReadExt;
+
 use super::{ContinuationError, ContinuationResult};
 
-const MAX_HEADER: usize = 64 * 1024;
+const MAX_HEADER: u64 = 64 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(super) struct BundleHeader {
@@ -15,8 +19,17 @@ fn invalid(reason: &str) -> ContinuationError {
     ContinuationError::InvalidPayload(format!("bundle header: {reason}"))
 }
 
-pub(super) fn parse_header(bundle: &[u8]) -> ContinuationResult<BundleHeader> {
-    let window = &bundle[..bundle.len().min(MAX_HEADER)];
+pub(super) async fn read_header(bundle: &Path) -> ContinuationResult<BundleHeader> {
+    let mut start = Vec::new();
+    tokio::fs::File::open(bundle)
+        .await?
+        .take(MAX_HEADER)
+        .read_to_end(&mut start)
+        .await?;
+    parse_header(&start)
+}
+
+fn parse_header(window: &[u8]) -> ContinuationResult<BundleHeader> {
     let end = window
         .windows(2)
         .position(|pair| pair == b"\n\n")

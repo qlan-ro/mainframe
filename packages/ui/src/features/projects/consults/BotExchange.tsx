@@ -1,0 +1,159 @@
+import { useEffect, useRef, useState } from 'react';
+import { ArrowUpRight, Bot, Square, Users } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import { Prose } from '../../chat/messages/turn/Prose';
+import { UserBubble } from '../../chat/messages/UserBubble';
+import type { ConsultLink } from '../placement/consult-links';
+import { useRemoteAnswer } from '../placement/remote-answer';
+import { workerLabel } from '../placement/worker-client';
+import { BuildRevision, creditOf, useOpenConsult, type ConsultRow } from './ConsultReceipt';
+import type { ConsultResult } from './consult-result';
+import { useLocalResult } from './use-local-result';
+import { useSharedResult, type SharedTarget } from './use-shared-consults';
+
+const TONES = { fail: 'text-fail', warning: 'text-warning' } as const;
+
+/** True once the element came near the viewport: an answer nobody scrolled to is not fetched. */
+function useSeen() {
+  const ref = useRef<HTMLElement>(null);
+  const [seen, setSeen] = useState(typeof IntersectionObserver === 'undefined');
+  useEffect(() => {
+    if (seen || !ref.current) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) setSeen(true);
+      },
+      { rootMargin: '400px' },
+    );
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, [seen]);
+  return { ref, seen };
+}
+
+function Question({ name, text }: { name: string; text: string }) {
+  return (
+    <UserBubble>
+      <span className="font-medium">@{name}</span> <span className="whitespace-pre-wrap">{text}</span>
+    </UserBubble>
+  );
+}
+
+function Credit({ consult, onOpen }: { consult: ConsultRow; onOpen: () => void }) {
+  const { name, link, shared } = consult;
+  const Icon = shared ? Users : Bot;
+  return (
+    <div className="flex min-w-0 items-center gap-1.5 text-body">
+      <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+      <span className="truncate font-medium">{name}</span>
+      {shared && <span className="shrink-0 text-meta text-muted-foreground">Shared</span>}
+      {link && (
+        <span className="min-w-0 truncate text-meta text-muted-foreground">on {workerLabel(link.workerId)}</span>
+      )}
+      <Button
+        variant="ghost"
+        size="xs"
+        data-testid="project-consult"
+        aria-label={`Open ${name}’s session`}
+        className="shrink-0 text-muted-foreground"
+        onClick={onOpen}
+      >
+        Open session
+        <ArrowUpRight />
+      </Button>
+    </div>
+  );
+}
+
+function Answer({ result, stop, stopId }: { result: ConsultResult; stop?: () => void; stopId?: string }) {
+  const { answer, status, tone } = result;
+  return (
+    <>
+      {answer && <Prose text={answer} className="mt-1.5 mf-prose mf-tr-answer" />}
+      {(status || stop) && (
+        <div className="mt-1 flex min-h-7 items-center gap-2 text-meta">
+          <span role="status" className={cn('min-w-0', tone ? TONES[tone] : 'text-muted-foreground')}>
+            {status}
+          </span>
+          {stop && (
+            <Button variant="ghost" size="xs" data-testid={`consult-stop-${stopId}`} onClick={stop}>
+              <Square data-icon="inline-start" className="fill-current text-crit" />
+              Stop
+            </Button>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+function LocalAnswer({ chatId }: { chatId: string }) {
+  const { result, running, stop } = useLocalResult(chatId);
+  return <Answer result={result} stop={running ? stop : undefined} stopId={chatId} />;
+}
+
+function RemoteAnswer({ link }: { link: ConsultLink }) {
+  const result = useRemoteAnswer(link);
+  return (
+    <>
+      <BuildRevision link={link} />
+      <Answer result={result} />
+    </>
+  );
+}
+
+function SharedSource({
+  target,
+  id,
+  report,
+}: {
+  target: SharedTarget;
+  id: string;
+  report: (r: ConsultResult) => void;
+}) {
+  const result = useSharedResult(target, id);
+  const { question, answer, status, tone, settled } = result;
+  useEffect(
+    () => report({ question, answer, status, tone, settled }),
+    [report, question, answer, status, tone, settled],
+  );
+  return null;
+}
+
+/** The shared session is polled only until its answer settles. */
+function useSharedAnswer(consult: ConsultRow, seen: boolean) {
+  const [result, setResult] = useState<ConsultResult>({ answer: '', status: 'Loading…', settled: false });
+  const { shared, chatId } = consult;
+  const source = shared && seen && !result.settled && <SharedSource target={shared} id={chatId} report={setResult} />;
+  return { result, source };
+}
+
+/** One question the person asked a bot from this session, and the bot's answer, as two messages of the transcript. */
+export function BotExchange({ consult }: { consult: ConsultRow }) {
+  const { ref, seen } = useSeen();
+  const open = useOpenConsult();
+  const shared = useSharedAnswer(consult, seen);
+  const { name, link, chatId } = consult;
+  return (
+    <section
+      ref={ref}
+      aria-label={`Reply from ${creditOf(consult)}`}
+      data-testid={`bot-exchange-${chatId}`}
+      className="flex min-w-0 flex-col gap-3"
+    >
+      <Question name={name} text={consult.question || shared.result.question || ''} />
+      <div className="min-w-0">
+        <Credit consult={consult} onOpen={() => open(consult)} />
+        {shared.source}
+        {consult.shared ? (
+          <Answer result={shared.result} />
+        ) : link ? (
+          seen && <RemoteAnswer link={link} />
+        ) : (
+          seen && <LocalAnswer chatId={chatId} />
+        )}
+      </div>
+    </section>
+  );
+}

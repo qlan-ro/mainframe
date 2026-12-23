@@ -19,12 +19,16 @@ use axum::Router;
 use axum::extract::{Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use axum::routing::any;
 use config::Config;
 use policy::Kind;
 use proxy::fail;
 use tower_http::limit::RequestBodyLimitLayer;
 
 const BODY_LIMIT: usize = 30 * 1024 * 1024;
+/// A moved session's files, at most 50 MB and a short header.
+const MOVE_LIMIT: usize = 51 * 1024 * 1024;
+const MOVE_ROUTE: &str = "/api/projects/{project}/continuations/{move_id}/bundle";
 
 fn cors(headers: &mut HeaderMap, origin: Option<HeaderValue>) {
     if let Some(origin) = origin {
@@ -95,10 +99,15 @@ async fn handle(State(checker): State<Arc<Checker>>, request: Request) -> Respon
 }
 
 fn app(checker: Arc<Checker>) -> Router {
+    let moves = Router::new()
+        .route(MOVE_ROUTE, any(handle))
+        .with_state(Arc::clone(&checker))
+        .layer(RequestBodyLimitLayer::new(MOVE_LIMIT));
     Router::new()
         .fallback(handle)
         .with_state(checker)
         .layer(RequestBodyLimitLayer::new(BODY_LIMIT))
+        .merge(moves)
 }
 
 #[tokio::main]

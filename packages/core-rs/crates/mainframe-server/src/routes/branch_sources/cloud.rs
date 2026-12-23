@@ -1,28 +1,19 @@
+use mainframe_branch_channel::{Binding, Device, Grant};
 use mainframe_db::branch_sources::Source;
 use reqwest::{Client, StatusCode, Url};
-use serde::Deserialize;
 use serde_json::{Value, json};
 use std::time::Duration;
 
 #[derive(Clone)]
-pub(super) struct Cloud {
+pub(crate) struct Cloud {
     client: Client,
     pub endpoint: String,
-    pub local_service: bool,
 }
 
 pub(super) enum Failure {
     Gone,
     Closed,
     Unavailable,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct Offer {
-    pub connection_id: String,
-    pub viewer_membership_id: String,
-    pub sdp: String,
 }
 
 impl Cloud {
@@ -51,7 +42,6 @@ impl Cloud {
             .ok()?;
         Some(Self {
             client,
-            local_service: local,
             endpoint: format!("{}/v1/branch-source", url.as_str().trim_end_matches('/')),
         })
     }
@@ -86,42 +76,36 @@ impl Cloud {
         }
     }
 
-    pub async fn pending(&self, s: &Source) -> Result<Vec<Offer>, Failure> {
-        let data = self.call(s, json!({"action":"pending"})).await?;
+    pub(super) async fn pending(
+        &self,
+        s: &Source,
+        dir: &std::path::Path,
+    ) -> Result<Vec<Grant>, Failure> {
+        let device = Device::load(dir).await.map_err(|_| Failure::Unavailable)?;
+        let data = self
+            .call(
+                s,
+                json!({"action":"pending","publicKey":device.public_key()}),
+            )
+            .await?;
         serde_json::from_value(data).map_err(|_| Failure::Unavailable)
     }
 
-    pub async fn answer(&self, s: &Source, id: &str, sdp: &str) -> Result<(), Failure> {
-        self.call(
-            s,
-            json!({"action":"answer","connectionId":id,"description":{"sdp":sdp}}),
-        )
-        .await?;
-        Ok(())
-    }
-
-    pub async fn check(&self, s: &Source, offer: &Offer) -> Result<(), Failure> {
+    pub(super) async fn check(&self, s: &Source, offer: &Grant) -> Result<(), Failure> {
         let data = self
             .call(
                 s,
                 json!({"action":"check","connectionId":offer.connection_id}),
             )
             .await?;
-        if data["viewerMembershipId"] != offer.viewer_membership_id || !data["answer"].is_string() {
+        if serde_json::from_value::<Binding>(data).map_err(|_| Failure::Closed)? != offer.binding {
             return Err(Failure::Closed);
         }
         Ok(())
     }
 
-    pub async fn end(&self, s: &Source) -> Result<(), Failure> {
+    pub(super) async fn end(&self, s: &Source) -> Result<(), Failure> {
         self.call(s, json!({"action":"end"})).await?;
         Ok(())
-    }
-
-    pub async fn close(&self, s: &Source, id: &str) {
-        /* expected */
-        let _ = self
-            .call(s, json!({"action":"close","connectionId":id}))
-            .await;
     }
 }

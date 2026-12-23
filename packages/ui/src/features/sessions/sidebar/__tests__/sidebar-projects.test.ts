@@ -1,0 +1,43 @@
+import { expect, it } from 'vitest';
+import type { Project } from '@qlan-ro/mainframe-types';
+import { mergeProjects, type ProjectPlace } from '../sidebar-projects';
+
+const NO_LINKS = { confirmed: () => false, cloudOf: () => undefined };
+const worker = (workerId: string, projects: Record<string, string>) => ({
+  workerId,
+  online: true,
+  projects: Object.entries(projects).map(([id, name]) => ({ id, name, path: `/${id}` }) as Project),
+});
+const at = (place: ProjectPlace) => `${place.workerId}/${place.projectId}`;
+/** Each row as its own id and its places. */
+const rows = (...[workers, active, links]: Parameters<typeof mergeProjects>) =>
+  mergeProjects(workers, active, links).map(({ id, places = [] }) => [id, places.map(at)]);
+
+it('makes one row of a name that each worker has once, named by the active worker', () => {
+  const workers = [worker('local', { a: 'Northwind' }), worker('studio', { b: ' northwind' })];
+  expect(rows(workers, 'local', NO_LINKS)).toEqual([['a', ['local/a', 'studio/b']]]);
+  expect(rows(workers, 'studio', NO_LINKS)).toEqual([['b', ['local/a', 'studio/b']]]);
+});
+
+it('keeps projects apart when a name can mean more than one', () => {
+  const workers = [worker('local', { a: 'Web', b: 'Web' }), worker('studio', { c: 'Web' })];
+  expect(rows(workers, 'local', NO_LINKS)).toEqual([
+    ['a', ['local/a']],
+    ['b', ['local/b']],
+    ['c', ['studio/c']],
+  ]);
+});
+
+it('joins two names the person linked, by hand or to one Cloud project', () => {
+  const workers = [worker('local', { a: 'Northwind' }), worker('studio', { b: 'nw-server' })];
+  const joined = [['a', ['local/a', 'studio/b']]];
+  const confirmed = (x: ProjectPlace, y: ProjectPlace) => at(x) === 'local/a' && at(y) === 'studio/b';
+  expect(rows(workers, 'local', { ...NO_LINKS, confirmed })).toEqual(joined);
+  expect(rows(workers, 'local', { ...NO_LINKS, cloudOf: () => 'cloud-1' })).toEqual(joined);
+});
+
+it('keeps one name apart when it is linked to two Cloud projects', () => {
+  const workers = [worker('local', { a: 'Web' }), worker('studio', { b: 'Web' })];
+  const cloudOf = ({ projectId }: ProjectPlace) => `cloud-${projectId}`;
+  expect(rows(workers, 'local', { ...NO_LINKS, cloudOf })).toHaveLength(2);
+});

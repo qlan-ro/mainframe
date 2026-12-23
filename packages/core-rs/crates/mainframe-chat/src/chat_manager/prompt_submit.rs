@@ -12,6 +12,8 @@ use mainframe_types::sync::LockExt as _;
 pub enum PromptRoute {
     /// Waits for the running turn, then starts its own.
     Hold,
+    /// Starts its own turn now, or is refused.
+    Now,
     /// Joins the running turn, and is held when there is none to join.
     Steer,
     /// Joins the running turn, or is refused.
@@ -126,9 +128,10 @@ impl ChatManager {
             id: Some(id),
             blocks: Some(&submission.content),
             context: submission.turn_context.as_ref(),
+            unheld: submission.route == PromptRoute::Now,
         };
         match (submission.route, &submission.invocation) {
-            (PromptRoute::Hold, _) | (PromptRoute::Steer, Some(_)) => {}
+            (PromptRoute::Hold | PromptRoute::Now, _) | (PromptRoute::Steer, Some(_)) => {}
             (PromptRoute::SteerOnly, Some(_)) => return Err(SendError::CommandNotSteerable),
             (route, None) => {
                 let delivery = Delivery::Steer(message);

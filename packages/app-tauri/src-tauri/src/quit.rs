@@ -92,6 +92,8 @@ pub fn on_run_event(app: &AppHandle, event: RunEvent) {
             }
             close_personal_worker_forwards(app);
         }
+        #[cfg(target_os = "macos")]
+        RunEvent::Opened { urls } => crate::app_links::opened(app, &urls),
         _ => {}
     }
 }

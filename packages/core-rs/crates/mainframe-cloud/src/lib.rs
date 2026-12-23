@@ -11,8 +11,12 @@ mod identity;
 mod invitations;
 mod issues;
 mod knowledge;
+mod limits;
 mod model;
 mod projects;
+mod relay;
+mod secret;
+mod sessions;
 mod shares;
 mod store;
 pub mod templates;
@@ -28,5 +32,6 @@ pub use knowledge::{
     InstructionRevision, InstructionsEdit, Knowledge, KnowledgeEntry, NewKnowledgeEntry,
 };
 pub use model::{Comment, Invitation, Issue, Member, Profile, Project};
+pub use sessions::SessionGrant;
 pub use store::{CloudStore, CloudStoreError};
 pub use templates::{BotTemplate, PublishTemplate, ReplaceTemplate};

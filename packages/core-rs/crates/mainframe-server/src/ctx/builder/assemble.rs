@@ -1,4 +1,5 @@
 use super::*;
+use crate::worker_role::personal_worker_from_env as from_env;
 
 #[derive(Debug, thiserror::Error)]
 #[error("missing application context dependency: {0}")]
@@ -30,9 +31,7 @@ impl AppCtxBuilder {
             port: required!(self, port),
             auth_secret: required!(self, auth_secret),
             strict_auth: self.strict_auth,
-            personal_worker: self
-                .personal_worker
-                .unwrap_or_else(crate::worker_role::personal_worker_from_env),
+            personal_worker: self.personal_worker.unwrap_or_else(from_env),
         };
         Ok(AppCtx {
             services: ServicesCtx {
@@ -43,6 +42,7 @@ impl AppCtxBuilder {
                 cli_updates: crate::cli_update::CliUpdateManager::for_daemon(&core),
                 automations: required!(self, automations),
                 credentials: Some(required!(self, credentials)),
+                voice: self.voice.unwrap_or_default(),
             },
             core,
             infra: InfraCtx {

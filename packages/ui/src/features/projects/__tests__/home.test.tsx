@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import { app, bot, directory, fake } from './home-harness';
 
-it('keeps the overview alongside Home and leaves direct specialist sessions separate', async () => {
+it('keeps the overview alongside Home, and lets every session but a bot’s own ask that bot', async () => {
   const { rerender } = render(app());
   await screen.findByText('Ask Finch');
   expect(await screen.findByText('Private brief')).toBeVisible();
@@ -16,7 +16,7 @@ it('keeps the overview alongside Home and leaves direct specialist sessions sepa
   fake.chat = 'regular';
   rerender(app());
   expect(screen.queryByTestId('bot-workspace')).not.toBeInTheDocument();
-  expect(screen.getByText('Ordinary chat')).toBeVisible();
+  expect(screen.getByText('Ask Finch')).toBeVisible();
 });
 
 it('keeps Today with the personal assistant when reopening and out of ordinary scratch chats', async () => {

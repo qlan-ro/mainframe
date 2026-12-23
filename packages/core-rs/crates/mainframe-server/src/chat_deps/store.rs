@@ -126,6 +126,13 @@ impl ChatStore for DaemonChatDeps {
         use mainframe_db::session_moves::get;
         super::store_queue::on_chat(&self.db, chat_id, |d, id| get(d.connection(), id))
     }
+    fn removed_bot(&self, chat_id: &str) -> Result<Option<String>, SeamError> {
+        super::store_queue::on_chat(&self.db, chat_id, |d, id| d.project_bots.removed_bot(id))
+    }
+    fn withdraw_move_request(&self, chat_id: &str) -> Result<bool, SeamError> {
+        use mainframe_db::session_move_requests::withdraw;
+        super::store_queue::on_chat(&self.db, chat_id, |d, id| withdraw(d.connection(), id))
+    }
     fn idle_run_claim(
         &self,
         chat_id: &str,
@@ -281,14 +288,10 @@ impl ChatStore for DaemonChatDeps {
     fn chats_find_or_create_side_chat(&self, parent: &Chat) -> Result<(Chat, bool), SeamError> {
         self.db.chats_find_or_create_side_chat(parent)
     }
-    fn get_imported_session_ids(&self, project_id: &str) -> Result<Vec<String>, SeamError> {
-        self.db.get_imported_session_ids(project_id)
+    fn get_imported_session_ids(&self) -> Result<Vec<String>, SeamError> {
+        self.db.get_imported_session_ids()
     }
-    fn find_by_external_session_id(
-        &self,
-        session_id: &str,
-        project_id: &str,
-    ) -> Result<Option<Chat>, SeamError> {
-        self.db.find_by_external_session_id(session_id, project_id)
+    fn find_by_external_session_id(&self, session_id: &str) -> Result<Option<Chat>, SeamError> {
+        self.db.find_by_external_session_id(session_id)
     }
 }

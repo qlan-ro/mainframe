@@ -47,7 +47,7 @@ it('v4 → v5 turns the Activity/Launch section bits and the card collapse into 
   );
   const fresh = await reloadStore();
   expect(fresh.getState()).toMatchObject({
-    sidebarWidth: 300,
+    sidebarWidth: 356,
     sessionPanelOpen: true,
     sidebarView: 'chats',
     finishedWork: 'open',
@@ -60,10 +60,10 @@ it('v4 → v5 turns the Activity/Launch section bits and the card collapse into 
 });
 
 it.each([
-  ['an empty map, where session defaulted open', {}, true, 256, 260],
-  ['session closed with nothing else open', { session: false }, false, 260, 260],
-  ['a non-session card open with session closed', { session: false, tasks: true }, true, 340, 340],
-  ['a bit that is already one boolean', false, false, 340, 340],
+  ['an empty map, where session defaulted open', {}, true, 256, 316],
+  ['session closed with nothing else open', { session: false }, false, 260, 316],
+  ['a non-session card open with session closed', { session: false, tasks: true }, true, 340, 396],
+  ['a bit that is already one boolean', false, false, 340, 396],
 ])('v7 → v8 collapses the card map to one panel bit: %s', async (_name, sessionPanelOpen, expected, width, kept) => {
   seed({ sidebarWidth: width, sessionPanelOpen, sidebarView: 'automations' }, 7);
   const fresh = await reloadStore();
@@ -78,19 +78,18 @@ it.each([
 ])('a v%i payload with a card left open collapses through to an open panel', async (version, state) => {
   seed({ sidebarWidth: 300, ...state }, version);
   expect((await reloadStore()).getState()).toMatchObject({
-    sidebarWidth: 300,
+    sidebarWidth: 356,
     sessionPanelOpen: true,
     dontWarnOnTuningChange: false,
   });
 });
 
-it('leaves an already-v8 payload untouched', async () => {
-  seed({ sidebarWidth: 300, sidebarView: 'tasks', sessionPanelOpen: false, sessionPanelSections: {} }, 8);
-  expect((await reloadStore()).getState()).toMatchObject({
-    sidebarWidth: 300,
-    sidebarView: 'tasks',
-    sessionPanelOpen: false,
-  });
+it('v10 → v11 gives the sidebar the rail’s column, once, and leaves the rest alone', async () => {
+  const rest = { sidebarView: 'tasks', sessionPanelOpen: false, sessionPanelSections: {} };
+  seed({ sidebarWidth: 300, ...rest }, 10);
+  expect((await reloadStore()).getState()).toMatchObject({ sidebarWidth: 356, ...rest });
+  seed({ sidebarWidth: 356, ...rest }, 11);
+  expect((await reloadStore()).getState()).toMatchObject({ sidebarWidth: 356, ...rest });
 });
 
 it('keeps a v1 tuning-warning opt-out and a v8 dragged transcript width', async () => {
@@ -108,7 +107,7 @@ it.each([
 ])('stores the migrated running-steps choice as it loads: %s', async (_what, stored, shown) => {
   seed(stored, 9);
   expect((await reloadStore()).getState().showRunningSteps).toBe(shown);
-  expect(written()).toMatchObject({ version: 10, state: { showRunningSteps: shown } });
+  expect(written()).toMatchObject({ version: 11, state: { showRunningSteps: shown } });
 });
 
 it.each([
@@ -120,7 +119,7 @@ it.each([
   const store = await reloadStore();
   expect(store.getState().showRunningSteps).toBe(shown);
   store.getState().setSidebarWidth(330);
-  expect(written()).toMatchObject({ version: 10, state: { showRunningSteps: shown } });
+  expect(written()).toMatchObject({ version: 11, state: { showRunningSteps: shown } });
 });
 
 it.each([
@@ -132,7 +131,12 @@ it.each([
 ])('carries the retired transcript mode over: %o starts on %s', async (stored, finishedWork) => {
   seed({ ...savedPreferences, ...stored }, 7);
   const store = await reloadStore();
-  expect(store.getState()).toMatchObject({ ...savedPreferences, finishedWork, openLinksIn: 'workspace' });
+  expect(store.getState()).toMatchObject({
+    ...savedPreferences,
+    sidebarWidth: 376,
+    finishedWork,
+    openLinksIn: 'workspace',
+  });
   expect(store.getState()).not.toHaveProperty('transcriptMode');
   store.getState().setSidebarWidth(330);
   expect(written().state).toMatchObject({ finishedWork });

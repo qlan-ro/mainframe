@@ -56,6 +56,92 @@ pub struct MoveRequest {
     pub decided_at: Option<String>,
 }
 
+/// Why Git could not reach or copy a remote with a worker's own sign-in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GitRemoteFailure {
+    NoAccess,
+    Offline,
+    FolderNotEmpty,
+    /// The folder cannot hold a clone, for example because a file is in the way.
+    FolderUnavailable,
+    Failed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MoveFetchStatus {
+    Updated,
+    NoRemote,
+    Failed,
+}
+
+/// How the destination's fetch before a review went. A failure does not stop
+/// the review: the destination may already hold what the move needs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MoveFetch {
+    pub status: MoveFetchStatus,
+    pub reason: Option<GitRemoteFailure>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ClonePhase {
+    Connecting,
+    Receiving,
+    Resolving,
+    CheckingOut,
+}
+
+/// `percent` counts within `phase` and is null until Git reports one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CloneProgress {
+    pub phase: ClonePhase,
+    pub percent: Option<u8>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CloneFailure {
+    pub reason: GitRemoteFailure,
+    pub message: String,
+}
+
+/// Where a clone stands. `projectId` is the project registered for it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    tag = "status"
+)]
+pub enum CloneState {
+    Running { progress: CloneProgress },
+    Done { project_id: String },
+    Failed { failure: CloneFailure },
+    Cancelled,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectClone {
+    pub id: String,
+    pub url: String,
+    pub folder: String,
+    #[serde(flatten)]
+    pub state: CloneState,
+}
+
+/// What became of a move's next step. A failed one goes out when the move is
+/// activated again.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", tag = "status")]
+pub enum NextStepOutcome {
+    Sent,
+    Failed { error: String },
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::{Value, json};
@@ -70,6 +156,18 @@ mod tests {
         for request in fixture["requests"].as_array().unwrap() {
             let parsed: MoveRequest = serde_json::from_value(request.clone()).unwrap();
             assert_eq!(&serde_json::to_value(parsed).unwrap(), request);
+        }
+        for clone in fixture["clones"].as_array().unwrap() {
+            let parsed: ProjectClone = serde_json::from_value(clone.clone()).unwrap();
+            assert_eq!(&serde_json::to_value(parsed).unwrap(), clone);
+        }
+        for fetch in fixture["fetches"].as_array().unwrap() {
+            let parsed: MoveFetch = serde_json::from_value(fetch.clone()).unwrap();
+            assert_eq!(&serde_json::to_value(parsed).unwrap(), fetch);
+        }
+        for step in fixture["nextSteps"].as_array().unwrap() {
+            let parsed: NextStepOutcome = serde_json::from_value(step.clone()).unwrap();
+            assert_eq!(&serde_json::to_value(parsed).unwrap(), step);
         }
         assert_eq!(
             fixture["limits"],

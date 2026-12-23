@@ -1,0 +1,63 @@
+/**
+ * Hand-offs between project members, as Cloud lists them. `OfferSync` is the
+ * one poller; everything else reads the store and refreshes it after acting.
+ */
+import { create } from 'zustand';
+import type { CloudMember, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
+import { createCloudHandoffsApi, type CloudHandoffOffer } from '@qlan-ro/mainframe-client-core/api/cloud-handoffs';
+import type { Account } from '../cloud/account';
+
+export interface ProjectOffers {
+  /** Newest first. */
+  offers: CloudHandoffOffer[];
+  members: CloudMember[];
+}
+
+interface OffersState {
+  account: Account | null;
+  projects: Record<string, ProjectOffers>;
+}
+
+const EMPTY: OffersState = { account: null, projects: {} };
+export const useOffersStore = create<OffersState>(() => EMPTY);
+
+export const handoffsApi = (account: Account, projectId: string) =>
+  createCloudHandoffsApi(account.transport, projectId);
+
+export const isOpenOffer = (offer: CloudHandoffOffer) => offer.status === 'pending' || offer.status === 'accepted';
+
+export function clearOffers() {
+  useOffersStore.setState(EMPTY, true);
+}
+
+/** The offers as Cloud has them now. A failed read keeps the last ones. */
+export async function refreshOffers(account: Account, projectId: string): Promise<ProjectOffers | undefined> {
+  const [offers, members] = await Promise.all([handoffsApi(account, projectId).list(), account.api.members(projectId)]);
+  if (account.signal.aborted) return undefined;
+  const entry = { offers, members };
+  useOffersStore.setState((state) => ({
+    account,
+    projects: { ...(state.account === account ? state.projects : {}), [projectId]: entry },
+  }));
+  return entry;
+}
+
+export function memberName(members: readonly CloudMember[] | undefined, id: string): string {
+  return members?.find((member) => member.membershipId === id)?.name ?? 'A former member';
+}
+
+export interface IncomingOffer {
+  offer: CloudHandoffOffer;
+  from: string;
+  project: CloudProject;
+}
+
+/** Offers this person can still act on: new ones, and ones they accepted but did not finish. */
+export function incomingOffers(projects: readonly CloudProject[], byProject: OffersState['projects']): IncomingOffer[] {
+  return projects.flatMap((project) => {
+    const entry = byProject[project.id];
+    return (entry?.offers ?? [])
+      .filter((offer) => offer.recipientId === project.membershipId && isOpenOffer(offer))
+      .map((offer) => ({ offer, from: memberName(entry?.members, offer.ownerId), project }));
+  });
+}

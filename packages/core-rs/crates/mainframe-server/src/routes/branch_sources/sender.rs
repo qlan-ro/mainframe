@@ -1,9 +1,9 @@
 use super::{
-    cloud::{Cloud, Failure, Offer},
+    cloud::{Cloud, Failure},
     health::{Health, inspect},
 };
 use crate::ctx::AppCtx;
-use mainframe_branch_channel::{Channel, answer};
+use mainframe_branch_channel::{Channel, Device, Grant, Kind, Side, transcript::Snapshot};
 use mainframe_db::branch_sources::{self, Source};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Weak};
@@ -75,7 +75,11 @@ async fn watch(ctx: &Weak<AppCtx>, cloud: &Cloud, source: &Arc<Source>) {
         }
         peers.retain(|_, peer: &mut tokio::task::AbortHandle| !peer.is_finished());
         let Some(app) = ctx.upgrade() else { return };
+        if matches!(enabled(&app, source).await, Ok(false)) {
+            return;
+        }
         let health = inspect(&app, source, &mut seen, false).await;
+        let dir = app.core.data_dir.clone();
         drop(app);
         match health {
             Health::End => return,
@@ -85,9 +89,9 @@ async fn watch(ctx: &Weak<AppCtx>, cloud: &Cloud, source: &Arc<Source>) {
             }
             Health::Live(_) => {}
         }
-        match cloud.pending(source).await {
+        match cloud.pending(source, &dir).await {
             Ok(offers) => {
-                for offer in offers {
+                for offer in offers.into_iter().take(64) {
                     peers.entry(offer.connection_id.clone()).or_insert_with(|| {
                         tasks.spawn(connect(ctx.clone(), cloud.clone(), source.clone(), offer))
                     });
@@ -125,21 +129,38 @@ async fn finish(ctx: &Weak<AppCtx>, cloud: &Cloud, source: &Arc<Source>) -> bool
         .is_ok()
 }
 
-async fn connect(ctx: Weak<AppCtx>, cloud: Cloud, source: Arc<Source>, offer: Offer) -> bool {
-    let mut end = false;
-    if let Ok((sdp, channel)) = answer(&offer.sdp, cloud.local_service).await {
-        if cloud
-            .answer(&source, &offer.connection_id, &sdp)
-            .await
-            .is_ok()
-            && channel.opened().await.is_ok()
-        {
-            end = stream(ctx, &cloud, &source, &offer, &channel).await;
-        }
-        channel.close().await;
+async fn connect(ctx: Weak<AppCtx>, cloud: Cloud, source: Arc<Source>, offer: Grant) -> bool {
+    if offer.binding.kind != Kind::Share || offer.binding.source_id != source.source_id {
+        return false;
     }
-    cloud.close(&source, &offer.connection_id).await;
-    end
+    let Some(app) = ctx.upgrade() else {
+        return false;
+    };
+    let Ok(device) = Device::load(&app.core.data_dir).await else {
+        return false;
+    };
+    drop(app);
+    let mut channel = match device.connect(&cloud.endpoint, &offer, Side::Owner).await {
+        Ok(channel) => channel,
+        Err(mainframe_branch_channel::Error::Unverified(_)) => {
+            tracing::info!("viewer device waits for confirmation");
+            return false;
+        }
+        Err(_) => return false,
+    };
+    stream(ctx, &cloud, &source, &offer, &mut channel).await
+}
+
+async fn enabled(app: &AppCtx, source: &Source) -> Result<bool, mainframe_db::DbError> {
+    let ticket = source.ticket.clone();
+    app.core
+        .db
+        .call(move |db| {
+            Ok(branch_sources::list(db.connection())?
+                .iter()
+                .any(|s| s.ticket == ticket))
+        })
+        .await
 }
 
 /// True when the share must end for everyone.
@@ -147,29 +168,37 @@ async fn stream(
     ctx: Weak<AppCtx>,
     cloud: &Cloud,
     source: &Source,
-    offer: &Offer,
-    channel: &Channel,
+    offer: &Grant,
+    channel: &mut Channel,
 ) -> bool {
-    let mut last = None;
+    let mut last = Snapshot::default();
     let mut seen = None;
-    while !channel.is_closed() {
+    while let Ok(request) = channel.request().await {
         let Some(app) = ctx.upgrade() else { break };
         let health = inspect(&app, source, &mut seen, true).await;
-        drop(app);
         let current = match health {
             Health::Live(Some(current)) => current,
             Health::End => return true,
             Health::Live(None) | Health::Retry => break,
         };
-        if cloud.check(source, offer).await.is_err() {
+        if cloud.check(source, offer).await.is_err()
+            || !matches!(enabled(&app, source).await, Ok(true))
+        {
             break;
         }
-        if last.as_ref() != Some(&current.revision) {
-            let Ok(bytes) = current.bytes() else { break };
-            if channel.send(&bytes).await.is_err() {
-                break;
+        drop(app);
+        match channel
+            .confirm_current(&last, &request, &current.revision)
+            .await
+        {
+            Err(_) => break,
+            Ok(true) => {}
+            Ok(false) => {
+                let Ok(bytes) = current.bytes() else { break };
+                if channel.respond(&mut last, request, &bytes).await.is_err() {
+                    break;
+                }
             }
-            last = Some(current.revision);
         }
         tokio::time::sleep(Duration::from_millis(850)).await;
     }

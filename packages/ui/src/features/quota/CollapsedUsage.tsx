@@ -31,17 +31,17 @@ function UsageLine({ item, now }: { item: UsageWindow; now: number }) {
         ? 'text-warning'
         : 'text-foreground';
   return (
-    <span className="flex h-5 min-w-0 items-center gap-1.5 whitespace-nowrap text-meta tabular-nums @max-[15rem]/usage:gap-1 @max-[15rem]/usage:text-xs">
+    <span className="flex h-5 min-w-0 items-center gap-1 whitespace-nowrap text-meta tabular-nums @max-[12.5rem]/usage:text-xs">
       <span className="shrink-0">{providerLabel}</span>
-      <span className="size-0.75 shrink-0 rounded-full bg-muted-foreground" />
+      <span className="size-0.75 shrink-0 rounded-full bg-muted-foreground @max-[12.5rem]/usage:hidden" />
       <span className="min-w-0 truncate text-muted-foreground">
-        <span className="@max-[15rem]/usage:hidden">{item.pool ? item.compactLabel : item.label}</span>
-        <span className="hidden @max-[15rem]/usage:inline">{item.compactLabel}</span>
+        <span className="@max-[12.5rem]/usage:hidden">{item.pool ? item.compactLabel : item.label}</span>
+        <span className="hidden @max-[12.5rem]/usage:inline">{item.compactLabel}</span>
       </span>
       <Progress
         value={usedPercent}
         className={cn(
-          'h-1 min-w-6 flex-1 bg-foreground/15 *:data-[slot=progress-indicator]:bg-current',
+          'h-1 min-w-4 flex-1 basis-0 bg-foreground/15 *:data-[slot=progress-indicator]:bg-current',
           usedPercent >= USAGE_WARNING_PERCENT ? tone : 'text-muted-foreground',
         )}
       />
@@ -63,7 +63,7 @@ export function CollapsedUsage({ items, now }: { items: UsageWindow[]; now: numb
   const description = `${value}${reset ? `, resets in ${reset}` : ''}${item.stale ? ', stale' : ''}`;
   return (
     <span
-      className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden"
+      className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden"
       onPointerEnter={() => setPaused(true)}
       onPointerLeave={() => setPaused(false)}
       title={description}

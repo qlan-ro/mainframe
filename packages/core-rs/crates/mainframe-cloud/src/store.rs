@@ -10,7 +10,7 @@ use crate::identity::VerifiedMember;
 use crate::workers::tickets::Tickets;
 
 /// Step `n` upgrades a version `n` database to version `n + 1`.
-const STEPS: [&str; 11] = [
+const STEPS: [&str; 17] = [
     include_str!("schema.sql"),
     include_str!("artifacts/schema.sql"),
     include_str!("templates/schema.sql"),
@@ -27,6 +27,12 @@ const STEPS: [&str; 11] = [
     include_str!("handoffs/schema.sql"),
     "ALTER TABLE projects ADD COLUMN coordinator_name TEXT;
      ALTER TABLE projects ADD COLUMN coordinator_revision INTEGER NOT NULL DEFAULT 0;",
+    include_str!("invitations.sql"),
+    include_str!("sessions.sql"),
+    include_str!("handoffs/expiry.sql"),
+    include_str!("relay/schema.sql"),
+    include_str!("relay/proofs.sql"),
+    include_str!("sessions_grace.sql"),
 ];
 const SCHEMA_VERSION: i64 = STEPS.len() as i64;
 
@@ -45,6 +51,7 @@ pub enum CloudStoreError {
 #[derive(Clone)]
 pub struct CloudStore {
     conn: Arc<Mutex<Connection>>,
+    pub(crate) relay: Arc<crate::relay::Relay>,
     pub(crate) tickets: Arc<Tickets>,
     pub(crate) bot_tickets: Arc<BotTickets>,
 }
@@ -69,6 +76,7 @@ impl CloudStore {
         migrate(&mut conn)?;
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
+            relay: Arc::default(),
             tickets: Arc::default(),
             bot_tickets: Arc::default(),
         })
@@ -81,10 +89,15 @@ impl CloudStore {
         F: FnOnce(&Transaction<'_>) -> Result<T, ApiError> + Send + 'static,
     {
         let conn = Arc::clone(&self.conn);
+        let relay = self.relay.clone();
         let joined = tokio::task::spawn_blocking(move || {
             let mut guard = conn.lock().map_err(|_| ApiError::internal())?;
             let tx = guard.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let before = tx.total_changes();
             let value = op(&tx)?;
+            if tx.total_changes() != before {
+                relay.recheck(&tx)?;
+            }
             tx.commit()?;
             Ok(value)
         })
@@ -130,6 +143,17 @@ pub(crate) fn ensure_user(
     tx: &Transaction<'_>,
     member: &VerifiedMember,
 ) -> Result<String, ApiError> {
+    if let Some(session) = &member.session_id {
+        return tx
+            .query_row(
+                "SELECT u.id FROM sessions s JOIN users u ON u.id=s.user_id
+           WHERE s.id=?1 AND u.subject=?2 AND s.access_until>unixepoch() AND s.expires>unixepoch()",
+                params![session, member.subject],
+                |r| r.get(0),
+            )
+            .optional()?
+            .ok_or_else(ApiError::unauthenticated);
+    }
     let existing: Option<String> = tx
         .query_row(
             "SELECT id FROM users WHERE subject = ?1",
@@ -138,19 +162,18 @@ pub(crate) fn ensure_user(
         )
         .optional()?;
     let name = member.name.trim();
-    let email = member.email.trim();
     if let Some(id) = existing {
         tx.execute(
-            "UPDATE users SET email = ?2, name = ?3, updated_at = ?4
-             WHERE id = ?1 AND (email != ?2 OR name != ?3)",
-            params![id, email, name, now()],
+            "UPDATE users SET name = ?2, updated_at = ?3
+             WHERE id = ?1 AND name != ?2",
+            params![id, name, now()],
         )?;
         return Ok(id);
     }
     let id = new_id();
     tx.execute(
-        "INSERT INTO users (id, subject, email, name, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![id, member.subject, email, name, now()],
+        "INSERT INTO users (id, subject, name, updated_at) VALUES (?1, ?2, ?3, ?4)",
+        params![id, member.subject, name, now()],
     )?;
     Ok(id)
 }

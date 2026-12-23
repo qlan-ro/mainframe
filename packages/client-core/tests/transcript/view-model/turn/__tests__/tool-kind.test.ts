@@ -35,6 +35,7 @@ it.each([
   'ExitWorktree',
   'PushNotification',
   'AskUserQuestion',
+  'mcp__mainframe__chat_move_propose',
 ])('keeps %s on the spine', (name) => expect(isMarkerTool(name)).toBe(true));
 
 it.each(['Bash', 'Task', 'Workflow', 'mcp__mainframe__delegate_task', 'mcp__github__get_issue', 'Artifact'])(

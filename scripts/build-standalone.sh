@@ -26,6 +26,13 @@ mkdir -p "${DIST_DIR}/bin"
 cp "${ROOT}/packages/core-rs/target/release/mainframe-daemon" "${DIST_DIR}/bin/mainframe-daemon"
 chmod +x "${DIST_DIR}/bin/mainframe-daemon"
 
+# Linux servers can also run project workers, which sit behind the worker gateway.
+if [ "$OS" = "linux" ]; then
+  (cd "${ROOT}/packages/core-rs" && cargo build --release -p mainframe-cloud --bin mainframe-worker-gateway)
+  cp "${ROOT}/packages/core-rs/target/release/mainframe-worker-gateway" "${DIST_DIR}/bin/mainframe-worker-gateway"
+  chmod +x "${DIST_DIR}/bin/mainframe-worker-gateway"
+fi
+
 # 2. Download cloudflared for target platform.
 CF_ARCH="$ARCH"
 if [ "$ARCH" = "x64" ]; then CF_ARCH="amd64"; fi

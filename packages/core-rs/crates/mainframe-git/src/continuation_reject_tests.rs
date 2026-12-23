@@ -1,19 +1,6 @@
 use super::review::manifest_fingerprint;
-use super::test_support::{Fixture, git, repo_state, write};
+use super::test_support::{Fixture, git, incompressible, repo_state, write};
 use super::*;
-
-/// Bytes zlib cannot shrink, so the bundle stays as large as the file.
-fn incompressible(len: usize) -> Vec<u8> {
-    let mut state = 0x9E37_79B9_7F4A_7C15_u64;
-    (0..len)
-        .map(|_| {
-            state ^= state << 13;
-            state ^= state >> 7;
-            state ^= state << 17;
-            state.to_le_bytes()[0]
-        })
-        .collect()
-}
 
 async fn prepare_err(fx: &Fixture) -> ContinuationError {
     let advert = advertise_destination(&fx.server).await.unwrap();
@@ -167,9 +154,22 @@ async fn rejects_bad_payloads_and_targets_without_touching_the_destination() {
     let mut forged = payload.clone();
     forged.manifest.worktree_tree = forged.manifest.index_tree.clone();
     forged.manifest.fingerprint = manifest_fingerprint(&forged.manifest);
+    let ahead = ["commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "ahead"];
+    let ahead = git(&fx.server, &ahead).await;
+    let mut bytes = tokio::fs::read(payload.bundle.path()).await.unwrap();
+    let header = bytes.windows(2).position(|w| w == b"\n-").unwrap();
+    let line = format!("\n-{ahead} ahead");
+    bytes.splice(header..header, line.into_bytes());
+    let mut extra = payload.clone();
+    extra.bundle = BundleFile::temporary(&bytes[..]).await.unwrap();
     let before = repo_state(&fx.server).await;
 
     let target = fx.target("m1");
+    let extra = import_continuation(&target, &extra, fingerprint).await;
+    assert!(
+        matches!(extra, Err(ContinuationError::InvalidPayload(_))),
+        "{extra:?}"
+    );
     let wrong = import_continuation(&target, payload, "0").await;
     assert!(matches!(wrong, Err(ContinuationError::FingerprintMismatch)));
     let forged_fp = forged.manifest.fingerprint.clone();

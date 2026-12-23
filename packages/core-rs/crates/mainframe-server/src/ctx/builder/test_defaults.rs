@@ -77,6 +77,7 @@ impl AppCtxBuilder {
                 cli_updates: crate::cli_update::CliUpdateManager::for_daemon(core),
                 automations: self.automations.take().flatten(),
                 credentials: self.credentials.take(),
+                voice: self.voice.take().unwrap_or_default(),
             },
             manager,
         )

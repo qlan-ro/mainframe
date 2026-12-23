@@ -6,7 +6,8 @@ import { createMockCloudApi, jamesMember, ownerProject } from '../../cloud-team/
 import { ProjectArtifacts } from '../ProjectArtifacts';
 
 vi.mock('@/lib/api/artifacts', () => ({
-  listArtifactDrafts: async () => ['first', 'second'].map((id) => ({ id, title: 'Field notes', projectId: 'desk' })),
+  listArtifactDrafts: async () =>
+    ['Field notes', 'Trip report'].map((title) => ({ id: title, title, projectId: 'desk' })),
 }));
 
 afterEach(() => {
@@ -15,7 +16,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-it('separates published versions from same-title drafts and drops the shared row after removal', async () => {
+it('names private drafts beside a published artifact of the same title and drops the shared row after removal', async () => {
   const snapshot = { projects: [ownerProject], issues: [], invitations: [] };
   const workspace = vi.fn().mockResolvedValue(snapshot);
   const api = createMockCloudApi({ workspace });
@@ -41,9 +42,11 @@ it('separates published versions from same-title drafts and drops the shared row
     </>,
   );
   expect(await screen.findByRole('button', { name: /Field notes.*v4/ })).toBeVisible();
-  expect(screen.getByRole('button', { name: /2 private drafts/ })).toBeVisible();
+  expect(screen.getByRole('button', { name: /^Private\s*Field notes$/ })).toBeVisible();
+  expect(screen.getByRole('button', { name: /^Private\s*Trip report$/ })).toBeVisible();
   workspace.mockResolvedValueOnce({ ...snapshot, projects: [] });
   await act(refreshCloud);
   expect(screen.queryByText('v4')).toBeNull();
-  expect(screen.getByRole('button', { name: /2 private drafts/ })).toBeVisible();
+  expect(screen.getByRole('button', { name: /^Private\s*Field notes$/ })).toBeVisible();
+  expect(screen.getByRole('button', { name: /^Private\s*Trip report$/ })).toBeVisible();
 });

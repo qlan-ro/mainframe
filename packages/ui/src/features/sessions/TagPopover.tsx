@@ -20,7 +20,7 @@ interface TagPopoverProps {
   open: boolean;
   onClose: () => void;
   chatId: string;
-  port: number;
+  setTags: (chatId: string, names: string[]) => Promise<unknown>;
   currentTags: string[];
   registry: TagRegistry;
   /** Loaded threads, for the rename/delete cascade. */
@@ -35,7 +35,7 @@ export function TagPopover({
   open,
   onClose,
   chatId,
-  port,
+  setTags,
   currentTags,
   registry,
   threads,
@@ -44,7 +44,7 @@ export function TagPopover({
   anchorRect,
 }: TagPopoverProps) {
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
-  const mutations = useTagMutations({ port, chatId, currentTags, registry, threads, onCascade, onReload });
+  const mutations = useTagMutations({ setTags, chatId, currentTags, registry, threads, onCascade, onReload });
 
   return (
     <>

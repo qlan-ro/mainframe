@@ -7,10 +7,9 @@ import { useGranted } from '../project-workers/use-workspaces';
 import { getWorkerBinding } from '../sessions/run-on/worker-bindings';
 import type { DestinationClient, MoveDestination } from './destinations';
 
-/** This Mac, paired personal workers and granted project workspaces, never the source. */
-export function useMoveDestinations(localId: string): MoveDestination[] {
+/** This Mac, paired personal workers and granted project workspaces, the one in use among them. */
+export function useOwnWorkers(localId?: string): MoveDestination[] {
   const remotes = useRemoteDaemons();
-  const active = useActiveWorkerId();
   const granted = useGranted(localId);
   const personal = [{ id: 'local', label: 'This Mac' }, ...remotes.map((m) => ({ id: m.id, label: m.label }))];
   const spaces = (granted?.workers ?? []).map((worker) => ({
@@ -18,14 +17,20 @@ export function useMoveDestinations(localId: string): MoveDestination[] {
     label: worker.name,
     grant: { worker, account: granted!.account },
   }));
-  return [...personal, ...spaces].filter((d) => d.id !== active);
+  return [...personal, ...spaces];
+}
+
+/** Every worker of this person but the source. */
+export function useMoveDestinations(localId: string): MoveDestination[] {
+  const active = useActiveWorkerId();
+  return useOwnWorkers(localId).filter((d) => d.id !== active);
 }
 
 export type DestinationOptions = { projects: Project[]; adapters: AdapterInfo[]; bound?: string };
 
 type Loaded = { client: DestinationClient; options?: DestinationOptions; failed?: string };
 
-export function useDestinationOptions(client: DestinationClient | undefined, localId: string) {
+export function useDestinationOptions(client: DestinationClient | undefined, localId = '') {
   const [loaded, setLoaded] = useState<Loaded>();
   useEffect(() => {
     if (!client) return;

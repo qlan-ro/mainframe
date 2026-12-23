@@ -12,7 +12,8 @@
     "./test/synthetic-history": "./tests/synthetic-history.ts",
     "./sessions/*": "./src/sessions/*.ts",
     "./api/*": "./src/api/*.ts",
-    "./side-band/*": "./src/side-band/*.ts"
+    "./side-band/*": "./src/side-band/*.ts",
+    "./voice/*": "./src/voice/*.ts"
   },
   "scripts": {
     "lint": "eslint src",

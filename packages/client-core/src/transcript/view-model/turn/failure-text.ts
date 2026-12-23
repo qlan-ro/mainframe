@@ -23,6 +23,7 @@ const NOUNS: Record<ToolKind, readonly [string, string]> = {
   artifact: ['artifact', 'artifacts'],
   'html-preview': ['tool call', 'tool calls'],
   'artifact-draft': ['draft', 'drafts'],
+  'move-request': ['hand-off', 'hand-offs'],
 };
 
 export function failureText(failed: readonly ToolKind[], retried: number): string {

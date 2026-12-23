@@ -28,7 +28,6 @@ export const memberProject: CloudProject = {
 
 export const jamesMember: CloudMember = {
   id: 'user-james',
-  email: 'james@example.com',
   name: 'James',
   membershipId: 'mem-james',
   role: 'owner',
@@ -36,19 +35,22 @@ export const jamesMember: CloudMember = {
 
 export const oliviaMember: CloudMember = {
   id: 'user-olivia',
-  email: 'olivia@example.com',
   name: 'Olivia',
   membershipId: 'mem-olivia',
   role: 'member',
 };
 
-export const sampleInvitation: CloudInvitation = {
+export const pendingLink: CloudInvitation = {
   id: 'inv-1',
   projectId: 'proj-northwind',
   projectName: 'Northwind',
-  email: 'olivia@example.com',
-  expiresAt: '2026-12-25T12:00:00Z',
+  inviterName: 'James',
+  inviter: { userId: 'user-james', membershipId: 'mem-james', publicKey: 'james-key' },
+  expiresAt: '2026-12-30T12:00:00Z',
 };
+/** What Cloud knows of the link. The rest of `invitationUrl` never leaves the two devices. */
+export const cloudLink = 'mainframe://invite#' + 'a'.repeat(43);
+export const invitationUrl = cloudLink + '.' + 'b'.repeat(43);
 
 export const sampleIssue: CloudIssue = {
   id: 'iss-1',
@@ -82,12 +84,14 @@ export function createMockCloudApi(overrides: Partial<CloudApi> = {}): CloudApi 
     members: vi.fn().mockResolvedValue([jamesMember, oliviaMember]),
     transfer: vi.fn().mockResolvedValue({ ...ownerProject, role: 'member' }),
     remove: vi.fn().mockResolvedValue(null),
-    invitations: vi.fn().mockResolvedValue([sampleInvitation]),
-    pending: vi.fn().mockResolvedValue([sampleInvitation]),
-    invite: vi.fn().mockResolvedValue(sampleInvitation),
+    pending: vi.fn().mockResolvedValue([pendingLink]),
+    previewInvitation: vi.fn().mockResolvedValue(pendingLink),
+    invite: vi.fn().mockResolvedValue({ ...pendingLink, link: invitationUrl }),
     revoke: vi.fn().mockResolvedValue(null),
     accept: vi.fn().mockResolvedValue(memberProject),
     decline: vi.fn().mockResolvedValue(null),
+    coordinator: vi.fn(),
+    replaceCoordinator: vi.fn(),
     issues: vi.fn().mockResolvedValue([sampleIssue]),
     issue: vi.fn().mockResolvedValue(sampleIssue),
     createIssue: vi.fn().mockResolvedValue(sampleIssue),

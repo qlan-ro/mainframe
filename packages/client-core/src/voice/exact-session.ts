@@ -1,0 +1,188 @@
+import type { VoiceRecording } from '@qlan-ro/mainframe-types';
+import { NEEDS_YOU, NOT_SENT, type DriverHost, type DriverPhase, type VoiceDriver } from './driver';
+import { RECORDING_LIMIT_MS } from './limits';
+import type { ActiveRecording } from './ports';
+
+/** Exact mode: one recording at a time in, whole paragraphs out in the device's own voice. */
+export class ExactSession implements VoiceDriver {
+  private recording: ActiveRecording | null = null;
+  /** From the tap until the microphone is released: nothing is read meanwhile. */
+  private microphoneBusy = false;
+  private transcribing = 0;
+  private reading = false;
+  private queue: string[] = [];
+  private closed = false;
+  /** The person cut the reading off: the rest of what the agent says to that request stays unread. */
+  private hushed = false;
+  /** Counts the times the agent began to wait: words recorded before one are never sent after it. */
+  private waits = 0;
+  private cancelLimit = () => {};
+  /** Recorded, but not transcribed: kept so the person need not say it again. */
+  private failed: VoiceRecording | null = null;
+
+  constructor(private readonly host: DriverHost) {}
+
+  get phase(): DriverPhase {
+    if (this.recording) return 'listening';
+    if (this.microphoneBusy || this.transcribing > 0) return 'busy';
+    return this.reading ? 'speaking' : 'ready';
+  }
+
+  get microphoneOn(): boolean {
+    return this.recording !== null;
+  }
+
+  get canRetry(): boolean {
+    return this.failed !== null;
+  }
+
+  async start(): Promise<void> {}
+
+  async record(): Promise<void> {
+    if (this.microphoneBusy || this.closed || this.host.conversation.waiting) return;
+    this.microphoneBusy = true;
+    this.failed = null;
+    // Before the stop, which would otherwise move the reading on to the next paragraph.
+    this.queue = [];
+    this.host.deps.speech.stop();
+    try {
+      const recording = await this.host.deps.media.record();
+      // Closed, or the agent began to wait, while the microphone opened.
+      if (this.closed || this.host.conversation.waiting) {
+        await recording.cancel();
+        this.release();
+        return;
+      }
+      this.recording = recording;
+      this.cancelLimit = this.host.deps.clock.schedule(() => void this.finish(), RECORDING_LIMIT_MS);
+      this.host.changed();
+    } catch (error) {
+      this.release();
+      this.host.failed(error);
+    }
+  }
+
+  /** Stops recording and sends what was said. */
+  async finish(): Promise<void> {
+    const recording = this.takeRecording();
+    if (!recording) return;
+    const waits = this.waits;
+    try {
+      const audio = await recording.stop();
+      this.release();
+      await this.transcribe(audio, waits);
+    } catch {
+      this.release();
+      this.host.notice('microphone-failed');
+    }
+  }
+
+  async cancel(): Promise<void> {
+    const recording = this.takeRecording();
+    if (!recording) return;
+    await recording.cancel().catch(() => {});
+    this.release();
+  }
+
+  async retry(): Promise<void> {
+    const audio = this.failed;
+    this.failed = null;
+    if (audio) await this.transcribe(audio, this.waits);
+  }
+
+  paragraphs(texts: readonly string[]): void {
+    if (this.closed || this.hushed) return;
+    this.queue.push(...texts);
+    void this.readOn();
+  }
+
+  attention(waiting: boolean): void {
+    if (!waiting) return;
+    void this.finish();
+    this.waits++;
+    this.queue.push(NEEDS_YOU);
+    void this.readOn();
+  }
+
+  notSent(): void {
+    if (this.closed) return;
+    this.queue.push(NOT_SENT);
+    void this.readOn();
+  }
+
+  activity(): void {}
+
+  /** The person is asking for something new, so its reply is read. */
+  resumeReading(): void {
+    this.hushed = false;
+  }
+
+  interrupt(): void {
+    this.hushed = true;
+    this.queue = [];
+    this.host.deps.speech.stop();
+  }
+
+  async close(): Promise<void> {
+    this.closed = true;
+    this.queue = [];
+    this.host.deps.speech.stop();
+    await this.cancel();
+  }
+
+  private takeRecording(): ActiveRecording | null {
+    const recording = this.recording;
+    this.recording = null;
+    this.cancelLimit();
+    return recording;
+  }
+
+  private release(): void {
+    this.microphoneBusy = false;
+    void this.readOn();
+    this.host.changed();
+  }
+
+  private async transcribe(audio: VoiceRecording, waits: number): Promise<void> {
+    this.transcribing++;
+    this.host.changed();
+    try {
+      const { text } = await this.host.deps.api.transcribe(audio);
+      this.host.usage.recorded(audio.durationMs);
+      await this.deliver(text.trim(), waits);
+    } catch (error) {
+      if (!this.closed) this.failed = audio;
+      this.host.failed(error);
+    } finally {
+      this.transcribing--;
+      this.host.changed();
+    }
+  }
+
+  private async deliver(text: string, waits: number): Promise<void> {
+    const { conversation, deps } = this.host;
+    if (!text) return this.host.notice('nothing-heard');
+    // Others read a shared bot's chat, so its words wait in the composer for the person to send them.
+    if (this.closed || waits !== this.waits || conversation.audience) return this.host.keepDraft(text);
+    this.resumeReading();
+    // Not awaited: behind a running turn the answer comes only once the message leaves the queue.
+    void conversation.send(text, `voice-exact-${deps.createId()}`);
+  }
+
+  private async readOn(): Promise<void> {
+    if (this.reading) return;
+    this.reading = true;
+    this.host.changed();
+    try {
+      while (this.queue.length > 0 && !this.microphoneBusy && !this.closed) {
+        await this.host.deps.speech.read(this.queue.shift()!);
+      }
+    } catch {
+      this.queue = [];
+      this.host.notice('speech-failed');
+    } finally {
+      this.reading = false;
+      this.host.changed();
+    }
+  }
+}

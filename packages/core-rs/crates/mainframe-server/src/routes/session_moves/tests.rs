@@ -35,7 +35,8 @@ fn repos(dir: &TempDir) -> (PathBuf, PathBuf) {
     std::fs::write(mac.join("file.txt"), "base").unwrap();
     git(&mac, &["add", "."]);
     git(&mac, &["commit", "-qm", "first commit"]);
-    git(&root, &["clone", "-q", "mac", "server"]);
+    git(&root, &["clone", "-q", "--bare", "mac", "origin.git"]);
+    git(&root, &["clone", "-q", "origin.git", "server"]);
     std::fs::write(mac.join("file.txt"), "second").unwrap();
     git(&mac, &["commit", "-qam", "unpushed change"]);
     std::fs::write(mac.join("file.txt"), "third").unwrap();
@@ -44,7 +45,7 @@ fn repos(dir: &TempDir) -> (PathBuf, PathBuf) {
     (mac, root.join("server"))
 }
 
-async fn worker(dir: &Path) -> (RouteClient, String) {
+pub(super) async fn worker(dir: &Path) -> (RouteClient, String) {
     let db = dir.with_extension("db");
     let store = crate::Db::spawn(move || mainframe_db::DatabaseManager::open(&db)).unwrap();
     let ctx = std::sync::Arc::new(
@@ -233,50 +234,14 @@ async fn assert_no_chat(dest: &RouteClient) {
     assert_eq!(count, 0);
 }
 
-#[tokio::test]
-async fn a_second_desktop_cannot_prepare_or_commit_a_live_session() {
-    let pair = Pair::start().await;
-    let chat_id = pair.id.clone();
-    pair.source
-        .ctx
-        .core
-        .db
-        .call(move |db| {
-            use mainframe_db::branch_sources::{Source, register};
-            register(
-                db.connection(),
-                &Source {
-                    chat_id,
-                    source_id: "branch_for_review".into(),
-                    title: "Launch".into(),
-                    endpoint: "https://cloud.example".into(),
-                    ticket: "test credential".into(),
-                    prefix: "reviewed".into(),
-                    count: 2,
-                },
-            )
-        })
-        .await
-        .unwrap();
-    let review = format!("POST {}/review", pair.origin);
-    let response = pair
-        .source
-        .send(&review, pair.check["advert"].clone())
-        .await;
-    assert_eq!(response.0, 409);
-    assert!(
-        response.1["error"]
-            .as_str()
-            .unwrap()
-            .contains("Stop sharing")
-    );
-    let commit = format!("POST {}/commit", pair.origin);
-    let body = json!({"check":pair.check,"link":pair.link()});
-    assert_eq!(pair.source.send(&commit, body).await.0, 409);
-}
-
+#[path = "clone_tests.rs"]
+mod clone;
 #[path = "recovery_tests.rs"]
 mod recovery;
+#[path = "source_tests.rs"]
+mod source;
+#[path = "transfer_tests.rs"]
+mod transfer;
 
 #[tokio::test]
 async fn each_worker_names_itself_the_same_way_across_restarts() {

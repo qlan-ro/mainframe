@@ -19,6 +19,7 @@ mod chat_port;
 mod draft_capture;
 mod handoffs;
 mod launch;
+mod move_requests;
 mod preview_store;
 pub(crate) mod push;
 mod task_store;
@@ -47,6 +48,7 @@ mod interrupt_tests;
 pub use chat_port::DaemonOrchestrationPort;
 pub use draft_capture::DbDraftCapture;
 pub use handoffs::DbHandoffs;
+pub use move_requests::DbMoveRequests;
 pub use preview_store::DbPreviewStore;
 pub use task_store::DbTaskStore;
 pub(crate) use workspace::branch_name_ok;
@@ -66,6 +68,7 @@ pub fn build_orchestration(
     let previews = Arc::new(DbPreviewStore::new(db.clone()));
     let drafts = Arc::new(DbDraftCapture::new(db.clone()));
     let handoffs = Arc::new(DbHandoffs::new(db.clone()));
+    let moves = Arc::new(DbMoveRequests::new(Arc::clone(&chats), db.clone()));
     let port = Arc::new(DaemonOrchestrationPort::new(
         Arc::clone(&chats),
         db,
@@ -74,7 +77,8 @@ pub fn build_orchestration(
     ));
     let service = Arc::new(
         OrchestrationService::new(port, tasks, previews, drafts, version, daemon_port)
-            .with_handoffs(handoffs),
+            .with_handoffs(handoffs)
+            .with_move_requests(moves),
     );
     chats.set_orchestration_hooks(Arc::new(ChatOrchestrationHooks {
         service: Arc::downgrade(&service),

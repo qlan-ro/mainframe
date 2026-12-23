@@ -12,12 +12,11 @@
  *                                          it was down was never sent); a boot
  *                                          connect waits for the list to load
  *
- * On every active-thread change it also: clears the active chat's unread,
- * clears the project filter when the activated chat crosses projects, adopts
+ * On every active-thread change it also: clears the active chat's unread, adopts
  * the freshly created remote session when the first send strands the selection
  * on the local draft (todo #210), and falls back to the most-recently-updated
- * non-archived thread (desktop parity, preferring the active project filter's
- * sessions) when the active chat was archived out from under us (blank surface
+ * non-archived thread (desktop parity, preferring the projects the sidebar
+ * shows) when the active chat was archived out from under us (blank surface
  * if none remain).
  *
  * On boot it auto-opens the most-recently-updated session ONCE (desktop parity,
@@ -35,21 +34,24 @@ import { daemonWs } from '../../../lib/daemon/ws-client';
 import { getHost } from '../../../lib/host';
 import { useUnreadStore } from '../../../store/unread-store';
 import { useMountedConversations } from '../../workspace-chat/mounted-conversations';
-import { useSessionFilters } from '../../../store/session-filters';
+import { useIsConnected } from '../../../app/ConnectionStatusContext';
+import { useSidebarPrefs } from '../../../store/sidebar-prefs';
 import { useLayoutStore } from '../../../store/layout';
 import { isDraftSessionId } from '../../../store/layout-persist';
 import { useLastSessionStore } from '../../../store/last-session';
+import { useColumnGuest } from '../new-thread/column-guest';
 import { useDraftCarry } from '../new-thread/draft-carry';
 import { useIsNewThreadSwitchPending } from '../new-thread/new-thread-switch-pending';
 import type { SessionItem } from '../view-model/chat-to-thread-custom';
 import { threadItemsToSessionItems } from '../view-model/chat-to-thread-custom';
-import { matchesProjectScope } from '../filter/apply-session-filters';
 import { pickArchiveFallback } from '../view-model/session-fallback';
 import { reconcileDraftHandoff } from './reconcile-draft-handoff';
 import { createSessionListRouter } from './session-list-router';
 import { useGhostChatPrune } from './use-ghost-chat-prune';
 import { useHeldQueuePrune } from './use-held-queue-prune';
 import { useBootAutoSelect } from './use-boot-auto-select';
+
+const ALL: ReadonlySet<string> = new Set();
 
 /** Persist the newly-active session (boot restore + per-project + workspace layout). */
 function rememberActiveSession(active: SessionItem | undefined): void {
@@ -64,12 +66,23 @@ function rememberActiveSession(active: SessionItem | undefined): void {
   useLayoutStore.getState().setActiveSession(active.remoteId);
 }
 
-/** Clear the project scope when the activated chat's project falls outside it. */
-function clearFilterOnCrossProject(active: SessionItem | undefined): void {
-  const { filterProjectIds, clearProjectFilter } = useSessionFilters.getState();
-  if (active?.custom?.projectId != null && !matchesProjectScope(active, filterProjectIds)) {
-    clearProjectFilter();
-  }
+/** Desktop parity: the last-used (else most-recent) live session, from a project the sidebar shows if there is one. */
+function archiveFallback(items: readonly SessionItem[]): string | null {
+  const { hiddenProjects } = useSidebarPrefs.getState();
+  const { lastSessionId } = useLastSessionStore.getState();
+  const shown = items.filter((item) => item.custom.noProject || !hiddenProjects.includes(item.custom.projectId));
+  return pickArchiveFallback(shown, ALL, lastSessionId) ?? pickArchiveFallback(items, ALL, lastSessionId);
+}
+
+/** Opening a chat reads it, except while its worker is offline: then it is read once the worker is back. */
+function useReadWhileViewed(items: readonly SessionItem[], mainThreadId: string | null, inTabs: ReadonlySet<string>) {
+  const connected = useIsConnected();
+  const remoteId = items.find((item) => item.id === mainThreadId)?.remoteId;
+  useEffect(() => {
+    if (!connected) return;
+    const { clearUnread } = useUnreadStore.getState();
+    for (const id of [...(remoteId && mainThreadId ? [mainThreadId, remoteId] : []), ...inTabs]) clearUnread(id);
+  }, [connected, mainThreadId, remoteId, inTabs]);
 }
 
 export function useSessionListRouter(): void {
@@ -92,17 +105,16 @@ export function useSessionListRouter(): void {
   // A chat showing in a workspace tab counts as viewed too: it joins the
   // suppression set and clears its dot. A tab behind another badges normally.
   const viewedInTabs = useMountedConversations((s) => s.viewed);
+  // The open session is not in view while a guest has its column.
+  const viewedId = useColumnGuest() ? null : mainThreadId;
   const activeChatIdsRef = useRef<Set<string>>(new Set());
   useEffect(() => {
-    const active = mainThreadId == null ? undefined : items.find((t) => t.id === mainThreadId);
+    const active = viewedId == null ? undefined : items.find((t) => t.id === viewedId);
     activeChatIdsRef.current = new Set(
-      [mainThreadId ?? undefined, active?.id, active?.remoteId, ...viewedInTabs].filter(
-        (id): id is string => id != null,
-      ),
+      [viewedId ?? undefined, active?.id, active?.remoteId, ...viewedInTabs].filter((id): id is string => id != null),
     );
-    const unreadStore = useUnreadStore.getState();
-    for (const id of viewedInTabs) unreadStore.clearUnread(id);
-  }, [items, mainThreadId, viewedInTabs]);
+  }, [items, viewedId, viewedInTabs]);
+  useReadWhileViewed(items, viewedId, viewedInTabs);
 
   const flushUpdates = useRef<(() => void) | null>(null);
 
@@ -179,8 +191,7 @@ export function useSessionListRouter(): void {
     if (!isLoading) flushUpdates.current?.();
   }, [isLoading, threads]);
 
-  // Active-thread side-effects: unread clear, cross-project filter clear, and the
-  // archived-active fallback. `lastActiveRef` dedupes the once-per-activation work;
+  // Active-thread side-effects: what to restore next time and the archived-active fallback. `lastActiveRef` dedupes the once-per-activation work;
   // `prevRealActiveRef` remembers the last non-draft thread so an archive-induced
   // bump onto an empty draft (redirect) is told apart from a deliberate New (stay).
   const lastActiveRef = useRef<string | null>(null);
@@ -189,14 +200,7 @@ export function useSessionListRouter(): void {
     if (mainThreadId == null) return;
     const active = items.find((t) => t.id === mainThreadId);
 
-    // Desktop parity: land on the last-used (else most-recent) non-archived session,
-    // respecting the active project filter. pickArchiveFallback skips archived items.
-    const fallback = (): string | null =>
-      pickArchiveFallback(
-        items,
-        useSessionFilters.getState().filterProjectIds,
-        useLastSessionStore.getState().lastSessionId,
-      );
+    const fallback = () => archiveFallback(items);
 
     if (active?.remoteId == null) {
       // Recover selection if only the remote-keyed item has list metadata.
@@ -251,11 +255,7 @@ export function useSessionListRouter(): void {
     lastActiveRef.current = active.remoteId;
     if (mainThreadId !== active.remoteId) useLayoutStore.getState().adoptSession(mainThreadId, active.remoteId);
 
-    const unreadStore = useUnreadStore.getState();
-    unreadStore.clearUnread(mainThreadId);
-    if (active.remoteId !== mainThreadId) unreadStore.clearUnread(active.remoteId);
     rememberActiveSession(active);
-    clearFilterOnCrossProject(active);
   }, [mainThreadId, items, threadItems, threads, newThreadSwitchPending]);
 
   // Ghost-chat prune (todo #346) — see use-ghost-chat-prune.ts.

@@ -167,6 +167,10 @@ pub trait AdapterSession: Send + Sync {
     fn set_model(&self, model: String) -> BoxFuture<'_, Result<(), AdapterError>>;
     fn set_permission_mode(&self, mode: ExecutionMode) -> BoxFuture<'_, Result<(), AdapterError>>;
     fn set_plan_mode(&self, on: bool) -> BoxFuture<'_, Result<(), AdapterError>>;
+    /// Whether the runtime runs `/name` at the start of a message's text.
+    fn reads_slash_commands(&self) -> bool {
+        false
+    }
     fn acknowledges_queued_input_by_echo(&self) -> bool {
         false
     }

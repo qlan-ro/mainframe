@@ -1,0 +1,144 @@
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, expect, it, vi } from 'vitest';
+import { CloudError } from '@qlan-ro/mainframe-client-core/api/cloud';
+import type * as Known from '../known';
+import {
+  createMockCloudApi,
+  jamesMember,
+  memberProject,
+  oliviaMember,
+  ownerProject,
+} from '../../cloud-team/__tests__/fixtures';
+import { mfToast } from '@/lib/toast';
+import { useCloudAccount, type Account } from '../account';
+import { CloudAccount } from '../../settings/panes/account/CloudAccount';
+import { useKnownCloud } from '../known';
+import { People } from '../SharedWork';
+import { bindLocalProject, CloudSync, projectAccess, refreshCloud } from '../workspace';
+
+const STORED = 'mf:cloud-known';
+const local = { id: 'p1', name: 'Northwind' };
+const outage = new TypeError('Failed to fetch');
+
+function connect(project = ownerProject) {
+  const api = createMockCloudApi({
+    workspace: vi.fn().mockResolvedValue({ projects: [project], issues: [] }),
+  });
+  const profile = project === ownerProject ? jamesMember : oliviaMember;
+  const transport = vi.fn().mockResolvedValue({ status: 200, body: { data: [] } });
+  const account: Account = { api, profile, signal: new AbortController().signal, transport };
+  bindLocalProject(account, project, local.id);
+  act(() => useCloudAccount.setState({ account }));
+  return account;
+}
+
+async function openMembers(project = ownerProject) {
+  const account = connect(project);
+  render(
+    <>
+      <CloudSync />
+      <People local={local} />
+    </>,
+  );
+  expect(await screen.findByTestId('cloud-team-member-mem-olivia')).toBeVisible();
+  return account;
+}
+
+/** The store as a new launch of the app builds it, from what is on disk. */
+async function relaunch() {
+  cleanup();
+  vi.resetModules();
+  const { useKnownCloud: fresh } = await vi.importActual<typeof Known>('../known');
+  act(() => {
+    useCloudAccount.setState({ account: null });
+    useKnownCloud.setState({ known: fresh.getState().known });
+  });
+}
+
+afterEach(() => {
+  cleanup();
+  act(() => {
+    useCloudAccount.setState({ account: null });
+    useKnownCloud.setState({ known: null });
+  });
+  localStorage.clear();
+  vi.restoreAllMocks();
+});
+
+it('keeps members readable through an outage, changes nothing, and recovers', async () => {
+  const account = await openMembers();
+  vi.mocked(account.api.workspace).mockRejectedValueOnce(outage);
+  await act(refreshCloud);
+  expect(screen.getByTestId('cloud-saved-notice')).toHaveTextContent('Offline');
+  expect(screen.getByTestId('cloud-team-member-mem-olivia')).toBeVisible();
+  expect(screen.queryByTestId('cloud-team-manage-mem-olivia')).toBeNull();
+  expect(screen.getByTestId('cloud-team-invite-open')).toBeDisabled();
+  expect(screen.getByTestId('cloud-team-delete-project')).toBeDisabled();
+  expect(projectAccess(local.id)).toBeUndefined();
+  await act(refreshCloud);
+  expect(screen.queryByTestId('cloud-saved-notice')).toBeNull();
+  expect(screen.getByTestId('cloud-team-invite-open')).toBeEnabled();
+});
+
+it('starts offline with the last known members, without giving access', async () => {
+  await openMembers();
+  await relaunch();
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  render(<People local={local} />);
+  expect(screen.getByTestId('cloud-saved-notice')).toHaveTextContent('Offline');
+  expect(screen.getByTestId('cloud-team-member-mem-olivia')).toHaveTextContent('OliviaMember');
+  expect(screen.getByTestId('cloud-team-invite-open')).toBeDisabled();
+  expect(projectAccess(local.id)).toBeNull();
+});
+
+it('does not show the saved copy when Cloud refuses instead of being out of reach', async () => {
+  const account = await openMembers();
+  vi.mocked(account.api.workspace).mockRejectedValueOnce(new CloudError(403, 'forbidden', 'No.'));
+  await act(refreshCloud);
+  expect(screen.queryByTestId('cloud-team-member-mem-olivia')).toBeNull();
+  expect(screen.getByTestId('retry-cloud-sync')).toBeVisible();
+});
+
+it('clears saved shared content on sign-out, even without a live session', async () => {
+  await openMembers();
+  await relaunch();
+  expect(localStorage.getItem(STORED)).toContain('Olivia');
+  render(
+    <>
+      <CloudAccount />
+      <People local={local} />
+    </>,
+  );
+  expect(screen.getByTestId('cloud-team-member-mem-olivia')).toBeInTheDocument();
+  await userEvent.setup().click(screen.getByTestId('cloud-sign-out'));
+  await waitFor(() => expect(localStorage.getItem(STORED)).toBeNull());
+  expect(screen.queryByTestId('cloud-team-member-mem-olivia')).toBeNull();
+  expect(screen.getByTestId('project-sign-in')).toBeInTheDocument();
+});
+
+it('tells a removed member once, hides the members and says their forks stay', async () => {
+  const told = vi.spyOn(mfToast, 'info').mockImplementation(() => undefined);
+  const account = await openMembers(memberProject);
+  vi.mocked(account.api.workspace).mockResolvedValue({ projects: [], issues: [] });
+  await act(refreshCloud);
+  await act(refreshCloud);
+  expect(screen.getByTestId('cloud-access-ended')).toHaveTextContent(/Your forks.*still yours/);
+  expect(screen.queryByTestId('cloud-team-member-mem-james')).toBeNull();
+  expect(screen.queryByTestId('cloud-team-invite-open')).toBeNull();
+  expect(told).toHaveBeenCalledOnce();
+  expect(told.mock.calls[0]?.[0]).toBe('You no longer have access to Northwind');
+  expect(localStorage.getItem(STORED)).not.toContain('James');
+});
+
+it('does not report lost access to someone who chose to leave', async () => {
+  const told = vi.spyOn(mfToast, 'info').mockImplementation(() => undefined);
+  const user = userEvent.setup();
+  const account = await openMembers(memberProject);
+  vi.mocked(account.api.workspace).mockResolvedValue({ projects: [], issues: [] });
+  await user.click(screen.getByTestId('cloud-team-leave'));
+  await user.click(screen.getByTestId('cloud-team-action-confirm'));
+  expect(await screen.findByTestId('cloud-access-ended')).toBeVisible();
+  await waitFor(() => expect(account.api.workspace).toHaveBeenCalledTimes(2));
+  expect(told).not.toHaveBeenCalled();
+});

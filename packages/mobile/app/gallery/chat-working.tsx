@@ -4,6 +4,7 @@ import { ChatHeader } from '../../components/chat/ChatHeader';
 import { Composer } from '../../components/chat/Composer';
 import { useChatsStore } from '../../store/chats';
 import { MV_CHAT } from '../../gallery/fixtures';
+import { composerDraftKey } from '../../store/composer-drafts';
 import { useForceColorScheme } from '../../gallery/use-force-color-scheme';
 
 /** Seeds the fixture chat into `useChatsStore` so real chat-screen components
@@ -28,6 +29,7 @@ export default function GalleryChatWorking() {
       <Composer
         isWorking
         onSend={() => {}}
+        draftKey={composerDraftKey(null, 'gallery')}
         chatId={MV_CHAT.id}
         projectId={MV_CHAT.projectId}
         adapterId={MV_CHAT.adapterId}

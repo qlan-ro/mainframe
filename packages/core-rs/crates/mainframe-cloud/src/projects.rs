@@ -12,17 +12,12 @@ use crate::validate::{NAME_MAX, client_id, required_text};
 
 pub(crate) fn me(tx: &Transaction<'_>, member: &VerifiedMember) -> Result<Profile, ApiError> {
     let id = ensure_user(tx, member)?;
-    let profile = tx.query_row(
-        "SELECT id, email, name FROM users WHERE id = ?1",
-        [&id],
-        |row| {
-            Ok(Profile {
-                id: row.get(0)?,
-                email: row.get(1)?,
-                name: row.get(2)?,
-            })
-        },
-    )?;
+    let profile = tx.query_row("SELECT id, name FROM users WHERE id = ?1", [&id], |row| {
+        Ok(Profile {
+            id: row.get(0)?,
+            name: row.get(1)?,
+        })
+    })?;
     Ok(profile)
 }
 
@@ -80,27 +75,27 @@ pub(crate) fn create(
         "INSERT INTO projects (id, name, created_at) VALUES (?1, ?2, ?3)",
         params![id, name, created],
     )?;
-    insert_membership(tx, &id, &user_id, "owner")?;
+    insert_membership(tx, &new_id(), &id, &user_id, "owner")?;
     project_view(tx, &user_id, &id)?.ok_or_else(project_not_found)
 }
 
 pub(crate) fn insert_membership(
     tx: &Transaction<'_>,
+    id: &str,
     project_id: &str,
     user_id: &str,
     role: &str,
-) -> Result<String, ApiError> {
-    let id = new_id();
+) -> Result<(), ApiError> {
     tx.execute(
         "INSERT INTO memberships (id, project_id, user_id, role, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
         params![id, project_id, user_id, role, now()],
     )?;
-    Ok(id)
+    Ok(())
 }
 
 pub(crate) fn members(tx: &Transaction<'_>, access: &Access) -> Result<Vec<Member>, ApiError> {
     let mut stmt = tx.prepare(
-        "SELECT u.id, u.email, u.name, m.id, m.role FROM memberships m
+        "SELECT u.id, u.name, m.id, m.role FROM memberships m
          JOIN users u ON u.id = m.user_id
          WHERE m.project_id = ?1 AND m.ended_at IS NULL
          ORDER BY m.role = 'member', m.created_at, m.id",
@@ -108,10 +103,9 @@ pub(crate) fn members(tx: &Transaction<'_>, access: &Access) -> Result<Vec<Membe
     let rows = stmt.query_map([&access.project.id], |row| {
         Ok(Member {
             id: row.get(0)?,
-            email: row.get(1)?,
-            name: row.get(2)?,
-            membership_id: row.get(3)?,
-            role: row.get(4)?,
+            name: row.get(1)?,
+            membership_id: row.get(2)?,
+            role: row.get(3)?,
         })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)
@@ -151,11 +145,16 @@ pub(crate) fn remove_member(
         ));
     }
     crate::workers::end_membership(tx, membership_id)?;
+    crate::handoffs::withdraw_for(tx, project_id, membership_id)?;
     let ended = now();
-    tx.execute(
+    let newly_ended = tx.execute(
         "UPDATE memberships SET ended_at = ?2 WHERE id = ?1 AND ended_at IS NULL",
         params![membership_id, ended],
-    )?;
+    )? > 0;
+    // A repeated removal must not revoke links created since.
+    if newly_ended {
+        crate::invitations::revoke_pending(tx, project_id, leaving.then_some(membership_id))?;
+    }
     tx.execute(
         "UPDATE issues SET assignee_id = NULL, revision = revision + 1, updated_at = ?3
          WHERE project_id = ?1 AND assignee_id = ?2 AND status != 'done'",

@@ -12,13 +12,16 @@ vi.mock('@/lib/api/artifacts', () => ({
   getArtifactDraft: local.get,
   editArtifactDraft: local.edit,
   createArtifactDraft: local.create,
+  importArtifactDraft: vi.fn(),
+  markArtifactPublished: vi.fn(),
 }));
 
-const registry = vi.hoisted(() => ({ remotes: [] as DaemonMeta[] }));
+const registry = vi.hoisted(() => ({ remotes: [] as DaemonMeta[], loaded: true }));
 vi.mock('@/features/daemon/use-daemon-registry', async (original) => ({
   ...(await original<object>()),
   useRemoteDaemons: () => registry.remotes,
   peekRemoteDaemons: () => registry.remotes,
+  remoteDaemonsLoaded: () => registry.loaded,
 }));
 
 type Api = Awaited<ReturnType<typeof import('@/features/projects/placement/worker-client').workerApi>>;
@@ -71,18 +74,17 @@ function fakeServer() {
       list: reachable(() => [remoteDraft, imported]),
       get: reachable(() => remoteDraft),
       edit: reachable(() => ({ ...remoteDraft, revision: 2 })),
+      markPublished: vi.fn(),
     },
   };
 }
 
-function renderLibrary(initialWorker?: string) {
-  return render(
-    <ArtifactLibrary projectId={MAC_PROJECT} initialWorker={initialWorker} onClose={vi.fn()} onChanged={vi.fn()} />,
-  );
+function renderLibrary() {
+  return render(<ArtifactLibrary projectId={MAC_PROJECT} onClose={vi.fn()} onChanged={vi.fn()} />);
 }
 
 async function editTo(user: ReturnType<typeof userEvent.setup>, text: string) {
-  await user.click(await screen.findByTestId('artifact-library-tab-edit'));
+  await user.click(await screen.findByTestId('artifact-view-edit'));
   const editor = screen.getByTestId('artifact-library-editor');
   await user.clear(editor);
   await user.type(editor, text);
@@ -95,27 +97,26 @@ describe('private drafts on a linked personal worker', () => {
     Object.assign(server, { online: true, projects: ['srv-proj'] });
     api = fakeServer();
     server.api = api as unknown as Api;
+    registry.loaded = true;
     registry.remotes = [{ id: SERVER, label: 'Studio Server', host: 'studio', kind: 'remote' } as DaemonMeta];
-    local.list.mockResolvedValue([]);
+    local.list.mockResolvedValue([{ ...remoteDraft, id: 'local-1', projectId: MAC_PROJECT, title: 'Mac notes' }]);
     confirmWorkerBinding({ originWorkerId: SERVER, originProjectId: 'srv-proj', workerId: 'local' }, MAC_PROJECT);
   });
   afterEach(() => vi.clearAllMocks());
 
-  it('opens and edits a server draft from This Mac, saving only on the server', async () => {
+  it('lists every worker’s drafts together and saves a server draft only on the server', async () => {
     const user = userEvent.setup();
     renderLibrary();
 
-    await user.click(await screen.findByRole('combobox', { name: 'Show private drafts on' }));
-    await user.click(await screen.findByRole('option', { name: 'Studio Server' }));
+    expect(await screen.findByTestId('artifact-library-draft-local-1')).toHaveTextContent('Mac notes');
     await user.click(await screen.findByTestId('artifact-library-draft-remote-1'));
     expect(screen.queryByTestId('artifact-library-draft-remote-cloud')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('artifact-library-open-capture')).not.toBeInTheDocument();
-    expect(screen.getByTestId('worker-library-origin')).toHaveTextContent('Opened from Studio Server');
+    expect(screen.queryByText(/Studio Server/)).not.toBeInTheDocument();
 
     await editTo(user, 'Edited from the Mac');
     await user.click(screen.getByTestId('artifact-library-save'));
 
-    await waitFor(() => expect(screen.getByTestId('artifact-library-draft-revision')).toHaveTextContent('rev 2'));
+    await waitFor(() => expect(screen.getByTestId('artifact-library-save')).toHaveTextContent('Saved'));
     expect(api.drafts.edit).toHaveBeenCalledWith('srv-proj', 'remote-1', {
       expectedRevision: 1,
       files: [{ path: 'notes.md', contentBase64: encodeTextToBase64('Edited from the Mac') }],
@@ -128,7 +129,7 @@ describe('private drafts on a linked personal worker', () => {
 
   it('refuses to open a draft once the linked project is gone from the server', async () => {
     const user = userEvent.setup();
-    renderLibrary(SERVER);
+    renderLibrary();
 
     const row = await screen.findByTestId('artifact-library-draft-remote-1');
     server.projects = [];
@@ -142,7 +143,7 @@ describe('private drafts on a linked personal worker', () => {
 
   it('keeps unsaved edits in memory while the server is offline and saves them there on reconnect', async () => {
     const user = userEvent.setup();
-    renderLibrary(SERVER);
+    renderLibrary();
 
     await user.click(await screen.findByTestId('artifact-library-draft-remote-1'));
     await editTo(user, 'Kept while offline');
@@ -150,19 +151,18 @@ describe('private drafts on a linked personal worker', () => {
     await user.click(screen.getByTestId('artifact-library-save'));
 
     const notice = await screen.findByTestId('worker-library-unavailable');
-    expect(notice).toHaveTextContent('Can’t reach drafts on Studio Server');
+    expect(notice).toHaveTextContent('Studio Server is offline or unreachable.');
     expect(within(notice).getByTestId('worker-library-kept')).toHaveTextContent('Server notes');
     expect(screen.queryByTestId('artifact-library-editor')).not.toBeInTheDocument();
     expect(screen.queryByText(/Remote brief/)).not.toBeInTheDocument();
-    expect(screen.queryByTestId('artifact-library-draft-title')).not.toBeInTheDocument();
 
-    await user.click(screen.getByTestId('artifact-library-close'));
+    await user.click(screen.getByTestId('artifact-close'));
     expect(screen.getByTestId('artifact-library-dirty-guard')).toBeInTheDocument();
     await user.click(screen.getByTestId('artifact-library-dirty-stay'));
 
     server.online = true;
     await user.click(screen.getByTestId('worker-library-retry'));
-    await user.click(await screen.findByTestId('artifact-library-tab-edit'));
+    await user.click(await screen.findByTestId('artifact-view-edit'));
     expect(screen.getByTestId('artifact-library-editor')).toHaveValue('Kept while offline');
     await user.click(screen.getByTestId('artifact-library-save'));
 
@@ -173,10 +173,44 @@ describe('private drafts on a linked personal worker', () => {
     });
   });
 
-  it('offers no worker choice without a confirmed Run on binding', async () => {
+  it('keeps an offline worker’s draft in the list by name, before its worker is known and after', async () => {
+    const user = userEvent.setup();
+    const first = renderLibrary();
+    await screen.findByTestId('artifact-library-draft-remote-1');
+    first.unmount();
+
+    server.online = false;
+    const paired = registry.remotes;
+    Object.assign(registry, { remotes: [], loaded: false });
+    const starting = renderLibrary();
+    await screen.findByTestId('artifact-library-draft-local-1');
+    starting.unmount();
+    Object.assign(registry, { remotes: paired, loaded: true });
+    renderLibrary();
+
+    const row = await screen.findByTestId('artifact-library-draft-remote-1');
+    expect(row).toHaveTextContent('Server notes');
+    expect(await screen.findByText(/Studio Server is offline/)).toBeVisible();
+    await user.click(row);
+    expect(await screen.findByTestId('worker-library-unavailable')).toBeVisible();
+    expect(screen.getByTestId('artifact-title')).toHaveTextContent('Server notes');
+  });
+
+  it('forgets a draft’s name once its worker is unpaired', async () => {
+    const first = renderLibrary();
+    await screen.findByTestId('artifact-library-draft-remote-1');
+    first.unmount();
+    registry.remotes = [];
+    renderLibrary();
+    await screen.findByTestId('artifact-library-draft-local-1');
+    expect(screen.queryByTestId('artifact-library-draft-remote-1')).not.toBeInTheDocument();
+    expect(JSON.stringify({ ...localStorage })).not.toContain('Server notes');
+  });
+
+  it('reads no other worker without a confirmed Run on binding', async () => {
     localStorage.clear();
     renderLibrary();
-    await screen.findByTestId('artifact-library-list-empty');
-    expect(screen.queryByRole('combobox', { name: 'Show private drafts on' })).not.toBeInTheDocument();
+    await screen.findByTestId('artifact-library-draft-local-1');
+    expect(api.drafts.list).not.toHaveBeenCalled();
   });
 });

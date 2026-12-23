@@ -1,0 +1,28 @@
+/** Opens the one Hand off dialog, or the dialog that takes a chat over, from anywhere in the shell. */
+import type { CloudHandoffOffer } from '@qlan-ro/mainframe-client-core/api/cloud-handoffs';
+import type { MoveTarget } from '@qlan-ro/mainframe-types';
+
+/** What the agent asked for with `chat_move_propose`. The owner can still pick someone else. */
+export interface Suggestion {
+  requestId: string;
+  target: MoveTarget | null;
+  nextStep: string | null;
+}
+
+export interface HandOffRequest {
+  chatId: string;
+  localId: string;
+  title?: string;
+  adapterId?: string;
+  suggestion?: Suggestion;
+}
+
+export type HandOffDialogRequest =
+  { kind: 'hand-off'; request: HandOffRequest } | { kind: 'take-over'; offer: CloudHandoffOffer };
+
+export const handOffDialogs = new EventTarget();
+
+const open = (detail: HandOffDialogRequest) => handOffDialogs.dispatchEvent(new CustomEvent('open', { detail }));
+
+export const openHandOff = (request: HandOffRequest) => open({ kind: 'hand-off', request });
+export const openTakeOver = (offer: CloudHandoffOffer) => open({ kind: 'take-over', offer });

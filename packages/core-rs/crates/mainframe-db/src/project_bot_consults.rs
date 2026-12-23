@@ -48,12 +48,38 @@ impl ProjectBotsRepository {
         Ok(self.connection().query_row(
             "SELECT EXISTS(SELECT 1 FROM project_bots b JOIN chats c ON c.id = b.chat_id
                 WHERE b.project_id = ?1 AND c.project_id = ?1 AND b.chat_id = ?2
-                AND b.coordinator = 1 AND c.deleted_at IS NULL AND c.status <> 'archived')",
+                AND b.coordinator = 1 AND b.removed_at IS NULL AND c.deleted_at IS NULL AND c.status <> 'archived')",
             [project, home],
             |row| row.get(0),
         )?)
     }
 
+    /// Whether `chat` is one of the user's own saved chats of `project`,
+    /// archived ones included. Its consults can be read back.
+    pub fn keeps_consults(&self, project: &str, chat: &str) -> Result<bool, DbError> {
+        Ok(self.connection().query_row(
+            "SELECT EXISTS(SELECT 1 FROM chats c WHERE c.id = ?2 AND c.project_id = ?1
+                AND c.temporary = 0 AND c.deleted_at IS NULL
+                AND NOT EXISTS (SELECT 1 FROM shared_bot_sessions s WHERE s.chat_id = c.id))",
+            [project, chat],
+            |row| row.get(0),
+        )?)
+    }
+
+    /// Whether the user can ask a bot from `chat`: it also still takes messages.
+    pub fn can_ask(&self, project: &str, chat: &str) -> Result<bool, DbError> {
+        let open: bool = self.connection().query_row(
+            &format!(
+                "SELECT {LIVE_CHAT}
+                 AND NOT EXISTS (SELECT 1 FROM session_moves m WHERE m.chat_id = ?1)"
+            ),
+            [chat],
+            |row| row.get(0),
+        )?;
+        Ok(open && self.keeps_consults(project, chat)? && self.removed_bot(chat)?.is_none())
+    }
+
+    /// What was asked from `home`, which may have been archived since.
     pub fn consults(&self, project: &str, home: &str) -> Result<Vec<HomeConsult>, DbError> {
         let mut stmt = self.connection().prepare(
             "SELECT r.bot_id, r.bot_name, r.chat_id, r.question, r.message_id FROM project_bot_consults r
@@ -73,6 +99,15 @@ impl ProjectBotsRepository {
                 })
             })?
             .collect::<Result<_, _>>()?)
+    }
+
+    pub fn consult_reserved(&self, bot_id: &str, request_id: &str) -> Result<bool, DbError> {
+        Ok(self.connection().query_row(
+            "SELECT EXISTS(SELECT 1 FROM project_bot_consults
+             WHERE bot_id = ?1 AND request_id = ?2)",
+            [bot_id, request_id],
+            |row| row.get(0),
+        )?)
     }
 
     pub fn reserve_consult(

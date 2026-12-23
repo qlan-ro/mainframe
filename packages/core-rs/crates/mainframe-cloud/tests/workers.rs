@@ -55,7 +55,7 @@ async fn restoring_access_keeps_the_workspace_but_never_reopens_a_project_link()
     assert_eq!(t.olivia.get(&path).await.str("workerId"), worker);
     let sam = h.client(&person("Sam"));
     let other = sam
-        .accept(&t.james.invite("sam@example.test").await)
+        .accept(&t.james.invite().await)
         .await
         .str("membershipId");
     grant(&t.james, &worker, &other, 2, true).await.data();
@@ -125,7 +125,7 @@ async fn removing_one_selected_viewer_keeps_others_and_prevents_readding_to_the_
     let id = &t.olivia_membership;
     let sam = h.client(&person("Sam"));
     let other = sam
-        .accept(&t.james.invite("sam@example.test").await)
+        .accept(&t.james.invite().await)
         .await
         .str("membershipId");
     grant(&t.james, &worker, id, 1, true).await.data();

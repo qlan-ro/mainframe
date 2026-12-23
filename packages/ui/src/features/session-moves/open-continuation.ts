@@ -16,7 +16,7 @@ export class ChangedCheckout extends Error {
     readonly label: string,
     readonly changedAgain: boolean,
   ) {
-    super('The files changed after the move. Choose Open continuation on the original session to review them.');
+    super('The files changed after the move. Choose Open chat on the original to review them.');
   }
 }
 
@@ -46,6 +46,12 @@ async function activateOn(
   }
 }
 
+/** Shows the chat on its worker, switching to that worker first when it isn't the one in use. */
+export async function showOn(dest: MoveDestination, target: DaemonTarget, chatId: string, change: Switch) {
+  await switchTo(dest, target, change);
+  openSessionOn(dest.id, chatId);
+}
+
 async function switchTo(dest: MoveDestination, target: DaemonTarget, change: Switch) {
   if (getActiveDaemon().id === dest.id) return;
   if (dest.grant) await connectWorkspace(dest.grant.worker, dest.grant.account, change);
@@ -57,6 +63,5 @@ async function switchTo(dest: MoveDestination, target: DaemonTarget, change: Swi
 export async function openContinuation(link: MoveLink, localId: string, change: Switch, reviewed?: string) {
   const dest = await linkDestination(link.workerId, localId);
   const { chat, target } = await activateOn(dest, link, reviewed);
-  await switchTo(dest, target, change);
-  openSessionOn(dest.id, chat.id);
+  await showOn(dest, target, chat.id, change);
 }

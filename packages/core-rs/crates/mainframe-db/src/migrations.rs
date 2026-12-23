@@ -37,6 +37,7 @@ mod v71_bot_lifecycle;
 mod v72_consult_messages;
 mod v73_move_requests;
 mod v74_continuation_branch;
+mod v76_artifact_routes;
 mod v77_credentials;
 
 // Guard each column because legacy databases can have every column at version zero.
@@ -212,6 +213,9 @@ const MIGRATIONS: &[Migration] = &[
     Migration::new(72, v72_consult_messages::up),
     Migration::new(73, v73_move_requests::up),
     Migration::new(74, v74_continuation_branch::up),
+    // The move that carried out an accepted request, so a retried accept is recognised.
+    column!(75, "session_move_requests", "move_id", "TEXT"),
+    Migration::new(76, v76_artifact_routes::up),
     Migration::new(77, v77_credentials::up),
 ];
 pub fn migrations() -> &'static [Migration] {

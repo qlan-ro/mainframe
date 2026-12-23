@@ -1,9 +1,7 @@
-import { useSessionTabShortcuts } from '@/features/session-tabs/use-session-tab-shortcuts';
-import { useSessionTabsSync } from '@/features/session-tabs/use-session-tabs-sync';
+import { useRecentChatNavigation } from '@/features/recent-chats/use-recent-chats';
 import { SurfaceHost } from '../layout/SurfaceHost';
 
 export function ChatsSurface() {
-  useSessionTabsSync();
-  useSessionTabShortcuts();
+  useRecentChatNavigation();
   return <SurfaceHost />;
 }

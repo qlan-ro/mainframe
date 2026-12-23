@@ -9,10 +9,10 @@ use serde_json::{Value, json};
 use super::{Server, StatusCode, rpc};
 use crate::chat_test_support::StubAdapter;
 
-struct Caller {
-    project: String,
-    other_project: String,
-    token: String,
+pub(super) struct Caller {
+    pub project: String,
+    pub other_project: String,
+    pub token: String,
 }
 
 fn project_dir(file: &str, body: &str) -> String {
@@ -22,7 +22,7 @@ fn project_dir(file: &str, body: &str) -> String {
     dir.to_string_lossy().into_owned()
 }
 
-async fn caller(server: &Server, working: bool) -> Caller {
+pub(super) async fn caller(server: &Server, working: bool) -> Caller {
     server
         .ctx
         .core
@@ -68,8 +68,12 @@ async fn caller(server: &Server, working: bool) -> Caller {
 }
 
 async fn create(server: &Server, caller: &Caller, args: Value) -> Value {
+    call_tool(server, caller, "artifact_create", args).await
+}
+
+pub(super) async fn call_tool(server: &Server, caller: &Caller, name: &str, args: Value) -> Value {
     let call = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-        "params": { "name": "artifact_create", "arguments": args,
+        "params": { "name": name, "arguments": args,
             "_meta": { "claudecode/toolUseId": "toolu_capture" } } });
     let (status, body) = rpc(server, &caller.token, call).await;
     assert_eq!(status, StatusCode::OK);

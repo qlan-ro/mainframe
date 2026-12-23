@@ -72,6 +72,13 @@ macro_rules! idle_store_methods {
             let chat_id = chat_id.to_owned();
             self.idle_call(move |d| mainframe_db::session_moves::get(d.connection(), &chat_id))
         }
+        fn withdraw_move_request(&self, chat_id: &str) -> Result<bool, SeamError> {
+            crate::test_support::storage_call("withdraw_move_request");
+            let chat_id = chat_id.to_owned();
+            self.idle_call(move |d| {
+                mainframe_db::session_move_requests::withdraw(d.connection(), &chat_id)
+            })
+        }
         fn idle_queue_put(
             &self,
             chat_id: &str,

@@ -1,16 +1,18 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AppState, Linking } from 'react-native';
-import BotListScreen from '../../app/bots';
+import ProjectsScreen from '../../app/(tabs)/projects';
+import CloudScreen from '../../app/cloud';
 import SharedBotScreen from '../../app/shared-bot';
 import { signOutOfCloud } from '../../lib/cloud/account';
 import { useServersStore } from '../../store/servers';
-import { BOT_HOST, CLOUD, fakeCloud } from './fake-cloud';
+import { CLOUD } from '../../lib/cloud/__tests__/fake-auth';
+import { BOT_HOST, fakeCloud } from './fake-cloud';
 
 const route = vi.hoisted(() => ({ params: {} as Record<string, string> }));
 const stored = vi.hoisted(() => ({ writes: [] as unknown[][] }));
 vi.mock('expo-router', async () => ({
-  router: { push: ({ params }: typeof route) => (route.params = params), back() {} },
+  router: { push: ({ params }: typeof route) => (route.params = params ?? {}), back() {} },
   useIsFocused: () => true,
   useFocusEffect: (await import('react')).useEffect,
   useLocalSearchParams: () => route.params,
@@ -21,30 +23,29 @@ vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 vi.mock('react-native', async (original) => ({ ...(await original<object>()), RefreshControl: () => null }));
-vi.mock('lucide-react-native', async (original) => ({
-  ...(await original<object>()),
-  MessageSquare: () => null,
-  Server: () => null,
-  Users: () => null,
-}));
 vi.mock('react-native-reanimated', () => ({ default: {} }));
 vi.mock('expo-crypto', () => ({ randomUUID: () => `req-${Math.random().toString(36).slice(2, 10)}` }));
 vi.mock('expo/fetch', () => ({ fetch: (...args: Parameters<typeof fetch>) => globalThis.fetch(...args) }));
 vi.mock('expo-secure-store', () => ({
-  getItemAsync: async (key: string) => key,
+  deleteItemAsync: async () => {},
+  getItemAsync: async (key: string) => (key.startsWith('daemon_token') ? key : null),
   setItemAsync: async (...args: unknown[]) => void stored.writes.push(args),
 }));
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: async () => null, setItem: async (...args: unknown[]) => void stored.writes.push(args) },
 }));
-vi.mock('../../lib/daemon-client', () => ({ daemonClient: { disconnect() {}, connectTo: async () => {} } }));
+vi.mock('../../lib/daemon-client', () => ({
+  daemonClient: { disconnect() {}, connect: async () => {}, connectTo: async () => {} },
+}));
 vi.mock('../../lib/provider-info', () => ({ loadProviderInfo() {}, resetProviderInfo() {} }));
 
 const personal = (url: string) => {
   const projects = new URL(url).pathname === '/api/projects';
   const data = projects
     ? [{ id: 'p', name: 'Private garden' }]
-    : { bots: [{ id: 'iris', name: 'Iris', chatId: 'ideas' }] };
+    : new URL(url).pathname === '/api/chats'
+      ? []
+      : { bots: [{ id: 'iris', name: 'Iris', chatId: 'ideas' }] };
   const body = JSON.stringify({ success: true, data });
   return { ok: true, status: 200, url, json: async () => JSON.parse(body), text: async () => body };
 };
@@ -52,7 +53,8 @@ const personal = (url: string) => {
 let cloud: ReturnType<typeof fakeCloud>;
 const Stack = () => (
   <>
-    <BotListScreen />
+    <ProjectsScreen />
+    <CloudScreen />
     <SharedBotScreen />
   </>
 );
@@ -66,23 +68,24 @@ beforeEach(() => {
   useServersStore.setState({
     servers: [{ id: 'north', label: 'north', host: 'https://north.example', pairedAt: 1 }],
     activeId: 'north',
+    disconnected: [],
     status: { north: 'connected' },
   });
   vi.stubGlobal('fetch', (url: string, init: RequestInit) =>
     url.startsWith('https://north.example') ? personal(url) : cloud.fetch(url, init),
   );
 });
-afterEach(() => {
-  act(() => signOutOfCloud());
+afterEach(async () => {
+  await act(async () => void (await signOutOfCloud()));
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
 
 async function signIn() {
   const view = render(<Stack />);
-  fireEvent.click(await screen.findByText('Sign in for shared bots'));
+  fireEvent.click(await screen.findByText('Sign in to Mainframe Cloud'));
   expect(await screen.findByText('WXYZ-1234')).toBeVisible();
-  await screen.findByText('james@example.com', undefined, { timeout: 3000 });
+  await screen.findByText('Signed in as', undefined, { timeout: 3000 });
   return view;
 }
 
@@ -95,26 +98,31 @@ it('connects Cloud through device sign-in without touching personal workers, and
   const view = render(<Stack />);
   expect(await screen.findByText('Private garden')).toBeVisible();
   expect(cloud.state.calls).toHaveLength(0);
-  fireEvent.click(screen.getByText('Sign in for shared bots'));
+  fireEvent.click(screen.getByText('Sign in to Mainframe Cloud'));
   fireEvent.click(await screen.findByRole('button', { name: 'Open sign-in page' }));
   expect(open).toHaveBeenCalledWith(`${CLOUD}/device`);
   expect(
-    await screen.findByRole('button', { name: /^Atlas, Shared bot · Start your conversation/ }, { timeout: 3000 }),
+    await screen.findByRole(
+      'button',
+      { name: /^Garden, Atlas, Shared bot · Start your conversation/ },
+      { timeout: 3000 },
+    ),
   ).toBeVisible();
   expect(screen.getByText('Garden · Shared')).toBeVisible();
-  expect(JSON.stringify(stored.writes)).not.toMatch(/cloud-token|ticket-/);
+  expect(JSON.stringify(stored.writes)).not.toMatch(/access-|ticket-/);
   fireEvent.click(screen.getByText('Sign out'));
   expect(screen.queryByText('Garden · Shared')).toBeNull();
-  expect(screen.getByText('Sign in for shared bots')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Sign in to Mainframe Cloud' })).toBeVisible();
+  await waitFor(() => expect(cloud.state.auth.refresh).toBe(''));
   expect(screen.getByText('Private garden')).toBeVisible();
   route.params = { projectId: 'garden', membershipId: 'm-james', botId: 'atlas' };
   view.rerender(<Stack />);
-  expect(screen.getByText('Sign in to Mainframe Cloud from Bots to open shared bots.')).toBeVisible();
+  expect(screen.getByText('Sign in to Mainframe Cloud from Projects to open shared bots.')).toBeVisible();
 });
 
 it('sends in your own direct chat behind the audience notice and retries with the same request ID', async () => {
   const view = await signIn();
-  await openRow(/^Atlas, Shared bot · Start your conversation/);
+  await openRow(/^Garden, Atlas, Shared bot · Start your conversation/);
   view.rerender(<Stack />);
   expect(
     await screen.findByText('Everyone with access to Studio worker: James, Olivia can read this conversation.'),
@@ -188,12 +196,12 @@ it('lets the initiator allow only after the exact tool input loads, and stop the
 
 it('closes the conversation and drops its draft when access to the bot ends', async () => {
   const view = await signIn();
-  await openRow(/^Atlas, Shared bot/);
+  await openRow(/^Garden, Atlas, Shared bot/);
   view.rerender(<Stack />);
   fireEvent.change(await screen.findByLabelText('Message Atlas'), { target: { value: 'secret plan' } });
   cloud.state.botAccess = false;
   await act(async () => (AppState as unknown as { emit: (s: string) => void }).emit('active'));
-  expect(await screen.findByText('You no longer have access to this shared bot. Go back to Bots.')).toBeVisible();
+  expect(await screen.findByText('You no longer have access to this shared bot. Go back to Projects.')).toBeVisible();
   expect(screen.queryByLabelText('Message Atlas')).toBeNull();
   cloud.state.botAccess = true;
   await act(async () => (AppState as unknown as { emit: (s: string) => void }).emit('active'));

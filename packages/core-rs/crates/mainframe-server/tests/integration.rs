@@ -136,6 +136,7 @@ mod live_vs_cold_reload_golden;
 #[path = "presentation_hidden_boundary.rs"]
 mod presentation_hidden_boundary;
 mod routes_artifact_drafts;
+mod routes_artifact_previews;
 #[path = "routes_attachments.rs"]
 mod routes_attachments;
 #[path = "routes_auth.rs"]
@@ -196,6 +197,12 @@ mod routes_tunnel_port_dns;
 mod routes_tunnel_port_scheme;
 #[path = "routes_tunnel_ports.rs"]
 mod routes_tunnel_ports;
+#[path = "routes_voice.rs"]
+mod routes_voice;
+#[path = "routes_voice_ending.rs"]
+mod routes_voice_ending;
+#[path = "routes_voice_recordings.rs"]
+mod routes_voice_recordings;
 mod routes_workspace_html;
 #[path = "scope_routes.rs"]
 mod scope_routes;

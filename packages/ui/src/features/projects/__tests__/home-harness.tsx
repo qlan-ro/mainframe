@@ -4,6 +4,7 @@ import { afterEach, beforeEach, vi } from 'vitest';
 import type { BotDirectory, ProjectBot } from '@qlan-ro/mainframe-types';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 import { useBotMentions } from '@/features/chat/composer/bot-mentions';
+import { BotExchangeSlots } from '@/features/chat/messages/BotExchanges';
 import { resetBotDirectories } from '../bot-directory';
 import { BotWorkspace } from '../BotWorkspace';
 
@@ -37,7 +38,10 @@ vi.mock('@/lib/api/artifacts', () => ({
   listArtifactDrafts: fake.drafts,
 }));
 vi.mock('@/lib/api/projects', () => ({ getProjectFolders: fake.folders }));
+vi.mock('@/features/chat/runtime/use-active-thread-id', () => ({ useActiveThreadId: () => fake.chat }));
+vi.mock('@/features/chat/view-model/message-data', () => ({ useThreadMessages: () => [] }));
 vi.mock('@/features/chat/runtime/chat-extras', () => ({
+  useChatExtras: () => undefined,
   isRunningFromState: (state: { chatId: string }) => fake.running.has(state.chatId),
   useChatExtrasSelector: (select: (extras: unknown) => unknown) =>
     select({
@@ -63,6 +67,7 @@ vi.mock('@/features/sessions/runtime/use-chat-controller', () => ({
   useChatController: (id: string) => {
     const state = {
       ...createChatThreadState(id),
+      loadState: { type: 'ready' },
       messages: [
         {
           id: 'q',
@@ -130,7 +135,9 @@ function app() {
   return (
     <DaemonPortProvider port={42231}>
       <BotWorkspace conversation={fake.chat}>
-        <Child />
+        <BotExchangeSlots>
+          <Child />
+        </BotExchangeSlots>
       </BotWorkspace>
     </DaemonPortProvider>
   );

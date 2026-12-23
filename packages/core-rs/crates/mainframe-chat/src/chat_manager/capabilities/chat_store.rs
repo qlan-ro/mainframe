@@ -38,6 +38,16 @@ pub trait ChatStore: Send + Sync {
         Ok(None)
     }
 
+    /// The name of the removed bot whose chat this is; it accepts no input.
+    fn removed_bot(&self, _chat_id: &str) -> Result<Option<String>, SeamError> {
+        Ok(None)
+    }
+
+    /// Withdraws the move the chat's agent suggested, if one waits; returns whether it did.
+    fn withdraw_move_request(&self, _chat_id: &str) -> Result<bool, SeamError> {
+        Ok(false)
+    }
+
     fn idle_queue_pause(
         &self,
         _chat_id: &str,
@@ -226,13 +236,9 @@ pub trait ChatStore: Send + Sync {
 
     fn chats_find_or_create_side_chat(&self, parent: &Chat) -> Result<(Chat, bool), SeamError>;
 
-    fn get_imported_session_ids(&self, project_id: &str) -> Result<Vec<String>, SeamError>;
+    fn get_imported_session_ids(&self) -> Result<Vec<String>, SeamError>;
 
-    fn find_by_external_session_id(
-        &self,
-        session_id: &str,
-        project_id: &str,
-    ) -> Result<Option<Chat>, SeamError>;
+    fn find_by_external_session_id(&self, session_id: &str) -> Result<Option<Chat>, SeamError>;
 
     fn segment_store(&self) -> Option<&dyn crate::segments::SegmentStore>;
 }

@@ -77,6 +77,10 @@ impl Worker {
         );
         assert_eq!(only["title"], "Shared Designer conversation");
         assert!(only["updatedAt"].is_string());
+        assert_eq!(
+            (&only["running"], &only["waiting"]),
+            (&json!(true), &json!(false))
+        );
         listed
     }
 
@@ -143,6 +147,30 @@ async fn each_member_keeps_one_direct_thread_and_every_consult_runs_alone() {
         worker.ask("t-a", "direct", "r2", "Add a footer").await.0,
         StatusCode::CONFLICT
     );
+}
+
+#[tokio::test]
+async fn a_question_to_a_busy_thread_is_refused_and_never_queued() {
+    let worker = Worker::start("shared-bot-busy").await;
+    worker.answer("t-a", 200, grant("m-a")).await;
+    let session = id(worker.ask("t-a", "direct", "r1", "Draft a hero").await);
+    let [(chat, _)] = worker.wait_for_sends(1).await.try_into().unwrap();
+    let (status, error) = worker.ask("t-a", "direct", "r2", "Add a footer").await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert!(error["error"].as_str().unwrap().contains("still working"));
+    let manager = &worker.client.ctx.chat.chat_manager;
+    assert!(manager.get_queued_for_chat(&chat).is_empty());
+    assert_eq!(
+        id(worker.ask("t-a", "direct", "r1", "Draft a hero").await),
+        session
+    );
+    worker.live.end_turn(&chat, "success");
+    assert_eq!(
+        id(worker.ask("t-a", "direct", "r2", "Add a footer").await),
+        session
+    );
+    let asked = worker.questions_by_chat(2).await;
+    assert_eq!(asked[&chat], ["Draft a hero", "Add a footer"]);
 }
 
 fn reply() -> Vec<MessageContent> {
@@ -246,4 +274,25 @@ async fn changed_audience_keeps_the_request_unsent() {
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(worker.chat_count().await, 0);
     assert!(worker.live.sent().is_empty());
+}
+
+#[tokio::test]
+async fn a_question_from_any_session_opens_its_own_chat_and_never_names_that_session() {
+    let worker = Worker::start("shared-bot-any-session").await;
+    worker.answer("t-a", 200, grant("m-a")).await;
+    let mut body = json!({"kind": "consult", "requestId": "r1", "question": "Check the logo", "audienceRevision": 1});
+    let ask = |body: &Value| worker.call(Some("t-a"), "POST /shared-bot/messages", body.clone());
+    body["homeChatId"] = json!("private-session");
+    let (status, _) = ask(&body).await;
+    assert!(status.is_client_error(), "{status}");
+    assert_eq!(worker.chat_count().await, 0);
+
+    body.as_object_mut().unwrap().remove("homeChatId");
+    let session = id(ask(&body).await);
+    let asked = worker.questions_by_chat(1).await;
+    assert_eq!(asked.into_values().next().unwrap(), ["Check the logo"]);
+    let read = worker
+        .read_until("t-a", &session, |data| data["rows"][0].is_object())
+        .await;
+    assert_eq!(read["kind"], "consult");
 }

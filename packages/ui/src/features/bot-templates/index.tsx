@@ -1,19 +1,22 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Share2Icon } from 'lucide-react';
-import type { BotDirectory } from '@qlan-ro/mainframe-types';
+import type { ProjectBot } from '@qlan-ro/mainframe-types';
 import type { CloudProject, CloudTransport } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { createCloudTemplatesApi, type CloudBotTemplate } from '@qlan-ro/mainframe-client-core/api/cloud-templates';
-import { Button } from '@/components/ui/button';
 import { mfToast } from '@/lib/toast';
+import { SettingsSection } from '../settings/panes/shared/SettingsSection';
 import { CopyTemplateDialog } from './CopyTemplateDialog';
-import { formatTemplateError, shareableBots } from './helpers';
+import { formatTemplateError } from './helpers';
 import { PublishTemplateDialog } from './PublishTemplateDialog';
 import { TemplateList } from './TemplateList';
 
 export interface BotTemplatesProps {
   transport: CloudTransport;
   project: CloudProject;
-  directory: BotDirectory;
+  /** This person's private bots, which the owner can share. */
+  bots: readonly ProjectBot[];
+  /** The bot whose menu asked to share it, until `onShareClosed`. */
+  sharing?: ProjectBot;
+  onShareClosed: () => void;
   localId: string;
   port: number;
 }
@@ -67,65 +70,33 @@ function useProjectTemplates(transport: CloudTransport, project: CloudProject) {
   return { api, state, reload, upsert };
 }
 
-export function BotTemplates({ transport, project, directory, localId, port }: BotTemplatesProps) {
+export function BotTemplates(props: BotTemplatesProps) {
+  const { transport, project, bots, sharing, onShareClosed, localId, port } = props;
   const { api, state, reload, upsert } = useProjectTemplates(transport, project);
-  const [publishOpen, setPublishOpen] = useState(false);
   const [replaceTarget, setReplaceTarget] = useState<CloudBotTemplate | null>(null);
   const [copyTarget, setCopyTarget] = useState<CloudBotTemplate | null>(null);
-
   const isOwner = project.role === 'owner';
-  const bots = useMemo(() => shareableBots(directory), [directory]);
-
   return (
-    <section className="grid gap-3 pt-2" data-testid="bot-templates-section">
-      <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <h3 className="font-medium text-sm">Project templates</h3>
-          <p className="text-xs text-muted-foreground">
-            Reviewed specialist templates members can copy into their own private bots.
-          </p>
-        </div>
-        {isOwner && (
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => {
-              setReplaceTarget(null);
-              setPublishOpen(true);
-            }}
-            data-testid="bot-template-publish-open"
-          >
-            <Share2Icon />
-            Share template…
-          </Button>
-        )}
-      </div>
-      <TemplateList
-        status={state.status}
-        templates={state.templates}
-        error={state.error}
-        isOwner={isOwner}
-        onRetry={reload}
-        onCopy={setCopyTarget}
-        onReplace={(template) => {
-          setReplaceTarget(template);
-          setPublishOpen(true);
-        }}
-      />
+    <SettingsSection
+      title="Templates"
+      testId="bot-templates-section"
+      description="Bots the owner shares as a starting point. Creating one gives you your own private copy."
+    >
+      <TemplateList {...state} isOwner={isOwner} onRetry={reload} onCopy={setCopyTarget} onReplace={setReplaceTarget} />
       {isOwner && (
         <PublishTemplateDialog
-          open={publishOpen}
+          open={!!sharing || !!replaceTarget}
           api={api}
-          bots={bots}
+          bots={sharing ? [sharing] : bots}
           templates={state.templates}
           initialTarget={replaceTarget}
           onClose={() => {
-            setPublishOpen(false);
             setReplaceTarget(null);
+            onShareClosed();
           }}
           onSaved={(saved) => {
             upsert(saved);
-            mfToast.success(`Shared ${saved.name} template (v${saved.revision})`);
+            mfToast.success(`Shared ${saved.name} as a template`);
           }}
           onConflictReload={reload}
         />
@@ -139,6 +110,6 @@ export function BotTemplates({ transport, project, directory, localId, port }: B
           mfToast.success(`Created private bot ${created?.name ?? copyTarget?.name ?? ''}`.trim());
         }}
       />
-    </section>
+    </SettingsSection>
   );
 }

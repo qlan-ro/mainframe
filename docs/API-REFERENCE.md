@@ -36,6 +36,7 @@ Path parameters use axum's `{param}` syntax (the old Express docs wrote
   - [Context and Mentions](#context-and-mentions)
   - [Attachments](#attachments)
   - [Artifacts](#artifacts)
+  - [Artifact drafts and previews](#artifact-drafts-and-previews)
 - [Worktrees](#worktrees)
   - [Worktree Switch Offers](#worktree-switch-offers)
   - [Background Tasks](#background-tasks)
@@ -391,6 +392,36 @@ Source: `routes/artifact_preview.rs`. See [the adapter note](research/adapters/c
 |---|---|---|---|
 | `POST /api/artifacts/preview` | Download an artifact's current version if needed | `{ url }` (`https://claude.ai/artifact/<slug>`) | `{ status: "ready", path, title }`, or `{ status: "unsupported" }` when only claude.ai can show it |
 | `GET /api/artifact-preview/{slug}/{version}/{*path}` | Serve a cached version; `index` is its entry page | — | Sandboxed page content (not the JSON envelope) |
+
+### Artifact drafts and previews
+
+Sources: `routes/artifact_drafts.rs`, `routes/bundle_previews.rs`. Shapes: `packages/types/src/artifact.ts` and `artifact-preview.ts`. Every route except the page itself needs a loopback caller or a paired device.
+
+`{draft}` is `/api/projects/{id}/artifact-drafts/{draftId}`. `{preview}` is `/api/projects/{id}/artifact-previews/{kind}/{artifactId}/{version}`, where `kind` is `draft` (the version is the draft's revision) or `published`.
+
+| Method & Path | Purpose | Request | Response |
+|---|---|---|---|
+| `PATCH {draft}` | Rename a draft, or replace files in it | `{ title }`, or `{ expectedRevision, files }` | `ArtifactDraft`. A rename keeps the revision. |
+| `DELETE {draft}` | Delete a private draft. Published versions stay. | — | Empty success |
+| `POST {draft}/undo` | Restore the files from before the agent's change, as a new revision | `{ expectedRevision }` | `ArtifactDraft`, or 409 `no_agent_change` |
+| `POST {draft}/keep` | Accept the agent's change. Safe to repeat. | `{ expectedRevision }` | `ArtifactDraft` |
+| `GET {preview}/permissions` | Read what this version may do | — | `{ network, savedData, actions }`, all false by default |
+| `PUT {preview}/permissions` | Replace what this version may do | `{ network, savedData, actions }` | The same object |
+| `PUT {preview}/data` | Store the page's `localStorage` | `{ data: Record<string, string> }`, up to 1 MiB | Empty success, or 403 without the permission |
+| `POST {preview}` | Prepare the page | `{ path?, bundle? }`. A published version needs its bundle. A draft must not have one. | `{ ticket, sandbox, permissions }` |
+| `GET /api/html-preview-document/artifact/page?ticket=` | Load the page once, within 60 seconds | — | Sandboxed HTML (not the JSON envelope) |
+
+A stale `expectedRevision` returns 409 `stale_draft_revision`.
+
+An agent changes a draft with the `artifact_update` tool, after reading it with `artifact_read`. Undo returns to the last revision before any change the person has not decided on, so several agent writes in a row undo together. Saving an edit of your own keeps the agent's change. Agents cannot read or change a draft imported from a shared artifact, because this worker cannot check that membership.
+
+The permissions belong to one version on this worker. They are never part of a draft or a publication, and a new version starts with none.
+
+- **Network** adds `https:` and `wss:` sources. Without it `connect-src` is `'none'`.
+- **Saved data** gives the page a `localStorage` kept on the worker. The page posts each change to the window that embeds it, and that window sends it to `PUT {preview}/data`. Turning the permission off erases the data.
+- **Actions** lets the page submit forms to its own scripts, show dialogs and download files. It never adds network access or popups.
+
+The page always has an opaque origin, its files are inlined and no source in its policy names the daemon. Give the iframe exactly the returned `sandbox` value. Only the listed HTML attributes are inlined: `src` and stylesheet `href`. Files named inside CSS or fetched by a script do not load.
 
 ### Worktrees
 

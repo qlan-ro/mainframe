@@ -2,22 +2,24 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createCloudApi, type CloudProject, type CloudTransport } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { createCloudWorkersApi } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
 import { Button } from '@/components/ui/button';
-import { RegisterWorker } from './RegisterWorker';
+import { useRegisteredCount } from '../worker-setup/run-setup';
+import { UnfinishedSetups } from '../worker-setup/UnfinishedSetups';
+import { openWorkerSetup } from '../worker-setup/view';
 import { WorkerList } from './WorkerList';
 import { loadWorkers, type WorkerView } from './worker-state';
 
 export interface ProjectWorkersProps {
   project: CloudProject;
   transport: CloudTransport;
-  onAdd?: () => void;
 }
 
 function useWorkers({ project, transport }: ProjectWorkersProps) {
   const { id, membershipId, role } = project;
   const [generation, setGeneration] = useState(0);
+  const registered = useRegisteredCount();
   const query = useMemo(
-    () => ({ id, membershipId, role, transport, generation }),
-    [id, membershipId, role, transport, generation],
+    () => ({ id, membershipId, role, transport, generation, registered }),
+    [id, membershipId, role, transport, generation, registered],
   );
   const api = useMemo(() => createCloudWorkersApi(transport, id), [transport, id]);
   const [result, setResult] = useState<{ query: typeof query; view: WorkerView }>();
@@ -43,10 +45,9 @@ function useWorkers({ project, transport }: ProjectWorkersProps) {
 }
 
 export function ProjectWorkers(props: ProjectWorkersProps) {
-  const { project, onAdd } = props;
+  const { project } = props;
   const { api, view, refresh, update } = useWorkers(props);
   const refreshButton = useRef<HTMLButtonElement>(null);
-  const [adding, add] = useState(false);
   const owner = project.role === 'owner';
   return (
     <section className="grid gap-3 pt-2" aria-label="Project workers" data-testid="project-workers-section">
@@ -55,19 +56,9 @@ export function ProjectWorkers(props: ProjectWorkersProps) {
         loading={!view}
         retry={view?.kind === 'error' && !view.changed}
         refresh={() => view && refresh()}
-        onAdd={owner && view?.kind === 'ready' ? (onAdd ?? (() => add(true))) : undefined}
+        onAdd={owner && view?.kind === 'ready' ? () => openWorkerSetup({ projectId: project.id }) : undefined}
       />
-      {owner && adding && view?.kind === 'ready' && (
-        <RegisterWorker
-          key={project.membershipId}
-          api={api}
-          onClose={() => add(false)}
-          onRegistered={() => {
-            add(false);
-            refresh();
-          }}
-        />
-      )}
+      {owner && <UnfinishedSetups projectId={project.id} />}
       {!view && (
         <p role="status" className="text-sm text-muted-foreground">
           Loading project workers…

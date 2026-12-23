@@ -1,9 +1,10 @@
 //! Moves an idle session's Git state to another machine once: the exact
 //! `HEAD`, unpushed commits, the staged index and further working-tree edits,
 //! including deletions and new non-ignored files. The source exports a bounded
-//! Git bundle; the destination imports it into a new detached worktree.
+//! Git bundle; the destination imports it into a new worktree.
 //!
-//! Neither side pushes, clones, runs hooks or changes existing files or refs.
+//! The source repository is only read. The destination may fetch or clone
+//! first, and never pushes, runs hooks or changes existing files or branches.
 //! Ignored files, config, credentials, symlinks, submodules and filtered paths
 //! never travel. Callers pass trusted roots and move IDs.
 
@@ -13,15 +14,21 @@ use serde::{Deserialize, Serialize};
 
 use crate::git_exec::GitExecError;
 
+mod branch;
 mod bundle;
 mod capture;
+mod clone;
 mod exec;
 mod export;
 mod guard;
 mod import;
+mod network;
 mod receive;
+mod remote;
 mod repo;
 mod review;
+mod secrets;
+mod stream;
 mod target;
 
 #[cfg(test)]
@@ -32,18 +39,30 @@ mod test_support;
 #[cfg(test)]
 #[path = "continuation_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "continuation_transfer_tests.rs"]
+mod transfer_tests;
 
+pub use branch::{check_out_branch, is_branch_name};
+pub use clone::{CloneOutcome, CloneRequest, clone_folder, clone_repository};
 pub use export::{advertise_destination, prepare_continuation, recheck_source, review_checkout};
 pub use import::{continuation_status, discard_continuation, import_continuation};
+pub use network::{GitNetwork, fetch_destination};
+pub use remote::{RemoteAddress, SourceRemote, source_remote};
+pub use stream::{
+    BundleFile, MAX_STREAM_BYTES, load_continuation, read_continuation, stream_length,
+    write_continuation,
+};
 
 /// The largest bundle either side accepts.
-pub const MAX_PAYLOAD_BYTES: usize = 16 * 1024 * 1024;
+pub const MAX_PAYLOAD_BYTES: usize = mainframe_types::session_move::MAX_MOVE_BYTES;
 /// The most working-tree bytes a capture hashes before it gives up.
 pub const MAX_CAPTURE_BYTES: u64 = 64 * 1024 * 1024;
 /// The most destination branch tips used to find a common ancestor.
 pub const MAX_ADVERTISED_TIPS: usize = 256;
 /// The most commits, ignored paths or changed files listed in a review.
 pub const MAX_REVIEW_ITEMS: usize = 200;
+const MEGABYTE: u64 = 1024 * 1024;
 pub const FORMAT_VERSION: u32 = 1;
 
 /// Commits the destination already has; the source cuts its bundle at one of them.
@@ -71,10 +90,10 @@ pub struct ContinuationManifest {
 }
 
 /// The bundle and its manifest. The bundle holds `base..worktree_commit`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct ContinuationPayload {
     pub manifest: ContinuationManifest,
-    pub bundle: Vec<u8>,
+    pub bundle: BundleFile,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -111,7 +130,7 @@ pub struct Listing<T> {
 /// What the member confirms before a move. `staged` compares `HEAD` with the
 /// index; `unstaged` compares the index with the working tree, where an added
 /// path is a new untracked file. `ignored` lists excluded paths, directories
-/// collapsed.
+/// collapsed. `secrets` names new files that would travel and look like secrets.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ContinuationReview {
@@ -121,10 +140,11 @@ pub struct ContinuationReview {
     pub staged: Listing<FileChange>,
     pub unstaged: Listing<FileChange>,
     pub ignored: Listing<String>,
-    pub payload_bytes: usize,
+    pub secrets: Listing<String>,
+    pub payload_bytes: u64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct PreparedContinuation {
     pub review: ContinuationReview,
     pub payload: ContinuationPayload,
@@ -174,10 +194,18 @@ pub enum ContinuationError {
     UnmergedPaths,
     #[error("Unsupported entry {path}: {reason}")]
     UnsupportedEntry { path: String, reason: &'static str },
-    #[error("Changed files total {bytes} bytes, over the {limit} byte limit")]
+    #[error(
+        "Uncommitted files are over the {} MB limit. Commit them and push the branch first, then move the session.",
+        .limit / MEGABYTE
+    )]
     CaptureTooLarge { bytes: u64, limit: u64 },
-    #[error("The continuation is {bytes} bytes, over the {limit} byte limit")]
-    PayloadTooLarge { bytes: usize, limit: usize },
+    #[error(
+        "The changes to move are over the {} MB limit. Push the branch first, then move the session.",
+        *.limit as u64 / MEGABYTE
+    )]
+    PayloadTooLarge { limit: usize },
+    #[error("This repository’s remote can’t be used on another worker: {0}")]
+    UnsupportedRemote(&'static str),
     #[error("The destination shares no commit with this session")]
     NoCommonAncestor,
     #[error("Repositories use different object formats")]

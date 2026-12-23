@@ -9,7 +9,6 @@
  */
 import { useCallback, useState } from 'react';
 import type { TagColor } from '@qlan-ro/mainframe-types';
-import { setChatTags } from '@/lib/api/tags';
 import {
   buildTagCascade,
   type ThreadTagSnapshot,
@@ -19,8 +18,8 @@ import { validateTagName } from '@/features/sessions/tags/validate-tag-name';
 import type { TagRegistry } from '@/features/sessions/tags/use-tag-registry';
 
 interface TagMutationsArgs {
-  port: number;
   chatId: string;
+  setTags: (chatId: string, names: string[]) => Promise<unknown>;
   currentTags: string[];
   registry: TagRegistry;
   threads: ThreadTagSnapshot[];
@@ -39,8 +38,8 @@ export interface TagMutations {
 }
 
 export function useTagMutations({
-  port,
   chatId,
+  setTags,
   currentTags,
   registry,
   threads,
@@ -73,20 +72,20 @@ export function useTagMutations({
       run('Update tags', async () => {
         const next = new Set(currentTags);
         if (!next.delete(name)) next.add(name);
-        await setChatTags(port, chatId, [...next]);
+        await setTags(chatId, [...next]);
         onReload?.();
       }),
-    [run, currentTags, port, chatId, onReload],
+    [run, currentTags, setTags, chatId, onReload],
   );
 
   const createAndApply = useCallback(
     (name: string) =>
       run('Create', async () => {
         await registry.create(name, undefined);
-        await setChatTags(port, chatId, [...currentTags, name]);
+        await setTags(chatId, [...currentTags, name]);
         onReload?.();
       }),
-    [run, registry, port, chatId, currentTags, onReload],
+    [run, registry, setTags, chatId, currentTags, onReload],
   );
 
   const rename = useCallback(

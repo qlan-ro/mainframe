@@ -1,4 +1,4 @@
-import type { BotDirectory, ProjectBot } from '@qlan-ro/mainframe-types';
+import type { ProjectBot } from '@qlan-ro/mainframe-types';
 import type { CloudProject, CloudRequest, CloudTransport } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { CloudBotTemplate } from '@qlan-ro/mainframe-client-core/api/cloud-templates';
 export const ownerProject: CloudProject = {
@@ -32,28 +32,6 @@ export const designerBot: ProjectBot = {
   shared: false,
   memory: '',
   removedAt: null,
-};
-
-const coordinatorBot: ProjectBot = {
-  id: 'bot-coord-1',
-  name: 'Atlas',
-  coordinator: true,
-  instructions: 'Coordinate work.',
-  skills: [],
-  delegation: 'ask',
-  adapterId: 'claude',
-  model: null,
-  chatId: 'chat-home-1',
-  shared: false,
-  memory: '',
-  removedAt: null,
-};
-
-export const directory: BotDirectory = {
-  revision: 2,
-  projectInstructions: 'Shared project rule',
-  myInstructions: 'James private preference',
-  bots: [coordinatorBot, designerBot],
 };
 
 export function createTemplateTransport(initial: CloudBotTemplate[] = []) {

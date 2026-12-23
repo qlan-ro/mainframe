@@ -1,6 +1,6 @@
 //! `HandoffProposals` over the project bot store: only a project's current
-//! Home proposes, only to a private specialist that accepts proposals, and
-//! only a record is made. The member decides in Home.
+//! Home proposes, only to a private specialist, only while the project's
+//! delegation asks first, and only a record is made. The member decides in Home.
 
 use mainframe_db::DbError;
 use mainframe_orchestration::errors::{PortError, ToolError};
@@ -85,10 +85,10 @@ impl HandoffProposals for DbHandoffs {
                         Ok(bot) => bot,
                         Err(message) => return Ok(Err(message)),
                     };
-                    if bot.delegation == BotDelegation::Manual {
+                    if bots.delegation(&project)? == BotDelegation::Manual {
                         return Ok(Err(format!(
-                            "{0} is set to Manual and takes no proposals. Nothing was sent. The \
-                             user can ask {0} directly.",
+                            "Delegation is set to Manual in this project, so it takes no \
+                             proposals. Nothing was sent. The user can ask {} directly.",
                             bot.name
                         )));
                     }

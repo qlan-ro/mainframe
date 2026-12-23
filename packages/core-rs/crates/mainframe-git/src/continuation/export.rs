@@ -1,17 +1,18 @@
 //! The source side: advertise destination tips, review and export a
 //! session's checkout, and recheck that it has not changed since review.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::capture::{Snapshot, commit_snapshot, snapshot};
 use super::exec::{MoveGit, is_exit_one};
 use super::guard::reject_special_entries;
 use super::receive::BUNDLE_REF;
 use super::repo::{RepoLayout, Scratch, head_commit, inspect};
-use super::review::{branch, changes, commits, fingerprint, ignored};
+use super::review::{branch, capped, changes, commits, fingerprint, ignored};
+use super::secrets;
 use super::{
-    ContinuationError, ContinuationManifest, ContinuationPayload, ContinuationResult,
-    ContinuationReview, DestinationAdvert, FORMAT_VERSION, MAX_ADVERTISED_TIPS, MAX_PAYLOAD_BYTES,
+    BundleFile, ChangeKind, ContinuationError, ContinuationManifest, ContinuationPayload,
+    ContinuationResult, ContinuationReview, DestinationAdvert, FORMAT_VERSION, MAX_ADVERTISED_TIPS,
     PreparedContinuation,
 };
 
@@ -51,6 +52,7 @@ struct Captured {
     snapshot: Snapshot,
     base: String,
     fingerprint: String,
+    root: PathBuf,
 }
 
 async fn capture(source_root: &Path, advert: &DestinationAdvert) -> ContinuationResult<Captured> {
@@ -78,6 +80,7 @@ async fn capture(source_root: &Path, advert: &DestinationAdvert) -> Continuation
         snapshot,
         base,
         fingerprint,
+        root: layout.root,
     })
 }
 
@@ -122,7 +125,7 @@ pub async fn prepare_continuation(
     let captured = capture(source_root, advert).await?;
     let manifest = manifest(&captured, &advert.object_format).await?;
     let bundle = write_bundle(&captured.scratch, &manifest).await?;
-    let review = review(&captured, manifest.clone(), bundle.len()).await?;
+    let review = review(&captured, manifest.clone(), bundle.bytes()).await?;
     Ok(PreparedContinuation {
         review,
         payload: ContinuationPayload { manifest, bundle },
@@ -161,41 +164,35 @@ async fn manifest(
 async fn write_bundle(
     scratch: &Scratch,
     manifest: &ContinuationManifest,
-) -> ContinuationResult<Vec<u8>> {
+) -> ContinuationResult<BundleFile> {
     let git = scratch.git();
     git.run(&["update-ref", BUNDLE_REF, &manifest.worktree_commit], None)
         .await?;
-    let path = scratch.path("continuation.bundle");
-    let path_arg = path.to_string_lossy();
     let exclude = format!("^{}", manifest.base);
-    git.run(
-        &["bundle", "create", "-q", &path_arg, BUNDLE_REF, &exclude],
-        None,
-    )
-    .await?;
-    let bytes = tokio::fs::metadata(&path).await?.len();
-    let bytes = usize::try_from(bytes).unwrap_or(usize::MAX);
-    if bytes > MAX_PAYLOAD_BYTES {
-        return Err(ContinuationError::PayloadTooLarge {
-            bytes,
-            limit: MAX_PAYLOAD_BYTES,
-        });
-    }
-    Ok(tokio::fs::read(&path).await?)
+    let create = ["bundle", "create", "-q", "-", BUNDLE_REF, &exclude];
+    git.piped(&create, BundleFile::temporary).await
 }
 
 async fn review(
     captured: &Captured,
     manifest: ContinuationManifest,
-    payload_bytes: usize,
+    payload_bytes: u64,
 ) -> ContinuationResult<ContinuationReview> {
     let git = &captured.staged;
     let snapshot = &captured.snapshot;
+    let unstaged = changes(git, &snapshot.index_tree, &snapshot.worktree_tree).await?;
+    let new_files: Vec<&str> = unstaged
+        .iter()
+        .filter(|change| change.kind == ChangeKind::Added)
+        .map(|change| change.path.as_str())
+        .collect();
+    let secrets = secrets::find(&captured.root, &new_files).await?;
     Ok(ContinuationReview {
         branch: branch(&captured.git).await,
         commits: commits(git, &manifest.base, &snapshot.head).await?,
-        staged: changes(git, &snapshot.head, &snapshot.index_tree).await?,
-        unstaged: changes(git, &snapshot.index_tree, &snapshot.worktree_tree).await?,
+        staged: capped(changes(git, &snapshot.head, &snapshot.index_tree).await?),
+        unstaged: capped(unstaged),
+        secrets: capped(secrets),
         ignored: ignored(&captured.git).await?,
         payload_bytes,
         manifest,
