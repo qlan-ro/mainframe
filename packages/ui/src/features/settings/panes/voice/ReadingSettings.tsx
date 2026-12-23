@@ -78,7 +78,7 @@ function SampleButton() {
       data-testid="voice-reading-sample"
       onClick={() => (playing ? stopReading() : void readAloud({ place: PLACE, reply: 'sample' }, SAMPLE))}
     >
-      {playing ? <SquareIcon /> : <Volume2Icon />}
+      {playing ? <SquareIcon className="fill-current" /> : <Volume2Icon />}
       {playing ? 'Stop' : 'Listen'}
     </Button>
   );
@@ -92,7 +92,7 @@ export function ReadingSettings() {
       <SettingRow title="Voice" description="More voices can be added in System Settings, under Accessibility.">
         <VoiceSelect />
       </SettingRow>
-      <SettingRow title="Speed" description="From the next paragraph on.">
+      <SettingRow title="Speed" description="A change applies from the next paragraph.">
         <RateSelect />
       </SettingRow>
       <SettingRow title="Try it" description={`“${SAMPLE}”`}>

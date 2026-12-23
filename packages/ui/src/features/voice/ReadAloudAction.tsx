@@ -25,7 +25,7 @@ export function ReadAloudAction() {
         className="text-live"
         onClick={stopReading}
       >
-        <SquareIcon />
+        <SquareIcon className="fill-current" />
       </ActionIconButton>
     );
   }
