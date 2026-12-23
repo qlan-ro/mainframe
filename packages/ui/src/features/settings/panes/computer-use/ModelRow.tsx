@@ -121,13 +121,7 @@ export function ModelRow({ port }: { port: number }) {
           data-testid="computer-use-model-popover"
           onOpenAutoFocus={(event) => event.preventDefault()}
         >
-          <SameAsChat
-            on={!chosen}
-            onPick={() => {
-              choose(null);
-              setOpen(false);
-            }}
-          />
+          <SameAsChat on={!chosen} onPick={() => choose(null)} />
           <ModelPicker {...menu} note={NOTE} onClose={() => setOpen(false)} />
         </PickerPopover>
       </Popover>
