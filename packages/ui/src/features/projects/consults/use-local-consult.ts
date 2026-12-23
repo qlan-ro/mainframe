@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import type { ConsultDraft, FileReference, ProjectBot } from '@qlan-ro/mainframe-types';
+import type { BotDirectory, ConsultDraft, FileReference, ProjectBot } from '@qlan-ro/mainframe-types';
 import { checkReferenceDestination } from '@/features/chat/file-reference/destination';
 import { projectBots } from '@/lib/api/project-bots';
 import { ConsultRefused } from '@/features/chat/composer/bot-mentions';
@@ -16,7 +16,7 @@ interface Source {
   coordinator?: string;
 }
 
-/** What a worker that takes bot questions only from the coordinator's chat answers any other session. */
+/** What a worker answers a chat that can't ask: on older workers, any chat but the coordinator's. */
 const HOME_ONLY = 'Reopen the current project Home.';
 
 /** What a session asks: from its own chat, after `messageId` when it has messages. */
@@ -38,9 +38,13 @@ export function useLocalConsult({ projectId, bots, conversation, coordinator }: 
     if (worker !== getActiveDaemon()) throw new Error('Worker changed.');
     return drafts.filter((d) => d.projectId === projectId);
   }
-  function explain(error: unknown, bot: ProjectBot, chatId: string) {
-    const isHome = bots.some((b) => b.coordinator && b.chatId === chatId);
-    if (isHome || !(error instanceof ApiRequestError) || error.message !== HOME_ONLY) return error;
+  function explain(error: unknown, bot: ProjectBot, chatId: string, directory: BotDirectory) {
+    if (!(error instanceof ApiRequestError) || error.message !== HOME_ONLY) return error;
+    if (directory.coordinatorRevision !== undefined)
+      return new ConsultRefused(
+        `An archived, temporary or moved chat can’t ask a bot. Ask ${bot.name} from another chat in this project.`,
+      );
+    if (bots.some((b) => b.coordinator && b.chatId === chatId)) return error;
     return new ConsultRefused(
       `This worker takes questions for ${bot.name} only from ${coordinator ?? 'the coordinator'}’s chat. Ask there, or update the worker.`,
     );
@@ -62,7 +66,7 @@ export function useLocalConsult({ projectId, bots, conversation, coordinator }: 
     const { id: requestId, messageId: anchor } = pending.current;
     const request = { requestId, homeChatId: chatId, messageId: anchor, question, draft, fileReference: file };
     const sent = await projectBots.consult(port, projectId, botId, request).catch((error: unknown) => {
-      throw explain(error, bot, chatId);
+      throw explain(error, bot, chatId, fresh);
     });
     if (worker !== getActiveDaemon()) return;
     pending.current = null;

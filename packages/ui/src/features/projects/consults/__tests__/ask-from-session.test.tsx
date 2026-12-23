@@ -103,14 +103,24 @@ it('starts the session first when the question comes from a draft, then asks fro
   expect(await screen.findByLabelText('Reply from Finch')).toHaveTextContent('@Finch Which date is right?');
 });
 
-it('keeps the question and says where to ask when the worker takes them only from the coordinator’s chat', async () => {
+it.each([
+  [
+    'an older worker, which takes them only from the coordinator’s chat',
+    directory,
+    'This worker takes questions for Finch only from Atlas’s chat. Ask there, or update the worker.',
+  ],
+  [
+    'a current worker, which refuses only a closed chat',
+    { ...directory, coordinatorRevision: 0 },
+    'An archived, temporary or moved chat can’t ask a bot. Ask Finch from another chat in this project.',
+  ],
+])('keeps the question and says where to ask when refused by %s', async (_, listed, message) => {
+  api.list.mockResolvedValue(listed);
   api.consult.mockRejectedValue(new ApiRequestError('Reopen the current project Home.', [], 409));
   mount(<Session />);
   await switchTo('ordinary');
   const field = await ask('Which date is right?');
-  expect(await screen.findByRole('alert')).toHaveTextContent(
-    'This worker takes questions for Finch only from Atlas’s chat. Ask there, or update the worker.',
-  );
+  expect(await screen.findByRole('alert')).toHaveTextContent(message);
   expect(fieldText(field)).toContain('Which date is right?');
   expect(screen.queryByLabelText('Reply from Finch')).toBeNull();
 });
