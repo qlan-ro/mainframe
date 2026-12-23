@@ -6,7 +6,7 @@ import { NO_PROJECT } from '../../projects/no-project';
 import type { LinkedTreeRow } from '../../projects/project-tree';
 import { applySessionFilters } from '../filter/apply-session-filters';
 import type { SessionRef } from '../navigation-turn';
-import { useOwnListReady, useWorkerIds } from '../runtime/use-worker-index';
+import { useOwnListReady, useSessionWorkerIds } from '../runtime/use-worker-index';
 import { sessionRef, useWorkerSessions, type WorkerEntry } from '../runtime/worker-sessions';
 import type { SessionItem } from '../view-model/chat-to-thread-custom';
 import { sessionStatus } from '../view-model/session-status';
@@ -72,7 +72,7 @@ function WorkerSource({ workerId, projects }: { workerId: string; projects: read
 export function WorkerSources({ projects }: { projects: readonly SidebarProject[] }) {
   const active = getActiveDaemon().id;
   const ready = useOwnListReady();
-  return useWorkerIds()
+  return useSessionWorkerIds()
     .filter((id) => id !== active || !ready)
     .map((id) => <WorkerSource key={id} workerId={id} projects={projects} />);
 }

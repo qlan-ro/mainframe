@@ -3,7 +3,6 @@ import { useEffect, useMemo } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import { useIsConnected } from '@/app/ConnectionStatusContext';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { isWorkspace } from '@/lib/daemon/workspace';
 import { useAfterFirstPaint } from '@/lib/after-first-paint';
 import { useStableList } from '@/lib/use-stable-list';
 import { useProjectsStore } from '@/store/projects';
@@ -11,6 +10,7 @@ import { useUnreadStore } from '@/store/unread-store';
 import { remoteDaemonsLoaded, useRemoteDaemons } from '../../daemon/use-daemon-registry';
 import { useDirectoryEntries } from '../../projects/bot-directory';
 import { LOCAL_WORKER } from '../../projects/placement/placement-store';
+import { useKnownWorkspaceIds } from '../../project-workers/known-workspaces';
 import { endOpening, useOpening } from '../navigation-turn';
 import { listedThreadItemsToSessionItems } from '../view-model/task-chats';
 import { useSessionListLoadState } from './list-load-state';
@@ -22,6 +22,13 @@ import { keepWorkers, recordWorker, useWorkerSessions, type WorkerBot } from './
 export function useWorkerIds(): string[] {
   const remotes = useRemoteDaemons();
   return useStableList(useMemo(() => [LOCAL_WORKER, ...remotes.map(({ id }) => id)], [remotes]));
+}
+
+/** Every worker with sessions of this person's: the paired ones, then the project workers opened on this device. */
+export function useSessionWorkerIds(): string[] {
+  const paired = useWorkerIds();
+  const projects = useKnownWorkspaceIds();
+  return useStableList(useMemo(() => [...paired, ...projects], [paired, projects]));
 }
 
 /** The active worker's own lists are in: until then its last known ones stand in. */
@@ -48,7 +55,7 @@ function useRecordActive(workerId: string): void {
   const ready = useOwnListReady();
   const connected = useIsConnected();
   useEffect(() => {
-    if (!ready || !connected || isWorkspace(workerId)) return;
+    if (!ready || !connected) return;
     const items = listedThreadItemsToSessionItems(threads).flatMap(({ remoteId, ...item }) =>
       remoteId ? [{ ...item, id: remoteId, remoteId }] : [],
     );
@@ -71,7 +78,7 @@ function useSettleOpening(workerId: string): void {
 
 export function useWorkerIndex(): void {
   const active = getActiveDaemon().id;
-  const workers = useWorkerIds();
+  const workers = useSessionWorkerIds();
   const painted = useAfterFirstPaint();
   useCarryUnread(active);
   useRecordActive(active);

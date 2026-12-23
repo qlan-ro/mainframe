@@ -7,7 +7,7 @@ import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { copyKey, linkedCopies, useSharedWork } from '../../cloud/workspace';
 import { listWorkerBindings, subscribeWorkerBindings } from '../run-on/worker-bindings';
 import { useWorkerSessions } from '../runtime/worker-sessions';
-import { useOwnListReady, useWorkerIds } from '../runtime/use-worker-index';
+import { useOwnListReady, useSessionWorkerIds } from '../runtime/use-worker-index';
 import type { SessionItem } from '../view-model/chat-to-thread-custom';
 import {
   mergeProjects,
@@ -45,7 +45,7 @@ function useLinks(projects: readonly SidebarProject[]) {
 /** Every project on every worker, most recently active first. */
 export function useSidebarProjects(own: readonly Project[], items: readonly SessionItem[]): SidebarProject[] {
   const active = getActiveDaemon().id;
-  const ids = useWorkerIds();
+  const ids = useSessionWorkerIds();
   const workers = useWorkerSessions((s) => s.workers);
   const ready = useOwnListReady();
   const connected = useIsConnected();
