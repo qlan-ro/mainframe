@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { launchTauriApp, closeTauriApp } from '../fixtures/app-tauri.js';
 import { daemonFetch } from '../fixtures/daemon.js';
+import { openModelPicker, pickModel } from '../helpers/tauri/model-picker.js';
 import { createTauriProject, createTauriChat, cleanupTauriProject } from '../helpers/tauri/setup.js';
 
 test('Sonnet effort choices follow the adapter catalog @real', async () => {
@@ -9,7 +10,7 @@ test('Sonnet effort choices follow the adapter catalog @real', async () => {
   try {
     project = await createTauriProject(app.page);
     await createTauriChat(app.page, project.projectId, 'default');
-    await app.page.getByTestId('composer-model-select').click();
+    await openModelPicker(app.page);
     const row = app.page
       .locator('[data-testid^="composer-model-select-option-"]')
       .filter({ hasText: /Sonnet/i })
@@ -18,7 +19,7 @@ test('Sonnet effort choices follow the adapter catalog @real', async () => {
     const testId = await row.getAttribute('data-testid');
     if (!testId) throw new Error('Sonnet model row has no test id');
     const id = testId.replace('composer-model-select-option-', '');
-    await row.click();
+    await pickModel(app.page, id);
     await expect(app.page.getByTestId(`composer-model-${id}-tuning`)).toBeVisible();
 
     const response = await daemonFetch('/api/adapters');

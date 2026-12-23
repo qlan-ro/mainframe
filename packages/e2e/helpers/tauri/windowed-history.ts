@@ -47,7 +47,7 @@ export async function seedWindowedHistory() {
 }
 
 /** A binary history frame: ten header bytes, the id of the request it answers, then the deflated updates. */
-function readBinaryFrame(bytes: Buffer): { id: string; size: number } {
+export function readBinaryFrame(bytes: Buffer): { id: string; size: number } {
   const idEnd = 10 + bytes.readUInt16BE(8);
   return { id: bytes.toString('utf8', 10, idEnd), size: inflateSync(bytes.subarray(idEnd)).byteLength };
 }

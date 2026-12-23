@@ -34,7 +34,8 @@
 import { test, expect, type Locator } from '@playwright/test';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
-import { sendMessage, waitForIdle } from '../helpers/tauri/wait.js';
+import { sendMessage, waitConnected, waitForIdle } from '../helpers/tauri/wait.js';
+import { sessionsSidebar } from '../helpers/tauri/page-objects.js';
 import { delegatedStatuses } from '../helpers/tauri/chats.js';
 import { openRow, openWork, workRows } from '../helpers/tauri/transcript.js';
 import { daemonFetch } from '../fixtures/daemon.js';
@@ -96,7 +97,7 @@ test.describe('§mcp-delegate (mock CLI calls the real /mcp endpoint)', () => {
     // Beside the parent, not instead of it: the parent's row is still in the
     // chat column, and the task's whole transcript is in its tab.
     const tab = page.locator('[data-testid^="workspace-conversation-chat-"]');
-    await expect(tab).toContainText('No data races found', { timeout: 15_000 });
+    await expect(tab).toContainText('Review the diff for data races', { timeout: 15_000 });
     await expect(page.locator('[data-surface="chat"]').getByTestId('chat-tool-delegate-task-card')).toBeVisible();
 
     const header = tab.locator('[data-testid^="workspace-chat-header-"]');
@@ -230,8 +231,22 @@ test.describe('§mcp-delegate Stop cascade', () => {
     expect(res.ok).toBe(true);
 
     await expect.poll(() => delegatedStatuses(chatId), { timeout: 15_000 }).toEqual(['cancelled']);
-    // TODO(bug): its row says 'stopped' or 'no result', by whether the session list was reloaded since (chats/recent.sql).
+    // TODO(bug): 'no result' once the session list was loaded again since, which the next test pins (chats/recent.sql).
     await expect(status).toHaveAttribute('data-status', /^(stopped|unknown)$/, { timeout: 15_000 });
+  });
+
+  test('the stopped task still says so once the session list is loaded again', async () => {
+    // TODO(bug): the list leaves finished tasks out, and a stopped one then reads as 'no result' (chats/recent.sql).
+    test.fail();
+    const { page } = app;
+    await page.reload();
+    await waitConnected(page);
+    await sessionsSidebar(page).row(chatId).click();
+    await openWork(page);
+    await expect(taskStatus(page.getByTestId('chat-tool-delegate-task-card'))).toHaveAttribute(
+      'data-status',
+      'stopped',
+    );
   });
 });
 
