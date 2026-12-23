@@ -136,9 +136,10 @@ export function EditorContextMenu({ filePath, viewRef, providers, lspConfig, chi
 
   const handleAddToMessage = useCallback(() => {
     const view = viewRef.current;
-    const ctx = cursorRef.current;
-    if (!view || !ctx) return;
-    addToDraft([{ kind: 'code', filePath, ...resolveCommentRange(view.state, ctx.line + 1), note: '' }]);
+    if (!view) return;
+    const { doc, selection } = view.state;
+    const line = doc.lineAt(selection.main.from).number;
+    addToDraft([{ kind: 'code', filePath, ...resolveCommentRange(view.state, line), note: '' }]);
   }, [filePath, viewRef, addToDraft]);
 
   // ── Quote reference ───────────────────────────────────────────────────────

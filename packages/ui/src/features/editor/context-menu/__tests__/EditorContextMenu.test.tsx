@@ -64,8 +64,11 @@ describe('EditorContextMenu — Add to message', () => {
     useDraftContent.setState({ byThread: {} });
   });
 
-  it('adds the selected lines to the message as a code annotation', () => {
-    addContext(viewOf(5, 10));
+  it.each([
+    { name: 'part of two lines', to: 10 },
+    { name: 'up to the start of the line after them', to: 14 },
+  ])('adds the selected lines to the message as a code annotation: $name', ({ to }) => {
+    addContext(viewOf(5, to));
     expect(draftItemsOf('thread-1')).toEqual([
       {
         id: expect.any(String),
