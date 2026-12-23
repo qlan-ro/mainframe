@@ -14,7 +14,7 @@ use crate::commands::{auth, daemons};
 use crate::personal_worker::PersonalWorkers;
 
 pub const LOCAL: &str = "local";
-const SSH: &str = "ssh:";
+pub const SSH: &str = "ssh:";
 
 pub fn find(app: &AppHandle, id: &str) -> Result<Worker, Failure> {
     if id == LOCAL {

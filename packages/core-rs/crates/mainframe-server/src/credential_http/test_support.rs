@@ -77,7 +77,12 @@ async fn record(
         headers: parts
             .headers
             .iter()
-            .map(|(name, value)| (name.to_string(), value.to_str().unwrap().to_string()))
+            .map(|(name, value)| {
+                (
+                    name.to_string(),
+                    String::from_utf8_lossy(value.as_bytes()).into_owned(),
+                )
+            })
             .collect(),
         body: String::from_utf8(body.to_vec()).unwrap(),
     };

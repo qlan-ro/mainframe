@@ -7,6 +7,7 @@ use super::failure::Failure;
 use super::keys;
 use super::text;
 use super::wire::{Action, Request, Rules};
+use super::workers::SSH;
 
 /// A worker as this Mac knows it. `host` is empty for this Mac itself.
 #[derive(Clone)]
@@ -16,6 +17,18 @@ pub struct Worker {
     pub name: String,
     pub host: Option<String>,
     pub daemon: std::sync::Arc<dyn Daemon>,
+}
+
+impl Worker {
+    /// A name can mean one computer to SSH and another one on the web.
+    pub fn address(&self) -> Option<String> {
+        let over = if self.id.starts_with(SSH) {
+            SSH
+        } else {
+            "https:"
+        };
+        self.host.as_ref().map(|host| format!("{over}{host}"))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

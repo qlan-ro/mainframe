@@ -124,7 +124,7 @@ pub fn daemons_remove(data_dir: Option<String>, id: String) {
         tracing::warn!(err = %e, "daemons_remove: write failed");
     }
     if let Err(e) = KnownWorkers::beside(&path).removed(&id) {
-        tracing::warn!(err = %e, "daemons_remove: worker id not forgotten");
+        tracing::warn!(err = %e, "daemons_remove: this address cannot be paired as the same worker");
     }
     // Best-effort keyring delete — log but do not propagate.
     match keyring::Entry::new(KEYRING_SERVICE, &id) {

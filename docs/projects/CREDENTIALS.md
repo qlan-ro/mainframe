@@ -163,7 +163,8 @@ The code is in `packages/app-tauri/src-tauri/src/credential_approval`, the page 
 - The private key is in the login keychain under the service `ro.qlan.mainframe.credential-approval`. Debug and QA builds use another entry, so they never touch the released app's key.
 - The main window can say which request to open, by worker and request id, and ask whether this Mac's key controls a worker. While one waits in the window, asking for another brings that window to the front and answers `already_open`. The main window cannot see the token or the key, sign or approve. Only the window `credential-approval` may call the commands that do, through its own capability file.
 - The app fetches the request itself, and again right before it signs. A different worker, key or field ends it without a signature.
-- The app remembers the worker id each paired entry gave first, in `credential-workers.json` in the data directory. It refuses with `other_worker` an id that changed or belongs to another entry, so a worker cannot show another one's request as its own. Pairing an entry again lets its id change once; until then the old id stays taken. The same computer paired twice can approve through one of the two entries only.
+- The app remembers the worker id each paired entry gave first, in `credential-workers.json` in the data directory. It refuses with `other_worker` an id that changed or belongs to another entry, so a worker cannot show another one's request as its own. Pairing an entry again lets its id change once. The old id stays with that entry and is refused everywhere else, because that worker may still obey this Mac's key. The ids of a removed entry stay taken too, and only a new entry for the same address can use them.
+- So a computer can approve only under the address it was first paired with, also after that entry was removed. The app has no way to confirm that a new address is the same computer. If the old address is gone, quit Mainframe and delete `credential-workers.json`. The app then forgets all ids and trusts the next one each entry gives, so check first that every paired worker is yours.
 - A worker reached over SSH or HTTPS can be approved for. One paired over plain HTTP cannot. A worker without strict auth takes its first key only from the app on that computer, so its changes are approved there.
 - A waiting request shows as a notification and stays under **Needs you** until it is decided. A project's page lists only the grants asked for that project.
 - On Linux and Windows the app has no approval window yet. Settings lists credentials there and can remove them, decline requests and take grants away.
@@ -314,7 +315,20 @@ Every chat has them on the `mainframe` MCP server, except a shared bot's: other 
 
 **What the agent cannot set.** The header that carries the value, `Authorization`, `Host` and the other connection headers, `Range` and `Accept-Encoding`, which could split or hide an echoed value, and the headers that turn a `GET` into another method.
 
-**What comes back.** The status, the headers without cookies, and up to about 14 KB of the body. The whole request has 30 seconds. The value is replaced by `[credential removed]` in headers and body: as it is and in percent, form, JSON, HTML, hex and Base64 encoding. A body that is compressed or not plain text is left out. A server can still return the value in a form nobody recognizes, for example backwards. The approved hosts are trusted not to.
+**What comes back.** The status, the headers without cookies, and up to about 14 KB of the body. The whole request has 30 seconds. The value is replaced by `[credential removed]` in headers and body: as it is and in percent, form, JSON, HTML, hex and Base64 encoding, also when it is broken into lines. The token of a Basic header counts as the value. A body or header that has the value under several of these encodings, or that is encoded more than eight times, is replaced as a whole by a text that says so. A body that is compressed or not plain text is left out.
+
+A server can still return the value in a form nobody recognizes. The approved hosts are trusted not to. Known ones are:
+
+- backwards, in pieces, or with other characters between its letters
+- an encoding inside Base64 or hex, such as Base64 of a JSON text that escapes a character of the value
+- compressed or encrypted text that is written as Base64 or hex, and other alphabets such as Base32 or quoted-printable
+- hex with separators other than spaces and colons, such as `0x73, 0x6b`
+- letters outside ASCII in the other case, by their HTML name (`&ntilde;`), as `\u{f1}`, or in a character set other than UTF-8 and Latin-1
+- numeric HTML entities with more than four leading zeros, in an answer that was cut
+- a value with backslashes, `%` or `&` of its own, under several encodings: most are found, not all
+- pieces of a very short value: Base64 and hex of fewer than six characters are recognized only as the whole token of a Basic header
+
+An agent can also guess. It sees whether a text was removed, so if a server repeats what the agent sends, the agent can try values until one is replaced. That finds a value of a few characters and no longer one. Use generated keys, not short passwords.
 
 The log has the chat, the credential's name, the host, the method and the status. It never has the path, the query, the headers or the body.
 

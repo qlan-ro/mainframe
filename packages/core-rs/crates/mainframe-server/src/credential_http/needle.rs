@@ -10,8 +10,37 @@ use super::readings::{WIDEST, readings};
 
 const BITS: usize = u64::BITS as usize;
 
-/// Maps the bytes that count as the same onto one of them.
-pub(super) type Fold = fn(u8) -> u8;
+/// Which bytes count as the same in one kind of text, and which ones may
+/// stand inside a value without being part of it.
+#[derive(Clone, Copy)]
+pub(super) struct Alphabet {
+    pub(super) fold: fn(u8) -> u8,
+    pub(super) skips: fn(u8) -> bool,
+}
+
+/// Any case, broken into lines. A form writes a space as `+`.
+pub(super) const TEXT: Alphabet = Alphabet {
+    fold: |byte| match byte {
+        b'+' => b' ',
+        byte => byte.to_ascii_lowercase(),
+    },
+    skips: |byte| matches!(byte, b'\r' | b'\n'),
+};
+
+pub(super) const HEX: Alphabet = Alphabet {
+    fold: |byte| byte.to_ascii_lowercase(),
+    skips: |byte| byte == b':' || byte.is_ascii_whitespace(),
+};
+
+/// The URL-safe alphabet differs in two characters.
+pub(super) const BASE64: Alphabet = Alphabet {
+    fold: |byte| match byte {
+        b'-' => b'+',
+        b'_' => b'/',
+        byte => byte,
+    },
+    skips: |byte| byte.is_ascii_whitespace(),
+};
 
 /// Bit `n` says that the first `n` bytes looked for are behind.
 type Places = Vec<u64>;
@@ -19,14 +48,9 @@ type Places = Vec<u64>;
 pub(super) struct Needle {
     len: usize,
     words: usize,
-    fold: Fold,
+    alphabet: Alphabet,
     /// For each of the 256 bytes, the places it can follow.
     follows: Zeroizing<Vec<u64>>,
-}
-
-/// Long lines may be broken inside a value.
-fn is_break(byte: u8) -> bool {
-    matches!(byte, b'\r' | b'\n')
 }
 
 fn add(places: &mut [u64], more: &[u64]) {
@@ -36,17 +60,17 @@ fn add(places: &mut [u64], more: &[u64]) {
 }
 
 impl Needle {
-    pub(super) fn new(wanted: &str, fold: Fold) -> Self {
+    pub(super) fn new(wanted: &str, alphabet: Alphabet) -> Self {
         let words = wanted.len() / BITS + 1;
         let mut follows = Zeroizing::new(vec![0; 256 * words]);
         for (place, byte) in wanted.bytes().enumerate() {
-            let row = usize::from(fold(byte)) * words;
+            let row = usize::from((alphabet.fold)(byte)) * words;
             follows[row + place / BITS] |= 1 << (place % BITS);
         }
         Self {
             len: wanted.len(),
             words,
-            fold,
+            alphabet,
             follows,
         }
     }
@@ -58,54 +82,70 @@ impl Needle {
     }
 
     fn follows(&self, byte: u8) -> &[u64] {
-        let row = usize::from((self.fold)(byte)) * self.words;
+        let row = usize::from((self.alphabet.fold)(byte)) * self.words;
         &self.follows[row..row + self.words]
     }
 
-    /// Where `places` lead over `byte`.
-    fn forward(&self, places: &mut [u64], byte: u8) {
+    /// Adds to `to` where the places in `from` lead over `byte`.
+    fn forward(&self, from: &[u64], byte: u8, to: &mut [u64]) {
         let mut carried = 0;
-        for (word, follows) in places.iter_mut().zip(self.follows(byte)) {
-            let moving = *word & follows;
-            *word = moving << 1 | carried;
+        for ((to, from), follows) in to.iter_mut().zip(from).zip(self.follows(byte)) {
+            let moving = from & follows;
+            *to |= moving << 1 | carried;
             carried = moving >> (BITS - 1);
         }
+        self.stay(from, byte, to);
     }
 
-    /// The places that lead to `places` over `byte`.
-    fn backward(&self, places: &mut [u64], byte: u8) {
-        let mut carried = 0;
-        for (word, follows) in places.iter_mut().zip(self.follows(byte)).rev() {
-            let next = *word << (BITS - 1);
-            *word = (*word >> 1 | carried) & follows;
-            carried = next;
+    /// Adds to `to` the places that lead to those in `from` over `byte`.
+    fn backward(&self, from: &[u64], byte: u8, to: &mut [u64]) {
+        let follows = self.follows(byte);
+        for ((to, from), follows) in to.iter_mut().zip(from).zip(follows) {
+            *to |= from >> 1 & follows;
+        }
+        for ((to, above), follows) in to.iter_mut().zip(&from[1..]).zip(follows) {
+            *to |= above << (BITS - 1) & follows;
+        }
+        self.stay(from, byte, to);
+    }
+
+    /// A byte to skip leads from every place but the first to itself.
+    fn stay(&self, from: &[u64], byte: u8, to: &mut [u64]) {
+        if (self.alphabet.skips)(byte) {
+            add(&mut to[1..], &from[1..]);
+            to[0] |= from[0] & !1;
         }
     }
 
     /// For each byte of `text`, whether an appearance starts there.
     pub(super) fn starts(&self, text: &[u8]) -> Vec<bool> {
         let mut starts = vec![false; text.len()];
-        let mut after = VecDeque::from([self.only(self.len)]);
+        let mut after = VecDeque::from(vec![vec![0; self.words]; WIDEST + 1]);
+        after[0] = self.only(self.len);
         for at in (0..text.len()).rev() {
-            let mut places = if is_break(text[at]) {
-                let mut skipped = after[0].clone();
-                skipped[0] &= !1;
-                skipped
-            } else {
-                self.only(self.len)
-            };
+            let mut places = after.pop_back().unwrap_or_default();
+            places.fill(0);
+            places[self.len / BITS] = 1 << (self.len % BITS);
             for reading in readings(&text[at..]) {
-                let mut before = after[reading.used - 1].clone();
-                for byte in reading.bytes().iter().rev() {
-                    self.backward(&mut before, *byte);
+                let from = &after[reading.used - 1];
+                match reading.bytes() {
+                    [byte] => self.backward(from, *byte, &mut places),
+                    bytes => add(&mut places, &self.before(from.clone(), bytes)),
                 }
-                add(&mut places, &before);
             }
             starts[at] = places[0] & 1 == 1;
             after.push_front(places);
-            after.truncate(WIDEST);
         }
         starts
+    }
+
+    /// The places that lead to `places` over all of `bytes`.
+    fn before(&self, places: Places, bytes: &[u8]) -> Places {
+        bytes.iter().rev().fold(places, |places, byte| {
+            let mut before = vec![0; self.words];
+            self.backward(&places, *byte, &mut before);
+            before
+        })
     }
 
     /// Where the longest appearance that starts at the start of `text` ends.
@@ -122,22 +162,23 @@ impl Needle {
                 places[whole] &= !last;
             }
             for reading in readings(&text[at..]) {
-                let mut next = places.clone();
-                for byte in reading.bytes() {
-                    self.forward(&mut next, *byte);
-                }
+                let next = self.after(places.clone(), reading.bytes());
                 if next.iter().any(|word| *word != 0) {
                     add(&mut ahead[reading.used - 1], &next);
                     reached = reached.max(at + reading.used);
                 }
             }
-            if text.get(at).copied().is_some_and(is_break) {
-                places[0] &= !1;
-                add(&mut ahead[0], &places);
-                reached = reached.max(at + 1);
-            }
             at += 1;
         }
         longest
+    }
+
+    /// Where `places` lead over all of `bytes`.
+    fn after(&self, places: Places, bytes: &[u8]) -> Places {
+        bytes.iter().fold(places, |places, byte| {
+            let mut after = vec![0; self.words];
+            self.forward(&places, *byte, &mut after);
+            after
+        })
     }
 }
