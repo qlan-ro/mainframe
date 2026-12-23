@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Bot, Lock, Sparkles, Users } from 'lucide-react';
+import { Bot, Brain, Lock, Users } from 'lucide-react';
 import type { ProjectBot } from '@qlan-ro/mainframe-types';
 import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { useChatExtrasSelector } from '@/features/chat/runtime/chat-extras';
@@ -12,6 +12,7 @@ import { useBotDirectory } from './bot-directory';
 import { ConsultReturn } from './consults/ConsultReturn';
 import { ConsultScope } from './consults/ConsultScope';
 import { ProjectOverview } from './ProjectOverview';
+import { WithProjectSettings } from './settings/WithProjectSettings';
 
 interface Props {
   children: ReactNode;
@@ -19,7 +20,7 @@ interface Props {
 }
 
 function BotTitle({ bot, projectName }: { bot: ProjectBot; projectName: string }) {
-  const Icon = bot.coordinator ? Sparkles : Bot;
+  const Icon = bot.coordinator ? Brain : Bot;
   const Audience = bot.shared ? Users : Lock;
   const worker = getActiveDaemon();
   return (
@@ -55,7 +56,7 @@ function ProjectConversation({ projectId, conversation, children }: Props & { pr
     );
   if (!data || !bot || !project) return children;
   return (
-    <div data-testid="bot-workspace" className="flex min-h-0 min-w-0 flex-1">
+    <WithProjectSettings project={project} home={bot.coordinator}>
       {bot.coordinator && <ProjectOverview key={projectId} project={project} directory={data} />}
       <section
         aria-label={`Conversation with ${bot.name}`}
@@ -65,7 +66,7 @@ function ProjectConversation({ projectId, conversation, children }: Props & { pr
         <BotTitle bot={bot} projectName={project.name} />
         <BotThreadName value={bot.name}>{children}</BotThreadName>
       </section>
-    </div>
+    </WithProjectSettings>
   );
 }
 

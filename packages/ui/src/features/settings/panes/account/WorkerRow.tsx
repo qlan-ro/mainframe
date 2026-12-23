@@ -1,4 +1,4 @@
-import { LockIcon, MessagesSquareIcon, PencilIcon, SparklesIcon, Trash2Icon } from 'lucide-react';
+import { CpuIcon, LockIcon, MessagesSquareIcon, PencilIcon, Trash2Icon } from 'lucide-react';
 import type { DaemonMeta } from '@qlan-ro/mainframe-types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -50,7 +50,7 @@ function WorkerMenu({ d, shown, onShow, onRename, onRepair, onRemove, onProvider
           </DropdownMenuItem>
           {onProviders && (
             <DropdownMenuItem data-testid={`${id}-providers`} onSelect={() => onProviders(d)}>
-              <SparklesIcon />
+              <CpuIcon />
               AI providers…
             </DropdownMenuItem>
           )}

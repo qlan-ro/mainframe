@@ -1,0 +1,175 @@
+import { lazy, Suspense, useEffect, useRef, useState, type ComponentProps } from 'react';
+import { PlusIcon } from 'lucide-react';
+import type { BotDirectory, Project, ProjectBot } from '@qlan-ro/mainframe-types';
+import { Button } from '@/components/ui/button';
+import type { useProjectKnowledge } from '../../cloud/project-knowledge';
+import { useDaemonPort } from '../../sessions/runtime/daemon-port-context';
+import { openDirectConversation } from '../../shared-bots/api';
+import { useAudience, type Audience, type Scope } from '../../shared-bots/audience';
+import { useSharedBotList, type BotList } from '../../shared-bots/bots';
+import { refreshBots, useOpenBot } from '../bot-directory';
+import { NewBotDialog } from '../NewBotDialog';
+import { useProjectSettings } from '../project-settings-store';
+import { BotDialogs, type Asked } from './BotDialogs';
+import { BotMenu } from './BotMenu';
+import type { BotRow } from './bot-rows';
+import { BotTable } from './BotTable';
+import { CoordinatorSettings } from './CoordinatorSettings';
+import { Failure } from './Failure';
+import { TabAction } from './tab-action';
+import { useBotRows } from './use-bot-rows';
+import type { Waiting } from './use-waiting';
+
+const Templates = lazy(async () => ({ default: (await import('../../bot-templates')).BotTemplates }));
+
+interface Props {
+  project: Project;
+  directory: BotDirectory;
+  access: ReturnType<typeof useProjectKnowledge>;
+  waiting?: Waiting;
+  memoryKey: string;
+  reload: () => void;
+  showGeneral: () => void;
+}
+
+function SharedStatus({ waiting, list }: { waiting?: Waiting; list?: BotList }) {
+  if (waiting ? waiting.state === 'loading' : !list || list.status === 'loading')
+    return (
+      <p role="status" className="text-sm text-muted-foreground">
+        Loading shared bots…
+      </p>
+    );
+  if (waiting)
+    return (
+      <p role="status" className="text-sm text-muted-foreground" data-testid="shared-bots-waiting">
+        Shared bots and templates appear when Mainframe Cloud is reachable.
+      </p>
+    );
+  if (list?.status !== 'failed') return null;
+  return <Failure>Couldn’t load shared bots. They’ll appear when the project reconnects.</Failure>;
+}
+
+type TemplatesProps = Omit<ComponentProps<typeof Templates>, 'project' | 'transport'> & {
+  access: NonNullable<Props['access']>;
+};
+
+function SharedTemplates({ access, ...props }: TemplatesProps) {
+  return (
+    <Suspense
+      fallback={
+        <p role="status" className="py-5 text-sm text-muted-foreground">
+          Loading templates…
+        </p>
+      }
+    >
+      <Templates
+        key={access.project.membershipId}
+        project={access.project}
+        transport={access.account.transport}
+        {...props}
+      />
+    </Suspense>
+  );
+}
+
+function AddBot({ projectId }: { projectId: string }) {
+  const [adding, add] = useState(false);
+  return (
+    <TabAction>
+      <Button size="sm" data-testid="project-bots-add" onClick={() => add(true)}>
+        <PlusIcon />
+        New bot…
+      </Button>
+      {adding && <NewBotDialog id={projectId} close={() => add(false)} />}
+    </TabAction>
+  );
+}
+
+function OnlyBot({ name }: { name: string }) {
+  return (
+    <p className="text-sm text-muted-foreground" data-testid="project-bots-empty">
+      {name} is the only bot here. Add another for work that needs its own instructions or model.
+    </p>
+  );
+}
+
+function useOpenRow(projectId: string) {
+  const openBot = useOpenBot();
+  return (row: BotRow) => {
+    if (row.shared) openDirectConversation(projectId, row.id);
+    else void openBot(projectId, row.remote ?? row.bot);
+  };
+}
+
+/** Brings the coordinator's settings into view when its pencil or the header asks for them. */
+function useCoordinatorTarget(ready: boolean) {
+  const target = useRef<HTMLButtonElement>(null);
+  const { coordinatorAsked, coordinatorShown } = useProjectSettings();
+  useEffect(() => {
+    if (!coordinatorAsked || !ready) return;
+    target.current?.scrollIntoView({ block: 'center' });
+    target.current?.focus();
+    coordinatorShown();
+  }, [coordinatorAsked, coordinatorShown, ready]);
+  return target;
+}
+
+function Bots(props: Props & { audience?: Audience; list?: BotList }) {
+  const { project, directory, access, waiting, audience, list } = props;
+  const port = useDaemonPort();
+  const open = useOpenRow(project.id);
+  const { rows, origin, reload } = useBotRows(project.id, directory, audience);
+  const [asked, ask] = useState<Asked>();
+  const [sharing, share] = useState<ProjectBot>();
+  const openCoordinator = useProjectSettings((s) => s.openCoordinator);
+  const coordinator = rows.find((row) => row.kind === 'coordinator')?.bot;
+  const shareable = rows.flatMap((row) => (row.kind === 'private' && row.bot ? [row.bot] : []));
+  const settings = useCoordinatorTarget(!!coordinator);
+
+  function edit(row: BotRow) {
+    if (row.kind === 'coordinator') openCoordinator(project.id);
+    else ask({ what: row.shared ? 'about' : 'edit', row });
+  }
+  function changed(row: BotRow) {
+    void refreshBots(port, project.id, row.everywhere);
+    reload();
+  }
+  return (
+    <div data-testid="project-bots">
+      <AddBot projectId={project.id} />
+      <div className="grid gap-3 pb-5">
+        <BotTable
+          rows={rows}
+          open={open}
+          edit={edit}
+          menu={(row) => (
+            <BotMenu row={row} role={waiting ? 'unknown' : access?.project.role} ask={ask} share={share} />
+          )}
+        />
+        {rows.length === 1 && <OnlyBot name={rows[0]!.name} />}
+        {(access || waiting) && <SharedStatus waiting={waiting} list={list} />}
+      </div>
+      {coordinator && <CoordinatorSettings {...props} coordinator={coordinator} origin={origin} firstRef={settings} />}
+      {access && (
+        <SharedTemplates
+          access={access}
+          bots={shareable}
+          sharing={sharing}
+          onShareClosed={() => share(undefined)}
+          localId={project.id}
+          port={port}
+        />
+      )}
+      <BotDialogs {...props} asked={asked} origin={origin} close={() => ask(undefined)} changed={changed} />
+    </div>
+  );
+}
+
+function SharedProjectBots({ scope, ...props }: Props & { scope: Scope; list?: BotList }) {
+  return <Bots {...props} audience={useAudience(scope)} />;
+}
+
+export function BotsTab(props: Props) {
+  const { scope, list } = useSharedBotList(props.project.id);
+  return scope ? <SharedProjectBots {...props} scope={scope} list={list} /> : <Bots {...props} />;
+}

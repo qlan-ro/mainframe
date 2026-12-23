@@ -28,6 +28,7 @@ import { useSyncExternalStore } from 'react';
 import { browserQuery } from '@/lib/api/browser-query';
 import { getActiveDaemon, subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
 import { daemonTarget, peekRemoteDaemons } from '@/features/daemon/use-daemon-registry';
+import { createBotChanges, type BotChanges } from '../bot-changes';
 import { LOCAL_WORKER } from './placement-store';
 
 const TIMEOUT_MS = 8000;
@@ -91,6 +92,7 @@ export interface WorkerApi {
   create(projectId: string, input: NewProjectBot): Promise<ProjectBot>;
   skills(projectId: string, adapterId: string): Promise<BotSkill[]>;
   saveSettings(projectId: string, botId: string, input: BotSettingsUpdate): Promise<ProjectBot>;
+  changes: BotChanges;
   open(projectId: string, botId: string, adapterId?: string): Promise<Chat>;
   chat(chatId: string): Promise<Chat>;
   messages(chatId: string): Promise<ChatHistoryPayload>;
@@ -126,6 +128,13 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
     create: (projectId, input) => call(bots.create(0, projectId, input)),
     skills: (projectId, adapterId) => call(bots.skills(0, projectId, adapterId)),
     saveSettings: (projectId, botId, input) => call(bots.saveSettings(0, projectId, botId, input)),
+    changes: createBotChanges(
+      {
+        apiBase: http.apiBase,
+        request: <T>(...args: Parameters<typeof http.request>) => call(http.request<T>(...args)),
+      },
+      target.label,
+    ),
     open: (projectId, botId, adapterId) => call(bots.open(0, projectId, botId, { adapterId })),
     chat: (chatId) => call(http.request<Chat>('GET', chatUrl(chatId))),
     messages: (chatId) => call(http.request<ChatHistoryPayload>('GET', `${chatUrl(chatId)}/messages`)),
