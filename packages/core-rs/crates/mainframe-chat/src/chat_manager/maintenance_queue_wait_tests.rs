@@ -217,3 +217,35 @@ async fn keeps_pending_input_after_failure(test_session: fn() -> IdleTestSession
         );
     }
 }
+
+#[tokio::test]
+async fn what_waited_when_a_bot_was_removed_stays_and_can_be_taken_back() {
+    let (manager, deps, session) = fixture(IdleTestSession::new()).await;
+    let id = manager
+        .enqueue_maintenance_input("c", "held", None, None)
+        .await
+        .unwrap();
+    let db = deps.store.idle_db.get().unwrap();
+    db.call_blocking(|d| {
+        d.connection().execute(
+            "INSERT INTO project_bots(id,project_id,name,coordinator,instructions,delegation,chat_id,created_at,removed_at)
+             VALUES ('b','p1','Scout',0,'','ask','c','','now')",
+            [],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+
+    manager.drain_maintenance_queue("c").await.unwrap();
+    // A drain that finds the queue ready again schedules another one.
+    for _ in 0..20 {
+        tokio::task::yield_now().await;
+    }
+    assert!(session.sent.lock_recover().is_empty());
+    let queued = manager.get_queued_for_chat("c");
+    assert_eq!(queued[0].pause_reason.as_deref(), Some("Scout was removed"));
+    assert_eq!(deps.idle_queue_list("c").unwrap().len(), 1);
+    assert!(manager.resume_maintenance_queue("c").await.is_err());
+    assert!(manager.cancel_queued_message("c", &id).await.unwrap());
+    assert!(manager.get_queued_for_chat("c").is_empty());
+}

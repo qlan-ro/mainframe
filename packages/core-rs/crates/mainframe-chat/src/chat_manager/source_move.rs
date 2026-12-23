@@ -3,6 +3,13 @@
 use super::*;
 use mainframe_types::sync::LockExt as _;
 
+/// Why a chat takes no more input.
+enum ReadOnly {
+    Moved,
+    /// The removed bot's name.
+    Removed(String),
+}
+
 impl ChatManager {
     /// Holds `chat_id`'s input lock while it is idle. Every send, queued input
     /// and task result waits on the returned guard; once
@@ -21,15 +28,60 @@ impl ChatManager {
         Ok(guard)
     }
 
+    /// Waits for `chat_id`'s input lock whatever the chat is doing, for a
+    /// source that already moved.
+    pub async fn lock_moved_source(&self, chat_id: &str) -> tokio::sync::OwnedMutexGuard<()> {
+        self.handoff_locks
+            .acquire(&format!("maintenance:{chat_id}"))
+            .await
+    }
+
+    /// Ends the provider session of a chat that moved: its agent's timers live
+    /// there and would start turns on the original. `_held` is the chat's
+    /// input lock. A session that will not stop keeps its handle, so a later
+    /// call tries again.
+    pub async fn stop_moved_source(&self, chat_id: &str, _held: &tokio::sync::OwnedMutexGuard<()>) {
+        self.lifecycle.orchestration().stopping(chat_id).await;
+        if let Err(error) = self.lifecycle.stop_with_tasks(chat_id).await {
+            tracing::warn!(chat_id, %error, "a moved session did not stop");
+        }
+    }
+
     pub(super) fn refuse_if_read_only(&self, chat_id: &str) -> Result<(), SendError> {
-        let message = if self.shared.deps.session_move(chat_id)?.is_some() {
-            "This session moved to another worker. Continue it there.".to_owned()
-        } else if let Some(bot) = self.shared.deps.removed_bot(chat_id)? {
-            format!("{bot} was removed. You can still read this conversation.")
-        } else {
-            return Ok(());
+        let message = match self.read_only(chat_id)? {
+            None => return Ok(()),
+            Some(ReadOnly::Moved) => {
+                "This session moved to another worker. Continue it there.".to_owned()
+            }
+            Some(ReadOnly::Removed(bot)) => {
+                format!("{bot} was removed. You can still read this conversation.")
+            }
         };
         Err(AdapterError::DeliveryRejected(message).into())
+    }
+
+    /// Pauses the queue of a chat that takes no more input, so what waits in
+    /// it can still be copied or removed. True when it did.
+    pub(super) fn pause_if_read_only(&self, chat_id: &str) -> Result<bool, SendError> {
+        let reason = match self.read_only(chat_id)? {
+            None => return Ok(false),
+            Some(ReadOnly::Moved) => "This session moved".to_owned(),
+            Some(ReadOnly::Removed(bot)) => format!("{bot} was removed"),
+        };
+        // A result let past an earlier pause would otherwise be tried forever.
+        self.shared.drop_pause_overrides(chat_id);
+        if self.shared.pause_maintenance_queue(chat_id, &reason) {
+            self.notify_queue_changed(chat_id);
+        }
+        Ok(true)
+    }
+
+    fn read_only(&self, chat_id: &str) -> Result<Option<ReadOnly>, SendError> {
+        let deps = &self.shared.deps;
+        if deps.session_move(chat_id)?.is_some() {
+            return Ok(Some(ReadOnly::Moved));
+        }
+        Ok(deps.removed_bot(chat_id)?.map(ReadOnly::Removed))
     }
 
     fn move_blocker(&self, chat_id: &str) -> Result<Option<&'static str>, SendError> {

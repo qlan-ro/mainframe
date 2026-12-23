@@ -72,6 +72,11 @@ macro_rules! idle_store_methods {
             let chat_id = chat_id.to_owned();
             self.idle_call(move |d| mainframe_db::session_moves::get(d.connection(), &chat_id))
         }
+        fn removed_bot(&self, chat_id: &str) -> Result<Option<String>, SeamError> {
+            crate::test_support::storage_call("removed_bot");
+            let chat_id = chat_id.to_owned();
+            self.idle_call(move |d| d.project_bots.removed_bot(&chat_id))
+        }
         fn withdraw_move_request(&self, chat_id: &str) -> Result<bool, SeamError> {
             crate::test_support::storage_call("withdraw_move_request");
             let chat_id = chat_id.to_owned();
