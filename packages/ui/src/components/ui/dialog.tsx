@@ -66,7 +66,7 @@ function DialogContent({
                 built-in close of whatever dialog is open. */}
             <Button
               variant="ghost"
-              className={cn('absolute top-4 right-4', closeButtonClassName)}
+              className={cn('absolute top-4.5 right-4', closeButtonClassName)}
               size="icon-sm"
               data-testid="dialog-close"
             >

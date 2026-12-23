@@ -156,7 +156,7 @@ function CopyTemplateForm({
           <DialogFooter>
             <Button
               type="button"
-              variant="secondary"
+              variant="outline"
               onClick={onClose}
               disabled={busy}
               data-testid="bot-template-copy-cancel"

@@ -118,7 +118,7 @@ export function WorktreeNewForm({
 
       {/* Actions */}
       <div className="flex items-center justify-end gap-1.5">
-        <Button variant="ghost" size="sm" data-testid="composer-worktree-cancel" onClick={onCancel}>
+        <Button variant="outline" size="sm" data-testid="composer-worktree-cancel" onClick={onCancel}>
           Cancel
         </Button>
         <Button size="sm" data-testid="composer-worktree-enable" disabled={!canSubmit} onClick={handleEnable}>

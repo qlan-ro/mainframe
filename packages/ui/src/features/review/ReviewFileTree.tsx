@@ -77,8 +77,8 @@ export function ReviewFileTree({ files, selectedFile, onSelectFile, viewedFiles 
                 type="button"
                 data-testid={`review-file-row-${f.path}`}
                 onClick={() => onSelectFile(f.path)}
-                className={`mb-px flex w-full items-center gap-2.5 rounded-md border-none px-2.5 py-1.5 text-left hover:bg-accent ${
-                  isSelected ? 'bg-sidebar-selection' : 'bg-transparent'
+                className={`mb-px flex w-full items-center gap-2.5 rounded-md border-none px-2.5 py-1.5 text-left ${
+                  isSelected ? 'bg-chrome-selected' : 'bg-transparent hover:bg-accent'
                 } ${isViewed && !isSelected ? 'opacity-55' : ''}`}
               >
                 {f.status && (

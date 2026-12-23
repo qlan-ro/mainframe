@@ -90,7 +90,7 @@ test.describe('§directory-picker Open, browse, select, confirm', () => {
     await openCreateProjectDialog(page);
     await openPicker(page);
 
-    await expect(page.getByText('Select Project Directory')).toBeVisible();
+    await expect(page.getByText('Select project directory')).toBeVisible();
     await expect(page.getByTestId('directory-picker-path-input')).toHaveValue('~');
   });
 
