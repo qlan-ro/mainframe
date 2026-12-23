@@ -3,13 +3,10 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::extract::{Path, Query, State};
-use axum::http::StatusCode;
 use axum::middleware::from_fn;
 use axum::response::Response;
 use axum::routing::{get, post};
-use mainframe_chat::chat_manager::{PromptRoute, PromptSubmission};
 use mainframe_db::{ConsultQuestion, ConsultReservation};
-use mainframe_types::content::LeafContent;
 use mainframe_types::file_reference::FileReference;
 use mainframe_types::project_bots::ProjectBot;
 use mainframe_types::turn_context::TurnContext;
@@ -36,7 +33,12 @@ use context::{DraftRef, drafts, prompt};
 mod checks;
 #[path = "project_bot_handoffs.rs"]
 mod handoffs;
+#[path = "project_bot_questions.rs"]
+mod questions;
+pub(super) use checks::check_project;
 use checks::{check_consult, check_message_id};
+pub(super) use questions::ask_once;
+use questions::was_asked;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -48,6 +50,7 @@ struct ConsultBody {
     draft: Option<DraftRef>,
     file_reference: Option<FileReference>,
     project_instructions: Option<String>,
+    project_knowledge: Option<Vec<String>>,
 }
 
 impl ConsultBody {
@@ -55,6 +58,7 @@ impl ConsultBody {
         TurnContext {
             file_reference: self.file_reference.clone(),
             project_instructions: self.project_instructions.clone(),
+            project_knowledge: self.project_knowledge.clone(),
             ..TurnContext::default()
         }
     }
@@ -93,49 +97,6 @@ async fn list(
         })
         .await?;
     rows.map(ok).ok_or_else(wrong_home)
-}
-
-/// Sends `prompt` as the chat's message keyed by `key` unless it already went.
-/// `turn_context` reaches the provider on that turn only.
-pub(super) async fn ask_once(
-    ctx: &AppCtx,
-    chat_id: &str,
-    key: &str,
-    prompt: String,
-    turn_context: TurnContext,
-) -> Result<(), ApiError> {
-    if was_asked(ctx, chat_id, key).await? {
-        return Ok(());
-    }
-    let message_id = crate::acp_ws::keyed_message_id(chat_id, key);
-    let submission = PromptSubmission {
-        content: vec![LeafContent::Text {
-            text: prompt.clone(),
-            parent_tool_use_id: None,
-        }],
-        text: prompt,
-        attachment_ids: None,
-        invocation: None,
-        route: PromptRoute::Hold,
-        message_id: Some(message_id),
-        turn_context: Some(turn_context),
-    };
-    ctx.chat
-        .chat_manager
-        .submit_prompt(chat_id, submission)
-        .await
-        .map_err(|e| unavailable(&e))?;
-    Ok(())
-}
-
-fn unavailable(error: &dyn std::fmt::Display) -> ApiError {
-    ApiError::new(StatusCode::SERVICE_UNAVAILABLE, error.to_string())
-}
-
-async fn was_asked(ctx: &AppCtx, chat_id: &str, key: &str) -> Result<bool, ApiError> {
-    let message_id = crate::acp_ws::keyed_message_id(chat_id, key);
-    let status = ctx.chat.chat_manager.prompt_status(chat_id, &message_id);
-    Ok(status.await.map_err(|e| unavailable(&e))?.is_some())
 }
 
 async fn reserve(

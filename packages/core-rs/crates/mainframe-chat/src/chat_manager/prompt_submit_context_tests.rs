@@ -73,6 +73,26 @@ async fn a_queued_prompt_goes_out_with_its_context_and_the_queue_never_stores_it
     }
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_follow_up_queued_in_a_consult_keeps_the_projects_rules() {
+    let (manager, deps, session) = busy().await;
+    *deps.store.bot.lock_recover() = Some(Ok(TurnInstructions {
+        bot_name: "Finch".into(),
+        consult: true,
+        ..TurnInstructions::default()
+    }));
+    let submission = with_context(PromptRoute::Hold, private());
+    let (_, watch) = held(manager.submit_prompt("c", submission).await.unwrap());
+    assert!(queued(&manager).private_context);
+    finish_turn(&session, false);
+    assert_eq!(settle(watch).await, PromptPhase::Inserted);
+    let sent = session.sent.lock_recover()[1].0.clone();
+    assert!(
+        sent.contains("Ships on Fridays") && !sent.contains("Prefers tabs"),
+        "{sent}"
+    );
+}
+
 /// The runtime runs `/name` only at the start of the message.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_provider_command_goes_out_bare_and_other_text_keeps_its_context() {

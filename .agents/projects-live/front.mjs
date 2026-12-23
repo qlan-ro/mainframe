@@ -1,6 +1,6 @@
 /**
  * Two loopback servers: a stand-in for GitHub sign-in, and a TLS front that routes the hostnames of project workspaces
- * and shared bots the way an operator's proxy does. Only a debug Cloud built with `stub-sign-in` takes this GitHub.
+ * and shared bots the way an operator's proxy does. It also serves the sample repository. Only a debug Cloud built with `stub-sign-in` takes this GitHub.
  */
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
@@ -8,6 +8,7 @@ import http from 'node:http';
 import https from 'node:https';
 import { connect } from 'node:net';
 import path from 'node:path';
+import { serveGit } from './git-host.mjs';
 import { PEOPLE, PORTS, RUN, WORKER_DOMAIN } from './setup.mjs';
 
 const codes = new Map();
@@ -85,6 +86,7 @@ function portFor({ headers, url }) {
 }
 
 function forward(request, response) {
+  if (serveGit(request, response)) return;
   const port = portFor(request);
   if (!port) return send(response, 404, { error: 'Unknown host' });
   const { method, headers, url } = request;

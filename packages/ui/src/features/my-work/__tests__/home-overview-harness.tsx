@@ -6,6 +6,7 @@ import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-cont
 import { useProjectsStore } from '@/store/projects';
 import { useCloudAccount, type Account } from '../../cloud/account';
 import { useKnownCloud } from '../../cloud/known';
+import { claimNotes, releaseNotes } from '../../cloud/notes-owner';
 import { CloudSync, refreshCloud } from '../../cloud/workspace';
 import {
   createMockCloudApi,
@@ -70,8 +71,12 @@ async function share(next?: Parameters<typeof workspaceAnswer>[0], artifacts: Re
     },
   };
   await act(async () => {
+    if (next) claimNotes(jamesMember.id);
+    else {
+      releaseNotes();
+      useKnownCloud.setState({ known: null });
+    }
     useCloudAccount.setState({ account: next ? account : null });
-    if (!next) useKnownCloud.setState({ known: null });
   });
 }
 
@@ -108,6 +113,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   useCloudAccount.setState({ account: null });
   useKnownCloud.setState({ known: null });
+  releaseNotes();
   localStorage.clear();
 });
 

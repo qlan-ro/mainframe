@@ -38,7 +38,8 @@ async fn failed_resume_then_retry_replays_and_caches_history() {
 
     fixture.history.fail.store(false, Ordering::SeqCst);
     request(2);
-    let retried = drain(&mut rx).await;
+    let mut retried = vec![next_frame(&mut rx).await];
+    retried.extend(drain(&mut rx).await);
     let reply = retried
         .iter()
         .find(|frame| frame["id"] == 2)

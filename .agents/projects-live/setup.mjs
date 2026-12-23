@@ -13,6 +13,8 @@ export const RUN = realpathSync(wanted);
 
 export const PORTS = { cloud: base, queue: base + 1, github: base + 2, tls: base + 3 };
 export const WORKER_DOMAIN = 'workers.test';
+/** What every clone has as its `origin`. */
+export const GIT_URL = `https://localhost:${PORTS.tls}/git/storefront.git`;
 export const CLOUD_URL = `http://127.0.0.1:${PORTS.cloud}`;
 
 export const PEOPLE = [
@@ -46,7 +48,7 @@ function blockRealTools() {
 }
 
 const git = (cwd, ...args) => execFileSync('/usr/bin/git', args, { cwd, stdio: 'pipe', env: gitEnv(homeOf('seed')) });
-const gitEnv = (home) => ({ HOME: home, PATH: '/usr/bin:/bin', GIT_CONFIG_NOSYSTEM: '1' });
+export const gitEnv = (home) => ({ HOME: home, PATH: '/usr/bin:/bin', GIT_CONFIG_NOSYSTEM: '1' });
 
 /** The mock agent and no way to the real ones: its own PATH, HOME and data directory. */
 export function daemonEnv(key, port) {
@@ -70,6 +72,8 @@ export function daemonEnv(key, port) {
     E2E_MOCK_SWITCH: '1',
     E2E_RECORDING_KEY_MOCK_CLI_B: 'actions',
     E2E_MOCK_FORK: '1',
+    // A scripted turn may wait for minutes. The mock's own limit is 120 ms.
+    E2E_MOCK_MAX_DELAY_MS: '600000',
   };
 }
 
@@ -81,9 +85,11 @@ export function prepareHome(key, name) {
     mkdirSync(dir, { recursive: true });
   writeFileSync(
     path.join(home, '.gitconfig'),
-    `[user]\n\tname = ${name}\n\temail = ${key}@example.test\n[init]\n\tdefaultBranch = main\n[commit]\n\tgpgsign = false\n`,
+    `[user]\n\tname = ${name}\n\temail = ${key}@example.test\n[init]\n\tdefaultBranch = main\n[commit]\n\tgpgsign = false\n[http "https://localhost:${PORTS.tls}/"]\n\tsslVerify = false\n`,
   );
-  git(home, 'clone', '-q', path.join(RUN, 'origin/storefront.git'), path.join(home, 'Projects/storefront'));
+  const clone = path.join(home, 'Projects/storefront');
+  git(home, 'clone', '-q', path.join(RUN, 'origin/storefront.git'), clone);
+  git(clone, 'remote', 'set-url', 'origin', GIT_URL);
 }
 
 const SAMPLE = {

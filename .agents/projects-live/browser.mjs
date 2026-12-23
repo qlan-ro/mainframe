@@ -40,6 +40,21 @@ context.on('console', (message) => {
 context.on('response', (response) => {
   if (response.status() >= 400) note(response.status(), response.request().method(), response.url());
 });
+/** The browser host's maps, in the order it makes them, kept across reloads. */
+await context.addInitScript(() => {
+  let made = 0;
+  globalThis.keptMap = () => {
+    const key = `live-run:${made++}`;
+    const map = new Map(JSON.parse(localStorage.getItem(key) ?? '[]'));
+    for (const change of ['set', 'delete'])
+      map[change] = (...args) => {
+        const result = Map.prototype[change].apply(map, args);
+        localStorage.setItem(key, JSON.stringify([...map]));
+        return result;
+      };
+    return map;
+  };
+});
 const drawn = path.join(RUN, `drawn-${person.key}`);
 rmSync(drawn, { force: true });
 const page = context.pages()[0] ?? (await context.newPage());

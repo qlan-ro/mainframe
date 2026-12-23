@@ -130,7 +130,7 @@ async fn a_proposal_runs_only_after_one_approval_and_retries_reuse_it() {
         .client
         .data(
             &format!("POST {}/handoffs/{id}/approve", bots.base),
-            json!({ "homeChatId": home, "messageId": "m4", "projectInstructions": "Team rule." }),
+            json!({ "homeChatId": home, "messageId": "m4", "projectInstructions": "Team rule.", "projectKnowledge": ["Use navy."] }),
         )
         .await;
     let retried = bots.decide(&home, id, "approve").await.1["data"].take();
@@ -142,7 +142,7 @@ async fn a_proposal_runs_only_after_one_approval_and_retries_reuse_it() {
     assert_ne!(child, direct);
     let [asked] = bots.sent_to(child).try_into().unwrap();
     assert!(
-        asked.contains("Project instructions:\nTeam rule."),
+        asked.contains("Project instructions:\nTeam rule.") && asked.contains("- Use navy."),
         "{asked}"
     );
     assert_eq!(bots.live.sent().len(), 1);

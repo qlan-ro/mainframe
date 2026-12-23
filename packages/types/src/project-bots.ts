@@ -1,4 +1,10 @@
-import type { FileReference } from './acp/extensions-prompt.js';
+import type { FileReference, TurnContext } from './acp/extensions-prompt.js';
+
+/**
+ * What a question that starts a chat of its own takes along from the project, never a memory.
+ * In a shared project `projectInstructions` is always set, empty when the team has none.
+ */
+export type ProjectContext = Pick<TurnContext, 'projectInstructions' | 'projectKnowledge'>;
 
 export interface ProjectBot {
   id: string;
@@ -91,7 +97,7 @@ export interface ConsultDraftChoice extends ConsultDraft {
   cloud: boolean;
 }
 
-export interface ConsultRequest {
+export interface ConsultRequest extends ProjectContext {
   requestId: string;
   /** The chat that asks: any of the member's open, saved chats in the project. */
   homeChatId: string;
@@ -101,8 +107,13 @@ export interface ConsultRequest {
   draft?: ConsultDraft;
   /** One file the member chose for this consult; it reaches that turn only. */
   fileReference?: FileReference;
-  /** The team instructions of a shared project, empty when it has none. They replace the worker's own. */
-  projectInstructions?: string;
+}
+
+/** The member's answer to a proposal, from the Home it was made in. An approval starts a consult. */
+export interface HandoffDecision extends ProjectContext {
+  homeChatId: string;
+  /** The message the approved consult's answer belongs under. */
+  messageId?: string;
 }
 
 export interface HomeConsult {
@@ -130,14 +141,12 @@ export interface HandoffProposal {
 /** How My Work hands its text to a project coordinator. */
 export type HandoffMode = 'ask' | 'continue' | 'delegate';
 
-export interface HandoffRequest {
+export interface HandoffRequest extends ProjectContext {
   requestId: string;
   homeChatId: string;
   projectId: string;
   mode: HandoffMode;
   text: string;
-  /** The team instructions of a shared project, empty when it has none. They replace the worker's own. */
-  projectInstructions?: string;
 }
 
 export interface AssistantHandoff {

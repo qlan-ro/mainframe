@@ -69,10 +69,14 @@ async fn only_the_explicit_text_reaches_one_coordinator_chat() {
     let mut team = body.clone();
     team["requestId"] = json!("h2");
     team["projectInstructions"] = json!("Team rule.");
+    team["projectKnowledge"] = json!(["Use navy."]);
     let shared = bots.client.data(ROUTE, &team).await;
     let sent = bots.sent_to(shared["chatId"].as_str().unwrap()).pop();
     let sent = sent.unwrap();
-    assert!(sent.contains("Team rule."), "{sent}");
+    assert!(
+        sent.contains("Team rule.") && sent.contains("- Use navy."),
+        "{sent}"
+    );
     assert!(!sent.contains("British"), "{sent}");
 }
 

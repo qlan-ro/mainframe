@@ -1,10 +1,11 @@
 /**
  * A Home here asking a private specialist on another paired worker (J03, D58).
- * Only the question travels; the consult runs there or not at all.
+ * Only the question and the project's rules travel; the consult runs there or not at all.
  */
 import type { ConsultDraft, HomeConsult } from '@qlan-ro/mainframe-types';
 import { ApiRequestError } from '@/lib/api/http';
 import { ConsultRefused } from '@/features/chat/composer/bot-mentions';
+import { questionContext } from '../turn-context';
 import { boundProject } from './choose-project';
 import {
   addConsultLink,
@@ -110,7 +111,7 @@ export function linkConsult(
   return { botId: bot.botId, name: bot.name, question, chatId, link };
 }
 
-/** Posts only the question; an unconfirmed send is retried with the same request. */
+/** Posts the question and the project's rules; an unconfirmed send is retried with the same request. */
 export async function dispatchConsult(
   home: HomeRef,
   bot: RemoteBot,
@@ -118,9 +119,10 @@ export async function dispatchConsult(
   { api, remoteHome }: ConsultHome,
   build?: BuildProvenance,
 ): Promise<RemoteConsult> {
+  const context = await questionContext(home, bot);
   const requestId = requestFor(sendKey(home, bot, question), api.pairing, remoteHome);
   const { chatId } = await api
-    .consult(bot.projectId, bot.botId, { requestId, homeChatId: remoteHome, question })
+    .consult(bot.projectId, bot.botId, { requestId, homeChatId: remoteHome, question, ...context })
     .catch((error: unknown) => {
       if (!(error instanceof WorkerUnavailable)) throw error;
       throw new ConsultRefused(`${api.label} didn’t confirm the consult. Send again: it won’t be asked twice.`);

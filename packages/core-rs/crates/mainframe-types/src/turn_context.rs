@@ -109,8 +109,8 @@ pub(crate) fn after_block(text: &str) -> Option<&str> {
 /// What a turn's provider reads before the typed text: the bot block, the
 /// private block, then the referenced file. Supplied project instructions
 /// replace the stored ones on every turn of the sender's own bots, a consult
-/// included. A consult takes nothing else but the file, and a shared bot's turn
-/// takes none of it.
+/// included. A consult also takes the project's knowledge and the file, never
+/// a memory; a shared bot's turn takes none of it.
 #[must_use]
 pub fn turn_preamble(
     instructions: Option<TurnInstructions>,
@@ -121,6 +121,11 @@ pub fn turn_preamble(
     let bot = instructions.map(|mut turn| {
         if let Some(project) = own.and_then(|c| c.project_instructions.as_ref()) {
             turn.project.clone_from(project);
+        }
+        if let Some(knowledge) = own.and_then(|c| c.project_knowledge.as_ref())
+            && turn.consult
+        {
+            turn.knowledge.clone_from(knowledge);
         }
         turn
     });
@@ -149,7 +154,8 @@ pub fn needs_context(instructions: Option<&TurnInstructions>, context: &TurnCont
     if takes_private_context(instructions) {
         return !context.is_empty();
     }
-    context.project_instructions.is_some() && instructions.is_some_and(|turn| !turn.shared)
+    let reads = context.project_instructions.is_some() || context.project_knowledge.is_some();
+    reads && instructions.is_some_and(|turn| !turn.shared)
 }
 
 #[cfg(test)]

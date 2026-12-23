@@ -21,6 +21,7 @@ node .agents/projects-live/run.mjs status
 node .agents/projects-live/run.mjs stop james-studio    # take one worker offline
 node .agents/projects-live/run.mjs start james-studio
 node .agents/projects-live/run.mjs sync    # after registering a project worker, granting access or adding a shared bot
+node .agents/projects-live/run.mjs play turns.json    # script the agents; without a file, back to the usual answers
 node .agents/projects-live/run.mjs down    # stop, keep the data
 node .agents/projects-live/run.mjs clean   # stop and delete the run directory
 ```
@@ -38,11 +39,27 @@ node .agents/projects-live/run.mjs clean   # stop and delete the run directory
 
 ## Drive it
 
-Attach Playwright to a window with `chromium.connectOverCDP` and the DevTools address `status` prints. Disconnect when you finish, and the window stays as it was. The browser host keeps paired workers and the Cloud session in memory, so reloading the page loses both.
+Attach Playwright to a window with `chromium.connectOverCDP` and the DevTools address `status` prints. Disconnect when you finish, and the window stays as it was. The browser keeps paired workers and the Cloud session, so reloading the page is a restart of the app.
 
 To sign in, open `https://github.com/login/device` in that browser, enter the code from the app and choose a person. `POST http://127.0.0.1:<port + 2>/login/device` with `user_code` and `person=olivia` does the same.
 
 Two mock providers answer every message. **Mock CLI** replies with text. **Mock CLI B** uses the daemon's tools: the first message renders a page, the second saves an artifact draft, the third proposes a question for a bot named Reviewer. A mock keeps no history: after its daemon restarts, a chat shows the whole recording without the person's messages, and a live share of it ends because its history changed.
+
+To see an agent do something else, write its turns as JSON and `play` the file. Every session opened afterwards follows it, with either provider. This one sets a timer, edits a file, keeps the turn running for 20 seconds and then suggests a move:
+
+```json
+[
+  [
+    { "say": "I will check the build." },
+    { "cron": "Check the build every morning" },
+    { "write": { "src/cart.ts": "export const total = 0;\n" } },
+    { "wait": 20 },
+    { "tool": "chat_move_propose", "args": { "to": { "kind": "worker", "name": "Studio" }, "reason": "It has more memory." } }
+  ]
+]
+```
+
+Each person's checkout has the `origin` remote `https://localhost:<port + 3>/git/storefront.git`, which `front` serves, so a clone or a hand-off can use it.
 
 ## What keeps it apart from the installed app
 

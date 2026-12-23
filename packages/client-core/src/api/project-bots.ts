@@ -6,6 +6,7 @@ import type {
   ConsultRequest,
   CoordinatorReplacement,
   DelegationUpdate,
+  HandoffDecision,
   HandoffProposal,
   HomeConsult,
   Chat,
@@ -65,13 +66,12 @@ export function createProjectBotsApi(http: Pick<ReturnType<typeof createHttpClie
       project: string,
       id: string,
       decision: 'approve' | 'decline',
-      homeChatId: string,
-      messageId?: string,
+      input: HandoffDecision,
     ) =>
       http.request<HandoffProposal>(
         'POST',
         `${directory(port, project)}/handoffs/${encodeURIComponent(id)}/${decision}`,
-        { homeChatId, messageId },
+        input,
       ),
   };
 }
