@@ -2,6 +2,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useSyncExternalStore, type ReactNode } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
+import type { Project } from '@qlan-ro/mainframe-types';
 import type { SessionPanelState } from '@/features/session-panel/use-session-panel-state';
 
 const fake = vi.hoisted(() => ({
@@ -78,6 +79,7 @@ import { ConnectionStatusProvider } from '@/app/ConnectionStatusContext';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { DaemonPortProvider } from '../../runtime/daemon-port-context';
 import { setDraftConfig, useDraftConfigStore } from '../../runtime/draft-config';
+import { recordWorker, useWorkerSessions } from '../../runtime/worker-sessions';
 import { useNewThreadReady, type DraftInitialization } from '../../runtime/new-thread-ready-store';
 import { leaveColumnGuest } from '../column-guest';
 import { ChatSurface } from '../ChatSurface';
@@ -106,6 +108,7 @@ beforeEach(() => {
   fake.listed = true;
   fake.chatId = null;
   fake.observed = [];
+  useWorkerSessions.setState({ workers: {} });
   unseeded();
   initialization({ status: 'ready' });
   setDraftConfig(DRAFT, { projectId: 'proj-a', adapterId: 'claude' });
@@ -120,6 +123,15 @@ it.each<[string, string[], () => void]>([
   ['a draft still initializing', INITIALIZING, () => initialization({ status: 'initializing' })],
   ['a draft that failed to', ['Couldn’t initialize session'], () => initialization({ status: 'error' })],
   ['no projects', ['first-run'], () => (fake.projects = [])],
+  [
+    'no projects here, but one on another worker',
+    NEW_SESSION,
+    () => {
+      fake.projects = [];
+      const projects = [{ id: 'p2', name: 'Docs', path: '/docs' } as Project];
+      recordWorker('studio', { items: [], projects, bots: {}, unread: [] });
+    },
+  ],
   [
     'no projects, and a draft set to "No project"',
     NEW_SESSION,

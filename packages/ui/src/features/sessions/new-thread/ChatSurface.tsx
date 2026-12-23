@@ -1,7 +1,7 @@
 /**
  * ChatSurface — chooses what the right pane shows for the active thread.
  *
- * - Zero projects, once the daemon has said so → the first-run hero (no
+ * - Zero projects on any worker, once the daemon has said so → the first-run hero (no
  *   ChatThread, no composer) — there is nowhere to send a message yet. Gated on
  *   `listed` so neither a cold boot nor a failed request (after a daemon switch,
  *   say) takes a draft's composer away.
@@ -55,6 +55,8 @@ import { useChatExtrasSelector } from '@/features/chat/runtime/chat-extras';
 import { ChatEmptyState } from './ChatEmptyState';
 import { useProjects } from '../use-projects';
 import { useDraftConfigStore } from '../runtime/draft-config';
+import { elsewhere, useWorkerSessions } from '../runtime/worker-sessions';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { IDLE_INITIALIZATION, useNewThreadReady } from '../runtime/new-thread-ready-store';
 import { useIsNewThreadSwitchPending } from './new-thread-switch-pending';
 
@@ -80,6 +82,7 @@ function useDraftSurface(mainThreadId: string | null | undefined) {
   const messageCount = useAuiState((s) => s.thread.messages.length);
   const draftCfg = useDraftConfigStore((s) => (mainThreadId ? s.drafts.get(mainThreadId) : undefined));
   const { projects, listed } = useProjects();
+  const projectsElsewhere = useWorkerSessions((s) => elsewhere(s, getActiveDaemon().id, 'projects'));
   const switchPending = useIsNewThreadSwitchPending();
   const initialization = useNewThreadReady((s) =>
     mainThreadId ? s.getInitialization(mainThreadId) : IDLE_INITIALIZATION,
@@ -95,6 +98,7 @@ function useDraftSurface(mainThreadId: string | null | undefined) {
     isNewLocal &&
     listed &&
     projects.length === 0 &&
+    !projectsElsewhere &&
     draftCfg?.projectId !== null &&
     !isInitializing &&
     !initializationFailed;
