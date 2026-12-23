@@ -182,6 +182,22 @@ it('cuts the window back to its newest page on both sides, and pages the rest ba
   expect(h.liveText()).toContain('answer 3!');
 });
 
+it('cuts very long turns before the count, and always keeps the newest two', async () => {
+  useUiPrefs.setState({ historyTurns: 5 });
+  const long = (turn: number) => [
+    ...turns(turn),
+    ...Array.from({ length: 600 }, (_, step) => chunk(`a${turn}-${step}`, 'step')),
+  ];
+  const h = await historyRig([]);
+  for (const update of [1, 2, 3, 4].flatMap(long)) h.client.emitUpdate(CHAT_ID, update);
+  h.history.reset({ hasMore: false, floorItemId: 'u1' });
+
+  expect(await h.history.trim()).toBe(true);
+
+  expect(h.liveIds()[0]).toBe('u3');
+  expect(h.liveIds()).toHaveLength(1204);
+});
+
 it.each<[string, (h: HistoryRig) => void]>([
   ['the daemon cannot raise its floor', (h) => void delete h.client.mainframeCapabilities!.historyTrim],
   [

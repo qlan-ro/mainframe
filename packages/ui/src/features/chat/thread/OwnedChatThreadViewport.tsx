@@ -56,7 +56,8 @@ function TranscriptFrame({ owner, emptyState, variant }: TranscriptFrameProps & 
   const chatId = extras?.state.chatId;
   const away = useAwayFromTail();
   const covered = useTranscriptCovered();
-  useTrimAtTail(owner, extras?.trimToNewestPage, away);
+  const running = useAuiState((s) => s.thread.isRunning);
+  useTrimAtTail(owner, extras?.trimToNewestPage, away, running);
   const [footerEl, setFooterEl] = useState<HTMLDivElement | null>(null);
   const footerHeight = useElementHeight(footerEl);
   const [overlayHost, setOverlayHost] = useState<HTMLDivElement | null>(null);
